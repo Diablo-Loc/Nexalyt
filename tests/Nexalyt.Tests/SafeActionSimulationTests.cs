@@ -104,7 +104,7 @@ public sealed class SafeActionSimulationTests
     {
         var contracts = typeof(ISafeActionExecutor);
         var assemblies = new[] { contracts.Assembly, typeof(Nexalyt.Desktop.MainViewModel).Assembly,
-            typeof(Nexalyt.Modules.Telemetry.SyntheticMeasurementProvider).Assembly,
+            typeof(Nexalyt.Modules.Telemetry.InactiveMeasurementProvider).Assembly,
             typeof(Nexalyt.Domain.Measurement).Assembly };
         Assert.IsFalse(assemblies.SelectMany(assembly => assembly.GetTypes())
             .Any(type => type.IsClass && !type.IsAbstract && contracts.IsAssignableFrom(type)));

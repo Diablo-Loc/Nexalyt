@@ -1,5 +1,13 @@
 # Safety policy
 
+## Phase01 development authorization
+
+Owner explicitly authorized Phase01 after Conditional PASS of00; ADR0010 records this decision.01A supplies pure calculations/inactive app;01B adds observations, fake-reader tests and four compile-only Windows read imports under ADR0011's exact source boundary. No native constructor/method is invoked by tests or app; no runtime activation factory. Historical Phase00 baseline stays locked with live/admin/mutation/network flags false. No native/collector run, driver/ETW, dependency install or OS change authorized. Lab, privilege, privacy and release policies remain mandatory; M03 stays Medium/Open. Cancellation cannot interrupt a hung native call; fake tests do not establish hard timeout safety.
+
+01C adds an owned, single-flight UI refresh worker using only the inactive provider by default (ADR0012). Typed source snapshots and cancellation/fault/stale/late-result tests do not authorize native registration. Stop drains rather than abandons the worker; hard native shutdown containment remains OPEN and blocks activation. No OS hooks/UI/native execution is performed by this increment. Display timer only expires presentation values, never polls hardware.
+
+Owner approved01E1 RAM-only buffer/validation/accounting and unit tests on2026-10-21. No UI integration, collector/native execution, LocalAppData write, persistent queue/store, migration, purge/export, new dependency or Windows change. Specified future retention/recording does not authorise reading/deleting other-app files.01E2/backend/native/disk activation still needs separate review and authority; runtime composition remains inactive.
+
 ## Phase 00
 
 Chỉ tạo/đọc file repository, restore dependency phát triển, build/lint/unit tests và ZIP nguồn. Không chạy collector, benchmark, stress test, ETW, hardware-monitor executable hoặc installer. App synthetic chạy asInvoker nếu người dùng chủ động mở. Không xin admin. Không có feature flag mở collector hoặc optimizer.

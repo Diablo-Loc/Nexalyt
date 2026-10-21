@@ -20,7 +20,7 @@ public sealed class ArchitectureTests
     [TestMethod]
     public void TelemetryDoesNotReferenceDesktopOrOtherModules()
     {
-        var references = typeof(SyntheticMeasurementProvider).Assembly.GetReferencedAssemblies();
+        var references = typeof(InactiveMeasurementProvider).Assembly.GetReferencedAssemblies();
         Assert.IsFalse(references.Any(item => item.Name is "Nexalyt" ||
             (item.Name?.StartsWith("Nexalyt.Modules.", StringComparison.Ordinal) == true)));
     }
@@ -30,5 +30,13 @@ public sealed class ArchitectureTests
     {
         var methods = typeof(IMeasurementProvider).GetMethods();
         CollectionAssert.AreEquivalent(ProviderMethods, methods.Select(item => item.Name).ToArray());
+    }
+
+    [TestMethod]
+    public void ApplicationTelemetryAssemblyDoesNotContainSyntheticProvider()
+    {
+        var types = typeof(InactiveMeasurementProvider).Assembly.GetTypes();
+        Assert.IsFalse(types.Any(type => type.Name == "SyntheticMeasurementProvider"));
+        Assert.IsTrue(types.All(type => type.Namespace?.StartsWith("Nexalyt.Tests", StringComparison.Ordinal) != true));
     }
 }

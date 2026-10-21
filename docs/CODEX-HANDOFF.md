@@ -8,7 +8,7 @@ Open D:\HocTap\18_NEXALYT\Nexalyt. Read [AGENTS](../AGENTS.md), [PROJECT_STATUS]
 Tiếp tục Nexalyt theo AGENTS.md và PROJECT_STATUS.md.
 ```
 
-That resumes only the next task already authorized there. If M03 evidence/environment is still unavailable, report the blocker briefly; do not regenerate docs/rebuild unchanged source repeatedly. Phase00 acceptance and Phase01 authorization are separate decisions. Record explicit owner acceptance/authorization before changing phase; do not treat this template as either.
+That resumes only the next task already authorized there. Owner has granted Conditional PASS of00 and separately authorized01; see ADR0010. M03 still blocks qualification/native activation, not pure-code development. Continue the recorded Phase01 delivery slice; do not treat this template as permission for lab/OS calls, new dependencies or Phase02. Do not repeatedly rebuild unchanged source solely for an unchanged M03 blocker.
 
 ## Verification and evidence
 

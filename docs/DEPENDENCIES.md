@@ -1,5 +1,7 @@
 # Dependency management
 
+01E research only: [Proposed ADR0013](adr/0013-bounded-history-recording-design.md) compares RAM, framed files and Microsoft.Data.Sqlite. No exact package/bundle/engine selected, downloaded or licensed for adoption; no app/test dependency/lock/source-guard change. Before any addition present the exact native/transitive graph, provenance/hash/license/advisory/Windows support and configuration diff, then wait for approval. Do not execute install/SQL/encryption commands from documentation examples; current gates remain.
+
 SDK: exact 10.0.402, rollForward disable, preview false. Baseline metadata [S01] tại SOURCES.md. Không tự dùng SDK mới nhất trên máy. Patch update qua PR: metadata/provenance + security advisories + build/test + lock review; pin không phải lý do giữ bản có lỗ hổng.
 
 Ứng dụng Phase 00 không có third-party PackageReference; test framework nằm trong Directory.Packages.props. NuGet.Config clear inherited feeds, chỉ nuget.org với mapping. Dependency lock có transitive graph/content hashes. Restore mặc định locked; không dùng ignore-failed-sources hoặc tắt audit để build xanh.

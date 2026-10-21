@@ -1,5 +1,15 @@
 # Testing strategy
 
+Phase01A adds pure CPU/RAM/battery golden/edge calculations and inactive/N/A tests.01B adds observation invariants, supplied-reader golden/fault/cancel/gap/reset/scope/clock/overlap tests and reflection-only native ABI checks. Existing64 cases remain. Standard verify runs all suites and the exact compile-only native source boundary (ADR0011), not a blanket ban on declaration. Eight policy rejection fixtures supplement the unchanged packaging regressions. No native method/real-reader instance, UI or API parity is executed; results remain distinct from hardware qualification. Worker/native-hang containment and suspend/resume notification are not implemented by these tests.
+
+## Phase01C supplied-data checks
+
+01C adds DashboardTests: typed provenance/quality/null-vs-zero, display TTL with fake monotonic time, contract/range/metadata bounds, replay/reidentification, mutable-list snapshot, sanitized faults, cancellation callbacks, duplicate admission, late-result discard and terminal drain of an uncooperative fake. A managed SynchronizationContext pump checks off-UI provider execution and return of notifications; no WPF Window/Dispatcher is created. Two Configuration cases inspect XAML property bindings/resources/access labels/handler metadata and inactive composition; source checks are not UI execution or accessibility certification. Existing105 cases/semantics are retained; two old ViewModel tests now dispose the model and use the extended typed fixtures.
+
+## Phase01E1 RAM acceptance / future recording
+
+Owner-approved01E1 tests real HistoryFrame/InMemoryHistoryBuffer code, not a fake ring: quality/null/zero, defensive copy/catalog/provenance/range bounds, independently encoded JSON byte counts/64KiB boundaries, default/tighter frame/byte/monotonic-age limits, complete-frame eviction, duplicate/conflict/replay, explicit reset, nonwaiting contention, concurrent producers/readers/resetters, precancellation and checked-counter fault injection. Weak references test that removed frame/measurement objects can be collected; bounded stress is not an8h heap/UI endurance measurement. Existing150 cases retained. [HR acceptance mapping](HISTORY-RECORDING.md) separates RAM evidence from future queue/privacy/quota/migration/crash/path/restore tests. No new test dependency, UI, collector or native execution; no claim of durability/encryption/secure erasure/real filesystem safety.
+
 ## Phase 00 thực thi
 
 `scripts/verify.ps1` chạy doctor -> repository check -> tooling checks -> locked restore -> Release build -> format verify -> full MSTest (bao gồm Configuration) -> packaging regressions. Không chạy lại nhóm Configuration trong cùng lượt verify. validate-config.ps1 là entry point riêng để chẩn đoán; lint vẫn kiểm tra repository khi gọi độc lập. TRX ở artifacts/test-results; script xác minh TRX mới và tất cả pass. Không launch UI, đọc sensor/Windows inventory, ETW hoặc sửa app/OS data. Build/cache/generated fixtures chỉ ở checkout; ViewModel dùng provider synthetic.

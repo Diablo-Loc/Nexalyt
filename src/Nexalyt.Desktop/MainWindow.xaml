@@ -1,16 +1,41 @@
 <Window x:Class="Nexalyt.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="{Binding Title}" Width="800" Height="420" MinWidth="560" MinHeight="320">
+        xmlns:local="clr-namespace:Nexalyt.Desktop"
+        Title="{Binding Title}" Width="960" Height="760" MinWidth="560" MinHeight="360"
+        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32">
       <TextBlock Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding Status}" FontSize="16" Margin="0,16,0,24" TextWrapping="Wrap" />
-      <Border Background="#FFF4F4F4" Padding="20">
-        <TextBlock Text="{Binding DemoText}" FontSize="16" TextWrapping="Wrap" />
-      </Border>
+      <TextBlock Text="{Binding Status}" FontSize="16" Margin="0,16,0,16" TextWrapping="Wrap"
+                 AutomationProperties.LiveSetting="Polite" />
+      <WrapPanel Margin="0,0,0,16">
+        <Button Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
+                AutomationProperties.Name="Refresh inactive observations" Padding="16,8" Margin="0,0,12,8" />
+        <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
+                AutomationProperties.Name="Cancel current refresh" Padding="16,8" Margin="0,0,0,8" />
+      </WrapPanel>
+      <ItemsControl ItemsSource="{Binding Cards}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="{x:Type local:MetricCard}">
+            <GroupBox Header="{Binding Title}" AutomationProperties.Name="{Binding Title}" Margin="0,0,0,16" Padding="12">
+              <StackPanel>
+                <WrapPanel>
+                  <TextBlock Text="{Binding ValueText}" FontSize="26" FontWeight="SemiBold" Margin="0,0,8,0" />
+                  <TextBlock Text="{Binding Unit}" FontSize="18" VerticalAlignment="Center" />
+                </WrapPanel>
+                <TextBlock Text="{Binding Quality}" FontWeight="SemiBold" Margin="0,8,0,4" />
+                <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SourceDetails}" TextWrapping="Wrap" Margin="0,8,0,4" />
+                <TextBlock Text="{Binding TimingDetails}" TextWrapping="Wrap" />
+              </StackPanel>
+            </GroupBox>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
       <TextBlock Margin="0,24,0,0" TextWrapping="Wrap"
-                 Text="Demonstration values only. Live collection, diagnostics, storage and optimization require a later reviewed phase." />
+                 Text="Live collection is inactive pending adapter and lab review. Missing readings are N/A, not zero. No Windows changes or optimization." />
     </StackPanel>
   </ScrollViewer>
 </Window>

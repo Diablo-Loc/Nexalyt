@@ -30,3 +30,24 @@ try {
     if ($_.Exception.Message -notlike 'Write escaped checkout:*') { throw }
 }
 Write-Output 'Nexalyt tooling checks passed: path rejection, error propagation, process environment and directory restoration.'
+. (Join-Path $PSScriptRoot 'NativeBoundary.ps1')
+$cases = @(
+    @{ Path = 'src/Other.cs'; Text = 'DllImport("arbitrary.dll")'; Reason = 'Native access/activation outside compile-only boundary:*' }
+    @{ Path = 'src/Other.cs'; Text = 'LibraryImport("arbitrary.dll")'; Reason = 'Native access/activation outside compile-only boundary:*' }
+    @{ Path = 'src/Other.cs'; Text = 'NativeLibrary.Load("arbitrary.dll")'; Reason = 'Native access/activation outside compile-only boundary:*' }
+    @{ Path = 'src/Other.cs'; Text = 'unsafe delegate* unmanaged<void> pointer'; Reason = 'Native access/activation outside compile-only boundary:*' }
+    @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsSystemReader()'; Reason = 'Native access/activation outside compile-only boundary:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'Native boundary source drift:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'; Text = 'Microsoft.Win32.Registry.SetValue()'; Reason = 'Forbidden system/dependency access:*' }
+    @{ Path = 'src/Other.cs'; Text = 'Process.Start("command")'; Reason = 'Forbidden system/dependency access:*' }
+)
+foreach ($case in $cases) {
+    try {
+        Assert-NexalytNativeSource -RelativePath $case.Path -Content $case.Text
+        throw 'Native policy accepted a forbidden fixture.'
+    } catch {
+        if ($_.Exception.Message -notlike $case.Reason) { throw }
+    }
+}
+Assert-NexalytNativeSource -RelativePath 'src/Ordinary.cs' -Content 'namespace Nexalyt; public class Ordinary {}'
+Write-Output 'Native boundary policy regressions passed: 8 exact rejection reasons plus ordinary-source acceptance; no native API invoked.'

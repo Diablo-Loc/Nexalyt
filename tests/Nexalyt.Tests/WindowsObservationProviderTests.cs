@@ -1,0 +1,362 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Contracts;
+using Nexalyt.Domain;
+using Nexalyt.Modules.Telemetry;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class WindowsObservationProviderTests
+{
+    [TestMethod]
+    public async Task GoldenReadsCarrySessionSourceScopeAndActualCpuInterval()
+    {
+        var (provider, reader, clock) = Create();
+        var first = await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual("CpuWarmupRequired", first[0].Measurement.Reason);
+        Assert.IsNull(first[0].IntervalTicks);
+        clock.Advance(TimeSpan.FromSeconds(2));
+        reader.Cpu = new(new CpuCounters(170, 1200, 600), 1);
+        var readings = await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual(3, readings.Count);
+        Assert.AreEqual(100.0 * 230 / 300, readings[0].Measurement.Value!.Value, 1e-10);
+        Assert.AreEqual(2000L, readings[0].IntervalTicks);
+        Assert.AreEqual(75.0, readings[1].Measurement.Value);
+        Assert.AreEqual(50.0, readings[2].Measurement.Value);
+        foreach (var observation in readings)
+        {
+            Assert.AreEqual(1, observation.SchemaVersion);
+            Assert.AreEqual(provider.Id, observation.ProviderId);
+            Assert.AreEqual("0.1.0-dev", observation.ProviderVersion);
+            Assert.AreEqual("local-system", observation.DeviceAlias);
+            Assert.AreNotEqual(Guid.Empty, observation.SessionId);
+            Assert.AreEqual(first[0].SessionId, observation.SessionId);
+            Assert.AreEqual(1L, observation.Sequence);
+            Assert.AreEqual(0L, observation.DiscardedReadCount);
+            Assert.AreEqual(1000L, observation.TimestampFrequency);
+            Assert.AreEqual(clock.GetTimestamp(), observation.CaptureCompleted);
+            Assert.AreEqual(clock.GetUtcNow(), observation.Measurement.TimestampUtc);
+            Assert.AreEqual(MeasurementQuality.Measured, observation.Measurement.Quality);
+            Assert.AreEqual(observation.Capability.MetricId, observation.Measurement.MetricId);
+        }
+
+        Assert.IsNull(readings[1].IntervalTicks);
+        Assert.IsNull(readings[2].IntervalTicks);
+        Assert.AreEqual("GetSystemTimes", readings[0].Capability.Api);
+        Assert.AreEqual("system-single-processor-group", readings[0].Capability.Scope);
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<MetricObservation>)readings).Clear());
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<MetricCapability>)provider.Capabilities).Clear());
+    }
+
+    [TestMethod]
+    public async Task PerMetricCaptureWindowIncludesReadDurationNotTimerCadence()
+    {
+        var (provider, reader, clock) = Create();
+        reader.BeforeRead = _ => clock.Advance(TimeSpan.FromMilliseconds(100));
+        var observations = await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual(100L, observations[0].CaptureCompleted - observations[0].CaptureStarted);
+        Assert.AreEqual(100L, observations[1].CaptureCompleted - observations[1].CaptureStarted);
+        Assert.AreEqual(100L, observations[2].CaptureCompleted - observations[2].CaptureStarted);
+        Assert.IsTrue(observations[0].CaptureCompleted <= observations[1].CaptureStarted);
+        Assert.IsTrue(observations[1].CaptureCompleted <= observations[2].CaptureStarted);
+    }
+
+    [TestMethod]
+    public async Task FailureIsPerMetricAndCpuMustWarmUpAgain()
+    {
+        var (provider, reader, clock) = Create();
+        await provider.ReadAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        reader.CpuFailure = "Win32Error5";
+        var failed = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(failed[0], MeasurementQuality.Unavailable, "Win32Error5");
+        Assert.AreEqual(75.0, failed[1].Measurement.Value);
+        reader.CpuFailure = null;
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var recovered = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(recovered[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+    }
+
+    [TestMethod]
+    public async Task SnapshotFailuresPreserveUnknownNotZero()
+    {
+        var (provider, reader, _) = Create();
+        reader.MemoryRead = () => new WindowsReadResult<PhysicalMemorySnapshot>("NativeCallFailed");
+        reader.BatteryRead = () => new WindowsReadResult<BatterySnapshot>("Win32Error5");
+        var failed = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(failed[1], MeasurementQuality.Unavailable, "NativeCallFailed");
+        AssertMissing(failed[2], MeasurementQuality.Unavailable, "Win32Error5");
+    }
+
+    [TestMethod]
+    [DataRow("library", "NativeLibraryUnavailable")]
+    [DataRow("entry", "NativeEntryPointUnavailable")]
+    [DataRow("architecture", "NativeArchitectureMismatch")]
+    [DataRow("permission", "AccessDenied")]
+    public async Task ExpectedBoundaryExceptionsDoNotLeakMessagesOrElevate(string failure, string reason)
+    {
+        var (provider, reader, _) = Create();
+        reader.MemoryRead = () => throw failure switch
+        {
+            "library" => new DllNotFoundException("sensitive path"),
+            "entry" => new EntryPointNotFoundException("sensitive path"),
+            "architecture" => new BadImageFormatException("sensitive path"),
+            _ => new UnauthorizedAccessException("sensitive path"),
+        };
+        var readings = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(readings[1], MeasurementQuality.Unavailable, reason);
+        Assert.AreEqual(50.0, readings[2].Measurement.Value);
+        Assert.AreEqual(3, reader.Calls);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(2)]
+    public async Task AmbiguousCpuScopeNeverBecomesWholeMachineValue(int groups)
+    {
+        var (provider, reader, clock) = Create();
+        await provider.ReadAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        reader.Cpu = reader.Cpu with { ProcessorGroupCount = groups };
+        var readings = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(readings[0], MeasurementQuality.Unavailable, "ProcessorGroupScopeUnsupported");
+        reader.Cpu = reader.Cpu with { ProcessorGroupCount = 1 };
+        clock.Advance(TimeSpan.FromSeconds(1));
+        AssertMissing((await provider.ReadAsync(CancellationToken.None))[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+    }
+
+    [TestMethod]
+    public async Task InvalidCountersAreNotRetainedAsBaseline()
+    {
+        var (provider, reader, clock) = Create();
+        await provider.ReadAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        reader.Cpu = new(new CpuCounters(1, 2, 3), 1);
+        AssertMissing((await provider.ReadAsync(CancellationToken.None))[0], MeasurementQuality.Invalid, "CpuCounterReset");
+        clock.Advance(TimeSpan.FromSeconds(1));
+        reader.Cpu = new(new CpuCounters(100, 1000, 500), 1);
+        AssertMissing((await provider.ReadAsync(CancellationToken.None))[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+    }
+
+    [TestMethod]
+    public async Task LongGapStartsANewCpuSegmentWithoutInventingLostSampleCount()
+    {
+        var (provider, _, clock) = Create();
+        await provider.ReadAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(6));
+        var readings = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(readings[0], MeasurementQuality.Unavailable, "CpuSamplingGap");
+        Assert.IsNull(readings[0].IntervalTicks);
+        // Pull provider has no scheduler: missed timer ticks/events are not known.
+        Assert.AreEqual(0L, readings[0].DiscardedReadCount);
+    }
+
+    [TestMethod]
+    public async Task BackwardUtcStartsANewSegmentButCannotCreateANegativeRate()
+    {
+        var (provider, _, clock) = Create();
+        await provider.ReadAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        clock.Utc -= TimeSpan.FromMinutes(1);
+        AssertMissing((await provider.ReadAsync(CancellationToken.None))[0], MeasurementQuality.Unavailable, "CpuClockDiscontinuity");
+    }
+
+    [TestMethod]
+    public async Task NonProgressingMonotonicEndpointDoesNotProduceACpuValue()
+    {
+        var (provider, _, _) = Create();
+        await provider.ReadAsync(CancellationToken.None);
+        AssertMissing((await provider.ReadAsync(CancellationToken.None))[0], MeasurementQuality.Unavailable, "CpuClockDiscontinuity");
+    }
+
+    [TestMethod]
+    public async Task ForwardUtcJumpDoesNotBecomeAnElapsedTimeDenominator()
+    {
+        var (provider, _, clock) = Create();
+        await provider.ReadAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        clock.Utc += TimeSpan.FromHours(1);
+        AssertMissing((await provider.ReadAsync(CancellationToken.None))[0], MeasurementQuality.Unavailable, "CpuClockDiscontinuity");
+    }
+
+    [TestMethod]
+    public async Task FrequencyChangeRejectsCrossClockPairingAndResetsBaseline()
+    {
+        var (provider, _, clock) = Create();
+        await provider.ReadAsync(CancellationToken.None);
+        clock.Frequency = 2000;
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await provider.ReadAsync(CancellationToken.None));
+        clock.Frequency = 1000;
+        clock.Advance(TimeSpan.FromSeconds(1));
+        AssertMissing((await provider.ReadAsync(CancellationToken.None))[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+    }
+
+    [TestMethod]
+    public async Task MidCallFrequencyChangeCannotProduceAMislabeledCapture()
+    {
+        var (provider, reader, clock) = Create();
+        reader.BeforeRead = _ => clock.Frequency = 2000;
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await provider.ReadAsync(CancellationToken.None));
+        Assert.AreEqual(1, reader.Calls);
+        reader.BeforeRead = null;
+        clock.Frequency = 1000;
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var readings = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(readings[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+        Assert.AreEqual(1L, readings[0].DiscardedReadCount);
+    }
+
+    [TestMethod]
+    public async Task BadSnapshotsAreIsolatedAndRealBatteryZeroRemainsZero()
+    {
+        var (provider, reader, _) = Create();
+        reader.MemoryRead = () => new WindowsReadResult<PhysicalMemorySnapshot>(value: new(0, 1));
+        reader.BatteryRead = () => new WindowsReadResult<BatterySnapshot>(value: new(4, 0));
+        var readings = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(readings[1], MeasurementQuality.Invalid, "InvalidPhysicalMemorySnapshot");
+        Assert.AreEqual(0.0, readings[2].Measurement.Value);
+        Assert.AreEqual(MeasurementQuality.Measured, readings[2].Measurement.Quality);
+    }
+
+    [TestMethod]
+    public async Task PreCancelledReadNeverCallsReaderOrConsumesSequence()
+    {
+        var (provider, reader, _) = Create();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => await provider.ReadAsync(cancellation.Token));
+        Assert.AreEqual(0, reader.Calls);
+        Assert.AreEqual(0L, (await provider.ReadAsync(CancellationToken.None))[0].Sequence);
+    }
+
+    [TestMethod]
+    public async Task MidReadCancellationDiscardsWholeAttemptAndResetsCpu()
+    {
+        var (provider, reader, clock) = Create();
+        await provider.ReadAsync(CancellationToken.None);
+        using var cancellation = new CancellationTokenSource();
+        reader.BeforeRead = api =>
+        {
+            if (api == "memory")
+            {
+                cancellation.Cancel();
+            }
+        };
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => await provider.ReadAsync(cancellation.Token));
+        Assert.AreEqual(5, reader.Calls); // initial 3 + CPU + memory, no battery/retry
+        reader.BeforeRead = null;
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var readings = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(readings[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+        Assert.IsTrue(readings.All(reading => reading.Sequence == 2 && reading.DiscardedReadCount == 1));
+    }
+
+    [TestMethod]
+    public async Task OverlappingReadIsRejectedWithoutQueueOrExtraReaderCall()
+    {
+        var (provider, reader, _) = Create();
+        reader.BeforeRead = _ => Assert.ThrowsExactly<InvalidOperationException>(
+            () => provider.ReadAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult());
+        await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual(3, reader.Calls);
+    }
+
+    [TestMethod]
+    public async Task UnexpectedFailureIsNotFalselyReportedAsSuccessfulReading()
+    {
+        var (provider, reader, clock) = Create();
+        reader.MemoryRead = () => throw new InvalidOperationException("fixture failure");
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await provider.ReadAsync(CancellationToken.None));
+        reader.MemoryRead = () => new WindowsReadResult<PhysicalMemorySnapshot>(value: new(100, 25));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var readings = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(readings[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+        Assert.AreEqual(1L, readings[0].DiscardedReadCount);
+    }
+
+    [TestMethod]
+    public async Task InvalidMonotonicCaptureFailsWithoutClampingAndReleasesAdmission()
+    {
+        var (provider, reader, clock) = Create();
+        reader.BeforeRead = _ => clock.Ticks--;
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await provider.ReadAsync(CancellationToken.None));
+        reader.BeforeRead = null;
+        clock.Advance(TimeSpan.FromSeconds(1));
+        AssertMissing((await provider.ReadAsync(CancellationToken.None))[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+    }
+
+    [TestMethod]
+    public void ConstructorRejectsInvalidSessionAndGapBudget()
+    {
+        var (_, reader, clock) = Create();
+        Assert.ThrowsExactly<ArgumentException>(() => new WindowsObservationProvider(reader, clock, Guid.Empty, TimeSpan.FromSeconds(5)));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.Zero));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromMinutes(2)));
+        Assert.ThrowsExactly<ArgumentException>(() => new WindowsReadResult<BatterySnapshot>(" "));
+    }
+
+    private static void AssertMissing(MetricObservation observation, MeasurementQuality quality, string reason)
+    {
+        Assert.IsNull(observation.Measurement.Value);
+        Assert.AreEqual(quality, observation.Measurement.Quality);
+        Assert.AreEqual(reason, observation.Measurement.Reason);
+    }
+
+    private static (WindowsObservationProvider Provider, FakeReader Reader, FixtureClock Clock) Create()
+    {
+        var reader = new FakeReader();
+        var clock = new FixtureClock();
+        return (new(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5)), reader, clock);
+    }
+
+    private sealed class FakeReader : IWindowsSystemReader
+    {
+        public CpuSnapshot Cpu { get; set; } = new(new CpuCounters(100, 1000, 500), 1);
+        public string? CpuFailure { get; set; }
+        public int Calls { get; private set; }
+        public Action<string>? BeforeRead { get; set; }
+        public Func<WindowsReadResult<PhysicalMemorySnapshot>> MemoryRead { get; set; } =
+            () => new WindowsReadResult<PhysicalMemorySnapshot>(value: new(100, 25));
+        public Func<WindowsReadResult<BatterySnapshot>> BatteryRead { get; set; } =
+            () => new WindowsReadResult<BatterySnapshot>(value: new(0, 50));
+
+        public WindowsReadResult<CpuSnapshot> ReadCpu()
+        {
+            Calls++;
+            BeforeRead?.Invoke("cpu");
+            return CpuFailure is null ? new WindowsReadResult<CpuSnapshot>(Cpu)
+                : new WindowsReadResult<CpuSnapshot>(CpuFailure);
+        }
+
+        public WindowsReadResult<PhysicalMemorySnapshot> ReadPhysicalMemory()
+        {
+            Calls++;
+            BeforeRead?.Invoke("memory");
+            return MemoryRead();
+        }
+
+        public WindowsReadResult<BatterySnapshot> ReadBattery()
+        {
+            Calls++;
+            BeforeRead?.Invoke("battery");
+            return BatteryRead();
+        }
+    }
+
+    private sealed class FixtureClock : TimeProvider
+    {
+        public long Ticks { get; set; } = 1000;
+        public DateTimeOffset Utc { get; set; } = new(2026, 10, 21, 0, 0, 0, TimeSpan.Zero);
+        public long Frequency { get; set; } = 1000;
+        public override long TimestampFrequency => Frequency;
+        public override long GetTimestamp() => Ticks;
+        public override DateTimeOffset GetUtcNow() => Utc;
+
+        public void Advance(TimeSpan duration)
+        {
+            Ticks += (long)duration.TotalMilliseconds;
+            Utc += duration;
+        }
+    }
+}

@@ -2,11 +2,15 @@
 
 Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offline-first.
 
-Đây là **Phase 00: nền tảng phát triển**, chưa phải sản phẩm thương mại hoàn chỉnh. Có shell WPF, dữ liệu synthetic, hợp đồng measurement, kiểm tra kiến trúc/an toàn, lint/build/test và CI. Chưa có collector thật, chẩn đoán, storage, benchmark hay tối ưu. Không có bằng chứng tăng FPS, giảm stutter hoặc kéo dài tuổi thọ.
+**Phase01 Trusted Hardware Monitor is in progress**, after owner Conditional PASS of Phase00/cf87a32.01A: pure CPU/RAM/battery calculations/inactive WPF shell.01B: versioned observations and Windows read adapter tested with fake APIs; native bindings are compile-only, not activated. Default app shows N/A with an explicit reason, never demo values. No live monitoring, diagnosis, storage, benchmark or optimizer is enabled. This is not a commercial release or evidence of FPS/lifetime improvement.
 
 ## Bắt đầu trên Windows
 
-Hiện tại: Phase00 remediation, chờ nghiệm thu. Xem [PROJECT_STATUS](PROJECT_STATUS.md), [finding ledger](docs/audit/PHASE00-FINDINGS.md), [official handover](docs/OFFICIAL-HANDOVER.md) và [9 nhóm sản phẩm](docs/PRODUCT-MODULES.md). Chỉ thêm thiết kế/contracts/mô phỏng Safe Action, không sửa Windows. REA là [ứng viên tùy chọn chưa cài](docs/RESEARCH-TOOLS.md).
+01C now has typed CPU/RAM/battery cards showing N/A/quality/reason and source metadata, explicit refresh/cancel and display-only stale expiration. The production default is still inactive. Managed fixture/source checks are not live UI, native accuracy or supported-Windows evidence; hard native hang containment remains an activation blocker (ADR0012).
+
+Current scope/next step: [PROJECT_STATUS](PROJECT_STATUS.md), [Phase01 delivery](docs/plans/phase-01-trusted-monitor.md), [acceptance ADR](docs/adr/0010-phase01-delivery-boundary.md), [M03 ledger](docs/audit/PHASE00-FINDINGS.md). All [9 groups](docs/PRODUCT-MODULES.md) remain in scope; no Windows mutation. REA remains an [inactive optional candidate](docs/RESEARCH-TOOLS.md).
+
+Owner-approved01E1 adds a standalone bounded RAM history buffer and production-behavior unit tests, not connected to UI/live providers. See [history/recording](docs/HISTORY-RECORDING.md) and [ADR0013](docs/adr/0013-bounded-history-recording-design.md) for implemented RAM acceptance versus future recording gates. No persistent queue, disk recording, database, migration or new dependency;01E2/02 remain unauthorized and native/UI/lab gates open.
 
 Đọc [SETUP-WINDOWS](docs/SETUP-WINDOWS.md), [STATUS](docs/STATUS.md), [SAFETY](docs/SAFETY.md), [QUALITY-GATES](docs/QUALITY-GATES.md), rồi [CODEX-HANDOFF](docs/CODEX-HANDOFF.md).
 
@@ -17,7 +21,7 @@ pwsh -NoProfile -File ./scripts/doctor.ps1
 pwsh -NoProfile -File ./scripts/verify.ps1
 ```
 
-Lần restore đầu cần NuGet.org. Script chỉ ghi build/cache/results trong checkout, không tự cài công cụ hoặc sửa Windows. Không chạy shell đồ họa tự động. Có thể mở mẫu synthetic thủ công sau build:
+First restore needs approved NuGet access. Scripts write build/cache/results only in checkout; no tool installation or Windows changes. No UI is launched automatically. Manual shell launch, if the user chooses, now shows inactive N/A readings:
 
 ```powershell
 dotnet run --project ./src/Nexalyt.Desktop --configuration Release --no-build --no-restore

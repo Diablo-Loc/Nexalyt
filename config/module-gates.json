@@ -3,13 +3,13 @@
   "runtimeAuthorization": false,
   "modules": [
     { "id": "system-overview", "state": "planned", "humanReview": "pending" },
-    { "id": "hardware-monitor", "state": "synthetic-contracts-only", "humanReview": "pending" },
+    { "id": "hardware-monitor", "state": "typed-inactive-dashboard-compile-only-adapter", "humanReview": "pending" },
     { "id": "gaming-benchmark", "state": "planned", "humanReview": "pending" },
     { "id": "diagnostics", "state": "planned", "humanReview": "pending" },
     { "id": "safe-cleaner", "state": "planned", "humanReview": "pending" },
     { "id": "app-startup", "state": "planned", "humanReview": "pending" },
     { "id": "windows-health-repair", "state": "planned", "humanReview": "pending" },
     { "id": "safe-optimization", "state": "planned", "humanReview": "pending" },
-    { "id": "history-recovery", "state": "planned", "humanReview": "pending" }
+    { "id": "history-recovery", "state": "standalone-ram-history-recording-not-implemented", "humanReview": "pending" }
   ]
 }

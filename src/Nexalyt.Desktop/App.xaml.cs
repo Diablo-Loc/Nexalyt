@@ -8,8 +8,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var provider = new SyntheticMeasurementProvider(TimeProvider.System);
-        var window = new MainWindow(new MainViewModel(provider));
+        var provider = new InactiveMeasurementProvider(TimeProvider.System);
+        var window = new MainWindow(new MainViewModel(provider, TimeProvider.System));
         MainWindow = window;
         window.Show();
     }

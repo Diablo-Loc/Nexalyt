@@ -1,6 +1,6 @@
 # Measurement specification v0
 
-Đây là hợp đồng thiết kế; Phase 00 chỉ thực thi invariant của Measurement và synthetic fixture. Công thức collector, phân vị, parser hoặc health score chưa triển khai. Mỗi công thức phải có golden fixtures và độc lập review trước khi dùng.
+Phase00 implemented generic Measurement invariants/fixtures. Authorized01A adds tested pure CPU/RAM/battery formulas;01B adds in-memory MetricObservation schema1 and a fake-tested, not activated Windows adapter (ADR0011). Native parity, percentiles/parser/health score remain unimplemented/unverified. Independent review is required before use; future scope below is not a completion claim.
 
 ## Envelope và thời gian
 
@@ -34,6 +34,8 @@ Không nối hai interval qua gap/lost events. Dropped/non-displayed frames báo
 ETW session chỉ start/stop trong phase được cho phép, không dừng session do app khác tạo. Mất events/buffers, timeout, suspend/resume, target exit hoặc permission-denied đều cần trạng thái rõ ràng; session thiếu dữ liệu không được báo “stable”. Không hướng dẫn tắt anti-cheat để capture.
 
 ## Validation protocol
+
+01B schema1 implements session-local alias/provider version, capability/API/scope, sequence, monotonic per-call windows/frequency and actual CPU interval around Measurement. DiscardedReadCount is the cumulative admitted attempts discarded by cancellation/unexpected failure, NOT lost native events or guessed missed ticks. Pull-only provider has no event stream/queue; corresponding loss counts remain a future streaming requirement. Source snapshot timing/clock tolerance, reset/resume responsibilities and native hang limitations are specified in [ADR0011](adr/0011-compile-only-windows-observation-boundary.md). No persistence schema or API/hardware qualification follows from fixture tests.
 
 Golden synthetic traces với giá trị biết trước, counter resets, gaps, NaN/sentinels; so với upstream tool cùng version/schema và cùng stream. So Task Manager chỉ khi định nghĩa metric tương đồng. Sensor cần đối chiếu công cụ OEM/reference phù hợp và uncertainty, không dùng một tool khác làm ground truth tuyệt đối.
 

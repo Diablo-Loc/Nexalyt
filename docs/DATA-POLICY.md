@@ -1,5 +1,7 @@
 # Data policy — design baseline
 
+Phase01E: [HISTORY-RECORDING](HISTORY-RECORDING.md), [ADR0013](adr/0013-bounded-history-recording-design.md). Owner-approved01E1 implements bounded volatile RAM only; no persistence/privacy projection to disk or app-data write. RAM retains bounded source Reason (max512 characters), not a redacted/export-safe record. Baseline7-day raw/30-day aggregate/500MiB targets below are preserved, unimplemented retention/erase guarantees. Proposed footprint includes sidecars/scratch/migration backups/reservations; clock uncertainty cannot justify mass deletion. Future disk projection must exclude process/personal identity and arbitrary reasons. Encryption/backend/retention consent and tests require review before persistent use; sample history is not a Safe Action recovery journal. No raw recordings in source/CI.
+
 Safe Action audit metadata follows SAFE-ACTION-EXECUTOR.md: no raw target paths/credentials in plan aliases or logs; future journals require access control, integrity, retention and recovery review. Generated packaging regression markers are synthetic only. Research evidence stays outside source manifest unless authorized/redacted; no proprietary binaries/code, keys, reports or raw traces in distributed source ZIP.
 
 Phase 00 chỉ fixture trong memory; scripts lưu build/cache/test output trong checkout. Không telemetry/network client, không persistent history của máy thật.

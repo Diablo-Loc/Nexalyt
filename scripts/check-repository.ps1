@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param()
 . (Join-Path $PSScriptRoot 'Common.ps1')
+. (Join-Path $PSScriptRoot 'NativeBoundary.ps1')
 $root = Get-NexalytRoot
 $files = @(Get-NexalytSourceFiles -Root $root)
 $textExtensions = @('.md','.cs','.csproj','.props','.json','.slnx','.xml','.config','.toml','.ps1','.yml','.yaml','.xaml','.manifest','.editorconfig','.gitattributes','.gitignore')
@@ -62,7 +63,8 @@ foreach ($project in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse
 foreach ($source in $files | Where-Object { $_.Extension -eq '.cs' -and $_.FullName.StartsWith((Join-Path $root 'src')) }) {
     $content = [IO.File]::ReadAllText($source.FullName)
     if ($content -notmatch 'namespace Nexalyt(\.|;)') { throw "Namespace mismatch: $($source.Name)" }
-    if ($content -match 'DllImport|LibraryImport|Process\.Start|Microsoft\.Win32\.Registry|HttpClient|LibreHardwareMonitor|PresentMon|ManagementObject') { throw "Real system access requires later-phase review: $($source.Name)" }
+    $relative = [IO.Path]::GetRelativePath($root, $source.FullName).Replace('\', '/')
+    Assert-NexalytNativeSource -RelativePath $relative -Content $content
 }
 $manifest = [xml][IO.File]::ReadAllText((Join-Path $root 'src/Nexalyt.Desktop/app.manifest'))
 if ($manifest.SelectSingleNode('//*[local-name()="requestedExecutionLevel"]').level -ne 'asInvoker') { throw 'Manifest must remain asInvoker.' }

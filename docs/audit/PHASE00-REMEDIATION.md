@@ -1,5 +1,7 @@
 # Nexalyt — Phase00 review and checkpoint report
 
+Historical report for cf87a32. Owner subsequently granted Conditional PASS and explicitly authorized Phase01 on2026-10-21; see [ADR0010](../adr/0010-phase01-delivery-boundary.md). The proposed FAIL below remains historical technical assessment, not current owner acceptance. M03 remains Medium/Open.
+
 2026-10-21. Root D:\HocTap\18_NEXALYT\Nexalyt. Owner authorized review/safe simplification of all54 remediation files and one verified commit on audit/phase-00-remediation. No merge/push, Phase01, OS mutation or new tool installation.
 
 ## Conclusion

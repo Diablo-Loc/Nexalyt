@@ -12,4 +12,4 @@ param()
 # Configuration tests are included in the full suite above. The standalone
 # validate-config.ps1 entry point remains available for focused diagnosis.
 & (Join-Path $PSScriptRoot 'test-packaging.ps1')
-Write-Output 'Nexalyt Phase 00 automated checks passed. Human/module/lab/release gates remain separate.'
+Write-Output 'Nexalyt automated repository checks passed. Human/module/lab/release gates remain separate.'

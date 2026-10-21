@@ -37,15 +37,24 @@ Không gọi build/test no-restore trước restore thành công. Lint chỉ ki�
 dotnet format Nexalyt.slnx --no-restore
 ```
 
-Mở synthetic shell thủ công, nếu muốn xem UI:
+Mở inactive shell thủ công, chỉ khi người dùng chủ động chọn kiểm tra UI:
 
 ```powershell
 dotnet run --project ./src/Nexalyt.Desktop --configuration Release --no-build --no-restore
 ```
 
-Số demo 12.5% là fixture, không CPU hiện tại. Output executable ở `src/Nexalyt.Desktop/bin/Release/net10.0-windows/Nexalyt.exe`; không installer, không startup task. Chưa có automated UI smoke/accessibility certification.
+Phase01C shows typed CPU/RAM/battery cards with N/A/Unavailable/LiveAdapterNotActivated, source metadata and explicit refresh/cancel. Refresh uses the inactive provider only; timer expires display values, never polls hardware. No former12.5% fixture, recording, optimizer or native activation. Synthetic provider is test-only. Output: `src/Nexalyt.Desktop/bin/Release/net10.0-windows/Nexalyt.exe`; no installer/startup task or UI/accessibility certification. Current agent workflow does not launch it. Hard native close/timeout containment is still pending (ADR0012).
 
 ## ZIP nguồn
+
+For Phase01C review choose an unused archive name (increment suffix if present); preserve all previous archives. Example below is separate from the delivered Source archive:
+
+```powershell
+pwsh -NoProfile -File ./scripts/package-source.ps1 -ArchiveName Nexalyt-Phase01C-Review-20261021-01.zip
+pwsh -NoProfile -File ./scripts/verify-source-archive.ps1 -ArchiveName Nexalyt-Phase01C-Review-20261021-01.zip
+```
+
+The default archive name below is retained for legacy Phase00 use; all scripts still refuse overwrite.
 
 ```powershell
 pwsh -NoProfile -File ./scripts/package-source.ps1

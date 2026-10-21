@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Desktop;
 using Tomlyn;
 using Tomlyn.Model;
 using YamlDotNet.Core;
@@ -202,6 +204,55 @@ public sealed partial class ConfigurationValidationTests
         }
 
         throw new DirectoryNotFoundException("Nexalyt repository root not found.");
+    }
+
+    [TestMethod]
+    public void DashboardXamlBindingsResolveToTypedViewModelAndCardsWithoutUiLaunch()
+    {
+        var document = XDocument.Load(Path.Combine(FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
+        var count = 0;
+        foreach (var element in document.Descendants())
+        {
+            foreach (var attribute in element.Attributes().Where(attribute => attribute.Value.StartsWith("{Binding ", StringComparison.Ordinal)))
+            {
+                var property = attribute.Value[9..^1];
+                var type = element.AncestorsAndSelf().Any(parent => parent.Name.LocalName == "DataTemplate")
+                    ? typeof(MetricCard) : typeof(MainViewModel);
+                Assert.IsNotNull(type.GetProperty(property), type.Name + "." + property);
+                count++;
+            }
+        }
+
+        Assert.IsTrue(count >= 13);
+        var template = document.Descendants().Single(element => element.Name.LocalName == "DataTemplate");
+        Assert.AreEqual("{x:Type local:MetricCard}", template.Attribute("DataType")!.Value);
+    }
+
+    [TestMethod]
+    public void DashboardKeepsSystemColorsAccessibleActionsAndInactiveComposition()
+    {
+        var root = FindRoot();
+        var document = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml"));
+        Assert.IsTrue(document.Root!.Attribute("Background")!.Value.Contains("SystemColors.WindowBrushKey", StringComparison.Ordinal));
+        Assert.IsTrue(document.Root.Attribute("Foreground")!.Value.Contains("SystemColors.WindowTextBrushKey", StringComparison.Ordinal));
+        XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        var buttons = document.Descendants(presentation + "Button").ToArray();
+        Assert.AreEqual(2, buttons.Length);
+        foreach (var button in buttons)
+        {
+            Assert.IsTrue(button.Attribute("Content")!.Value.StartsWith('_'));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(button.Attribute("AutomationProperties.Name")!.Value));
+            var handler = button.Attribute("Click")!.Value;
+            Assert.IsNotNull(typeof(MainWindow).GetMethod(handler,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+        }
+
+        var composition = File.ReadAllText(Path.Combine(root, "src/Nexalyt.Desktop/App.xaml.cs"));
+        StringAssert.Contains(composition, "new InactiveMeasurementProvider(");
+        Assert.IsFalse(composition.Contains("new WindowsObservationProvider(", StringComparison.Ordinal));
+        var lifecycle = File.ReadAllText(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml.cs"));
+        StringAssert.Contains(lifecycle, "await _viewModel.StopAsync();");
+        StringAssert.Contains(lifecycle, "await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);");
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")]

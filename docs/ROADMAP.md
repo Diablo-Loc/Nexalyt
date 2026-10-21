@@ -1,6 +1,6 @@
 # Roadmap Nexalyt — Phase 00–06
 
-Canonical roadmap theo Official Project Handover. Hiện chỉ Phase00 remediation được phép: design/contracts/fake tests/tooling, chưa Phase01 và chưa real system actions. Hoàn tất một phase không tự cấp quyền phase kế tiếp. ADR 0008 thay thế cách phân phase của baseline cũ; giữ công nghệ, ranh giới module và safety gates.
+Canonical roadmap follows the Official Project Handover. Owner granted Conditional PASS of00/cf87a32 and explicitly authorized01 on2026-10-21; see ADR0010 and Phase01 plan.01A is calculations/inactive shell;01B adds observations and compile-only fake-tested Windows adapter (ADR0011), not live monitoring/system actions. M03/native/lab/release gates remain;02 not authorized. ADR0008 preserves official sequence, stack and modules.
 
 | Phase | Phạm vi | Điều kiện kết thúc | Chưa được tự làm |
 | --- | --- | --- | --- |

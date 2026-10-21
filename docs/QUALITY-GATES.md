@@ -5,8 +5,8 @@ Gates là điều kiện kỹ thuật và review; không là bằng chứng app 
 | Gate | Điều kiện | Automated hiện tại | Human / external bắt buộc |
 | --- | --- | --- | --- |
 | G00 Foundation | Naming, architecture, syntax/links, pinned SDK/deps, locked restore, build/lint/tests | scripts/verify.ps1 | Review scope/ADR/safety, không tự ký thay owner |
-| G01 Module contract | Requirements mapping, API semantics, capability/errors/cancel, boundary tests | Scaffold only | Module owner + reviewer, evidence rõ missing tests |
-| G02 Measurement | Golden data, units/sentinels/reset/gaps, source parity, uncertainty | Generic measurement tests only | Independent method review; không suy completeness |
+| G01 Module contract | Requirements mapping, API semantics, capability/errors/cancel, boundary tests |01A-01C partial: supplied-reader/UI-model contract, cancel/fault/drain/context tests; hard native timeout/endurance and real UI not qualified | Module owner + reviewer, evidence rõ missing tests |
+| G02 Measurement | Golden data, units/sentinels/reset/gaps, source parity, uncertainty |01A golden calculations +01B provenance/gap/clock fixtures; no real-source parity | Independent method review; không suy completeness |
 | G03 Safety/security/legal | Threat model, privileges/native surface, licenses/transitives/provenance | Phase00 heuristics + NuGet audit | License/security reviewer; exact artifact check |
 | G04 Lab compatibility | Explicit authorized machines/scenarios, overhead, suspend/resume, cleanup | Chưa triển khai | Người vận hành lab và reviewer ghi kết quả |
 | G05 Product | Accessibility, UX, retention/migration/export privacy, 8h endurance | Chưa triển khai | Product/QA sign-off trên build candidate |

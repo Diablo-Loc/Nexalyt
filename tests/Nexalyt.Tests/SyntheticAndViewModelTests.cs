@@ -1,7 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Nexalyt.Desktop;
 using Nexalyt.Domain;
-using Nexalyt.Modules.Telemetry;
+using Nexalyt.Tests.Fixtures;
 
 [assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]
 
@@ -34,13 +34,13 @@ public sealed class SyntheticAndViewModelTests
     [TestMethod]
     public async Task ViewModelNotifiesAndShowsSyntheticLabel()
     {
-        var viewModel = new MainViewModel(new SyntheticMeasurementProvider(new FixedTime()));
+        await using var viewModel = new MainViewModel(new SyntheticMeasurementProvider(new FixedTime()));
         var changed = new List<string?>();
         viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
         await viewModel.LoadAsync(CancellationToken.None);
         StringAssert.Contains(viewModel.Title, "Nexalyt");
-        StringAssert.Contains(viewModel.DemoText, "Synthetic");
-        CollectionAssert.Contains(changed, nameof(MainViewModel.DemoText));
+        StringAssert.Contains(viewModel.ReadingsText, "Synthetic");
+        CollectionAssert.Contains(changed, nameof(MainViewModel.ReadingsText));
     }
 
     private sealed class FixedTime : TimeProvider

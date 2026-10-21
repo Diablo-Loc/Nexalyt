@@ -9,7 +9,7 @@ Nexalyt.Desktop (assembly Nexalyt, executable Nexalyt.exe)
           -> Nexalyt.Domain
 ```
 
-Mũi tên là ProjectReference trực tiếp; transitive type visibility vẫn tuân theo quyền sở hữu. Domain không tham chiếu app/Windows/UI. Desktop là composition root, được tạo provider cụ thể; ViewModel nhận interface. View chỉ lifecycle/binding. Contracts chứa DTO/interfaces thuần, không gọi hệ điều hành. Telemetry hiện chỉ chứa synthetic provider.
+Arrows are direct ProjectReferences; ownership still governs transitive visibility. Domain has no app/Windows/UI dependency, including the new pure calculation core. Desktop is composition root; ViewModel receives an interface; views handle binding/lifecycle only. Contracts remain data/interfaces, no OS calls. Telemetry has an inactive default; synthetic provider moved to test fixtures and is excluded from shipping assemblies. No graph/project/package expansion in01A.
 
 | Module tương lai | Sở hữu | Giao tiếp / hạn chế |
 | --- | --- | --- |
@@ -30,11 +30,17 @@ Chưa tạo empty project cho các module này: đây là ownership map, không 
 
 ## Runtime tương lai
 
+01B adds IObservationProvider/MetricObservation without breaking the inactive legacy UI contract. WindowsObservationProvider has injected read-only API seam, immediate overlap rejection and no queue/scheduler. The internal WindowsSystemReader has four pinned compile-only imports, no registration/factory. ADR0011 specifies provenance, per-metric timing, failures, source guard and missing native/worker/lab evidence. No graph/package/privilege expansion; future non-UI worker/hang containment belongs to01C before activation.
+
 Explicit session lifecycle Created -> Starting -> Running -> Stopping -> Completed/Failed/Cancelled. Provider trả capability và lỗi có kiểu; không giả success. Cancel và dispose phải có timeout; driver/native hang có thể cần process isolation theo ADR, cancellation token không thể bảo đảm ngắt native call. Bounded queues drop policy và lost-count hiển thị cho báo cáo. Dispatcher cập nhật UI theo batch, không mỗi sensor tick.
+
+01C implements typed MetricCard presentation and a single owned refresh worker inside the existing ViewModel; no extra orchestration/service abstraction. ADR0012 records UI affinity, bounded snapshot/identity checks, cancellation/terminal drain, source-preserving display freshness and the still-open hard-native-containment gate. Existing native imports remain unregistered. No queue/polling/persistence/OS hooks introduced; close/UI behavior still requires real UI tests after explicit permission.
 
 ## Offline data
 
 Phase00 không ghi app data. Recording/history bắt đầu thiết kế và triển khai có gate từ 01; storage phục vụ recovery/journal trước actions04–05. Local store tương lai per-user dưới LocalAppData/Nexalyt, schema version, migration backup và atomic writes. Chọn SQLite hay định dạng khác phải qua ADR và test migration/quota/corruption trước khi thêm package. Retention và giới hạn storage nằm trong DATA-POLICY.md. Không cloud sync, analytics hoặc updater trong shell.
+
+Owner-approved01E1 implements HistoryFrame validation/accounting and InMemoryHistoryBuffer inside existing Telemetry, with supplied-data tests only. See [history/recording spec](HISTORY-RECORDING.md), [ADR0013](adr/0013-bounded-history-recording-design.md). No project/interface/package/graph change or UI/runtime composition change. RAM is volatile; no queue/store/privacy projection to disk or migration implementation. SQLite remains an unselected research candidate.01E2/storage/native activation needs separate gates and authority; samples cannot replace pre-effect Safe Action journals.
 
 ## Dependency enforcement
 

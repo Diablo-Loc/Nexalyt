@@ -1,0 +1,39 @@
+# ADR0011 - Compile-only Windows observation boundary
+
+Date2026-10-21. Status: development design implemented for authorized01B; independent measurement/security/interop review and native activation pending. Extends ADR0010's source boundary only; no new phase, runtime authorization or dependency. M03 remains Medium/Open.
+
+## Decision
+
+Use existing Contracts/Telemetry projects; no provider framework, extra packages/projects, WMI, sensors/ETW or driver. IObservationProvider supplements, not replaces, IMeasurementProvider. MetricObservation schema1 wraps immutable Measurement with session GUID, opaque session-local device alias, provider identity/version, capability/API/scope, sequence, per-metric monotonic capture start/end/frequency, optional actual CPU interval and cumulative discarded-read count. UTC is correlation metadata. Capability describes implemented semantics, not qualified hardware/availability; observation quality/reason records the outcome. No persistence/import schema or stable cross-machine identity is approved.
+
+WindowsObservationProvider requires injected typed IWindowsSystemReader, without a default constructor/factory. WindowsSystemReader is internal, unregistered, without static initializer. Desktop still uses InactiveMeasurementProvider. Tests never instantiate/invoke the real reader. Omitting interop would leave ABI/security unreviewable; activating it now violates the lab gate.
+
+Exactly four private kernel32.dll imports, exact names, System32-only search: GetActiveProcessorGroupCount, GetSystemTimes, GlobalMemoryStatusEx, GetSystemPowerStatus. BOOL is int32; WORD ushort; sequential FILETIME8 bytes (two uint32), MEMORYSTATUSEX64 and SYSTEM_POWER_STATUS12 on x64. Initialize MEMORYSTATUSEX.Length. Three BOOL APIs cache last error; failure with error0 yields NativeCallFailed, not success. Group-count documents zero failure, not extended-error retrieval; do not invent GetLastError there. More than one group returns unavailable before counters; no affinity change or unsupported whole-machine claim. DllImport has only blittable arguments, no unsafe blocks/dynamic loader/native handles.
+
+The former blanket import ban now has one fail-closed **compile-only** exception: scripts/NativeBoundary.ps1 pins the exact LF-normalized file hash, keeps writer/network/dependency bans, rejects interop elsewhere and rejects references to the real reader elsewhere in application source. Eight negative tooling fixtures check exact rejection reasons. Compiled assembly tests inspect imports/offsets, not invoke them. Hash/scanning are review aids, not a sandbox, independent approval or proof against indirect activation. Do not simply repin unexplained failures. Runtime flags remain false; no config unlock exists.
+
+## Timing, cancellation and faults
+
+- A pull returns exactly three immutable observations. No scheduler/queue/retry/background task; concurrent admission fails immediately. Reads execute synchronously on the caller; ValueTask does NOT make native calls asynchronous. Only a reviewed non-UI worker may call the adapter after activation gates.
+- Check cancellation before admission, between/after reads. Partial/cancelled/unexpected-failure attempts emit no batch, increment discardedReadCount and reset CPU pairing. Pre-cancellation consumes no sequence; admitted attempts do. Count means discarded poll attempts, not lost native events or guessed missed timer ticks. Stream/queue loss accounting belongs to01C.
+- CPU warms up first; pair only same session/local alias/provider and known single-group scope. Reset/invalid counters, failed CPU API, bad clock, long gap and cancelled attempt cannot bridge an old baseline. A new provider/GUID is mandatory on start/resume/device/boot change. Suspend detection is not implemented; a short suspend cannot be inferred safely from cadence and must be wired before activation.
+- Interval is between completed CPU captures, not requested cadence. Capture windows expose duration; RAM/battery are sequential volatile snapshots, not atomic simultaneous values. CPU denominator stays counter deltas, never UTC/polling interval.
+- Caller supplies maximumCpuInterval in(0,60s]; tests use5s, not a universally validated sampling profile. Backward UTC or UTC/monotonic disagreement >1s segments CPU. The1s tolerance is explicit correlation policy, not a clock-accuracy claim; smaller UTC adjustments cannot affect CPU arithmetic. Frequency change/backwards capture fails without clamping.
+- Load/entrypoint/architecture/access exceptions become fixed non-sensitive per-metric Unavailable reasons; other valid metrics continue. No elevation/demo fallback. Unexpected faults propagate after clearing state; a future controller must display a sanitized fault.
+
+Cancellation cannot interrupt a hung P/Invoke. This slice bounds operations/admission, **not wall-clock execution time**. No abandoned-worker timeout is claimed as isolation. Before activation,01C must define worker ownership, stop/resume/errors/hang containment and obtain specialist review; hard termination may require a separately reviewed process boundary. R06 remains partial until this and lab/endurance evidence exist.
+
+## Evidence and remaining gates
+
+R04: MetricObservationTests checks schema/invariants; WindowsObservationProviderTests checks provenance/scope/time, immutability and null-vs-zero. R06: fake cancellation/discard, overlap, clock/gap/fault recovery tests; not native hang containment. R07: supplied golden counters and NativeBoundaryTests inspect compiled ABI; no physical-machine/API parity. Existing64 tests retained. Actual totals/commands belong in the Phase01 plan/receipt.
+
+Before activation: independent ABI/security/measurement review; explicitly authorized serviced Windows11 x64 client; first/idle/load readings and semantics-aware parity; failure/permission, battery absent/unknown/AC/DC, one/multiple processor groups, start/cancel/suspend/resume, worker/hang, overhead/endurance/privacy scenarios. M03 build qualification and real-source adapter qualification are separate. No host sampling/UI launch, Windows update, REA, LHM/PresentMon, Phase02, commit/push/merge/release authority. Source rollback needs no OS rollback because native code was not run.
+
+## Primary references checked2026-10-21
+
+- Microsoft [GetSystemTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes), [processor groups](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getactiveprocessorgroupcount).
+- Microsoft [GlobalMemoryStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-globalmemorystatusex), [MEMORYSTATUSEX](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex).
+- Microsoft [GetSystemPowerStatus](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getsystempowerstatus), [SYSTEM_POWER_STATUS](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-system_power_status).
+- Microsoft [interop best practices](https://learn.microsoft.com/en-us/dotnet/standard/native-interop/best-practices), [DLL search attribute](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.defaultdllimportsearchpathsattribute?view=net-10.0), [System32 flag](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.dllimportsearchpath?view=net-10.0), [SetLastError](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.dllimportattribute.setlasterror?view=net-10.0).
+
+Original implementation follows documented ABI/semantics; no proprietary component copied or redistributable downloaded. Only OS-provided imports declared, no new app/test dependency. This is not legal clearance for the eventual product.
