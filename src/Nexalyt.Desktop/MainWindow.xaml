@@ -8,14 +8,19 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32">
       <TextBlock Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding Status}" FontSize="16" Margin="0,16,0,16" TextWrapping="Wrap"
-                 AutomationProperties.LiveSetting="Polite" />
-      <WrapPanel Margin="0,0,0,16">
-        <Button Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
-                AutomationProperties.Name="Refresh inactive observations" Padding="16,8" Margin="0,0,12,8" />
-        <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
-                AutomationProperties.Name="Cancel current refresh" Padding="16,8" Margin="0,0,0,8" />
-      </WrapPanel>
+      <StackPanel x:Name="RefreshPanel">
+        <TextBlock Text="{Binding Status}" FontSize="16" Margin="0,16,0,8" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBlock Text="{Binding RefreshGuidance}" TextWrapping="Wrap" Margin="0,0,0,16"
+                   AutomationProperties.LiveSetting="Polite" />
+        <WrapPanel Margin="0,0,0,16">
+          <Button Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
+                  AutomationProperties.Name="Refresh inactive observations" Padding="16,8" Margin="0,0,12,8" />
+          <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
+                  AutomationProperties.Name="Cancel current refresh" Padding="16,8" Margin="0,0,0,8" />
+        </WrapPanel>
+      </StackPanel>
       <ItemsControl ItemsSource="{Binding Cards}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="{x:Type local:MetricCard}">

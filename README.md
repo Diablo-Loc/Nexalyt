@@ -10,6 +10,8 @@ Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offli
 
 Current scope/next step: [PROJECT_STATUS](PROJECT_STATUS.md), [Phase01 delivery](docs/plans/phase-01-trusted-monitor.md), [acceptance ADR](docs/adr/0010-phase01-delivery-boundary.md), [M03 ledger](docs/audit/PHASE00-FINDINGS.md). All [9 groups](docs/PRODUCT-MODULES.md) remain in scope; no Windows mutation. REA remains an [inactive optional candidate](docs/RESEARCH-TOOLS.md).
 
+01C3 adds current-display quality counts and actionable inactive/error/cancel/drain/stale guidance. Refresh is explicit, never an automatic retry or adapter activation; a read failure hides current values but preserves RAM history. Counts distinguish Synthetic from Measured; accepted data is not hardware qualification. Nonshown WPF panel binding tests do not certify full UI/accessibility/lab behavior.
+
 01E1 bounded RAM buffer retains Conditional Technical PASS/checkpoint96cf2ad;01C2 connects it to Dashboard under the latest Phase01 Product Delivery authorization. [History contract](docs/HISTORY-RECORDING.md), [ADR0013](docs/adr/0013-bounded-history-recording-design.md). [ADR0014](docs/adr/0014-managed-recording-file-proposal.md) records the focused HR12 candidate/lab review; HR12/01E2 persistence stay blocked, NOT all Phase01. No persistent queue/store/new dependency; no repeated approval/research loop without new evidence. Phase02 unauthorized; native/full UI/heap/endurance/lab gates Open.
 
 Đọc [SETUP-WINDOWS](docs/SETUP-WINDOWS.md), [STATUS](docs/STATUS.md), [SAFETY](docs/SAFETY.md), [QUALITY-GATES](docs/QUALITY-GATES.md), rồi [CODEX-HANDOFF](docs/CODEX-HANDOFF.md).

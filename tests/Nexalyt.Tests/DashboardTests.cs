@@ -17,9 +17,13 @@ public sealed class DashboardTests
         IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         await using var model = new MainViewModel(provider);
         Assert.AreEqual(DashboardState.Idle, model.State);
+        StringAssert.Contains(model.RefreshGuidance, "Choose Refresh");
         Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A"));
         await model.LoadAsync(CancellationToken.None);
         Assert.AreEqual(DashboardState.Ready, model.State);
+        StringAssert.Contains(model.RefreshGuidance, "inactive by design");
+        StringAssert.Contains(model.RefreshGuidance, "cannot activate adapters");
+        StringAssert.Contains(model.ReadingSummary, "Measured: 0; Synthetic: 0; Unavailable: 3; Invalid: 0; Stale: 0");
         Assert.HasCount(3, model.Cards);
         Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason == "LiveAdapterNotActivated" &&
             card.Observation?.Capability.Api == "NotActivated" && card.ProviderId == "inactive/v1"));
@@ -54,6 +58,9 @@ public sealed class DashboardTests
         CollectionAssert.Contains(changed, nameof(MainViewModel.Cards));
         CollectionAssert.Contains(changed, nameof(MainViewModel.ReadingsText));
         CollectionAssert.Contains(changed, nameof(MainViewModel.CanRefresh));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.ReadingSummary));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.RefreshGuidance));
+        StringAssert.Contains(model.ReadingSummary, "Measured: 0; Synthetic: 2");
         Assert.ThrowsExactly<NotSupportedException>(() => ((IList<MetricCard>)model.Cards).Clear());
     }
 
@@ -96,6 +103,8 @@ public sealed class DashboardTests
         Assert.AreEqual(MeasurementQuality.Synthetic, original.Measurement.Quality);
         StringAssert.Contains(model.Cards[0].SourceDetails, "source quality Synthetic");
         Assert.AreEqual(1, provider.Calls); // freshness tick never polls
+        StringAssert.Contains(model.ReadingSummary, "Measured: 0; Synthetic: 0; Unavailable: 0; Invalid: 0; Stale: 2");
+        StringAssert.Contains(model.RefreshGuidance, "Display freshness expired");
     }
 
     [TestMethod]
@@ -152,8 +161,10 @@ public sealed class DashboardTests
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.IsFalse(model.CanRefresh);
             Assert.IsTrue(model.CanCancel);
+            StringAssert.Contains(model.RefreshGuidance, "Cancel requests cancellation");
             await model.CancelRefreshAsync();
             Assert.AreEqual(DashboardState.Cancelling, model.State);
+            StringAssert.Contains(model.RefreshGuidance, "retry is disabled");
             Assert.IsFalse(load.IsCompleted);
             await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => model.LoadAsync(CancellationToken.None));
             Assert.AreEqual(1, provider.Calls);
@@ -166,6 +177,7 @@ public sealed class DashboardTests
         }
 
         Assert.AreEqual(DashboardState.Cancelled, model.State);
+        StringAssert.Contains(model.RefreshGuidance, "no late result");
         Assert.IsTrue(model.CanRefresh);
         Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A"));
         provider.Read = _ => ValueTask.FromResult<IReadOnlyList<MetricObservation>>(provider.Batch(sequence: 1));
@@ -193,6 +205,7 @@ public sealed class DashboardTests
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             stop = model.StopAsync();
             Assert.AreEqual(DashboardState.Stopping, model.State);
+            StringAssert.Contains(model.RefreshGuidance, "No replacement worker");
             Assert.IsFalse(stop.IsCompleted);
             Assert.IsFalse(model.CanRefresh);
         }
@@ -207,6 +220,7 @@ public sealed class DashboardTests
         }
 
         Assert.AreEqual(DashboardState.Stopped, model.State);
+        StringAssert.Contains(model.RefreshGuidance, "cannot restart");
         Assert.AreEqual("MonitorStopped", model.Cards[0].Reason);
         Assert.AreEqual("N/A", model.Cards[0].ValueText);
         await model.StopAsync(); // idempotent terminal stop
@@ -225,10 +239,16 @@ public sealed class DashboardTests
         Assert.AreEqual("ObservationReadFailed", model.Cards[0].Reason);
         Assert.AreEqual("N/A", model.Cards[0].ValueText);
         Assert.IsFalse(model.ReadingsText.Contains("private-user-path", StringComparison.Ordinal));
+        StringAssert.Contains(model.RefreshGuidance, "Choose Refresh to retry manually");
+        Assert.IsFalse(model.RefreshGuidance.Contains("private-user-path", StringComparison.Ordinal));
+        StringAssert.Contains(model.ReadingSummary, "No current snapshot");
+        Assert.AreEqual(1, model.HistoryFrameCount); // failed attempt cannot erase historical evidence
         provider.Read = _ => ValueTask.FromResult<IReadOnlyList<MetricObservation>>(provider.Batch(sequence: 1));
         await model.LoadAsync(CancellationToken.None);
         Assert.AreEqual(DashboardState.Ready, model.State);
         Assert.AreEqual(3, provider.Calls); // no automatic retry
+        Assert.AreEqual(2, model.HistoryFrameCount);
+        StringAssert.Contains(model.RefreshGuidance, "Snapshot accepted");
     }
 
     [TestMethod]
@@ -263,6 +283,9 @@ public sealed class DashboardTests
             Assert.AreEqual(DashboardState.Faulted, model.State);
             Assert.AreEqual("CancellationCallbackFailed", model.Cards[0].Reason);
             Assert.IsFalse(model.CanRefresh);
+            StringAssert.Contains(model.RefreshGuidance, "cancellation callback failed");
+            StringAssert.Contains(model.RefreshGuidance, "drain before retry");
+            Assert.IsFalse(model.RefreshGuidance.Contains("private callback", StringComparison.Ordinal));
         }
         finally
         {
@@ -272,6 +295,7 @@ public sealed class DashboardTests
 
         Assert.AreEqual(DashboardState.Faulted, model.State);
         Assert.AreEqual("CancellationCallbackFailed", model.Cards[0].Reason);
+        StringAssert.Contains(model.RefreshGuidance, "Choose Refresh to retry manually");
     }
 
     [TestMethod]
@@ -312,6 +336,26 @@ public sealed class DashboardTests
         await model.LoadAsync(CancellationToken.None);
         Assert.AreEqual(DashboardState.Faulted, model.State);
         Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason == "ObservationContractViolation"));
+        StringAssert.Contains(model.RefreshGuidance, "source data failed validation");
+        StringAssert.Contains(model.RefreshGuidance, "Choose Refresh to retry manually");
+    }
+
+    [TestMethod]
+    public async Task MixedQualitySummaryNeverPromotesSyntheticOrMissingValuesToMeasurements()
+    {
+        var provider = new FixtureProvider();
+        var qualities = Enum.GetValues<MeasurementQuality>();
+        provider.Catalog = Array.AsReadOnly(qualities.Select(quality =>
+            new MetricCapability(quality.ToString(), "%", "SuppliedFixture", "fixture-only")).ToArray());
+        provider.Read = _ => ValueTask.FromResult<IReadOnlyList<MetricObservation>>(Array.AsReadOnly(
+            qualities.Select((quality, index) => provider.Observation(index, quality: quality, value: 0)).ToArray()));
+        await using var model = new MainViewModel(provider);
+        await model.LoadAsync(CancellationToken.None);
+        StringAssert.Contains(model.ReadingSummary, "Measured: 1; Synthetic: 1; Unavailable: 1; Invalid: 1; Stale: 1");
+        Assert.AreEqual(2, model.Cards.Count(card => card.ValueText == "0"));
+        Assert.AreEqual(3, model.Cards.Count(card => card.ValueText == "N/A"));
+        StringAssert.Contains(model.RefreshGuidance, "Synthetic is not a machine measurement");
+        Assert.AreEqual(1, provider.Calls);
     }
 
     [TestMethod]

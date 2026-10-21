@@ -95,6 +95,36 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public bool CanRefresh => !_stopping && _drained is null;
     public bool CanCancel => State == DashboardState.Refreshing;
     public string Status => $"Monitor — {State} — live activation remains gated; no optimization";
+    public string ReadingSummary => State == DashboardState.Ready
+        ? $"Current display — Measured: {Cards.Count(card => card.Quality == MeasurementQuality.Measured)}; " +
+            $"Synthetic: {Cards.Count(card => card.Quality == MeasurementQuality.Synthetic)}; " +
+            $"Unavailable: {Cards.Count(card => card.Quality == MeasurementQuality.Unavailable)}; " +
+            $"Invalid: {Cards.Count(card => card.Quality == MeasurementQuality.Invalid)}; " +
+            $"Stale: {Cards.Count(card => card.Quality == MeasurementQuality.Stale)}. N/A is not zero."
+        : "No current snapshot is displayed. RAM history, if present, is historical only.";
+    public string RefreshGuidance => State switch
+    {
+        DashboardState.Idle => "Choose Refresh to request one snapshot. There is no automatic collection or retry.",
+        DashboardState.Refreshing => "Reading one snapshot off the UI thread. Cancel requests cancellation; no second refresh is admitted.",
+        DashboardState.Cancelling => "Cancellation requested. Waiting for the owned read and callbacks to finish; retry is disabled until they drain.",
+        DashboardState.Cancelled => "Refresh cancelled; no late result is displayed. Choose Refresh to try again after the attempt drains.",
+        DashboardState.Faulted => FaultGuidance + (CanRefresh
+            ? " Choose Refresh to retry manually. No automatic retry or elevation."
+            : " Waiting for the owned attempt to drain before retry. No automatic retry or elevation."),
+        DashboardState.Stopping => "Stopping: waiting for the owned read and callbacks. No replacement worker or new refresh is allowed.",
+        DashboardState.Stopped => "Monitor stopped. This monitor instance cannot restart; no current values are retained.",
+        _ when Cards.All(card => card.Reason == "LiveAdapterNotActivated" && card.Capability.Api == "NotActivated") =>
+            "Live collection is inactive by design. Refresh cannot activate adapters. N/A does not mean a hardware fault.",
+        _ when Cards.Any(card => card.Reason == "DisplayFreshnessExpired") =>
+            "Display freshness expired or its clock changed. Choose Refresh for a new snapshot; RAM history is not a current reading.",
+        _ => "Snapshot accepted, not proof of source accuracy or availability. Inspect each quality/reason; Synthetic is not a machine measurement. Choose Refresh for another snapshot.",
+    };
+    private string FaultGuidance => Cards[0].Reason switch
+    {
+        "ObservationContractViolation" => "Snapshot rejected: source data failed validation. No partial or fabricated values are displayed.",
+        "CancellationCallbackFailed" => "A cancellation callback failed. Current values are hidden; this does not prove the source stopped safely.",
+        _ => "The snapshot could not be read. Current values are hidden; private exception details are not displayed.",
+    };
     public IReadOnlyList<string> HistoryMetrics { get; }
     public IReadOnlyList<MetricObservation> HistoryReadings { get; private set; } = [];
     public int HistoryFrameCount => _historySnapshot?.Frames.Count ?? 0;
@@ -390,6 +420,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         Cards = cards;
         PropertyChanged?.Invoke(this, new(nameof(Cards)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingsText)));
+        PropertyChanged?.Invoke(this, new(nameof(ReadingSummary)));
+        PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance)));
     }
 
     private void SetState(DashboardState state)
@@ -401,7 +433,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
     }
 
-    private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory)];
+    private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(ReadingSummary), nameof(RefreshGuidance),
+        nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory)];
     private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistorySummary), nameof(CanClearHistory)];
 }

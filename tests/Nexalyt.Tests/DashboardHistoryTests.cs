@@ -17,6 +17,94 @@ namespace Nexalyt.Tests;
 public sealed class DashboardHistoryTests
 {
     [STATestMethod(UseSTASynchronizationContext = true)]
+    public async Task ActualWpfRefreshPanelReflectsFailureManualRetryDrainAndStaleWithoutWindow()
+    {
+        var document = XDocument.Load(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var fragment = document.Descendants().Single(element => element.Attribute(xaml + "Name")?.Value == "RefreshPanel");
+        foreach (var handler in fragment.Descendants().Attributes("Click").ToArray()) { handler.Remove(); }
+        var view = (StackPanel)XamlReader.Parse(fragment.ToString());
+        var text = view.Children.OfType<TextBlock>().ToArray();
+        var buttons = view.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().ToArray();
+        var provider = new SuppliedProvider();
+        var clock = new DisplayClock();
+        await using var model = new MainViewModel(provider, clock);
+        view.DataContext = model;
+        void PumpBindings() => view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        try
+        {
+            PumpBindings();
+            Assert.IsTrue(buttons[0].IsEnabled);
+            Assert.IsFalse(buttons[1].IsEnabled);
+            StringAssert.Contains(text[2].Text, "Choose Refresh");
+            await model.LoadAsync(CancellationToken.None);
+            PumpBindings();
+            StringAssert.Contains(text[1].Text, "Measured: 0; Synthetic: 1; Unavailable: 1");
+            provider.BeforeRead = () => throw new IOException("private-path-and-token");
+            await model.LoadAsync(CancellationToken.None);
+            PumpBindings();
+            StringAssert.Contains(text[0].Text, "Faulted");
+            StringAssert.Contains(text[1].Text, "No current snapshot");
+            StringAssert.Contains(text[2].Text, "Choose Refresh to retry manually");
+            Assert.IsFalse(text.Any(item => item.Text.Contains("private-path-and-token", StringComparison.Ordinal)));
+            Assert.AreEqual(1, model.HistoryFrameCount);
+            Assert.IsTrue(buttons[0].IsEnabled);
+
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            provider.BeforeRead = async () => { entered.SetResult(); await release.Task; };
+            var retry = model.LoadAsync(CancellationToken.None);
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                PumpBindings();
+                Assert.IsFalse(buttons[0].IsEnabled);
+                Assert.IsTrue(buttons[1].IsEnabled);
+                StringAssert.Contains(text[2].Text, "Cancel requests cancellation");
+                await model.CancelRefreshAsync();
+                PumpBindings();
+                Assert.IsFalse(buttons[0].IsEnabled);
+                Assert.IsFalse(buttons[1].IsEnabled);
+                StringAssert.Contains(text[2].Text, "retry is disabled");
+            }
+            finally
+            {
+                release.TrySetResult();
+                await retry.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+
+            PumpBindings();
+            Assert.IsTrue(buttons[0].IsEnabled);
+            Assert.IsFalse(buttons[1].IsEnabled);
+            StringAssert.Contains(text[2].Text, "no late result");
+            Assert.AreEqual(1, model.HistoryFrameCount);
+            provider.BeforeRead = null;
+            await model.LoadAsync(CancellationToken.None);
+            PumpBindings();
+            StringAssert.Contains(text[0].Text, "Ready");
+            StringAssert.Contains(text[2].Text, "Snapshot accepted");
+            Assert.AreEqual(2, model.HistoryFrameCount);
+            clock.Ticks += 5000;
+            model.ExpireReadings();
+            PumpBindings();
+            StringAssert.Contains(text[1].Text, "Measured: 0; Synthetic: 0; Unavailable: 1; Invalid: 0; Stale: 1");
+            StringAssert.Contains(text[2].Text, "Display freshness expired");
+            await model.StopAsync();
+            PumpBindings();
+            Assert.IsFalse(buttons[0].IsEnabled);
+            Assert.IsFalse(buttons[1].IsEnabled);
+            StringAssert.Contains(text[2].Text, "cannot restart");
+        }
+        finally
+        {
+            foreach (var item in text) { BindingOperations.ClearAllBindings(item); }
+            foreach (var button in buttons) { BindingOperations.ClearAllBindings(button); }
+            view.DataContext = null;
+            PumpBindings();
+        }
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
     public async Task ActualWpfHistoryControlsBindSelectAndClearWithoutOpeningAWindow()
     {
         // Exercise the real history XAML fragment's WPF bindings, not a second view definition.

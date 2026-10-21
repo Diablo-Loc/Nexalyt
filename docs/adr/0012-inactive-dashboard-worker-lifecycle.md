@@ -34,6 +34,10 @@ Read-only fixed-height virtualizing WPF DataGrid plus metric selector/clear, exp
 
 Primary guidance: Microsoft [WPF control virtualization](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/optimizing-performance-controls), [MSTest STA continuation support](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-mstest-writing-tests-controlling-execution). Existing pinned MSTest4.5.1 and inbox WPF only; no tool/package change. UI virtualization is not a replacement for data bounds.
 
+## 01C3 - actionable refresh guidance
+
+01C3 adds derived ReadingSummary/RefreshGuidance, no separate error/result store: distinguish Measured/Synthetic/Unavailable/Invalid/Stale counts from mere frame acceptance; inactive Refresh never activates adapters, freshness expiry does not imply a hardware fault. Fixed read/contract/cancellation-callback help contains no exception text and permits only an explicit Refresh after the owned attempt drains. No auto retry, escalation or history clearing on failure. Existing state/card notifications update the help/counts, including freshness ticks and final drain; no polling added. A second STA test binds the actual refresh-panel fragment and verifies fault/cancel/drain/manual recovery/stale/stop controls without Window/Show. Human keyboard/Narrator/DPI/full Window lifecycle and native tests are still unrun, not waived by component tests. Exact evidence/requirements are in the delivery plan.
+
 ## Primary semantics checked2026-10-21
 
 Microsoft [Task.Run](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.run?view=net-10.0), [CancelAsync](https://learn.microsoft.com/en-us/dotnet/api/system.threading.cancellationtokensource.cancelasync?view=net-10.0), [WPF threading](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/threading-model). Implementation is original; no redistributed component/dependency introduced. Results/requirement mapping are in the Phase01 plan. Latest owner permits a safe feature-branch milestone checkpoint, not merge/push/release, tool install, REA, native execution or Windows change.
