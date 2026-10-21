@@ -254,6 +254,13 @@ public sealed partial class ConfigurationValidationTests
         var document = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml"));
         Assert.IsTrue(document.Root!.Attribute("Background")!.Value.Contains("SystemColors.WindowBrushKey", StringComparison.Ordinal));
         Assert.IsTrue(document.Root.Attribute("Foreground")!.Value.Contains("SystemColors.WindowTextBrushKey", StringComparison.Ordinal));
+        Assert.AreEqual("True", document.Root.Attribute("UseLayoutRounding")!.Value);
+        Assert.AreEqual("{Binding ElementName=RefreshButton}", document.Root.Attribute("FocusManager.FocusedElement")!.Value);
+        Assert.AreEqual("Once", document.Descendants().Single(element => element.Name.LocalName == "DataGrid")
+            .Attribute("KeyboardNavigation.TabNavigation")!.Value);
+        var manifest = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/app.manifest"));
+        XNamespace settings = "http://schemas.microsoft.com/SMI/2016/WindowsSettings";
+        Assert.AreEqual("PerMonitorV2", manifest.Descendants(settings + "dpiAwareness").Single().Value);
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         var buttons = document.Descendants(presentation + "Button").ToArray();
         Assert.AreEqual(3, buttons.Length);

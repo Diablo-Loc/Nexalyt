@@ -246,29 +246,35 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 _readCancellation = null;
             }
 
-            if (cancelRequest is not null)
+            try
             {
-                try
+                if (cancelRequest is not null)
                 {
-                    await cancelRequest;
-                }
-                catch (Exception exception) when (exception is not OutOfMemoryException)
-                {
-                    SetCards(MissingCards("CancellationCallbackFailed"));
-                    SetState(_stopping ? DashboardState.Stopping : DashboardState.Faulted);
+                    try
+                    {
+                        await cancelRequest;
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        SetCards(MissingCards("CancellationCallbackFailed"));
+                        SetState(_stopping ? DashboardState.Stopping : DashboardState.Faulted);
+                    }
                 }
             }
-
-            lock (_lifecycleGate)
+            finally
             {
-                cancellation.Dispose();
-                _readCancellation = null;
-                _cancelRequest = null;
-                _drained = null;
-            }
+                lock (_lifecycleGate)
+                {
+                    cancellation.Dispose();
+                    _readCancellation = null;
+                    _cancelRequest = null;
+                    _drained = null;
+                }
 
-            SetState(_stopping ? DashboardState.Stopped : State);
-            drained.TrySetResult();
+                // Notification failures must propagate, but cannot strand a stop after work/callbacks drained.
+                try { SetState(_stopping ? DashboardState.Stopped : State); }
+                finally { drained.TrySetResult(); }
+            }
         }
     }
 

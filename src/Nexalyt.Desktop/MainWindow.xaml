@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Nexalyt.Desktop"
         Title="{Binding Title}" Width="960" Height="760" MinWidth="560" MinHeight="360"
+        UseLayoutRounding="True" FocusManager.FocusedElement="{Binding ElementName=RefreshButton}"
         Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
         Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -15,7 +16,7 @@
         <TextBlock Text="{Binding RefreshGuidance}" TextWrapping="Wrap" Margin="0,0,0,16"
                    AutomationProperties.LiveSetting="Polite" />
         <WrapPanel Margin="0,0,0,16">
-          <Button Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
+          <Button x:Name="RefreshButton" Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
                   AutomationProperties.Name="Refresh inactive observations" Padding="16,8" Margin="0,0,12,8" />
           <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
                   AutomationProperties.Name="Cancel current refresh" Padding="16,8" Margin="0,0,0,8" />
@@ -51,6 +52,7 @@
                     AutomationProperties.Name="Clear volatile history only" Padding="12,4" Margin="0,0,0,12" />
           </WrapPanel>
           <DataGrid ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
+                    KeyboardNavigation.TabNavigation="Once"
                     ClipboardCopyMode="None"
                     CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" Height="220"
                     EnableRowVirtualization="True" EnableColumnVirtualization="True"

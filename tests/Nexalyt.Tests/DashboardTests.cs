@@ -477,6 +477,39 @@ public sealed class DashboardTests
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    [TestMethod]
+    public async Task FinalNotificationFailureCannotStrandAnAlreadyDrainedStop()
+    {
+        var provider = new FixtureProvider();
+        var entered = NewSignal();
+        var release = NewSignal();
+        provider.Read = async _ => { entered.SetResult(); await release.Task; return provider.Batch(); };
+        await using var model = new MainViewModel(provider);
+        var throwOnce = true;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.State) && model.State == DashboardState.Stopped && throwOnce)
+            {
+                throwOnce = false;
+                throw new InvalidOperationException("Fixture UI notification failed");
+            }
+        };
+        var load = model.LoadAsync(CancellationToken.None);
+        Task? stop = null;
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            stop = model.StopAsync();
+            Assert.IsFalse(stop.IsCompleted);
+        }
+        finally { release.TrySetResult(); }
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => load);
+        await stop!.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.AreEqual(DashboardState.Stopped, model.State);
+        Assert.IsFalse(model.CanRefresh);
+        Assert.AreEqual(0, model.HistoryFrameCount);
+    }
+
     // Managed test pump only: no WPF Window, Dispatcher, native import or UI launch.
     private sealed class FixtureUiContext : SynchronizationContext, IDisposable
     {
