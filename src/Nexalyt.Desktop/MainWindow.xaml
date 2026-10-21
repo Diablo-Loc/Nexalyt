@@ -34,6 +34,44 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
+        <StackPanel>
+          <TextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap" Margin="0,0,0,12" />
+          <WrapPanel>
+            <Label Content="_Metric" Target="{Binding ElementName=HistoryMetricSelector}" />
+            <ComboBox x:Name="HistoryMetricSelector" ItemsSource="{Binding HistoryMetrics}"
+                      SelectedItem="{Binding SelectedHistoryMetric, Mode=TwoWay}"
+                      AutomationProperties.Name="History metric" MinWidth="220" Margin="0,0,12,12" />
+            <Button Content="_Clear RAM history" Click="OnClearHistory" IsEnabled="{Binding CanClearHistory}"
+                    AutomationProperties.Name="Clear volatile history only" Padding="12,4" Margin="0,0,0,12" />
+          </WrapPanel>
+          <DataGrid ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
+                    ClipboardCopyMode="None"
+                    CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" Height="220"
+                    EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                    VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
+                    AutomationProperties.Name="Historical source observations, not live or saved">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Sequence" Binding="{Binding Sequence}" />
+              <DataGridTextColumn Header="Source UTC" Binding="{Binding Measurement.TimestampUtc}" />
+              <DataGridTextColumn Header="Value" Binding="{Binding Measurement.Value, TargetNullValue=N/A}" />
+              <DataGridTextColumn Header="Unit" Binding="{Binding Measurement.Unit}" />
+              <DataGridTextColumn Header="Source quality" Binding="{Binding Measurement.Quality}" />
+              <DataGridTextColumn Header="Reason" Binding="{Binding Measurement.Reason}" />
+              <DataGridTextColumn Header="Source" Binding="{Binding ProviderId}" />
+              <DataGridTextColumn Header="Provider version" Binding="{Binding ProviderVersion}" />
+              <DataGridTextColumn Header="Source API" Binding="{Binding Capability.Api}" />
+              <DataGridTextColumn Header="Scope" Binding="{Binding Capability.Scope}" />
+              <DataGridTextColumn Header="Device alias" Binding="{Binding DeviceAlias}" />
+              <DataGridTextColumn Header="Session" Binding="{Binding SessionId}" />
+              <DataGridTextColumn Header="Capture start" Binding="{Binding CaptureStarted}" />
+              <DataGridTextColumn Header="Capture end" Binding="{Binding CaptureCompleted}" />
+              <DataGridTextColumn Header="Clock Hz" Binding="{Binding TimestampFrequency}" />
+              <DataGridTextColumn Header="Source discarded" Binding="{Binding DiscardedReadCount}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </StackPanel>
+      </GroupBox>
       <TextBlock Margin="0,24,0,0" TextWrapping="Wrap"
                  Text="Live collection is inactive pending adapter and lab review. Missing readings are N/A, not zero. No Windows changes or optimization." />
     </StackPanel>

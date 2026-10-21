@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
+using Nexalyt.Modules.Telemetry;
 
 namespace Nexalyt.Desktop;
 
@@ -28,6 +29,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private readonly ReadOnlyCollection<MetricCapability> _capabilities;
     private readonly TimeProvider _time;
     private readonly TimeSpan _displayMaximumAge;
+    private readonly InMemoryHistoryBuffer _history = new();
+    private HistorySnapshot? _historySnapshot;
+    private string? _selectedHistoryMetric;
     private IReadOnlyList<MetricObservation>? _lastAccepted;
     private CancellationTokenSource? _readCancellation;
     private Task? _cancelRequest;
@@ -79,6 +83,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
 
         Cards = MissingCards("NotLoaded");
+        HistoryMetrics = Array.AsReadOnly(catalog.Select(item => item.MetricId).ToArray());
+        _selectedHistoryMetric = HistoryMetrics[0];
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -88,7 +94,41 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public DashboardState State => _state;
     public bool CanRefresh => !_stopping && _drained is null;
     public bool CanCancel => State == DashboardState.Refreshing;
-    public string Status => $"Phase 01C — {State} — live activation remains gated; no optimization";
+    public string Status => $"Monitor — {State} — live activation remains gated; no optimization";
+    public IReadOnlyList<string> HistoryMetrics { get; }
+    public IReadOnlyList<MetricObservation> HistoryReadings { get; private set; } = [];
+    public int HistoryFrameCount => _historySnapshot?.Frames.Count ?? 0;
+    public int HistoryPayloadBytes => _historySnapshot?.PayloadBytes ?? 0;
+    public long HistoryEvictedCount => _historySnapshot?.EvictedCount ?? 0;
+    public bool CanClearHistory => CanRefresh && HistoryFrameCount > 0;
+    public string HistoryStatus { get; private set; } = "NoAcceptedFrames";
+    public string HistorySummary => $"Volatile RAM only — {HistoryFrameCount}/{InMemoryHistoryBuffer.MaximumFrames} frames; " +
+        $"{HistoryPayloadBytes}/{InMemoryHistoryBuffer.MaximumPayloadBytes} accounted bytes; " +
+        $"{HistoryEvictedCount} evicted; {HistoryStatus}. Historical source values, NOT live or saved. " +
+        "5-minute age advances with accepted source frames, not the display clock.";
+
+    public string? SelectedHistoryMetric
+    {
+        get => _selectedHistoryMetric;
+        set
+        {
+            if (value is not null && !HistoryMetrics.Contains(value, StringComparer.Ordinal))
+            {
+                throw new ArgumentException("Select a declared history metric.", nameof(value));
+            }
+
+            if (_selectedHistoryMetric == value) { return; }
+            _selectedHistoryMetric = value;
+            UpdateHistoryReadings();
+            PropertyChanged?.Invoke(this, new(nameof(SelectedHistoryMetric)));
+        }
+    }
+
+    public void ClearHistory()
+    {
+        if (!CanRefresh) { throw new InvalidOperationException("HistoryClearNotReady"); }
+        ClearHistoryCore(); // Does not reset the source high-water mark or current cards.
+    }
 
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
@@ -114,12 +154,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             SetCards(MissingCards("RefreshInProgress"));
             SetState(DashboardState.Refreshing);
             var previous = _lastAccepted;
-            var observations = await Task.Run(async () =>
+            var result = await Task.Run(async () =>
             {
                 cancellation.Token.ThrowIfCancellationRequested();
                 var batch = await _provider.ReadAsync(cancellation.Token).ConfigureAwait(false);
                 cancellation.Token.ThrowIfCancellationRequested();
-                return ValidateAndSnapshot(batch, previous);
+                var observations = ValidateAndSnapshot(batch, previous);
+                var outcome = HistoryFrame.TryCreate(observations, _capabilities, out var frame);
+                cancellation.Token.ThrowIfCancellationRequested();
+                return (Observations: observations, Frame: frame, Outcome: outcome);
             }, cancellation.Token);
 
             if (_stopping || cancellation.IsCancellationRequested)
@@ -129,11 +172,29 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 return;
             }
 
+            var observations = result.Observations;
+            var receivedAt = _time.GetTimestamp();
+            var receivedFrequency = _time.TimestampFrequency;
+            cancellation.Token.ThrowIfCancellationRequested();
+            // Acceptance is a synchronous UI-owned commit; cancellation after this boundary may lose to completion.
             _lastAccepted = observations;
-            _acceptedAt = _time.GetTimestamp();
-            _acceptedFrequency = _time.TimestampFrequency;
+            _acceptedAt = receivedAt;
+            _acceptedFrequency = receivedFrequency;
+            // Preparation/encoding ran on the worker. Admission is bounded and never waits for a lock.
+            var outcome = result.Frame is { } frame ? _history.TryAppend(frame, CancellationToken.None) : result.Outcome;
+            if (outcome == HistoryResult.Accepted && result.Frame is { } accepted)
+            {
+                var first = accepted.Observations[0];
+                outcome = _history.TryGetSnapshot(first.SessionId, accepted.CaptureCompleted, first.TimestampFrequency,
+                    out var snapshot, CancellationToken.None);
+                if (outcome == HistoryResult.Accepted) { _historySnapshot = snapshot; }
+            }
+
+            HistoryStatus = outcome.ToString();
+            UpdateHistoryReadings();
             SetCards(Array.AsReadOnly(observations.Select(MetricCard.FromObservation).ToArray()));
             SetState(DashboardState.Ready);
+            NotifyHistory();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -227,6 +288,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
         SetCards(MissingCards("MonitorStopped"));
         SetState(DashboardState.Stopped);
+        _lastAccepted = null;
+        ClearHistoryCore();
     }
 
     public ValueTask DisposeAsync() => new(StopAsync());
@@ -300,6 +363,28 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private ReadOnlyCollection<MetricCard> MissingCards(string reason) =>
         Array.AsReadOnly(_capabilities.Select(capability => MetricCard.Missing(capability, _providerId, reason)).ToArray());
 
+    private void ClearHistoryCore()
+    {
+        var outcome = _history.TryReset();
+        HistoryStatus = outcome == HistoryResult.Accepted ? "Cleared" : outcome.ToString();
+        if (outcome == HistoryResult.Accepted) { _historySnapshot = null; }
+        UpdateHistoryReadings();
+        NotifyHistory();
+    }
+
+    private void UpdateHistoryReadings()
+    {
+        HistoryReadings = _historySnapshot is { } snapshot && _selectedHistoryMetric is { } metric
+            ? Array.AsReadOnly(snapshot.Frames.Select(frame => frame.Observations.Single(item => item.Capability.MetricId == metric)).ToArray())
+            : Array.Empty<MetricObservation>();
+        PropertyChanged?.Invoke(this, new(nameof(HistoryReadings)));
+    }
+
+    private void NotifyHistory()
+    {
+        foreach (var name in HistoryProperties) { PropertyChanged?.Invoke(this, new(name)); }
+    }
+
     private void SetCards(IReadOnlyList<MetricCard> cards)
     {
         Cards = cards;
@@ -316,5 +401,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
     }
 
-    private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(CanRefresh), nameof(CanCancel)];
+    private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory)];
+    private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
+        nameof(HistoryStatus), nameof(HistorySummary), nameof(CanClearHistory)];
 }

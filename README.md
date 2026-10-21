@@ -6,11 +6,11 @@ Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offli
 
 ## Bắt đầu trên Windows
 
-01C now has typed CPU/RAM/battery cards showing N/A/quality/reason and source metadata, explicit refresh/cancel and display-only stale expiration. The production default is still inactive. Managed fixture/source checks are not live UI, native accuracy or supported-Windows evidence; hard native hang containment remains an activation blocker (ADR0012).
+01C now has typed CPU/RAM/battery cards, refresh/cancel and display-only stale expiration.01C2 adds selectable read-only RAM history, source quality/provenance, truncation/budget status and Clear RAM without resetting source replay protection. Default app stays inactive/N/A, no fabricated readings. History is NOT live/saved; source-frame time drives retention, no polling. Model/supplied-reader and nonshown WPF control-binding tests are not native accuracy, complete UI or supported-Windows evidence; activation gates remain (ADR0012).
 
 Current scope/next step: [PROJECT_STATUS](PROJECT_STATUS.md), [Phase01 delivery](docs/plans/phase-01-trusted-monitor.md), [acceptance ADR](docs/adr/0010-phase01-delivery-boundary.md), [M03 ledger](docs/audit/PHASE00-FINDINGS.md). All [9 groups](docs/PRODUCT-MODULES.md) remain in scope; no Windows mutation. REA remains an [inactive optional candidate](docs/RESEARCH-TOOLS.md).
 
-Owner-approved01E1 adds a standalone bounded RAM history buffer and production-behavior unit tests, not connected to UI/live providers. See [history/recording](docs/HISTORY-RECORDING.md) and [ADR0013](docs/adr/0013-bounded-history-recording-design.md) for implemented RAM acceptance versus future recording gates. No persistent queue, disk recording, database, migration or new dependency;01E2/02 remain unauthorized and native/UI/lab gates open.
+01E1 bounded RAM buffer retains Conditional Technical PASS/checkpoint96cf2ad;01C2 connects it to Dashboard under the latest Phase01 Product Delivery authorization. [History contract](docs/HISTORY-RECORDING.md), [ADR0013](docs/adr/0013-bounded-history-recording-design.md). [ADR0014](docs/adr/0014-managed-recording-file-proposal.md) records the focused HR12 candidate/lab review; HR12/01E2 persistence stay blocked, NOT all Phase01. No persistent queue/store/new dependency; no repeated approval/research loop without new evidence. Phase02 unauthorized; native/full UI/heap/endurance/lab gates Open.
 
 Đọc [SETUP-WINDOWS](docs/SETUP-WINDOWS.md), [STATUS](docs/STATUS.md), [SAFETY](docs/SAFETY.md), [QUALITY-GATES](docs/QUALITY-GATES.md), rồi [CODEX-HANDOFF](docs/CODEX-HANDOFF.md).
 

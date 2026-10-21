@@ -190,7 +190,7 @@ public sealed partial class ConfigurationValidationTests
         return actions;
     }
 
-    private static string FindRoot()
+    internal static string FindRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)
@@ -215,10 +215,23 @@ public sealed partial class ConfigurationValidationTests
         {
             foreach (var attribute in element.Attributes().Where(attribute => attribute.Value.StartsWith("{Binding ", StringComparison.Ordinal)))
             {
-                var property = attribute.Value[9..^1];
-                var type = element.AncestorsAndSelf().Any(parent => parent.Name.LocalName == "DataTemplate")
-                    ? typeof(MetricCard) : typeof(MainViewModel);
-                Assert.IsNotNull(type.GetProperty(property), type.Name + "." + property);
+                var property = attribute.Value[9..^1].Split(',')[0];
+                if (property.StartsWith("ElementName=", StringComparison.Ordinal))
+                {
+                    XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+                    Assert.IsTrue(document.Descendants().Any(target => target.Attribute(xaml + "Name")?.Value == property[12..]));
+                    count++;
+                    continue;
+                }
+                var type = element.Name.LocalName == "DataGridTextColumn" ? typeof(Nexalyt.Contracts.MetricObservation)
+                    : element.AncestorsAndSelf().Any(parent => parent.Name.LocalName == "DataTemplate")
+                        ? typeof(MetricCard) : typeof(MainViewModel);
+                foreach (var part in property.Split('.'))
+                {
+                    var info = type.GetProperty(part);
+                    Assert.IsNotNull(info, type.Name + "." + part);
+                    type = info.PropertyType;
+                }
                 count++;
             }
         }
@@ -226,6 +239,12 @@ public sealed partial class ConfigurationValidationTests
         Assert.IsTrue(count >= 13);
         var template = document.Descendants().Single(element => element.Name.LocalName == "DataTemplate");
         Assert.AreEqual("{x:Type local:MetricCard}", template.Attribute("DataType")!.Value);
+        var history = document.Descendants().Single(element => element.Name.LocalName == "DataGrid");
+        Assert.AreEqual("True", history.Attribute("IsReadOnly")!.Value);
+        Assert.AreEqual("True", history.Attribute("EnableRowVirtualization")!.Value);
+        Assert.AreEqual("Recycling", history.Attribute("VirtualizingPanel.VirtualizationMode")!.Value);
+        Assert.AreEqual("False", history.Attribute("CanUserSortColumns")!.Value);
+        Assert.IsTrue(history.Descendants().Any(element => element.Attribute("Binding")?.Value == "{Binding Measurement.Value, TargetNullValue=N/A}"));
     }
 
     [TestMethod]
@@ -237,7 +256,7 @@ public sealed partial class ConfigurationValidationTests
         Assert.IsTrue(document.Root.Attribute("Foreground")!.Value.Contains("SystemColors.WindowTextBrushKey", StringComparison.Ordinal));
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         var buttons = document.Descendants(presentation + "Button").ToArray();
-        Assert.AreEqual(2, buttons.Length);
+        Assert.AreEqual(3, buttons.Length);
         foreach (var button in buttons)
         {
             Assert.IsTrue(button.Attribute("Content")!.Value.StartsWith('_'));

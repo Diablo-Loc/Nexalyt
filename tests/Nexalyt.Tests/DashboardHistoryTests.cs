@@ -1,0 +1,301 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Markup;
+using System.Windows.Threading;
+using System.Xml.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Contracts;
+using Nexalyt.Desktop;
+using Nexalyt.Domain;
+using Nexalyt.Modules.Telemetry;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class DashboardHistoryTests
+{
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    public async Task ActualWpfHistoryControlsBindSelectAndClearWithoutOpeningAWindow()
+    {
+        // Exercise the real history XAML fragment's WPF bindings, not a second view definition.
+        var document = XDocument.Load(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
+        var fragment = document.Descendants().Single(element => element.Name.LocalName == "GroupBox" &&
+            element.Attribute("Header")?.Value == "Recent history — RAM only");
+        // Event connectors belong to compiled MainWindow, not this standalone control-only load.
+        foreach (var handler in fragment.Descendants().Attributes("Click").ToArray()) { handler.Remove(); }
+        var view = (GroupBox)XamlReader.Parse(fragment.ToString());
+        var panel = (StackPanel)view.Content;
+        var actions = panel.Children.OfType<WrapPanel>().Single();
+        var selector = actions.Children.OfType<ComboBox>().Single();
+        var clear = actions.Children.OfType<Button>().Single();
+        var grid = panel.Children.OfType<DataGrid>().Single();
+        var summary = panel.Children.OfType<TextBlock>().Single();
+        await using var model = new MainViewModel(new SuppliedProvider());
+        view.DataContext = model;
+        view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        try
+        {
+            await model.LoadAsync(CancellationToken.None);
+            Assert.AreEqual(DashboardState.Ready, model.State);
+            Assert.AreEqual(1, model.HistoryFrameCount);
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreSame(model, grid.DataContext);
+            BindingOperations.GetBindingExpression(grid, ItemsControl.ItemsSourceProperty)!.UpdateTarget();
+            BindingOperations.GetBindingExpression(clear, UIElement.IsEnabledProperty)!.UpdateTarget();
+            Assert.AreEqual(1, grid.Items.Count);
+            Assert.IsTrue(clear.IsEnabled);
+            selector.SelectedItem = "battery.remaining";
+            BindingOperations.GetBindingExpression(selector, Selector.SelectedItemProperty)!.UpdateSource();
+            BindingOperations.GetBindingExpression(grid, ItemsControl.ItemsSourceProperty)!.UpdateTarget();
+            Assert.AreEqual("battery.remaining", model.SelectedHistoryMetric);
+            Assert.IsNull(((MetricObservation)grid.Items[0]).Measurement.Value);
+            var valueColumn = grid.Columns.OfType<DataGridTextColumn>().Single(column => column.Header as string == "Value");
+            Assert.AreEqual("N/A", ((Binding)valueColumn.Binding).TargetNullValue);
+            model.ClearHistory();
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            BindingOperations.GetBindingExpression(grid, ItemsControl.ItemsSourceProperty)!.UpdateTarget();
+            BindingOperations.GetBindingExpression(clear, UIElement.IsEnabledProperty)!.UpdateTarget();
+            BindingOperations.GetBindingExpression(summary, TextBlock.TextProperty)!.UpdateTarget();
+            Assert.AreEqual(0, grid.Items.Count);
+            Assert.IsFalse(clear.IsEnabled);
+            StringAssert.Contains(summary.Text, "Cleared");
+        }
+        finally
+        {
+            BindingOperations.ClearAllBindings(selector);
+            BindingOperations.ClearAllBindings(grid);
+            BindingOperations.ClearAllBindings(clear);
+            BindingOperations.ClearAllBindings(summary);
+            view.DataContext = null;
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    [TestMethod]
+    public async Task MetricSelectionPreservesHistoricalNullZeroQualityAndSource()
+    {
+        var provider = new SuppliedProvider();
+        await using var model = new MainViewModel(provider);
+        var notifications = new List<string?>();
+        model.PropertyChanged += (_, args) => notifications.Add(args.PropertyName);
+        await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual(1, model.HistoryFrameCount);
+        Assert.AreEqual(0d, model.HistoryReadings.Single().Measurement.Value);
+        Assert.AreEqual(MeasurementQuality.Synthetic, model.HistoryReadings[0].Measurement.Quality);
+        model.SelectedHistoryMetric = "battery.remaining";
+        var reading = model.HistoryReadings.Single();
+        Assert.IsNull(reading.Measurement.Value);
+        Assert.AreEqual(MeasurementQuality.Unavailable, reading.Measurement.Quality);
+        Assert.AreEqual("MissingFixture", reading.Measurement.Reason);
+        Assert.AreEqual(provider.Id, reading.ProviderId);
+        Assert.AreEqual(provider.Session, reading.SessionId);
+        StringAssert.Contains(model.HistorySummary, "Volatile RAM only");
+        StringAssert.Contains(model.HistorySummary, "NOT live or saved");
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<MetricObservation>)model.HistoryReadings).Clear());
+        CollectionAssert.Contains(notifications, nameof(MainViewModel.HistoryReadings));
+        CollectionAssert.Contains(notifications, nameof(MainViewModel.HistorySummary));
+        CollectionAssert.Contains(notifications, nameof(MainViewModel.CanClearHistory));
+        model.SelectedHistoryMetric = null;
+        Assert.HasCount(0, model.HistoryReadings);
+        Assert.ThrowsExactly<ArgumentException>(() => model.SelectedHistoryMetric = "undeclared");
+    }
+
+    [TestMethod]
+    public async Task DisplayStaleNeverRewritesHistoricalSourceQualityOrUsesItsClockForHistoryAge()
+    {
+        var clock = new DisplayClock();
+        await using var model = new MainViewModel(new SuppliedProvider(), clock);
+        await model.LoadAsync(CancellationToken.None);
+        var source = model.HistoryReadings.Single();
+        clock.Ticks += 6000;
+        model.ExpireReadings();
+        Assert.AreEqual(MeasurementQuality.Stale, model.Cards[0].Quality);
+        Assert.AreSame(source, model.HistoryReadings.Single());
+        Assert.AreEqual(MeasurementQuality.Synthetic, source.Measurement.Quality);
+        Assert.AreEqual(1, model.HistoryFrameCount);
+    }
+
+    [TestMethod]
+    public async Task ClearAffectsOnlyRamHistoryNotCardsOrSourceReplayProtection()
+    {
+        var provider = new SuppliedProvider();
+        await using var model = new MainViewModel(provider);
+        await model.LoadAsync(CancellationToken.None);
+        var cards = model.Cards;
+        model.ClearHistory();
+        Assert.AreSame(cards, model.Cards);
+        Assert.HasCount(0, model.HistoryReadings);
+        Assert.AreEqual(0, model.HistoryFrameCount);
+        Assert.AreEqual(0, model.HistoryPayloadBytes);
+        Assert.IsFalse(model.CanClearHistory);
+        provider.NextSequence = 0;
+        await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual(DashboardState.Faulted, model.State);
+        Assert.AreEqual("ObservationContractViolation", model.Cards[0].Reason);
+        Assert.HasCount(0, model.HistoryReadings);
+        await model.LoadAsync(CancellationToken.None); // Explicit next source sequence1.
+        Assert.AreEqual(DashboardState.Ready, model.State);
+        Assert.AreEqual(1L, model.HistoryReadings.Single().Sequence);
+    }
+
+    [TestMethod]
+    public async Task RepeatedRefreshKeepsOnly300FramesAndReportsOldestEviction()
+    {
+        await using var model = new MainViewModel(new SuppliedProvider());
+        for (var index = 0; index < 301; index++) { await model.LoadAsync(CancellationToken.None); }
+        Assert.AreEqual(300, model.HistoryFrameCount);
+        Assert.HasCount(300, model.HistoryReadings);
+        Assert.AreEqual(1L, model.HistoryEvictedCount);
+        Assert.AreEqual(1L, model.HistoryReadings[0].Sequence);
+        Assert.AreEqual(300L, model.HistoryReadings[^1].Sequence);
+        Assert.IsTrue(model.HistoryPayloadBytes is > 0 and <= InMemoryHistoryBuffer.MaximumPayloadBytes);
+    }
+
+    [TestMethod]
+    public async Task NewSourceFrameExpiresOldHistoryWithoutAssumingDisplayClockEpoch()
+    {
+        var provider = new SuppliedProvider { Step = 300001 };
+        await using var model = new MainViewModel(provider, new DisplayClock { Ticks = long.MaxValue / 2 });
+        await model.LoadAsync(CancellationToken.None);
+        await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual(1, model.HistoryFrameCount);
+        Assert.AreEqual(1L, model.HistoryReadings.Single().Sequence);
+        Assert.AreEqual(1L, model.HistoryEvictedCount);
+    }
+
+    [TestMethod]
+    public async Task FrameByteRejectionDoesNotFalsifyOtherwiseValidCurrentCards()
+    {
+        var provider = new SuppliedProvider { LargeFrame = true };
+        await using var model = new MainViewModel(provider);
+        await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual(DashboardState.Ready, model.State);
+        Assert.HasCount(64, model.Cards);
+        Assert.AreEqual("0", model.Cards[0].ValueText);
+        Assert.AreEqual("FrameTooLarge", model.HistoryStatus);
+        Assert.AreEqual(0, model.HistoryFrameCount);
+    }
+
+    [TestMethod]
+    public async Task LateCancelledReadCannotAppendAndClearCannotRaceAnOwnedRefresh()
+    {
+        var provider = new SuppliedProvider();
+        await using var model = new MainViewModel(provider);
+        await model.LoadAsync(CancellationToken.None);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        provider.BeforeRead = async () => { entered.SetResult(); await release.Task; };
+        var refresh = model.LoadAsync(CancellationToken.None);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.IsFalse(model.CanClearHistory);
+            Assert.ThrowsExactly<InvalidOperationException>(model.ClearHistory);
+            await model.CancelRefreshAsync();
+            Assert.IsFalse(refresh.IsCompleted);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await refresh.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        Assert.AreEqual(DashboardState.Cancelled, model.State);
+        Assert.AreEqual(0L, model.HistoryReadings.Single().Sequence);
+        provider.BeforeRead = null;
+        await model.LoadAsync(CancellationToken.None);
+        CollectionAssert.AreEqual(new long[] { 0, 2 }, model.HistoryReadings.Select(item => item.Sequence).ToArray());
+    }
+
+    [TestMethod]
+    public async Task StopClearsHistoryReferencesAndDoesNotAllowRestart()
+    {
+        await using var model = new MainViewModel(new SuppliedProvider());
+        await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual(1, model.HistoryFrameCount);
+        await model.StopAsync();
+        Assert.HasCount(0, model.HistoryReadings);
+        Assert.AreEqual(0, model.HistoryPayloadBytes);
+        Assert.AreEqual(0, model.HistoryFrameCount);
+        Assert.IsFalse(model.CanClearHistory);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => model.LoadAsync(CancellationToken.None));
+        await model.StopAsync();
+        Assert.AreEqual(DashboardState.Stopped, model.State);
+    }
+
+    [TestMethod]
+    public async Task SuppliedWindowsReaderFlowsThroughProductionAdapterDashboardAndRamHistory()
+    {
+        var clock = new SourceClock();
+        var reader = new SuppliedReader();
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5));
+        await using var model = new MainViewModel(provider, clock);
+        await model.LoadAsync(CancellationToken.None);
+        Assert.IsNull(model.HistoryReadings.Single().Measurement.Value); // CPU warmup.
+        reader.Cpu = new(new CpuCounters(170, 1200, 600), 1);
+        await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual(2, model.HistoryFrameCount);
+        Assert.AreEqual(230d / 3, model.HistoryReadings[^1].Measurement.Value!.Value, 1e-10);
+        Assert.AreEqual(MeasurementQuality.Measured, model.HistoryReadings[^1].Measurement.Quality);
+        Assert.AreEqual("GetSystemTimes", model.HistoryReadings[^1].Capability.Api);
+        model.SelectedHistoryMetric = "memory.physical.used.percent";
+        Assert.IsTrue(model.HistoryReadings.All(item => item.Measurement.Value == 75));
+        model.SelectedHistoryMetric = "battery.remaining";
+        Assert.IsTrue(model.HistoryReadings.All(item => item.Measurement.Value == 0));
+        Assert.AreEqual(6, reader.Calls); // Fake methods only; no real reader instantiated/native call.
+    }
+
+    private sealed class SuppliedProvider : IObservationProvider
+    {
+        public string Id => "supplied-dashboard/v1";
+        public Guid Session { get; } = Guid.NewGuid();
+        public long NextSequence { get; set; }
+        public long Step { get; set; } = 2;
+        public bool LargeFrame { get; init; }
+        public Func<Task>? BeforeRead { get; set; }
+        public IReadOnlyList<MetricCapability> Capabilities => LargeFrame
+            ? Array.AsReadOnly(Enumerable.Range(0, 64).Select(index => new MetricCapability($"metric{index:D2}", "%", "SuppliedApi", "test-only")).ToArray())
+            : Array.AsReadOnly<MetricCapability>([new("cpu.utilization", "%", "SuppliedApi", "test-only"),
+                new("battery.remaining", "%", "SuppliedApi", "test-only")]);
+
+        public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (BeforeRead is { } callback) { await callback(); } // Intentionally allows testing an ignored cancellation.
+            var sequence = NextSequence++;
+            return Array.AsReadOnly(Capabilities.Select((capability, index) => new MetricObservation(
+                Session, "fixture-device", "fixture/v1", capability, sequence, 10 + sequence * Step,
+                11 + sequence * Step, 1000, null, 0,
+                new Measurement(capability.MetricId, !LargeFrame && index == 1 ? null : 0,
+                    capability.Unit, new DateTimeOffset(2026, 10, 22, 0, 0, 0, TimeSpan.Zero), Id,
+                    !LargeFrame && index == 1 ? MeasurementQuality.Unavailable : MeasurementQuality.Synthetic,
+                    LargeFrame ? new string('Đ', 512) : index == 1 ? "MissingFixture" : null))).ToArray());
+        }
+    }
+
+    private sealed class DisplayClock : TimeProvider
+    {
+        public long Ticks { get; set; } = 1000;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Ticks;
+    }
+
+    private sealed class SourceClock : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Interlocked.Increment(ref _ticks);
+        public override DateTimeOffset GetUtcNow() => new(2026, 10, 22, 0, 0, 0, TimeSpan.Zero);
+    }
+
+    private sealed class SuppliedReader : IWindowsSystemReader
+    {
+        public CpuSnapshot Cpu { get; set; } = new(new CpuCounters(100, 1000, 500), 1);
+        public int Calls { get; private set; }
+        public WindowsReadResult<CpuSnapshot> ReadCpu() { Calls++; return new(Cpu); }
+        public WindowsReadResult<PhysicalMemorySnapshot> ReadPhysicalMemory() { Calls++; return new(value: new(100, 25)); }
+        public WindowsReadResult<BatterySnapshot> ReadBattery() { Calls++; return new(value: new(0, 0)); }
+    }
+}

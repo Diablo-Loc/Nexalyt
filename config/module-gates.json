@@ -3,7 +3,7 @@
   "runtimeAuthorization": false,
   "modules": [
     { "id": "system-overview", "state": "planned", "humanReview": "pending" },
-    { "id": "hardware-monitor", "state": "typed-inactive-dashboard-compile-only-adapter", "humanReview": "pending" },
+    { "id": "hardware-monitor", "state": "typed-inactive-dashboard-volatile-history-compile-only-adapter", "humanReview": "pending" },
     { "id": "gaming-benchmark", "state": "planned", "humanReview": "pending" },
     { "id": "diagnostics", "state": "planned", "humanReview": "pending" },
     { "id": "safe-cleaner", "state": "planned", "humanReview": "pending" },

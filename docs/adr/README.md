@@ -15,5 +15,6 @@ Status Accepted means a design decision for the Phase 00 baseline; it does not m
 - [0011 Compile-only Windows observation boundary](0011-compile-only-windows-observation-boundary.md) (human/native activation review pending)
 - [0012 Inactive dashboard and owned refresh lifecycle](0012-inactive-dashboard-worker-lifecycle.md) (human/UI/native containment gates pending)
 - [0013 Bounded history and recording](0013-bounded-history-recording-design.md) (RAM-only01E1 owner-approved; disk/backend/dependency proposals still pending)
+- [0014 Managed recording files](0014-managed-recording-file-proposal.md) (Direction conditionally approved/refined.partial protocol; HR12 unmet BLOCKS backend implementation; heap/endurance gates Open)
 
 Template: ID/title/date/status; context; alternatives; decision; consequences/risks; tests/evidence; review/activation boundary. Pending human reviewers must remain explicit.

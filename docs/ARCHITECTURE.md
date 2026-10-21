@@ -42,6 +42,8 @@ Phase00 không ghi app data. Recording/history bắt đầu thiết kế và tri
 
 Owner-approved01E1 implements HistoryFrame validation/accounting and InMemoryHistoryBuffer inside existing Telemetry, with supplied-data tests only. See [history/recording spec](HISTORY-RECORDING.md), [ADR0013](adr/0013-bounded-history-recording-design.md). No project/interface/package/graph change or UI/runtime composition change. RAM is volatile; no queue/store/privacy projection to disk or migration implementation. SQLite remains an unselected research candidate.01E2/storage/native activation needs separate gates and authority; samples cannot replace pre-effect Safe Action journals.
 
+01C2 now consumes that buffer from the existing Dashboard model under owner Product Delivery authority: worker-prepared immutable frames, bounded UI-owned snapshot/selected-metric list, read-only WPF table and explicit RAM clear/stop release (ADR0012 update). No new abstraction/project/dependency or live composition.01E2 remains separately blocked; volatile UI is not a persistent recorder or pre-effect journal.
+
 ## Dependency enforcement
 
 Repository check xác minh ProjectReference allowlist và không package ứng dụng ở Phase 00; tests kiểm tra assembly references cốt lõi. Đây là lớp hỗ trợ review, không là sandbox bảo mật hay chứng minh không thể có mã nguy hiểm. Human review toàn bộ source/scripts/CI vẫn bắt buộc.

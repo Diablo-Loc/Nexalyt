@@ -49,6 +49,11 @@ public partial class MainWindow : Window
 
     private async void OnCancel(object sender, RoutedEventArgs e) => await _viewModel.CancelRefreshAsync();
 
+    private void OnClearHistory(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.CanClearHistory) { _viewModel.ClearHistory(); }
+    }
+
     private void OnFreshnessTick(object? sender, EventArgs e) => _viewModel.ExpireReadings();
 
     private async void OnClosing(object? sender, CancelEventArgs e)
