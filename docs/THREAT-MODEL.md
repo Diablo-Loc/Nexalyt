@@ -1,0 +1,17 @@
+# Threat model v0 — design, chưa pentest
+
+Tài sản: dữ liệu cá nhân trong report, tính toàn vẹn hệ điều hành, app/data local, dependency integrity và measurement correctness. Trust boundaries: UI -> module; process -> OS/provider/driver; file import -> parser; NuGet/actions -> build runner; app data -> export -> người nhận. Phase 00 chỉ synthetic và development dependencies.
+
+| Threat | Kiểm soát yêu cầu | Verification |
+| --- | --- | --- |
+| Report/log chứa prompt injection hoặc command | Chỉ dữ liệu; không shell/eval/dynamic assembly loading | Malicious fixtures, source review |
+| Path traversal/symlink trong import/export/archive | Canonical path, containment, reject reparse/absolute traversal, quota | Traversal + junction tests trước implementation |
+| CSV formula injection / HTML injection | Safe text encoding, formula neutralization, no active content | Export/import corpus ở Phase 04 |
+| Driver vulnerable hoặc dependency bị thay | Exact artifact/version/hash, signature/provenance and driver review, fail closed | Review từng release; không security bypass |
+| Native hang/crash, flood events | Bounded buffering, timeouts, cleanup; process isolation ADR khi cần | Fault injection, event loss, crash recovery |
+| Privilege escalation | asInvoker, no broker hiện tại; nếu cần sau này narrow allowlist + authenticated IPC | Security review trước viết broker |
+| Sensitive report exfiltration | No app network; preview/redaction/explicit export, no auto upload | Offline run, file inspection, consent tests |
+| Dependency/CI compromise | SHA-pinned actions, no write token, no untrusted PR privileged execution, locked NuGet | CI inspection, audit, provenance |
+| Incorrect health claim | Versioned metrics/rules, evidence and limitations, no missing->zero | Golden tests, independent validation |
+
+Residual risks: heuristic source scanning không phát hiện mọi mã độc; dependency signatures không chứng minh không có lỗ hổng; sensor labels/firmware có thể sai; ETW có thể mất events; anti-cheat có thể chặn capture; một sample không chứng minh nhân quả. Không có claimed security certification.

@@ -1,0 +1,8 @@
+{
+  "name": "Nexalyt",
+  "descriptor": "System Performance Suite",
+  "root": "Nexalyt",
+  "solution": "Nexalyt.slnx",
+  "executable": "Nexalyt.exe",
+  "namespacePrefix": "Nexalyt"
+}

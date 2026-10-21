@@ -1,0 +1,21 @@
+# Nguồn chính thức — baseline 2026-10-21
+
+Các nguồn sau được đối chiếu khi tạo nền tảng. Branch `main/master` có thể đổi; trước integration phải pin exact release/commit/artifact và review lại. Không có LHM/PresentMon binary hay source copy trong starter. Các thiết kế riêng của Nexalyt là quyết định kỹ thuật, không là bảo đảm của upstream.
+
+| ID | Nguồn | Áp dụng |
+| --- | --- | --- |
+| S01 | [.NET support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), [10.0 release metadata](https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/10.0/releases.json), [supported OS](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md), [WPF](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/) | .NET 10 LTS, SDK 10.0.402 baseline; servicing updates vẫn cần. WPF là Windows UI. |
+| S02 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), [LICENSE](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LICENSE), [third-party notices](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/THIRD-PARTY-NOTICES.txt), [Mozilla MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) | Optional sensors; MPL-2.0 và các license thành phần; một số sensor cần quyền quản trị. Không áp dụng ví dụ yêu cầu admin vào shell. |
+| S03 | [PresentMon](https://github.com/GameTechDev/PresentMon), [console docs](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md), [LICENSE](https://github.com/GameTechDev/PresentMon/blob/main/LICENSE.txt), [THIRD_PARTY](https://github.com/GameTechDev/PresentMon/blob/main/THIRD_PARTY.txt) | MIT phần core, third-party riêng; capture/schema/version và HAGS timing limitations. |
+| S04 | [High resolution timestamps](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps) | Stopwatch/QPC cho interval, UTC riêng cho timestamp/report. |
+| S05 | [GetSystemTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes) | Kernel gồm idle; processor-group scope trên máy >64 logical CPUs. |
+| S06 | [GlobalMemoryStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-globalmemorystatusex) | Physical/virtual memory snapshot volatile. |
+| S07 | [GetSystemPowerStatus](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getsystempowerstatus) | AC/battery/power status, không thay cho battery wear API. |
+| S08 | [ETW model](https://learn.microsoft.com/en-us/windows/win32/etw/about-event-tracing) | Session controller/provider/consumer và event/buffer loss. |
+| S09 | [NuGet locking](https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#locking-dependencies), [NuGet auditing](https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages), [MSTest overview](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-mstest-intro) | Exact graph, locked restore, audit and framework. |
+| S10 | [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md), [config reference](https://learn.chatgpt.com/docs/config-file/config-reference) | Repo guidance và project trust/sandbox/approval config; guidance không là security sandbox. |
+| S11 | [checkout](https://github.com/actions/checkout), [setup-dotnet](https://github.com/actions/setup-dotnet), [upload-artifact](https://github.com/actions/upload-artifact), [GitHub .NET CI](https://docs.github.com/en/actions/use-cases-and-examples/building-and-testing/building-and-testing-net) | Actions pin commit, contents read, setup SDK theo global.json, upload synthetic TRX only. |
+
+Test package versions xác minh từ official NuGet flat-container feed: Microsoft.NET.Test.Sdk 18.11.0, MSTest.TestFramework 4.5.1, MSTest.TestAdapter 4.5.1. Dependency graph thực tế và content hashes nằm trong packages.lock.json. Các package cũ xuất hiện trong quá trình nghiên cứu không được thêm vào repo.
+
+Không có khẳng định pháp lý về tên thương hiệu Nexalyt: chưa tra cứu trademark/domain/company name. Owner cần clearance trước phát hành thương mại. Nguồn license và risk review không thay cho kiểm tra artifact phân phối thực tế.

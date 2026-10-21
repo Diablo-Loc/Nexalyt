@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "phase": "00",
+  "dataMode": "synthetic-only",
+  "systemMutationAllowed": false,
+  "liveCollectorsAllowed": false,
+  "adminAllowed": false,
+  "automaticOptimizationAllowed": false,
+  "networkInApplicationAllowed": false,
+  "notes": "Review baseline, not a runtime authorization mechanism. No switch unlocks later phases."
+}

@@ -1,0 +1,12 @@
+#requires -Version 7.2
+[CmdletBinding()]
+param()
+. (Join-Path $PSScriptRoot 'Common.ps1')
+& (Join-Path $PSScriptRoot 'doctor.ps1')
+& (Join-Path $PSScriptRoot 'check-repository.ps1')
+& (Join-Path $PSScriptRoot 'check-tooling.ps1')
+& (Join-Path $PSScriptRoot 'restore.ps1')
+& (Join-Path $PSScriptRoot 'build.ps1')
+& (Join-Path $PSScriptRoot 'lint.ps1')
+& (Join-Path $PSScriptRoot 'test.ps1')
+Write-Output 'Nexalyt Phase 00 automated checks passed. Human/module/lab/release gates remain separate.'

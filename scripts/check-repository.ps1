@@ -1,0 +1,70 @@
+#requires -Version 7.2
+[CmdletBinding()]
+param()
+. (Join-Path $PSScriptRoot 'Common.ps1')
+$root = Get-NexalytRoot
+$files = @(Get-NexalytSourceFiles -Root $root)
+$textExtensions = @('.md','.cs','.csproj','.props','.json','.slnx','.xml','.config','.toml','.ps1','.yml','.yaml','.xaml','.manifest','.editorconfig','.gitattributes','.gitignore')
+$legacyPattern = 'Laptop' + '\s*Health' + '\s*Lab'
+foreach ($file in $files) {
+    if ($file.Name -match $legacyPattern) { throw "Legacy brand path: $($file.FullName)" }
+    if ($file.Extension -notin $textExtensions -and $file.Name -notin @('.editorconfig','.gitattributes','.gitignore')) { continue }
+    $content = [IO.File]::ReadAllText($file.FullName)
+    if ($content -match $legacyPattern) { throw "Legacy brand content: $($file.FullName)" }
+    if ($content -match '(?m)[\t ]+$') { throw "Trailing whitespace: $($file.FullName)" }
+    # NuGet owns lock-file serialization and does not add a final newline.
+    if ($file.Name -ne 'packages.lock.json' -and $content.Length -gt 0 -and -not $content.EndsWith("`n")) { throw "Missing final newline: $($file.FullName)" }
+    if ($file.Extension -eq '.json') { $null = $content | ConvertFrom-Json -ErrorAction Stop }
+    if ($file.Extension -in @('.csproj','.props','.slnx','.xaml','.manifest') -or $file.Name -eq 'NuGet.Config') { $null = [xml]$content }
+    if ($file.Extension -eq '.ps1') {
+        $tokens = $null; $parseErrors = $null
+        $null = [Management.Automation.Language.Parser]::ParseInput($content, [ref]$tokens, [ref]$parseErrors)
+        if ($parseErrors.Count -gt 0) { throw "PowerShell syntax error: $($file.FullName): $parseErrors" }
+    }
+    if ($file.Extension -eq '.md') {
+        foreach ($match in [regex]::Matches($content, '\]\(([^)]+)\)')) {
+            $link = $match.Groups[1].Value
+            if ($link -match '^(https?://|#|mailto:)') { continue }
+            $target = [Uri]::UnescapeDataString(($link -split '#')[0])
+            if ($target -and -not (Test-Path -LiteralPath (Join-Path $file.DirectoryName $target))) { throw "Broken local link: $($file.Name) -> $link" }
+        }
+    }
+}
+$brand = Get-Content -LiteralPath (Join-Path $root 'config/brand.json') -Raw | ConvertFrom-Json
+if ($brand.name -ne 'Nexalyt' -or $brand.solution -ne 'Nexalyt.slnx' -or $brand.executable -ne 'Nexalyt.exe') { throw 'Brand contract changed.' }
+if ((Split-Path $root -Leaf) -ne 'Nexalyt') { throw 'Extract or open this repository in a folder named Nexalyt.' }
+$baseline = Get-Content -LiteralPath (Join-Path $root 'config/safety-baseline.json') -Raw | ConvertFrom-Json
+if ($baseline.phase -ne '00' -or $baseline.dataMode -ne 'synthetic-only') { throw 'Phase 00 baseline changed.' }
+foreach ($key in @('systemMutationAllowed','liveCollectorsAllowed','adminAllowed','automaticOptimizationAllowed','networkInApplicationAllowed')) {
+    if ($baseline.$key -ne $false) { throw "Phase 00 capability must remain false: $key" }
+}
+$allowed = @{
+    'Nexalyt.Domain' = @()
+    'Nexalyt.Contracts' = @('Nexalyt.Domain')
+    'Nexalyt.Modules.Telemetry' = @('Nexalyt.Contracts')
+    'Nexalyt.Desktop' = @('Nexalyt.Modules.Telemetry')
+}
+foreach ($project in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -Filter '*.csproj') {
+    if (-not $allowed.ContainsKey($project.BaseName)) { throw "New source project needs architecture review: $($project.Name)" }
+    $xml = [xml][IO.File]::ReadAllText($project.FullName)
+    $assemblyNode = $xml.SelectSingleNode('//AssemblyName')
+    $expectedAssembly = if ($project.BaseName -eq 'Nexalyt.Desktop') { 'Nexalyt' } else { $project.BaseName }
+    if ($null -ne $assemblyNode -and $assemblyNode.InnerText -cne $expectedAssembly) { throw "Assembly name mismatch: $($project.Name)" }
+    if ($project.BaseName -eq 'Nexalyt.Desktop' -and $null -eq $assemblyNode) { throw 'Desktop must explicitly produce the Nexalyt executable.' }
+    $namespaceNode = $xml.SelectSingleNode('//RootNamespace')
+    if ($null -ne $namespaceNode -and $namespaceNode.InnerText -cne $project.BaseName) { throw "Root namespace mismatch: $($project.Name)" }
+    $refs = @($xml.SelectNodes('//ProjectReference') | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Include) })
+    $expectedRefs = ($allowed[$project.BaseName] | Sort-Object) -join ';'
+    $actualRefs = ($refs | Sort-Object) -join ';'
+    if ($expectedRefs -cne $actualRefs) { throw "Project references violate architecture: $($project.Name)" }
+    if ($xml.SelectNodes('//PackageReference').Count -gt 0) { throw 'Phase 00 application source has no third-party packages.' }
+}
+foreach ($source in $files | Where-Object { $_.Extension -eq '.cs' -and $_.FullName.StartsWith((Join-Path $root 'src')) }) {
+    $content = [IO.File]::ReadAllText($source.FullName)
+    if ($content -notmatch 'namespace Nexalyt(\.|;)') { throw "Namespace mismatch: $($source.Name)" }
+    if ($content -match 'DllImport|LibraryImport|Process\.Start|Microsoft\.Win32\.Registry|HttpClient|LibreHardwareMonitor|PresentMon|ManagementObject') { throw "Real system access requires later-phase review: $($source.Name)" }
+}
+$manifest = [xml][IO.File]::ReadAllText((Join-Path $root 'src/Nexalyt.Desktop/app.manifest'))
+if ($manifest.SelectSingleNode('//*[local-name()="requestedExecutionLevel"]').level -ne 'asInvoker') { throw 'Manifest must remain asInvoker.' }
+if ($manifest.SelectSingleNode('//*[local-name()="assemblyIdentity"]').name -cne 'Nexalyt') { throw 'Manifest brand mismatch.' }
+Write-Output "Nexalyt repository checks passed ($($files.Count) source files). Heuristic checks supplement human review."

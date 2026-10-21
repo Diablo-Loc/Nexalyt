@@ -1,0 +1,16 @@
+<Window x:Class="Nexalyt.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding Title}" Width="800" Height="420" MinWidth="560" MinHeight="320">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="32">
+      <TextBlock Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Status}" FontSize="16" Margin="0,16,0,24" TextWrapping="Wrap" />
+      <Border Background="#FFF4F4F4" Padding="20">
+        <TextBlock Text="{Binding DemoText}" FontSize="16" TextWrapping="Wrap" />
+      </Border>
+      <TextBlock Margin="0,24,0,0" TextWrapping="Wrap"
+                 Text="Demonstration values only. Live collection, diagnostics, storage and optimization require a later reviewed phase." />
+    </StackPanel>
+  </ScrollViewer>
+</Window>

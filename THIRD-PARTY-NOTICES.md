@@ -1,0 +1,37 @@
+# Third-party inventory and license review status
+
+Phase 00 source archive không chứa SDK, NuGet binaries, sensor driver hoặc PresentMon executable. Restore tải test/build dependencies từ NuGet. Metadata/lock files không là legal clearance cho sản phẩm.
+
+| Component | Tình trạng | License / hành động cần làm |
+| --- | --- | --- |
+| .NET / WPF runtime and SDK | Toolchain/framework; không đóng gói binary trong ZIP nguồn | [.NET licensing](https://github.com/dotnet/core/blob/main/LICENSE.TXT); xem license/notices của distribution Microsoft thực tế nếu ship runtime |
+| Microsoft.NET.Test.Sdk, MSTest | Development only, exact versions trong Directory.Packages.props | Microsoft open-source test components; kiểm tra .nuspec/license từng package + transitives khi release tooling; không ship vào app |
+| LibreHardwareMonitor | Planned, chưa chọn version/artifact, chưa tích hợp | [MPL-2.0](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LICENSE); [notices](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/THIRD-PARTY-NOTICES.txt) còn có các component license khác, gồm PawnIO.Modules/LGPL-2.1. Rà soát đúng artifact, không kết luận toàn bộ chỉ MPL. |
+| PresentMon | Planned, chưa chọn artifact, chưa tích hợp | [MIT](https://github.com/GameTechDev/PresentMon/blob/main/LICENSE.txt); giữ copyright/permission notices khi phân phối phần thuộc license. [THIRD_PARTY](https://github.com/GameTechDev/PresentMon/blob/main/THIRD_PARTY.txt) phụ thuộc edition/artifact. |
+| Microsoft Windows APIs | Planned, chỉ tham khảo hợp đồng | Calling documented APIs không cấp quyền sao chép DLL/driver/SDK binaries; kiểm tra redistribution terms khi đóng gói. |
+| GitHub Actions | CI infrastructure, SHA pinned | Upstream licenses không tự cấp license cho ứng dụng Nexalyt |
+
+MPL có nghĩa vụ đối với Covered Software, source availability và notices khi phân phối; file-level copyleft không mặc nhiên yêu cầu mở toàn bộ ứng dụng riêng. Phải review ranh giới modified files/larger work và license của dependencies. LGPL thành phần native/driver có nghĩa vụ riêng cần counsel/reviewer xác nhận theo cách liên kết/phân phối. Không né nghĩa vụ chỉ bằng cách tách DLL.
+
+Trước sensor/capture integration: ghi release/commit, URL chính thức, SHA256, signature nếu có, component/transitive list, license expression, notices, source/source-offer obligations, modified files, native/driver content, vulnerability status, reviewer và redistribution decision. Gate chưa đóng thì không bundle/activate.
+
+Nguồn và ngày đối chiếu: [docs/SOURCES.md](docs/SOURCES.md). App license decision: [LICENSE-DECISION.md](LICENSE-DECISION.md).
+
+## Test dependency graph đã restore
+
+Metadata .nuspec trong cache NuGet chính thức đã được đọc ngày 2026-10-21; các package sau khai báo license expression MIT. Chỉ graph resolved trong lock được liệt kê, không bundle binary vào source ZIP. Đây là inventory, chưa phải SBOM release.
+
+| Package | Version |
+| --- | --- |
+| Microsoft.NET.Test.Sdk | 18.11.0 |
+| MSTest.TestFramework | 4.5.1 |
+| MSTest.TestAdapter | 4.5.1 |
+| MSTest.Analyzers | 4.5.1 |
+| Microsoft.TestPlatform.ObjectModel | 18.11.0 |
+| Microsoft.TestPlatform.TestHost | 18.11.0 |
+| Microsoft.CodeCoverage | 18.11.0 |
+| Microsoft.Testing.Platform | 2.5.1 |
+| Microsoft.Testing.Platform.MSBuild | 2.5.1 |
+| Microsoft.Testing.Extensions.Telemetry | 2.5.1 |
+| Microsoft.Testing.Extensions.TrxReport.Abstractions | 2.5.1 |
+| Microsoft.ApplicationInsights | 2.23.0 |

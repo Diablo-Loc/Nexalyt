@@ -1,0 +1,6 @@
+# Subject to project trust and managed policy. AGENTS.md is not a sandbox.
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = false
