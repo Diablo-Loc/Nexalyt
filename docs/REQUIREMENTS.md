@@ -12,17 +12,23 @@ Mục tiêu: bộ công cụ quan sát và phân tích có nguồn gốc dữ li
 | R05 | Offline-first, không telemetry/API mặc định | App không network dependency; test chặn mạng tại lab | 00–01 |
 | R06 | Lỗi collector không treo UI, timeout/cancel, bounded buffer | Fault injection, endurance, cancellation tests | 01–03 |
 | R07 | CPU/RAM/battery/inventory dùng documented API, capability detection | Contract fixtures + actual-machine parity có semantics | 01 |
-| R08 | Sensor không bảo đảm mọi máy, provider version và provenance | License review, hardware matrix, HVCI/driver review | 02 |
-| R09 | FPS/frame pacing có định nghĩa chính xác, phân biệt presented/displayed/generated | Pinned PresentMon schema + golden fixtures + ETW loss tests | 03 |
-| R10 | Chẩn đoán có evidence và mức chắc chắn, tránh khẳng định nhân quả | Rule IDs/version + counterexamples + reproducibility | 04 |
-| R11 | Lưu local bounded, export có preview/redaction/consent | Quota, corruption, migration, traversal, privacy tests | 04 |
-| R12 | Gợi ý có lý do, rủi ro, nguồn và cách kiểm tra kết quả | Advisory-only tests, user-reviewed plan | 05 |
+| R08 | Sensor không bảo đảm mọi máy, provider version và provenance | License review, hardware matrix, HVCI/driver review | 01 |
+| R09 | FPS/frame pacing có định nghĩa chính xác, phân biệt presented/displayed/generated | Pinned PresentMon schema + golden fixtures + ETW loss tests | 02 |
+| R10 | Chẩn đoán có evidence và mức chắc chắn, tránh khẳng định nhân quả | Rule IDs/version + counterexamples + reproducibility | 03 |
+| R11 | Lưu local bounded, export có preview/redaction/consent | Quota, corruption, migration, traversal, privacy tests trước persistence; recording/history từ01, reports/recovery mở rộng03–04 | 01–04 |
+| R12 | Optimization/gaming profiles có lý do, rủi ro và before/after evidence | Advisory trước, controlled actions chỉ sau review/consent và noise-aware trials | 05 |
 | R13 | Release có security/license/accessibility/compatibility gates | Review ký nhận, SBOM, signed package, rollback rehearsal | 06 |
-| R14 | Không auto optimization trước gates | Không tồn tại executor; gate tài liệu không thể cấp quyền runtime | 00–06 |
+| R14 | Không auto optimization trước gates | Phase00 chỉ contracts/fake tests; runtime default deny, per-action authority; CI không cấp quyền OS | 00–06 |
+| R15 | Safe Cleaner: temp/cache/space/duplicates, scan-first | Scope allowlist, preview, quarantine/reparse/race/data-loss tests; không broad delete | 04 |
+| R16 | App & Startup Manager: installed apps, official uninstallers, startup/background analysis | Identity/version/permission review, explicit action consent, no arbitrary process killer | 04 |
+| R17 | Windows Health & Repair: integrity, SFC/DISM, Defender/update/storage diagnostics | Read-only assessment trước; any repair chỉ authorized isolated action tests; no disabling protection | 03–04 |
+| R18 | History & Recovery: snapshots/audit/change history/report/rollback | Typed journal, crash/partial failure, rollback supportedness rõ; không hứa restore-point toàn năng | 01–06 |
+| R19 | Safe Action Executor design | Least privilege, deny/default, consent binding, allowlist, durable journal, pre/post validation; Phase00 simulation only | 00 design; 04–05 implementation gated |
+| R20 | Optional research tools (REA) | Documentation-first, permitted analysis, provenance/license/config review + approval, independent corroboration; no production integration | Development only, pending |
 
 ## Phạm vi sản phẩm dự kiến
 
-Inventory và trạng thái máy; quan sát tài nguyên; nhiệt/clock/power nếu phần cứng hỗ trợ; performance sessions; báo cáo ổn định và mối tương quan; lịch sử local, export; gợi ý có căn cứ. Tối ưu có tác động lên OS chỉ là hướng nghiên cứu riêng sau khi có dữ liệu và quyết định mới.
+Canonical product coverage nằm trong [PRODUCT-MODULES](PRODUCT-MODULES.md), đủ 9 nhóm của [Official Handover](OFFICIAL-HANDOVER.md). Runtime mutation vẫn bị cấm trong Phase00; phạm vi design không là permission thực thi.
 
 Không ép xung/undervolt, điều khiển quạt/EC, registry cleaner, RAM cleaner, driver updater, kill-process booster, chỉnh boot/timer/scheduler, tắt bảo mật hoặc tự sửa Windows. Không hứa mọi phần cứng, kết quả chính xác 100% hoặc kéo dài tuổi thọ. Không tự đưa API vào Phase 00–06.
 

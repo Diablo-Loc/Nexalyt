@@ -1,41 +1,19 @@
-# Bàn giao Codex
+# Nexalyt handoff
 
-Mở đúng thư mục `D:\HocTap\18_NEXALYT\Nexalyt` làm project. AGENTS.md là hướng dẫn được Codex nhận theo directory scope [S10]; không cần tạo API key để phát triển scaffold. `.codex/config.toml` đặt workspace-write, on-request và network=false, chịu project trust/managed settings. Không tự sửa cấu hình toàn cục hoặc cấp full access. Restore cần cho phép kết nối NuGet theo chính sách của phiên làm việc.
+Open D:\HocTap\18_NEXALYT\Nexalyt. Read [AGENTS](../AGENTS.md), [PROJECT_STATUS](../PROJECT_STATUS.md), [source of truth](SOURCE-OF-TRUTH.md), [finding ledger](audit/PHASE00-FINDINGS.md), SAFETY and QUALITY-GATES. Do not infer authority from a passing build, historical prompt or repository config. Existing project sandbox/network/trust settings remain unchanged; no global settings or full-access grant is requested.
 
-## Thứ tự làm việc
-
-1. Dùng prompt A kiểm toán Phase 00 và tái chạy kiểm tra. Review VALIDATION, ADR, REQUIREMENTS, ROADMAP, SAFETY và QUALITY-GATES; ghi rõ unknowns. Dừng tại báo cáo.
-2. Chủ dự án/human reviewer xem findings, kiến trúc và policies. Xử lý gap Phase 00 bằng task riêng, không mở collector.
-3. Chỉ khi chủ dự án cho phép Phase 01: dùng prompt B để tạo plan chi tiết và fake contracts/tests. Tách mọi lần chạy API/native trên máy thật thành task lab được phép rõ ràng. Sau mỗi module review/test rồi mới activation.
-4. Tiếp tục 02 -> 03 -> 04 -> 05 -> 06 theo gates; không gửi một prompt “làm hết” cho agent tự cấp quyền. API/AI sau 06 cần scope/ADR mới.
-
-## Prompt A — audit nền tảng
+## Short prompt
 
 ```text
-Bạn đang làm Nexalyt (System Performance Suite). Chỉ audit Phase 00.
-Đọc AGENTS.md và các tài liệu được dẫn; kiểm tra git/workspace status và giữ nguyên
-mọi thay đổi có sẵn. Đối chiếu naming root/solution/namespaces/assemblies/executable,
-ProjectReference, requirements 00–06, policies, licenses, CI và commands thực tế.
-Chạy doctor.ps1 và verify.ps1; chỉ thao tác repo, không launch collector/app,
-không thay đổi Windows, không cài tool. Không tự bắt đầu Phase 01.
-Báo findings theo mức ảnh hưởng, evidence và lệnh/kết quả; phân biệt đã chạy,
-chưa chạy, chưa triển khai và mục tiêu chưa kiểm chứng. Không sửa gate để xanh.
-Đề xuất các sửa Phase 00 có phạm vi rõ; chưa tự commit/push/release.
+Tiếp tục Nexalyt theo AGENTS.md và PROJECT_STATUS.md.
 ```
 
-## Prompt B — lập kế hoạch Phase 01 sau khi được phép
+That resumes only the next task already authorized there. If M03 evidence/environment is still unavailable, report the blocker briefly; do not regenerate docs/rebuild unchanged source repeatedly. Phase00 acceptance and Phase01 authorization are separate decisions. Record explicit owner acceptance/authorization before changing phase; do not treat this template as either.
 
-```text
-Chủ dự án cho phép lập kế hoạch Phase 01 của Nexalyt, chưa cho phép chạy API
-hoặc collector thật trên Windows. Đọc AGENTS.md, ROADMAP, REQUIREMENTS,
-MEASUREMENT-SPECS, SAFETY, QUALITY-GATES và ADR. Tạo plan trong docs/plans
-với requirement/test matrix, API semantics, capability/error/cancel contracts,
-fake fixtures, privacy, budgets và lab authorization boundary.
-Không thêm dependency, driver, ETW, writer hoặc optimizer. Không viết lại/bỏ
-module do đổi thương hiệu. Nêu các quyết định cần human review trước triển khai.
-Dừng sau plan và kiểm tra repository; không tự vượt phạm vi.
-```
+## Verification and evidence
 
-## Handoff evidence template
+Use [SETUP-WINDOWS](SETUP-WINDOWS.md) commands: doctor then verify; package with a new archive name and inspect hash/manifest. Restore needs approved NuGet access. Only repository build/test artifacts are written; no tool installation, OS update, security bypass or native execution. All nine product groups and Phase00–06 remain in ROADMAP/PRODUCT-MODULES; REA remains gated by RESEARCH-TOOLS.
 
-Scope/commit; files changed; requirement IDs; commands + exit/results; tests skipped/unrun; native/system operations (Phase00 phải none); security/license review; known limitations; exact next phase needing authority. Không gọi self-review AI là independent human approval.
+After an authorized task, report scope/commit, changed files/requirement IDs, actual commands/results, unrun tests, security/license implications, blocker and next authorized step. Update PROJECT_STATUS without copying the report into it. Independent human review is not replaced by AI self-review. No merge/push/release unless explicitly approved.
+
+When a later phase is explicitly authorized, first plan requirement/test mapping, API semantics, capability/errors/cancellation, fake fixtures, privacy/budgets and lab boundary in docs/plans using PLANS.md. Any real hardware/native or system-changing run requires specific authority and relevant gates; "Tiếp tục" does not enlarge it.

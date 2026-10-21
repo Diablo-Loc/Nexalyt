@@ -1,5 +1,7 @@
 # Validation evidence
 
+Historical initial-starter evidence below (18 tests/83 files) is preserved for provenance, not current remediation totals or supported-OS certification. Current evidence/disposition is in [remediation report](audit/PHASE00-REMEDIATION.md) and [PROJECT_STATUS](../PROJECT_STATUS.md). Original audit M03 remains Medium/Open pending serviced Windows11 client verification.
+
 Observed on 2026-10-21 (Asia/Saigon), project root `D:\HocTap\18_NEXALYT\Nexalyt`. SDK 10.0.402 x64, .NET runtime/Desktop runtime 10.0.13, PowerShell 7.6.5. No pre-existing source was present in the selected parent directory.
 
 | Check | Observed result |

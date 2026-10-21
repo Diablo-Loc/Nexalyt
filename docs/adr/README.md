@@ -9,5 +9,7 @@ Status Accepted means a design decision for the Phase 00 baseline; it does not m
 - [0005 Dependency and license boundaries](0005-dependencies-licenses.md)
 - [0006 Quality gates and delivery](0006-quality-delivery.md)
 - [0007 Nexalyt naming](0007-branding.md)
+- [0008 Canonical scope and safe actions](0008-canonical-scope-and-safe-actions.md)
+- [0009 Repository verification and archive](0009-repository-verification-and-source-archive.md)
 
 Template: ID/title/date/status; context; alternatives; decision; consequences/risks; tests/evidence; review/activation boundary. Pending human reviewers must remain explicit.

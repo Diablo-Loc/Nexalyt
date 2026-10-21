@@ -4,6 +4,8 @@ SDK: exact 10.0.402, rollForward disable, preview false. Baseline metadata [S01]
 
 Ứng dụng Phase 00 không có third-party PackageReference; test framework nằm trong Directory.Packages.props. NuGet.Config clear inherited feeds, chỉ nuget.org với mapping. Dependency lock có transitive graph/content hashes. Restore mặc định locked; không dùng ignore-failed-sources hoặc tắt audit để build xanh.
 
+Remediation L01: test-only YamlDotNet 16.3.0 (MIT, source commit ae480660f4fb26f3eb0b41c1d1fcf21c0e9d9e73) và Tomlyn 0.19.0 (BSD-2-Clause, ee3e3ca5b1f016b0db21ceb74d6c85d28a08ca16). Exact downloaded nuspec checked on 2026-10-21; both selected net8.0 assets declare no additional dependencies. PrivateAssets=all trong test project; app graph không đổi. Syntax parsers dùng cho controlled repository fixtures, không parse report người dùng hoặc deserialize arbitrary object. Phiên bản pin được chọn có chủ ý, không tuyên bố latest; update qua quy trình review/audit. Xem SOURCES.md và THIRD-PARTY-NOTICES.md.
+
 Quy trình cập nhật khi người dùng cho phép:
 
 ```powershell

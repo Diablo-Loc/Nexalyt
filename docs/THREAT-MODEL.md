@@ -1,5 +1,7 @@
 # Threat model v0 — design, chưa pentest
 
+Remediation extends this baseline with [Safe Action design](SAFE-ACTION-EXECUTOR.md) and [research policy](RESEARCH-TOOLS.md); it does not authorize live actions. Future threats include forged/stale/replayed consent, artifact/target substitution, confused deputy/elevation, partial action and journal loss. Required controls: empty default allowlist, trusted approval authority, immutable fingerprint, narrow least-privilege broker if later approved, durable pre-effect journal, immediate pre/post checks, no automatic retry and explicit conditional rollback. Phase00 simulation covers logical failure paths only, not IPC/storage/OS security. Research artifacts are untrusted and must not become code/commands or leak proprietary content; no REA installation or config change is approved.
+
 Tài sản: dữ liệu cá nhân trong report, tính toàn vẹn hệ điều hành, app/data local, dependency integrity và measurement correctness. Trust boundaries: UI -> module; process -> OS/provider/driver; file import -> parser; NuGet/actions -> build runner; app data -> export -> người nhận. Phase 00 chỉ synthetic và development dependencies.
 
 | Threat | Kiểm soát yêu cầu | Verification |

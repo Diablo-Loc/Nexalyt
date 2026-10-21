@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "REA",
+      "description": "Reverse Engineer Anything",
+      "status": "optional-candidate-not-installed",
+      "distribution": null,
+      "version": null,
+      "activationApproved": false,
+      "productionDependency": false,
+      "policy": "docs/RESEARCH-TOOLS.md"
+    }
+  ]
+}

@@ -51,8 +51,18 @@ Số demo 12.5% là fixture, không CPU hiện tại. Output executable ở `src
 pwsh -NoProfile -File ./scripts/package-source.ps1
 ```
 
-Lệnh chạy verify trước khi tạo `artifacts/Nexalyt-Phase00-Starter.zip`, in SHA256, loại bin/obj/cache/secrets. Giữ file ẩn. Nếu ZIP đã tồn tại, script dừng để tránh ghi đè; người dùng lưu/đổi tên archive cũ rồi chạy lại. Không có script xóa đệ quy.
+Lệnh chạy verify trước khi tạo `artifacts/Nexalyt-Phase00-Remediated.zip`, in SHA256 và xác minh từng entry/hash với exact manifest `config/source-archive-manifest.json`. Bản Starter gốc không bị ghi đè. File ngoài allowlist, secret pattern hoặc loại nhạy cảm làm preflight thất bại trước tạo ZIP. Không có scanner bảo đảm mọi secret; review manifest/content vẫn bắt buộc. Khi thêm source phải cập nhật manifest có chủ ý. Không có script xóa đệ quy.
+
+Kiểm tra lại archive:
+
+```powershell
+pwsh -NoProfile -File ./scripts/verify-source-archive.ps1
+```
+
+Nếu đã có ZIP, dùng `-ArchiveName Nexalyt-Phase00-Review2.zip` cho cả hai scripts; chỉ tên file ZIP, không path. Không xóa bản cũ tự động. Full suite và configuration TRX cùng nằm trong artifacts/test-results.
 
 ## Git và CI
 
-Repository này chưa tự init/commit/push. Khi chủ dự án muốn quản lý Git, có thể tự chạy `git init -b main`, xem toàn bộ file và commit; đừng add cache/trace/secrets. Upload GitHub chỉ khi chủ dự án cho phép. Sau upload, chạy workflow Nexalyt CI; owner bật branch protection như QUALITY-GATES.md. Không có auto release/deploy/signing.
+Theo phê duyệt remediation, đã tạo baseline Git `4529dee` trên main và làm việc trên `audit/phase-00-remediation`; main giữ baseline. Không push/merge/release. ZIP nguồn không chứa .git, nên checkout giải nén mới cần chủ dự án review rồi tự quản lý version control riêng; không nhầm nó với repo đã có lịch sử. GitHub upload/protection/workflow run còn pending và cần authorization. Không có auto release/deploy/signing.
+
+Máy local audit là Home 23H2 ngoài servicing; không tự cập nhật nó. Doctor không xác nhận lifecycle. Xem COMPATIBILITY.md và SUPPORTED-ENVIRONMENT-TEST-PLAN.md trước nghiệm thu; local build xanh không đóng M03.

@@ -19,3 +19,11 @@ Các nguồn sau được đối chiếu khi tạo nền tảng. Branch `main/ma
 Test package versions xác minh từ official NuGet flat-container feed: Microsoft.NET.Test.Sdk 18.11.0, MSTest.TestFramework 4.5.1, MSTest.TestAdapter 4.5.1. Dependency graph thực tế và content hashes nằm trong packages.lock.json. Các package cũ xuất hiện trong quá trình nghiên cứu không được thêm vào repo.
 
 Không có khẳng định pháp lý về tên thương hiệu Nexalyt: chưa tra cứu trademark/domain/company name. Owner cần clearance trước phát hành thương mại. Nguồn license và risk review không thay cho kiểm tra artifact phân phối thực tế.
+
+## Remediation sources checked 2026-10-21
+
+- [YamlDotNet 16.3.0](https://www.nuget.org/packages/YamlDotNet/16.3.0), [upstream MIT license at package commit](https://github.com/aaubry/YamlDotNet/blob/ae480660f4fb26f3eb0b41c1d1fcf21c0e9d9e73/LICENSE.txt): exact restored nuspec confirms MIT/no extra selected asset dependencies.
+- [Tomlyn 0.19.0](https://www.nuget.org/packages/Tomlyn/0.19.0), [upstream license at package commit](https://github.com/xoofx/Tomlyn/blob/ee3e3ca5b1f016b0db21ceb74d6c85d28a08ca16/license.txt): exact nuspec confirms BSD-2-Clause/no extra selected asset dependencies. Used only for TOML validation in tests, not app runtime.
+- [Microsoft Windows 11 Home/Pro lifecycle](https://learn.microsoft.com/en-us/lifecycle/products/windows-11-home-and-pro): Home 23H2 no longer serviced at audit date. Edition-specific eligibility and real supported-client evidence remain distinct from compilation.
+
+REA identity/distribution/version not verified or selected. No assertion about its license, Windows support, dependency safety or compatibility is made. The policy requires checking these before proposing installation/use and waiting for approval.

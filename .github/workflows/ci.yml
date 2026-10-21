@@ -34,7 +34,7 @@ jobs:
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: Nexalyt/global.json
-      - name: Verify Nexalyt Phase 00
+      - name: Verify Nexalyt Phase 00 including YAML TOML safety and archive regressions
         run: ./scripts/verify.ps1
       - name: Upload synthetic test results only
         if: always()

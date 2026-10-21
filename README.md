@@ -6,6 +6,8 @@ Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offli
 
 ## Bắt đầu trên Windows
 
+Hiện tại: Phase00 remediation, chờ nghiệm thu. Xem [PROJECT_STATUS](PROJECT_STATUS.md), [finding ledger](docs/audit/PHASE00-FINDINGS.md), [official handover](docs/OFFICIAL-HANDOVER.md) và [9 nhóm sản phẩm](docs/PRODUCT-MODULES.md). Chỉ thêm thiết kế/contracts/mô phỏng Safe Action, không sửa Windows. REA là [ứng viên tùy chọn chưa cài](docs/RESEARCH-TOOLS.md).
+
 Đọc [SETUP-WINDOWS](docs/SETUP-WINDOWS.md), [STATUS](docs/STATUS.md), [SAFETY](docs/SAFETY.md), [QUALITY-GATES](docs/QUALITY-GATES.md), rồi [CODEX-HANDOFF](docs/CODEX-HANDOFF.md).
 
 Tại project root `Nexalyt`, PowerShell 7, tài khoản thường:

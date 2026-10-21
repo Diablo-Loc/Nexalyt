@@ -22,4 +22,8 @@ Mỗi collector cần review API/privileges, version/hash/license/transitives, n
 
 ## Remediation sau này
 
-Không có action executor trong 00–06 baseline. Nếu chủ dự án mở phạm vi: cần đề xuất riêng cho từng action, precondition, preview thay đổi, consent theo action, snapshot cấu hình trước đó, verification sau đó và recovery khi crash/power loss. Dry-run không gọi writer. Không hứa rollback khi API/driver không hỗ trợ; restore point không thay thế backup. Human review + tests + authorization mới đều cần, CI pass riêng lẻ không cấp quyền.
+Theo remediation được chủ dự án cho phép và ADR0008, Phase00 có Safe Action design/contracts và mô phỏng in-memory trong tests; không có production executor, OS writer hoặc privileged broker được đăng ký. Phạm vi maintenance/optimization tương lai thuộc 04–05, chưa được phép triển khai/chạy ở phiên này. Xem [SAFE-ACTION-EXECUTOR](SAFE-ACTION-EXECUTOR.md).
+
+Mọi action tương lai phải deny-by-default, nằm trong allowlist reviewed gắn đúng artifact, có preconditions/preview/explicit consent đúng plan+target, audit journal ghi bền vững trước effects và post-validation. Quyền cao nếu thật sự cần phải tách biệt, authenticated/narrow IPC và review riêng; không nâng quyền cả UI. Dry-run tuyệt đối không gọi writer. Permission denial không tự retry bằng admin.
+
+Không hứa rollback khi API/driver không hỗ trợ; restore point không thay thế backup. Partial failure/crash cần RecoveryRequired và hướng dẫn có căn cứ, không tự rollback ngoài quyền được cấp. Bất kỳ phase có writer cần isolated tests + review + authorization riêng cho action; contract, config, test simulation, REA hoặc CI pass đều không cấp quyền tác động host. Các hành động cấm ở trên vẫn bị cấm.

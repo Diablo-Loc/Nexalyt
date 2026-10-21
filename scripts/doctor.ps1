@@ -12,3 +12,4 @@ $available = & dotnet --list-sdks
 if ($LASTEXITCODE -ne 0 -or -not ($available | Where-Object { $_ -match ('^' + [regex]::Escape($sdk) + '\s') })) { throw "Required SDK $sdk is missing. See docs/SETUP-WINDOWS.md." }
 Write-Output "Nexalyt prerequisites OK. SDK=$sdk; PowerShell=$($PSVersionTable.PSVersion). No tools installed."
 Write-Output 'This check does not certify Windows lifecycle, hardware compatibility or collector privileges.'
+Write-Warning 'Prerequisites only: supported Windows client evidence is a separate gate. See docs/SUPPORTED-ENVIRONMENT-TEST-PLAN.md and finding M03.'

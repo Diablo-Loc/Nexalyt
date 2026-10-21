@@ -9,4 +9,7 @@ param()
 & (Join-Path $PSScriptRoot 'build.ps1')
 & (Join-Path $PSScriptRoot 'lint.ps1')
 & (Join-Path $PSScriptRoot 'test.ps1')
+# Configuration tests are included in the full suite above. The standalone
+# validate-config.ps1 entry point remains available for focused diagnosis.
+& (Join-Path $PSScriptRoot 'test-packaging.ps1')
 Write-Output 'Nexalyt Phase 00 automated checks passed. Human/module/lab/release gates remain separate.'

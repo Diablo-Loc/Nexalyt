@@ -7,6 +7,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="MSTest.TestFramework" />
     <PackageReference Include="MSTest.TestAdapter" PrivateAssets="all" />
+    <PackageReference Include="YamlDotNet" PrivateAssets="all" />
+    <PackageReference Include="Tomlyn" PrivateAssets="all" />
     <ProjectReference Include="../../src/Nexalyt.Desktop/Nexalyt.Desktop.csproj" />
   </ItemGroup>
 </Project>

@@ -1,14 +1,15 @@
 {
   "schemaVersion": 1,
+  "runtimeAuthorization": false,
   "modules": [
-    { "id": "shell", "state": "scaffold", "humanReview": "pending" },
-    { "id": "telemetry", "state": "synthetic-only", "humanReview": "pending" },
-    { "id": "inventory", "state": "planned", "humanReview": "pending" },
-    { "id": "sensors", "state": "planned", "humanReview": "pending" },
-    { "id": "performance", "state": "planned", "humanReview": "pending" },
+    { "id": "system-overview", "state": "planned", "humanReview": "pending" },
+    { "id": "hardware-monitor", "state": "synthetic-contracts-only", "humanReview": "pending" },
+    { "id": "gaming-benchmark", "state": "planned", "humanReview": "pending" },
     { "id": "diagnostics", "state": "planned", "humanReview": "pending" },
-    { "id": "storage-reporting", "state": "planned", "humanReview": "pending" },
-    { "id": "recommendations", "state": "planned", "humanReview": "pending" },
-    { "id": "remediation", "state": "deferred-no-implementation", "humanReview": "pending" }
+    { "id": "safe-cleaner", "state": "planned", "humanReview": "pending" },
+    { "id": "app-startup", "state": "planned", "humanReview": "pending" },
+    { "id": "windows-health-repair", "state": "planned", "humanReview": "pending" },
+    { "id": "safe-optimization", "state": "planned", "humanReview": "pending" },
+    { "id": "history-recovery", "state": "planned", "humanReview": "pending" }
   ]
 }

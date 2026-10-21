@@ -68,3 +68,6 @@ $manifest = [xml][IO.File]::ReadAllText((Join-Path $root 'src/Nexalyt.Desktop/ap
 if ($manifest.SelectSingleNode('//*[local-name()="requestedExecutionLevel"]').level -ne 'asInvoker') { throw 'Manifest must remain asInvoker.' }
 if ($manifest.SelectSingleNode('//*[local-name()="assemblyIdentity"]').name -cne 'Nexalyt') { throw 'Manifest brand mismatch.' }
 Write-Output "Nexalyt repository checks passed ($($files.Count) source files). Heuristic checks supplement human review."
+. (Join-Path $PSScriptRoot 'SourceArchive.ps1')
+$snapshot = @(Get-NexalytArchiveSnapshot -Root $root)
+Write-Output "Reviewed source-manifest/content preflight passed: $($snapshot.Count) files."

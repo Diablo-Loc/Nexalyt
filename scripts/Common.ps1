@@ -18,7 +18,7 @@ function Get-NexalytSourceFiles {
             if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Reparse point is not allowed: $($item.FullName)" }
             if ($item.PSIsContainer) {
                 if ($item.Name -notin $skip) { $queue.Enqueue($item.FullName) }
-            } else { $item }
+            } elseif ($item.Name -ne '.git') { $item }
         }
     }
 }
