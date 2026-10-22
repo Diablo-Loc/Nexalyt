@@ -23,6 +23,7 @@ public sealed class DashboardTests
         Assert.AreEqual(DashboardState.Ready, model.State);
         StringAssert.Contains(model.RefreshGuidance, "inactive by design");
         StringAssert.Contains(model.RefreshGuidance, "cannot activate adapters");
+        StringAssert.Contains(model.Cards[0].StatusText, "Live monitoring is not enabled");
         StringAssert.Contains(model.ReadingSummary, "Measured: 0; Synthetic: 0; Unavailable: 3; Invalid: 0; Stale: 0");
         Assert.HasCount(3, model.Cards);
         Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason == "LiveAdapterNotActivated" &&
@@ -98,6 +99,7 @@ public sealed class DashboardTests
         Assert.AreEqual("N/A", model.Cards[0].ValueText);
         Assert.AreEqual(MeasurementQuality.Stale, model.Cards[0].Quality);
         Assert.AreEqual("DisplayFreshnessExpired", model.Cards[0].Reason);
+        StringAssert.Contains(model.Cards[0].StatusText, "display value expired");
         Assert.AreSame(original, model.Cards[0].Observation);
         Assert.AreEqual(42.0, original!.Measurement.Value);
         Assert.AreEqual(MeasurementQuality.Synthetic, original.Measurement.Quality);
@@ -476,6 +478,33 @@ public sealed class DashboardTests
     }
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    [TestMethod]
+    public async Task PresentationKeepsRawReasonsInDetailsWithoutOverridingNumericQuality()
+    {
+        var provider = new FixtureProvider();
+        const string unknownReason = "private-diagnostic-fixture";
+        provider.Read = _ => ValueTask.FromResult<IReadOnlyList<MetricObservation>>(
+            provider.Batch(quality: MeasurementQuality.Unavailable, reason: unknownReason));
+        await using var model = new MainViewModel(provider);
+        await model.LoadAsync(CancellationToken.None);
+        var card = model.Cards[0];
+        Assert.AreEqual("N/A", card.ValueText);
+        Assert.AreEqual(unknownReason, card.Reason);
+        Assert.IsFalse(card.StatusText.Contains(unknownReason, StringComparison.Ordinal));
+        StringAssert.Contains(card.StatusText, "Advanced Details");
+        provider.Read = _ => ValueTask.FromResult<IReadOnlyList<MetricObservation>>(
+            provider.Batch(sequence: 1, value: 0, reason: "RefreshCancelled"));
+        await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual("0", model.Cards[0].ValueText);
+        StringAssert.Contains(model.Cards[0].StatusText, "Test data");
+        Assert.AreEqual("RefreshCancelled", model.Cards[0].Reason);
+        provider.Read = _ => ValueTask.FromResult<IReadOnlyList<MetricObservation>>(
+            provider.Batch(sequence: 2, value: 0, quality: MeasurementQuality.Measured, reason: "LiveAdapterNotActivated"));
+        await model.LoadAsync(CancellationToken.None);
+        StringAssert.Contains(model.Cards[0].StatusText, "qualification is separate");
+        Assert.AreEqual("0", model.Cards[0].ValueText);
+    }
 
     [TestMethod]
     public async Task FinalNotificationFailureCannotStrandAnAlreadyDrainedStop()

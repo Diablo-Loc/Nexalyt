@@ -17,6 +17,54 @@ namespace Nexalyt.Tests;
 public sealed class DashboardHistoryTests
 {
     [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize] // WPF markup/resources are process-shared; isolate actual control tests from parallel fixtures.
+    public async Task RealMetricCardTemplateKeepsQualityVisibleAndTechnicalDetailsCollapsed()
+    {
+        // Load on MSTest's STA context before WPF template initialization; no pending UI work is needed by this template test.
+        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        await model.LoadAsync(CancellationToken.None);
+        var document = XDocument.Load(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
+        var fragment = document.Descendants().Single(element => element.Name.LocalName == "DataTemplate" &&
+            element.Attribute("DataType")?.Value == "{x:Type local:MetricCard}");
+        fragment.SetAttributeValue(XNamespace.Xmlns + "local", "clr-namespace:Nexalyt.Desktop;assembly=Nexalyt");
+        fragment.SetAttributeValue(XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml");
+        var view = (GroupBox)((DataTemplate)XamlReader.Parse(fragment.ToString())).LoadContent();
+        var resources = XDocument.Load(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/App.xaml"))
+            .Descendants().Single(element => element.Name.LocalName == "ResourceDictionary");
+        resources.SetAttributeValue(XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml");
+        view.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(resources.ToString()));
+        var panel = (StackPanel)view.Content;
+        var text = panel.Children.OfType<TextBlock>().ToArray();
+        var advanced = panel.Children.OfType<Expander>().Single();
+        var details = ((StackPanel)advanced.Content).Children.OfType<TextBlock>().ToArray();
+        var card = model.Cards[0];
+        view.DataContext = card;
+        view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        try
+        {
+            Assert.IsFalse(advanced.IsExpanded);
+            Assert.AreEqual("Unavailable", text[0].Text);
+            StringAssert.Contains(text[1].Text, "Live monitoring is not enabled");
+            Assert.IsFalse(text.Any(item => item.Text.Contains(card.Reason, StringComparison.Ordinal)));
+            Assert.AreEqual(card.Reason, details[0].Text);
+            Assert.AreEqual(card.SourceDetails, details[1].Text);
+            Assert.AreEqual(card.TimingDetails, details[2].Text);
+            advanced.IsExpanded = true;
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual(card.SourceDetails, details[1].Text);
+            Assert.AreEqual(card.Observation!.SessionId.ToString("D"), model.HistoryReadings[0].SessionId.ToString("D"));
+        }
+        finally
+        {
+            foreach (var block in text.Concat(details)) { BindingOperations.ClearAllBindings(block); }
+            BindingOperations.ClearAllBindings(view);
+            view.DataContext = null;
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
     public async Task ActualWpfRefreshPanelReflectsFailureManualRetryDrainAndStaleWithoutWindow()
     {
         var document = XDocument.Load(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
@@ -24,7 +72,10 @@ public sealed class DashboardHistoryTests
         var fragment = document.Descendants().Single(element => element.Attribute(xaml + "Name")?.Value == "RefreshPanel");
         foreach (var handler in fragment.Descendants().Attributes("Click").ToArray()) { handler.Remove(); }
         var view = (StackPanel)XamlReader.Parse(fragment.ToString());
-        var text = view.Children.OfType<TextBlock>().ToArray();
+        var diagnostics = view.Children.OfType<Expander>().Single();
+        Assert.IsFalse(diagnostics.IsExpanded);
+        TextBlock[] text = [view.Children.OfType<TextBlock>().First(), (TextBlock)diagnostics.Content,
+            view.Children.OfType<TextBlock>().Last()];
         var buttons = view.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().ToArray();
         var provider = new SuppliedProvider();
         var clock = new DisplayClock();
@@ -105,6 +156,7 @@ public sealed class DashboardHistoryTests
     }
 
     [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
     public async Task ActualWpfHistoryControlsBindSelectAndClearWithoutOpeningAWindow()
     {
         // Exercise the real history XAML fragment's WPF bindings, not a second view definition.
@@ -148,7 +200,10 @@ public sealed class DashboardHistoryTests
             BindingOperations.GetBindingExpression(summary, TextBlock.TextProperty)!.UpdateTarget();
             Assert.AreEqual(0, grid.Items.Count);
             Assert.IsFalse(clear.IsEnabled);
-            StringAssert.Contains(summary.Text, "Cleared");
+            StringAssert.Contains(summary.Text, "History cleared");
+            var limits = panel.Children.OfType<Expander>().Single();
+            Assert.IsFalse(limits.IsExpanded);
+            StringAssert.Contains(((TextBlock)limits.Content).Text, "Cleared");
         }
         finally
         {
@@ -184,6 +239,7 @@ public sealed class DashboardHistoryTests
         Assert.ThrowsExactly<NotSupportedException>(() => ((IList<MetricObservation>)model.HistoryReadings).Clear());
         CollectionAssert.Contains(notifications, nameof(MainViewModel.HistoryReadings));
         CollectionAssert.Contains(notifications, nameof(MainViewModel.HistorySummary));
+        CollectionAssert.Contains(notifications, nameof(MainViewModel.HistoryOverview));
         CollectionAssert.Contains(notifications, nameof(MainViewModel.CanClearHistory));
         model.SelectedHistoryMetric = null;
         Assert.HasCount(0, model.HistoryReadings);
@@ -263,6 +319,7 @@ public sealed class DashboardHistoryTests
         Assert.HasCount(64, model.Cards);
         Assert.AreEqual("0", model.Cards[0].ValueText);
         Assert.AreEqual("FrameTooLarge", model.HistoryStatus);
+        StringAssert.Contains(model.HistoryOverview, "could not be added");
         Assert.AreEqual(0, model.HistoryFrameCount);
     }
 

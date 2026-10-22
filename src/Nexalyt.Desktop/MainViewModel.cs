@@ -132,6 +132,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public long HistoryEvictedCount => _historySnapshot?.EvictedCount ?? 0;
     public bool CanClearHistory => CanRefresh && HistoryFrameCount > 0;
     public string HistoryStatus { get; private set; } = "NoAcceptedFrames";
+    public string HistoryOverview => $"{HistoryFrameCount} recent snapshots — RAM only, not live or saved. " +
+        (HistoryStatus == "Cleared" ? "History cleared. " : string.Empty) +
+        (HistoryEvictedCount > 0 ? "Older history rolled off to stay within memory/time limits. " : string.Empty) +
+        (HistoryStatus is not ("Accepted" or "Cleared" or "NoAcceptedFrames")
+            ? "The latest snapshot could not be added to history; current readings are separate. See Advanced Details."
+            : "Older snapshots roll off as new source snapshots arrive.");
     public string HistorySummary => $"Volatile RAM only — {HistoryFrameCount}/{InMemoryHistoryBuffer.MaximumFrames} frames; " +
         $"{HistoryPayloadBytes}/{InMemoryHistoryBuffer.MaximumPayloadBytes} accounted bytes; " +
         $"{HistoryEvictedCount} evicted; {HistoryStatus}. Historical source values, NOT live or saved. " +
@@ -442,5 +448,5 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(ReadingSummary), nameof(RefreshGuidance),
         nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory)];
     private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
-        nameof(HistoryStatus), nameof(HistorySummary), nameof(CanClearHistory)];
+        nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory)];
 }

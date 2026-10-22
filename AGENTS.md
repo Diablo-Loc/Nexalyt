@@ -17,6 +17,8 @@ Current authorization: owner granted Conditional PASS for Phase00 checkpoint cf8
 
 ## Design and branding
 
+Owner UI direction: the current shell is functional, NOT final design. Final target is premium lightweight Modern Dark Dashboard. Keep WPF/MVVM, semantic presentation resources/reusable existing controls, no heavy UI package or full redesign now. Show values/quality/actionable warnings in the overview; put provider/API/session/clock/reason codes/budgets in Advanced Details without losing verification data. Monitoring correctness/lab gates take priority; this direction does not authorize native activation.
+
 Use Nexalyt for project root, namespace/assembly prefix, solution and executable. Product display: Nexalyt — System Performance Suite. Keep the 00–06 roadmap, module scope and safety semantics when renaming. No feature deletion or rewrite solely to rename.
 
 Desktop is composition root. Domain has no dependencies; Contracts references Domain; modules reference Contracts; modules do not reference each other. Use typed contracts and static composition, no dynamic plugins. MVVM separates views and state; code-behind only handles UI lifecycle. No hardware calls in a ViewModel.

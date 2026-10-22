@@ -43,7 +43,7 @@ Mở inactive shell thủ công, chỉ khi người dùng chủ động chọn k
 dotnet run --project ./src/Nexalyt.Desktop --configuration Release --no-build --no-restore
 ```
 
-Phase01C shows typed CPU/RAM/battery cards with N/A/Unavailable/LiveAdapterNotActivated, source metadata and explicit refresh/cancel. Refresh uses the inactive provider only; timer expires display values, never polls hardware. No former12.5% fixture, recording, optimizer or native activation. Synthetic provider is test-only. Output: `src/Nexalyt.Desktop/bin/Release/net10.0-windows/Nexalyt.exe`; no installer/startup task or UI/accessibility certification. Current agent workflow does not launch it. Hard native close/timeout containment is still pending (ADR0012).
+Phase01C shows typed CPU/RAM/battery cards with inactive N/A, quality/friendly explanation and explicit refresh/cancel; technical metadata is under Advanced Details. Refresh uses the inactive provider only; timer never polls hardware. No fixture numbers, recording, optimizer or native activation. Release executable: `src/Nexalyt.Desktop/bin/Release/net10.0-windows/Nexalyt.exe`; no installer or startup task. Owner allows reviewed inactive UI smoke, not native activation or full UI/lab certification; hard native close/timeout containment remains pending (ADR0012).
 
 ## ZIP nguồn
 

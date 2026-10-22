@@ -223,9 +223,15 @@ public sealed partial class ConfigurationValidationTests
                     count++;
                     continue;
                 }
+                var ownerTemplate = element.AncestorsAndSelf().FirstOrDefault(parent => parent.Name.LocalName == "DataTemplate");
                 var type = element.Name.LocalName == "DataGridTextColumn" ? typeof(Nexalyt.Contracts.MetricObservation)
-                    : element.AncestorsAndSelf().Any(parent => parent.Name.LocalName == "DataTemplate")
-                        ? typeof(MetricCard) : typeof(MainViewModel);
+                    : ownerTemplate?.Attribute("DataType")?.Value switch
+                    {
+                        "{x:Type local:MetricCard}" => typeof(MetricCard),
+                        null when ownerTemplate?.Parent?.Name.LocalName == "DataGrid.RowDetailsTemplate" => typeof(Nexalyt.Contracts.MetricObservation),
+                        null when ownerTemplate is null => typeof(MainViewModel),
+                        _ => throw new InvalidDataException("Unexpected untyped template"),
+                    };
                 foreach (var part in property.Split('.'))
                 {
                     var info = type.GetProperty(part);
@@ -237,7 +243,8 @@ public sealed partial class ConfigurationValidationTests
         }
 
         Assert.IsTrue(count >= 13);
-        var template = document.Descendants().Single(element => element.Name.LocalName == "DataTemplate");
+        var template = document.Descendants().Single(element => element.Name.LocalName == "DataTemplate" &&
+            element.Attribute("DataType")?.Value == "{x:Type local:MetricCard}");
         Assert.AreEqual("{x:Type local:MetricCard}", template.Attribute("DataType")!.Value);
         var history = document.Descendants().Single(element => element.Name.LocalName == "DataGrid");
         Assert.AreEqual("True", history.Attribute("IsReadOnly")!.Value);
@@ -245,6 +252,18 @@ public sealed partial class ConfigurationValidationTests
         Assert.AreEqual("Recycling", history.Attribute("VirtualizingPanel.VirtualizationMode")!.Value);
         Assert.AreEqual("False", history.Attribute("CanUserSortColumns")!.Value);
         Assert.IsTrue(history.Descendants().Any(element => element.Attribute("Binding")?.Value == "{Binding Measurement.Value, TargetNullValue=N/A}"));
+        Assert.AreEqual("Single", history.Attribute("SelectionMode")!.Value);
+        Assert.AreEqual("VisibleWhenSelected", history.Attribute("RowDetailsVisibilityMode")!.Value);
+        Assert.AreEqual(4, history.Descendants().Count(element => element.Name.LocalName == "DataGridTextColumn"));
+        foreach (var path in TechnicalBindings)
+        {
+            var fields = document.Descendants().Where(element => element.Attribute("Text")?.Value.StartsWith(
+                "{Binding " + path, StringComparison.Ordinal) == true).ToArray();
+            Assert.IsTrue(fields.Length > 0, path);
+            Assert.IsTrue(fields.All(field => field.Ancestors().Any(parent => parent.Name.LocalName == "Expander" &&
+                parent.Attribute("Header")?.Value.StartsWith("Advanced Details", StringComparison.Ordinal) == true &&
+                parent.Attribute("IsExpanded")?.Value == "False")), path);
+        }
     }
 
     [TestMethod]
@@ -252,8 +271,14 @@ public sealed partial class ConfigurationValidationTests
     {
         var root = FindRoot();
         var document = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml"));
-        Assert.IsTrue(document.Root!.Attribute("Background")!.Value.Contains("SystemColors.WindowBrushKey", StringComparison.Ordinal));
-        Assert.IsTrue(document.Root.Attribute("Foreground")!.Value.Contains("SystemColors.WindowTextBrushKey", StringComparison.Ordinal));
+        Assert.AreEqual("{DynamicResource Nexalyt.SurfaceBrush}", document.Root!.Attribute("Background")!.Value);
+        Assert.AreEqual("{DynamicResource Nexalyt.TextBrush}", document.Root.Attribute("Foreground")!.Value);
+        var theme = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/App.xaml"));
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        Assert.AreEqual("{DynamicResource {x:Static SystemColors.WindowColorKey}}", theme.Descendants()
+            .Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt.SurfaceBrush").Attribute("Color")!.Value);
+        Assert.AreEqual("{DynamicResource {x:Static SystemColors.WindowTextColorKey}}", theme.Descendants()
+            .Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt.TextBrush").Attribute("Color")!.Value);
         Assert.AreEqual("True", document.Root.Attribute("UseLayoutRounding")!.Value);
         Assert.AreEqual("{Binding ElementName=RefreshButton}", document.Root.Attribute("FocusManager.FocusedElement")!.Value);
         Assert.AreEqual("Once", document.Descendants().Single(element => element.Name.LocalName == "DataGrid")
@@ -283,4 +308,8 @@ public sealed partial class ConfigurationValidationTests
 
     [GeneratedRegex(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")]
     private static partial Regex PinnedAction();
+
+    private static readonly string[] TechnicalBindings = ["Reason", "SourceDetails", "TimingDetails", "ReadingSummary", "HistorySummary",
+        "Measurement.Reason", "ProviderId", "ProviderVersion", "Capability.Api", "Capability.Scope", "DeviceAlias", "SessionId",
+        "Sequence", "CaptureStarted", "CaptureCompleted", "TimestampFrequency", "DiscardedReadCount"];
 }

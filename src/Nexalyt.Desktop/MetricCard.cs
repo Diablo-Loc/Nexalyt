@@ -34,6 +34,33 @@ public sealed class MetricCard
         ? Observation!.Measurement.Value!.Value.ToString("0.##", CultureInfo.InvariantCulture) : "N/A";
 
     public string Unit => Capability.Unit;
+    // Fixed presentation copy: unknown provider diagnostics belong in Advanced Details, not the overview.
+    public string StatusText => Quality switch
+    {
+        MeasurementQuality.Measured => "Value reported by the source; source qualification is separate.",
+        MeasurementQuality.Synthetic => "Test data — not a machine measurement.",
+        _ => Reason switch
+        {
+            "LiveAdapterNotActivated" => "Live monitoring is not enabled. No hardware fault is implied.",
+            "NotLoaded" => "Choose Refresh to request a snapshot.",
+            "RefreshInProgress" => "Reading a new snapshot…",
+            "RefreshCancelled" => "Refresh cancelled. No late result will be displayed.",
+            "MonitorStopped" => "Monitoring stopped.",
+            "ObservationReadFailed" or "CancellationCallbackFailed" => "The read could not finish safely. See the monitor guidance before retrying.",
+            "ObservationContractViolation" => "Source data failed validation; no value is displayed.",
+            "DisplayFreshnessExpired" => "This display value expired. Refresh for a new snapshot.",
+            "CpuWarmupRequired" => "Another valid CPU snapshot is needed before utilization can be calculated.",
+            "CpuSamplingGap" => "The CPU sampling interval was too long; a new baseline is needed.",
+            "BatteryAbsent" => "No battery is reported by this source.",
+            "AccessDenied" => "Read access was denied. Nexalyt will not elevate automatically.",
+            _ => Quality switch
+            {
+                MeasurementQuality.Stale => "This source reading is no longer current.",
+                MeasurementQuality.Invalid => "The source returned invalid data; no value is displayed.",
+                _ => "No reading is available. Advanced Details contains the source explanation.",
+            },
+        },
+    };
     public string Summary => $"{Capability.MetricId}: {ValueText} {Unit} [{Quality}] {Reason}";
     public string SourceDetails => Observation is not { } observation
         ? $"Provider {ProviderId}; no accepted observation."

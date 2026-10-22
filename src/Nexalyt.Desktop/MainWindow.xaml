@@ -4,37 +4,44 @@
         xmlns:local="clr-namespace:Nexalyt.Desktop"
         Title="{Binding Title}" Width="960" Height="760" MinWidth="560" MinHeight="360"
         UseLayoutRounding="True" FocusManager.FocusedElement="{Binding ElementName=RefreshButton}"
-        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
-        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
+        Background="{DynamicResource Nexalyt.SurfaceBrush}"
+        Foreground="{DynamicResource Nexalyt.TextBrush}">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32">
       <TextBlock Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
       <StackPanel x:Name="RefreshPanel">
         <TextBlock Text="{Binding Status}" FontSize="16" Margin="0,16,0,8" TextWrapping="Wrap"
                    AutomationProperties.LiveSetting="Polite" />
-        <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
         <TextBlock Text="{Binding RefreshGuidance}" TextWrapping="Wrap" Margin="0,0,0,16"
                    AutomationProperties.LiveSetting="Polite" />
         <WrapPanel Margin="0,0,0,16">
           <Button x:Name="RefreshButton" Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
-                  AutomationProperties.Name="Refresh inactive observations" Padding="16,8" Margin="0,0,12,8" />
+                  AutomationProperties.Name="Refresh inactive observations" Style="{DynamicResource Nexalyt.ActionButton}" />
           <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
-                  AutomationProperties.Name="Cancel current refresh" Padding="16,8" Margin="0,0,0,8" />
+                  AutomationProperties.Name="Cancel current refresh" Style="{DynamicResource Nexalyt.ActionButton}" />
         </WrapPanel>
+        <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+          <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
+        </Expander>
       </StackPanel>
       <ItemsControl ItemsSource="{Binding Cards}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="{x:Type local:MetricCard}">
-            <GroupBox Header="{Binding Title}" AutomationProperties.Name="{Binding Title}" Margin="0,0,0,16" Padding="12">
+            <GroupBox Header="{Binding Title}" AutomationProperties.Name="{Binding Title}" Style="{DynamicResource Nexalyt.MetricCard}">
               <StackPanel>
                 <WrapPanel>
                   <TextBlock Text="{Binding ValueText}" FontSize="26" FontWeight="SemiBold" Margin="0,0,8,0" />
                   <TextBlock Text="{Binding Unit}" FontSize="18" VerticalAlignment="Center" />
                 </WrapPanel>
                 <TextBlock Text="{Binding Quality}" FontWeight="SemiBold" Margin="0,8,0,4" />
-                <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding SourceDetails}" TextWrapping="Wrap" Margin="0,8,0,4" />
-                <TextBlock Text="{Binding TimingDetails}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+                <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SourceDetails}" TextWrapping="Wrap" Margin="0,8,0,4" />
+                    <TextBlock Text="{Binding TimingDetails}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Expander>
               </StackPanel>
             </GroupBox>
           </DataTemplate>
@@ -42,16 +49,17 @@
       </ItemsControl>
       <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
         <StackPanel>
-          <TextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap" Margin="0,0,0,12" />
+          <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />
           <WrapPanel>
             <Label Content="_Metric" Target="{Binding ElementName=HistoryMetricSelector}" />
             <ComboBox x:Name="HistoryMetricSelector" ItemsSource="{Binding HistoryMetrics}"
                       SelectedItem="{Binding SelectedHistoryMetric, Mode=TwoWay}"
                       AutomationProperties.Name="History metric" MinWidth="220" Margin="0,0,12,12" />
             <Button Content="_Clear RAM history" Click="OnClearHistory" IsEnabled="{Binding CanClearHistory}"
-                    AutomationProperties.Name="Clear volatile history only" Padding="12,4" Margin="0,0,0,12" />
+                    AutomationProperties.Name="Clear volatile history only" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
           <DataGrid ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
+                    SelectionMode="Single" SelectionUnit="FullRow" RowDetailsVisibilityMode="VisibleWhenSelected"
                     KeyboardNavigation.TabNavigation="Once"
                     ClipboardCopyMode="None"
                     CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" Height="220"
@@ -59,24 +67,35 @@
                     VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
                     AutomationProperties.Name="Historical source observations, not live or saved">
             <DataGrid.Columns>
-              <DataGridTextColumn Header="Sequence" Binding="{Binding Sequence}" />
               <DataGridTextColumn Header="Source UTC" Binding="{Binding Measurement.TimestampUtc}" />
               <DataGridTextColumn Header="Value" Binding="{Binding Measurement.Value, TargetNullValue=N/A}" />
               <DataGridTextColumn Header="Unit" Binding="{Binding Measurement.Unit}" />
               <DataGridTextColumn Header="Source quality" Binding="{Binding Measurement.Quality}" />
-              <DataGridTextColumn Header="Reason" Binding="{Binding Measurement.Reason}" />
-              <DataGridTextColumn Header="Source" Binding="{Binding ProviderId}" />
-              <DataGridTextColumn Header="Provider version" Binding="{Binding ProviderVersion}" />
-              <DataGridTextColumn Header="Source API" Binding="{Binding Capability.Api}" />
-              <DataGridTextColumn Header="Scope" Binding="{Binding Capability.Scope}" />
-              <DataGridTextColumn Header="Device alias" Binding="{Binding DeviceAlias}" />
-              <DataGridTextColumn Header="Session" Binding="{Binding SessionId}" />
-              <DataGridTextColumn Header="Capture start" Binding="{Binding CaptureStarted}" />
-              <DataGridTextColumn Header="Capture end" Binding="{Binding CaptureCompleted}" />
-              <DataGridTextColumn Header="Clock Hz" Binding="{Binding TimestampFrequency}" />
-              <DataGridTextColumn Header="Source discarded" Binding="{Binding DiscardedReadCount}" />
             </DataGrid.Columns>
+            <DataGrid.RowDetailsTemplate>
+              <DataTemplate>
+                <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                  <StackPanel Margin="12" MaxWidth="900">
+                    <TextBlock Text="{Binding Measurement.Reason, StringFormat='Source reason: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ProviderId, StringFormat='Provider: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ProviderVersion, StringFormat='Version: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Capability.Api, StringFormat='API: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Capability.Scope, StringFormat='Scope: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding DeviceAlias, StringFormat='Device alias: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SessionId, StringFormat='Session: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Sequence, StringFormat='Sequence: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding CaptureStarted, StringFormat='Capture start: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding CaptureCompleted, StringFormat='Capture end: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TimestampFrequency, StringFormat='Clock Hz: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding DiscardedReadCount, StringFormat='Discarded source reads: {0}'}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Expander>
+              </DataTemplate>
+            </DataGrid.RowDetailsTemplate>
           </DataGrid>
+          <Expander Header="Advanced Details — history limits" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap" />
+          </Expander>
         </StackPanel>
       </GroupBox>
       <TextBlock Margin="0,24,0,0" TextWrapping="Wrap"
