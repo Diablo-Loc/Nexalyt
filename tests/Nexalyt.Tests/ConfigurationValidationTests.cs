@@ -213,9 +213,11 @@ public sealed partial class ConfigurationValidationTests
         var count = 0;
         foreach (var element in document.Descendants())
         {
-            foreach (var attribute in element.Attributes().Where(attribute => attribute.Value.StartsWith("{Binding ", StringComparison.Ordinal)))
+            var properties = element.Attributes().Where(attribute => attribute.Value.StartsWith("{Binding ", StringComparison.Ordinal))
+                .Select(attribute => attribute.Value[9..^1].Split(',')[0]).ToList();
+            if (element.Name.LocalName == "Binding" && element.Attribute("Path") is { } path) { properties.Add(path.Value); }
+            foreach (var property in properties)
             {
-                var property = attribute.Value[9..^1].Split(',')[0];
                 if (property.StartsWith("ElementName=", StringComparison.Ordinal))
                 {
                     XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -224,7 +226,8 @@ public sealed partial class ConfigurationValidationTests
                     continue;
                 }
                 var ownerTemplate = element.AncestorsAndSelf().FirstOrDefault(parent => parent.Name.LocalName == "DataTemplate");
-                var type = element.Name.LocalName == "DataGridTextColumn" ? typeof(Nexalyt.Contracts.MetricObservation)
+                var type = element.Name.LocalName == "DataGridTextColumn" || element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")
+                    ? typeof(Nexalyt.Contracts.MetricObservation)
                     : ownerTemplate?.Attribute("DataType")?.Value switch
                     {
                         "{x:Type local:MetricCard}" => typeof(MetricCard),

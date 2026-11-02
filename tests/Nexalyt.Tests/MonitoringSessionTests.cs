@@ -1,3 +1,6 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Nexalyt.Contracts;
 using Nexalyt.Desktop;
@@ -16,6 +19,69 @@ public sealed class MonitoringSessionTests
         Assert.IsFalse(model.CanStartMonitoring);
         Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
         Assert.AreEqual(0, provider.Calls);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CompiledWpfControlsStartStopAndRetainHistoryWithoutShowingAWindow(bool completeBoundedRun)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new SuppliedProvider
+        {
+            BeforeRead = completeBoundedRun ? null : async token => { entered.TrySetResult(); await Task.Delay(Timeout.Infinite, token); }
+        };
+        await using var model = new MainViewModel(provider, new FastDelayClock(), enableMonitoring: true);
+        var window = new MainWindow(model);
+        var start = (Button)window.FindName("StartMonitoringButton");
+        var stop = (Button)window.FindName("StopMonitoringButton");
+        var grid = (DataGrid)window.FindName("HistoryGrid");
+        void PumpBindings() => window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (model.State == DashboardState.Stopped && !model.CanStopMonitoring) { finished.TrySetResult(); }
+        }
+        model.PropertyChanged += Changed;
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        try
+        {
+            PumpBindings();
+            Assert.IsFalse(window.IsVisible);
+            Assert.IsFalse(model.RequiresPowerNotifications);
+            Assert.IsTrue(start.IsEnabled);
+            Assert.IsFalse(stop.IsEnabled);
+            Assert.IsTrue(model.Cards.All(card => card.StatusText.Contains("Start Monitoring", StringComparison.Ordinal)));
+            start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); // Real compiled event connector; supplied data only.
+            if (!completeBoundedRun)
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                PumpBindings();
+                Assert.IsFalse(start.IsEnabled);
+                Assert.IsTrue(stop.IsEnabled);
+                stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            PumpBindings();
+            Assert.AreEqual(completeBoundedRun ? 30 : 1, provider.Calls);
+            Assert.AreEqual(completeBoundedRun ? 30 : 0, model.HistoryFrameCount);
+            Assert.AreEqual(model.HistoryFrameCount, grid.Items.Count);
+            Assert.IsFalse(start.IsEnabled);
+            Assert.IsFalse(stop.IsEnabled);
+            Assert.IsFalse(window.IsVisible);
+        }
+        finally
+        {
+            await model.StopAsync();
+            model.PropertyChanged -= Changed;
+            window.DataContext = null;
+            window.Close();
+            PumpBindings(); // Drain the production deferred-close continuation without a shown Window or OS input.
+        }
+        Assert.IsTrue(closed);
+        Assert.AreEqual(0, model.HistoryFrameCount);
     }
 
     [TestMethod]

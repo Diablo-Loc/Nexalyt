@@ -43,6 +43,7 @@ public sealed class MetricCard
         {
             "LiveAdapterNotActivated" => "Live monitoring is not enabled. No hardware fault is implied.",
             "NotLoaded" => "Choose Refresh to request a snapshot.",
+            "MonitoringNotStarted" => "Choose Start Monitoring to begin this session.",
             "RefreshInProgress" => "Reading a new snapshot…",
             "RefreshCancelled" => "Refresh cancelled. No late result will be displayed.",
             "MonitorStopped" => "Monitoring stopped.",

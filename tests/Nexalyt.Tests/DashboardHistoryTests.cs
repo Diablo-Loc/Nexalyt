@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -189,11 +190,20 @@ public sealed class DashboardHistoryTests
             BindingOperations.GetBindingExpression(clear, UIElement.IsEnabledProperty)!.UpdateTarget();
             Assert.AreEqual(1, grid.Items.Count);
             Assert.IsTrue(clear.IsEnabled);
+            var gridPeer = new DataGridAutomationPeer(grid);
+            var firstRowName = new DataGridItemAutomationPeer(grid.Items[0], gridPeer).GetName();
+            StringAssert.Contains(firstRowName, "value 0 %");
+            StringAssert.Contains(firstRowName, "quality Synthetic");
+            Assert.IsFalse(firstRowName.Contains("SessionId", StringComparison.Ordinal));
+            Assert.IsFalse(firstRowName.Contains("supplied-dashboard", StringComparison.Ordinal));
             selector.SelectedItem = "battery.remaining";
             BindingOperations.GetBindingExpression(selector, Selector.SelectedItemProperty)!.UpdateSource();
             BindingOperations.GetBindingExpression(grid, ItemsControl.ItemsSourceProperty)!.UpdateTarget();
             Assert.AreEqual("battery.remaining", model.SelectedHistoryMetric);
             Assert.IsNull(((MetricObservation)grid.Items[0]).Measurement.Value);
+            var missingRowName = new DataGridItemAutomationPeer(grid.Items[0], gridPeer).GetName();
+            StringAssert.Contains(missingRowName, "value N/A %");
+            StringAssert.Contains(missingRowName, "quality Unavailable");
             var valueColumn = grid.Columns.OfType<DataGridTextColumn>().Single(column => column.Header as string == "Value");
             Assert.AreEqual("N/A", ((Binding)valueColumn.Binding).TargetNullValue);
             model.ClearHistory();

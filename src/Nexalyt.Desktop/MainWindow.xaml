@@ -17,7 +17,7 @@
         <WrapPanel Margin="0,0,0,16">
           <Button x:Name="StartMonitoringButton" Content="_Start Monitoring" Click="OnStartMonitoring" IsEnabled="{Binding CanStartMonitoring}"
                   AutomationProperties.Name="Start bounded CPU and RAM monitoring" Style="{DynamicResource Nexalyt.ActionButton}" />
-          <Button Content="_Stop Monitoring" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
+          <Button x:Name="StopMonitoringButton" Content="_Stop Monitoring" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
                   AutomationProperties.Name="Stop monitoring and confirm worker exit" Style="{DynamicResource Nexalyt.ActionButton}" />
           <Button x:Name="RefreshButton" Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
                   AutomationProperties.Name="Refresh inactive observations" Style="{DynamicResource Nexalyt.ActionButton}" />
@@ -70,6 +70,20 @@
                     EnableRowVirtualization="True" EnableColumnVirtualization="True"
                     VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
                     AutomationProperties.Name="Historical source observations, not live or saved">
+            <DataGrid.RowStyle>
+              <Style TargetType="{x:Type DataGridRow}">
+                <Setter Property="AutomationProperties.Name">
+                  <Setter.Value>
+                    <MultiBinding StringFormat="Source {0:O}; value {1:0.##} {2}; quality {3}" FallbackValue="Historical reading" Mode="OneWay">
+                      <Binding Path="Measurement.TimestampUtc" />
+                      <Binding Path="Measurement.Value" TargetNullValue="N/A" />
+                      <Binding Path="Measurement.Unit" />
+                      <Binding Path="Measurement.Quality" />
+                    </MultiBinding>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </DataGrid.RowStyle>
             <DataGrid.Columns>
               <DataGridTextColumn Header="Source UTC" Binding="{Binding Measurement.TimestampUtc}" />
               <DataGridTextColumn Header="Value" Binding="{Binding Measurement.Value, TargetNullValue=N/A}" />

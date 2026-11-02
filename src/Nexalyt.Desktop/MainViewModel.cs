@@ -92,7 +92,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(displayMaximumAge));
         }
 
-        Cards = MissingCards("NotLoaded");
+        Cards = MissingCards(enableMonitoring ? "MonitoringNotStarted" : "NotLoaded");
         HistoryMetrics = Array.AsReadOnly(catalog.Select(item => item.MetricId).ToArray());
         _selectedHistoryMetric = HistoryMetrics[0];
     }
