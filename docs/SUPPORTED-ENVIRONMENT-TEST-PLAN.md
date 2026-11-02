@@ -26,7 +26,9 @@ Primary references: [CPU group scope](https://learn.microsoft.com/en-us/windows/
 
 ## 01C8 single conditional CPU/RAM native lab packet
 
-CURRENT PROPOSAL2026-11-02 — ONE manual CPU/RAM session, PENDING NEW OWNER APPROVAL. Previous7c56b0c batch remains2/2 consumed. No native/UI/reference execution occurred during preparation.
+RESULT2026-11-02 — owner approved exactly ONE611a62f manual session, now CONSUMED1/1. Scoped functional PASS: exact owned Window targeted before actual Start,20 real frames/39 Measured+1 CPU warmup/zero Synthetic, actual Stop button/ManualStopVerified=true,20 retained history rows and RAM selection, stable stopped Window/maximize followed by agent ordinary Close. Actual worker/UI exit0, CleanupPending false, empty stderr/no stream overflow,14 hashes unchanged after exit. No native retry/reference/GPU/admin/ACL/Windows change. MvpFlowPassed=false is the unchanged fixed30-frame auto predicate, not the separate approved early-Stop criterion. No further native authority remains.
+
+Own short instrumented samples: pre-read baseline0.10886%, monitor1.27124% effective capacity, private peak265.66MiB, resident sum367.05MiB/shared pages may duplicate; UI resident331.79MiB. Sampled350MiB-private/>2%-for3-interval abort guards were not triggered. This does NOT qualify stricter <=1%/steady<=200MiB or overall~350MiB/endurance/dGPU/accuracy/supported-client targets. Exact raw report/controller/analysis/postflight at artifacts/manual-guard-20261102-01/single-approved; Nexalyt-only UI excerpts/Close proof beside it. Detailed evidence/limits in existing Phase01 delivery plan. HR12/M03 Open, Commercial G03 HUMAN Pending; not Private Beta acceptance. Approved scope below is retained historically and grants no rerun.
 
 | Packet field | Exact proposed scope / acceptance |
 | --- | --- |
