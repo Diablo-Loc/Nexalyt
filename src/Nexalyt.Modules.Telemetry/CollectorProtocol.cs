@@ -19,6 +19,34 @@ public static class CollectorProtocol
 
     public sealed record Request(int Version, Guid RequestId, string ProviderId);
     public sealed record Reply(int Version, Guid RequestId, MetricObservation[] Observations);
+    public sealed record Startup(int Version, Guid Nonce, string ProviderId);
+
+    public static async Task<Startup> ReadStartupAsync(Stream input, CancellationToken token)
+    {
+        var bytes = await ReadAsync(input, 1024, token).ConfigureAwait(false);
+        using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 16 });
+        RejectDuplicateProperties(document.RootElement);
+        var startup = Decode<Startup>(bytes);
+        ValidateStartup(startup);
+        return startup;
+    }
+
+    // The exact startup envelope is echoed as readiness; it contains no measurements or credentials.
+    public static Task WriteStartupAsync(Stream output, Startup startup, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(startup);
+        ValidateStartup(startup);
+        return WriteAsync(output, JsonSerializer.SerializeToUtf8Bytes(startup, Options), 1024, token);
+    }
+
+    private static void ValidateStartup(Startup startup)
+    {
+        if (startup.Version != Version || startup.Nonce == Guid.Empty ||
+            string.IsNullOrWhiteSpace(startup.ProviderId) || startup.ProviderId.Length > 128)
+        {
+            throw new InvalidDataException("CollectorStartupRejected");
+        }
+    }
 
     public static async Task<Request> ReadRequestAsync(Stream input, CancellationToken token)
     {

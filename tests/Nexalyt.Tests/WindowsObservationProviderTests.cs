@@ -296,6 +296,26 @@ public sealed class WindowsObservationProviderTests
         Assert.ThrowsExactly<ArgumentException>(() => new WindowsReadResult<BatterySnapshot>(" "));
     }
 
+    [TestMethod]
+    public async Task CpuMemoryProfileNeverInvokesBatteryAndKeepsRealQualitySemantics()
+    {
+        var (_, reader, clock) = Create();
+        reader.BatteryRead = () => throw new InvalidOperationException("BatteryMustNotBeRead");
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includeBattery: false);
+        var warmup = await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual(2, warmup.Count);
+        Assert.AreEqual(2, provider.Capabilities.Count);
+        CollectionAssert.AreEqual(WindowsObservationProvider.CpuMemoryCapabilities.ToArray(), provider.Capabilities.ToArray());
+        AssertMissing(warmup[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+        Assert.AreEqual(75d, warmup[1].Measurement.Value);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        reader.Cpu = new(new CpuCounters(200, 1200, 600), 1);
+        var next = await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual(4, reader.Calls);
+        Assert.AreEqual(MeasurementQuality.Measured, next[0].Measurement.Quality);
+        Assert.IsFalse(next.Any(item => item.Measurement.Quality == MeasurementQuality.Synthetic));
+    }
+
     private static void AssertMissing(MetricObservation observation, MeasurementQuality quality, string reason)
     {
         Assert.IsNull(observation.Measurement.Value);

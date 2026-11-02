@@ -8,6 +8,7 @@ namespace Nexalyt.Modules.Telemetry;
 // Three sequential reads, no queue/retry/background task. Cancellation cannot interrupt P/Invoke.
 public sealed class WindowsObservationProvider : IObservationProvider
 {
+    public const string ProviderId = "windows-system/v1";
     private static readonly ReadOnlyCollection<MetricCapability> SupportedMetrics = Array.AsReadOnly<MetricCapability>(
     [
         new("cpu.utilization", "%", "GetSystemTimes", "system-single-processor-group"),
@@ -16,6 +17,9 @@ public sealed class WindowsObservationProvider : IObservationProvider
     ]);
 
     private readonly IWindowsSystemReader _reader;
+    private readonly bool _includeBattery;
+    private static readonly ReadOnlyCollection<MetricCapability> CpuMemoryMetrics = Array.AsReadOnly(
+        SupportedMetrics.Take(2).ToArray());
     private readonly TimeProvider _time;
     private readonly Guid _sessionId;
     private readonly TimeSpan _maximumCpuInterval;
@@ -28,7 +32,8 @@ public sealed class WindowsObservationProvider : IObservationProvider
     private int _reading;
 
     public WindowsObservationProvider(
-        IWindowsSystemReader reader, TimeProvider timeProvider, Guid sessionId, TimeSpan maximumCpuInterval)
+        IWindowsSystemReader reader, TimeProvider timeProvider, Guid sessionId, TimeSpan maximumCpuInterval,
+        bool includeBattery = true)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -44,14 +49,16 @@ public sealed class WindowsObservationProvider : IObservationProvider
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(timeProvider.TimestampFrequency);
         _reader = reader;
+        _includeBattery = includeBattery;
         _time = timeProvider;
         _sessionId = sessionId;
         _maximumCpuInterval = maximumCpuInterval;
         _timestampFrequency = timeProvider.TimestampFrequency;
     }
 
-    public string Id => "windows-system/v1";
-    public IReadOnlyList<MetricCapability> Capabilities => SupportedMetrics;
+    public string Id => ProviderId;
+    public static IReadOnlyList<MetricCapability> CpuMemoryCapabilities => CpuMemoryMetrics;
+    public IReadOnlyList<MetricCapability> Capabilities => _includeBattery ? SupportedMetrics : CpuMemoryMetrics;
 
     public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
     {
@@ -73,11 +80,17 @@ public sealed class WindowsObservationProvider : IObservationProvider
             var memory = Capture(SupportedMetrics[1], _reader.ReadPhysicalMemory,
                 (snapshot, _, _) => (SystemMetricCalculations.PhysicalMemoryUsedPercent(
                     snapshot.TotalBytes, snapshot.AvailableBytes), null), sequence, cancellationToken);
-            var battery = Capture(SupportedMetrics[2], _reader.ReadBattery,
-                (snapshot, _, _) => (SystemMetricCalculations.BatteryRemainingPercent(
-                    snapshot.Flags, snapshot.RemainingPercent), null), sequence, cancellationToken);
+            MetricObservation[] values;
+            if (_includeBattery)
+            {
+                var battery = Capture(SupportedMetrics[2], _reader.ReadBattery,
+                    (snapshot, _, _) => (SystemMetricCalculations.BatteryRemainingPercent(
+                        snapshot.Flags, snapshot.RemainingPercent), null), sequence, cancellationToken);
+                values = [cpu, memory, battery];
+            }
+            else { values = [cpu, memory]; }
             cancellationToken.ThrowIfCancellationRequested();
-            IReadOnlyList<MetricObservation> observations = Array.AsReadOnly<MetricObservation>([cpu, memory, battery]);
+            IReadOnlyList<MetricObservation> observations = Array.AsReadOnly(values);
             return ValueTask.FromResult(observations);
         }
         catch

@@ -9,9 +9,11 @@ Nexalyt.Desktop (assembly Nexalyt, executable Nexalyt.exe)
   -> Nexalyt.Modules.Telemetry
       -> Nexalyt.Contracts
           -> Nexalyt.Domain
+Nexalyt.CollectorHost (compile-only dormant console child, never Desktop startup)
+  -> Nexalyt.Modules.Telemetry
 ```
 
-Arrows are direct ProjectReferences; ownership still governs transitive visibility. Domain has no app/Windows/UI dependency. Desktop is composition root; ViewModel receives an interface; views handle binding/lifecycle only. Contracts remain data/interfaces, no OS calls. Telemetry has an inactive default; synthetic provider is test-only.01C6 declares Desktop's existing Contracts/Domain compile dependencies explicitly for WPF temporary/design-time compilation (ADR0015), still inward-only. No new application project/package/module cross-reference.
+Arrows are direct ProjectReferences; ownership still governs transitive visibility. Domain has no app/Windows/UI dependency. Desktop is composition root; ViewModel receives an interface; views handle binding/lifecycle only. Contracts remain data/interfaces, no OS calls. Telemetry has an inactive default; synthetic provider is test-only.01C6 declares Desktop's existing Contracts/Domain compile dependencies explicitly for WPF temporary/design-time compilation (ADR0015), still inward-only.01C8 adds a separate owned console composition root with the same inward graph, no package/module cross-reference. A single friend-assembly grant keeps the reader internal; this unsigned development grant is not authentication. Default Desktop has no host registration/activation switch. Native execution/independent human review remain gated; see ADR0015.
 
 | Module tương lai | Sở hữu | Giao tiếp / hạn chế |
 | --- | --- | --- |

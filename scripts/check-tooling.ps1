@@ -46,6 +46,9 @@ $cases = @(
     @{ Path = 'src/Other.cs'; Text = 'Environment.Exit(1)'; Reason = 'Worker-only termination outside child boundary:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/CollectorWorker.cs'; Text = 'Environment.Exit(1)'; Reason = 'Collector worker source drift:*' }
     @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'CollectorWorker.RunAsync()'; Reason = 'Worker execution/reference in Desktop is forbidden:*' }
+    @{ Path = 'src/Nexalyt.CollectorHost/Program.cs'; Text = 'new WindowsSystemReader()'; Reason = 'Collector host source drift:*' }
+    @{ Path = 'src/Nexalyt.CollectorHost/Program.cs'; Text = 'Process.Start("other.exe")'; Reason = 'Forbidden system/dependency access:*' }
+    @{ Path = 'src/Nexalyt.CollectorHost/Program.cs'; Text = 'Environment.Exit(1)'; Reason = 'Worker-only termination outside child boundary:*' }
 )
 foreach ($case in $cases) {
     try {

@@ -3,6 +3,7 @@
     <Project Path="src/Nexalyt.Domain/Nexalyt.Domain.csproj" />
     <Project Path="src/Nexalyt.Contracts/Nexalyt.Contracts.csproj" />
     <Project Path="src/Nexalyt.Modules.Telemetry/Nexalyt.Modules.Telemetry.csproj" />
+    <Project Path="src/Nexalyt.CollectorHost/Nexalyt.CollectorHost.csproj" />
     <Project Path="src/Nexalyt.Desktop/Nexalyt.Desktop.csproj" />
   </Folder>
   <Folder Name="/tests/">

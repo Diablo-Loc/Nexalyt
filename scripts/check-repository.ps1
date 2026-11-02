@@ -43,6 +43,7 @@ $allowed = @{
     'Nexalyt.Domain' = @()
     'Nexalyt.Contracts' = @('Nexalyt.Domain')
     'Nexalyt.Modules.Telemetry' = @('Nexalyt.Contracts')
+    'Nexalyt.CollectorHost' = @('Nexalyt.Modules.Telemetry')
     'Nexalyt.Desktop' = @('Nexalyt.Contracts','Nexalyt.Domain','Nexalyt.Modules.Telemetry')
 }
 foreach ($project in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -Filter '*.csproj') {

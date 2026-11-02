@@ -10,7 +10,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '2C454FF6A2DCF3159E824230BAF0DB1AF5629A476B68D251D9FEC028D1A57D83') {
+        if ($processHash -cne '2F143BEC9552AC3EED78725E08A6CCBD21C73C0E141802E112A284F165F4A41C') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match 'Process\.Start|\.Kill\s*\(') {
@@ -20,7 +20,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $workerBoundary) {
         $workerCanonical = $Content.Replace("`r`n", "`n")
         $workerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($workerCanonical)))
-        if ($workerHash -cne '1A021B3914875037F86A13D3E70EBBE145EB079118345D4AB19D48A1EE3558F9') {
+        if ($workerHash -cne 'AA97083AFC2A7A3499A683B3377557820168FCEE43C9396A61796B0027421AC4') {
             throw 'Collector worker source drift: review ADR0015, child-only termination, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match '\bEnvironment\.(Exit|FailFast)\s*\(') {
@@ -28,6 +28,15 @@ function Assert-NexalytNativeSource {
     }
     if ($RelativePath -clike 'src/Nexalyt.Desktop/*' -and $Content -match '\bCollectorWorker\b') {
         throw "Worker execution/reference in Desktop is forbidden: $RelativePath"
+    }
+    # ADR0015/01C8 permits compile-only static CPU/RAM composition in this child, NOT Desktop activation.
+    $hostBoundary = 'src/Nexalyt.CollectorHost/Program.cs'
+    if ($RelativePath -ceq $hostBoundary) {
+        $hostCanonical = $Content.Replace("`r`n", "`n")
+        $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
+        if ($hostHash -cne '07287C9CF7C36A6C9BD303AB9F8020817263832EB4BB5E54B8A9791E4DDDC409') {
+            throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
+        }
     }
     $boundary = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'
     if ($RelativePath -ceq $boundary) {
@@ -37,7 +46,8 @@ function Assert-NexalytNativeSource {
         if ($hash -cne 'B3F9EB416B3EDE9BC448CD9C9E38509BC26AA86222E7BD3EF3A01F7593383760') {
             throw 'Native boundary source drift: review ADR0011, signatures, tests and exact hash before changing this pin.'
         }
-    } elseif ($Content -match '\bDllImport\b|\bLibraryImport\b|\bNativeLibrary\b|GetDelegateForFunctionPointer|GetFunctionPointer|UnmanagedCallersOnly|delegate\s*\*|\bextern\b|\bunsafe\b|\bWindowsSystemReader\b') {
+    } elseif ($Content -match '\bDllImport\b|\bLibraryImport\b|\bNativeLibrary\b|GetDelegateForFunctionPointer|GetFunctionPointer|UnmanagedCallersOnly|delegate\s*\*|\bextern\b|\bunsafe\b' -or
+        ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsSystemReader\b')) {
         throw "Native access/activation outside compile-only boundary: $RelativePath"
     }
 }

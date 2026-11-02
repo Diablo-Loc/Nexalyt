@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0-windows7.0": {
+      "nexalyt.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Nexalyt.Domain": "[0.0.0, )"
+        }
+      },
+      "nexalyt.domain": {
+        "type": "Project"
+      },
+      "nexalyt.modules.telemetry": {
+        "type": "Project",
+        "dependencies": {
+          "Nexalyt.Contracts": "[0.0.0, )"
+        }
+      }
+    }
+  }
+}

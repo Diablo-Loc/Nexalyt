@@ -1,0 +1,283 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Contracts;
+using Nexalyt.Modules.Telemetry;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+[DoNotParallelize]
+public sealed class CollectorStartupTests
+{
+    private static string Fixture => Path.Combine(AppContext.BaseDirectory, "CollectorFixture", "Nexalyt.CollectorFixture.exe");
+    private static readonly MetricCapability Capability = new("fixture.value", "%", "supplied-only", "test-only");
+    public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    public async Task CompleteDeploymentHandshakeRoundtripLocksArtifactsUntilConfirmedStop()
+    {
+        var (deployment, hashes) = CopyDeployment();
+        await using var provider = new IsolatedObservationProvider(deployment, "fixture/bootstrap", [Capability], TimeSpan.FromSeconds(5));
+        Assert.IsFalse(provider.CleanupPending);
+        for (var index = 0; index < 25; index++)
+        {
+            var item = (await provider.ReadAsync(CancellationToken.None)).Single();
+            Assert.AreEqual(index, item.Sequence);
+        }
+        // Observe the real owned handles: image-file availability alone also depends on OS/filter readers.
+        var artifacts = (FileStream[])typeof(IsolatedObservationProvider).GetField("_artifacts",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(provider)!;
+        Assert.AreEqual(7, artifacts.Length);
+        var handles = artifacts.Select(file => file.SafeFileHandle).ToArray();
+        foreach (var name in hashes.Keys)
+        {
+            var path = Path.Combine(Path.GetDirectoryName(deployment.Executable)!, name);
+            Assert.ThrowsExactly<IOException>(() => { using var write = OpenWriteProbe(path); });
+            Assert.ThrowsExactly<IOException>(() => File.Move(path, path + ".moved"));
+        }
+        await provider.StopAsync();
+        Assert.IsFalse(provider.CleanupPending);
+        Assert.AreEqual(0, provider.LastExitCode);
+        Assert.IsTrue(handles.All(handle => handle.IsClosed), "Every owned deployment handle must actually close.");
+        foreach (var name in hashes.Keys)
+        {
+            using var write = OpenWriteProbe(Path.Combine(Path.GetDirectoryName(deployment.Executable)!, name));
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Nexalyt.CollectorFixture.dll", false)]
+    [DataRow("Nexalyt.CollectorFixture.runtimeconfig.json", false)]
+    [DataRow("Nexalyt.CollectorFixture.deps.json", true)]
+    [DataRow("Nexalyt.Modules.Telemetry.dll", false)]
+    public async Task SidecarTamperingOrMissingFileRejectsBeforeLaunchAndReleasesLocks(string name, bool missing)
+    {
+        var (deployment, hashes) = CopyDeployment();
+        var path = Path.Combine(Path.GetDirectoryName(deployment.Executable)!, name);
+        if (missing) { File.Move(path, path + ".held"); }
+        else { await File.AppendAllTextAsync(path, "tampered"); }
+        await using var provider = new IsolatedObservationProvider(deployment, "fixture/bootstrap", [Capability], TimeSpan.FromSeconds(5));
+        await Assert.ThrowsExactlyAsync<IOException>(async () => await provider.ReadAsync(CancellationToken.None));
+        Assert.IsTrue(provider.IsRetired);
+        Assert.IsFalse(provider.CleanupPending);
+        Assert.IsNull(provider.LastExitCode, "Rejected deployment must not start a worker.");
+        foreach (var file in hashes.Keys.Where(file => File.Exists(Path.Combine(Path.GetDirectoryName(path)!, file))))
+        {
+            using var write = OpenWriteProbe(Path.Combine(Path.GetDirectoryName(path)!, file));
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Nexalyt.CollectorFixture.runtimeconfig.dev.json")]
+    [DataRow("hostfxr.dll")]
+    public async Task UnexpectedRuntimeInputsAreRejectedBeforeLaunch(string name)
+    {
+        var (deployment, _) = CopyDeployment();
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(deployment.Executable)!, name), "fixture-only");
+        await using var provider = new IsolatedObservationProvider(deployment, "fixture/bootstrap", [Capability], TimeSpan.FromSeconds(5));
+        await Assert.ThrowsExactlyAsync<IOException>(async () => await provider.ReadAsync(CancellationToken.None));
+        Assert.IsNull(provider.LastExitCode);
+        Assert.IsFalse(provider.CleanupPending);
+    }
+
+    [TestMethod]
+    [DataRow(0L)]
+    [DataRow(16L * 1024 * 1024 + 1)]
+    public async Task ArtifactSizeBoundsRejectBeforeLaunch(long size)
+    {
+        var (deployment, _) = CopyDeployment();
+        using (var file = OpenWriteProbe(Path.Combine(Path.GetDirectoryName(deployment.Executable)!, "Nexalyt.Domain.dll")))
+        {
+            file.SetLength(size); // Fault injection into this test's NEW copy, never existing/user data.
+        }
+        await using var provider = new IsolatedObservationProvider(deployment, "fixture/bootstrap", [Capability], TimeSpan.FromSeconds(5));
+        await Assert.ThrowsExactlyAsync<IOException>(async () => await provider.ReadAsync(CancellationToken.None));
+        Assert.IsNull(provider.LastExitCode);
+        Assert.IsFalse(provider.CleanupPending);
+        using var write = OpenWriteProbe(deployment.Executable);
+    }
+
+    [TestMethod]
+    public void PartialManifestAndNativeExeOnlyDowngradeAreRejected()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => new CollectorDeployment(Fixture, new Dictionary<string, string>()));
+        var collidingNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in new[] { "Nexalyt.Modules.Telemetry.exe", "Nexalyt.Modules.Telemetry.dll",
+            "Nexalyt.Modules.Telemetry.deps.json", "Nexalyt.Modules.Telemetry.runtimeconfig.json",
+            "Nexalyt.Contracts.dll", "Nexalyt.Domain.dll", "unreviewed.dll" })
+        {
+            collidingNames.Add(name, new string('0', 64));
+        }
+        Assert.ThrowsExactly<ArgumentException>(() => new CollectorDeployment(
+            Path.Combine(Path.GetDirectoryName(Fixture)!, "Nexalyt.Modules.Telemetry.exe"), collidingNames));
+        Assert.ThrowsExactly<ArgumentException>(() => new IsolatedObservationProvider(
+            Path.Combine(Path.GetDirectoryName(Fixture)!, "Nexalyt.CollectorHost.exe"), new string('0', 64),
+            "windows-system/v1", [Capability], TimeSpan.FromSeconds(2)));
+    }
+
+    [TestMethod]
+    public async Task StartupSourceMismatchConfirmsChildExitAndReleasesDeployment()
+    {
+        var (deployment, _) = CopyDeployment();
+        await using var provider = new IsolatedObservationProvider(deployment, "fixture/wrong", [Capability], TimeSpan.FromSeconds(5));
+        await Assert.ThrowsExactlyAsync<IOException>(async () => await provider.ReadAsync(CancellationToken.None));
+        Assert.AreEqual(CollectorWorker.ProtocolExitCode, provider.LastExitCode);
+        Assert.IsFalse(provider.CleanupPending);
+        await provider.StopAsync(); // Complete the owner's lifecycle even for an already-retired read.
+        foreach (var suffix in new[] { ".runtimeconfig.json", ".deps.json" })
+        {
+            // These are not image sections; a retained Nexalyt FileShare.Read handle must still reject writes.
+            using var write = OpenWriteProbe(Path.ChangeExtension(deployment.Executable, null) + suffix);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("wrong-nonce", CollectorWorker.ProtocolExitCode)]
+    [DataRow("wrong-provider", CollectorWorker.ProtocolExitCode)]
+    [DataRow("no-startup", CollectorWorker.DeadlineExitCode)]
+    [DataRow("eof", CollectorWorker.ParentLostExitCode)]
+    public async Task StartupRejectsBeforeFactoryRuns(string fault, int exitCode)
+    {
+        var nonce = Guid.NewGuid();
+        using var child = StartFixture(nonce, "forbidden");
+        try
+        {
+            if (fault == "eof") { child.StandardInput.Close(); }
+            else if (fault != "no-startup")
+            {
+                await CollectorProtocol.WriteStartupAsync(child.StandardInput.BaseStream, new(1,
+                    fault == "wrong-nonce" ? Guid.NewGuid() : nonce,
+                    fault == "wrong-provider" ? "wrong" : "fixture/bootstrap"), CancellationToken.None);
+            }
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(7));
+            Assert.AreEqual(exitCode, child.ExitCode, "Factory marker97 must never be reached.");
+        }
+        finally { await EndOwnedFixtureAsync(child); }
+    }
+
+    [TestMethod]
+    [DataRow("throw", false, CollectorWorker.ProtocolExitCode)]
+    [DataRow("hang", false, CollectorWorker.DeadlineExitCode)]
+    [DataRow("hang", true, CollectorWorker.ParentLostExitCode)]
+    public async Task FactoryFailureHangAndParentLossAreInsideGuard(string fault, bool closeParent, int exitCode)
+    {
+        var nonce = Guid.NewGuid();
+        using var child = StartFixture(nonce, fault);
+        try
+        {
+            await CollectorProtocol.WriteStartupAsync(child.StandardInput.BaseStream, new(1, nonce, "fixture/bootstrap"), CancellationToken.None);
+            if (fault == "hang")
+            {
+                Assert.AreEqual("FactoryEntered", await child.StandardError.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                if (closeParent) { child.StandardInput.Close(); }
+            }
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(7));
+            Assert.AreEqual(exitCode, child.ExitCode);
+        }
+        finally { await EndOwnedFixtureAsync(child); }
+    }
+
+    [TestMethod]
+    public async Task ReadyChildDoesNotSampleWithoutRequestsAndIdleDeadlineEndsIt()
+    {
+        var nonce = Guid.NewGuid();
+        using var child = StartFixture(nonce, "normal");
+        try
+        {
+            var hello = new CollectorProtocol.Startup(1, nonce, "fixture/bootstrap");
+            await CollectorProtocol.WriteStartupAsync(child.StandardInput.BaseStream, hello, CancellationToken.None);
+            Assert.AreEqual(hello, await CollectorProtocol.ReadStartupAsync(child.StandardOutput.BaseStream, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(5)));
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual(CollectorWorker.IdleExitCode, child.ExitCode);
+            Assert.AreEqual(-1, child.StandardOutput.BaseStream.ReadByte(),
+                "No measurement is emitted without an explicit read.");
+        }
+        finally { await EndOwnedFixtureAsync(child); }
+    }
+
+    [TestMethod]
+    public async Task FixtureResourceSampleUsesBoundedSequentialReadsAndConfirmsExit()
+    {
+        var nonce = Guid.NewGuid();
+        using var child = StartFixture(nonce, "normal");
+        try
+        {
+            var hello = new CollectorProtocol.Startup(1, nonce, "fixture/bootstrap");
+            await CollectorProtocol.WriteStartupAsync(child.StandardInput.BaseStream, hello, CancellationToken.None);
+            Assert.AreEqual(hello, await CollectorProtocol.ReadStartupAsync(child.StandardOutput.BaseStream, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(5)));
+            async Task Read(int index)
+            {
+                var request = new CollectorProtocol.Request(1, Guid.NewGuid(), "fixture/bootstrap");
+                await CollectorProtocol.WriteRequestAsync(child.StandardInput.BaseStream, request, CancellationToken.None);
+                var reply = await CollectorProtocol.ReadReplyAsync(child.StandardOutput.BaseStream, CancellationToken.None)
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.AreEqual(request.RequestId, reply.RequestId);
+                Assert.AreEqual(index, reply.Observations.Single().Sequence);
+            }
+            for (var index = 0; index < 20; index++) { await Read(index); }
+            child.Refresh();
+            var before = child.PrivateMemorySize64;
+            var handles = child.HandleCount;
+            var cpu = child.TotalProcessorTime;
+            var watch = Stopwatch.StartNew();
+            for (var index = 20; index < 220; index++) { await Read(index); }
+            child.Refresh();
+            TestContext.WriteLine($"Fixture only:200 reads; elapsedMs={watch.Elapsed.TotalMilliseconds:F1}; cpuMs={(child.TotalProcessorTime - cpu).TotalMilliseconds:F1}; privateBytes={before}->{child.PrivateMemorySize64}; handles={handles}->{child.HandleCount}. Diagnostic, not native/heap/endurance PASS.");
+            child.StandardInput.Close();
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual(0, child.ExitCode);
+        }
+        finally { await EndOwnedFixtureAsync(child); }
+    }
+
+    private static (CollectorDeployment Deployment, Dictionary<string, string> Hashes) CopyDeployment()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "Nexalyt-collector-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory); // Owned test scratch only; never AppData or user files.
+        string[] names = ["Nexalyt.CollectorFixture.exe", "Nexalyt.CollectorFixture.dll", "Nexalyt.CollectorFixture.deps.json",
+            "Nexalyt.CollectorFixture.runtimeconfig.json", "Nexalyt.Modules.Telemetry.dll", "Nexalyt.Contracts.dll", "Nexalyt.Domain.dll"];
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            var target = Path.Combine(directory, name);
+            File.Copy(Path.Combine(Path.GetDirectoryName(Fixture)!, name), target, overwrite: false);
+            hashes.Add(name, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(target))));
+        }
+        return (new(Path.Combine(directory, names[0]), hashes), hashes);
+    }
+
+    private static Process StartFixture(Guid nonce, string factory)
+    {
+        var start = new ProcessStartInfo(Fixture)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(Fixture)!,
+        };
+        start.Environment.Clear();
+        foreach (var name in new[] { "SystemRoot", "WINDIR", "TEMP", "TMP", "DOTNET_ROOT", "DOTNET_ROOT_X64" })
+        {
+            if (Environment.GetEnvironmentVariable(name) is { } value) { start.Environment[name] = value; }
+        }
+        start.Environment[CollectorWorker.StartupEnvironmentVariable] = nonce.ToString("N");
+        start.Environment["NEXALYT_FIXTURE_FACTORY"] = factory;
+        return Process.Start(start) ?? throw new IOException("FixtureStartFailed");
+    }
+
+    private static async Task EndOwnedFixtureAsync(Process child)
+    {
+        if (!child.HasExited) { child.Kill(entireProcessTree: false); }
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    // A held FileShare.Read guard denies this write even though this probe permits unrelated readers.
+    // Requiring FileShare.None would additionally test transient OS/antimalware readers, outside our ownership.
+    private static FileStream OpenWriteProbe(string path) =>
+        new(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+}

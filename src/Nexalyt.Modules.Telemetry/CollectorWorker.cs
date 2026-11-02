@@ -10,16 +10,38 @@ public static class CollectorWorker
     public const int ParentLostExitCode = 21;
     public const int DeadlineExitCode = 22;
     public const int ProtocolExitCode = 23;
+    public const int IdleExitCode = 24;
+    public const string StartupEnvironmentVariable = "NEXALYT_COLLECTOR_SESSION";
     private static int _running;
 
-    public static async Task<int> RunAsync(IObservationProvider provider, Stream input, Stream output,
+    public static Task<int> RunAsync(IObservationProvider provider, Stream input, Stream output,
         CollectorProtocol.Request firstRequest, TimeSpan readTimeout)
     {
         ArgumentNullException.ThrowIfNull(provider);
+        ArgumentNullException.ThrowIfNull(firstRequest);
+        return RunCoreAsync(() => provider, provider.Id, input, output, firstRequest, null,
+            readTimeout, TimeSpan.FromSeconds(10));
+    }
+
+    // Factory is invoked ONLY after startup validation, with EOF handling/watchdog already active.
+    // Child-only. The nonce correlates a launch; it is NOT human authorization or an OS sandbox.
+    public static Task<int> RunHostAsync(Func<IObservationProvider> factory, string providerId,
+        Stream input, Stream output, Guid nonce, TimeSpan timeout, TimeSpan idleTimeout)
+    {
+        if (nonce == Guid.Empty) { throw new ArgumentException("ExplicitParentSessionRequired", nameof(nonce)); }
+        return RunCoreAsync(factory, providerId, input, output, null, nonce, timeout, idleTimeout);
+    }
+
+    private static async Task<int> RunCoreAsync(Func<IObservationProvider> factory, string providerId,
+        Stream input, Stream output, CollectorProtocol.Request? firstRequest, Guid? nonce,
+        TimeSpan readTimeout, TimeSpan idleTimeout)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
-        ArgumentNullException.ThrowIfNull(firstRequest);
-        if (readTimeout <= TimeSpan.Zero || readTimeout > TimeSpan.FromSeconds(30))
+        if (providerId.Length > 128 || readTimeout <= TimeSpan.Zero || readTimeout > TimeSpan.FromSeconds(30) ||
+            idleTimeout <= TimeSpan.Zero || idleTimeout > TimeSpan.FromSeconds(30))
         {
             throw new ArgumentOutOfRangeException(nameof(readTimeout));
         }
@@ -35,14 +57,20 @@ public static class CollectorWorker
         using var stopped = new ManualResetEventSlim();
         var gate = new object();
         var parentLost = false;
-        var active = false;
-        long deadline = 0;
+        var active = true; // Covers stdin startup AND provider initialization, not only sampling.
+        long deadline = ExpiresAfter(readTimeout);
+        var startup = new TaskCompletionSource<CollectorProtocol.Startup?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watchdog = new Thread(() =>
         {
             while (!stopped.Wait(25))
             {
-                var expires = Volatile.Read(ref deadline);
-                if (expires != 0 && Stopwatch.GetTimestamp() >= expires) { Environment.Exit(DeadlineExitCode); }
+                lock (gate)
+                {
+                    if (Stopwatch.GetTimestamp() >= deadline)
+                    {
+                        Environment.Exit(active ? DeadlineExitCode : IdleExitCode);
+                    }
+                }
             }
         })
         { IsBackground = true, Name = "Nexalyt.CollectorWatchdog" };
@@ -53,11 +81,23 @@ public static class CollectorWorker
         {
             try
             {
-                var request = firstRequest;
+                CollectorProtocol.Request request;
+                if (nonce is { } expected)
+                {
+                    var hello = await CollectorProtocol.ReadStartupAsync(input, CancellationToken.None).ConfigureAwait(false);
+                    if (hello.Nonce != expected || hello.ProviderId != providerId) { Environment.Exit(ProtocolExitCode); }
+                    startup.TrySetResult(hello);
+                    request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None).ConfigureAwait(false);
+                }
+                else
+                {
+                    startup.TrySetResult(null);
+                    request = firstRequest!;
+                }
                 while (true)
                 {
                     if (request.Version != CollectorProtocol.Version || request.RequestId == Guid.Empty ||
-                        request.ProviderId != provider.Id || !inbox.Writer.TryWrite(request))
+                        request.ProviderId != providerId || !inbox.Writer.TryWrite(request))
                     {
                         Environment.Exit(ProtocolExitCode);
                     }
@@ -80,24 +120,44 @@ public static class CollectorWorker
 
         try
         {
+            var hello = await startup.Task.ConfigureAwait(false);
+            var provider = await Task.Run(factory).ConfigureAwait(false);
+            if (provider is null || provider.Id != providerId) { Environment.Exit(ProtocolExitCode); }
+            lock (gate)
+            {
+                if (Stopwatch.GetTimestamp() >= deadline) { Environment.Exit(DeadlineExitCode); }
+            }
+            if (hello is not null)
+            {
+                await CollectorProtocol.WriteStartupAsync(output, hello, CancellationToken.None).ConfigureAwait(false);
+            }
+            lock (gate)
+            {
+                if (Stopwatch.GetTimestamp() >= deadline) { Environment.Exit(DeadlineExitCode); }
+                active = false;
+                deadline = ExpiresAfter(idleTimeout);
+            }
             await foreach (var request in inbox.Reader.ReadAllAsync().ConfigureAwait(false))
             {
                 lock (gate)
                 {
                     if (parentLost) { return 0; }
                     active = true;
-                    Volatile.Write(ref deadline, checked(Stopwatch.GetTimestamp() + (long)(readTimeout.TotalSeconds * Stopwatch.Frequency)));
+                    deadline = ExpiresAfter(readTimeout);
                 }
                 // Native/synchronous reads may block this thread, but not stdin EOF handling or the watchdog.
                 var observations = await Task.Run(async () => await provider.ReadAsync(CancellationToken.None).ConfigureAwait(false)).ConfigureAwait(false);
-                if (Stopwatch.GetTimestamp() >= Volatile.Read(ref deadline)) { Environment.Exit(DeadlineExitCode); }
+                lock (gate)
+                {
+                    if (Stopwatch.GetTimestamp() >= deadline) { Environment.Exit(DeadlineExitCode); }
+                }
                 var count = observations.Count;
                 if (count is < 1 or > HistoryFrame.MaximumObservations) { Environment.Exit(ProtocolExitCode); }
                 var snapshot = new MetricObservation[count];
                 for (var index = 0; index < snapshot.Length; index++) { snapshot[index] = observations[index]; }
                 var reply = new CollectorProtocol.Reply(CollectorProtocol.Version, request.RequestId, snapshot);
                 await CollectorProtocol.WriteReplyAsync(output, reply, CancellationToken.None).ConfigureAwait(false);
-                lock (gate) { active = false; Volatile.Write(ref deadline, 0); }
+                lock (gate) { active = false; deadline = ExpiresAfter(idleTimeout); }
             }
 
             await receive.ConfigureAwait(false);
@@ -114,4 +174,7 @@ public static class CollectorWorker
             watchdog.Join(); // The normal path only; fatal Exit deliberately bypasses finally in an owned child.
         }
     }
+
+    private static long ExpiresAfter(TimeSpan duration) =>
+        checked(Stopwatch.GetTimestamp() + (long)(duration.TotalSeconds * Stopwatch.Frequency));
 }

@@ -5,7 +5,7 @@ using Nexalyt.Contracts;
 
 namespace Nexalyt.Modules.Telemetry;
 
-// ADR0015: dormant, statically composed owned-child transport. No native host is shipped/registered yet.
+// ADR0015: dormant, statically composed owned-child transport. Desktop stays inactive.
 // This is fault containment, NOT an OS security sandbox or a guarantee that Windows can terminate a kernel hang.
 public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDisposable
 {
@@ -13,6 +13,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private readonly object _gate = new();
     private readonly string _executable;
     private readonly byte[] _expectedHash;
+    private readonly CollectorDeployment? _deployment;
+    private FileStream[]? _artifacts;
+    private Task? _startup;
     private readonly TimeSpan _readTimeout;
     private readonly CancellationTokenSource _stop = new();
     private readonly ReadOnlyCollection<MetricCapability> _catalog;
@@ -28,6 +31,16 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
 
     public IsolatedObservationProvider(string executable, string sha256, string providerId,
         IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout)
+        : this(executable, sha256, providerId, capabilities, readTimeout, null) { }
+
+    public IsolatedObservationProvider(CollectorDeployment deployment, string providerId,
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout)
+        : this((deployment ?? throw new ArgumentNullException(nameof(deployment))).Executable,
+            deployment.ExecutableHash, providerId, capabilities, readTimeout, deployment)
+    { }
+
+    private IsolatedObservationProvider(string executable, string sha256, string providerId,
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executable);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
@@ -35,6 +48,10 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         if (!Path.IsPathFullyQualified(executable) || Path.GetExtension(executable) != ".exe")
         {
             throw new ArgumentException("An explicit reviewed executable is required.", nameof(executable));
+        }
+        if (deployment is null && Path.GetFileName(executable).Equals("Nexalyt.CollectorHost.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("CompleteDeploymentRequired", nameof(executable));
         }
 
         var capabilityCount = capabilities.Count;
@@ -57,6 +74,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         }
 
         _executable = Path.GetFullPath(executable);
+        _deployment = deployment;
         _catalog = Array.AsReadOnly(catalog);
         Id = providerId;
         _readTimeout = readTimeout;
@@ -90,10 +108,16 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         {
             if (_process is null)
             {
-                RejectReparsePath(_executable);
-                await using (var file = new FileStream(_executable, FileMode.Open, FileAccess.Read, FileShare.Read,
-                    4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                if (_deployment is not null)
                 {
+                    _artifacts = await _deployment.OpenVerifiedAsync(token).ConfigureAwait(false);
+                }
+                else
+                {
+                    CollectorDeployment.RejectReparsePath(_executable);
+                    var file = new FileStream(_executable, FileMode.Open, FileAccess.Read, FileShare.Read,
+                        4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    _artifacts = [file];
                     var hash = await SHA256.HashDataAsync(file, token).ConfigureAwait(false);
                     if (!CryptographicOperations.FixedTimeEquals(hash, _expectedHash))
                     {
@@ -113,18 +137,25 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 };
                 // No caller-supplied arguments, shell, elevation verb, or inherited credentials/configuration.
                 start.Environment.Clear();
-                foreach (var name in new[] { "SystemRoot", "WINDIR", "TEMP", "TMP", "DOTNET_ROOT", "DOTNET_ROOT_X64" })
+                foreach (var name in new[] { "SystemRoot", "WINDIR", "TEMP", "TMP" })
                 {
                     if (Environment.GetEnvironmentVariable(name) is { } value) { start.Environment[name] = value; }
                 }
 
                 start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
                 start.Environment["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "false";
+                var nonce = Guid.NewGuid();
+                if (_deployment is not null) { start.Environment[CollectorWorker.StartupEnvironmentVariable] = nonce.ToString("N"); }
                 _process = Process.Start(start) ?? throw new IOException("CollectorStartFailed");
                 lock (_gate) { _cleanupPending = true; }
                 // Force and retain the process handle, never rediscover/kill by process name or reused PID.
                 _ = _process.SafeHandle;
                 _stderr = _process.StandardError.BaseStream.CopyToAsync(Stream.Null, 4096, _stop.Token);
+                if (_deployment is not null)
+                {
+                    _startup = StartSessionAsync(_process, new(CollectorProtocol.Version, nonce, Id), token);
+                    await _startup.WaitAsync(token).ConfigureAwait(false);
+                }
             }
 
             token.ThrowIfCancellationRequested();
@@ -181,6 +212,13 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         }
     }
 
+    private static async Task StartSessionAsync(Process process, CollectorProtocol.Startup startup, CancellationToken token)
+    {
+        await CollectorProtocol.WriteStartupAsync(process.StandardInput.BaseStream, startup, token).ConfigureAwait(false);
+        var ready = await CollectorProtocol.ReadStartupAsync(process.StandardOutput.BaseStream, token).ConfigureAwait(false);
+        if (ready != startup) { throw new InvalidDataException("CollectorStartupRejected"); }
+    }
+
     private static async Task<CollectorProtocol.Reply> ExchangeAsync(Process process, CollectorProtocol.Request request, CancellationToken token)
     {
         await CollectorProtocol.WriteRequestAsync(process.StandardInput.BaseStream, request, token).ConfigureAwait(false);
@@ -218,7 +256,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
 
     private async Task CleanupAsync(bool graceful = false)
     {
-        if (_process is not { } process) { return; }
+        if (_process is not { } process) { ReleaseArtifacts(); return; }
         using var deadline = new CancellationTokenSource(CleanupTimeout);
         try
         {
@@ -238,12 +276,15 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
             // Kill acknowledgement alone is not cleanup. Observe all owned pipe tasks before releasing handles.
             if (_exchange is { } exchange) { await ObserveAsync(exchange, deadline.Token).ConfigureAwait(false); }
+            if (_startup is { } startup) { await ObserveAsync(startup, deadline.Token).ConfigureAwait(false); }
             if (_stderr is { } stderr) { await ObserveAsync(stderr, deadline.Token).ConfigureAwait(false); }
             var exitCode = process.ExitCode;
             process.Dispose();
             _process = null;
             _exchange = null;
             _stderr = null;
+            _startup = null;
+            ReleaseArtifacts();
             lock (_gate) { _lastExitCode = exitCode; _cleanupPending = false; }
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -259,15 +300,11 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         catch (Exception error) when (task.IsCompleted && error is not OutOfMemoryException) { /* Observed read/pipe failure. */ }
     }
 
-    private static void RejectReparsePath(string path)
+    private void ReleaseArtifacts()
     {
-        for (var current = path; current is not null; current = Path.GetDirectoryName(current))
-        {
-            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-            {
-                throw new InvalidDataException("CollectorArtifactReparsePoint");
-            }
-        }
+        if (_artifacts is null) { return; }
+        foreach (var file in _artifacts) { file.Dispose(); }
+        _artifacts = null;
     }
 
     public ValueTask DisposeAsync() => new(StopAsync());

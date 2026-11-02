@@ -14,6 +14,11 @@ internal static class Program
     {
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
+        if (Guid.TryParseExact(Environment.GetEnvironmentVariable(CollectorWorker.StartupEnvironmentVariable), "N", out var nonce))
+        {
+            return await CollectorWorker.RunHostAsync(() => CreateBootstrapProvider(output), "fixture/bootstrap", input, output,
+                nonce, TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(500));
+        }
         var session = Guid.NewGuid();
         long sequence = 0;
         try
@@ -64,6 +69,20 @@ internal static class Program
             }
         }
         catch (EndOfStreamException) { return 0; }
+    }
+
+    private static ManagedProvider CreateBootstrapProvider(Stream output)
+    {
+        switch (Environment.GetEnvironmentVariable("NEXALYT_FIXTURE_FACTORY"))
+        {
+            case "forbidden": Environment.Exit(97); break; // A rejected handshake must never reach this marker.
+            case "throw": throw new IOException("FixtureFactoryFault");
+            case "hang":
+                Console.Error.WriteLine("FactoryEntered");
+                Thread.Sleep(Timeout.Infinite);
+                break;
+        }
+        return new ManagedProvider(new(1, Guid.NewGuid(), "fixture/bootstrap"), output);
     }
 
     // A test parent, NOT a collector. It creates exactly one fixture then crashes itself on the next request.
