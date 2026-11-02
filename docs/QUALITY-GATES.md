@@ -1,5 +1,17 @@
 # Quality gates
 
+## Owner decision2026-11-02: delivery levels
+
+Supersedes earlier unconditional independent-human/serviced-Windows prerequisites for EVERY native development trial. Architecture/safety semantics and release obligations remain. G03 is NOT marked PASS by AI review or fixture tests.
+
+| Level | Required evidence/authority |
+| --- | --- |
+| Development Lab | Explicit owner-scoped functional trial, API/dependency/startup review, unelevated token, private verified deployment/actual ACLs/hashes, bounded samples/timeouts/cleanup, abort on concrete preflight/fault/resource risk. End-of-servicing OS may be a Compatibility Development Lab with disclosed support status. Current approval: ONE CPU/RAM-only <=30-sample trial,2s reads/10s idle/5s cleanup on current23H2 if preflight passes. No broad-ACL artifacts execution, GPU collector, recording, OS/security/ACL change or extra privileges. G03 human Pending does not itself veto this level |
+| Private Beta | Usable real feature and measured correctness/stability within a declared tested scope; reviewed deployment/privacy/bounded failure handling. Lab/fixture PASS alone is insufficient |
+| Commercial Release | Full independent HUMAN G03/security/legal/module review, compatibility, packaging/signing, performance/endurance/accessibility/support and owner release acceptance. No unresolved critical/high risk; AI cannot replace sign-off |
+
+Technical capability, tested compatibility and vendor-supported OS/runtime are separate statements. No forced update or silent severity downgrade. Concrete missing APIs/unsafe trust/cleanup block only the affected feature. History/HR12 stays Open off MVP's critical path; M03 remains a compatibility obligation. Tables below retain release obligations; historical universal lab wording is superseded by this dated decision.
+
 Gates là điều kiện kỹ thuật và review; không là bằng chứng app hoàn hảo. CI không thể cấp quyền tác động OS. Không dùng boolean trong JSON để bỏ qua human sign-off. `config/module-gates.json` là ledger trạng thái khởi tạo, không runtime authorization.
 
 | Gate | Điều kiện | Automated hiện tại | Human / external bắt buộc |

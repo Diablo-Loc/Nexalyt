@@ -76,7 +76,9 @@ public sealed class DashboardHistoryTests
         Assert.IsFalse(diagnostics.IsExpanded);
         TextBlock[] text = [view.Children.OfType<TextBlock>().First(), (TextBlock)diagnostics.Content,
             view.Children.OfType<TextBlock>().Last()];
-        var buttons = view.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().ToArray();
+        var allButtons = view.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().ToArray();
+        var buttons = allButtons.Where(button => button.Name == "RefreshButton" || button.Content as string == "_Cancel refresh").ToArray();
+        Assert.AreEqual(2, buttons.Length);
         var provider = new SuppliedProvider();
         var clock = new DisplayClock();
         await using var model = new MainViewModel(provider, clock);
@@ -85,6 +87,7 @@ public sealed class DashboardHistoryTests
         try
         {
             PumpBindings();
+            Assert.IsFalse(allButtons.Single(button => button.Name == "StartMonitoringButton").IsEnabled);
             Assert.IsTrue(buttons[0].IsEnabled);
             Assert.IsFalse(buttons[1].IsEnabled);
             StringAssert.Contains(text[2].Text, "Choose Refresh");
@@ -149,7 +152,7 @@ public sealed class DashboardHistoryTests
         finally
         {
             foreach (var item in text) { BindingOperations.ClearAllBindings(item); }
-            foreach (var button in buttons) { BindingOperations.ClearAllBindings(button); }
+            foreach (var button in allButtons) { BindingOperations.ClearAllBindings(button); }
             view.DataContext = null;
             PumpBindings();
         }

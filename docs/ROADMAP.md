@@ -1,5 +1,16 @@
 # Roadmap Nexalyt — Phase 00–06
 
+Owner strategy2026-11-02: retain all9 modules/Phase00–06/architecture, deliver Phase01 by usable outcomes. Development Lab/Private Beta/Commercial Release levels follow QUALITY-GATES.md; servicing status alone is not a development veto. Windows10/11 x64 capability/fallback compatibility is a goal, not an untested support claim. HR12 recording is Open/off MVP's critical path; M03 compatibility stays Open. No Phase02 transition inferred.
+
+| Phase01 outcome | Definition of Done |
+| --- | --- |
+| MVP-1 | Open → explicit Start Monitoring → real CPU/RAM updates → bounded RAM history/quality/provenance → Stop with confirmed owned-worker exit, errors/N/A and responsive UI. Current lab <=30 samples, no recording/GPU |
+| MVP-2 | GPU/SSD/temperature/power via reviewed supported sources; measured dGPU wake; separate activation/dependency authority |
+| MVP-3 | Usable Dashboard/history/quality/provenance, lightweight Modern Dark foundation and reusable WPF/MVVM; no full redesign before MVP-1 |
+| MVP-4 | Real-source parity, own CPU/RAM/GPU overhead, endurance, sleep/wake, DPI and Windows compatibility evidence |
+
+Phase01 Done requires Hardware Monitor acceptance with implemented/tested/unproven capabilities explicit. Initial unverified targets: idle CPU<1%, basic monitoring~1–2% or lower, total process RAM roughly<350MiB if feasible. Future equivalent-condition MSI Afterburner+RTSS comparisons include CPU/RAM/power/FPS/frametime; not authorized to run now.
+
 Canonical roadmap follows the Official Project Handover. Owner granted Conditional PASS of00/cf87a32 and explicitly authorized01 on2026-10-21; see ADR0010 and Phase01 plan.01A is calculations/inactive shell;01B adds observations and compile-only fake-tested Windows adapter (ADR0011), not live monitoring/system actions. M03/native/lab/release gates remain;02 not authorized. ADR0008 preserves official sequence, stack and modules.
 
 | Phase | Phạm vi | Điều kiện kết thúc | Chưa được tự làm |

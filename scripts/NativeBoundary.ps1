@@ -10,7 +10,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne 'B2115B9282F8359B76F2322FA7580662BA96C75ABA26AB6F3FB2D4D5D32D35E2') {
+        if ($processHash -cne 'BA407FD49429C271075DC4C7ACBFD49EA8F863D0CAD1435C952196C58EC1C05A') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match 'Process\.Start|\.Kill\s*\(') {

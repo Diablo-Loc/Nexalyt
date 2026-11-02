@@ -6,6 +6,8 @@
     <AssemblyName>Nexalyt</AssemblyName>
     <RootNamespace>Nexalyt.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeFrameworkVersion>10.0.14</RuntimeFrameworkVersion>
+    <RollForward>Disable</RollForward>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Nexalyt.Contracts/Nexalyt.Contracts.csproj" />

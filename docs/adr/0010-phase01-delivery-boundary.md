@@ -1,5 +1,7 @@
 # ADR0010 - Owner conditional acceptance and Phase01 delivery
 
+Owner amendment2026-11-02 (official strategy handover): Product/Safety/Compatibility/Performance/Evidence First; preserve architecture/all9 modules/00–06. Define Development Lab, Private Beta, Commercial Release in QUALITY-GATES.md. G03 independent HUMAN review remains Commercial Release mandatory, not a blanket development veto. Current23H2 may undergo ONE conditional CPU/RAM-only lab after technical trust/privilege/resource preflight, <=30 samples/2s/10s/5s. No Windows/security/ACL changes, GPU collector/recording or new privilege. MVP-1 is real Dashboard Start/CPU-RAM/history/Stop; recording HR12 off critical path; M03 stays compatibility obligation. Prior no-live/serviced-client-only/human-review-before-every-lab text below is historical where superseded. No unsupported official claim, fixture-to-hardware PASS or Phase02 authority.
+
 Date2026-10-21. Owner explicitly approved Conditional PASS of Phase00 remediation at checkpoint cf87a32 and separately authorized Phase01 Trusted Hardware Monitor. This records human authorization, not AI self-approval or independent lab/security/legal clearance.
 
 M03 remains Medium/Open. The earlier Phase00 report's proposed FAIL is historical and superseded only as an owner acceptance decision. No supported-OS test result, severity downgrade or compatibility claim is invented. Existing G01-G04 and release gates still apply; M03 must be resolved before support qualification/release and relevant native activation. Phase02 is not authorized.

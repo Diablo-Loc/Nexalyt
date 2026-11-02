@@ -15,6 +15,10 @@
         <TextBlock Text="{Binding RefreshGuidance}" TextWrapping="Wrap" Margin="0,0,0,16"
                    AutomationProperties.LiveSetting="Polite" />
         <WrapPanel Margin="0,0,0,16">
+          <Button x:Name="StartMonitoringButton" Content="_Start Monitoring" Click="OnStartMonitoring" IsEnabled="{Binding CanStartMonitoring}"
+                  AutomationProperties.Name="Start bounded CPU and RAM monitoring" Style="{DynamicResource Nexalyt.ActionButton}" />
+          <Button Content="_Stop Monitoring" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
+                  AutomationProperties.Name="Stop monitoring and confirm worker exit" Style="{DynamicResource Nexalyt.ActionButton}" />
           <Button x:Name="RefreshButton" Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
                   AutomationProperties.Name="Refresh inactive observations" Style="{DynamicResource Nexalyt.ActionButton}" />
           <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
@@ -58,7 +62,7 @@
             <Button Content="_Clear RAM history" Click="OnClearHistory" IsEnabled="{Binding CanClearHistory}"
                     AutomationProperties.Name="Clear volatile history only" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
-          <DataGrid ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
+          <DataGrid x:Name="HistoryGrid" ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
                     SelectionMode="Single" SelectionUnit="FullRow" RowDetailsVisibilityMode="VisibleWhenSelected"
                     KeyboardNavigation.TabNavigation="Once"
                     ClipboardCopyMode="None"
@@ -99,7 +103,7 @@
         </StackPanel>
       </GroupBox>
       <TextBlock Margin="0,24,0,0" TextWrapping="Wrap"
-                 Text="Live collection is inactive pending adapter and lab review. Missing readings are N/A, not zero. No Windows changes or optimization." />
+                 Text="{Binding MonitoringNotice}" />
     </StackPanel>
   </ScrollViewer>
 </Window>

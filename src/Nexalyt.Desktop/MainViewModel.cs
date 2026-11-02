@@ -41,8 +41,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private long _acceptedAt;
     private long _acceptedFrequency;
     private DashboardState _state;
+    private readonly bool _monitoringEnabled;
+    private CancellationTokenSource? _monitoringCancellation;
+    private Task? _monitoringTask;
+    private bool _monitoringUsed;
+    private bool _preserveStoppedHistory;
+    private string? _monitoringFailure;
+    public const int MaximumMonitoringSamples = 30;
 
-    public MainViewModel(IObservationProvider provider, TimeProvider? timeProvider = null, TimeSpan? displayMaximumAge = null)
+    public MainViewModel(IObservationProvider provider, TimeProvider? timeProvider = null, TimeSpan? displayMaximumAge = null,
+        bool enableMonitoring = false)
     {
         ArgumentNullException.ThrowIfNull(provider);
         var providerId = provider.Id;
@@ -73,6 +81,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
 
         _provider = provider;
+        _monitoringEnabled = enableMonitoring;
         _providerId = providerId;
         _capabilities = Array.AsReadOnly(catalog);
         _time = timeProvider ?? TimeProvider.System;
@@ -93,12 +102,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public IReadOnlyList<MetricCard> Cards { get; private set; }
     public string ReadingsText => string.Join(Environment.NewLine, Cards.Select(card => card.Summary));
     public DashboardState State => _state;
-    private bool CanUseIdleHistory => !_stopping && _drained is null;
+    private bool CanUseIdleHistory => (!_stopping || (_preserveStoppedHistory && State == DashboardState.Stopped)) && _drained is null;
     private bool CollectorRetired => _provider is IsolatedObservationProvider { IsRetired: true };
     public bool RequiresPowerNotifications => _provider is IsolatedObservationProvider;
-    public bool CanRefresh => CanUseIdleHistory && !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
+    public bool CanRefresh => !_monitoringEnabled && CanUseIdleHistory && !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
     public bool CanCancel => State == DashboardState.Refreshing;
-    public string Status => $"Monitor — {State} — live activation remains gated; no optimization";
+    public string Status => _monitoringEnabled
+        ? $"CPU / RAM Development Lab — {State} — {MonitoringSamples}/{MaximumMonitoringSamples} samples"
+        : $"Monitor — {State} — live activation remains gated; no optimization";
+    public bool CanStartMonitoring => _monitoringEnabled && !_monitoringUsed && !_stopping && Volatile.Read(ref _powerTransition) == 0;
+    public bool CanStopMonitoring => _monitoringCancellation is not null;
+    public int MonitoringSamples { get; private set; }
+    internal Task MonitoringCompletion => _monitoringTask ?? Task.CompletedTask;
+    internal IsolatedObservationProvider? IsolatedCollector => _provider as IsolatedObservationProvider;
+    public bool IsMinimized { get; set; }
+    public string MonitoringNotice => _monitoringEnabled
+        ? "Read-only CPU/RAM Development Lab. Start explicitly; at most30 samples, then the worker stops. No recording or Windows changes."
+        : "Live collection is inactive. Missing readings are N/A, not zero. No Windows changes or optimization.";
     public string ReadingSummary => State == DashboardState.Ready
         ? $"Current display — Measured: {Cards.Count(card => card.Quality == MeasurementQuality.Measured)}; " +
             $"Synthetic: {Cards.Count(card => card.Quality == MeasurementQuality.Synthetic)}; " +
@@ -106,7 +126,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             $"Invalid: {Cards.Count(card => card.Quality == MeasurementQuality.Invalid)}; " +
             $"Stale: {Cards.Count(card => card.Quality == MeasurementQuality.Stale)}. N/A is not zero."
         : "No current snapshot is displayed. RAM history, if present, is historical only.";
-    public string RefreshGuidance => CollectorRetired && State is not (DashboardState.Stopping or DashboardState.Stopped)
+    public string RefreshGuidance => _monitoringEnabled && State is DashboardState.Idle or DashboardState.Ready
+        ? CanStartMonitoring ? "Choose Start Monitoring to begin this bounded CPU/RAM session."
+            : "CPU/RAM monitoring is active. Stop ends the owned worker; source quality and RAM history remain inspectable."
+        : CollectorRetired && State is not (DashboardState.Stopping or DashboardState.Stopped)
         ? _provider is IsolatedObservationProvider { CleanupPending: true } || Cards[0].Reason == "CollectorCleanupUnconfirmed"
             ? "Collector cleanup is not confirmed. This session cannot retry; no replacement worker is allowed. Stop and request review."
             : "Collector session retired; no late result is displayed. Refresh cannot restart it. A separately authorized new session is required; no automatic retry or elevation."
@@ -140,7 +163,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public int HistoryFrameCount => _historySnapshot?.Frames.Count ?? 0;
     public int HistoryPayloadBytes => _historySnapshot?.PayloadBytes ?? 0;
     public long HistoryEvictedCount => _historySnapshot?.EvictedCount ?? 0;
-    public bool CanClearHistory => CanUseIdleHistory && HistoryFrameCount > 0;
+    public bool CanClearHistory => CanUseIdleHistory && _monitoringCancellation is null && HistoryFrameCount > 0;
     public string HistoryStatus { get; private set; } = "NoAcceptedFrames";
     public string HistoryOverview => $"{HistoryFrameCount} recent snapshots — RAM only, not live or saved. " +
         (HistoryStatus == "Cleared" ? "History cleared. " : string.Empty) +
@@ -176,14 +199,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         ClearHistoryCore(); // Does not reset the source high-water mark or current cards.
     }
 
-    public async Task LoadAsync(CancellationToken cancellationToken)
+    public Task LoadAsync(CancellationToken cancellationToken) => LoadCoreAsync(monitoringRead: false, cancellationToken);
+
+    private async Task LoadCoreAsync(bool monitoringRead, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         CancellationTokenSource cancellation;
         TaskCompletionSource drained;
         lock (_lifecycleGate)
         {
-            if (_stopping || _drained is not null || CollectorRetired || Volatile.Read(ref _powerTransition) != 0)
+            if (_stopping || _drained is not null || CollectorRetired || Volatile.Read(ref _powerTransition) != 0 ||
+                (_monitoringEnabled && !monitoringRead))
             {
                 throw new InvalidOperationException("DashboardNotReadyForRefresh");
             }
@@ -197,7 +223,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
         try
         {
-            SetCards(MissingCards("RefreshInProgress"));
+            if (!_monitoringEnabled) { SetCards(MissingCards("RefreshInProgress")); }
             SetState(DashboardState.Refreshing);
             var previous = _lastAccepted;
             var result = await Task.Run(async () =>
@@ -343,7 +369,70 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         await StopAsync();
     }
 
+    public Task StartMonitoringAsync()
+    {
+        if (!CanStartMonitoring) { throw new InvalidOperationException("MonitoringStartNotAvailable"); }
+        _monitoringUsed = true;
+        _monitoringCancellation = new();
+        _monitoringCancellation.CancelAfter(TimeSpan.FromSeconds(100));
+        // Owned UI-affine loop; every read itself runs on the existing non-UI worker. No accumulating timer ticks.
+        return _monitoringTask = MonitorAsync(_monitoringCancellation.Token);
+    }
+
+    private async Task MonitorAsync(CancellationToken token)
+    {
+        NotifyMonitoring();
+        try
+        {
+            while (MonitoringSamples < MaximumMonitoringSamples && !_stopping)
+            {
+                token.ThrowIfCancellationRequested();
+                await LoadCoreAsync(monitoringRead: true, token);
+                if (State != DashboardState.Ready) { _monitoringFailure = Cards[0].Reason; break; }
+                MonitoringSamples++;
+                NotifyMonitoring();
+                if (MonitoringSamples < MaximumMonitoringSamples)
+                {
+                    await Task.Delay(IsMinimized ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(1), _time, token);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { /* Stop owns cancellation and cleanup. */ }
+        finally
+        {
+            try { await StopCoreAsync(preserveHistory: Volatile.Read(ref _powerTransition) == 0); }
+            finally
+            {
+                _monitoringCancellation?.Dispose();
+                _monitoringCancellation = null;
+                NotifyMonitoring();
+            }
+        }
+    }
+
+    public async Task StopMonitoringAsync()
+    {
+        if (_monitoringCancellation is { } cancellation) { await cancellation.CancelAsync(); }
+        if (_monitoringTask is { } task) { await task; }
+        else { await StopAsync(); }
+    }
+
+    private void NotifyMonitoring()
+    {
+        foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory) })
+        {
+            PropertyChanged?.Invoke(this, new(name));
+        }
+    }
+
     public async Task StopAsync()
+    {
+        if (_monitoringCancellation is { } cancellation) { await cancellation.CancelAsync(); }
+        if (_monitoringTask is { IsCompleted: false } task) { await task; }
+        await StopCoreAsync(preserveHistory: false);
+    }
+
+    private async Task StopCoreAsync(bool preserveHistory)
     {
         Task? drain;
         lock (_lifecycleGate)
@@ -372,10 +461,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             }
         }
 
-        SetCards(MissingCards(Volatile.Read(ref _powerTransition) != 0 ? "PowerLifecycleRequiresNewSession" : "MonitorStopped"));
+        _preserveStoppedHistory = preserveHistory;
+        SetCards(MissingCards(Volatile.Read(ref _powerTransition) != 0 ? "PowerLifecycleRequiresNewSession" :
+            preserveHistory && _monitoringFailure is not null ? _monitoringFailure : "MonitorStopped"));
         SetState(DashboardState.Stopped);
         _lastAccepted = null;
-        ClearHistoryCore();
+        if (!preserveHistory) { ClearHistoryCore(); }
     }
 
     public ValueTask DisposeAsync() => new(StopAsync());
@@ -490,7 +581,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     }
 
     private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(ReadingSummary), nameof(RefreshGuidance),
-        nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory)];
+        nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring)];
     private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory)];
 }

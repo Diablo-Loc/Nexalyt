@@ -28,6 +28,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private bool _retired;
     private bool _cleanupPending;
     private int? _lastExitCode;
+    private (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? _resources;
 
     public IsolatedObservationProvider(string executable, string sha256, string providerId,
         IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout)
@@ -80,6 +81,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     public bool IsRetired { get { lock (_gate) { return _retired; } } }
     public bool CleanupPending { get { lock (_gate) { return _cleanupPending; } } }
     public int? LastExitCode { get { lock (_gate) { return _lastExitCode; } } }
+    public (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? Resources { get { lock (_gate) { return _resources; } } }
 
     public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
     {
@@ -177,11 +179,22 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 }
             }
 
+            (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? resources;
+            try
+            {
+                _process.Refresh();
+                resources = (_process.TotalProcessorTime, _process.WorkingSet64, _process.PrivateMemorySize64, _process.HandleCount);
+            }
+            catch (Exception diagnosticError) when (diagnosticError is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            {
+                resources = null;
+            }
             lock (_gate)
             {
                 token.ThrowIfCancellationRequested();
                 if (_retired) { throw new OperationCanceledException(_stop.Token); }
                 _previous = frame;
+                _resources = resources; // Diagnostics unavailable stays null, not a fabricated zero.
                 return frame.Observations;
             }
         }
@@ -293,7 +306,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             _stderr = null;
             _startup = null;
             ReleaseArtifacts();
-            lock (_gate) { _lastExitCode = exitCode; _cleanupPending = false; }
+            lock (_gate) { _lastExitCode = exitCode; _cleanupPending = false; _resources = null; }
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

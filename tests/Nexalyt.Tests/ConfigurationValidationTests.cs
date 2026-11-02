@@ -288,7 +288,7 @@ public sealed partial class ConfigurationValidationTests
         Assert.AreEqual("PerMonitorV2", manifest.Descendants(settings + "dpiAwareness").Single().Value);
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         var buttons = document.Descendants(presentation + "Button").ToArray();
-        Assert.AreEqual(3, buttons.Length);
+        Assert.AreEqual(5, buttons.Length);
         foreach (var button in buttons)
         {
             Assert.IsTrue(button.Attribute("Content")!.Value.StartsWith('_'));

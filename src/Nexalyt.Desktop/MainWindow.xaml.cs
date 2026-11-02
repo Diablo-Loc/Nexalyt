@@ -49,7 +49,8 @@ public partial class MainWindow : Window
             }
         }
         _freshnessTimer.Start();
-        await RefreshIfReadyAsync();
+        if (_viewModel.CanStartMonitoring) { StartMonitoringButton.Focus(); }
+        if (!_viewModel.RequiresPowerNotifications) { await RefreshIfReadyAsync(); }
     }
 
     private async void OnRefresh(object sender, RoutedEventArgs e)
@@ -73,12 +74,155 @@ public partial class MainWindow : Window
 
     private async void OnCancel(object sender, RoutedEventArgs e) => await _viewModel.CancelRefreshAsync();
 
+    private async void OnStartMonitoring(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanStartMonitoring) { return; }
+        try { await _viewModel.StartMonitoringAsync(); }
+        catch (System.IO.IOException) { /* Retain explicit cleanup fault; never restart automatically. */ }
+    }
+
+    private async void OnStopMonitoring(object sender, RoutedEventArgs e)
+    {
+        try { await _viewModel.StopMonitoringAsync(); }
+        catch (System.IO.IOException) { /* Keep unconfirmed-cleanup guidance visible. */ }
+    }
+
+    // Explicit private Development Lab only; no native activation in tests/default startup.
+    public async Task RunDevelopmentTrialAsync()
+    {
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var points = new List<object>(64);
+        var observations = new List<object>(30);
+        var failed = false;
+        var measured = 0;
+        var measuredMetrics = new HashSet<string>(StringComparer.Ordinal);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var stopWatchdog = TimeSpan.FromSeconds(115);
+        double previousUiCpu = 0;
+        double previousWorkerCpu = 0;
+        double previousElapsed = 0;
+        var highCpuIntervals = 0;
+        async Task CaptureAsync()
+        {
+            var ui = await Task.Run(() =>
+            {
+                using var self = System.Diagnostics.Process.GetCurrentProcess();
+                return new
+                {
+                    CpuMs = self.TotalProcessorTime.TotalMilliseconds,
+                    WorkingSet = self.WorkingSet64,
+                    PrivateBytes = self.PrivateMemorySize64,
+                    Handles = self.HandleCount
+                };
+            });
+            var worker = _viewModel.IsolatedCollector?.Resources;
+            var elapsed = watch.Elapsed.TotalMilliseconds;
+            var interval = elapsed - previousElapsed;
+            var workerCpu = worker?.CpuTime.TotalMilliseconds ?? previousWorkerCpu;
+            var percent = previousElapsed == 0 || interval <= 0 ? (double?)null :
+                100 * (ui.CpuMs - previousUiCpu + workerCpu - previousWorkerCpu) / (interval * Environment.ProcessorCount);
+            previousUiCpu = ui.CpuMs;
+            previousWorkerCpu = workerCpu;
+            previousElapsed = elapsed;
+            highCpuIntervals = percent > 2 ? highCpuIntervals + 1 : 0;
+            points.Add(new
+            {
+                ElapsedMs = watch.Elapsed.TotalMilliseconds,
+                Ui = ui,
+                WorkerCpuMs = worker?.CpuTime.TotalMilliseconds,
+                WorkerWorkingSet = worker?.WorkingSetBytes,
+                WorkerPrivateBytes = worker?.PrivateBytes,
+                WorkerHandles = worker?.Handles,
+                EffectiveCapacityCpuPercent = percent
+            });
+            if (highCpuIntervals >= 3 || points.Count >= 60) { failed = true; }
+            if (ui.PrivateBytes + (worker?.PrivateBytes ?? 0) > 350L * 1024 * 1024)
+            {
+                failed = true;
+                // Caller awaits Stop: no unobserved cleanup task or automatic retry.
+            }
+        }
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (_viewModel.State == DashboardState.Faulted) { failed = true; }
+            if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || _viewModel.MonitoringSamples <= observations.Count) { return; }
+            var values = _viewModel.Cards.Select(card => card.Observation).Where(item => item is not null).ToArray();
+            measured += values.Count(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured);
+            foreach (var item in values.Where(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured))
+            {
+                measuredMetrics.Add(item!.Capability.MetricId);
+            }
+            if (values.Any(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Synthetic)) { failed = true; }
+            observations.Add(new { Sample = _viewModel.MonitoringSamples, Values = values });
+        }
+        _viewModel.PropertyChanged += Changed;
+        try
+        {
+            await CaptureAsync();
+            await Task.Delay(TimeSpan.FromSeconds(10)); // Visible idle baseline; zero hardware reads.
+            await CaptureAsync();
+            if (!IsVisible || !StartMonitoringButton.IsEnabled || failed) { throw new InvalidOperationException("LabWindowNotReady"); }
+            StartMonitoringButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            var completion = _viewModel.MonitoringCompletion;
+            while (!completion.IsCompleted)
+            {
+                await Task.WhenAny(completion, Task.Delay(TimeSpan.FromSeconds(2)));
+                await CaptureAsync();
+                if (failed || watch.Elapsed >= stopWatchdog) { failed = true; await _viewModel.StopMonitoringAsync(); }
+            }
+            await completion;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var history = _viewModel.HistoryFrameCount;
+            var rows = HistoryGrid.Items.Count;
+            var collector = _viewModel.IsolatedCollector!;
+            var passed = !failed && _viewModel.MonitoringSamples == 30 && history == 30 && rows == 30 &&
+                measuredMetrics.Contains("cpu.utilization") && measuredMetrics.Contains("memory.physical.used.percent") &&
+                _viewModel.State == DashboardState.Stopped && !collector.CleanupPending && collector.LastExitCode == 0;
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                DevelopmentLab = true,
+                MvpFlowPassed = passed,
+                Samples = _viewModel.MonitoringSamples,
+                HistoryFrames = history,
+                BoundHistoryRows = rows,
+                MeasuredValues = measured,
+                collector.CleanupPending,
+                collector.LastExitCode,
+                UiVisible = IsVisible,
+                EffectiveLogicalProcessors = Environment.ProcessorCount,
+                DgpuWake = "NotTested_NoPassiveEvidence",
+                Observations = observations,
+                Resources = points
+            }));
+            Console.Out.Flush();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            failed = true;
+            try { await _viewModel.StopMonitoringAsync(); } catch (System.IO.IOException) { /* Do not abandon an unconfirmed worker. */ }
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                DevelopmentLab = true,
+                MvpFlowPassed = false,
+                Reason = "LabStoppedOnFault",
+                CleanupPending = _viewModel.IsolatedCollector?.CleanupPending
+            }));
+            Console.Out.Flush();
+        }
+        finally { _viewModel.PropertyChanged -= Changed; }
+        if (_viewModel.IsolatedCollector is { CleanupPending: false }) { Close(); }
+    }
+
     private void OnClearHistory(object sender, RoutedEventArgs e)
     {
         if (_viewModel.CanClearHistory) { _viewModel.ClearHistory(); }
     }
 
-    private void OnFreshnessTick(object? sender, EventArgs e) => _viewModel.ExpireReadings();
+    private void OnFreshnessTick(object? sender, EventArgs e)
+    {
+        _viewModel.IsMinimized = WindowState == WindowState.Minimized;
+        if (!_viewModel.IsMinimized) { _viewModel.ExpireReadings(); }
+    }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
