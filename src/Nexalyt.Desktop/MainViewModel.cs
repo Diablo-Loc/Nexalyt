@@ -43,6 +43,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private DashboardState _state;
     private readonly bool _monitoringEnabled;
     private bool _powerNotificationsReady;
+    private bool _monitoringGuardReady = true;
+    private bool _monitoringPreparation;
     private CancellationTokenSource? _monitoringCancellation;
     private Task? _monitoringTask;
     private bool _monitoringUsed;
@@ -112,9 +114,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public string Status => _monitoringEnabled
         ? $"CPU / RAM Development Lab — {State} — {MonitoringSamples}/{MaximumMonitoringSamples} samples"
         : $"Monitor — {State} — live activation remains gated; no optimization";
-    public bool CanStartMonitoring => _monitoringEnabled && _powerNotificationsReady && !_monitoringUsed && !_stopping &&
+    public bool CanStartMonitoring => _monitoringEnabled && _powerNotificationsReady && _monitoringGuardReady && !_monitoringUsed && !_stopping &&
         !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
-    public bool CanStopMonitoring => _monitoringCancellation is not null;
+    public bool CanStopMonitoring => _monitoringPreparation || _monitoringCancellation is not null;
     public int MonitoringSamples { get; private set; }
     internal Task MonitoringCompletion => _monitoringTask ?? Task.CompletedTask;
     internal IsolatedObservationProvider? IsolatedCollector => _provider as IsolatedObservationProvider;
@@ -159,7 +161,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         ? "Power lifecycle protection stopped this session. A new authorized session is required; no automatic resume or current values."
         : State == DashboardState.Stopped
         ? (_monitoringFailure is not (null or "RefreshCancelled")
-            ? "Monitoring ended after a read failure. No current values are displayed; inspect the source explanation in Advanced Details. "
+            ? _monitoringFailure is "PrivateMemoryBudgetExceeded" or "CpuBudgetExceeded" or "InvalidResourceSample" or
+                "ResourcePointBoundExceeded" or "ResourceReadFailed" or "TrialDeadlineExceeded" or "WindowNotVisible" or
+                "StartUnavailable" or "ReadinessFailed" or "TrialOperationFailed" or "ReportWriteFailed"
+                ? "Monitoring stopped after a resource limit or safety check failed. No current values are displayed; see Advanced Details. "
+                : "Monitoring ended after a read failure. No current values are displayed; inspect the source explanation in Advanced Details. "
             : MonitoringSamples == MaximumMonitoringSamples
                 ? "The 30-sample Development Lab session is complete. "
                 : "Monitoring stopped. ") +
@@ -172,6 +178,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         ? "Collector session retired. Start cannot replace or restart it; a new authorized session is required."
         : !_powerNotificationsReady
         ? "Preparing power lifecycle protection. Start remains unavailable until initialization succeeds. No sampling has started."
+        : !_monitoringGuardReady
+        ? "Checking resource limits before monitoring. Stop cancels preparation; no hardware sampling has started."
         : CanStartMonitoring
         ? "Choose Start Monitoring to begin this bounded CPU/RAM session."
         : "CPU/RAM monitoring is active. Stop ends the session and its owned worker; accepted RAM history remains inspectable.";
@@ -232,7 +240,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         lock (_lifecycleGate)
         {
             if (_stopping || _drained is not null || CollectorRetired || Volatile.Read(ref _powerTransition) != 0 ||
-                (_monitoringEnabled && (!monitoringRead || !_powerNotificationsReady)))
+                (_monitoringEnabled && (!monitoringRead || !_powerNotificationsReady || !_monitoringGuardReady)))
             {
                 throw new InvalidOperationException("DashboardNotReadyForRefresh");
             }
@@ -402,6 +410,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         NotifyMonitoring();
     }
 
+    internal void PrepareMonitoringGuard()
+    {
+        if (!CanStartMonitoring) { throw new InvalidOperationException("MonitoringStartNotAvailable"); }
+        _monitoringGuardReady = false;
+        _monitoringPreparation = true;
+        NotifyMonitoring();
+    }
+
+    internal void ConfirmMonitoringGuardReady()
+    {
+        if (_stopping || CollectorRetired || Volatile.Read(ref _powerTransition) != 0) { return; }
+        _monitoringPreparation = false;
+        _monitoringGuardReady = true;
+        NotifyMonitoring();
+    }
+
     public Task StartMonitoringAsync()
     {
         if (!CanStartMonitoring) { throw new InvalidOperationException("MonitoringStartNotAvailable"); }
@@ -457,6 +481,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         else { await StopAsync(); }
     }
 
+    internal async Task StopForMonitoringGuardAsync(string reason)
+    {
+        _monitoringFailure = reason; // Fixed development-guard code, never raw exception text.
+        await StopMonitoringAsync();
+        if (State == DashboardState.Stopped)
+        {
+            _monitoringFailure = reason; // Cancellation of the in-flight read must not replace the guard's cause.
+            SetCards(MissingCards(reason));
+            NotifyMonitoring();
+        }
+    }
+
     private void NotifyMonitoring()
     {
         foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory) })
@@ -478,6 +514,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         lock (_lifecycleGate)
         {
             _stopping = true;
+            _monitoringPreparation = false;
             drain = _drained?.Task;
         }
 

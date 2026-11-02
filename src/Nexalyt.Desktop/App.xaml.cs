@@ -27,7 +27,8 @@ public partial class App : Application
                 return;
             }
         }
-        var window = new MainWindow(new MainViewModel(provider, TimeProvider.System, enableMonitoring: _lab is not null));
+        var window = new MainWindow(new MainViewModel(provider, TimeProvider.System, enableMonitoring: _lab is not null),
+            developmentLab: _lab is not null);
         MainWindow = window;
         window.Show();
         if (_lab is not null) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }

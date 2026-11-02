@@ -17,11 +17,33 @@ public partial class MainWindow : Window
     private bool _allowClose;
     private bool _powerSubscribed;
     private int _powerPosted;
+    private readonly bool _developmentLab;
+    private readonly Func<Task<DevelopmentLab.ProcessResources>> _readLabResources;
+    private readonly TimeProvider _labTime;
+    private readonly Func<bool> _labVisible;
+    private Task? _developmentTrialTask;
+    private Func<Task>? _cancelDevelopmentTrial;
+    private bool _trialStarting;
+    private bool _trialStopRequested;
 
-    public MainWindow(MainViewModel viewModel)
+    public MainWindow(MainViewModel viewModel, bool developmentLab = false)
+        : this(viewModel, developmentLab, null, null, null) { }
+
+    // Fixture seam is internal to Desktop tests; production always reads its own Process off Dispatcher.
+    internal MainWindow(MainViewModel viewModel, bool developmentLab,
+        Func<Task<DevelopmentLab.ProcessResources>>? readLabResources, TimeProvider? labTime, Func<bool>? labVisible)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         _viewModel = viewModel;
+        _developmentLab = developmentLab;
+        _labTime = labTime ?? TimeProvider.System;
+        _labVisible = labVisible ?? (() => IsVisible);
+        _readLabResources = readLabResources ?? (() => Task.Run(() =>
+        {
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            return new DevelopmentLab.ProcessResources(self.TotalProcessorTime.TotalMilliseconds, self.WorkingSet64,
+                self.PrivateMemorySize64, self.HandleCount);
+        }));
         InitializeComponent();
         DataContext = viewModel;
         Loaded += OnLoaded;
@@ -82,6 +104,11 @@ public partial class MainWindow : Window
     private async void OnStartMonitoring(object sender, RoutedEventArgs e)
     {
         if (!_viewModel.CanStartMonitoring) { return; }
+        if (_developmentLab && !_trialStarting)
+        {
+            await RunDevelopmentTrialAsync(automatedTrial: false);
+            return;
+        }
         try { await _viewModel.StartMonitoringAsync(); }
         catch (InvalidOperationException error) when (error.Message == "MonitoringStartNotAvailable" &&
             _viewModel.RequiresPowerNotifications && !_viewModel.CanStartMonitoring)
@@ -95,25 +122,39 @@ public partial class MainWindow : Window
 
     private async void OnStopMonitoring(object sender, RoutedEventArgs e)
     {
-        try { await _viewModel.StopMonitoringAsync(); }
+        _trialStopRequested = true;
+        if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
+        try
+        {
+            await _viewModel.StopMonitoringAsync();
+            if (_developmentTrialTask is { } trial) { await trial; }
+        }
         catch (System.IO.IOException) { /* Keep unconfirmed-cleanup guidance visible. */ }
     }
 
     // Explicit private Development Lab only; no native activation in tests/default startup.
-    public async Task RunDevelopmentTrialAsync()
+    public Task RunDevelopmentTrialAsync(bool automatedTrial = true)
     {
-        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        var points = new List<object>(64);
+        if (!_developmentLab) { throw new InvalidOperationException("DevelopmentLabNotEnabled"); }
+        if (_developmentTrialTask is not null) { return _developmentTrialTask; }
+        var cancellation = new CancellationTokenSource();
+        _cancelDevelopmentTrial = cancellation.CancelAsync;
+        return _developmentTrialTask = RunDevelopmentTrialCoreAsync(automatedTrial, cancellation);
+    }
+
+    private async Task RunDevelopmentTrialCoreAsync(bool automatedTrial, CancellationTokenSource cancellation)
+    {
+        using var cancellationLease = cancellation;
+        var token = cancellation.Token;
+        await Task.Yield(); // Publish the owned guard task before callbacks/Close can observe it.
+        var budget = new DevelopmentLab.ResourceBudget(Environment.ProcessorCount);
         var observations = new List<object>(30);
         var failed = false;
         var measured = 0;
         var measuredMetrics = new HashSet<string>(StringComparer.Ordinal);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = _labTime.GetTimestamp();
+        TimeSpan Elapsed() => _labTime.GetElapsedTime(started);
         var stopWatchdog = TimeSpan.FromSeconds(115);
-        double previousUiCpu = 0;
-        double previousWorkerCpu = 0;
-        double previousElapsed = 0;
-        var highCpuIntervals = 0;
         var phase = "IdleBaseline";
         string? failureCode = null;
         bool? visibleBeforeStart = null;
@@ -122,53 +163,32 @@ public partial class MainWindow : Window
         var monitoringStartRequested = false;
         async Task CaptureAsync()
         {
-            var ui = await Task.Run(() =>
+            DevelopmentLab.ProcessResources ui;
+            try { ui = await _readLabResources(); }
+            catch (Exception error) when (error is not OutOfMemoryException)
             {
-                using var self = System.Diagnostics.Process.GetCurrentProcess();
-                return new
-                {
-                    CpuMs = self.TotalProcessorTime.TotalMilliseconds,
-                    WorkingSet = self.WorkingSet64,
-                    PrivateBytes = self.PrivateMemorySize64,
-                    Handles = self.HandleCount
-                };
-            });
-            var worker = _viewModel.IsolatedCollector?.Resources;
-            var elapsed = watch.Elapsed.TotalMilliseconds;
-            var interval = elapsed - previousElapsed;
-            var workerCpu = worker?.CpuTime.TotalMilliseconds ?? previousWorkerCpu;
-            var percent = previousElapsed == 0 || interval <= 0 ? (double?)null :
-                100 * (ui.CpuMs - previousUiCpu + workerCpu - previousWorkerCpu) / (interval * Environment.ProcessorCount);
-            previousUiCpu = ui.CpuMs;
-            previousWorkerCpu = workerCpu;
-            previousElapsed = elapsed;
-            highCpuIntervals = percent > 2 ? highCpuIntervals + 1 : 0;
-            points.Add(new
-            {
-                ElapsedMs = watch.Elapsed.TotalMilliseconds,
-                Ui = ui,
-                WorkerCpuMs = worker?.CpuTime.TotalMilliseconds,
-                WorkerWorkingSet = worker?.WorkingSetBytes,
-                WorkerPrivateBytes = worker?.PrivateBytes,
-                WorkerHandles = worker?.Handles,
-                EffectiveCapacityCpuPercent = percent
-            });
-            if (highCpuIntervals >= 3 || points.Count >= 60)
-            {
-                failed = true;
-                failureCode ??= highCpuIntervals >= 3 ? "CpuBudgetExceeded" : "ResourcePointBoundExceeded";
+                failureCode ??= "ResourceReadFailed";
+                throw;
             }
-            if (ui.PrivateBytes + (worker?.PrivateBytes ?? 0) > 350L * 1024 * 1024)
+            var worker = _viewModel.IsolatedCollector?.Resources;
+            budget.Add(Elapsed().TotalMilliseconds, ui, worker is { } sample
+                ? new(sample.CpuTime.TotalMilliseconds, sample.WorkingSetBytes, sample.PrivateBytes, sample.Handles) : null);
+            if (budget.FailureCode is { } reason)
             {
                 failed = true;
-                failureCode ??= "PrivateMemoryBudgetExceeded";
-                // Caller awaits Stop: no unobserved cleanup task or automatic retry.
+                failureCode ??= reason;
+            }
+            if (Elapsed() >= stopWatchdog)
+            {
+                failed = true;
+                failureCode ??= "TrialDeadlineExceeded";
             }
         }
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (_viewModel.State == DashboardState.Faulted) { failed = true; failureCode ??= "MonitoringFaulted"; }
-            if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || _viewModel.MonitoringSamples <= observations.Count) { return; }
+            if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || _viewModel.MonitoringSamples <= observations.Count ||
+                observations.Count >= MainViewModel.MaximumMonitoringSamples) { return; }
             var values = _viewModel.Cards.Select(card => card.Observation).Where(item => item is not null).ToArray();
             measured += values.Count(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured);
             foreach (var item in values.Where(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured))
@@ -182,13 +202,19 @@ public partial class MainWindow : Window
             }
             observations.Add(new { Sample = _viewModel.MonitoringSamples, Values = values });
         }
-        void WriteReport(bool passed)
+        async Task WriteReportAsync(bool passed)
         {
             var collector = _viewModel.IsolatedCollector;
-            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+            var report = System.Text.Json.JsonSerializer.Serialize(new
             {
                 DevelopmentLab = true,
+                AutomatedTrial = automatedTrial,
                 MvpFlowPassed = passed,
+                ManualStopVerified = !failed && _trialStopRequested && _viewModel.MonitoringSamples is >= 5 and < 30 &&
+                    measuredMetrics.Contains("cpu.utilization") && measuredMetrics.Contains("memory.physical.used.percent") &&
+                    collector is { CleanupPending: false, LastExitCode: 0 } && _viewModel.State == DashboardState.Stopped &&
+                    _viewModel.HistoryFrameCount == _viewModel.MonitoringSamples && HistoryGrid.Items.Count == _viewModel.MonitoringSamples,
+                StopButtonRequested = _trialStopRequested,
                 FailurePhase = failed ? phase : null,
                 FailureCode = failureCode,
                 MonitoringStartRequested = monitoringStartRequested,
@@ -205,38 +231,73 @@ public partial class MainWindow : Window
                 EffectiveLogicalProcessors = Environment.ProcessorCount,
                 DgpuWake = "NotTested_NoPassiveEvidence",
                 Observations = observations,
-                Resources = points
-            }));
-            Console.Out.Flush();
+                WorkerCpuCoverage = "LastLiveSnapshots_UnobservedTailExcluded",
+                Resources = budget.Points.Select(point => new
+                {
+                    point.ElapsedMs,
+                    point.Ui,
+                    WorkerCpuMs = point.Worker?.CpuMs,
+                    WorkerWorkingSet = point.Worker?.WorkingSet,
+                    WorkerPrivateBytes = point.Worker?.PrivateBytes,
+                    WorkerHandles = point.Worker?.Handles,
+                    point.EffectiveCapacityCpuPercent
+                })
+            });
+            try { await Task.Run(() => { Console.WriteLine(report); Console.Out.Flush(); }); }
+            catch (Exception error) when (error is System.IO.IOException or ObjectDisposedException)
+            {
+                // A disconnected diagnostic sink is not a reason to crash a retained manual Window or retry output.
+                if (_viewModel.State == DashboardState.Stopped)
+                {
+                    await _viewModel.StopForMonitoringGuardAsync(failureCode ?? "ReportWriteFailed");
+                }
+            }
         }
         _viewModel.PropertyChanged += Changed;
         try
         {
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); // Loaded/power setup must precede automated admission.
+            token.ThrowIfCancellationRequested();
+            _viewModel.PrepareMonitoringGuard();
             await CaptureAsync();
-            await Task.Delay(TimeSpan.FromSeconds(10)); // Visible idle baseline; zero hardware reads.
-            await CaptureAsync();
+            if (failed) { throw new InvalidOperationException("LabResourceBudgetExceeded"); }
+            for (var index = 0; index < 5; index++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), _labTime, token);
+                await CaptureAsync(); // Ten-second baseline, guarded throughout; zero hardware reads.
+                if (failed) { throw new InvalidOperationException("LabResourceBudgetExceeded"); }
+            }
+            token.ThrowIfCancellationRequested();
             phase = "StartReadiness";
-            visibleBeforeStart = IsVisible;
+            visibleBeforeStart = _labVisible();
+            if (!failed) { _viewModel.ConfirmMonitoringGuardReady(); }
+            await Dispatcher.Yield(DispatcherPriority.DataBind);
+            token.ThrowIfCancellationRequested();
             enabledBeforeStart = StartMonitoringButton.IsEnabled;
             stateBeforeStart = _viewModel.State.ToString();
-            if (!IsVisible || !StartMonitoringButton.IsEnabled || failed)
+            if (visibleBeforeStart != true || enabledBeforeStart != true || failed)
             {
-                failureCode ??= !IsVisible ? "WindowNotVisible" : !StartMonitoringButton.IsEnabled ? "StartUnavailable" : "ReadinessFailed";
+                failureCode ??= visibleBeforeStart != true ? "WindowNotVisible" : enabledBeforeStart != true ? "StartUnavailable" : "ReadinessFailed";
                 throw new InvalidOperationException("LabWindowNotReady");
             }
             phase = "Monitoring";
             monitoringStartRequested = true;
-            StartMonitoringButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            _trialStarting = true;
+            try { StartMonitoringButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); }
+            finally { _trialStarting = false; }
+            if (!_viewModel.CanStopMonitoring) { failureCode = "StartUnavailable"; throw new InvalidOperationException("LabStartNotAdmitted"); }
             var completion = _viewModel.MonitoringCompletion;
             while (!completion.IsCompleted)
             {
-                await Task.WhenAny(completion, Task.Delay(TimeSpan.FromSeconds(2)));
+                using var interval = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var delay = Task.Delay(TimeSpan.FromSeconds(2), _labTime, interval.Token);
+                await Task.WhenAny(completion, delay);
+                await interval.CancelAsync(); // No orphaned delay/timer when Stop wins.
+                token.ThrowIfCancellationRequested();
                 await CaptureAsync();
-                if (failed || watch.Elapsed >= stopWatchdog)
+                if (failed)
                 {
-                    failed = true;
-                    failureCode ??= "TrialDeadlineExceeded";
-                    await _viewModel.StopMonitoringAsync();
+                    await _viewModel.StopForMonitoringGuardAsync(failureCode ?? "TrialOperationFailed");
                 }
             }
             await completion;
@@ -246,18 +307,30 @@ public partial class MainWindow : Window
             var collector = _viewModel.IsolatedCollector!;
             var passed = !failed && _viewModel.MonitoringSamples == 30 && history == 30 && rows == 30 &&
                 measuredMetrics.Contains("cpu.utilization") && measuredMetrics.Contains("memory.physical.used.percent") &&
-                _viewModel.State == DashboardState.Stopped && !collector.CleanupPending && collector.LastExitCode == 0;
-            WriteReport(passed);
+                _viewModel.State == DashboardState.Stopped && collector is { CleanupPending: false, LastExitCode: 0 };
+            await WriteReportAsync(passed);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            failed = true;
-            failureCode ??= "TrialOperationFailed";
-            try { await _viewModel.StopMonitoringAsync(); } catch (System.IO.IOException) { /* Do not abandon an unconfirmed worker. */ }
-            WriteReport(false); // Preserve partial bounded evidence; never replace missing resource/exit data with zero.
+            var operatorStop = error is OperationCanceledException && token.IsCancellationRequested &&
+                _trialStopRequested && !failed && failureCode is null;
+            failed = !operatorStop;
+            failureCode ??= token.IsCancellationRequested ? (_trialStopRequested ? "OperatorStop" : "WindowClosed") : "TrialOperationFailed";
+            try
+            {
+                if (failed) { await _viewModel.StopForMonitoringGuardAsync(failureCode); }
+                else { await _viewModel.StopMonitoringAsync(); }
+            }
+            catch (System.IO.IOException) { /* Do not abandon an unconfirmed worker. */ }
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            await WriteReportAsync(false); // Preserve partial evidence; a missing report is never a PASS.
         }
-        finally { _viewModel.PropertyChanged -= Changed; }
-        if (_viewModel.IsolatedCollector is { CleanupPending: false }) { Close(); }
+        finally
+        {
+            _viewModel.PropertyChanged -= Changed;
+            _cancelDevelopmentTrial = null;
+        }
+        if (automatedTrial && _viewModel.IsolatedCollector is { CleanupPending: false }) { Close(); }
     }
 
     private void OnClearHistory(object sender, RoutedEventArgs e)
@@ -306,6 +379,7 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
         DetachPowerEvents();
         _freshnessTimer.Stop();
         // Keep UI responsive while draining; no synchronous wait or abandoned read.
@@ -316,6 +390,7 @@ public partial class MainWindow : Window
             _closing = false;
             return;
         }
+        if (_developmentTrialTask is { } trial) { await trial; }
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
         _allowClose = true;

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -11,6 +12,293 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class MonitoringSessionTests
 {
+    [TestMethod]
+    public void ResourceBudgetRequiresThreeConsecutiveCpuIntervalsAndIncludesWorker()
+    {
+        var budget = new DevelopmentLab.ResourceBudget(1);
+        budget.Add(0, new(0, 1, 1, 1), new(0, 1, 1, 1));
+        budget.Add(2000, new(0, 1, 1, 1), new(60, 1, 1, 1));
+        budget.Add(4000, new(0, 1, 1, 1), new(120, 1, 1, 1));
+        budget.Add(6000, new(0, 1, 1, 1), new(160, 1, 1, 1)); // Exactly2% resets the streak.
+        Assert.IsNull(budget.FailureCode);
+        for (var index = 1; index <= 3; index++)
+        {
+            budget.Add(6000 + 2000 * index, new(0, 1, 1, 1), new(160 + 60 * index, 1, 1, 1));
+            Assert.AreEqual(index == 3 ? "CpuBudgetExceeded" : null, budget.FailureCode);
+        }
+        Assert.AreEqual(3d, budget.Points[^1].EffectiveCapacityCpuPercent);
+    }
+
+    [TestMethod]
+    [DataRow(350L * 1024 * 1024, 0L, false)]
+    [DataRow(350L * 1024 * 1024, 1L, true)]
+    [DataRow(long.MaxValue, long.MaxValue, true)]
+    public void ResourcePrivateBudgetIncludesWorkerAndCannotOverflow(long uiBytes, long workerBytes, bool exceeded)
+    {
+        var budget = new DevelopmentLab.ResourceBudget(1);
+        budget.Add(0, new(0, 1, uiBytes, 1), new(0, 1, workerBytes, 1));
+        Assert.AreEqual(exceeded ? "PrivateMemoryBudgetExceeded" : null, budget.FailureCode);
+    }
+
+    [TestMethod]
+    public void ResourceBudgetRejectsCounterResetClockAndInvalidSamplesWithoutInventingPoints()
+    {
+        (double Elapsed, DevelopmentLab.ProcessResources Ui, DevelopmentLab.ProcessResources? Worker)[] invalid =
+        [
+            (2, new(9, 1, 1, 1), null),
+            (2, new(10, 1, 1, 1), new(9, 1, 1, 1)),
+            (1, new(10, 1, 1, 1), null),
+            (double.NaN, new(10, 1, 1, 1), null),
+            (2, new(double.PositiveInfinity, 1, 1, 1), null),
+            (2, new(10, -1, 1, 1), null),
+            (2, new(10, 1, -1, 1), null),
+            (2, new(10, 1, 1, -1), null)
+        ];
+        foreach (var sample in invalid)
+        {
+            var budget = new DevelopmentLab.ResourceBudget(1);
+            budget.Add(1, new(10, 1, 1, 1), new(10, 1, 1, 1));
+            budget.Add(sample.Elapsed, sample.Ui, sample.Worker);
+            Assert.AreEqual("InvalidResourceSample", budget.FailureCode);
+            Assert.HasCount(1, budget.Points);
+        }
+    }
+
+    [TestMethod]
+    public void ResourceEvidenceKeepsMissingWorkerNullAndRetentionBounded()
+    {
+        var budget = new DevelopmentLab.ResourceBudget(1);
+        budget.Add(0, new(0, 1, 1, 1), null);
+        Assert.IsNull(budget.Points[0].EffectiveCapacityCpuPercent);
+        budget.Add(2000, new(0, 1, 1, 1), new(10, 1, 1, 1));
+        budget.Add(4000, new(0, 1, 1, 1), null);
+        Assert.IsNull(budget.Points[^1].Worker);
+        Assert.AreEqual(0d, budget.Points[^1].EffectiveCapacityCpuPercent);
+        for (var index = 3; index < 1000; index++) { budget.Add(index * 2000, new(0, 1, 1, 1), null); }
+        Assert.HasCount(DevelopmentLab.ResourceBudget.MaximumPoints, budget.Points);
+        Assert.AreEqual("ResourcePointBoundExceeded", budget.FailureCode);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ManualGuardUsesActualControlsAndRetainsWindowHistoryAfterStopOrLimit(bool completeRun)
+    {
+        var clock = new FastDelayClock { ScaleDurations = true };
+        var provider = new SuppliedProvider { Quality = MeasurementQuality.Measured, Capabilities = GuardCapabilities };
+        await using var model = new MainViewModel(provider, clock, enableMonitoring: true);
+        var captures = 0;
+        var window = new MainWindow(model, true, () =>
+        {
+            captures++;
+            return Task.FromResult(new DevelopmentLab.ProcessResources(0, 1, 1, 1));
+        }, clock, () => true); // Test-only visibility seam; Window is never shown.
+        var stop = (Button)window.FindName("StopMonitoringButton");
+        var stopSent = false;
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (!completeRun && !stopSent && e.PropertyName == nameof(MainViewModel.MonitoringSamples) && model.MonitoringSamples == 5)
+            {
+                stopSent = true;
+                stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+        }
+        model.PropertyChanged += Changed;
+        var previousOutput = Console.Out;
+        using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        Console.SetOut(output);
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        try
+        {
+            Assert.AreEqual(0, captures, "An idle manual Window does not run a resource sampler or collector.");
+            ((Button)window.FindName("StartMonitoringButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var run = window.RunDevelopmentTrialAsync(false); // Same owned task, not a second trial.
+            Assert.AreSame(run, window.RunDevelopmentTrialAsync(false));
+            await PumpTrialAsync(run);
+            Assert.IsTrue(captures >= 6);
+            Assert.AreEqual(completeRun ? 30 : 5, provider.Calls);
+            Assert.AreEqual(provider.Calls, model.HistoryFrameCount);
+            Assert.AreEqual(DashboardState.Stopped, model.State);
+            Assert.IsFalse(model.CanStartMonitoring);
+            Assert.IsFalse(model.CanStopMonitoring);
+            Assert.IsFalse(closed, "Manual Stop/completion must leave the Window and history inspectable.");
+            using var report = JsonDocument.Parse(output.ToString());
+            var root = report.RootElement;
+            Assert.IsFalse(root.GetProperty("AutomatedTrial").GetBoolean());
+            Assert.AreEqual(!completeRun, root.GetProperty("StopButtonRequested").GetBoolean());
+            Assert.IsFalse(root.GetProperty("ManualStopVerified").GetBoolean(), "A plain supplied provider cannot certify native worker cleanup.");
+            Assert.AreEqual(JsonValueKind.Null, root.GetProperty("LastExitCode").ValueKind);
+            Assert.IsTrue(root.GetProperty("Resources").GetArrayLength() <= 60);
+            Assert.AreEqual(provider.Calls, root.GetProperty("Observations").GetArrayLength());
+        }
+        finally
+        {
+            Console.SetOut(previousOutput);
+            model.PropertyChanged -= Changed;
+            await model.StopAsync();
+            window.Close();
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
+        Assert.IsTrue(closed);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ManualPreparationStopOrCloseOwnsPendingResourceReadAndNeverSamples(bool close)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<DevelopmentLab.ProcessResources>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new SuppliedProvider();
+        await using var model = new MainViewModel(provider, enableMonitoring: true);
+        var window = new MainWindow(model, true, () => { entered.TrySetResult(); return release.Task; }, null, () => true);
+        var closed = false;
+        var closedCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => { closed = true; closedCompletion.TrySetResult(); };
+        var run = window.RunDevelopmentTrialAsync(false);
+        try
+        {
+            await PumpTrialAsync(entered.Task);
+            Assert.IsFalse(model.CanStartMonitoring);
+            Assert.IsTrue(model.CanStopMonitoring);
+            Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
+            if (close) { window.Close(); }
+            else { ((Button)window.FindName("StopMonitoringButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+            Assert.IsFalse(run.IsCompleted);
+            Assert.IsFalse(closed);
+            Assert.AreEqual(0, provider.Calls);
+        }
+        finally { release.TrySetResult(new(0, 1, 1, 1)); }
+        await PumpTrialAsync(run);
+        await model.StopAsync();
+        if (!close) { window.Close(); }
+        await PumpTrialAsync(closedCompletion.Task);
+        Assert.IsTrue(closed);
+        Assert.AreEqual(0, provider.Calls);
+        Assert.AreEqual(0, model.HistoryFrameCount);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ManualResourceFailureDuringUncooperativeReadWaitsAndDiscardsLateResult(bool operatorStop)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exceeded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new SuppliedProvider { BeforeRead = async _ => { entered.TrySetResult(); await release.Task; } };
+        var clock = new FastDelayClock { ScaleDurations = true };
+        await using var model = new MainViewModel(provider, clock, enableMonitoring: true);
+        var window = new MainWindow(model, true, () =>
+        {
+            var bytes = entered.Task.IsCompleted ? DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1 : 1;
+            if (bytes > 1) { exceeded.TrySetResult(); }
+            return Task.FromResult(new DevelopmentLab.ProcessResources(0, 1, bytes, 1));
+        }, clock, () => true);
+        var previousOutput = Console.Out;
+        using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        Console.SetOut(output);
+        var run = window.RunDevelopmentTrialAsync(false);
+        try
+        {
+            await PumpTrialAsync(exceeded.Task);
+            Assert.IsFalse(run.IsCompleted, "A guard abort cannot abandon the owned read.");
+            Assert.IsFalse(model.CanStartMonitoring);
+            if (operatorStop) { ((Button)window.FindName("StopMonitoringButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+        }
+        finally { release.TrySetResult(); }
+        try
+        {
+            await PumpTrialAsync(run);
+            Assert.AreEqual(1, provider.Calls);
+            Assert.AreEqual(0, model.HistoryFrameCount);
+            Assert.IsTrue(model.Cards.All(card => card.Reason == "PrivateMemoryBudgetExceeded"));
+            StringAssert.Contains(model.RefreshGuidance, "resource limit or safety check failed");
+            using var report = JsonDocument.Parse(output.ToString());
+            Assert.AreEqual("PrivateMemoryBudgetExceeded", report.RootElement.GetProperty("FailureCode").GetString());
+            Assert.IsFalse(report.RootElement.GetProperty("MvpFlowPassed").GetBoolean());
+        }
+        finally
+        {
+            Console.SetOut(previousOutput);
+            await model.StopAsync();
+            window.Close();
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow("read")]
+    [DataRow("memory")]
+    [DataRow("deadline")]
+    [DataRow("output")]
+    public async Task ResourceFailureBeforeAdmissionIsTerminalAndPreservesMissingEvidence(string scenario)
+    {
+        var provider = new SuppliedProvider();
+        await using var model = new MainViewModel(provider, enableMonitoring: true);
+        var clock = new FastDelayClock { FixedTimestamp = 0 };
+        var window = new MainWindow(model, true, () =>
+        {
+            if (scenario == "deadline") { clock.FixedTimestamp = 115000; }
+            return scenario == "read"
+                ? Task.FromException<DevelopmentLab.ProcessResources>(new IOException("FixtureOnly"))
+                : Task.FromResult(new DevelopmentLab.ProcessResources(0, 1,
+                    scenario is "memory" or "output" ? DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1 : 1, 1));
+        }, clock, () => true);
+        var previousOutput = Console.Out;
+        using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        using var brokenOutput = new FailingReportWriter();
+        Console.SetOut(scenario == "output" ? brokenOutput : output);
+        try
+        {
+            await PumpTrialAsync(window.RunDevelopmentTrialAsync(false));
+            Assert.AreEqual(0, provider.Calls);
+            Assert.IsFalse(model.CanStartMonitoring);
+            if (scenario == "output")
+            {
+                Assert.AreEqual(1, brokenOutput.Attempts, "A broken evidence sink must not crash the UI or retry output.");
+                Assert.IsTrue(model.Cards.All(card => card.Reason == "PrivateMemoryBudgetExceeded"));
+                return;
+            }
+            using var report = JsonDocument.Parse(output.ToString());
+            var expected = scenario switch { "read" => "ResourceReadFailed", "memory" => "PrivateMemoryBudgetExceeded", _ => "TrialDeadlineExceeded" };
+            Assert.AreEqual(expected, report.RootElement.GetProperty("FailureCode").GetString());
+            Assert.AreEqual(scenario == "read" ? 0 : 1, report.RootElement.GetProperty("Resources").GetArrayLength());
+            Assert.IsFalse(output.ToString().Contains("FixtureOnly", StringComparison.Ordinal));
+            Assert.AreEqual(JsonValueKind.Null, report.RootElement.GetProperty("LastExitCode").ValueKind);
+        }
+        finally
+        {
+            Console.SetOut(previousOutput);
+            window.Close();
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    private static readonly MetricCapability[] GuardCapabilities =
+        [new("cpu.utilization", "%", "SuppliedOnly", "test-only"), new("memory.physical.used.percent", "%", "SuppliedOnly", "test-only")];
+
+    private sealed class FailingReportWriter : StringWriter
+    {
+        public int Attempts { get; private set; }
+        public override void WriteLine(string? value) { Attempts++; throw new IOException("FixtureOutputFailure"); }
+    }
+
+    private static async Task PumpTrialAsync(Task task)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!task.IsCompleted && watch.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            await Task.WhenAny(task, Task.Delay(5));
+        }
+        await task.WaitAsync(TimeSpan.FromSeconds(1));
+    }
     [TestMethod]
     public async Task DefaultCannotStartMonitoringOrReadHardware()
     {
@@ -292,11 +580,16 @@ public sealed class MonitoringSessionTests
     {
         public List<TimeSpan> Delays { get; } = [];
         public bool HoldDelay { get; init; }
+        public bool ScaleDurations { get; init; }
+        public long? FixedTimestamp { get; set; }
+        public override long TimestampFrequency => FixedTimestamp is null ? base.TimestampFrequency : 1000;
+        public override long GetTimestamp() => FixedTimestamp ?? base.GetTimestamp();
         public TaskCompletionSource DelayEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             Delays.Add(dueTime);
-            var timer = new Timer(callback, state, HoldDelay ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(2), Timeout.InfiniteTimeSpan);
+            var timer = new Timer(callback, state, HoldDelay ? Timeout.InfiniteTimeSpan :
+                TimeSpan.FromMilliseconds(ScaleDurations ? Math.Max(1, dueTime.TotalMilliseconds / 100) : 2), Timeout.InfiniteTimeSpan);
             DelayEntered.TrySetResult();
             return timer;
         }
@@ -306,7 +599,8 @@ public sealed class MonitoringSessionTests
     {
         private readonly Guid _session = Guid.NewGuid();
         public string Id => "supplied-monitoring/v1";
-        public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("cpu.utilization", "%", "SuppliedOnly", "test-only")];
+        public IReadOnlyList<MetricCapability> Capabilities { get; init; } = [new("cpu.utilization", "%", "SuppliedOnly", "test-only")];
+        public MeasurementQuality Quality { get; init; } = MeasurementQuality.Synthetic;
         public int Calls { get; private set; }
         public int FaultAfter { get; init; } = int.MaxValue;
         public Func<CancellationToken, Task>? BeforeRead { get; set; }
@@ -315,10 +609,9 @@ public sealed class MonitoringSessionTests
             var sequence = Calls++;
             if (BeforeRead is { } read) { await read(cancellationToken); }
             if (sequence >= FaultAfter) { throw new InvalidOperationException("SuppliedFaultOnly"); }
-            var capability = Capabilities[0];
-            return Array.AsReadOnly<MetricObservation>([new(_session, "fixture", "fixture/v1", capability,
+            return Array.AsReadOnly(Capabilities.Select(capability => new MetricObservation(_session, "fixture", "fixture/v1", capability,
                 sequence, 10 + sequence * 20, 20 + sequence * 20, 1000, null, 0,
-                new(capability.MetricId, 42, "%", DateTimeOffset.UnixEpoch, Id, MeasurementQuality.Synthetic, "FixtureOnly"))]);
+                new(capability.MetricId, 42, "%", DateTimeOffset.UnixEpoch, Id, Quality, "FixtureOnly"))).ToArray());
         }
     }
 }

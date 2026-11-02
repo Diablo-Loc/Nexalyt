@@ -10,6 +10,7 @@
     <RollForward>Disable</RollForward>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Nexalyt.Tests" />
     <ProjectReference Include="../Nexalyt.Contracts/Nexalyt.Contracts.csproj" />
     <ProjectReference Include="../Nexalyt.Domain/Nexalyt.Domain.csproj" />
     <ProjectReference Include="../Nexalyt.Modules.Telemetry/Nexalyt.Modules.Telemetry.csproj" />

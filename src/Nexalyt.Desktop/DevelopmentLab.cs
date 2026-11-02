@@ -125,4 +125,51 @@ public sealed class DevelopmentLab : IDisposable
         foreach (var file in _held) { file.Dispose(); }
         _held.Clear();
     }
+
+    internal sealed record ProcessResources(double CpuMs, long WorkingSet, long PrivateBytes, int Handles);
+    internal sealed record ResourcePoint(double ElapsedMs, ProcessResources Ui, ProcessResources? Worker,
+        double? EffectiveCapacityCpuPercent);
+
+    // Development evidence/abort policy, not an OS quota or a hostile-process sandbox.
+    internal sealed class ResourceBudget(int processors)
+    {
+        internal const int MaximumPoints = 60;
+        internal const long MaximumPrivateBytes = 350L * 1024 * 1024;
+        private readonly List<ResourcePoint> _points = new(MaximumPoints);
+        private double _previousWorkerCpu;
+        private int _highCpuIntervals;
+        internal IReadOnlyList<ResourcePoint> Points => _points;
+        internal string? FailureCode { get; private set; }
+
+        internal void Add(double elapsedMs, ProcessResources ui, ProcessResources? worker)
+        {
+            if (FailureCode is not null) { return; }
+            var previous = _points.Count == 0 ? null : _points[^1];
+            if (processors <= 0 || !double.IsFinite(elapsedMs) || elapsedMs < 0 ||
+                (previous is not null && (elapsedMs <= previous.ElapsedMs || ui.CpuMs < previous.Ui.CpuMs)) ||
+                !Valid(ui) || (worker is not null && (!Valid(worker) || worker.CpuMs < _previousWorkerCpu)))
+            {
+                FailureCode = "InvalidResourceSample";
+                return;
+            }
+            // A missing worker snapshot stays null in evidence; the unobserved tail is excluded from CPU arithmetic.
+            var workerCpu = worker?.CpuMs ?? _previousWorkerCpu;
+            var percent = previous is null ? (double?)null :
+                100 * (ui.CpuMs - previous.Ui.CpuMs + workerCpu - _previousWorkerCpu) /
+                ((elapsedMs - previous.ElapsedMs) * processors);
+            if (percent is { } value && !double.IsFinite(value)) { FailureCode = "InvalidResourceSample"; return; }
+            _previousWorkerCpu = workerCpu;
+            _highCpuIntervals = percent > 2 ? _highCpuIntervals + 1 : 0;
+            _points.Add(new(elapsedMs, ui, worker, percent));
+            if (ui.PrivateBytes > MaximumPrivateBytes || (worker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes)
+            {
+                FailureCode = "PrivateMemoryBudgetExceeded";
+            }
+            else if (_highCpuIntervals >= 3) { FailureCode = "CpuBudgetExceeded"; }
+            else if (_points.Count == MaximumPoints) { FailureCode = "ResourcePointBoundExceeded"; }
+        }
+
+        private static bool Valid(ProcessResources value) => double.IsFinite(value.CpuMs) && value.CpuMs >= 0 &&
+            value.WorkingSet >= 0 && value.PrivateBytes >= 0 && value.Handles >= 0;
+    }
 }
