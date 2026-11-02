@@ -85,8 +85,8 @@
               </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
-              <DataGridTextColumn Header="Source UTC" Binding="{Binding Measurement.TimestampUtc}" />
-              <DataGridTextColumn Header="Value" Binding="{Binding Measurement.Value, TargetNullValue=N/A}" />
+              <DataGridTextColumn Header="Source UTC" Binding="{Binding Measurement.TimestampUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss.fff} UTC'}" />
+              <DataGridTextColumn Header="Value" Binding="{Binding Measurement.Value, TargetNullValue=N/A, StringFormat={}{0:0.##}}" />
               <DataGridTextColumn Header="Unit" Binding="{Binding Measurement.Unit}" />
               <DataGridTextColumn Header="Source quality" Binding="{Binding Measurement.Quality}" />
             </DataGrid.Columns>
@@ -94,6 +94,8 @@
               <DataTemplate>
                 <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
                   <StackPanel Margin="12" MaxWidth="900">
+                    <TextBlock Text="{Binding Measurement.Value, TargetNullValue=N/A, StringFormat='Raw source value: {0}'}" />
+                    <TextBlock Text="{Binding Measurement.TimestampUtc, StringFormat='Source UTC: {0:O}'}" />
                     <TextBlock Text="{Binding Measurement.Reason, StringFormat='Source reason: {0}'}" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding ProviderId, StringFormat='Provider: {0}'}" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding ProviderVersion, StringFormat='Version: {0}'}" TextWrapping="Wrap" />

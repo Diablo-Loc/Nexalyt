@@ -254,7 +254,10 @@ public sealed partial class ConfigurationValidationTests
         Assert.AreEqual("True", history.Attribute("EnableRowVirtualization")!.Value);
         Assert.AreEqual("Recycling", history.Attribute("VirtualizingPanel.VirtualizationMode")!.Value);
         Assert.AreEqual("False", history.Attribute("CanUserSortColumns")!.Value);
-        Assert.IsTrue(history.Descendants().Any(element => element.Attribute("Binding")?.Value == "{Binding Measurement.Value, TargetNullValue=N/A}"));
+        var valueColumn = history.Descendants().Single(element => element.Name.LocalName == "DataGridTextColumn" && element.Attribute("Header")?.Value == "Value");
+        Assert.AreEqual("{Binding Measurement.Value, TargetNullValue=N/A, StringFormat={}{0:0.##}}", valueColumn.Attribute("Binding")!.Value);
+        var timeColumn = history.Descendants().Single(element => element.Name.LocalName == "DataGridTextColumn" && element.Attribute("Header")?.Value == "Source UTC");
+        Assert.AreEqual("{Binding Measurement.TimestampUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss.fff} UTC'}", timeColumn.Attribute("Binding")!.Value);
         Assert.AreEqual("Single", history.Attribute("SelectionMode")!.Value);
         Assert.AreEqual("VisibleWhenSelected", history.Attribute("RowDetailsVisibilityMode")!.Value);
         Assert.AreEqual(4, history.Descendants().Count(element => element.Name.LocalName == "DataGridTextColumn"));

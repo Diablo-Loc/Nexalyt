@@ -30,6 +30,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private readonly TimeProvider _time;
     private readonly TimeSpan _displayMaximumAge;
     private readonly InMemoryHistoryBuffer _history = new();
+    private readonly ObservableCollection<MetricCard> _cards = [];
+    private readonly ObservableCollection<MetricObservation> _historyReadings = [];
     private HistorySnapshot? _historySnapshot;
     private string? _selectedHistoryMetric;
     private IReadOnlyList<MetricObservation>? _lastAccepted;
@@ -96,14 +98,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(displayMaximumAge));
         }
 
-        Cards = MissingCards(enableMonitoring ? "MonitoringNotStarted" : "NotLoaded");
+        Cards = new ReadOnlyObservableCollection<MetricCard>(_cards);
+        HistoryReadings = new ReadOnlyObservableCollection<MetricObservation>(_historyReadings);
+        foreach (var card in MissingCards(enableMonitoring ? "MonitoringNotStarted" : "NotLoaded")) { _cards.Add(card); }
         HistoryMetrics = Array.AsReadOnly(catalog.Select(item => item.MetricId).ToArray());
         _selectedHistoryMetric = HistoryMetrics[0];
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Title { get; } = "Nexalyt — System Performance Suite";
-    public IReadOnlyList<MetricCard> Cards { get; private set; }
+    public IReadOnlyList<MetricCard> Cards { get; }
     public string ReadingsText => string.Join(Environment.NewLine, Cards.Select(card => card.Summary));
     public DashboardState State => _state;
     private bool CanUseIdleHistory => (!_stopping || (_preserveStoppedHistory && State == DashboardState.Stopped)) && _drained is null;
@@ -190,7 +194,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         _ => "The snapshot could not be read. Current values are hidden; private exception details are not displayed.",
     };
     public IReadOnlyList<string> HistoryMetrics { get; }
-    public IReadOnlyList<MetricObservation> HistoryReadings { get; private set; } = [];
+    // Read-only live UI projections; immutable observations/snapshots remain separate from these bindings.
+    public IReadOnlyList<MetricObservation> HistoryReadings { get; }
     public int HistoryFrameCount => _historySnapshot?.Frames.Count ?? 0;
     public int HistoryPayloadBytes => _historySnapshot?.PayloadBytes ?? 0;
     public long HistoryEvictedCount => _historySnapshot?.EvictedCount ?? 0;
@@ -295,7 +300,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
             HistoryStatus = outcome.ToString();
             UpdateHistoryReadings();
-            SetCards(Array.AsReadOnly(observations.Select(MetricCard.FromObservation).ToArray()));
+            SetCards(observations.Select(MetricCard.FromObservation).ToArray());
             SetState(DashboardState.Ready);
             NotifyHistory();
         }
@@ -559,7 +564,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         if (_acceptedAt < 0 || _acceptedFrequency <= 0 || _time.TimestampFrequency != _acceptedFrequency || now < _acceptedAt ||
             (decimal)(now - _acceptedAt) / _acceptedFrequency >= _displayMaximumAge.Ticks / (decimal)TimeSpan.TicksPerSecond)
         {
-            SetCards(Array.AsReadOnly(Cards.Select(card => card.AsStale()).ToArray()));
+            SetCards(Cards.Select(card => card.AsStale()).ToArray());
         }
     }
 
@@ -614,8 +619,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         left.ProviderVersion == right.ProviderVersion && left.Sequence == right.Sequence &&
         left.TimestampFrequency == right.TimestampFrequency && left.DiscardedReadCount == right.DiscardedReadCount;
 
-    private ReadOnlyCollection<MetricCard> MissingCards(string reason) =>
-        Array.AsReadOnly(_capabilities.Select(capability => MetricCard.Missing(capability, _providerId, reason)).ToArray());
+    private MetricCard[] MissingCards(string reason) =>
+        _capabilities.Select(capability => MetricCard.Missing(capability, _providerId, reason)).ToArray();
 
     private void ClearHistoryCore()
     {
@@ -628,9 +633,29 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private void UpdateHistoryReadings()
     {
-        HistoryReadings = _historySnapshot is { } snapshot && _selectedHistoryMetric is { } metric
-            ? Array.AsReadOnly(snapshot.Frames.Select(frame => frame.Observations.Single(item => item.Capability.MetricId == metric)).ToArray())
-            : Array.Empty<MetricObservation>();
+        if (_historySnapshot is not { Frames.Count: > 0 } snapshot || _selectedHistoryMetric is not { } metric)
+        {
+            if (_historyReadings.Count > 0) { _historyReadings.Clear(); }
+        }
+        else
+        {
+            var first = snapshot.Frames[0].Observations.Single(item => item.Capability.MetricId == metric);
+            var removed = 0;
+            while (removed < _historyReadings.Count && !ReferenceEquals(_historyReadings[removed], first)) { removed++; }
+            if (removed == _historyReadings.Count)
+            {
+                if (removed > 0) { _historyReadings.Clear(); } // Metric switch or no retained overlap.
+            }
+            else
+            {
+                for (var index = 0; index < removed; index++) { _historyReadings.RemoveAt(0); }
+            }
+            // Evict before appending: the live projection never exceeds the snapshot's300-frame bound.
+            for (var index = _historyReadings.Count; index < snapshot.Frames.Count; index++)
+            {
+                _historyReadings.Add(snapshot.Frames[index].Observations.Single(item => item.Capability.MetricId == metric));
+            }
+        }
         PropertyChanged?.Invoke(this, new(nameof(HistoryReadings)));
     }
 
@@ -639,9 +664,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         foreach (var name in HistoryProperties) { PropertyChanged?.Invoke(this, new(name)); }
     }
 
-    private void SetCards(IReadOnlyList<MetricCard> cards)
+    private void SetCards(MetricCard[] cards)
     {
-        Cards = cards;
+        for (var index = 0; index < cards.Length; index++)
+        {
+            if (!ReferenceEquals(_cards[index], cards[index])) { _cards[index] = cards[index]; }
+        }
         PropertyChanged?.Invoke(this, new(nameof(Cards)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingsText)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingSummary)));

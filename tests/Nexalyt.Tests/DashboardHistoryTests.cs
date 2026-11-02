@@ -1,3 +1,6 @@
+using System.Collections.Specialized;
+using System.Diagnostics;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -17,6 +20,95 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class DashboardHistoryTests
 {
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task BoundedCompiledDashboardProfileAndHistorySelection()
+    {
+        await using var model = new MainViewModel(new SuppliedProvider(), new ProfileClock(), enableMonitoring: true);
+        var window = new MainWindow(model);
+        var grid = (DataGrid)window.FindName("HistoryGrid");
+        var surface = (FrameworkElement)window.Content;
+        var cards = ((StackPanel)((ScrollViewer)surface).Content).Children.OfType<ItemsControl>().Single();
+        var historyResets = 0;
+        var cardResets = 0;
+        var frames = 0;
+        object? selected = null;
+        var selectionRetained = true;
+        void HistoryChanged(object? sender, NotifyCollectionChangedEventArgs e) { if (e.Action == NotifyCollectionChangedAction.Reset) { historyResets++; } }
+        void CardsChanged(object? sender, NotifyCollectionChangedEventArgs e) { if (e.Action == NotifyCollectionChangedAction.Reset) { cardResets++; } }
+        void Layout()
+        {
+            surface.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            surface.Measure(new Size(1000, 1000));
+            surface.Arrange(new Rect(0, 0, 1000, 1000));
+            surface.UpdateLayout();
+        }
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(MainViewModel.State) || model.State != DashboardState.Ready || model.HistoryFrameCount <= frames) { return; }
+            frames = model.HistoryFrameCount;
+            Layout();
+            if (selected is null) { selected = grid.Items[0]; grid.SelectedItem = selected; }
+            else { selectionRetained &= ReferenceEquals(selected, grid.SelectedItem); }
+        }
+        Layout();
+        ((INotifyCollectionChanged)grid.Items).CollectionChanged += HistoryChanged;
+        ((INotifyCollectionChanged)cards.Items).CollectionChanged += CardsChanged;
+        model.PropertyChanged += Changed;
+        var uiThread = Environment.CurrentManagedThreadId;
+        var uiBytes = GC.GetAllocatedBytesForCurrentThread();
+        var totalBytes = GC.GetTotalAllocatedBytes(precise: true);
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var run = model.StartMonitoringAsync();
+            while (!run.IsCompleted && watch.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+                await Task.WhenAny(run, Task.Delay(2));
+            }
+            await run.WaitAsync(TimeSpan.FromSeconds(1));
+            Assert.AreEqual(uiThread, Environment.CurrentManagedThreadId);
+            Layout();
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                ComponentProfile = "CompiledNonshownWpf_30SuppliedFrames",
+                Frames = frames,
+                UiAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - uiBytes,
+                ProcessAllocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - totalBytes,
+                ElapsedMs = watch.Elapsed.TotalMilliseconds,
+                HistoryResets = historyResets,
+                CardResets = cardResets,
+                SelectionRetained = selectionRetained,
+                IsVisible = window.IsVisible,
+            }));
+            Assert.AreEqual(30, frames);
+            Assert.AreEqual(30, grid.Items.Count);
+            Assert.AreEqual(0, historyResets, "Accepted frames must not replace the history ItemsSource.");
+            Assert.AreEqual(0, cardResets, "Card values update without replacing their ItemsSource.");
+            Assert.IsTrue(selectionRetained);
+            Assert.ThrowsExactly<NotSupportedException>(() => ((IList<MetricCard>)model.Cards).Clear());
+            Assert.IsNotNull(grid.ItemContainerGenerator.ContainerFromIndex(0), "Exercise actual generated rows, not only a bound ItemsSource.");
+            Assert.IsFalse(window.IsVisible);
+        }
+        finally
+        {
+            model.PropertyChanged -= Changed;
+            ((INotifyCollectionChanged)grid.Items).CollectionChanged -= HistoryChanged;
+            ((INotifyCollectionChanged)cards.Items).CollectionChanged -= CardsChanged;
+            await model.StopAsync();
+            window.DataContext = null;
+            window.Close();
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    private sealed class ProfileClock : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            new Timer(callback, state, TimeSpan.FromMilliseconds(1), Timeout.InfiniteTimeSpan);
+    }
+
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize] // WPF markup/resources are process-shared; isolate actual control tests from parallel fixtures.
     public async Task RealMetricCardTemplateKeepsQualityVisibleAndTechnicalDetailsCollapsed()
@@ -176,7 +268,8 @@ public sealed class DashboardHistoryTests
         var clear = actions.Children.OfType<Button>().Single();
         var grid = panel.Children.OfType<DataGrid>().Single();
         var summary = panel.Children.OfType<TextBlock>().Single();
-        await using var model = new MainViewModel(new SuppliedProvider());
+        var provider = new SuppliedProvider();
+        await using var model = new MainViewModel(provider);
         view.DataContext = model;
         view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
         try
@@ -206,6 +299,30 @@ public sealed class DashboardHistoryTests
             StringAssert.Contains(missingRowName, "quality Unavailable");
             var valueColumn = grid.Columns.OfType<DataGridTextColumn>().Single(column => column.Header as string == "Value");
             Assert.AreEqual("N/A", ((Binding)valueColumn.Binding).TargetNullValue);
+            var valueText = new TextBlock { DataContext = model.HistoryReadings[0] };
+            BindingOperations.SetBinding(valueText, TextBlock.TextProperty, valueColumn.Binding);
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual("N/A", valueText.Text);
+            provider.Value = 67.123456789;
+            provider.Utc = new DateTimeOffset(2026, 11, 2, 15, 4, 5, TimeSpan.FromHours(7)).AddMilliseconds(125);
+            await model.LoadAsync(CancellationToken.None);
+            selector.SelectedItem = "cpu.utilization";
+            BindingOperations.GetBindingExpression(selector, Selector.SelectedItemProperty)!.UpdateSource();
+            valueText.DataContext = model.HistoryReadings[^1];
+            var timeColumn = grid.Columns.OfType<DataGridTextColumn>().Single(column => column.Header as string == "Source UTC");
+            var timeText = new TextBlock { DataContext = model.HistoryReadings[^1] };
+            BindingOperations.SetBinding(timeText, TextBlock.TextProperty, timeColumn.Binding);
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual("67.12", valueText.Text);
+            Assert.AreEqual("2026-11-02 08:04:05.125 UTC", timeText.Text);
+            Assert.AreEqual(67.123456789, model.HistoryReadings[^1].Measurement.Value);
+            valueText.DataContext = model.HistoryReadings[0];
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual("0", valueText.Text, "A real zero must not become N/A through numeric formatting.");
+            BindingOperations.ClearAllBindings(valueText);
+            BindingOperations.ClearAllBindings(timeText);
+            valueText.DataContext = null;
+            timeText.DataContext = null;
             model.ClearHistory();
             view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
             BindingOperations.GetBindingExpression(grid, ItemsControl.ItemsSourceProperty)!.UpdateTarget();
@@ -301,7 +418,22 @@ public sealed class DashboardHistoryTests
     public async Task RepeatedRefreshKeepsOnly300FramesAndReportsOldestEviction()
     {
         await using var model = new MainViewModel(new SuppliedProvider());
+        var projection = model.HistoryReadings;
+        var resets = 0;
+        var adds = 0;
+        var removes = 0;
+        ((INotifyCollectionChanged)projection).CollectionChanged += (_, change) =>
+        {
+            if (change.Action == NotifyCollectionChangedAction.Reset) { resets++; }
+            if (change.Action == NotifyCollectionChangedAction.Add) { adds++; }
+            if (change.Action == NotifyCollectionChangedAction.Remove) { removes++; }
+            Assert.IsTrue(model.HistoryReadings.Count <= 300, "Eviction must precede append even during collection callbacks.");
+        };
         for (var index = 0; index < 301; index++) { await model.LoadAsync(CancellationToken.None); }
+        Assert.AreSame(projection, model.HistoryReadings);
+        Assert.AreEqual(0, resets);
+        Assert.AreEqual(301, adds);
+        Assert.AreEqual(1, removes);
         Assert.AreEqual(300, model.HistoryFrameCount);
         Assert.HasCount(300, model.HistoryReadings);
         Assert.AreEqual(1L, model.HistoryEvictedCount);
@@ -412,6 +544,8 @@ public sealed class DashboardHistoryTests
         public long NextSequence { get; set; }
         public long Step { get; set; } = 2;
         public bool LargeFrame { get; init; }
+        public double Value { get; set; }
+        public DateTimeOffset Utc { get; set; } = new(2026, 10, 22, 0, 0, 0, TimeSpan.Zero);
         public Func<Task>? BeforeRead { get; set; }
         public IReadOnlyList<MetricCapability> Capabilities => LargeFrame
             ? Array.AsReadOnly(Enumerable.Range(0, 64).Select(index => new MetricCapability($"metric{index:D2}", "%", "SuppliedApi", "test-only")).ToArray())
@@ -426,8 +560,8 @@ public sealed class DashboardHistoryTests
             return Array.AsReadOnly(Capabilities.Select((capability, index) => new MetricObservation(
                 Session, "fixture-device", "fixture/v1", capability, sequence, 10 + sequence * Step,
                 11 + sequence * Step, 1000, null, 0,
-                new Measurement(capability.MetricId, !LargeFrame && index == 1 ? null : 0,
-                    capability.Unit, new DateTimeOffset(2026, 10, 22, 0, 0, 0, TimeSpan.Zero), Id,
+                new Measurement(capability.MetricId, !LargeFrame && index == 1 ? null : Value,
+                    capability.Unit, Utc, Id,
                     !LargeFrame && index == 1 ? MeasurementQuality.Unavailable : MeasurementQuality.Synthetic,
                     LargeFrame ? new string('Đ', 512) : index == 1 ? "MissingFixture" : null))).ToArray());
         }
