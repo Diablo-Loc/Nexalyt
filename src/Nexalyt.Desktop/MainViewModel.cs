@@ -106,7 +106,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private bool CollectorRetired => _provider is IsolatedObservationProvider { IsRetired: true };
     public bool RequiresPowerNotifications => _provider is IsolatedObservationProvider;
     public bool CanRefresh => !_monitoringEnabled && CanUseIdleHistory && !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
-    public bool CanCancel => State == DashboardState.Refreshing;
+    public bool CanCancel => !_monitoringEnabled && State == DashboardState.Refreshing;
     public string Status => _monitoringEnabled
         ? $"CPU / RAM Development Lab — {State} — {MonitoringSamples}/{MaximumMonitoringSamples} samples"
         : $"Monitor — {State} — live activation remains gated; no optimization";
@@ -126,9 +126,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             $"Invalid: {Cards.Count(card => card.Quality == MeasurementQuality.Invalid)}; " +
             $"Stale: {Cards.Count(card => card.Quality == MeasurementQuality.Stale)}. N/A is not zero."
         : "No current snapshot is displayed. RAM history, if present, is historical only.";
-    public string RefreshGuidance => _monitoringEnabled && State is DashboardState.Idle or DashboardState.Ready
-        ? CanStartMonitoring ? "Choose Start Monitoring to begin this bounded CPU/RAM session."
-            : "CPU/RAM monitoring is active. Stop ends the owned worker; source quality and RAM history remain inspectable."
+    public string RefreshGuidance => _monitoringEnabled ? MonitoringGuidance
         : CollectorRetired && State is not (DashboardState.Stopping or DashboardState.Stopped)
         ? _provider is IsolatedObservationProvider { CleanupPending: true } || Cards[0].Reason == "CollectorCleanupUnconfirmed"
             ? "Collector cleanup is not confirmed. This session cannot retry; no replacement worker is allowed. Stop and request review."
@@ -152,6 +150,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 "Display freshness expired or its clock changed. Choose Refresh for a new snapshot; RAM history is not a current reading.",
             _ => "Snapshot accepted, not proof of source accuracy or availability. Inspect each quality/reason; Synthetic is not a machine measurement. Choose Refresh for another snapshot.",
         };
+    private string MonitoringGuidance => Cards[0].Reason == "CollectorCleanupUnconfirmed"
+        ? "Collector cleanup is not confirmed. This session cannot restart; do not start a replacement. Stop and request review."
+        : Volatile.Read(ref _powerTransition) != 0
+        ? "Power lifecycle protection stopped this session. A new authorized session is required; no automatic resume or current values."
+        : State == DashboardState.Stopped
+        ? (_monitoringFailure is not (null or "RefreshCancelled")
+            ? "Monitoring ended after a read failure. No current values are displayed; inspect the source explanation in Advanced Details. "
+            : MonitoringSamples == MaximumMonitoringSamples
+                ? "The 30-sample Development Lab session is complete. "
+                : "Monitoring stopped. ") +
+            "Retained RAM history is available for inspection or clearing. This session cannot restart."
+        : State is DashboardState.Stopping or DashboardState.Cancelling
+        ? "Stopping monitoring: waiting for the owned read and worker cleanup. No new samples or replacement worker are admitted."
+        : State == DashboardState.Faulted
+        ? FaultGuidance + " This session is ending; no automatic retry or restart."
+        : CanStartMonitoring
+        ? "Choose Start Monitoring to begin this bounded CPU/RAM session."
+        : "CPU/RAM monitoring is active. Stop ends the session and its owned worker; accepted RAM history remains inspectable.";
     private string FaultGuidance => Cards[0].Reason switch
     {
         "ObservationContractViolation" => "Snapshot rejected: source data failed validation. No partial or fabricated values are displayed.",
@@ -195,7 +211,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     public void ClearHistory()
     {
-        if (!CanUseIdleHistory) { throw new InvalidOperationException("HistoryClearNotReady"); }
+        if (!CanUseIdleHistory || _monitoringCancellation is not null) { throw new InvalidOperationException("HistoryClearNotReady"); }
         ClearHistoryCore(); // Does not reset the source high-water mark or current cards.
     }
 
@@ -328,7 +344,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
     }
 
-    public async Task CancelRefreshAsync()
+    public Task CancelRefreshAsync() => _monitoringEnabled ? StopMonitoringAsync() : CancelReadAsync();
+
+    private async Task CancelReadAsync()
     {
         Task? request;
         lock (_lifecycleGate)
@@ -443,7 +461,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
         SetCards(MissingCards("MonitorStopped"));
         SetState(drain is null && _provider is not IsolatedObservationProvider ? DashboardState.Stopped : DashboardState.Stopping);
-        await CancelRefreshAsync();
+        await CancelReadAsync();
         if (drain is not null)
         {
             // Retain ownership even if a provider ignores cancellation. Never abandon/retry it.

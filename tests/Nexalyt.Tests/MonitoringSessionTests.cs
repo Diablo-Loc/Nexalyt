@@ -41,6 +41,8 @@ public sealed class MonitoringSessionTests
             Assert.AreEqual(DashboardState.Stopped, model.State);
             Assert.IsFalse(model.CanStartMonitoring);
             Assert.IsFalse(model.CanStopMonitoring);
+            StringAssert.Contains(model.RefreshGuidance, "30-sample Development Lab session is complete");
+            StringAssert.Contains(model.RefreshGuidance, "history is available");
             Assert.IsTrue(clock.Delays.All(delay => delay == TimeSpan.FromSeconds(minimized ? 3 : 1)));
             model.ClearHistory();
             Assert.AreEqual(0, model.HistoryFrameCount);
@@ -80,6 +82,92 @@ public sealed class MonitoringSessionTests
             Assert.AreEqual(1, model.HistoryFrameCount);
             Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason == "ObservationReadFailed"));
             Assert.IsFalse(model.CanStartMonitoring);
+            StringAssert.Contains(model.RefreshGuidance, "ended after a read failure");
+        });
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task StopBetweenSamplesCancelsDelayAndClearCannotResetActiveHistory(bool cancelEntryPoint)
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var provider = new SuppliedProvider();
+            var clock = new FastDelayClock { HoldDelay = true };
+            await using var model = new MainViewModel(provider, clock, enableMonitoring: true);
+            var run = model.StartMonitoringAsync();
+            try
+            {
+                await clock.DelayEntered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.AreEqual(1, model.MonitoringSamples);
+                Assert.AreEqual(1, model.HistoryFrameCount);
+                Assert.IsFalse(model.CanCancel); // Monitoring has one Stop action, never a competing Cancel Refresh.
+                Assert.IsTrue(model.CanStopMonitoring);
+                Assert.IsFalse(model.CanClearHistory);
+                Assert.ThrowsExactly<InvalidOperationException>(model.ClearHistory);
+                Assert.AreEqual(1, model.HistoryFrameCount);
+                if (cancelEntryPoint) { await model.CancelRefreshAsync(); }
+                else { await model.StopMonitoringAsync(); }
+                Assert.IsTrue(run.IsCompleted);
+                Assert.AreEqual(DashboardState.Stopped, model.State);
+            }
+            finally { await model.StopMonitoringAsync(); }
+            await run;
+            Assert.AreEqual(1, provider.Calls);
+            Assert.AreEqual(DashboardState.Stopped, model.State);
+            Assert.AreEqual(1, model.HistoryFrameCount);
+            Assert.IsTrue(model.CanClearHistory);
+            Assert.IsFalse(model.CanStartMonitoring);
+            model.ClearHistory();
+            Assert.AreEqual(0, model.HistoryFrameCount);
+        });
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task StopOrCloseOwnsUncooperativeReadUntilLateResultDrains(bool close)
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var provider = new SuppliedProvider();
+            provider.BeforeRead = async _ =>
+            {
+                if (provider.Calls == 2) { entered.TrySetResult(); await release.Task; } // Deliberately ignores cancellation.
+            };
+            await using var model = new MainViewModel(provider, new FastDelayClock(), enableMonitoring: true);
+            var run = model.StartMonitoringAsync();
+            Task? stop = null;
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.AreEqual(1, model.MonitoringSamples);
+                Assert.IsFalse(model.CanCancel);
+                StringAssert.Contains(model.RefreshGuidance, "monitoring is active");
+                stop = close ? model.StopAsync() : model.StopMonitoringAsync();
+                Assert.IsFalse(stop.IsCompleted);
+                Assert.IsFalse(model.CanStartMonitoring);
+                Assert.IsFalse(model.CanClearHistory);
+                Assert.ThrowsExactly<InvalidOperationException>(model.ClearHistory);
+            }
+            finally
+            {
+                release.TrySetResult();
+                if (stop is not null) { await stop.WaitAsync(TimeSpan.FromSeconds(3)); }
+                await run.WaitAsync(TimeSpan.FromSeconds(3));
+            }
+
+            Assert.AreEqual(2, provider.Calls);
+            Assert.AreEqual(1, model.MonitoringSamples);
+            Assert.AreEqual(close ? 0 : 1, model.HistoryFrameCount);
+            if (!close) { Assert.AreEqual(0L, model.HistoryReadings.Single().Sequence); }
+            Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A"));
+            Assert.AreEqual(DashboardState.Stopped, model.State);
+            Assert.IsFalse(model.CanStopMonitoring);
+            Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
         });
     }
 
@@ -92,10 +180,14 @@ public sealed class MonitoringSessionTests
     private sealed class FastDelayClock : TimeProvider
     {
         public List<TimeSpan> Delays { get; } = [];
+        public bool HoldDelay { get; init; }
+        public TaskCompletionSource DelayEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             Delays.Add(dueTime);
-            return new Timer(callback, state, TimeSpan.FromMilliseconds(2), Timeout.InfiniteTimeSpan);
+            var timer = new Timer(callback, state, HoldDelay ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(2), Timeout.InfiniteTimeSpan);
+            DelayEntered.TrySetResult();
+            return timer;
         }
     }
 
@@ -106,7 +198,7 @@ public sealed class MonitoringSessionTests
         public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("cpu.utilization", "%", "SuppliedOnly", "test-only")];
         public int Calls { get; private set; }
         public int FaultAfter { get; init; } = int.MaxValue;
-        public Func<CancellationToken, Task>? BeforeRead { get; init; }
+        public Func<CancellationToken, Task>? BeforeRead { get; set; }
         public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
         {
             var sequence = Calls++;
