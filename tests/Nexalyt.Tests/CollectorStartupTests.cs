@@ -30,6 +30,11 @@ public sealed class CollectorStartupTests
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(provider)!;
         Assert.AreEqual(7, artifacts.Length);
         var handles = artifacts.Select(file => file.SafeFileHandle).ToArray();
+        var child = (Process)typeof(IsolatedObservationProvider).GetField("_process",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(provider)!;
+        var processHandle = child.SafeHandle;
+        var pipeHandles = new[] { child.StandardInput.BaseStream, child.StandardOutput.BaseStream, child.StandardError.BaseStream }
+            .Cast<FileStream>().Select(pipe => pipe.SafeFileHandle).ToArray();
         foreach (var name in hashes.Keys)
         {
             var path = Path.Combine(Path.GetDirectoryName(deployment.Executable)!, name);
@@ -40,6 +45,8 @@ public sealed class CollectorStartupTests
         Assert.IsFalse(provider.CleanupPending);
         Assert.AreEqual(0, provider.LastExitCode);
         Assert.IsTrue(handles.All(handle => handle.IsClosed), "Every owned deployment handle must actually close.");
+        Assert.IsTrue(processHandle.IsClosed, "Owned process handle must close after confirmed exit.");
+        Assert.IsTrue(pipeHandles.All(handle => handle.IsClosed), "All three accessed stdio handles must close without waiting for GC.");
         foreach (var name in hashes.Keys)
         {
             using var write = OpenWriteProbe(Path.Combine(Path.GetDirectoryName(deployment.Executable)!, name));
@@ -117,6 +124,23 @@ public sealed class CollectorStartupTests
     }
 
     [TestMethod]
+    [DataRow(@"\\uncontacted.invalid\share\host.exe")]
+    [DataRow(@"\\?\D:\host.exe")]
+    [DataRow(@"\\.\D:\host.exe")]
+    [DataRow(@"D:\host.exe:stream.exe")]
+    [DataRow(@"D:\ambiguous.\host.exe")]
+    [DataRow(@"D:\ambiguous \host.exe")]
+    public void NonlocalNamespacesAndAmbiguousPathsRejectWithoutFilesystemAccess(string path)
+    {
+        var deploymentError = Assert.ThrowsExactly<ArgumentException>(() => new CollectorDeployment(path,
+            new Dictionary<string, string>()));
+        Assert.AreEqual("executable", deploymentError.ParamName, "Path must reject before manifest or I/O.");
+        var transportError = Assert.ThrowsExactly<ArgumentException>(() => new IsolatedObservationProvider(path,
+            new string('0', 64), "fixture/bootstrap", [Capability], TimeSpan.FromSeconds(2)));
+        Assert.AreEqual("executable", transportError.ParamName);
+    }
+
+    [TestMethod]
     public async Task StartupSourceMismatchConfirmsChildExitAndReleasesDeployment()
     {
         var (deployment, _) = CopyDeployment();
@@ -125,6 +149,7 @@ public sealed class CollectorStartupTests
         Assert.AreEqual(CollectorWorker.ProtocolExitCode, provider.LastExitCode);
         Assert.IsFalse(provider.CleanupPending);
         await provider.StopAsync(); // Complete the owner's lifecycle even for an already-retired read.
+        using var executableWrite = OpenWriteProbe(deployment.Executable);
         foreach (var suffix in new[] { ".runtimeconfig.json", ".deps.json" })
         {
             // These are not image sections; a retained Nexalyt FileShare.Read handle must still reject writes.
@@ -270,10 +295,17 @@ public sealed class CollectorStartupTests
         return Process.Start(start) ?? throw new IOException("FixtureStartFailed");
     }
 
-    private static async Task EndOwnedFixtureAsync(Process child)
+    private static Task EndOwnedFixtureAsync(Process child)
     {
-        if (!child.HasExited) { child.Kill(entireProcessTree: false); }
-        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        if (!child.WaitForExit(0)) { child.Kill(entireProcessTree: false); }
+        if (!child.WaitForExit(5000)) { throw new TimeoutException("OwnedFixtureExitUnconfirmed"); }
+        try { child.StandardInput.Dispose(); }
+        finally
+        {
+            try { child.StandardOutput.Dispose(); }
+            finally { child.StandardError.Dispose(); }
+        }
+        return Task.CompletedTask;
     }
 
     // A held FileShare.Read guard denies this write even though this probe permits unrelated readers.

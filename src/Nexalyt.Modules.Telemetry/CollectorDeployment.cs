@@ -6,19 +6,15 @@ namespace Nexalyt.Modules.Telemetry;
 // FileShare.Read protects opened bytes against ordinary replacement; it is NOT atomic directory identity.
 public sealed class CollectorDeployment
 {
+    private static readonly char[] PathSeparators = ['\\', '/'];
     private readonly KeyValuePair<string, byte[]>[] _files;
     public string Executable { get; }
     internal string ExecutableHash => Convert.ToHexString(_files[0].Value);
 
     public CollectorDeployment(string executable, IReadOnlyDictionary<string, string> reviewedHashes)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
         ArgumentNullException.ThrowIfNull(reviewedHashes);
-        if (!Path.IsPathFullyQualified(executable) || Path.GetExtension(executable) != ".exe")
-        {
-            throw new ArgumentException("ExplicitReviewedDeploymentRequired", nameof(executable));
-        }
-        Executable = Path.GetFullPath(executable);
+        Executable = ValidateExecutablePath(executable);
         var stem = Path.GetFileNameWithoutExtension(Executable);
         string[] names = [stem + ".exe", stem + ".dll", stem + ".deps.json", stem + ".runtimeconfig.json",
             "Nexalyt.Modules.Telemetry.dll", "Nexalyt.Contracts.dll", "Nexalyt.Domain.dll"];
@@ -35,6 +31,26 @@ public sealed class CollectorDeployment
             }
             _files[index] = new(names[index], Convert.FromHexString(hash));
         }
+    }
+
+    // Pure validation BEFORE filesystem/network I/O. Trusted local fixed-volume deployment is still required.
+    internal static string ValidateExecutablePath(string executable)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
+        if (!Path.IsPathFullyQualified(executable) || executable.Length < 4 || !char.IsAsciiLetter(executable[0]) ||
+            executable[1] != ':' || (executable[2] != '\\' && executable[2] != '/') || Path.GetExtension(executable) != ".exe")
+        {
+            throw new ArgumentException("ExplicitLocalExecutableRequired", nameof(executable));
+        }
+        // Disallow ADS/device/UNC namespaces and Win32 trailing-dot/space aliases, including in ancestors.
+        foreach (var component in executable[3..].Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (component.Contains(':', StringComparison.Ordinal) || component.EndsWith('.') || component.EndsWith(' '))
+            {
+                throw new ArgumentException("AmbiguousExecutablePath", nameof(executable));
+            }
+        }
+        return Path.GetFullPath(executable);
     }
 
     internal async Task<FileStream[]> OpenVerifiedAsync(CancellationToken token)

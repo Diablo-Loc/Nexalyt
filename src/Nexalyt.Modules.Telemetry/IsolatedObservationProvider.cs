@@ -42,13 +42,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private IsolatedObservationProvider(string executable, string sha256, string providerId,
         IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
+        _executable = CollectorDeployment.ValidateExecutablePath(executable);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentNullException.ThrowIfNull(capabilities);
-        if (!Path.IsPathFullyQualified(executable) || Path.GetExtension(executable) != ".exe")
-        {
-            throw new ArgumentException("An explicit reviewed executable is required.", nameof(executable));
-        }
         if (deployment is null && Path.GetFileName(executable).Equals("Nexalyt.CollectorHost.exe", StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException("CompleteDeploymentRequired", nameof(executable));
@@ -73,7 +69,6 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             throw new ArgumentException("Invalid collector catalog.", nameof(capabilities));
         }
 
-        _executable = Path.GetFullPath(executable);
         _deployment = deployment;
         _catalog = Array.AsReadOnly(catalog);
         Id = providerId;
@@ -257,28 +252,41 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private async Task CleanupAsync(bool graceful = false)
     {
         if (_process is not { } process) { ReleaseArtifacts(); return; }
+        var cleanupStarted = Stopwatch.GetTimestamp();
         using var deadline = new CancellationTokenSource(CleanupTimeout);
         try
         {
-            if (graceful && !process.HasExited)
+            // .NET10 HasExited/WaitForExitAsync may accept an early exit CODE before kernel termination.
+            // The bounded synchronous wait checks the held process's actual signal, on our non-UI worker.
+            if (graceful && !process.WaitForExit(0))
             {
                 process.StandardInput.Close();
-                using var cooperative = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
-                try { await process.WaitForExitAsync(cooperative.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) when (cooperative.IsCancellationRequested) { /* End this owned child only below. */ }
+                _ = process.WaitForExit(500);
             }
 
-            if (!process.HasExited)
+            if (!process.WaitForExit(0))
             {
                 try { process.Kill(entireProcessTree: false); }
-                catch (InvalidOperationException) when (process.HasExited) { /* Exited between check and kill. */ }
+                catch (InvalidOperationException) when (process.WaitForExit(0)) { /* Signaled between check and kill. */ }
             }
-            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            var remaining = CleanupTimeout - Stopwatch.GetElapsedTime(cleanupStarted);
+            if (remaining <= TimeSpan.Zero || !process.WaitForExit(remaining))
+            {
+                throw new IOException("CollectorCleanupUnconfirmed");
+            }
             // Kill acknowledgement alone is not cleanup. Observe all owned pipe tasks before releasing handles.
             if (_exchange is { } exchange) { await ObserveAsync(exchange, deadline.Token).ConfigureAwait(false); }
             if (_startup is { } startup) { await ObserveAsync(startup, deadline.Token).ConfigureAwait(false); }
             if (_stderr is { } stderr) { await ObserveAsync(stderr, deadline.Token).ConfigureAwait(false); }
             var exitCode = process.ExitCode;
+            // Process.Dispose deliberately leaves accessed standard streams open (including BaseStream I/O).
+            // Close EVERY owned pipe after exit/drain, even if a preceding Dispose reports an error.
+            try { process.StandardInput.Dispose(); }
+            finally
+            {
+                try { process.StandardOutput.Dispose(); }
+                finally { process.StandardError.Dispose(); }
+            }
             process.Dispose();
             _process = null;
             _exchange = null;
