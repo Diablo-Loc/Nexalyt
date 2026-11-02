@@ -310,6 +310,8 @@ public sealed partial class ConfigurationValidationTests
         StringAssert.Contains(lifecycle, "if (_viewModel.RequiresPowerNotifications)");
         StringAssert.Contains(lifecycle, "SystemEvents.PowerModeChanged += OnPowerModeChanged;");
         StringAssert.Contains(lifecycle, "SystemEvents.PowerModeChanged -= OnPowerModeChanged;");
+        Assert.IsTrue(lifecycle.IndexOf("SystemEvents.PowerModeChanged += OnPowerModeChanged;", StringComparison.Ordinal) <
+            lifecycle.IndexOf("_viewModel.ConfirmPowerNotificationsReady();", StringComparison.Ordinal));
         StringAssert.Contains(lifecycle, "PowerModes.Suspend or PowerModes.Resume");
         Assert.IsTrue(lifecycle.IndexOf("_viewModel.RetireForPowerTransition();", StringComparison.Ordinal) <
             lifecycle.IndexOf("Dispatcher.InvokeAsync", StringComparison.Ordinal));

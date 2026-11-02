@@ -42,6 +42,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private long _acceptedFrequency;
     private DashboardState _state;
     private readonly bool _monitoringEnabled;
+    private bool _powerNotificationsReady;
     private CancellationTokenSource? _monitoringCancellation;
     private Task? _monitoringTask;
     private bool _monitoringUsed;
@@ -82,6 +83,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
         _provider = provider;
         _monitoringEnabled = enableMonitoring;
+        _powerNotificationsReady = !RequiresPowerNotifications;
         _providerId = providerId;
         _capabilities = Array.AsReadOnly(catalog);
         _time = timeProvider ?? TimeProvider.System;
@@ -110,7 +112,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public string Status => _monitoringEnabled
         ? $"CPU / RAM Development Lab — {State} — {MonitoringSamples}/{MaximumMonitoringSamples} samples"
         : $"Monitor — {State} — live activation remains gated; no optimization";
-    public bool CanStartMonitoring => _monitoringEnabled && !_monitoringUsed && !_stopping && Volatile.Read(ref _powerTransition) == 0;
+    public bool CanStartMonitoring => _monitoringEnabled && _powerNotificationsReady && !_monitoringUsed && !_stopping &&
+        !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
     public bool CanStopMonitoring => _monitoringCancellation is not null;
     public int MonitoringSamples { get; private set; }
     internal Task MonitoringCompletion => _monitoringTask ?? Task.CompletedTask;
@@ -165,6 +168,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         ? "Stopping monitoring: waiting for the owned read and worker cleanup. No new samples or replacement worker are admitted."
         : State == DashboardState.Faulted
         ? FaultGuidance + " This session is ending; no automatic retry or restart."
+        : CollectorRetired
+        ? "Collector session retired. Start cannot replace or restart it; a new authorized session is required."
+        : !_powerNotificationsReady
+        ? "Preparing power lifecycle protection. Start remains unavailable until initialization succeeds. No sampling has started."
         : CanStartMonitoring
         ? "Choose Start Monitoring to begin this bounded CPU/RAM session."
         : "CPU/RAM monitoring is active. Stop ends the session and its owned worker; accepted RAM history remains inspectable.";
@@ -225,7 +232,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         lock (_lifecycleGate)
         {
             if (_stopping || _drained is not null || CollectorRetired || Volatile.Read(ref _powerTransition) != 0 ||
-                (_monitoringEnabled && !monitoringRead))
+                (_monitoringEnabled && (!monitoringRead || !_powerNotificationsReady)))
             {
                 throw new InvalidOperationException("DashboardNotReadyForRefresh");
             }
@@ -387,6 +394,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         await StopAsync();
     }
 
+    // UI-affine lifecycle confirmation, only after Window successfully subscribes; not collector execution authority.
+    public void ConfirmPowerNotificationsReady()
+    {
+        if (_stopping || CollectorRetired || Volatile.Read(ref _powerTransition) != 0) { return; }
+        _powerNotificationsReady = true;
+        NotifyMonitoring();
+    }
+
     public Task StartMonitoringAsync()
     {
         if (!CanStartMonitoring) { throw new InvalidOperationException("MonitoringStartNotAvailable"); }
@@ -399,9 +414,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private async Task MonitorAsync(CancellationToken token)
     {
-        NotifyMonitoring();
+        await Task.Yield(); // Publish the owned task before callbacks can synchronously request Stop/Close.
         try
         {
+            NotifyMonitoring();
             while (MonitoringSamples < MaximumMonitoringSamples && !_stopping)
             {
                 token.ThrowIfCancellationRequested();
@@ -416,6 +432,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { /* Stop owns cancellation and cleanup. */ }
+        catch (InvalidOperationException error) when (error.Message == "DashboardNotReadyForRefresh" &&
+            (_stopping || CollectorRetired || Volatile.Read(ref _powerTransition) != 0))
+        {
+            // Power/retirement can win after the button readiness check but before the first read's admission.
+            _monitoringFailure = Volatile.Read(ref _powerTransition) != 0 ? "PowerLifecycleRequiresNewSession" : "CollectorSessionRetired";
+        }
         finally
         {
             try { await StopCoreAsync(preserveHistory: Volatile.Read(ref _powerTransition) == 0); }

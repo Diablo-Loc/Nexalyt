@@ -21,6 +21,51 @@ public sealed class MonitoringSessionTests
         Assert.AreEqual(0, provider.Calls);
     }
 
+    [TestMethod]
+    public async Task ImmediateCloseOwnsStartTaskAndPreventsFirstProviderCall()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var provider = new SuppliedProvider();
+            await using var model = new MainViewModel(provider, enableMonitoring: true);
+            var run = model.StartMonitoringAsync();
+            await model.StopAsync();
+            Assert.IsTrue(run.IsCompleted);
+            await run;
+            Assert.AreEqual(0, provider.Calls);
+            Assert.AreEqual(DashboardState.Stopped, model.State);
+            Assert.IsFalse(model.CanStopMonitoring);
+            Assert.IsFalse(model.CanStartMonitoring);
+            Assert.AreEqual(0, model.HistoryFrameCount);
+        });
+    }
+
+    [TestMethod]
+    public async Task InitialNotificationFailureStillDisposesSessionAndCompletesStop()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var provider = new SuppliedProvider();
+            await using var model = new MainViewModel(provider, enableMonitoring: true);
+            var injected = false;
+            model.PropertyChanged += (_, args) =>
+            {
+                if (!injected && args.PropertyName == nameof(MainViewModel.CanStopMonitoring) && model.CanStopMonitoring)
+                {
+                    injected = true;
+                    throw new InvalidOperationException("SuppliedNotificationFault");
+                }
+            };
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => model.StartMonitoringAsync());
+            Assert.IsTrue(injected);
+            Assert.IsFalse(model.CanStopMonitoring, "The initial notification cannot strand the owned session/CTS.");
+            Assert.IsFalse(model.CanStartMonitoring);
+            Assert.AreEqual(0, provider.Calls);
+            await model.StopAsync();
+            Assert.AreEqual(DashboardState.Stopped, model.State);
+        });
+    }
+
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
     [DataRow(false)]

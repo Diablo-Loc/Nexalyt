@@ -40,13 +40,18 @@ public partial class MainWindow : Window
         _loaded = true;
         if (_viewModel.RequiresPowerNotifications)
         {
-            try { SystemEvents.PowerModeChanged += OnPowerModeChanged; _powerSubscribed = true; }
+            try
+            {
+                SystemEvents.PowerModeChanged += OnPowerModeChanged;
+                _powerSubscribed = true;
+            }
             catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.ExternalException or System.Security.SecurityException)
             {
                 try { await _viewModel.StopForPowerTransitionAsync(); }
                 catch (System.IO.IOException) { /* Keep cleanup-unconfirmed guidance visible. */ }
                 return; // No first read without power lifecycle protection.
             }
+            _viewModel.ConfirmPowerNotificationsReady();
         }
         _freshnessTimer.Start();
         if (_viewModel.CanStartMonitoring) { StartMonitoringButton.Focus(); }
@@ -78,6 +83,13 @@ public partial class MainWindow : Window
     {
         if (!_viewModel.CanStartMonitoring) { return; }
         try { await _viewModel.StartMonitoringAsync(); }
+        catch (InvalidOperationException error) when (error.Message == "MonitoringStartNotAvailable" &&
+            _viewModel.RequiresPowerNotifications && !_viewModel.CanStartMonitoring)
+        {
+            // Retirement can win between the handler readiness check and model admission.
+            try { await _viewModel.StopMonitoringAsync(); }
+            catch (System.IO.IOException) { /* Keep cleanup-unconfirmed guidance visible. */ }
+        }
         catch (System.IO.IOException) { /* Retain explicit cleanup fault; never restart automatically. */ }
     }
 

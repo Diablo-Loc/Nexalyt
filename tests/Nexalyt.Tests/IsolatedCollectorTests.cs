@@ -22,6 +22,65 @@ public sealed class IsolatedCollectorTests
             [Capability], timeout ?? TimeSpan.FromSeconds(3));
 
     [TestMethod]
+    public async Task MonitoringWaitsForPowerReadinessAndCannotReviveRetiredTransport()
+    {
+        await using var provider = Create("normal");
+        await using var model = new MainViewModel(provider, enableMonitoring: true);
+        Assert.IsFalse(model.CanStartMonitoring);
+        StringAssert.Contains(model.RefreshGuidance, "Preparing power lifecycle protection");
+        Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
+        Assert.IsNull(provider.LastExitCode);
+        Assert.IsFalse(provider.CleanupPending);
+        model.ConfirmPowerNotificationsReady(); // Simulated successful registration; never subscribes to OS events.
+        Assert.IsTrue(model.CanStartMonitoring);
+        await provider.StopAsync();
+        Assert.IsFalse(model.CanStartMonitoring);
+        model.ConfirmPowerNotificationsReady();
+        Assert.IsFalse(model.CanStartMonitoring);
+        StringAssert.Contains(model.RefreshGuidance, "Collector session retired");
+        Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
+        Assert.IsNull(provider.LastExitCode, "No read/child was admitted by readiness checks.");
+        Assert.AreEqual(0, model.HistoryFrameCount);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RetirementBetweenStartAndFirstReadStopsWithoutUiExceptionOrPublication(bool powerTransition)
+    {
+        await Task.Run(() =>
+        {
+            using var context = new DashboardTests.FixtureUiContext();
+            context.Run(async () =>
+            {
+                await using var provider = Create("normal");
+                await using var model = new MainViewModel(provider, enableMonitoring: true);
+                model.ConfirmPowerNotificationsReady();
+                Task? retired = null;
+                model.PropertyChanged += (_, args) =>
+                {
+                    if (retired is null && args.PropertyName == nameof(MainViewModel.CanStopMonitoring) && model.CanStopMonitoring)
+                    {
+                        retired = powerTransition ? model.RetireForPowerTransition() : provider.StopAsync();
+                    }
+                };
+                await model.StartMonitoringAsync();
+                Assert.IsNotNull(retired);
+                await retired;
+                Assert.AreEqual(DashboardState.Stopped, model.State);
+                Assert.IsFalse(model.CanStartMonitoring);
+                Assert.IsFalse(model.CanStopMonitoring);
+                Assert.AreEqual(0, model.MonitoringSamples);
+                Assert.AreEqual(0, model.HistoryFrameCount);
+                Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason ==
+                    (powerTransition ? "PowerLifecycleRequiresNewSession" : "CollectorSessionRetired")));
+                Assert.IsNull(provider.LastExitCode);
+                Assert.IsFalse(provider.CleanupPending);
+            });
+        }).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [TestMethod]
     [DataRow("normal", MeasurementQuality.Synthetic)]
     [DataRow("missing", MeasurementQuality.Unavailable)]
     [DataRow("stderr", MeasurementQuality.Synthetic)]
