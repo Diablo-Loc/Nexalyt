@@ -26,7 +26,7 @@ public sealed class DevelopmentLab : IDisposable
             {
                 throw new InvalidDataException("LabRequiresUnelevatedWindowsX64");
             }
-            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Nexalyt-Lab");
+            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Nexalyt-PrivateLab");
             var path = Path.GetFullPath(manifestPath);
             if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
                 !Path.IsPathFullyQualified(manifestPath) || Path.GetFileName(path) != "lab.json")
