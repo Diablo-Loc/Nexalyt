@@ -4,6 +4,8 @@ Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offli
 
 UI direction: premium, lightweight Modern Dark Dashboard is the FINAL target; this functional shell is not final design. Phase01 prioritizes monitoring correctness.01C5 provides friendly status, collapsed Advanced Details and semantic presentation resources; automated/basic inactive UI checks pass, human/full gates remain (see PROJECT_STATUS). No heavy UI dependency or whole-UI redesign.
 
+01C6 adds dormant owned-process containment: one child/read, bounded versioned IPC, deadline/cancel, confirmed exit/pipe drain and retired-session Dashboard guidance. Verify launches ONLY the supplied-data console fixture under tests, never a hardware collector; no production native host is wired yet. SDK pin10.0.403 is owner-approved. Parent-death/suspend/native/lab gates remain Open; [ADR0015](docs/adr/0015-owned-collector-process-containment.md), [minimal CPU/RAM/GPU lab packet](docs/SUPPORTED-ENVIRONMENT-TEST-PLAN.md). No Administrator, Windows changes or Phase02.
+
 **Phase01 Trusted Hardware Monitor is in progress**, after owner Conditional PASS of Phase00/cf87a32.01A: pure CPU/RAM/battery calculations/inactive WPF shell.01B: versioned observations and Windows read adapter tested with fake APIs; native bindings are compile-only, not activated. Default app shows N/A with an explicit reason, never demo values. No live monitoring, diagnosis, storage, benchmark or optimizer is enabled. This is not a commercial release or evidence of FPS/lifetime improvement.
 
 ## Bắt đầu trên Windows

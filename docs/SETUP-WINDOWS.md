@@ -4,7 +4,7 @@
 
 Giữ project root tên `Nexalyt`; hiện tại: `D:\HocTap\18_NEXALYT\Nexalyt`. Đây là repo nguồn; parent folder do người dùng chọn không cần đổi tên. Dùng tài khoản thường, không Run as administrator.
 
-Cần Windows 11 x64 còn được servicing, PowerShell 7.2+ và .NET **SDK 10.0.402 x64**. Git chỉ cần cho version control. WPF CLI build không cần cài Visual Studio. Nếu dùng IDE, chọn phiên bản hỗ trợ SDK đã pin theo tài liệu Microsoft.
+Cần Windows 11 x64 còn được servicing, PowerShell 7.2+ và .NET **SDK 10.0.403 x64**. Git chỉ cần cho version control. WPF CLI build không cần cài Visual Studio. Nếu dùng IDE, chọn phiên bản hỗ trợ SDK đã pin theo tài liệu Microsoft.
 
 Tải SDK thủ công từ [Microsoft .NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0); xác minh publisher/hash theo nguồn Microsoft. SDK khác version sẽ không được dùng tự động. Scripts không cài SDK, runtime, driver, service, certificate hoặc tool toàn cục. Xem DEPENDENCIES.md khi cập nhật patch.
 
@@ -46,6 +46,8 @@ dotnet run --project ./src/Nexalyt.Desktop --configuration Release --no-build --
 Phase01C shows typed CPU/RAM/battery cards with inactive N/A, quality/friendly explanation and explicit refresh/cancel; technical metadata is under Advanced Details. Refresh uses the inactive provider only; timer never polls hardware. No fixture numbers, recording, optimizer or native activation. Release executable: `src/Nexalyt.Desktop/bin/Release/net10.0-windows/Nexalyt.exe`; no installer or startup task. Owner allows reviewed inactive UI smoke, not native activation or full UI/lab certification; hard native close/timeout containment remains pending (ADR0012).
 
 ## ZIP nguồn
+
+ADR0015 integration tests now start/stop owned supplied-data console fixture processes (no UI/native/hardware); this is an explicit owner-approved exception to historical no-child-process tests, not a collector activation command. A source ZIP remains optional; no ZIP is required after each milestone.
 
 For Phase01C review choose an unused archive name (increment suffix if present); preserve all previous archives. Example below is separate from the delivered Source archive:
 

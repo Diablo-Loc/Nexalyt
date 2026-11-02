@@ -1,6 +1,6 @@
 # Compatibility matrix
 
-Target sản phẩm là Windows 11 x64 còn được Microsoft servicing, .NET 10 LTS ở bản patch được hỗ trợ [S01]. `net10.0-windows` là compile target, không tự bảo đảm Windows 11 edition/lifecycle. Doctor kiểm tra OS build>=22000 và kiến trúc x64; không chứng nhận support lifecycle hoặc phân biệt mọi Windows Server build. Người review phải ghi đúng edition/build khi test. SDK pin 10.0.402 tại baseline; patch update qua review.
+Target sản phẩm là Windows 11 x64 còn được Microsoft servicing, .NET 10 LTS ở bản patch được hỗ trợ [S01]. `net10.0-windows` là compile target, không tự bảo đảm Windows 11 edition/lifecycle. Doctor kiểm tra OS build>=22000 và kiến trúc x64; không chứng nhận support lifecycle hoặc phân biệt mọi Windows Server build. Người review phải ghi đúng edition/build khi test. SDK pin 10.0.403 tại baseline; patch update qua review.
 
 | Cấu hình | Phase 00 | Live modules tương lai | Điều kiện công bố hỗ trợ |
 | --- | --- | --- | --- |

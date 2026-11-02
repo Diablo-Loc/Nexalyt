@@ -92,7 +92,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public IReadOnlyList<MetricCard> Cards { get; private set; }
     public string ReadingsText => string.Join(Environment.NewLine, Cards.Select(card => card.Summary));
     public DashboardState State => _state;
-    public bool CanRefresh => !_stopping && _drained is null;
+    private bool CanUseIdleHistory => !_stopping && _drained is null;
+    private bool CollectorRetired => _provider is IsolatedObservationProvider { IsRetired: true };
+    public bool CanRefresh => CanUseIdleHistory && !CollectorRetired;
     public bool CanCancel => State == DashboardState.Refreshing;
     public string Status => $"Monitor — {State} — live activation remains gated; no optimization";
     public string ReadingSummary => State == DashboardState.Ready
@@ -102,23 +104,27 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             $"Invalid: {Cards.Count(card => card.Quality == MeasurementQuality.Invalid)}; " +
             $"Stale: {Cards.Count(card => card.Quality == MeasurementQuality.Stale)}. N/A is not zero."
         : "No current snapshot is displayed. RAM history, if present, is historical only.";
-    public string RefreshGuidance => State switch
-    {
-        DashboardState.Idle => "Choose Refresh to request one snapshot. There is no automatic collection or retry.",
-        DashboardState.Refreshing => "Reading one snapshot off the UI thread. Cancel requests cancellation; no second refresh is admitted.",
-        DashboardState.Cancelling => "Cancellation requested. Waiting for the owned read and callbacks to finish; retry is disabled until they drain.",
-        DashboardState.Cancelled => "Refresh cancelled; no late result is displayed. Choose Refresh to try again after the attempt drains.",
-        DashboardState.Faulted => FaultGuidance + (CanRefresh
-            ? " Choose Refresh to retry manually. No automatic retry or elevation."
-            : " Waiting for the owned attempt to drain before retry. No automatic retry or elevation."),
-        DashboardState.Stopping => "Stopping: waiting for the owned read and callbacks. No replacement worker or new refresh is allowed.",
-        DashboardState.Stopped => "Monitor stopped. This monitor instance cannot restart; no current values are retained.",
-        _ when Cards.All(card => card.Reason == "LiveAdapterNotActivated" && card.Capability.Api == "NotActivated") =>
-            "Live collection is inactive by design. Refresh cannot activate adapters. N/A does not mean a hardware fault.",
-        _ when Cards.Any(card => card.Reason == "DisplayFreshnessExpired") =>
-            "Display freshness expired or its clock changed. Choose Refresh for a new snapshot; RAM history is not a current reading.",
-        _ => "Snapshot accepted, not proof of source accuracy or availability. Inspect each quality/reason; Synthetic is not a machine measurement. Choose Refresh for another snapshot.",
-    };
+    public string RefreshGuidance => CollectorRetired && State is not (DashboardState.Stopping or DashboardState.Stopped)
+        ? _provider is IsolatedObservationProvider { CleanupPending: true } || Cards[0].Reason == "CollectorCleanupUnconfirmed"
+            ? "Collector cleanup is not confirmed. This session cannot retry; no replacement worker is allowed. Stop and request review."
+            : "Collector session retired; no late result is displayed. Refresh cannot restart it. A separately authorized new session is required; no automatic retry or elevation."
+        : State switch
+        {
+            DashboardState.Idle => "Choose Refresh to request one snapshot. There is no automatic collection or retry.",
+            DashboardState.Refreshing => "Reading one snapshot off the UI thread. Cancel requests cancellation; no second refresh is admitted.",
+            DashboardState.Cancelling => "Cancellation requested. Waiting for the owned read and callbacks to finish; retry is disabled until they drain.",
+            DashboardState.Cancelled => "Refresh cancelled; no late result is displayed. Choose Refresh to try again after the attempt drains.",
+            DashboardState.Faulted => FaultGuidance + (CanRefresh
+                ? " Choose Refresh to retry manually. No automatic retry or elevation."
+                : " Waiting for the owned attempt to drain before retry. No automatic retry or elevation."),
+            DashboardState.Stopping => "Stopping: waiting for the owned read and callbacks. No replacement worker or new refresh is allowed.",
+            DashboardState.Stopped => "Monitor stopped. This monitor instance cannot restart; no current values are retained.",
+            _ when Cards.All(card => card.Reason == "LiveAdapterNotActivated" && card.Capability.Api == "NotActivated") =>
+                "Live collection is inactive by design. Refresh cannot activate adapters. N/A does not mean a hardware fault.",
+            _ when Cards.Any(card => card.Reason == "DisplayFreshnessExpired") =>
+                "Display freshness expired or its clock changed. Choose Refresh for a new snapshot; RAM history is not a current reading.",
+            _ => "Snapshot accepted, not proof of source accuracy or availability. Inspect each quality/reason; Synthetic is not a machine measurement. Choose Refresh for another snapshot.",
+        };
     private string FaultGuidance => Cards[0].Reason switch
     {
         "ObservationContractViolation" => "Snapshot rejected: source data failed validation. No partial or fabricated values are displayed.",
@@ -130,7 +136,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public int HistoryFrameCount => _historySnapshot?.Frames.Count ?? 0;
     public int HistoryPayloadBytes => _historySnapshot?.PayloadBytes ?? 0;
     public long HistoryEvictedCount => _historySnapshot?.EvictedCount ?? 0;
-    public bool CanClearHistory => CanRefresh && HistoryFrameCount > 0;
+    public bool CanClearHistory => CanUseIdleHistory && HistoryFrameCount > 0;
     public string HistoryStatus { get; private set; } = "NoAcceptedFrames";
     public string HistoryOverview => $"{HistoryFrameCount} recent snapshots — RAM only, not live or saved. " +
         (HistoryStatus == "Cleared" ? "History cleared. " : string.Empty) +
@@ -162,7 +168,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     public void ClearHistory()
     {
-        if (!CanRefresh) { throw new InvalidOperationException("HistoryClearNotReady"); }
+        if (!CanUseIdleHistory) { throw new InvalidOperationException("HistoryClearNotReady"); }
         ClearHistoryCore(); // Does not reset the source high-water mark or current cards.
     }
 
@@ -173,7 +179,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         TaskCompletionSource drained;
         lock (_lifecycleGate)
         {
-            if (_stopping || _drained is not null)
+            if (_stopping || _drained is not null || CollectorRetired)
             {
                 throw new InvalidOperationException("DashboardNotReadyForRefresh");
             }
@@ -240,7 +246,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // UI boundary: no raw exception/path, retry, elevation or fake fallback.
-            SetCards(MissingCards(exception is InvalidDataException ? "ObservationContractViolation" : "ObservationReadFailed"));
+            var reason = _provider is IsolatedObservationProvider { IsRetired: true } isolated
+                ? isolated.CleanupPending ? "CollectorCleanupUnconfirmed"
+                    : exception is TimeoutException ? "CollectorReadTimedOut" : "CollectorSessionRetired"
+                : exception is InvalidDataException ? "ObservationContractViolation" : "ObservationReadFailed";
+            SetCards(MissingCards(reason));
             SetState(_stopping ? DashboardState.Stopping : DashboardState.Faulted);
         }
         finally
@@ -278,7 +288,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 }
 
                 // Notification failures must propagate, but cannot strand a stop after work/callbacks drained.
-                try { SetState(_stopping ? DashboardState.Stopped : State); }
+                try
+                {
+                    SetState(_stopping ? _provider is IsolatedObservationProvider { CleanupPending: true }
+                    ? DashboardState.Stopping : DashboardState.Stopped : State);
+                }
                 finally { drained.TrySetResult(); }
             }
         }
@@ -320,12 +334,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
 
         SetCards(MissingCards("MonitorStopped"));
-        SetState(drain is null ? DashboardState.Stopped : DashboardState.Stopping);
+        SetState(drain is null && _provider is not IsolatedObservationProvider ? DashboardState.Stopped : DashboardState.Stopping);
         await CancelRefreshAsync();
         if (drain is not null)
         {
             // Retain ownership even if a provider ignores cancellation. Never abandon/retry it.
             await drain;
+        }
+
+        if (_provider is IsolatedObservationProvider isolated)
+        {
+            try { await isolated.StopAsync(); }
+            catch (IOException)
+            {
+                SetCards(MissingCards("CollectorCleanupUnconfirmed"));
+                SetState(DashboardState.Faulted);
+                throw;
+            }
         }
 
         SetCards(MissingCards("MonitorStopped"));

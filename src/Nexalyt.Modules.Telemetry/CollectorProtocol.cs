@@ -1,0 +1,131 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Nexalyt.Contracts;
+
+namespace Nexalyt.Modules.Telemetry;
+
+// Private inherited stdio only. Not an import/recording format or a general command channel.
+public static class CollectorProtocol
+{
+    public const int Version = 1;
+    public const int MaximumMessageBytes = 128 * 1024;
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        MaxDepth = 16,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true,
+    };
+
+    public sealed record Request(int Version, Guid RequestId, string ProviderId);
+    public sealed record Reply(int Version, Guid RequestId, MetricObservation[] Observations);
+
+    public static async Task<Request> ReadRequestAsync(Stream input, CancellationToken token)
+    {
+        var bytes = await ReadAsync(input, 1024, token).ConfigureAwait(false);
+        using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 16 });
+        RejectDuplicateProperties(document.RootElement);
+        var request = Decode<Request>(bytes);
+        if (request.Version != Version || request.RequestId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(request.ProviderId) || request.ProviderId.Length > 128)
+        {
+            throw new InvalidDataException("CollectorProtocolViolation");
+        }
+
+        return request;
+    }
+
+    public static Task WriteRequestAsync(Stream output, Request request, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Version != Version || request.RequestId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(request.ProviderId) || request.ProviderId.Length > 128)
+        {
+            throw new InvalidDataException("CollectorProtocolViolation");
+        }
+
+        return WriteAsync(output, JsonSerializer.SerializeToUtf8Bytes(request, Options), 1024, token);
+    }
+
+    public static async Task<Reply> ReadReplyAsync(Stream input, CancellationToken token)
+    {
+        var bytes = await ReadAsync(input, MaximumMessageBytes, token).ConfigureAwait(false);
+        // Read-only derived CLR properties must not silently accept a forged wire schema/provider.
+        using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 16 });
+        var root = document.RootElement;
+        RejectDuplicateProperties(root);
+        var reply = Decode<Reply>(bytes);
+        if (reply.Version != Version || reply.RequestId == Guid.Empty || reply.Observations is null ||
+            reply.Observations.Length is < 1 or > HistoryFrame.MaximumObservations)
+        {
+            throw new InvalidDataException("CollectorProtocolViolation");
+        }
+
+        var items = root.GetProperty("Observations");
+        for (var index = 0; index < reply.Observations.Length; index++)
+        {
+            var observation = reply.Observations[index];
+            if (observation is null || items[index].GetProperty("SchemaVersion").GetInt32() != MetricObservation.CurrentSchemaVersion ||
+                items[index].GetProperty("ProviderId").GetString() != observation.ProviderId)
+            {
+                throw new InvalidDataException("CollectorProtocolViolation");
+            }
+        }
+
+        return reply;
+    }
+
+    public static Task WriteReplyAsync(Stream output, Reply reply, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(reply);
+        if (reply.Version != Version || reply.RequestId == Guid.Empty || reply.Observations is null ||
+            reply.Observations.Length is < 1 or > HistoryFrame.MaximumObservations || reply.Observations.Any(item => item is null) ||
+            HistoryFrame.TryCreate(reply.Observations, reply.Observations.Select(item => item.Capability).ToArray(), out _) != HistoryResult.Accepted)
+        {
+            throw new InvalidDataException("CollectorProtocolViolation");
+        }
+
+        return WriteAsync(output, JsonSerializer.SerializeToUtf8Bytes(reply, Options), MaximumMessageBytes, token);
+    }
+
+    private static T Decode<T>(byte[] bytes) where T : class =>
+        JsonSerializer.Deserialize<T>(bytes, Options) ?? throw new InvalidDataException("CollectorProtocolViolation");
+
+    private static void RejectDuplicateProperties(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in element.EnumerateObject())
+            {
+                if (!names.Add(property.Name)) { throw new InvalidDataException("CollectorProtocolViolation"); }
+                RejectDuplicateProperties(property.Value);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray()) { RejectDuplicateProperties(item); }
+        }
+    }
+
+    private static async Task<byte[]> ReadAsync(Stream input, int limit, CancellationToken token)
+    {
+        var header = new byte[sizeof(int)];
+        await input.ReadExactlyAsync(header, token).ConfigureAwait(false);
+        var count = BinaryPrimitives.ReadInt32LittleEndian(header);
+        if (count < 1 || count > limit) { throw new InvalidDataException("CollectorMessageTooLargeOrEmpty"); }
+        var bytes = new byte[count];
+        await input.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+        return bytes;
+    }
+
+    private static async Task WriteAsync(Stream output, byte[] bytes, int limit, CancellationToken token)
+    {
+        if (bytes.Length > limit) { throw new InvalidDataException("CollectorMessageTooLargeOrEmpty"); }
+        var header = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);
+        await output.WriteAsync(header, token).ConfigureAwait(false);
+        await output.WriteAsync(bytes, token).ConfigureAwait(false);
+        await output.FlushAsync(token).ConfigureAwait(false);
+    }
+}

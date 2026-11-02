@@ -107,6 +107,8 @@
       "Nexalyt": {
         "type": "Project",
         "dependencies": {
+          "Nexalyt.Contracts": "[0.0.0, )",
+          "Nexalyt.Domain": "[0.0.0, )",
           "Nexalyt.Modules.Telemetry": "[0.0.0, )"
         }
       },

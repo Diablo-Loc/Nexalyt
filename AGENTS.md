@@ -27,6 +27,8 @@ Use pinned SDK, nullable, warnings as errors, analyzers and .editorconfig. New d
 
 ## Working and evidence
 
+Owner2026-11-02 explicitly approved ADR0015 owned unprivileged worker isolation and supplied-data child-process integration tests, including ending ONLY the worker created/held by IsolatedObservationProvider on timeout/cancel/fault/stop. This narrowly supersedes the blanket process-termination/one-process restriction; no process discovery/tree kill, service, driver or native collector execution. Desktop remains inactive. Source lifecycle exception stays exact-hash pinned; read ADR0015 before changing it. Parent-death/OS-denied termination/suspend/native/lab qualification remain Open. Owner also approved repo SDK pin10.0.403 already installed (runtime10.0.14), without installing/updating the host. No broad OS/native/Phase02 authority inferred.
+
 01C now uses typed dashboard cards and one owned UI-affine refresh lifecycle (ADR0012); only inactive/fake providers are executed in this workflow. UI timer expires display values, not collects data. Do not replace the inactive composition, loosen the native source pin or treat managed thread/contract tests as native hang containment. R06 hard timeout, UI/lab and supported-client gates remain open. Resume only the next development scope in PROJECT_STATUS.md.
 
 Use PLANS.md for material work. Run `pwsh -NoProfile -File ./scripts/doctor.ps1`, then `pwsh -NoProfile -File ./scripts/verify.ps1`. These write checkout files only; restore needs NuGet.org. Do not install tools automatically or bypass execution policies. See docs/DEPENDENCIES.md for reviewed lock updates. `dotnet format Nexalyt.slnx --no-restore` is an explicit formatting edit; CI verifies only.

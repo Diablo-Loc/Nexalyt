@@ -1,5 +1,7 @@
 # ADR0012 - Inactive dashboard and owned refresh lifecycle
 
+2026-11-02 update: owner approved [ADR0015](0015-owned-collector-process-containment.md) implementation and fake-worker execution. It provides a new dormant owned-child transport, not abandonment of this ViewModel's drain policy or native activation. Historical one-process prohibition below is superseded narrowly; native/parent-death/suspend/lab gates remain.
+
 Date2026-10-21. Development implementation within authorized Phase01C. Human UI/security/measurement review pending; not native activation or a new architecture/privilege. M03 remains Medium/Open. ADR0011 native file/hash and all runtime safety flags unchanged.
 
 ## Decision and scope

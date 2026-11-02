@@ -40,6 +40,9 @@ $cases = @(
     @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'Native boundary source drift:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'; Text = 'Microsoft.Win32.Registry.SetValue()'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Other.cs'; Text = 'Process.Start("command")'; Reason = 'Forbidden system/dependency access:*' }
+    @{ Path = 'src/Other.cs'; Text = 'process.Kill()'; Reason = 'Forbidden system/dependency access:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'; Text = 'Process.Start("arbitrary.exe")'; Reason = 'Collector lifecycle source drift:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'; Text = 'Microsoft.Win32.Registry.SetValue()'; Reason = 'Forbidden system/dependency access:*' }
 )
 foreach ($case in $cases) {
     try {
@@ -50,4 +53,4 @@ foreach ($case in $cases) {
     }
 }
 Assert-NexalytNativeSource -RelativePath 'src/Ordinary.cs' -Content 'namespace Nexalyt; public class Ordinary {}'
-Write-Output 'Native boundary policy regressions passed: 8 exact rejection reasons plus ordinary-source acceptance; no native API invoked.'
+Write-Output "Boundary policy regressions passed: $($cases.Count) exact rejection reasons plus ordinary-source acceptance; no native API invoked."

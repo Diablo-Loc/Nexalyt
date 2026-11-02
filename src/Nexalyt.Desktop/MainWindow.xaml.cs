@@ -72,7 +72,13 @@ public partial class MainWindow : Window
         _closing = true;
         _freshnessTimer.Stop();
         // Keep UI responsive while draining; no synchronous wait or abandoned read.
-        await _viewModel.StopAsync();
+        try { await _viewModel.StopAsync(); }
+        catch (System.IO.IOException)
+        {
+            // A failed owned-collector cleanup stays visible; do not claim shutdown or abandon its worker.
+            _closing = false;
+            return;
+        }
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
         _allowClose = true;

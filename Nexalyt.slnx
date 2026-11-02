@@ -6,6 +6,7 @@
     <Project Path="src/Nexalyt.Desktop/Nexalyt.Desktop.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Nexalyt.CollectorFixture/Nexalyt.CollectorFixture.csproj" />
     <Project Path="tests/Nexalyt.Tests/Nexalyt.Tests.csproj" />
   </Folder>
 </Solution>

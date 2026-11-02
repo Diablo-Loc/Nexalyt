@@ -1,5 +1,7 @@
 # Testing strategy
 
+01C6/ADR0015 adds real owned-child integration tests using tests/Nexalyt.CollectorFixture ONLY. Standard verify now launches/ends these supplied-data children under owner approval, not hardware collectors. No native reader, imports, disk/AppData writer or descendants in the fixture. Process tests are nonparallel to bound child load; explicit same-instance overlap/cancel/stop races remain tested. Serialization/framing/replay/forged schema/null/zero checks and actual child exit/pipe drain supplement, not replace,237 retained cases. Successful fake-worker termination is not parent-crash/kernel-hang/suspend/native/lab/endurance qualification. Exact totals are in the delivery plan.
+
 Phase01A adds pure CPU/RAM/battery golden/edge calculations and inactive/N/A tests.01B adds observation invariants, supplied-reader golden/fault/cancel/gap/reset/scope/clock/overlap tests and reflection-only native ABI checks. Existing64 cases remain. Standard verify runs all suites and the exact compile-only native source boundary (ADR0011), not a blanket ban on declaration. Eight policy rejection fixtures supplement the unchanged packaging regressions. No native method/real-reader instance, UI or API parity is executed; results remain distinct from hardware qualification. Worker/native-hang containment and suspend/resume notification are not implemented by these tests.
 
 ## Phase01C supplied-data checks

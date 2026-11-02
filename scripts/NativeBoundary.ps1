@@ -2,7 +2,18 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
-    if ($Content -match 'Process\.Start|Microsoft\.Win32\.Registry|HttpClient|LibreHardwareMonitor|PresentMon|ManagementObject') {
+    if ($Content -match 'Microsoft\.Win32\.Registry|HttpClient|LibreHardwareMonitor|PresentMon|ManagementObject') {
+        throw "Forbidden system/dependency access: $RelativePath"
+    }
+    # ADR0015: owner-approved owned-child lifecycle ONLY; not a native activation exception.
+    $processBoundary = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'
+    if ($RelativePath -ceq $processBoundary) {
+        $processCanonical = $Content.Replace("`r`n", "`n")
+        $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
+        if ($processHash -cne '384C1B41410338ED528AC034D46920924B312A4BA8909A2719B4A701F27AFCBC') {
+            throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
+        }
+    } elseif ($Content -match 'Process\.Start|\.Kill\s*\(') {
         throw "Forbidden system/dependency access: $RelativePath"
     }
     $boundary = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'

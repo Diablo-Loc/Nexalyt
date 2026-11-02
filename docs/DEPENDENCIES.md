@@ -1,8 +1,10 @@
 # Dependency management
 
+Owner-approved2026-11-02 SDK update: current exact10.0.403/runtime10.0.14, rollForward disable/preview false. Microsoft [release metadata](https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json) and [release notes](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.14/10.0.14.md) identify the2026-10-25 security patch. Local SDK .version identifies win-x64/10.0.403; dotnet.exe Authenticode Valid/Microsoft. Existing installation used; no installer/SDK/runtime/OS update executed by this work. Same built-in API/license boundary, no new package/version/transitives; new fixture lock records project refs only. Full new-patch gate results in Phase01 plan. Older baseline evidence stays historical; future updates still need provenance/advisory/lock/build/test review.
+
 01E research only: [Proposed ADR0013](adr/0013-bounded-history-recording-design.md) compares RAM, framed files and Microsoft.Data.Sqlite. No exact package/bundle/engine selected, downloaded or licensed for adoption; no app/test dependency/lock/source-guard change. Before any addition present the exact native/transitive graph, provenance/hash/license/advisory/Windows support and configuration diff, then wait for approval. Do not execute install/SQL/encryption commands from documentation examples; current gates remain.
 
-SDK: exact 10.0.402, rollForward disable, preview false. Baseline metadata [S01] tại SOURCES.md. Không tự dùng SDK mới nhất trên máy. Patch update qua PR: metadata/provenance + security advisories + build/test + lock review; pin không phải lý do giữ bản có lỗ hổng.
+SDK: exact 10.0.403, rollForward disable, preview false. Baseline metadata [S01] tại SOURCES.md. Không tự dùng SDK mới nhất trên máy. Patch update qua PR: metadata/provenance + security advisories + build/test + lock review; pin không phải lý do giữ bản có lỗ hổng.
 
 Ứng dụng Phase 00 không có third-party PackageReference; test framework nằm trong Directory.Packages.props. NuGet.Config clear inherited feeds, chỉ nuget.org với mapping. Dependency lock có transitive graph/content hashes. Restore mặc định locked; không dùng ignore-failed-sources hoặc tắt audit để build xanh.
 

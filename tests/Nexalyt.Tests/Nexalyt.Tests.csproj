@@ -10,5 +10,12 @@
     <PackageReference Include="YamlDotNet" PrivateAssets="all" />
     <PackageReference Include="Tomlyn" PrivateAssets="all" />
     <ProjectReference Include="../../src/Nexalyt.Desktop/Nexalyt.Desktop.csproj" />
+    <ProjectReference Include="../Nexalyt.CollectorFixture/Nexalyt.CollectorFixture.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <Target Name="CopyCollectorFixture" AfterTargets="Build">
+    <ItemGroup>
+      <CollectorFixtureFiles Include="../Nexalyt.CollectorFixture/bin/$(Configuration)/net10.0/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CollectorFixtureFiles)" DestinationFolder="$(OutDir)CollectorFixture" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

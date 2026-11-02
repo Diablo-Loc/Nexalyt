@@ -4,12 +4,14 @@ Modular monolith: một desktop process, static composition, module boundaries k
 
 ```text
 Nexalyt.Desktop (assembly Nexalyt, executable Nexalyt.exe)
+  -> Nexalyt.Domain
+  -> Nexalyt.Contracts
   -> Nexalyt.Modules.Telemetry
       -> Nexalyt.Contracts
           -> Nexalyt.Domain
 ```
 
-Arrows are direct ProjectReferences; ownership still governs transitive visibility. Domain has no app/Windows/UI dependency, including the new pure calculation core. Desktop is composition root; ViewModel receives an interface; views handle binding/lifecycle only. Contracts remain data/interfaces, no OS calls. Telemetry has an inactive default; synthetic provider moved to test fixtures and is excluded from shipping assemblies. No graph/project/package expansion in01A.
+Arrows are direct ProjectReferences; ownership still governs transitive visibility. Domain has no app/Windows/UI dependency. Desktop is composition root; ViewModel receives an interface; views handle binding/lifecycle only. Contracts remain data/interfaces, no OS calls. Telemetry has an inactive default; synthetic provider is test-only.01C6 declares Desktop's existing Contracts/Domain compile dependencies explicitly for WPF temporary/design-time compilation (ADR0015), still inward-only. No new application project/package/module cross-reference.
 
 | Module tương lai | Sở hữu | Giao tiếp / hạn chế |
 | --- | --- | --- |
@@ -35,6 +37,8 @@ Chưa tạo empty project cho các module này: đây là ownership map, không 
 Explicit session lifecycle Created -> Starting -> Running -> Stopping -> Completed/Failed/Cancelled. Provider trả capability và lỗi có kiểu; không giả success. Cancel và dispose phải có timeout; driver/native hang có thể cần process isolation theo ADR, cancellation token không thể bảo đảm ngắt native call. Bounded queues drop policy và lost-count hiển thị cho báo cáo. Dispatcher cập nhật UI theo batch, không mỗi sensor tick.
 
 01C implements typed MetricCard presentation and a single owned refresh worker inside the existing ViewModel; no extra orchestration/service abstraction. ADR0012 records UI affinity, bounded snapshot/identity checks, cancellation/terminal drain, source-preserving display freshness and the still-open hard-native-containment gate. Existing native imports remain unregistered. No queue/polling/persistence/OS hooks introduced; close/UI behavior still requires real UI tests after explicit permission.
+
+Owner-approved2026-11-02 [ADR0015](adr/0015-owned-collector-process-containment.md) narrows the historical one-process rule for collector fault containment only: existing Telemetry contains dormant owned-child transport and bounded private stdio protocol, with a test-only console fixture. Core modules/composition graph and offline-first remain; no privileged service or plugin framework. No production native host/registration is supplied yet; Desktop stays inactive. The parent launches only a trusted, statically selected reviewed artifact, never user/config commands. Parent-death/deployment/native/lab gates remain before activation.
 
 ## Offline data
 

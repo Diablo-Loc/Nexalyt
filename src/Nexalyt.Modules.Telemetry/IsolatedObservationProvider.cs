@@ -1,0 +1,263 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using Nexalyt.Contracts;
+
+namespace Nexalyt.Modules.Telemetry;
+
+// ADR0015: dormant, statically composed owned-child transport. No native host is shipped/registered yet.
+// This is fault containment, NOT an OS security sandbox or a guarantee that Windows can terminate a kernel hang.
+public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDisposable
+{
+    private static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(5);
+    private readonly object _gate = new();
+    private readonly string _executable;
+    private readonly byte[] _expectedHash;
+    private readonly TimeSpan _readTimeout;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly ReadOnlyCollection<MetricCapability> _catalog;
+    private Process? _process;
+    private Task? _stderr;
+    private Task<CollectorProtocol.Reply>? _exchange;
+    private TaskCompletionSource? _drained;
+    private Task? _stopTask;
+    private HistoryFrame? _previous;
+    private bool _retired;
+    private bool _cleanupPending;
+
+    public IsolatedObservationProvider(string executable, string sha256, string providerId,
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
+        ArgumentNullException.ThrowIfNull(capabilities);
+        if (!Path.IsPathFullyQualified(executable) || Path.GetExtension(executable) != ".exe")
+        {
+            throw new ArgumentException("An explicit reviewed executable is required.", nameof(executable));
+        }
+
+        var capabilityCount = capabilities.Count;
+        if (providerId.Length > 128 || readTimeout <= TimeSpan.Zero || readTimeout > TimeSpan.FromSeconds(30) ||
+            capabilityCount is < 1 or > HistoryFrame.MaximumObservations)
+        {
+            throw new ArgumentException("Invalid collector bounds.");
+        }
+
+        if (sha256 is null || sha256.Length != SHA256.HashSizeInBytes * 2) { throw new ArgumentException("SHA256 required.", nameof(sha256)); }
+        _expectedHash = Convert.FromHexString(sha256);
+        // Use bounded indexed input, not a caller-defined enumerator that could yield indefinitely.
+        var catalog = new MetricCapability[capabilityCount];
+        for (var index = 0; index < catalog.Length; index++) { catalog[index] = capabilities[index]; }
+        if (catalog.Any(item => item is null || item.MetricId.Length > 128 || item.Unit.Length > 32 ||
+            item.Api.Length > 128 || item.Scope.Length > 128) ||
+            catalog.Select(item => item.MetricId).Distinct(StringComparer.Ordinal).Count() != catalog.Length)
+        {
+            throw new ArgumentException("Invalid collector catalog.", nameof(capabilities));
+        }
+
+        _executable = Path.GetFullPath(executable);
+        _catalog = Array.AsReadOnly(catalog);
+        Id = providerId;
+        _readTimeout = readTimeout;
+    }
+
+    public string Id { get; }
+    public IReadOnlyList<MetricCapability> Capabilities => _catalog;
+    public bool IsRetired { get { lock (_gate) { return _retired; } } }
+    public bool CleanupPending { get { lock (_gate) { return _cleanupPending; } } }
+
+    public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (_retired) { throw new InvalidOperationException("CollectorSessionRetired"); }
+            if (_drained is not null) { throw new InvalidOperationException("ObservationReadAlreadyInProgress"); }
+            var drained = _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Includes artifact checking and Process.Start: no synchronous startup/file I/O on the UI thread.
+            return new(Task.Run(() => ReadCoreAsync(drained, cancellationToken)));
+        }
+    }
+
+    private async Task<IReadOnlyList<MetricObservation>> ReadCoreAsync(TaskCompletionSource drained, CancellationToken caller)
+    {
+        var timeout = new CancellationTokenSource(_readTimeout);
+        var attempt = CancellationTokenSource.CreateLinkedTokenSource(caller, _stop.Token, timeout.Token);
+        var token = attempt.Token;
+        try
+        {
+            if (_process is null)
+            {
+                RejectReparsePath(_executable);
+                await using (var file = new FileStream(_executable, FileMode.Open, FileAccess.Read, FileShare.Read,
+                    4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    var hash = await SHA256.HashDataAsync(file, token).ConfigureAwait(false);
+                    if (!CryptographicOperations.FixedTimeEquals(hash, _expectedHash))
+                    {
+                        throw new InvalidDataException("CollectorArtifactMismatch");
+                    }
+                }
+
+                token.ThrowIfCancellationRequested();
+                var start = new ProcessStartInfo(_executable)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WorkingDirectory = Path.GetDirectoryName(_executable)!,
+                };
+                // No caller-supplied arguments, shell, elevation verb, or inherited credentials/configuration.
+                start.Environment.Clear();
+                foreach (var name in new[] { "SystemRoot", "WINDIR", "TEMP", "TMP", "DOTNET_ROOT", "DOTNET_ROOT_X64" })
+                {
+                    if (Environment.GetEnvironmentVariable(name) is { } value) { start.Environment[name] = value; }
+                }
+
+                start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+                start.Environment["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "false";
+                _process = Process.Start(start) ?? throw new IOException("CollectorStartFailed");
+                lock (_gate) { _cleanupPending = true; }
+                // Force and retain the process handle, never rediscover/kill by process name or reused PID.
+                _ = _process.SafeHandle;
+                _stderr = _process.StandardError.BaseStream.CopyToAsync(Stream.Null, 4096, _stop.Token);
+            }
+
+            token.ThrowIfCancellationRequested();
+            var request = new CollectorProtocol.Request(CollectorProtocol.Version, Guid.NewGuid(), Id);
+            _exchange = ExchangeAsync(_process, request, token);
+            var reply = await _exchange.WaitAsync(token).ConfigureAwait(false);
+            if (reply.RequestId != request.RequestId ||
+                HistoryFrame.TryCreate(reply.Observations, _catalog, out var frame) != HistoryResult.Accepted ||
+                frame!.Observations[0].ProviderId != Id)
+            {
+                throw new InvalidDataException("CollectorProtocolViolation");
+            }
+
+            if (_previous is { } previous)
+            {
+                var first = frame.Observations[0];
+                var old = previous.Observations[0];
+                if (first.SessionId != old.SessionId || first.DeviceAlias != old.DeviceAlias || first.ProviderVersion != old.ProviderVersion ||
+                    first.TimestampFrequency != old.TimestampFrequency || first.Sequence <= old.Sequence ||
+                    first.DiscardedReadCount < old.DiscardedReadCount || frame.Observations.Where((item, index) =>
+                        item.CaptureStarted < previous.Observations[index].CaptureCompleted).Any())
+                {
+                    throw new InvalidDataException("CollectorProtocolViolation");
+                }
+            }
+
+            lock (_gate)
+            {
+                token.ThrowIfCancellationRequested();
+                if (_retired) { throw new OperationCanceledException(_stop.Token); }
+                _previous = frame;
+                return frame.Observations;
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            lock (_gate) { _retired = true; }
+            // Never publish a partial/late response or restart after any admitted failure/cancel.
+            await CleanupAsync().ConfigureAwait(false);
+            if (caller.IsCancellationRequested || _stop.IsCancellationRequested)
+            {
+                throw new OperationCanceledException("CollectorReadCancelled", caller.IsCancellationRequested ? caller : _stop.Token);
+            }
+
+            if (timeout.IsCancellationRequested) { throw new TimeoutException("CollectorReadTimedOut"); }
+            throw new IOException(error is InvalidDataException ? "CollectorProtocolOrArtifactRejected" : "CollectorReadFailed");
+        }
+        finally
+        {
+            attempt.Dispose();
+            timeout.Dispose();
+            lock (_gate) { _drained = null; }
+            drained.TrySetResult();
+        }
+    }
+
+    private static async Task<CollectorProtocol.Reply> ExchangeAsync(Process process, CollectorProtocol.Request request, CancellationToken token)
+    {
+        await CollectorProtocol.WriteRequestAsync(process.StandardInput.BaseStream, request, token).ConfigureAwait(false);
+        return await CollectorProtocol.ReadReplyAsync(process.StandardOutput.BaseStream, token).ConfigureAwait(false);
+    }
+
+    public Task StopAsync()
+    {
+        lock (_gate)
+        {
+            _retired = true;
+            // Own tokens register only framework I/O callbacks, never arbitrary provider callbacks in this process.
+            return _stopTask ??= Task.Run(StopCoreAsync);
+        }
+    }
+
+    private async Task StopCoreAsync()
+    {
+        await _stop.CancelAsync().ConfigureAwait(false);
+        Task? drain;
+        lock (_gate) { drain = _drained?.Task; }
+        if (drain is not null) { await drain.WaitAsync(_readTimeout + CleanupTimeout + TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
+        await CleanupAsync(graceful: true).ConfigureAwait(false);
+        _previous = null;
+        _stop.Dispose();
+    }
+
+    private async Task CleanupAsync(bool graceful = false)
+    {
+        if (_process is not { } process) { return; }
+        using var deadline = new CancellationTokenSource(CleanupTimeout);
+        try
+        {
+            if (graceful && !process.HasExited)
+            {
+                process.StandardInput.Close();
+                using var cooperative = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+                try { await process.WaitForExitAsync(cooperative.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (cooperative.IsCancellationRequested) { /* End this owned child only below. */ }
+            }
+
+            if (!process.HasExited)
+            {
+                try { process.Kill(entireProcessTree: false); }
+                catch (InvalidOperationException) when (process.HasExited) { /* Exited between check and kill. */ }
+            }
+            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            // Kill acknowledgement alone is not cleanup. Observe all owned pipe tasks before releasing handles.
+            if (_exchange is { } exchange) { await ObserveAsync(exchange, deadline.Token).ConfigureAwait(false); }
+            if (_stderr is { } stderr) { await ObserveAsync(stderr, deadline.Token).ConfigureAwait(false); }
+            process.Dispose();
+            _process = null;
+            _exchange = null;
+            _stderr = null;
+            lock (_gate) { _cleanupPending = false; }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Keep the Process/task references; no replacement worker, false success, or premature disposal.
+            throw new IOException("CollectorCleanupUnconfirmed");
+        }
+    }
+
+    private static async Task ObserveAsync(Task task, CancellationToken deadline)
+    {
+        try { await task.WaitAsync(deadline).ConfigureAwait(false); }
+        catch (Exception error) when (task.IsCompleted && error is not OutOfMemoryException) { /* Observed read/pipe failure. */ }
+    }
+
+    private static void RejectReparsePath(string path)
+    {
+        for (var current = path; current is not null; current = Path.GetDirectoryName(current))
+        {
+            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new InvalidDataException("CollectorArtifactReparsePoint");
+            }
+        }
+    }
+
+    public ValueTask DisposeAsync() => new(StopAsync());
+}
