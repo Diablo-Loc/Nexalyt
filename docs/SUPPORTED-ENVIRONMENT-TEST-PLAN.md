@@ -24,6 +24,8 @@ Primary references: [CPU group scope](https://learn.microsoft.com/en-us/windows/
 
 ## M03 foundation evidence sequence
 
+01C7 update: StageA now has real fixture-parent-loss/blocked-child EOF exit21 and independent watchdog evidence, plus injected power fencing/queued-result rejection (264 total regression cases). This does NOT close startup-before-guard, real OS power-event delivery or native/kernel gates. For StageB's eventual approval packet, include pre-read power notification registration/failure, supervised Suspend/Resume/Modern Standby if explicitly authorized, session teardown and no automatic restart. No real transition/collector was executed; native host/deployment/reviewer/machine evidence still required before StageB. M03/HR12 remain Open.
+
 1. Owner chọn Windows 11 x64 client đang được Microsoft servicing ở đúng ngày test; ghi edition, DisplayVersion, build/UBR và patch date bằng kiểm tra read-only. Đối chiếu lifecycle edition cụ thể và .NET 10 supported OS trong COMPATIBILITY.md. Ví dụ Home/Pro 25H2 chỉ là ứng viên, phải xác minh lại; không mặc định 23H2/24H2 đủ điều kiện.
 2. Dùng máy lab/VM được phép với tài khoản thường; giữ security controls hiện hữu, không tắt Defender/HVCI/Secure Boot. Không yêu cầu admin cho Nexalyt. VM đủ kiểm tra foundation, không chứng minh sensors/timing/GPU laptop.
 3. Xác minh SHA256 archive và commit/baseline reference; giải nén vào thư mục riêng tên Nexalyt. Chuẩn bị SDK 10.0.403 x64 và PowerShell 7.2+ theo chính sách của chủ môi trường. Repo không cài/update tool hay OS tự động.

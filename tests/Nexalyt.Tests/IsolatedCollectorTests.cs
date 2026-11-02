@@ -199,6 +199,116 @@ public sealed class IsolatedCollectorTests
         Assert.IsTrue(provider.CleanupPending, "Owned test child must actually start.");
     }
 
+    [TestMethod]
+    public async Task ManagedWorkerProcessesRepeatedRequestsAndStopsWithoutAnOrphan()
+    {
+        await using var provider = Create("managed");
+        Guid? session = null;
+        for (var index = 0; index < 25; index++)
+        {
+            var item = (await provider.ReadAsync(CancellationToken.None)).Single();
+            session ??= item.SessionId;
+            Assert.AreEqual(session, item.SessionId);
+            Assert.AreEqual(index, item.Sequence);
+        }
+        await provider.StopAsync();
+        Assert.IsFalse(provider.CleanupPending);
+    }
+
+    [TestMethod]
+    public async Task WorkerDeadlineExitsEvenWhenItsProviderBlocksASynchronousThread()
+    {
+        // Parent deadline is deliberately later: this failure must come from the child watchdog, not parent Kill.
+        await using var provider = Create("managed-hang", TimeSpan.FromSeconds(5));
+        var watch = Stopwatch.StartNew();
+        await Assert.ThrowsExactlyAsync<IOException>(async () => await provider.ReadAsync(CancellationToken.None));
+        Assert.IsTrue(watch.Elapsed < TimeSpan.FromSeconds(5));
+        Assert.AreEqual(CollectorWorker.DeadlineExitCode, provider.LastExitCode,
+            "A bootstrap/protocol crash cannot count as a watchdog success.");
+        Assert.IsTrue(provider.IsRetired);
+        Assert.IsFalse(provider.CleanupPending);
+    }
+
+    [TestMethod]
+    public async Task ActualParentCrashClosesPipeAndChildExitsWhileProviderIsBlocked()
+    {
+        var started = DateTime.UtcNow;
+        var capability = new MetricCapability("fixture.pid", "count", "supplied-only", "test-only");
+        await using var supervisor = new IsolatedObservationProvider(Fixture,
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Fixture))), "fixture/supervisor", [capability], TimeSpan.FromSeconds(15));
+        var marker = (await supervisor.ReadAsync(CancellationToken.None)).Single();
+        using var child = Process.GetProcessById(checked((int)marker.Measurement.Value!.Value));
+        Assert.IsTrue(string.Equals(Path.GetFullPath(child.MainModule!.FileName), Fixture, StringComparison.OrdinalIgnoreCase));
+        Assert.IsTrue(child.StartTime.ToUniversalTime() >= started.AddSeconds(-1));
+        _ = child.SafeHandle; // Observe this verified fixture via its held handle; never terminate/discover unrelated processes.
+        try
+        {
+            await Assert.ThrowsExactlyAsync<IOException>(async () => await supervisor.ReadAsync(CancellationToken.None));
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual(CollectorWorker.ParentLostExitCode, child.ExitCode,
+                "Must be active-provider EOF containment, not the deadline/failsafe or parent cleanup.");
+            Assert.AreEqual(31, supervisor.LastExitCode);
+            Assert.IsFalse(supervisor.CleanupPending);
+        }
+        finally
+        {
+            // No tree/PID kill fallback: the test child's own30s failsafe bounds a broken fixture.
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(35));
+        }
+    }
+
+    [TestMethod]
+    public async Task PowerRetirementFencesAResultAlreadyQueuedForUiPublication()
+    {
+        await Task.Run(() =>
+        {
+            using var context = new DashboardTests.FixtureUiContext();
+            context.Run(async () =>
+            {
+                await using var provider = Create("managed");
+                await using var model = new MainViewModel(provider);
+                Task? retirement = null;
+                context.BeforeDispatch = () =>
+                {
+                    context.BeforeDispatch = null;
+                    retirement = model.RetireForPowerTransition();
+                };
+                await model.LoadAsync(CancellationToken.None);
+                Assert.IsNotNull(retirement);
+                Assert.AreEqual(0, model.HistoryFrameCount, "An old queued result must not cross the power fence.");
+                Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A"));
+                await retirement;
+                await model.StopForPowerTransitionAsync();
+                Assert.IsFalse(provider.CleanupPending);
+            });
+        }).WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task PowerTransitionRetiresIdleOrBusySessionAndNeverResumes(bool busy)
+    {
+        await using var provider = Create(busy ? "late" : "managed", TimeSpan.FromSeconds(10));
+        await using var model = new MainViewModel(provider);
+        Assert.IsTrue(model.RequiresPowerNotifications);
+        await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual(1, model.HistoryFrameCount);
+        var read = busy ? model.LoadAsync(CancellationToken.None) : Task.CompletedTask;
+        // Same thread-safe entry point used by the OS notification BEFORE Dispatcher completion.
+        await Task.Run(model.RetireForPowerTransition);
+        Assert.IsFalse(model.CanRefresh);
+        await read;
+        await model.StopForPowerTransitionAsync();
+        await model.StopForPowerTransitionAsync(); // Duplicate Suspend/Resume must be idempotent.
+        Assert.AreEqual(DashboardState.Stopped, model.State);
+        Assert.AreEqual(0, model.HistoryFrameCount);
+        Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason == "PowerLifecycleRequiresNewSession"));
+        StringAssert.Contains(model.RefreshGuidance, "no automatic resume");
+        Assert.IsFalse(provider.CleanupPending);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => model.LoadAsync(CancellationToken.None));
+    }
+
     private sealed class IndexedCatalog : IReadOnlyList<MetricCapability>
     {
         public int Count => 1;

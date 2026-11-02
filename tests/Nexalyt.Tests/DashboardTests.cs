@@ -540,9 +540,10 @@ public sealed class DashboardTests
     }
 
     // Managed test pump only: no WPF Window, Dispatcher, native import or UI launch.
-    private sealed class FixtureUiContext : SynchronizationContext, IDisposable
+    internal sealed class FixtureUiContext : SynchronizationContext, IDisposable
     {
         private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
+        public Action? BeforeDispatch { get; set; }
 
         public override void Post(SendOrPostCallback callback, object? state) => _queue.Add((callback, state));
 
@@ -556,6 +557,7 @@ public sealed class DashboardTests
                 task.GetAwaiter().OnCompleted(_queue.CompleteAdding);
                 foreach (var (callback, state) in _queue.GetConsumingEnumerable())
                 {
+                    BeforeDispatch?.Invoke();
                     callback(state);
                 }
 

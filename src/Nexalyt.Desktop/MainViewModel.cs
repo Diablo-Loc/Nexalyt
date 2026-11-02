@@ -37,6 +37,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private Task? _cancelRequest;
     private TaskCompletionSource? _drained;
     private bool _stopping;
+    private int _powerTransition;
     private long _acceptedAt;
     private long _acceptedFrequency;
     private DashboardState _state;
@@ -94,7 +95,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public DashboardState State => _state;
     private bool CanUseIdleHistory => !_stopping && _drained is null;
     private bool CollectorRetired => _provider is IsolatedObservationProvider { IsRetired: true };
-    public bool CanRefresh => CanUseIdleHistory && !CollectorRetired;
+    public bool RequiresPowerNotifications => _provider is IsolatedObservationProvider;
+    public bool CanRefresh => CanUseIdleHistory && !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
     public bool CanCancel => State == DashboardState.Refreshing;
     public string Status => $"Monitor — {State} — live activation remains gated; no optimization";
     public string ReadingSummary => State == DashboardState.Ready
@@ -118,6 +120,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 ? " Choose Refresh to retry manually. No automatic retry or elevation."
                 : " Waiting for the owned attempt to drain before retry. No automatic retry or elevation."),
             DashboardState.Stopping => "Stopping: waiting for the owned read and callbacks. No replacement worker or new refresh is allowed.",
+            DashboardState.Stopped when Volatile.Read(ref _powerTransition) != 0 =>
+                "Power lifecycle protection stopped this session. A new authorized session is required; no automatic resume or current values.",
             DashboardState.Stopped => "Monitor stopped. This monitor instance cannot restart; no current values are retained.",
             _ when Cards.All(card => card.Reason == "LiveAdapterNotActivated" && card.Capability.Api == "NotActivated") =>
                 "Live collection is inactive by design. Refresh cannot activate adapters. N/A does not mean a hardware fault.",
@@ -179,7 +183,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         TaskCompletionSource drained;
         lock (_lifecycleGate)
         {
-            if (_stopping || _drained is not null || CollectorRetired)
+            if (_stopping || _drained is not null || CollectorRetired || Volatile.Read(ref _powerTransition) != 0)
             {
                 throw new InvalidOperationException("DashboardNotReadyForRefresh");
             }
@@ -207,7 +211,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 return (Observations: observations, Frame: frame, Outcome: outcome);
             }, cancellation.Token);
 
-            if (_stopping || cancellation.IsCancellationRequested)
+            if (_stopping || cancellation.IsCancellationRequested || CollectorRetired || Volatile.Read(ref _powerTransition) != 0)
             {
                 SetCards(MissingCards("RefreshCancelled"));
                 SetState(_stopping ? DashboardState.Stopping : DashboardState.Cancelled);
@@ -324,6 +328,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
     }
 
+    // Thread-safe event boundary ONLY: retire the transport immediately, without touching UI-bound state.
+    public Task RetireForPowerTransition()
+    {
+        if (_provider is not IsolatedObservationProvider isolated) { return Task.CompletedTask; }
+        Interlocked.Exchange(ref _powerTransition, 1);
+        return isolated.StopAsync();
+    }
+
+    // UI-affine completion, also used if power-notification registration is unavailable.
+    public async Task StopForPowerTransitionAsync()
+    {
+        _ = RetireForPowerTransition(); // StopAsync observes that same owned task and reports cleanup faults.
+        await StopAsync();
+    }
+
     public async Task StopAsync()
     {
         Task? drain;
@@ -353,7 +372,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             }
         }
 
-        SetCards(MissingCards("MonitorStopped"));
+        SetCards(MissingCards(Volatile.Read(ref _powerTransition) != 0 ? "PowerLifecycleRequiresNewSession" : "MonitorStopped"));
         SetState(DashboardState.Stopped);
         _lastAccepted = null;
         ClearHistoryCore();

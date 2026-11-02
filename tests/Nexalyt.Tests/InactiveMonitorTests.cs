@@ -34,6 +34,9 @@ public sealed class InactiveMonitorTests
     public async Task ViewModelShowsMissingAndReasonInsteadOfInventedZero()
     {
         await using var viewModel = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        Assert.IsFalse(viewModel.RequiresPowerNotifications);
+        await viewModel.RetireForPowerTransition(); // Default inactive startup never registers a power listener.
+        Assert.IsTrue(viewModel.CanRefresh);
         await viewModel.LoadAsync(CancellationToken.None);
         StringAssert.Contains(viewModel.ReadingsText, "N/A % [Unavailable]");
         StringAssert.Contains(viewModel.ReadingsText, "LiveAdapterNotActivated");

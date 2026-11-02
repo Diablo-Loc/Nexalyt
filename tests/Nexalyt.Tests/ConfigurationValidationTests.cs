@@ -304,6 +304,12 @@ public sealed partial class ConfigurationValidationTests
         var lifecycle = File.ReadAllText(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml.cs"));
         StringAssert.Contains(lifecycle, "await _viewModel.StopAsync();");
         StringAssert.Contains(lifecycle, "await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);");
+        StringAssert.Contains(lifecycle, "if (_viewModel.RequiresPowerNotifications)");
+        StringAssert.Contains(lifecycle, "SystemEvents.PowerModeChanged += OnPowerModeChanged;");
+        StringAssert.Contains(lifecycle, "SystemEvents.PowerModeChanged -= OnPowerModeChanged;");
+        StringAssert.Contains(lifecycle, "PowerModes.Suspend or PowerModes.Resume");
+        Assert.IsTrue(lifecycle.IndexOf("_viewModel.RetireForPowerTransition();", StringComparison.Ordinal) <
+            lifecycle.IndexOf("Dispatcher.InvokeAsync", StringComparison.Ordinal));
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")]

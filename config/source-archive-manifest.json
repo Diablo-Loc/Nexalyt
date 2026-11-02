@@ -114,6 +114,7 @@
     "src/Nexalyt.Modules.Telemetry/packages.lock.json",
     "src/Nexalyt.Modules.Telemetry/InactiveMeasurementProvider.cs",
     "src/Nexalyt.Modules.Telemetry/CollectorProtocol.cs",
+    "src/Nexalyt.Modules.Telemetry/CollectorWorker.cs",
     "src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs",
     "src/Nexalyt.Modules.Telemetry/IWindowsSystemReader.cs",
     "src/Nexalyt.Modules.Telemetry/HistoryFrame.cs",

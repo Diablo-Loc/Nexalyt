@@ -46,6 +46,7 @@ public sealed class MetricCard
             "RefreshInProgress" => "Reading a new snapshot…",
             "RefreshCancelled" => "Refresh cancelled. No late result will be displayed.",
             "MonitorStopped" => "Monitoring stopped.",
+            "PowerLifecycleRequiresNewSession" => "Power monitoring changed or could not be established. This session is stopped; no automatic resume.",
             "CollectorReadTimedOut" => "The collector deadline expired. This session cannot restart; no late value is displayed.",
             "CollectorSessionRetired" => "The collector session is retired and cannot restart. See the monitor guidance.",
             "CollectorCleanupUnconfirmed" => "Collector cleanup is not confirmed. Do not start a replacement; request review.",

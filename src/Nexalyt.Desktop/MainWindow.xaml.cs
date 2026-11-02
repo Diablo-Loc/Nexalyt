@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace Nexalyt.Desktop;
 
@@ -14,6 +15,8 @@ public partial class MainWindow : Window
     private bool _loaded;
     private bool _closing;
     private bool _allowClose;
+    private bool _powerSubscribed;
+    private int _powerPosted;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -35,15 +38,36 @@ public partial class MainWindow : Window
         }
 
         _loaded = true;
+        if (_viewModel.RequiresPowerNotifications)
+        {
+            try { SystemEvents.PowerModeChanged += OnPowerModeChanged; _powerSubscribed = true; }
+            catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.ExternalException or System.Security.SecurityException)
+            {
+                try { await _viewModel.StopForPowerTransitionAsync(); }
+                catch (System.IO.IOException) { /* Keep cleanup-unconfirmed guidance visible. */ }
+                return; // No first read without power lifecycle protection.
+            }
+        }
         _freshnessTimer.Start();
-        await _viewModel.LoadAsync(CancellationToken.None);
+        await RefreshIfReadyAsync();
     }
 
     private async void OnRefresh(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.CanRefresh)
+        await RefreshIfReadyAsync();
+    }
+
+    private async Task RefreshIfReadyAsync()
+    {
+        if (!_viewModel.CanRefresh) { return; }
+        try { await _viewModel.LoadAsync(CancellationToken.None); }
+        catch (InvalidOperationException error) when (error.Message == "DashboardNotReadyForRefresh" &&
+            _viewModel.RequiresPowerNotifications && !_viewModel.CanRefresh)
         {
-            await _viewModel.LoadAsync(CancellationToken.None);
+            // A background power notification can retire admission after the UI readiness check.
+            _freshnessTimer.Stop();
+            try { await _viewModel.StopForPowerTransitionAsync(); }
+            catch (System.IO.IOException) { /* Keep cleanup-unconfirmed guidance visible. */ }
         }
     }
 
@@ -55,6 +79,27 @@ public partial class MainWindow : Window
     }
 
     private void OnFreshnessTick(object? sender, EventArgs e) => _viewModel.ExpireReadings();
+
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode is not (PowerModes.Suspend or PowerModes.Resume)) { return; }
+        // This event can arrive off Dispatcher: fence the transport before queueing UI completion.
+        _ = _viewModel.RetireForPowerTransition();
+        if (Interlocked.Exchange(ref _powerPosted, 1) != 0) { return; }
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            _freshnessTimer.Stop();
+            try { await _viewModel.StopForPowerTransitionAsync(); }
+            catch (System.IO.IOException) { /* StopAsync leaves explicit cleanup-unconfirmed state. */ }
+        });
+    }
+
+    private void DetachPowerEvents()
+    {
+        if (!_powerSubscribed) { return; }
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        _powerSubscribed = false;
+    }
 
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
@@ -70,6 +115,7 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        DetachPowerEvents();
         _freshnessTimer.Stop();
         // Keep UI responsive while draining; no synchronous wait or abandoned read.
         try { await _viewModel.StopAsync(); }
@@ -87,6 +133,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        DetachPowerEvents();
         _freshnessTimer.Stop();
         _freshnessTimer.Tick -= OnFreshnessTick;
         Loaded -= OnLoaded;

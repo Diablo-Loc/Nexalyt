@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
@@ -21,6 +22,14 @@ internal static class Program
             {
                 var request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None);
                 var mode = request.ProviderId["fixture/".Length..];
+                if (mode is "managed" or "managed-hang" or "parent-loss")
+                {
+                    // Test-only last-resort self-exit: even a failing parent-loss assertion must not leave a fixture forever.
+                    using var failsafe = new Timer(_ => Environment.Exit(99), null, TimeSpan.FromSeconds(30), Timeout.InfiniteTimeSpan);
+                    return await CollectorWorker.RunAsync(new ManagedProvider(request, output), input, output, request,
+                        mode == "managed-hang" ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(10));
+                }
+                if (mode == "supervisor") { return await RunSupervisorAsync(request, input, output); }
                 if (mode == "hang") { await Task.Delay(Timeout.Infinite); }
                 if (mode == "crash") { return 17; }
                 if (mode == "stderr") { await Console.Error.WriteAsync(new string('x', 256 * 1024)); await Console.Error.FlushAsync(); }
@@ -55,5 +64,50 @@ internal static class Program
             }
         }
         catch (EndOfStreamException) { return 0; }
+    }
+
+    // A test parent, NOT a collector. It creates exactly one fixture then crashes itself on the next request.
+    private static async Task<int> RunSupervisorAsync(CollectorProtocol.Request request, Stream input, Stream output)
+    {
+        var executable = Environment.ProcessPath!;
+        var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(executable)));
+        await using var child = new IsolatedObservationProvider(executable, hash, "fixture/parent-loss", [PidCapability], TimeSpan.FromSeconds(20));
+        var marker = (await child.ReadAsync(CancellationToken.None)).Single();
+        var measurement = new Measurement(PidCapability.MetricId, marker.Measurement.Value, PidCapability.Unit,
+            DateTimeOffset.UtcNow, request.ProviderId, MeasurementQuality.Synthetic, "OwnedFixturePid");
+        var observation = new MetricObservation(Guid.NewGuid(), "fixture", "1", PidCapability, 0, 0, 0, 1000, null, 0, measurement);
+        await CollectorProtocol.WriteReplyAsync(output, new(1, request.RequestId, [observation]), CancellationToken.None);
+        await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None);
+        Environment.Exit(31); // Deliberately bypasses child.DisposeAsync: proves the child's own EOF containment.
+        return 31;
+    }
+
+    private static readonly MetricCapability PidCapability = new("fixture.pid", "count", "supplied-only", "test-only");
+
+    private sealed class ManagedProvider(CollectorProtocol.Request first, Stream output) : IObservationProvider
+    {
+        private readonly Guid _session = Guid.NewGuid();
+        private long _sequence;
+        public string Id => first.ProviderId;
+        public IReadOnlyList<MetricCapability> Capabilities { get; } = [first.ProviderId == "fixture/parent-loss"
+            ? PidCapability : new("fixture.value", "%", "supplied-only", "test-only")];
+
+        public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var capability = Capabilities[0];
+            var measurement = new Measurement(capability.MetricId, Id == "fixture/parent-loss" ? Environment.ProcessId : 0,
+                capability.Unit, DateTimeOffset.UtcNow, Id, MeasurementQuality.Synthetic, "ManagedFixtureOnly");
+            var sequence = _sequence++;
+            var observation = new MetricObservation(_session, "fixture", "1", capability, sequence, sequence, sequence, 1000, null, 0, measurement);
+            if (Id == "fixture/parent-loss")
+            {
+                // Controlled fault injection: observable marker BEFORE this provider blocks inside the real worker.
+                await CollectorProtocol.WriteReplyAsync(output, new(1, first.RequestId, [observation]), CancellationToken.None);
+                Thread.Sleep(Timeout.Infinite);
+            }
+            if (Id == "fixture/managed-hang") { Thread.Sleep(Timeout.Infinite); }
+            return Array.AsReadOnly<MetricObservation>([observation]);
+        }
     }
 }

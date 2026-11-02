@@ -24,6 +24,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private HistoryFrame? _previous;
     private bool _retired;
     private bool _cleanupPending;
+    private int? _lastExitCode;
 
     public IsolatedObservationProvider(string executable, string sha256, string providerId,
         IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout)
@@ -65,6 +66,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     public IReadOnlyList<MetricCapability> Capabilities => _catalog;
     public bool IsRetired { get { lock (_gate) { return _retired; } } }
     public bool CleanupPending { get { lock (_gate) { return _cleanupPending; } } }
+    public int? LastExitCode { get { lock (_gate) { return _lastExitCode; } } }
 
     public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
     {
@@ -200,7 +202,15 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         await _stop.CancelAsync().ConfigureAwait(false);
         Task? drain;
         lock (_gate) { drain = _drained?.Task; }
-        if (drain is not null) { await drain.WaitAsync(_readTimeout + CleanupTimeout + TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
+        if (drain is not null)
+        {
+            try { await drain.WaitAsync(_readTimeout + CleanupTimeout + TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
+            catch (TimeoutException)
+            {
+                lock (_gate) { _cleanupPending = true; }
+                throw new IOException("CollectorCleanupUnconfirmed");
+            }
+        }
         await CleanupAsync(graceful: true).ConfigureAwait(false);
         _previous = null;
         _stop.Dispose();
@@ -229,11 +239,12 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             // Kill acknowledgement alone is not cleanup. Observe all owned pipe tasks before releasing handles.
             if (_exchange is { } exchange) { await ObserveAsync(exchange, deadline.Token).ConfigureAwait(false); }
             if (_stderr is { } stderr) { await ObserveAsync(stderr, deadline.Token).ConfigureAwait(false); }
+            var exitCode = process.ExitCode;
             process.Dispose();
             _process = null;
             _exchange = null;
             _stderr = null;
-            lock (_gate) { _cleanupPending = false; }
+            lock (_gate) { _lastExitCode = exitCode; _cleanupPending = false; }
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

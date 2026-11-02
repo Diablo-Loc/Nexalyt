@@ -10,11 +10,24 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '384C1B41410338ED528AC034D46920924B312A4BA8909A2719B4A701F27AFCBC') {
+        if ($processHash -cne '2C454FF6A2DCF3159E824230BAF0DB1AF5629A476B68D251D9FEC028D1A57D83') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match 'Process\.Start|\.Kill\s*\(') {
         throw "Forbidden system/dependency access: $RelativePath"
+    }
+    $workerBoundary = 'src/Nexalyt.Modules.Telemetry/CollectorWorker.cs'
+    if ($RelativePath -ceq $workerBoundary) {
+        $workerCanonical = $Content.Replace("`r`n", "`n")
+        $workerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($workerCanonical)))
+        if ($workerHash -cne '1A021B3914875037F86A13D3E70EBBE145EB079118345D4AB19D48A1EE3558F9') {
+            throw 'Collector worker source drift: review ADR0015, child-only termination, tests and exact hash before changing this pin.'
+        }
+    } elseif ($Content -match '\bEnvironment\.(Exit|FailFast)\s*\(') {
+        throw "Worker-only termination outside child boundary: $RelativePath"
+    }
+    if ($RelativePath -clike 'src/Nexalyt.Desktop/*' -and $Content -match '\bCollectorWorker\b') {
+        throw "Worker execution/reference in Desktop is forbidden: $RelativePath"
     }
     $boundary = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'
     if ($RelativePath -ceq $boundary) {
