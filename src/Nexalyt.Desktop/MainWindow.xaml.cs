@@ -102,6 +102,12 @@ public partial class MainWindow : Window
         double previousWorkerCpu = 0;
         double previousElapsed = 0;
         var highCpuIntervals = 0;
+        var phase = "IdleBaseline";
+        string? failureCode = null;
+        bool? visibleBeforeStart = null;
+        bool? enabledBeforeStart = null;
+        string? stateBeforeStart = null;
+        var monitoringStartRequested = false;
         async Task CaptureAsync()
         {
             var ui = await Task.Run(() =>
@@ -135,16 +141,21 @@ public partial class MainWindow : Window
                 WorkerHandles = worker?.Handles,
                 EffectiveCapacityCpuPercent = percent
             });
-            if (highCpuIntervals >= 3 || points.Count >= 60) { failed = true; }
+            if (highCpuIntervals >= 3 || points.Count >= 60)
+            {
+                failed = true;
+                failureCode ??= highCpuIntervals >= 3 ? "CpuBudgetExceeded" : "ResourcePointBoundExceeded";
+            }
             if (ui.PrivateBytes + (worker?.PrivateBytes ?? 0) > 350L * 1024 * 1024)
             {
                 failed = true;
+                failureCode ??= "PrivateMemoryBudgetExceeded";
                 // Caller awaits Stop: no unobserved cleanup task or automatic retry.
             }
         }
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (_viewModel.State == DashboardState.Faulted) { failed = true; }
+            if (_viewModel.State == DashboardState.Faulted) { failed = true; failureCode ??= "MonitoringFaulted"; }
             if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || _viewModel.MonitoringSamples <= observations.Count) { return; }
             var values = _viewModel.Cards.Select(card => card.Observation).Where(item => item is not null).ToArray();
             measured += values.Count(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured);
@@ -152,8 +163,39 @@ public partial class MainWindow : Window
             {
                 measuredMetrics.Add(item!.Capability.MetricId);
             }
-            if (values.Any(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Synthetic)) { failed = true; }
+            if (values.Any(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Synthetic))
+            {
+                failed = true;
+                failureCode ??= "SyntheticValueRejected";
+            }
             observations.Add(new { Sample = _viewModel.MonitoringSamples, Values = values });
+        }
+        void WriteReport(bool passed)
+        {
+            var collector = _viewModel.IsolatedCollector;
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                DevelopmentLab = true,
+                MvpFlowPassed = passed,
+                FailurePhase = failed ? phase : null,
+                FailureCode = failureCode,
+                MonitoringStartRequested = monitoringStartRequested,
+                WindowVisibleBeforeStart = visibleBeforeStart,
+                StartEnabledBeforeAttempt = enabledBeforeStart,
+                StateBeforeStart = stateBeforeStart,
+                Samples = _viewModel.MonitoringSamples,
+                HistoryFrames = _viewModel.HistoryFrameCount,
+                BoundHistoryRows = HistoryGrid.Items.Count,
+                MeasuredValues = measured,
+                CleanupPending = collector?.CleanupPending,
+                LastExitCode = collector?.LastExitCode,
+                UiVisible = IsVisible,
+                EffectiveLogicalProcessors = Environment.ProcessorCount,
+                DgpuWake = "NotTested_NoPassiveEvidence",
+                Observations = observations,
+                Resources = points
+            }));
+            Console.Out.Flush();
         }
         _viewModel.PropertyChanged += Changed;
         try
@@ -161,14 +203,29 @@ public partial class MainWindow : Window
             await CaptureAsync();
             await Task.Delay(TimeSpan.FromSeconds(10)); // Visible idle baseline; zero hardware reads.
             await CaptureAsync();
-            if (!IsVisible || !StartMonitoringButton.IsEnabled || failed) { throw new InvalidOperationException("LabWindowNotReady"); }
+            phase = "StartReadiness";
+            visibleBeforeStart = IsVisible;
+            enabledBeforeStart = StartMonitoringButton.IsEnabled;
+            stateBeforeStart = _viewModel.State.ToString();
+            if (!IsVisible || !StartMonitoringButton.IsEnabled || failed)
+            {
+                failureCode ??= !IsVisible ? "WindowNotVisible" : !StartMonitoringButton.IsEnabled ? "StartUnavailable" : "ReadinessFailed";
+                throw new InvalidOperationException("LabWindowNotReady");
+            }
+            phase = "Monitoring";
+            monitoringStartRequested = true;
             StartMonitoringButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             var completion = _viewModel.MonitoringCompletion;
             while (!completion.IsCompleted)
             {
                 await Task.WhenAny(completion, Task.Delay(TimeSpan.FromSeconds(2)));
                 await CaptureAsync();
-                if (failed || watch.Elapsed >= stopWatchdog) { failed = true; await _viewModel.StopMonitoringAsync(); }
+                if (failed || watch.Elapsed >= stopWatchdog)
+                {
+                    failed = true;
+                    failureCode ??= "TrialDeadlineExceeded";
+                    await _viewModel.StopMonitoringAsync();
+                }
             }
             await completion;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -178,36 +235,14 @@ public partial class MainWindow : Window
             var passed = !failed && _viewModel.MonitoringSamples == 30 && history == 30 && rows == 30 &&
                 measuredMetrics.Contains("cpu.utilization") && measuredMetrics.Contains("memory.physical.used.percent") &&
                 _viewModel.State == DashboardState.Stopped && !collector.CleanupPending && collector.LastExitCode == 0;
-            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
-            {
-                DevelopmentLab = true,
-                MvpFlowPassed = passed,
-                Samples = _viewModel.MonitoringSamples,
-                HistoryFrames = history,
-                BoundHistoryRows = rows,
-                MeasuredValues = measured,
-                collector.CleanupPending,
-                collector.LastExitCode,
-                UiVisible = IsVisible,
-                EffectiveLogicalProcessors = Environment.ProcessorCount,
-                DgpuWake = "NotTested_NoPassiveEvidence",
-                Observations = observations,
-                Resources = points
-            }));
-            Console.Out.Flush();
+            WriteReport(passed);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             failed = true;
+            failureCode ??= "TrialOperationFailed";
             try { await _viewModel.StopMonitoringAsync(); } catch (System.IO.IOException) { /* Do not abandon an unconfirmed worker. */ }
-            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
-            {
-                DevelopmentLab = true,
-                MvpFlowPassed = false,
-                Reason = "LabStoppedOnFault",
-                CleanupPending = _viewModel.IsolatedCollector?.CleanupPending
-            }));
-            Console.Out.Flush();
+            WriteReport(false); // Preserve partial bounded evidence; never replace missing resource/exit data with zero.
         }
         finally { _viewModel.PropertyChanged -= Changed; }
         if (_viewModel.IsolatedCollector is { CleanupPending: false }) { Close(); }
