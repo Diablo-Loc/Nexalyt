@@ -2,11 +2,11 @@
 
 Status: waiting for owner-provided, authorized environment. No host provisioning or update authorized. Finding severity remains Medium. Local automated passes cannot close it.
 
-Current Development Lab result: the one owner-approved CPU/RAM run on current23H2 completed; permission consumed. See [actual result and limits](#01c8-single-conditional-cpuram-native-lab-packet). M03 supported-client qualification remains Open. Earlier proposals below are historical where superseded by the dated owner strategy and result; they do not authorize another run.
+Current Development Lab result2026-11-03: exact8f976c2 consolidated batch is consumed and incomplete/FAIL overall;two completed sessions provide611 real frames/manual Stop/fresh Start/10min retention evidence. No further live authority. See [actual result and limits](#consolidated-cpuram-qualification--2026-11-03). M03 supported-client qualification remains Open. Earlier proposals/results below are historical where superseded by the current dated outcome;they do not authorize another run.
 
 ## Consolidated CPU/RAM qualification — 2026-11-03
 
-Status: prepared,approval PENDING. Purpose is one combined functional/retention/restart qualification of the current CPU/RAM version;not full Phase01,Private Beta,accuracy or performance acceptance. All earlier native permissions are consumed. No UI/native/reference launched during preparation.
+Status: owner-approved exact packet now CONSUMED1/1 UI,2 Starts;whole batch FAIL/incomplete. Session1 real manual Stop16 frames;session2 fresh Start after confirmed cleanup then595 frames/600s limit/history298. Both worker exits0/CleanupPending=false/null read diagnostics/distinct sessions. Agent missed120s next-Start window during context compaction;controller ControllerDeadlineExceeded ended only its held UI/exit-1. No session3,normal final Close,post-emergency independent worker observation,retry or remaining native authority. This is an orchestration/handoff failure after a successful long report,not a reported collector fault. Functional long/retention/first-restart evidence is retained separately from overall failed acceptance. Resource performance remains Inconclusive under uncontrolled UIA;no Beta/8h/dGPU/startup-fix claim.9 raw files/hash index and analysis under artifacts/cpu-ram-qualification-20261103-01;14 posthashes/26 trust paths/6 runtime signatures unchanged,0 exact UI Windows. Original approved scope below is historical;it does not authorize another trial.
 
 | Field | Frozen proposal and acceptance boundary |
 | --- | --- |
@@ -21,7 +21,7 @@ Status: prepared,approval PENDING. Purpose is one combined functional/retention/
 | Performance / accuracy | Current UIA client/request load is unknown;this batch cannot by itself close performance gates. Record actual resource/heap/GC evidence but declare UIA-affected samples Inconclusive,no threshold change/accessibility disable/client process kill. Historical limited CPU/RAM reference screen retained with6 source files identical;this is code continuity,not fresh parity. No new WMI/PDH/CIM/reference process is requested |
 | Exclusions | No GPU/battery collector,recording/AppData,Administrator,driver/service/Registry/security/ACL/settings changes,stress,tool install,OS sleep or Phase02. No human G03 sign-off implied. Startup cause/HR12/M03 Open,G03 HUMAN Commercial Release Pending |
 
-Current UIA pressure remains a performance qualification limitation,not an excuse to rewrite history/buffer or block all functional work. One new exact owner decision is required before execution;there is currently no trial directory/launch.claim. Existing controller default path remains read-only preflight.
+Current UIA pressure remains a performance qualification limitation,not an excuse to rewrite history/buffer or block all functional work. This exact trial directory/launch.claim now exists and blocks replacement. Permission is consumed;do not run ExecuteApprovedBatch or new markers. Default controller remains read-only preflight;raw static NativeApproval=PENDING is not an authority ledger. See owner-approval.json and the actual outcome above.
 
 ## First-read diagnostic candidate — 2026-11-03
 
