@@ -1,5 +1,7 @@
 # Nexalyt repository instructions
 
+Latest2026-11-03 preparation: frozen1108ad6 candidate/21-fixture bounded controller are prepared for a separate owner lab decision ONLY. No Nexalyt UI/native/reference was launched; native authority remains0. Current packet includes a NEW proposed exact-held-UI emergency termination contingency, NOT covered by the older owned-worker permission and NOT approved by code/fixture approval or Continue. Default controller is preflight only; do not invoke ExecuteApprovedBatch/Start markers or native Start without explicit approval of the current packet. Startup reliability remains Open (fresh219ms fixture is not its fix); HR12/M03 Open/G03 HUMAN Pending. Read PROJECT_STATUS/current packet; do not rebuild frozen artifacts for docs-only checkpoints or manufacture unchanged retry/review work.
+
 Owner2026-11-03 explicitly approved code/fixture implementation of the existing packet's opt-in10min/600-frame sessions and explicit fresh-session Start again after confirmed cleanup. Preserve default inactive/legacy30-frame100s profile,2s read/10s idle/5s cleanup/private trust/resource aborts, bounded history/diagnostics and no automatic restart. This is NOT native execution authority. Initial optimized-candidate fixture startup timeout remains Open despite subsequent passes; keep HR12/M03 Open/G03 HUMAN Pending. Current work/results/next step in PROJECT_STATUS supersede older continuation suggestions below; no further native/reference run, OS change or Phase02 is authorized.
 
 ## Authorized scope
