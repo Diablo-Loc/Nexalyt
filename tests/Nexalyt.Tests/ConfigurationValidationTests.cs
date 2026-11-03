@@ -297,21 +297,32 @@ public sealed partial class ConfigurationValidationTests
         Assert.AreEqual("PerMonitorV2", manifest.Descendants(settings + "dpiAwareness").Single().Value);
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         var buttons = document.Descendants(presentation + "Button").ToArray();
-        Assert.AreEqual(5, buttons.Length);
+        Assert.AreEqual(8, buttons.Length);
         foreach (var button in buttons)
         {
             Assert.IsTrue(button.Attribute("Content")!.Value.StartsWith('_'));
             Assert.IsFalse(string.IsNullOrWhiteSpace(button.Attribute("AutomationProperties.Name")!.Value));
-            var handler = button.Attribute("Click")!.Value;
-            Assert.IsNotNull(typeof(MainWindow).GetMethod(handler,
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+            if (button.Attribute("Click") is { } click)
+            {
+                Assert.IsNotNull(typeof(MainWindow).GetMethod(click.Value,
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+            }
+            else
+            {
+                Assert.IsTrue(button.Attribute(xaml + "Name")!.Value is "StartRecordingButton" or "StopRecordingButton");
+                Assert.IsTrue(button.Attribute("IsEnabled")!.Value is "{Binding CanStartRecording}" or "{Binding CanStopRecording}");
+            }
         }
 
         var composition = File.ReadAllText(Path.Combine(root, "src/Nexalyt.Desktop/App.xaml.cs"));
         StringAssert.Contains(composition, "new InactiveMeasurementProvider(");
         Assert.IsFalse(composition.Contains("new WindowsObservationProvider(", StringComparison.Ordinal));
         var lifecycle = File.ReadAllText(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml.cs"));
-        StringAssert.Contains(lifecycle, "await _viewModel.StopAsync();");
+        var closing = lifecycle[lifecycle.IndexOf("private async void OnClosing", StringComparison.Ordinal)..];
+        StringAssert.Contains(closing, "var stop = _viewModel.StopAsync();");
+        StringAssert.Contains(closing, "await stop;");
+        Assert.IsTrue(closing.IndexOf("var stop = _viewModel.StopAsync();", StringComparison.Ordinal) <
+            closing.IndexOf("await cancelTrial();", StringComparison.Ordinal), "Close must fence Live before awaiting guard cancellation.");
         StringAssert.Contains(lifecycle, "await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);");
         StringAssert.Contains(lifecycle, "if (_viewModel.RequiresPowerNotifications)");
         StringAssert.Contains(lifecycle, "SystemEvents.PowerModeChanged += OnPowerModeChanged;");

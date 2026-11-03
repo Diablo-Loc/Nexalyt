@@ -78,6 +78,11 @@ public partial class MainWindow : Window
             _viewModel.ConfirmPowerNotificationsReady();
         }
         _freshnessTimer.Start();
+        if (_viewModel.IsPrivatePreview)
+        {
+            if (_developmentLab) { await StartPrivatePreviewAsync(); }
+            return; // A missing/untrusted Preview must not refresh as if it were Live.
+        }
         if (_viewModel.CanStartMonitoring) { StartMonitoringButton.Focus(); }
         if (!_viewModel.RequiresPowerNotifications) { await RefreshIfReadyAsync(); }
     }
@@ -105,7 +110,7 @@ public partial class MainWindow : Window
 
     private async void OnStartMonitoring(object sender, RoutedEventArgs e)
     {
-        if (!_viewModel.CanStartMonitoring) { return; }
+        if (_viewModel.IsPrivatePreview || !_viewModel.CanStartMonitoring) { return; }
         if (_developmentLab && !_trialStarting)
         {
             if (_developmentTrialTask is { IsCompleted: false }) { return; }
@@ -128,32 +133,44 @@ public partial class MainWindow : Window
     private async void OnStopMonitoring(object sender, RoutedEventArgs e)
     {
         _trialStopRequested = true;
-        if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
         try
         {
-            await _viewModel.StopMonitoringAsync();
+            // Fence Live immediately; cancelling the guard first can defer the actual Stop behind callbacks.
+            var stop = _viewModel.StopMonitoringAsync();
+            if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
+            await stop;
             if (_developmentTrialTask is { } trial) { await trial; }
         }
         catch (System.IO.IOException) { /* Keep unconfirmed-cleanup guidance visible. */ }
     }
 
-    // Explicit private Development Lab only; no native activation in tests/default startup.
+    // Exactly one auto-start per verified Preview Window; recording controls cannot activate collectors.
+    internal Task StartPrivatePreviewAsync()
+    {
+        if (!_developmentLab || !_viewModel.IsPrivatePreview) { throw new InvalidOperationException("PrivatePreviewNotEnabled"); }
+        if (_developmentTrialTask is not null) { return _developmentTrialTask; }
+        var cancellation = new CancellationTokenSource();
+        _cancelDevelopmentTrial = cancellation.CancelAsync;
+        return _developmentTrialTask = RunDevelopmentTrialCoreAsync(false, cancellation, privatePreview: true);
+    }
+
+    // Legacy explicit lab entry point; Preview owns a separate finite auto-start task.
     public Task RunDevelopmentTrialAsync(bool automatedTrial = true)
     {
-        if (!_developmentLab) { throw new InvalidOperationException("DevelopmentLabNotEnabled"); }
+        if (!_developmentLab || _viewModel.IsPrivatePreview) { throw new InvalidOperationException("DevelopmentLabNotEnabled"); }
         if (_developmentTrialTask is not null) { return _developmentTrialTask; }
         var cancellation = new CancellationTokenSource();
         _cancelDevelopmentTrial = cancellation.CancelAsync;
         return _developmentTrialTask = RunDevelopmentTrialCoreAsync(automatedTrial, cancellation);
     }
 
-    private async Task RunDevelopmentTrialCoreAsync(bool automatedTrial, CancellationTokenSource cancellation)
+    private async Task RunDevelopmentTrialCoreAsync(bool automatedTrial, CancellationTokenSource cancellation, bool privatePreview = false)
     {
         using var cancellationLease = cancellation;
         var token = cancellation.Token;
         await Task.Yield(); // Publish the owned guard task before callbacks/Close can observe it.
         var budget = new DevelopmentLab.ResourceBudget(Environment.ProcessorCount, _viewModel.ExtendedSessions);
-        var observations = new List<object>(_viewModel.MonitoringSampleLimit);
+        var observations = new List<object>(privatePreview ? 0 : _viewModel.MonitoringSampleLimit);
         var failed = false;
         var measured = 0;
         var measuredMetrics = new HashSet<string>(StringComparer.Ordinal);
@@ -209,6 +226,7 @@ public partial class MainWindow : Window
                     _ => "MonitoringFaulted",
                 };
             }
+            if (privatePreview) { return; } // Live history owns bounded frames; do not duplicate a lab trace.
             if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || _viewModel.MonitoringSamples <= observations.Count ||
                 observations.Count >= _viewModel.MonitoringSampleLimit) { return; }
             var values = _viewModel.Cards.Select(card => card.Observation).Where(item => item is not null).ToArray();
@@ -232,6 +250,7 @@ public partial class MainWindow : Window
         }
         async Task WriteReportAsync(bool passed)
         {
+            if (privatePreview) { return; } // No telemetry trace or persistence on Preview.
             var collector = _viewModel.IsolatedCollector;
             var readFailure = collector?.LastReadFailure;
             var report = new
@@ -334,7 +353,7 @@ public partial class MainWindow : Window
             if (!failed) { _viewModel.ConfirmMonitoringGuardReady(); }
             await Dispatcher.Yield(DispatcherPriority.DataBind);
             token.ThrowIfCancellationRequested();
-            enabledBeforeStart = StartMonitoringButton.IsEnabled;
+            enabledBeforeStart = privatePreview ? _viewModel.CanStartMonitoring : StartMonitoringButton.IsEnabled;
             stateBeforeStart = _viewModel.State.ToString();
             if (visibleBeforeStart != true || enabledBeforeStart != true || failed)
             {
@@ -344,7 +363,11 @@ public partial class MainWindow : Window
             phase = "Monitoring";
             monitoringStartRequested = true;
             _trialStarting = true;
-            try { StartMonitoringButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); }
+            try
+            {
+                if (privatePreview) { _ = _viewModel.StartMonitoringAsync(); } // Owned/observed through MonitoringCompletion below.
+                else { StartMonitoringButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); }
+            }
             finally { _trialStarting = false; }
             if (!_viewModel.CanStopMonitoring) { failureCode = "StartUnavailable"; throw new InvalidOperationException("LabStartNotAdmitted"); }
             var completion = _viewModel.MonitoringCompletion;
@@ -445,11 +468,15 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
-        if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
         DetachPowerEvents();
         _freshnessTimer.Stop();
-        // Keep UI responsive while draining; no synchronous wait or abandoned read.
-        try { await _viewModel.StopAsync(); }
+        // Close/publication fence must precede guard cancellation; keep ownership while both drain.
+        try
+        {
+            var stop = _viewModel.StopAsync();
+            if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
+            await stop;
+        }
         catch (System.IO.IOException)
         {
             // A failed owned-collector cleanup stays visible; do not claim shutdown or abandon its worker.

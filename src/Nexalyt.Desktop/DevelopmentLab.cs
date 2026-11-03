@@ -14,9 +14,10 @@ public sealed class DevelopmentLab : IDisposable
     public sealed record Manifest(Dictionary<string, string> Ui, Dictionary<string, string> Collector, bool AutomatedTrial, bool ExtendedSessions = false);
     public Nexalyt.Modules.Telemetry.CollectorDeployment Deployment { get; private set; } = null!;
     public bool AutomatedTrial { get; private set; }
+    public bool IsPrivatePreview { get; private set; }
     public bool ExtendedSessions { get; private set; }
 
-    public static DevelopmentLab Open(string manifestPath)
+    public static DevelopmentLab Open(string manifestPath, bool privatePreview = false)
     {
         var lab = new DevelopmentLab();
         try
@@ -30,7 +31,7 @@ public sealed class DevelopmentLab : IDisposable
             var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Nexalyt-PrivateLab");
             var path = Path.GetFullPath(manifestPath);
             if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-                !Path.IsPathFullyQualified(manifestPath) || Path.GetFileName(path) != "lab.json")
+                !Path.IsPathFullyQualified(manifestPath) || Path.GetFileName(path) != (privatePreview ? "preview.json" : "lab.json"))
             {
                 throw new InvalidDataException("LabPathOutsidePrivateRoot");
             }
@@ -44,6 +45,11 @@ public sealed class DevelopmentLab : IDisposable
             lab._held.Add(file);
             if (file.Length is < 1 or > 16 * 1024) { throw new InvalidDataException("LabManifestBounds"); }
             var manifest = JsonSerializer.Deserialize<Manifest>(file, JsonOptions) ?? throw new InvalidDataException("LabManifestInvalid");
+            if (privatePreview && (manifest.AutomatedTrial || !manifest.ExtendedSessions))
+            {
+                throw new InvalidDataException("PreviewRequiresBoundedManualProfile");
+            }
+            lab.IsPrivatePreview = privatePreview;
             var ui = Path.Combine(parent, "ui");
             var collector = Path.Combine(parent, "collector");
             if (!Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar).Equals(ui, StringComparison.OrdinalIgnoreCase))

@@ -64,7 +64,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     internal bool MonitoringTimeLimitReached { get; private set; }
 
     public MainViewModel(IObservationProvider provider, TimeProvider? timeProvider = null, TimeSpan? displayMaximumAge = null,
-        bool enableMonitoring = false, bool extendedSessions = false, Func<IObservationProvider>? newSession = null)
+        bool enableMonitoring = false, bool extendedSessions = false, Func<IObservationProvider>? newSession = null, bool privatePreview = false)
     {
         ArgumentNullException.ThrowIfNull(provider);
         var providerId = provider.Id;
@@ -99,6 +99,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         {
             throw new ArgumentException("Explicit extended monitoring profile required.", nameof(extendedSessions));
         }
+        if (privatePreview && enableMonitoring && !extendedSessions) { throw new ArgumentException("PreviewRequiresBoundedExtendedProfile", nameof(extendedSessions)); }
+        IsPrivatePreview = privatePreview;
         ExtendedSessions = extendedSessions;
         MonitoringSampleLimit = extendedSessions ? 600 : MaximumMonitoringSamples;
         _newSession = newSession;
@@ -116,7 +118,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
         Cards = new ReadOnlyObservableCollection<MetricCard>(_cards);
         HistoryReadings = new ReadOnlyObservableCollection<MetricObservation>(_historyReadings);
-        foreach (var card in MissingCards(enableMonitoring ? "MonitoringNotStarted" : "NotLoaded")) { _cards.Add(card); }
+        foreach (var card in MissingCards(privatePreview ? enableMonitoring ? "LivePreparing" : "PreviewDeploymentUnavailable" : enableMonitoring ? "MonitoringNotStarted" : "NotLoaded")) { _cards.Add(card); }
         HistoryMetrics = Array.AsReadOnly(catalog.Select(item => item.MetricId).ToArray());
         _selectedHistoryMetric = HistoryMetrics[0];
     }
@@ -126,12 +128,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public IReadOnlyList<MetricCard> Cards { get; }
     public string ReadingsText => string.Join(Environment.NewLine, Cards.Select(card => card.Summary));
     public DashboardState State => _state;
+    public bool IsPrivatePreview { get; }
+    public bool CanStartRecording { get; }
+    public bool CanStopRecording { get; }
+    public string RecordingStatus { get; } = "Session Recording is unavailable. Nothing is saved to disk; recent live history stays in bounded RAM only. Recording controls do not start or stop Live Monitoring.";
     private bool CanUseIdleHistory => !_monitoringPreparation && (!_stopping || (_preserveStoppedHistory && State == DashboardState.Stopped)) && _drained is null;
     private bool CollectorRetired => _provider is IsolatedObservationProvider { IsRetired: true };
     public bool RequiresPowerNotifications => _provider is IsolatedObservationProvider;
     public bool CanRefresh => !_monitoringEnabled && CanUseIdleHistory && !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
     public bool CanCancel => !_monitoringEnabled && State == DashboardState.Refreshing;
-    public string Status => _monitoringEnabled
+    public string Status => IsPrivatePreview
+        ? !_monitoringEnabled ? "Live Monitoring: unavailable" : $"Live CPU / RAM: {State}"
+        : _monitoringEnabled
         ? $"CPU / RAM Development Lab — {State} — {MonitoringSamples}/{MonitoringSampleLimit} samples"
         : $"Monitor — {State} — live activation remains gated; no optimization";
     private bool CanRenewSession => ExtendedSessions && _newSession is not null && _monitoringUsed && !_monitoringGuardActive &&
@@ -139,7 +147,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         _monitoringTask?.IsCompleted != false && (_monitoringFailure is null or "RefreshCancelled") &&
         (_provider is not IsolatedObservationProvider isolated || (!isolated.CleanupPending &&
             (isolated.LastExitCode == 0 || (isolated.LastExitCode is null && isolated.IsRetired && isolated.Resources is null))));
-    public bool CanStartMonitoring => _monitoringEnabled && !_shutdown && _powerNotificationsReady && _monitoringGuardReady &&
+    public bool CanStartMonitoring => _monitoringEnabled && (!IsPrivatePreview || !_monitoringUsed) && !_shutdown && _powerNotificationsReady && _monitoringGuardReady &&
         _monitoringCancellation is null && Volatile.Read(ref _powerTransition) == 0 &&
         ((!_monitoringUsed && !_stopping && !CollectorRetired) || CanRenewSession);
     public bool CanStopMonitoring => _monitoringPreparation || _monitoringCancellation is not null;
@@ -147,7 +155,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     internal Task MonitoringCompletion => _monitoringTask ?? Task.CompletedTask;
     internal IsolatedObservationProvider? IsolatedCollector => _provider as IsolatedObservationProvider;
     public bool IsMinimized { get; set; }
-    public string MonitoringNotice => _monitoringEnabled
+    public string MonitoringNotice => IsPrivatePreview
+        ? _monitoringEnabled
+            ? $"CPU/RAM Private Preview: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling, recording or Windows changes."
+            : "Live Monitoring is unavailable because this Preview deployment could not be verified. No collector has started. Use a reviewed private deployment; do not run as Administrator or change Windows security settings."
+        : _monitoringEnabled
         ? $"Read-only CPU/RAM Development Lab. Start explicitly; at most{MonitoringSampleLimit} samples or{MonitoringTimeLimit.TotalSeconds:0}s, then the worker stops. No recording or Windows changes."
         : "Live collection is inactive. Missing readings are N/A, not zero. No Windows changes or optimization.";
     public string ReadingSummary => State == DashboardState.Ready
@@ -157,7 +169,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             $"Invalid: {Cards.Count(card => card.Quality == MeasurementQuality.Invalid)}; " +
             $"Stale: {Cards.Count(card => card.Quality == MeasurementQuality.Stale)}. N/A is not zero."
         : "No current snapshot is displayed. RAM history, if present, is historical only.";
-    public string RefreshGuidance => _monitoringEnabled ? MonitoringGuidance
+    public string RefreshGuidance => IsPrivatePreview ? PreviewGuidance : _monitoringEnabled ? MonitoringGuidance
         : CollectorRetired && State is not (DashboardState.Stopping or DashboardState.Stopped)
         ? _provider is IsolatedObservationProvider { CleanupPending: true } || Cards[0].Reason == "CollectorCleanupUnconfirmed"
             ? "Collector cleanup is not confirmed. This session cannot retry; no replacement worker is allowed. Stop and request review."
@@ -181,6 +193,25 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 "Display freshness expired or its clock changed. Choose Refresh for a new snapshot; RAM history is not a current reading.",
             _ => "Snapshot accepted, not proof of source accuracy or availability. Inspect each quality/reason; Synthetic is not a machine measurement. Choose Refresh for another snapshot.",
         };
+    private string PreviewGuidance => !_monitoringEnabled
+        ? "Preview unavailable: its required deployment manifest or files are missing, invalid or not trusted. Current values remain N/A; no automatic retry."
+        : Cards[0].Reason == "CollectorCleanupUnconfirmed"
+        ? "Live cleanup is not confirmed. This Preview cannot restart. Keep the app open and request support."
+        : Volatile.Read(ref _powerTransition) != 0
+        ? "Live stopped for a power transition. No automatic resume; current readings are unavailable."
+        : State == DashboardState.Stopped
+        ? (_monitoringFailure is not (null or "RefreshCancelled")
+            ? "Live stopped after a read failure or safety check. See Advanced Details; no automatic retry. "
+            : MonitoringSamples == MonitoringSampleLimit || MonitoringTimeLimitReached
+                ? "Live reached this Preview's sample/time limit and stopped safely. "
+                : "Live is paused. ") + "Recent RAM history remains available; nothing was saved. This Preview does not restart automatically."
+        : State is DashboardState.Stopping or DashboardState.Cancelling
+        ? "Stopping Live: waiting for the owned read and worker cleanup."
+        : State == DashboardState.Faulted
+        ? FaultGuidance + " Live is ending without automatic retry."
+        : !_powerNotificationsReady || !_monitoringGuardReady || MonitoringSamples == 0
+        ? "Preparing Live Monitoring and checking safety limits. Recording is separate and unavailable; no session is being saved."
+        : "Live CPU/RAM updates automatically. Recording is separate; recent history is volatile and bounded.";
     private string MonitoringGuidance => Cards[0].Reason == "CollectorCleanupUnconfirmed"
         ? "Collector cleanup is not confirmed. This session cannot restart; do not start a replacement. Stop and request review."
         : Volatile.Read(ref _powerTransition) != 0
@@ -292,12 +323,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 var batch = await _provider.ReadAsync(cancellation.Token).ConfigureAwait(false);
                 cancellation.Token.ThrowIfCancellationRequested();
                 var observations = ValidateAndSnapshot(batch, previous);
+                if (IsPrivatePreview && observations.Any(item => item.Measurement.Quality == MeasurementQuality.Synthetic))
+                {
+                    throw new InvalidDataException("ObservationContractViolation");
+                }
                 var outcome = HistoryFrame.TryCreate(observations, _capabilities, out var frame);
                 cancellation.Token.ThrowIfCancellationRequested();
                 return (Observations: observations, Frame: frame, Outcome: outcome);
             }, cancellation.Token);
 
-            if (_stopping || cancellation.IsCancellationRequested || CollectorRetired || Volatile.Read(ref _powerTransition) != 0)
+            // CancelAsync can defer linked-token callbacks: fence against the original request/Close before publication.
+            if (_stopping || _shutdown || cancellationToken.IsCancellationRequested || cancellation.IsCancellationRequested || CollectorRetired || Volatile.Read(ref _powerTransition) != 0)
             {
                 SetCards(MissingCards("RefreshCancelled"));
                 SetState(_stopping ? DashboardState.Stopping : DashboardState.Cancelled);

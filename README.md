@@ -2,7 +2,9 @@
 
 Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offline-first.
 
-MVP-1 first REAL Development Lab completed2026-11-02: shown Dashboard Start/30 CPU-RAM frames/30 history rows/quality-provenance/automatic Stop verified from a private build/deployment; worker/UI exited cleanly. Default startup remains inactive; lab mode requires validated private composition and is not a general activation flag. See PROJECT_STATUS for exact code/artifacts and measured overhead. One-trial permission consumed; dGPU wake/accuracy parity/endurance/full Phase01/private-beta/release remain unqualified, no Phase02. No fake production values or Windows optimization.
+Current CPU/RAM Private Preview operation (code/fixture implementation,live qualification pending): open the reviewed private `ui/Nexalyt.exe` directly,without lab arguments/scripts. With valid sibling-parent `preview.json`,the app verifies the existing private deployment then automatically starts finite CPU/RAM Live after safety preparation. Maximum600 reads or10min;Pause Live/Close drain the worker,no automatic restart. Recording Start/Stop is separate and unavailable:history is RAM only,nothing saved. Missing/untrusted deployment opens explicit N/A/unavailable;do not move binaries to bypass trust or use Administrator. No new collector/native trial has been run for this version;execution approval remains separate.
+
+Historical MVP-1 first REAL Development Lab completed2026-11-02: shown Dashboard Start/30 CPU-RAM frames/30 history rows/quality-provenance/automatic Stop verified from a private build/deployment; worker/UI exited cleanly. Default startup remains inactive; lab mode requires validated private composition and is not a general activation flag. See PROJECT_STATUS for exact code/artifacts and measured overhead. One-trial permission consumed; dGPU wake/accuracy parity/endurance/full Phase01/private-beta/release remain unqualified, no Phase02. No fake production values or Windows optimization.
 
 Owner strategy2026-11-02: the reviewed `--cpu-ram-lab` composition accepts only a private profile lab deployment with verified ACLs/owners/hashes; never run from broad-ACL artifacts. G03 human review stays Commercial Release mandatory/Pending. Windows10/11 compatibility is a capability/test goal; vendor support and actual observations are separate. The approved trial is complete; further native execution needs new explicit scope.
 
@@ -35,7 +37,7 @@ pwsh -NoProfile -File ./scripts/doctor.ps1
 pwsh -NoProfile -File ./scripts/verify.ps1
 ```
 
-First restore needs approved NuGet access. Scripts write build/cache/results only in checkout; no tool installation or Windows changes. No UI is launched automatically. Manual shell launch, if the user chooses, now shows inactive N/A readings:
+First restore needs approved NuGet access. Scripts write build/cache/results only in checkout; no tool installation or Windows changes. No UI is launched automatically. An ordinary development build has no reviewed Preview manifest and shows unavailable/N/A. A verified Preview deployment auto-starts bounded Live when opened;do not execute that path without its applicable approval. Development-only launch:
 
 ```powershell
 dotnet run --project ./src/Nexalyt.Desktop --configuration Release --no-build --no-restore

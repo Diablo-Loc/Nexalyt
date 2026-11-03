@@ -137,13 +137,15 @@ public sealed class MonitoringSessionTests
     }
 
     [TestMethod]
-    public async Task ExtendedTimeBoundWinsBeforeTheSampleLimit()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ExtendedTimeBoundWinsBeforeTheSampleLimit(bool privatePreview)
     {
         await RunOnUiAsync(async () =>
         {
             var clock = new FastDelayClock { FixedTimestamp = 0 };
-            var provider = new SuppliedProvider { BeforeRead = _ => { clock.FixedTimestamp += 200000; return Task.CompletedTask; } };
-            await using var model = new MainViewModel(provider, clock, enableMonitoring: true, extendedSessions: true);
+            var provider = new SuppliedProvider { Quality = MeasurementQuality.Measured, BeforeRead = _ => { clock.FixedTimestamp += 200000; return Task.CompletedTask; } };
+            await using var model = new MainViewModel(provider, clock, enableMonitoring: true, extendedSessions: true, privatePreview: privatePreview);
             await model.StartMonitoringAsync();
             Assert.AreEqual(3, provider.Calls);
             Assert.AreEqual(3, model.MonitoringSamples);
@@ -920,6 +922,161 @@ public sealed class MonitoringSessionTests
         });
     }
 
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow("pause")]
+    [DataRow("read-fault")]
+    [DataRow("resource-fault")]
+    [DataRow("close-preparing")]
+    [DataRow("close-reading")]
+    public async Task PreviewLoadedAutoStartsOnceRecordingCannotControlLiveAndCloseDrains(string scenario)
+    {
+        var clock = new FastDelayClock();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new SuppliedProvider
+        {
+            Quality = MeasurementQuality.Measured,
+            FaultAfter = scenario == "read-fault" ? 2 : int.MaxValue
+        };
+        if (scenario == "close-reading")
+        {
+            provider.BeforeRead = async _ => { if (provider.Calls == 2) { entered.TrySetResult(); await release.Task; } };
+        }
+        await using var model = new MainViewModel(provider, clock, enableMonitoring: true, extendedSessions: true, privatePreview: true);
+        var captures = 0;
+        var window = new MainWindow(model, true, async () =>
+        {
+            captures++;
+            if (scenario == "close-preparing" && captures == 1) { entered.TrySetResult(); await release.Task; }
+            return new DevelopmentLab.ProcessResources(0, 1,
+                scenario == "resource-fault" && captures > 6 ? DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1 : 1, 1);
+        }, clock, () => true); // Nonshown compiled Window; all measurements supplied, no OS power subscription.
+        var closed = false;
+        var closeCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => { closed = true; closeCompleted.TrySetResult(); };
+        var recording = (Button)window.FindName("StartRecordingButton");
+        var stopRecording = (Button)window.FindName("StopRecordingButton");
+        var pause = (Button)window.FindName("PauseLiveButton");
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (scenario != "pause" || args.PropertyName != nameof(MainViewModel.MonitoringSamples)) { return; }
+            if (model.MonitoringSamples == 2)
+            {
+                recording.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                stopRecording.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            if (model.MonitoringSamples == 5) { pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+        }
+        model.PropertyChanged += Changed;
+        var prior = Console.Out;
+        using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        Console.SetOut(output);
+        try
+        {
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.IsFalse(recording.IsEnabled);
+            Assert.IsFalse(stopRecording.IsEnabled);
+            Assert.IsFalse(((Button)window.FindName("StartMonitoringButton")).IsVisible);
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            var run = window.StartPrivatePreviewAsync();
+            Assert.AreSame(run, window.StartPrivatePreviewAsync());
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent)); // Repeated Loaded must not create another run.
+            if (scenario.StartsWith("close-", StringComparison.Ordinal))
+            {
+                await PumpTrialAsync(entered.Task);
+                window.Close();
+                Assert.IsFalse(closed, "Close retains ownership while a resource/read callback is pending.");
+                release.TrySetResult();
+            }
+            await PumpTrialAsync(run);
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual(DashboardState.Stopped, model.State);
+            Assert.IsFalse(model.CanStartMonitoring, "No automatic or manual budget reset in this Preview.");
+            Assert.AreSame(run, window.StartPrivatePreviewAsync());
+            Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
+            Assert.IsFalse(model.CanStartRecording);
+            Assert.IsFalse(model.CanStopRecording);
+            Assert.AreEqual(string.Empty, output.ToString(), "Preview must not emit the lab telemetry trace.");
+            if (scenario == "pause")
+            {
+                Assert.AreEqual(5, provider.Calls, "Recording controls must not stop Live at sample2.");
+                Assert.AreEqual(5, model.HistoryFrameCount);
+                Assert.AreEqual(5, ((DataGrid)window.FindName("HistoryGrid")).Items.Count);
+                Assert.IsFalse(closed, "Pause retains inspectable history and the Window.");
+            }
+            else if (scenario == "close-preparing") { Assert.AreEqual(0, provider.Calls); }
+            else if (scenario == "close-reading") { Assert.AreEqual(2, provider.Calls); Assert.AreEqual(0, model.HistoryFrameCount); }
+            else { Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A")); }
+            Assert.IsTrue(model.HistoryFrameCount <= 300);
+        }
+        finally
+        {
+            release.TrySetResult();
+            model.PropertyChanged -= Changed;
+            await model.StopAsync();
+            window.Close();
+            await PumpTrialAsync(closeCompleted.Task);
+            Console.SetOut(prior);
+        }
+        Assert.IsTrue(closed);
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void UnavailablePreviewNeverAutoReadsAndExplainsUnavailability()
+    {
+        var provider = new SuppliedProvider();
+        var model = new MainViewModel(provider, privatePreview: true);
+        var window = new MainWindow(model);
+        var closed = false;
+        var frame = new DispatcherFrame();
+        var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timeout.Tick += (_, _) => frame.Continue = false;
+        window.Closed += (_, _) => { closed = true; frame.Continue = false; };
+        try
+        {
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual(0, provider.Calls);
+            Assert.IsFalse(model.CanStartMonitoring);
+            Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason == "PreviewDeploymentUnavailable"));
+            StringAssert.Contains(model.RefreshGuidance, "deployment manifest");
+            Assert.IsFalse(((Button)window.FindName("StartRecordingButton")).IsEnabled);
+        }
+        finally
+        {
+            Assert.IsTrue(model.StopAsync().IsCompletedSuccessfully, "A never-started Preview has no worker/read to drain.");
+            window.Close();
+            if (!closed) { timeout.Start(); Dispatcher.PushFrame(frame); }
+            timeout.Stop();
+        }
+        Assert.IsTrue(closed);
+        var disposal = model.DisposeAsync().AsTask();
+        Assert.IsTrue(disposal.IsCompletedSuccessfully);
+        disposal.GetAwaiter().GetResult();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task PreviewBoundsAndSyntheticRejectionCannotBeBypassed(bool synthetic)
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var provider = new SuppliedProvider { Quality = synthetic ? MeasurementQuality.Synthetic : MeasurementQuality.Measured };
+            await using var model = new MainViewModel(provider, new FastDelayClock(), enableMonitoring: true,
+                extendedSessions: true, privatePreview: true);
+            await model.StartMonitoringAsync();
+            Assert.AreEqual(synthetic ? 1 : 600, provider.Calls);
+            Assert.AreEqual(synthetic ? 0 : 600, model.MonitoringSamples);
+            Assert.AreEqual(synthetic ? 0 : 300, model.HistoryFrameCount);
+            Assert.IsFalse(model.CanStartMonitoring);
+            Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A"));
+            Assert.IsFalse(model.CanStartRecording);
+        });
+    }
+
     private static async Task RunOnUiAsync(Func<Task> action)
     {
         await Task.Run(() => { using var context = new DashboardTests.FixtureUiContext(); context.Run(action); })
@@ -938,8 +1095,11 @@ public sealed class MonitoringSessionTests
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             Delays.Add(dueTime);
-            var timer = new Timer(callback, state, HoldDelay ? Timeout.InfiniteTimeSpan :
-                TimeSpan.FromMilliseconds(ScaleDurations ? Math.Max(1, dueTime.TotalMilliseconds / 100) : 2), Timeout.InfiniteTimeSpan);
+            // Non-realtime model tests yield via an asynchronous zero-due callback, rather than relying on
+            // 600 nominal2ms OS timers fitting a10s envelope. Scaled Window guard tests retain cadence ratios.
+            var delay = ScaleDurations ? TimeSpan.FromMilliseconds(Math.Max(1, dueTime.TotalMilliseconds / 100))
+                : dueTime == TimeSpan.FromSeconds(1) || dueTime == TimeSpan.FromSeconds(3) ? TimeSpan.Zero : TimeSpan.FromMilliseconds(2);
+            var timer = new Timer(callback, state, HoldDelay ? Timeout.InfiniteTimeSpan : delay, Timeout.InfiniteTimeSpan);
             DelayEntered.TrySetResult();
             return timer;
         }

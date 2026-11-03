@@ -1,10 +1,10 @@
 # Roadmap Nexalyt — Phase 00–06
 
-Owner strategy2026-11-02: retain all9 modules/Phase00–06/architecture, deliver Phase01 by usable outcomes. Development Lab/Private Beta/Commercial Release levels follow QUALITY-GATES.md; servicing status alone is not a development veto. Windows10/11 x64 capability/fallback compatibility is a goal, not an untested support claim. HR12 recording is Open/off MVP's critical path; M03 compatibility stays Open. No Phase02 transition inferred.
+Owner strategy2026-11-02,operation clarified2026-11-03: retain all9 modules/Phase00–06/architecture, deliver Phase01 by usable outcomes. Development Lab/Private Beta/Commercial Release levels follow QUALITY-GATES.md; servicing status alone is not a development veto. Windows10/11 x64 capability/fallback compatibility is a goal, not an untested support claim. HR12 recording is Open/off MVP's critical path; M03 compatibility stays Open. No Phase02 transition inferred.
 
 | Phase01 outcome | Definition of Done |
 | --- | --- |
-| MVP-1 | Open → explicit Start Monitoring → real CPU/RAM updates → bounded RAM history/quality/provenance → Stop with confirmed owned-worker exit, errors/N/A and responsive UI. Current lab <=30 samples, no recording/GPU |
+| MVP-1 | Open -> automatically display reviewed safe CPU/RAM Live -> bounded RAM history/quality/provenance. Recording Start/Stop is separate and disk-gated. Preview finite<=600 reads/600s,Pause/Close with confirmed owned-worker exit,errors/N/A/responsive UI. Code/fixture authority is not native execution approval;no GPU/recording activation |
 | MVP-2 | GPU/SSD/temperature/power via reviewed supported sources; measured dGPU wake; separate activation/dependency authority |
 | MVP-3 | Usable Dashboard/history/quality/provenance, lightweight Modern Dark foundation and reusable WPF/MVVM; no full redesign before MVP-1 |
 | MVP-4 | Real-source parity, own CPU/RAM/GPU overhead, endurance, sleep/wake, DPI and Windows compatibility evidence |

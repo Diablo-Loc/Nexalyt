@@ -43,6 +43,8 @@ public sealed class MetricCard
         {
             "LiveAdapterNotActivated" => "Live monitoring is not enabled. No hardware fault is implied.",
             "NotLoaded" => "Choose Refresh to request a snapshot.",
+            "LivePreparing" => "Live Monitoring will start after safety checks.",
+            "PreviewDeploymentUnavailable" => "Live is unavailable: Preview deployment could not be verified. No collector started.",
             "MonitoringNotStarted" => "Choose Start Monitoring to begin this session.",
             "RefreshInProgress" => "Reading a new snapshot…",
             "RefreshCancelled" => "Refresh cancelled. No late result will be displayed.",
@@ -53,7 +55,7 @@ public sealed class MetricCard
             "CollectorCleanupUnconfirmed" => "Collector cleanup is not confirmed. Do not start a replacement; request review.",
             "ObservationReadFailed" or "CancellationCallbackFailed" => "The read could not finish safely. See the monitor guidance before retrying.",
             "ObservationContractViolation" => "Source data failed validation; no value is displayed.",
-            "DisplayFreshnessExpired" => "This display value expired. Refresh for a new snapshot.",
+            "DisplayFreshnessExpired" => "This display value expired. A fresh snapshot is required.",
             "CpuWarmupRequired" => "Another valid CPU snapshot is needed before utilization can be calculated.",
             "CpuSamplingGap" => "The CPU sampling interval was too long; a new baseline is needed.",
             "BatteryAbsent" => "No battery is reported by this source.",

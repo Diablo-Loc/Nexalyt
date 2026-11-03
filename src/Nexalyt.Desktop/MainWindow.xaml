@@ -15,6 +15,15 @@
         <TextBlock Text="{Binding RefreshGuidance}" TextWrapping="Wrap" Margin="0,0,0,16"
                    AutomationProperties.LiveSetting="Polite" />
         <WrapPanel Margin="0,0,0,16">
+          <WrapPanel.Style>
+            <Style TargetType="WrapPanel">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsPrivatePreview}" Value="True">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </WrapPanel.Style>
           <Button x:Name="StartMonitoringButton" Content="_Start Monitoring" Click="OnStartMonitoring" IsEnabled="{Binding CanStartMonitoring}"
                   AutomationProperties.Name="Start bounded CPU and RAM monitoring" Style="{DynamicResource Nexalyt.ActionButton}" />
           <Button x:Name="StopMonitoringButton" Content="_Stop Monitoring" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
@@ -24,6 +33,27 @@
           <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
                   AutomationProperties.Name="Cancel current refresh" Style="{DynamicResource Nexalyt.ActionButton}" />
         </WrapPanel>
+        <StackPanel>
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsPrivatePreview}" Value="True">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <TextBlock Text="{Binding RecordingStatus}" TextWrapping="Wrap" Margin="0,0,0,12" />
+          <WrapPanel Margin="0,0,0,16">
+            <Button x:Name="StartRecordingButton" Content="_Start Recording" IsEnabled="{Binding CanStartRecording}"
+                    AutomationProperties.Name="Start session recording, unavailable" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="StopRecordingButton" Content="_Stop Recording" IsEnabled="{Binding CanStopRecording}"
+                    AutomationProperties.Name="Stop session recording, unavailable" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="PauseLiveButton" Content="_Pause Live" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
+                    AutomationProperties.Name="Pause live monitoring and confirm worker exit" Style="{DynamicResource Nexalyt.ActionButton}" />
+          </WrapPanel>
+        </StackPanel>
         <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
           <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
         </Expander>
