@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         }
 
         _loaded = true;
+        _viewModel.RecordDiagnostic(DiagnosticEvent.WindowLoaded);
         if (_viewModel.RequiresPowerNotifications)
         {
             try
@@ -194,9 +195,12 @@ public partial class MainWindow : Window
                 throw;
             }
             var worker = _viewModel.IsolatedCollector?.Resources;
-            budget.Add(Elapsed().TotalMilliseconds, ui, worker is { } sample
+            var previousPoints = budget.Points.Count;
+            var elapsedMs = Elapsed().TotalMilliseconds;
+            budget.Add(elapsedMs, ui, worker is { } sample
                 ? new(sample.CpuTime.TotalMilliseconds, sample.WorkingSetBytes, sample.PrivateBytes, sample.Handles) : null,
                 ui.DispatchReadyTimestamp is { } ready ? TimeProvider.System.GetElapsedTime(ready).TotalMilliseconds : null);
+            if (budget.Points.Count > previousPoints) { _viewModel.RecordDiagnosticResources(budget.Points[^1]); }
             if (budget.FailureCode is { } reason)
             {
                 failed = true;
@@ -429,6 +433,7 @@ public partial class MainWindow : Window
 
     private void OnFreshnessTick(object? sender, EventArgs e)
     {
+        _viewModel.ExpireDiagnostics();
         _viewModel.IsMinimized = WindowState == WindowState.Minimized;
         if (!_viewModel.IsMinimized) { _viewModel.ExpireReadings(); }
     }
@@ -492,6 +497,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _viewModel.RecordDiagnostic(DiagnosticEvent.WindowClosed);
         DetachPowerEvents();
         _freshnessTimer.Stop();
         _freshnessTimer.Tick -= OnFreshnessTick;

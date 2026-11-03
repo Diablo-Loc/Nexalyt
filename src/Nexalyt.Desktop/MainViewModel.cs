@@ -29,6 +29,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private readonly string _providerId;
     private readonly ReadOnlyCollection<MetricCapability> _capabilities;
     private readonly TimeProvider _time;
+    private readonly DiagnosticBuffer _diagnostics;
+    private bool _diagnosticsChanged;
     private readonly TimeSpan _displayMaximumAge;
     private readonly InMemoryHistoryBuffer _history = new();
     private readonly ObservableCollection<MetricCard> _cards = [];
@@ -109,6 +111,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         _providerId = providerId;
         _capabilities = Array.AsReadOnly(catalog);
         _time = timeProvider ?? TimeProvider.System;
+        _diagnostics = new(_time);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(_time.TimestampFrequency);
         _displayMaximumAge = displayMaximumAge ?? TimeSpan.FromSeconds(5);
         if (_displayMaximumAge <= TimeSpan.Zero || _displayMaximumAge > TimeSpan.FromMinutes(1))
@@ -129,6 +132,45 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public string ReadingsText => string.Join(Environment.NewLine, Cards.Select(card => card.Summary));
     public DashboardState State => _state;
     public bool IsPrivatePreview { get; }
+    public bool DiagnosticsEnabled
+    {
+        get => _diagnostics.Enabled;
+        set
+        {
+            if (value == _diagnostics.Enabled) { return; }
+            _diagnostics.SetEnabled(value, State);
+            _diagnosticsChanged = false;
+            if (value) { RecordDiagnostic(DiagnosticEvent.Context, _monitoringFailure ?? Cards[0].Reason); }
+            NotifyDiagnostics();
+            PropertyChanged?.Invoke(this, new(nameof(DiagnosticsEnabled)));
+        }
+    }
+    public string DiagnosticsText => _diagnostics.Report;
+    internal void RecordDiagnostic(DiagnosticEvent kind, string? reason = null)
+    {
+        if (!_diagnostics.Enabled) { return; }
+        var collector = IsolatedCollector;
+        if (_diagnostics.Add(kind, State, reason, collector?.CleanupPending, collector?.LastExitCode, collector?.LastReadFailure)) { _diagnosticsChanged = true; }
+    }
+    internal void RecordDiagnosticResources(DevelopmentLab.ResourcePoint point)
+    {
+        if (_diagnostics.Resources(point)) { _diagnosticsChanged = true; }
+    }
+    internal void ExpireDiagnostics()
+    {
+        _diagnosticsChanged |= _diagnostics.Expire();
+        if (!_diagnosticsChanged) { return; }
+        _diagnosticsChanged = false;
+        NotifyDiagnostics(); // Existing UI tick: no diagnostic observer reentrancy inside Start/Stop.
+    }
+    private void NotifyDiagnostics()
+    {
+        try { PropertyChanged?.Invoke(this, new(nameof(DiagnosticsText))); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _diagnostics.SetEnabled(false); // Optional diagnostic observers cannot prevent Live Stop/cleanup.
+        }
+    }
     public bool CanStartRecording { get; }
     public bool CanStopRecording { get; }
     public string RecordingStatus { get; } = "Session Recording is unavailable. Nothing is saved to disk; recent live history stays in bounded RAM only. Recording controls do not start or stop Live Monitoring.";
@@ -510,6 +552,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         if (!CanStartMonitoring) { throw new InvalidOperationException("MonitoringStartNotAvailable"); }
         var renew = CanRenewSession;
         _monitoringUsed = true;
+        RecordDiagnostic(DiagnosticEvent.LiveStarting);
         _monitoringCancellation = new();
         _monitoringCancellation.CancelAfter(MonitoringTimeLimit);
         // Owned UI-affine loop; every read itself runs on the existing non-UI worker. No accumulating timer ticks.
@@ -572,6 +615,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     internal async Task StopForMonitoringGuardAsync(string reason)
     {
+        RecordDiagnostic(DiagnosticEvent.SafetyStop, reason);
         _monitoringFailure = reason; // Fixed development-guard code, never raw exception text.
         await StopMonitoringAsync();
         if (State == DashboardState.Stopped)
@@ -592,6 +636,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     public async Task StopAsync()
     {
+        if (!_shutdown) { RecordDiagnostic(DiagnosticEvent.ShutdownRequested); }
         _shutdown = true; // Close/disposal is terminal, unlike explicit Stop Monitoring.
         if (_monitoringCancellation is { } cancellation) { await cancellation.CancelAsync(); }
         if (_monitoringTask is { IsCompleted: false } task) { await task; }
@@ -816,7 +861,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private void SetState(DashboardState state)
     {
+        var previous = _state;
         _state = state;
+        if (previous != state)
+        {
+            if (state == DashboardState.Faulted) { RecordDiagnostic(DiagnosticEvent.Fault, Cards[0].Reason); }
+            else if (state == DashboardState.Stopping) { RecordDiagnostic(DiagnosticEvent.Stopping, _monitoringFailure); }
+            else if (state == DashboardState.Stopped) { RecordDiagnostic(DiagnosticEvent.Stopped, _monitoringFailure); }
+        }
         foreach (var name in StateProperties)
         {
             PropertyChanged?.Invoke(this, new(name));

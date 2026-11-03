@@ -952,6 +952,11 @@ public sealed class MonitoringSessionTests
             return new DevelopmentLab.ProcessResources(0, 1,
                 scenario == "resource-fault" && captures > 6 ? DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1 : 1, 1);
         }, clock, () => true); // Nonshown compiled Window; all measurements supplied, no OS power subscription.
+        window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        var toggle = (CheckBox)window.FindName("DiagnosticsToggle");
+        Assert.IsFalse(model.DiagnosticsEnabled);
+        toggle.IsChecked = true;
+        Assert.IsTrue(model.DiagnosticsEnabled);
         var closed = false;
         var closeCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         window.Closed += (_, _) => { closed = true; closeCompleted.TrySetResult(); };
@@ -997,6 +1002,9 @@ public sealed class MonitoringSessionTests
             Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
             Assert.IsFalse(model.CanStartRecording);
             Assert.IsFalse(model.CanStopRecording);
+            model.ExpireDiagnostics();
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual(model.DiagnosticsText, ((TextBox)window.FindName("DiagnosticsReport")).Text);
             Assert.AreEqual(string.Empty, output.ToString(), "Preview must not emit the lab telemetry trace.");
             if (scenario == "pause")
             {
@@ -1020,6 +1028,15 @@ public sealed class MonitoringSessionTests
             Console.SetOut(prior);
         }
         Assert.IsTrue(closed);
+        StringAssert.Contains(model.DiagnosticsText, "WindowClosed");
+        StringAssert.Contains(model.DiagnosticsText, "ShutdownRequested");
+        Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(model.DiagnosticsText) <= 16384);
+        Assert.IsFalse(model.DiagnosticsText.Contains("SuppliedMonitoringFault", StringComparison.Ordinal));
+        if (scenario == "read-fault") { StringAssert.Contains(model.DiagnosticsText, "ObservationReadFailed"); }
+        if (scenario == "resource-fault") { StringAssert.Contains(model.DiagnosticsText, "PrivateMemoryBudgetExceeded"); }
+        var report = (TextBox)window.FindName("DiagnosticsReport");
+        Assert.IsTrue(report.IsReadOnly);
+        Assert.IsFalse(report.IsUndoEnabled);
     }
 
     [STATestMethod]

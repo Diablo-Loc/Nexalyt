@@ -153,6 +153,17 @@
           </Expander>
         </StackPanel>
       </GroupBox>
+      <Expander Header="Advanced Details - diagnostics" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+        <StackPanel>
+          <CheckBox x:Name="DiagnosticsToggle" Content="Collect lightweight diagnostics in RAM"
+                    IsChecked="{Binding DiagnosticsEnabled, Mode=TwoWay}" Margin="0,8,0,8"
+                    AutomationProperties.Name="Enable optional volatile diagnostics, no file or network output" />
+          <TextBlock Text="Optional and off by default. Select report text to copy manually. Nothing is saved; diagnostics are lost when the app closes or crashes." TextWrapping="Wrap" Margin="0,0,0,8" />
+          <TextBox x:Name="DiagnosticsReport" Text="{Binding DiagnosticsText, Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False"
+                   AcceptsReturn="True" TextWrapping="Wrap" Height="180" VerticalScrollBarVisibility="Auto"
+                   AutomationProperties.Name="Bounded diagnostic report, RAM only" />
+        </StackPanel>
+      </Expander>
       <TextBlock Margin="0,24,0,0" TextWrapping="Wrap"
                  Text="{Binding MonitoringNotice}" />
     </StackPanel>
