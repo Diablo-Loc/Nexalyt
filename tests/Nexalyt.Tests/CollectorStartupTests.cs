@@ -20,11 +20,32 @@ public sealed class CollectorStartupTests
         var (deployment, hashes) = CopyDeployment();
         await using var provider = new IsolatedObservationProvider(deployment, "fixture/bootstrap", [Capability], TimeSpan.FromSeconds(5));
         Assert.IsFalse(provider.CleanupPending);
-        for (var index = 0; index < 25; index++)
+        var completedReads = 0;
+        var readWatch = new Stopwatch();
+        double? firstReadMs = null;
+        double? maximumReadMs = null;
+        try
         {
-            var item = (await provider.ReadAsync(CancellationToken.None)).Single();
-            Assert.AreEqual(index, item.Sequence);
+            for (; completedReads < 25; completedReads++)
+            {
+                readWatch.Restart();
+                var item = (await provider.ReadAsync(CancellationToken.None)).Single();
+                readWatch.Stop();
+                if (completedReads == 0) { firstReadMs = readWatch.Elapsed.TotalMilliseconds; }
+                maximumReadMs = Math.Max(maximumReadMs ?? 0, readWatch.Elapsed.TotalMilliseconds);
+                Assert.AreEqual(completedReads, item.Sequence);
+            }
         }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            TestContext.WriteLine($"Fixture roundtrip failed: completedReads={completedReads}; attemptMs={readWatch.Elapsed.TotalMilliseconds:F1}; " +
+                $"firstReadMs={firstReadMs?.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}; " +
+                $"maxCompletedReadMs={maximumReadMs?.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}; error={error.GetType().Name}; " +
+                $"retired={provider.IsRetired}; cleanupPending={provider.CleanupPending}; exitCode={provider.LastExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}. " +
+                "Attempt time includes failure cleanup; fixture only, not native evidence.");
+            throw;
+        }
+        TestContext.WriteLine($"Fixture roundtrip:25 reads; firstReadMs={firstReadMs:F1}; maxReadMs={maximumReadMs:F1}. Diagnostic, not a native startup qualification.");
         // Observe the real owned handles: image-file availability alone also depends on OS/filter readers.
         var artifacts = (FileStream[])typeof(IsolatedObservationProvider).GetField("_artifacts",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(provider)!;
