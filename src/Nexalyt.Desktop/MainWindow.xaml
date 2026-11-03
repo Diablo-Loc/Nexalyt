@@ -58,6 +58,49 @@
           <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
         </Expander>
       </StackPanel>
+      <GroupBox x:Name="SystemOverviewPanel" Header="System Overview" Margin="0,8,0,12" Padding="12">
+        <StackPanel>
+          <ItemsControl x:Name="SystemOverviewItems" ItemsSource="{Binding Overview.PlatformEntries}">
+            <ItemsControl.ItemContainerStyle>
+              <Style TargetType="{x:Type ContentPresenter}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+              </Style>
+            </ItemsControl.ItemContainerStyle>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
+                <WrapPanel Margin="0,2,0,2">
+                  <TextBlock Text="{Binding Label, StringFormat='{}{0}: '}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                </WrapPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Expander Header="Advanced Details - overview" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <StackPanel>
+              <TextBlock Text="{Binding Overview.Notice}" TextWrapping="Wrap" Margin="0,8,0,8" />
+              <TextBlock Text="{Binding Overview.CapturedAtUtc, TargetNullValue='Capture time: N/A', StringFormat='Capture UTC: {0:O}'}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding Overview.Entries}">
+                <ItemsControl.ItemContainerStyle>
+                  <Style TargetType="{x:Type ContentPresenter}">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                  </Style>
+                </ItemsControl.ItemContainerStyle>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
+                    <StackPanel Margin="0,8,0,0">
+                      <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Status, StringFormat='Status: {0}'}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Source, StringFormat='Source: {0}'}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Expander>
+        </StackPanel>
+      </GroupBox>
       <ItemsControl ItemsSource="{Binding Cards}">
         <ItemsControl.ItemContainerStyle>
           <Style TargetType="{x:Type ContentPresenter}">

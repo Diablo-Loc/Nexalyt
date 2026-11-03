@@ -66,7 +66,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     internal bool MonitoringTimeLimitReached { get; private set; }
 
     public MainViewModel(IObservationProvider provider, TimeProvider? timeProvider = null, TimeSpan? displayMaximumAge = null,
-        bool enableMonitoring = false, bool extendedSessions = false, Func<IObservationProvider>? newSession = null, bool privatePreview = false)
+        bool enableMonitoring = false, bool extendedSessions = false, Func<IObservationProvider>? newSession = null, bool privatePreview = false, SystemOverview? systemOverview = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
         var providerId = provider.Id;
@@ -102,6 +102,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             throw new ArgumentException("Explicit extended monitoring profile required.", nameof(extendedSessions));
         }
         if (privatePreview && enableMonitoring && !extendedSessions) { throw new ArgumentException("PreviewRequiresBoundedExtendedProfile", nameof(extendedSessions)); }
+        Overview = systemOverview ?? SystemOverview.Unavailable;
         IsPrivatePreview = privatePreview;
         ExtendedSessions = extendedSessions;
         MonitoringSampleLimit = extendedSessions ? 600 : MaximumMonitoringSamples;
@@ -131,6 +132,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public IReadOnlyList<MetricCard> Cards { get; }
     public string ReadingsText => string.Join(Environment.NewLine, Cards.Select(card => card.Summary));
     public DashboardState State => _state;
+    public SystemOverview Overview { get; }
     public bool IsPrivatePreview { get; }
     public bool DiagnosticsEnabled
     {

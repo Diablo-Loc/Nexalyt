@@ -32,12 +32,13 @@ public partial class App : Application
             }
             // Ordinary launch stays explicit N/A if deployment is untrusted. Never fall back to in-process native calls.
         }
+        var overview = await Task.Run(SystemOverview.Capture);
         var lab = _lab;
         var window = new MainWindow(new MainViewModel(provider, TimeProvider.System, enableMonitoring: lab is not null,
             extendedSessions: lab?.ExtendedSessions == true, newSession: lab is { ExtendedSessions: true, IsPrivatePreview: false }
                 ? () => new IsolatedObservationProvider(lab.Deployment, WindowsObservationProvider.ProviderId,
                     WindowsObservationProvider.CpuMemoryCapabilities, TimeSpan.FromSeconds(2)) : null,
-            privatePreview: privatePreview), developmentLab: lab is not null);
+            privatePreview: privatePreview, systemOverview: overview), developmentLab: lab is not null);
         MainWindow = window;
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }

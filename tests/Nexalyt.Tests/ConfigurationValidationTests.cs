@@ -231,9 +231,13 @@ public sealed partial class ConfigurationValidationTests
                     : element.Ancestors().Any(parent => parent.Name.LocalName == "ItemsControl.ItemContainerStyle" &&
                         parent.Parent?.Attribute("ItemsSource")?.Value == "{Binding Cards}")
                         ? typeof(MetricCard)
+                    : element.Ancestors().Any(parent => parent.Name.LocalName == "ItemsControl.ItemContainerStyle" &&
+                        parent.Parent?.Attribute("ItemsSource")?.Value is "{Binding Overview.PlatformEntries}" or "{Binding Overview.Entries}")
+                        ? typeof(SystemOverviewEntry)
                     : ownerTemplate?.Attribute("DataType")?.Value switch
                     {
                         "{x:Type local:MetricCard}" => typeof(MetricCard),
+                        "{x:Type local:SystemOverviewEntry}" => typeof(SystemOverviewEntry),
                         null when ownerTemplate?.Parent?.Name.LocalName == "DataGrid.RowDetailsTemplate" => typeof(Nexalyt.Contracts.MetricObservation),
                         null when ownerTemplate is null => typeof(MainViewModel),
                         _ => throw new InvalidDataException("Unexpected untyped template"),

@@ -106,6 +106,7 @@
     "src/Nexalyt.Desktop/MainWindow.xaml.cs",
     "src/Nexalyt.Desktop/Nexalyt.Desktop.csproj",
     "src/Nexalyt.Desktop/packages.lock.json",
+    "src/Nexalyt.Desktop/SystemOverview.cs",
     "src/Nexalyt.Domain/Measurement.cs",
     "src/Nexalyt.Domain/MeasurementQuality.cs",
     "src/Nexalyt.Domain/MetricCalculation.cs",
@@ -151,6 +152,7 @@
     "tests/Nexalyt.Tests/SafeActionSimulationTests.cs",
     "tests/Nexalyt.Tests/SyntheticAndViewModelTests.cs",
     "tests/Nexalyt.Tests/SystemMetricCalculationsTests.cs",
+    "tests/Nexalyt.Tests/SystemOverviewTests.cs",
     "tests/Nexalyt.Tests/WindowsObservationProviderTests.cs",
     "THIRD-PARTY-NOTICES.md"
   ]
