@@ -228,6 +228,9 @@ public sealed partial class ConfigurationValidationTests
                 var ownerTemplate = element.AncestorsAndSelf().FirstOrDefault(parent => parent.Name.LocalName == "DataTemplate");
                 var type = element.Name.LocalName == "DataGridTextColumn" || element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")
                     ? typeof(Nexalyt.Contracts.MetricObservation)
+                    : element.Ancestors().Any(parent => parent.Name.LocalName == "ItemsControl.ItemContainerStyle" &&
+                        parent.Parent?.Attribute("ItemsSource")?.Value == "{Binding Cards}")
+                        ? typeof(MetricCard)
                     : ownerTemplate?.Attribute("DataType")?.Value switch
                     {
                         "{x:Type local:MetricCard}" => typeof(MetricCard),

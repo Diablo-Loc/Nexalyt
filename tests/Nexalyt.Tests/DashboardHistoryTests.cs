@@ -22,7 +22,9 @@ public sealed class DashboardHistoryTests
 {
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
-    public async Task BoundedCompiledDashboardProfileAndHistorySelection()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task BoundedCompiledDashboardProfileAndHistorySelection(bool queryAutomation)
     {
         await using var model = new MainViewModel(new SuppliedProvider(), new ProfileClock(), enableMonitoring: true);
         var window = new MainWindow(model);
@@ -34,6 +36,34 @@ public sealed class DashboardHistoryTests
         var frames = 0;
         object? selected = null;
         var selectionRetained = true;
+        var cardNamesCorrect = true;
+        long layoutBytes = 0;
+        long peerQueryBytes = 0;
+        var peerVisits = 0;
+        var maximumPeerNameLength = 0;
+        string? peerQueryError = null;
+        // In-process component peers only, never UI automation against another application/window.
+        void QueryPeers()
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            // Query the current logical history rows with a fresh component peer. Cached root peers
+            // retain detached card-item peers in a nonshown Window and do not model a live UIA client.
+            var queue = new Queue<AutomationPeer>();
+            queue.Enqueue(new DataGridAutomationPeer(grid));
+            var visited = new HashSet<AutomationPeer>();
+            while (queue.TryDequeue(out var peer))
+            {
+                if (!visited.Add(peer)) { continue; }
+                if (visited.Count > 4096) { throw new InvalidOperationException("BoundedFixturePeerTreeExceeded"); }
+                maximumPeerNameLength = Math.Max(maximumPeerNameLength, (peer.GetName() ?? string.Empty).Length);
+                if (peer.GetChildren() is { } children)
+                {
+                    foreach (var child in children) { queue.Enqueue(child); }
+                }
+            }
+            peerVisits += visited.Count;
+            peerQueryBytes += GC.GetAllocatedBytesForCurrentThread() - allocated;
+        }
         void HistoryChanged(object? sender, NotifyCollectionChangedEventArgs e) { if (e.Action == NotifyCollectionChangedAction.Reset) { historyResets++; } }
         void CardsChanged(object? sender, NotifyCollectionChangedEventArgs e) { if (e.Action == NotifyCollectionChangedAction.Reset) { cardResets++; } }
         void Layout()
@@ -47,7 +77,19 @@ public sealed class DashboardHistoryTests
         {
             if (e.PropertyName != nameof(MainViewModel.State) || model.State != DashboardState.Ready || model.HistoryFrameCount <= frames) { return; }
             frames = model.HistoryFrameCount;
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
             Layout();
+            layoutBytes += GC.GetAllocatedBytesForCurrentThread() - allocated;
+            for (var index = 0; index < model.Cards.Count; index++)
+            {
+                var container = (FrameworkElement)cards.ItemContainerGenerator.ContainerFromIndex(index);
+                cardNamesCorrect &= new FrameworkElementAutomationPeer(container).GetName() == model.Cards[index].Title;
+            }
+            if (queryAutomation && peerQueryError is null)
+            {
+                try { QueryPeers(); }
+                catch (Exception error) when (error is not OutOfMemoryException) { peerQueryError = error.ToString(); }
+            }
             if (selected is null) { selected = grid.Items[0]; grid.SelectedItem = selected; }
             else { selectionRetained &= ReferenceEquals(selected, grid.SelectedItem); }
         }
@@ -74,14 +116,23 @@ public sealed class DashboardHistoryTests
             {
                 ComponentProfile = "CompiledNonshownWpf_30SuppliedFrames",
                 Frames = frames,
+                QueryAutomation = queryAutomation,
+                LayoutAllocatedBytes = layoutBytes,
+                PeerQueryAllocatedBytes = peerQueryBytes,
+                PeerVisits = peerVisits,
+                MaximumPeerNameLength = maximumPeerNameLength,
+                PeerQueryError = peerQueryError,
                 UiAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - uiBytes,
                 ProcessAllocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - totalBytes,
                 ElapsedMs = watch.Elapsed.TotalMilliseconds,
                 HistoryResets = historyResets,
                 CardResets = cardResets,
                 SelectionRetained = selectionRetained,
+                CardNamesCorrect = cardNamesCorrect,
                 IsVisible = window.IsVisible,
             }));
+            Assert.IsTrue(cardNamesCorrect, "Card containers must announce the metric title after every replacement, not an internal CLR type.");
+            Assert.IsNull(peerQueryError);
             Assert.AreEqual(30, frames);
             Assert.AreEqual(30, grid.Items.Count);
             Assert.AreEqual(0, historyResets, "Accepted frames must not replace the history ItemsSource.");

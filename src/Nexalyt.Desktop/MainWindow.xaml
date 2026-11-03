@@ -29,6 +29,11 @@
         </Expander>
       </StackPanel>
       <ItemsControl ItemsSource="{Binding Cards}">
+        <ItemsControl.ItemContainerStyle>
+          <Style TargetType="{x:Type ContentPresenter}">
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+          </Style>
+        </ItemsControl.ItemContainerStyle>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="{x:Type local:MetricCard}">
             <GroupBox Header="{Binding Title}" AutomationProperties.Name="{Binding Title}" Style="{DynamicResource Nexalyt.MetricCard}">
