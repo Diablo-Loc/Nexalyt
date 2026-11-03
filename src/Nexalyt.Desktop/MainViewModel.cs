@@ -24,7 +24,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
     private const int MaximumMetrics = 64;
     private readonly object _lifecycleGate = new();
-    private readonly IObservationProvider _provider;
+    private IObservationProvider _provider;
+    private readonly Func<IObservationProvider>? _newSession;
     private readonly string _providerId;
     private readonly ReadOnlyCollection<MetricCapability> _capabilities;
     private readonly TimeProvider _time;
@@ -47,15 +48,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private bool _powerNotificationsReady;
     private bool _monitoringGuardReady = true;
     private bool _monitoringPreparation;
+    private bool _monitoringGuardActive;
+    private bool _shutdown;
+    private Guid _acceptedSessionId;
+    private Guid _retiredSessionId;
     private CancellationTokenSource? _monitoringCancellation;
     private Task? _monitoringTask;
     private bool _monitoringUsed;
     private bool _preserveStoppedHistory;
     private string? _monitoringFailure;
     public const int MaximumMonitoringSamples = 30;
+    public int MonitoringSampleLimit { get; }
+    internal bool ExtendedSessions { get; }
+    internal TimeSpan MonitoringTimeLimit => TimeSpan.FromSeconds(ExtendedSessions ? 600 : 100);
+    internal bool MonitoringTimeLimitReached { get; private set; }
 
     public MainViewModel(IObservationProvider provider, TimeProvider? timeProvider = null, TimeSpan? displayMaximumAge = null,
-        bool enableMonitoring = false)
+        bool enableMonitoring = false, bool extendedSessions = false, Func<IObservationProvider>? newSession = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
         var providerId = provider.Id;
@@ -86,6 +95,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
 
         _provider = provider;
+        if ((extendedSessions && !enableMonitoring) || (newSession is not null && !extendedSessions))
+        {
+            throw new ArgumentException("Explicit extended monitoring profile required.", nameof(extendedSessions));
+        }
+        ExtendedSessions = extendedSessions;
+        MonitoringSampleLimit = extendedSessions ? 600 : MaximumMonitoringSamples;
+        _newSession = newSession;
         _monitoringEnabled = enableMonitoring;
         _powerNotificationsReady = !RequiresPowerNotifications;
         _providerId = providerId;
@@ -110,23 +126,29 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public IReadOnlyList<MetricCard> Cards { get; }
     public string ReadingsText => string.Join(Environment.NewLine, Cards.Select(card => card.Summary));
     public DashboardState State => _state;
-    private bool CanUseIdleHistory => (!_stopping || (_preserveStoppedHistory && State == DashboardState.Stopped)) && _drained is null;
+    private bool CanUseIdleHistory => !_monitoringPreparation && (!_stopping || (_preserveStoppedHistory && State == DashboardState.Stopped)) && _drained is null;
     private bool CollectorRetired => _provider is IsolatedObservationProvider { IsRetired: true };
     public bool RequiresPowerNotifications => _provider is IsolatedObservationProvider;
     public bool CanRefresh => !_monitoringEnabled && CanUseIdleHistory && !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
     public bool CanCancel => !_monitoringEnabled && State == DashboardState.Refreshing;
     public string Status => _monitoringEnabled
-        ? $"CPU / RAM Development Lab — {State} — {MonitoringSamples}/{MaximumMonitoringSamples} samples"
+        ? $"CPU / RAM Development Lab — {State} — {MonitoringSamples}/{MonitoringSampleLimit} samples"
         : $"Monitor — {State} — live activation remains gated; no optimization";
-    public bool CanStartMonitoring => _monitoringEnabled && _powerNotificationsReady && _monitoringGuardReady && !_monitoringUsed && !_stopping &&
-        !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
+    private bool CanRenewSession => ExtendedSessions && _newSession is not null && _monitoringUsed && !_monitoringGuardActive &&
+        State == DashboardState.Stopped && _drained is null && _monitoringCancellation is null &&
+        _monitoringTask?.IsCompleted != false && (_monitoringFailure is null or "RefreshCancelled") &&
+        (_provider is not IsolatedObservationProvider isolated || (!isolated.CleanupPending &&
+            (isolated.LastExitCode == 0 || (isolated.LastExitCode is null && isolated.IsRetired && isolated.Resources is null))));
+    public bool CanStartMonitoring => _monitoringEnabled && !_shutdown && _powerNotificationsReady && _monitoringGuardReady &&
+        _monitoringCancellation is null && Volatile.Read(ref _powerTransition) == 0 &&
+        ((!_monitoringUsed && !_stopping && !CollectorRetired) || CanRenewSession);
     public bool CanStopMonitoring => _monitoringPreparation || _monitoringCancellation is not null;
     public int MonitoringSamples { get; private set; }
     internal Task MonitoringCompletion => _monitoringTask ?? Task.CompletedTask;
     internal IsolatedObservationProvider? IsolatedCollector => _provider as IsolatedObservationProvider;
     public bool IsMinimized { get; set; }
     public string MonitoringNotice => _monitoringEnabled
-        ? "Read-only CPU/RAM Development Lab. Start explicitly; at most30 samples, then the worker stops. No recording or Windows changes."
+        ? $"Read-only CPU/RAM Development Lab. Start explicitly; at most{MonitoringSampleLimit} samples or{MonitoringTimeLimit.TotalSeconds:0}s, then the worker stops. No recording or Windows changes."
         : "Live collection is inactive. Missing readings are N/A, not zero. No Windows changes or optimization.";
     public string ReadingSummary => State == DashboardState.Ready
         ? $"Current display — Measured: {Cards.Count(card => card.Quality == MeasurementQuality.Measured)}; " +
@@ -170,10 +192,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 "StartUnavailable" or "ReadinessFailed" or "TrialOperationFailed" or "ReportWriteFailed"
                 ? "Monitoring stopped after a resource limit or safety check failed. No current values are displayed; see Advanced Details. "
                 : "Monitoring ended after a read failure. No current values are displayed; inspect the source explanation in Advanced Details. "
-            : MonitoringSamples == MaximumMonitoringSamples
-                ? "The 30-sample Development Lab session is complete. "
+            : MonitoringSamples == MonitoringSampleLimit
+                ? $"The {MonitoringSampleLimit}-sample Development Lab session is complete. "
                 : "Monitoring stopped. ") +
-            "Retained RAM history is available for inspection or clearing. This session cannot restart."
+            "Retained RAM history is available for inspection or clearing. " +
+            (CanStartMonitoring ? "Choose Start Monitoring for a fresh session; prior RAM history will be cleared."
+                : "This session cannot restart.")
         : State is DashboardState.Stopping or DashboardState.Cancelling
         ? "Stopping monitoring: waiting for the owned read and worker cleanup. No new samples or replacement worker are admitted."
         : State == DashboardState.Faulted
@@ -286,6 +310,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             cancellation.Token.ThrowIfCancellationRequested();
             // Acceptance is a synchronous UI-owned commit; cancellation after this boundary may lose to completion.
             _lastAccepted = observations;
+            _acceptedSessionId = observations[0].SessionId;
             _acceptedAt = receivedAt;
             _acceptedFrequency = receivedFrequency;
             // Preparation/encoding ran on the worker. Admission is bounded and never waits for a lock.
@@ -395,9 +420,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     // Thread-safe event boundary ONLY: retire the transport immediately, without touching UI-bound state.
     public Task RetireForPowerTransition()
     {
-        if (_provider is not IsolatedObservationProvider isolated) { return Task.CompletedTask; }
-        Interlocked.Exchange(ref _powerTransition, 1);
-        return isolated.StopAsync();
+        lock (_lifecycleGate)
+        {
+            if (_provider is not IsolatedObservationProvider isolated) { return Task.CompletedTask; }
+            Interlocked.Exchange(ref _powerTransition, 1);
+            return isolated.StopAsync();
+        }
     }
 
     // UI-affine completion, also used if power-notification registration is unavailable.
@@ -415,11 +443,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         NotifyMonitoring();
     }
 
-    internal void PrepareMonitoringGuard()
+    internal async Task PrepareMonitoringGuardAsync(CancellationToken token)
     {
         if (!CanStartMonitoring) { throw new InvalidOperationException("MonitoringStartNotAvailable"); }
+        var renew = CanRenewSession;
         _monitoringGuardReady = false;
         _monitoringPreparation = true;
+        _monitoringGuardActive = true;
+        NotifyMonitoring();
+        if (renew) { await RenewSessionAsync(token); }
+    }
+
+    internal void CompleteMonitoringGuard()
+    {
+        _monitoringGuardActive = false;
+        _monitoringGuardReady = true;
         NotifyMonitoring();
     }
 
@@ -434,27 +472,31 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public Task StartMonitoringAsync()
     {
         if (!CanStartMonitoring) { throw new InvalidOperationException("MonitoringStartNotAvailable"); }
+        var renew = CanRenewSession;
         _monitoringUsed = true;
         _monitoringCancellation = new();
-        _monitoringCancellation.CancelAfter(TimeSpan.FromSeconds(100));
+        _monitoringCancellation.CancelAfter(MonitoringTimeLimit);
         // Owned UI-affine loop; every read itself runs on the existing non-UI worker. No accumulating timer ticks.
-        return _monitoringTask = MonitorAsync(_monitoringCancellation.Token);
+        return _monitoringTask = MonitorAsync(renew, _monitoringCancellation.Token);
     }
 
-    private async Task MonitorAsync(CancellationToken token)
+    private async Task MonitorAsync(bool renew, CancellationToken token)
     {
         await Task.Yield(); // Publish the owned task before callbacks can synchronously request Stop/Close.
+        long? started = null;
         try
         {
+            if (renew) { await RenewSessionAsync(token); _monitoringUsed = true; }
             NotifyMonitoring();
-            while (MonitoringSamples < MaximumMonitoringSamples && !_stopping)
+            started = _time.GetTimestamp();
+            while (MonitoringSamples < MonitoringSampleLimit && !_stopping && _time.GetElapsedTime(started.Value) < MonitoringTimeLimit)
             {
                 token.ThrowIfCancellationRequested();
                 await LoadCoreAsync(monitoringRead: true, token);
                 if (State != DashboardState.Ready) { _monitoringFailure = Cards[0].Reason; break; }
                 MonitoringSamples++;
                 NotifyMonitoring();
-                if (MonitoringSamples < MaximumMonitoringSamples)
+                if (MonitoringSamples < MonitoringSampleLimit)
                 {
                     await Task.Delay(IsMinimized ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(1), _time, token);
                 }
@@ -469,6 +511,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
         finally
         {
+            MonitoringTimeLimitReached = started is { } timestamp && _time.GetElapsedTime(timestamp) >= MonitoringTimeLimit;
             try { await StopCoreAsync(preserveHistory: Volatile.Read(ref _powerTransition) == 0); }
             finally
             {
@@ -483,6 +526,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         if (_monitoringCancellation is { } cancellation) { await cancellation.CancelAsync(); }
         if (_monitoringTask is { } task) { await task; }
+        else if (ExtendedSessions && (_monitoringPreparation || (_monitoringUsed && State == DashboardState.Stopped)))
+        {
+            _monitoringUsed = true; // Cancelled preparation still retires its dormant provider before any explicit restart.
+            await StopCoreAsync(preserveHistory: true);
+        }
         else { await StopAsync(); }
     }
 
@@ -508,6 +556,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     public async Task StopAsync()
     {
+        _shutdown = true; // Close/disposal is terminal, unlike explicit Stop Monitoring.
         if (_monitoringCancellation is { } cancellation) { await cancellation.CancelAsync(); }
         if (_monitoringTask is { IsCompleted: false } task) { await task; }
         await StopCoreAsync(preserveHistory: false);
@@ -552,6 +601,58 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => new(StopAsync());
+
+    private async Task RenewSessionAsync(CancellationToken token)
+    {
+        IObservationProvider? next = null;
+        try
+        {
+            if (_provider is IAsyncDisposable disposable) { await disposable.DisposeAsync(); }
+            token.ThrowIfCancellationRequested();
+            if (_shutdown || Volatile.Read(ref _powerTransition) != 0) { throw new OperationCanceledException(token); }
+            next = _newSession!(); // Static composition supplies a dormant provider; never a hardware read.
+            if (next is null || ReferenceEquals(next, _provider) || next.Id != _providerId ||
+                next is IsolatedObservationProvider { IsRetired: true } or IsolatedObservationProvider { CleanupPending: true } ||
+                (next is IsolatedObservationProvider) != RequiresPowerNotifications || next.Capabilities.Count != _capabilities.Count ||
+                Enumerable.Range(0, _capabilities.Count).Any(index => next.Capabilities[index] != _capabilities[index]))
+            {
+                throw new InvalidDataException("MonitoringSessionCatalogMismatch");
+            }
+            lock (_lifecycleGate)
+            {
+                token.ThrowIfCancellationRequested();
+                if (_shutdown || Volatile.Read(ref _powerTransition) != 0) { throw new OperationCanceledException(token); }
+                _provider = next;
+                next = null;
+                _stopping = false;
+            }
+            _retiredSessionId = _acceptedSessionId;
+            _lastAccepted = null;
+            _monitoringUsed = false;
+            _preserveStoppedHistory = false;
+            _monitoringFailure = null;
+            MonitoringSamples = 0;
+            MonitoringTimeLimitReached = false;
+            ClearHistoryCore();
+            SetCards(MissingCards("MonitoringNotStarted"));
+            SetState(DashboardState.Idle);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (next is IAsyncDisposable disposable && !ReferenceEquals(next, _provider))
+            {
+                try { await disposable.DisposeAsync(); }
+                catch (Exception cleanupError) when (cleanupError is not OutOfMemoryException)
+                {
+                    lock (_lifecycleGate) { _provider = next; } // Retain ownership if disposal could not be confirmed.
+                    _monitoringFailure = "CollectorCleanupUnconfirmed";
+                    throw new IOException("CollectorCleanupUnconfirmed");
+                }
+            }
+            _monitoringFailure = "MonitoringSessionRenewalFailed";
+            throw new IOException("MonitoringSessionRenewalFailed");
+        }
+    }
 
     public void ExpireReadings()
     {
@@ -599,6 +700,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
 
         var first = snapshot[0];
+        if (previous is null && first.SessionId == _retiredSessionId) { throw new InvalidDataException("ObservationContractViolation"); }
         if (previous is not null)
         {
             var prior = previous[0];

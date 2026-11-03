@@ -27,7 +27,11 @@ public partial class App : Application
                 return;
             }
         }
-        var window = new MainWindow(new MainViewModel(provider, TimeProvider.System, enableMonitoring: _lab is not null),
+        var lab = _lab;
+        var window = new MainWindow(new MainViewModel(provider, TimeProvider.System, enableMonitoring: lab is not null,
+            extendedSessions: lab?.ExtendedSessions == true, newSession: lab?.ExtendedSessions == true
+                ? () => new IsolatedObservationProvider(lab.Deployment, WindowsObservationProvider.ProviderId,
+                    WindowsObservationProvider.CpuMemoryCapabilities, TimeSpan.FromSeconds(2)) : null),
             developmentLab: _lab is not null);
         MainWindow = window;
         window.Show();

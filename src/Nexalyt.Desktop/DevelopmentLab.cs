@@ -11,9 +11,10 @@ public sealed class DevelopmentLab : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
     private readonly List<FileStream> _held = [];
-    public sealed record Manifest(Dictionary<string, string> Ui, Dictionary<string, string> Collector, bool AutomatedTrial);
+    public sealed record Manifest(Dictionary<string, string> Ui, Dictionary<string, string> Collector, bool AutomatedTrial, bool ExtendedSessions = false);
     public Nexalyt.Modules.Telemetry.CollectorDeployment Deployment { get; private set; } = null!;
     public bool AutomatedTrial { get; private set; }
+    public bool ExtendedSessions { get; private set; }
 
     public static DevelopmentLab Open(string manifestPath)
     {
@@ -53,6 +54,7 @@ public sealed class DevelopmentLab : IDisposable
             lab.VerifyFiles(collector, "Nexalyt.CollectorHost", manifest.Collector, root, identity.User!);
             lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), manifest.Collector);
             lab.AutomatedTrial = manifest.AutomatedTrial;
+            lab.ExtendedSessions = manifest.ExtendedSessions;
             return lab;
         }
         catch { lab.Dispose(); throw; }
@@ -126,27 +128,41 @@ public sealed class DevelopmentLab : IDisposable
         _held.Clear();
     }
 
-    internal sealed record ProcessResources(double CpuMs, long WorkingSet, long PrivateBytes, int Handles);
+    internal sealed record ProcessResources(double CpuMs, long WorkingSet, long PrivateBytes, int Handles,
+        long? ManagedHeapBytes = null, long? AllocatedBytes = null, int? Gen0 = null, int? Gen1 = null, int? Gen2 = null,
+        long? DispatchReadyTimestamp = null);
     internal sealed record ResourcePoint(double ElapsedMs, ProcessResources Ui, ProcessResources? Worker,
-        double? EffectiveCapacityCpuPercent);
+        double? EffectiveCapacityCpuPercent, double? UiDispatchDelayMs);
 
     // Development evidence/abort policy, not an OS quota or a hostile-process sandbox.
-    internal sealed class ResourceBudget(int processors)
+    internal static string SerializeReport(object report, int maximumBytes)
+    {
+        if (maximumBytes is < 1 or > 1024 * 1024) { throw new ArgumentOutOfRangeException(nameof(maximumBytes)); }
+        var buffer = new byte[maximumBytes];
+        using var stream = new MemoryStream(buffer, writable: true); // Fixed capacity: cannot grow on oversized input.
+        stream.SetLength(0);
+        JsonSerializer.Serialize(stream, report);
+        return System.Text.Encoding.UTF8.GetString(buffer, 0, checked((int)stream.Position));
+    }
+
+    internal sealed class ResourceBudget(int processors, bool extendedSessions = false)
     {
         internal const int MaximumPoints = 60;
+        internal const int ExtendedMaximumPoints = 330;
         internal const long MaximumPrivateBytes = 350L * 1024 * 1024;
-        private readonly List<ResourcePoint> _points = new(MaximumPoints);
+        private readonly List<ResourcePoint> _points = new(extendedSessions ? ExtendedMaximumPoints : MaximumPoints);
         private double _previousWorkerCpu;
         private int _highCpuIntervals;
         internal IReadOnlyList<ResourcePoint> Points => _points;
         internal string? FailureCode { get; private set; }
 
-        internal void Add(double elapsedMs, ProcessResources ui, ProcessResources? worker)
+        internal void Add(double elapsedMs, ProcessResources ui, ProcessResources? worker, double? uiDispatchDelayMs = null)
         {
             if (FailureCode is not null) { return; }
             var previous = _points.Count == 0 ? null : _points[^1];
             if (processors <= 0 || !double.IsFinite(elapsedMs) || elapsedMs < 0 ||
                 (previous is not null && (elapsedMs <= previous.ElapsedMs || ui.CpuMs < previous.Ui.CpuMs)) ||
+                (uiDispatchDelayMs is { } delay && (!double.IsFinite(delay) || delay < 0)) ||
                 !Valid(ui) || (worker is not null && (!Valid(worker) || worker.CpuMs < _previousWorkerCpu)))
             {
                 FailureCode = "InvalidResourceSample";
@@ -160,16 +176,18 @@ public sealed class DevelopmentLab : IDisposable
             if (percent is { } value && !double.IsFinite(value)) { FailureCode = "InvalidResourceSample"; return; }
             _previousWorkerCpu = workerCpu;
             _highCpuIntervals = percent > 2 ? _highCpuIntervals + 1 : 0;
-            _points.Add(new(elapsedMs, ui, worker, percent));
+            _points.Add(new(elapsedMs, ui, worker, percent, uiDispatchDelayMs));
             if (ui.PrivateBytes > MaximumPrivateBytes || (worker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes)
             {
                 FailureCode = "PrivateMemoryBudgetExceeded";
             }
             else if (_highCpuIntervals >= 3) { FailureCode = "CpuBudgetExceeded"; }
-            else if (_points.Count == MaximumPoints) { FailureCode = "ResourcePointBoundExceeded"; }
+            else if (_points.Count == (extendedSessions ? ExtendedMaximumPoints : MaximumPoints)) { FailureCode = "ResourcePointBoundExceeded"; }
         }
 
         private static bool Valid(ProcessResources value) => double.IsFinite(value.CpuMs) && value.CpuMs >= 0 &&
-            value.WorkingSet >= 0 && value.PrivateBytes >= 0 && value.Handles >= 0;
+            value.WorkingSet >= 0 && value.PrivateBytes >= 0 && value.Handles >= 0 &&
+            value.ManagedHeapBytes is not < 0 && value.AllocatedBytes is not < 0 &&
+            value.Gen0 is not < 0 && value.Gen1 is not < 0 && value.Gen2 is not < 0;
     }
 }

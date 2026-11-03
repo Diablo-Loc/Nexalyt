@@ -42,7 +42,9 @@ public partial class MainWindow : Window
         {
             using var self = System.Diagnostics.Process.GetCurrentProcess();
             return new DevelopmentLab.ProcessResources(self.TotalProcessorTime.TotalMilliseconds, self.WorkingSet64,
-                self.PrivateMemorySize64, self.HandleCount);
+                self.PrivateMemorySize64, self.HandleCount, GC.GetTotalMemory(forceFullCollection: false),
+                GC.GetTotalAllocatedBytes(precise: false), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2),
+                System.Diagnostics.Stopwatch.GetTimestamp());
         }));
         InitializeComponent();
         DataContext = viewModel;
@@ -106,6 +108,9 @@ public partial class MainWindow : Window
         if (!_viewModel.CanStartMonitoring) { return; }
         if (_developmentLab && !_trialStarting)
         {
+            if (_developmentTrialTask is { IsCompleted: false }) { return; }
+            _developmentTrialTask = null; // A new actual Start owns a new guard, never an automatic retry.
+            _trialStopRequested = false;
             await RunDevelopmentTrialAsync(automatedTrial: false);
             return;
         }
@@ -147,14 +152,14 @@ public partial class MainWindow : Window
         using var cancellationLease = cancellation;
         var token = cancellation.Token;
         await Task.Yield(); // Publish the owned guard task before callbacks/Close can observe it.
-        var budget = new DevelopmentLab.ResourceBudget(Environment.ProcessorCount);
-        var observations = new List<object>(30);
+        var budget = new DevelopmentLab.ResourceBudget(Environment.ProcessorCount, _viewModel.ExtendedSessions);
+        var observations = new List<object>(_viewModel.MonitoringSampleLimit);
         var failed = false;
         var measured = 0;
         var measuredMetrics = new HashSet<string>(StringComparer.Ordinal);
         var started = _labTime.GetTimestamp();
         TimeSpan Elapsed() => _labTime.GetElapsedTime(started);
-        var stopWatchdog = TimeSpan.FromSeconds(115);
+        var stopWatchdog = TimeSpan.FromSeconds(_viewModel.ExtendedSessions ? 615 : 115);
         var phase = "IdleBaseline";
         string? failureCode = null;
         bool? visibleBeforeStart = null;
@@ -172,7 +177,8 @@ public partial class MainWindow : Window
             }
             var worker = _viewModel.IsolatedCollector?.Resources;
             budget.Add(Elapsed().TotalMilliseconds, ui, worker is { } sample
-                ? new(sample.CpuTime.TotalMilliseconds, sample.WorkingSetBytes, sample.PrivateBytes, sample.Handles) : null);
+                ? new(sample.CpuTime.TotalMilliseconds, sample.WorkingSetBytes, sample.PrivateBytes, sample.Handles) : null,
+                ui.DispatchReadyTimestamp is { } ready ? TimeProvider.System.GetElapsedTime(ready).TotalMilliseconds : null);
             if (budget.FailureCode is { } reason)
             {
                 failed = true;
@@ -186,10 +192,17 @@ public partial class MainWindow : Window
         }
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (!monitoringStartRequested) { return; } // Preparation still exposes the preceding session's stopped history.
             if (_viewModel.State == DashboardState.Faulted) { failed = true; failureCode ??= "MonitoringFaulted"; }
             if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || _viewModel.MonitoringSamples <= observations.Count ||
-                observations.Count >= MainViewModel.MaximumMonitoringSamples) { return; }
+                observations.Count >= _viewModel.MonitoringSampleLimit) { return; }
             var values = _viewModel.Cards.Select(card => card.Observation).Where(item => item is not null).ToArray();
+            if (values.Length > 2 || values.Any(item => item!.Capability.MetricId is not ("cpu.utilization" or "memory.physical.used.percent")))
+            {
+                failed = true;
+                failureCode ??= "UnexpectedLabMetric";
+                return;
+            }
             measured += values.Count(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured);
             foreach (var item in values.Where(item => item!.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured))
             {
@@ -205,7 +218,7 @@ public partial class MainWindow : Window
         async Task WriteReportAsync(bool passed)
         {
             var collector = _viewModel.IsolatedCollector;
-            var report = System.Text.Json.JsonSerializer.Serialize(new
+            var report = new
             {
                 DevelopmentLab = true,
                 AutomatedTrial = automatedTrial,
@@ -222,6 +235,9 @@ public partial class MainWindow : Window
                 StartEnabledBeforeAttempt = enabledBeforeStart,
                 StateBeforeStart = stateBeforeStart,
                 Samples = _viewModel.MonitoringSamples,
+                SampleLimit = _viewModel.MonitoringSampleLimit,
+                SessionTimeLimitSeconds = _viewModel.MonitoringTimeLimit.TotalSeconds,
+                SessionTimeLimitReached = _viewModel.MonitoringTimeLimitReached,
                 HistoryFrames = _viewModel.HistoryFrameCount,
                 BoundHistoryRows = HistoryGrid.Items.Count,
                 MeasuredValues = measured,
@@ -240,10 +256,31 @@ public partial class MainWindow : Window
                     WorkerWorkingSet = point.Worker?.WorkingSet,
                     WorkerPrivateBytes = point.Worker?.PrivateBytes,
                     WorkerHandles = point.Worker?.Handles,
-                    point.EffectiveCapacityCpuPercent
-                })
-            });
-            try { await Task.Run(() => { Console.WriteLine(report); Console.Out.Flush(); }); }
+                    point.EffectiveCapacityCpuPercent,
+                    point.UiDispatchDelayMs
+                }).ToArray()
+            };
+            try
+            {
+                await Task.Run(() =>
+                {
+                    // Reserve space for LabReady/newline framing inside the harness's total byte quota.
+                    var json = DevelopmentLab.SerializeReport(report, (_viewModel.ExtendedSessions ? 1024 * 1024 : 256 * 1024) - 128);
+                    Console.WriteLine(json);
+                    Console.Out.Flush();
+                });
+            }
+            catch (NotSupportedException) // Fixed-capacity serializer refused an oversized report before any output.
+            {
+                failed = true;
+                failureCode = "ReportSizeBoundExceeded";
+                await _viewModel.StopForMonitoringGuardAsync(failureCode);
+                try
+                {
+                    await Task.Run(() => Console.WriteLine("{\"DevelopmentLab\":true,\"MvpFlowPassed\":false,\"FailureCode\":\"ReportSizeBoundExceeded\",\"Evidence\":\"Incomplete\"}"));
+                }
+                catch (Exception error) when (error is System.IO.IOException or ObjectDisposedException) { /* Terminal sink failure; no retry. */ }
+            }
             catch (Exception error) when (error is System.IO.IOException or ObjectDisposedException)
             {
                 // A disconnected diagnostic sink is not a reason to crash a retained manual Window or retry output.
@@ -258,7 +295,7 @@ public partial class MainWindow : Window
         {
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); // Loaded/power setup must precede automated admission.
             token.ThrowIfCancellationRequested();
-            _viewModel.PrepareMonitoringGuard();
+            await _viewModel.PrepareMonitoringGuardAsync(token);
             await CaptureAsync();
             if (failed) { throw new InvalidOperationException("LabResourceBudgetExceeded"); }
             for (var index = 0; index < 5; index++)
@@ -305,7 +342,11 @@ public partial class MainWindow : Window
             var history = _viewModel.HistoryFrameCount;
             var rows = HistoryGrid.Items.Count;
             var collector = _viewModel.IsolatedCollector!;
-            var passed = !failed && _viewModel.MonitoringSamples == 30 && history == 30 && rows == 30 &&
+            var expectedHistory = Math.Min(_viewModel.MonitoringSamples, Nexalyt.Modules.Telemetry.InMemoryHistoryBuffer.MaximumFrames);
+            var completedBound = _viewModel.MonitoringSamples == _viewModel.MonitoringSampleLimit ||
+                (_viewModel.ExtendedSessions && _viewModel.MonitoringTimeLimitReached);
+            var validHistory = _viewModel.ExtendedSessions ? history > 0 && history <= expectedHistory : history == 30;
+            var passed = !failed && completedBound && validHistory && rows == history &&
                 measuredMetrics.Contains("cpu.utilization") && measuredMetrics.Contains("memory.physical.used.percent") &&
                 _viewModel.State == DashboardState.Stopped && collector is { CleanupPending: false, LastExitCode: 0 };
             await WriteReportAsync(passed);
@@ -329,6 +370,7 @@ public partial class MainWindow : Window
         {
             _viewModel.PropertyChanged -= Changed;
             _cancelDevelopmentTrial = null;
+            _viewModel.CompleteMonitoringGuard();
         }
         if (automatedTrial && _viewModel.IsolatedCollector is { CleanupPending: false }) { Close(); }
     }

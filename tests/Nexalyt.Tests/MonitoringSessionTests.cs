@@ -65,9 +65,11 @@ public sealed class MonitoringSessionTests
     }
 
     [TestMethod]
-    public void ResourceEvidenceKeepsMissingWorkerNullAndRetentionBounded()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ResourceEvidenceKeepsMissingWorkerNullAndRetentionBounded(bool extended)
     {
-        var budget = new DevelopmentLab.ResourceBudget(1);
+        var budget = new DevelopmentLab.ResourceBudget(1, extended);
         budget.Add(0, new(0, 1, 1, 1), null);
         Assert.IsNull(budget.Points[0].EffectiveCapacityCpuPercent);
         budget.Add(2000, new(0, 1, 1, 1), new(10, 1, 1, 1));
@@ -75,8 +77,78 @@ public sealed class MonitoringSessionTests
         Assert.IsNull(budget.Points[^1].Worker);
         Assert.AreEqual(0d, budget.Points[^1].EffectiveCapacityCpuPercent);
         for (var index = 3; index < 1000; index++) { budget.Add(index * 2000, new(0, 1, 1, 1), null); }
-        Assert.HasCount(DevelopmentLab.ResourceBudget.MaximumPoints, budget.Points);
+        Assert.HasCount(extended ? DevelopmentLab.ResourceBudget.ExtendedMaximumPoints : DevelopmentLab.ResourceBudget.MaximumPoints, budget.Points);
         Assert.AreEqual("ResourcePointBoundExceeded", budget.FailureCode);
+        Assert.IsNull(budget.Points[0].Ui.ManagedHeapBytes);
+        Assert.IsNull(budget.Points[0].UiDispatchDelayMs);
+    }
+
+    [TestMethod]
+    public void ReportSerializationHasAnActualUtf8ByteLimitAndNoGrowingBuffer()
+    {
+        const int limit = 256;
+        var value = DevelopmentLab.SerializeReport(new { Text = "Tiếng Việt" }, limit);
+        Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(value) <= limit);
+        using var parsed = JsonDocument.Parse(value);
+        Assert.AreEqual("Tiếng Việt", parsed.RootElement.GetProperty("Text").GetString());
+        Assert.ThrowsExactly<NotSupportedException>(() => DevelopmentLab.SerializeReport(new { Text = new string('x', limit) }, limit));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => DevelopmentLab.SerializeReport(new { }, 1024 * 1024 + 1));
+    }
+
+    [TestMethod]
+    public async Task ExtendedLimitRetains300FramesAndExplicitRestartUsesFreshSource()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var first = new SuppliedProvider();
+            var second = new SuppliedProvider();
+            var created = 0;
+            await using var model = new MainViewModel(first, new FastDelayClock(), enableMonitoring: true,
+                extendedSessions: true, newSession: () => { created++; return second; });
+            var views = model.HistoryReadings;
+            await model.StartMonitoringAsync();
+            Assert.AreEqual(600, model.MonitoringSampleLimit);
+            Assert.AreEqual(600, first.Calls);
+            Assert.AreEqual(600, model.MonitoringSamples);
+            Assert.AreEqual(300, model.HistoryFrameCount);
+            Assert.IsTrue(model.HistoryPayloadBytes <= 8 * 1024 * 1024);
+            var oldSession = model.HistoryReadings[0].SessionId;
+            Assert.IsTrue(model.CanStartMonitoring);
+            Assert.AreEqual(0, created, "A completed session must not create its replacement automatically.");
+            Task? stop = null;
+            void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+            {
+                if (created == 1 && e.PropertyName == nameof(MainViewModel.MonitoringSamples) &&
+                    model.State == DashboardState.Ready && model.MonitoringSamples == 5) { stop = model.StopMonitoringAsync(); }
+            }
+            model.PropertyChanged += Changed;
+            try { await model.StartMonitoringAsync(); await stop!; }
+            finally { model.PropertyChanged -= Changed; }
+            Assert.AreEqual(1, created);
+            Assert.AreEqual(5, second.Calls);
+            Assert.AreSame(views, model.HistoryReadings);
+            Assert.AreEqual(0L, model.HistoryReadings[0].Sequence);
+            Assert.AreNotEqual(oldSession, model.HistoryReadings[0].SessionId);
+            await model.StopAsync();
+            Assert.IsFalse(model.CanStartMonitoring, "Closing/disposal is terminal even with a restart factory.");
+        });
+    }
+
+    [TestMethod]
+    public async Task ExtendedTimeBoundWinsBeforeTheSampleLimit()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var clock = new FastDelayClock { FixedTimestamp = 0 };
+            var provider = new SuppliedProvider { BeforeRead = _ => { clock.FixedTimestamp += 200000; return Task.CompletedTask; } };
+            await using var model = new MainViewModel(provider, clock, enableMonitoring: true, extendedSessions: true);
+            await model.StartMonitoringAsync();
+            Assert.AreEqual(3, provider.Calls);
+            Assert.AreEqual(3, model.MonitoringSamples);
+            Assert.IsTrue(model.MonitoringTimeLimitReached);
+            Assert.AreEqual(DashboardState.Stopped, model.State);
+            Assert.IsFalse(model.CanStopMonitoring);
+        });
     }
 
     [STATestMethod(UseSTASynchronizationContext = true)]
@@ -146,14 +218,17 @@ public sealed class MonitoringSessionTests
 
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task ManualPreparationStopOrCloseOwnsPendingResourceReadAndNeverSamples(bool close)
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public async Task ManualPreparationStopOrCloseOwnsPendingResourceReadAndNeverSamples(bool close, bool extended)
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<DevelopmentLab.ProcessResources>(TaskCreationOptions.RunContinuationsAsynchronously);
         var provider = new SuppliedProvider();
-        await using var model = new MainViewModel(provider, enableMonitoring: true);
+        await using var model = new MainViewModel(provider, enableMonitoring: true, extendedSessions: extended,
+            newSession: extended ? () => new SuppliedProvider() : null);
         var window = new MainWindow(model, true, () => { entered.TrySetResult(); return release.Task; }, null, () => true);
         var closed = false;
         var closedCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -173,6 +248,7 @@ public sealed class MonitoringSessionTests
         }
         finally { release.TrySetResult(new(0, 1, 1, 1)); }
         await PumpTrialAsync(run);
+        Assert.AreEqual(extended && !close, model.CanStartMonitoring);
         await model.StopAsync();
         if (!close) { window.Close(); }
         await PumpTrialAsync(closedCompletion.Task);
@@ -233,18 +309,23 @@ public sealed class MonitoringSessionTests
 
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
-    [DataRow("read")]
-    [DataRow("memory")]
-    [DataRow("deadline")]
-    [DataRow("output")]
-    public async Task ResourceFailureBeforeAdmissionIsTerminalAndPreservesMissingEvidence(string scenario)
+    [DataRow("read", false)]
+    [DataRow("memory", false)]
+    [DataRow("deadline", false)]
+    [DataRow("output", false)]
+    [DataRow("read", true)]
+    [DataRow("memory", true)]
+    [DataRow("deadline", true)]
+    [DataRow("output", true)]
+    public async Task ResourceFailureBeforeAdmissionIsTerminalAndPreservesMissingEvidence(string scenario, bool extended)
     {
         var provider = new SuppliedProvider();
-        await using var model = new MainViewModel(provider, enableMonitoring: true);
+        await using var model = new MainViewModel(provider, enableMonitoring: true, extendedSessions: extended,
+            newSession: extended ? () => new SuppliedProvider() : null);
         var clock = new FastDelayClock { FixedTimestamp = 0 };
         var window = new MainWindow(model, true, () =>
         {
-            if (scenario == "deadline") { clock.FixedTimestamp = 115000; }
+            if (scenario == "deadline") { clock.FixedTimestamp = extended ? 615000 : 115000; }
             return scenario == "read"
                 ? Task.FromException<DevelopmentLab.ProcessResources>(new IOException("FixtureOnly"))
                 : Task.FromResult(new DevelopmentLab.ProcessResources(0, 1,
@@ -278,6 +359,231 @@ public sealed class MonitoringSessionTests
             window.Close();
             window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
         }
+    }
+
+    [TestMethod]
+    public async Task ExtendedStopCannotReplaceAnUncooperativeReadOrPublishItsLateResult()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var first = new SuppliedProvider();
+            first.BeforeRead = async _ => { if (first.Calls == 2) { entered.TrySetResult(); await release.Task; } };
+            var second = new SuppliedProvider();
+            var created = 0;
+            await using var model = new MainViewModel(first, new FastDelayClock(), enableMonitoring: true,
+                extendedSessions: true, newSession: () => { created++; return second; });
+            var run = model.StartMonitoringAsync();
+            await entered.Task;
+            var stop = model.StopMonitoringAsync();
+            try
+            {
+                Assert.IsFalse(stop.IsCompleted);
+                Assert.IsFalse(model.CanStartMonitoring);
+                Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
+                Assert.AreEqual(0, created);
+            }
+            finally { release.TrySetResult(); }
+            await stop;
+            await run;
+            Assert.AreEqual(1, model.HistoryFrameCount);
+            Assert.AreEqual(0L, model.HistoryReadings[0].Sequence);
+            Assert.IsTrue(model.CanStartMonitoring);
+            await model.StartMonitoringAsync();
+            Assert.AreEqual(1, created);
+            Assert.AreEqual(600, second.Calls);
+        });
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ExtendedFailureOrCloseNeverInvokesTheReplacementFactory(bool close)
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var provider = new SuppliedProvider { FaultAfter = close ? int.MaxValue : 1 };
+            var created = 0;
+            await using var model = new MainViewModel(provider, new FastDelayClock(), enableMonitoring: true,
+                extendedSessions: true, newSession: () => { created++; return new SuppliedProvider(); });
+            if (close) { await model.StopAsync(); }
+            else { await model.StartMonitoringAsync(); }
+            Assert.IsFalse(model.CanStartMonitoring);
+            Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
+            Assert.AreEqual(0, created);
+        });
+    }
+
+    [TestMethod]
+    public async Task ExplicitRestartWaitsForOwnedFixtureExitAndUsesANewSession()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var executable = Path.Combine(AppContext.BaseDirectory, "CollectorFixture", "Nexalyt.CollectorFixture.exe");
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(executable)));
+            MetricCapability[] capabilities = [new("fixture.value", "%", "supplied-only", "test-only")];
+            var providers = new List<Nexalyt.Modules.Telemetry.IsolatedObservationProvider>(2);
+            IObservationProvider Create()
+            {
+                if (providers.Count > 0)
+                {
+                    Assert.IsFalse(providers[^1].CleanupPending);
+                    Assert.AreEqual(0, providers[^1].LastExitCode);
+                    Assert.IsNull(providers[^1].Resources);
+                }
+                var provider = new Nexalyt.Modules.Telemetry.IsolatedObservationProvider(executable, hash,
+                    "fixture/normal", capabilities, TimeSpan.FromSeconds(5));
+                providers.Add(provider);
+                return provider;
+            }
+            await using var model = new MainViewModel(Create(), new FastDelayClock(), enableMonitoring: true,
+                extendedSessions: true, newSession: Create);
+            model.ConfirmPowerNotificationsReady(); // Inject readiness; no SystemEvents registration/native collector.
+            Task? stop = null;
+            void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName == nameof(MainViewModel.MonitoringSamples) && model.State == DashboardState.Ready && model.MonitoringSamples == 3)
+                {
+                    stop = model.StopMonitoringAsync();
+                }
+            }
+            model.PropertyChanged += Changed;
+            try
+            {
+                await model.StartMonitoringAsync();
+                await stop!;
+                var session = model.HistoryReadings[0].SessionId;
+                Assert.IsTrue(model.CanStartMonitoring);
+                await model.StartMonitoringAsync();
+                await stop!;
+                Assert.HasCount(2, providers);
+                Assert.AreEqual(3, model.HistoryFrameCount);
+                Assert.AreEqual(0L, model.HistoryReadings[0].Sequence);
+                Assert.AreNotEqual(session, model.HistoryReadings[0].SessionId);
+                Assert.IsFalse(providers[1].CleanupPending);
+                Assert.AreEqual(0, providers[1].LastExitCode);
+                Assert.IsNull(providers[1].Resources);
+                await model.StopForPowerTransitionAsync();
+                Assert.IsFalse(model.CanStartMonitoring);
+                Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
+            }
+            finally { model.PropertyChanged -= Changed; }
+        });
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task ExtendedCompiledControlsRestartAndResetGuardEvidenceWithoutShowingAWindow()
+    {
+        var clock = new FastDelayClock { ScaleDurations = true };
+        var first = new SuppliedProvider { Quality = MeasurementQuality.Measured, Capabilities = GuardCapabilities };
+        var second = new SuppliedProvider { Quality = MeasurementQuality.Measured, Capabilities = GuardCapabilities };
+        var created = 0;
+        await using var model = new MainViewModel(first, clock, enableMonitoring: true, extendedSessions: true,
+            newSession: () => { created++; return second; });
+        var captures = 0;
+        var window = new MainWindow(model, true, () =>
+        {
+            captures++;
+            return Task.FromResult(new DevelopmentLab.ProcessResources(0, 1, 1, 1, 100, 200, 1, 0, 0));
+        }, clock, () => true);
+        var start = (Button)window.FindName("StartMonitoringButton");
+        var stop = (Button)window.FindName("StopMonitoringButton");
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.MonitoringSamples) && model.State == DashboardState.Ready && model.MonitoringSamples == 5)
+            {
+                stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+        }
+        var previousOutput = Console.Out;
+        using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        Console.SetOut(output);
+        model.PropertyChanged += Changed;
+        try
+        {
+            for (var index = 0; index < 2; index++)
+            {
+                window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+                Assert.IsTrue(start.IsEnabled);
+                start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await PumpTrialAsync(window.RunDevelopmentTrialAsync(false));
+                Assert.AreEqual(5, model.MonitoringSamples);
+                Assert.AreEqual(5, model.HistoryFrameCount);
+                Assert.IsTrue(model.CanStartMonitoring);
+                Assert.IsFalse(window.IsVisible);
+            }
+            Assert.AreEqual(1, created);
+            Assert.AreEqual(5, first.Calls);
+            Assert.AreEqual(5, second.Calls);
+            var reports = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+            Assert.HasCount(2, reports);
+            Guid? previousSession = null;
+            foreach (var line in reports)
+            {
+                using var report = JsonDocument.Parse(line);
+                Assert.AreEqual(600, report.RootElement.GetProperty("SampleLimit").GetInt32());
+                var observations = report.RootElement.GetProperty("Observations");
+                Assert.AreEqual(5, observations.GetArrayLength());
+                var session = observations[0].GetProperty("Values")[0].GetProperty("SessionId").GetGuid();
+                Assert.AreNotEqual(previousSession, session);
+                previousSession = session;
+                for (var index = 0; index < observations.GetArrayLength(); index++)
+                {
+                    Assert.AreEqual(index + 1, observations[index].GetProperty("Sample").GetInt32());
+                    var values = observations[index].GetProperty("Values");
+                    Assert.AreEqual(2, values.GetArrayLength());
+                    Assert.IsTrue(values.EnumerateArray().All(value => value.GetProperty("SessionId").GetGuid() == session));
+                }
+                Assert.IsTrue(report.RootElement.GetProperty("Resources").GetArrayLength() >= 6);
+                Assert.IsFalse(report.RootElement.GetProperty("MvpFlowPassed").GetBoolean(), "Fixture/early Stop cannot qualify native flow.");
+            }
+            Assert.IsTrue(captures >= 12, "Each explicit session has its own guarded baseline.");
+        }
+        finally
+        {
+            model.PropertyChanged -= Changed;
+            Console.SetOut(previousOutput);
+            await model.StopAsync();
+            window.Close();
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("dispose")]
+    [DataRow("same")]
+    [DataRow("catalog")]
+    public async Task FailedRenewalKeepsHistoryAndBlocksFurtherReplacement(string failure)
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var first = new SuppliedProvider();
+            var created = 0;
+            await using var model = new MainViewModel(first, new FastDelayClock(), enableMonitoring: true, extendedSessions: true,
+                newSession: () =>
+                {
+                    created++;
+                    return failure == "same" ? first : new SuppliedProvider { Capabilities = [] };
+                });
+            Task? stop = null;
+            void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName == nameof(MainViewModel.MonitoringSamples) && model.State == DashboardState.Ready &&
+                    model.MonitoringSamples == 1) { stop = model.StopMonitoringAsync(); }
+            }
+            model.PropertyChanged += Changed;
+            try { await model.StartMonitoringAsync(); await stop!; }
+            finally { model.PropertyChanged -= Changed; }
+            if (failure == "dispose") { first.BeforeDispose = () => Task.FromException(new IOException("PrivateFixtureFault")); }
+            await Assert.ThrowsExactlyAsync<IOException>(() => model.StartMonitoringAsync());
+            Assert.AreEqual(failure == "dispose" ? 0 : 1, created);
+            Assert.AreEqual(1, model.HistoryFrameCount);
+            Assert.IsFalse(model.CanStartMonitoring);
+            Assert.IsTrue(model.Cards.All(card => card.Reason == "MonitoringSessionRenewalFailed"));
+            Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
+        });
     }
 
     private static readonly MetricCapability[] GuardCapabilities =
@@ -595,7 +901,7 @@ public sealed class MonitoringSessionTests
         }
     }
 
-    private sealed class SuppliedProvider : IObservationProvider
+    private sealed class SuppliedProvider : IObservationProvider, IAsyncDisposable
     {
         private readonly Guid _session = Guid.NewGuid();
         public string Id => "supplied-monitoring/v1";
@@ -604,6 +910,8 @@ public sealed class MonitoringSessionTests
         public int Calls { get; private set; }
         public int FaultAfter { get; init; } = int.MaxValue;
         public Func<CancellationToken, Task>? BeforeRead { get; set; }
+        public Func<Task>? BeforeDispose { get; set; }
+        public ValueTask DisposeAsync() => new(BeforeDispose?.Invoke() ?? Task.CompletedTask);
         public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
         {
             var sequence = Calls++;
