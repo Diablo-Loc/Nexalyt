@@ -162,6 +162,7 @@ public partial class MainWindow : Window
         var stopWatchdog = TimeSpan.FromSeconds(_viewModel.ExtendedSessions ? 615 : 115);
         var phase = "IdleBaseline";
         string? failureCode = null;
+        string? readFailureReason = null;
         bool? visibleBeforeStart = null;
         bool? enabledBeforeStart = null;
         string? stateBeforeStart = null;
@@ -193,7 +194,21 @@ public partial class MainWindow : Window
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (!monitoringStartRequested) { return; } // Preparation still exposes the preceding session's stopped history.
-            if (_viewModel.State == DashboardState.Faulted) { failed = true; failureCode ??= "MonitoringFaulted"; }
+            if (_viewModel.State == DashboardState.Faulted)
+            {
+                failed = true;
+                failureCode ??= "MonitoringFaulted";
+                // Cards are replaced during Stop; retain only the original allowlisted UI reason.
+                readFailureReason ??= _viewModel.Cards[0].Reason switch
+                {
+                    "CollectorReadTimedOut" => "CollectorReadTimedOut",
+                    "CollectorCleanupUnconfirmed" => "CollectorCleanupUnconfirmed",
+                    "CollectorSessionRetired" => "CollectorSessionRetired",
+                    "ObservationContractViolation" => "ObservationContractViolation",
+                    "ObservationReadFailed" => "ObservationReadFailed",
+                    _ => "MonitoringFaulted",
+                };
+            }
             if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || _viewModel.MonitoringSamples <= observations.Count ||
                 observations.Count >= _viewModel.MonitoringSampleLimit) { return; }
             var values = _viewModel.Cards.Select(card => card.Observation).Where(item => item is not null).ToArray();
@@ -218,6 +233,7 @@ public partial class MainWindow : Window
         async Task WriteReportAsync(bool passed)
         {
             var collector = _viewModel.IsolatedCollector;
+            var readFailure = collector?.LastReadFailure;
             var report = new
             {
                 DevelopmentLab = true,
@@ -230,6 +246,14 @@ public partial class MainWindow : Window
                 StopButtonRequested = _trialStopRequested,
                 FailurePhase = failed ? phase : null,
                 FailureCode = failureCode,
+                ReadFailureReason = readFailureReason,
+                CollectorReadFailure = readFailure is { } diagnostic ? new
+                {
+                    diagnostic.Stage,
+                    diagnostic.Cause,
+                    diagnostic.ElapsedMilliseconds,
+                    diagnostic.NativeErrorCode
+                } : null,
                 MonitoringStartRequested = monitoringStartRequested,
                 WindowVisibleBeforeStart = visibleBeforeStart,
                 StartEnabledBeforeAttempt = enabledBeforeStart,

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,6 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Nexalyt.Contracts;
 using Nexalyt.Desktop;
 using Nexalyt.Domain;
+using Nexalyt.Modules.Telemetry;
 
 namespace Nexalyt.Tests;
 
@@ -772,6 +774,48 @@ public sealed class MonitoringSessionTests
             Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A"));
             Assert.IsFalse(model.CanStartMonitoring);
         });
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task FaultReportPreservesActualFixtureTimeoutStageAndReasonAfterStop()
+    {
+        var executable = Path.Combine(AppContext.BaseDirectory, "CollectorFixture", "Nexalyt.CollectorFixture.exe");
+        await using var provider = new IsolatedObservationProvider(executable,
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(executable))), "fixture/hang",
+            [new("cpu.utilization", "%", "supplied-only", "test-only")], TimeSpan.FromSeconds(2));
+        var clock = new FastDelayClock { ScaleDurations = true };
+        await using var model = new MainViewModel(provider, clock, enableMonitoring: true, extendedSessions: true);
+        model.ConfirmPowerNotificationsReady(); // Supplied readiness; no Window.Show or OS subscription.
+        var window = new MainWindow(model, true, () => Task.FromResult(new DevelopmentLab.ProcessResources(0, 1, 1, 1)), clock, () => true);
+        var previousOutput = Console.Out;
+        using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        Console.SetOut(output);
+        try
+        {
+            await PumpTrialAsync(window.RunDevelopmentTrialAsync(false));
+            using var report = JsonDocument.Parse(output.ToString());
+            var root = report.RootElement;
+            Assert.AreEqual("MonitoringFaulted", root.GetProperty("FailureCode").GetString());
+            Assert.AreEqual("CollectorReadTimedOut", root.GetProperty("ReadFailureReason").GetString());
+            var failure = root.GetProperty("CollectorReadFailure");
+            Assert.AreEqual("RequestExchange", failure.GetProperty("Stage").GetString());
+            Assert.AreEqual("DeadlineExceeded", failure.GetProperty("Cause").GetString());
+            Assert.IsTrue(failure.GetProperty("ElapsedMilliseconds").GetDouble() >= 0);
+            Assert.AreEqual(JsonValueKind.Null, failure.GetProperty("NativeErrorCode").ValueKind);
+            Assert.AreEqual(0, root.GetProperty("Samples").GetInt32());
+            Assert.IsFalse(root.GetProperty("CleanupPending").GetBoolean());
+            Assert.IsFalse(root.GetProperty("MvpFlowPassed").GetBoolean());
+            Assert.IsFalse(model.CanStartMonitoring);
+            Assert.IsFalse(output.ToString().Contains(executable, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Console.SetOut(previousOutput);
+            await model.StopAsync();
+            window.Close();
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
     }
 
     [TestMethod]

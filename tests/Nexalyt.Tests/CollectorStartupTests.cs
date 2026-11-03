@@ -90,10 +90,30 @@ public sealed class CollectorStartupTests
         Assert.IsTrue(provider.IsRetired);
         Assert.IsFalse(provider.CleanupPending);
         Assert.IsNull(provider.LastExitCode, "Rejected deployment must not start a worker.");
+        Assert.AreEqual("ArtifactVerification", provider.LastReadFailure!.Value.Stage);
+        Assert.IsTrue(double.IsFinite(provider.LastReadFailure.Value.ElapsedMilliseconds));
         foreach (var file in hashes.Keys.Where(file => File.Exists(Path.Combine(Path.GetDirectoryName(path)!, file))))
         {
             using var write = OpenWriteProbe(Path.Combine(Path.GetDirectoryName(path)!, file));
         }
+    }
+
+    [TestMethod]
+    public async Task RejectedHandshakeRetainsBoundedFailureDiagnosticAfterCleanup()
+    {
+        var (deployment, _) = CopyDeployment();
+        await using var provider = new IsolatedObservationProvider(deployment, "fixture/wrong", [Capability], TimeSpan.FromSeconds(5));
+        await Assert.ThrowsExactlyAsync<IOException>(async () => await provider.ReadAsync(CancellationToken.None));
+        var failure = provider.LastReadFailure!.Value;
+        Assert.AreEqual("StartupHandshake", failure.Stage);
+        Assert.AreEqual("IoFailure", failure.Cause);
+        Assert.IsTrue(double.IsFinite(failure.ElapsedMilliseconds) && failure.ElapsedMilliseconds >= 0);
+        Assert.IsNull(failure.NativeErrorCode);
+        Assert.IsFalse(provider.CleanupPending);
+        Assert.AreEqual(CollectorWorker.ProtocolExitCode, provider.LastExitCode);
+        await provider.StopAsync();
+        Assert.AreEqual(failure, provider.LastReadFailure.Value);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await provider.ReadAsync(CancellationToken.None));
     }
 
     [TestMethod]

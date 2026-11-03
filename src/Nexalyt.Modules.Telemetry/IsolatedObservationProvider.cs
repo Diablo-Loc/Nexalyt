@@ -28,6 +28,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private bool _retired;
     private bool _cleanupPending;
     private int? _lastExitCode;
+    private (string Stage, string Cause, double ElapsedMilliseconds, int? NativeErrorCode)? _lastReadFailure;
     private (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? _resources;
 
     public IsolatedObservationProvider(string executable, string sha256, string providerId,
@@ -81,6 +82,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     public bool IsRetired { get { lock (_gate) { return _retired; } } }
     public bool CleanupPending { get { lock (_gate) { return _cleanupPending; } } }
     public int? LastExitCode { get { lock (_gate) { return _lastExitCode; } } }
+    // One immutable diagnostic, fixed codes only; no exception text, paths, stderr or growing log.
+    public (string Stage, string Cause, double ElapsedMilliseconds, int? NativeErrorCode)? LastReadFailure
+    { get { lock (_gate) { return _lastReadFailure; } } }
     public (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? Resources { get { lock (_gate) { return _resources; } } }
 
     public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
@@ -101,6 +105,8 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         var timeout = new CancellationTokenSource(_readTimeout);
         var attempt = CancellationTokenSource.CreateLinkedTokenSource(caller, _stop.Token, timeout.Token);
         var token = attempt.Token;
+        var started = Stopwatch.GetTimestamp();
+        var stage = _process is null ? "ArtifactVerification" : "RequestExchange";
         try
         {
             if (_process is null)
@@ -143,6 +149,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 start.Environment["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "false";
                 var nonce = Guid.NewGuid();
                 if (_deployment is not null) { start.Environment[CollectorWorker.StartupEnvironmentVariable] = nonce.ToString("N"); }
+                stage = "ProcessStart";
                 _process = Process.Start(start) ?? throw new IOException("CollectorStartFailed");
                 lock (_gate) { _cleanupPending = true; }
                 // Force and retain the process handle, never rediscover/kill by process name or reused PID.
@@ -150,15 +157,18 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 _stderr = _process.StandardError.BaseStream.CopyToAsync(Stream.Null, 4096, _stop.Token);
                 if (_deployment is not null)
                 {
+                    stage = "StartupHandshake";
                     _startup = StartSessionAsync(_process, new(CollectorProtocol.Version, nonce, Id), token);
                     await _startup.WaitAsync(token).ConfigureAwait(false);
                 }
             }
 
             token.ThrowIfCancellationRequested();
+            stage = "RequestExchange";
             var request = new CollectorProtocol.Request(CollectorProtocol.Version, Guid.NewGuid(), Id);
             _exchange = ExchangeAsync(_process, request, token);
             var reply = await _exchange.WaitAsync(token).ConfigureAwait(false);
+            stage = "ReplyValidation";
             if (reply.RequestId != request.RequestId ||
                 HistoryFrame.TryCreate(reply.Observations, _catalog, out var frame) != HistoryResult.Accepted ||
                 frame!.Observations[0].ProviderId != Id)
@@ -200,7 +210,18 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            lock (_gate) { _retired = true; }
+            var cause = caller.IsCancellationRequested || _stop.IsCancellationRequested ? "Cancelled"
+                : timeout.IsCancellationRequested ? "DeadlineExceeded"
+                : error is InvalidDataException ? "ProtocolOrArtifactRejected"
+                : error is System.ComponentModel.Win32Exception ? "ProcessStartFailed"
+                : error is IOException ? "IoFailure" : "ReadFailed";
+            lock (_gate)
+            {
+                _retired = true;
+                _lastReadFailure = (stage, cause, Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                    error is System.ComponentModel.Win32Exception nativeError ? nativeError.NativeErrorCode : null);
+            }
+            // Capture BEFORE cleanup; termination/drain time must not be mistaken for read time.
             // Never publish a partial/late response or restart after any admitted failure/cancel.
             await CleanupAsync().ConfigureAwait(false);
             if (caller.IsCancellationRequested || _stop.IsCancellationRequested)

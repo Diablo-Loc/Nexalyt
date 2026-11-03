@@ -6,6 +6,8 @@ Current Development Lab result: the one owner-approved CPU/RAM run on current23H
 
 ## Extended CPU/RAM candidate — 2026-11-03
 
+Execution outcome: owner approved the exact1108ad6/controller-v3 batch; now CONSUMED1/1 UI launch,1 Start attempt,0 accepted frames. Session1 failed at the first read with MonitoringFaulted/worker exit-1/CleanupPending=false; controller SessionEvidenceRejected triggered approved exact-held UI termination/exit-1. Sessions2-3 were not run; no replacement/retry. No independent post-emergency worker observation or monitoring/performance proof.14 posthashes/trust checks unchanged. Actual call count/failed substage remain unknown; do not infer from0 frames or static pending fields that native work never started. Preserve the raw report unchanged. Subsequent managed diagnostics are fixture-verified only and require a new frozen candidate/approval before live use. Details/results in the existing [Phase01 report](plans/phase-01-trusted-monitor.md#incremental-acceptance); artifacts/extended-qualification-20261103-01/executed-batch-01 and execution-analysis-01.json. Startup/HR12/M03 Open,G03 HUMAN Pending,Private Beta not accepted. Original proposal below is historical for this consumed batch.
+
 Prepared for ONE explicit owner decision on a Development Lab batch; NOT executed/Private Beta accepted. No approval is inferred from Continue. Startup reliability remains Open; disposition below retains that risk rather than calling an unreproduced failure fixed. Frozen candidate and controller are review inputs, not independent HUMAN G03 sign-off or supported-client evidence.
 
 | Field | Exact prepared scope / evidence |

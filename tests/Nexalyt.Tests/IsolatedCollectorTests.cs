@@ -87,7 +87,9 @@ public sealed class IsolatedCollectorTests
     public async Task OwnedChildRoundtripPreservesIdentityNullAndZeroWithoutStderrBackpressure(string mode, MeasurementQuality quality)
     {
         await using var provider = Create(mode);
+        Assert.IsNull(provider.LastReadFailure);
         var first = (await provider.ReadAsync(CancellationToken.None)).Single();
+        Assert.IsNull(provider.LastReadFailure);
         var second = (await provider.ReadAsync(CancellationToken.None)).Single();
         Assert.AreEqual(first.SessionId, second.SessionId);
         Assert.AreEqual(1, second.Sequence);
@@ -138,6 +140,11 @@ public sealed class IsolatedCollectorTests
         var read = provider.ReadAsync(CancellationToken.None).AsTask();
         await Assert.ThrowsExactlyAsync<TimeoutException>(() => read);
         Assert.IsTrue(watch.Elapsed < TimeSpan.FromSeconds(10));
+        var failure = provider.LastReadFailure!.Value;
+        Assert.AreEqual("RequestExchange", failure.Stage);
+        Assert.AreEqual("DeadlineExceeded", failure.Cause);
+        Assert.IsTrue(double.IsFinite(failure.ElapsedMilliseconds) && failure.ElapsedMilliseconds >= 0);
+        Assert.IsNull(failure.NativeErrorCode);
         Assert.IsTrue(provider.IsRetired);
         Assert.IsFalse(provider.CleanupPending, "A Task timeout without confirmed process/pipe cleanup is NOT a pass.");
     }
