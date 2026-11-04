@@ -4,11 +4,13 @@
         xmlns:local="clr-namespace:Nexalyt.Desktop"
         Title="{Binding Title}" Width="960" Height="760" MinWidth="560" MinHeight="360"
         UseLayoutRounding="True" FocusManager.FocusedElement="{Binding ElementName=RefreshButton}"
-        Background="{DynamicResource Nexalyt.SurfaceBrush}"
-        Foreground="{DynamicResource Nexalyt.TextBrush}">
+        Style="{DynamicResource Nexalyt.Dashboard}">
+  <Window.Resources>
+    <ResourceDictionary Source="Themes/Dashboard.xaml" />
+  </Window.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="32">
-      <TextBlock Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <StackPanel Margin="24">
+      <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
       <StackPanel x:Name="RefreshPanel">
         <TextBlock Text="{Binding Status}" FontSize="16" Margin="0,16,0,8" TextWrapping="Wrap"
                    AutomationProperties.LiveSetting="Polite" />
@@ -58,6 +60,36 @@
           <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
         </Expander>
       </StackPanel>
+      <TextBlock Text="Live readings" FontSize="20" FontWeight="SemiBold" Margin="0,8,0,12" />
+      <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemContainerStyle>
+          <Style TargetType="{x:Type ContentPresenter}">
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+          </Style>
+        </ItemsControl.ItemContainerStyle>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="{x:Type local:MetricCard}">
+            <GroupBox Header="{Binding Title}" AutomationProperties.Name="{Binding Title}" Style="{DynamicResource Nexalyt.MetricCard}">
+              <StackPanel>
+                <WrapPanel>
+                  <TextBlock Text="{Binding ValueText}" TextWrapping="Wrap" FontSize="26" FontWeight="SemiBold" Margin="0,0,8,0" />
+                  <TextBlock Text="{Binding Unit}" FontSize="18" VerticalAlignment="Center" />
+                </WrapPanel>
+                <TextBlock Text="{Binding Quality}" FontWeight="SemiBold" Margin="0,8,0,4" />
+                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+                <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SourceDetails}" TextWrapping="Wrap" Margin="0,8,0,4" />
+                    <TextBlock Text="{Binding TimingDetails}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+            </GroupBox>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
       <GroupBox x:Name="SystemOverviewPanel" Header="System Overview" Margin="0,8,0,12" Padding="12">
         <StackPanel>
           <ItemsControl x:Name="SystemOverviewItems" ItemsSource="{Binding Overview.PlatformEntries}">
@@ -134,34 +166,6 @@
           </Expander>
         </StackPanel>
       </GroupBox>
-      <ItemsControl ItemsSource="{Binding Cards}">
-        <ItemsControl.ItemContainerStyle>
-          <Style TargetType="{x:Type ContentPresenter}">
-            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
-          </Style>
-        </ItemsControl.ItemContainerStyle>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate DataType="{x:Type local:MetricCard}">
-            <GroupBox Header="{Binding Title}" AutomationProperties.Name="{Binding Title}" Style="{DynamicResource Nexalyt.MetricCard}">
-              <StackPanel>
-                <WrapPanel>
-                  <TextBlock Text="{Binding ValueText}" FontSize="26" FontWeight="SemiBold" Margin="0,0,8,0" />
-                  <TextBlock Text="{Binding Unit}" FontSize="18" VerticalAlignment="Center" />
-                </WrapPanel>
-                <TextBlock Text="{Binding Quality}" FontWeight="SemiBold" Margin="0,8,0,4" />
-                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
-                <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding SourceDetails}" TextWrapping="Wrap" Margin="0,8,0,4" />
-                    <TextBlock Text="{Binding TimingDetails}" TextWrapping="Wrap" />
-                  </StackPanel>
-                </Expander>
-              </StackPanel>
-            </GroupBox>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
       <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
         <StackPanel>
           <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />

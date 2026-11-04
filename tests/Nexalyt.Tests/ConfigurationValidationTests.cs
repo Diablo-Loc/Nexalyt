@@ -288,10 +288,14 @@ public sealed partial class ConfigurationValidationTests
     {
         var root = FindRoot();
         var document = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml"));
-        Assert.AreEqual("{DynamicResource Nexalyt.SurfaceBrush}", document.Root!.Attribute("Background")!.Value);
-        Assert.AreEqual("{DynamicResource Nexalyt.TextBrush}", document.Root.Attribute("Foreground")!.Value);
-        var theme = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/App.xaml"));
+        Assert.AreEqual("{DynamicResource Nexalyt.Dashboard}", document.Root!.Attribute("Style")!.Value);
+        var themeSource = document.Descendants().Single(element => element.Name.LocalName == "ResourceDictionary").Attribute("Source")!.Value;
+        Assert.AreEqual("Themes/Dashboard.xaml", themeSource);
+        var theme = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop", themeSource));
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var windowStyle = theme.Descendants().Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt.Dashboard");
+        Assert.AreEqual("{DynamicResource Nexalyt.SurfaceBrush}", windowStyle.Elements().Single(element => element.Attribute("Property")?.Value == "Background").Attribute("Value")!.Value);
+        Assert.AreEqual("{DynamicResource Nexalyt.TextBrush}", windowStyle.Elements().Single(element => element.Attribute("Property")?.Value == "Foreground").Attribute("Value")!.Value);
         Assert.AreEqual("{DynamicResource {x:Static SystemColors.WindowColorKey}}", theme.Descendants()
             .Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt.SurfaceBrush").Attribute("Color")!.Value);
         Assert.AreEqual("{DynamicResource {x:Static SystemColors.WindowTextColorKey}}", theme.Descendants()

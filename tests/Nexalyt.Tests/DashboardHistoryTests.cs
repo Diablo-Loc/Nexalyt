@@ -173,8 +173,7 @@ public sealed class DashboardHistoryTests
         fragment.SetAttributeValue(XNamespace.Xmlns + "local", "clr-namespace:Nexalyt.Desktop;assembly=Nexalyt");
         fragment.SetAttributeValue(XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml");
         var view = (GroupBox)((DataTemplate)XamlReader.Parse(fragment.ToString())).LoadContent();
-        var resources = XDocument.Load(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/App.xaml"))
-            .Descendants().Single(element => element.Name.LocalName == "ResourceDictionary");
+        var resources = XDocument.Load(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/Themes/Dashboard.xaml")).Root!;
         resources.SetAttributeValue(XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml");
         view.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(resources.ToString()));
         var panel = (StackPanel)view.Content;

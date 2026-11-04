@@ -98,6 +98,7 @@
     "src/Nexalyt.Contracts/Safety/SafeActionPlan.cs",
     "src/Nexalyt.Desktop/app.manifest",
     "src/Nexalyt.Desktop/App.xaml",
+    "src/Nexalyt.Desktop/Themes/Dashboard.xaml",
     "src/Nexalyt.Desktop/App.xaml.cs",
     "src/Nexalyt.Desktop/DevelopmentLab.cs",
     "src/Nexalyt.Desktop/DiagnosticBuffer.cs",

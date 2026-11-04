@@ -1157,6 +1157,77 @@ public sealed class MonitoringSessionTests
         finally { window.Close(); await PumpTrialAsync(closed.Task); }
     }
 
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow(560)]
+    [DataRow(960)]
+    public async Task FunctionalDashboardKeepsSevenReadingsInBoundsWithSharedStylesAndHistory(int width)
+    {
+        var reader = new CombinedReaders(); // Supplied data only;no Windows/native/drive queries.
+        var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, "C:\\");
+        await using var model = new MainViewModel(profile.Compose(reader, TimeProvider.System, Guid.NewGuid(), reader, reader));
+        await model.LoadAsync(CancellationToken.None); await model.LoadAsync(CancellationToken.None);
+        var window = new MainWindow(model);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        try
+        {
+            window.ApplyTemplate();
+            Assert.AreSame(window.FindResource("Nexalyt.Dashboard"), window.Style);
+            Assert.IsNotNull(window.Background); Assert.IsNotNull(window.Foreground);
+            var view = (ScrollViewer)window.Content;
+            view.Measure(new Size(width - 16, 720)); view.Arrange(new Rect(0, 0, width - 16, 720)); view.UpdateLayout();
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.IsFalse(window.IsVisible); Assert.IsFalse(model.RequiresPowerNotifications);
+            var cards = (ItemsControl)window.FindName("MetricCards"); Assert.HasCount(7, cards.Items);
+            var boxes = new List<GroupBox>();
+            foreach (var child in VisualChildren(cards)) { if (child is GroupBox box) { boxes.Add(box); } }
+            Assert.HasCount(7, boxes);
+            Assert.IsTrue(VisualChildren(cards).OfType<TextBlock>().Any(text => text.Text == model.Cards[0].ValueText));
+            foreach (var box in boxes)
+            {
+                Assert.AreSame(window.FindResource("Nexalyt.MetricCard"), box.Style);
+                var bounds = box.TransformToAncestor(view).TransformBounds(new Rect(box.RenderSize));
+                Assert.IsTrue(bounds.Left >= 0 && bounds.Right <= view.ActualWidth + 1, "Cards must not require horizontal scrolling.");
+                Assert.IsTrue(box.ActualWidth >= 190, "Minimum window width retains readable cards.");
+                Assert.IsFalse(((StackPanel)box.Content).Children.OfType<Expander>().Single().IsExpanded);
+            }
+            var first = boxes[0].TransformToAncestor(cards).Transform(new Point());
+            var second = boxes[1].TransformToAncestor(cards).Transform(new Point());
+            Assert.AreEqual(first.Y, second.Y, 1); Assert.IsTrue(second.X > first.X);
+            var grid = (DataGrid)window.FindName("HistoryGrid"); Assert.HasCount(2, grid.Items);
+            Assert.IsTrue(grid.IsReadOnly && grid.EnableRowVirtualization && grid.EnableColumnVirtualization);
+            Assert.IsFalse(model.CanStartRecording); Assert.IsFalse(model.CanStopRecording);
+            // Export only this nonshown supplied-data content,not a desktop screenshot or physical-DPI proof.
+            var page = (FrameworkElement)view.Content;
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(page.ActualWidth),
+                (int)Math.Ceiling(page.ActualHeight), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            var drawing = new System.Windows.Media.DrawingVisual();
+            using (var context = drawing.RenderOpen())
+            {
+                var bounds = new Rect(0, 0, page.ActualWidth, page.ActualHeight);
+                context.DrawRectangle(window.Background, null, bounds);
+                context.DrawRectangle(new System.Windows.Media.VisualBrush(page), null, bounds);
+            }
+            bitmap.Render(drawing);
+            var directory = Path.Combine(Path.GetTempPath(), "Nexalyt-functional-ui-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, "supplied-ui-" + width + ".png");
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using (var output = new FileStream(path, FileMode.CreateNew)) { encoder.Save(output); }
+            Console.WriteLine("Supplied-only UI render: " + path);
+        }
+        finally { window.Close(); await PumpTrialAsync(closed.Task); }
+
+        static IEnumerable<DependencyObject> VisualChildren(DependencyObject parent)
+        {
+            for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, index); yield return child;
+                foreach (var nested in VisualChildren(child)) { yield return nested; }
+            }
+        }
+    }
+
     private sealed class CombinedReaders : IWindowsSystemReader, IVolumeSpaceReader, IDisplayAdapterReader
     {
         private ulong _sequence;
