@@ -1,5 +1,7 @@
 # Phase01E - History / recording specification
 
+GPU inventory2026-11-04 is bounded startup/session metadata,transported separately and NOT appended to numeric RAM history,diagnostic logs or disk recording. Display aliases are session-local,not physical identity;desktop association is not Active/Idle. Snapshot capture time remains original,never relabeled fresh on later numeric frames. Current source binding/actual GPU query is pending,not activated.
+
 Owner operation clarification2026-11-03: Live Monitoring and Session Recording are independent. Verified Preview auto-Live may feed bounded volatile history;Recording Start/Stop must not control Live. Disk Recording remains unavailable until HR12/backend gates pass;no saved-session claim or implicit disk write. Existing timestamp/unit/source/quality/missing-data/session boundaries stay intact for later before/after analysis.
 
 01E1 RAM buffer/validation/accounting/tests received owner Conditional Technical PASS/checkpoint96cf2ad, [ADR0013](adr/0013-bounded-history-recording-design.md). Latest owner direction allows01C2 volatile Dashboard integration independently of blocked recording. Managed-file [ADR0014](adr/0014-managed-recording-file-proposal.md) defines.partial preservation/finalization/recovery and the focused handle/lab candidate; HR12 still insufficient,01E2 BLOCKED. No persistent queue/store/migration/deletion/export; inactive default, no live collector/native integration. Scope/architecture/safety/gates00-06 and all9 groups unchanged. Native/full UI/M03/HR12/heap/endurance/human gates OPEN.

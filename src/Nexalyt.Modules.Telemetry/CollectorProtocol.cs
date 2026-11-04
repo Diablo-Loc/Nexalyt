@@ -18,7 +18,8 @@ public static class CollectorProtocol
     };
 
     public sealed record Request(int Version, Guid RequestId, string ProviderId);
-    public sealed record Reply(int Version, Guid RequestId, MetricObservation[] Observations);
+    public sealed record Reply(int Version, Guid RequestId, MetricObservation[] Observations,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GpuInventorySnapshot? GpuInventory = null);
     public sealed record Startup(int Version, Guid Nonce, string ProviderId);
 
     public static async Task<Startup> ReadStartupAsync(Stream input, CancellationToken token)
@@ -100,6 +101,12 @@ public static class CollectorProtocol
             }
         }
 
+        if (reply.GpuInventory is not null)
+        {
+            var inventory = root.GetProperty("GpuInventory");
+            if (inventory.GetProperty("SchemaVersion").GetInt32() != 1 || inventory.GetProperty("SourceApi").GetString() != "EnumDisplayDevicesW")
+            { throw new InvalidDataException("CollectorProtocolViolation"); }
+        }
         return reply;
     }
 

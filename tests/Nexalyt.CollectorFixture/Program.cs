@@ -27,10 +27,10 @@ internal static class Program
             {
                 var request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None);
                 var mode = request.ProviderId["fixture/".Length..];
-                if (mode is "power" or "storage" or "storage-hang")
+                if (mode is "power" or "storage" or "storage-hang" or "gpu" or "gpu-hang" or "gpu-forged")
                 {
                     return await CollectorWorker.RunAsync(new PowerProvider(mode), input, output, request,
-                    mode == "storage-hang" ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(3));
+                    mode is "storage-hang" or "gpu-hang" ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(3));
                 }
                 if (mode is "managed" or "managed-hang" or "parent-loss")
                 {
@@ -135,11 +135,15 @@ internal static class Program
         }
     }
 
-    private sealed class PowerProvider(string mode = "power") : IObservationProvider
+    private sealed class PowerProvider(string mode = "power") : IObservationProvider, IGpuInventoryProvider
     {
         private readonly WindowsObservationProvider _source = new(new PowerReader(), TimeProvider.System,
-            Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true, volumeReader: mode == "power" ? null : new VolumeReader(mode == "storage-hang"));
+            Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true, volumeReader: mode == "power" ? null : new VolumeReader(mode == "storage-hang"),
+            gpuReader: mode.StartsWith("gpu", StringComparison.Ordinal) ? new DisplayReader(mode == "gpu-hang") : null);
         public string Id => "fixture/" + mode;
+        public GpuInventorySnapshot? GpuInventory => _source.GpuInventory is not { } source ? null : new(mode == "gpu-forged" ? Guid.NewGuid() : source.SessionId, Id,
+            source.CaptureStarted, source.CaptureCompleted, source.TimestampFrequency, source.TimestampUtc,
+            source.Quality == MeasurementQuality.Measured ? MeasurementQuality.Synthetic : source.Quality, source.IsTruncated, source.Adapters);
         public IReadOnlyList<MetricCapability> Capabilities => _source.Capabilities;
         public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken token)
         {
@@ -168,6 +172,15 @@ internal static class Program
         {
             if (hang) { Thread.Sleep(Timeout.Infinite); }
             return new(value: new(1L << 40, ++_reads == 1 ? 256L << 30 : 128L << 30));
+        }
+    }
+
+    private sealed class DisplayReader(bool hang) : IDisplayAdapterReader
+    {
+        public DisplayAdapterRead Read(uint index)
+        {
+            if (hang) { Thread.Sleep(Timeout.Infinite); }
+            return index switch { 0 => new(true, "Supplied integrated display", 5), 1 => new(true, "Supplied discrete display", 0), _ => default };
         }
     }
 

@@ -434,6 +434,7 @@ public partial class MainWindow : Window
     private void OnFreshnessTick(object? sender, EventArgs e)
     {
         _viewModel.ExpireDiagnostics();
+        _viewModel.FlushGpuPresentation();
         _viewModel.IsMinimized = WindowState == WindowState.Minimized;
         if (!_viewModel.IsMinimized) { _viewModel.ExpireReadings(); }
     }

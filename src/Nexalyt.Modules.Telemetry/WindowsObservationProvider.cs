@@ -6,7 +6,7 @@ namespace Nexalyt.Modules.Telemetry;
 
 // Not registered by Desktop. Call only from a reviewed non-UI worker after activation gates.
 // At most four sequential source reads, no queue/retry/background task. Cancellation cannot interrupt OS calls.
-public sealed class WindowsObservationProvider : IObservationProvider
+public sealed class WindowsObservationProvider : IObservationProvider, IGpuInventoryProvider
 {
     public const string ProviderId = "windows-system/v1";
     private static readonly ReadOnlyCollection<MetricCapability> SupportedMetrics = Array.AsReadOnly<MetricCapability>(
@@ -20,6 +20,7 @@ public sealed class WindowsObservationProvider : IObservationProvider
     private readonly bool _includeBattery;
     private readonly bool _includePower;
     private readonly IVolumeSpaceReader? _volumeReader;
+    private readonly IDisplayAdapterReader? _gpuReader;
     private readonly IReadOnlyList<MetricCapability> _capabilities;
     private static readonly ReadOnlyCollection<MetricCapability> VolumeMetrics = Array.AsReadOnly<MetricCapability>(
     [
@@ -47,7 +48,7 @@ public sealed class WindowsObservationProvider : IObservationProvider
 
     public WindowsObservationProvider(
         IWindowsSystemReader reader, TimeProvider timeProvider, Guid sessionId, TimeSpan maximumCpuInterval,
-        bool includeBattery = true, bool includePower = false, IVolumeSpaceReader? volumeReader = null)
+        bool includeBattery = true, bool includePower = false, IVolumeSpaceReader? volumeReader = null, IDisplayAdapterReader? gpuReader = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -67,6 +68,7 @@ public sealed class WindowsObservationProvider : IObservationProvider
         _includeBattery = includeBattery;
         _includePower = includePower;
         _volumeReader = volumeReader;
+        _gpuReader = gpuReader;
         var catalog = includePower ? CpuMemoryPowerMetrics : includeBattery ? SupportedMetrics : CpuMemoryMetrics;
         _capabilities = volumeReader is null ? catalog : Array.AsReadOnly<MetricCapability>([.. catalog, .. VolumeMetrics]);
         _time = timeProvider;
@@ -75,6 +77,7 @@ public sealed class WindowsObservationProvider : IObservationProvider
         _timestampFrequency = timeProvider.TimestampFrequency;
     }
 
+    public GpuInventorySnapshot? GpuInventory { get; private set; }
     public string Id => ProviderId;
     public static IReadOnlyList<MetricCapability> CpuMemoryCapabilities => CpuMemoryMetrics;
     public static IReadOnlyList<MetricCapability> CpuMemoryPowerCapabilities => CpuMemoryPowerMetrics;
@@ -97,6 +100,7 @@ public sealed class WindowsObservationProvider : IObservationProvider
             }
 
             var sequence = checked(_sequence++);
+            var inventory = GpuInventory ?? (_gpuReader is null ? null : GpuInventoryCapture.Read(_gpuReader, _time, _sessionId, Id, cancellationToken));
             var cpu = Capture(SupportedMetrics[0], _reader.ReadCpu, CalculateCpu, sequence, cancellationToken, out _);
             var memory = Capture(SupportedMetrics[1], _reader.ReadPhysicalMemory,
                 (snapshot, _, _) => (SystemMetricCalculations.PhysicalMemoryUsedPercent(
@@ -124,6 +128,7 @@ public sealed class WindowsObservationProvider : IObservationProvider
                 values = [.. values, capacity, available];
             }
             cancellationToken.ThrowIfCancellationRequested();
+            GpuInventory = inventory; // Publish only with a complete, uncancelled numeric frame. Once per source session.
             IReadOnlyList<MetricObservation> observations = Array.AsReadOnly(values);
             return ValueTask.FromResult(observations);
         }

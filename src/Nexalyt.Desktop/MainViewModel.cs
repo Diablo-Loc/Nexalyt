@@ -38,6 +38,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private HistorySnapshot? _historySnapshot;
     private string? _selectedHistoryMetric;
     private IReadOnlyList<MetricObservation>? _lastAccepted;
+    private GpuInventorySnapshot? _gpuInventory;
+    private bool _gpuChanged;
+    private bool _gpuPresentationFailed;
+    private IReadOnlyList<GpuAdapterCard> _gpuAdapters = Array.Empty<GpuAdapterCard>();
     private CancellationTokenSource? _readCancellation;
     private Task? _cancelRequest;
     private TaskCompletionSource? _drained;
@@ -133,6 +137,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public string ReadingsText => string.Join(Environment.NewLine, Cards.Select(card => card.Summary));
     public DashboardState State => _state;
     public SystemOverview Overview { get; }
+    public IReadOnlyList<GpuAdapterCard> GpuAdapters => _gpuAdapters;
+    public string GpuSummary => _gpuPresentationFailed ? "Display inventory presentation is unavailable. Live numeric monitoring is unaffected."
+        : _gpuInventory is null ? "GPU inventory is not available for this view. GPU activity and sensors have not been measured."
+        : _gpuInventory.Quality == MeasurementQuality.Unavailable ? "The source did not provide display inventory. This does not prove that no GPU exists."
+        : _gpuInventory.Quality == MeasurementQuality.Synthetic ? "Supplied test display inventory - not your hardware. Activity and sensors are not measured."
+        : "Reported startup display adapters. Desktop association does not establish GPU activity, sleep or integrated/discrete role.";
+    public string GpuDetails => _gpuInventory is not { } inventory ? "No accepted inventory snapshot."
+        : $"API: {inventory.SourceApi}; quality: {inventory.Quality}; captured UTC: {inventory.TimestampUtc:O}; limited: {inventory.IsTruncated}. Session-local aliases, not physical identity. Inventory is not refreshed during this session.";
     public bool IsPrivatePreview { get; }
     public bool DiagnosticsEnabled
     {
@@ -371,9 +383,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 {
                     throw new InvalidDataException("ObservationContractViolation");
                 }
+                var inventory = (_provider as IGpuInventoryProvider)?.GpuInventory;
+                if (inventory is not null && (inventory.SessionId != observations[0].SessionId || inventory.ProviderId != _providerId ||
+                    inventory.TimestampFrequency != observations[0].TimestampFrequency || inventory.CaptureCompleted > observations.Max(item => item.CaptureCompleted) ||
+                    (IsPrivatePreview && inventory.Quality == MeasurementQuality.Synthetic)))
+                { throw new InvalidDataException("ObservationContractViolation"); }
                 var outcome = HistoryFrame.TryCreate(observations, _capabilities, out var frame);
                 cancellation.Token.ThrowIfCancellationRequested();
-                return (Observations: observations, Frame: frame, Outcome: outcome);
+                return (Observations: observations, Frame: frame, Outcome: outcome, Inventory: inventory);
             }, cancellation.Token);
 
             // CancelAsync can defer linked-token callbacks: fence against the original request/Close before publication.
@@ -390,6 +407,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             cancellation.Token.ThrowIfCancellationRequested();
             // Acceptance is a synchronous UI-owned commit; cancellation after this boundary may lose to completion.
             _lastAccepted = observations;
+            if (!_gpuPresentationFailed && !ReferenceEquals(_gpuInventory, result.Inventory))
+            {
+                _gpuInventory = result.Inventory;
+                _gpuChanged = true;
+                _gpuAdapters = result.Inventory is { } inventory ? Array.AsReadOnly(inventory.Adapters.Select(adapter =>
+                    new GpuAdapterCard(adapter, inventory.Quality == MeasurementQuality.Synthetic)).ToArray()) : Array.Empty<GpuAdapterCard>();
+            }
             _acceptedSessionId = observations[0].SessionId;
             _acceptedAt = receivedAt;
             _acceptedFrequency = receivedFrequency;
@@ -863,8 +887,28 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance)));
     }
 
+    internal void FlushGpuPresentation()
+    {
+        if (!_gpuChanged) { return; }
+        _gpuChanged = false; // Existing UI tick, never new observers/reentrancy inside Start/Stop commit.
+        try
+        {
+            PropertyChanged?.Invoke(this, new(nameof(GpuAdapters)));
+            PropertyChanged?.Invoke(this, new(nameof(GpuSummary)));
+            PropertyChanged?.Invoke(this, new(nameof(GpuDetails)));
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _gpuPresentationFailed = true; _gpuInventory = null; _gpuAdapters = Array.Empty<GpuAdapterCard>();
+        }
+    }
+
     private void SetState(DashboardState state)
     {
+        if (state is DashboardState.Cancelled or DashboardState.Faulted or DashboardState.Stopping or DashboardState.Stopped && _gpuInventory is not null)
+        {
+            _gpuInventory = null; _gpuAdapters = Array.Empty<GpuAdapterCard>(); _gpuChanged = true;
+        }
         var previous = _state;
         _state = state;
         if (previous != state)

@@ -7,7 +7,7 @@ namespace Nexalyt.Modules.Telemetry;
 
 // ADR0015: dormant, statically composed owned-child transport. Desktop stays inactive.
 // This is fault containment, NOT an OS security sandbox or a guarantee that Windows can terminate a kernel hang.
-public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDisposable
+public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDisposable, IGpuInventoryProvider
 {
     private static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(5);
     private readonly object _gate = new();
@@ -17,6 +17,8 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private FileStream[]? _artifacts;
     private Task? _startup;
     private readonly TimeSpan _readTimeout;
+    private readonly bool _enableGpuInventory;
+    private GpuInventorySnapshot? _gpuInventory;
     private readonly CancellationTokenSource _stop = new();
     private readonly ReadOnlyCollection<MetricCapability> _catalog;
     private Process? _process;
@@ -32,17 +34,17 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? _resources;
 
     public IsolatedObservationProvider(string executable, string sha256, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout)
-        : this(executable, sha256, providerId, capabilities, readTimeout, null) { }
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false)
+        : this(executable, sha256, providerId, capabilities, readTimeout, null, enableGpuInventory) { }
 
     public IsolatedObservationProvider(CollectorDeployment deployment, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout)
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false)
         : this((deployment ?? throw new ArgumentNullException(nameof(deployment))).Executable,
-            deployment.ExecutableHash, providerId, capabilities, readTimeout, deployment)
+            deployment.ExecutableHash, providerId, capabilities, readTimeout, deployment, enableGpuInventory)
     { }
 
     private IsolatedObservationProvider(string executable, string sha256, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment)
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment, bool enableGpuInventory)
     {
         _executable = CollectorDeployment.ValidateExecutablePath(executable);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
@@ -75,8 +77,10 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         _catalog = Array.AsReadOnly(catalog);
         Id = providerId;
         _readTimeout = readTimeout;
+        _enableGpuInventory = enableGpuInventory;
     }
 
+    public GpuInventorySnapshot? GpuInventory { get { lock (_gate) { return _retired ? null : _gpuInventory; } } }
     public string Id { get; }
     public IReadOnlyList<MetricCapability> Capabilities => _catalog;
     public bool IsRetired { get { lock (_gate) { return _retired; } } }
@@ -189,6 +193,11 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 }
             }
 
+            if (reply.GpuInventory is { } inventory && (!_enableGpuInventory || _gpuInventory is not null ||
+                inventory.SessionId != frame.Observations[0].SessionId || inventory.ProviderId != Id ||
+                inventory.TimestampFrequency != frame.Observations[0].TimestampFrequency || inventory.CaptureCompleted > frame.CaptureCompleted))
+            { throw new InvalidDataException("CollectorProtocolViolation"); }
+
             (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? resources;
             try
             {
@@ -202,8 +211,10 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             lock (_gate)
             {
                 token.ThrowIfCancellationRequested();
+                caller.ThrowIfCancellationRequested();
                 if (_retired) { throw new OperationCanceledException(_stop.Token); }
                 _previous = frame;
+                _gpuInventory ??= reply.GpuInventory;
                 _resources = resources; // Diagnostics unavailable stays null, not a fabricated zero.
                 return frame.Observations;
             }
@@ -218,6 +229,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             lock (_gate)
             {
                 _retired = true;
+                _gpuInventory = null;
                 _lastReadFailure = (stage, cause, Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                     error is System.ComponentModel.Win32Exception nativeError ? nativeError.NativeErrorCode : null);
             }
@@ -259,6 +271,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         lock (_gate)
         {
             _retired = true;
+            _gpuInventory = null;
             // Own tokens register only framework I/O callbacks, never arbitrary provider callbacks in this process.
             return _stopTask ??= Task.Run(StopCoreAsync);
         }

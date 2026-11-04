@@ -101,6 +101,39 @@
           </Expander>
         </StackPanel>
       </GroupBox>
+      <GroupBox x:Name="GpuInventoryPanel" Header="Graphics adapters" Margin="0,8,0,12" Padding="12">
+        <StackPanel>
+          <TextBlock Text="{Binding GpuSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <ItemsControl ItemsSource="{Binding GpuAdapters}">
+            <ItemsControl.ItemContainerStyle>
+              <Style TargetType="{x:Type ContentPresenter}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+              </Style>
+            </ItemsControl.ItemContainerStyle>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type local:GpuAdapterCard}">
+                <GroupBox Header="{Binding Name}" Style="{DynamicResource Nexalyt.MetricCard}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Activity, StringFormat='Activity: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SensorStatus}" TextWrapping="Wrap" />
+                    <Expander Header="Advanced Details - display association" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Alias}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Role}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding DesktopAssociation}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding PrimaryDesktop}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Expander>
+                  </StackPanel>
+                </GroupBox>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Expander Header="Advanced Details - inventory source" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock Text="{Binding GpuDetails}" TextWrapping="Wrap" />
+          </Expander>
+        </StackPanel>
+      </GroupBox>
       <ItemsControl ItemsSource="{Binding Cards}">
         <ItemsControl.ItemContainerStyle>
           <Style TargetType="{x:Type ContentPresenter}">
