@@ -70,7 +70,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     internal bool MonitoringTimeLimitReached { get; private set; }
 
     public MainViewModel(IObservationProvider provider, TimeProvider? timeProvider = null, TimeSpan? displayMaximumAge = null,
-        bool enableMonitoring = false, bool extendedSessions = false, Func<IObservationProvider>? newSession = null, bool privatePreview = false, SystemOverview? systemOverview = null)
+        bool enableMonitoring = false, bool extendedSessions = false, Func<IObservationProvider>? newSession = null, bool privatePreview = false, SystemOverview? systemOverview = null, CollectorProfile? previewProfile = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
         var providerId = provider.Id;
@@ -106,6 +106,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             throw new ArgumentException("Explicit extended monitoring profile required.", nameof(extendedSessions));
         }
         if (privatePreview && enableMonitoring && !extendedSessions) { throw new ArgumentException("PreviewRequiresBoundedExtendedProfile", nameof(extendedSessions)); }
+        if (previewProfile is { IsCombined: true } && (!privatePreview || !enableMonitoring || !extendedSessions || newSession is not null ||
+            !catalog.SequenceEqual(previewProfile.Capabilities))) { throw new ArgumentException("CombinedPreviewProfileMismatch", nameof(previewProfile)); }
+        PreviewProfile = previewProfile ?? CollectorProfile.CpuRam;
         Overview = systemOverview ?? SystemOverview.Unavailable;
         IsPrivatePreview = privatePreview;
         ExtendedSessions = extendedSessions;
@@ -136,6 +139,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public IReadOnlyList<MetricCard> Cards { get; }
     public string ReadingsText => string.Join(Environment.NewLine, Cards.Select(card => card.Summary));
     public DashboardState State => _state;
+    public CollectorProfile PreviewProfile { get; }
+    private bool IsCombinedPreview => PreviewProfile.IsCombined;
     public SystemOverview Overview { get; }
     public IReadOnlyList<GpuAdapterCard> GpuAdapters => _gpuAdapters;
     public string GpuSummary => _gpuPresentationFailed ? "Display inventory presentation is unavailable. Live numeric monitoring is unaffected."
@@ -194,7 +199,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public bool CanRefresh => !_monitoringEnabled && CanUseIdleHistory && !CollectorRetired && Volatile.Read(ref _powerTransition) == 0;
     public bool CanCancel => !_monitoringEnabled && State == DashboardState.Refreshing;
     public string Status => IsPrivatePreview
-        ? !_monitoringEnabled ? "Live Monitoring: unavailable" : $"Live CPU / RAM: {State}"
+        ? !_monitoringEnabled ? "Live Monitoring: unavailable" : IsCombinedPreview ? $"Live System Overview: {State}" : $"Live CPU / RAM: {State}"
         : _monitoringEnabled
         ? $"CPU / RAM Development Lab — {State} — {MonitoringSamples}/{MonitoringSampleLimit} samples"
         : $"Monitor — {State} — live activation remains gated; no optimization";
@@ -213,7 +218,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public bool IsMinimized { get; set; }
     public string MonitoringNotice => IsPrivatePreview
         ? _monitoringEnabled
-            ? $"CPU/RAM Private Preview: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling, recording or Windows changes."
+            ? IsCombinedPreview
+                ? $"System Overview Private Preview: CPU/RAM, battery/power, selected drive {PreviewProfile.VolumeRoot} space, and one startup display inventory. At most {MonitoringSampleLimit} reads or {MonitoringTimeLimit.TotalMinutes:0} minutes; Pause Live/Close stops the owned worker, no automatic restart. Drive space is not SSD health; GPU activity/VRAM/temperature are N/A. No recording or Windows changes."
+                : $"CPU/RAM Private Preview: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling, recording or Windows changes."
             : "Live Monitoring is unavailable because this Preview deployment could not be verified. No collector has started. Use a reviewed private deployment; do not run as Administrator or change Windows security settings."
         : _monitoringEnabled
         ? $"Read-only CPU/RAM Development Lab. Start explicitly; at most{MonitoringSampleLimit} samples or{MonitoringTimeLimit.TotalSeconds:0}s, then the worker stops. No recording or Windows changes."
@@ -267,6 +274,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         ? FaultGuidance + " Live is ending without automatic retry."
         : !_powerNotificationsReady || !_monitoringGuardReady || MonitoringSamples == 0
         ? "Preparing Live Monitoring and checking safety limits. Recording is separate and unavailable; no session is being saved."
+        : IsCombinedPreview ? "Supported Live readings update automatically. Display inventory is a startup snapshot; activity and GPU sensors are not measured. Recording is separate and unavailable."
         : "Live CPU/RAM updates automatically. Recording is separate; recent history is volatile and bounded.";
     private string MonitoringGuidance => Cards[0].Reason == "CollectorCleanupUnconfirmed"
         ? "Collector cleanup is not confirmed. This session cannot restart; do not start a replacement. Stop and request review."

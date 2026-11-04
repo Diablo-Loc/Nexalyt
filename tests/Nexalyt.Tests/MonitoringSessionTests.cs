@@ -1094,6 +1094,81 @@ public sealed class MonitoringSessionTests
         });
     }
 
+    [TestMethod]
+    [DataRow(null, null, false)]
+    [DataRow(CollectorProfile.CpuRamName, null, false)]
+    [DataRow(CollectorProfile.CombinedName, "c:\\", true)]
+    public void ManifestAndProfileSelectionAreExplicitAndBackwardCompatible(string? name, string? root, bool combined)
+    {
+        var profile = CollectorProfile.Parse(name, root);
+        Assert.AreEqual(combined, profile.IsCombined); Assert.HasCount(combined ? 7 : 2, profile.Capabilities);
+        Assert.AreEqual(combined ? "C:\\" : null, profile.VolumeRoot);
+        var legacy = JsonSerializer.Deserialize<DevelopmentLab.Manifest>("{\"Ui\":{},\"Collector\":{},\"AutomatedTrial\":false,\"ExtendedSessions\":true}")!;
+        Assert.IsFalse(CollectorProfile.Parse(legacy.MonitoringProfile, legacy.VolumeRoot).IsCombined);
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<MetricCapability>)profile.Capabilities).Clear());
+    }
+
+    [TestMethod]
+    [DataRow("unknown", null)]
+    [DataRow(CollectorProfile.CpuRamName, "C:\\")]
+    [DataRow(CollectorProfile.CombinedName, null)]
+    [DataRow(CollectorProfile.CombinedName, "C:")]
+    [DataRow(CollectorProfile.CombinedName, "C:\\folder")]
+    [DataRow(CollectorProfile.CombinedName, "\\\\server\\share")]
+    public void InvalidProfileOrVolumeNeverFallsBackOrPerformsIo(string? name, string? root) =>
+        Assert.ThrowsExactly<ArgumentException>(() => CollectorProfile.Parse(name, root));
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task CombinedPreviewAutoLiveUsesSevenSourcesRecordingDoesNotStopLiveAndPauseDrains()
+    {
+        var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, "C:\\");
+        var clock = new FastDelayClock(); var reader = new CombinedReaders();
+        var source = profile.Compose(reader, clock, Guid.NewGuid(), reader, reader); // ONLY supplied readers; Measured here is adapter calculation behavior,not hardware evidence.
+        Assert.AreEqual(0, reader.Calls);
+        await using var model = new MainViewModel(source, clock, enableMonitoring: true, extendedSessions: true, privatePreview: true, previewProfile: profile);
+        var window = new MainWindow(model, true, () => Task.FromResult(new DevelopmentLab.ProcessResources(0, 1, 1, 1)), clock, () => true);
+        Task? stop = null; var readyChecked = false;
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); window.Closed += (_, _) => closed.TrySetResult();
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples)) { return; }
+            if (model.MonitoringSamples == 2)
+            {
+                Assert.HasCount(7, model.Cards); Assert.HasCount(2, model.GpuAdapters);
+                Assert.AreEqual("Connected", model.Cards.Single(card => card.Capability.MetricId == "power.ac").ValueText);
+                StringAssert.Contains(model.MonitoringNotice, "not SSD health"); StringAssert.Contains(model.Status, "System Overview");
+                ((Button)window.FindName("StartRecordingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ((Button)window.FindName("StopRecordingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                readyChecked = true;
+            }
+            if (model.MonitoringSamples == 5 && stop is null) { stop = model.StopMonitoringAsync(); }
+        };
+        try
+        {
+            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            var run = window.StartPrivatePreviewAsync(); await PumpTrialAsync(run); if (stop is not null) { await stop; }
+            Assert.IsTrue(readyChecked); Assert.AreEqual(5, model.MonitoringSamples); Assert.AreEqual(5, model.HistoryFrameCount);
+            Assert.IsFalse(model.CanStartMonitoring); Assert.IsFalse(model.CanStartRecording); Assert.IsFalse(model.CanStopRecording);
+            Assert.AreSame(run, window.StartPrivatePreviewAsync()); Assert.AreEqual(3, reader.DisplayCalls); // Two adapters+one end probe,once for whole session.
+            model.SelectedHistoryMetric = "storage.volume.available"; Assert.IsTrue(model.HistoryReadings.All(item => item.Measurement.Unit == "GiB"));
+        }
+        finally { window.Close(); await PumpTrialAsync(closed.Task); }
+    }
+
+    private sealed class CombinedReaders : IWindowsSystemReader, IVolumeSpaceReader, IDisplayAdapterReader
+    {
+        private ulong _sequence;
+        public int Calls { get; private set; }
+        public int DisplayCalls { get; private set; }
+        public WindowsReadResult<CpuSnapshot> ReadCpu() { Calls++; var n = ++_sequence; return new(value: new(new CpuCounters(n, 10 * n, 5 * n), 1)); }
+        public WindowsReadResult<PhysicalMemorySnapshot> ReadPhysicalMemory() { Calls++; return new(value: new(100, 25)); }
+        public WindowsReadResult<BatterySnapshot> ReadBattery() { Calls++; return new(value: new(8, 50, 1)); }
+        WindowsReadResult<VolumeSpaceSnapshot> IVolumeSpaceReader.Read() { Calls++; return new(value: new(1L << 40, 256L << 30)); }
+        DisplayAdapterRead IDisplayAdapterReader.Read(uint index) { Calls++; DisplayCalls++; return index switch { 0 => new(true, "Supplied GPU0", 5), 1 => new(true, "Supplied GPU1", 0), _ => default }; }
+    }
+
     private static async Task RunOnUiAsync(Func<Task> action)
     {
         await Task.Run(() => { using var context = new DashboardTests.FixtureUiContext(); context.Run(action); })

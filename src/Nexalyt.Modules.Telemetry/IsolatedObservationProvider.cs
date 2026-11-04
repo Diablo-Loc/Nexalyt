@@ -18,6 +18,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private Task? _startup;
     private readonly TimeSpan _readTimeout;
     private readonly bool _enableGpuInventory;
+    private readonly CollectorProfile? _profile;
     private GpuInventorySnapshot? _gpuInventory;
     private readonly CancellationTokenSource _stop = new();
     private readonly ReadOnlyCollection<MetricCapability> _catalog;
@@ -34,17 +35,17 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? _resources;
 
     public IsolatedObservationProvider(string executable, string sha256, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false)
-        : this(executable, sha256, providerId, capabilities, readTimeout, null, enableGpuInventory) { }
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null)
+        : this(executable, sha256, providerId, capabilities, readTimeout, null, enableGpuInventory, profile) { }
 
     public IsolatedObservationProvider(CollectorDeployment deployment, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false)
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null)
         : this((deployment ?? throw new ArgumentNullException(nameof(deployment))).Executable,
-            deployment.ExecutableHash, providerId, capabilities, readTimeout, deployment, enableGpuInventory)
+            deployment.ExecutableHash, providerId, capabilities, readTimeout, deployment, enableGpuInventory, profile)
     { }
 
     private IsolatedObservationProvider(string executable, string sha256, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment, bool enableGpuInventory)
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment, bool enableGpuInventory, CollectorProfile? profile)
     {
         _executable = CollectorDeployment.ValidateExecutablePath(executable);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
@@ -77,7 +78,11 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         _catalog = Array.AsReadOnly(catalog);
         Id = providerId;
         _readTimeout = readTimeout;
+        if (profile is not null && (deployment is null || providerId != WindowsObservationProvider.ProviderId ||
+            enableGpuInventory != profile.IsCombined || !catalog.SequenceEqual(profile.Capabilities)))
+        { throw new ArgumentException("CollectorProfileCatalogMismatch", nameof(profile)); }
         _enableGpuInventory = enableGpuInventory;
+        _profile = profile;
     }
 
     public GpuInventorySnapshot? GpuInventory { get { lock (_gate) { return _retired ? null : _gpuInventory; } } }
@@ -151,6 +156,11 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
 
                 start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
                 start.Environment["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "false";
+                if (_profile is { } profile)
+                {
+                    start.Environment[CollectorProfile.ProfileEnvironmentVariable] = profile.Name;
+                    if (profile.VolumeRoot is { } root) { start.Environment[CollectorProfile.VolumeEnvironmentVariable] = root; }
+                }
                 var nonce = Guid.NewGuid();
                 if (_deployment is not null) { start.Environment[CollectorWorker.StartupEnvironmentVariable] = nonce.ToString("N"); }
                 stage = "ProcessStart";

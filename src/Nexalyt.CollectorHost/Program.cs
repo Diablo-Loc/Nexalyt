@@ -3,7 +3,7 @@ using Nexalyt.Modules.Telemetry;
 namespace Nexalyt.CollectorHost;
 
 // Compile/review only until the owner approves the supported-client native lab.
-// No standalone CLI sampling, synthetic mode, GPU discovery, persistent state or automatic restart.
+// Dormant reviewed profiles only; no standalone sampling, synthetic mode, persistent state or automatic restart.
 internal static class Program
 {
     public static async Task<int> Main(string[] args)
@@ -18,8 +18,18 @@ internal static class Program
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
         return await CollectorWorker.RunHostAsync(
-            () => new WindowsObservationProvider(new WindowsSystemReader(), TimeProvider.System,
-                Guid.NewGuid(), TimeSpan.FromSeconds(5), includeBattery: false),
+            CreateProvider,
             WindowsObservationProvider.ProviderId, input, output, nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
     }
+
+    // Invoked only after nonce/startup validation under the existing EOF/deadline watchdog.
+    private static WindowsObservationProvider CreateProvider()
+    {
+        var profile = CollectorProfile.Parse(Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable),
+            Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable));
+        return profile.Compose(new WindowsSystemReader(), TimeProvider.System, Guid.NewGuid(),
+            profile.IsCombined ? new DriveVolumeReader(profile.VolumeRoot!) : null,
+            profile.IsCombined ? new WindowsDisplayAdapterReader() : null);
+    }
+
 }

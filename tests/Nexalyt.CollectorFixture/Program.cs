@@ -16,6 +16,12 @@ internal static class Program
         using var output = Console.OpenStandardOutput();
         if (Guid.TryParseExact(Environment.GetEnvironmentVariable(CollectorWorker.StartupEnvironmentVariable), "N", out var nonce))
         {
+            if (Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable) is { } selected)
+            {
+                var profile = CollectorProfile.Parse(selected, Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable));
+                return await CollectorWorker.RunHostAsync(() => new PowerProvider("profile", profile), WindowsObservationProvider.ProviderId, input, output,
+                    nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
+            }
             return await CollectorWorker.RunHostAsync(() => CreateBootstrapProvider(output), "fixture/bootstrap", input, output,
                 nonce, TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(500));
         }
@@ -135,12 +141,15 @@ internal static class Program
         }
     }
 
-    private sealed class PowerProvider(string mode = "power") : IObservationProvider, IGpuInventoryProvider
+    private sealed class PowerProvider(string mode = "power", CollectorProfile? profile = null) : IObservationProvider, IGpuInventoryProvider
     {
-        private readonly WindowsObservationProvider _source = new(new PowerReader(), TimeProvider.System,
+        private readonly WindowsObservationProvider _source = profile is not null
+            ? profile.Compose(new PowerReader(), TimeProvider.System, Guid.NewGuid(), profile.IsCombined ? new VolumeReader() : null,
+                profile.IsCombined ? new DisplayReader(false) : null)
+            : new(new PowerReader(), TimeProvider.System,
             Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true, volumeReader: mode == "power" ? null : new VolumeReader(mode == "storage-hang"),
             gpuReader: mode.StartsWith("gpu", StringComparison.Ordinal) ? new DisplayReader(mode == "gpu-hang") : null);
-        public string Id => "fixture/" + mode;
+        public string Id => profile is not null ? WindowsObservationProvider.ProviderId : "fixture/" + mode;
         public GpuInventorySnapshot? GpuInventory => _source.GpuInventory is not { } source ? null : new(mode == "gpu-forged" ? Guid.NewGuid() : source.SessionId, Id,
             source.CaptureStarted, source.CaptureCompleted, source.TimestampFrequency, source.TimestampUtc,
             source.Quality == MeasurementQuality.Measured ? MeasurementQuality.Synthetic : source.Quality, source.IsTruncated, source.Adapters);

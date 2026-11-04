@@ -10,7 +10,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne 'ADE3F476323D2A24B3EB0B1628E7D0E409A311B733B470AAF40635BAA090C644') {
+        if ($processHash -cne '8E380F6E5EEFEDA820A747CB36D7C2F41D8839C06E62E5E6FC6034F0177F41F3') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match 'Process\.Start|\.Kill\s*\(') {
@@ -29,12 +29,12 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -clike 'src/Nexalyt.Desktop/*' -and $Content -match '\bCollectorWorker\b') {
         throw "Worker execution/reference in Desktop is forbidden: $RelativePath"
     }
-    # ADR0015/01C8 permits compile-only static CPU/RAM composition in this child, NOT Desktop activation.
+    # ADR0015 permits dormant finite profile composition in this child, NOT runtime activation consent.
     $hostBoundary = 'src/Nexalyt.CollectorHost/Program.cs'
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne '07287C9CF7C36A6C9BD303AB9F8020817263832EB4BB5E54B8A9791E4DDDC409') {
+        if ($hostHash -cne 'D4A28F284EC13A751208485774193F38A171C9DB36188A426F5233DC7018E117') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }

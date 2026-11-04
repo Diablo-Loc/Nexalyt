@@ -18,7 +18,7 @@ public partial class App : Application
             var manifest = privatePreview ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "preview.json")) : e.Args[1];
             _lab = await Task.Run(() => DevelopmentLab.Open(manifest, privatePreview));
             provider = new IsolatedObservationProvider(_lab.Deployment, WindowsObservationProvider.ProviderId,
-                WindowsObservationProvider.CpuMemoryCapabilities, TimeSpan.FromSeconds(2));
+                _lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: _lab.Profile.IsCombined, profile: _lab.Profile);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -38,7 +38,7 @@ public partial class App : Application
             extendedSessions: lab?.ExtendedSessions == true, newSession: lab is { ExtendedSessions: true, IsPrivatePreview: false }
                 ? () => new IsolatedObservationProvider(lab.Deployment, WindowsObservationProvider.ProviderId,
                     WindowsObservationProvider.CpuMemoryCapabilities, TimeSpan.FromSeconds(2)) : null,
-            privatePreview: privatePreview, systemOverview: overview), developmentLab: lab is not null);
+            privatePreview: privatePreview, systemOverview: overview, previewProfile: lab?.Profile), developmentLab: lab is not null);
         MainWindow = window;
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }

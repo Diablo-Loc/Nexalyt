@@ -1,5 +1,7 @@
 # Safety policy
 
+Current combined composition scope2026-11-04: code/fixtures add dormant explicit profile wiring under the existing verified deployment and worker guards. No combined profile manifest is created or selected,no App/real collector/drive/GPU query is executed. Legacy/default remains CPU/RAM. Earlier no-factory/registration wording describes the preceding binding-only checkpoint;conditional factory code is not runtime activation consent. ONE combined Preview execution approval is still required;all native/disk/OS/privilege and resource/cleanup gates below remain.
+
 Owner2026-11-04 approves exactly one additional COMPILE-ONLY System32 EnumDisplayDevicesW binding and ABI/supplied-byte/fixture tests per ADR0011. Guard now permits only that exact pinned file plus original four imports;no actual GPU/native query,constructor/Read invocation,App/host registration,dGPU wake permission or new driver/admin/dependency/OS effect is granted. Existing source isolation/finite resource gates and future ONE combined Preview execution approval remain mandatory.
 
 

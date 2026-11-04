@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Nexalyt.Contracts;
+using Nexalyt.Domain;
 using Nexalyt.Modules.Telemetry;
 
 namespace Nexalyt.Tests;
@@ -297,6 +298,30 @@ public sealed class CollectorStartupTests
             Assert.AreEqual(0, child.ExitCode);
         }
         finally { await EndOwnedFixtureAsync(child); }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ExplicitProfileTravelsThroughVerifiedBootstrapWithExactCatalogAndNoNativeSources(bool combined)
+    {
+        var profile = combined ? CollectorProfile.Parse(CollectorProfile.CombinedName, "c:\\") : CollectorProfile.CpuRam;
+        var (deployment, _) = CopyDeployment();
+        await using var provider = new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId, profile.Capabilities,
+            TimeSpan.FromSeconds(5), enableGpuInventory: combined, profile: profile);
+        Assert.IsFalse(provider.CleanupPending); Assert.IsNull(provider.GpuInventory);
+        var first = await provider.ReadAsync(CancellationToken.None);
+        Assert.HasCount(combined ? 7 : 2, first);
+        Assert.IsTrue(first.All(item => item.Measurement.Quality is MeasurementQuality.Synthetic or MeasurementQuality.Unavailable));
+        Assert.AreEqual(combined, provider.GpuInventory is not null);
+        var inventory = provider.GpuInventory;
+        var second = await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual(first[0].SessionId, second[0].SessionId); Assert.AreEqual(1L, second[0].Sequence);
+        Assert.AreSame(inventory, provider.GpuInventory);
+        await provider.StopAsync(); Assert.AreEqual(0, provider.LastExitCode); Assert.IsFalse(provider.CleanupPending);
+        Assert.ThrowsExactly<ArgumentException>(() => new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId,
+            combined ? WindowsObservationProvider.CpuMemoryCapabilities : CollectorProfile.Parse(CollectorProfile.CombinedName, "C:\\").Capabilities,
+            TimeSpan.FromSeconds(5), enableGpuInventory: combined, profile: profile));
     }
 
     private static (CollectorDeployment Deployment, Dictionary<string, string> Hashes) CopyDeployment()

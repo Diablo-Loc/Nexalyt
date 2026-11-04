@@ -11,11 +11,13 @@ public sealed class DevelopmentLab : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
     private readonly List<FileStream> _held = [];
-    public sealed record Manifest(Dictionary<string, string> Ui, Dictionary<string, string> Collector, bool AutomatedTrial, bool ExtendedSessions = false);
+    public sealed record Manifest(Dictionary<string, string> Ui, Dictionary<string, string> Collector, bool AutomatedTrial, bool ExtendedSessions = false,
+        string? MonitoringProfile = null, string? VolumeRoot = null);
     public Nexalyt.Modules.Telemetry.CollectorDeployment Deployment { get; private set; } = null!;
     public bool AutomatedTrial { get; private set; }
     public bool IsPrivatePreview { get; private set; }
     public bool ExtendedSessions { get; private set; }
+    public Nexalyt.Modules.Telemetry.CollectorProfile Profile { get; private set; } = Nexalyt.Modules.Telemetry.CollectorProfile.CpuRam;
 
     public static DevelopmentLab Open(string manifestPath, bool privatePreview = false)
     {
@@ -49,6 +51,9 @@ public sealed class DevelopmentLab : IDisposable
             {
                 throw new InvalidDataException("PreviewRequiresBoundedManualProfile");
             }
+            lab.Profile = Nexalyt.Modules.Telemetry.CollectorProfile.Parse(manifest.MonitoringProfile, manifest.VolumeRoot);
+            if (lab.Profile.IsCombined && (!privatePreview || manifest.AutomatedTrial || !manifest.ExtendedSessions))
+            { throw new InvalidDataException("CombinedRequiresPrivatePreview"); }
             lab.IsPrivatePreview = privatePreview;
             var ui = Path.Combine(parent, "ui");
             var collector = Path.Combine(parent, "collector");
