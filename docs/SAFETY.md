@@ -1,5 +1,8 @@
 # Safety policy
 
+Owner2026-11-04 approves exactly one additional COMPILE-ONLY System32 EnumDisplayDevicesW binding and ABI/supplied-byte/fixture tests per ADR0011. Guard now permits only that exact pinned file plus original four imports;no actual GPU/native query,constructor/Read invocation,App/host registration,dGPU wake permission or new driver/admin/dependency/OS effect is granted. Existing source isolation/finite resource gates and future ONE combined Preview execution approval remain mandatory.
+
+
 ## Phase01 development authorization
 
 Latest owner2026-11-03 permits CODE/FIXTURE implementation of automatic CPU/RAM Live in a verified finite Private Preview,with Recording separate/unavailable. Preserve existing600-read/600s ceiling,2s/10s/5s containment/power/resource guards,no auto-retry/restart. This supersedes historical manual-Start/default-inactive UX only for the new verified Preview composition;no real native trial,new collector,disk recording,OS change or privilege is authorized by implementation.

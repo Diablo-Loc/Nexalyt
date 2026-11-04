@@ -1,6 +1,6 @@
 # Phase01E - History / recording specification
 
-GPU inventory2026-11-04 is bounded startup/session metadata,transported separately and NOT appended to numeric RAM history,diagnostic logs or disk recording. Display aliases are session-local,not physical identity;desktop association is not Active/Idle. Snapshot capture time remains original,never relabeled fresh on later numeric frames. Current source binding/actual GPU query is pending,not activated.
+GPU inventory2026-11-04 is bounded startup/session metadata,transported separately and NOT appended to numeric RAM history,diagnostic logs or disk recording. Display aliases are session-local,not physical identity;desktop association is not Active/Idle. Snapshot capture time remains original,never relabeled fresh on later numeric frames. The source binding now has owner-approved compile-only tests;actual GPU query remains unapproved/not activated.
 
 Owner operation clarification2026-11-03: Live Monitoring and Session Recording are independent. Verified Preview auto-Live may feed bounded volatile history;Recording Start/Stop must not control Live. Disk Recording remains unavailable until HR12/backend gates pass;no saved-session claim or implicit disk write. Existing timestamp/unit/source/quality/missing-data/session boundaries stay intact for later before/after analysis.
 

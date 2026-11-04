@@ -132,6 +132,7 @@
     "src/Nexalyt.Modules.Telemetry/HistoryFrame.cs",
     "src/Nexalyt.Modules.Telemetry/InMemoryHistoryBuffer.cs",
     "src/Nexalyt.Modules.Telemetry/VolumeSpaceReader.cs",
+    "src/Nexalyt.Modules.Telemetry/WindowsDisplayAdapterReader.cs",
     "src/Nexalyt.Modules.Telemetry/WindowsObservationProvider.cs",
     "src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs",
     "tests/Nexalyt.Tests/ArchitectureTests.cs",

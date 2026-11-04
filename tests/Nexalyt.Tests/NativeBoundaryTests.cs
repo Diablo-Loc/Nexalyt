@@ -8,13 +8,16 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeBoundaryTests
 {
-    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount"];
+    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW"];
     private static readonly string[] ReaderNames = ["ReadCpu", "ReadPhysicalMemory", "ReadBattery"];
     private static Type Boundary => typeof(InactiveMeasurementProvider).Assembly.GetType(
         "Nexalyt.Modules.Telemetry.WindowsSystemReader", throwOnError: true)!;
 
+    private static Type GpuBoundary => typeof(InactiveMeasurementProvider).Assembly.GetType(
+        "Nexalyt.Modules.Telemetry.WindowsDisplayAdapterReader", throwOnError: true)!;
+
     [TestMethod]
-    public void OnlyFourPrivateSystem32ReadImportsExistAndNoneAreInvoked()
+    public void OnlyFiveApprovedPrivateSystem32ReadImportsExistAndNoneAreInvoked()
     {
         var imports = typeof(InactiveMeasurementProvider).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
@@ -24,18 +27,27 @@ public sealed class NativeBoundaryTests
             imports.Select(item => item.Method.Name).ToArray());
         foreach (var (method, import) in imports)
         {
-            Assert.AreEqual(Boundary, method.DeclaringType);
+            var display = method.Name == "EnumDisplayDevicesW";
+            Assert.AreEqual(display ? GpuBoundary : Boundary, method.DeclaringType);
             Assert.IsTrue(method.IsPrivate && method.IsStatic);
-            Assert.AreEqual("kernel32.dll", import!.Value);
+            Assert.AreEqual(display ? "user32.dll" : "kernel32.dll", import!.Value);
             Assert.AreEqual(method.Name, import.EntryPoint);
             Assert.IsTrue(import.ExactSpelling);
-            Assert.AreEqual(method.Name != "GetActiveProcessorGroupCount", import.SetLastError);
+            Assert.AreEqual(!display && method.Name != "GetActiveProcessorGroupCount", import.SetLastError);
             Assert.AreEqual(DllImportSearchPath.System32,
                 method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
             Assert.AreEqual(method.Name == "GetActiveProcessorGroupCount" ? typeof(ushort) : typeof(int), method.ReturnType);
-            Assert.IsTrue(method.GetParameters().All(parameter => parameter.ParameterType.IsByRef));
+            if (display)
+            {
+                var arguments = method.GetParameters(); Assert.HasCount(4, arguments);
+                Assert.AreEqual(typeof(nint), arguments[0].ParameterType); Assert.AreEqual(typeof(uint), arguments[1].ParameterType);
+                Assert.AreEqual(GpuBoundary.GetNestedType("DisplayDevice", BindingFlags.NonPublic)!.MakeByRefType(), arguments[2].ParameterType);
+                Assert.AreEqual(typeof(uint), arguments[3].ParameterType);
+            }
+            else { Assert.IsTrue(method.GetParameters().All(parameter => parameter.ParameterType.IsByRef)); }
         }
 
+        Assert.IsFalse(GpuBoundary.IsPublic); Assert.IsNull(GpuBoundary.TypeInitializer);
         Assert.IsFalse(Boundary.IsPublic);
         Assert.IsNull(Boundary.TypeInitializer);
         Assert.AreEqual(0, typeof(WindowsObservationProvider).GetConstructors()
@@ -62,6 +74,37 @@ public sealed class NativeBoundaryTests
         var publicTypes = typeof(InactiveMeasurementProvider).Assembly.GetExportedTypes();
         Assert.IsFalse(publicTypes.Any(type => type != typeof(IWindowsSystemReader) && typeof(IWindowsSystemReader).IsAssignableFrom(type)));
     }
+
+    [TestMethod]
+    public void CompiledGpuBindingLayoutAndPureProjectionMatchNativeShapeWithoutCallingReader()
+    {
+        var type = GpuBoundary.GetNestedType("DisplayDevice", BindingFlags.NonPublic)!;
+        Assert.AreEqual(LayoutKind.Sequential, type.StructLayoutAttribute!.Value); Assert.AreEqual(840, Marshal.SizeOf(type));
+        Assert.AreEqual(new IntPtr(0), Marshal.OffsetOf(type, "Size")); Assert.AreEqual(new IntPtr(4), Marshal.OffsetOf(type, "DeviceName"));
+        Assert.AreEqual(new IntPtr(68), Marshal.OffsetOf(type, "Description")); Assert.AreEqual(new IntPtr(324), Marshal.OffsetOf(type, "Flags"));
+        Assert.AreEqual(new IntPtr(328), Marshal.OffsetOf(type, "Ignored"));
+        var raw = new byte[840]; Array.Fill(raw, (byte)0x51); raw.AsSpan(68, 256).Clear();
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(raw, 840);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(raw.AsSpan(324), 5);
+        System.Text.Encoding.Unicode.GetBytes("GPU \u03A9\0private-unused").CopyTo(raw, 68);
+        var value = Project(raw, type);
+        Assert.IsTrue(value.Succeeded); Assert.AreEqual("GPU \u03A9", value.Description); Assert.AreEqual(5u, value.StateFlags);
+        raw.AsSpan(68, 256).Clear(); // Empty name remains empty here; the capture policy supplies the safe label.
+        Assert.AreEqual(string.Empty, Project(raw, type).Description);
+        System.Text.Encoding.Unicode.GetBytes(new string('x', 128)).CopyTo(raw, 68);
+        Assert.AreEqual(new string('x', 128), Project(raw, type).Description); // No terminator: bounded at128 words, never crosses into flags/IDs.
+        Assert.IsFalse(typeof(InactiveMeasurementProvider).Assembly.GetExportedTypes().Any(candidate => candidate != typeof(IDisplayAdapterReader) &&
+            typeof(IDisplayAdapterReader).IsAssignableFrom(candidate)));
+    }
+
+    private static DisplayAdapterRead Project(byte[] raw, Type type)
+    {
+        // Reads managed supplied bytes into the ACTUAL compiled private struct; no unmanaged allocation,constructor or Read invocation.
+        var boxed = typeof(NativeBoundaryTests).GetMethod(nameof(ReadSuppliedStruct), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(type).Invoke(null, [raw]);
+        return (DisplayAdapterRead)GpuBoundary.GetMethod("Project", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [boxed])!;
+    }
+    private static object ReadSuppliedStruct<T>(byte[] raw) where T : struct => System.Runtime.InteropServices.MemoryMarshal.Read<T>(raw);
 
     private static void AssertLayout(string name, int size, params (string Field, int Offset)[] fields)
     {

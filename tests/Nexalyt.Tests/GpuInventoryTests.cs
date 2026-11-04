@@ -189,35 +189,12 @@ public sealed class GpuInventoryTests
         Assert.AreEqual(DashboardState.Stopped, model.State); Assert.AreEqual(0, provider.LastExitCode); Assert.IsFalse(provider.CleanupPending);
     }
 
-    [TestMethod]
-    public void ProposedBlittableEnumDisplayDeviceLayoutMatchesMicrosoftWithoutDeclaringOrCallingNewImport()
-    {
-        Assert.AreEqual(840, System.Runtime.InteropServices.Marshal.SizeOf<ProposedDisplayDevice>());
-        Assert.AreEqual(new IntPtr(4), System.Runtime.InteropServices.Marshal.OffsetOf<ProposedDisplayDevice>(nameof(ProposedDisplayDevice.DeviceName)));
-        Assert.AreEqual(new IntPtr(68), System.Runtime.InteropServices.Marshal.OffsetOf<ProposedDisplayDevice>(nameof(ProposedDisplayDevice.Description)));
-        Assert.AreEqual(new IntPtr(324), System.Runtime.InteropServices.Marshal.OffsetOf<ProposedDisplayDevice>(nameof(ProposedDisplayDevice.Flags)));
-        Assert.AreEqual(new IntPtr(328), System.Runtime.InteropServices.Marshal.OffsetOf<ProposedDisplayDevice>(nameof(ProposedDisplayDevice.Ignored)));
-    }
-
     private sealed class SystemReader : IWindowsSystemReader
     {
         public WindowsReadResult<CpuSnapshot> ReadCpu() => new(value: new(new CpuCounters(100, 1000, 500), 1));
         public WindowsReadResult<PhysicalMemorySnapshot> ReadPhysicalMemory() => new(value: new(100, 25));
         public WindowsReadResult<BatterySnapshot> ReadBattery() => throw new InvalidOperationException("NotEnabled");
     }
-    [System.Runtime.CompilerServices.InlineArray(32)] private struct Words32 { private ushort _element; }
-    [System.Runtime.CompilerServices.InlineArray(128)] private struct Words128 { private ushort _element; }
-    [System.Runtime.CompilerServices.InlineArray(256)] private struct Words256 { private ushort _element; }
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private struct ProposedDisplayDevice
-    {
-        public uint Size;
-        public Words32 DeviceName;
-        public Words128 Description;
-        public uint Flags;
-        public Words256 Ignored;
-    }
-
     private static IsolatedObservationProvider Create(string mode, bool enabled) => new(Fixture,
         Convert.ToHexString(SHA256.HashData(System.IO.File.ReadAllBytes(Fixture))), "fixture/" + mode,
         WindowsObservationProvider.CpuMemoryPowerCapabilities.Concat(WindowsObservationProvider.VolumeSpaceCapabilities).ToArray(), TimeSpan.FromSeconds(5), enableGpuInventory: enabled);

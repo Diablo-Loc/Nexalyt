@@ -39,6 +39,8 @@ $cases = @(
     @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsSystemReader()'; Reason = 'Native access/activation outside compile-only boundary:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'Native boundary source drift:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'; Text = 'Microsoft.Win32.Registry.SetValue()'; Reason = 'Forbidden system/dependency access:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsDisplayAdapterReader.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'GPU binding source drift:*' }
+    @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsDisplayAdapterReader()'; Reason = 'Native access/activation outside compile-only boundary:*' }
     @{ Path = 'src/Other.cs'; Text = 'Process.Start("command")'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Other.cs'; Text = 'process.Kill()'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'; Text = 'Process.Start("arbitrary.exe")'; Reason = 'Collector lifecycle source drift:*' }
