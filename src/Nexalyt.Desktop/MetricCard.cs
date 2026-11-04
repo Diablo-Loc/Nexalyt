@@ -27,13 +27,22 @@ public sealed class MetricCard
         "cpu.utilization" => "CPU utilization",
         "memory.physical.used.percent" => "Physical memory used",
         "battery.remaining" => "Battery remaining",
+        "power.ac" => "AC power",
+        "battery.charging" => "Battery charging",
         _ => Capability.MetricId,
     };
 
     public string ValueText => Quality is MeasurementQuality.Measured or MeasurementQuality.Synthetic
-        ? Observation!.Measurement.Value!.Value.ToString("0.##", CultureInfo.InvariantCulture) : "N/A";
+        ? (Capability.MetricId, Observation!.Measurement.Value!.Value) switch
+        {
+            ("power.ac", 0) => "Disconnected",
+            ("power.ac", 1) => "Connected",
+            ("battery.charging", 0) => "Not charging",
+            ("battery.charging", 1) => "Charging",
+            (_, var value) => value.ToString("0.##", CultureInfo.InvariantCulture),
+        } : "N/A";
 
-    public string Unit => Capability.Unit;
+    public string Unit => Capability.MetricId is "power.ac" or "battery.charging" ? string.Empty : Capability.Unit;
     // Fixed presentation copy: unknown provider diagnostics belong in Advanced Details, not the overview.
     public string StatusText => Quality switch
     {
@@ -59,6 +68,8 @@ public sealed class MetricCard
             "CpuWarmupRequired" => "Another valid CPU snapshot is needed before utilization can be calculated.",
             "CpuSamplingGap" => "The CPU sampling interval was too long; a new baseline is needed.",
             "BatteryAbsent" => "No battery is reported by this source.",
+            "BatteryStatusUnknown" or "BatteryPercentageUnknown" => "The battery source cannot report this value. No battery failure is implied.",
+            "AcStatusUnknown" => "AC connection status is unknown. Battery activity cannot be inferred.",
             "AccessDenied" => "Read access was denied. Nexalyt will not elevate automatically.",
             _ => Quality switch
             {

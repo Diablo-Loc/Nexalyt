@@ -22,6 +22,29 @@ public sealed class IsolatedCollectorTests
             [Capability], timeout ?? TimeSpan.FromSeconds(3));
 
     [TestMethod]
+    public async Task FiveMetricPowerFixtureSharesOneOwnedWorkerAndPreservesHistoryAndCleanup()
+    {
+        await using var provider = new IsolatedObservationProvider(Fixture,
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Fixture))), "fixture/power",
+            WindowsObservationProvider.CpuMemoryPowerCapabilities, TimeSpan.FromSeconds(3));
+        await using var model = new MainViewModel(provider);
+        await model.LoadAsync(CancellationToken.None);
+        Assert.HasCount(5, model.Cards); Assert.AreEqual(1, model.HistoryFrameCount);
+        var first = model.Cards.Single(card => card.Capability.MetricId == "power.ac");
+        Assert.AreEqual("Connected", first.ValueText); Assert.AreEqual(MeasurementQuality.Synthetic, first.Quality);
+        var session = first.Observation!.SessionId;
+        await model.LoadAsync(CancellationToken.None);
+        var second = model.Cards.Single(card => card.Capability.MetricId == "power.ac");
+        Assert.AreEqual("Disconnected", second.ValueText); Assert.AreEqual(session, second.Observation!.SessionId);
+        Assert.AreEqual(1L, second.Observation.Sequence); Assert.AreEqual(2, model.HistoryFrameCount);
+        model.SelectedHistoryMetric = "battery.charging";
+        Assert.AreEqual(1d, model.HistoryReadings[0].Measurement.Value);
+        Assert.AreEqual(0d, model.HistoryReadings[1].Measurement.Value);
+        await model.StopAsync();
+        Assert.IsFalse(provider.CleanupPending); Assert.AreEqual(0, provider.LastExitCode);
+    }
+
+    [TestMethod]
     public async Task MonitoringWaitsForPowerReadinessAndCannotReviveRetiredTransport()
     {
         await using var provider = Create("normal");

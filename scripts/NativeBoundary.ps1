@@ -43,7 +43,7 @@ function Assert-NexalytNativeSource {
         # Canonical LF text hash is stable across checkouts; source archive still hashes exact bytes.
         $canonical = $Content.Replace("`r`n", "`n")
         $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical)))
-        if ($hash -cne 'B3F9EB416B3EDE9BC448CD9C9E38509BC26AA86222E7BD3EF3A01F7593383760') {
+        if ($hash -cne '984B5169FDAB710F6729A4EFFBE73958EDE7A2DC55F634CBC4C27BB338E3E803') {
             throw 'Native boundary source drift: review ADR0011, signatures, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match '\bDllImport\b|\bLibraryImport\b|\bNativeLibrary\b|GetDelegateForFunctionPointer|GetFunctionPointer|UnmanagedCallersOnly|delegate\s*\*|\bextern\b|\bunsafe\b' -or

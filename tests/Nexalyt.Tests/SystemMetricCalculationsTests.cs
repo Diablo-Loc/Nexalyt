@@ -139,6 +139,31 @@ public sealed class SystemMetricCalculationsTests
         Assert.ThrowsExactly<ArgumentException>(() => MetricCalculation.Unavailable(" "));
     }
 
+    [TestMethod]
+    [DataRow(0, CalculationStatus.Valid, 0d, null)]
+    [DataRow(1, CalculationStatus.Valid, 1d, null)]
+    [DataRow(255, CalculationStatus.Unavailable, null, "AcStatusUnknown")]
+    [DataRow(2, CalculationStatus.Invalid, null, "InvalidAcStatus")]
+    [DataRow(254, CalculationStatus.Invalid, null, "InvalidAcStatus")]
+    public void AcConnectionPreservesOfflineAndUnknownSeparately(int raw, CalculationStatus status, double? value, string? reason)
+    {
+        var result = SystemMetricCalculations.AcConnected((byte)raw);
+        Assert.AreEqual(status, result.Status); Assert.AreEqual(value, result.Value); Assert.AreEqual(reason, result.ReasonCode);
+    }
+
+    [TestMethod]
+    [DataRow(0, CalculationStatus.Valid, 0d, null)]
+    [DataRow(8, CalculationStatus.Valid, 1d, null)]
+    [DataRow(9, CalculationStatus.Valid, 1d, null)]
+    [DataRow(128, CalculationStatus.Unavailable, null, "BatteryAbsent")]
+    [DataRow(255, CalculationStatus.Unavailable, null, "BatteryStatusUnknown")]
+    [DataRow(16, CalculationStatus.Invalid, null, "InvalidBatteryFlags")]
+    public void ChargingUsesFlagsWithoutInventingChargeOrDischargeRate(int flags, CalculationStatus status, double? value, string? reason)
+    {
+        var result = SystemMetricCalculations.BatteryCharging((byte)flags);
+        Assert.AreEqual(status, result.Status); Assert.AreEqual(value, result.Value); Assert.AreEqual(reason, result.ReasonCode);
+    }
+
     private static void AssertMissing(MetricCalculation result, CalculationStatus status, string reason)
     {
         Assert.AreEqual(status, result.Status);

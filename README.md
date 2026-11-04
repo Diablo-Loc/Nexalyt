@@ -2,6 +2,8 @@
 
 Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offline-first.
 
+Combined Preview direction: battery,SSD/storage andGPU will be delivered through one user-facing Nexalyt Preview,with existing internal worker isolation and one reviewed execution packet;no separate preview EXE/lab for each small reading. Battery/power code and supplied-reader worker fixtures now support remaining%,AC connection and charging from one power snapshot,missing data stays N/A. The current native host still collects CPU/RAM only;these additions are NOT deployed or hardware-verified. SSD/GPU remain unfinished.
+
 System Overview (new code/fixture delivery): OS description and OS architecture now appear on Dashboard. App/runtime architecture and process CPU availability, field status/source/scope and capture UTC are in collapsed Advanced Details. A bounded five-field snapshot is captured once off UI; failures show N/A, no extra polling/collector/dependency or output file. This is runtime metadata, not completed hardware inventory or Windows support qualification. The frozen private EXE has not been replaced; no new actual collector/startup test for these additions.
 
 Lightweight diagnostics (new code/fixture delivery): Advanced Details offers an optional default-off RAM report:32 events/5min/16KiB,resource snapshots at most once/30s from the existing guard. Select/copy text manually;no sensor trace,personal identifiers,raw exceptions,file/network output or new collector. Turning it off clears app-owned diagnostics;closing/crashing loses the report. Persistent diagnostic logging remains unfinished. This addition has not overwritten the earlier private EXE or received a new native execution trial.

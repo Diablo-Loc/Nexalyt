@@ -66,6 +66,32 @@ public static class SystemMetricCalculations
     // Power-status byte semantics only; no wear or lifetime inference.
     public static MetricCalculation BatteryRemainingPercent(byte batteryFlags, byte remainingPercent)
     {
+        if (ValidateBatteryFlags(batteryFlags) is { } status) { return status; }
+
+        if (remainingPercent == byte.MaxValue)
+        {
+            return MetricCalculation.Unavailable("BatteryPercentageUnknown");
+        }
+
+        return remainingPercent <= 100
+            ? MetricCalculation.Valid(remainingPercent)
+            : MetricCalculation.Invalid("InvalidBatteryPercentage");
+    }
+
+    // Binary state, not charge rate, battery wear, discharge status or estimated lifetime.
+    public static MetricCalculation BatteryCharging(byte batteryFlags) => ValidateBatteryFlags(batteryFlags)
+        ?? MetricCalculation.Valid((batteryFlags & 8) != 0 ? 1 : 0);
+
+    // AC offline does not prove a battery is present or discharging.
+    public static MetricCalculation AcConnected(byte acLineStatus) => acLineStatus switch
+    {
+        0 or 1 => MetricCalculation.Valid(acLineStatus),
+        byte.MaxValue => MetricCalculation.Unavailable("AcStatusUnknown"),
+        _ => MetricCalculation.Invalid("InvalidAcStatus"),
+    };
+
+    private static MetricCalculation? ValidateBatteryFlags(byte batteryFlags)
+    {
         if (batteryFlags == byte.MaxValue)
         {
             return MetricCalculation.Unavailable("BatteryStatusUnknown");
@@ -81,13 +107,7 @@ public static class SystemMetricCalculations
             return MetricCalculation.Unavailable("BatteryAbsent");
         }
 
-        if (remainingPercent == byte.MaxValue)
-        {
-            return MetricCalculation.Unavailable("BatteryPercentageUnknown");
-        }
-
-        return remainingPercent <= 100
-            ? MetricCalculation.Valid(remainingPercent)
-            : MetricCalculation.Invalid("InvalidBatteryPercentage");
+        return null;
     }
+
 }

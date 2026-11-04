@@ -50,7 +50,7 @@ internal sealed class WindowsSystemReader : IWindowsSystemReader
             return new WindowsReadResult<BatterySnapshot>(LastError());
         }
 
-        return new WindowsReadResult<BatterySnapshot>(value: new(power.BatteryFlags, power.BatteryPercent));
+        return new WindowsReadResult<BatterySnapshot>(value: new(power.BatteryFlags, power.BatteryPercent, power.AcLineStatus));
     }
 
     private static string LastError()

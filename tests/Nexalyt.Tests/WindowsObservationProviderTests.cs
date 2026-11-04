@@ -316,6 +316,79 @@ public sealed class WindowsObservationProviderTests
         Assert.IsFalse(next.Any(item => item.Measurement.Quality == MeasurementQuality.Synthetic));
     }
 
+    [TestMethod]
+    public async Task PowerProfileReadsOnceAndSharesActualCaptureWindowForAllPowerValues()
+    {
+        var (_, reader, clock) = Create();
+        reader.BeforeRead = _ => clock.Advance(TimeSpan.FromMilliseconds(100));
+        reader.BatteryRead = () => new(value: new(8, 255, 1)); // Percentage unknown, charging and AC remain independently valid.
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true);
+        var values = await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual(3, reader.Calls); Assert.HasCount(5, values);
+        CollectionAssert.AreEqual(WindowsObservationProvider.CpuMemoryPowerCapabilities.ToArray(), provider.Capabilities.ToArray());
+        var battery = values[2]; AssertMissing(battery, MeasurementQuality.Unavailable, "BatteryPercentageUnknown");
+        foreach (var power in values.Skip(2))
+        {
+            Assert.AreEqual(battery.CaptureStarted, power.CaptureStarted);
+            Assert.AreEqual(battery.CaptureCompleted, power.CaptureCompleted);
+            Assert.AreEqual(100L, power.CaptureCompleted - power.CaptureStarted);
+            Assert.AreEqual(battery.Measurement.TimestampUtc, power.Measurement.TimestampUtc);
+            Assert.AreEqual(battery.SessionId, power.SessionId); Assert.AreEqual(battery.Sequence, power.Sequence);
+            Assert.AreEqual(battery.DiscardedReadCount, power.DiscardedReadCount);
+            Assert.AreEqual("GetSystemPowerStatus", power.Capability.Api);
+            Assert.IsNull(power.IntervalTicks);
+        }
+        Assert.AreEqual(1d, values[3].Measurement.Value); Assert.AreEqual("bool", values[3].Measurement.Unit);
+        Assert.AreEqual(1d, values[4].Measurement.Value);
+        Assert.AreEqual("Connected", Nexalyt.Desktop.MetricCard.FromObservation(values[3]).ValueText);
+        Assert.AreEqual("Charging", Nexalyt.Desktop.MetricCard.FromObservation(values[4]).ValueText);
+        Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate(values, provider.Capabilities, out _));
+        Assert.ThrowsExactly<ArgumentException>(() => new WindowsObservationProvider(reader, clock, Guid.NewGuid(),
+            TimeSpan.FromSeconds(5), includeBattery: false, includePower: true));
+        Assert.AreEqual(byte.MaxValue, new BatterySnapshot(0, 50).AcLineStatus); // Legacy supplied readers cannot invent AC offline.
+    }
+
+    [TestMethod]
+    public async Task MissingBatteryAndUnknownAcDoNotEraseValidRamOrFabricateZero()
+    {
+        var (_, reader, clock) = Create();
+        reader.BatteryRead = () => new(value: new(128, 0));
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true);
+        var values = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(values[2], MeasurementQuality.Unavailable, "BatteryAbsent");
+        AssertMissing(values[3], MeasurementQuality.Unavailable, "AcStatusUnknown");
+        AssertMissing(values[4], MeasurementQuality.Unavailable, "BatteryAbsent");
+        Assert.AreEqual(75d, values[1].Measurement.Value);
+        reader.BatteryRead = () => throw new UnauthorizedAccessException("private-path");
+        values = await provider.ReadAsync(CancellationToken.None);
+        foreach (var power in values.Skip(2)) { AssertMissing(power, MeasurementQuality.Unavailable, "AccessDenied"); }
+        Assert.AreEqual(75d, values[1].Measurement.Value);
+        reader.BatteryRead = () => new(value: new(0, 50, 0));
+        values = await provider.ReadAsync(CancellationToken.None);
+        var ac = Nexalyt.Desktop.MetricCard.FromObservation(values[3]);
+        var charging = Nexalyt.Desktop.MetricCard.FromObservation(values[4]);
+        Assert.AreEqual("Disconnected", ac.ValueText); Assert.AreEqual("Not charging", charging.ValueText);
+        Assert.AreEqual(string.Empty, ac.Unit); Assert.AreEqual(0d, values[3].Measurement.Value);
+        Assert.AreEqual("N/A", ac.AsStale().ValueText); Assert.AreEqual("DisplayFreshnessExpired", charging.AsStale().Reason);
+    }
+
+    [TestMethod]
+    public async Task CancellationDuringPowerReadDiscardsAllFiveAndStartsCpuBaselineAgain()
+    {
+        var (_, reader, clock) = Create();
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true);
+        await provider.ReadAsync(CancellationToken.None);
+        using var cancellation = new CancellationTokenSource();
+        reader.BatteryRead = () => { cancellation.Cancel(); return new(value: new(8, 50, 1)); };
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => await provider.ReadAsync(cancellation.Token));
+        reader.BatteryRead = () => new(value: new(0, 49, 0));
+        clock.Advance(TimeSpan.FromSeconds(1)); reader.Cpu = new(new CpuCounters(200, 1200, 600), 1);
+        var values = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(values[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+        Assert.IsTrue(values.All(value => value.DiscardedReadCount == 1 && value.Sequence == 2));
+        Assert.AreEqual(0d, values[3].Measurement.Value); Assert.AreEqual(0d, values[4].Measurement.Value);
+    }
+
     private static void AssertMissing(MetricObservation observation, MeasurementQuality quality, string reason)
     {
         Assert.IsNull(observation.Measurement.Value);

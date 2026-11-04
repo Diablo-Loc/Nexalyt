@@ -27,6 +27,7 @@ internal static class Program
             {
                 var request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None);
                 var mode = request.ProviderId["fixture/".Length..];
+                if (mode == "power") { return await CollectorWorker.RunAsync(new PowerProvider(), input, output, request, TimeSpan.FromSeconds(3)); }
                 if (mode is "managed" or "managed-hang" or "parent-loss")
                 {
                     // Test-only last-resort self-exit: even a failing parent-loss assertion must not leave a fixture forever.
@@ -129,4 +130,31 @@ internal static class Program
             return Array.AsReadOnly<MetricObservation>([observation]);
         }
     }
+
+    private sealed class PowerProvider : IObservationProvider
+    {
+        private readonly WindowsObservationProvider _source = new(new PowerReader(), TimeProvider.System,
+            Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true);
+        public string Id => "fixture/power";
+        public IReadOnlyList<MetricCapability> Capabilities => _source.Capabilities;
+        public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken token)
+        {
+            var values = await _source.ReadAsync(token);
+            return Array.AsReadOnly(values.Select(value => new MetricObservation(value.SessionId, "fixture", "1",
+                value.Capability, value.Sequence, value.CaptureStarted, value.CaptureCompleted, value.TimestampFrequency,
+                value.IntervalTicks, value.DiscardedReadCount,
+                new Measurement(value.Capability.MetricId, value.Measurement.Value, value.Capability.Unit,
+                    value.Measurement.TimestampUtc, Id, value.Measurement.Quality == MeasurementQuality.Measured
+                        ? MeasurementQuality.Synthetic : value.Measurement.Quality, value.Measurement.Reason ?? "SuppliedPowerOnly"))).ToArray());
+        }
+    }
+
+    private sealed class PowerReader : IWindowsSystemReader
+    {
+        private int _reads;
+        public WindowsReadResult<CpuSnapshot> ReadCpu() => new(value: new(new CpuCounters(100, 1000, 500), 1));
+        public WindowsReadResult<PhysicalMemorySnapshot> ReadPhysicalMemory() => new(value: new(100, 25));
+        public WindowsReadResult<BatterySnapshot> ReadBattery() => new(value: ++_reads == 1 ? new(8, 50, 1) : new(0, 49, 0));
+    }
+
 }

@@ -572,6 +572,22 @@ public sealed class DashboardTests
         public void Dispose() => _queue.Dispose();
     }
 
+    [TestMethod]
+    [DataRow(-1d)]
+    [DataRow(0.5d)]
+    [DataRow(2d)]
+    public async Task CorruptBinaryStatesCannotEnterHistoryOrDashboard(double value)
+    {
+        var provider = new FixtureProvider { Catalog = WindowsObservationProvider.CpuMemoryPowerCapabilities.Skip(3).ToArray() };
+        var input = provider.Batch(value: value);
+        Assert.AreEqual(HistoryResult.InvalidFrame, HistoryFrame.TryCreate(input, provider.Capabilities, out _));
+        provider.Read = _ => ValueTask.FromResult<IReadOnlyList<MetricObservation>>(input);
+        await using var model = new MainViewModel(provider);
+        await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual(DashboardState.Faulted, model.State); Assert.AreEqual(0, model.HistoryFrameCount);
+        Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason == "ObservationContractViolation"));
+    }
+
     private sealed class FixtureClock : TimeProvider
     {
         public long Ticks { get; set; } = 1000;

@@ -6,7 +6,7 @@ public readonly record struct CpuSnapshot(CpuCounters Counters, int ProcessorGro
 
 public readonly record struct PhysicalMemorySnapshot(ulong TotalBytes, ulong AvailableBytes);
 
-public readonly record struct BatterySnapshot(byte Flags, byte RemainingPercent);
+public readonly record struct BatterySnapshot(byte Flags, byte RemainingPercent, byte AcLineStatus = byte.MaxValue);
 
 // Typed synchronous read seam. No handles, arbitrary commands, paths or writer methods.
 public interface IWindowsSystemReader

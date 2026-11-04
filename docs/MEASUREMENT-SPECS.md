@@ -1,5 +1,7 @@
 # Measurement specification v0
 
+Battery/power extension2026-11-04 (code/fixture only; not hardware qualification): existing CPU/RAM and battery-remaining profiles are preserved. Explicit CPU/RAM/power catalog adds power.ac and battery.charging, unit bool with numeric0/1; null+quality/reason for unavailable/invalid/stale, never encode unknown as0. power.ac0=AC offline,1=online,255=unknown input,others invalid; offline does not prove battery discharge. Charging follows BatteryFlag8 after validating unknown255/reserved bits/absent128 independently of percentage. One GetSystemPowerStatus read produces all three power observations with identical capture window/UTC/sequence/source and individual quality. Display connected/disconnected and charging/not charging; raw history retains bool0/1. No battery wear,charge watts,per-pack identity,life estimate or full-charge inference. Generic history/Dashboard admission rejects nonbinary bool values. [Microsoft semantics](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-system_power_status), [reviewed source projection](adr/0011-compile-only-windows-observation-boundary.md).
+
 Phase00 implemented generic Measurement invariants/fixtures. Authorized01A adds tested pure CPU/RAM/battery formulas;01B adds in-memory MetricObservation schema1 and a fake-tested, not activated Windows adapter (ADR0011). Native parity, percentiles/parser/health score remain unimplemented/unverified. Independent review is required before use; future scope below is not a completion claim.
 
 ## Envelope và thời gian
