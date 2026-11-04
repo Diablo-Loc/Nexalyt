@@ -58,6 +58,7 @@ public sealed class HistoryFrame
                 item.Measurement.Reason?.Length > 512 ||
                 (item.Measurement.Unit == "%" && item.Measurement.Value is < 0 or > 100) ||
                 (item.Measurement.Unit == "bool" && item.Measurement.Value is { } binary && binary is not (0 or 1)) ||
+                (item.Measurement.Unit == "GiB" && item.Measurement.Value is < 0) ||
                 !catalog.Remove(item.Capability.MetricId, out var expected) || item.Capability != expected)
             {
                 return HistoryResult.InvalidFrame;

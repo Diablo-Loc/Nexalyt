@@ -5,7 +5,7 @@ using Nexalyt.Domain;
 namespace Nexalyt.Modules.Telemetry;
 
 // Not registered by Desktop. Call only from a reviewed non-UI worker after activation gates.
-// At most three sequential reads, no queue/retry/background task. Cancellation cannot interrupt P/Invoke.
+// At most four sequential source reads, no queue/retry/background task. Cancellation cannot interrupt OS calls.
 public sealed class WindowsObservationProvider : IObservationProvider
 {
     public const string ProviderId = "windows-system/v1";
@@ -19,6 +19,13 @@ public sealed class WindowsObservationProvider : IObservationProvider
     private readonly IWindowsSystemReader _reader;
     private readonly bool _includeBattery;
     private readonly bool _includePower;
+    private readonly IVolumeSpaceReader? _volumeReader;
+    private readonly IReadOnlyList<MetricCapability> _capabilities;
+    private static readonly ReadOnlyCollection<MetricCapability> VolumeMetrics = Array.AsReadOnly<MetricCapability>(
+    [
+        new("storage.volume.capacity", "GiB", "DriveInfo.TotalSize/AvailableFreeSpace", "selected-logical-drive-reported-space"),
+        new("storage.volume.available", "GiB", "DriveInfo.TotalSize/AvailableFreeSpace", "selected-logical-drive-caller-available-space"),
+    ]);
     private static readonly ReadOnlyCollection<MetricCapability> CpuMemoryPowerMetrics = Array.AsReadOnly<MetricCapability>(
     [
         .. SupportedMetrics,
@@ -40,7 +47,7 @@ public sealed class WindowsObservationProvider : IObservationProvider
 
     public WindowsObservationProvider(
         IWindowsSystemReader reader, TimeProvider timeProvider, Guid sessionId, TimeSpan maximumCpuInterval,
-        bool includeBattery = true, bool includePower = false)
+        bool includeBattery = true, bool includePower = false, IVolumeSpaceReader? volumeReader = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -59,6 +66,9 @@ public sealed class WindowsObservationProvider : IObservationProvider
         if (includePower && !includeBattery) { throw new ArgumentException("PowerProfileRequiresBatterySnapshot", nameof(includePower)); }
         _includeBattery = includeBattery;
         _includePower = includePower;
+        _volumeReader = volumeReader;
+        var catalog = includePower ? CpuMemoryPowerMetrics : includeBattery ? SupportedMetrics : CpuMemoryMetrics;
+        _capabilities = volumeReader is null ? catalog : Array.AsReadOnly<MetricCapability>([.. catalog, .. VolumeMetrics]);
         _time = timeProvider;
         _sessionId = sessionId;
         _maximumCpuInterval = maximumCpuInterval;
@@ -68,7 +78,8 @@ public sealed class WindowsObservationProvider : IObservationProvider
     public string Id => ProviderId;
     public static IReadOnlyList<MetricCapability> CpuMemoryCapabilities => CpuMemoryMetrics;
     public static IReadOnlyList<MetricCapability> CpuMemoryPowerCapabilities => CpuMemoryPowerMetrics;
-    public IReadOnlyList<MetricCapability> Capabilities => _includePower ? CpuMemoryPowerMetrics : _includeBattery ? SupportedMetrics : CpuMemoryMetrics;
+    public static IReadOnlyList<MetricCapability> VolumeSpaceCapabilities => VolumeMetrics;
+    public IReadOnlyList<MetricCapability> Capabilities => _capabilities;
 
     public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
     {
@@ -98,11 +109,20 @@ public sealed class WindowsObservationProvider : IObservationProvider
                         snapshot.Flags, snapshot.RemainingPercent), null), sequence, cancellationToken, out var power);
                 values = _includePower
                     ? [cpu, memory, battery,
-                        ProjectPower(battery, power, CpuMemoryPowerMetrics[3], snapshot => SystemMetricCalculations.AcConnected(snapshot.AcLineStatus)),
-                        ProjectPower(battery, power, CpuMemoryPowerMetrics[4], snapshot => SystemMetricCalculations.BatteryCharging(snapshot.Flags))]
+                        Project(battery, power, CpuMemoryPowerMetrics[3], snapshot => SystemMetricCalculations.AcConnected(snapshot.AcLineStatus)),
+                        Project(battery, power, CpuMemoryPowerMetrics[4], snapshot => SystemMetricCalculations.BatteryCharging(snapshot.Flags))]
                     : [cpu, memory, battery];
             }
             else { values = [cpu, memory]; }
+            if (_volumeReader is not null)
+            {
+                var capacity = Capture(VolumeMetrics[0], _volumeReader.Read,
+                    (snapshot, _, _) => (SystemMetricCalculations.LogicalVolumeGiB(snapshot.ReportedTotalBytes,
+                        snapshot.AvailableToCallerBytes), null), sequence, cancellationToken, out var volume);
+                var available = Project(capacity, volume, VolumeMetrics[1], snapshot => SystemMetricCalculations.LogicalVolumeGiB(
+                    snapshot.ReportedTotalBytes, snapshot.AvailableToCallerBytes, availableSpace: true));
+                values = [.. values, capacity, available];
+            }
             cancellationToken.ThrowIfCancellationRequested();
             IReadOnlyList<MetricObservation> observations = Array.AsReadOnly(values);
             return ValueTask.FromResult(observations);
@@ -146,6 +166,10 @@ public sealed class WindowsObservationProvider : IObservationProvider
         {
             result = new WindowsReadResult<T>("AccessDenied");
         }
+        catch (System.IO.IOException) when (typeof(T) == typeof(VolumeSpaceSnapshot))
+        {
+            result = new WindowsReadResult<T>("VolumeReadFailed");
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
         var completed = _time.GetTimestamp();
@@ -179,12 +203,12 @@ public sealed class WindowsObservationProvider : IObservationProvider
         return CreateObservation(capability, calculation, sequence, started, completed, utc, interval);
     }
 
-    private MetricObservation ProjectPower(MetricObservation battery, WindowsReadResult<BatterySnapshot> power,
-        MetricCapability capability, Func<BatterySnapshot, MetricCalculation> calculate)
+    private MetricObservation Project<T>(MetricObservation first, WindowsReadResult<T> read,
+        MetricCapability capability, Func<T, MetricCalculation> calculate) where T : struct
     {
-        var calculation = power.Value is { } snapshot ? calculate(snapshot) : MetricCalculation.Unavailable(power.Reason!);
-        return CreateObservation(capability, calculation, battery.Sequence, battery.CaptureStarted,
-            battery.CaptureCompleted, battery.Measurement.TimestampUtc, null);
+        var calculation = read.Value is { } snapshot ? calculate(snapshot) : MetricCalculation.Unavailable(read.Reason!);
+        return CreateObservation(capability, calculation, first.Sequence, first.CaptureStarted,
+            first.CaptureCompleted, first.Measurement.TimestampUtc, null);
     }
 
     private MetricObservation CreateObservation(MetricCapability capability, MetricCalculation calculation,

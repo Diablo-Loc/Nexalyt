@@ -164,6 +164,21 @@ public sealed class SystemMetricCalculationsTests
         Assert.AreEqual(status, result.Status); Assert.AreEqual(value, result.Value); Assert.AreEqual(reason, result.ReasonCode);
     }
 
+    [TestMethod]
+    public void LogicalVolumeGiBValidatesSignedBoundsAndPreservesTrueZeroAvailability()
+    {
+        Assert.AreEqual(1024d, SystemMetricCalculations.LogicalVolumeGiB(1L << 40, 256L << 30).Value);
+        Assert.AreEqual(256d, SystemMetricCalculations.LogicalVolumeGiB(1L << 40, 256L << 30, availableSpace: true).Value);
+        Assert.AreEqual(0d, SystemMetricCalculations.LogicalVolumeGiB(100, 0, availableSpace: true).Value);
+        Assert.AreEqual(1d / 1073741824d, SystemMetricCalculations.LogicalVolumeGiB(1, 1).Value);
+        Assert.IsTrue(double.IsFinite(SystemMetricCalculations.LogicalVolumeGiB(long.MaxValue, long.MaxValue).Value!.Value));
+        foreach (var (total, available) in new (long, long)[] { (0, 0), (-1, 0), (100, -1), (100, 101), (long.MaxValue, long.MinValue) })
+        {
+            AssertMissing(SystemMetricCalculations.LogicalVolumeGiB(total, available), CalculationStatus.Invalid, "InvalidVolumeSpaceSnapshot");
+            AssertMissing(SystemMetricCalculations.LogicalVolumeGiB(total, available, availableSpace: true), CalculationStatus.Invalid, "InvalidVolumeSpaceSnapshot");
+        }
+    }
+
     private static void AssertMissing(MetricCalculation result, CalculationStatus status, string reason)
     {
         Assert.AreEqual(status, result.Status);

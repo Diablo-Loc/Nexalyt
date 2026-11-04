@@ -29,6 +29,8 @@ public sealed class MetricCard
         "battery.remaining" => "Battery remaining",
         "power.ac" => "AC power",
         "battery.charging" => "Battery charging",
+        "storage.volume.capacity" => "Selected drive reported capacity",
+        "storage.volume.available" => "Drive space available to Nexalyt",
         _ => Capability.MetricId,
     };
 
@@ -39,6 +41,7 @@ public sealed class MetricCard
             ("power.ac", 1) => "Connected",
             ("battery.charging", 0) => "Not charging",
             ("battery.charging", 1) => "Charging",
+            ("storage.volume.capacity" or "storage.volume.available", > 0 and < 0.01) => "< 0.01",
             (_, var value) => value.ToString("0.##", CultureInfo.InvariantCulture),
         } : "N/A";
 
@@ -46,6 +49,8 @@ public sealed class MetricCard
     // Fixed presentation copy: unknown provider diagnostics belong in Advanced Details, not the overview.
     public string StatusText => Quality switch
     {
+        MeasurementQuality.Measured when Capability.MetricId.StartsWith("storage.volume.", StringComparison.Ordinal) =>
+            "Logical drive space reported by Windows; quotas may apply. This does not identify an SSD or its health.",
         MeasurementQuality.Measured => "Value reported by the source; source qualification is separate.",
         MeasurementQuality.Synthetic => "Test data — not a machine measurement.",
         _ => Reason switch
@@ -70,6 +75,9 @@ public sealed class MetricCard
             "BatteryAbsent" => "No battery is reported by this source.",
             "BatteryStatusUnknown" or "BatteryPercentageUnknown" => "The battery source cannot report this value. No battery failure is implied.",
             "AcStatusUnknown" => "AC connection status is unknown. Battery activity cannot be inferred.",
+            "VolumeNotReady" or "VolumeNotFound" => "The selected drive is not currently available. No drive failure is inferred.",
+            "VolumeTypeUnsupported" => "This source supports only a selected drive reported as fixed. No network or removable-drive capacity query was made.",
+            "VolumeReadFailed" => "Drive space could not be read. Nexalyt will not retry with Administrator rights.",
             "AccessDenied" => "Read access was denied. Nexalyt will not elevate automatically.",
             _ => Quality switch
             {

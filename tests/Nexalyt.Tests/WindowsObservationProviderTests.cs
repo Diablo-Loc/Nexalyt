@@ -389,6 +389,88 @@ public sealed class WindowsObservationProviderTests
         Assert.AreEqual(0d, values[3].Measurement.Value); Assert.AreEqual(0d, values[4].Measurement.Value);
     }
 
+    [TestMethod]
+    public async Task VolumeSnapshotFeedsTwoGiBValuesWithOneReadAndSharedTiming()
+    {
+        var (_, reader, clock) = Create();
+        var volume = new SuppliedVolume { Callback = () => { clock.Advance(TimeSpan.FromMilliseconds(200)); return new(value: new(1L << 40, 256L << 30)); } };
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true, volumeReader: volume);
+        Assert.AreEqual(0, volume.Calls); Assert.HasCount(7, provider.Capabilities); // No construction/background I/O.
+        var values = await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual(1, volume.Calls); Assert.AreEqual(3, reader.Calls); Assert.HasCount(7, values);
+        var capacity = values[5]; var available = values[6];
+        Assert.AreEqual(1024d, capacity.Measurement.Value); Assert.AreEqual(256d, available.Measurement.Value);
+        Assert.AreEqual("GiB", available.Measurement.Unit);
+        Assert.AreEqual(200L, capacity.CaptureCompleted - capacity.CaptureStarted);
+        Assert.AreEqual(capacity.CaptureStarted, available.CaptureStarted); Assert.AreEqual(capacity.CaptureCompleted, available.CaptureCompleted);
+        Assert.AreEqual(capacity.Measurement.TimestampUtc, available.Measurement.TimestampUtc);
+        Assert.AreEqual(capacity.SessionId, available.SessionId); Assert.AreEqual(capacity.Sequence, available.Sequence);
+        Assert.IsNull(available.IntervalTicks); Assert.IsTrue(available.Capability.Scope.Contains("caller-available", StringComparison.Ordinal));
+        Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate(values, provider.Capabilities, out _));
+        var card = Nexalyt.Desktop.MetricCard.FromObservation(available);
+        StringAssert.Contains(card.Title, "available to Nexalyt"); StringAssert.Contains(card.StatusText, "quotas");
+        StringAssert.Contains(card.StatusText, "does not identify an SSD"); Assert.AreEqual("N/A", card.AsStale().ValueText);
+    }
+
+    [TestMethod]
+    public async Task VolumeFailureDoesNotEraseCpuRamPowerAndCancellationDiscardsWholeAttempt()
+    {
+        var (_, reader, clock) = Create();
+        var volume = new SuppliedVolume { Callback = () => throw new System.IO.IOException("private-path") };
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true, volumeReader: volume);
+        var values = await provider.ReadAsync(CancellationToken.None);
+        Assert.AreEqual(75d, values[1].Measurement.Value); Assert.AreEqual(50d, values[2].Measurement.Value);
+        foreach (var item in values.Skip(5)) { AssertMissing(item, MeasurementQuality.Unavailable, "VolumeReadFailed"); }
+        Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate(values, provider.Capabilities, out _));
+        volume.Callback = () => new("VolumeNotReady"); values = await provider.ReadAsync(CancellationToken.None);
+        foreach (var item in values.Skip(5)) { AssertMissing(item, MeasurementQuality.Unavailable, "VolumeNotReady"); }
+        volume.Callback = () => throw new UnauthorizedAccessException("private-name"); values = await provider.ReadAsync(CancellationToken.None);
+        foreach (var item in values.Skip(5)) { AssertMissing(item, MeasurementQuality.Unavailable, "AccessDenied"); }
+        using var cancellation = new CancellationTokenSource();
+        volume.Callback = () => { cancellation.Cancel(); return new(value: new(100, 0)); };
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => await provider.ReadAsync(cancellation.Token));
+        volume.Callback = () => new(value: new(100, 0)); clock.Advance(TimeSpan.FromSeconds(1));
+        values = await provider.ReadAsync(CancellationToken.None);
+        AssertMissing(values[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+        Assert.IsTrue(values.All(item => item.DiscardedReadCount == 1 && item.Sequence == 4));
+        Assert.AreEqual(0d, values[6].Measurement.Value);
+        Assert.AreEqual("0", Nexalyt.Desktop.MetricCard.FromObservation(values[6]).ValueText);
+        Assert.AreEqual("< 0.01", Nexalyt.Desktop.MetricCard.FromObservation(values[5]).ValueText);
+    }
+
+    [TestMethod]
+    [DataRow("C:")]
+    [DataRow("C:/")]
+    [DataRow("C:\\folder")]
+    [DataRow("\\\\server\\share")]
+    [DataRow("\\\\?\\C:\\")]
+    [DataRow("C:\\:stream")]
+    [DataRow("C:\\ ")]
+    [DataRow("1:\\")]
+    public void RealVolumeReaderRejectsNonRootPathsBeforeAnyIo(string root)
+    {
+        var type = typeof(WindowsObservationProvider).Assembly.GetType("Nexalyt.Modules.Telemetry.DriveVolumeReader", throwOnError: true)!;
+        var error = Assert.ThrowsExactly<System.Reflection.TargetInvocationException>(() => Activator.CreateInstance(type, root));
+        Assert.IsInstanceOfType<ArgumentException>(error.InnerException);
+    }
+
+    [TestMethod]
+    public void RealVolumeReaderConstructionOnlyNormalizesRootWithoutIo()
+    {
+        var type = typeof(WindowsObservationProvider).Assembly.GetType("Nexalyt.Modules.Telemetry.DriveVolumeReader", throwOnError: true)!;
+        Assert.IsFalse(type.IsPublic); Assert.IsNull(type.TypeInitializer);
+        var instance = Activator.CreateInstance(type, "z:\\"); // Pure syntax validation, no method Read invocation.
+        Assert.IsInstanceOfType<IVolumeSpaceReader>(instance);
+        Assert.AreEqual("Z:\\", type.GetField("_root", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(instance));
+    }
+
+    private sealed class SuppliedVolume : IVolumeSpaceReader
+    {
+        public int Calls { get; private set; }
+        public required Func<WindowsReadResult<VolumeSpaceSnapshot>> Callback { get; set; }
+        public WindowsReadResult<VolumeSpaceSnapshot> Read() { Calls++; return Callback(); }
+    }
+
     private static void AssertMissing(MetricObservation observation, MeasurementQuality quality, string reason)
     {
         Assert.IsNull(observation.Measurement.Value);

@@ -770,7 +770,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 observation.ProviderVersion.Length > 128 || observation.Measurement.Reason?.Length > 512 ||
                 !seen.Add(observation.Capability.MetricId) || !_capabilities.Contains(observation.Capability) ||
                 (observation.Measurement.Unit == "%" && observation.Measurement.Value is < 0 or > 100) ||
-                (observation.Measurement.Unit == "bool" && observation.Measurement.Value is { } binary && binary is not (0 or 1)))
+                (observation.Measurement.Unit == "bool" && observation.Measurement.Value is { } binary && binary is not (0 or 1)) ||
+                (observation.Measurement.Unit == "GiB" && observation.Measurement.Value is < 0))
             {
                 throw new InvalidDataException("ObservationContractViolation");
             }

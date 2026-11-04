@@ -588,6 +588,18 @@ public sealed class DashboardTests
         Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason == "ObservationContractViolation"));
     }
 
+    [TestMethod]
+    public async Task NegativeGiBCannotEnterHistoryOrDashboard()
+    {
+        var provider = new FixtureProvider { Catalog = WindowsObservationProvider.VolumeSpaceCapabilities };
+        var input = provider.Batch(value: -0.01);
+        Assert.AreEqual(HistoryResult.InvalidFrame, HistoryFrame.TryCreate(input, provider.Capabilities, out _));
+        provider.Read = _ => ValueTask.FromResult<IReadOnlyList<MetricObservation>>(input);
+        await using var model = new MainViewModel(provider); await model.LoadAsync(CancellationToken.None);
+        Assert.AreEqual(DashboardState.Faulted, model.State); Assert.AreEqual(0, model.HistoryFrameCount);
+        Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A"));
+    }
+
     private sealed class FixtureClock : TimeProvider
     {
         public long Ticks { get; set; } = 1000;

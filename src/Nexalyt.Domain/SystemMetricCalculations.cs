@@ -63,6 +63,16 @@ public static class SystemMetricCalculations
         return MetricCalculation.Valid((double)(100m * (totalBytes - availableBytes) / totalBytes));
     }
 
+    // Quota-sensitive logical-drive values, not physical disk usage or health. No subtraction across snapshots.
+    public static MetricCalculation LogicalVolumeGiB(long reportedTotalBytes, long availableToCallerBytes, bool availableSpace = false)
+    {
+        if (reportedTotalBytes <= 0 || availableToCallerBytes < 0 || availableToCallerBytes > reportedTotalBytes)
+        {
+            return MetricCalculation.Invalid("InvalidVolumeSpaceSnapshot");
+        }
+        return MetricCalculation.Valid((availableSpace ? availableToCallerBytes : reportedTotalBytes) / 1073741824d);
+    }
+
     // Power-status byte semantics only; no wear or lifetime inference.
     public static MetricCalculation BatteryRemainingPercent(byte batteryFlags, byte remainingPercent)
     {

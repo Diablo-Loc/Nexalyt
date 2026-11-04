@@ -45,6 +45,36 @@ public sealed class IsolatedCollectorTests
     }
 
     [TestMethod]
+    public async Task StorageAndPowerShareOneFixtureWorkerSevenCardsAndBoundedHistory()
+    {
+        var catalog = WindowsObservationProvider.CpuMemoryPowerCapabilities.Concat(WindowsObservationProvider.VolumeSpaceCapabilities).ToArray();
+        await using var provider = new IsolatedObservationProvider(Fixture,
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Fixture))), "fixture/storage", catalog, TimeSpan.FromSeconds(3));
+        await using var model = new MainViewModel(provider);
+        await model.LoadAsync(CancellationToken.None); Assert.HasCount(7, model.Cards);
+        Assert.AreEqual("Connected", model.Cards.Single(card => card.Capability.MetricId == "power.ac").ValueText);
+        var capacity = model.Cards.Single(card => card.Capability.MetricId == "storage.volume.capacity");
+        Assert.AreEqual("1024", capacity.ValueText); Assert.AreEqual(MeasurementQuality.Synthetic, capacity.Quality);
+        await model.LoadAsync(CancellationToken.None); model.SelectedHistoryMetric = "storage.volume.available";
+        Assert.AreEqual(2, model.HistoryFrameCount); Assert.AreEqual(256d, model.HistoryReadings[0].Measurement.Value);
+        Assert.AreEqual(128d, model.HistoryReadings[1].Measurement.Value);
+        Assert.AreEqual(model.HistoryReadings[0].SessionId, model.HistoryReadings[1].SessionId);
+        Assert.AreEqual(1L, model.HistoryReadings[1].Sequence);
+        await model.StopAsync(); Assert.IsFalse(provider.CleanupPending); Assert.AreEqual(0, provider.LastExitCode);
+    }
+
+    [TestMethod]
+    public async Task BlockedVolumeReadIsContainedByWorkerDeadlineWithoutPublishingPartialSevenMetricFrame()
+    {
+        var catalog = WindowsObservationProvider.CpuMemoryPowerCapabilities.Concat(WindowsObservationProvider.VolumeSpaceCapabilities).ToArray();
+        await using var provider = new IsolatedObservationProvider(Fixture,
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Fixture))), "fixture/storage-hang", catalog, TimeSpan.FromSeconds(5));
+        await Assert.ThrowsExactlyAsync<IOException>(async () => await provider.ReadAsync(CancellationToken.None));
+        Assert.AreEqual(CollectorWorker.DeadlineExitCode, provider.LastExitCode); // Child250ms watchdog, not parent5s timeout.
+        Assert.IsTrue(provider.IsRetired); Assert.IsFalse(provider.CleanupPending);
+    }
+
+    [TestMethod]
     public async Task MonitoringWaitsForPowerReadinessAndCannotReviveRetiredTransport()
     {
         await using var provider = Create("normal");
