@@ -1228,6 +1228,100 @@ public sealed class MonitoringSessionTests
         }
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task SteadyLiveKeepsStateStableAndPublishesEverySampleWithoutRepeatedAnnouncements(bool privatePreview)
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var clock = new FastDelayClock(); var reader = new CombinedReaders();
+            var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, "C:\\");
+            await using var model = new MainViewModel(profile.Compose(reader, clock, Guid.NewGuid(), reader, reader), clock,
+                enableMonitoring: true, extendedSessions: true, privatePreview: privatePreview, previewProfile: privatePreview ? profile : null);
+            var steady = false; var states = 0; var statuses = 0; var readiness = 0;
+            var sampleEvents = 0; var frameSizesCorrect = true; var guidance = new List<string>(); Task? stop = null;
+            void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (steady)
+                {
+                    if (args.PropertyName == nameof(MainViewModel.State)) { states++; }
+                    if (args.PropertyName == nameof(MainViewModel.Status)) { statuses++; }
+                    if (args.PropertyName is nameof(MainViewModel.CanStartMonitoring) or nameof(MainViewModel.CanStopMonitoring)) { readiness++; }
+                    if (args.PropertyName == nameof(MainViewModel.RefreshGuidance)) { guidance.Add(model.RefreshGuidance); }
+                }
+                if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == 0 || model.State != DashboardState.Ready) { return; }
+                sampleEvents++; frameSizesCorrect &= model.Cards.Count == 7 && model.HistoryFrameCount == model.MonitoringSamples;
+                if (model.MonitoringSamples == 1) { steady = true; }
+                if (model.MonitoringSamples == 30) { steady = false; stop = model.StopMonitoringAsync(); }
+            }
+            model.PropertyChanged += Changed;
+            try { await model.StartMonitoringAsync(); await stop!; }
+            finally { steady = false; model.PropertyChanged -= Changed; }
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                Scope = "ManagedSuppliedReadersOnly_30Frames7Metrics",
+                privatePreview,
+                states,
+                statuses,
+                readiness,
+                GuidanceEvents = guidance.Count,
+                sampleEvents,
+                Frames = model.HistoryFrameCount
+            }));
+            Assert.IsTrue(frameSizesCorrect); Assert.AreEqual(30, sampleEvents); Assert.AreEqual(30, model.HistoryFrameCount);
+            CollectionAssert.AreEqual(Enumerable.Range(0, 30).Select(value => (long)value).ToArray(), model.HistoryReadings.Select(item => item.Sequence).ToArray());
+            Assert.AreEqual(0, states, "State notifications describe transitions,not each successful Live read.");
+            Assert.AreEqual(privatePreview ? 0 : 29, statuses, "Only the legacy lab counter changes Status during steady Live.");
+            Assert.AreEqual(0, readiness, "Start/Stop readiness stays fixed between accepted Live samples.");
+            Assert.AreEqual(privatePreview ? 1 : 0, guidance.Count, "Only the first Private Preview sample changes Preparing guidance to Live.");
+            Assert.AreEqual(DashboardState.Stopped, model.State); Assert.IsFalse(model.CanStartMonitoring); Assert.IsFalse(model.CanStopMonitoring);
+        });
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task SteadyLiveHeldReadStillExpiresDisplayAndFencesCancellationOrFailure(bool fault)
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var clock = new FastDelayClock { FixedTimestamp = 1000 };
+            var provider = new SuppliedProvider { Quality = MeasurementQuality.Measured };
+            provider.BeforeRead = async _ =>
+            {
+                if (provider.Calls != 2) { return; }
+                entered.TrySetResult(); await release.Task; // Deliberately ignore cancellation to test the publication fence.
+                if (fault) { throw new IOException("SuppliedOnly"); }
+            };
+            await using var model = new MainViewModel(provider, clock, enableMonitoring: true, extendedSessions: true, privatePreview: true);
+            var states = new List<DashboardState>();
+            model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(MainViewModel.State)) { states.Add(model.State); } };
+            var run = model.StartMonitoringAsync(); Task? stop = null;
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.AreEqual(DashboardState.Ready, model.State); Assert.AreEqual(1, model.MonitoringSamples);
+                Assert.IsTrue(model.CanStopMonitoring); Assert.IsFalse(model.CanStartMonitoring); Assert.IsFalse(model.CanClearHistory);
+                Assert.AreEqual("42", model.Cards[0].ValueText);
+                clock.FixedTimestamp = 7000; model.ExpireReadings();
+                Assert.AreEqual(MeasurementQuality.Stale, model.Cards[0].Quality); Assert.AreEqual("N/A", model.Cards[0].ValueText);
+                Assert.AreEqual(MeasurementQuality.Measured, model.Cards[0].Observation!.Measurement.Quality);
+                if (!fault) { stop = model.StopMonitoringAsync(); }
+                Assert.IsFalse(run.IsCompleted); release.TrySetResult(); await run; if (stop is not null) { await stop; }
+                Assert.AreEqual(2, provider.Calls); Assert.AreEqual(1, model.MonitoringSamples); Assert.AreEqual(1, model.HistoryFrameCount);
+                Assert.AreEqual(0L, model.HistoryReadings.Single().Sequence);
+                Assert.AreEqual(42d, model.HistoryReadings.Single().Measurement.Value);
+                Assert.IsTrue(states.Contains(fault ? DashboardState.Faulted : DashboardState.Cancelled));
+                Assert.AreEqual(DashboardState.Stopped, model.State); Assert.IsFalse(model.CanStartMonitoring); Assert.IsFalse(model.CanStopMonitoring);
+                Assert.AreEqual(fault ? "ObservationReadFailed" : "RefreshCancelled", model.Cards[0].Reason);
+            }
+            finally { release.TrySetResult(); await model.StopMonitoringAsync(); await run; }
+        });
+    }
+
     private sealed class CombinedReaders : IWindowsSystemReader, IVolumeSpaceReader, IDisplayAdapterReader
     {
         private ulong _sequence;

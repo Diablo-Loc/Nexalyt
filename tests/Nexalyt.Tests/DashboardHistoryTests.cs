@@ -75,7 +75,7 @@ public sealed class DashboardHistoryTests
         }
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName != nameof(MainViewModel.State) || model.State != DashboardState.Ready || model.HistoryFrameCount <= frames) { return; }
+            if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.State != DashboardState.Ready || model.HistoryFrameCount <= frames) { return; }
             frames = model.HistoryFrameCount;
             var allocated = GC.GetAllocatedBytesForCurrentThread();
             Layout();

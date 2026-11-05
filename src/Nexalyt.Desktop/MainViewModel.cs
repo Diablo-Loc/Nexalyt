@@ -379,7 +379,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         try
         {
             if (!_monitoringEnabled) { SetCards(MissingCards("RefreshInProgress")); }
-            SetState(DashboardState.Refreshing);
+            // After warmup,Live stays Ready while the next bounded read runs;freshness still expires old values.
+            if (!monitoringRead || State != DashboardState.Ready) { SetState(DashboardState.Refreshing); }
             var previous = _lastAccepted;
             var result = await Task.Run(async () =>
             {
@@ -438,7 +439,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             HistoryStatus = outcome.ToString();
             UpdateHistoryReadings();
             SetCards(observations.Select(MetricCard.FromObservation).ToArray());
-            SetState(DashboardState.Ready);
+            if (!monitoringRead || State != DashboardState.Ready) { SetState(DashboardState.Ready); }
             NotifyHistory();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -493,8 +494,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 // Notification failures must propagate, but cannot strand a stop after work/callbacks drained.
                 try
                 {
-                    SetState(_stopping ? _provider is IsolatedObservationProvider { CleanupPending: true }
-                    ? DashboardState.Stopping : DashboardState.Stopped : State);
+                    // Manual refresh/terminal paths still publish readiness after drain. Successful Live polls
+                    // cannot change Start/Stop readiness and must not re-announce unchanged state/status.
+                    if (!monitoringRead || _stopping || State != DashboardState.Ready)
+                    {
+                        SetState(_stopping ? _provider is IsolatedObservationProvider { CleanupPending: true }
+                            ? DashboardState.Stopping : DashboardState.Stopped : State);
+                    }
                 }
                 finally { drained.TrySetResult(); }
             }
@@ -608,7 +614,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 await LoadCoreAsync(monitoringRead: true, token);
                 if (State != DashboardState.Ready) { _monitoringFailure = Cards[0].Reason; break; }
                 MonitoringSamples++;
-                NotifyMonitoring();
+                NotifyMonitoringSample();
                 if (MonitoringSamples < MonitoringSampleLimit)
                 {
                     await Task.Delay(IsMinimized ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(1), _time, token);
@@ -658,6 +664,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             SetCards(MissingCards(reason));
             NotifyMonitoring();
         }
+    }
+
+    private void NotifyMonitoringSample()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(MonitoringSamples)));
+        if (!IsPrivatePreview) { PropertyChanged?.Invoke(this, new(nameof(Status))); } // Legacy lab counter.
+        else if (MonitoringSamples == 1) { PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance))); }
     }
 
     private void NotifyMonitoring()
@@ -892,7 +905,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         PropertyChanged?.Invoke(this, new(nameof(Cards)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingsText)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingSummary)));
-        PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance)));
+        if (!_monitoringEnabled || State != DashboardState.Ready) { PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance))); }
     }
 
     internal void FlushGpuPresentation()
