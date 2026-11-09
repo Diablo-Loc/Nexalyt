@@ -1239,7 +1239,7 @@ public sealed class MonitoringSessionTests
             var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, "C:\\");
             await using var model = new MainViewModel(profile.Compose(reader, clock, Guid.NewGuid(), reader, reader), clock,
                 enableMonitoring: true, extendedSessions: true, privatePreview: privatePreview, previewProfile: privatePreview ? profile : null);
-            var steady = false; var states = 0; var statuses = 0; var readiness = 0;
+            var steady = false; var states = 0; var statuses = 0; var readiness = 0; var cards = 0;
             var sampleEvents = 0; var frameSizesCorrect = true; var guidance = new List<string>(); Task? stop = null;
             void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
             {
@@ -1248,6 +1248,7 @@ public sealed class MonitoringSessionTests
                     if (args.PropertyName == nameof(MainViewModel.State)) { states++; }
                     if (args.PropertyName == nameof(MainViewModel.Status)) { statuses++; }
                     if (args.PropertyName is nameof(MainViewModel.CanStartMonitoring) or nameof(MainViewModel.CanStopMonitoring)) { readiness++; }
+                    if (args.PropertyName == nameof(MainViewModel.Cards)) { cards++; }
                     if (args.PropertyName == nameof(MainViewModel.RefreshGuidance)) { guidance.Add(model.RefreshGuidance); }
                 }
                 if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == 0 || model.State != DashboardState.Ready) { return; }
@@ -1265,6 +1266,7 @@ public sealed class MonitoringSessionTests
                 states,
                 statuses,
                 readiness,
+                cards,
                 GuidanceEvents = guidance.Count,
                 sampleEvents,
                 Frames = model.HistoryFrameCount
@@ -1274,6 +1276,7 @@ public sealed class MonitoringSessionTests
             Assert.AreEqual(0, states, "State notifications describe transitions,not each successful Live read.");
             Assert.AreEqual(privatePreview ? 0 : 29, statuses, "Only the legacy lab counter changes Status during steady Live.");
             Assert.AreEqual(0, readiness, "Start/Stop readiness stays fixed between accepted Live samples.");
+            Assert.AreEqual(0, cards, "The stable ItemsSource is not re-published during steady Live samples.");
             Assert.AreEqual(privatePreview ? 1 : 0, guidance.Count, "Only the first Private Preview sample changes Preparing guidance to Live.");
             Assert.AreEqual(DashboardState.Stopped, model.State); Assert.IsFalse(model.CanStartMonitoring); Assert.IsFalse(model.CanStopMonitoring);
         });

@@ -902,7 +902,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         {
             if (!ReferenceEquals(_cards[index], cards[index])) { _cards[index] = cards[index]; }
         }
-        PropertyChanged?.Invoke(this, new(nameof(Cards)));
+        // The collection is stable for the lifetime of the view and item replacements
+        // already notify the ItemsControl. Avoid re-publishing the ItemsSource on every
+        // accepted Live sample; manual refresh/state transitions still announce it.
+        if (!_monitoringEnabled || State != DashboardState.Ready)
+        {
+            PropertyChanged?.Invoke(this, new(nameof(Cards)));
+        }
         PropertyChanged?.Invoke(this, new(nameof(ReadingsText)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingSummary)));
         if (!_monitoringEnabled || State != DashboardState.Ready) { PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance))); }
