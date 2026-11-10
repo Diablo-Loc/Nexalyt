@@ -20,7 +20,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $workerBoundary) {
         $workerCanonical = $Content.Replace("`r`n", "`n")
         $workerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($workerCanonical)))
-        if ($workerHash -cne 'F66F39635C76D826E20FC5C1D4263EC9EA2CC737CA4161E0F039F85D1CD0CB01') {
+        if ($workerHash -cne '670BF27B107672DC2E7668DB912ADFC38858FC907DA07287A17D3330679A93A8') {
             throw 'Collector worker source drift: review ADR0015, child-only termination, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match '\bEnvironment\.(Exit|FailFast)\s*\(') {

@@ -77,17 +77,20 @@ public static class CollectorWorker
         watchdog.Start(); // Dedicated thread: a blocked provider cannot starve a ThreadPool timer callback.
 
         // Always read the next header/EOF independently of provider work. No read pumps per request.
-        var receive = Task.Run(async () =>
+        // Console stdin uses blocking I/O under Stream.ReadAsync on Windows. Keep that wait
+        // off the pool used by startup/factory/provider continuations, including under saturation.
+        var receive = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var inputThread = new Thread(() =>
         {
             try
             {
                 CollectorProtocol.Request request;
                 if (nonce is { } expected)
                 {
-                    var hello = await CollectorProtocol.ReadStartupAsync(input, CancellationToken.None).ConfigureAwait(false);
+                    var hello = CollectorProtocol.ReadStartup(input);
                     if (hello.Nonce != expected || hello.ProviderId != providerId) { Environment.Exit(ProtocolExitCode); }
                     startup.TrySetResult(hello);
-                    request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None).ConfigureAwait(false);
+                    request = CollectorProtocol.ReadRequest(input);
                 }
                 else
                 {
@@ -102,7 +105,7 @@ public static class CollectorWorker
                         Environment.Exit(ProtocolExitCode);
                     }
 
-                    request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None).ConfigureAwait(false);
+                    request = CollectorProtocol.ReadRequest(input);
                 }
             }
             catch (EndOfStreamException)
@@ -116,7 +119,10 @@ public static class CollectorWorker
                 inbox.Writer.TryComplete();
             }
             catch (Exception error) when (error is not OutOfMemoryException) { Environment.Exit(ProtocolExitCode); }
-        });
+            finally { receive.TrySetResult(); }
+        })
+        { IsBackground = true, Name = "Nexalyt.CollectorInput" };
+        inputThread.Start();
 
         try
         {
@@ -163,7 +169,7 @@ public static class CollectorWorker
                 lock (gate) { active = false; deadline = ExpiresAfter(idleTimeout); }
             }
 
-            await receive.ConfigureAwait(false);
+            await receive.Task.ConfigureAwait(false);
             return 0;
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -175,6 +181,7 @@ public static class CollectorWorker
         {
             stopped.Set();
             watchdog.Join(); // The normal path only; fatal Exit deliberately bypasses finally in an owned child.
+            inputThread.Join();
         }
     }
 

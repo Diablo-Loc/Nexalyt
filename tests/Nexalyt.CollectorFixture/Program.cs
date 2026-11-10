@@ -16,6 +16,13 @@ internal static class Program
         using var output = Console.OpenStandardOutput();
         if (Guid.TryParseExact(Environment.GetEnvironmentVariable(CollectorWorker.StartupEnvironmentVariable), "N", out var nonce))
         {
+            if (Environment.GetEnvironmentVariable("NEXALYT_FIXTURE_FACTORY") is "one-thread" or "one-thread-hang")
+            {
+                // This dedicated test child only; never change the parent/testhost or OS pool settings.
+                if (!ThreadPool.SetMinThreads(1, 1) || !ThreadPool.SetMaxThreads(1, 1)) { return 98; }
+                var read = input.GetType().GetMethod(nameof(Stream.ReadAsync), [typeof(Memory<byte>), typeof(CancellationToken)]);
+                Console.Error.WriteLine("StdinReadAsync=" + read?.DeclaringType?.FullName);
+            }
             if (Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable) is { } selected)
             {
                 var profile = CollectorProfile.Parse(selected, Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable));
@@ -89,6 +96,7 @@ internal static class Program
             case "forbidden": Environment.Exit(97); break; // A rejected handshake must never reach this marker.
             case "throw": throw new IOException("FixtureFactoryFault");
             case "hang":
+            case "one-thread-hang":
                 Console.Error.WriteLine("FactoryEntered");
                 Thread.Sleep(Timeout.Infinite);
                 break;

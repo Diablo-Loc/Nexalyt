@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -260,6 +261,78 @@ public sealed class CollectorStartupTests
             Assert.AreEqual(CollectorWorker.IdleExitCode, child.ExitCode);
             Assert.AreEqual(-1, child.StandardOutput.BaseStream.ReadByte(),
                 "No measurement is emitted without an explicit read.");
+        }
+        finally { await EndOwnedFixtureAsync(child); }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task SinglePoolThreadCannotStarveStartupOrParentLoss(bool hangFactory)
+    {
+        var nonce = Guid.NewGuid();
+        using var child = StartFixture(nonce, hangFactory ? "one-thread-hang" : "one-thread");
+        try
+        {
+            var declaration = await child.StandardError.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            TestContext.WriteLine($"Installed runtime stdin dispatch: {declaration}; child ThreadPool max1; no native reader.");
+            Assert.AreEqual("StdinReadAsync=System.IO.Stream", declaration);
+            var hello = new CollectorProtocol.Startup(1, nonce, "fixture/bootstrap");
+            await CollectorProtocol.WriteStartupAsync(child.StandardInput.BaseStream, hello, CancellationToken.None);
+            if (hangFactory)
+            {
+                Assert.AreEqual("FactoryEntered", await child.StandardError.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+            }
+            else
+            {
+                Assert.AreEqual(hello, await CollectorProtocol.ReadStartupAsync(child.StandardOutput.BaseStream, CancellationToken.None)
+                    .WaitAsync(TimeSpan.FromSeconds(5)));
+                var request = new CollectorProtocol.Request(1, Guid.NewGuid(), "fixture/bootstrap");
+                await CollectorProtocol.WriteRequestAsync(child.StandardInput.BaseStream, request, CancellationToken.None);
+                var reply = await CollectorProtocol.ReadReplyAsync(child.StandardOutput.BaseStream, CancellationToken.None)
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.AreEqual(request.RequestId, reply.RequestId);
+                Assert.AreEqual(MeasurementQuality.Synthetic, reply.Observations.Single().Measurement.Quality);
+            }
+            child.StandardInput.Close();
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual(hangFactory ? CollectorWorker.ParentLostExitCode : 0, child.ExitCode);
+            Assert.IsTrue(child.WaitForExit(0), "Confirm owned kernel exit,not only pipe closure.");
+        }
+        finally { await EndOwnedFixtureAsync(child); }
+    }
+
+    [TestMethod]
+    [DataRow("zero", CollectorWorker.ProtocolExitCode)]
+    [DataRow("oversize", CollectorWorker.ProtocolExitCode)]
+    [DataRow("duplicate", CollectorWorker.ProtocolExitCode)]
+    [DataRow("unknown", CollectorWorker.ProtocolExitCode)]
+    [DataRow("truncated-header", CollectorWorker.ParentLostExitCode)]
+    [DataRow("truncated-body", CollectorWorker.ParentLostExitCode)]
+    public async Task DedicatedInputRejectsMalformedStartupWithoutFactoryOrReply(string fault, int expectedExit)
+    {
+        var nonce = Guid.NewGuid();
+        using var child = StartFixture(nonce, "forbidden");
+        try
+        {
+            var json = fault == "duplicate"
+                ? $"{{\"Version\":1,\"Version\":1,\"Nonce\":\"{nonce:D}\",\"ProviderId\":\"fixture/bootstrap\"}}"
+                : $"{{\"Version\":1,\"Nonce\":\"{nonce:D}\",\"ProviderId\":\"fixture/bootstrap\",\"Unexpected\":true}}";
+            var payload = System.Text.Encoding.UTF8.GetBytes(json);
+            var header = new byte[sizeof(int)];
+            BinaryPrimitives.WriteInt32LittleEndian(header, fault switch
+            {
+                "zero" => 0,
+                "oversize" => 1025,
+                "truncated-body" => payload.Length + 1,
+                _ => payload.Length,
+            });
+            await child.StandardInput.BaseStream.WriteAsync(header.AsMemory(0, fault == "truncated-header" ? 2 : 4));
+            if (fault is "duplicate" or "unknown" or "truncated-body") { await child.StandardInput.BaseStream.WriteAsync(payload); }
+            child.StandardInput.Close();
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(7));
+            Assert.AreEqual(expectedExit, child.ExitCode, "Factory marker97 must not be reached.");
+            Assert.AreEqual(-1, child.StandardOutput.BaseStream.ReadByte(), "Rejected startup must not publish Ready or a sample.");
         }
         finally { await EndOwnedFixtureAsync(child); }
     }

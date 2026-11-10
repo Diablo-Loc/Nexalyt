@@ -25,6 +25,14 @@ public static class CollectorProtocol
     public static async Task<Startup> ReadStartupAsync(Stream input, CancellationToken token)
     {
         var bytes = await ReadAsync(input, 1024, token).ConfigureAwait(false);
+        return DecodeStartup(bytes);
+    }
+
+    // Dedicated child input thread only. Console stdin's async fallback can occupy the shared pool.
+    internal static Startup ReadStartup(Stream input) => DecodeStartup(Read(input, 1024));
+
+    private static Startup DecodeStartup(byte[] bytes)
+    {
         using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 16 });
         RejectDuplicateProperties(document.RootElement);
         var startup = Decode<Startup>(bytes);
@@ -52,6 +60,13 @@ public static class CollectorProtocol
     public static async Task<Request> ReadRequestAsync(Stream input, CancellationToken token)
     {
         var bytes = await ReadAsync(input, 1024, token).ConfigureAwait(false);
+        return DecodeRequest(bytes);
+    }
+
+    internal static Request ReadRequest(Stream input) => DecodeRequest(Read(input, 1024));
+
+    private static Request DecodeRequest(byte[] bytes)
+    {
         using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 16 });
         RejectDuplicateProperties(document.RootElement);
         var request = Decode<Request>(bytes);
@@ -141,6 +156,17 @@ public static class CollectorProtocol
         {
             foreach (var item in element.EnumerateArray()) { RejectDuplicateProperties(item); }
         }
+    }
+
+    private static byte[] Read(Stream input, int limit)
+    {
+        Span<byte> header = stackalloc byte[sizeof(int)];
+        input.ReadExactly(header);
+        var count = BinaryPrimitives.ReadInt32LittleEndian(header);
+        if (count < 1 || count > limit) { throw new InvalidDataException("CollectorMessageTooLargeOrEmpty"); }
+        var bytes = new byte[count];
+        input.ReadExactly(bytes);
+        return bytes;
     }
 
     private static async Task<byte[]> ReadAsync(Stream input, int limit, CancellationToken token)
