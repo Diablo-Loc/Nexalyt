@@ -809,6 +809,8 @@ public sealed class MonitoringSessionTests
             Assert.IsFalse(root.GetProperty("CleanupPending").GetBoolean());
             Assert.IsFalse(root.GetProperty("MvpFlowPassed").GetBoolean());
             Assert.IsFalse(model.CanStartMonitoring);
+            Assert.IsTrue(model.Cards.All(card => card.Reason == "CollectorReadTimedOut"), "The guard must retain the original timeout reason after cleanup.");
+            StringAssert.Contains(model.Cards[0].StatusText, "deadline expired");
             Assert.IsFalse(output.ToString().Contains(executable, StringComparison.Ordinal));
         }
         finally
@@ -1016,6 +1018,8 @@ public sealed class MonitoringSessionTests
             else if (scenario == "close-preparing") { Assert.AreEqual(0, provider.Calls); }
             else if (scenario == "close-reading") { Assert.AreEqual(2, provider.Calls); Assert.AreEqual(0, model.HistoryFrameCount); }
             else { Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A")); }
+            if (scenario == "read-fault") { Assert.IsTrue(model.Cards.All(card => card.Reason == "ObservationReadFailed"), "The guard must preserve the source failure instead of replacing it with MonitoringFaulted."); }
+            if (scenario == "resource-fault") { Assert.IsTrue(model.Cards.All(card => card.Reason == "PrivateMemoryBudgetExceeded"), "A resource safety cause must still take precedence when it stops the run."); }
             Assert.IsTrue(model.HistoryFrameCount <= 300);
         }
         finally

@@ -1,8 +1,8 @@
 # M03 — supported client verification plan
 
-## Current combined Preview - 2026-11-10 (approval pending)
+## Current combined Preview - 2026-11-10 (trial consumed)
 
-Prepared only;this is not an activation or trial. Old6a9f744 launch authority is used1/1;its separate ACL repair is complete. A short Continue cannot approve this new runtime packet. G03 Commercial HUMAN review stays separate;M03/HR12 Open.
+ACTUAL RESULT:owner approved exact packet below,now USED1/1 UI/auto-Live attempt. Full preflight passed,then StartupHandshake exceeded2s budget(observed2034.36ms),0 accepted frames/7 N-A/no inventory. RAM diagnostic shows workerExit-1/cleanupPendingFalse. Actual normal Close ->held UI kernel exit0 ->no target window;no UI termination/retry/ACL change. Manifest preserved as preview.failed-startup-20261110-01.json(sameFAFD93EF...),pending untouched,no active preview.json. Postflight14 hashes/23 trust paths/6 signatures unchanged. Raw wrapper/750-byte diagnostics/summary in artifacts/qualification-20261110-01. Functional trial FAIL;source accuracy/performance/endurance/dGPU unqualified,API-call count unknown. Later guard UI-reason fix is fixture-tested only,not a startup root-cause remedy or new execution authority. The proposal table below is historical for this consumed trial. G03 Commercial HUMAN stays separate;M03/HR12 Open,no Phase02.
 
 | Item | Exact scope and acceptance |
 | --- | --- |

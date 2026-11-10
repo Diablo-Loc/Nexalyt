@@ -181,6 +181,9 @@ public partial class MainWindow : Window
         var phase = "IdleBaseline";
         string? failureCode = null;
         string? readFailureReason = null;
+        // Keep the source's allowlisted cause on the cards; MonitoringFaulted is a report category.
+        string GuardStopReason() => failureCode == "MonitoringFaulted" && readFailureReason is not null
+            ? readFailureReason : failureCode ?? "TrialOperationFailed";
         bool? visibleBeforeStart = null;
         bool? enabledBeforeStart = null;
         string? stateBeforeStart = null;
@@ -385,7 +388,7 @@ public partial class MainWindow : Window
                 await CaptureAsync();
                 if (failed)
                 {
-                    await _viewModel.StopForMonitoringGuardAsync(failureCode ?? "TrialOperationFailed");
+                    await _viewModel.StopForMonitoringGuardAsync(GuardStopReason());
                 }
             }
             await completion;
@@ -410,7 +413,7 @@ public partial class MainWindow : Window
             failureCode ??= token.IsCancellationRequested ? (_trialStopRequested ? "OperatorStop" : "WindowClosed") : "TrialOperationFailed";
             try
             {
-                if (failed) { await _viewModel.StopForMonitoringGuardAsync(failureCode); }
+                if (failed) { await _viewModel.StopForMonitoringGuardAsync(GuardStopReason()); }
                 else { await _viewModel.StopMonitoringAsync(); }
             }
             catch (System.IO.IOException) { /* Do not abandon an unconfirmed worker. */ }
