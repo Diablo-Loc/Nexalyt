@@ -2,6 +2,8 @@
 
 Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offline-first.
 
+Targeted profiling2026-11-10:one supplied-data attribution pass completed;actual26.56GB cause remains Inconclusive,no justified production optimization. Existing plan assesses Mốc A criterion-by-criterion;next is Mốc B GPU/storage/sensors under unchanged native gates. No additional profiling/native replay,Phase01 closure or Phase02. See PROJECT_STATUS for details.
+
 Latest2026-11-10:fixed-worker1896bbe completed one approved bounded real Preview with7 Measured numeric cards,display inventory,automatic limit/297 retained RAM snapshots,worker exit0/cleanupFalse and normal UI kernel exit0. Authority consumed,activation preserved/disarmed;no replay. Scoped functional success only;26.56GB cumulative UI allocation remains unresolved,not a proven leak. Performance/accuracy/endurance/Phase01 remain unaccepted;HR12/M03 Open,G03 HUMAN Pending. See PROJECT_STATUS for current state;older dated evidence below is historical.
 
 Current combined Preview evidence2026-11-05:one explicitly approved ed7107b run produced201 real RAM snapshots with CPU/RAM,battery remaining/AC/charging,selected C: reported/caller-available space and startup display inventory showing Intel UHD Graphics and NVIDIA RTX4060 Laptop GPU. Actual Pause preserved history;RAM diagnostics reported workerExit0/cleanupPendingFalse,normal Close was confirmed by owned UI kernel exit0 and absence of its Window. Scoped functional checks passed;this is NOT Private Beta,full Phase01,source-accuracy or performance/endurance acceptance. See PROJECT_STATUS and the existing combined packet for exact evidence/limits.
