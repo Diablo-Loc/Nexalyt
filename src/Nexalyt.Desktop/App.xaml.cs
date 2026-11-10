@@ -12,6 +12,7 @@ public partial class App : Application
         base.OnStartup(e);
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var privatePreview = e.Args.Length == 0;
+        (string Code, string Guidance)? startupFailure = null;
         try
         {
             if (!privatePreview && (e.Args.Length != 2 || e.Args[0] != "--cpu-ram-lab")) { throw new InvalidDataException("LabArgumentsInvalid"); }
@@ -31,14 +32,17 @@ public partial class App : Application
                 return;
             }
             // Ordinary launch stays explicit N/A if deployment is untrusted. Never fall back to in-process native calls.
+            startupFailure = DevelopmentLab.DescribeStartupFailure(error);
         }
         var overview = await Task.Run(SystemOverview.Capture);
         var lab = _lab;
-        var window = new MainWindow(new MainViewModel(provider, TimeProvider.System, enableMonitoring: lab is not null,
+        var model = new MainViewModel(provider, TimeProvider.System, enableMonitoring: lab is not null,
             extendedSessions: lab?.ExtendedSessions == true, newSession: lab is { ExtendedSessions: true, IsPrivatePreview: false }
                 ? () => new IsolatedObservationProvider(lab.Deployment, WindowsObservationProvider.ProviderId,
                     WindowsObservationProvider.CpuMemoryCapabilities, TimeSpan.FromSeconds(2)) : null,
-            privatePreview: privatePreview, systemOverview: overview, previewProfile: lab?.Profile), developmentLab: lab is not null);
+            privatePreview: privatePreview, systemOverview: overview, previewProfile: lab?.Profile);
+        if (startupFailure is { } failure) { model.SetPreviewStartupFailure(failure); }
+        var window = new MainWindow(model, developmentLab: lab is not null);
         MainWindow = window;
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }

@@ -19,6 +19,21 @@ public sealed class DevelopmentLab : IDisposable
     public bool ExtendedSessions { get; private set; }
     public Nexalyt.Modules.Telemetry.CollectorProfile Profile { get; private set; } = Nexalyt.Modules.Telemetry.CollectorProfile.CpuRam;
 
+    // Fixed copy only: never retain exception messages, paths, identities or inner exceptions.
+    internal static (string Code, string Guidance) DescribeStartupFailure(Exception error) => error switch
+    {
+        FileNotFoundException or DirectoryNotFoundException => ("DeploymentMissing", "Preview files or the activation manifest are missing. Use a complete reviewed deployment."),
+        UnauthorizedAccessException or System.Security.SecurityException => ("DeploymentAccessDenied", "Preview files could not be checked with normal permissions. Request deployment review; do not run as Administrator."),
+        InvalidDataException { Message: "LabUntrustedWriterAcl" } => ("UntrustedWriterPermissions", "Preview permissions allow an untrusted account to change the deployment. Request permission review; do not change Windows security settings."),
+        InvalidDataException { Message: "LabUntrustedOwner" } => ("UntrustedDeploymentOwner", "Preview ownership could not be trusted. Use a reviewed private deployment."),
+        InvalidDataException { Message: "LabReparsePath" } => ("DeploymentLinkRejected", "Preview contains a linked path. Use a reviewed local deployment without linked paths."),
+        InvalidDataException { Message: "LabArtifactMismatch" } => ("DeploymentIntegrityMismatch", "Preview files do not match the reviewed checksums. Request a verified build; do not bypass the integrity check."),
+        InvalidDataException { Message: "LabRequiresUnelevatedWindowsX64" } => ("UnsupportedLaunchContext", "Preview requires Windows x64 and normal user permissions. Do not run as Administrator."),
+        InvalidDataException { Message: "LabDeploymentIncomplete" or "LabUnexpectedDeploymentEntry" or "LabUiDeploymentMismatch" } => ("DeploymentLayoutInvalid", "Preview files are incomplete or in an unexpected layout. Use the complete reviewed package."),
+        JsonException or FormatException => ("DeploymentManifestInvalid", "Preview activation data is invalid. Request deployment review; do not edit it to bypass checks."),
+        _ => ("DeploymentVerificationFailed", "Preview safety checks could not finish. Request deployment review; no automatic retry or elevation."),
+    };
+
     public static DevelopmentLab Open(string manifestPath, bool privatePreview = false)
     {
         var lab = new DevelopmentLab();

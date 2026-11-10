@@ -1045,6 +1045,7 @@ public sealed class MonitoringSessionTests
     {
         var provider = new SuppliedProvider();
         var model = new MainViewModel(provider, privatePreview: true);
+        model.SetPreviewStartupFailure(DevelopmentLab.DescribeStartupFailure(new System.IO.InvalidDataException("LabUntrustedWriterAcl")));
         var window = new MainWindow(model);
         var closed = false;
         var frame = new DispatcherFrame();
@@ -1058,7 +1059,14 @@ public sealed class MonitoringSessionTests
             Assert.AreEqual(0, provider.Calls);
             Assert.IsFalse(model.CanStartMonitoring);
             Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A" && card.Reason == "PreviewDeploymentUnavailable"));
-            StringAssert.Contains(model.RefreshGuidance, "deployment manifest");
+            StringAssert.Contains(model.RefreshGuidance, "untrusted account");
+            StringAssert.Contains(model.ReadingSummary, "UntrustedWriterPermissions");
+            var panel = (StackPanel)window.FindName("RefreshPanel");
+            Assert.AreEqual(model.RefreshGuidance, ((TextBlock)panel.Children[1]).Text);
+            var details = panel.Children.OfType<Expander>().Single();
+            Assert.IsFalse(details.IsExpanded);
+            Assert.AreEqual(model.ReadingSummary, ((TextBlock)details.Content).Text);
+            Assert.ThrowsExactly<InvalidOperationException>(() => model.SetPreviewStartupFailure(DevelopmentLab.DescribeStartupFailure(new InvalidOperationException("private-second-error"))));
             Assert.IsFalse(((Button)window.FindName("StartRecordingButton")).IsEnabled);
         }
         finally
@@ -1072,6 +1080,45 @@ public sealed class MonitoringSessionTests
         var disposal = model.DisposeAsync().AsTask();
         Assert.IsTrue(disposal.IsCompletedSuccessfully);
         disposal.GetAwaiter().GetResult();
+    }
+
+    [TestMethod]
+    public async Task StartupFailureGuidanceIsBoundedAndNeverExportsExceptionDataOrEnablesLive()
+    {
+        (Exception Error, string Code)[] cases =
+        [
+            (new System.IO.FileNotFoundException("private-token", "C:\\Users\\private-name\\secret"), "DeploymentMissing"),
+            (new System.IO.DirectoryNotFoundException("private-token"), "DeploymentMissing"),
+            (new UnauthorizedAccessException("private-token"), "DeploymentAccessDenied"),
+            (new System.Security.SecurityException("private-token"), "DeploymentAccessDenied"),
+            (new System.IO.InvalidDataException("LabUntrustedWriterAcl"), "UntrustedWriterPermissions"),
+            (new System.IO.InvalidDataException("LabUntrustedOwner"), "UntrustedDeploymentOwner"),
+            (new System.IO.InvalidDataException("LabReparsePath"), "DeploymentLinkRejected"),
+            (new System.IO.InvalidDataException("LabArtifactMismatch"), "DeploymentIntegrityMismatch"),
+            (new System.IO.InvalidDataException("LabRequiresUnelevatedWindowsX64"), "UnsupportedLaunchContext"),
+            (new System.IO.InvalidDataException("LabUnexpectedDeploymentEntry"), "DeploymentLayoutInvalid"),
+            (new JsonException("private-token"), "DeploymentManifestInvalid"),
+            (new FormatException("private-token"), "DeploymentManifestInvalid"),
+            (new System.IO.InvalidDataException("LabUntrustedWriterAcl\nprivate-token"), "DeploymentVerificationFailed"),
+            (new InvalidOperationException("private-token", new InvalidOperationException("private-inner")), "DeploymentVerificationFailed"),
+        ];
+        foreach (var (error, code) in cases)
+        {
+            var failure = DevelopmentLab.DescribeStartupFailure(error);
+            Assert.AreEqual(code, failure.Code);
+            var provider = new SuppliedProvider();
+            await using var model = new MainViewModel(provider, privatePreview: true);
+            model.SetPreviewStartupFailure(failure);
+            Assert.IsTrue(model.RefreshGuidance.Length < 400);
+            Assert.IsFalse((model.RefreshGuidance + model.ReadingSummary).Contains("private-", StringComparison.Ordinal));
+            Assert.IsFalse(model.CanStartMonitoring); Assert.IsFalse(model.CanStopMonitoring);
+            Assert.IsFalse(model.CanStartRecording); Assert.IsFalse(model.CanStopRecording);
+            Assert.IsFalse(model.DiagnosticsEnabled); Assert.AreEqual(0, model.HistoryFrameCount);
+            Assert.AreEqual(0, provider.Calls);
+            Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A"));
+        }
+        await using var live = new MainViewModel(new SuppliedProvider(), enableMonitoring: true);
+        Assert.ThrowsExactly<InvalidOperationException>(() => live.SetPreviewStartupFailure(DevelopmentLab.DescribeStartupFailure(new InvalidOperationException())));
     }
 
     [TestMethod]

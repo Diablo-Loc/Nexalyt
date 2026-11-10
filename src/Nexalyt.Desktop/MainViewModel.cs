@@ -63,6 +63,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private bool _monitoringUsed;
     private bool _preserveStoppedHistory;
     private string? _monitoringFailure;
+    private (string Code, string Guidance)? _previewStartupFailure;
     public const int MaximumMonitoringSamples = 30;
     public int MonitoringSampleLimit { get; }
     internal bool ExtendedSessions { get; }
@@ -231,7 +232,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             $"Unavailable: {Cards.Count(card => card.Quality == MeasurementQuality.Unavailable)}; " +
             $"Invalid: {Cards.Count(card => card.Quality == MeasurementQuality.Invalid)}; " +
             $"Stale: {Cards.Count(card => card.Quality == MeasurementQuality.Stale)}. N/A is not zero."
+        : _previewStartupFailure is { } startup
+        ? $"Startup check: {startup.Code}. No collector started. No current snapshot is displayed."
         : "No current snapshot is displayed. RAM history, if present, is historical only.";
+
+    // Called by the composition root before binding the never-started unavailable Preview.
+    internal void SetPreviewStartupFailure((string Code, string Guidance) failure)
+    {
+        if (!IsPrivatePreview || _monitoringEnabled || _state != DashboardState.Idle || _previewStartupFailure is not null)
+        { throw new InvalidOperationException("StartupFailureRequiresUnavailablePreview"); }
+        _previewStartupFailure = failure;
+    }
     public string RefreshGuidance => IsPrivatePreview ? PreviewGuidance : _monitoringEnabled ? MonitoringGuidance
         : CollectorRetired && State is not (DashboardState.Stopping or DashboardState.Stopped)
         ? _provider is IsolatedObservationProvider { CleanupPending: true } || Cards[0].Reason == "CollectorCleanupUnconfirmed"
@@ -257,7 +268,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             _ => "Snapshot accepted, not proof of source accuracy or availability. Inspect each quality/reason; Synthetic is not a machine measurement. Choose Refresh for another snapshot.",
         };
     private string PreviewGuidance => !_monitoringEnabled
-        ? "Preview unavailable: its required deployment manifest or files are missing, invalid or not trusted. Current values remain N/A; no automatic retry."
+        ? _previewStartupFailure is { } startup
+            ? startup.Guidance + " Current values remain N/A; no collector started and no automatic retry."
+            : "Preview unavailable: its required deployment manifest or files are missing, invalid or not trusted. Current values remain N/A; no automatic retry."
         : Cards[0].Reason == "CollectorCleanupUnconfirmed"
         ? "Live cleanup is not confirmed. This Preview cannot restart. Keep the app open and request support."
         : Volatile.Read(ref _powerTransition) != 0
