@@ -162,7 +162,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         : $"API: {inventory.SourceApi}; quality: {inventory.Quality}; captured UTC: {inventory.TimestampUtc:O}; limited: {inventory.IsTruncated}. Session-local aliases, not physical identity. Inventory is not refreshed during this session.";
     public IReadOnlyList<PerformanceCounterRow> CounterRows => _counterPresentationFailed ? Array.Empty<PerformanceCounterRow>() : _counterView;
     public string CounterStatus => _counterPresentationFailed ? "Additional counter display is unavailable. CPU/RAM monitoring is unaffected."
-        : _counterSnapshot?.SourceQuality == MeasurementQuality.Synthetic ? "Supplied test counters — not your hardware."
         : _counterError switch
         {
             "CounterSourceRejected" => "Additional counter data failed validation. No value is displayed; CPU/RAM monitoring continues.",
@@ -170,9 +169,39 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             "CounterSourceExpired" => "Additional counter values expired. A fresh source snapshot is required.",
             "CounterSourceStopped" => "Additional counters are stopped. No current value is displayed.",
             _ => _counterSnapshot is null ? "GPU engine and disk activity counters are not included in this Preview."
-                : _counterSnapshot.Reason == "PdhWarmup" ? "Waiting for another valid counter snapshot."
-                : "Additional counters received. Device mapping is unverified; inspect Advanced Details.",
+                : DescribeCounterAvailability(_counterSnapshot),
         };
+    private static string DescribeCounterAvailability(PerformanceCounterSnapshot snapshot)
+    {
+        var available = 0;
+        foreach (var reading in snapshot.Readings) { if (reading.Measurement.Value is not null) { available++; } }
+        var prefix = snapshot.SourceQuality == MeasurementQuality.Synthetic ? "Supplied test counters — not your hardware. " : string.Empty;
+        if (available == 0)
+        {
+            return prefix + (snapshot.Reason == "PdhWarmup" ? "Waiting for another valid counter snapshot."
+                : "No current counter values are available. N/A is not zero; no hardware failure is inferred.");
+        }
+        return $"{prefix}{available} current source values; {snapshot.Readings.Count - available} N/A. Device mapping is unverified.";
+    }
+
+    public string CollectorLifecycleStatus
+    {
+        get
+        {
+            var collector = IsolatedCollector;
+            if (collector is null) { return "Collector status is not provided by this source."; }
+            if (collector.CleanupPending)
+            {
+                return collector.IsRetired || State is DashboardState.Stopping or DashboardState.Cancelling
+                ? "Collector cleanup is pending; process exit is not confirmed." : "Collector session is active; process exit is not yet confirmed.";
+            }
+            if (collector.LastExitCode is { } exit)
+            { return exit == 0 ? "Collector stopped normally; process exit confirmed." : "Collector ended unexpectedly. Inspect Advanced Details."; }
+            return collector.IsRetired ? "Collector stopped; process exit information is unavailable." : "Collector has not started.";
+        }
+    }
+    public string CollectorLifecycleDetails => IsolatedCollector is not { } collector ? "No owned-worker evidence is provided by this source."
+        : $"Owned worker: retired={collector.IsRetired}; cleanup pending={collector.CleanupPending}; exit code={collector.LastExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "N/A"}. Process exit is not hardware/driver safety qualification.";
     public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. Counter instances are fixed at session start; later games/hotplug may be absent. VRAM, temperature and health remain unavailable.";
     public string CounterDetails => _counterSnapshot is not { } snapshot ? "No accepted performance-counter snapshot."
         : $"PDH schema {snapshot.SchemaVersion}; sequence {snapshot.Sequence}; source quality {snapshot.SourceQuality}; reason {snapshot.Reason ?? "None"}; capture {snapshot.CaptureStarted}..{snapshot.CaptureCompleted} @ {snapshot.TimestampFrequency} Hz; UTC {snapshot.TimestampUtc:O}. Redacted session aliases; no physical-device mapping.";
@@ -718,7 +747,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private void NotifyMonitoring()
     {
-        foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory) })
+        foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails) })
         {
             PropertyChanged?.Invoke(this, new(name));
         }
@@ -1079,7 +1108,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     }
 
     private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(ReadingSummary), nameof(RefreshGuidance),
-        nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring)];
+        nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails)];
     private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory)];
 }

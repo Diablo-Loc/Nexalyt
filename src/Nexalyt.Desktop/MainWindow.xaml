@@ -8,8 +8,30 @@
   <Window.Resources>
     <ResourceDictionary Source="Themes/Dashboard.xaml" />
   </Window.Resources>
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="24">
+  <DockPanel x:Name="DashboardShell" Margin="24">
+    <WrapPanel x:Name="LiveControls" DockPanel.Dock="Top" Margin="0,0,0,8">
+      <Button x:Name="PauseLiveButton" Content="_Pause Live" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
+              AutomationProperties.Name="Pause live monitoring and confirm worker exit">
+        <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource Nexalyt.ActionButton}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers><DataTrigger Binding="{Binding IsPrivatePreview}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+          </Style>
+        </Button.Style>
+      </Button>
+      <Button x:Name="StopMonitoringButton" Content="_Stop Monitoring" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
+              AutomationProperties.Name="Stop monitoring and confirm worker exit">
+        <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource Nexalyt.ActionButton}">
+            <Style.Triggers><DataTrigger Binding="{Binding IsPrivatePreview}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+          </Style>
+        </Button.Style>
+      </Button>
+      <TextBlock x:Name="CollectorLifecycleText" Text="{Binding CollectorLifecycleStatus}" TextWrapping="Wrap" MaxWidth="360"
+                 Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+    </WrapPanel>
+    <ScrollViewer x:Name="DashboardScroll" VerticalScrollBarVisibility="Auto">
+    <StackPanel>
       <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
       <StackPanel x:Name="RefreshPanel">
         <TextBlock Text="{Binding Status}" FontSize="16" Margin="0,16,0,8" TextWrapping="Wrap"
@@ -28,8 +50,7 @@
           </WrapPanel.Style>
           <Button x:Name="StartMonitoringButton" Content="_Start Monitoring" Click="OnStartMonitoring" IsEnabled="{Binding CanStartMonitoring}"
                   AutomationProperties.Name="Start bounded CPU and RAM monitoring" Style="{DynamicResource Nexalyt.ActionButton}" />
-          <Button x:Name="StopMonitoringButton" Content="_Stop Monitoring" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
-                  AutomationProperties.Name="Stop monitoring and confirm worker exit" Style="{DynamicResource Nexalyt.ActionButton}" />
+
           <Button x:Name="RefreshButton" Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
                   AutomationProperties.Name="Refresh inactive observations" Style="{DynamicResource Nexalyt.ActionButton}" />
           <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
@@ -52,8 +73,7 @@
                     AutomationProperties.Name="Start session recording, unavailable" Style="{DynamicResource Nexalyt.ActionButton}" />
             <Button x:Name="StopRecordingButton" Content="_Stop Recording" IsEnabled="{Binding CanStopRecording}"
                     AutomationProperties.Name="Stop session recording, unavailable" Style="{DynamicResource Nexalyt.ActionButton}" />
-            <Button x:Name="PauseLiveButton" Content="_Pause Live" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
-                    AutomationProperties.Name="Pause live monitoring and confirm worker exit" Style="{DynamicResource Nexalyt.ActionButton}" />
+
           </WrapPanel>
         </StackPanel>
         <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
@@ -90,6 +110,56 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <GroupBox x:Name="PerformanceCounterPanel" Header="GPU / disk source counters" Margin="0,8,0,12" Padding="12">
+        <StackPanel>
+          <TextBlock Text="{Binding CounterStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Text="{Binding CounterScopeNotice}" TextWrapping="Wrap" Margin="0,4,0,8" />
+              <DataGrid x:Name="PerformanceCounterGrid" ItemsSource="{Binding CounterRows}" AutoGenerateColumns="False" IsReadOnly="True"
+                        CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" ClipboardCopyMode="None"
+                        Height="180" EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                        VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
+                        SelectionMode="Single" SelectionUnit="FullRow" KeyboardNavigation.TabNavigation="Once"
+                        AutomationProperties.Name="Unassigned source counters, not physical device measurements">
+                <DataGrid.Style>
+                  <Style TargetType="DataGrid">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding ElementName=PerformanceCounterGrid, Path=Items.Count}" Value="0">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </DataGrid.Style>
+                <DataGrid.RowStyle>
+                  <Style TargetType="{x:Type DataGridRow}">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                  </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Counter" Binding="{Binding Name}" />
+                  <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" />
+                  <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" />
+                  <DataGridTextColumn Header="Source quality" Binding="{Binding Quality}" />
+                </DataGrid.Columns>
+                <DataGrid.RowDetailsTemplate>
+                  <DataTemplate DataType="{x:Type local:PerformanceCounterRow}">
+                    <Expander Header="Advanced Details — selected counter" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                    <StackPanel Margin="12">
+                      <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Observation.Alias, StringFormat='Source alias: {0}'}" />
+                      <TextBlock Text="{Binding Observation.Measurement.Value, TargetNullValue=N/A, StringFormat='Raw source value: {0}'}" />
+                      <TextBlock Text="{Binding Observation.Measurement.TimestampUtc, StringFormat='Source UTC: {0:O}'}" />
+                      <TextBlock Text="{Binding Reason, StringFormat='Source reason: {0}'}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    </Expander>
+                  </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
+              </DataGrid>
+          <Expander x:Name="CounterSourceDetails" Header="Advanced Details — counter source" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock Text="{Binding CounterDetails}" TextWrapping="Wrap" Margin="0,8,0,0" />
+          </Expander>
+        </StackPanel>
+      </GroupBox>
+
       <GroupBox x:Name="SystemOverviewPanel" Header="System Overview" Margin="0,8,0,12" Padding="12">
         <StackPanel>
           <ItemsControl x:Name="SystemOverviewItems" ItemsSource="{Binding Overview.PlatformEntries}">
@@ -166,47 +236,6 @@
           </Expander>
         </StackPanel>
       </GroupBox>
-      <GroupBox x:Name="PerformanceCounterPanel" Header="GPU / disk activity" Margin="0,8,0,12" Padding="12">
-        <StackPanel>
-          <TextBlock Text="{Binding CounterStatus}" TextWrapping="Wrap" />
-          <Expander Header="Advanced Details — unassigned counters" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-            <StackPanel>
-              <TextBlock Text="{Binding CounterScopeNotice}" TextWrapping="Wrap" Margin="0,0,0,8" />
-              <DataGrid x:Name="PerformanceCounterGrid" ItemsSource="{Binding CounterRows}" AutoGenerateColumns="False" IsReadOnly="True"
-                        CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" ClipboardCopyMode="None"
-                        Height="220" EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                        VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
-                        SelectionMode="Single" SelectionUnit="FullRow" KeyboardNavigation.TabNavigation="Once"
-                        AutomationProperties.Name="Unassigned source counters, not physical device measurements">
-                <DataGrid.RowStyle>
-                  <Style TargetType="{x:Type DataGridRow}">
-                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                  </Style>
-                </DataGrid.RowStyle>
-                <DataGrid.Columns>
-                  <DataGridTextColumn Header="Counter" Binding="{Binding Name}" />
-                  <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" />
-                  <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" />
-                  <DataGridTextColumn Header="Source quality" Binding="{Binding Quality}" />
-                </DataGrid.Columns>
-                <DataGrid.RowDetailsTemplate>
-                  <DataTemplate DataType="{x:Type local:PerformanceCounterRow}">
-                    <StackPanel Margin="12">
-                      <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Observation.Alias, StringFormat='Source alias: {0}'}" />
-                      <TextBlock Text="{Binding Observation.Measurement.Value, TargetNullValue=N/A, StringFormat='Raw source value: {0}'}" />
-                      <TextBlock Text="{Binding Observation.Measurement.TimestampUtc, StringFormat='Source UTC: {0:O}'}" />
-                      <TextBlock Text="{Binding Reason, StringFormat='Source reason: {0}'}" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </DataTemplate>
-                </DataGrid.RowDetailsTemplate>
-              </DataGrid>
-              <TextBlock Text="{Binding CounterDetails}" TextWrapping="Wrap" Margin="0,8,0,0" />
-            </StackPanel>
-          </Expander>
-        </StackPanel>
-      </GroupBox>
-
       <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
         <StackPanel>
           <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />
@@ -276,6 +305,7 @@
       </GroupBox>
       <Expander Header="Advanced Details - diagnostics" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
         <StackPanel>
+          <TextBlock Text="{Binding CollectorLifecycleDetails}" TextWrapping="Wrap" Margin="0,0,0,8" />
           <CheckBox x:Name="DiagnosticsToggle" Content="Collect lightweight diagnostics in RAM"
                     IsChecked="{Binding DiagnosticsEnabled, Mode=TwoWay}" Margin="0,8,0,8"
                     AutomationProperties.Name="Enable optional volatile diagnostics, no file or network output" />
@@ -288,5 +318,6 @@
       <TextBlock Margin="0,24,0,0" TextWrapping="Wrap"
                  Text="{Binding MonitoringNotice}" />
     </StackPanel>
-  </ScrollViewer>
+    </ScrollViewer>
+  </DockPanel>
 </Window>

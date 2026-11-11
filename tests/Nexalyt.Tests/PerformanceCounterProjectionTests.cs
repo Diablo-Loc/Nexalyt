@@ -152,21 +152,78 @@ public sealed class PerformanceCounterProjectionTests
             Assert.AreNotEqual(uiThread, source.LastGetterThread);
             var panel = (GroupBox)window.FindName("PerformanceCounterPanel");
             var stack = (StackPanel)panel.Content;
-            var expander = (Expander)stack.Children[1]; Assert.IsFalse(expander.IsExpanded);
-            expander.IsExpanded = true;
+            var expander = (Expander)window.FindName("CounterSourceDetails"); Assert.IsFalse(expander.IsExpanded);
             var grid = (DataGrid)window.FindName("PerformanceCounterGrid");
             var surface = (FrameworkElement)window.Content;
             surface.Measure(new Size(960, 2200)); surface.Arrange(new Rect(0, 0, 960, 2200)); surface.UpdateLayout();
             Assert.HasCount(3, grid.Items); Assert.IsFalse(window.IsVisible);
+            Assert.AreSame(stack, grid.Parent); Assert.AreEqual(Visibility.Visible, grid.Visibility);
             StringAssert.Contains(((TextBlock)stack.Children[0]).Text, "test counters");
             Assert.AreEqual("GPU engine counter 1", ((PerformanceCounterRow)grid.Items[0]).Name);
             StringAssert.Contains(((PerformanceCounterRow)grid.Items[0]).AccessibleName, "Synthetic");
             Assert.IsTrue(grid.EnableRowVirtualization && grid.EnableColumnVirtualization);
             await model.StopAsync(); model.FlushCounterPresentation(); surface.UpdateLayout(); Assert.HasCount(0, grid.Items);
+            Assert.AreEqual(Visibility.Collapsed, grid.Visibility);
         }
         finally { window.DataContext = null; window.Close(); }
     }
 
+    [TestMethod]
+    [DataRow("good", "3 current source values; 0 N/A", 3)]
+    [DataRow("partial", "2 current source values; 1 N/A", 2)]
+    [DataRow("unavailable", "No current counter values", 0)]
+    [DataRow("empty", "No current counter values", 0)]
+    [DataRow("warmup", "Waiting for another valid counter snapshot", 0)]
+    public async Task AvailabilityDoesNotTreatAnEmptyOrUnavailableSidecarAsWorkingValues(string fault, string expected, int available)
+    {
+        var clock = new Clock(); var source = new Source(clock) { Fault = fault, CounterQuality = MeasurementQuality.Measured };
+        await using var model = new MainViewModel(source, clock);
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        Assert.AreEqual(DashboardState.Ready, model.State); StringAssert.Contains(model.CounterStatus, expected);
+        Assert.AreEqual(available, model.CounterRows.Count(row => row.Observation.Measurement.Value is not null));
+        Assert.IsFalse(model.CounterStatus.Contains("received", StringComparison.Ordinal));
+        if (fault == "unavailable") { Assert.IsTrue(model.CounterRows.All(row => row.ValueText == "N/A")); }
+        if (fault == "good") { Assert.AreEqual("0", model.CounterRows[0].ValueText); }
+    }
+
+    [STATestMethod]
+    [DataRow(560, 360, true)]
+    [DataRow(960, 760, true)]
+    [DataRow(560, 360, false)]
+    public void StopControlsStayInsideViewportWhenContentScrollsWithoutShowingWindow(int width, int height, bool preview)
+    {
+        var clock = new Clock(); var source = new Source(clock);
+        var model = new MainViewModel(source, clock, privatePreview: preview);
+        var window = new MainWindow(model);
+        var closed = false; var frame = new System.Windows.Threading.DispatcherFrame();
+        var timeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        timeout.Tick += (_, _) => frame.Continue = false;
+        window.Closed += (_, _) => { closed = true; frame.Continue = false; };
+        try
+        {
+            var shell = (DockPanel)window.Content;
+            shell.Measure(new Size(width, height)); shell.Arrange(new Rect(0, 0, width, height)); shell.UpdateLayout();
+            var scroll = (ScrollViewer)window.FindName("DashboardScroll");
+            var stop = (Button)window.FindName(preview ? "PauseLiveButton" : "StopMonitoringButton");
+            var other = (Button)window.FindName(preview ? "StopMonitoringButton" : "PauseLiveButton");
+            Assert.AreEqual(Visibility.Visible, stop.Visibility); Assert.AreEqual(Visibility.Collapsed, other.Visibility);
+            Assert.IsTrue(stop.ActualHeight > 0 && stop.ActualWidth > 0);
+            var before = stop.TransformToAncestor(shell).TransformBounds(new Rect(stop.RenderSize));
+            scroll.ScrollToEnd(); shell.UpdateLayout();
+            var after = stop.TransformToAncestor(shell).TransformBounds(new Rect(stop.RenderSize));
+            Assert.IsTrue(scroll.ScrollableHeight > 0 && scroll.VerticalOffset > 0);
+            Assert.AreEqual(before, after); Assert.IsTrue(after.Top >= 0 && after.Bottom <= shell.ActualHeight);
+            Assert.IsTrue(after.Left >= 0 && after.Right <= shell.ActualWidth);
+            Assert.AreEqual(model.CollectorLifecycleStatus, ((TextBlock)window.FindName("CollectorLifecycleText")).Text);
+            Assert.IsFalse(window.IsVisible);
+        }
+        finally
+        {
+            window.DataContext = null; window.Close();
+            if (!closed) { timeout.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame); }
+            timeout.Stop(); Assert.IsTrue(closed, "Nonshown window must complete its queued close.");
+        }
+    }
     private static PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double value) =>
         new(kind, alias, new(kind == PerformanceCounterKind.GpuEngineInstance ? "gpu.engine.instance.utilization" :
             kind == PerformanceCounterKind.DiskReadBytesPerSecond ? "storage.physical.read.rate" : "storage.physical.write.rate",
@@ -199,6 +256,7 @@ public sealed class PerformanceCounterProjectionTests
         public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("fixture.value", "%", "Supplied", "fixture")];
         public string? Fault;
         public MeasurementQuality NumericQuality = MeasurementQuality.Synthetic;
+        public MeasurementQuality CounterQuality = MeasurementQuality.Synthetic;
         public TaskCompletionSource? Gate, Entered;
         public int LastGetterThread;
         public PerformanceCounterSnapshot? PerformanceCounters
@@ -215,17 +273,34 @@ public sealed class PerformanceCounterProjectionTests
             if (Gate is not null) { Entered!.TrySetResult(); await Gate.Task; } // Deliberately ignores cancellation for late-result fencing.
             var readingUtc = Fault == "old-value" ? utc.AddSeconds(-10) : utc;
             var raw = new[] {
-                new PerformanceCounterReading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", new("gpu.engine.instance.utilization", 0, "%", readingUtc, "Windows.PDH/v1", MeasurementQuality.Synthetic)),
-                new PerformanceCounterReading(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", new("storage.physical.read.rate", 1, "B/s", readingUtc, "Windows.PDH/v1", MeasurementQuality.Synthetic)),
-                new PerformanceCounterReading(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", new("storage.physical.write.rate", 1048576, "B/s", readingUtc, "Windows.PDH/v1", MeasurementQuality.Synthetic)) };
+                new PerformanceCounterReading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", new("gpu.engine.instance.utilization", 0, "%", readingUtc, "Windows.PDH/v1", CounterQuality)),
+                new PerformanceCounterReading(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", new("storage.physical.read.rate", 1, "B/s", readingUtc, "Windows.PDH/v1", CounterQuality)),
+                new PerformanceCounterReading(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", new("storage.physical.write.rate", 1048576, "B/s", readingUtc, "Windows.PDH/v1", CounterQuality)) };
             if (Fault == "old-utc")
             {
                 utc = utc.AddSeconds(-10); raw = raw.Select(item => new PerformanceCounterReading(item.Kind, item.Alias,
-                new(item.Measurement.MetricId, item.Measurement.Value, item.Measurement.Unit, utc, "Windows.PDH/v1", MeasurementQuality.Synthetic))).ToArray();
+                new(item.Measurement.MetricId, item.Measurement.Value, item.Measurement.Unit, utc, "Windows.PDH/v1", CounterQuality))).ToArray();
+            }
+            var quality = CounterQuality;
+            string? reason = null;
+            if (Fault is "unavailable" or "warmup" or "empty")
+            {
+                quality = MeasurementQuality.Unavailable;
+                reason = Fault == "warmup" ? "PdhWarmup" : null;
+                raw = Fault == "empty" ? [] : raw.Select(item => new PerformanceCounterReading(item.Kind, item.Alias,
+                    new(item.Measurement.MetricId, null, item.Measurement.Unit, item.Measurement.TimestampUtc,
+                        "Windows.PDH/v1", MeasurementQuality.Unavailable, reason ?? "PdhCounterUnavailable"))).ToArray();
+            }
+            else if (Fault == "partial")
+            {
+                var first = raw[0];
+                raw[0] = new(first.Kind, first.Alias, new(first.Measurement.MetricId, null, first.Measurement.Unit,
+                    first.Measurement.TimestampUtc, "Windows.PDH/v1", MeasurementQuality.Unavailable, "PdhCounterUnavailable"));
+                reason = "PdhPartialUnavailable";
             }
             _snapshot = new(Fault == "session" ? Guid.NewGuid() : _session, Fault == "provider" ? "other" : Id,
                 Fault is "sequence" or "replay" ? 0 : sequence, now - 2, Fault == "future" ? now + 1 : now - 1,
-                Fault == "frequency" ? 2000 : 1000, utc, MeasurementQuality.Synthetic, raw);
+                Fault == "frequency" ? 2000 : 1000, utc, quality, raw, reason);
             IReadOnlyList<MetricObservation> observations = [new(_session, "fixture", "v1", Capabilities[0], sequence, now - 2, now - 1, 1000,
                 null, 0, new("fixture.value", 25, "%", clock.GetUtcNow(), Id, NumericQuality))];
             return observations;

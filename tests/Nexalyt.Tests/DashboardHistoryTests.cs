@@ -30,7 +30,7 @@ public sealed class DashboardHistoryTests
         var window = new MainWindow(model);
         var grid = (DataGrid)window.FindName("HistoryGrid");
         var surface = (FrameworkElement)window.Content;
-        var cards = ((StackPanel)((ScrollViewer)surface).Content).Children.OfType<ItemsControl>().Single();
+        var cards = (ItemsControl)window.FindName("MetricCards");
         var historyResets = 0;
         var cardResets = 0;
         var frames = 0;

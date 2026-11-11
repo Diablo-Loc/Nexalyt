@@ -46,7 +46,9 @@ public sealed class CounterTransportTests
         Assert.HasCount(256, (await CollectorProtocol.ReadReplyAsync(stream, default)).PerformanceCounters!.Readings);
         await using var source = Create("counter-max");
         await using var model = new MainViewModel(source);
+        StringAssert.Contains(model.CollectorLifecycleStatus, "has not started");
         await model.LoadAsync(default);
+        StringAssert.Contains(model.CollectorLifecycleStatus, "session is active");
         Assert.AreEqual(DashboardState.Ready, model.State); Assert.HasCount(256, model.CounterRows);
         Assert.AreEqual("0", model.CounterRows[0].ValueText);
         Assert.AreEqual(MeasurementQuality.Synthetic, model.CounterRows[0].Observation.Measurement.Quality);
@@ -56,6 +58,8 @@ public sealed class CounterTransportTests
         Assert.AreSame(rows, model.CounterRows); Assert.HasCount(256, rows); Assert.AreEqual(1L, source.PerformanceCounters!.Sequence);
         await model.StopAsync();
         Assert.HasCount(0, rows); Assert.IsNull(source.PerformanceCounters);
+        StringAssert.Contains(model.CollectorLifecycleStatus, "stopped normally; process exit confirmed");
+        StringAssert.Contains(model.CollectorLifecycleDetails, "exit code=0");
         Assert.IsFalse(source.CleanupPending); Assert.AreEqual(0, source.LastExitCode);
     }
 
@@ -195,6 +199,17 @@ public sealed class CounterTransportTests
         Assert.AreEqual(0L, output.Length);
     }
 
+    [TestMethod]
+    public async Task UnexpectedWorkerExitNeverGetsNormalStopLabel()
+    {
+        await using var source = Create("crash");
+        await using var model = new MainViewModel(source);
+        await model.LoadAsync(default);
+        Assert.AreEqual(DashboardState.Faulted, model.State);
+        StringAssert.Contains(model.CollectorLifecycleStatus, "ended unexpectedly");
+        StringAssert.Contains(model.CollectorLifecycleDetails, "exit code=17");
+        Assert.IsFalse(model.CollectorLifecycleStatus.Contains("exit confirmed", StringComparison.Ordinal));
+    }
     private static CollectorProtocol.Reply Reply(int count)
     {
         var session = Guid.NewGuid(); var started = Stopwatch.GetTimestamp(); var utc = DateTimeOffset.UtcNow;

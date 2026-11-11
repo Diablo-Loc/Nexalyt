@@ -1232,8 +1232,9 @@ public sealed class MonitoringSessionTests
             window.ApplyTemplate();
             Assert.AreSame(window.FindResource("Nexalyt.Dashboard"), window.Style);
             Assert.IsNotNull(window.Background); Assert.IsNotNull(window.Foreground);
-            var view = (ScrollViewer)window.Content;
-            view.Measure(new Size(width - 16, 720)); view.Arrange(new Rect(0, 0, width - 16, 720)); view.UpdateLayout();
+            var surface = (FrameworkElement)window.Content;
+            surface.Measure(new Size(width - 16, 720)); surface.Arrange(new Rect(0, 0, width - 16, 720)); surface.UpdateLayout();
+            var view = (ScrollViewer)window.FindName("DashboardScroll");
             window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
             Assert.IsFalse(window.IsVisible); Assert.IsFalse(model.RequiresPowerNotifications);
             var cards = (ItemsControl)window.FindName("MetricCards"); Assert.HasCount(7, cards.Items);
