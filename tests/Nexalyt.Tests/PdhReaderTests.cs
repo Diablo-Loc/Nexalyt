@@ -124,6 +124,43 @@ public sealed class PdhReaderTests
     }
 
     [TestMethod]
+    [DataRow("info-grow")]
+    [DataRow("expand-grow")]
+    public void DocumentedInvalidArgumentOnFillRecoversOnlyWithLargerFreshProbe(string fault)
+    {
+        var api = new FakeApi { SizingFault = fault }; var clock = new Clock();
+        using var reader = new PdhReader(api, clock, PdhChannels.DiskReadWrite);
+        var first = reader.Read(default);
+        Assert.HasCount(2, first.Readings); Assert.AreEqual(0, api.GpuCalls); Assert.AreEqual(1, api.Opens);
+        Assert.AreEqual(fault == "info-grow" ? 3 : 2, api.InfoProbes);
+        Assert.AreEqual(fault == "expand-grow" ? 3 : 2, api.ExpandProbes);
+        Assert.IsTrue(api.Buffers.All(buffer => ReferenceEquals(buffer, api.Buffers[0]) && buffer.Length == PdhReader.MaximumBufferBytes));
+        clock.Advance(1); var second = reader.Read(default);
+        Assert.IsTrue(second.Readings.All(item => item.Measurement.Quality == MeasurementQuality.Measured && item.Measurement.Value == 0));
+        reader.Dispose(); Assert.AreEqual(1, api.Closes); Assert.AreEqual(0, api.ActiveHandles);
+    }
+
+    [TestMethod]
+    [DataRow("info-unchanged", "PdhCounterInfoFailed", 1)]
+    [DataRow("expand-unchanged", "PdhExpansionFailed", 1)]
+    [DataRow("info-overlimit", "PdhInfoSizeInvalid", 1)]
+    [DataRow("expand-overlimit", "PdhExpansionSizeInvalid", 1)]
+    [DataRow("info-invalid-twice", "PdhCounterInfoFailed", 2)]
+    [DataRow("expand-invalid-twice", "PdhExpansionFailed", 2)]
+    public void InvalidArgumentWithoutProvenBoundedGrowthOrWithRepeatedFailureStopsWithoutMoreFills(string fault, string expected, int fills)
+    {
+        var api = new FakeApi { SizingFault = fault }; var clock = new Clock();
+        using var reader = new PdhReader(api, clock, PdhChannels.DiskReadWrite);
+        var first = reader.Capture(Guid.NewGuid(), "fixture/sizing", 0, default);
+        Assert.AreEqual(expected, first.Reason); Assert.HasCount(0, first.Readings);
+        Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
+        Assert.AreEqual(fills, fault.StartsWith("info", StringComparison.Ordinal) ? api.InfoFills : api.ExpandFills);
+        var probes = api.InfoProbes + api.ExpandProbes;
+        _ = reader.Read(default); Assert.AreEqual(probes, api.InfoProbes + api.ExpandProbes); Assert.AreEqual(1, api.Opens);
+        Assert.IsTrue(api.Buffers.All(buffer => buffer.Length == PdhReader.MaximumBufferBytes));
+    }
+
+    [TestMethod]
     [DataRow("status")]
     [DataRow("cstatus")]
     [DataRow("type")]
@@ -167,6 +204,8 @@ public sealed class PdhReaderTests
     [TestMethod]
     [DataRow("before")]
     [DataRow("info")]
+    [DataRow("info-probe")]
+    [DataRow("expand-probe")]
     [DataRow("collect")]
     public void CancellationDoesNotPublishPartialDataAndClosesOwnedQuery(string stage)
     {
@@ -178,6 +217,11 @@ public sealed class PdhReaderTests
         Assert.AreEqual(stage == "before" ? 0 : 1, api.Opens);
         Assert.AreEqual(stage == "before" ? 0 : 1, api.Closes);
         Assert.IsFalse(reader.CleanupPending); Assert.AreEqual(0, api.ValueCalls);
+        if (stage.EndsWith("-probe", StringComparison.Ordinal))
+        {
+            Assert.AreEqual(0, stage == "info-probe" ? api.InfoFills : api.ExpandFills);
+            Assert.AreEqual(0, api.Adds); Assert.AreEqual(0, api.Collects);
+        }
     }
 
     [TestMethod]
@@ -461,7 +505,8 @@ public sealed class PdhReaderTests
         public int ActiveHandles => _active.Count;
         public int GpuInstances = 1; public uint DataStatus;
         public bool MissingGpu, MissingAll, IncludeTotal, ChangeInfoOnce, ChangeExpansionOnce, CloseFails;
-        public string? Fault, ValueFault, CancelStage;
+        public string? Fault, ValueFault, CancelStage, SizingFault;
+        public int InfoFills, ExpandFills;
         public CancellationTokenSource? Cancellation;
         public ManualResetEventSlim? CollectEntered, CollectRelease;
         public double NumericValue;
@@ -494,8 +539,24 @@ public sealed class PdhReaderTests
             if (_templates[counter] == 0) { GpuCalls++; }
             baseAddress = 4096; var path = Fault == "remote" ? @"\\remote\Motor(*)\Uso" : Localized(_templates[counter]);
             var data = InfoBytes(path, baseAddress);
-            if (buffer is null) { InfoProbes++; bytes = Fault == "info-size" ? uint.MaxValue : (uint)data.Length; return PdhReader.MoreData; }
-            Buffers.Add(buffer);
+            var grow = InfoFills > 0 && SizingFault is "info-grow" or "info-invalid-twice";
+            if (grow)
+            {
+                Array.Resize(ref data, data.Length + 16);
+                BinaryPrimitives.WriteUInt32LittleEndian(data, (uint)data.Length);
+            }
+            if (buffer is null)
+            {
+                InfoProbes++;
+                bytes = Fault == "info-size" ? uint.MaxValue : SizingFault == "info-overlimit" && InfoFills > 0
+                    ? (uint)PdhReader.MaximumBufferBytes + 1 : (uint)data.Length;
+                if (CancelStage == "info-probe") { Cancellation!.Cancel(); }
+                return PdhReader.MoreData;
+            }
+            Buffers.Add(buffer); InfoFills++;
+            if ((SizingFault is "info-grow" or "info-unchanged" or "info-overlimit" && InfoFills == 1) ||
+                (SizingFault == "info-invalid-twice" && InfoFills <= 2))
+            { bytes = uint.MaxValue; return 0xC0000BBD; } // Failed fill size is deliberately unusable.
             if (Fault == "info-churn" || ChangeInfoOnce)
             { ChangeInfoOnce = false; bytes = uint.MaxValue; return PdhReader.MoreData; }
             data.CopyTo(buffer, 0); bytes = (uint)data.Length;
@@ -517,8 +578,19 @@ public sealed class PdhReaderTests
             if (Fault == "wrong-path") { text = @"\other(1)\counter" + "\0\0"; }
             if (Fault == "unterminated") { text = new string('x', 2049); }
             if (Fault == "multi-tail") { text += "trailing"; }
-            if (buffer is null) { ExpandProbes++; characters = Fault == "expand-size" ? uint.MaxValue : (uint)text.Length; return PdhReader.MoreData; }
-            Buffers.Add(buffer);
+            if (ExpandFills > 0 && SizingFault is "expand-grow" or "expand-invalid-twice") { text += new string('\0', 16); }
+            if (buffer is null)
+            {
+                ExpandProbes++;
+                characters = Fault == "expand-size" ? uint.MaxValue : SizingFault == "expand-overlimit" && ExpandFills > 0
+                    ? (uint)PdhReader.MaximumBufferBytes / 2 + 1 : (uint)text.Length;
+                if (CancelStage == "expand-probe") { Cancellation!.Cancel(); }
+                return PdhReader.MoreData;
+            }
+            Buffers.Add(buffer); ExpandFills++;
+            if ((SizingFault is "expand-grow" or "expand-unchanged" or "expand-overlimit" && ExpandFills == 1) ||
+                (SizingFault == "expand-invalid-twice" && ExpandFills <= 2))
+            { characters = uint.MaxValue; return 0xC0000BBD; }
             if (Fault == "expand-churn" || ChangeExpansionOnce)
             { ChangeExpansionOnce = false; characters = uint.MaxValue; return PdhReader.MoreData; }
             Encoding.Unicode.GetBytes(text).CopyTo(buffer, 0); characters = (uint)text.Length; return 0;

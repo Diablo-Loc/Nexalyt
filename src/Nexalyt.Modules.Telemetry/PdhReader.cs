@@ -40,6 +40,7 @@ internal sealed record PdhSnapshot(long CaptureStarted, long CaptureCompleted, l
 internal sealed class PdhReader : IDisposable
 {
     internal const uint MoreData = 0x800007D2;
+    private const uint InvalidArgument = 0xC0000BBD; // SDK: undersized nonzero fill can report this instead of MORE_DATA.
     internal const int MaximumCounters = 256;
     internal const int MaximumBufferBytes = 256 * 1024;
     internal const int MaximumPathCharacters = 2048;
@@ -225,16 +226,20 @@ internal sealed class PdhReader : IDisposable
 
     private string LocalizedPath(nint counter, byte[] scratch, CancellationToken token)
     {
+        uint growthFrom = 0;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             token.ThrowIfCancellationRequested();
             uint size = 0;
             var status = _api.Info(counter, null, ref size, out _);
+            token.ThrowIfCancellationRequested();
             if (status != MoreData || size < 106 || size > scratch.Length) { throw new PdhFailure("PdhInfoSizeInvalid"); }
+            if (growthFrom != 0 && size <= growthFrom) { throw new PdhFailure("PdhCounterInfoFailed"); }
             var capacity = size; Array.Clear(scratch);
             status = _api.Info(counter, scratch, ref size, out var address);
             token.ThrowIfCancellationRequested();
             if (status == MoreData) { continue; } // Discard failed-fill size; restart from zero once,never grow unbounded.
+            if (status == InvalidArgument && attempt == 0) { growthFrom = capacity; continue; }
             Require(status, "PdhCounterInfoFailed");
             if (size < 106 || size > capacity) { throw new PdhFailure("PdhInfoSizeInvalid"); }
             return DecodeLocalizedPath(scratch.AsSpan(0, (int)size), address);
@@ -256,17 +261,22 @@ internal sealed class PdhReader : IDisposable
 
     private void Expand(string localized, byte[] scratch, Action<string> accept, CancellationToken token)
     {
+        uint growthFrom = 0;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             token.ThrowIfCancellationRequested();
             uint size = 0;
             var status = _api.Expand(localized, null, ref size);
+            token.ThrowIfCancellationRequested();
             if (status is 0xC0000BB8 or 0xC0000BB9 or 0x800007D1) { return; }
             if (status != MoreData || size < 2 || size > scratch.Length / 2) { throw new PdhFailure("PdhExpansionSizeInvalid"); }
+            if (growthFrom != 0 && size <= growthFrom) { throw new PdhFailure("PdhExpansionFailed"); }
             var capacity = size; Array.Clear(scratch);
             status = _api.Expand(localized, scratch, ref size);
             token.ThrowIfCancellationRequested();
             if (status == MoreData) { continue; }
+            // Do not classify every invalid argument as buffer growth: a new zero-size probe must prove it.
+            if (status == InvalidArgument && attempt == 0) { growthFrom = capacity; continue; }
             Require(status, "PdhExpansionFailed");
             if (size < 2 || size > capacity) { throw new PdhFailure("PdhExpansionSizeInvalid"); }
             var bytes = scratch.AsSpan(0, (int)size * 2);
