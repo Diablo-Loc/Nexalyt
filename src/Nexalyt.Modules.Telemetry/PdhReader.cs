@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using Nexalyt.Contracts;
 using Nexalyt.Domain;
 
 namespace Nexalyt.Modules.Telemetry;
@@ -76,6 +77,27 @@ internal sealed class PdhReader : IDisposable
 
     internal bool CleanupPending => Volatile.Read(ref _query) != 0;
     internal int CounterCount => Volatile.Read(ref _counterCount);
+
+    // Pure correlation/redaction bridge around the same injected read;not a provider/native factory.
+    internal PerformanceCounterSnapshot Capture(Guid sessionId, string providerId, long sequence, CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
+        if (sessionId == Guid.Empty || sequence < 0 || providerId.Length > 128 ||
+            providerId.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.' or '/')))
+        { throw new ArgumentException("InvalidPerformanceCounterIdentity"); }
+        var source = Read(token);
+        var readings = source.Readings.Select(reading => new PerformanceCounterReading(reading.Kind switch
+        {
+            PdhMetricKind.GpuEngineInstance => PerformanceCounterKind.GpuEngineInstance,
+            PdhMetricKind.DiskReadBytesPerSecond => PerformanceCounterKind.DiskReadBytesPerSecond,
+            _ => PerformanceCounterKind.DiskWriteBytesPerSecond,
+        }, reading.Alias, reading.Measurement)).ToArray();
+        return new(sessionId, providerId, sequence, source.CaptureStarted, source.CaptureCompleted, source.TimestampFrequency,
+            source.TimestampUtc, readings.Any(item => item.Measurement.Quality == MeasurementQuality.Measured)
+                ? MeasurementQuality.Measured : MeasurementQuality.Unavailable, readings,
+            source.Channels.Select(channel => channel.Reason).FirstOrDefault(reason => reason is not null));
+    }
+
 
     internal PdhSnapshot Read(CancellationToken token)
     {

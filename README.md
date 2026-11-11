@@ -2,6 +2,8 @@
 
 Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offline-first.
 
+Counter Dashboard projection11Nov:bounded source/session/sequence and privacy validation plus a collapsed unmapped-counter view are code/fixture verified(510/510 full tests). Runtime Preview/providers are unchanged:no new GPU/disk values,PDH invocation or fake production data. Physical mapping/IPC/history integration and real sensor qualification remain unfinished;see PROJECT_STATUS.
+
 PDH backend11Nov:owner-approved dormant GPU-engine/disk-throughput adapter implemented and fake/ABI/fault verified;490/490 full tests/Release0 warnings-errors. No new native calls,registration or hardware Preview;GPU/SSD sensors are not yet live. Existing startup/26.56GB/HR12/M03/G03 limits remain. See PROJECT_STATUS for next authorized Mốc B work.
 
 Targeted profiling2026-11-10:one supplied-data attribution pass completed;actual26.56GB cause remains Inconclusive,no justified production optimization. Existing plan assesses Mốc A criterion-by-criterion;next is Mốc B GPU/storage/sensors under unchanged native gates. No additional profiling/native replay,Phase01 closure or Phase02. See PROJECT_STATUS for details.

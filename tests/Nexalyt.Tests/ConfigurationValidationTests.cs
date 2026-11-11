@@ -226,7 +226,12 @@ public sealed partial class ConfigurationValidationTests
                     continue;
                 }
                 var ownerTemplate = element.AncestorsAndSelf().FirstOrDefault(parent => parent.Name.LocalName == "DataTemplate");
-                var type = element.Name.LocalName == "DataGridTextColumn" || element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")
+                XNamespace names = "http://schemas.microsoft.com/winfx/2006/xaml";
+                var counterGrid = element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid" &&
+                    parent.Attribute(names + "Name")?.Value == "PerformanceCounterGrid");
+                var type = counterGrid && (element.Name.LocalName == "DataGridTextColumn" ||
+                    element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")) ? typeof(PerformanceCounterRow)
+                    : element.Name.LocalName == "DataGridTextColumn" || element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")
                     ? typeof(Nexalyt.Contracts.MetricObservation)
                     : element.Ancestors().Any(parent => parent.Name.LocalName == "ItemsControl.ItemContainerStyle" &&
                         parent.Parent?.Attribute("ItemsSource")?.Value == "{Binding Cards}")
@@ -242,6 +247,7 @@ public sealed partial class ConfigurationValidationTests
                         "{x:Type local:MetricCard}" => typeof(MetricCard),
                         "{x:Type local:SystemOverviewEntry}" => typeof(SystemOverviewEntry),
                         "{x:Type local:GpuAdapterCard}" => typeof(GpuAdapterCard),
+                        "{x:Type local:PerformanceCounterRow}" => typeof(PerformanceCounterRow),
                         null when ownerTemplate?.Parent?.Name.LocalName == "DataGrid.RowDetailsTemplate" => typeof(Nexalyt.Contracts.MetricObservation),
                         null when ownerTemplate is null => typeof(MainViewModel),
                         _ => throw new InvalidDataException("Unexpected untyped template"),
@@ -260,7 +266,15 @@ public sealed partial class ConfigurationValidationTests
         var template = document.Descendants().Single(element => element.Name.LocalName == "DataTemplate" &&
             element.Attribute("DataType")?.Value == "{x:Type local:MetricCard}");
         Assert.AreEqual("{x:Type local:MetricCard}", template.Attribute("DataType")!.Value);
-        var history = document.Descendants().Single(element => element.Name.LocalName == "DataGrid");
+        var history = document.Descendants().Single(element => element.Name.LocalName == "DataGrid" &&
+            element.Attributes().Any(attribute => attribute.Name.LocalName == "Name" && attribute.Value == "HistoryGrid"));
+        foreach (var grid in document.Descendants().Where(element => element.Name.LocalName == "DataGrid"))
+        {
+            Assert.AreEqual("True", grid.Attribute("IsReadOnly")!.Value);
+            Assert.AreEqual("True", grid.Attribute("EnableRowVirtualization")!.Value);
+            Assert.AreEqual("True", grid.Attribute("EnableColumnVirtualization")!.Value);
+            Assert.AreEqual("Recycling", grid.Attribute("VirtualizingPanel.VirtualizationMode")!.Value);
+        }
         Assert.AreEqual("True", history.Attribute("IsReadOnly")!.Value);
         Assert.AreEqual("True", history.Attribute("EnableRowVirtualization")!.Value);
         Assert.AreEqual("Recycling", history.Attribute("VirtualizingPanel.VirtualizationMode")!.Value);
@@ -302,8 +316,8 @@ public sealed partial class ConfigurationValidationTests
             .Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt.TextBrush").Attribute("Color")!.Value);
         Assert.AreEqual("True", document.Root.Attribute("UseLayoutRounding")!.Value);
         Assert.AreEqual("{Binding ElementName=RefreshButton}", document.Root.Attribute("FocusManager.FocusedElement")!.Value);
-        Assert.AreEqual("Once", document.Descendants().Single(element => element.Name.LocalName == "DataGrid")
-            .Attribute("KeyboardNavigation.TabNavigation")!.Value);
+        foreach (var grid in document.Descendants().Where(element => element.Name.LocalName == "DataGrid"))
+        { Assert.AreEqual("Once", grid.Attribute("KeyboardNavigation.TabNavigation")!.Value); }
         var manifest = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/app.manifest"));
         XNamespace settings = "http://schemas.microsoft.com/SMI/2016/WindowsSettings";
         Assert.AreEqual("PerMonitorV2", manifest.Descendants(settings + "dpiAwareness").Single().Value);

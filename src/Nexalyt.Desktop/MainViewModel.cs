@@ -42,6 +42,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private bool _gpuChanged;
     private bool _gpuPresentationFailed;
     private IReadOnlyList<GpuAdapterCard> _gpuAdapters = Array.Empty<GpuAdapterCard>();
+    private readonly ObservableCollection<PerformanceCounterRow> _counterRows = [];
+    private readonly ReadOnlyObservableCollection<PerformanceCounterRow> _counterView;
+    private PerformanceCounterSnapshot? _counterSnapshot, _lastCounterAccepted;
+    private string? _counterError = "CounterSourceNotIncluded";
+    private bool _counterChanged, _counterPresentationFailed;
+    private long _counterAcceptedAt;
+    private string? _counterPublishedStatus, _counterPublishedDetails;
     private CancellationTokenSource? _readCancellation;
     private Task? _cancelRequest;
     private TaskCompletionSource? _drained;
@@ -128,6 +135,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(displayMaximumAge));
         }
 
+        _counterView = new(_counterRows);
+        _counterPublishedStatus = CounterStatus; _counterPublishedDetails = CounterDetails;
         Cards = new ReadOnlyObservableCollection<MetricCard>(_cards);
         HistoryReadings = new ReadOnlyObservableCollection<MetricObservation>(_historyReadings);
         foreach (var card in MissingCards(privatePreview ? enableMonitoring ? "LivePreparing" : "PreviewDeploymentUnavailable" : enableMonitoring ? "MonitoringNotStarted" : "NotLoaded")) { _cards.Add(card); }
@@ -151,6 +160,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         : "Reported startup display adapters. Desktop association does not establish GPU activity, sleep or integrated/discrete role.";
     public string GpuDetails => _gpuInventory is not { } inventory ? "No accepted inventory snapshot."
         : $"API: {inventory.SourceApi}; quality: {inventory.Quality}; captured UTC: {inventory.TimestampUtc:O}; limited: {inventory.IsTruncated}. Session-local aliases, not physical identity. Inventory is not refreshed during this session.";
+    public IReadOnlyList<PerformanceCounterRow> CounterRows => _counterPresentationFailed ? Array.Empty<PerformanceCounterRow>() : _counterView;
+    public string CounterStatus => _counterPresentationFailed ? "Additional counter display is unavailable. CPU/RAM monitoring is unaffected."
+        : _counterSnapshot?.SourceQuality == MeasurementQuality.Synthetic ? "Supplied test counters — not your hardware."
+        : _counterError switch
+        {
+            "CounterSourceRejected" => "Additional counter data failed validation. No value is displayed; CPU/RAM monitoring continues.",
+            "CounterSourceUnavailable" => "Additional counters could not be read. No hardware failure is inferred.",
+            "CounterSourceExpired" => "Additional counter values expired. A fresh source snapshot is required.",
+            "CounterSourceStopped" => "Additional counters are stopped. No current value is displayed.",
+            _ => _counterSnapshot is null ? "GPU engine and disk activity counters are not included in this Preview."
+                : _counterSnapshot.Reason == "PdhWarmup" ? "Waiting for another valid counter snapshot."
+                : "Additional counters received. Device mapping is unverified; inspect Advanced Details.",
+        };
+    public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. VRAM, temperature and health remain unavailable.";
+    public string CounterDetails => _counterSnapshot is not { } snapshot ? "No accepted performance-counter snapshot."
+        : $"PDH schema {snapshot.SchemaVersion}; sequence {snapshot.Sequence}; source quality {snapshot.SourceQuality}; reason {snapshot.Reason ?? "None"}; capture {snapshot.CaptureStarted}..{snapshot.CaptureCompleted} @ {snapshot.TimestampFrequency} Hz; UTC {snapshot.TimestampUtc:O}. Redacted session aliases; no physical-device mapping.";
+
+
     public bool IsPrivatePreview { get; }
     public bool DiagnosticsEnabled
     {
@@ -395,6 +422,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             // After warmup,Live stays Ready while the next bounded read runs;freshness still expires old values.
             if (!monitoringRead || State != DashboardState.Ready) { SetState(DashboardState.Refreshing); }
             var previous = _lastAccepted;
+            var previousCounters = _lastCounterAccepted;
             var result = await Task.Run(async () =>
             {
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -412,7 +440,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 { throw new InvalidDataException("ObservationContractViolation"); }
                 var outcome = HistoryFrame.TryCreate(observations, _capabilities, out var frame);
                 cancellation.Token.ThrowIfCancellationRequested();
-                return (Observations: observations, Frame: frame, Outcome: outcome, Inventory: inventory);
+                var counters = ReadCounterProjection(observations, previousCounters);
+                return (Observations: observations, Frame: frame, Outcome: outcome, Inventory: inventory, Counters: counters);
             }, cancellation.Token);
 
             // CancelAsync can defer linked-token callbacks: fence against the original request/Close before publication.
@@ -436,6 +465,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 _gpuAdapters = result.Inventory is { } inventory ? Array.AsReadOnly(inventory.Adapters.Select(adapter =>
                     new GpuAdapterCard(adapter, inventory.Quality == MeasurementQuality.Synthetic)).ToArray()) : Array.Empty<GpuAdapterCard>();
             }
+            SetCounterProjection(result.Counters.Snapshot, result.Counters.Rows, result.Counters.Error, receivedAt);
             _acceptedSessionId = observations[0].SessionId;
             _acceptedAt = receivedAt;
             _acceptedFrequency = receivedFrequency;
@@ -738,6 +768,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             preserveHistory && _monitoringFailure is not null ? _monitoringFailure : "MonitorStopped"));
         SetState(DashboardState.Stopped);
         _lastAccepted = null;
+        _lastCounterAccepted = null;
         if (!preserveHistory) { ClearHistoryCore(); }
     }
 
@@ -769,6 +800,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             }
             _retiredSessionId = _acceptedSessionId;
             _lastAccepted = null;
+            _lastCounterAccepted = null;
             _monitoringUsed = false;
             _preserveStoppedHistory = false;
             _monitoringFailure = null;
@@ -797,6 +829,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     public void ExpireReadings()
     {
+        ExpireCounterReadings();
         if (State != DashboardState.Ready || !Cards.Any(card => card.Quality is MeasurementQuality.Measured or MeasurementQuality.Synthetic))
         {
             return;
@@ -927,6 +960,86 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         if (!_monitoringEnabled || State != DashboardState.Ready) { PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance))); }
     }
 
+    private (PerformanceCounterSnapshot? Snapshot, PerformanceCounterRow[] Rows, string? Error) ReadCounterProjection(
+        ReadOnlyCollection<MetricObservation> observations, PerformanceCounterSnapshot? previous)
+    {
+        try
+        {
+            var snapshot = (_provider as IPerformanceCounterSnapshotProvider)?.PerformanceCounters;
+            if (snapshot is null) { return (null, [], "CounterSourceNotIncluded"); }
+            var first = observations[0];
+            var now = _time.GetTimestamp();
+            var utc = _time.GetUtcNow();
+            if (snapshot.SessionId != first.SessionId || snapshot.ProviderId != _providerId || snapshot.Sequence != first.Sequence ||
+                snapshot.TimestampFrequency != first.TimestampFrequency || snapshot.TimestampFrequency != _time.TimestampFrequency ||
+                snapshot.CaptureCompleted > now || snapshot.CaptureStarted < observations.Min(item => item.CaptureStarted) ||
+                snapshot.TimestampUtc > utc || utc - snapshot.TimestampUtc > _displayMaximumAge ||
+                snapshot.Readings.Any(item => utc - item.Measurement.TimestampUtc > _displayMaximumAge) ||
+                (previous is not null && previous.SessionId == snapshot.SessionId &&
+                    (snapshot.Sequence <= previous.Sequence || snapshot.CaptureStarted < previous.CaptureCompleted)) ||
+                (IsPrivatePreview && snapshot.SourceQuality == MeasurementQuality.Synthetic))
+            { return (null, [], "CounterSourceRejected"); }
+            return (snapshot, snapshot.Readings.Select(reading => new PerformanceCounterRow(reading)).ToArray(), null);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        { return (null, [], "CounterSourceUnavailable"); } // Isolate optional-source faults;never expose exception text.
+    }
+
+    private void SetCounterProjection(PerformanceCounterSnapshot? snapshot, PerformanceCounterRow[] rows, string? error, long receivedAt)
+    {
+        if (_counterPresentationFailed) { return; }
+        if (snapshot is null && _counterSnapshot is null && error == _counterError && rows.Length == 0 && _counterRows.Count == 0) { return; }
+        _counterSnapshot = snapshot; _counterError = error; _counterAcceptedAt = receivedAt;
+        if (snapshot is not null) { _lastCounterAccepted = snapshot; }
+        try
+        {
+            while (_counterRows.Count > rows.Length) { _counterRows.RemoveAt(_counterRows.Count - 1); }
+            for (var i = 0; i < rows.Length; i++)
+            {
+                if (i < _counterRows.Count) { _counterRows[i] = rows[i]; }
+                else { _counterRows.Add(rows[i]); }
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _counterPresentationFailed = true; _counterSnapshot = null;
+            try { _counterRows.Clear(); } catch (Exception nested) when (nested is not OutOfMemoryException) { }
+        }
+        _counterChanged = true;
+    }
+
+    internal void ExpireCounterReadings()
+    {
+        if (_counterSnapshot is not { } snapshot) { return; }
+        var now = _time.GetTimestamp();
+        if (_time.TimestampFrequency != snapshot.TimestampFrequency || now < _counterAcceptedAt ||
+            _time.GetElapsedTime(_counterAcceptedAt, now) > _displayMaximumAge ||
+            _time.GetUtcNow() - snapshot.TimestampUtc > _displayMaximumAge || _time.GetUtcNow() < snapshot.TimestampUtc)
+        { SetCounterProjection(null, [], "CounterSourceExpired", now); }
+    }
+
+    internal void FlushCounterPresentation()
+    {
+        if (!_counterChanged) { return; }
+        _counterChanged = false;
+        try
+        {
+            // Stable ItemsSource already observes bounded slot changes;no redundant reset or state announcement.
+            if (_counterPresentationFailed) { PropertyChanged?.Invoke(this, new(nameof(CounterRows))); }
+            var status = CounterStatus; var details = CounterDetails;
+            if (_counterPublishedStatus != status)
+            { _counterPublishedStatus = status; PropertyChanged?.Invoke(this, new(nameof(CounterStatus))); }
+            if (_counterPublishedDetails != details)
+            { _counterPublishedDetails = details; PropertyChanged?.Invoke(this, new(nameof(CounterDetails))); }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            _counterPresentationFailed = true; _counterSnapshot = null;
+            try { _counterRows.Clear(); } catch (Exception nested) when (nested is not OutOfMemoryException) { }
+        }
+    }
+
+
     internal void FlushGpuPresentation()
     {
         if (!_gpuChanged) { return; }
@@ -949,6 +1062,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         {
             _gpuInventory = null; _gpuAdapters = Array.Empty<GpuAdapterCard>(); _gpuChanged = true;
         }
+        if (state is DashboardState.Cancelled or DashboardState.Faulted or DashboardState.Stopping or DashboardState.Stopped)
+        { SetCounterProjection(null, [], "CounterSourceStopped", _time.GetTimestamp()); }
         var previous = _state;
         _state = state;
         if (previous != state)

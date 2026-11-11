@@ -166,6 +166,47 @@
           </Expander>
         </StackPanel>
       </GroupBox>
+      <GroupBox x:Name="PerformanceCounterPanel" Header="GPU / disk activity" Margin="0,8,0,12" Padding="12">
+        <StackPanel>
+          <TextBlock Text="{Binding CounterStatus}" TextWrapping="Wrap" />
+          <Expander Header="Advanced Details — unassigned counters" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <StackPanel>
+              <TextBlock Text="{Binding CounterScopeNotice}" TextWrapping="Wrap" Margin="0,0,0,8" />
+              <DataGrid x:Name="PerformanceCounterGrid" ItemsSource="{Binding CounterRows}" AutoGenerateColumns="False" IsReadOnly="True"
+                        CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" ClipboardCopyMode="None"
+                        Height="220" EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                        VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
+                        SelectionMode="Single" SelectionUnit="FullRow" KeyboardNavigation.TabNavigation="Once"
+                        AutomationProperties.Name="Unassigned source counters, not physical device measurements">
+                <DataGrid.RowStyle>
+                  <Style TargetType="{x:Type DataGridRow}">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                  </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Counter" Binding="{Binding Name}" />
+                  <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" />
+                  <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" />
+                  <DataGridTextColumn Header="Source quality" Binding="{Binding Quality}" />
+                </DataGrid.Columns>
+                <DataGrid.RowDetailsTemplate>
+                  <DataTemplate DataType="{x:Type local:PerformanceCounterRow}">
+                    <StackPanel Margin="12">
+                      <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Observation.Alias, StringFormat='Source alias: {0}'}" />
+                      <TextBlock Text="{Binding Observation.Measurement.Value, TargetNullValue=N/A, StringFormat='Raw source value: {0}'}" />
+                      <TextBlock Text="{Binding Observation.Measurement.TimestampUtc, StringFormat='Source UTC: {0:O}'}" />
+                      <TextBlock Text="{Binding Reason, StringFormat='Source reason: {0}'}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
+              </DataGrid>
+              <TextBlock Text="{Binding CounterDetails}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </StackPanel>
+          </Expander>
+        </StackPanel>
+      </GroupBox>
+
       <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
         <StackPanel>
           <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />

@@ -1,0 +1,234 @@
+using System.Collections;
+using System.Collections.Specialized;
+using System.Globalization;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Contracts;
+using Nexalyt.Desktop;
+using Nexalyt.Domain;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+[DoNotParallelize]
+public sealed class PerformanceCounterProjectionTests
+{
+    [TestMethod]
+    [DataRow("pid_999")]
+    [DataRow(@"C:\private")]
+    [DataRow("engine-instance-256")]
+    [DataRow("engine-instance--01")]
+    [DataRow("disk-32")]
+    public void IdentityOnlyAcceptsBoundedOpaqueCounterAliases(string alias)
+    {
+        Assert.Throws<ArgumentException>(() => Reading(alias.StartsWith("disk", StringComparison.Ordinal)
+            ? PerformanceCounterKind.DiskReadBytesPerSecond : PerformanceCounterKind.GpuEngineInstance, alias, 0));
+    }
+
+    [TestMethod]
+    public void SnapshotCopiesOnceRejectsOverflowDuplicateAndUnsafeDiagnosticText()
+    {
+        var input = new[] { Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", 0) };
+        var snapshot = Snapshot(input);
+        input[0] = Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-001", 1);
+        Assert.AreEqual("engine-instance-000", snapshot.Readings[0].Alias);
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<PerformanceCounterReading>)snapshot.Readings).Clear());
+        Assert.Throws<ArgumentException>(() => Snapshot([input[0], input[0]]));
+        Assert.Throws<ArgumentException>(() => Snapshot(new PerformanceCounterReading[257]));
+        Assert.Throws<ArgumentException>(() => new PerformanceCounterReading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000",
+            new("gpu.engine.instance.utilization", 0, "%", DateTimeOffset.UnixEpoch, "Windows.PDH/v1", MeasurementQuality.Synthetic, "private-pid")));
+        var changing = new ChangingCountList(input[0]); _ = Snapshot(changing); Assert.AreEqual(1, changing.CountCalls);
+        var json = JsonSerializer.Serialize(snapshot);
+        Assert.IsFalse(json.Contains("pid_", StringComparison.Ordinal)); Assert.IsFalse(json.Contains("C:\\", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void UnitsZeroMissingAndSyntheticProvenanceRemainExplicit()
+    {
+        var tiny = new PerformanceCounterRow(Reading(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", 1));
+        Assert.AreEqual("< 0.01", tiny.ValueText); Assert.AreEqual("MiB/s", tiny.Unit);
+        Assert.AreEqual(1, tiny.Observation.Measurement.Value);
+        Assert.AreEqual("0", new PerformanceCounterRow(Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", 0)).ValueText);
+        var missing = new PerformanceCounterRow(new(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000",
+            new("gpu.engine.instance.utilization", null, "%", DateTimeOffset.UnixEpoch, "Windows.PDH/v1", MeasurementQuality.Unavailable, "PdhWarmup")));
+        Assert.AreEqual("N/A", missing.ValueText); StringAssert.Contains(missing.Scope, "not total GPU");
+        Assert.Throws<ArgumentException>(() => new PerformanceCounterSnapshot(Guid.NewGuid(), "fixture", 0, 1, 2, 1000,
+            DateTimeOffset.UnixEpoch, MeasurementQuality.Measured, [Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", 1)]));
+    }
+
+    [TestMethod]
+    [DataRow("session")]
+    [DataRow("provider")]
+    [DataRow("sequence")]
+    [DataRow("future")]
+    [DataRow("old-utc")]
+    [DataRow("old-value")]
+    [DataRow("frequency")]
+    [DataRow("replay")]
+    public async Task WrongSourceOrStaleCounterDataCannotReplaceHealthyNumericLive(string fault)
+    {
+        var clock = new Clock(); var source = new Source(clock);
+        await using var model = new MainViewModel(source, clock);
+        await model.LoadAsync(default); Assert.HasCount(3, model.CounterRows);
+        clock.Advance(1); source.Fault = fault;
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        Assert.AreEqual(DashboardState.Ready, model.State);
+        Assert.IsNotNull(model.Cards[0].Observation!.Measurement.Value);
+        Assert.HasCount(0, model.CounterRows); StringAssert.Contains(model.CounterStatus, "failed validation");
+        clock.Advance(1); source.Fault = null; await model.LoadAsync(default);
+        Assert.HasCount(3, model.CounterRows); // A later correlated snapshot is accepted,not the rejected/replayed one.
+    }
+
+    [TestMethod]
+    public async Task GetterFailureAndSyntheticPreviewDataStayIsolatedAndPrivateSafe()
+    {
+        var clock = new Clock(); var source = new Source(clock) { Fault = "getter" };
+        await using (var model = new MainViewModel(source, clock))
+        {
+            await model.LoadAsync(default); Assert.AreEqual(DashboardState.Ready, model.State);
+            StringAssert.Contains(model.CounterStatus, "could not be read"); Assert.HasCount(0, model.CounterRows);
+            Assert.IsFalse(model.CounterStatus.Contains("private-path", StringComparison.Ordinal));
+        }
+        source = new(clock) { NumericQuality = MeasurementQuality.Measured };
+        await using var preview = new MainViewModel(source, clock, privatePreview: true);
+        await preview.LoadAsync(default);
+        Assert.AreEqual(DashboardState.Ready, preview.State); Assert.HasCount(0, preview.CounterRows);
+        StringAssert.Contains(preview.CounterStatus, "failed validation");
+    }
+
+    [TestMethod]
+    public async Task ThirtyUpdatesKeepBoundedStableItemsSourceAndExpireWithoutTouchingNumericHistory()
+    {
+        var clock = new Clock(); var source = new Source(clock);
+        await using var model = new MainViewModel(source, clock);
+        var rows = model.CounterRows; var resets = 0; var statusNotifications = 0; var rowsNotifications = 0;
+        model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.CounterStatus)) { statusNotifications++; } if (e.PropertyName == nameof(MainViewModel.CounterRows)) { rowsNotifications++; } };
+        ((INotifyCollectionChanged)rows).CollectionChanged += (_, e) => { if (e.Action == NotifyCollectionChangedAction.Reset) { resets++; } };
+        for (var i = 0; i < 30; i++)
+        {
+            await model.LoadAsync(default); Assert.AreSame(rows, model.CounterRows); Assert.HasCount(3, rows);
+            model.FlushCounterPresentation(); clock.Advance(1);
+        }
+        Assert.AreEqual(0, resets); Assert.AreEqual(1, statusNotifications); Assert.AreEqual(0, rowsNotifications); Assert.AreEqual(30, model.HistoryFrameCount);
+        StringAssert.Contains(model.CounterStatus, "test counters");
+        clock.Advance(5.001); model.ExpireReadings(); model.FlushCounterPresentation();
+        Assert.HasCount(0, rows); StringAssert.Contains(model.CounterStatus, "expired"); Assert.AreEqual(30, model.HistoryFrameCount);
+        await model.StopAsync(); model.FlushCounterPresentation(); Assert.HasCount(0, rows);
+    }
+
+    [TestMethod]
+    public async Task StopFencesLateCounterPublicationAndThrowingPresentationObserverCannotBlockCleanup()
+    {
+        var clock = new Clock(); var source = new Source(clock);
+        await using var model = new MainViewModel(source, clock);
+        await model.LoadAsync(default);
+        source.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously); source.Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        clock.Advance(1);
+        var read = model.LoadAsync(default); await source.Entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var stop = model.StopAsync();
+        try { Assert.IsFalse(stop.IsCompleted); }
+        finally { source.Gate.TrySetResult(); await read; await stop; }
+        model.FlushCounterPresentation(); Assert.HasCount(0, model.CounterRows); Assert.AreEqual(DashboardState.Stopped, model.State);
+        source = new(clock);
+        await using var observed = new MainViewModel(source, clock);
+        observed.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.CounterStatus)) { throw new InvalidOperationException("private-observer"); } };
+        await observed.LoadAsync(default); observed.FlushCounterPresentation();
+        Assert.HasCount(0, observed.CounterRows);
+        await observed.StopAsync(); Assert.AreEqual(DashboardState.Stopped, observed.State);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    public async Task ActualCompiledCounterPanelShowsSuppliedQualityAndClearsOnStopWithoutShowingWindow()
+    {
+        var clock = new Clock(); var source = new Source(clock);
+        await using var model = new MainViewModel(source, clock);
+        var window = new MainWindow(model);
+        var uiThread = Environment.CurrentManagedThreadId;
+        try
+        {
+            await model.LoadAsync(default); model.FlushCounterPresentation();
+            Assert.AreNotEqual(uiThread, source.LastGetterThread);
+            var panel = (GroupBox)window.FindName("PerformanceCounterPanel");
+            var stack = (StackPanel)panel.Content;
+            var expander = (Expander)stack.Children[1]; Assert.IsFalse(expander.IsExpanded);
+            expander.IsExpanded = true;
+            var grid = (DataGrid)window.FindName("PerformanceCounterGrid");
+            var surface = (FrameworkElement)window.Content;
+            surface.Measure(new Size(960, 2200)); surface.Arrange(new Rect(0, 0, 960, 2200)); surface.UpdateLayout();
+            Assert.HasCount(3, grid.Items); Assert.IsFalse(window.IsVisible);
+            StringAssert.Contains(((TextBlock)stack.Children[0]).Text, "test counters");
+            Assert.AreEqual("GPU engine counter 1", ((PerformanceCounterRow)grid.Items[0]).Name);
+            StringAssert.Contains(((PerformanceCounterRow)grid.Items[0]).AccessibleName, "Synthetic");
+            Assert.IsTrue(grid.EnableRowVirtualization && grid.EnableColumnVirtualization);
+            await model.StopAsync(); model.FlushCounterPresentation(); surface.UpdateLayout(); Assert.HasCount(0, grid.Items);
+        }
+        finally { window.DataContext = null; window.Close(); }
+    }
+
+    private static PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double value) =>
+        new(kind, alias, new(kind == PerformanceCounterKind.GpuEngineInstance ? "gpu.engine.instance.utilization" :
+            kind == PerformanceCounterKind.DiskReadBytesPerSecond ? "storage.physical.read.rate" : "storage.physical.write.rate",
+            value, kind == PerformanceCounterKind.GpuEngineInstance ? "%" : "B/s", DateTimeOffset.UnixEpoch,
+            "Windows.PDH/v1", MeasurementQuality.Synthetic));
+    private static PerformanceCounterSnapshot Snapshot(IReadOnlyList<PerformanceCounterReading> readings) =>
+        new(Guid.NewGuid(), "fixture/counters", 0, 10, 20, 1000, DateTimeOffset.UnixEpoch, MeasurementQuality.Synthetic, readings);
+
+    private sealed class ChangingCountList(PerformanceCounterReading value) : IReadOnlyList<PerformanceCounterReading>
+    {
+        public int CountCalls { get; private set; }
+        public int Count => ++CountCalls == 1 ? 1 : int.MaxValue;
+        public PerformanceCounterReading this[int index] => value;
+        public IEnumerator<PerformanceCounterReading> GetEnumerator() => ((IEnumerable<PerformanceCounterReading>)new[] { value }).GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+    private sealed class Clock : TimeProvider
+    {
+        private long _tick = 10000;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => _tick;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddMilliseconds(_tick);
+        public void Advance(double seconds) => _tick += (long)(seconds * 1000);
+    }
+    private sealed class Source(Clock clock) : IObservationProvider, IPerformanceCounterSnapshotProvider
+    {
+        private long _sequence; private PerformanceCounterSnapshot? _snapshot;
+        private readonly Guid _session = Guid.NewGuid();
+        public string Id => "fixture/counter-ui";
+        public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("fixture.value", "%", "Supplied", "fixture")];
+        public string? Fault;
+        public MeasurementQuality NumericQuality = MeasurementQuality.Synthetic;
+        public TaskCompletionSource? Gate, Entered;
+        public int LastGetterThread;
+        public PerformanceCounterSnapshot? PerformanceCounters
+        {
+            get
+            {
+                LastGetterThread = Environment.CurrentManagedThreadId;
+                return Fault == "getter" ? throw new IOException("private-path") : _snapshot;
+            }
+        }
+        public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken token)
+        {
+            var sequence = _sequence++; var now = clock.GetTimestamp(); var utc = clock.GetUtcNow();
+            if (Gate is not null) { Entered!.TrySetResult(); await Gate.Task; } // Deliberately ignores cancellation for late-result fencing.
+            var readingUtc = Fault == "old-value" ? utc.AddSeconds(-10) : utc;
+            var raw = new[] {
+                new PerformanceCounterReading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", new("gpu.engine.instance.utilization", 0, "%", readingUtc, "Windows.PDH/v1", MeasurementQuality.Synthetic)),
+                new PerformanceCounterReading(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", new("storage.physical.read.rate", 1, "B/s", readingUtc, "Windows.PDH/v1", MeasurementQuality.Synthetic)),
+                new PerformanceCounterReading(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", new("storage.physical.write.rate", 1048576, "B/s", readingUtc, "Windows.PDH/v1", MeasurementQuality.Synthetic)) };
+            if (Fault == "old-utc")
+            {
+                utc = utc.AddSeconds(-10); raw = raw.Select(item => new PerformanceCounterReading(item.Kind, item.Alias,
+                new(item.Measurement.MetricId, item.Measurement.Value, item.Measurement.Unit, utc, "Windows.PDH/v1", MeasurementQuality.Synthetic))).ToArray();
+            }
+            _snapshot = new(Fault == "session" ? Guid.NewGuid() : _session, Fault == "provider" ? "other" : Id,
+                Fault is "sequence" or "replay" ? 0 : sequence, now - 2, Fault == "future" ? now + 1 : now - 1,
+                Fault == "frequency" ? 2000 : 1000, utc, MeasurementQuality.Synthetic, raw);
+            IReadOnlyList<MetricObservation> observations = [new(_session, "fixture", "v1", Capabilities[0], sequence, now - 2, now - 1, 1000,
+                null, 0, new("fixture.value", 25, "%", clock.GetUtcNow(), Id, NumericQuality))];
+            return observations;
+        }
+    }
+}

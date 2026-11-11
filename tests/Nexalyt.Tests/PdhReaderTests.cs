@@ -326,6 +326,25 @@ public sealed class PdhReaderTests
     }
 
 
+    [TestMethod]
+    public void CaptureBridgePreservesRedactedSourceValuesAndRejectsBadIdentityBeforeReading()
+    {
+        var api = new FakeApi(); var clock = new Clock(); var session = Guid.NewGuid();
+        using var reader = new PdhReader(api, clock);
+        Assert.Throws<ArgumentException>(() => reader.Capture(Guid.Empty, "fixture", 0, default));
+        Assert.Throws<ArgumentException>(() => reader.Capture(session, @"C:\private", 0, default));
+        Assert.AreEqual(0, api.Opens);
+        var first = reader.Capture(session, "fixture/counters", 0, default);
+        Assert.AreEqual(Nexalyt.Domain.MeasurementQuality.Unavailable, first.SourceQuality);
+        clock.Advance(1);
+        var second = reader.Capture(session, "fixture/counters", 1, default);
+        Assert.AreEqual(session, second.SessionId); Assert.AreEqual(1, second.Sequence); Assert.AreEqual("fixture/counters", second.ProviderId);
+        Assert.AreEqual(Nexalyt.Domain.MeasurementQuality.Measured, second.SourceQuality);
+        Assert.AreEqual(3, second.Readings.Count); Assert.AreEqual(0, second.Readings[0].Measurement.Value);
+        Assert.IsFalse(JsonSerializer.Serialize(second).Contains("pid_", StringComparison.Ordinal));
+    }
+
+
     private sealed class Clock : TimeProvider
     {
         private long _tick;

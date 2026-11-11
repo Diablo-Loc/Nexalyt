@@ -440,6 +440,8 @@ public partial class MainWindow : Window
         _viewModel.FlushGpuPresentation();
         _viewModel.IsMinimized = WindowState == WindowState.Minimized;
         if (!_viewModel.IsMinimized) { _viewModel.ExpireReadings(); }
+        _viewModel.ExpireCounterReadings();
+        _viewModel.FlushCounterPresentation();
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
