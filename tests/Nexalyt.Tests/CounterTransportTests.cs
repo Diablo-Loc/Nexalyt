@@ -134,7 +134,7 @@ public sealed class CounterTransportTests
     }
 
     [TestMethod]
-    public void NativeDeploymentCannotOptInBeforeSeparateRuntimeCompositionReview()
+    public void NativeDeploymentCannotOptInWithoutMatchingReviewedCounterProfile()
     {
         string[] names = ["Nexalyt.CollectorHost.exe", "Nexalyt.CollectorHost.dll", "Nexalyt.CollectorHost.deps.json",
             "Nexalyt.CollectorHost.runtimeconfig.json", "Nexalyt.Modules.Telemetry.dll", "Nexalyt.Contracts.dll", "Nexalyt.Domain.dll"];
@@ -142,7 +142,7 @@ public sealed class CounterTransportTests
             names.ToDictionary(name => name, _ => new string('A', 64), StringComparer.Ordinal));
         var error = Assert.ThrowsExactly<ArgumentException>(() => new IsolatedObservationProvider(deployment,
             "fixture/counter", [Capability], TimeSpan.FromSeconds(2), enablePerformanceCounters: true));
-        StringAssert.Contains(error.Message, "CounterTransportFixtureOnly");
+        StringAssert.Contains(error.Message, "CounterProfileOptInMismatch");
     }
 
     [TestMethod]

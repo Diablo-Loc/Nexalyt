@@ -7,6 +7,8 @@ public sealed class CollectorProfile
 {
     public const string CpuRamName = "cpu-ram-v1";
     public const string CombinedName = "combined-preview-v1";
+    public const string PdhDiskName = "combined-pdh-disk-preview-v1";
+    public const string PdhGpuDiskName = "combined-pdh-preview-v1";
     public const string ProfileEnvironmentVariable = "NEXALYT_COLLECTOR_PROFILE";
     public const string VolumeEnvironmentVariable = "NEXALYT_COLLECTOR_VOLUME";
     private static readonly IReadOnlyList<MetricCapability> CombinedCatalog = Array.AsReadOnly<MetricCapability>(
@@ -15,7 +17,9 @@ public sealed class CollectorProfile
     public static CollectorProfile CpuRam { get; } = new(CpuRamName, null);
     public string Name { get; }
     public string? VolumeRoot { get; }
-    public bool IsCombined => Name == CombinedName;
+    public bool IsCombined => Name is CombinedName or PdhDiskName or PdhGpuDiskName;
+    public bool IncludesPerformanceCounters => Name is PdhDiskName or PdhGpuDiskName;
+    public bool IncludesGpuPerformanceCounters => Name == PdhGpuDiskName;
     public IReadOnlyList<MetricCapability> Capabilities => IsCombined ? CombinedCatalog : WindowsObservationProvider.CpuMemoryCapabilities;
 
     public static CollectorProfile Parse(string? name, string? volumeRoot)
@@ -25,11 +29,12 @@ public sealed class CollectorProfile
             if (volumeRoot is not null) { throw new ArgumentException("CpuRamProfileCannotSelectVolume", nameof(volumeRoot)); }
             return CpuRam;
         }
-        if (name != CombinedName || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
+        if (name is not (CombinedName or PdhDiskName or PdhGpuDiskName) || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
             volumeRoot[1] != ':' || volumeRoot[2] != '\\') { throw new ArgumentException("CollectorProfileInvalid"); }
-        return new(CombinedName, char.ToUpperInvariant(volumeRoot[0]) + volumeRoot[1..]);
+        return new(name, char.ToUpperInvariant(volumeRoot[0]) + volumeRoot[1..]);
     }
 
+    // Numeric/inventory composition only;reviewed host adds the optional owned PDH reader.
     public WindowsObservationProvider Compose(IWindowsSystemReader system, TimeProvider time, Guid session,
         IVolumeSpaceReader? volume = null, IDisplayAdapterReader? display = null)
     {

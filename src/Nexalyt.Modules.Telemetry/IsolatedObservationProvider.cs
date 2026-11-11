@@ -84,8 +84,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         if (profile is not null && (deployment is null || providerId != WindowsObservationProvider.ProviderId ||
             enableGpuInventory != profile.IsCombined || !catalog.SequenceEqual(profile.Capabilities)))
         { throw new ArgumentException("CollectorProfileCatalogMismatch", nameof(profile)); }
-        if (enablePerformanceCounters && (deployment is not null || profile is not null))
-        { throw new ArgumentException("CounterTransportFixtureOnly", nameof(enablePerformanceCounters)); }
+        if ((deployment is not null && enablePerformanceCounters != (profile?.IncludesPerformanceCounters == true)) ||
+            (profile is not null && enablePerformanceCounters != profile.IncludesPerformanceCounters))
+        { throw new ArgumentException("CounterProfileOptInMismatch", nameof(enablePerformanceCounters)); }
         _enablePerformanceCounters = enablePerformanceCounters;
         _enableGpuInventory = enableGpuInventory;
         _profile = profile;
@@ -327,6 +328,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         await CleanupAsync(graceful: true).ConfigureAwait(false);
         _previous = null;
         _stop.Dispose();
+        // Process exit/drain is not proof of successful provider/query close.
+        if (_profile?.IncludesPerformanceCounters == true && LastReadFailure is null && LastExitCode is not (null or 0))
+        { throw new IOException("CollectorCleanupUnconfirmed"); }
     }
 
     private async Task CleanupAsync(bool graceful = false)

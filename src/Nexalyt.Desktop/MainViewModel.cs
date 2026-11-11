@@ -173,7 +173,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 : _counterSnapshot.Reason == "PdhWarmup" ? "Waiting for another valid counter snapshot."
                 : "Additional counters received. Device mapping is unverified; inspect Advanced Details.",
         };
-    public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. VRAM, temperature and health remain unavailable.";
+    public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. Counter instances are fixed at session start; later games/hotplug may be absent. VRAM, temperature and health remain unavailable.";
     public string CounterDetails => _counterSnapshot is not { } snapshot ? "No accepted performance-counter snapshot."
         : $"PDH schema {snapshot.SchemaVersion}; sequence {snapshot.Sequence}; source quality {snapshot.SourceQuality}; reason {snapshot.Reason ?? "None"}; capture {snapshot.CaptureStarted}..{snapshot.CaptureCompleted} @ {snapshot.TimestampFrequency} Hz; UTC {snapshot.TimestampUtc:O}. Redacted session aliases; no physical-device mapping.";
 

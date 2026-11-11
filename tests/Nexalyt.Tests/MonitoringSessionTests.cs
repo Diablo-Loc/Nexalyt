@@ -1149,6 +1149,8 @@ public sealed class MonitoringSessionTests
     [DataRow(null, null, false)]
     [DataRow(CollectorProfile.CpuRamName, null, false)]
     [DataRow(CollectorProfile.CombinedName, "c:\\", true)]
+    [DataRow(CollectorProfile.PdhDiskName, @"c:\", true)]
+    [DataRow(CollectorProfile.PdhGpuDiskName, @"c:\", true)]
     public void ManifestAndProfileSelectionAreExplicitAndBackwardCompatible(string? name, string? root, bool combined)
     {
         var profile = CollectorProfile.Parse(name, root);

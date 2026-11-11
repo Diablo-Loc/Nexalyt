@@ -135,6 +135,7 @@
     "src/Nexalyt.Modules.Telemetry/GpuInventoryCapture.cs",
     "src/Nexalyt.Modules.Telemetry/HistoryFrame.cs",
     "src/Nexalyt.Modules.Telemetry/InMemoryHistoryBuffer.cs",
+    "src/Nexalyt.Modules.Telemetry/PdhObservationProvider.cs",
     "src/Nexalyt.Modules.Telemetry/PdhReader.cs",
     "src/Nexalyt.Modules.Telemetry/VolumeSpaceReader.cs",
     "src/Nexalyt.Modules.Telemetry/WindowsDisplayAdapterReader.cs",

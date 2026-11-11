@@ -42,7 +42,9 @@ $cases = @(
     @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsDisplayAdapterReader.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'GPU binding source drift:*' }
     @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsDisplayAdapterReader()'; Reason = 'Native access/activation outside compile-only boundary:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsPdhApi.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'PDH binding source drift:*' }
-    @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsPdhApi()'; Reason = 'PDH activation outside dormant binding is forbidden:*' }
+    @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsPdhApi()'; Reason = 'PDH activation outside reviewed host is forbidden:*' }
+    @{ Path = 'src/Other.cs'; Text = 'new WindowsPdhApi()'; Reason = 'PDH activation outside reviewed host is forbidden:*' }
+    @{ Path = 'src/Nexalyt.CollectorHost/Program.cs'; Text = 'new WindowsPdhApi()'; Reason = 'Collector host source drift:*' }
     @{ Path = 'src/Other.cs'; Text = 'Process.Start("command")'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Other.cs'; Text = 'process.Kill()'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'; Text = 'Process.Start("arbitrary.exe")'; Reason = 'Collector lifecycle source drift:*' }

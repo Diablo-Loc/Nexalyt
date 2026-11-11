@@ -19,7 +19,8 @@ public partial class App : Application
             var manifest = privatePreview ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "preview.json")) : e.Args[1];
             _lab = await Task.Run(() => DevelopmentLab.Open(manifest, privatePreview));
             provider = new IsolatedObservationProvider(_lab.Deployment, WindowsObservationProvider.ProviderId,
-                _lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: _lab.Profile.IsCombined, profile: _lab.Profile);
+                _lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: _lab.Profile.IsCombined, profile: _lab.Profile,
+                enablePerformanceCounters: _lab.Profile.IncludesPerformanceCounters);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

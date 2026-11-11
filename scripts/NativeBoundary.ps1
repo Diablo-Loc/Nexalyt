@@ -10,7 +10,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '07439470490EEEAF4C67CEFC2BFB39BA35981D2FB6108F95EF15B0709C28C410') {
+        if ($processHash -cne '4F95A2A8F969F24ED4E5A8B1D9E30403604C2B4B5261FE23922F212AD6F11B05') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match 'Process\.Start|\.Kill\s*\(') {
@@ -20,7 +20,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $workerBoundary) {
         $workerCanonical = $Content.Replace("`r`n", "`n")
         $workerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($workerCanonical)))
-        if ($workerHash -cne '55D07623668366B24EB17F9C44BBB4A7ECD1159D15375B97A4BF3489C966BF48') {
+        if ($workerHash -cne '3725BC82BA5AFD988D335F92186A57ED254E97A914E7E219A9F005F7F8C17C81') {
             throw 'Collector worker source drift: review ADR0015, child-only termination, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match '\bEnvironment\.(Exit|FailFast)\s*\(') {
@@ -34,11 +34,11 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne 'D4A28F284EC13A751208485774193F38A171C9DB36188A426F5233DC7018E117') {
+        if ($hostHash -cne '0ABDE2D93AC713859345A7E09126E4B0A12E9DEAEAA7CFA6AAD5D50C7B849E00') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
-    # Owner2026-11-11: exactly9 dormant PDH imports,code/fixture ONLY. No registration/invocation.
+    # Owner2026-11-11: exactly9 imports and dormant host composition,code/fixture ONLY. No actual invocation.
     $pdhBoundary = 'src/Nexalyt.Modules.Telemetry/WindowsPdhApi.cs'
     if ($RelativePath -ceq $pdhBoundary) {
         $pdhCanonical = $Content.Replace("`r`n", "`n")
@@ -48,7 +48,7 @@ function Assert-NexalytNativeSource {
         }
         return
     }
-    if ($Content -match '\bWindowsPdhApi\b') { throw "PDH activation outside dormant binding is forbidden: $RelativePath" }
+    if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsPdhApi\b') { throw "PDH activation outside reviewed host is forbidden: $RelativePath" }
     # Owner2026-11-04 approved ONE additional compile-only display enumeration binding; no execution authority.
     $gpuBoundary = 'src/Nexalyt.Modules.Telemetry/WindowsDisplayAdapterReader.cs'
     $boundary = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'

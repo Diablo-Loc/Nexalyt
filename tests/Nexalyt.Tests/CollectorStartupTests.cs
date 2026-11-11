@@ -374,14 +374,17 @@ public sealed class CollectorStartupTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task ExplicitProfileTravelsThroughVerifiedBootstrapWithExactCatalogAndNoNativeSources(bool combined)
+    [DataRow(CollectorProfile.CpuRamName)]
+    [DataRow(CollectorProfile.CombinedName)]
+    [DataRow(CollectorProfile.PdhDiskName)]
+    [DataRow(CollectorProfile.PdhGpuDiskName)]
+    public async Task ExplicitProfileTravelsThroughVerifiedBootstrapWithExactCatalogAndNoNativeSources(string name)
     {
-        var profile = combined ? CollectorProfile.Parse(CollectorProfile.CombinedName, "c:\\") : CollectorProfile.CpuRam;
+        var profile = CollectorProfile.Parse(name, name == CollectorProfile.CpuRamName ? null : @"c:\");
+        var combined = profile.IsCombined;
         var (deployment, _) = CopyDeployment();
         await using var provider = new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId, profile.Capabilities,
-            TimeSpan.FromSeconds(5), enableGpuInventory: combined, profile: profile);
+            TimeSpan.FromSeconds(5), enableGpuInventory: combined, profile: profile, enablePerformanceCounters: profile.IncludesPerformanceCounters);
         Assert.IsFalse(provider.CleanupPending); Assert.IsNull(provider.GpuInventory);
         var first = await provider.ReadAsync(CancellationToken.None);
         Assert.HasCount(combined ? 7 : 2, first);
@@ -391,12 +394,72 @@ public sealed class CollectorStartupTests
         var second = await provider.ReadAsync(CancellationToken.None);
         Assert.AreEqual(first[0].SessionId, second[0].SessionId); Assert.AreEqual(1L, second[0].Sequence);
         Assert.AreSame(inventory, provider.GpuInventory);
+        Assert.AreEqual(profile.IncludesPerformanceCounters, provider.PerformanceCounters is not null);
+        if (provider.PerformanceCounters is { } counters)
+        {
+            Assert.HasCount(profile.IncludesGpuPerformanceCounters ? 3 : 2, counters.Readings);
+            Assert.AreEqual(second[0].Sequence, counters.Sequence); Assert.AreEqual(second[0].SessionId, counters.SessionId);
+            Assert.IsTrue(counters.Readings.All(item => item.Measurement.Quality == MeasurementQuality.Synthetic));
+            Assert.AreEqual(profile.IncludesGpuPerformanceCounters, counters.Readings.Any(item => item.Kind == PerformanceCounterKind.GpuEngineInstance));
+        }
         await provider.StopAsync(); Assert.AreEqual(0, provider.LastExitCode); Assert.IsFalse(provider.CleanupPending);
         Assert.ThrowsExactly<ArgumentException>(() => new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId,
             combined ? WindowsObservationProvider.CpuMemoryCapabilities : CollectorProfile.Parse(CollectorProfile.CombinedName, "C:\\").Capabilities,
             TimeSpan.FromSeconds(5), enableGpuInventory: combined, profile: profile));
     }
 
+    [TestMethod]
+    [DataRow("normal", false, 0)]
+    [DataRow("normal", true, 0)]
+    [DataRow("dispose-throw", true, CollectorWorker.ProtocolExitCode)]
+    [DataRow("dispose-hang", true, CollectorWorker.DeadlineExitCode)]
+    public async Task FactoryOwnsDisposalAtIdleEofAndExistingWatchdogContainsCloseFaults(string factory, bool read, int exit)
+    {
+        var nonce = Guid.NewGuid(); using var child = StartFixture(nonce, factory);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var stderr = child.StandardError.ReadToEndAsync();
+        try
+        {
+            var hello = new CollectorProtocol.Startup(1, nonce, "fixture/bootstrap");
+            await CollectorProtocol.WriteStartupAsync(child.StandardInput.BaseStream, hello, deadline.Token);
+            Assert.AreEqual(hello, await CollectorProtocol.ReadStartupAsync(child.StandardOutput.BaseStream, deadline.Token));
+            if (read)
+            {
+                await CollectorProtocol.WriteRequestAsync(child.StandardInput.BaseStream, new(1, Guid.NewGuid(), "fixture/bootstrap"), deadline.Token);
+                _ = await CollectorProtocol.ReadReplyAsync(child.StandardOutput.BaseStream, deadline.Token);
+            }
+            child.StandardInput.Close();
+            Assert.IsTrue(child.WaitForExit(5000)); Assert.AreEqual(exit, child.ExitCode);
+            await stderr;
+            // Fixture returns96 if factory result was not disposed exactly once on a normal return.
+        }
+        finally { await EndOwnedFixtureAsync(child); }
+    }
+
+    [TestMethod]
+    public async Task SuppliedProviderRunAsyncRetainsCallerOwnership()
+    {
+        await using var source = new IsolatedObservationProvider(Fixture, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Fixture))),
+            "fixture/managed-caller-owned", [Capability], TimeSpan.FromSeconds(5));
+        _ = await source.ReadAsync(default); await source.StopAsync();
+        Assert.AreEqual(0, source.LastExitCode); Assert.IsFalse(source.CleanupPending);
+        // Child returns96 if worker disposed its caller-owned provider;the caller disposes it after RunAsync returns.
+    }
+
+    [TestMethod]
+    public async Task CounterProfileRequiresMatchingOptInAndQueryCloseFailureCannotCountAsGracefulStop()
+    {
+        var (deployment, _) = CopyDeployment(); var profile = CollectorProfile.Parse(CollectorProfile.PdhDiskName, @"X:\");
+        Assert.ThrowsExactly<ArgumentException>(() => new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId,
+            profile.Capabilities, TimeSpan.FromSeconds(5), enableGpuInventory: true, profile: profile));
+        var source = new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId,
+            profile.Capabilities, TimeSpan.FromSeconds(5), enableGpuInventory: true, profile: profile, enablePerformanceCounters: true);
+        _ = await source.ReadAsync(default); Assert.IsNotNull(source.PerformanceCounters);
+        await Assert.ThrowsExactlyAsync<IOException>(() => source.StopAsync());
+        Assert.IsNull(source.PerformanceCounters); Assert.AreEqual(CollectorWorker.ProtocolExitCode, source.LastExitCode);
+        Assert.IsFalse(source.CleanupPending, "Process/pipe exit confirmed,not successful query disposal.");
+        await Assert.ThrowsExactlyAsync<IOException>(async () => await source.DisposeAsync());
+    }
     private static (CollectorDeployment Deployment, Dictionary<string, string> Hashes) CopyDeployment()
     {
         var directory = Path.Combine(Path.GetTempPath(), "Nexalyt-collector-" + Guid.NewGuid().ToString("N"));

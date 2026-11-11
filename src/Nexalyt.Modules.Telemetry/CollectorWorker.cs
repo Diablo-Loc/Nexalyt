@@ -14,13 +14,14 @@ public static class CollectorWorker
     public const string StartupEnvironmentVariable = "NEXALYT_COLLECTOR_SESSION";
     private static int _running;
 
+    // Supplied provider remains caller-owned. Only RunHostAsync owns its factory result.
     public static Task<int> RunAsync(IObservationProvider provider, Stream input, Stream output,
         CollectorProtocol.Request firstRequest, TimeSpan readTimeout)
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(firstRequest);
         return RunCoreAsync(() => provider, provider.Id, input, output, firstRequest, null,
-            readTimeout, TimeSpan.FromSeconds(10));
+            readTimeout, TimeSpan.FromSeconds(10), ownsProvider: false);
     }
 
     // Factory is invoked ONLY after startup validation, with EOF handling/watchdog already active.
@@ -29,12 +30,12 @@ public static class CollectorWorker
         Stream input, Stream output, Guid nonce, TimeSpan timeout, TimeSpan idleTimeout)
     {
         if (nonce == Guid.Empty) { throw new ArgumentException("ExplicitParentSessionRequired", nameof(nonce)); }
-        return RunCoreAsync(factory, providerId, input, output, null, nonce, timeout, idleTimeout);
+        return RunCoreAsync(factory, providerId, input, output, null, nonce, timeout, idleTimeout, ownsProvider: true);
     }
 
     private static async Task<int> RunCoreAsync(Func<IObservationProvider> factory, string providerId,
         Stream input, Stream output, CollectorProtocol.Request? firstRequest, Guid? nonce,
-        TimeSpan readTimeout, TimeSpan idleTimeout)
+        TimeSpan readTimeout, TimeSpan idleTimeout, bool ownsProvider)
     {
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
@@ -148,7 +149,7 @@ public static class CollectorWorker
             {
                 lock (gate)
                 {
-                    if (parentLost) { return 0; }
+                    if (parentLost) { break; }
                     active = true;
                     deadline = ExpiresAfter(readTimeout);
                 }
@@ -171,6 +172,13 @@ public static class CollectorWorker
             }
 
             await receive.Task.ConfigureAwait(false);
+            if (ownsProvider && provider is IDisposable disposable)
+            {
+                // EOF input thread has finished;no read/close race. Watchdog remains armed until disposal completes.
+                lock (gate) { active = true; deadline = ExpiresAfter(readTimeout); }
+                disposable.Dispose();
+                lock (gate) { if (Stopwatch.GetTimestamp() >= deadline) { Environment.Exit(DeadlineExitCode); } }
+            }
             return 0;
         }
         catch (Exception error) when (error is not OutOfMemoryException)

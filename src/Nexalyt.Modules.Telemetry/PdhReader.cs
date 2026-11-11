@@ -28,6 +28,7 @@ internal struct PdhFormattedValue
     [FieldOffset(8)] internal double Value;
 }
 
+internal enum PdhChannels { DiskReadWrite, GpuAndDiskReadWrite }
 internal enum PdhMetricKind { GpuEngineInstance, DiskReadBytesPerSecond, DiskWriteBytesPerSecond }
 internal sealed record PdhCounterReading(PdhMetricKind Kind, string Alias, Measurement Measurement);
 internal sealed record PdhChannelStatus(PdhMetricKind Kind, string? Reason);
@@ -48,6 +49,7 @@ internal sealed class PdhReader : IDisposable
         @"\PhysicalDisk(*)\Disk Write Bytes/sec"];
     private static readonly UnicodeEncoding StrictUnicode = new(false, false, true);
     private readonly IPdhApi _api;
+    private readonly PdhChannels _channels;
     private readonly TimeProvider _time;
     private readonly long _frequency;
     private readonly List<Counter> _counters = new(MaximumCounters);
@@ -68,9 +70,11 @@ internal sealed class PdhReader : IDisposable
         public string? Failure { get; set; }
     }
 
-    internal PdhReader(IPdhApi api, TimeProvider time)
+    internal PdhReader(IPdhApi api, TimeProvider time, PdhChannels channels)
     {
         ArgumentNullException.ThrowIfNull(api); ArgumentNullException.ThrowIfNull(time);
+        if (!Enum.IsDefined(channels)) { throw new ArgumentOutOfRangeException(nameof(channels)); }
+        _channels = channels;
         if (IntPtr.Size != 8 || time.TimestampFrequency <= 0) { throw new ArgumentException("PdhRequiresX64Clock", nameof(time)); }
         _api = api; _time = time; _frequency = time.TimestampFrequency; // Pure; no API call/allocation of native buffers.
     }
@@ -168,7 +172,7 @@ internal sealed class PdhReader : IDisposable
         var disks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            for (var channel = 0; channel < Paths.Length; channel++)
+            for (var channel = _channels == PdhChannels.DiskReadWrite ? 1 : 0; channel < Paths.Length; channel++)
             {
                 token.ThrowIfCancellationRequested();
                 // Count the temporary localization counter as well as retained counters.

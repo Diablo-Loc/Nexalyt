@@ -28,11 +28,16 @@ internal static class Program
             if (Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable) is { } selected)
             {
                 var profile = CollectorProfile.Parse(selected, Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable));
-                return await CollectorWorker.RunHostAsync(() => new PowerProvider("profile", profile), WindowsObservationProvider.ProviderId, input, output,
+                var source = new PowerProvider("profile", profile);
+                var result = await CollectorWorker.RunHostAsync(() => source, WindowsObservationProvider.ProviderId, input, output,
                     nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
+                return source.Disposals == 1 ? result : 96;
             }
-            return await CollectorWorker.RunHostAsync(() => CreateBootstrapProvider(output), "fixture/bootstrap", input, output,
-                nonce, TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(500));
+            ManagedProvider? created = null;
+            var code = await CollectorWorker.RunHostAsync(() => created = CreateBootstrapProvider(output), "fixture/bootstrap", input, output,
+                nonce, Environment.GetEnvironmentVariable("NEXALYT_FIXTURE_FACTORY") == "dispose-hang"
+                    ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(500));
+            return created?.Disposals == 1 ? code : 96;
         }
         var session = Guid.NewGuid();
         long sequence = 0;
@@ -66,12 +71,14 @@ internal static class Program
                     return await CollectorWorker.RunAsync(new PowerProvider(mode), input, output, request,
                     mode is "storage-hang" or "gpu-hang" ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(3));
                 }
-                if (mode is "managed" or "managed-hang" or "parent-loss")
+                if (mode is "managed" or "managed-hang" or "managed-caller-owned" or "parent-loss")
                 {
                     // Test-only last-resort self-exit: even a failing parent-loss assertion must not leave a fixture forever.
                     using var failsafe = new Timer(_ => Environment.Exit(99), null, TimeSpan.FromSeconds(30), Timeout.InfiniteTimeSpan);
-                    return await CollectorWorker.RunAsync(new ManagedProvider(request, output), input, output, request,
+                    using var source = new ManagedProvider(request, output);
+                    var result = await CollectorWorker.RunAsync(source, input, output, request,
                         mode == "managed-hang" ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(10));
+                    return source.Disposals == 0 ? result : 96; // RunAsync retains caller ownership.
                 }
                 if (mode == "supervisor") { return await RunSupervisorAsync(request, input, output); }
                 if (mode == "hang") { await Task.Delay(Timeout.Infinite); }
@@ -143,10 +150,17 @@ internal static class Program
 
     private static readonly MetricCapability PidCapability = new("fixture.pid", "count", "supplied-only", "test-only");
 
-    private sealed class ManagedProvider(CollectorProtocol.Request first, Stream output) : IObservationProvider
+    private sealed class ManagedProvider(CollectorProtocol.Request first, Stream output) : IObservationProvider, IDisposable
     {
         private readonly Guid _session = Guid.NewGuid();
         private long _sequence;
+        public int Disposals { get; private set; }
+        public void Dispose()
+        {
+            Disposals++;
+            if (Environment.GetEnvironmentVariable("NEXALYT_FIXTURE_FACTORY") == "dispose-hang") { Thread.Sleep(Timeout.Infinite); }
+            if (Environment.GetEnvironmentVariable("NEXALYT_FIXTURE_FACTORY") == "dispose-throw") { throw new IOException("FixtureCloseFailed"); }
+        }
         public string Id => first.ProviderId;
         public IReadOnlyList<MetricCapability> Capabilities { get; } = [first.ProviderId == "fixture/parent-loss"
             ? PidCapability : new("fixture.value", "%", "supplied-only", "test-only")];
@@ -209,7 +223,7 @@ internal static class Program
             return ValueTask.FromResult<IReadOnlyList<MetricObservation>>(Array.AsReadOnly<MetricObservation>([observation]));
         }
     }
-    private sealed class PowerProvider(string mode = "power", CollectorProfile? profile = null) : IObservationProvider, IGpuInventoryProvider
+    private sealed class PowerProvider(string mode = "power", CollectorProfile? profile = null) : IObservationProvider, IGpuInventoryProvider, IPerformanceCounterSnapshotProvider, IDisposable
     {
         private readonly WindowsObservationProvider _source = profile is not null
             ? profile.Compose(new PowerReader(), TimeProvider.System, Guid.NewGuid(), profile.IsCombined ? new VolumeReader() : null,
@@ -217,6 +231,14 @@ internal static class Program
             : new(new PowerReader(), TimeProvider.System,
             Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true, volumeReader: mode == "power" ? null : new VolumeReader(mode == "storage-hang"),
             gpuReader: mode.StartsWith("gpu", StringComparison.Ordinal) ? new DisplayReader(mode == "gpu-hang") : null);
+        public int Disposals { get; private set; }
+        public PerformanceCounterSnapshot? PerformanceCounters { get; private set; }
+        public void Dispose()
+        {
+            Disposals++; PerformanceCounters = null;
+            // Controlled supplied-data fault selection only;this executable never opens a volume/query.
+            if (profile?.IncludesPerformanceCounters == true && profile.VolumeRoot == @"X:\") { throw new IOException("FixtureCloseFailed"); }
+        }
         public string Id => profile is not null ? WindowsObservationProvider.ProviderId : "fixture/" + mode;
         public GpuInventorySnapshot? GpuInventory => _source.GpuInventory is not { } source ? null : new(mode == "gpu-forged" ? Guid.NewGuid() : source.SessionId, Id,
             source.CaptureStarted, source.CaptureCompleted, source.TimestampFrequency, source.TimestampUtc,
@@ -225,12 +247,25 @@ internal static class Program
         public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken token)
         {
             var values = await _source.ReadAsync(token);
-            return Array.AsReadOnly(values.Select(value => new MetricObservation(value.SessionId, "fixture", "1",
+            var result = values.Select(value => new MetricObservation(value.SessionId, "fixture", "1",
                 value.Capability, value.Sequence, value.CaptureStarted, value.CaptureCompleted, value.TimestampFrequency,
                 value.IntervalTicks, value.DiscardedReadCount,
                 new Measurement(value.Capability.MetricId, value.Measurement.Value, value.Capability.Unit,
                     value.Measurement.TimestampUtc, Id, value.Measurement.Quality == MeasurementQuality.Measured
-                        ? MeasurementQuality.Synthetic : value.Measurement.Quality, value.Measurement.Reason ?? "SuppliedPowerOnly"))).ToArray());
+                        ? MeasurementQuality.Synthetic : value.Measurement.Quality, value.Measurement.Reason ?? "SuppliedPowerOnly"))).ToArray();
+            if (profile?.IncludesPerformanceCounters == true)
+            {
+                // Supplied contract ONLY,not PdhReader/native/accuracy evidence. Real reader covered by managed FakeApi unit tests.
+                var first = result[0]; var utc = DateTimeOffset.UtcNow; var started = Stopwatch.GetTimestamp();
+                var readings = new List<PerformanceCounterReading> {
+                    new(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", new("storage.physical.read.rate", 1024, "B/s", utc, "Windows.PDH/v1", MeasurementQuality.Synthetic)),
+                    new(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", new("storage.physical.write.rate", 0, "B/s", utc, "Windows.PDH/v1", MeasurementQuality.Synthetic)) };
+                if (profile.IncludesGpuPerformanceCounters)
+                { readings.Add(new(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", new("gpu.engine.instance.utilization", 0, "%", utc, "Windows.PDH/v1", MeasurementQuality.Synthetic))); }
+                PerformanceCounters = new(first.SessionId, Id, first.Sequence, started, Stopwatch.GetTimestamp(), Stopwatch.Frequency,
+                    utc, MeasurementQuality.Synthetic, readings);
+            }
+            return Array.AsReadOnly(result);
         }
     }
 

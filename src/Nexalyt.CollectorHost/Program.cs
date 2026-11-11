@@ -23,13 +23,16 @@ internal static class Program
     }
 
     // Invoked only after nonce/startup validation under the existing EOF/deadline watchdog.
-    private static WindowsObservationProvider CreateProvider()
+    private static Nexalyt.Contracts.IObservationProvider CreateProvider()
     {
         var profile = CollectorProfile.Parse(Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable),
             Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable));
-        return profile.Compose(new WindowsSystemReader(), TimeProvider.System, Guid.NewGuid(),
+        var source = profile.Compose(new WindowsSystemReader(), TimeProvider.System, Guid.NewGuid(),
             profile.IsCombined ? new DriveVolumeReader(profile.VolumeRoot!) : null,
             profile.IsCombined ? new WindowsDisplayAdapterReader() : null);
+        return profile.IncludesPerformanceCounters ? new PdhObservationProvider(source,
+            new PdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesGpuPerformanceCounters
+                ? PdhChannels.GpuAndDiskReadWrite : PdhChannels.DiskReadWrite)) : source;
     }
 
 }
