@@ -1,0 +1,442 @@
+using System.Buffers.Binary;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Domain;
+using Nexalyt.Modules.Telemetry;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class PdhReaderTests
+{
+    [TestMethod]
+    public void ConstructionWarmupCadenceZeroAndReadOnlySnapshotsUseOnlyFakeApi()
+    {
+        var api = new FakeApi(); var clock = new Clock();
+        using var reader = new PdhReader(api, clock);
+        Assert.AreEqual(0, api.Opens);
+        var warmup = reader.Read(default);
+        Assert.IsTrue(warmup.Readings.All(item => item.Measurement.Value is null && item.Measurement.Reason == "PdhWarmup"));
+        Assert.AreEqual(3, reader.CounterCount); Assert.AreEqual(1, api.Collects); Assert.AreEqual(0, api.ValueCalls);
+        clock.Advance(.5);
+        Assert.IsTrue(reader.Read(default).Readings.All(item => item.Measurement.Reason == "PdhIntervalTooShort"));
+        Assert.AreEqual(1, api.Collects);
+        clock.Advance(.5);
+        var current = reader.Read(default);
+        Assert.HasCount(3, current.Readings); Assert.HasCount(3, current.Channels);
+        Assert.IsTrue(current.Readings.All(item => item.Measurement.Value == 0 && item.Measurement.Quality == MeasurementQuality.Measured));
+        Assert.AreEqual(current.Readings[1].Alias, current.Readings[2].Alias);
+        Assert.AreEqual("B/s", current.Readings[1].Measurement.Unit); Assert.AreEqual("%", current.Readings[0].Measurement.Unit);
+        Assert.IsTrue(current.CaptureCompleted >= current.CaptureStarted); Assert.AreEqual(clock.TimestampFrequency, current.TimestampFrequency);
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<PdhCounterReading>)current.Readings).Clear());
+        var serialized = JsonSerializer.Serialize(current);
+        Assert.IsFalse(serialized.Contains("pid_", StringComparison.Ordinal)); Assert.IsFalse(serialized.Contains("PrivateVolume", StringComparison.Ordinal));
+        Assert.IsFalse(serialized.Contains("Motor", StringComparison.Ordinal)); Assert.IsTrue(serialized.Contains("engine-instance-", StringComparison.Ordinal));
+        Assert.IsTrue(api.Buffers.All(buffer => ReferenceEquals(buffer, api.Buffers[0])));
+        Assert.IsTrue(api.Buffers.All(buffer => buffer.Length == PdhReader.MaximumBufferBytes));
+        clock.Advance(6); Assert.IsTrue(reader.Read(default).Readings.All(item => item.Measurement.Reason == "PdhWarmup"));
+        Assert.AreEqual(3, api.ValueCalls);
+    }
+
+    [TestMethod]
+    public void RepeatedManagedReadsKeepCounterAndQueryCountsBoundedAndOldSnapshotsImmutable()
+    {
+        var api = new FakeApi(); var clock = new Clock();
+        using var reader = new PdhReader(api, clock);
+        var old = reader.Read(default); var adds = api.Adds;
+        for (var i = 0; i < 200; i++)
+        {
+            clock.Advance(1); api.NumericValue = i;
+            var snapshot = reader.Read(default);
+            Assert.AreEqual(3, reader.CounterCount);
+            Assert.AreEqual(3, snapshot.Readings.Count); // GPU >100 becomes unavailable,not clamped or re-registered.
+        }
+        Assert.AreEqual(1, api.Opens); Assert.AreEqual(adds, api.Adds);
+        Assert.AreEqual(3, api.TemplateRemovals); Assert.IsTrue(old.Readings.All(item => item.Measurement.Value is null));
+        reader.Dispose(); Assert.IsFalse(reader.CleanupPending); Assert.AreEqual(1, api.Closes);
+        Assert.AreEqual(0, reader.CounterCount);
+        Assert.AreEqual("PdhSessionRetired", reader.Read(default).Channels[0].Reason);
+        Assert.AreEqual(1, api.Opens);
+    }
+
+    [TestMethod]
+    public void AbsentGpuCategoryAndTotalDiskAreNotFabricatedOrDoubleCounted()
+    {
+        var api = new FakeApi { MissingGpu = true, IncludeTotal = true }; var clock = new Clock();
+        using var reader = new PdhReader(api, clock);
+        var first = reader.Read(default);
+        Assert.AreEqual("PdhCounterUnavailable", first.Channels[0].Reason); Assert.HasCount(2, first.Readings);
+        clock.Advance(1); var second = reader.Read(default);
+        Assert.IsTrue(second.Readings.All(item => item.Kind != PdhMetricKind.GpuEngineInstance));
+        Assert.AreEqual(2, api.Adds);
+    }
+
+    [TestMethod]
+    public void EmptyCatalogRetiresWithoutCollectOrAutoDiscoveryRetry()
+    {
+        var api = new FakeApi { MissingAll = true };
+        using var reader = new PdhReader(api, new Clock());
+        var result = reader.Read(default);
+        Assert.IsTrue(result.Channels.All(channel => channel.Reason == "PdhCounterUnavailable"));
+        Assert.AreEqual(0, api.Collects); Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
+        _ = reader.Read(default); Assert.AreEqual(1, api.Opens);
+    }
+
+    [TestMethod]
+    [DataRow("info-size", "PdhInfoSizeInvalid")]
+    [DataRow("expand-size", "PdhExpansionSizeInvalid")]
+    [DataRow("info-churn", "PdhBufferChanged")]
+    [DataRow("expand-churn", "PdhBufferChanged")]
+    [DataRow("bad-pointer", "PdhInfoPointerInvalid")]
+    [DataRow("remote", "PdhCounterPathInvalid")]
+    [DataRow("wrong-path", "PdhCounterPathInvalid")]
+    [DataRow("duplicate", "PdhDuplicateInstance")]
+    [DataRow("unterminated", "PdhStringUnterminated")]
+    [DataRow("multi-tail", "PdhMultiStringInvalid")]
+    [DataRow("counter-limit", "PdhCounterLimit")]
+    [DataRow("disk-limit", "PdhDiskLimit")]
+    [DataRow("add", "PdhCounterAddFailed")]
+    [DataRow("remove", "PdhCounterRemoveFailed")]
+    public void InitializationFaultsReleaseWholeQueryWithoutPartialValuesOrUnboundedRetries(string mode, string reason)
+    {
+        var api = new FakeApi { Fault = mode };
+        using var reader = new PdhReader(api, new Clock());
+        var result = reader.Read(default);
+        Assert.AreEqual(reason, result.Channels[0].Reason);
+        Assert.HasCount(0, result.Readings); Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
+        Assert.IsTrue(api.InfoProbes <= 6); Assert.IsTrue(api.ExpandProbes <= 6);
+        Assert.IsTrue(api.Adds <= PdhReader.MaximumCounters);
+        _ = reader.Read(default); Assert.AreEqual(1, api.Opens); Assert.AreEqual(1, api.Closes);
+    }
+
+    [TestMethod]
+    public void OneChangedFillRestartsSizingFromZeroAndThenSucceeds()
+    {
+        var api = new FakeApi { ChangeInfoOnce = true, ChangeExpansionOnce = true };
+        using var reader = new PdhReader(api, new Clock());
+        var result = reader.Read(default);
+        Assert.HasCount(3, result.Readings);
+        Assert.AreEqual(4, api.InfoProbes); Assert.AreEqual(4, api.ExpandProbes);
+        Assert.AreEqual(0, api.Closes);
+    }
+
+    [TestMethod]
+    [DataRow("status")]
+    [DataRow("cstatus")]
+    [DataRow("type")]
+    [DataRow("nan")]
+    [DataRow("infinity")]
+    [DataRow("negative")]
+    [DataRow("over100")]
+    public void CounterErrorsNeverTurnIntoZeroOrSilentlyRecoverSameInstance(string mode)
+    {
+        var api = new FakeApi(); var clock = new Clock();
+        using var reader = new PdhReader(api, clock);
+        _ = reader.Read(default); api.ValueFault = mode; clock.Advance(1);
+        var bad = reader.Read(default);
+        Assert.IsNull(bad.Readings[0].Measurement.Value);
+        Assert.AreNotEqual(MeasurementQuality.Measured, bad.Readings[0].Measurement.Quality);
+        Assert.AreEqual("PdhPartialUnavailable", bad.Channels[0].Reason);
+        api.ValueFault = null; clock.Advance(1);
+        var again = reader.Read(default);
+        Assert.IsNull(again.Readings[0].Measurement.Value);
+        Assert.AreEqual(bad.Readings[0].Measurement.Reason, again.Readings[0].Measurement.Reason);
+        Assert.AreEqual(1, api.Opens);
+    }
+
+    [TestMethod]
+    [DataRow("open", "PdhQueryOpenFailed")]
+    [DataRow("denied", "AccessDenied")]
+    [DataRow("collect", "PdhCollectionFailed")]
+    [DataRow("dll", "PdhApiUnavailable")]
+    [DataRow("exception", "PdhReadFailed")]
+    public void ApiFaultsArePrivateSafeAndDoNotRenewSession(string mode, string expected)
+    {
+        var api = new FakeApi { Fault = mode };
+        using var reader = new PdhReader(api, new Clock());
+        var result = reader.Read(default);
+        Assert.AreEqual(expected, result.Channels[0].Reason);
+        Assert.IsFalse(JsonSerializer.Serialize(result).Contains("private-sentinel", StringComparison.Ordinal));
+        Assert.IsFalse(reader.CleanupPending);
+        _ = reader.Read(default); Assert.AreEqual(1, api.Opens);
+    }
+
+    [TestMethod]
+    [DataRow("before")]
+    [DataRow("info")]
+    [DataRow("collect")]
+    public void CancellationDoesNotPublishPartialDataAndClosesOwnedQuery(string stage)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var api = new FakeApi { CancelStage = stage, Cancellation = cancellation };
+        using var reader = new PdhReader(api, new Clock());
+        if (stage == "before") { cancellation.Cancel(); }
+        Assert.Throws<OperationCanceledException>(() => reader.Read(cancellation.Token));
+        Assert.AreEqual(stage == "before" ? 0 : 1, api.Opens);
+        Assert.AreEqual(stage == "before" ? 0 : 1, api.Closes);
+        Assert.IsFalse(reader.CleanupPending); Assert.AreEqual(0, api.ValueCalls);
+    }
+
+    [TestMethod]
+    public async Task ConcurrentReadAndDisposeRejectImmediatelyInsteadOfClosingActiveHandle()
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var api = new FakeApi { CollectEntered = entered, CollectRelease = release };
+        var reader = new PdhReader(api, new Clock());
+        var task = Task.Run(() => reader.Read(default));
+        try
+        {
+            Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(3)));
+            Assert.ThrowsExactly<InvalidOperationException>(() => reader.Read(default));
+            Assert.ThrowsExactly<InvalidOperationException>(() => reader.Dispose());
+            Assert.AreEqual(0, api.Closes);
+        }
+        finally { release.Set(); await task.WaitAsync(TimeSpan.FromSeconds(3)); reader.Dispose(); }
+        Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
+    }
+
+    [TestMethod]
+    public void FailedCloseIsNotReportedAsCleanedAndIsNotRetriedImplicitly()
+    {
+        var api = new FakeApi { CloseFails = true };
+        var reader = new PdhReader(api, new Clock());
+        _ = reader.Read(default);
+        Assert.ThrowsExactly<IOException>(() => reader.Dispose());
+        Assert.IsTrue(reader.CleanupPending); Assert.AreEqual(1, api.Closes);
+        Assert.ThrowsExactly<IOException>(() => reader.Dispose());
+        Assert.AreEqual(1, api.Closes);
+        Assert.AreEqual("PdhSessionRetired", reader.Read(default).Channels[0].Reason);
+    }
+
+    [TestMethod]
+    [DataRow("below")]
+    [DataRow("outside")]
+    [DataRow("odd")]
+    [DataRow("header")]
+    [DataRow("length")]
+    [DataRow("short")]
+    [DataRow("surrogate")]
+    public void SuppliedCounterInfoPointersAreOffsetsOnlyAndNeverDereferenced(string fault)
+    {
+        var bytes = FakeApi.InfoBytes(@"\Motor(*)\Uso", 4096);
+        switch (fault)
+        {
+            case "below": BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(40), 4095); break;
+            case "outside": BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(40), ulong.MaxValue); break;
+            case "odd": BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(40), 4201); break;
+            case "header": BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(40), 4100); break;
+            case "length": BinaryPrimitives.WriteUInt32LittleEndian(bytes, uint.MaxValue); break;
+            case "short": bytes = bytes[..50]; break;
+            case "surrogate": bytes[104] = 0; bytes[105] = 0xD8; break;
+        }
+        Assert.Throws<Exception>(() => PdhReader.DecodeLocalizedPath(bytes, 4096));
+    }
+
+    [TestMethod]
+    public void PdhAbiMatchesApprovedX64ProposalWithoutConstructingNativeApi()
+    {
+        Assert.AreEqual(16, Marshal.SizeOf<PdhFormattedValue>());
+        Assert.AreEqual(0, Marshal.OffsetOf<PdhFormattedValue>(nameof(PdhFormattedValue.Status)).ToInt32());
+        Assert.AreEqual(8, Marshal.OffsetOf<PdhFormattedValue>(nameof(PdhFormattedValue.Value)).ToInt32());
+        var api = typeof(WindowsPdhApi);
+        var methods = api.GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
+            .Where(method => method.GetCustomAttribute<DllImportAttribute>() is not null).ToArray();
+        Assert.HasCount(9, methods); Assert.IsNull(api.TypeInitializer); Assert.IsFalse(api.IsPublic);
+        foreach (var method in methods)
+        {
+            var import = method.GetCustomAttribute<DllImportAttribute>()!;
+            Assert.AreEqual("pdh.dll", import.Value); Assert.IsFalse(import.SetLastError);
+            Assert.IsTrue(import.ExactSpelling); Assert.AreEqual(method.Name, import.EntryPoint);
+            Assert.AreEqual(typeof(uint), method.ReturnType);
+            Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
+        }
+        var pointer = typeof(nint); var size = typeof(uint); var sizeRef = size.MakeByRefType(); var handleRef = pointer.MakeByRefType();
+        var signatures = new Dictionary<string, Type[]>
+        {
+            ["PdhOpenQueryW"] = [pointer, typeof(nuint), handleRef],
+            ["PdhAddEnglishCounterW"] = [pointer, typeof(string), typeof(nuint), handleRef],
+            ["PdhGetCounterInfoW"] = [pointer, typeof(byte), sizeRef, pointer],
+            ["PdhExpandWildCardPathW"] = [pointer, typeof(string), pointer, sizeRef, size],
+            ["PdhAddCounterW"] = [pointer, typeof(string), typeof(nuint), handleRef],
+            ["PdhRemoveCounter"] = [pointer],
+            ["PdhCollectQueryData"] = [pointer],
+            ["PdhGetFormattedCounterValue"] = [pointer, size, sizeRef, typeof(PdhFormattedValue).MakeByRefType()],
+            ["PdhCloseQuery"] = [pointer],
+        };
+        foreach (var method in methods)
+        {
+            CollectionAssert.AreEqual(signatures[method.Name], method.GetParameters().Select(p => p.ParameterType).ToArray());
+            if (method.GetParameters().Any(p => p.ParameterType == typeof(string)))
+            { Assert.AreEqual(CharSet.Unicode, method.GetCustomAttribute<DllImportAttribute>()!.CharSet); }
+        }
+    }
+
+    [TestMethod]
+    public void Maximum256IncludesTemporaryLocalizationHandlesAndDataStatusesRemainIndependent()
+    {
+        var api = new FakeApi { GpuInstances = 254, DataStatus = 1 }; var clock = new Clock();
+        using var reader = new PdhReader(api, clock);
+        Assert.HasCount(256, reader.Read(default).Readings);
+        Assert.IsTrue(api.PeakHandles <= 256);
+        clock.Advance(1); var current = reader.Read(default);
+        Assert.IsTrue(current.Readings.All(item => item.Measurement.Quality == MeasurementQuality.Measured));
+        Assert.AreEqual(256, reader.CounterCount);
+        Assert.IsTrue(api.PeakHandles <= 256);
+    }
+
+    [TestMethod]
+    public void ClockResetRetiresAndClosesBeforeAnyFurtherCollection()
+    {
+        var api = new FakeApi(); var clock = new Clock();
+        using var reader = new PdhReader(api, clock);
+        _ = reader.Read(default); clock.Advance(1); _ = reader.Read(default);
+        clock.Advance(-.5);
+        var result = reader.Read(default);
+        Assert.AreEqual("PdhClockChanged", result.Channels[0].Reason);
+        Assert.AreEqual(2, api.Collects); Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
+    }
+
+    [TestMethod]
+    public void CancellationDuringCollectionPreservesCleanupFailureWithoutPublishing()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var api = new FakeApi { CancelStage = "collect", Cancellation = cancellation, CloseFails = true };
+        var reader = new PdhReader(api, new Clock());
+        Assert.Throws<OperationCanceledException>(() => reader.Read(cancellation.Token));
+        Assert.IsTrue(reader.CleanupPending); Assert.AreEqual(0, api.ValueCalls);
+        Assert.ThrowsExactly<IOException>(() => reader.Dispose());
+        Assert.AreEqual(1, api.Closes); // Failure remains explicit;never report kernel/native cleanup from fake evidence.
+    }
+
+
+    [TestMethod]
+    public void PartialInitializationAndFailedCloseKeepResourceOwnershipVisible()
+    {
+        var api = new FakeApi { Fault = "counter-limit", CloseFails = true };
+        var reader = new PdhReader(api, new Clock());
+        var snapshot = reader.Read(default);
+        Assert.AreEqual("PdhCounterLimit", snapshot.Channels[0].Reason);
+        Assert.IsTrue(snapshot.Readings.All(item => item.Measurement.Value is null));
+        Assert.AreEqual(256, reader.CounterCount); Assert.IsTrue(reader.CleanupPending);
+        Assert.AreEqual(256, api.ActiveHandles); Assert.IsTrue(api.PeakHandles <= 256);
+        Assert.ThrowsExactly<IOException>(() => reader.Dispose()); Assert.AreEqual(1, api.Closes);
+    }
+
+
+    private sealed class Clock : TimeProvider
+    {
+        private long _tick;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => _tick;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddMilliseconds(_tick);
+        public void Advance(double seconds) => _tick += (long)(seconds * 1000);
+    }
+
+    private sealed class FakeApi : IPdhApi
+    {
+        private static readonly string[] DiskInstances = ["0 PrivateVolume"];
+        private readonly Dictionary<nint, int> _templates = new();
+        private readonly Dictionary<nint, int> _kinds = new();
+        private int _next = 10;
+        public int Opens, Collects, Closes, Adds, ValueCalls, TemplateRemovals, InfoProbes, ExpandProbes, PeakHandles;
+        private readonly HashSet<nint> _active = new();
+        public int ActiveHandles => _active.Count;
+        public int GpuInstances = 1; public uint DataStatus;
+        public bool MissingGpu, MissingAll, IncludeTotal, ChangeInfoOnce, ChangeExpansionOnce, CloseFails;
+        public string? Fault, ValueFault, CancelStage;
+        public CancellationTokenSource? Cancellation;
+        public ManualResetEventSlim? CollectEntered, CollectRelease;
+        public double NumericValue;
+        public List<byte[]> Buffers { get; } = new();
+        public uint Open(out nint query)
+        {
+            Opens++; query = 1;
+            if (Fault == "dll") { throw new EntryPointNotFoundException("private-sentinel"); }
+            if (Fault == "exception") { throw new IOException("private-sentinel"); }
+            return Fault == "open" ? 123u : Fault == "denied" ? 5u : 0u;
+        }
+        public uint AddEnglish(nint query, string path, out nint counter)
+        {
+            var kind = path.Contains("GPU", StringComparison.Ordinal) ? 0 : path.Contains("Read", StringComparison.Ordinal) ? 1 : 2;
+            counter = 0;
+            if (MissingAll || (kind == 0 && MissingGpu)) { return 0xC0000BB8; }
+            counter = _next++; _templates.Add(counter, kind); _active.Add(counter); PeakHandles = Math.Max(PeakHandles, _active.Count); return 0;
+        }
+        private static string Localized(int kind) => kind == 0 ? @"\Motor GPU(*)\Uso" :
+            kind == 1 ? @"\Disco físico(*)\Lectura" : @"\Disco físico(*)\Escritura";
+        public static byte[] InfoBytes(string path, nuint address)
+        {
+            var data = new byte[104 + Encoding.Unicode.GetByteCount(path + "\0")];
+            BinaryPrimitives.WriteUInt32LittleEndian(data, (uint)data.Length);
+            BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(40), address + 104);
+            Encoding.Unicode.GetBytes(path + "\0").CopyTo(data, 104); return data;
+        }
+        public uint Info(nint counter, byte[]? buffer, ref uint bytes, out nuint baseAddress)
+        {
+            baseAddress = 4096; var path = Fault == "remote" ? @"\\remote\Motor(*)\Uso" : Localized(_templates[counter]);
+            var data = InfoBytes(path, baseAddress);
+            if (buffer is null) { InfoProbes++; bytes = Fault == "info-size" ? uint.MaxValue : (uint)data.Length; return PdhReader.MoreData; }
+            Buffers.Add(buffer);
+            if (Fault == "info-churn" || ChangeInfoOnce)
+            { ChangeInfoOnce = false; bytes = uint.MaxValue; return PdhReader.MoreData; }
+            data.CopyTo(buffer, 0); bytes = (uint)data.Length;
+            if (Fault == "bad-pointer") { BinaryPrimitives.WriteUInt64LittleEndian(buffer.AsSpan(40), 1); }
+            if (CancelStage == "info") { Cancellation!.Cancel(); }
+            return 0;
+        }
+        public uint Expand(string path, byte[]? buffer, ref uint characters)
+        {
+            var kind = path.Contains("GPU", StringComparison.Ordinal) ? 0 : path.Contains("Lectura", StringComparison.Ordinal) ? 1 : 2;
+            var instances = Fault == "counter-limit" && kind == 0 ? Enumerable.Range(0, 257).Select(i => "pid_" + i) :
+                Fault == "disk-limit" && kind != 0 ? Enumerable.Range(0, 33).Select(i => "PrivateVolume" + i) :
+                kind == 0 ? Enumerable.Range(0, GpuInstances).Select(i => "pid_999_private_gpu_luid_" + i) : DiskInstances.AsEnumerable();
+            if (IncludeTotal) { instances = instances.Prepend("_Total"); }
+            if (Fault == "duplicate") { instances = new[] { "same", "same" }; }
+            var paths = instances.Select(instance => path.Replace("*", instance, StringComparison.Ordinal));
+            var text = string.Join('\0', paths) + "\0\0";
+            if (Fault == "wrong-path") { text = @"\other(1)\counter" + "\0\0"; }
+            if (Fault == "unterminated") { text = new string('x', 2049); }
+            if (Fault == "multi-tail") { text += "trailing"; }
+            if (buffer is null) { ExpandProbes++; characters = Fault == "expand-size" ? uint.MaxValue : (uint)text.Length; return PdhReader.MoreData; }
+            Buffers.Add(buffer);
+            if (Fault == "expand-churn" || ChangeExpansionOnce)
+            { ChangeExpansionOnce = false; characters = uint.MaxValue; return PdhReader.MoreData; }
+            Encoding.Unicode.GetBytes(text).CopyTo(buffer, 0); characters = (uint)text.Length; return 0;
+        }
+        public uint Add(nint query, string path, out nint counter)
+        {
+            counter = _next++; Adds++; _active.Add(counter); PeakHandles = Math.Max(PeakHandles, _active.Count);
+            _kinds.Add(counter, path.Contains("GPU", StringComparison.Ordinal) ? 0 : path.Contains("Lectura", StringComparison.Ordinal) ? 1 : 2);
+            return Fault == "add" ? 123u : 0u;
+        }
+        public uint Remove(nint counter) { TemplateRemovals++; _active.Remove(counter); return Fault == "remove" ? 123u : 0u; }
+        public uint Collect(nint query)
+        {
+            Collects++; CollectEntered?.Set(); CollectRelease?.Wait(TimeSpan.FromSeconds(4));
+            if (CancelStage == "collect") { Cancellation!.Cancel(); }
+            return Fault == "collect" ? 123u : 0u;
+        }
+        public uint Value(nint counter, out uint type, out PdhFormattedValue value)
+        {
+            ValueCalls++; var gpu = _kinds[counter] == 0;
+            type = gpu ? 0x20510500u : 0x10410500u;
+            value = new() { Status = DataStatus, Value = gpu ? Math.Min(NumericValue, 99) : NumericValue };
+            if (!gpu) { return 0; }
+            switch (ValueFault)
+            {
+                case "status": return 0x800007D1;
+                case "cstatus": value.Status = 3; break;
+                case "type": type = 0; break;
+                case "nan": value.Value = double.NaN; break;
+                case "infinity": value.Value = double.PositiveInfinity; break;
+                case "negative": value.Value = -1; break;
+                case "over100": value.Value = 101; break;
+            }
+            return 0;
+        }
+        public uint Close(nint query) { Closes++; if (CloseFails) { return 123; } _active.Clear(); return 0; }
+    }
+}

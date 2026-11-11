@@ -9,7 +9,7 @@ namespace Nexalyt.Tests;
 public sealed class ArchitectureTests
 {
     private static readonly string[] ProviderMethods = ["get_Id", "ReadAsync"];
-    private static readonly string[] CollectorFriends = ["Nexalyt.CollectorHost"];
+    private static readonly string[] CollectorFriends = ["Nexalyt.CollectorHost", "Nexalyt.Tests"];
 
     [TestMethod]
     public void DomainDoesNotReferenceApplicationAssemblies()
@@ -42,7 +42,7 @@ public sealed class ArchitectureTests
     }
 
     [TestMethod]
-    public void OnlyReviewedChildHostHasInternalVisibilityWithoutPublicNativeFactory()
+    public void OnlyReviewedChildHostAndFixturesHaveInternalVisibilityWithoutPublicNativeFactory()
     {
         var friends = typeof(InactiveMeasurementProvider).Assembly
             .GetCustomAttributes(typeof(System.Runtime.CompilerServices.InternalsVisibleToAttribute), false)

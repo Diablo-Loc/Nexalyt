@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="Nexalyt.CollectorHost" />
+    <InternalsVisibleTo Include="Nexalyt.Tests" />
     <ProjectReference Include="../Nexalyt.Contracts/Nexalyt.Contracts.csproj" />
   </ItemGroup>
 </Project>

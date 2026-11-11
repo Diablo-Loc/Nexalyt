@@ -2,6 +2,8 @@
 
 Windows 11 x64 · C# 14 / .NET 10 LTS · WPF / MVVM · modular monolith · offline-first.
 
+PDH backend11Nov:owner-approved dormant GPU-engine/disk-throughput adapter implemented and fake/ABI/fault verified;490/490 full tests/Release0 warnings-errors. No new native calls,registration or hardware Preview;GPU/SSD sensors are not yet live. Existing startup/26.56GB/HR12/M03/G03 limits remain. See PROJECT_STATUS for next authorized Mốc B work.
+
 Targeted profiling2026-11-10:one supplied-data attribution pass completed;actual26.56GB cause remains Inconclusive,no justified production optimization. Existing plan assesses Mốc A criterion-by-criterion;next is Mốc B GPU/storage/sensors under unchanged native gates. No additional profiling/native replay,Phase01 closure or Phase02. See PROJECT_STATUS for details.
 
 Latest2026-11-10:fixed-worker1896bbe completed one approved bounded real Preview with7 Measured numeric cards,display inventory,automatic limit/297 retained RAM snapshots,worker exit0/cleanupFalse and normal UI kernel exit0. Authority consumed,activation preserved/disarmed;no replay. Scoped functional success only;26.56GB cumulative UI allocation remains unresolved,not a proven leak. Performance/accuracy/endurance/Phase01 remain unaccepted;HR12/M03 Open,G03 HUMAN Pending. See PROJECT_STATUS for current state;older dated evidence below is historical.

@@ -38,6 +38,17 @@ function Assert-NexalytNativeSource {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
+    # Owner2026-11-11: exactly9 dormant PDH imports,code/fixture ONLY. No registration/invocation.
+    $pdhBoundary = 'src/Nexalyt.Modules.Telemetry/WindowsPdhApi.cs'
+    if ($RelativePath -ceq $pdhBoundary) {
+        $pdhCanonical = $Content.Replace("`r`n", "`n")
+        $pdhHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($pdhCanonical)))
+        if ($pdhHash -cne '99647A3B8431321E230A1289AD0FEFA03720DA0AD920663F4FB05C25B13804A8') {
+            throw 'PDH binding source drift: review ADR0011,9 approved imports,ABI/fixtures and exact hash before changing this pin.'
+        }
+        return
+    }
+    if ($Content -match '\bWindowsPdhApi\b') { throw "PDH activation outside dormant binding is forbidden: $RelativePath" }
     # Owner2026-11-04 approved ONE additional compile-only display enumeration binding; no execution authority.
     $gpuBoundary = 'src/Nexalyt.Modules.Telemetry/WindowsDisplayAdapterReader.cs'
     $boundary = 'src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs'

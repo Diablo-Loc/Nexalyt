@@ -8,7 +8,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeBoundaryTests
 {
-    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW"];
+    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhCloseQuery"];
     private static readonly string[] ReaderNames = ["ReadCpu", "ReadPhysicalMemory", "ReadBattery"];
     private static Type Boundary => typeof(InactiveMeasurementProvider).Assembly.GetType(
         "Nexalyt.Modules.Telemetry.WindowsSystemReader", throwOnError: true)!;
@@ -17,7 +17,7 @@ public sealed class NativeBoundaryTests
         "Nexalyt.Modules.Telemetry.WindowsDisplayAdapterReader", throwOnError: true)!;
 
     [TestMethod]
-    public void OnlyFiveApprovedPrivateSystem32ReadImportsExistAndNoneAreInvoked()
+    public void OnlyFourteenApprovedPrivateSystem32ReadImportsExistAndNoneAreInvoked()
     {
         var imports = typeof(InactiveMeasurementProvider).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
@@ -28,15 +28,17 @@ public sealed class NativeBoundaryTests
         foreach (var (method, import) in imports)
         {
             var display = method.Name == "EnumDisplayDevicesW";
-            Assert.AreEqual(display ? GpuBoundary : Boundary, method.DeclaringType);
+            var pdh = method.Name.StartsWith("Pdh", StringComparison.Ordinal);
+            Assert.AreEqual(pdh ? typeof(WindowsPdhApi) : display ? GpuBoundary : Boundary, method.DeclaringType);
             Assert.IsTrue(method.IsPrivate && method.IsStatic);
-            Assert.AreEqual(display ? "user32.dll" : "kernel32.dll", import!.Value);
+            Assert.AreEqual(pdh ? "pdh.dll" : display ? "user32.dll" : "kernel32.dll", import!.Value);
             Assert.AreEqual(method.Name, import.EntryPoint);
             Assert.IsTrue(import.ExactSpelling);
-            Assert.AreEqual(!display && method.Name != "GetActiveProcessorGroupCount", import.SetLastError);
+            Assert.AreEqual(!pdh && !display && method.Name != "GetActiveProcessorGroupCount", import.SetLastError);
             Assert.AreEqual(DllImportSearchPath.System32,
                 method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
-            Assert.AreEqual(method.Name == "GetActiveProcessorGroupCount" ? typeof(ushort) : typeof(int), method.ReturnType);
+            Assert.AreEqual(pdh ? typeof(uint) : method.Name == "GetActiveProcessorGroupCount" ? typeof(ushort) : typeof(int), method.ReturnType);
+            if (pdh) { continue; }
             if (display)
             {
                 var arguments = method.GetParameters(); Assert.HasCount(4, arguments);
@@ -47,6 +49,7 @@ public sealed class NativeBoundaryTests
             else { Assert.IsTrue(method.GetParameters().All(parameter => parameter.ParameterType.IsByRef)); }
         }
 
+        Assert.IsFalse(typeof(WindowsPdhApi).IsPublic); Assert.IsNull(typeof(WindowsPdhApi).TypeInitializer);
         Assert.IsFalse(GpuBoundary.IsPublic); Assert.IsNull(GpuBoundary.TypeInitializer);
         Assert.IsFalse(Boundary.IsPublic);
         Assert.IsNull(Boundary.TypeInitializer);
