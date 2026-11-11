@@ -240,13 +240,17 @@ public sealed partial class ConfigurationValidationTests
                         parent.Parent?.Attribute("ItemsSource")?.Value is "{Binding Overview.PlatformEntries}" or "{Binding Overview.Entries}")
                         ? typeof(SystemOverviewEntry)
                     : element.Ancestors().Any(parent => parent.Name.LocalName == "ItemsControl.ItemContainerStyle" &&
-                        parent.Parent?.Attribute("ItemsSource")?.Value == "{Binding GpuAdapters}")
+                        parent.Parent?.Attribute("ItemsSource")?.Value == "{Binding Records}")
                         ? typeof(GpuAdapterCard)
+                    : element.Ancestors().Any(parent => parent.Name.LocalName == "ItemsControl.ItemContainerStyle" &&
+                        parent.Parent?.Attribute("ItemsSource")?.Value == "{Binding GpuDescriptionGroups}")
+                        ? typeof(GpuDescriptionGroup)
                     : ownerTemplate?.Attribute("DataType")?.Value switch
                     {
                         "{x:Type local:MetricCard}" => typeof(MetricCard),
                         "{x:Type local:SystemOverviewEntry}" => typeof(SystemOverviewEntry),
                         "{x:Type local:GpuAdapterCard}" => typeof(GpuAdapterCard),
+                        "{x:Type local:GpuDescriptionGroup}" => typeof(GpuDescriptionGroup),
                         "{x:Type local:PerformanceCounterRow}" => typeof(PerformanceCounterRow),
                         null when ownerTemplate?.Parent?.Name.LocalName == "DataGrid.RowDetailsTemplate" => typeof(Nexalyt.Contracts.MetricObservation),
                         null when ownerTemplate is null => typeof(MainViewModel),

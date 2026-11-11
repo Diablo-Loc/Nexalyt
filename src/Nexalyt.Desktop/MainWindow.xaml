@@ -203,27 +203,42 @@
           </Expander>
         </StackPanel>
       </GroupBox>
-      <GroupBox x:Name="GpuInventoryPanel" Header="Graphics adapters" Margin="0,8,0,12" Padding="12">
+      <GroupBox x:Name="GpuInventoryPanel" Header="Graphics adapter reports" Margin="0,8,0,12" Padding="12">
         <StackPanel>
           <TextBlock Text="{Binding GpuSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <ItemsControl ItemsSource="{Binding GpuAdapters}">
+          <ItemsControl x:Name="GpuDescriptionGroups" ItemsSource="{Binding GpuDescriptionGroups}">
             <ItemsControl.ItemContainerStyle>
               <Style TargetType="{x:Type ContentPresenter}">
                 <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
               </Style>
             </ItemsControl.ItemContainerStyle>
             <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="{x:Type local:GpuAdapterCard}">
+              <DataTemplate DataType="{x:Type local:GpuDescriptionGroup}">
                 <GroupBox Header="{Binding Name}" Style="{DynamicResource Nexalyt.MetricCard}">
                   <StackPanel>
                     <TextBlock Text="{Binding Activity, StringFormat='Activity: {0}'}" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding SensorStatus}" TextWrapping="Wrap" />
-                    <Expander Header="Advanced Details - display association" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                    <Expander Header="Advanced Details - source display records" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
                       <StackPanel>
-                        <TextBlock Text="{Binding Alias}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Role}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding DesktopAssociation}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding PrimaryDesktop}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding RecordCount, StringFormat='Reported display records: {0}. Flags below belong to each record.'}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Records}">
+                          <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="{x:Type ContentPresenter}">
+                              <Setter Property="AutomationProperties.Name" Value="{Binding Alias}" />
+                            </Style>
+                          </ItemsControl.ItemContainerStyle>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:GpuAdapterCard}">
+                              <StackPanel Margin="0,8,0,0">
+                                <TextBlock Text="{Binding Name, StringFormat='Source description: {0}'}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Alias}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Role}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding DesktopAssociation}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding PrimaryDesktop}" TextWrapping="Wrap" />
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                       </StackPanel>
                     </Expander>
                   </StackPanel>

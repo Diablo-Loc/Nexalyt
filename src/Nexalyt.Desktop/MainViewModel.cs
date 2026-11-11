@@ -42,6 +42,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private bool _gpuChanged;
     private bool _gpuPresentationFailed;
     private IReadOnlyList<GpuAdapterCard> _gpuAdapters = Array.Empty<GpuAdapterCard>();
+    private IReadOnlyList<GpuDescriptionGroup> _gpuDescriptionGroups = Array.Empty<GpuDescriptionGroup>();
     private readonly ObservableCollection<PerformanceCounterRow> _counterRows = [];
     private readonly ReadOnlyObservableCollection<PerformanceCounterRow> _counterView;
     private PerformanceCounterSnapshot? _counterSnapshot, _lastCounterAccepted;
@@ -153,13 +154,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private bool IsCombinedPreview => PreviewProfile.IsCombined;
     public SystemOverview Overview { get; }
     public IReadOnlyList<GpuAdapterCard> GpuAdapters => _gpuAdapters;
+    public IReadOnlyList<GpuDescriptionGroup> GpuDescriptionGroups => _gpuDescriptionGroups;
     public string GpuSummary => _gpuPresentationFailed ? "Display inventory presentation is unavailable. Live numeric monitoring is unaffected."
         : _gpuInventory is null ? "GPU inventory is not available for this view. GPU activity and sensors have not been measured."
         : _gpuInventory.Quality == MeasurementQuality.Unavailable ? "The source did not provide display inventory. This does not prove that no GPU exists."
-        : _gpuInventory.Quality == MeasurementQuality.Synthetic ? "Supplied test display inventory - not your hardware. Activity and sensors are not measured."
-        : "Reported startup display adapters. Desktop association does not establish GPU activity, sleep or integrated/discrete role.";
+        : (_gpuInventory.Quality == MeasurementQuality.Synthetic ? "Supplied test display inventory - not your hardware. " : "Startup display inventory. ") +
+            "Reports are grouped by identical name, not physical GPU identity or count. Activity, sleep and integrated/discrete role remain unverified." +
+            (_gpuInventory.IsTruncated ? " Inventory is limited; additional display reports may be omitted." : string.Empty);
     public string GpuDetails => _gpuInventory is not { } inventory ? "No accepted inventory snapshot."
-        : $"API: {inventory.SourceApi}; quality: {inventory.Quality}; captured UTC: {inventory.TimestampUtc:O}; limited: {inventory.IsTruncated}. Session-local aliases, not physical identity. Inventory is not refreshed during this session.";
+        : $"API: {inventory.SourceApi}; quality: {inventory.Quality}; captured UTC: {inventory.TimestampUtc:O}; retained display records: {inventory.Adapters.Count}; description groups: {_gpuDescriptionGroups.Count}; limited: {inventory.IsTruncated}. Session-local aliases, not physical identity. Inventory is not refreshed during this session.";
     public IReadOnlyList<PerformanceCounterRow> CounterRows => _counterPresentationFailed ? Array.Empty<PerformanceCounterRow>() : _counterView;
     public string CounterStatus => _counterPresentationFailed ? "Additional counter display is unavailable. CPU/RAM monitoring is unaffected."
         : _counterError switch
@@ -509,6 +512,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 _gpuChanged = true;
                 _gpuAdapters = result.Inventory is { } inventory ? Array.AsReadOnly(inventory.Adapters.Select(adapter =>
                     new GpuAdapterCard(adapter, inventory.Quality == MeasurementQuality.Synthetic)).ToArray()) : Array.Empty<GpuAdapterCard>();
+                _gpuDescriptionGroups = Array.AsReadOnly(_gpuAdapters.GroupBy(card => card.Name, StringComparer.Ordinal)
+                    .Select(group => new GpuDescriptionGroup(group.ToArray())).ToArray());
             }
             SetCounterProjection(result.Counters.Snapshot, result.Counters.Rows, result.Counters.Error, receivedAt);
             _acceptedSessionId = observations[0].SessionId;
@@ -1102,12 +1107,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         try
         {
             PropertyChanged?.Invoke(this, new(nameof(GpuAdapters)));
+            PropertyChanged?.Invoke(this, new(nameof(GpuDescriptionGroups)));
             PropertyChanged?.Invoke(this, new(nameof(GpuSummary)));
             PropertyChanged?.Invoke(this, new(nameof(GpuDetails)));
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _gpuPresentationFailed = true; _gpuInventory = null; _gpuAdapters = Array.Empty<GpuAdapterCard>();
+            _gpuPresentationFailed = true; _gpuInventory = null; _gpuAdapters = Array.Empty<GpuAdapterCard>(); _gpuDescriptionGroups = Array.Empty<GpuDescriptionGroup>();
         }
     }
 
@@ -1115,7 +1121,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         if (state is DashboardState.Cancelled or DashboardState.Faulted or DashboardState.Stopping or DashboardState.Stopped && _gpuInventory is not null)
         {
-            _gpuInventory = null; _gpuAdapters = Array.Empty<GpuAdapterCard>(); _gpuChanged = true;
+            _gpuInventory = null; _gpuAdapters = Array.Empty<GpuAdapterCard>(); _gpuDescriptionGroups = Array.Empty<GpuDescriptionGroup>(); _gpuChanged = true;
         }
         if (state is DashboardState.Cancelled or DashboardState.Faulted or DashboardState.Stopping or DashboardState.Stopped)
         { SetCounterProjection(null, [], "CounterSourceStopped", _time.GetTimestamp()); }

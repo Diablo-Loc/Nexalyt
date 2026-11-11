@@ -126,14 +126,10 @@ public sealed class GpuInventoryTests
         await model.LoadAsync(CancellationToken.None);
         Assert.HasCount(7, model.Cards); Assert.HasCount(2, model.GpuAdapters);
         StringAssert.Contains(model.GpuSummary, "test display inventory");
-        var original = provider.GpuInventory; var cards = model.GpuAdapters;
+        var original = provider.GpuInventory; var cards = model.GpuAdapters; var groups = model.GpuDescriptionGroups;
+        Assert.HasCount(2, groups);
         Assert.AreEqual(MeasurementQuality.Synthetic, original!.Quality);
-        var root = XElement.Load(System.IO.Path.Combine(FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
-        XNamespace wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation", x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var fragment = root.Descendants(wpf + "GroupBox").Single(item => (string?)item.Attribute(x + "Name") == "GpuInventoryPanel");
-        fragment.SetAttributeValue(XNamespace.Xmlns + "x", x.NamespaceName);
-        fragment.SetAttributeValue(XNamespace.Xmlns + "local", "clr-namespace:Nexalyt.Desktop;assembly=Nexalyt");
-        var view = (GroupBox)XamlReader.Parse(fragment.ToString());
+        var view = CreateInventoryView();
         try
         {
             view.DataContext = model; view.Measure(new Size(480, 1600)); view.Arrange(new Rect(0, 0, 480, 1600)); view.UpdateLayout();
@@ -143,9 +139,12 @@ public sealed class GpuInventoryTests
             var card = (GroupBox)System.Windows.Media.VisualTreeHelper.GetChild(presenter, 0);
             Assert.AreEqual("Supplied discrete display", card.Header);
             var content = (StackPanel)card.Content; StringAssert.Contains(((TextBlock)content.Children[0]).Text, "Unknown");
-            Assert.IsFalse(((Expander)content.Children[2]).IsExpanded);
-            await model.LoadAsync(CancellationToken.None); Assert.AreSame(original, provider.GpuInventory); Assert.AreSame(cards, model.GpuAdapters);
-            await model.StopAsync(); model.FlushGpuPresentation(); view.UpdateLayout(); Assert.HasCount(0, items.Items); Assert.HasCount(0, model.GpuAdapters); Assert.IsNull(provider.GpuInventory);
+            var sourceDetails = (Expander)content.Children[2]; Assert.IsFalse(sourceDetails.IsExpanded);
+            sourceDetails.IsExpanded = true; view.UpdateLayout();
+            var rawRecords = (ItemsControl)((StackPanel)sourceDetails.Content).Children[1]; Assert.HasCount(1, rawRecords.Items);
+            Assert.AreSame(groups[1].Records[0], rawRecords.Items[0]);
+            await model.LoadAsync(CancellationToken.None); Assert.AreSame(original, provider.GpuInventory); Assert.AreSame(cards, model.GpuAdapters); Assert.AreSame(groups, model.GpuDescriptionGroups);
+            await model.StopAsync(); model.FlushGpuPresentation(); view.UpdateLayout(); Assert.HasCount(0, items.Items); Assert.HasCount(0, model.GpuAdapters); Assert.HasCount(0, model.GpuDescriptionGroups); Assert.IsNull(provider.GpuInventory);
             Assert.AreEqual(0, provider.LastExitCode); Assert.IsFalse(provider.CleanupPending);
         }
         finally { view.DataContext = null; }
@@ -174,7 +173,9 @@ public sealed class GpuInventoryTests
     }
 
     [TestMethod]
-    public async Task ProviderCapturesOnceAndGpuPresentationObserversCannotBlockStop()
+    [DataRow(nameof(MainViewModel.GpuAdapters))]
+    [DataRow(nameof(MainViewModel.GpuDescriptionGroups))]
+    public async Task ProviderCapturesOnceAndGpuPresentationObserversCannotBlockStop(string observedProperty)
     {
         var reader = new Reader(index => index == 0 ? new(true, "Supplied", 0) : default);
         var source = new WindowsObservationProvider(new SystemReader(), new Clock(), Guid.NewGuid(), TimeSpan.FromSeconds(5), includeBattery: false, gpuReader: reader);
@@ -182,11 +183,118 @@ public sealed class GpuInventoryTests
         var first = source.GpuInventory; Assert.AreEqual(2, reader.Calls);
         await source.ReadAsync(CancellationToken.None); Assert.AreSame(first, source.GpuInventory); Assert.AreEqual(2, reader.Calls);
         await using var provider = Create("gpu", true); await using var model = new MainViewModel(provider);
-        model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(MainViewModel.GpuAdapters)) { throw new InvalidOperationException("private-error"); } };
+        model.PropertyChanged += (_, args) => { if (args.PropertyName == observedProperty) { throw new InvalidOperationException("private-error"); } };
         await model.LoadAsync(CancellationToken.None); model.FlushGpuPresentation();
-        Assert.HasCount(0, model.GpuAdapters); await model.LoadAsync(CancellationToken.None);
-        Assert.HasCount(0, model.GpuAdapters); StringAssert.Contains(model.GpuSummary, "presentation is unavailable"); await model.StopAsync();
+        Assert.HasCount(0, model.GpuAdapters); Assert.HasCount(0, model.GpuDescriptionGroups); await model.LoadAsync(CancellationToken.None);
+        Assert.HasCount(0, model.GpuAdapters); Assert.HasCount(0, model.GpuDescriptionGroups); StringAssert.Contains(model.GpuSummary, "presentation is unavailable"); await model.StopAsync();
         Assert.AreEqual(DashboardState.Stopped, model.State); Assert.AreEqual(0, provider.LastExitCode); Assert.IsFalse(provider.CleanupPending);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    public async Task EightRepeatedDisplayReportsProduceTwoDescriptionGroupsWithoutMergingFlagsOrIdentity()
+    {
+        // Supplied flags/names only;this provider invokes no actual Windows reader.
+        var reader = new Reader(index => new(true, index < 4 ? "Supplied integrated description" : "Supplied discrete description",
+            (index % 4) switch { 0 => 5u, 1 => 0u, 2 => 8u, _ => 1u }));
+        var clock = new Clock(); var source = new WindowsObservationProvider(new SystemReader(), clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includeBattery: false, gpuReader: reader);
+        await using var model = new MainViewModel(source, clock);
+        await model.LoadAsync(default); model.FlushGpuPresentation();
+        var original = source.GpuInventory!; var records = model.GpuAdapters; var groups = model.GpuDescriptionGroups;
+        Assert.AreEqual(9, reader.Calls); Assert.HasCount(8, records); Assert.HasCount(2, groups);
+        Assert.AreEqual("Supplied integrated description", groups[0].Name); Assert.AreEqual("Supplied discrete description", groups[1].Name);
+        Assert.AreEqual(8, groups.Sum(group => group.RecordCount));
+        for (var index = 0; index < 8; index++)
+        {
+            Assert.AreEqual("adapter-" + index, records[index].Alias);
+            Assert.AreSame(records[index], groups[index / 4].Records[index % 4]);
+            Assert.AreEqual(original.Adapters[index].Name, records[index].Name);
+        }
+        StringAssert.Contains(groups[0].Records[0].DesktopAssociation, "Attached");
+        Assert.AreEqual("Not attached to desktop", groups[0].Records[1].DesktopAssociation);
+        StringAssert.Contains(groups[0].Records[2].Role, "mirroring");
+        foreach (var group in groups) { StringAssert.Contains(group.Activity, "Unknown"); StringAssert.Contains(group.SensorStatus, "N/A"); }
+        StringAssert.Contains(model.GpuSummary, "not physical GPU identity or count"); StringAssert.Contains(model.GpuSummary, "Inventory is limited");
+        StringAssert.Contains(model.GpuDetails, "retained display records: 8; description groups: 2");
+        var view = CreateInventoryView();
+        try
+        {
+            view.DataContext = model; Layout();
+            var items = (ItemsControl)((StackPanel)view.Content).Children[1]; Assert.HasCount(2, items.Items);
+            // A nonshown supplied-data render only,not a desktop/hardware/DPI qualification.
+            var directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Nexalyt-gpu-groups-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            var path = System.IO.Path.Combine(directory, "supplied-groups-480.png");
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(480, (int)Math.Ceiling(view.ActualHeight), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            var drawing = new System.Windows.Media.DrawingVisual();
+            using (var dc = drawing.RenderOpen())
+            {
+                dc.DrawRectangle(System.Windows.Media.Brushes.White, null, new Rect(0, 0, 480, view.ActualHeight));
+                dc.DrawRectangle(new System.Windows.Media.VisualBrush(view), null, new Rect(0, 0, 480, view.ActualHeight));
+            }
+            bitmap.Render(drawing);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using (var output = new System.IO.FileStream(path, System.IO.FileMode.CreateNew)) { encoder.Save(output); }
+            Console.WriteLine("Nonshown supplied-data group render: " + path);
+            for (var groupIndex = 0; groupIndex < items.Items.Count; groupIndex++)
+            {
+                var presenter = (ContentPresenter)items.ItemContainerGenerator.ContainerFromIndex(groupIndex); presenter.ApplyTemplate();
+                var card = (GroupBox)System.Windows.Media.VisualTreeHelper.GetChild(presenter, 0);
+                var bounds = card.TransformToAncestor(view).TransformBounds(new Rect(card.RenderSize));
+                Assert.IsTrue(bounds.Left >= 0 && bounds.Right <= view.ActualWidth + 1);
+                var details = (Expander)((StackPanel)card.Content).Children[2]; Assert.IsFalse(details.IsExpanded);
+                details.IsExpanded = true; Layout();
+                var raw = (ItemsControl)((StackPanel)details.Content).Children[1]; Assert.HasCount(4, raw.Items);
+                for (var index = 0; index < raw.Items.Count; index++)
+                {
+                    Assert.AreSame(groups[groupIndex].Records[index], raw.Items[index]);
+                    var row = (ContentPresenter)raw.ItemContainerGenerator.ContainerFromIndex(index); row.ApplyTemplate();
+                    var fields = (StackPanel)System.Windows.Media.VisualTreeHelper.GetChild(row, 0);
+                    Assert.AreEqual(groups[groupIndex].Records[index].Alias, ((TextBlock)fields.Children[1]).Text);
+                    Assert.AreEqual(groups[groupIndex].Records[index].DesktopAssociation, ((TextBlock)fields.Children[3]).Text);
+                }
+            }
+            void Layout() { view.Measure(new Size(480, double.PositiveInfinity)); view.Arrange(new Rect(0, 0, 480, view.DesiredSize.Height)); view.UpdateLayout(); }
+        }
+        finally { view.DataContext = null; }
+        for (var frame = 0; frame < 20; frame++)
+        {
+            await model.LoadAsync(default); Assert.AreSame(original, source.GpuInventory);
+            Assert.AreSame(records, model.GpuAdapters); Assert.AreSame(groups, model.GpuDescriptionGroups);
+        }
+        Assert.AreEqual(9, reader.Calls); // Grouping is not per-frame discovery/reallocation.
+        await model.StopAsync(); model.FlushGpuPresentation();
+        Assert.HasCount(0, model.GpuAdapters); Assert.HasCount(0, model.GpuDescriptionGroups);
+    }
+
+    [TestMethod]
+    public async Task EmptyInventoryStaysUnavailableAndDifferentReportedCaseDoesNotMerge()
+    {
+        var clock = new Clock(); var reader = new Reader(index => index switch
+        { 0 => new(true, "Supplied Name", 0), 1 => new(true, "supplied name", 0), _ => default });
+        await using (var model = new MainViewModel(new WindowsObservationProvider(new SystemReader(), clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includeBattery: false, gpuReader: reader), clock))
+        {
+            await model.LoadAsync(default); Assert.HasCount(2, model.GpuDescriptionGroups);
+            Assert.AreEqual("Supplied Name", model.GpuDescriptionGroups[0].Name); Assert.AreEqual("supplied name", model.GpuDescriptionGroups[1].Name);
+        }
+        await using var empty = new MainViewModel(new WindowsObservationProvider(new SystemReader(), clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includeBattery: false,
+            gpuReader: new Reader(_ => default)), clock);
+        await empty.LoadAsync(default); Assert.HasCount(0, empty.GpuDescriptionGroups); Assert.HasCount(0, empty.GpuAdapters);
+        StringAssert.Contains(empty.GpuSummary, "does not prove that no GPU exists");
+    }
+
+    [TestMethod]
+    public void DescriptionGroupsOwnTheirBoundedRecordsAndPreserveSyntheticLabels()
+    {
+        var first = new GpuAdapterCard(new("adapter-0", "Supplied", true, true, false), true);
+        var second = new GpuAdapterCard(new("adapter-1", "Supplied", false, false, true), true);
+        var input = new[] { first, second }; var group = new GpuDescriptionGroup(input);
+        input[0] = second; Assert.AreSame(first, group.Records[0]);
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IList<GpuAdapterCard>)group.Records).Clear());
+        StringAssert.Contains(group.SensorStatus, "test inventory"); StringAssert.Contains(group.Activity, "Unknown");
+        Assert.ThrowsExactly<ArgumentException>(() => new GpuDescriptionGroup([]));
+        Assert.ThrowsExactly<ArgumentException>(() => new GpuDescriptionGroup(Enumerable.Repeat(first, 9).ToArray()));
+        Assert.ThrowsExactly<ArgumentException>(() => new GpuDescriptionGroup([first, new(new("adapter-2", "Different", false, false, false), true)]));
+        Assert.ThrowsExactly<ArgumentException>(() => new GpuDescriptionGroup([first, new(new("adapter-2", "Supplied", false, false, false), false)]));
     }
 
     private sealed class SystemReader : IWindowsSystemReader
@@ -206,6 +314,18 @@ public sealed class GpuInventoryTests
         var bytes = Encoding.UTF8.GetBytes(json); var wire = new System.IO.MemoryStream();
         var header = new byte[4]; BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length); wire.Write(header); wire.Write(bytes); wire.Position = 0; return wire;
     }
+    private static GroupBox CreateInventoryView()
+    {
+        var root = XElement.Load(System.IO.Path.Combine(FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
+        XNamespace wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation", x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var fragment = root.Descendants(wpf + "GroupBox").Single(item => (string?)item.Attribute(x + "Name") == "GpuInventoryPanel");
+        fragment.SetAttributeValue(XNamespace.Xmlns + "x", x.NamespaceName);
+        fragment.SetAttributeValue(XNamespace.Xmlns + "local", "clr-namespace:Nexalyt.Desktop;assembly=Nexalyt");
+        var view = (GroupBox)XamlReader.Parse(fragment.ToString());
+        view.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(System.IO.Path.Combine(FindRoot(), "src/Nexalyt.Desktop/Themes/Dashboard.xaml"), UriKind.Absolute) });
+        return view;
+    }
+
     private static string FindRoot()
     {
         var directory = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
