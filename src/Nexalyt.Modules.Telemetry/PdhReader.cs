@@ -57,6 +57,7 @@ internal sealed class PdhReader : IDisposable
     private nint _query;
     private int _busy;
     private bool _retired;
+    private string? _terminalReason; // One fixed safe code; never an exception,raw path or status text.
     private bool _closeAttempted;
     private bool _baseline;
     private long _lastCollection;
@@ -111,7 +112,7 @@ internal sealed class PdhReader : IDisposable
         try
         {
             started = _time.GetTimestamp();
-            if (_retired) { return Snapshot(started, "PdhSessionRetired"); }
+            if (_retired) { return Snapshot(started, _terminalReason ?? "PdhSessionRetired"); }
             if (started < 0 || _time.TimestampFrequency != _frequency) { return Fail(started, "PdhClockChanged"); }
             if (_query == 0) { Initialize(token); }
             if (_counters.Count == 0) { return Fail(started, "PdhCounterUnavailable"); }
@@ -315,7 +316,7 @@ internal sealed class PdhReader : IDisposable
         var channels = new PdhChannelStatus[3];
         for (var i = 0; i < channels.Length; i++)
         {
-            channels[i] = new((PdhMetricKind)i, _channelReasons[i] ?? reason ??
+            channels[i] = new((PdhMetricKind)i, _terminalReason ?? _channelReasons[i] ?? reason ??
                 (_counters.Any(item => (int)item.Kind == i && item.Failure is not null) ? "PdhPartialUnavailable" : null));
         }
         return new(started, completed, _frequency, utc, Array.AsReadOnly(readings), Array.AsReadOnly(channels));
@@ -332,7 +333,12 @@ internal sealed class PdhReader : IDisposable
         return new(counter.Kind, counter.Alias, new(id, value, unit, utc, "Windows.PDH/v1", quality, reason));
     }
 
-    private PdhSnapshot Fail(long started, string reason) { Retire(); return Snapshot(started, reason); }
+    private PdhSnapshot Fail(long started, string reason)
+    {
+        _terminalReason ??= reason;
+        Retire();
+        return Snapshot(started, _terminalReason);
+    }
     private void Retire()
     {
         _retired = true; _baseline = false;

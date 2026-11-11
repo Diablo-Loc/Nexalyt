@@ -48,7 +48,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private string? _counterError = "CounterSourceNotIncluded";
     private bool _counterChanged, _counterPresentationFailed;
     private long _counterAcceptedAt;
-    private string? _counterPublishedStatus, _counterPublishedDetails;
+    private string? _counterPublishedStatus, _counterPublishedDetails, _counterTerminalDetails;
     private CancellationTokenSource? _readCancellation;
     private Task? _cancelRequest;
     private TaskCompletionSource? _drained;
@@ -203,8 +203,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public string CollectorLifecycleDetails => IsolatedCollector is not { } collector ? "No owned-worker evidence is provided by this source."
         : $"Owned worker: retired={collector.IsRetired}; cleanup pending={collector.CleanupPending}; exit code={collector.LastExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "N/A"}. Process exit is not hardware/driver safety qualification.";
     public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. Counter instances are fixed at session start; later games/hotplug may be absent. VRAM, temperature and health remain unavailable.";
-    public string CounterDetails => _counterSnapshot is not { } snapshot ? "No accepted performance-counter snapshot."
-        : $"PDH schema {snapshot.SchemaVersion}; sequence {snapshot.Sequence}; source quality {snapshot.SourceQuality}; reason {snapshot.Reason ?? "None"}; capture {snapshot.CaptureStarted}..{snapshot.CaptureCompleted} @ {snapshot.TimestampFrequency} Hz; UTC {snapshot.TimestampUtc:O}. Redacted session aliases; no physical-device mapping.";
+    public string CounterDetails => _counterSnapshot is { } snapshot ? "Current source diagnostic. " + DescribeCounterDiagnostic(snapshot)
+        : _counterTerminalDetails is { } terminal ? "Historical diagnostic only; no current counter values or saved session. " + terminal
+        : "No accepted performance-counter snapshot.";
+
+    private static string DescribeCounterDiagnostic(PerformanceCounterSnapshot snapshot)
+    {
+        var available = 0;
+        string? firstIssue = null;
+        foreach (var reading in snapshot.Readings)
+        {
+            if (reading.Measurement.Value is not null) { available++; }
+            else { firstIssue ??= reading.Measurement.Reason; }
+        }
+        // Only validated fixed reasons/counts/clocks; no source values,aliases,paths or exceptions retained.
+        var text = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"PDH schema {snapshot.SchemaVersion}; sequence {snapshot.Sequence}; source quality {snapshot.SourceQuality}; entries {snapshot.Readings.Count}; available {available}; N/A {snapshot.Readings.Count - available}; source reason {snapshot.Reason ?? "NotProvided"}; first unavailable/invalid reading reason {firstIssue ?? "NotProvided"}; capture {snapshot.CaptureStarted}..{snapshot.CaptureCompleted} @ {snapshot.TimestampFrequency} Hz; UTC {snapshot.TimestampUtc:O}. No physical-device mapping.");
+        return text.Length <= 768 ? text : "Source diagnostic exceeded the display limit; no values retained.";
+    }
 
 
     public bool IsPrivatePreview { get; }
@@ -828,6 +844,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 _stopping = false;
             }
             _retiredSessionId = _acceptedSessionId;
+            _counterTerminalDetails = null; _counterChanged = true;
             _lastAccepted = null;
             _lastCounterAccepted = null;
             _monitoringUsed = false;
@@ -1018,6 +1035,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         if (_counterPresentationFailed) { return; }
         if (snapshot is null && _counterSnapshot is null && error == _counterError && rows.Length == 0 && _counterRows.Count == 0) { return; }
+        if (snapshot is not null) { _counterTerminalDetails = null; }
+        else if (error != "CounterSourceStopped")
+        {
+            _counterTerminalDetails = $"Display event {error ?? "CounterSourceUnavailable"}. " +
+                (_counterSnapshot is { } previous ? DescribeCounterDiagnostic(previous) : "No accepted source metadata for this event.");
+        }
+        else if (_counterSnapshot is { } previous) { _counterTerminalDetails = DescribeCounterDiagnostic(previous); }
         _counterSnapshot = snapshot; _counterError = error; _counterAcceptedAt = receivedAt;
         if (snapshot is not null) { _lastCounterAccepted = snapshot; }
         try
@@ -1032,6 +1056,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             _counterPresentationFailed = true; _counterSnapshot = null;
+            _counterTerminalDetails = "Counter presentation failed; source values are not current. No exception text retained.";
             try { _counterRows.Clear(); } catch (Exception nested) when (nested is not OutOfMemoryException) { }
         }
         _counterChanged = true;
@@ -1064,6 +1089,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             _counterPresentationFailed = true; _counterSnapshot = null;
+            _counterTerminalDetails = "Counter presentation failed; source values are not current. No exception text retained.";
             try { _counterRows.Clear(); } catch (Exception nested) when (nested is not OutOfMemoryException) { }
         }
     }

@@ -72,13 +72,16 @@ public sealed class PerformanceCounterProjectionTests
         var clock = new Clock(); var source = new Source(clock);
         await using var model = new MainViewModel(source, clock);
         await model.LoadAsync(default); Assert.HasCount(3, model.CounterRows);
-        clock.Advance(1); source.Fault = fault;
+        clock.Advance(1); source.Fault = fault; source.CounterReason = "PdhQueryOpenFailed";
         await model.LoadAsync(default); model.FlushCounterPresentation();
         Assert.AreEqual(DashboardState.Ready, model.State);
         Assert.IsNotNull(model.Cards[0].Observation!.Measurement.Value);
         Assert.HasCount(0, model.CounterRows); StringAssert.Contains(model.CounterStatus, "failed validation");
-        clock.Advance(1); source.Fault = null; await model.LoadAsync(default);
+        StringAssert.Contains(model.CounterDetails, "CounterSourceRejected");
+        Assert.IsFalse(model.CounterDetails.Contains("PdhQueryOpenFailed", StringComparison.Ordinal)); // Rejected metadata is not diagnostic evidence.
+        clock.Advance(1); source.Fault = null; source.CounterReason = null; await model.LoadAsync(default);
         Assert.HasCount(3, model.CounterRows); // A later correlated snapshot is accepted,not the rejected/replayed one.
+        StringAssert.Contains(model.CounterDetails, "Current source diagnostic"); Assert.IsFalse(model.CounterDetails.Contains("CounterSourceRejected", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -90,6 +93,9 @@ public sealed class PerformanceCounterProjectionTests
             await model.LoadAsync(default); Assert.AreEqual(DashboardState.Ready, model.State);
             StringAssert.Contains(model.CounterStatus, "could not be read"); Assert.HasCount(0, model.CounterRows);
             Assert.IsFalse(model.CounterStatus.Contains("private-path", StringComparison.Ordinal));
+            await model.StopAsync(); model.FlushCounterPresentation();
+            StringAssert.Contains(model.CounterDetails, "CounterSourceUnavailable");
+            Assert.IsFalse(model.CounterDetails.Contains("private-path", StringComparison.Ordinal));
         }
         source = new(clock) { NumericQuality = MeasurementQuality.Measured };
         await using var preview = new MainViewModel(source, clock, privatePreview: true);
@@ -115,7 +121,9 @@ public sealed class PerformanceCounterProjectionTests
         StringAssert.Contains(model.CounterStatus, "test counters");
         clock.Advance(5.001); model.ExpireReadings(); model.FlushCounterPresentation();
         Assert.HasCount(0, rows); StringAssert.Contains(model.CounterStatus, "expired"); Assert.AreEqual(30, model.HistoryFrameCount);
+        StringAssert.Contains(model.CounterDetails, "CounterSourceExpired");
         await model.StopAsync(); model.FlushCounterPresentation(); Assert.HasCount(0, rows);
+        StringAssert.Contains(model.CounterDetails, "Historical diagnostic only"); StringAssert.Contains(model.CounterDetails, "CounterSourceExpired");
     }
 
     [TestMethod]
@@ -184,6 +192,57 @@ public sealed class PerformanceCounterProjectionTests
         Assert.IsFalse(model.CounterStatus.Contains("received", StringComparison.Ordinal));
         if (fault == "unavailable") { Assert.IsTrue(model.CounterRows.All(row => row.ValueText == "N/A")); }
         if (fault == "good") { Assert.AreEqual("0", model.CounterRows[0].ValueText); }
+    }
+
+    [TestMethod]
+    [DataRow("empty", "PdhInfoSizeInvalid", "PdhInfoSizeInvalid")]
+    [DataRow("unavailable", "AccessDenied", "AccessDenied")]
+    [DataRow("partial", "PdhPartialUnavailable", "PdhPartialUnavailable")]
+    [DataRow("empty", null, "NotProvided")]
+    public async Task CounterDiagnosticSurvivesStopWithoutRetainingLiveValues(string fault, string? reason, string expected)
+    {
+        var clock = new Clock(); var source = new Source(clock) { Fault = fault, CounterReason = reason };
+        await using var model = new MainViewModel(source, clock);
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        StringAssert.Contains(model.CounterDetails, "Current source diagnostic"); StringAssert.Contains(model.CounterDetails, expected);
+        StringAssert.Contains(model.CounterDetails, fault == "empty" ? "entries 0" : "entries 3");
+        if (fault == "unavailable") { StringAssert.Contains(model.CounterDetails, "first unavailable/invalid reading reason PdhCounterUnavailable"); }
+        await model.StopAsync(); model.FlushCounterPresentation();
+        var terminal = model.CounterDetails;
+        Assert.HasCount(0, model.CounterRows); StringAssert.Contains(model.CounterStatus, "stopped");
+        StringAssert.Contains(terminal, "Historical diagnostic only; no current counter values or saved session");
+        StringAssert.Contains(terminal, expected); Assert.IsTrue(terminal.Length < 1024);
+        Assert.IsFalse(terminal.Contains("engine-instance-", StringComparison.Ordinal)); Assert.IsFalse(terminal.Contains("disk-00", StringComparison.Ordinal));
+        Assert.IsFalse(terminal.Contains("1048576", StringComparison.Ordinal)); // Raw supplied source value is not retained in text.
+        await model.StopAsync(); model.FlushCounterPresentation(); Assert.AreEqual(terminal, model.CounterDetails);
+    }
+
+    [TestMethod]
+    public async Task RenewedSessionDropsTerminalDiagnosticBeforeItsFirstReadCompletes()
+    {
+        await Task.Run(() =>
+        {
+            using var context = new DashboardTests.FixtureUiContext();
+            context.Run(async () =>
+            {
+                var clock = new Clock(); var first = new Source(clock) { Fault = "empty", CounterReason = "PdhInfoSizeInvalid" };
+                var next = new Source(clock) { Gate = new(TaskCreationOptions.RunContinuationsAsynchronously), Entered = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+                await using var model = new MainViewModel(first, clock, enableMonitoring: true, extendedSessions: true, newSession: () => next);
+                Task? stop = null;
+                model.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(MainViewModel.MonitoringSamples) && model.State == DashboardState.Ready && model.MonitoringSamples == 1)
+                    { stop = model.StopMonitoringAsync(); }
+                };
+                await model.StartMonitoringAsync(); Assert.IsNotNull(stop); await stop;
+                StringAssert.Contains(model.CounterDetails, "PdhInfoSizeInvalid"); stop = null;
+                clock.Advance(1); var restart = model.StartMonitoringAsync();
+                await next.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.IsFalse(model.CounterDetails.Contains("PdhInfoSizeInvalid", StringComparison.Ordinal));
+                next.Gate.SetResult(); await restart; Assert.IsNotNull(stop); await stop;
+                Assert.IsFalse(model.CounterDetails.Contains("PdhInfoSizeInvalid", StringComparison.Ordinal));
+            });
+        });
     }
 
     [STATestMethod]
@@ -255,6 +314,7 @@ public sealed class PerformanceCounterProjectionTests
         public string Id => "fixture/counter-ui";
         public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("fixture.value", "%", "Supplied", "fixture")];
         public string? Fault;
+        public string? CounterReason;
         public MeasurementQuality NumericQuality = MeasurementQuality.Synthetic;
         public MeasurementQuality CounterQuality = MeasurementQuality.Synthetic;
         public TaskCompletionSource? Gate, Entered;
@@ -298,6 +358,7 @@ public sealed class PerformanceCounterProjectionTests
                     first.Measurement.TimestampUtc, "Windows.PDH/v1", MeasurementQuality.Unavailable, "PdhCounterUnavailable"));
                 reason = "PdhPartialUnavailable";
             }
+            reason = CounterReason ?? reason;
             _snapshot = new(Fault == "session" ? Guid.NewGuid() : _session, Fault == "provider" ? "other" : Id,
                 Fault is "sequence" or "replay" ? 0 : sequence, now - 2, Fault == "future" ? now + 1 : now - 1,
                 Fault == "frequency" ? 2000 : 1000, utc, quality, raw, reason);

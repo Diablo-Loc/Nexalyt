@@ -346,6 +346,29 @@ public sealed class PdhReaderTests
 
 
     [TestMethod]
+    [DataRow("info-size", "PdhInfoSizeInvalid")]
+    [DataRow("expand-size", "PdhExpansionSizeInvalid")]
+    [DataRow("collect", "PdhCollectionFailed")]
+    [DataRow("denied", "AccessDenied")]
+    [DataRow("exception", "PdhReadFailed")]
+    public void FirstFatalReasonSurvivesRetirementAndMissingGpuCannotMaskIt(string fault, string expected)
+    {
+        var api = new FakeApi { MissingGpu = true, Fault = fault }; var clock = new Clock(); var session = Guid.NewGuid();
+        using var reader = new PdhReader(api, clock, PdhChannels.GpuAndDiskReadWrite);
+        var first = reader.Capture(session, "fixture/diagnostic", 0, default);
+        Assert.AreEqual(expected, first.Reason); Assert.HasCount(0, first.Readings);
+        var opens = api.Opens; var collects = api.Collects; var closes = api.Closes;
+        for (var index = 1; index <= 3; index++)
+        {
+            clock.Advance(1); var retired = reader.Capture(session, "fixture/diagnostic", index, default);
+            Assert.AreEqual(expected, retired.Reason); Assert.HasCount(0, retired.Readings);
+            Assert.AreEqual(MeasurementQuality.Unavailable, retired.SourceQuality);
+            Assert.IsFalse(JsonSerializer.Serialize(retired).Contains("private-sentinel", StringComparison.Ordinal));
+        }
+        Assert.AreEqual(opens, api.Opens); Assert.AreEqual(collects, api.Collects); Assert.AreEqual(closes, api.Closes);
+    }
+
+    [TestMethod]
     public void DiskOnlyModeNeverSetsUpOrReadsGpuAndInvalidModeDoesNoApiWork()
     {
         var api = new FakeApi(); var clock = new Clock();
