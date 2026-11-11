@@ -456,11 +456,15 @@ public sealed class MonitoringSessionTests
             try
             {
                 await model.StartMonitoringAsync();
-                await stop!;
+                Assert.IsNotNull(stop, $"Three-sample stop was never reached:state={model.State};reason={model.Cards[0].Reason};failure={providers[^1].LastReadFailure};exit={providers[^1].LastExitCode}");
+                await stop;
+                Assert.AreEqual(3, model.HistoryFrameCount);
                 var session = model.HistoryReadings[0].SessionId;
                 Assert.IsTrue(model.CanStartMonitoring);
+                stop = null; // A completed first Stop must not stand in for the second session.
                 await model.StartMonitoringAsync();
-                await stop!;
+                Assert.IsNotNull(stop, $"Three-sample stop was never reached:state={model.State};reason={model.Cards[0].Reason};failure={providers[^1].LastReadFailure};exit={providers[^1].LastExitCode}");
+                await stop;
                 Assert.HasCount(2, providers);
                 Assert.AreEqual(3, model.HistoryFrameCount);
                 Assert.AreEqual(0L, model.HistoryReadings[0].Sequence);

@@ -43,6 +43,8 @@ public sealed class CollectorStartupTests
             TestContext.WriteLine($"Fixture roundtrip failed: completedReads={completedReads}; attemptMs={readWatch.Elapsed.TotalMilliseconds:F1}; " +
                 $"firstReadMs={firstReadMs?.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}; " +
                 $"maxCompletedReadMs={maximumReadMs?.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}; error={error.GetType().Name}; " +
+                $"stage={provider.LastReadFailure?.Stage ?? "unknown"}; cause={provider.LastReadFailure?.Cause ?? "unknown"}; " +
+                $"readMs={provider.LastReadFailure?.ElapsedMilliseconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}; " +
                 $"retired={provider.IsRetired}; cleanupPending={provider.CleanupPending}; exitCode={provider.LastExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}. " +
                 "Attempt time includes failure cleanup; fixture only, not native evidence.");
             throw;
