@@ -87,6 +87,32 @@ public sealed class SystemMetricCalculationsTests
     }
 
     [TestMethod]
+    [DataRow(16, 4, 12)]
+    [DataRow(16, 16, 0)]
+    [DataRow(16, 0, 16)]
+    public void PhysicalMemoryAmountsPreserveGiBAndRealZero(int total, int available, int used)
+    {
+        var amounts = SystemMetricCalculations.PhysicalMemoryGiB((ulong)total << 30, (ulong)available << 30);
+        Assert.AreEqual((double)total, amounts.Total.Value);
+        Assert.AreEqual((double)available, amounts.Available.Value);
+        Assert.AreEqual((double)used, amounts.Used.Value);
+    }
+
+    [TestMethod]
+    public void PhysicalMemoryAmountsRejectBadSnapshotsAndSubtractBeforeRounding()
+    {
+        foreach (var (total, available) in new[] { (0UL, 0UL), (0UL, 1UL), (10UL, 11UL) })
+        {
+            var invalid = SystemMetricCalculations.PhysicalMemoryGiB(total, available);
+            foreach (var value in new[] { invalid.Total, invalid.Available, invalid.Used })
+            { AssertMissing(value, CalculationStatus.Invalid, "InvalidPhysicalMemorySnapshot"); }
+        }
+        var amounts = SystemMetricCalculations.PhysicalMemoryGiB(ulong.MaxValue, ulong.MaxValue - 1);
+        Assert.AreEqual(1 / 1073741824d, amounts.Used.Value); // Rounding inputs first would lose the one-byte difference.
+        Assert.IsTrue(double.IsFinite(amounts.Total.Value!.Value));
+    }
+
+    [TestMethod]
     public void PhysicalMemoryBadDataDoesNotUnderflowOrInventAValue()
     {
         AssertMissing(SystemMetricCalculations.PhysicalMemoryUsedPercent(0, 0),

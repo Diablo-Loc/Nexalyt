@@ -26,6 +26,9 @@ public sealed class MetricCard
     {
         "cpu.utilization" => "CPU utilization",
         "memory.physical.used.percent" => "Physical memory used",
+        "memory.physical.total" => "Physical RAM total",
+        "memory.physical.available" => "Physical RAM available",
+        "memory.physical.used" => "Physical RAM used",
         "battery.remaining" => "Battery remaining",
         "power.ac" => "AC power",
         "battery.charging" => "Battery charging",
@@ -41,7 +44,7 @@ public sealed class MetricCard
             ("power.ac", 1) => "Connected",
             ("battery.charging", 0) => "Not charging",
             ("battery.charging", 1) => "Charging",
-            ("storage.volume.capacity" or "storage.volume.available", > 0 and < 0.01) => "< 0.01",
+            ("storage.volume.capacity" or "storage.volume.available" or "memory.physical.total" or "memory.physical.available" or "memory.physical.used", > 0 and < 0.01) => "< 0.01",
             (_, var value) => value.ToString("0.##", CultureInfo.InvariantCulture),
         } : "N/A";
 
@@ -51,6 +54,12 @@ public sealed class MetricCard
     {
         MeasurementQuality.Measured when Capability.MetricId.StartsWith("storage.volume.", StringComparison.Ordinal) =>
             "Logical drive space reported by Windows; quotas may apply. This does not identify an SSD or its health.",
+        MeasurementQuality.Measured when Capability.MetricId == "memory.physical.total" =>
+            "Physical RAM reported by Windows; this is not installed DIMM capacity or commit limit.",
+        MeasurementQuality.Measured when Capability.MetricId == "memory.physical.available" =>
+            "RAM immediately reusable by Windows, including standby and free memory; this is not free-only RAM.",
+        MeasurementQuality.Measured when Capability.MetricId == "memory.physical.used" =>
+            "Reported total minus available RAM in the same snapshot; this is not process memory or evidence of a leak.",
         MeasurementQuality.Measured => "Value reported by the source; source qualification is separate.",
         MeasurementQuality.Synthetic => "Test data — not a machine measurement.",
         _ => Reason switch

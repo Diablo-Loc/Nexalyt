@@ -389,8 +389,18 @@ public sealed class CollectorStartupTests
             TimeSpan.FromSeconds(5), enableGpuInventory: combined, profile: profile, enablePerformanceCounters: profile.IncludesPerformanceCounters);
         Assert.IsFalse(provider.CleanupPending); Assert.IsNull(provider.GpuInventory);
         var first = await provider.ReadAsync(CancellationToken.None);
-        Assert.HasCount(combined ? 7 : 2, first);
+        Assert.HasCount(combined ? 10 : 2, first);
         Assert.IsTrue(first.All(item => item.Measurement.Quality is MeasurementQuality.Synthetic or MeasurementQuality.Unavailable));
+        if (combined)
+        {
+            var memory = first.Single(item => item.Capability.MetricId == "memory.physical.used.percent");
+            var quantities = first.Where(item => item.Capability.Unit == "GiB" && item.Capability.MetricId.StartsWith("memory.physical.", StringComparison.Ordinal)).ToArray();
+            Assert.HasCount(3, quantities);
+            Assert.AreEqual(75 / 1073741824d, quantities.Single(item => item.Capability.MetricId == "memory.physical.used").Measurement.Value);
+            Assert.IsTrue(quantities.All(item => item.Measurement.Quality == MeasurementQuality.Synthetic &&
+                item.CaptureStarted == memory.CaptureStarted && item.CaptureCompleted == memory.CaptureCompleted &&
+                item.Measurement.TimestampUtc == memory.Measurement.TimestampUtc));
+        }
         Assert.AreEqual(combined, provider.GpuInventory is not null);
         var inventory = provider.GpuInventory;
         var second = await provider.ReadAsync(CancellationToken.None);
@@ -434,6 +444,32 @@ public sealed class CollectorStartupTests
             Assert.IsTrue(child.WaitForExit(5000)); Assert.AreEqual(exit, child.ExitCode);
             await stderr;
             // Fixture returns96 if factory result was not disposed exactly once on a normal return.
+        }
+        finally { await EndOwnedFixtureAsync(child); }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task EofDuringPublishedOutputKeepsReadDeadlineInsteadOfMisclassifyingCompletedProviderWork(bool read)
+    {
+        var nonce = Guid.NewGuid(); using var child = StartFixture(nonce, read ? "publication-read" : "publication-startup");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var stderr = child.StandardError.ReadToEndAsync();
+        try
+        {
+            var hello = new CollectorProtocol.Startup(1, nonce, "fixture/bootstrap");
+            await CollectorProtocol.WriteStartupAsync(child.StandardInput.BaseStream, hello, deadline.Token);
+            Assert.AreEqual(hello, await CollectorProtocol.ReadStartupAsync(child.StandardOutput.BaseStream, deadline.Token));
+            if (read)
+            {
+                await CollectorProtocol.WriteRequestAsync(child.StandardInput.BaseStream, new(1, Guid.NewGuid(), "fixture/bootstrap"), deadline.Token);
+                _ = await CollectorProtocol.ReadReplyAsync(child.StandardOutput.BaseStream, deadline.Token);
+            }
+            // Exact controlled boundary: parent has the bytes, child is held inside FlushAsync.
+            child.StandardInput.Close();
+            Assert.IsTrue(child.WaitForExit(5000)); Assert.AreEqual(CollectorWorker.DeadlineExitCode, child.ExitCode);
+            await stderr; // Fatal timeout is NOT normal provider disposal/cleanup qualification.
         }
         finally { await EndOwnedFixtureAsync(child); }
     }

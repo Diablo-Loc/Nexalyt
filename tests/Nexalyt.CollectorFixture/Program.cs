@@ -33,8 +33,11 @@ internal static class Program
                     nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
                 return source.Disposals == 1 ? result : 96;
             }
+            var publication = Environment.GetEnvironmentVariable("NEXALYT_FIXTURE_FACTORY");
+            Stream workerOutput = publication is "publication-startup" or "publication-read"
+                ? new HeldPublicationStream(output, publication == "publication-startup" ? 1 : 2) : output;
             ManagedProvider? created = null;
-            var code = await CollectorWorker.RunHostAsync(() => created = CreateBootstrapProvider(output), "fixture/bootstrap", input, output,
+            var code = await CollectorWorker.RunHostAsync(() => created = CreateBootstrapProvider(output), "fixture/bootstrap", input, workerOutput,
                 nonce, Environment.GetEnvironmentVariable("NEXALYT_FIXTURE_FACTORY") == "dispose-hang"
                     ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(500));
             return created?.Disposals == 1 ? code : 96;
@@ -223,6 +226,29 @@ internal static class Program
             return ValueTask.FromResult<IReadOnlyList<MetricObservation>>(Array.AsReadOnly<MetricObservation>([observation]));
         }
     }
+    // Controlled fault: bytes are visible to parent but the selected FlushAsync never completes.
+    // Only this dedicated fixture child uses the stream; the existing watchdog must bound it.
+    private sealed class HeldPublicationStream(Stream inner, int heldFlush) : Stream
+    {
+        private int _flushes;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => inner.Flush();
+        public override async Task FlushAsync(CancellationToken cancellationToken)
+        {
+            await inner.FlushAsync(cancellationToken);
+            if (++_flushes == heldFlush) { await Task.Delay(Timeout.Infinite, cancellationToken); }
+        }
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => inner.WriteAsync(buffer, cancellationToken);
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
     private sealed class PowerProvider(string mode = "power", CollectorProfile? profile = null) : IObservationProvider, IGpuInventoryProvider, IPerformanceCounterSnapshotProvider, IDisposable
     {
         private readonly WindowsObservationProvider _source = profile is not null

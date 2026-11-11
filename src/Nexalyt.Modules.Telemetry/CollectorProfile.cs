@@ -12,7 +12,8 @@ public sealed class CollectorProfile
     public const string ProfileEnvironmentVariable = "NEXALYT_COLLECTOR_PROFILE";
     public const string VolumeEnvironmentVariable = "NEXALYT_COLLECTOR_VOLUME";
     private static readonly IReadOnlyList<MetricCapability> CombinedCatalog = Array.AsReadOnly<MetricCapability>(
-        [.. WindowsObservationProvider.CpuMemoryPowerCapabilities, .. WindowsObservationProvider.VolumeSpaceCapabilities]);
+        [.. WindowsObservationProvider.CpuMemoryPowerCapabilities, .. WindowsObservationProvider.VolumeSpaceCapabilities,
+            .. WindowsObservationProvider.PhysicalMemoryDetailsCapabilities]);
     private CollectorProfile(string name, string? volumeRoot) { Name = name; VolumeRoot = volumeRoot; }
     public static CollectorProfile CpuRam { get; } = new(CpuRamName, null);
     public string Name { get; }
@@ -41,6 +42,6 @@ public sealed class CollectorProfile
         if (IsCombined ? volume is null || display is null : volume is not null || display is not null)
         { throw new ArgumentException("CollectorProfileReaderMismatch"); }
         return new(system, time, session, TimeSpan.FromSeconds(5), includeBattery: IsCombined, includePower: IsCombined,
-            volumeReader: volume, gpuReader: display);
+            volumeReader: volume, gpuReader: display, includeMemoryDetails: IsCombined);
     }
 }

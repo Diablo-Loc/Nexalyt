@@ -19,6 +19,7 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
     private readonly IWindowsSystemReader _reader;
     private readonly bool _includeBattery;
     private readonly bool _includePower;
+    private readonly bool _includeMemoryDetails;
     private readonly IVolumeSpaceReader? _volumeReader;
     private readonly IDisplayAdapterReader? _gpuReader;
     private readonly IReadOnlyList<MetricCapability> _capabilities;
@@ -26,6 +27,12 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
     [
         new("storage.volume.capacity", "GiB", "DriveInfo.TotalSize/AvailableFreeSpace", "selected-logical-drive-reported-space"),
         new("storage.volume.available", "GiB", "DriveInfo.TotalSize/AvailableFreeSpace", "selected-logical-drive-caller-available-space"),
+    ]);
+    private static readonly ReadOnlyCollection<MetricCapability> MemoryDetails = Array.AsReadOnly<MetricCapability>(
+    [
+        new("memory.physical.total", "GiB", "GlobalMemoryStatusEx", "system-physical-memory"),
+        new("memory.physical.available", "GiB", "GlobalMemoryStatusEx", "system-physical-memory"),
+        new("memory.physical.used", "GiB", "GlobalMemoryStatusEx", "system-physical-memory"),
     ]);
     private static readonly ReadOnlyCollection<MetricCapability> CpuMemoryPowerMetrics = Array.AsReadOnly<MetricCapability>(
     [
@@ -48,7 +55,8 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
 
     public WindowsObservationProvider(
         IWindowsSystemReader reader, TimeProvider timeProvider, Guid sessionId, TimeSpan maximumCpuInterval,
-        bool includeBattery = true, bool includePower = false, IVolumeSpaceReader? volumeReader = null, IDisplayAdapterReader? gpuReader = null)
+        bool includeBattery = true, bool includePower = false, IVolumeSpaceReader? volumeReader = null, IDisplayAdapterReader? gpuReader = null,
+        bool includeMemoryDetails = false)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -67,10 +75,12 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
         if (includePower && !includeBattery) { throw new ArgumentException("PowerProfileRequiresBatterySnapshot", nameof(includePower)); }
         _includeBattery = includeBattery;
         _includePower = includePower;
+        _includeMemoryDetails = includeMemoryDetails;
         _volumeReader = volumeReader;
         _gpuReader = gpuReader;
         var catalog = includePower ? CpuMemoryPowerMetrics : includeBattery ? SupportedMetrics : CpuMemoryMetrics;
         _capabilities = volumeReader is null ? catalog : Array.AsReadOnly<MetricCapability>([.. catalog, .. VolumeMetrics]);
+        if (includeMemoryDetails) { _capabilities = Array.AsReadOnly<MetricCapability>([.. _capabilities, .. MemoryDetails]); }
         _time = timeProvider;
         _sessionId = sessionId;
         _maximumCpuInterval = maximumCpuInterval;
@@ -82,6 +92,7 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
     public static IReadOnlyList<MetricCapability> CpuMemoryCapabilities => CpuMemoryMetrics;
     public static IReadOnlyList<MetricCapability> CpuMemoryPowerCapabilities => CpuMemoryPowerMetrics;
     public static IReadOnlyList<MetricCapability> VolumeSpaceCapabilities => VolumeMetrics;
+    public static IReadOnlyList<MetricCapability> PhysicalMemoryDetailsCapabilities => MemoryDetails;
     public IReadOnlyList<MetricCapability> Capabilities => _capabilities;
 
     public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
@@ -104,7 +115,7 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
             var cpu = Capture(SupportedMetrics[0], _reader.ReadCpu, CalculateCpu, sequence, cancellationToken, out _);
             var memory = Capture(SupportedMetrics[1], _reader.ReadPhysicalMemory,
                 (snapshot, _, _) => (SystemMetricCalculations.PhysicalMemoryUsedPercent(
-                    snapshot.TotalBytes, snapshot.AvailableBytes), null), sequence, cancellationToken, out _);
+                    snapshot.TotalBytes, snapshot.AvailableBytes), null), sequence, cancellationToken, out var physicalMemory);
             MetricObservation[] values;
             if (_includeBattery)
             {
@@ -126,6 +137,21 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                 var available = Project(capacity, volume, VolumeMetrics[1], snapshot => SystemMetricCalculations.LogicalVolumeGiB(
                     snapshot.ReportedTotalBytes, snapshot.AvailableToCallerBytes, availableSpace: true));
                 values = [.. values, capacity, available];
+            }
+            if (_includeMemoryDetails)
+            {
+                (MetricCalculation Total, MetricCalculation Available, MetricCalculation Used) amounts;
+                if (physicalMemory.Value is { } snapshot)
+                { amounts = SystemMetricCalculations.PhysicalMemoryGiB(snapshot.TotalBytes, snapshot.AvailableBytes); }
+                else
+                {
+                    var missing = MetricCalculation.Unavailable(physicalMemory.Reason!);
+                    amounts = (missing, missing, missing);
+                }
+                values = [.. values,
+                    Project(memory, MemoryDetails[0], amounts.Total),
+                    Project(memory, MemoryDetails[1], amounts.Available),
+                    Project(memory, MemoryDetails[2], amounts.Used)];
             }
             cancellationToken.ThrowIfCancellationRequested();
             GpuInventory = inventory; // Publish only with a complete, uncancelled numeric frame. Once per source session.
@@ -212,6 +238,11 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
         MetricCapability capability, Func<T, MetricCalculation> calculate) where T : struct
     {
         var calculation = read.Value is { } snapshot ? calculate(snapshot) : MetricCalculation.Unavailable(read.Reason!);
+        return Project(first, capability, calculation);
+    }
+
+    private MetricObservation Project(MetricObservation first, MetricCapability capability, MetricCalculation calculation)
+    {
         return CreateObservation(capability, calculation, first.Sequence, first.CaptureStarted,
             first.CaptureCompleted, first.Measurement.TimestampUtc, null);
     }

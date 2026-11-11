@@ -1158,7 +1158,7 @@ public sealed class MonitoringSessionTests
     public void ManifestAndProfileSelectionAreExplicitAndBackwardCompatible(string? name, string? root, bool combined)
     {
         var profile = CollectorProfile.Parse(name, root);
-        Assert.AreEqual(combined, profile.IsCombined); Assert.HasCount(combined ? 7 : 2, profile.Capabilities);
+        Assert.AreEqual(combined, profile.IsCombined); Assert.HasCount(combined ? 10 : 2, profile.Capabilities);
         Assert.AreEqual(combined ? "C:\\" : null, profile.VolumeRoot);
         var legacy = JsonSerializer.Deserialize<DevelopmentLab.Manifest>("{\"Ui\":{},\"Collector\":{},\"AutomatedTrial\":false,\"ExtendedSessions\":true}")!;
         Assert.IsFalse(CollectorProfile.Parse(legacy.MonitoringProfile, legacy.VolumeRoot).IsCombined);
@@ -1177,7 +1177,7 @@ public sealed class MonitoringSessionTests
 
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
-    public async Task CombinedPreviewAutoLiveUsesSevenSourcesRecordingDoesNotStopLiveAndPauseDrains()
+    public async Task CombinedPreviewAutoLiveUsesTenReadingsRecordingDoesNotStopLiveAndPauseDrains()
     {
         var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, "C:\\");
         var clock = new FastDelayClock(); var reader = new CombinedReaders();
@@ -1192,7 +1192,10 @@ public sealed class MonitoringSessionTests
             if (args.PropertyName != nameof(MainViewModel.MonitoringSamples)) { return; }
             if (model.MonitoringSamples == 2)
             {
-                Assert.HasCount(7, model.Cards); Assert.HasCount(2, model.GpuAdapters);
+                Assert.HasCount(10, model.Cards); Assert.HasCount(2, model.GpuAdapters);
+                Assert.AreEqual("32", model.Cards.Single(card => card.Capability.MetricId == "memory.physical.total").ValueText);
+                Assert.AreEqual("8", model.Cards.Single(card => card.Capability.MetricId == "memory.physical.available").ValueText);
+                Assert.AreEqual("24", model.Cards.Single(card => card.Capability.MetricId == "memory.physical.used").ValueText);
                 Assert.AreEqual("Connected", model.Cards.Single(card => card.Capability.MetricId == "power.ac").ValueText);
                 StringAssert.Contains(model.MonitoringNotice, "not SSD health"); StringAssert.Contains(model.Status, "System Overview");
                 ((Button)window.FindName("StartRecordingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -1209,6 +1212,8 @@ public sealed class MonitoringSessionTests
             Assert.IsTrue(readyChecked); Assert.AreEqual(5, model.MonitoringSamples); Assert.AreEqual(5, model.HistoryFrameCount);
             Assert.IsFalse(model.CanStartMonitoring); Assert.IsFalse(model.CanStartRecording); Assert.IsFalse(model.CanStopRecording);
             Assert.AreSame(run, window.StartPrivatePreviewAsync()); Assert.AreEqual(3, reader.DisplayCalls); // Two adapters+one end probe,once for whole session.
+            model.SelectedHistoryMetric = "memory.physical.used"; Assert.HasCount(5, model.HistoryReadings);
+            Assert.IsTrue(model.HistoryReadings.All(item => item.Measurement.Unit == "GiB" && item.Measurement.Value == 24));
             model.SelectedHistoryMetric = "storage.volume.available"; Assert.IsTrue(model.HistoryReadings.All(item => item.Measurement.Unit == "GiB"));
         }
         finally { window.Close(); await PumpTrialAsync(closed.Task); }
@@ -1218,7 +1223,7 @@ public sealed class MonitoringSessionTests
     [DoNotParallelize]
     [DataRow(560)]
     [DataRow(960)]
-    public async Task FunctionalDashboardKeepsSevenReadingsInBoundsWithSharedStylesAndHistory(int width)
+    public async Task FunctionalDashboardKeepsTenReadingsInBoundsWithSharedStylesAndHistory(int width)
     {
         var reader = new CombinedReaders(); // Supplied data only;no Windows/native/drive queries.
         var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, "C:\\");
@@ -1237,10 +1242,10 @@ public sealed class MonitoringSessionTests
             var view = (ScrollViewer)window.FindName("DashboardScroll");
             window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
             Assert.IsFalse(window.IsVisible); Assert.IsFalse(model.RequiresPowerNotifications);
-            var cards = (ItemsControl)window.FindName("MetricCards"); Assert.HasCount(7, cards.Items);
+            var cards = (ItemsControl)window.FindName("MetricCards"); Assert.HasCount(10, cards.Items);
             var boxes = new List<GroupBox>();
             foreach (var child in VisualChildren(cards)) { if (child is GroupBox box) { boxes.Add(box); } }
-            Assert.HasCount(7, boxes);
+            Assert.HasCount(10, boxes);
             Assert.IsTrue(VisualChildren(cards).OfType<TextBlock>().Any(text => text.Text == model.Cards[0].ValueText));
             foreach (var box in boxes)
             {
@@ -1310,7 +1315,7 @@ public sealed class MonitoringSessionTests
                     if (args.PropertyName == nameof(MainViewModel.RefreshGuidance)) { guidance.Add(model.RefreshGuidance); }
                 }
                 if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == 0 || model.State != DashboardState.Ready) { return; }
-                sampleEvents++; frameSizesCorrect &= model.Cards.Count == 7 && model.HistoryFrameCount == model.MonitoringSamples;
+                sampleEvents++; frameSizesCorrect &= model.Cards.Count == 10 && model.HistoryFrameCount == model.MonitoringSamples;
                 if (model.MonitoringSamples == 1) { steady = true; }
                 if (model.MonitoringSamples == 30) { steady = false; stop = model.StopMonitoringAsync(); }
             }
@@ -1389,7 +1394,7 @@ public sealed class MonitoringSessionTests
         public int Calls { get; private set; }
         public int DisplayCalls { get; private set; }
         public WindowsReadResult<CpuSnapshot> ReadCpu() { Calls++; var n = ++_sequence; return new(value: new(new CpuCounters(n, 10 * n, 5 * n), 1)); }
-        public WindowsReadResult<PhysicalMemorySnapshot> ReadPhysicalMemory() { Calls++; return new(value: new(100, 25)); }
+        public WindowsReadResult<PhysicalMemorySnapshot> ReadPhysicalMemory() { Calls++; return new(value: new(32UL << 30, 8UL << 30)); }
         public WindowsReadResult<BatterySnapshot> ReadBattery() { Calls++; return new(value: new(8, 50, 1)); }
         WindowsReadResult<VolumeSpaceSnapshot> IVolumeSpaceReader.Read() { Calls++; return new(value: new(1L << 40, 256L << 30)); }
         DisplayAdapterRead IDisplayAdapterReader.Read(uint index) { Calls++; DisplayCalls++; return index switch { 0 => new(true, "Supplied GPU0", 5), 1 => new(true, "Supplied GPU1", 0), _ => default }; }

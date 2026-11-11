@@ -464,6 +464,114 @@ public sealed class WindowsObservationProviderTests
         Assert.AreEqual("Z:\\", type.GetField("_root", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(instance));
     }
 
+    [TestMethod]
+    public async Task PhysicalMemoryDetailsUseOneReadAndShareProvenanceWithoutChangingLegacyCatalogs()
+    {
+        var (_, reader, clock) = Create(); var memoryCalls = 0;
+        reader.BeforeRead = _ => clock.Advance(TimeSpan.FromMilliseconds(100));
+        reader.MemoryRead = () => new(value: new(32UL << 30, (ulong)++memoryCalls * (8UL << 30)));
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5),
+            includeBattery: false, includeMemoryDetails: true);
+        Assert.AreEqual(0, reader.Calls); Assert.HasCount(5, provider.Capabilities);
+        var first = await provider.ReadAsync(default);
+        Assert.AreEqual(2, reader.Calls); Assert.AreEqual(1, memoryCalls);
+        var percent = first[1]; Assert.AreEqual(75d, percent.Measurement.Value);
+        var details = first.Skip(2).ToArray(); Assert.HasCount(3, details);
+        Assert.AreEqual(32d, details[0].Measurement.Value); Assert.AreEqual(8d, details[1].Measurement.Value); Assert.AreEqual(24d, details[2].Measurement.Value);
+        foreach (var item in details)
+        {
+            Assert.AreEqual("GiB", item.Measurement.Unit); Assert.AreEqual(MeasurementQuality.Measured, item.Measurement.Quality);
+            Assert.AreEqual(percent.CaptureStarted, item.CaptureStarted); Assert.AreEqual(percent.CaptureCompleted, item.CaptureCompleted);
+            Assert.AreEqual(percent.Measurement.TimestampUtc, item.Measurement.TimestampUtc); Assert.IsNull(item.IntervalTicks);
+            Assert.AreEqual(percent.SessionId, item.SessionId); Assert.AreEqual(percent.Sequence, item.Sequence);
+            Assert.AreEqual(percent.ProviderId, item.ProviderId); Assert.AreEqual(percent.Capability.Api, item.Capability.Api);
+            Assert.AreEqual(percent.Capability.Scope, item.Capability.Scope); Assert.AreEqual(100L, item.CaptureCompleted - item.CaptureStarted);
+            var card = Nexalyt.Desktop.MetricCard.FromObservation(item);
+            Assert.AreEqual("GiB", card.Unit); Assert.AreEqual("N/A", card.AsStale().ValueText);
+        }
+        Assert.AreEqual("Physical RAM available", Nexalyt.Desktop.MetricCard.FromObservation(details[1]).Title);
+        StringAssert.Contains(Nexalyt.Desktop.MetricCard.FromObservation(details[1]).StatusText, "standby");
+        StringAssert.Contains(Nexalyt.Desktop.MetricCard.FromObservation(details[2]).StatusText, "not process memory");
+        Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate(first, provider.Capabilities, out _));
+        var second = await provider.ReadAsync(default);
+        Assert.AreEqual(2, memoryCalls); Assert.AreEqual(16d, second[3].Measurement.Value); Assert.AreEqual(16d, second[4].Measurement.Value);
+        Assert.AreEqual(24d, first[4].Measurement.Value); // Prior immutable snapshot remains unchanged.
+        Assert.HasCount(2, new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includeBattery: false).Capabilities);
+        Assert.HasCount(3, new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5)).Capabilities);
+    }
+
+    [TestMethod]
+    [DataRow("failure", MeasurementQuality.Unavailable, "NativeCallFailed")]
+    [DataRow("denied", MeasurementQuality.Unavailable, "AccessDenied")]
+    [DataRow("zero-total", MeasurementQuality.Invalid, "InvalidPhysicalMemorySnapshot")]
+    [DataRow("over-total", MeasurementQuality.Invalid, "InvalidPhysicalMemorySnapshot")]
+    public async Task PhysicalMemoryDetailsPropagateFailureAndRecoverWithoutInventingZeros(string fault, MeasurementQuality quality, string reason)
+    {
+        var (_, reader, clock) = Create();
+        reader.MemoryRead = () => fault switch
+        {
+            "failure" => new("NativeCallFailed"),
+            "denied" => throw new UnauthorizedAccessException("private data must not escape"),
+            "zero-total" => new(value: new(0, 0)),
+            _ => new(value: new(10, 11)),
+        };
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includeMemoryDetails: true);
+        var failed = await provider.ReadAsync(default);
+        foreach (var item in failed.Where(item => item.Capability.MetricId.StartsWith("memory.physical.", StringComparison.Ordinal)))
+        { AssertMissing(item, quality, reason); Assert.AreEqual("N/A", Nexalyt.Desktop.MetricCard.FromObservation(item).ValueText); }
+        Assert.AreEqual(50d, failed[2].Measurement.Value); Assert.AreEqual(3, reader.Calls);
+        Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate(failed, provider.Capabilities, out _));
+        reader.MemoryRead = () => new(value: new(16UL << 30, 0));
+        var recovered = await provider.ReadAsync(default);
+        Assert.AreEqual(0d, recovered[4].Measurement.Value); Assert.AreEqual(16d, recovered[5].Measurement.Value);
+        Assert.AreEqual("0", Nexalyt.Desktop.MetricCard.FromObservation(recovered[4]).ValueText);
+        reader.MemoryRead = () => new(value: new(100, 99));
+        var tiny = await provider.ReadAsync(default);
+        Assert.AreEqual("< 0.01", Nexalyt.Desktop.MetricCard.FromObservation(tiny[5]).ValueText);
+    }
+
+    [TestMethod]
+    public async Task PhysicalMemoryDetailCancellationDiscardsWholeAttemptAndDoesNotBridgeCpu()
+    {
+        var (_, reader, clock) = Create(); using var cancellation = new CancellationTokenSource();
+        reader.MemoryRead = () => { cancellation.Cancel(); return new(value: new(32UL << 30, 8UL << 30)); };
+        var provider = new WindowsObservationProvider(reader, clock, Guid.NewGuid(), TimeSpan.FromSeconds(5), includeMemoryDetails: true);
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => await provider.ReadAsync(cancellation.Token));
+        Assert.AreEqual(2, reader.Calls); // No partial frame/power read follows cancellation.
+        reader.MemoryRead = () => new(value: new(32UL << 30, 8UL << 30)); clock.Advance(TimeSpan.FromSeconds(1));
+        var recovered = await provider.ReadAsync(default);
+        AssertMissing(recovered[0], MeasurementQuality.Unavailable, "CpuWarmupRequired");
+        Assert.IsTrue(recovered.All(item => item.Sequence == 1 && item.DiscardedReadCount == 1));
+        Assert.AreEqual(24d, recovered[5].Measurement.Value);
+    }
+
+    [TestMethod]
+    public async Task TenMetricFramesRemainInsideExistingHistoryLimitsAcrossSixHundredSuppliedReads()
+    {
+        var (_, reader, clock) = Create(); var session = Guid.NewGuid();
+        reader.MemoryRead = () => new(value: new(32UL << 30, 8UL << 30));
+        var volume = new SuppliedVolume { Callback = () => new(value: new(1L << 40, 256L << 30)) };
+        var provider = new WindowsObservationProvider(reader, clock, session, TimeSpan.FromSeconds(5),
+            includePower: true, volumeReader: volume, includeMemoryDetails: true);
+        var history = new InMemoryHistoryBuffer(); var largestFrameBytes = 0;
+        for (var index = 0; index < 600; index++)
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(250));
+            var values = await provider.ReadAsync(default); Assert.HasCount(10, values);
+            Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate(values, provider.Capabilities, out var frame));
+            largestFrameBytes = Math.Max(largestFrameBytes, frame!.PayloadBytes);
+            Assert.AreEqual(HistoryResult.Accepted, history.TryAppend(frame));
+        }
+        Assert.AreEqual(1800, reader.Calls); Assert.AreEqual(600, volume.Calls);
+        Assert.AreEqual(HistoryResult.Accepted, history.TryGetSnapshot(session, clock.Ticks, clock.TimestampFrequency, out var snapshot));
+        Assert.HasCount(300, snapshot!.Frames); Assert.AreEqual(600L, snapshot.AcceptedCount); Assert.AreEqual(300L, snapshot.EvictedCount);
+        Assert.IsTrue(snapshot.PayloadBytes <= InMemoryHistoryBuffer.MaximumPayloadBytes);
+        Assert.IsTrue(largestFrameBytes <= HistoryFrame.MaximumPayloadBytes);
+        Assert.IsTrue(snapshot.Frames.All(frame => frame.Observations.Count == 10 &&
+            frame.Observations.Single(item => item.Capability.MetricId == "memory.physical.used").Measurement.Value == 24));
+        Console.WriteLine($"Supplied data only:600 reads/10 metrics; retained={snapshot.Frames.Count}; largestFrameBytes={largestFrameBytes}; retainedPayloadBytes={snapshot.PayloadBytes}. Serialized payload accounting, not measured heap/endurance.");
+    }
+
     private sealed class SuppliedVolume : IVolumeSpaceReader
     {
         public int Calls { get; private set; }

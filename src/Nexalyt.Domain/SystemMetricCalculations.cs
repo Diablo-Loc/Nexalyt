@@ -63,6 +63,21 @@ public static class SystemMetricCalculations
         return MetricCalculation.Valid((double)(100m * (totalBytes - availableBytes) / totalBytes));
     }
 
+    // One physical snapshot, not installed DIMM capacity, commit charge or free-only memory.
+    // Subtract bytes before double conversion; GiB quantities have finite double precision.
+    public static (MetricCalculation Total, MetricCalculation Available, MetricCalculation Used) PhysicalMemoryGiB(
+        ulong totalBytes, ulong availableBytes)
+    {
+        if (totalBytes == 0 || availableBytes > totalBytes)
+        {
+            var invalid = MetricCalculation.Invalid("InvalidPhysicalMemorySnapshot");
+            return (invalid, invalid, invalid);
+        }
+        return (MetricCalculation.Valid(totalBytes / 1073741824d),
+            MetricCalculation.Valid(availableBytes / 1073741824d),
+            MetricCalculation.Valid((totalBytes - availableBytes) / 1073741824d));
+    }
+
     // Quota-sensitive logical-drive values, not physical disk usage or health. No subtraction across snapshots.
     public static MetricCalculation LogicalVolumeGiB(long reportedTotalBytes, long availableToCallerBytes, bool availableSpace = false)
     {

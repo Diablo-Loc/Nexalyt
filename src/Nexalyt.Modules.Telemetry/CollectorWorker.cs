@@ -59,6 +59,7 @@ public static class CollectorWorker
         var gate = new object();
         var parentLost = false;
         var active = true; // Covers stdin startup AND provider initialization, not only sampling.
+        var publishing = false; // Provider work is finished; EOF may drain output under the SAME active deadline.
         long deadline = ExpiresAfter(readTimeout);
         var startup = new TaskCompletionSource<CollectorProtocol.Startup?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watchdog = new Thread(() =>
@@ -115,7 +116,7 @@ public static class CollectorWorker
                 {
                     parentLost = true;
                     // Also fence a queued request: no provider work may start after EOF won admission.
-                    if (active) { Environment.Exit(ParentLostExitCode); }
+                    if (active && !publishing) { Environment.Exit(ParentLostExitCode); }
                 }
                 inbox.Writer.TryComplete();
             }
@@ -136,12 +137,15 @@ public static class CollectorWorker
             }
             if (hello is not null)
             {
+                // Publish only after committing the completed-provider phase; parent can close as soon as it sees bytes.
+                lock (gate) { publishing = true; }
                 await CollectorProtocol.WriteStartupAsync(output, hello, CancellationToken.None).ConfigureAwait(false);
             }
             lock (gate)
             {
                 if (Stopwatch.GetTimestamp() >= deadline) { Environment.Exit(DeadlineExitCode); }
                 active = false;
+                publishing = false;
                 deadline = ExpiresAfter(idleTimeout);
             }
             var inventorySent = false;
@@ -166,9 +170,16 @@ public static class CollectorWorker
                 var inventory = inventorySent ? null : (provider as IGpuInventoryProvider)?.GpuInventory;
                 var counters = (provider as IPerformanceCounterSnapshotProvider)?.PerformanceCounters;
                 var reply = new CollectorProtocol.Reply(CollectorProtocol.Version, request.RequestId, snapshot, inventory, counters);
+                lock (gate) { publishing = true; }
                 await CollectorProtocol.WriteReplyAsync(output, reply, CancellationToken.None).ConfigureAwait(false);
                 inventorySent |= inventory is not null;
-                lock (gate) { active = false; deadline = ExpiresAfter(idleTimeout); }
+                lock (gate)
+                {
+                    if (Stopwatch.GetTimestamp() >= deadline) { Environment.Exit(DeadlineExitCode); }
+                    active = false;
+                    publishing = false;
+                    deadline = ExpiresAfter(idleTimeout);
+                }
             }
 
             await receive.Task.ConfigureAwait(false);
