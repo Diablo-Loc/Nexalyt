@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
 using Nexalyt.Modules.Telemetry;
@@ -40,6 +42,25 @@ internal static class Program
             {
                 var request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None);
                 var mode = request.ProviderId["fixture/".Length..];
+                if (mode.StartsWith("counter", StringComparison.Ordinal))
+                {
+                    var provider = new CounterProvider(mode);
+                    if (mode.StartsWith("counter-forged-", StringComparison.Ordinal))
+                    {
+                        // Intentionally bypass the writer's owner validation: exercise the parent trust boundary.
+                        while (true)
+                        {
+                            var observations = (await provider.ReadAsync(CancellationToken.None)).ToArray();
+                            var bytes = JsonSerializer.SerializeToUtf8Bytes(new CollectorProtocol.Reply(1, request.RequestId,
+                                observations, PerformanceCounters: provider.PerformanceCounters));
+                            var header = new byte[4]; BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);
+                            await output.WriteAsync(header); await output.WriteAsync(bytes); await output.FlushAsync();
+                            request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None);
+                        }
+                    }
+                    return await CollectorWorker.RunAsync(provider, input, output, request,
+                        mode == "counter-getter-hang" ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(3));
+                }
                 if (mode is "power" or "storage" or "storage-hang" or "gpu" or "gpu-hang" or "gpu-forged")
                 {
                     return await CollectorWorker.RunAsync(new PowerProvider(mode), input, output, request,
@@ -149,6 +170,45 @@ internal static class Program
         }
     }
 
+    // Supplied-data source ONLY. No Windows/Pdh reader or native API is constructed.
+    private sealed class CounterProvider(string mode) : IObservationProvider, IPerformanceCounterSnapshotProvider
+    {
+        private readonly long _origin = Stopwatch.GetTimestamp();
+        private readonly Guid _session = Guid.NewGuid();
+        private long _sequence;
+        private PerformanceCounterSnapshot? _snapshot;
+        public string Id => "fixture/" + mode;
+        public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("fixture.value", "%", "supplied-only", "test-only")];
+        public PerformanceCounterSnapshot? PerformanceCounters
+        {
+            get
+            {
+                if (mode == "counter-getter-hang" || (mode == "counter-second-hang" && _sequence > 1)) { Thread.Sleep(Timeout.Infinite); }
+                return _snapshot;
+            }
+        }
+        public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var sequence = _sequence++;
+            var started = mode == "counter-forged-overlap" ? _origin : Stopwatch.GetTimestamp(); var utc = DateTimeOffset.UtcNow;
+            var observation = new MetricObservation(_session, "fixture", "1", Capabilities[0], sequence, started, started,
+                Stopwatch.Frequency, null, 0, new("fixture.value", 0, "%", utc, Id, MeasurementQuality.Synthetic, "FixtureOnly"));
+            var measuredAt = mode == "counter-forged-old-value" ? utc.AddSeconds(-10) : utc;
+            var readings = Enumerable.Range(0, mode == "counter-max" ? 256 : 1).Select(index =>
+                new PerformanceCounterReading(PerformanceCounterKind.GpuEngineInstance, $"engine-instance-{index:000}",
+                    new("gpu.engine.instance.utilization", index == 0 ? 0 : 1, "%", measuredAt, "Windows.PDH/v1", MeasurementQuality.Synthetic))).ToArray();
+            _snapshot = mode is "counter-missing" or "counter-forged-overlap" && sequence == 1 ? null : new(
+                mode == "counter-forged-session" ? Guid.NewGuid() : _session,
+                mode == "counter-forged-provider" ? "fixture/other" : Id,
+                mode == "counter-forged-sequence" ? sequence + 1 : sequence,
+                started, mode == "counter-forged-future" ? started + Stopwatch.Frequency * 30 : Stopwatch.GetTimestamp(),
+                mode == "counter-forged-frequency" ? 1000 : Stopwatch.Frequency,
+                mode == "counter-forged-old-utc" ? utc.AddSeconds(-10) : utc,
+                MeasurementQuality.Synthetic, mode == "counter-forged-old-utc" ? [] : readings);
+            return ValueTask.FromResult<IReadOnlyList<MetricObservation>>(Array.AsReadOnly<MetricObservation>([observation]));
+        }
+    }
     private sealed class PowerProvider(string mode = "power", CollectorProfile? profile = null) : IObservationProvider, IGpuInventoryProvider
     {
         private readonly WindowsObservationProvider _source = profile is not null

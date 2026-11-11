@@ -160,6 +160,7 @@
     "tests/Nexalyt.Tests/MetricObservationTests.cs",
     "tests/Nexalyt.Tests/NativeBoundaryTests.cs",
     "tests/Nexalyt.Tests/PdhReaderTests.cs",
+    "tests/Nexalyt.Tests/CounterTransportTests.cs",
     "tests/Nexalyt.Tests/PerformanceCounterProjectionTests.cs",
     "tests/Nexalyt.Tests/Nexalyt.Tests.csproj",
     "tests/Nexalyt.Tests/packages.lock.json",

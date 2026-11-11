@@ -10,7 +10,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '8E380F6E5EEFEDA820A747CB36D7C2F41D8839C06E62E5E6FC6034F0177F41F3') {
+        if ($processHash -cne '07439470490EEEAF4C67CEFC2BFB39BA35981D2FB6108F95EF15B0709C28C410') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match 'Process\.Start|\.Kill\s*\(') {
@@ -20,7 +20,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $workerBoundary) {
         $workerCanonical = $Content.Replace("`r`n", "`n")
         $workerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($workerCanonical)))
-        if ($workerHash -cne '670BF27B107672DC2E7668DB912ADFC38858FC907DA07287A17D3330679A93A8') {
+        if ($workerHash -cne '55D07623668366B24EB17F9C44BBB4A7ECD1159D15375B97A4BF3489C966BF48') {
             throw 'Collector worker source drift: review ADR0015, child-only termination, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match '\bEnvironment\.(Exit|FailFast)\s*\(') {

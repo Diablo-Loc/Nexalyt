@@ -163,7 +163,8 @@ public static class CollectorWorker
                 var snapshot = new MetricObservation[count];
                 for (var index = 0; index < snapshot.Length; index++) { snapshot[index] = observations[index]; }
                 var inventory = inventorySent ? null : (provider as IGpuInventoryProvider)?.GpuInventory;
-                var reply = new CollectorProtocol.Reply(CollectorProtocol.Version, request.RequestId, snapshot, inventory);
+                var counters = (provider as IPerformanceCounterSnapshotProvider)?.PerformanceCounters;
+                var reply = new CollectorProtocol.Reply(CollectorProtocol.Version, request.RequestId, snapshot, inventory, counters);
                 await CollectorProtocol.WriteReplyAsync(output, reply, CancellationToken.None).ConfigureAwait(false);
                 inventorySent |= inventory is not null;
                 lock (gate) { active = false; deadline = ExpiresAfter(idleTimeout); }

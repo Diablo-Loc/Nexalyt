@@ -19,7 +19,8 @@ public static class CollectorProtocol
 
     public sealed record Request(int Version, Guid RequestId, string ProviderId);
     public sealed record Reply(int Version, Guid RequestId, MetricObservation[] Observations,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GpuInventorySnapshot? GpuInventory = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GpuInventorySnapshot? GpuInventory = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PerformanceCounterSnapshot? PerformanceCounters = null);
     public sealed record Startup(int Version, Guid Nonce, string ProviderId);
 
     public static async Task<Startup> ReadStartupAsync(Stream input, CancellationToken token)
@@ -98,6 +99,15 @@ public static class CollectorProtocol
         using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 16 });
         var root = document.RootElement;
         RejectDuplicateProperties(root);
+        // Reject readonly schema forgery/count overflow BEFORE constructing managed reading arrays.
+        if (root.TryGetProperty("PerformanceCounters", out var counters) && counters.ValueKind != JsonValueKind.Null)
+        {
+            if (counters.ValueKind != JsonValueKind.Object || !counters.TryGetProperty("SchemaVersion", out var schema) ||
+                schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var version) || version != 1 ||
+                !counters.TryGetProperty("Readings", out var readings) || readings.ValueKind != JsonValueKind.Array ||
+                readings.GetArrayLength() > PerformanceCounterSnapshot.MaximumReadings)
+            { throw new InvalidDataException("CollectorCounterPayloadRejected"); }
+        }
         var reply = Decode<Reply>(bytes);
         if (reply.Version != Version || reply.RequestId == Guid.Empty || reply.Observations is null ||
             reply.Observations.Length is < 1 or > HistoryFrame.MaximumObservations)
@@ -135,7 +145,17 @@ public static class CollectorProtocol
             throw new InvalidDataException("CollectorProtocolViolation");
         }
 
+        ValidateCounterOwner(reply.PerformanceCounters, reply.Observations);
         return WriteAsync(output, JsonSerializer.SerializeToUtf8Bytes(reply, Options), MaximumMessageBytes, token);
+    }
+
+    internal static void ValidateCounterOwner(PerformanceCounterSnapshot? counters, IReadOnlyList<MetricObservation> observations)
+    {
+        if (counters is null) { return; }
+        var first = observations[0];
+        if (counters.SessionId != first.SessionId || counters.ProviderId != first.ProviderId || counters.Sequence != first.Sequence ||
+            counters.TimestampFrequency != first.TimestampFrequency || counters.CaptureStarted < observations.Min(item => item.CaptureStarted))
+        { throw new InvalidDataException("CollectorCounterOwnerRejected"); }
     }
 
     private static T Decode<T>(byte[] bytes) where T : class =>

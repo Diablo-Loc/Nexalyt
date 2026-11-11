@@ -7,7 +7,7 @@ namespace Nexalyt.Modules.Telemetry;
 
 // ADR0015: dormant, statically composed owned-child transport. Desktop stays inactive.
 // This is fault containment, NOT an OS security sandbox or a guarantee that Windows can terminate a kernel hang.
-public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDisposable, IGpuInventoryProvider
+public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDisposable, IGpuInventoryProvider, IPerformanceCounterSnapshotProvider
 {
     private static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(5);
     private readonly object _gate = new();
@@ -18,6 +18,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private Task? _startup;
     private readonly TimeSpan _readTimeout;
     private readonly bool _enableGpuInventory;
+    private readonly bool _enablePerformanceCounters;
+    private PerformanceCounterSnapshot? _performanceCounters;
+    private (long Sequence, long CaptureCompleted)? _previousCounters;
     private readonly CollectorProfile? _profile;
     private GpuInventorySnapshot? _gpuInventory;
     private readonly CancellationTokenSource _stop = new();
@@ -35,17 +38,17 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? _resources;
 
     public IsolatedObservationProvider(string executable, string sha256, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null)
-        : this(executable, sha256, providerId, capabilities, readTimeout, null, enableGpuInventory, profile) { }
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null, bool enablePerformanceCounters = false)
+        : this(executable, sha256, providerId, capabilities, readTimeout, null, enableGpuInventory, profile, enablePerformanceCounters) { }
 
     public IsolatedObservationProvider(CollectorDeployment deployment, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null)
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null, bool enablePerformanceCounters = false)
         : this((deployment ?? throw new ArgumentNullException(nameof(deployment))).Executable,
-            deployment.ExecutableHash, providerId, capabilities, readTimeout, deployment, enableGpuInventory, profile)
+            deployment.ExecutableHash, providerId, capabilities, readTimeout, deployment, enableGpuInventory, profile, enablePerformanceCounters)
     { }
 
     private IsolatedObservationProvider(string executable, string sha256, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment, bool enableGpuInventory, CollectorProfile? profile)
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment, bool enableGpuInventory, CollectorProfile? profile, bool enablePerformanceCounters)
     {
         _executable = CollectorDeployment.ValidateExecutablePath(executable);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
@@ -81,11 +84,15 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         if (profile is not null && (deployment is null || providerId != WindowsObservationProvider.ProviderId ||
             enableGpuInventory != profile.IsCombined || !catalog.SequenceEqual(profile.Capabilities)))
         { throw new ArgumentException("CollectorProfileCatalogMismatch", nameof(profile)); }
+        if (enablePerformanceCounters && (deployment is not null || profile is not null))
+        { throw new ArgumentException("CounterTransportFixtureOnly", nameof(enablePerformanceCounters)); }
+        _enablePerformanceCounters = enablePerformanceCounters;
         _enableGpuInventory = enableGpuInventory;
         _profile = profile;
     }
 
     public GpuInventorySnapshot? GpuInventory { get { lock (_gate) { return _retired ? null : _gpuInventory; } } }
+    public PerformanceCounterSnapshot? PerformanceCounters { get { lock (_gate) { return _retired ? null : _performanceCounters; } } }
     public string Id { get; }
     public IReadOnlyList<MetricCapability> Capabilities => _catalog;
     public bool IsRetired { get { lock (_gate) { return _retired; } } }
@@ -208,6 +215,18 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 inventory.TimestampFrequency != frame.Observations[0].TimestampFrequency || inventory.CaptureCompleted > frame.CaptureCompleted))
             { throw new InvalidDataException("CollectorProtocolViolation"); }
 
+            if (reply.PerformanceCounters is { } counters)
+            {
+                if (!_enablePerformanceCounters) { throw new InvalidDataException("CollectorCounterNotEnabled"); }
+                CollectorProtocol.ValidateCounterOwner(counters, frame.Observations);
+                var now = DateTimeOffset.UtcNow;
+                if (counters.TimestampFrequency != Stopwatch.Frequency || counters.CaptureCompleted > Stopwatch.GetTimestamp() ||
+                    counters.TimestampUtc > now || now - counters.TimestampUtc > TimeSpan.FromSeconds(5) ||
+                    counters.Readings.Any(item => now - item.Measurement.TimestampUtc > TimeSpan.FromSeconds(5)) ||
+                    (_previousCounters is { } previousCounters && (counters.Sequence <= previousCounters.Sequence || counters.CaptureStarted < previousCounters.CaptureCompleted)))
+                { throw new InvalidDataException("CollectorCounterTimelineRejected"); }
+            }
+
             (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? resources;
             try
             {
@@ -225,6 +244,8 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 if (_retired) { throw new OperationCanceledException(_stop.Token); }
                 _previous = frame;
                 _gpuInventory ??= reply.GpuInventory;
+                _performanceCounters = reply.PerformanceCounters;
+                if (reply.PerformanceCounters is not null) { _previousCounters = (reply.PerformanceCounters.Sequence, reply.PerformanceCounters.CaptureCompleted); }
                 _resources = resources; // Diagnostics unavailable stays null, not a fabricated zero.
                 return frame.Observations;
             }
@@ -240,6 +261,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             {
                 _retired = true;
                 _gpuInventory = null;
+                _performanceCounters = null; _previousCounters = null;
                 _lastReadFailure = (stage, cause, Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                     error is System.ComponentModel.Win32Exception nativeError ? nativeError.NativeErrorCode : null);
             }
@@ -282,6 +304,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         {
             _retired = true;
             _gpuInventory = null;
+            _performanceCounters = null; _previousCounters = null;
             // Own tokens register only framework I/O callbacks, never arbitrary provider callbacks in this process.
             return _stopTask ??= Task.Run(StopCoreAsync);
         }
