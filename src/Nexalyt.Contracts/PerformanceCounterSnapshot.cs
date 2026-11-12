@@ -9,7 +9,7 @@ public interface IPerformanceCounterSnapshotProvider
     PerformanceCounterSnapshot? PerformanceCounters { get; }
 }
 
-public enum PerformanceCounterKind { GpuEngineInstance, DiskReadBytesPerSecond, DiskWriteBytesPerSecond }
+public enum PerformanceCounterKind { GpuEngineInstance, DiskReadBytesPerSecond, DiskWriteBytesPerSecond, GpuDedicatedBytes, GpuSharedBytes }
 
 public sealed class PerformanceCounterReading
 {
@@ -21,17 +21,21 @@ public sealed class PerformanceCounterReading
             PerformanceCounterKind.GpuEngineInstance => ("gpu.engine.instance.utilization", "%"),
             PerformanceCounterKind.DiskReadBytesPerSecond => ("storage.physical.read.rate", "B/s"),
             PerformanceCounterKind.DiskWriteBytesPerSecond => ("storage.physical.write.rate", "B/s"),
+            PerformanceCounterKind.GpuDedicatedBytes => ("gpu.adapter.memory.dedicated.usage", "B"),
+            PerformanceCounterKind.GpuSharedBytes => ("gpu.adapter.memory.shared.usage", "B"),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
-        var prefix = kind == PerformanceCounterKind.GpuEngineInstance ? "engine-instance-" : "disk-";
+        var memory = kind is PerformanceCounterKind.GpuDedicatedBytes or PerformanceCounterKind.GpuSharedBytes;
+        var prefix = kind == PerformanceCounterKind.GpuEngineInstance ? "engine-instance-" : memory ? "gpu-memory-" : "disk-";
         var digits = kind == PerformanceCounterKind.GpuEngineInstance ? 3 : 2;
         if (alias.Length != prefix.Length + digits || !alias.StartsWith(prefix, StringComparison.Ordinal) ||
             !int.TryParse(alias.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index) ||
-            index < 0 || index >= (kind == PerformanceCounterKind.GpuEngineInstance ? 256 : 32) ||
+            index < 0 || index >= (kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory ? 8 : 32) ||
             measurement.MetricId != metric || measurement.Unit != unit || measurement.Source != "Windows.PDH/v1" ||
             !PerformanceCounterSnapshot.IsSafeReason(measurement.Reason) ||
             (measurement.Value is not null && measurement.Reason is not null) || measurement.Value is < 0 ||
-            (kind == PerformanceCounterKind.GpuEngineInstance && measurement.Value is > 100))
+            (kind == PerformanceCounterKind.GpuEngineInstance && measurement.Value is > 100) ||
+            (memory && measurement.Value is { } bytes && (bytes > 9_007_199_254_740_991d || bytes != Math.Truncate(bytes))))
         { throw new ArgumentException("InvalidPerformanceCounterReading"); }
         Kind = kind; Alias = alias; Measurement = measurement;
     }
@@ -50,7 +54,7 @@ public sealed class PerformanceCounterSnapshot
         "PdhQueryOpenFailed", "PdhCounterAddFailed", "PdhInvalidCounterHandle", "PdhCounterPathInvalid", "PdhDuplicateInstance",
         "PdhCounterLimit", "PdhDiskLimit", "PdhCounterRemoveFailed", "PdhInfoSizeInvalid", "PdhCounterInfoFailed",
         "PdhBufferChanged", "PdhInfoInvalid", "PdhInfoPointerInvalid", "PdhExpansionSizeInvalid", "PdhExpansionFailed",
-        "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable"
+        "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable", "PdhGpuMemoryLimit"
     };
 
     public PerformanceCounterSnapshot(Guid sessionId, string providerId, long sequence, long captureStarted, long captureCompleted,

@@ -206,7 +206,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     }
     public string CollectorLifecycleDetails => IsolatedCollector is not { } collector ? "No owned-worker evidence is provided by this source."
         : $"Owned worker: retired={collector.IsRetired}; cleanup pending={collector.CleanupPending}; exit code={collector.LastExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "N/A"}. Process exit is not hardware/driver safety qualification.";
-    public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. Counter instances are fixed at session start; later games/hotplug may be absent. VRAM, temperature and health remain unavailable.";
+    public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. Counter instances are fixed at session start; later games/hotplug may be absent. GPU memory counters, when supplied, show reported usage only; installed VRAM capacity, temperature and health remain unavailable.";
     public string CounterDetails => _counterSnapshot is { } snapshot ? "Current source diagnostic. " + DescribeCounterDiagnostic(snapshot)
         : _counterTerminalDetails is { } terminal ? "Historical diagnostic only; no current counter values or saved session. " + terminal
         : "No accepted performance-counter snapshot.";

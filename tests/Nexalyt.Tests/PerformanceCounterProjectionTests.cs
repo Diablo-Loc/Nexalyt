@@ -28,6 +28,31 @@ public sealed class PerformanceCounterProjectionTests
     }
 
     [TestMethod]
+    [DataRow(PerformanceCounterKind.GpuDedicatedBytes)]
+    [DataRow(PerformanceCounterKind.GpuSharedBytes)]
+    public void AdapterMemoryUsesExactByteUnitsAndHonestUsageLabels(PerformanceCounterKind kind)
+    {
+        var metric = kind == PerformanceCounterKind.GpuDedicatedBytes ? "gpu.adapter.memory.dedicated.usage" : "gpu.adapter.memory.shared.usage";
+        PerformanceCounterReading Make(double? value, MeasurementQuality quality = MeasurementQuality.Synthetic) =>
+            new(kind, "gpu-memory-07", new(metric, value, "B", DateTimeOffset.UnixEpoch, "Windows.PDH/v1", quality,
+                value is null ? "PdhCounterUnavailable" : null));
+        var row = new PerformanceCounterRow(Make(1048576));
+        Assert.AreEqual("1", row.ValueText); Assert.AreEqual("MiB", row.Unit);
+        Assert.AreEqual(1048576, row.Observation.Measurement.Value); StringAssert.Contains(row.Name, "memory 8");
+        StringAssert.Contains(row.Name, kind == PerformanceCounterKind.GpuDedicatedBytes ? "dedicated" : "shared");
+        StringAssert.Contains(row.Scope, "not installed VRAM"); StringAssert.Contains(row.AccessibleName, "Synthetic");
+        Assert.AreEqual("0", new PerformanceCounterRow(Make(0)).ValueText);
+        Assert.AreEqual("< 0.01", new PerformanceCounterRow(Make(1)).ValueText);
+        var missing = new PerformanceCounterRow(Make(null, MeasurementQuality.Unavailable));
+        Assert.AreEqual("N/A", missing.ValueText); Assert.AreEqual("PdhCounterUnavailable", missing.Reason);
+        Assert.Throws<ArgumentException>(() => Make(1.5)); Assert.Throws<ArgumentException>(() => Make(9_007_199_254_740_992d));
+        foreach (var alias in new[] { "gpu-memory-08", "gpu-memory-0", "disk-00", "engine-instance-000" })
+        { Assert.Throws<ArgumentException>(() => new PerformanceCounterReading(kind, alias, row.Observation.Measurement)); }
+        Assert.Throws<ArgumentException>(() => new PerformanceCounterReading(kind, "gpu-memory-00",
+            new(metric, 1, "B/s", DateTimeOffset.UnixEpoch, "Windows.PDH/v1", MeasurementQuality.Synthetic)));
+    }
+
+    [TestMethod]
     public void SnapshotCopiesOnceRejectsOverflowDuplicateAndUnsafeDiagnosticText()
     {
         var input = new[] { Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", 0) };
@@ -148,9 +173,11 @@ public sealed class PerformanceCounterProjectionTests
     }
 
     [STATestMethod(UseSTASynchronizationContext = true)]
-    public async Task ActualCompiledCounterPanelShowsSuppliedQualityAndClearsOnStopWithoutShowingWindow()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ActualCompiledCounterPanelShowsSuppliedQualityAndClearsOnStopWithoutShowingWindow(bool includeMemory)
     {
-        var clock = new Clock(); var source = new Source(clock);
+        var clock = new Clock(); var source = new Source(clock) { IncludeMemory = includeMemory };
         await using var model = new MainViewModel(source, clock);
         var window = new MainWindow(model);
         var uiThread = Environment.CurrentManagedThreadId;
@@ -164,7 +191,14 @@ public sealed class PerformanceCounterProjectionTests
             var grid = (DataGrid)window.FindName("PerformanceCounterGrid");
             var surface = (FrameworkElement)window.Content;
             surface.Measure(new Size(960, 2200)); surface.Arrange(new Rect(0, 0, 960, 2200)); surface.UpdateLayout();
-            Assert.HasCount(3, grid.Items); Assert.IsFalse(window.IsVisible);
+            Assert.HasCount(includeMemory ? 5 : 3, grid.Items); Assert.IsFalse(window.IsVisible);
+            if (includeMemory)
+            {
+                var memory = (PerformanceCounterRow)grid.Items[3];
+                Assert.AreEqual("1", memory.ValueText); Assert.AreEqual("MiB", memory.Unit);
+                StringAssert.Contains(memory.Name, "dedicated usage");
+                StringAssert.Contains(model.CounterScopeNotice, "installed VRAM capacity");
+            }
             Assert.AreSame(stack, grid.Parent); Assert.AreEqual(Visibility.Visible, grid.Visibility);
             StringAssert.Contains(((TextBlock)stack.Children[0]).Text, "test counters");
             Assert.AreEqual("GPU engine counter 1", ((PerformanceCounterRow)grid.Items[0]).Name);
@@ -315,6 +349,7 @@ public sealed class PerformanceCounterProjectionTests
         public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("fixture.value", "%", "Supplied", "fixture")];
         public string? Fault;
         public string? CounterReason;
+        public bool IncludeMemory;
         public MeasurementQuality NumericQuality = MeasurementQuality.Synthetic;
         public MeasurementQuality CounterQuality = MeasurementQuality.Synthetic;
         public TaskCompletionSource? Gate, Entered;
@@ -336,6 +371,12 @@ public sealed class PerformanceCounterProjectionTests
                 new PerformanceCounterReading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", new("gpu.engine.instance.utilization", 0, "%", readingUtc, "Windows.PDH/v1", CounterQuality)),
                 new PerformanceCounterReading(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", new("storage.physical.read.rate", 1, "B/s", readingUtc, "Windows.PDH/v1", CounterQuality)),
                 new PerformanceCounterReading(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", new("storage.physical.write.rate", 1048576, "B/s", readingUtc, "Windows.PDH/v1", CounterQuality)) };
+            if (IncludeMemory)
+            {
+                raw = [.. raw,
+                    new(PerformanceCounterKind.GpuDedicatedBytes, "gpu-memory-00", new("gpu.adapter.memory.dedicated.usage", 1048576, "B", readingUtc, "Windows.PDH/v1", CounterQuality)),
+                    new(PerformanceCounterKind.GpuSharedBytes, "gpu-memory-00", new("gpu.adapter.memory.shared.usage", 0, "B", readingUtc, "Windows.PDH/v1", CounterQuality))];
+            }
             if (Fault == "old-utc")
             {
                 utc = utc.AddSeconds(-10); raw = raw.Select(item => new PerformanceCounterReading(item.Kind, item.Alias,

@@ -28,8 +28,8 @@ internal struct PdhFormattedValue
     [FieldOffset(8)] internal double Value;
 }
 
-internal enum PdhChannels { DiskReadWrite, GpuAndDiskReadWrite }
-internal enum PdhMetricKind { GpuEngineInstance, DiskReadBytesPerSecond, DiskWriteBytesPerSecond }
+internal enum PdhChannels { DiskReadWrite, GpuAndDiskReadWrite, GpuMemoryAndDiskReadWrite }
+internal enum PdhMetricKind { GpuEngineInstance, DiskReadBytesPerSecond, DiskWriteBytesPerSecond, GpuDedicatedBytes, GpuSharedBytes }
 internal sealed record PdhCounterReading(PdhMetricKind Kind, string Alias, Measurement Measurement);
 internal sealed record PdhChannelStatus(PdhMetricKind Kind, string? Reason);
 internal sealed record PdhSnapshot(long CaptureStarted, long CaptureCompleted, long TimestampFrequency, DateTimeOffset TimestampUtc,
@@ -47,14 +47,16 @@ internal sealed class PdhReader : IDisposable
     private static readonly string[] Paths = [
         @"\GPU Engine(*)\Utilization Percentage",
         @"\PhysicalDisk(*)\Disk Read Bytes/sec",
-        @"\PhysicalDisk(*)\Disk Write Bytes/sec"];
+        @"\PhysicalDisk(*)\Disk Write Bytes/sec",
+        @"\GPU Adapter Memory(*)\Dedicated Usage",
+        @"\GPU Adapter Memory(*)\Shared Usage"];
     private static readonly UnicodeEncoding StrictUnicode = new(false, false, true);
     private readonly IPdhApi _api;
     private readonly PdhChannels _channels;
     private readonly TimeProvider _time;
     private readonly long _frequency;
     private readonly List<Counter> _counters = new(MaximumCounters);
-    private readonly string?[] _channelReasons = new string?[3];
+    private readonly string?[] _channelReasons;
     private nint _query;
     private int _busy;
     private bool _retired;
@@ -77,6 +79,8 @@ internal sealed class PdhReader : IDisposable
         ArgumentNullException.ThrowIfNull(api); ArgumentNullException.ThrowIfNull(time);
         if (!Enum.IsDefined(channels)) { throw new ArgumentOutOfRangeException(nameof(channels)); }
         _channels = channels;
+        // Additional counters are opt-in. No production profile/factory selects this new mode.
+        _channelReasons = new string?[channels == PdhChannels.GpuMemoryAndDiskReadWrite ? Paths.Length : 3];
         if (IntPtr.Size != 8 || time.TimestampFrequency <= 0) { throw new ArgumentException("PdhRequiresX64Clock", nameof(time)); }
         _api = api; _time = time; _frequency = time.TimestampFrequency; // Pure; no API call/allocation of native buffers.
     }
@@ -96,7 +100,10 @@ internal sealed class PdhReader : IDisposable
         {
             PdhMetricKind.GpuEngineInstance => PerformanceCounterKind.GpuEngineInstance,
             PdhMetricKind.DiskReadBytesPerSecond => PerformanceCounterKind.DiskReadBytesPerSecond,
-            _ => PerformanceCounterKind.DiskWriteBytesPerSecond,
+            PdhMetricKind.DiskWriteBytesPerSecond => PerformanceCounterKind.DiskWriteBytesPerSecond,
+            PdhMetricKind.GpuDedicatedBytes => PerformanceCounterKind.GpuDedicatedBytes,
+            PdhMetricKind.GpuSharedBytes => PerformanceCounterKind.GpuSharedBytes,
+            _ => throw new InvalidOperationException("PdhCounterTypeUnsupported"),
         }, reading.Alias, reading.Measurement)).ToArray();
         return new(sessionId, providerId, sequence, source.CaptureStarted, source.CaptureCompleted, source.TimestampFrequency,
             source.TimestampUtc, readings.Any(item => item.Measurement.Quality == MeasurementQuality.Measured)
@@ -142,10 +149,13 @@ internal sealed class PdhReader : IDisposable
                 {
                     status = _api.Value(counter.Handle, out var type, out var formatted);
                     if (status != 0 || formatted.Status > 1) { counter.Failure = StatusReason(status != 0 ? status : formatted.Status, "PdhCounterUnavailable"); }
-                    else if (type != (counter.Kind == PdhMetricKind.GpuEngineInstance ? 0x20510500u : 0x10410500u))
+                    else if (type != (counter.Kind == PdhMetricKind.GpuEngineInstance ? 0x20510500u :
+                        counter.Kind is PdhMetricKind.GpuDedicatedBytes or PdhMetricKind.GpuSharedBytes ? 0x00010100u : 0x10410500u))
                     { counter.Failure = "PdhCounterTypeUnsupported"; }
                     else if (!double.IsFinite(formatted.Value) || formatted.Value < 0 ||
-                        (counter.Kind == PdhMetricKind.GpuEngineInstance && formatted.Value > 100))
+                        (counter.Kind == PdhMetricKind.GpuEngineInstance && formatted.Value > 100) ||
+                        (counter.Kind is PdhMetricKind.GpuDedicatedBytes or PdhMetricKind.GpuSharedBytes &&
+                            (formatted.Value > 9_007_199_254_740_991d || formatted.Value != Math.Truncate(formatted.Value))))
                     { counter.Failure = "PdhCounterValueInvalid"; }
                     else { value = formatted.Value; quality = MeasurementQuality.Measured; }
                 }
@@ -172,9 +182,10 @@ internal sealed class PdhReader : IDisposable
         _query = query; // Only a successful, nonzero query becomes owned.
         var scratch = new byte[MaximumBufferBytes]; // One reused native scratch array;released after initialization.
         var disks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var adapters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            for (var channel = _channels == PdhChannels.DiskReadWrite ? 1 : 0; channel < Paths.Length; channel++)
+            for (var channel = _channels == PdhChannels.DiskReadWrite ? 1 : 0; channel < _channelReasons.Length; channel++)
             {
                 token.ThrowIfCancellationRequested();
                 // Count the temporary localization counter as well as retained counters.
@@ -208,10 +219,17 @@ internal sealed class PdhReader : IDisposable
                     if (!instances.Add(instance)) { throw new PdhFailure("PdhDuplicateInstance"); }
                     if (_counters.Count == MaximumCounters) { throw new PdhFailure("PdhCounterLimit"); }
                     var alias = "engine-instance-" + _counters.Count.ToString("D3", CultureInfo.InvariantCulture);
-                    if (channel != 0 && !disks.TryGetValue(instance, out alias))
+                    if (channel != 0)
                     {
-                        if (disks.Count == 32) { throw new PdhFailure("PdhDiskLimit"); }
-                        alias = "disk-" + disks.Count.ToString("D2", CultureInfo.InvariantCulture); disks.Add(instance, alias);
+                        var memory = channel >= 3;
+                        var aliases = memory ? adapters : disks;
+                        if (!aliases.TryGetValue(instance, out alias))
+                        {
+                            if (aliases.Count == (memory ? 8 : 32))
+                            { throw new PdhFailure(memory ? "PdhGpuMemoryLimit" : "PdhDiskLimit"); }
+                            alias = (memory ? "gpu-memory-" : "disk-") + aliases.Count.ToString("D2", CultureInfo.InvariantCulture);
+                            aliases.Add(instance, alias);
+                        }
                     }
                     Require(_api.Add(_query, path, out var handle), "PdhCounterAddFailed");
                     if (handle == 0 || _counters.Any(item => item.Handle == handle)) { throw new PdhFailure("PdhInvalidCounterHandle"); }
@@ -222,7 +240,7 @@ internal sealed class PdhReader : IDisposable
             }
             Volatile.Write(ref _counterCount, _counters.Count);
         }
-        finally { Array.Clear(scratch); disks.Clear(); } // Raw paths/instance names are never retained in samples/logs.
+        finally { Array.Clear(scratch); disks.Clear(); adapters.Clear(); } // Raw paths/instance names are never retained in samples/logs.
     }
 
 
@@ -351,7 +369,7 @@ internal sealed class PdhReader : IDisposable
         if (started < 0 || completed < started || _time.TimestampFrequency != _frequency) { throw new InvalidOperationException("PdhClockChanged"); }
         var utc = _time.GetUtcNow();
         readings ??= _counters.Select(counter => Reading(counter, null, MeasurementQuality.Unavailable, reason ?? "PdhCounterUnavailable", utc)).ToArray();
-        var channels = new PdhChannelStatus[3];
+        var channels = new PdhChannelStatus[_channelReasons.Length];
         for (var i = 0; i < channels.Length; i++)
         {
             channels[i] = new((PdhMetricKind)i, _terminalReason ?? _channelReasons[i] ?? reason ??
@@ -366,7 +384,10 @@ internal sealed class PdhReader : IDisposable
         {
             PdhMetricKind.GpuEngineInstance => ("gpu.engine.instance.utilization", "%"),
             PdhMetricKind.DiskReadBytesPerSecond => ("storage.physical.read.rate", "B/s"),
-            _ => ("storage.physical.write.rate", "B/s"),
+            PdhMetricKind.DiskWriteBytesPerSecond => ("storage.physical.write.rate", "B/s"),
+            PdhMetricKind.GpuDedicatedBytes => ("gpu.adapter.memory.dedicated.usage", "B"),
+            PdhMetricKind.GpuSharedBytes => ("gpu.adapter.memory.shared.usage", "B"),
+            _ => throw new InvalidOperationException("PdhCounterTypeUnsupported"),
         };
         return new(counter.Kind, counter.Alias, new(id, value, unit, utc, "Windows.PDH/v1", quality, reason));
     }

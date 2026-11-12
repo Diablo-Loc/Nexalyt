@@ -23,6 +23,34 @@ public sealed class CounterTransportTests
         [Capability], TimeSpan.FromSeconds(5), enablePerformanceCounters: enabled);
 
     [TestMethod]
+    public async Task AdapterMemoryRoundtripPreservesBytesQualityAndOpaqueIdentityWithinExistingFrame()
+    {
+        var reply = Reply(0); var prior = reply.PerformanceCounters!;
+        PerformanceCounterReading[] readings = [
+            new(PerformanceCounterKind.GpuDedicatedBytes, "gpu-memory-00", new("gpu.adapter.memory.dedicated.usage", 1048576, "B", prior.TimestampUtc, "Windows.PDH/v1", MeasurementQuality.Synthetic)),
+            new(PerformanceCounterKind.GpuSharedBytes, "gpu-memory-00", new("gpu.adapter.memory.shared.usage", null, "B", prior.TimestampUtc, "Windows.PDH/v1", MeasurementQuality.Unavailable, "PdhCounterUnavailable"))];
+        reply = reply with
+        {
+            PerformanceCounters = new(prior.SessionId, prior.ProviderId, prior.Sequence, prior.CaptureStarted,
+            prior.CaptureCompleted, prior.TimestampFrequency, prior.TimestampUtc, prior.SourceQuality, readings)
+        };
+        using var stream = new MemoryStream(); await CollectorProtocol.WriteReplyAsync(stream, reply, default);
+        Assert.IsTrue(stream.Length <= CollectorProtocol.MaximumMessageBytes + 4); stream.Position = 0;
+        var actual = (await CollectorProtocol.ReadReplyAsync(stream, default)).PerformanceCounters!;
+        Assert.HasCount(2, actual.Readings); Assert.AreEqual(prior.SessionId, actual.SessionId);
+        Assert.AreEqual(prior.Sequence, actual.Sequence); Assert.AreEqual(prior.TimestampUtc, actual.TimestampUtc);
+        Assert.AreEqual(PerformanceCounterKind.GpuDedicatedBytes, actual.Readings[0].Kind);
+        Assert.AreEqual(1048576d, actual.Readings[0].Measurement.Value); Assert.AreEqual("B", actual.Readings[0].Measurement.Unit);
+        Assert.AreEqual(MeasurementQuality.Synthetic, actual.Readings[0].Measurement.Quality);
+        Assert.AreEqual(actual.Readings[0].Alias, actual.Readings[1].Alias);
+        Assert.IsNull(actual.Readings[1].Measurement.Value); Assert.AreEqual("PdhCounterUnavailable", actual.Readings[1].Measurement.Reason);
+        var json = JsonSerializer.SerializeToNode(reply)!;
+        json["PerformanceCounters"]!["Readings"]![0]!["Kind"] = 999;
+        using var invalid = Framed(json.ToJsonString());
+        await Assert.ThrowsAsync<ArgumentException>(async () => await CollectorProtocol.ReadReplyAsync(invalid, default));
+    }
+
+    [TestMethod]
     public async Task LegacyReplyOmitsNewFieldAndRoundtripsWithoutCounterOptIn()
     {
         var reply = Reply(0) with { PerformanceCounters = null };

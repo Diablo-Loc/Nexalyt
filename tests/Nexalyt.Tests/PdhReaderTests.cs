@@ -517,6 +517,90 @@ public sealed class PdhReaderTests
         Assert.IsNull(provider.PerformanceCounters); Assert.AreEqual(1, api.Closes);
     }
 
+    [TestMethod]
+    public void AdapterMemoryIsOptInAndPairsOnlyMatchingRedactedInstances()
+    {
+        foreach (var mode in new[] { PdhChannels.DiskReadWrite, PdhChannels.GpuAndDiskReadWrite })
+        {
+            var oldApi = new FakeApi();
+            using var oldReader = new PdhReader(oldApi, new Clock(), mode);
+            _ = oldReader.Read(default); Assert.AreEqual(0, oldApi.MemoryCalls);
+        }
+        var api = new FakeApi { MemoryInstances = 2, ReverseSharedMemory = true }; var clock = new Clock();
+        using var reader = new PdhReader(api, clock, PdhChannels.GpuMemoryAndDiskReadWrite);
+        Assert.AreEqual(0, api.Opens);
+        var warmup = reader.Read(default); Assert.HasCount(7, warmup.Readings);
+        Assert.IsTrue(warmup.Readings.All(item => item.Measurement.Value is null));
+        clock.Advance(1); var snapshot = reader.Capture(Guid.NewGuid(), "fixture/memory", 1, default);
+        var dedicated = snapshot.Readings.Where(item => item.Kind == Nexalyt.Contracts.PerformanceCounterKind.GpuDedicatedBytes).ToArray();
+        var shared = snapshot.Readings.Where(item => item.Kind == Nexalyt.Contracts.PerformanceCounterKind.GpuSharedBytes).ToArray();
+        Assert.HasCount(2, dedicated); Assert.HasCount(2, shared);
+        Assert.AreEqual(dedicated[0].Alias, shared[1].Alias); Assert.AreEqual(dedicated[1].Alias, shared[0].Alias);
+        Assert.AreEqual("gpu-memory-00", dedicated[0].Alias);
+        Assert.AreEqual(1048576d, dedicated[0].Measurement.Value); Assert.AreEqual(2097152d, shared[0].Measurement.Value);
+        Assert.AreEqual("B", dedicated[0].Measurement.Unit); Assert.AreEqual(MeasurementQuality.Measured, dedicated[0].Measurement.Quality);
+        Assert.IsFalse(JsonSerializer.Serialize(snapshot).Contains("private_adapter", StringComparison.Ordinal));
+        var adds = api.Adds;
+        for (var i = 0; i < 300; i++) { clock.Advance(1); _ = reader.Read(default); }
+        Assert.AreEqual(adds, api.Adds); Assert.AreEqual(7, reader.CounterCount); Assert.IsTrue(api.PeakHandles <= 256);
+        reader.Dispose(); Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
+        Assert.AreEqual(1048576d, dedicated[0].Measurement.Value);
+    }
+
+    [TestMethod]
+    [DataRow(8, false)]
+    [DataRow(9, true)]
+    public void AdapterMemoryLimitIsBoundedAndOverflowRetiresWithoutRetry(int adapters, bool overflow)
+    {
+        var api = new FakeApi { MemoryInstances = adapters };
+        using var reader = new PdhReader(api, new Clock(), PdhChannels.GpuMemoryAndDiskReadWrite);
+        var snapshot = reader.Read(default);
+        if (overflow)
+        {
+            Assert.HasCount(0, snapshot.Readings); Assert.AreEqual("PdhGpuMemoryLimit", snapshot.Channels[3].Reason);
+            Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
+            _ = reader.Read(default); Assert.AreEqual(1, api.Opens);
+        }
+        else { Assert.HasCount(19, snapshot.Readings); Assert.IsTrue(snapshot.Readings.Any(item => item.Alias == "gpu-memory-07")); }
+        Assert.IsTrue(api.PeakHandles <= PdhReader.MaximumCounters);
+    }
+
+    [TestMethod]
+    [DataRow("type", MeasurementQuality.Invalid)]
+    [DataRow("nan", MeasurementQuality.Invalid)]
+    [DataRow("negative", MeasurementQuality.Invalid)]
+    [DataRow("fractional", MeasurementQuality.Invalid)]
+    [DataRow("oversize", MeasurementQuality.Invalid)]
+    [DataRow("status", MeasurementQuality.Unavailable)]
+    [DataRow("zero", MeasurementQuality.Measured)]
+    public void AdapterMemoryRejectsBadBytesWithoutPoisoningOtherSources(string fault, MeasurementQuality quality)
+    {
+        var api = new FakeApi { MemoryFault = fault }; var clock = new Clock();
+        using var reader = new PdhReader(api, clock, PdhChannels.GpuMemoryAndDiskReadWrite);
+        _ = reader.Read(default); clock.Advance(1); var snapshot = reader.Read(default);
+        var memory = snapshot.Readings.Single(item => item.Kind == PdhMetricKind.GpuDedicatedBytes);
+        Assert.AreEqual(quality, memory.Measurement.Quality);
+        if (fault == "zero") { Assert.AreEqual(0d, memory.Measurement.Value); }
+        else { Assert.IsNull(memory.Measurement.Value); Assert.IsNotNull(memory.Measurement.Reason); }
+        Assert.IsTrue(snapshot.Readings.Where(item => item.Kind != PdhMetricKind.GpuDedicatedBytes).All(item => item.Measurement.Quality == MeasurementQuality.Measured));
+    }
+
+    [TestMethod]
+    public void MissingAdapterMemoryAndCancellationRemainExplicitAndOwned()
+    {
+        var api = new FakeApi { MissingMemory = true }; var clock = new Clock();
+        using var reader = new PdhReader(api, clock, PdhChannels.GpuMemoryAndDiskReadWrite);
+        _ = reader.Read(default); clock.Advance(1); var snapshot = reader.Read(default);
+        Assert.HasCount(3, snapshot.Readings); Assert.AreEqual("PdhCounterUnavailable", snapshot.Channels[3].Reason);
+        Assert.AreEqual("PdhCounterUnavailable", snapshot.Channels[4].Reason);
+        Assert.IsTrue(snapshot.Readings.All(item => item.Measurement.Quality == MeasurementQuality.Measured));
+        using var cancel = new CancellationTokenSource();
+        var cancelledApi = new FakeApi { Cancellation = cancel, CancelStage = "memory-add" };
+        using var cancelled = new PdhReader(cancelledApi, clock, PdhChannels.GpuMemoryAndDiskReadWrite);
+        Assert.Throws<OperationCanceledException>(() => cancelled.Read(cancel.Token));
+        Assert.AreEqual(1, cancelledApi.Closes); Assert.IsFalse(cancelled.CleanupPending); Assert.AreEqual(0, cancelledApi.Collects);
+    }
+
     private sealed class SuppliedSystem : IWindowsSystemReader
     {
         public WindowsReadResult<CpuSnapshot> ReadCpu() => new(value: new(new CpuCounters(10, 100, 50), 1));
@@ -541,7 +625,8 @@ public sealed class PdhReaderTests
         public int Opens, Collects, Closes, Adds, ValueCalls, TemplateRemovals, InfoProbes, ExpandProbes, PeakHandles, GpuCalls;
         private readonly HashSet<nint> _active = new();
         public int ActiveHandles => _active.Count;
-        public int GpuInstances = 1; public uint DataStatus;
+        public int GpuInstances = 1, MemoryInstances = 1, MemoryCalls; public uint DataStatus;
+        public bool MissingMemory, ReverseSharedMemory; public string? MemoryFault;
         public bool MissingGpu, MissingAll, IncludeTotal, ChangeInfoOnce, ChangeExpansionOnce, CloseFails;
         public string? Fault, ValueFault, CancelStage, SizingFault, Qualification;
         public int QualifiedApiInputs;
@@ -560,13 +645,23 @@ public sealed class PdhReaderTests
         public uint AddEnglish(nint query, string path, out nint counter)
         {
             if (path.StartsWith(@"\\", StringComparison.Ordinal)) { QualifiedApiInputs++; }
-            var kind = path.Contains("GPU", StringComparison.Ordinal) ? 0 : path.Contains("Read", StringComparison.Ordinal) ? 1 : 2;
+            var kind = Kind(path); if (kind >= 3) { MemoryCalls++; }
             counter = 0; if (kind == 0) { GpuCalls++; }
-            if (MissingAll || (kind == 0 && MissingGpu)) { return 0xC0000BB8; }
+            if (MissingAll || (kind == 0 && MissingGpu) || (kind >= 3 && MissingMemory)) { return 0xC0000BB8; }
             counter = _next++; _templates.Add(counter, kind); _active.Add(counter); PeakHandles = Math.Max(PeakHandles, _active.Count); return 0;
         }
-        private static string Localized(int kind) => kind == 0 ? @"\Motor GPU(*)\Uso" :
-            kind == 1 ? @"\Disco fÃ­sico(*)\Lectura" : @"\Disco fÃ­sico(*)\Escritura";
+        private static int Kind(string path) => path.Contains("Dedicated", StringComparison.Ordinal) || path.Contains("Dedicada", StringComparison.Ordinal) ? 3
+            : path.Contains("Shared", StringComparison.Ordinal) || path.Contains("Compartida", StringComparison.Ordinal) ? 4
+            : path.Contains("GPU", StringComparison.Ordinal) ? 0
+            : path.Contains("Read", StringComparison.Ordinal) || path.Contains("Lectura", StringComparison.Ordinal) ? 1 : 2;
+        private static string Localized(int kind) => kind switch
+        {
+            0 => @"\Motor GPU(*)\Uso",
+            1 => @"\Disco fÃ­sico(*)\Lectura",
+            2 => @"\Disco fÃ­sico(*)\Escritura",
+            3 => @"\Memoria GPU(*)\Dedicada",
+            _ => @"\Memoria GPU(*)\Compartida"
+        };
         public static byte[] InfoBytes(string path, nuint address, string? machine = null)
         {
             var pathBytes = Encoding.Unicode.GetBytes(path + "\0");
@@ -618,11 +713,13 @@ public sealed class PdhReaderTests
         public uint Expand(string path, byte[]? buffer, ref uint characters)
         {
             if (path.StartsWith(@"\\", StringComparison.Ordinal)) { QualifiedApiInputs++; }
-            var kind = path.Contains("GPU", StringComparison.Ordinal) ? 0 : path.Contains("Lectura", StringComparison.Ordinal) ? 1 : 2;
+            var kind = Kind(path);
             if (kind == 0) { GpuCalls++; }
             var instances = Fault == "counter-limit" && kind == 0 ? Enumerable.Range(0, 257).Select(i => "pid_" + i) :
                 Fault == "disk-limit" && kind != 0 ? Enumerable.Range(0, 33).Select(i => "PrivateVolume" + i) :
+                kind >= 3 ? Enumerable.Range(0, MemoryInstances).Select(i => "private_adapter_" + i) :
                 kind == 0 ? Enumerable.Range(0, GpuInstances).Select(i => "pid_999_private_gpu_luid_" + i) : DiskInstances.AsEnumerable();
+            if (kind == 4 && ReverseSharedMemory) { instances = instances.Reverse(); }
             if (IncludeTotal) { instances = instances.Prepend("_Total"); }
             if (Fault == "duplicate") { instances = new[] { "same", "same" }; }
             var paths = instances.Select(instance => path.Replace("*", instance, StringComparison.Ordinal));
@@ -657,7 +754,8 @@ public sealed class PdhReaderTests
             if (path.StartsWith(@"\\", StringComparison.Ordinal)) { QualifiedApiInputs++; }
             if (path.Contains("GPU", StringComparison.Ordinal)) { GpuCalls++; }
             counter = _next++; Adds++; _active.Add(counter); PeakHandles = Math.Max(PeakHandles, _active.Count);
-            _kinds.Add(counter, path.Contains("GPU", StringComparison.Ordinal) ? 0 : path.Contains("Lectura", StringComparison.Ordinal) ? 1 : 2);
+            var kind = Kind(path); _kinds.Add(counter, kind);
+            if (kind >= 3 && CancelStage == "memory-add") { Cancellation!.Cancel(); }
             return Fault == "add" ? 123u : 0u;
         }
         public uint Remove(nint counter) { TemplateRemovals++; _active.Remove(counter); return Fault == "remove" ? 123u : 0u; }
@@ -670,8 +768,22 @@ public sealed class PdhReaderTests
         public uint Value(nint counter, out uint type, out PdhFormattedValue value)
         {
             ValueCalls++; var gpu = _kinds[counter] == 0; if (gpu) { GpuCalls++; }
-            type = gpu ? 0x20510500u : 0x10410500u;
-            value = new() { Status = DataStatus, Value = gpu ? Math.Min(NumericValue, 99) : NumericValue };
+            var kind = _kinds[counter];
+            type = gpu ? 0x20510500u : kind >= 3 ? 0x00010100u : 0x10410500u;
+            value = new() { Status = DataStatus, Value = gpu ? Math.Min(NumericValue, 99) : kind == 3 ? 1048576 : kind == 4 ? 2097152 : NumericValue };
+            if (kind == 3)
+            {
+                switch (MemoryFault)
+                {
+                    case "type": type = 0x10410500; break;
+                    case "nan": value.Value = double.NaN; break;
+                    case "negative": value.Value = -1; break;
+                    case "fractional": value.Value = 1.5; break;
+                    case "oversize": value.Value = 9_007_199_254_740_992d; break;
+                    case "status": value.Status = 3; break;
+                    case "zero": value.Value = 0; break;
+                }
+            }
             if (!gpu) { return 0; }
             switch (ValueFault)
             {
