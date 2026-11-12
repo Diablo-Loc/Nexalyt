@@ -184,10 +184,11 @@ internal sealed class PdhReader : IDisposable
                 { _channelReasons[channel] = "PdhCounterUnavailable"; continue; }
                 Require(status, "PdhCounterAddFailed");
                 if (template == 0 || _counters.Any(item => item.Handle == template)) { throw new PdhFailure("PdhInvalidCounterHandle"); }
-                string localized;
-                try { localized = LocalizedPath(template, scratch, token); }
+                (string Path, string? MachinePrefix) info;
+                try { info = LocalizedPath(template, scratch, token); }
                 finally { Require(_api.Remove(template), "PdhCounterRemoveFailed"); }
                 // Remove the localization counter BEFORE adding instances,so query ownership never exceeds256 counters.
+                var localized = info.Path;
                 var star = localized.IndexOf('*');
                 if (!ValidTemplate(localized, star)) { throw new PdhFailure("PdhCounterPathInvalid"); }
                 var found = false;
@@ -195,6 +196,7 @@ internal sealed class PdhReader : IDisposable
                 Expand(localized, scratch, path =>
                 {
                     token.ThrowIfCancellationRequested();
+                    path = LocalCounterPath(path, info.MachinePrefix);
                     var prefix = localized.AsSpan(0, star);
                     var suffix = localized.AsSpan(star + 1);
                     if (path.Length > MaximumPathCharacters || !path.AsSpan().StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
@@ -224,7 +226,7 @@ internal sealed class PdhReader : IDisposable
     }
 
 
-    private string LocalizedPath(nint counter, byte[] scratch, CancellationToken token)
+    private (string Path, string? MachinePrefix) LocalizedPath(nint counter, byte[] scratch, CancellationToken token)
     {
         uint growthFrom = 0;
         for (var attempt = 0; attempt < 2; attempt++)
@@ -247,16 +249,42 @@ internal sealed class PdhReader : IDisposable
         throw new PdhFailure("PdhBufferChanged");
     }
 
-    internal static string DecodeLocalizedPath(ReadOnlySpan<byte> bytes, nuint baseAddress)
+    // The template handle originates ONLY from the fixed, machine-less AddEnglish paths above.
+    // Machine-qualified metadata is never sent back to PDH: all Expand/Add calls stay machine-less/local.
+    internal static (string Path, string? MachinePrefix) DecodeLocalizedPath(ReadOnlySpan<byte> bytes, nuint baseAddress)
     {
         if (bytes.Length < 106 || baseAddress == 0) { throw new PdhFailure("PdhInfoInvalid"); }
         var length = BinaryPrimitives.ReadUInt32LittleEndian(bytes);
         if (length < 106 || length > bytes.Length) { throw new PdhFailure("PdhInfoInvalid"); }
-        var pointer = BinaryPrimitives.ReadUInt64LittleEndian(bytes[40..]); // x64 szFullPath; never dereference an OS pointer.
+        var path = InfoString(bytes, baseAddress, length, 40); // x64 szFullPath.
+        string? machine = null;
+        if (BinaryPrimitives.ReadUInt64LittleEndian(bytes[48..]) != 0) // x64 szMachineName,not a host-name query.
+        {
+            var name = InfoString(bytes, baseAddress, length, 48);
+            if (name.StartsWith(@"\\", StringComparison.Ordinal)) { name = name[2..]; }
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.Any(c => char.IsControl(c) || c is '\\' or '/' or '(' or ')' or '*' or '?' or '#' or ':') ||
+                !path.StartsWith(@"\\", StringComparison.Ordinal))
+            { throw new PdhFailure("PdhCounterPathInvalid"); }
+            machine = @"\\" + name;
+        }
+        return (LocalCounterPath(path, machine), machine);
+    }
+
+    private static string InfoString(ReadOnlySpan<byte> bytes, nuint baseAddress, uint length, int field)
+    {
+        var pointer = BinaryPrimitives.ReadUInt64LittleEndian(bytes[field..]); // Offset math only;no native pointer dereference.
         if (pointer < baseAddress || pointer - baseAddress < 104 || pointer - baseAddress > length - 2 ||
             (pointer - baseAddress) % 2 != 0) { throw new PdhFailure("PdhInfoPointerInvalid"); }
-        var remaining = bytes.Slice((int)(pointer - baseAddress), (int)(length - (pointer - baseAddress)));
-        return DecodeString(remaining, out _);
+        return DecodeString(bytes.Slice((int)(pointer - baseAddress), (int)(length - (pointer - baseAddress))), out _);
+    }
+
+    private static string LocalCounterPath(string path, string? machinePrefix)
+    {
+        if (!path.StartsWith(@"\\", StringComparison.Ordinal)) { return path; }
+        if (machinePrefix is null || path.Length <= machinePrefix.Length || path[machinePrefix.Length] != '\\' ||
+            !path.StartsWith(machinePrefix, StringComparison.OrdinalIgnoreCase))
+        { throw new PdhFailure("PdhCounterPathInvalid"); }
+        return path[machinePrefix.Length..]; // Strip ONLY the matching metadata prefix;never connect to that machine.
     }
 
     private void Expand(string localized, byte[] scratch, Action<string> accept, CancellationToken token)

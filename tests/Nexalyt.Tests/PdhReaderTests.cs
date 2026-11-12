@@ -13,6 +13,44 @@ namespace Nexalyt.Tests;
 public sealed class PdhReaderTests
 {
     [TestMethod]
+    [DataRow("template")]
+    [DataRow("both")]
+    [DataRow("case")]
+    [DataRow("prefixed-machine")]
+    public void QualifiedLocalCounterMetadataNeverBecomesARemoteApiPath(string mode)
+    {
+        var api = new FakeApi { Qualification = mode }; var clock = new Clock();
+        using var reader = new PdhReader(api, clock, PdhChannels.DiskReadWrite);
+        Assert.HasCount(2, reader.Read(default).Readings);
+        clock.Advance(1); var current = reader.Read(default);
+        Assert.HasCount(2, current.Readings);
+        Assert.IsTrue(current.Readings.All(item => item.Measurement.Quality == MeasurementQuality.Measured && item.Measurement.Value == 0));
+        Assert.AreEqual(0, api.QualifiedApiInputs); Assert.AreEqual(0, api.GpuCalls);
+        Assert.AreEqual(1, api.Opens); Assert.AreEqual(2, api.Adds);
+        Assert.IsFalse(JsonSerializer.Serialize(current).Contains("SuppliedHost", StringComparison.OrdinalIgnoreCase));
+        reader.Dispose(); Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
+    }
+
+    [TestMethod]
+    [DataRow("missing-machine", "PdhCounterPathInvalid")]
+    [DataRow("mismatch-template", "PdhCounterPathInvalid")]
+    [DataRow("foreign-expansion", "PdhCounterPathInvalid")]
+    [DataRow("prefix-extension", "PdhCounterPathInvalid")]
+    [DataRow("unanchored-expansion", "PdhCounterPathInvalid")]
+    [DataRow("machine-pointer", "PdhInfoPointerInvalid")]
+    [DataRow("machine-control", "PdhCounterPathInvalid")]
+    public void UnanchoredOrContradictoryQualifiedMetadataFailsClosed(string mode, string reason)
+    {
+        var api = new FakeApi { Qualification = mode };
+        using var reader = new PdhReader(api, new Clock(), PdhChannels.DiskReadWrite);
+        var snapshot = reader.Read(default);
+        Assert.HasCount(0, snapshot.Readings); Assert.AreEqual(reason, snapshot.Channels[1].Reason);
+        Assert.AreEqual(0, api.QualifiedApiInputs); Assert.AreEqual(0, api.Collects);
+        Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
+        _ = reader.Read(default); Assert.AreEqual(1, api.Opens);
+    }
+
+    [TestMethod]
     public void ConstructionWarmupCadenceZeroAndReadOnlySnapshotsUseOnlyFakeApi()
     {
         var api = new FakeApi(); var clock = new Clock();
@@ -505,7 +543,8 @@ public sealed class PdhReaderTests
         public int ActiveHandles => _active.Count;
         public int GpuInstances = 1; public uint DataStatus;
         public bool MissingGpu, MissingAll, IncludeTotal, ChangeInfoOnce, ChangeExpansionOnce, CloseFails;
-        public string? Fault, ValueFault, CancelStage, SizingFault;
+        public string? Fault, ValueFault, CancelStage, SizingFault, Qualification;
+        public int QualifiedApiInputs;
         public int InfoFills, ExpandFills;
         public CancellationTokenSource? Cancellation;
         public ManualResetEventSlim? CollectEntered, CollectRelease;
@@ -520,25 +559,37 @@ public sealed class PdhReaderTests
         }
         public uint AddEnglish(nint query, string path, out nint counter)
         {
+            if (path.StartsWith(@"\\", StringComparison.Ordinal)) { QualifiedApiInputs++; }
             var kind = path.Contains("GPU", StringComparison.Ordinal) ? 0 : path.Contains("Read", StringComparison.Ordinal) ? 1 : 2;
             counter = 0; if (kind == 0) { GpuCalls++; }
             if (MissingAll || (kind == 0 && MissingGpu)) { return 0xC0000BB8; }
             counter = _next++; _templates.Add(counter, kind); _active.Add(counter); PeakHandles = Math.Max(PeakHandles, _active.Count); return 0;
         }
         private static string Localized(int kind) => kind == 0 ? @"\Motor GPU(*)\Uso" :
-            kind == 1 ? @"\Disco físico(*)\Lectura" : @"\Disco físico(*)\Escritura";
-        public static byte[] InfoBytes(string path, nuint address)
+            kind == 1 ? @"\Disco fÃ­sico(*)\Lectura" : @"\Disco fÃ­sico(*)\Escritura";
+        public static byte[] InfoBytes(string path, nuint address, string? machine = null)
         {
-            var data = new byte[104 + Encoding.Unicode.GetByteCount(path + "\0")];
+            var pathBytes = Encoding.Unicode.GetBytes(path + "\0");
+            var machineBytes = machine is null ? Array.Empty<byte>() : Encoding.Unicode.GetBytes(machine + "\0");
+            var data = new byte[104 + pathBytes.Length + machineBytes.Length];
             BinaryPrimitives.WriteUInt32LittleEndian(data, (uint)data.Length);
             BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(40), address + 104);
-            Encoding.Unicode.GetBytes(path + "\0").CopyTo(data, 104); return data;
+            pathBytes.CopyTo(data, 104);
+            if (machine is not null) { BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(48), address + (uint)(104 + pathBytes.Length)); machineBytes.CopyTo(data, 104 + pathBytes.Length); }
+            return data;
         }
         public uint Info(nint counter, byte[]? buffer, ref uint bytes, out nuint baseAddress)
         {
             if (_templates[counter] == 0) { GpuCalls++; }
             baseAddress = 4096; var path = Fault == "remote" ? @"\\remote\Motor(*)\Uso" : Localized(_templates[counter]);
-            var data = InfoBytes(path, baseAddress);
+            string? machine = null;
+            if (Qualification is not null && Qualification != "unanchored-expansion")
+            {
+                machine = Qualification == "missing-machine" ? null : Qualification == "machine-control" ? "SuppliedHost\n" : Qualification == "prefixed-machine" ? @"\\SuppliedHost" : "SuppliedHost";
+                path = @"\\" + (Qualification == "mismatch-template" ? "other" : "SuppliedHost") + path;
+            }
+            var data = InfoBytes(path, baseAddress, machine);
+            if (Qualification == "machine-pointer") { BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(48), 1); }
             var grow = InfoFills > 0 && SizingFault is "info-grow" or "info-invalid-twice";
             if (grow)
             {
@@ -566,6 +617,7 @@ public sealed class PdhReaderTests
         }
         public uint Expand(string path, byte[]? buffer, ref uint characters)
         {
+            if (path.StartsWith(@"\\", StringComparison.Ordinal)) { QualifiedApiInputs++; }
             var kind = path.Contains("GPU", StringComparison.Ordinal) ? 0 : path.Contains("Lectura", StringComparison.Ordinal) ? 1 : 2;
             if (kind == 0) { GpuCalls++; }
             var instances = Fault == "counter-limit" && kind == 0 ? Enumerable.Range(0, 257).Select(i => "pid_" + i) :
@@ -574,6 +626,11 @@ public sealed class PdhReaderTests
             if (IncludeTotal) { instances = instances.Prepend("_Total"); }
             if (Fault == "duplicate") { instances = new[] { "same", "same" }; }
             var paths = instances.Select(instance => path.Replace("*", instance, StringComparison.Ordinal));
+            if (Qualification is "both" or "case" or "foreign-expansion" or "unanchored-expansion" or "prefix-extension")
+            {
+                var machine = Qualification == "foreign-expansion" ? "other" : Qualification == "prefix-extension" ? "SuppliedHostExtra" : Qualification == "case" ? "suppliedHOST" : "SuppliedHost";
+                paths = paths.Select(item => @"\\" + machine + item);
+            }
             var text = string.Join('\0', paths) + "\0\0";
             if (Fault == "wrong-path") { text = @"\other(1)\counter" + "\0\0"; }
             if (Fault == "unterminated") { text = new string('x', 2049); }
@@ -597,6 +654,7 @@ public sealed class PdhReaderTests
         }
         public uint Add(nint query, string path, out nint counter)
         {
+            if (path.StartsWith(@"\\", StringComparison.Ordinal)) { QualifiedApiInputs++; }
             if (path.Contains("GPU", StringComparison.Ordinal)) { GpuCalls++; }
             counter = _next++; Adds++; _active.Add(counter); PeakHandles = Math.Max(PeakHandles, _active.Count);
             _kinds.Add(counter, path.Contains("GPU", StringComparison.Ordinal) ? 0 : path.Contains("Lectura", StringComparison.Ordinal) ? 1 : 2);
