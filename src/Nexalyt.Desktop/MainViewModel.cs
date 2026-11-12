@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
@@ -37,6 +38,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private readonly ObservableCollection<MetricObservation> _historyReadings = [];
     private HistorySnapshot? _historySnapshot;
     private string? _selectedHistoryMetric;
+    private string _historyStatistics = "No retained numeric samples.";
     private IReadOnlyList<MetricObservation>? _lastAccepted;
     private GpuInventorySnapshot? _gpuInventory;
     private bool _gpuChanged;
@@ -432,6 +434,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         (HistoryStatus is not ("Accepted" or "Cleared" or "NoAcceptedFrames")
             ? "The latest snapshot could not be added to history; current readings are separate. See Advanced Details."
             : "Older snapshots roll off as new source snapshots arrive.");
+    public string HistoryStatistics => _historyStatistics; // Cached; accessibility reads do not recompute or allocate.
     public string HistorySummary => $"Volatile RAM only — {HistoryFrameCount}/{InMemoryHistoryBuffer.MaximumFrames} frames; " +
         $"{HistoryPayloadBytes}/{InMemoryHistoryBuffer.MaximumPayloadBytes} accounted bytes; " +
         $"{HistoryEvictedCount} evicted; {HistoryStatus}. Historical source values, NOT live or saved. " +
@@ -1009,7 +1012,34 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 _historyReadings.Add(snapshot.Frames[index].Observations.Single(item => item.Capability.MetricId == metric));
             }
         }
+        var statistics = DescribeHistoryStatistics();
+        if (_historyStatistics != statistics)
+        {
+            _historyStatistics = statistics;
+            PropertyChanged?.Invoke(this, new(nameof(HistoryStatistics)));
+        }
         PropertyChanged?.Invoke(this, new(nameof(HistoryReadings)));
+    }
+
+    private string DescribeHistoryStatistics()
+    {
+        if (_historyReadings.Count == 0) { return "No retained numeric samples."; }
+        var unit = _historyReadings[0].Measurement.Unit;
+        if (unit is "bool" or "bitmask") { return "Statistics are not calculated for status/bitmask readings."; }
+        var count = 0; var measured = false; var synthetic = false;
+        double minimum = double.PositiveInfinity, maximum = double.NegativeInfinity, mean = 0;
+        foreach (var item in _historyReadings)
+        {
+            var reading = item.Measurement;
+            if (reading.Value is not { } value || reading.Quality is not (MeasurementQuality.Measured or MeasurementQuality.Synthetic)) { continue; }
+            count++; measured |= reading.Quality == MeasurementQuality.Measured; synthetic |= reading.Quality == MeasurementQuality.Synthetic;
+            minimum = Math.Min(minimum, value); maximum = Math.Max(maximum, value);
+            mean += value / count - mean / count; // Convex update avoids overflowing a sum of finite source values.
+        }
+        if (count == 0) { return "No retained numeric samples; missing or invalid values are excluded."; }
+        if (measured && synthetic) { return "Statistics unavailable: measured and test values are mixed."; }
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{(synthetic ? "Supplied test samples" : "Historical measured samples")}: Min {minimum:G6} | Max {maximum:G6} | Sample mean {mean:G6} {unit} | {count}/{_historyReadings.Count} numeric. Not time-weighted or Live.");
     }
 
     private void NotifyHistory()

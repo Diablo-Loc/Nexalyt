@@ -67,6 +67,9 @@ public sealed record MetricObservation
             throw new ArgumentOutOfRangeException(nameof(intervalTicks));
         }
 
+        if (!ValidNvmeHealthMeasurement(measurement))
+        { throw new ArgumentException("InvalidNvmeHealthMeasurement", nameof(measurement)); }
+
         if (measurement.MetricId != capability.MetricId || measurement.Unit != capability.Unit)
         {
             throw new ArgumentException("Measurement must match its capability.", nameof(measurement));
@@ -83,6 +86,23 @@ public sealed record MetricObservation
         IntervalTicks = intervalTicks;
         DiscardedReadCount = discardedReadCount;
         Measurement = measurement;
+    }
+
+    // Shared wire/history/UI admission rule for the fixed NVMe health metrics; generic % bounds stay unchanged.
+    private static bool ValidNvmeHealthMeasurement(Measurement measurement)
+    {
+        var value = measurement.Value;
+        bool Whole(double maximum) => value is null || (value >= 0 && value <= maximum && value == Math.Truncate(value.Value));
+        return measurement.MetricId switch
+        {
+            "storage.nvme.temperature" => measurement.Unit == "°C" && (value is null || value is >= -100 and <= 300),
+            "storage.nvme.spare.available" or "storage.nvme.spare.threshold" => measurement.Unit == "%" && Whole(100),
+            "storage.nvme.endurance.used" => measurement.Unit == "% rated" && Whole(254),
+            "storage.nvme.critical.warning" => measurement.Unit == "bitmask" && Whole(255),
+            "storage.nvme.power.on.hours" => measurement.Unit == "h" && Whole(9_007_199_254_740_991d),
+            "storage.nvme.unclean.shutdowns" or "storage.nvme.media.errors" => measurement.Unit == "count" && Whole(9_007_199_254_740_991d),
+            _ => true,
+        };
     }
 
     public int SchemaVersion { get; } = CurrentSchemaVersion;

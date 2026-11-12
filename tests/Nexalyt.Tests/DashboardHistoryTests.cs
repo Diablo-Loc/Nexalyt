@@ -317,7 +317,10 @@ public sealed class DashboardHistoryTests
         var selector = actions.Children.OfType<ComboBox>().Single();
         var clear = actions.Children.OfType<Button>().Single();
         var grid = panel.Children.OfType<DataGrid>().Single();
-        var summary = panel.Children.OfType<TextBlock>().Single();
+        var summary = panel.Children.OfType<TextBlock>().Single(item =>
+            BindingOperations.GetBinding(item, TextBlock.TextProperty)?.Path.Path == nameof(MainViewModel.HistoryOverview));
+        var statistics = panel.Children.OfType<TextBlock>().Single(item =>
+            BindingOperations.GetBinding(item, TextBlock.TextProperty)?.Path.Path == nameof(MainViewModel.HistoryStatistics));
         var provider = new SuppliedProvider();
         await using var model = new MainViewModel(provider);
         view.DataContext = model;
@@ -333,6 +336,7 @@ public sealed class DashboardHistoryTests
             BindingOperations.GetBindingExpression(clear, UIElement.IsEnabledProperty)!.UpdateTarget();
             Assert.AreEqual(1, grid.Items.Count);
             Assert.IsTrue(clear.IsEnabled);
+            StringAssert.Contains(statistics.Text, "Sample mean 0 %");
             var gridPeer = new DataGridAutomationPeer(grid);
             var firstRowName = new DataGridItemAutomationPeer(grid.Items[0], gridPeer).GetName();
             StringAssert.Contains(firstRowName, "value 0 %");
@@ -381,6 +385,7 @@ public sealed class DashboardHistoryTests
             Assert.AreEqual(0, grid.Items.Count);
             Assert.IsFalse(clear.IsEnabled);
             StringAssert.Contains(summary.Text, "History cleared");
+            Assert.AreEqual("No retained numeric samples.", statistics.Text);
             var limits = panel.Children.OfType<Expander>().Single();
             Assert.IsFalse(limits.IsExpanded);
             StringAssert.Contains(((TextBlock)limits.Content).Text, "Cleared");
@@ -587,6 +592,35 @@ public sealed class DashboardHistoryTests
         Assert.AreEqual(6, reader.Calls); // Fake methods only; no real reader instantiated/native call.
     }
 
+    [TestMethod]
+    public async Task HistoryStatisticsIncludeRealZeroSkipMissingAndFollowSelectionAndClear()
+    {
+        var source = new SuppliedProvider(); await using var model = new MainViewModel(source);
+        foreach (var value in new double[] { 0, 50, 100 })
+        { source.Value = value; await model.LoadAsync(default); }
+        StringAssert.Contains(model.HistoryStatistics, "Supplied test samples");
+        StringAssert.Contains(model.HistoryStatistics, "Min 0 | Max 100 | Sample mean 50 %");
+        StringAssert.Contains(model.HistoryStatistics, "3/3 numeric");
+        model.SelectedHistoryMetric = "battery.remaining";
+        StringAssert.Contains(model.HistoryStatistics, "No retained numeric samples");
+        model.SelectedHistoryMetric = "cpu.utilization";
+        StringAssert.Contains(model.HistoryStatistics, "Sample mean 50");
+        model.ClearHistory(); Assert.AreEqual("No retained numeric samples.", model.HistoryStatistics);
+        Assert.AreEqual(100d, model.Cards[0].Observation!.Measurement.Value);
+    }
+
+    [TestMethod]
+    public async Task HistoryStatisticsDoNotMixMeasuredAndTestValuesOrOverflowFiniteMeans()
+    {
+        var source = new SuppliedProvider { Unit = "u", Value = double.MaxValue };
+        await using var model = new MainViewModel(source);
+        await model.LoadAsync(default); source.Value = -double.MaxValue; await model.LoadAsync(default);
+        StringAssert.Contains(model.HistoryStatistics, "Sample mean 0 u");
+        Assert.IsFalse(model.HistoryStatistics.Contains("Infinity", StringComparison.Ordinal));
+        source.Value = 1; source.Quality = MeasurementQuality.Measured; await model.LoadAsync(default);
+        Assert.AreEqual("Statistics unavailable: measured and test values are mixed.", model.HistoryStatistics);
+    }
+
     private sealed class SuppliedProvider : IObservationProvider
     {
         public string Id => "supplied-dashboard/v1";
@@ -595,11 +629,13 @@ public sealed class DashboardHistoryTests
         public long Step { get; set; } = 2;
         public bool LargeFrame { get; init; }
         public double Value { get; set; }
+        public string Unit { get; init; } = "%";
+        public MeasurementQuality Quality { get; set; } = MeasurementQuality.Synthetic;
         public DateTimeOffset Utc { get; set; } = new(2026, 10, 22, 0, 0, 0, TimeSpan.Zero);
         public Func<Task>? BeforeRead { get; set; }
         public IReadOnlyList<MetricCapability> Capabilities => LargeFrame
             ? Array.AsReadOnly(Enumerable.Range(0, 64).Select(index => new MetricCapability($"metric{index:D2}", "%", "SuppliedApi", "test-only")).ToArray())
-            : Array.AsReadOnly<MetricCapability>([new("cpu.utilization", "%", "SuppliedApi", "test-only"),
+            : Array.AsReadOnly<MetricCapability>([new("cpu.utilization", Unit, "SuppliedApi", "test-only"),
                 new("battery.remaining", "%", "SuppliedApi", "test-only")]);
 
         public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
@@ -612,7 +648,7 @@ public sealed class DashboardHistoryTests
                 11 + sequence * Step, 1000, null, 0,
                 new Measurement(capability.MetricId, !LargeFrame && index == 1 ? null : Value,
                     capability.Unit, Utc, Id,
-                    !LargeFrame && index == 1 ? MeasurementQuality.Unavailable : MeasurementQuality.Synthetic,
+                    !LargeFrame && index == 1 ? MeasurementQuality.Unavailable : Quality,
                     LargeFrame ? new string('Đ', 512) : index == 1 ? "MissingFixture" : null))).ToArray());
         }
     }

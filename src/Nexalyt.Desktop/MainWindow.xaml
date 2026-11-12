@@ -254,6 +254,7 @@
       <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
         <StackPanel>
           <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />
+          <TextBlock x:Name="HistoryStatisticsText" Text="{Binding HistoryStatistics}" TextWrapping="Wrap" Margin="0,4,0,8" />
           <WrapPanel>
             <Label Content="_Metric" Target="{Binding ElementName=HistoryMetricSelector}" />
             <ComboBox x:Name="HistoryMetricSelector" ItemsSource="{Binding HistoryMetrics}"

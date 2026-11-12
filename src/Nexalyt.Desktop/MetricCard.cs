@@ -34,6 +34,14 @@ public sealed class MetricCard
         "battery.charging" => "Battery charging",
         "storage.volume.capacity" => "Selected drive reported capacity",
         "storage.volume.available" => "Drive space available to Nexalyt",
+        "storage.nvme.temperature" => "NVMe controller temperature",
+        "storage.nvme.spare.available" => "NVMe available spare",
+        "storage.nvme.spare.threshold" => "NVMe spare threshold",
+        "storage.nvme.endurance.used" => "NVMe rated endurance used",
+        "storage.nvme.critical.warning" => "NVMe controller warning",
+        "storage.nvme.power.on.hours" => "NVMe power-on hours",
+        "storage.nvme.unclean.shutdowns" => "NVMe unclean shutdowns",
+        "storage.nvme.media.errors" => "NVMe media/data errors",
         _ => Capability.MetricId,
     };
 
@@ -44,11 +52,13 @@ public sealed class MetricCard
             ("power.ac", 1) => "Connected",
             ("battery.charging", 0) => "Not charging",
             ("battery.charging", 1) => "Charging",
+            ("storage.nvme.critical.warning", 0) => "No warning reported",
+            ("storage.nvme.critical.warning", _) => "Warning reported",
             ("storage.volume.capacity" or "storage.volume.available" or "memory.physical.total" or "memory.physical.available" or "memory.physical.used", > 0 and < 0.01) => "< 0.01",
             (_, var value) => value.ToString("0.##", CultureInfo.InvariantCulture),
         } : "N/A";
 
-    public string Unit => Capability.MetricId is "power.ac" or "battery.charging" ? string.Empty : Capability.Unit;
+    public string Unit => Capability.MetricId is "power.ac" or "battery.charging" or "storage.nvme.critical.warning" ? string.Empty : Capability.Unit;
     // Fixed presentation copy: unknown provider diagnostics belong in Advanced Details, not the overview.
     public string StatusText => Quality switch
     {
@@ -60,6 +70,11 @@ public sealed class MetricCard
             "RAM immediately reusable by Windows, including standby and free memory; this is not free-only RAM.",
         MeasurementQuality.Measured when Capability.MetricId == "memory.physical.used" =>
             "Reported total minus available RAM in the same snapshot; this is not process memory or evidence of a leak.",
+        MeasurementQuality.Measured when Capability.MetricId == "storage.nvme.temperature" => "Controller-reported composite temperature; no generic overheating limit is inferred.",
+        MeasurementQuality.Measured when Capability.MetricId is "storage.nvme.spare.available" or "storage.nvme.spare.threshold" => "Controller spare capacity, not free disk space.",
+        MeasurementQuality.Measured when Capability.MetricId == "storage.nvme.endurance.used" => "Vendor endurance estimate; reaching 100% alone does not establish drive failure.",
+        MeasurementQuality.Measured when Capability.MetricId == "storage.nvme.critical.warning" => "Controller warning bits only; absence of warnings does not guarantee overall drive health.",
+        MeasurementQuality.Measured when Capability.MetricId.StartsWith("storage.nvme.", StringComparison.Ordinal) => "Lifetime controller counter; not a diagnosis of a current fault.",
         MeasurementQuality.Measured => "Value reported by the source; source qualification is separate.",
         MeasurementQuality.Synthetic => "Test data — not a machine measurement.",
         _ => Reason switch
@@ -88,6 +103,11 @@ public sealed class MetricCard
             "VolumeTypeUnsupported" => "This source supports only a selected drive reported as fixed. No network or removable-drive capacity query was made.",
             "VolumeReadFailed" => "Drive space could not be read. Nexalyt will not retry with Administrator rights.",
             "AccessDenied" => "Read access was denied. Nexalyt will not elevate automatically.",
+            "NvmeEnduranceEstimateSaturated" => "The source reports more than 254% of rated endurance used; an exact percentage is unavailable.",
+            "NvmeCounterOutsideExactRange" => "The lifetime counter exceeds the exact numeric display range; no rounded count is substituted.",
+            "NvmeTemperatureUnavailable" => "No usable composite temperature was supplied.",
+            "NvmeTemperatureOutsidePlausibleRange" => "The reported temperature is outside Nexalyt's plausibility range; no value is displayed.",
+            "NvmeSparePercentageInvalid" => "The source spare-capacity percentage is invalid.",
             _ => Quality switch
             {
                 MeasurementQuality.Stale => "This source reading is no longer current.",
@@ -100,7 +120,10 @@ public sealed class MetricCard
     public string SourceDetails => Observation is not { } observation
         ? $"Provider {ProviderId}; no accepted observation."
         : string.Create(CultureInfo.InvariantCulture,
-            $"Provider {observation.ProviderId} @ {observation.ProviderVersion} | API {Capability.Api} | scope {Capability.Scope} | source quality {observation.Measurement.Quality} | device {observation.DeviceAlias} | session {observation.SessionId:D} | sequence {observation.Sequence} | discarded reads {observation.DiscardedReadCount}");
+            $"Provider {observation.ProviderId} @ {observation.ProviderVersion} | API {Capability.Api} | scope {Capability.Scope} | source quality {observation.Measurement.Quality} | device {observation.DeviceAlias} | session {observation.SessionId:D} | sequence {observation.Sequence} | discarded reads {observation.DiscardedReadCount}") +
+            (Capability.MetricId == "storage.nvme.critical.warning" && observation.Measurement.Value is { } warning
+                ? $" | raw warning mask 0x{(byte)warning:X2}; bits0..4: spare, temperature threshold, reliability, read-only, backup memory; bits5..7 remain uninterpreted until controller revision/capabilities are known."
+                : string.Empty);
 
     public string TimingDetails => Observation is not { } observation
         ? "No source timestamp."
