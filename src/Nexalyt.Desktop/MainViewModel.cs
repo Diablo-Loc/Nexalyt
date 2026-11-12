@@ -71,6 +71,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private bool _monitoringUsed;
     private bool _preserveStoppedHistory;
     private string? _monitoringFailure;
+    private string? _guardFailureDetails;
     private (string Code, string Guidance)? _previewStartupFailure;
     public const int MaximumMonitoringSamples = 30;
     public int MonitoringSampleLimit { get; }
@@ -251,6 +252,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         if (_diagnostics.Resources(point)) { _diagnosticsChanged = true; }
     }
+    public string GuardFailureDetails => _guardFailureDetails ?? "No retained resource guard failure context.";
+    internal void RecordGuardFailure(DevelopmentLab.ResourceBudget budget)
+    {
+        if (_shutdown || _guardFailureDetails is not null) { return; }
+        if (budget.DescribeFailure() is not { } details) { return; }
+        _guardFailureDetails = details; _diagnosticsChanged = true;
+    }
+    internal void ClearGuardFailure()
+    {
+        if (_guardFailureDetails is null) { return; }
+        _guardFailureDetails = null; _diagnosticsChanged = true;
+    }
     internal void ExpireDiagnostics()
     {
         _diagnosticsChanged |= _diagnostics.Expire();
@@ -260,7 +273,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     }
     private void NotifyDiagnostics()
     {
-        try { PropertyChanged?.Invoke(this, new(nameof(DiagnosticsText))); }
+        try { PropertyChanged?.Invoke(this, new(nameof(DiagnosticsText))); PropertyChanged?.Invoke(this, new(nameof(GuardFailureDetails))); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             _diagnostics.SetEnabled(false); // Optional diagnostic observers cannot prevent Live Stop/cleanup.
@@ -352,7 +365,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         ? "Live stopped for a power transition. No automatic resume; current readings are unavailable."
         : State == DashboardState.Stopped
         ? (_monitoringFailure is not (null or "RefreshCancelled")
-            ? "Live stopped after a read failure or safety check. See Advanced Details; no automatic retry. "
+            ? _monitoringFailure switch
+            {
+                "CpuBudgetExceeded" => "Live stopped because Nexalyt exceeded this Preview's CPU budget. Inspect the resource guard context in Advanced Details. ",
+                "PrivateMemoryBudgetExceeded" => "Live stopped because Nexalyt exceeded this Preview's private memory budget. Inspect the resource guard context in Advanced Details. ",
+                _ => "Live stopped after a read failure or safety check. See Advanced Details; no automatic retry. "
+            }
             : MonitoringSamples == MonitoringSampleLimit || MonitoringTimeLimitReached
                 ? "Live reached this Preview's sample/time limit and stopped safely. "
                 : "Live is paused. ") + "Recent RAM history remains available; nothing was saved. This Preview does not restart automatically."
@@ -658,6 +676,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         if (!CanStartMonitoring) { throw new InvalidOperationException("MonitoringStartNotAvailable"); }
         var renew = CanRenewSession;
+        ClearGuardFailure();
         _monitoringGuardReady = false;
         _monitoringPreparation = true;
         _monitoringGuardActive = true;
@@ -684,6 +703,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         if (!CanStartMonitoring) { throw new InvalidOperationException("MonitoringStartNotAvailable"); }
         var renew = CanRenewSession;
+        ClearGuardFailure();
         _monitoringUsed = true;
         RecordDiagnostic(DiagnosticEvent.LiveStarting);
         _monitoringCancellation = new();
@@ -822,7 +842,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         if (!preserveHistory) { ClearHistoryCore(); }
     }
 
-    public ValueTask DisposeAsync() => new(StopAsync());
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync();
+        ClearGuardFailure();
+    }
 
     private async Task RenewSessionAsync(CancellationToken token)
     {

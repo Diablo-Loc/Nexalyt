@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.IO;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 
 namespace Nexalyt.Desktop;
@@ -176,6 +178,9 @@ public sealed class DevelopmentLab : IDisposable
         internal const int MaximumPoints = 60;
         internal const int ExtendedMaximumPoints = 330;
         internal const long MaximumPrivateBytes = 350L * 1024 * 1024;
+        internal const double MaximumCpuPercent = 2;
+        internal const int MaximumHighCpuIntervals = 3;
+        internal const int MaximumFailureDetailsCharacters = 1536;
         private readonly List<ResourcePoint> _points = new(extendedSessions ? ExtendedMaximumPoints : MaximumPoints);
         private double _previousWorkerCpu;
         private int _highCpuIntervals;
@@ -201,15 +206,44 @@ public sealed class DevelopmentLab : IDisposable
                 ((elapsedMs - previous.ElapsedMs) * processors);
             if (percent is { } value && !double.IsFinite(value)) { FailureCode = "InvalidResourceSample"; return; }
             _previousWorkerCpu = workerCpu;
-            _highCpuIntervals = percent > 2 ? _highCpuIntervals + 1 : 0;
+            _highCpuIntervals = percent > MaximumCpuPercent ? _highCpuIntervals + 1 : 0;
             _points.Add(new(elapsedMs, ui, worker, percent, uiDispatchDelayMs));
             if (ui.PrivateBytes > MaximumPrivateBytes || (worker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes)
             {
                 FailureCode = "PrivateMemoryBudgetExceeded";
             }
-            else if (_highCpuIntervals >= 3) { FailureCode = "CpuBudgetExceeded"; }
+            else if (_highCpuIntervals >= MaximumHighCpuIntervals) { FailureCode = "CpuBudgetExceeded"; }
             else if (_points.Count == (extendedSessions ? ExtendedMaximumPoints : MaximumPoints)) { FailureCode = "ResourcePointBoundExceeded"; }
         }
+
+        // Built only after a fault. Never retain the budget/list/worker object in the ViewModel.
+        internal string? DescribeFailure()
+        {
+            if (FailureCode is null) { return null; }
+            if (FailureCode == "InvalidResourceSample")
+            { return "Historical resource guard decision: InvalidResourceSample. No valid triggering interval was retained; no values are inferred."; }
+            var text = new StringBuilder(MaximumFailureDetailsCharacters);
+            text.Append("Historical resource guard decision: ").Append(FailureCode).Append(". Not current sensor readings or a saved session.\n")
+                .Append("CPU limit=").Append(Number(MaximumCpuPercent)).Append("% effective capacity; consecutive intervals=")
+                .Append(_highCpuIntervals).Append('/').Append(MaximumHighCpuIntervals).Append("; logical processors=").Append(processors)
+                .Append("; private limitMiB=").Append(Number(MaximumPrivateBytes / 1048576d)).Append(".\n")
+                .Append("Last up to4 existing guard points. CPU times are cumulative; guard% includes observed worker deltas. Paired worker delta is N/A when either adjacent sample is missing;missing/lagging samples and unobserved tail limit attribution;N/A is not zero. UIA/other work is not separated.\n");
+            for (var i = Math.Max(0, _points.Count - 4); i < _points.Count; i++)
+            {
+                var point = _points[i];
+                var previous = i > 0 ? _points[i - 1] : null;
+                text.Append("tMs=").Append(Number(point.ElapsedMs)).Append("; dtMs=").Append(Number(previous is null ? null : point.ElapsedMs - previous.ElapsedMs))
+                    .Append("; uiCpuMs=").Append(Number(point.Ui.CpuMs)).Append("; uiDeltaMs=").Append(Number(previous is null ? null : point.Ui.CpuMs - previous.Ui.CpuMs))
+                    .Append("; workerCpuMs=").Append(Number(point.Worker?.CpuMs))
+                    .Append("; pairedWorkerDeltaMs=").Append(Number(point.Worker is null || previous?.Worker is null ? null : point.Worker.CpuMs - previous.Worker.CpuMs))
+                    .Append("; guardCpuPct=").Append(Number(point.EffectiveCapacityCpuPercent))
+                    .Append("; uiPrivateMiB=").Append(Number(point.Ui.PrivateBytes / 1048576d))
+                    .Append("; workerPrivateMiB=").Append(Number(point.Worker?.PrivateBytes / 1048576d)).Append('\n');
+            }
+            return text.Length <= MaximumFailureDetailsCharacters ? text.ToString() :
+                "Historical resource guard decision: " + FailureCode + ". Numeric context exceeded its bound and was not retained.";
+        }
+        private static string Number(double? value) => value?.ToString("G17", CultureInfo.InvariantCulture) ?? "N/A";
 
         private static bool Valid(ProcessResources value) => double.IsFinite(value.CpuMs) && value.CpuMs >= 0 &&
             value.WorkingSet >= 0 && value.PrivateBytes >= 0 && value.Handles >= 0 &&

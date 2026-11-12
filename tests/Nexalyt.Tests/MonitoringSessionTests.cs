@@ -29,6 +29,13 @@ public sealed class MonitoringSessionTests
             Assert.AreEqual(index == 3 ? "CpuBudgetExceeded" : null, budget.FailureCode);
         }
         Assert.AreEqual(3d, budget.Points[^1].EffectiveCapacityCpuPercent);
+        var details = budget.DescribeFailure()!;
+        StringAssert.Contains(details, "CpuBudgetExceeded"); StringAssert.Contains(details, "CPU limit=2%");
+        StringAssert.Contains(details, "consecutive intervals=3/3"); StringAssert.Contains(details, "logical processors=1");
+        StringAssert.Contains(details, "workerCpuMs=340"); StringAssert.Contains(details, "uiCpuMs=0");
+        StringAssert.Contains(details, "dtMs=2000"); StringAssert.Contains(details, "pairedWorkerDeltaMs=60");
+        Assert.AreEqual(4, details.Split('\n').Count(line => line.StartsWith("tMs=", StringComparison.Ordinal)));
+        Assert.IsTrue(details.Length <= DevelopmentLab.ResourceBudget.MaximumFailureDetailsCharacters);
     }
 
     [TestMethod]
@@ -40,6 +47,12 @@ public sealed class MonitoringSessionTests
         var budget = new DevelopmentLab.ResourceBudget(1);
         budget.Add(0, new(0, 1, uiBytes, 1), new(0, 1, workerBytes, 1));
         Assert.AreEqual(exceeded ? "PrivateMemoryBudgetExceeded" : null, budget.FailureCode);
+        if (exceeded)
+        {
+            StringAssert.Contains(budget.DescribeFailure()!, "private limitMiB=350");
+            Assert.IsTrue(budget.DescribeFailure()!.Length <= DevelopmentLab.ResourceBudget.MaximumFailureDetailsCharacters);
+        }
+        else { Assert.IsNull(budget.DescribeFailure()); }
     }
 
     [TestMethod]
@@ -63,6 +76,8 @@ public sealed class MonitoringSessionTests
             budget.Add(sample.Elapsed, sample.Ui, sample.Worker);
             Assert.AreEqual("InvalidResourceSample", budget.FailureCode);
             Assert.HasCount(1, budget.Points);
+            StringAssert.Contains(budget.DescribeFailure()!, "No valid triggering interval");
+            Assert.IsFalse(budget.DescribeFailure()!.Contains("NaN", StringComparison.Ordinal));
         }
     }
 
@@ -83,6 +98,32 @@ public sealed class MonitoringSessionTests
         Assert.AreEqual("ResourcePointBoundExceeded", budget.FailureCode);
         Assert.IsNull(budget.Points[0].Ui.ManagedHeapBytes);
         Assert.IsNull(budget.Points[0].UiDispatchDelayMs);
+        StringAssert.Contains(budget.DescribeFailure()!, "workerCpuMs=N/A");
+        StringAssert.Contains(budget.DescribeFailure()!, "pairedWorkerDeltaMs=N/A");
+    }
+
+    [TestMethod]
+    public async Task GuardFailureContextIsFaultOnlySurvivesStopAndClearsOnSessionOrDispose()
+    {
+        var budget = new DevelopmentLab.ResourceBudget(1);
+        budget.Add(0, new(0, 1, 1, 1), null);
+        await using var model = new MainViewModel(new SuppliedProvider(), enableMonitoring: true);
+        var empty = model.GuardFailureDetails;
+        model.RecordGuardFailure(budget); Assert.AreEqual(empty, model.GuardFailureDetails);
+        for (var i = 1; i <= 3; i++) { budget.Add(i * 2000, new(i * 60, 1, 1, 1), null); }
+        model.RecordGuardFailure(budget); var first = model.GuardFailureDetails;
+        var other = new DevelopmentLab.ResourceBudget(1);
+        other.Add(0, new(0, 1, DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1, 1), null);
+        model.RecordGuardFailure(other); Assert.AreEqual(first, model.GuardFailureDetails);
+        Assert.IsFalse(model.DiagnosticsEnabled); Assert.IsFalse(model.DiagnosticsText.Contains("CpuBudgetExceeded", StringComparison.Ordinal));
+        model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(MainViewModel.GuardFailureDetails)) { throw new InvalidOperationException("private-observer"); } };
+        await model.StopForMonitoringGuardAsync("CpuBudgetExceeded"); model.ExpireDiagnostics();
+        Assert.AreEqual(DashboardState.Stopped, model.State); Assert.AreEqual(first, model.GuardFailureDetails);
+        await model.DisposeAsync(); Assert.AreEqual(empty, model.GuardFailureDetails);
+        model.RecordGuardFailure(budget); Assert.AreEqual(empty, model.GuardFailureDetails);
+        await using var renewed = new MainViewModel(new SuppliedProvider(), enableMonitoring: true);
+        renewed.RecordGuardFailure(budget); await renewed.PrepareMonitoringGuardAsync(default);
+        Assert.AreEqual(empty, renewed.GuardFailureDetails); Assert.IsFalse(renewed.DiagnosticsEnabled);
     }
 
     [TestMethod]
@@ -933,6 +974,7 @@ public sealed class MonitoringSessionTests
     [DataRow("pause")]
     [DataRow("read-fault")]
     [DataRow("resource-fault")]
+    [DataRow("cpu-fault")]
     [DataRow("close-preparing")]
     [DataRow("close-reading")]
     public async Task PreviewLoadedAutoStartsOnceRecordingCannotControlLiveAndCloseDrains(string scenario)
@@ -951,18 +993,20 @@ public sealed class MonitoringSessionTests
         }
         await using var model = new MainViewModel(provider, clock, enableMonitoring: true, extendedSessions: true, privatePreview: true);
         var captures = 0;
+        var resourceOrigin = clock.GetTimestamp();
         var window = new MainWindow(model, true, async () =>
         {
             captures++;
             if (scenario == "close-preparing" && captures == 1) { entered.TrySetResult(); await release.Task; }
-            return new DevelopmentLab.ProcessResources(0, 1,
+            return new DevelopmentLab.ProcessResources(scenario == "cpu-fault" && captures > 6
+                ? clock.GetElapsedTime(resourceOrigin).TotalMilliseconds * Environment.ProcessorCount * .1 : 0, 1,
                 scenario == "resource-fault" && captures > 6 ? DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1 : 1, 1);
         }, clock, () => true); // Nonshown compiled Window; all measurements supplied, no OS power subscription.
         window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
         var toggle = (CheckBox)window.FindName("DiagnosticsToggle");
         Assert.IsFalse(model.DiagnosticsEnabled);
-        toggle.IsChecked = true;
-        Assert.IsTrue(model.DiagnosticsEnabled);
+        toggle.IsChecked = scenario != "cpu-fault";
+        Assert.AreEqual(scenario != "cpu-fault", model.DiagnosticsEnabled);
         var closed = false;
         var closeCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         window.Closed += (_, _) => { closed = true; closeCompleted.TrySetResult(); };
@@ -1024,6 +1068,21 @@ public sealed class MonitoringSessionTests
             else { Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A")); }
             if (scenario == "read-fault") { Assert.IsTrue(model.Cards.All(card => card.Reason == "ObservationReadFailed"), "The guard must preserve the source failure instead of replacing it with MonitoringFaulted."); }
             if (scenario == "resource-fault") { Assert.IsTrue(model.Cards.All(card => card.Reason == "PrivateMemoryBudgetExceeded"), "A resource safety cause must still take precedence when it stops the run."); }
+            if (scenario is "cpu-fault" or "resource-fault")
+            {
+                var reason = scenario == "cpu-fault" ? "CpuBudgetExceeded" : "PrivateMemoryBudgetExceeded";
+                Assert.IsTrue(model.Cards.All(card => card.Reason == reason));
+                StringAssert.Contains(model.GuardFailureDetails, reason);
+                Assert.AreEqual(model.GuardFailureDetails, ((TextBox)window.FindName("GuardFailureContext")).Text);
+                Assert.IsTrue(model.GuardFailureDetails.Length <= DevelopmentLab.ResourceBudget.MaximumFailureDetailsCharacters);
+                if (scenario == "cpu-fault")
+                {
+                    Assert.IsFalse(model.DiagnosticsEnabled); StringAssert.Contains(model.RefreshGuidance, "Nexalyt exceeded");
+                    toggle.IsChecked = true; model.ExpireDiagnostics();
+                    StringAssert.Contains(model.DiagnosticsText, "CpuBudgetExceeded");
+                }
+            }
+            else { Assert.IsFalse(model.GuardFailureDetails.Contains("Historical resource guard decision", StringComparison.Ordinal)); }
             Assert.IsTrue(model.HistoryFrameCount <= 300);
         }
         finally
@@ -1036,6 +1095,7 @@ public sealed class MonitoringSessionTests
             Console.SetOut(prior);
         }
         Assert.IsTrue(closed);
+        Assert.IsFalse(model.GuardFailureDetails.Contains("Historical resource guard decision", StringComparison.Ordinal));
         StringAssert.Contains(model.DiagnosticsText, "WindowClosed");
         StringAssert.Contains(model.DiagnosticsText, "ShutdownRequested");
         Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(model.DiagnosticsText) <= 16384);

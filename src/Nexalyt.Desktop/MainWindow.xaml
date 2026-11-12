@@ -321,6 +321,10 @@
       <Expander Header="Advanced Details - diagnostics" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
         <StackPanel>
           <TextBlock Text="{Binding CollectorLifecycleDetails}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <TextBlock Text="A resource guard failure keeps one small error context in RAM, even when optional event collection is off. It clears on a new session or Close." TextWrapping="Wrap" Margin="0,0,0,8" />
+          <TextBox x:Name="GuardFailureContext" Text="{Binding GuardFailureDetails, Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False"
+                   AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" VerticalScrollBarVisibility="Auto"
+                   AutomationProperties.Name="Bounded resource guard failure context, RAM only" />
           <CheckBox x:Name="DiagnosticsToggle" Content="Collect lightweight diagnostics in RAM"
                     IsChecked="{Binding DiagnosticsEnabled, Mode=TwoWay}" Margin="0,8,0,8"
                     AutomationProperties.Name="Enable optional volatile diagnostics, no file or network output" />

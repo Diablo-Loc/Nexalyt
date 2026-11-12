@@ -208,6 +208,7 @@ public partial class MainWindow : Window
             {
                 failed = true;
                 failureCode ??= reason;
+                _viewModel.RecordGuardFailure(budget);
             }
             if (Elapsed() >= stopWatchdog)
             {
@@ -504,6 +505,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _viewModel.RecordDiagnostic(DiagnosticEvent.WindowClosed);
+        _viewModel.ClearGuardFailure();
         DetachPowerEvents();
         _freshnessTimer.Stop();
         _freshnessTimer.Tick -= OnFreshnessTick;
