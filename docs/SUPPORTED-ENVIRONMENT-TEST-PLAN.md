@@ -1,6 +1,16 @@
 # M03 — supported client verification plan
 
-## MốcA common Preview - 12 Nov (PREPARED;runtime PENDING)
+## Common Preview actual result - 12 Nov
+
+Owner call_077b5e3e121243fdbf7e7b567da5f6dc USED1/1, source29f8844/profilecombined-preview-v1, PDH/GPU countersOFF. One actual CreateNew deployment and ordinary-token UI on Windows11 Home Single Language23H2/22631.6199x64; no ACL repair/Windows change. Pre14 hashes/23 trusted paths/6 runtime plus dormant PDH signatures passed; post14 hashes/21 paths/signatures unchanged. Active manifest preserved as preview.used-common-20261112-01.json, hash6CF48A17E1FACAD91B780B16D95E86220F2B40D98833A8F1BACEC18FB945FBFF; no preview.json or reusable runtime authority.
+
+Auto-Live10 Measured cards plus GPU-description groups, manual Pause/99 RAM snapshots, observed worker-normal-exit lifecycle label and normal held UI kernel exit0 at235668.454ms/no kill/windows0 establish this run's bounded functional flow only. Raw Advanced Details worker fields and guard context NOT captured. No full MốcA/PrivateBeta/Phase01 acceptance, normal-use CPU/GC/dGPU/endurance claim or M03 closure; owner acceptance Pending. This23H2 lab does not establish supported-client compatibility. No native retry or new packet solely for missing report detail.
+
+Detailed outcome, resource limitations and source-correlated worker-label semantics: [existing Phase01 plan](plans/phase-01-trusted-monitor.md). Bounded summary+diagnostics5631bytes: artifacts/common-preview-20261112-01/attempt-01-actual-summary.json SHA256532D733AA3E3D0B0559EC33A58CC4CEC3D99318F6299BD75028A40F574200003; diagnostics SHA25603AE3EFF190300910AB838DC531D8AAAEB46726192410DC832E622EB9A879DFD. Claim/binding/kernel-exit/postflight and pre-binding obsolete-doc lookup warning preserved. Next: independent safe MốcB code/fixtures; HR12/M03 Open, G03 HUMAN Commercial Pending, noPhase02.
+
+The preparation below records the original proposal; actual outcome and USED1/1 authority above supersede its pending wording.
+
+## Historical preparation: common Preview - 12 Nov (approval consumed; no reactivation)
 
 ONE complete common candidate source29f8844d3963002d5a05f553bf686ed39cb7dff1. Exact proposal artifacts/common-preview-20261112-01/owner-review.json SHA2564AAE2DE7856238A36FA848EDC44DC83676F92A61BBC2ED98AF7A31617B9B84A4;packet 7EF9787DA6294BBEFBAD513B1EF797955635F9E3FC06057B9A2B69CE845B3030;unbound controller C973B62BBDBD33FA466AD933984C7B170DF69280A36A692E1D9D6E88518E19DD;manifest6CF48A17E1FACAD91B780B16D95E86220F2B40D98833A8F1BACEC18FB945FBFF. Proposed EXE C:\Users\DIABLO\Nexalyt-PrivateLab\Common-PrivatePreview-20261112-01\ui\Nexalyt.exe. Freshownerapproval required;allolderattemptsUSED. No native/privatefiles/activation yet.
 
