@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Collections.ObjectModel;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
 
@@ -15,17 +14,8 @@ internal static class NvmeHealthDecoder
 {
     internal const int PayloadBytes = 512;
     internal const string ProviderId = "nvme-health/v1";
-    private static readonly ReadOnlyCollection<MetricCapability> Catalog = Array.AsReadOnly<MetricCapability>([
-        new("storage.nvme.temperature", "°C", "NVMe SMART/Health log 0x02", "reported-controller-composite"),
-        new("storage.nvme.spare.available", "%", "NVMe SMART/Health log 0x02", "controller-spare-capacity"),
-        new("storage.nvme.spare.threshold", "%", "NVMe SMART/Health log 0x02", "controller-spare-threshold"),
-        new("storage.nvme.endurance.used", "% rated", "NVMe SMART/Health log 0x02", "vendor-endurance-estimate"),
-        new("storage.nvme.critical.warning", "bitmask", "NVMe SMART/Health log 0x02", "reported-controller-warning-bits"),
-        new("storage.nvme.power.on.hours", "h", "NVMe SMART/Health log 0x02", "reported-lifetime-counter"),
-        new("storage.nvme.unclean.shutdowns", "count", "NVMe SMART/Health log 0x02", "reported-lifetime-counter"),
-        new("storage.nvme.media.errors", "count", "NVMe SMART/Health log 0x02", "reported-lifetime-counter"),
-    ]);
-    internal static IReadOnlyList<MetricCapability> Capabilities => Catalog;
+    internal static IReadOnlyList<MetricCapability> Capabilities => StorageHealthSnapshot.Capabilities;
+    private static IReadOnlyList<MetricCapability> Catalog => Capabilities;
 
     // Caller owns a stable complete 512-byte log page, not a marshalled SDK struct or IOCTL envelope.
     internal static NvmeHealthSnapshot Decode(ReadOnlySpan<byte> payload)

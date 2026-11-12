@@ -6,7 +6,7 @@ namespace Nexalyt.Modules.Telemetry;
 
 // Not registered by Desktop. Call only from a reviewed non-UI worker after activation gates.
 // At most four sequential source reads, no queue/retry/background task. Cancellation cannot interrupt OS calls.
-public sealed class WindowsObservationProvider : IObservationProvider, IGpuInventoryProvider
+public sealed class WindowsObservationProvider : IObservationProvider, IGpuInventoryProvider, IStorageHealthSnapshotProvider
 {
     public const string ProviderId = "windows-system/v1";
     private static readonly ReadOnlyCollection<MetricCapability> SupportedMetrics = Array.AsReadOnly<MetricCapability>(
@@ -87,6 +87,8 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
         _timestampFrequency = timeProvider.TimestampFrequency;
     }
 
+    internal WindowsNvmeHealthReader? NvmeReader { get; init; }
+    public StorageHealthSnapshot? StorageHealth { get; private set; }
     public GpuInventorySnapshot? GpuInventory { get; private set; }
     public string Id => ProviderId;
     public static IReadOnlyList<MetricCapability> CpuMemoryCapabilities => CpuMemoryMetrics;
@@ -153,7 +155,25 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                     Project(memory, MemoryDetails[1], amounts.Available),
                     Project(memory, MemoryDetails[2], amounts.Used)];
             }
+            var health = StorageHealth;
+            if (health is null && NvmeReader is { } reader)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var started = _time.GetTimestamp();
+                var result = reader.ReadOnce(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                var completed = _time.GetTimestamp(); var utc = _time.GetUtcNow();
+                if (_time.TimestampFrequency != _timestampFrequency || started < 0 || completed < started)
+                { throw new InvalidOperationException("MonotonicClockDiscontinuity"); }
+                var projected = result.Value is { } raw
+                    ? NvmeHealthDecoder.Project(raw, _sessionId, reader.Alias, sequence, started, completed, _timestampFrequency, utc, reader.SourceQuality)
+                    : Array.AsReadOnly(StorageHealthSnapshot.Capabilities.Select(cap => new MetricObservation(_sessionId, reader.Alias,
+                        "decoder-v1", cap, sequence, started, completed, _timestampFrequency, null, 0,
+                        new(cap.MetricId, null, cap.Unit, utc, NvmeHealthDecoder.ProviderId, MeasurementQuality.Unavailable, result.Reason))).ToArray());
+                health = new(_sessionId, Id, sequence, reader.SourceQuality, projected);
+            }
             cancellationToken.ThrowIfCancellationRequested();
+            StorageHealth = health;
             GpuInventory = inventory; // Publish only with a complete, uncancelled numeric frame. Once per source session.
             IReadOnlyList<MetricObservation> observations = Array.AsReadOnly(values);
             return ValueTask.FromResult(observations);

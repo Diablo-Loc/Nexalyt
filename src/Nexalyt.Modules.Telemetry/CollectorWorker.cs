@@ -149,6 +149,7 @@ public static class CollectorWorker
                 deadline = ExpiresAfter(idleTimeout);
             }
             var inventorySent = false;
+            var healthSent = false;
             await foreach (var request in inbox.Reader.ReadAllAsync().ConfigureAwait(false))
             {
                 lock (gate)
@@ -169,10 +170,12 @@ public static class CollectorWorker
                 for (var index = 0; index < snapshot.Length; index++) { snapshot[index] = observations[index]; }
                 var inventory = inventorySent ? null : (provider as IGpuInventoryProvider)?.GpuInventory;
                 var counters = (provider as IPerformanceCounterSnapshotProvider)?.PerformanceCounters;
-                var reply = new CollectorProtocol.Reply(CollectorProtocol.Version, request.RequestId, snapshot, inventory, counters);
+                var health = healthSent ? null : (provider as IStorageHealthSnapshotProvider)?.StorageHealth;
+                var reply = new CollectorProtocol.Reply(CollectorProtocol.Version, request.RequestId, snapshot, inventory, counters, health);
                 lock (gate) { publishing = true; }
                 await CollectorProtocol.WriteReplyAsync(output, reply, CancellationToken.None).ConfigureAwait(false);
                 inventorySent |= inventory is not null;
+                healthSent |= health is not null;
                 lock (gate)
                 {
                     if (Stopwatch.GetTimestamp() >= deadline) { Environment.Exit(DeadlineExitCode); }

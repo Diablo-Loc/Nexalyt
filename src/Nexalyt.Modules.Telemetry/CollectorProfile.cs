@@ -9,39 +9,55 @@ public sealed class CollectorProfile
     public const string CombinedName = "combined-preview-v1";
     public const string PdhDiskName = "combined-pdh-disk-preview-v1";
     public const string PdhGpuDiskName = "combined-pdh-preview-v1";
+    public const string HealthName = "combined-health-preview-v1";
+    public const string HardwareName = "combined-hardware-preview-v1";
+    public const string NvmeSlotEnvironmentVariable = "NEXALYT_COLLECTOR_NVME_SLOT";
     public const string ProfileEnvironmentVariable = "NEXALYT_COLLECTOR_PROFILE";
     public const string VolumeEnvironmentVariable = "NEXALYT_COLLECTOR_VOLUME";
     private static readonly IReadOnlyList<MetricCapability> CombinedCatalog = Array.AsReadOnly<MetricCapability>(
         [.. WindowsObservationProvider.CpuMemoryPowerCapabilities, .. WindowsObservationProvider.VolumeSpaceCapabilities,
             .. WindowsObservationProvider.PhysicalMemoryDetailsCapabilities]);
-    private CollectorProfile(string name, string? volumeRoot) { Name = name; VolumeRoot = volumeRoot; }
+    private CollectorProfile(string name, string? volumeRoot, int? nvmeSlot = null) { Name = name; VolumeRoot = volumeRoot; NvmeSlot = nvmeSlot; }
     public static CollectorProfile CpuRam { get; } = new(CpuRamName, null);
     public string Name { get; }
     public string? VolumeRoot { get; }
-    public bool IsCombined => Name is CombinedName or PdhDiskName or PdhGpuDiskName;
-    public bool IncludesPerformanceCounters => Name is PdhDiskName or PdhGpuDiskName;
-    public bool IncludesGpuPerformanceCounters => Name == PdhGpuDiskName;
+    public int? NvmeSlot { get; }
+    public bool IncludesStorageHealth => Name is HealthName or HardwareName;
+    public bool IncludesGpuMemory => Name == HardwareName;
+    public bool IsCombined => Name is CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName;
+    public bool IncludesPerformanceCounters => Name is PdhDiskName or PdhGpuDiskName or HardwareName;
+    public bool IncludesGpuPerformanceCounters => Name is PdhGpuDiskName or HardwareName;
     public IReadOnlyList<MetricCapability> Capabilities => IsCombined ? CombinedCatalog : WindowsObservationProvider.CpuMemoryCapabilities;
 
-    public static CollectorProfile Parse(string? name, string? volumeRoot)
+    public static CollectorProfile Parse(string? name, string? volumeRoot, int? nvmeSlot = null)
     {
+        var health = name is HealthName or HardwareName;
+        if (health ? nvmeSlot is null or < 0 or > 7 : nvmeSlot is not null)
+        { throw new ArgumentException("CollectorStorageSelectionInvalid", nameof(nvmeSlot)); }
         if (name is null or CpuRamName)
         {
             if (volumeRoot is not null) { throw new ArgumentException("CpuRamProfileCannotSelectVolume", nameof(volumeRoot)); }
             return CpuRam;
         }
-        if (name is not (CombinedName or PdhDiskName or PdhGpuDiskName) || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
+        if (name is not (CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName) || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
             volumeRoot[1] != ':' || volumeRoot[2] != '\\') { throw new ArgumentException("CollectorProfileInvalid"); }
-        return new(name, char.ToUpperInvariant(volumeRoot[0]) + volumeRoot[1..]);
+        return new(name, char.ToUpperInvariant(volumeRoot[0]) + volumeRoot[1..], nvmeSlot);
     }
 
     // Numeric/inventory composition only;reviewed host adds the optional owned PDH reader.
     public WindowsObservationProvider Compose(IWindowsSystemReader system, TimeProvider time, Guid session,
         IVolumeSpaceReader? volume = null, IDisplayAdapterReader? display = null)
+        => Compose(system, time, session, volume, display, null);
+
+    internal WindowsObservationProvider Compose(IWindowsSystemReader system, TimeProvider time, Guid session,
+        IVolumeSpaceReader? volume, IDisplayAdapterReader? display, WindowsNvmeHealthReader? health)
     {
+        if (IncludesStorageHealth != (health is not null) || health is not null && health.Alias != "nvme-slot-" + NvmeSlot)
+        { throw new ArgumentException("CollectorStorageReaderMismatch"); }
         if (IsCombined ? volume is null || display is null : volume is not null || display is not null)
         { throw new ArgumentException("CollectorProfileReaderMismatch"); }
         return new(system, time, session, TimeSpan.FromSeconds(5), includeBattery: IsCombined, includePower: IsCombined,
-            volumeReader: volume, gpuReader: display, includeMemoryDetails: IsCombined);
+            volumeReader: volume, gpuReader: display, includeMemoryDetails: IsCombined)
+        { NvmeReader = health };
     }
 }

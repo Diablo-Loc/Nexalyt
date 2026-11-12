@@ -10,7 +10,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '4F95A2A8F969F24ED4E5A8B1D9E30403604C2B4B5261FE23922F212AD6F11B05') {
+        if ($processHash -cne '55C711D3A6D6561FD5C1B56289C13A95A71230F0238D24E64331A3A4E38C5A80') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match 'Process\.Start|\.Kill\s*\(') {
@@ -20,7 +20,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $workerBoundary) {
         $workerCanonical = $Content.Replace("`r`n", "`n")
         $workerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($workerCanonical)))
-        if ($workerHash -cne '847C28953EE59CFC4CE6F3CA74B9C2320EACA4CDB780B2795AE88D36810FDFBF') {
+        if ($workerHash -cne '5C9913453892D29FC6427CE6BEC77261AE2A9BB7976E0CD68FE30C4409BEFAE6') {
             throw 'Collector worker source drift: review ADR0015, child-only termination, tests and exact hash before changing this pin.'
         }
     } elseif ($Content -match '\bEnvironment\.(Exit|FailFast)\s*\(') {
@@ -34,10 +34,19 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne '0ABDE2D93AC713859345A7E09126E4B0A12E9DEAEAA7CFA6AAD5D50C7B849E00') {
+        if ($hostHash -cne '691E0D6DDFB34BF4127E8184D1D4C9FE15FF614C97A109F516305F4EEEC7857A') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
+    # Owner12Nov call_0cf8cef9: two fixed storage read bindings,CODE/FIXTURE only.
+    $nvmeBoundary = 'src/Nexalyt.Modules.Telemetry/WindowsNvmeHealthReader.cs'
+    if ($RelativePath -ceq $nvmeBoundary) {
+        $nvmeCanonical = $Content.Replace("`r`n", "`n")
+        $nvmeHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($nvmeCanonical)))
+        if ($nvmeHash -cne '1E0DD8E742ABE366793404BFB5EA309CAD97BC18689CB7FFDC7D54F906E67069') { throw 'NVMe binding source drift: review ADR0011,fixed read query,ABI/fixtures and exact hash.' }
+        return
+    }
+    if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNvmeApi\b') { throw "NVMe activation outside reviewed host is forbidden: $RelativePath" }
     # Owner2026-11-11: exactly9 imports and dormant host composition,code/fixture ONLY. No actual invocation.
     $pdhBoundary = 'src/Nexalyt.Modules.Telemetry/WindowsPdhApi.cs'
     if ($RelativePath -ceq $pdhBoundary) {

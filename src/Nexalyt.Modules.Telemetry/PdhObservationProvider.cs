@@ -3,7 +3,7 @@ using Nexalyt.Contracts;
 namespace Nexalyt.Modules.Telemetry;
 
 // Concrete owned-worker composition only; constructors/getters never perform native work.
-internal sealed class PdhObservationProvider : IObservationProvider, IGpuInventoryProvider, IPerformanceCounterSnapshotProvider, IDisposable
+internal sealed class PdhObservationProvider : IObservationProvider, IGpuInventoryProvider, IPerformanceCounterSnapshotProvider, IStorageHealthSnapshotProvider, IDisposable
 {
     private readonly WindowsObservationProvider _source;
     private readonly PdhReader _counters;
@@ -19,6 +19,7 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
     public string Id => _source.Id;
     public IReadOnlyList<MetricCapability> Capabilities => _source.Capabilities;
     public GpuInventorySnapshot? GpuInventory => _source.GpuInventory;
+    public StorageHealthSnapshot? StorageHealth => _disposed ? null : _source.StorageHealth;
     public PerformanceCounterSnapshot? PerformanceCounters => Volatile.Read(ref _snapshot);
 
     public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)

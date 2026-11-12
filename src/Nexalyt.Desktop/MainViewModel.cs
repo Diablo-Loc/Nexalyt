@@ -40,6 +40,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private string? _selectedHistoryMetric;
     private string _historyStatistics = "No retained numeric samples.";
     private IReadOnlyList<MetricObservation>? _lastAccepted;
+    private StorageHealthSnapshot? _storageHealth;
+    private IReadOnlyList<MetricCard> _storageHealthCards = Array.Empty<MetricCard>();
+    private string _storageHealthSummary = "No storage health snapshot. This source may not be included; no device support or health is inferred.";
+    private bool _storageChanged, _storagePresentationFailed;
+    public IReadOnlyList<MetricCard> StorageHealthCards => _storageHealthCards;
+    public string StorageHealthSummary => _storageHealthSummary;
     private GpuInventorySnapshot? _gpuInventory;
     private bool _gpuChanged;
     private bool _gpuPresentationFailed;
@@ -492,6 +498,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             if (!monitoringRead || State != DashboardState.Ready) { SetState(DashboardState.Refreshing); }
             var previous = _lastAccepted;
             var previousCounters = _lastCounterAccepted;
+            var previousHealth = _storageHealth;
             var result = await Task.Run(async () =>
             {
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -509,8 +516,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 { throw new InvalidDataException("ObservationContractViolation"); }
                 var outcome = HistoryFrame.TryCreate(observations, _capabilities, out var frame);
                 cancellation.Token.ThrowIfCancellationRequested();
+                var health = (_provider as IStorageHealthSnapshotProvider)?.StorageHealth;
+                if (health is not null && !ReferenceEquals(health, previousHealth))
+                {
+                    if (previousHealth is not null || IsPrivatePreview && (!PreviewProfile.IncludesStorageHealth || health.SourceQuality == MeasurementQuality.Synthetic))
+                    { throw new InvalidDataException("StorageSnapshotRejected"); }
+                    CollectorProtocol.ValidateStorageHealthOwner(health, observations);
+                    var capture = health.Observations[0]; var now = _time.GetUtcNow();
+                    if (capture.TimestampFrequency != _time.TimestampFrequency || capture.CaptureCompleted > _time.GetTimestamp() ||
+                        capture.Measurement.TimestampUtc > now || now - capture.Measurement.TimestampUtc > TimeSpan.FromSeconds(5) ||
+                        (PreviewProfile.NvmeSlot is { } slot && capture.DeviceAlias != "nvme-slot-" + slot))
+                    { throw new InvalidDataException("StorageSnapshotRejected"); }
+                }
                 var counters = ReadCounterProjection(observations, previousCounters);
-                return (Observations: observations, Frame: frame, Outcome: outcome, Inventory: inventory, Counters: counters);
+                return (Observations: observations, Frame: frame, Outcome: outcome, Inventory: inventory, Counters: counters, Health: health);
             }, cancellation.Token);
 
             // CancelAsync can defer linked-token callbacks: fence against the original request/Close before publication.
@@ -536,6 +555,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 _gpuDescriptionGroups = Array.AsReadOnly(_gpuAdapters.GroupBy(card => card.Name, StringComparer.Ordinal)
                     .Select(group => new GpuDescriptionGroup(group.ToArray())).ToArray());
             }
+            SetStorageHealth(result.Health);
             SetCounterProjection(result.Counters.Snapshot, result.Counters.Rows, result.Counters.Error, receivedAt);
             _acceptedSessionId = observations[0].SessionId;
             _acceptedAt = receivedAt;
@@ -1154,8 +1174,34 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     }
 
 
+    private void SetStorageHealth(StorageHealthSnapshot? health)
+    {
+        if (_storagePresentationFailed || ReferenceEquals(_storageHealth, health)) { return; }
+        _storageHealth = health; _storageChanged = true;
+        _storageHealthCards = health is null ? Array.Empty<MetricCard>()
+            : Array.AsReadOnly(health.Observations.Select(MetricCard.FromObservation).ToArray());
+        _storageHealthSummary = health is null ? "Storage snapshot cleared; no current health reading."
+            : $"Startup snapshot - not Live. Captured UTC: {health.Observations[0].Measurement.TimestampUtc:O}. " +
+              (health.SourceQuality == MeasurementQuality.Synthetic ? "Supplied test data. " : string.Empty) +
+              "Selected slot is not stable device identity or a mapping to C:. No overall health guarantee.";
+    }
+
     internal void FlushGpuPresentation()
     {
+        if (_storageChanged)
+        {
+            _storageChanged = false;
+            try
+            {
+                PropertyChanged?.Invoke(this, new(nameof(StorageHealthCards)));
+                PropertyChanged?.Invoke(this, new(nameof(StorageHealthSummary)));
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                _storagePresentationFailed = true; _storageHealth = null; _storageHealthCards = Array.Empty<MetricCard>();
+                _storageHealthSummary = "Storage snapshot presentation unavailable.";
+            }
+        }
         if (!_gpuChanged) { return; }
         _gpuChanged = false; // Existing UI tick, never new observers/reentrancy inside Start/Stop commit.
         try
@@ -1178,7 +1224,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             _gpuInventory = null; _gpuAdapters = Array.Empty<GpuAdapterCard>(); _gpuDescriptionGroups = Array.Empty<GpuDescriptionGroup>(); _gpuChanged = true;
         }
         if (state is DashboardState.Cancelled or DashboardState.Faulted or DashboardState.Stopping or DashboardState.Stopped)
-        { SetCounterProjection(null, [], "CounterSourceStopped", _time.GetTimestamp()); }
+        { SetStorageHealth(null); SetCounterProjection(null, [], "CounterSourceStopped", _time.GetTimestamp()); }
         var previous = _state;
         _state = state;
         if (previous != state)

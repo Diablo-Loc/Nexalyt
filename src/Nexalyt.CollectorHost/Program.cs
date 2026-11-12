@@ -26,13 +26,19 @@ internal static class Program
     private static Nexalyt.Contracts.IObservationProvider CreateProvider()
     {
         var profile = CollectorProfile.Parse(Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable),
-            Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable));
+            Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable),
+            ParseSlot(Environment.GetEnvironmentVariable(CollectorProfile.NvmeSlotEnvironmentVariable)));
         var source = profile.Compose(new WindowsSystemReader(), TimeProvider.System, Guid.NewGuid(),
             profile.IsCombined ? new DriveVolumeReader(profile.VolumeRoot!) : null,
-            profile.IsCombined ? new WindowsDisplayAdapterReader() : null);
+            profile.IsCombined ? new WindowsDisplayAdapterReader() : null,
+            profile.IncludesStorageHealth ? new WindowsNvmeHealthReader(profile.NvmeSlot!.Value,
+                new WindowsNvmeApi(), Nexalyt.Domain.MeasurementQuality.Measured) : null);
         return profile.IncludesPerformanceCounters ? new PdhObservationProvider(source,
-            new PdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesGpuPerformanceCounters
+            new PdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesGpuMemory ? PdhChannels.GpuMemoryAndDiskReadWrite : profile.IncludesGpuPerformanceCounters
                 ? PdhChannels.GpuAndDiskReadWrite : PdhChannels.DiskReadWrite)) : source;
     }
 
+    private static int? ParseSlot(string? text) => text is null ? null
+        : text.Length == 1 && text[0] is >= '0' and <= '7' ? text[0] - '0'
+        : throw new ArgumentException("CollectorStorageSelectionInvalid");
 }

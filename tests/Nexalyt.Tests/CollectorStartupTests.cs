@@ -380,13 +380,16 @@ public sealed class CollectorStartupTests
     [DataRow(CollectorProfile.CombinedName)]
     [DataRow(CollectorProfile.PdhDiskName)]
     [DataRow(CollectorProfile.PdhGpuDiskName)]
+    [DataRow(CollectorProfile.HealthName)]
+    [DataRow(CollectorProfile.HardwareName)]
     public async Task ExplicitProfileTravelsThroughVerifiedBootstrapWithExactCatalogAndNoNativeSources(string name)
     {
-        var profile = CollectorProfile.Parse(name, name == CollectorProfile.CpuRamName ? null : @"c:\");
+        var profile = CollectorProfile.Parse(name, name == CollectorProfile.CpuRamName ? null : @"c:\",
+            name is CollectorProfile.HealthName or CollectorProfile.HardwareName ? 7 : null);
         var combined = profile.IsCombined;
         var (deployment, _) = CopyDeployment();
         await using var provider = new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId, profile.Capabilities,
-            TimeSpan.FromSeconds(5), enableGpuInventory: combined, profile: profile, enablePerformanceCounters: profile.IncludesPerformanceCounters);
+            TimeSpan.FromSeconds(5), enableGpuInventory: combined, profile: profile, enablePerformanceCounters: profile.IncludesPerformanceCounters, enableStorageHealth: profile.IncludesStorageHealth);
         Assert.IsFalse(provider.CleanupPending); Assert.IsNull(provider.GpuInventory);
         var first = await provider.ReadAsync(CancellationToken.None);
         Assert.HasCount(combined ? 10 : 2, first);
@@ -402,14 +405,18 @@ public sealed class CollectorStartupTests
                 item.Measurement.TimestampUtc == memory.Measurement.TimestampUtc));
         }
         Assert.AreEqual(combined, provider.GpuInventory is not null);
+        var health = provider.StorageHealth;
+        Assert.AreEqual(profile.IncludesStorageHealth, health is not null);
+        if (health is not null) { Assert.AreEqual("nvme-slot-7", health.Observations[0].DeviceAlias); Assert.AreEqual(0L, health.Sequence); }
         var inventory = provider.GpuInventory;
         var second = await provider.ReadAsync(CancellationToken.None);
         Assert.AreEqual(first[0].SessionId, second[0].SessionId); Assert.AreEqual(1L, second[0].Sequence);
         Assert.AreSame(inventory, provider.GpuInventory);
+        Assert.AreSame(health, provider.StorageHealth);
         Assert.AreEqual(profile.IncludesPerformanceCounters, provider.PerformanceCounters is not null);
         if (provider.PerformanceCounters is { } counters)
         {
-            Assert.HasCount(profile.IncludesGpuPerformanceCounters ? 3 : 2, counters.Readings);
+            Assert.HasCount(profile.IncludesGpuMemory ? 5 : profile.IncludesGpuPerformanceCounters ? 3 : 2, counters.Readings);
             Assert.AreEqual(second[0].Sequence, counters.Sequence); Assert.AreEqual(second[0].SessionId, counters.SessionId);
             Assert.IsTrue(counters.Readings.All(item => item.Measurement.Quality == MeasurementQuality.Synthetic));
             Assert.AreEqual(profile.IncludesGpuPerformanceCounters, counters.Readings.Any(item => item.Kind == PerformanceCounterKind.GpuEngineInstance));

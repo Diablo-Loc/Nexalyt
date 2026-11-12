@@ -251,6 +251,14 @@
           </Expander>
         </StackPanel>
       </GroupBox>
+      <GroupBox Header="Storage health - startup snapshot" Margin="0,8,0,12" Padding="12">
+        <StackPanel>
+          <TextBlock x:Name="StorageHealthSummaryText" Text="{Binding StorageHealthSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <ItemsControl x:Name="StorageHealthItems" ItemsSource="{Binding StorageHealthCards}"
+                        ItemTemplate="{Binding ElementName=MetricCards, Path=ItemTemplate}"
+                        ItemContainerStyle="{Binding ElementName=MetricCards, Path=ItemContainerStyle}" />
+        </StackPanel>
+      </GroupBox>
       <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
         <StackPanel>
           <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />

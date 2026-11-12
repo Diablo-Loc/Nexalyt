@@ -27,7 +27,8 @@ internal static class Program
             }
             if (Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable) is { } selected)
             {
-                var profile = CollectorProfile.Parse(selected, Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable));
+                var profile = CollectorProfile.Parse(selected, Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable),
+                    Environment.GetEnvironmentVariable(CollectorProfile.NvmeSlotEnvironmentVariable) is { Length: 1 } slot && slot[0] is >= '0' and <= '7' ? slot[0] - '0' : null);
                 var source = new PowerProvider("profile", profile);
                 var result = await CollectorWorker.RunHostAsync(() => source, WindowsObservationProvider.ProviderId, input, output,
                     nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
@@ -50,6 +51,12 @@ internal static class Program
             {
                 var request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None);
                 var mode = request.ProviderId["fixture/".Length..];
+                if (mode.StartsWith("health", StringComparison.Ordinal))
+                {
+                    using var healthProvider = new HealthProvider(mode);
+                    return await CollectorWorker.RunAsync(healthProvider, input, output, request,
+                        mode == "health-getter-hang" ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(3));
+                }
                 if (mode.StartsWith("counter", StringComparison.Ordinal))
                 {
                     var provider = new CounterProvider(mode);
@@ -249,19 +256,20 @@ internal static class Program
         public override void SetLength(long value) => throw new NotSupportedException();
     }
 
-    private sealed class PowerProvider(string mode = "power", CollectorProfile? profile = null) : IObservationProvider, IGpuInventoryProvider, IPerformanceCounterSnapshotProvider, IDisposable
+    private sealed class PowerProvider(string mode = "power", CollectorProfile? profile = null) : IObservationProvider, IGpuInventoryProvider, IPerformanceCounterSnapshotProvider, IStorageHealthSnapshotProvider, IDisposable
     {
         private readonly WindowsObservationProvider _source = profile is not null
-            ? profile.Compose(new PowerReader(), TimeProvider.System, Guid.NewGuid(), profile.IsCombined ? new VolumeReader() : null,
+            ? (profile.IncludesStorageHealth ? CollectorProfile.Parse(CollectorProfile.CombinedName, profile.VolumeRoot) : profile).Compose(new PowerReader(), TimeProvider.System, Guid.NewGuid(), profile.IsCombined ? new VolumeReader() : null,
                 profile.IsCombined ? new DisplayReader(false) : null)
             : new(new PowerReader(), TimeProvider.System,
             Guid.NewGuid(), TimeSpan.FromSeconds(5), includePower: true, volumeReader: mode == "power" ? null : new VolumeReader(mode == "storage-hang"),
             gpuReader: mode.StartsWith("gpu", StringComparison.Ordinal) ? new DisplayReader(mode == "gpu-hang") : null);
         public int Disposals { get; private set; }
         public PerformanceCounterSnapshot? PerformanceCounters { get; private set; }
+        public StorageHealthSnapshot? StorageHealth { get; private set; }
         public void Dispose()
         {
-            Disposals++; PerformanceCounters = null;
+            Disposals++; PerformanceCounters = null; StorageHealth = null;
             // Controlled supplied-data fault selection only;this executable never opens a volume/query.
             if (profile?.IncludesPerformanceCounters == true && profile.VolumeRoot == @"X:\") { throw new IOException("FixtureCloseFailed"); }
         }
@@ -279,6 +287,14 @@ internal static class Program
                 new Measurement(value.Capability.MetricId, value.Measurement.Value, value.Capability.Unit,
                     value.Measurement.TimestampUtc, Id, value.Measurement.Quality == MeasurementQuality.Measured
                         ? MeasurementQuality.Synthetic : value.Measurement.Quality, value.Measurement.Reason ?? "SuppliedPowerOnly"))).ToArray();
+            if (profile?.IncludesStorageHealth == true && StorageHealth is null)
+            {
+                var first = result[0]; var at = Stopwatch.GetTimestamp(); var utc = DateTimeOffset.UtcNow;
+                StorageHealth = new(first.SessionId, Id, first.Sequence, MeasurementQuality.Synthetic,
+                    StorageHealthSnapshot.Capabilities.Select(cap => new MetricObservation(first.SessionId, "nvme-slot-" + profile.NvmeSlot,
+                        "decoder-v1", cap, first.Sequence, at, at, Stopwatch.Frequency, null, 0,
+                        new(cap.MetricId, 0, cap.Unit, utc, "nvme-health/v1", MeasurementQuality.Synthetic, "FixtureOnly"))).ToArray());
+            }
             if (profile?.IncludesPerformanceCounters == true)
             {
                 // Supplied contract ONLY,not PdhReader/native/accuracy evidence. Real reader covered by managed FakeApi unit tests.
@@ -288,10 +304,45 @@ internal static class Program
                     new(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", new("storage.physical.write.rate", 0, "B/s", utc, "Windows.PDH/v1", MeasurementQuality.Synthetic)) };
                 if (profile.IncludesGpuPerformanceCounters)
                 { readings.Add(new(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", new("gpu.engine.instance.utilization", 0, "%", utc, "Windows.PDH/v1", MeasurementQuality.Synthetic))); }
+                if (profile.IncludesGpuMemory)
+                {
+                    readings.Add(new(PerformanceCounterKind.GpuDedicatedBytes, "gpu-memory-00", new("gpu.adapter.memory.dedicated.usage", 0, "B", utc, "Windows.PDH/v1", MeasurementQuality.Synthetic)));
+                    readings.Add(new(PerformanceCounterKind.GpuSharedBytes, "gpu-memory-00", new("gpu.adapter.memory.shared.usage", 0, "B", utc, "Windows.PDH/v1", MeasurementQuality.Synthetic)));
+                }
                 PerformanceCounters = new(first.SessionId, Id, first.Sequence, started, Stopwatch.GetTimestamp(), Stopwatch.Frequency,
                     utc, MeasurementQuality.Synthetic, readings);
             }
             return Array.AsReadOnly(result);
+        }
+    }
+
+    private sealed class HealthProvider(string mode) : IObservationProvider, IStorageHealthSnapshotProvider, IDisposable
+    {
+        private readonly PowerProvider _source = new("power");
+        private StorageHealthSnapshot? _health;
+        public void Dispose() { _health = null; _source.Dispose(); }
+        public string Id => "fixture/" + mode;
+        public IReadOnlyList<MetricCapability> Capabilities => _source.Capabilities;
+        public StorageHealthSnapshot? StorageHealth
+        {
+            get { if (mode == "health-getter-hang") { Thread.Sleep(Timeout.Infinite); } return _health; }
+        }
+        public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken token)
+        {
+            var values = await _source.ReadAsync(token);
+            var frame = values.Select(item => new MetricObservation(item.SessionId, item.DeviceAlias, item.ProviderVersion,
+                item.Capability, item.Sequence, item.CaptureStarted, item.CaptureCompleted, item.TimestampFrequency,
+                item.IntervalTicks, item.DiscardedReadCount, new(item.Capability.MetricId, item.Measurement.Value,
+                    item.Capability.Unit, item.Measurement.TimestampUtc, Id, item.Measurement.Quality, item.Measurement.Reason))).ToArray();
+            if (_health is null)
+            {
+                var first = frame[0]; var started = Stopwatch.GetTimestamp(); var utc = DateTimeOffset.UtcNow;
+                var health = StorageHealthSnapshot.Capabilities.Select(cap => new MetricObservation(first.SessionId,
+                    "nvme-slot-0", "decoder-v1", cap, first.Sequence, started, started, Stopwatch.Frequency, null, 0,
+                    new(cap.MetricId, 0, cap.Unit, utc, "nvme-health/v1", MeasurementQuality.Synthetic, "FixtureOnly"))).ToArray();
+                _health = new(first.SessionId, Id, first.Sequence, MeasurementQuality.Synthetic, health);
+            }
+            return Array.AsReadOnly(frame);
         }
     }
 

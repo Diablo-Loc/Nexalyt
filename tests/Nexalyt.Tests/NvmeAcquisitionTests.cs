@@ -1,0 +1,321 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.Win32.SafeHandles;
+using Nexalyt.Contracts;
+using Nexalyt.Desktop;
+using Nexalyt.Domain;
+using Nexalyt.Modules.Telemetry;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+[DoNotParallelize]
+public sealed class NvmeAcquisitionTests
+{
+    [TestMethod]
+    public void FixedRequestRetainsEventsAndHasNoDiscoveryOrWriteCommand()
+    {
+        var query = WindowsNvmeHealthReader.BuildQuery();
+        Assert.AreEqual(560, query.Length);
+        uint[] expected = [49, 0, 3, 2, 2, 0, 40, 512, 0, 0, 0, 1];
+        for (var i = 0; i < expected.Length; i++) { Assert.AreEqual(expected[i], BinaryPrimitives.ReadUInt32LittleEndian(query.AsSpan(i * 4))); }
+        Assert.IsTrue(query.AsSpan(48).IndexOfAnyExcept((byte)0) < 0);
+        Assert.IsFalse(typeof(WindowsNvmeApi).IsPublic); Assert.IsNull(typeof(WindowsNvmeApi).TypeInitializer);
+        var methods = typeof(WindowsNvmeApi).GetMethods(BindingFlags.Static | BindingFlags.NonPublic);
+        var open = methods.Single(m => m.Name == "CreateFileW"); var ioctl = methods.Single(m => m.Name == "DeviceIoControl");
+        Assert.AreEqual(CharSet.Unicode, open.GetCustomAttribute<DllImportAttribute>()!.CharSet);
+        CollectionAssert.AreEqual(new[] { typeof(string), typeof(uint), typeof(uint), typeof(nint), typeof(uint), typeof(uint), typeof(nint) },
+            open.GetParameters().Select(p => p.ParameterType).ToArray());
+        CollectionAssert.AreEqual(new[] { typeof(SafeFileHandle), typeof(uint), typeof(byte[]), typeof(uint), typeof(byte[]), typeof(uint), typeof(uint).MakeByRefType(), typeof(nint) },
+            ioctl.GetParameters().Select(p => p.ParameterType).ToArray());
+        Assert.IsTrue(ioctl.GetParameters()[2].IsIn); Assert.IsTrue(ioctl.GetParameters()[4].IsOut);
+    }
+
+    [TestMethod]
+    public void SuccessfulReadUsesOneSelectedSlotClearsBuffersAndDisposesBeforePublication()
+    {
+        using var api = new FakeApi(); var reader = Reader(api, 7);
+        var result = reader.ReadOnce(default);
+        Assert.AreEqual((ushort)310, result.Value!.Value.TemperatureKelvin);
+        Assert.AreEqual(7, api.Slot); Assert.AreEqual("nvme-slot-7", reader.Alias);
+        Assert.IsTrue(api.Handle!.IsClosed); Assert.AreEqual(1, api.Opens); Assert.AreEqual(1, api.Queries);
+        Assert.IsTrue(api.Input!.All(b => b == 0)); Assert.IsTrue(api.Output!.All(b => b == 0));
+        Assert.AreEqual("NvmeReadAlreadyAttempted", reader.ReadOnce(default).Reason);
+        Assert.AreEqual(1, api.Opens); Assert.AreEqual(1, api.Queries);
+    }
+
+    [TestMethod]
+    [DataRow(5, "AccessDenied")]
+    [DataRow(2, "NvmeSelectedSlotUnavailable")]
+    [DataRow(21, "NvmeSelectedSlotUnavailable")]
+    [DataRow(1, "NvmeQueryUnavailable")]
+    [DataRow(50, "NvmeQueryUnavailable")]
+    [DataRow(87, "NvmeQueryUnavailable")]
+    [DataRow(1234, "NvmeReadFailed")]
+    public void DeniedOpenNeverQueriesRetriesOrElevates(int code, string reason)
+    {
+        using var api = new FakeApi { OpenError = code }; var reader = Reader(api);
+        Assert.AreEqual(reason, reader.ReadOnce(default).Reason); Assert.IsTrue(api.Handle!.IsClosed);
+        reader.ReadOnce(default); Assert.AreEqual(1, api.Opens); Assert.AreEqual(0, api.Queries);
+    }
+
+    [TestMethod]
+    [DataRow("query-error")]
+    [DataRow("corrupt")]
+    [DataRow("cancel-open")]
+    [DataRow("cancel-query")]
+    public void MidReadErrorsAndCancellationAlwaysCloseAndCannotRetry(string fault)
+    {
+        using var cancel = new CancellationTokenSource();
+        using var api = new FakeApi { QueryError = fault == "query-error" ? 5 : 0, Corrupt = fault == "corrupt" };
+        if (fault == "cancel-open") { api.OnOpen = cancel.Cancel; }
+        if (fault == "cancel-query") { api.OnQuery = cancel.Cancel; }
+        var reader = Reader(api);
+        if (fault.StartsWith("cancel", StringComparison.Ordinal)) { Assert.ThrowsExactly<OperationCanceledException>(() => reader.ReadOnce(cancel.Token)); }
+        else { Assert.AreEqual(fault == "corrupt" ? "NvmeResponseInvalid" : "AccessDenied", reader.ReadOnce(default).Reason); }
+        Assert.IsTrue(api.Handle!.IsClosed);
+        if (api.Input is not null) { Assert.IsTrue(api.Input.All(b => b == 0)); Assert.IsTrue(api.Output!.All(b => b == 0)); }
+        Assert.AreEqual("NvmeReadAlreadyAttempted", reader.ReadOnce(default).Reason); Assert.AreEqual(1, api.Opens);
+    }
+
+    [TestMethod]
+    public async Task PreCancellationAndConcurrentCallsDoNotLeakOrCreateAnotherOpen()
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        using var api = new FakeApi { OnQuery = () => { entered.Set(); if (!release.Wait(TimeSpan.FromSeconds(5))) { throw new TimeoutException(); } } };
+        var reader = Reader(api); using var cancel = new CancellationTokenSource(); cancel.Cancel();
+        Assert.ThrowsExactly<OperationCanceledException>(() => reader.ReadOnce(cancel.Token)); Assert.AreEqual(0, api.Opens);
+        var read = Task.Run(() => reader.ReadOnce(default));
+        try
+        {
+            Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(5)));
+            Assert.AreEqual("NvmeReadAlreadyAttempted", reader.ReadOnce(default).Reason); Assert.IsFalse(api.Handle!.IsClosed);
+        }
+        finally { release.Set(); }
+        Assert.IsNotNull((await read).Value); Assert.IsTrue(api.Handle!.IsClosed); Assert.AreEqual(1, api.Opens);
+    }
+
+    [TestMethod]
+    [DataRow(0u, 560u, true)]
+    [DataRow(64u, 584u, true)]
+    [DataRow(39u, 560u, false)]
+    [DataRow(4294967280u, 560u, false)]
+    [DataRow(40u, 559u, false)]
+    [DataRow(40u, 4097u, false)]
+    public void ActualCompiledDescriptorValidationHandlesRelocationBoundsAndOverflow(uint offset, uint returned, bool valid)
+    {
+        var bytes = ReplyBytes(); if (offset != 0) { BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(24), offset); }
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(32), 123); // Not a generic error status.
+        if (valid) { Assert.AreEqual(512, WindowsNvmeHealthReader.ValidatedPayload(bytes, returned).Length); }
+        else { Assert.ThrowsExactly<ArgumentException>(() => WindowsNvmeHealthReader.ValidatedPayload(bytes, returned).ToArray()); }
+        foreach (var field in new[] { 0, 4, 8, 12, 28 })
+        {
+            var bad = ReplyBytes(); BinaryPrimitives.WriteUInt32LittleEndian(bad.AsSpan(field), 0);
+            Assert.ThrowsExactly<ArgumentException>(() => WindowsNvmeHealthReader.ValidatedPayload(bad, 560).ToArray());
+        }
+        Assert.ThrowsExactly<ArgumentException>(() => WindowsNvmeHealthReader.ValidatedPayload([], 0).ToArray());
+    }
+
+    [TestMethod]
+    public async Task SourceSnapshotIsCapturedOnceWithoutRestampingOrEnteringLiveHistory()
+    {
+        using var api = new FakeApi(); var source = Source(Reader(api));
+        await using var model = new MainViewModel(source);
+        await model.LoadAsync(default); model.FlushGpuPresentation();
+        Assert.AreEqual(DashboardState.Ready, model.State); Assert.HasCount(8, model.StorageHealthCards);
+        var snapshot = source.StorageHealth; var cards = model.StorageHealthCards;
+        StringAssert.Contains(model.StorageHealthSummary, "Startup snapshot - not Live");
+        StringAssert.Contains(model.StorageHealthSummary, "Supplied test data");
+        for (var i = 0; i < 20; i++) { await model.LoadAsync(default); }
+        Assert.AreSame(snapshot, source.StorageHealth); Assert.AreSame(cards, model.StorageHealthCards);
+        Assert.AreEqual(1, api.Opens); Assert.AreEqual(1, api.Queries); Assert.AreEqual(21, model.HistoryFrameCount);
+        Assert.IsFalse(model.HistoryMetrics.Any(id => id.StartsWith("storage.nvme.", StringComparison.Ordinal)));
+        Assert.AreEqual(0L, cards[0].Observation!.Sequence);
+        await model.StopAsync(); model.FlushGpuPresentation(); Assert.HasCount(0, model.StorageHealthCards);
+    }
+
+    [TestMethod]
+    public async Task AccessDeniedProducesEightExplicitMissingValuesWithoutBlockingCpuRam()
+    {
+        using var api = new FakeApi { OpenError = 5 }; var source = Source(Reader(api));
+        Assert.HasCount(2, await source.ReadAsync(default));
+        Assert.IsTrue(source.StorageHealth!.Observations.All(o => o.Measurement.Value is null && o.Measurement.Reason == "AccessDenied"));
+        await source.ReadAsync(default); Assert.AreEqual(1, api.Opens); Assert.AreEqual(0, api.Queries);
+    }
+
+    [TestMethod]
+    public void ProfilesRequireAnExplicitBoundedSlotAndPreserveLegacyDefaults()
+    {
+        foreach (var name in new[] { CollectorProfile.CpuRamName, CollectorProfile.CombinedName, CollectorProfile.PdhDiskName, CollectorProfile.PdhGpuDiskName })
+        { Assert.ThrowsExactly<ArgumentException>(() => CollectorProfile.Parse(name, name == CollectorProfile.CpuRamName ? null : @"C:\", 0)); }
+        foreach (var slot in new int?[] { null, -1, 8, int.MaxValue })
+        { Assert.ThrowsExactly<ArgumentException>(() => CollectorProfile.Parse(CollectorProfile.HealthName, @"C:\", slot)); }
+        var health = CollectorProfile.Parse(CollectorProfile.HealthName, @"C:\", 0);
+        var hardware = CollectorProfile.Parse(CollectorProfile.HardwareName, @"C:\", 7);
+        Assert.IsTrue(health.IncludesStorageHealth); Assert.IsFalse(health.IncludesPerformanceCounters);
+        Assert.IsTrue(hardware.IncludesGpuMemory); Assert.IsTrue(hardware.IncludesGpuPerformanceCounters);
+        Assert.AreSame(CollectorProfile.CpuRam, CollectorProfile.Parse(null, null));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Reader(new FakeApi(), 8));
+    }
+
+    [TestMethod]
+    public async Task FullBoundedCounterInventoryAndHealthReplyFitsAndKeepsOriginalProvenance()
+    {
+        using var api = new FakeApi(); var frame = await Source(Reader(api)).ReadAsync(default);
+        var first = frame[0]; var now = Stopwatch.GetTimestamp(); var utc = DateTimeOffset.UtcNow;
+        var values = CollectorProfile.Parse(CollectorProfile.CombinedName, @"C:\").Capabilities.Select(cap => new MetricObservation(first.SessionId,
+            "local-system", "0.1.0-dev", cap, 0, first.CaptureStarted, first.CaptureCompleted, first.TimestampFrequency, null, 0,
+            new(cap.MetricId, 0, cap.Unit, utc, first.ProviderId, MeasurementQuality.Synthetic))).ToArray();
+        var health = Health(first, now, utc);
+        var counters = Enumerable.Range(0, 256).Select(i => new PerformanceCounterReading(PerformanceCounterKind.GpuEngineInstance,
+            $"engine-instance-{i:000}", new("gpu.engine.instance.utilization", 0, "%", utc, "Windows.PDH/v1", MeasurementQuality.Synthetic))).ToArray();
+        var inventory = new GpuInventorySnapshot(first.SessionId, first.ProviderId, now, now, Stopwatch.Frequency, utc,
+            MeasurementQuality.Synthetic, true, Enumerable.Range(0, 8).Select(i => new GpuAdapterInfo($"adapter-{i}", new string('x', 128), false, false, false)).ToArray());
+        var reply = new CollectorProtocol.Reply(1, Guid.NewGuid(), values, inventory,
+            new(first.SessionId, first.ProviderId, 0, now, now, Stopwatch.Frequency, utc, MeasurementQuality.Synthetic, counters), health);
+        using var wire = new MemoryStream(); await CollectorProtocol.WriteReplyAsync(wire, reply, default);
+        Assert.IsTrue(wire.Length <= CollectorProtocol.MaximumMessageBytes + 4); Console.WriteLine($"Maximum supplied combined payload bytes={wire.Length - 4}");
+        wire.Position = 0; var actual = (await CollectorProtocol.ReadReplyAsync(wire, default)).StorageHealth!;
+        Assert.AreEqual(utc, actual.Observations[0].Measurement.TimestampUtc); Assert.AreEqual(0L, actual.Sequence);
+        Assert.AreEqual(MeasurementQuality.Synthetic, actual.SourceQuality); Assert.HasCount(8, actual.Observations);
+    }
+
+    [TestMethod]
+    [DataRow("schema")]
+    [DataRow("extra-value")]
+    [DataRow("owner")]
+    [DataRow("alias")]
+    [DataRow("observation-schema")]
+    [DataRow("private-field")]
+    public async Task WireRejectsCorruptHealthInsteadOfPublishingIt(string fault)
+    {
+        using var api = new FakeApi(); var source = Source(Reader(api)); var frame = (await source.ReadAsync(default)).ToArray();
+        var reply = new CollectorProtocol.Reply(1, Guid.NewGuid(), frame, StorageHealth: source.StorageHealth);
+        var root = JsonSerializer.SerializeToNode(reply)!; var health = root["StorageHealth"]!;
+        switch (fault)
+        {
+            case "schema": health["SchemaVersion"] = 2; break;
+            case "extra-value": health["Observations"]!.AsArray().Add(health["Observations"]![0]!.DeepClone()); break;
+            case "owner": health["SessionId"] = Guid.NewGuid(); break;
+            case "alias": health["Observations"]![0]!["DeviceAlias"] = "private-host"; break;
+            case "observation-schema": health["Observations"]![0]!["SchemaVersion"] = 2; break;
+            case "private-field": health["PrivatePath"] = "private-data"; break;
+        }
+        var bytes = Encoding.UTF8.GetBytes(root.ToJsonString()); using var wire = new MemoryStream();
+        var size = new byte[4]; BinaryPrimitives.WriteInt32LittleEndian(size, bytes.Length); wire.Write(size); wire.Write(bytes); wire.Position = 0;
+        if (fault is "schema" or "extra-value" or "observation-schema")
+        { await Assert.ThrowsExactlyAsync<InvalidDataException>(async () => await CollectorProtocol.ReadReplyAsync(wire, default)); }
+        else if (fault == "private-field")
+        { await Assert.ThrowsExactlyAsync<JsonException>(async () => await CollectorProtocol.ReadReplyAsync(wire, default)); }
+        else { await Assert.ThrowsAsync<ArgumentException>(async () => await CollectorProtocol.ReadReplyAsync(wire, default)); }
+    }
+
+    [TestMethod]
+    public async Task OwnedFixtureSendsHealthOnceRetainsOriginalInstanceAndClearsOnConfirmedStop()
+    {
+        await using var source = Isolated("health"); await using var model = new MainViewModel(source);
+        await model.LoadAsync(default); var first = source.StorageHealth; Assert.IsNotNull(first);
+        await model.LoadAsync(default); Assert.AreSame(first, source.StorageHealth);
+        Assert.HasCount(8, model.StorageHealthCards); Assert.AreEqual(2, model.HistoryFrameCount);
+        await model.StopAsync(); Assert.IsNull(source.StorageHealth); Assert.HasCount(0, model.StorageHealthCards);
+        Assert.IsFalse(source.CleanupPending); Assert.AreEqual(0, source.LastExitCode);
+    }
+
+    [TestMethod]
+    public async Task OptOutAndGetterHangRejectPublicationAndConfirmOnlyOwnedWorkerExit()
+    {
+        await using (var source = Isolated("health", false))
+        { await Assert.ThrowsExactlyAsync<IOException>(async () => await source.ReadAsync(default)); Assert.IsFalse(source.CleanupPending); Assert.IsNull(source.StorageHealth); }
+        await using (var source = Isolated("health-getter-hang"))
+        {
+            await Assert.ThrowsExactlyAsync<IOException>(async () => await source.ReadAsync(default));
+            Assert.AreEqual(CollectorWorker.DeadlineExitCode, source.LastExitCode); Assert.IsFalse(source.CleanupPending); Assert.IsNull(source.StorageHealth);
+        }
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    public async Task CompiledStoragePanelBindsRealCardsAndOriginalTimestampWithoutShowingWindow()
+    {
+        using var api = new FakeApi(); await using var model = new MainViewModel(Source(Reader(api)));
+        await model.LoadAsync(default); model.FlushGpuPresentation();
+        var window = new MainWindow(model); var closed = false; var frame = new System.Windows.Threading.DispatcherFrame();
+        var timeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        timeout.Tick += (_, _) => frame.Continue = false;
+        window.Closed += (_, _) => { closed = true; frame.Continue = false; };
+        try
+        {
+            var content = (System.Windows.FrameworkElement)window.Content;
+            foreach (var width in new[] { 560, 960 })
+            {
+                content.Measure(new System.Windows.Size(width, 1800)); content.Arrange(new System.Windows.Rect(0, 0, width, 1800)); content.UpdateLayout();
+                Assert.IsFalse(window.IsVisible);
+                var items = (System.Windows.Controls.ItemsControl)window.FindName("StorageHealthItems");
+                Assert.AreEqual(8, items.Items.Count); Assert.AreSame(model.StorageHealthCards[0], items.Items[0]);
+                var text = (System.Windows.Controls.TextBlock)window.FindName("StorageHealthSummaryText");
+                Assert.AreEqual(model.StorageHealthSummary, text.Text);
+                StringAssert.Contains(text.Text, "Startup snapshot - not Live");
+                Assert.AreEqual(text.Text, new System.Windows.Automation.Peers.TextBlockAutomationPeer(text).GetName());
+            }
+        }
+        finally
+        {
+            window.DataContext = null; window.Close();
+            if (!closed) { timeout.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame); }
+            timeout.Stop(); Assert.IsTrue(closed);
+        }
+    }
+
+    private static StorageHealthSnapshot Health(MetricObservation first, long at, DateTimeOffset utc) => new(first.SessionId, first.ProviderId,
+        first.Sequence, MeasurementQuality.Synthetic, NvmeHealthDecoder.Project(new(0, 310, 90, 10, 2, 100, 0, 0), first.SessionId,
+            "nvme-slot-0", first.Sequence, at, at, first.TimestampFrequency, utc, MeasurementQuality.Synthetic));
+    private static WindowsNvmeHealthReader Reader(FakeApi api, int slot = 0) => new(slot, api, MeasurementQuality.Synthetic);
+    private static WindowsObservationProvider Source(WindowsNvmeHealthReader reader) => new(new SystemReader(), TimeProvider.System, Guid.NewGuid(),
+        TimeSpan.FromSeconds(5), includeBattery: false)
+    { NvmeReader = reader };
+    private static IsolatedObservationProvider Isolated(string mode, bool enabled = true)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "CollectorFixture", "Nexalyt.CollectorFixture.exe");
+        return new(path, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), "fixture/" + mode,
+            WindowsObservationProvider.CpuMemoryPowerCapabilities, TimeSpan.FromSeconds(5), enableStorageHealth: enabled);
+    }
+    private static byte[] ReplyBytes()
+    {
+        var bytes = new byte[4096];
+        foreach (var (offset, value) in new (int, uint)[] { (0, 48), (4, 48), (8, 3), (12, 2), (24, 40), (28, 512) })
+        { BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset), value); }
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(49), 310); bytes[51] = 90; bytes[52] = 10;
+        return bytes;
+    }
+    private sealed class FakeApi : IWindowsNvmeApi, IDisposable
+    {
+        public int Opens, Queries, Slot;
+        public int OpenError, QueryError;
+        public bool Corrupt;
+        public Action? OnOpen, OnQuery;
+        public SafeFileHandle? Handle;
+        public void Dispose() => Handle?.Dispose();
+        public byte[]? Input, Output;
+        public SafeFileHandle Open(int selectedSlot, out int error)
+        { Opens++; Slot = selectedSlot; error = OpenError; Handle = new((nint)(error == 0 ? 123 : -1), ownsHandle: false); OnOpen?.Invoke(); return Handle; }
+        public int Query(SafeFileHandle handle, byte[] input, byte[] output, out uint returned, out int error)
+        {
+            Assert.AreSame(Handle, handle); Assert.IsFalse(handle.IsClosed); Queries++; Input = input; Output = output;
+            Assert.AreEqual(1u, BinaryPrimitives.ReadUInt32LittleEndian(input.AsSpan(44))); ReplyBytes().CopyTo(output, 0);
+            if (Corrupt) { output[0] = 0; }
+            OnQuery?.Invoke(); returned = 560; error = QueryError; return error == 0 ? 1 : 0;
+        }
+    }
+    private sealed class SystemReader : IWindowsSystemReader
+    {
+        public WindowsReadResult<CpuSnapshot> ReadCpu() => new(value: new(new(100, 1000, 500), 1));
+        public WindowsReadResult<PhysicalMemorySnapshot> ReadPhysicalMemory() => new(value: new(100, 25));
+        public WindowsReadResult<BatterySnapshot> ReadBattery() => new(value: new(0, 50, 1));
+    }
+}

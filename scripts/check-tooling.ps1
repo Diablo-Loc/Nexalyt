@@ -45,6 +45,9 @@ $cases = @(
     @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsPdhApi()'; Reason = 'PDH activation outside reviewed host is forbidden:*' }
     @{ Path = 'src/Other.cs'; Text = 'new WindowsPdhApi()'; Reason = 'PDH activation outside reviewed host is forbidden:*' }
     @{ Path = 'src/Nexalyt.CollectorHost/Program.cs'; Text = 'new WindowsPdhApi()'; Reason = 'Collector host source drift:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsNvmeHealthReader.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'NVMe binding source drift:*' }
+    @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsNvmeApi()'; Reason = 'NVMe activation outside reviewed host is forbidden:*' }
+    @{ Path = 'src/Other.cs'; Text = 'new WindowsNvmeApi()'; Reason = 'NVMe activation outside reviewed host is forbidden:*' }
     @{ Path = 'src/Other.cs'; Text = 'Process.Start("command")'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Other.cs'; Text = 'process.Kill()'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'; Text = 'Process.Start("arbitrary.exe")'; Reason = 'Collector lifecycle source drift:*' }

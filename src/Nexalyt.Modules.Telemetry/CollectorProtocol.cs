@@ -20,7 +20,8 @@ public static class CollectorProtocol
     public sealed record Request(int Version, Guid RequestId, string ProviderId);
     public sealed record Reply(int Version, Guid RequestId, MetricObservation[] Observations,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GpuInventorySnapshot? GpuInventory = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PerformanceCounterSnapshot? PerformanceCounters = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PerformanceCounterSnapshot? PerformanceCounters = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StorageHealthSnapshot? StorageHealth = null);
     public sealed record Startup(int Version, Guid Nonce, string ProviderId);
 
     public static async Task<Startup> ReadStartupAsync(Stream input, CancellationToken token)
@@ -108,6 +109,21 @@ public static class CollectorProtocol
                 readings.GetArrayLength() > PerformanceCounterSnapshot.MaximumReadings)
             { throw new InvalidDataException("CollectorCounterPayloadRejected"); }
         }
+        if (root.TryGetProperty("StorageHealth", out var health) && health.ValueKind != JsonValueKind.Null)
+        {
+            if (health.ValueKind != JsonValueKind.Object || !health.TryGetProperty("SchemaVersion", out var healthSchema) ||
+                healthSchema.ValueKind != JsonValueKind.Number || !healthSchema.TryGetInt32(out var healthVersion) || healthVersion != 1 ||
+                !health.TryGetProperty("Observations", out var healthItems) || healthItems.ValueKind != JsonValueKind.Array ||
+                healthItems.GetArrayLength() != StorageHealthSnapshot.Capabilities.Count ||
+                System.Text.Encoding.UTF8.GetByteCount(health.GetRawText()) > StorageHealthSnapshot.MaximumSerializedBytes)
+            { throw new InvalidDataException("CollectorStoragePayloadRejected"); }
+            foreach (var item in healthItems.EnumerateArray())
+            {
+                if (item.GetProperty("SchemaVersion").GetInt32() != MetricObservation.CurrentSchemaVersion ||
+                    item.GetProperty("ProviderId").GetString() != "nvme-health/v1")
+                { throw new InvalidDataException("CollectorStoragePayloadRejected"); }
+            }
+        }
         var reply = Decode<Reply>(bytes);
         if (reply.Version != Version || reply.RequestId == Guid.Empty || reply.Observations is null ||
             reply.Observations.Length is < 1 or > HistoryFrame.MaximumObservations)
@@ -132,6 +148,7 @@ public static class CollectorProtocol
             if (inventory.GetProperty("SchemaVersion").GetInt32() != 1 || inventory.GetProperty("SourceApi").GetString() != "EnumDisplayDevicesW")
             { throw new InvalidDataException("CollectorProtocolViolation"); }
         }
+        ValidateStorageHealthOwner(reply.StorageHealth, reply.Observations);
         return reply;
     }
 
@@ -146,7 +163,19 @@ public static class CollectorProtocol
         }
 
         ValidateCounterOwner(reply.PerformanceCounters, reply.Observations);
+        ValidateStorageHealthOwner(reply.StorageHealth, reply.Observations);
+        if (reply.StorageHealth is not null && JsonSerializer.SerializeToUtf8Bytes(reply.StorageHealth, Options).Length > StorageHealthSnapshot.MaximumSerializedBytes)
+        { throw new InvalidDataException("CollectorStoragePayloadRejected"); }
         return WriteAsync(output, JsonSerializer.SerializeToUtf8Bytes(reply, Options), MaximumMessageBytes, token);
+    }
+
+    public static void ValidateStorageHealthOwner(StorageHealthSnapshot? health, IReadOnlyList<MetricObservation> observations)
+    {
+        if (health is null) { return; }
+        var first = observations[0]; var capture = health.Observations[0];
+        if (health.SessionId != first.SessionId || health.ProviderId != first.ProviderId || health.Sequence != first.Sequence ||
+            capture.TimestampFrequency != first.TimestampFrequency || capture.CaptureStarted < observations.Min(item => item.CaptureStarted))
+        { throw new InvalidDataException("CollectorStorageOwnerRejected"); }
     }
 
     internal static void ValidateCounterOwner(PerformanceCounterSnapshot? counters, IReadOnlyList<MetricObservation> observations)

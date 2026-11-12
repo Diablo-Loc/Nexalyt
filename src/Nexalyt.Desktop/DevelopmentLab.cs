@@ -14,7 +14,7 @@ public sealed class DevelopmentLab : IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
     private readonly List<FileStream> _held = [];
     public sealed record Manifest(Dictionary<string, string> Ui, Dictionary<string, string> Collector, bool AutomatedTrial, bool ExtendedSessions = false,
-        string? MonitoringProfile = null, string? VolumeRoot = null);
+        string? MonitoringProfile = null, string? VolumeRoot = null, int? NvmeSlot = null);
     public Nexalyt.Modules.Telemetry.CollectorDeployment Deployment { get; private set; } = null!;
     public bool AutomatedTrial { get; private set; }
     public bool IsPrivatePreview { get; private set; }
@@ -68,7 +68,7 @@ public sealed class DevelopmentLab : IDisposable
             {
                 throw new InvalidDataException("PreviewRequiresBoundedManualProfile");
             }
-            lab.Profile = Nexalyt.Modules.Telemetry.CollectorProfile.Parse(manifest.MonitoringProfile, manifest.VolumeRoot);
+            lab.Profile = Nexalyt.Modules.Telemetry.CollectorProfile.Parse(manifest.MonitoringProfile, manifest.VolumeRoot, manifest.NvmeSlot);
             if (lab.Profile.IsCombined && (!privatePreview || manifest.AutomatedTrial || !manifest.ExtendedSessions))
             { throw new InvalidDataException("CombinedRequiresPrivatePreview"); }
             lab.IsPrivatePreview = privatePreview;
