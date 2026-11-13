@@ -52,6 +52,8 @@ public sealed class PerformanceCounterSnapshot
         "PdhWarmup", "PdhIntervalTooShort", "PdhCounterUnavailable", "PdhCounterTypeUnsupported", "PdhCounterValueInvalid",
         "PdhSessionRetired", "PdhClockChanged", "PdhCollectionFailed", "PdhApiUnavailable", "PdhReadFailed", "AccessDenied",
         "PdhQueryOpenFailed", "PdhCounterAddFailed", "PdhInvalidCounterHandle", "PdhCounterPathInvalid", "PdhDuplicateInstance",
+        "PdhTemplateWildcardInvalid", "PdhExpandedPathMismatch", "PdhInstanceNameInvalid",
+        "PdhMachineMetadataInvalid", "PdhMachinePathMismatch",
         "PdhCounterLimit", "PdhDiskLimit", "PdhCounterRemoveFailed", "PdhInfoSizeInvalid", "PdhCounterInfoFailed",
         "PdhBufferChanged", "PdhInfoInvalid", "PdhInfoPointerInvalid", "PdhExpansionSizeInvalid", "PdhExpansionFailed",
         "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable", "PdhGpuMemoryLimit"

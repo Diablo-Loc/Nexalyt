@@ -32,13 +32,13 @@ public sealed class PdhReaderTests
     }
 
     [TestMethod]
-    [DataRow("missing-machine", "PdhCounterPathInvalid")]
-    [DataRow("mismatch-template", "PdhCounterPathInvalid")]
-    [DataRow("foreign-expansion", "PdhCounterPathInvalid")]
-    [DataRow("prefix-extension", "PdhCounterPathInvalid")]
-    [DataRow("unanchored-expansion", "PdhCounterPathInvalid")]
+    [DataRow("missing-machine", "PdhMachinePathMismatch")]
+    [DataRow("mismatch-template", "PdhMachinePathMismatch")]
+    [DataRow("foreign-expansion", "PdhMachinePathMismatch")]
+    [DataRow("prefix-extension", "PdhMachinePathMismatch")]
+    [DataRow("unanchored-expansion", "PdhMachinePathMismatch")]
     [DataRow("machine-pointer", "PdhInfoPointerInvalid")]
-    [DataRow("machine-control", "PdhCounterPathInvalid")]
+    [DataRow("machine-control", "PdhMachineMetadataInvalid")]
     public void UnanchoredOrContradictoryQualifiedMetadataFailsClosed(string mode, string reason)
     {
         var api = new FakeApi { Qualification = mode };
@@ -47,7 +47,7 @@ public sealed class PdhReaderTests
         Assert.HasCount(0, snapshot.Readings); Assert.AreEqual(reason, snapshot.Channels[1].Reason);
         Assert.AreEqual(0, api.QualifiedApiInputs); Assert.AreEqual(0, api.Collects);
         Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
-        _ = reader.Read(default); Assert.AreEqual(1, api.Opens);
+        Assert.AreEqual(reason, reader.Capture(Guid.NewGuid(), "fixture/path", 1, default).Reason); Assert.AreEqual(1, api.Opens);
     }
 
     [TestMethod]
@@ -129,8 +129,10 @@ public sealed class PdhReaderTests
     [DataRow("info-churn", "PdhBufferChanged")]
     [DataRow("expand-churn", "PdhBufferChanged")]
     [DataRow("bad-pointer", "PdhInfoPointerInvalid")]
-    [DataRow("remote", "PdhCounterPathInvalid")]
-    [DataRow("wrong-path", "PdhCounterPathInvalid")]
+    [DataRow("remote", "PdhMachinePathMismatch")]
+    [DataRow("wrong-path", "PdhExpandedPathMismatch")]
+    [DataRow("template-wildcard", "PdhTemplateWildcardInvalid")]
+    [DataRow("instance-syntax", "PdhInstanceNameInvalid")]
     [DataRow("duplicate", "PdhDuplicateInstance")]
     [DataRow("unterminated", "PdhStringUnterminated")]
     [DataRow("multi-tail", "PdhMultiStringInvalid")]
@@ -147,7 +149,8 @@ public sealed class PdhReaderTests
         Assert.HasCount(0, result.Readings); Assert.AreEqual(1, api.Closes); Assert.IsFalse(reader.CleanupPending);
         Assert.IsTrue(api.InfoProbes <= 6); Assert.IsTrue(api.ExpandProbes <= 6);
         Assert.IsTrue(api.Adds <= PdhReader.MaximumCounters);
-        _ = reader.Read(default); Assert.AreEqual(1, api.Opens); Assert.AreEqual(1, api.Closes);
+        Assert.AreEqual(reason, reader.Capture(Guid.NewGuid(), "fixture/path", 1, default).Reason);
+        Assert.AreEqual(1, api.Opens); Assert.AreEqual(1, api.Closes);
     }
 
     [TestMethod]
@@ -683,6 +686,7 @@ public sealed class PdhReaderTests
                 machine = Qualification == "missing-machine" ? null : Qualification == "machine-control" ? "SuppliedHost\n" : Qualification == "prefixed-machine" ? @"\\SuppliedHost" : "SuppliedHost";
                 path = @"\\" + (Qualification == "mismatch-template" ? "other" : "SuppliedHost") + path;
             }
+            if (Fault == "template-wildcard") { path = path.Replace("(*)", "(supplied)", StringComparison.Ordinal); }
             var data = InfoBytes(path, baseAddress, machine);
             if (Qualification == "machine-pointer") { BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(48), 1); }
             var grow = InfoFills > 0 && SizingFault is "info-grow" or "info-invalid-twice";
@@ -730,6 +734,7 @@ public sealed class PdhReaderTests
             }
             var text = string.Join('\0', paths) + "\0\0";
             if (Fault == "wrong-path") { text = @"\other(1)\counter" + "\0\0"; }
+            if (Fault == "instance-syntax") { text = path.Replace("*", "bad(instance)", StringComparison.Ordinal) + "\0\0"; }
             if (Fault == "unterminated") { text = new string('x', 2049); }
             if (Fault == "multi-tail") { text += "trailing"; }
             if (ExpandFills > 0 && SizingFault is "expand-grow" or "expand-invalid-twice") { text += new string('\0', 16); }

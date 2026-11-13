@@ -55,15 +55,29 @@ public sealed class NvmeAcquisitionTests
     [DataRow(5, "AccessDenied")]
     [DataRow(2, "NvmeSelectedSlotUnavailable")]
     [DataRow(21, "NvmeSelectedSlotUnavailable")]
-    [DataRow(1, "NvmeQueryUnavailable")]
-    [DataRow(50, "NvmeQueryUnavailable")]
-    [DataRow(87, "NvmeQueryUnavailable")]
+    [DataRow(1, "NvmeWin32InvalidFunction")]
+    [DataRow(50, "NvmeWin32NotSupported")]
+    [DataRow(87, "NvmeWin32InvalidParameter")]
     [DataRow(1234, "NvmeReadFailed")]
     public void DeniedOpenNeverQueriesRetriesOrElevates(int code, string reason)
     {
         using var api = new FakeApi { OpenError = code }; var reader = Reader(api);
         Assert.AreEqual(reason, reader.ReadOnce(default).Reason); Assert.IsTrue(api.Handle!.IsClosed);
         reader.ReadOnce(default); Assert.AreEqual(1, api.Opens); Assert.AreEqual(0, api.Queries);
+    }
+
+    [TestMethod]
+    [DataRow(1, "NvmeWin32InvalidFunction")]
+    [DataRow(50, "NvmeWin32NotSupported")]
+    [DataRow(87, "NvmeWin32InvalidParameter")]
+    public void QueryFailureKeepsFixedNativeCauseWithoutFallbackOrRetainedBuffers(int code, string reason)
+    {
+        using var api = new FakeApi { QueryError = code }; var reader = Reader(api);
+        Assert.AreEqual(reason, reader.ReadOnce(default).Reason);
+        Assert.IsTrue(api.Handle!.IsClosed); Assert.AreEqual(1, api.Opens); Assert.AreEqual(1, api.Queries);
+        Assert.IsTrue(api.Input!.All(b => b == 0)); Assert.IsTrue(api.Output!.All(b => b == 0));
+        Assert.AreEqual("NvmeReadAlreadyAttempted", reader.ReadOnce(default).Reason);
+        Assert.AreEqual(1, api.Opens); Assert.AreEqual(1, api.Queries);
     }
 
     [TestMethod]

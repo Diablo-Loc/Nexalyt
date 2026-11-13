@@ -100,7 +100,9 @@ internal sealed class WindowsNvmeHealthReader
     {
         5 => "AccessDenied",
         2 or 3 or 21 => "NvmeSelectedSlotUnavailable",
-        1 or 50 or 87 => "NvmeQueryUnavailable",
+        1 => "NvmeWin32InvalidFunction",
+        50 => "NvmeWin32NotSupported",
+        87 => "NvmeWin32InvalidParameter",
         _ => "NvmeReadFailed",
     };
 

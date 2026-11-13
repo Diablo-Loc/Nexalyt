@@ -201,7 +201,7 @@ internal sealed class PdhReader : IDisposable
                 // Remove the localization counter BEFORE adding instances,so query ownership never exceeds256 counters.
                 var localized = info.Path;
                 var star = localized.IndexOf('*');
-                if (!ValidTemplate(localized, star)) { throw new PdhFailure("PdhCounterPathInvalid"); }
+                if (!ValidTemplate(localized, star)) { throw new PdhFailure("PdhTemplateWildcardInvalid"); }
                 var found = false;
                 var instances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 Expand(localized, scratch, path =>
@@ -212,9 +212,9 @@ internal sealed class PdhReader : IDisposable
                     var suffix = localized.AsSpan(star + 1);
                     if (path.Length > MaximumPathCharacters || !path.AsSpan().StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
                         !path.AsSpan().EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
-                        path.Length <= prefix.Length + suffix.Length) { throw new PdhFailure("PdhCounterPathInvalid"); }
+                        path.Length <= prefix.Length + suffix.Length) { throw new PdhFailure("PdhExpandedPathMismatch"); }
                     var instance = path.Substring(prefix.Length, path.Length - prefix.Length - suffix.Length);
-                    if (instance.Any(c => char.IsControl(c) || c is '\\' or '(' or ')' or '*' or '?')) { throw new PdhFailure("PdhCounterPathInvalid"); }
+                    if (instance.Any(c => char.IsControl(c) || c is '\\' or '(' or ')' or '*' or '?')) { throw new PdhFailure("PdhInstanceNameInvalid"); }
                     if (instance.Equals("_Total", StringComparison.OrdinalIgnoreCase)) { return; }
                     if (!instances.Add(instance)) { throw new PdhFailure("PdhDuplicateInstance"); }
                     if (_counters.Count == MaximumCounters) { throw new PdhFailure("PdhCounterLimit"); }
@@ -282,7 +282,7 @@ internal sealed class PdhReader : IDisposable
             if (name.StartsWith(@"\\", StringComparison.Ordinal)) { name = name[2..]; }
             if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.Any(c => char.IsControl(c) || c is '\\' or '/' or '(' or ')' or '*' or '?' or '#' or ':') ||
                 !path.StartsWith(@"\\", StringComparison.Ordinal))
-            { throw new PdhFailure("PdhCounterPathInvalid"); }
+            { throw new PdhFailure("PdhMachineMetadataInvalid"); }
             machine = @"\\" + name;
         }
         return (LocalCounterPath(path, machine), machine);
@@ -301,7 +301,7 @@ internal sealed class PdhReader : IDisposable
         if (!path.StartsWith(@"\\", StringComparison.Ordinal)) { return path; }
         if (machinePrefix is null || path.Length <= machinePrefix.Length || path[machinePrefix.Length] != '\\' ||
             !path.StartsWith(machinePrefix, StringComparison.OrdinalIgnoreCase))
-        { throw new PdhFailure("PdhCounterPathInvalid"); }
+        { throw new PdhFailure("PdhMachinePathMismatch"); }
         return path[machinePrefix.Length..]; // Strip ONLY the matching metadata prefix;never connect to that machine.
     }
 
