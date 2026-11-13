@@ -8,7 +8,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeBoundaryTests
 {
-    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhCloseQuery", "CreateFileW", "DeviceIoControl"];
+    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "SetFileInformationByHandle"];
     private static readonly string[] ReaderNames = ["ReadCpu", "ReadPhysicalMemory", "ReadBattery"];
     private static Type Boundary => typeof(InactiveMeasurementProvider).Assembly.GetType(
         "Nexalyt.Modules.Telemetry.WindowsSystemReader", throwOnError: true)!;
@@ -17,7 +17,7 @@ public sealed class NativeBoundaryTests
         "Nexalyt.Modules.Telemetry.WindowsDisplayAdapterReader", throwOnError: true)!;
 
     [TestMethod]
-    public void OnlySixteenApprovedPrivateSystem32ReadImportsExistAndNoneAreInvoked()
+    public void OnlyTwentyOneApprovedPrivateSystem32ImportsExistAndNoneAreInvoked()
     {
         var imports = typeof(InactiveMeasurementProvider).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
@@ -27,6 +27,16 @@ public sealed class NativeBoundaryTests
             imports.Select(item => item.Method.Name).ToArray());
         foreach (var (method, import) in imports)
         {
+            if (method.DeclaringType == typeof(WindowsRecordingFileApi))
+            {
+                Assert.IsTrue(method.IsPrivate && method.IsStatic);
+                Assert.AreEqual(method.Name == "NtCreateFile" ? "ntdll.dll" : method.Name == "GetKernelObjectSecurity" ? "advapi32.dll" : "kernel32.dll", import!.Value);
+                Assert.AreEqual(method.Name, import.EntryPoint); Assert.IsTrue(import.ExactSpelling);
+                Assert.AreEqual(method.Name != "NtCreateFile", import.SetLastError);
+                Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
+                Assert.AreEqual(method.Name == "CreateFileW" ? typeof(Microsoft.Win32.SafeHandles.SafeFileHandle) : typeof(int), method.ReturnType);
+                continue;
+            }
             var display = method.Name == "EnumDisplayDevicesW";
             var nvme = method.Name is "CreateFileW" or "DeviceIoControl";
             var pdh = method.Name.StartsWith("Pdh", StringComparison.Ordinal);

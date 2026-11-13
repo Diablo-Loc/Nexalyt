@@ -48,6 +48,10 @@ $cases = @(
     @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsNvmeHealthReader.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'NVMe binding source drift:*' }
     @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsNvmeApi()'; Reason = 'NVMe activation outside reviewed host is forbidden:*' }
     @{ Path = 'src/Other.cs'; Text = 'new WindowsNvmeApi()'; Reason = 'NVMe activation outside reviewed host is forbidden:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/WindowsRecordingFileApi.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'Recording file boundary source drift:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/RecordingFileBoundary.cs'; Text = 'class PolicyChangedWithoutReview {}'; Reason = 'Recording file boundary source drift:*' }
+    @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsRecordingFileApi(user)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
+    @{ Path = 'src/Other.cs'; Text = 'RecordingFileBoundary.Open(api, root)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
     @{ Path = 'src/Other.cs'; Text = 'Process.Start("command")'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Other.cs'; Text = 'process.Kill()'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'; Text = 'Process.Start("arbitrary.exe")'; Reason = 'Collector lifecycle source drift:*' }
