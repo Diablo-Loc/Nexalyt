@@ -57,16 +57,6 @@
                   AutomationProperties.Name="Cancel current refresh" Style="{DynamicResource Nexalyt.ActionButton}" />
         </WrapPanel>
         <StackPanel>
-          <StackPanel.Style>
-            <Style TargetType="StackPanel">
-              <Setter Property="Visibility" Value="Collapsed" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding IsPrivatePreview}" Value="True">
-                  <Setter Property="Visibility" Value="Visible" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </StackPanel.Style>
           <TextBlock Text="{Binding RecordingStatus}" TextWrapping="Wrap" Margin="0,0,0,12" />
           <WrapPanel Margin="0,0,0,16">
             <Button x:Name="StartRecordingButton" Content="_Start Recording (RAM)" Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}"
@@ -82,6 +72,86 @@
           <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
         </Expander>
       </StackPanel>
+      <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
+        <StackPanel>
+          <CheckBox Content="View captured RAM session (not saved)" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
+                    AutomationProperties.Name="Switch between captured RAM session and rolling Live history" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />
+          <TextBlock x:Name="HistoryStatisticsText" Text="{Binding HistoryStatistics}" TextWrapping="Wrap" Margin="0,4,0,8" />
+          <WrapPanel>
+            <Label Content="_Metric" Target="{Binding ElementName=HistoryMetricSelector}" />
+            <ComboBox x:Name="HistoryMetricSelector" ItemsSource="{Binding HistoryMetricChoices}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                      SelectedValue="{Binding SelectedHistoryMetric, Mode=TwoWay}"
+                      AutomationProperties.Name="History metric" MinWidth="220" Margin="0,0,12,12" />
+            <Button Content="_Clear RAM history" Click="OnClearHistory" IsEnabled="{Binding CanClearHistory}"
+                    AutomationProperties.Name="Clear volatile history only" Style="{DynamicResource Nexalyt.ActionButton}" />
+          </WrapPanel>
+          <TextBlock Text="{Binding HistoryChartCaption}" FontWeight="SemiBold" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding HistoryMetricLabel}" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+          <TextBlock Text="{Binding HistoryMetricUnit, StringFormat='Unit: {0}'}" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+          <local:MetricHistoryChart x:Name="HistoryChart" Readings="{Binding HistoryReadings}" Unit="{Binding HistoryMetricUnit}"
+                 Height="210" Margin="0,4,0,8" Foreground="{DynamicResource Nexalyt.TextBrush}"
+                 Background="{DynamicResource Nexalyt.PanelBrush}" BorderBrush="{DynamicResource Nexalyt.BorderBrush}"
+                 LineBrush="{DynamicResource Nexalyt.AccentBrush}" AutomationProperties.Name="{Binding HistoryChartCaption}"
+                 AutomationProperties.HelpText="Time axis uses source capture time; labels are UTC. Missing, invalid and discarded samples break the line. Exact values and quality are in the sample table." />
+          <Expander Header="Source samples — history table" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+          <DataGrid x:Name="HistoryGrid" Style="{DynamicResource Nexalyt.Table}" ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
+                    SelectionMode="Single" SelectionUnit="FullRow" RowDetailsVisibilityMode="VisibleWhenSelected"
+                    KeyboardNavigation.TabNavigation="Once"
+                    ClipboardCopyMode="None"
+                    CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" Height="220"
+                    EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                    VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
+                    AutomationProperties.Name="Historical source observations, not live or saved">
+            <DataGrid.RowStyle>
+              <Style TargetType="{x:Type DataGridRow}">
+                <Setter Property="AutomationProperties.Name">
+                  <Setter.Value>
+                    <MultiBinding StringFormat="Source {0:O}; value {1:0.##} {2}; quality {3}" FallbackValue="Historical reading" Mode="OneWay">
+                      <Binding Path="Measurement.TimestampUtc" />
+                      <Binding Path="Measurement.Value" TargetNullValue="N/A" />
+                      <Binding Path="Measurement.Unit" />
+                      <Binding Path="Measurement.Quality" />
+                    </MultiBinding>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Source UTC" Binding="{Binding Measurement.TimestampUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss.fff} UTC'}" />
+              <DataGridTextColumn Header="Value" Binding="{Binding Measurement.Value, TargetNullValue=N/A, StringFormat={}{0:0.##}}" />
+              <DataGridTextColumn Header="Unit" Binding="{Binding Measurement.Unit}" />
+              <DataGridTextColumn Header="Source quality" Binding="{Binding Measurement.Quality}" />
+            </DataGrid.Columns>
+            <DataGrid.RowDetailsTemplate>
+              <DataTemplate>
+                <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                  <StackPanel Margin="12" MaxWidth="900">
+                    <TextBlock Text="{Binding Measurement.Value, TargetNullValue=N/A, StringFormat='Raw source value: {0}'}" />
+                    <TextBlock Text="{Binding Measurement.TimestampUtc, StringFormat='Source UTC: {0:O}'}" />
+                    <TextBlock Text="{Binding Measurement.Reason, StringFormat='Source reason: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ProviderId, StringFormat='Provider: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ProviderVersion, StringFormat='Version: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Capability.Api, StringFormat='API: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Capability.Scope, StringFormat='Scope: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding DeviceAlias, StringFormat='Device alias: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SessionId, StringFormat='Session: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Sequence, StringFormat='Sequence: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding CaptureStarted, StringFormat='Capture start: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding CaptureCompleted, StringFormat='Capture end: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TimestampFrequency, StringFormat='Clock Hz: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding DiscardedReadCount, StringFormat='Discarded source reads: {0}'}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Expander>
+              </DataTemplate>
+            </DataGrid.RowDetailsTemplate>
+          </DataGrid>
+          </Expander>
+          <Expander Header="Advanced Details — history limits" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap" />
+          </Expander>
+        </StackPanel>
+      </GroupBox>
       <TextBlock Text="Live readings" FontSize="20" FontWeight="SemiBold" Margin="0,8,0,12" />
       <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -261,76 +331,7 @@
                         ItemContainerStyle="{Binding ElementName=MetricCards, Path=ItemContainerStyle}" />
         </StackPanel>
       </GroupBox>
-      <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
-        <StackPanel>
-          <CheckBox Content="View captured RAM session (not saved)" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
-                    AutomationProperties.Name="Switch between captured RAM session and rolling Live history" Margin="0,0,0,8" />
-          <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />
-          <TextBlock x:Name="HistoryStatisticsText" Text="{Binding HistoryStatistics}" TextWrapping="Wrap" Margin="0,4,0,8" />
-          <WrapPanel>
-            <Label Content="_Metric" Target="{Binding ElementName=HistoryMetricSelector}" />
-            <ComboBox x:Name="HistoryMetricSelector" ItemsSource="{Binding HistoryMetrics}"
-                      SelectedItem="{Binding SelectedHistoryMetric, Mode=TwoWay}"
-                      AutomationProperties.Name="History metric" MinWidth="220" Margin="0,0,12,12" />
-            <Button Content="_Clear RAM history" Click="OnClearHistory" IsEnabled="{Binding CanClearHistory}"
-                    AutomationProperties.Name="Clear volatile history only" Style="{DynamicResource Nexalyt.ActionButton}" />
-          </WrapPanel>
-          <DataGrid x:Name="HistoryGrid" Style="{DynamicResource Nexalyt.Table}" ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
-                    SelectionMode="Single" SelectionUnit="FullRow" RowDetailsVisibilityMode="VisibleWhenSelected"
-                    KeyboardNavigation.TabNavigation="Once"
-                    ClipboardCopyMode="None"
-                    CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" Height="220"
-                    EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                    VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
-                    AutomationProperties.Name="Historical source observations, not live or saved">
-            <DataGrid.RowStyle>
-              <Style TargetType="{x:Type DataGridRow}">
-                <Setter Property="AutomationProperties.Name">
-                  <Setter.Value>
-                    <MultiBinding StringFormat="Source {0:O}; value {1:0.##} {2}; quality {3}" FallbackValue="Historical reading" Mode="OneWay">
-                      <Binding Path="Measurement.TimestampUtc" />
-                      <Binding Path="Measurement.Value" TargetNullValue="N/A" />
-                      <Binding Path="Measurement.Unit" />
-                      <Binding Path="Measurement.Quality" />
-                    </MultiBinding>
-                  </Setter.Value>
-                </Setter>
-              </Style>
-            </DataGrid.RowStyle>
-            <DataGrid.Columns>
-              <DataGridTextColumn Header="Source UTC" Binding="{Binding Measurement.TimestampUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss.fff} UTC'}" />
-              <DataGridTextColumn Header="Value" Binding="{Binding Measurement.Value, TargetNullValue=N/A, StringFormat={}{0:0.##}}" />
-              <DataGridTextColumn Header="Unit" Binding="{Binding Measurement.Unit}" />
-              <DataGridTextColumn Header="Source quality" Binding="{Binding Measurement.Quality}" />
-            </DataGrid.Columns>
-            <DataGrid.RowDetailsTemplate>
-              <DataTemplate>
-                <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-                  <StackPanel Margin="12" MaxWidth="900">
-                    <TextBlock Text="{Binding Measurement.Value, TargetNullValue=N/A, StringFormat='Raw source value: {0}'}" />
-                    <TextBlock Text="{Binding Measurement.TimestampUtc, StringFormat='Source UTC: {0:O}'}" />
-                    <TextBlock Text="{Binding Measurement.Reason, StringFormat='Source reason: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding ProviderId, StringFormat='Provider: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding ProviderVersion, StringFormat='Version: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Capability.Api, StringFormat='API: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Capability.Scope, StringFormat='Scope: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding DeviceAlias, StringFormat='Device alias: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding SessionId, StringFormat='Session: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Sequence, StringFormat='Sequence: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding CaptureStarted, StringFormat='Capture start: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding CaptureCompleted, StringFormat='Capture end: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding TimestampFrequency, StringFormat='Clock Hz: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding DiscardedReadCount, StringFormat='Discarded source reads: {0}'}" TextWrapping="Wrap" />
-                  </StackPanel>
-                </Expander>
-              </DataTemplate>
-            </DataGrid.RowDetailsTemplate>
-          </DataGrid>
-          <Expander Header="Advanced Details — history limits" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-            <TextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap" />
-          </Expander>
-        </StackPanel>
-      </GroupBox>
+
       <Expander Header="Advanced Details - diagnostics" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
         <StackPanel>
           <TextBlock Text="{Binding CollectorLifecycleDetails}" TextWrapping="Wrap" Margin="0,0,0,8" />

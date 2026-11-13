@@ -157,6 +157,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         HistoryReadings = new ReadOnlyObservableCollection<MetricObservation>(_historyReadings);
         foreach (var card in MissingCards(privatePreview ? enableMonitoring ? "LivePreparing" : "PreviewDeploymentUnavailable" : enableMonitoring ? "MonitoringNotStarted" : "NotLoaded")) { _cards.Add(card); }
         HistoryMetrics = Array.AsReadOnly(catalog.Select(item => item.MetricId).ToArray());
+        HistoryMetricChoices = Array.AsReadOnly(_cards.Select(card => new KeyValuePair<string, string>(card.Capability.MetricId, card.Title)).ToArray());
         _selectedHistoryMetric = HistoryMetrics[0];
     }
 
@@ -302,7 +303,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             _diagnostics.SetEnabled(false); // Optional diagnostic observers cannot prevent Live Stop/cleanup.
         }
     }
-    public bool CanStartRecording => IsPrivatePreview && _monitoringCancellation is { IsCancellationRequested: false } && State == DashboardState.Ready &&
+    public bool CanStartRecording => _monitoringEnabled && _monitoringCancellation is { IsCancellationRequested: false } && State == DashboardState.Ready &&
         !_recording && _recordedFrames.Count == 0 && !_shutdown && !_stopping && Volatile.Read(ref _powerTransition) == 0;
     public bool CanStopRecording => _recording && !_shutdown;
     public bool CanClearRecording => !_recording && !_shutdown && _recordedFrames.Count > 0;
@@ -411,10 +412,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         ? _monitoringEnabled
             ? IsCombinedPreview
                 ? DescribeCombinedPreviewNotice()
-                : $"CPU/RAM Private Preview: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling, recording or Windows changes."
+                : $"CPU/RAM Private Preview: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling, disk recording or Windows changes."
             : "Live Monitoring is unavailable because this Preview deployment could not be verified. No collector has started. Use a reviewed private deployment; do not run as Administrator or change Windows security settings."
         : _monitoringEnabled
-        ? $"Read-only CPU/RAM Development Lab. Start explicitly; at most{MonitoringSampleLimit} samples or{MonitoringTimeLimit.TotalSeconds:0}s, then the worker stops. No recording or Windows changes."
+        ? $"Read-only CPU/RAM Development Lab. Start explicitly; at most{MonitoringSampleLimit} samples or{MonitoringTimeLimit.TotalSeconds:0}s, then the worker stops. No disk recording or Windows changes."
         : "Live collection is inactive. Missing readings are N/A, not zero. No Windows changes or optimization.";
     private string DescribeCombinedPreviewNotice()
     {
@@ -428,7 +429,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             sources += ". Availability and physical-device mapping are unverified.";
         }
         return sources + $" At most {MonitoringSampleLimit} reads or {MonitoringTimeLimit.TotalMinutes:0} minutes; Pause Live/Close stops the owned worker, no automatic restart. " +
-            "Drive space is not SSD health. GPU activity/sleep, installed VRAM capacity and other sensors remain unverified; missing readings are N/A. No recording or Windows changes.";
+            "Drive space is not SSD health. GPU activity/sleep, installed VRAM capacity and other sensors remain unverified; missing readings are N/A. No disk recording or Windows changes.";
     }
     public string ReadingSummary => State == DashboardState.Ready
         ? $"Current display — Measured: {Cards.Count(card => card.Quality == MeasurementQuality.Measured)}; " +
@@ -535,6 +536,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         _ => "The snapshot could not be read. Current values are hidden; private exception details are not displayed.",
     };
     public IReadOnlyList<string> HistoryMetrics { get; }
+    public IReadOnlyList<KeyValuePair<string, string>> HistoryMetricChoices { get; }
+    public string HistoryMetricLabel => HistoryMetricChoices.FirstOrDefault(item => item.Key == SelectedHistoryMetric).Value ?? "Metric";
+    public string HistoryMetricUnit => _capabilities.FirstOrDefault(item => item.MetricId == SelectedHistoryMetric)?.Unit ?? "";
+    public string HistoryChartCaption => ShowRecordedSession ? "Captured RAM session — historical, not saved" :
+        _monitoringCancellation is not null && State == DashboardState.Ready ? "Live trend — recent source samples in RAM" : "History trend — historical samples in RAM";
     // Read-only live UI projections; immutable observations/snapshots remain separate from these bindings.
     public IReadOnlyList<MetricObservation> HistoryReadings { get; }
     public int HistoryFrameCount => _historySnapshot?.Frames.Count ?? 0;
@@ -568,6 +574,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             _selectedHistoryMetric = value;
             UpdateHistoryReadings();
             PropertyChanged?.Invoke(this, new(nameof(SelectedHistoryMetric)));
+            PropertyChanged?.Invoke(this, new(nameof(HistoryMetricLabel)));
+            PropertyChanged?.Invoke(this, new(nameof(HistoryMetricUnit)));
         }
     }
 
@@ -1174,7 +1182,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         if (count == 0) { return "No retained numeric samples; missing or invalid values are excluded."; }
         if (measured && synthetic) { return "Statistics unavailable: measured and test values are mixed."; }
         return string.Create(CultureInfo.InvariantCulture,
-            $"{(synthetic ? "Supplied test samples" : "Historical measured samples")}: Min {minimum:G6} | Max {maximum:G6} | Sample mean {mean:G6} {unit} | {count}/{_historyReadings.Count} numeric. Not time-weighted or Live.");
+            $"{(synthetic ? "Supplied test samples" : "Historical measured samples")}: Min {minimum:G6} | Max {maximum:G6} | Avg (sample mean) {mean:G6} {unit} | {count}/{_historyReadings.Count} numeric. Not time-weighted or Live.");
     }
 
     private void NotifyHistory()
@@ -1355,7 +1363,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     }
 
     private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(ReadingSummary), nameof(RefreshGuidance),
-        nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails)];
+        nameof(HistoryChartCaption), nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails)];
     private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
-        nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory)];
+        nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory), nameof(HistoryChartCaption)];
 }

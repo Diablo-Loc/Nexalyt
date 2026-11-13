@@ -28,6 +28,7 @@ public sealed class DashboardHistoryTests
     {
         await using var model = new MainViewModel(new SuppliedProvider(), new ProfileClock(), enableMonitoring: true);
         var window = new MainWindow(model);
+        ((Expander)((DataGrid)window.FindName("HistoryGrid")).Parent).IsExpanded = true;
         var grid = (DataGrid)window.FindName("HistoryGrid");
         var surface = (FrameworkElement)window.Content;
         var cards = (ItemsControl)window.FindName("MetricCards");
@@ -301,33 +302,42 @@ public sealed class DashboardHistoryTests
         }
     }
 
-    [STATestMethod(UseSTASynchronizationContext = true)]
+    [STATestMethod]
     [DoNotParallelize]
-    public async Task ActualWpfHistoryControlsBindSelectAndClearWithoutOpeningAWindow()
+    public void ActualWpfHistoryControlsBindSelectAndClearWithoutOpeningAWindow()
     {
-        // Exercise the real history XAML fragment's WPF bindings, not a second view definition.
-        var document = XDocument.Load(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
-        var fragment = document.Descendants().Single(element => element.Name.LocalName == "GroupBox" &&
-            element.Attribute("Header")?.Value == "Recent history — RAM only");
-        // Event connectors belong to compiled MainWindow, not this standalone control-only load.
-        foreach (var handler in fragment.Descendants().Attributes("Click").ToArray()) { handler.Remove(); }
-        var view = (GroupBox)XamlReader.Parse(fragment.ToString());
-        var panel = (StackPanel)view.Content;
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+        void Pump(Task task)
+        {
+            var frame = new DispatcherFrame();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(5) };
+            timer.Tick += (_, _) => { if (task.IsCompleted || watch.Elapsed > TimeSpan.FromSeconds(5)) { frame.Continue = false; } };
+            if (!task.IsCompleted) { timer.Start(); Dispatcher.PushFrame(frame); }
+            timer.Stop(); Assert.IsTrue(task.IsCompleted); task.GetAwaiter().GetResult();
+        }
+        var provider = new SuppliedProvider();
+        var model = new MainViewModel(provider);
+        var window = new MainWindow(model);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        var panel = (StackPanel)((MetricHistoryChart)window.FindName("HistoryChart")).Parent;
+        var view = (GroupBox)panel.Parent;
         var actions = panel.Children.OfType<WrapPanel>().Single();
         var selector = actions.Children.OfType<ComboBox>().Single();
         var clear = actions.Children.OfType<Button>().Single();
-        var grid = panel.Children.OfType<DataGrid>().Single();
+        var grid = panel.Children.OfType<Expander>().Select(item => item.Content).OfType<DataGrid>().Single();
         var summary = panel.Children.OfType<TextBlock>().Single(item =>
             BindingOperations.GetBinding(item, TextBlock.TextProperty)?.Path.Path == nameof(MainViewModel.HistoryOverview));
         var statistics = panel.Children.OfType<TextBlock>().Single(item =>
             BindingOperations.GetBinding(item, TextBlock.TextProperty)?.Path.Path == nameof(MainViewModel.HistoryStatistics));
-        var provider = new SuppliedProvider();
-        await using var model = new MainViewModel(provider);
         view.DataContext = model;
         view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
         try
         {
-            await model.LoadAsync(CancellationToken.None);
+            Pump(model.LoadAsync(CancellationToken.None));
             Assert.AreEqual(DashboardState.Ready, model.State);
             Assert.AreEqual(1, model.HistoryFrameCount);
             view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
@@ -336,15 +346,15 @@ public sealed class DashboardHistoryTests
             BindingOperations.GetBindingExpression(clear, UIElement.IsEnabledProperty)!.UpdateTarget();
             Assert.AreEqual(1, grid.Items.Count);
             Assert.IsTrue(clear.IsEnabled);
-            StringAssert.Contains(statistics.Text, "Sample mean 0 %");
+            StringAssert.Contains(statistics.Text, "Avg (sample mean) 0 %");
             var gridPeer = new DataGridAutomationPeer(grid);
             var firstRowName = new DataGridItemAutomationPeer(grid.Items[0], gridPeer).GetName();
             StringAssert.Contains(firstRowName, "value 0 %");
             StringAssert.Contains(firstRowName, "quality Synthetic");
             Assert.IsFalse(firstRowName.Contains("SessionId", StringComparison.Ordinal));
             Assert.IsFalse(firstRowName.Contains("supplied-dashboard", StringComparison.Ordinal));
-            selector.SelectedItem = "battery.remaining";
-            BindingOperations.GetBindingExpression(selector, Selector.SelectedItemProperty)!.UpdateSource();
+            selector.SelectedValue = "battery.remaining";
+            BindingOperations.GetBindingExpression(selector, Selector.SelectedValueProperty)!.UpdateSource();
             BindingOperations.GetBindingExpression(grid, ItemsControl.ItemsSourceProperty)!.UpdateTarget();
             Assert.AreEqual("battery.remaining", model.SelectedHistoryMetric);
             Assert.IsNull(((MetricObservation)grid.Items[0]).Measurement.Value);
@@ -359,9 +369,9 @@ public sealed class DashboardHistoryTests
             Assert.AreEqual("N/A", valueText.Text);
             provider.Value = 67.123456789;
             provider.Utc = new DateTimeOffset(2026, 11, 2, 15, 4, 5, TimeSpan.FromHours(7)).AddMilliseconds(125);
-            await model.LoadAsync(CancellationToken.None);
-            selector.SelectedItem = "cpu.utilization";
-            BindingOperations.GetBindingExpression(selector, Selector.SelectedItemProperty)!.UpdateSource();
+            Pump(model.LoadAsync(CancellationToken.None));
+            selector.SelectedValue = "cpu.utilization";
+            BindingOperations.GetBindingExpression(selector, Selector.SelectedValueProperty)!.UpdateSource();
             valueText.DataContext = model.HistoryReadings[^1];
             var timeColumn = grid.Columns.OfType<DataGridTextColumn>().Single(column => column.Header as string == "Source UTC");
             var timeText = new TextBlock { DataContext = model.HistoryReadings[^1] };
@@ -386,7 +396,7 @@ public sealed class DashboardHistoryTests
             Assert.IsFalse(clear.IsEnabled);
             StringAssert.Contains(summary.Text, "History cleared");
             Assert.AreEqual("No retained numeric samples.", statistics.Text);
-            var limits = panel.Children.OfType<Expander>().Single();
+            var limits = panel.Children.OfType<Expander>().Single(item => item.Content is TextBlock);
             Assert.IsFalse(limits.IsExpanded);
             StringAssert.Contains(((TextBlock)limits.Content).Text, "Cleared");
         }
@@ -398,6 +408,8 @@ public sealed class DashboardHistoryTests
             BindingOperations.ClearAllBindings(summary);
             view.DataContext = null;
             view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            window.Close(); Pump(closed.Task); Pump(model.DisposeAsync().AsTask());
+            SynchronizationContext.SetSynchronizationContext(previousContext);
         }
     }
 
@@ -599,12 +611,12 @@ public sealed class DashboardHistoryTests
         foreach (var value in new double[] { 0, 50, 100 })
         { source.Value = value; await model.LoadAsync(default); }
         StringAssert.Contains(model.HistoryStatistics, "Supplied test samples");
-        StringAssert.Contains(model.HistoryStatistics, "Min 0 | Max 100 | Sample mean 50 %");
+        StringAssert.Contains(model.HistoryStatistics, "Min 0 | Max 100 | Avg (sample mean) 50 %");
         StringAssert.Contains(model.HistoryStatistics, "3/3 numeric");
         model.SelectedHistoryMetric = "battery.remaining";
         StringAssert.Contains(model.HistoryStatistics, "No retained numeric samples");
         model.SelectedHistoryMetric = "cpu.utilization";
-        StringAssert.Contains(model.HistoryStatistics, "Sample mean 50");
+        StringAssert.Contains(model.HistoryStatistics, "Avg (sample mean) 50");
         model.ClearHistory(); Assert.AreEqual("No retained numeric samples.", model.HistoryStatistics);
         Assert.AreEqual(100d, model.Cards[0].Observation!.Measurement.Value);
     }
@@ -615,7 +627,7 @@ public sealed class DashboardHistoryTests
         var source = new SuppliedProvider { Unit = "u", Value = double.MaxValue };
         await using var model = new MainViewModel(source);
         await model.LoadAsync(default); source.Value = -double.MaxValue; await model.LoadAsync(default);
-        StringAssert.Contains(model.HistoryStatistics, "Sample mean 0 u");
+        StringAssert.Contains(model.HistoryStatistics, "Avg (sample mean) 0 u");
         Assert.IsFalse(model.HistoryStatistics.Contains("Infinity", StringComparison.Ordinal));
         source.Value = 1; source.Quality = MeasurementQuality.Measured; await model.LoadAsync(default);
         Assert.AreEqual("Statistics unavailable: measured and test values are mixed.", model.HistoryStatistics);
