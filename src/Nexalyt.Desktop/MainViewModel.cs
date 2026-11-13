@@ -34,6 +34,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private bool _diagnosticsChanged;
     private readonly TimeSpan _displayMaximumAge;
     private readonly InMemoryHistoryBuffer _history = new();
+    // UI-owned immutable frame references, separate from rolling Live history. No queue or file I/O.
+    private readonly List<HistoryFrame> _recordedFrames = new(InMemoryHistoryBuffer.MaximumFrames);
+    private bool _recording, _showRecordedSession;
+    private int _recordedBytes;
+    private long _recordingGeneration;
+    private string _recordingOutcome = "Not started";
     private readonly ObservableCollection<MetricCard> _cards = [];
     private readonly ObservableCollection<MetricObservation> _historyReadings = [];
     private HistorySnapshot? _historySnapshot;
@@ -296,9 +302,88 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             _diagnostics.SetEnabled(false); // Optional diagnostic observers cannot prevent Live Stop/cleanup.
         }
     }
-    public bool CanStartRecording { get; }
-    public bool CanStopRecording { get; }
-    public string RecordingStatus { get; } = "Session Recording is unavailable. Nothing is saved to disk; recent live history stays in bounded RAM only. Recording controls do not start or stop Live Monitoring.";
+    public bool CanStartRecording => IsPrivatePreview && _monitoringCancellation is { IsCancellationRequested: false } && State == DashboardState.Ready &&
+        !_recording && _recordedFrames.Count == 0 && !_shutdown && !_stopping && Volatile.Read(ref _powerTransition) == 0;
+    public bool CanStopRecording => _recording && !_shutdown;
+    public bool CanClearRecording => !_recording && !_shutdown && _recordedFrames.Count > 0;
+    public bool HasRecordedSession => _recording || _recordedFrames.Count > 0;
+    public int RecordedFrameCount => _recordedFrames.Count;
+    public int RecordingPayloadBytes => _recordedBytes;
+    public string RecordingStatus { get; private set; } = "RAM session only — not started. Nothing is saved. Disk recording is unavailable in this Preview.";
+    public bool ShowRecordedSession
+    {
+        get => _showRecordedSession;
+        set
+        {
+            if (value == _showRecordedSession) { return; }
+            if (value && !HasRecordedSession) { throw new InvalidOperationException("NoRamSession"); }
+            _showRecordedSession = value;
+            UpdateHistoryReadings(); NotifyHistory();
+            PropertyChanged?.Invoke(this, new(nameof(ShowRecordedSession)));
+        }
+    }
+
+    public void StartRecording()
+    {
+        if (!CanStartRecording) { throw new InvalidOperationException("RamRecordingStartUnavailable"); }
+        _recording = true; _recordingGeneration++; _recordingOutcome = "Capturing";
+        _showRecordedSession = true;
+        UpdateHistoryReadings(); NotifyRecording(); NotifyHistory();
+    }
+
+    public void StopRecording()
+    {
+        if (!CanStopRecording) { throw new InvalidOperationException("RamRecordingNotActive"); }
+        FinishRamRecording("Stopped by user");
+        NotifyRecording();
+    }
+
+    public void ClearRecording()
+    {
+        if (!CanClearRecording) { throw new InvalidOperationException("RamRecordingClearUnavailable"); }
+        ClearRamRecording();
+    }
+
+    private void FinishRamRecording(string outcome)
+    {
+        if (!_recording) { return; }
+        _recording = false; _recordingGeneration++; _recordingOutcome = outcome;
+        if (_recordedFrames.Count == 0) { _showRecordedSession = false; UpdateHistoryReadings(); NotifyHistory(); }
+    }
+
+    private void ClearRamRecording()
+    {
+        _recording = false; _recordingGeneration++; _recordedFrames.Clear(); _recordedBytes = 0;
+        _recordingOutcome = "Cleared"; _showRecordedSession = false;
+        UpdateHistoryReadings(); NotifyRecording(); NotifyHistory();
+    }
+
+    private void CaptureRamFrame(HistoryFrame? frame, long generation)
+    {
+        if (!_recording || generation != _recordingGeneration) { return; } // Start/Stop fences an in-flight read.
+        if (frame is null) { FinishRamRecording("Frame rejected"); }
+        else if (frame.PayloadBytes > InMemoryHistoryBuffer.MaximumPayloadBytes - _recordedBytes)
+        { FinishRamRecording("Memory budget reached"); }
+        else if (_recordedFrames.Count > 0 &&
+            (double)(frame.CaptureCompleted - _recordedFrames[0].CaptureStarted) / frame.Observations[0].TimestampFrequency > 300)
+        { FinishRamRecording("Five-minute limit reached"); }
+        else
+        {
+            _recordedFrames.Add(frame); _recordedBytes += frame.PayloadBytes;
+            if (_recordedFrames.Count == InMemoryHistoryBuffer.MaximumFrames) { FinishRamRecording("300-frame limit reached"); }
+        }
+        NotifyRecording();
+    }
+
+    private void NotifyRecording()
+    {
+        RecordingStatus = $"RAM session only — {_recordingOutcome}; {_recordedFrames.Count} snapshots. " +
+            "Nothing is saved; closing loses this session. Stop Recording leaves Live running. " +
+            "Clear the retained session before starting another. Disk recording is unavailable in this Preview.";
+        foreach (var name in new[] { nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanClearRecording), nameof(HasRecordedSession),
+            nameof(RecordedFrameCount), nameof(RecordingPayloadBytes), nameof(RecordingStatus), nameof(ShowRecordedSession) })
+        { PropertyChanged?.Invoke(this, new(name)); }
+    }
     private bool CanUseIdleHistory => !_monitoringPreparation && (!_stopping || (_preserveStoppedHistory && State == DashboardState.Stopped)) && _drained is null;
     private bool CollectorRetired => _provider is IsolatedObservationProvider { IsRetired: true };
     public bool RequiresPowerNotifications => _provider is IsolatedObservationProvider;
@@ -410,8 +495,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         : State == DashboardState.Faulted
         ? FaultGuidance + " Live is ending without automatic retry."
         : !_powerNotificationsReady || !_monitoringGuardReady || MonitoringSamples == 0
-        ? "Preparing Live Monitoring and checking safety limits. Recording is separate and unavailable; no session is being saved."
-        : IsCombinedPreview ? "Supported Live readings update automatically. Display inventory is a startup snapshot; activity and GPU sensors are not measured. Recording is separate and unavailable."
+        ? "Preparing Live Monitoring and checking safety limits. RAM session capture becomes available when Live is ready; nothing is saved."
+        : IsCombinedPreview ? "Supported Live readings update automatically. Display inventory is a startup snapshot; activity and GPU sensors are not measured. RAM session capture is separate; disk recording is unavailable."
         : "Live CPU/RAM updates automatically. Recording is separate; recent history is volatile and bounded.";
     private string MonitoringGuidance => Cards[0].Reason == "CollectorCleanupUnconfirmed"
         ? "Collector cleanup is not confirmed. This session cannot restart; do not start a replacement. Stop and request review."
@@ -455,16 +540,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public int HistoryFrameCount => _historySnapshot?.Frames.Count ?? 0;
     public int HistoryPayloadBytes => _historySnapshot?.PayloadBytes ?? 0;
     public long HistoryEvictedCount => _historySnapshot?.EvictedCount ?? 0;
-    public bool CanClearHistory => CanUseIdleHistory && _monitoringCancellation is null && HistoryFrameCount > 0;
+    public bool CanClearHistory => !ShowRecordedSession && CanUseIdleHistory && _monitoringCancellation is null && HistoryFrameCount > 0;
     public string HistoryStatus { get; private set; } = "NoAcceptedFrames";
-    public string HistoryOverview => $"{HistoryFrameCount} recent snapshots — RAM only, not live or saved. " +
+    public string HistoryOverview => ShowRecordedSession ? $"Captured RAM session: {RecordedFrameCount} snapshots — historical, not Live or saved. Live history continues separately." : $"{HistoryFrameCount} recent snapshots — RAM only, not live or saved. " +
         (HistoryStatus == "Cleared" ? "History cleared. " : string.Empty) +
         (HistoryEvictedCount > 0 ? "Older history rolled off to stay within memory/time limits. " : string.Empty) +
         (HistoryStatus is not ("Accepted" or "Cleared" or "NoAcceptedFrames")
             ? "The latest snapshot could not be added to history; current readings are separate. See Advanced Details."
             : "Older snapshots roll off as new source snapshots arrive.");
     public string HistoryStatistics => _historyStatistics; // Cached; accessibility reads do not recompute or allocate.
-    public string HistorySummary => $"Volatile RAM only — {HistoryFrameCount}/{InMemoryHistoryBuffer.MaximumFrames} frames; " +
+    public string HistorySummary => ShowRecordedSession ? $"Captured RAM session — {RecordedFrameCount}/300 frames; {RecordingPayloadBytes}/8388608 accounted bytes. Not saved. Original timestamp/unit/source/quality/gaps retained; this is not the rolling Live history." : $"Volatile RAM only — {HistoryFrameCount}/{InMemoryHistoryBuffer.MaximumFrames} frames; " +
         $"{HistoryPayloadBytes}/{InMemoryHistoryBuffer.MaximumPayloadBytes} accounted bytes; " +
         $"{HistoryEvictedCount} evicted; {HistoryStatus}. Historical source values, NOT live or saved. " +
         "5-minute age advances with accepted source frames, not the display clock.";
@@ -488,7 +573,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     public void ClearHistory()
     {
-        if (!CanUseIdleHistory || _monitoringCancellation is not null) { throw new InvalidOperationException("HistoryClearNotReady"); }
+        if (ShowRecordedSession || !CanUseIdleHistory || _monitoringCancellation is not null) { throw new InvalidOperationException("HistoryClearNotReady"); }
         ClearHistoryCore(); // Does not reset the source high-water mark or current cards.
     }
 
@@ -522,6 +607,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             var previous = _lastAccepted;
             var previousCounters = _lastCounterAccepted;
             var previousHealth = _storageHealth;
+            var recordingGeneration = _recordingGeneration;
             var result = await Task.Run(async () =>
             {
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -594,6 +680,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             }
 
             HistoryStatus = outcome.ToString();
+            CaptureRamFrame(result.Frame, recordingGeneration);
             UpdateHistoryReadings();
             SetCards(observations.Select(MetricCard.FromObservation).ToArray());
             if (!monitoringRead || State != DashboardState.Ready) { SetState(DashboardState.Ready); }
@@ -803,6 +890,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public async Task StopMonitoringAsync()
     {
         if (_monitoringCancellation is { } cancellation) { await cancellation.CancelAsync(); }
+        FinishRamRecording("Live stopped"); NotifyRecording();
         if (_monitoringTask is { } task) { await task; }
         else if (ExtendedSessions && (_monitoringPreparation || (_monitoringUsed && State == DashboardState.Stopped)))
         {
@@ -858,6 +946,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             _monitoringPreparation = false;
             drain = _drained?.Task;
         }
+        FinishRamRecording("Live stopped"); NotifyRecording();
 
         SetCards(MissingCards("MonitorStopped"));
         SetState(drain is null && _provider is not IsolatedObservationProvider ? DashboardState.Stopped : DashboardState.Stopping);
@@ -885,7 +974,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         SetState(DashboardState.Stopped);
         _lastAccepted = null;
         _lastCounterAccepted = null;
-        if (!preserveHistory) { ClearHistoryCore(); }
+        if (!preserveHistory) { ClearHistoryCore(); ClearRamRecording(); }
     }
 
     public async ValueTask DisposeAsync()
@@ -1032,13 +1121,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private void UpdateHistoryReadings()
     {
-        if (_historySnapshot is not { Frames.Count: > 0 } snapshot || _selectedHistoryMetric is not { } metric)
+        IReadOnlyList<HistoryFrame>? frames = ShowRecordedSession ? _recordedFrames : _historySnapshot?.Frames;
+        if (frames is not { Count: > 0 } || _selectedHistoryMetric is not { } metric)
         {
             if (_historyReadings.Count > 0) { _historyReadings.Clear(); }
         }
         else
         {
-            var first = snapshot.Frames[0].Observations.Single(item => item.Capability.MetricId == metric);
+            var first = frames[0].Observations.Single(item => item.Capability.MetricId == metric);
             var removed = 0;
             while (removed < _historyReadings.Count && !ReferenceEquals(_historyReadings[removed], first)) { removed++; }
             if (removed == _historyReadings.Count)
@@ -1049,10 +1139,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             {
                 for (var index = 0; index < removed; index++) { _historyReadings.RemoveAt(0); }
             }
+            // A captured session may share the first frame but end before the rolling view.
+            while (_historyReadings.Count > frames.Count) { _historyReadings.RemoveAt(_historyReadings.Count - 1); }
             // Evict before appending: the live projection never exceeds the snapshot's300-frame bound.
-            for (var index = _historyReadings.Count; index < snapshot.Frames.Count; index++)
+            for (var index = _historyReadings.Count; index < frames.Count; index++)
             {
-                _historyReadings.Add(snapshot.Frames[index].Observations.Single(item => item.Capability.MetricId == metric));
+                _historyReadings.Add(frames[index].Observations.Single(item => item.Capability.MetricId == metric));
             }
         }
         var statistics = DescribeHistoryStatistics();
@@ -1263,7 +1355,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     }
 
     private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(ReadingSummary), nameof(RefreshGuidance),
-        nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails)];
+        nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails)];
     private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory)];
 }

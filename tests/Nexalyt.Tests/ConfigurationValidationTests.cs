@@ -302,7 +302,7 @@ public sealed partial class ConfigurationValidationTests
     }
 
     [TestMethod]
-    public void DashboardKeepsSystemColorsAccessibleActionsAndInactiveComposition()
+    public void DashboardKeepsSemanticThemeAccessibleActionsAndInactiveComposition()
     {
         var root = FindRoot();
         var document = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml"));
@@ -314,10 +314,9 @@ public sealed partial class ConfigurationValidationTests
         var windowStyle = theme.Descendants().Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt.Dashboard");
         Assert.AreEqual("{DynamicResource Nexalyt.SurfaceBrush}", windowStyle.Elements().Single(element => element.Attribute("Property")?.Value == "Background").Attribute("Value")!.Value);
         Assert.AreEqual("{DynamicResource Nexalyt.TextBrush}", windowStyle.Elements().Single(element => element.Attribute("Property")?.Value == "Foreground").Attribute("Value")!.Value);
-        Assert.AreEqual("{DynamicResource {x:Static SystemColors.WindowColorKey}}", theme.Descendants()
-            .Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt.SurfaceBrush").Attribute("Color")!.Value);
-        Assert.AreEqual("{DynamicResource {x:Static SystemColors.WindowTextColorKey}}", theme.Descendants()
-            .Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt.TextBrush").Attribute("Color")!.Value);
+        foreach (var key in new[] { "Surface", "Text", "Panel", "Border", "Accent" })
+        { Assert.IsNotNull(theme.Descendants().Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt." + key + "Brush")); }
+        Assert.IsFalse(theme.Descendants().Any(element => element.Name.LocalName is "Storyboard" or "DropShadowEffect" or "BlurEffect"));
         Assert.AreEqual("True", document.Root.Attribute("UseLayoutRounding")!.Value);
         Assert.AreEqual("{Binding ElementName=RefreshButton}", document.Root.Attribute("FocusManager.FocusedElement")!.Value);
         foreach (var grid in document.Descendants().Where(element => element.Name.LocalName == "DataGrid"))
@@ -327,7 +326,7 @@ public sealed partial class ConfigurationValidationTests
         Assert.AreEqual("PerMonitorV2", manifest.Descendants(settings + "dpiAwareness").Single().Value);
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         var buttons = document.Descendants(presentation + "Button").ToArray();
-        Assert.AreEqual(8, buttons.Length);
+        Assert.AreEqual(9, buttons.Length);
         foreach (var button in buttons)
         {
             Assert.IsTrue(button.Attribute("Content")!.Value.StartsWith('_'));

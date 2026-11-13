@@ -69,11 +69,13 @@
           </StackPanel.Style>
           <TextBlock Text="{Binding RecordingStatus}" TextWrapping="Wrap" Margin="0,0,0,12" />
           <WrapPanel Margin="0,0,0,16">
-            <Button x:Name="StartRecordingButton" Content="_Start Recording" IsEnabled="{Binding CanStartRecording}"
-                    AutomationProperties.Name="Start session recording, unavailable" Style="{DynamicResource Nexalyt.ActionButton}" />
-            <Button x:Name="StopRecordingButton" Content="_Stop Recording" IsEnabled="{Binding CanStopRecording}"
-                    AutomationProperties.Name="Stop session recording, unavailable" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="StartRecordingButton" Content="_Start Recording (RAM)" Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}"
+                    AutomationProperties.Name="Start bounded RAM session capture, nothing saved" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="StopRecordingButton" Content="_Stop Recording" Click="OnStopRecording" IsEnabled="{Binding CanStopRecording}"
+                    AutomationProperties.Name="Stop RAM session capture, leave Live running" Style="{DynamicResource Nexalyt.ActionButton}" />
 
+            <Button x:Name="ClearRecordingButton" Content="_Clear captured session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
+                    AutomationProperties.Name="Clear only the captured RAM session" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
         </StackPanel>
         <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
@@ -121,7 +123,7 @@
                         SelectionMode="Single" SelectionUnit="FullRow" KeyboardNavigation.TabNavigation="Once"
                         AutomationProperties.Name="Unassigned source counters, not physical device measurements">
                 <DataGrid.Style>
-                  <Style TargetType="DataGrid">
+                  <Style TargetType="DataGrid" BasedOn="{StaticResource Nexalyt.Table}">
                     <Style.Triggers>
                       <DataTrigger Binding="{Binding ElementName=PerformanceCounterGrid, Path=Items.Count}" Value="0">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -261,6 +263,8 @@
       </GroupBox>
       <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
         <StackPanel>
+          <CheckBox Content="View captured RAM session (not saved)" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
+                    AutomationProperties.Name="Switch between captured RAM session and rolling Live history" Margin="0,0,0,8" />
           <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />
           <TextBlock x:Name="HistoryStatisticsText" Text="{Binding HistoryStatistics}" TextWrapping="Wrap" Margin="0,4,0,8" />
           <WrapPanel>
@@ -271,7 +275,7 @@
             <Button Content="_Clear RAM history" Click="OnClearHistory" IsEnabled="{Binding CanClearHistory}"
                     AutomationProperties.Name="Clear volatile history only" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
-          <DataGrid x:Name="HistoryGrid" ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
+          <DataGrid x:Name="HistoryGrid" Style="{DynamicResource Nexalyt.Table}" ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
                     SelectionMode="Single" SelectionUnit="FullRow" RowDetailsVisibilityMode="VisibleWhenSelected"
                     KeyboardNavigation.TabNavigation="Once"
                     ClipboardCopyMode="None"

@@ -1512,6 +1512,148 @@ public sealed class MonitoringSessionTests
         Assert.AreEqual(0, source.Calls); Assert.IsFalse(model.DiagnosticsEnabled);
     }
 
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task RamRecordingStopsIndependentlyAndRetainedSessionDoesNotRollWithLiveHistory()
+    {
+        var source = new SuppliedProvider { Quality = MeasurementQuality.Measured, MissingAt = 2 }; var clock = new FastDelayClock();
+        await using var model = new MainViewModel(source, clock, enableMonitoring: true, extendedSessions: true, privatePreview: true);
+        Assert.IsFalse(model.CanStartRecording);
+        Task? stop = null; var seen = 0;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == seen) { return; }
+            seen = model.MonitoringSamples;
+            if (model.MonitoringSamples == 1) { model.StartRecording(); }
+            if (model.MonitoringSamples == 4)
+            {
+                model.StopRecording();
+                Assert.AreEqual(3, model.RecordedFrameCount); Assert.AreEqual(DashboardState.Ready, model.State);
+                Assert.IsTrue(model.CanStopMonitoring); Assert.IsFalse(model.CanStartRecording);
+                Assert.ThrowsExactly<InvalidOperationException>(model.StartRecording);
+                Assert.AreEqual(1L, model.HistoryReadings[0].Sequence); Assert.AreEqual(3L, model.HistoryReadings[^1].Sequence);
+                Assert.IsNull(model.HistoryReadings[1].Measurement.Value);
+                Assert.AreEqual(MeasurementQuality.Unavailable, model.HistoryReadings[1].Measurement.Quality);
+            }
+            if (model.MonitoringSamples == 6) { stop = model.StopMonitoringAsync(); }
+        };
+        await PumpTrialAsync(model.StartMonitoringAsync()); if (stop is not null) { await stop; }
+        Assert.AreEqual(6, source.Calls); Assert.AreEqual(3, model.RecordedFrameCount); Assert.AreEqual(3, model.HistoryReadings.Count);
+        Assert.AreEqual(6, model.HistoryFrameCount); StringAssert.Contains(model.RecordingStatus, "Nothing is saved");
+        model.ShowRecordedSession = false; Assert.AreEqual(6, model.HistoryReadings.Count);
+        model.ShowRecordedSession = true; Assert.AreEqual(3, model.HistoryReadings.Count);
+        model.ClearRecording(); Assert.AreEqual(0, model.RecordedFrameCount); Assert.AreEqual(0, model.RecordingPayloadBytes);
+        Assert.AreEqual(6, model.HistoryReadings.Count); Assert.IsFalse(model.CanStartRecording);
+        await model.StopAsync(); Assert.AreEqual(0, model.HistoryReadings.Count);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow("frames")]
+    [DataRow("bytes")]
+    [DataRow("age")]
+    [DataRow("fault")]
+    public async Task RamSessionStopsAtBudgetOrSourceFailureWithoutStoppingHealthyLive(string scenario)
+    {
+        var caps = scenario == "bytes" ? Enumerable.Range(0, 48).Select(i =>
+            new MetricCapability(new string('m', 100) + i, "%", new string('a', 128), new string('s', 128))).ToArray() :
+            new[] { new MetricCapability("cpu.utilization", "%", "SuppliedOnly", "test-only") };
+        var source = new SuppliedProvider
+        {
+            Quality = MeasurementQuality.Measured,
+            Capabilities = caps,
+            SourceStep = scenario == "age" ? 2000 : 20,
+            FaultAfter = scenario == "fault" ? 4 : int.MaxValue
+        };
+        await using var model = new MainViewModel(source, new FastDelayClock(), enableMonitoring: true, extendedSessions: true, privatePreview: true);
+        Task? stop = null; var seen = 0; var sawBound = false;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == seen) { return; }
+            seen = model.MonitoringSamples;
+            Assert.IsTrue(model.RecordedFrameCount <= 300 && model.RecordingPayloadBytes <= 8 * 1024 * 1024);
+            if (model.MonitoringSamples == 1) { model.StartRecording(); }
+            else if (scenario != "fault" && !model.CanStopRecording && stop is null)
+            {
+                sawBound = true; Assert.AreEqual(DashboardState.Ready, model.State); Assert.IsTrue(model.CanStopMonitoring);
+                stop = model.StopMonitoringAsync();
+            }
+        };
+        await PumpTrialAsync(model.StartMonitoringAsync()); if (stop is not null) { await stop; }
+        Assert.IsTrue(model.RecordedFrameCount > 0); Assert.IsFalse(model.CanStopRecording);
+        if (scenario == "frames") { Assert.AreEqual(300, model.RecordedFrameCount); StringAssert.Contains(model.RecordingStatus, "300-frame limit"); }
+        if (scenario == "bytes") { Assert.IsTrue(model.RecordedFrameCount < 300); StringAssert.Contains(model.RecordingStatus, "Memory budget"); }
+        if (scenario == "age") { Assert.IsTrue(model.RecordedFrameCount < 300); StringAssert.Contains(model.RecordingStatus, "Five-minute limit"); }
+        if (scenario == "fault") { StringAssert.Contains(model.RecordingStatus, "Live stopped"); }
+        else { Assert.IsTrue(sawBound); }
+        await model.StopAsync(); Assert.AreEqual(0, model.RecordedFrameCount); Assert.AreEqual(0, model.RecordingPayloadBytes);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task RamSessionStartAndStopFenceAnAlreadyInFlightRead(bool startDuringRead)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var source = new SuppliedProvider { Quality = MeasurementQuality.Measured };
+        source.BeforeRead = async token => { if (source.Calls == 2) { entered.TrySetResult(); await release.Task.WaitAsync(token); } };
+        await using var model = new MainViewModel(source, new FastDelayClock(), enableMonitoring: true, extendedSessions: true, privatePreview: true);
+        Task? stop = null; var seen = 0;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == seen) { return; }
+            seen = model.MonitoringSamples;
+            if (model.MonitoringSamples == 1 && !startDuringRead) { model.StartRecording(); }
+            if (model.MonitoringSamples == 3) { if (model.CanStopRecording) { model.StopRecording(); } stop = model.StopMonitoringAsync(); }
+        };
+        var run = model.StartMonitoringAsync();
+        try
+        {
+            await PumpTrialAsync(entered.Task);
+            if (startDuringRead) { model.StartRecording(); } else { model.StopRecording(); }
+            release.TrySetResult(); await PumpTrialAsync(run); if (stop is not null) { await stop; }
+            Assert.AreEqual(startDuringRead ? 1 : 0, model.RecordedFrameCount);
+            if (startDuringRead) { Assert.AreEqual(2L, model.HistoryReadings[0].Sequence); }
+        }
+        finally { release.TrySetResult(); await model.StopMonitoringAsync(); }
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void DarkThemeCanRestoreSystemContrastWithoutTouchingWindowsSettings()
+    {
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(model);
+        var closed = false; var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) => frame.Continue = false;
+        window.Closed += (_, _) => { closed = true; frame.Continue = false; };
+        try
+        {
+            window.ApplyContrastTheme(false); var dark = window.Resources["Nexalyt.SurfaceBrush"];
+            window.ApplyTemplate();
+            var selector = (ComboBox)window.FindName("HistoryMetricSelector");
+            var label = ((WrapPanel)selector.Parent).Children.OfType<Label>().Single();
+            label.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreSame(window.Resources["Nexalyt.TextBrush"], label.Foreground, "Metric label must remain readable on the Dark surface.");
+            window.ApplyContrastTheme(true); Assert.AreSame(SystemColors.WindowBrush, window.Resources["Nexalyt.SurfaceBrush"]);
+            Assert.AreSame(SystemColors.WindowTextBrush, window.Resources["Nexalyt.TextBrush"]);
+            window.ApplyContrastTheme(false); Assert.AreSame(dark, window.Resources["Nexalyt.SurfaceBrush"]);
+            Assert.IsFalse(model.CanStartRecording); Assert.IsFalse(model.CanStartMonitoring);
+        }
+        finally
+        {
+            window.Close();
+            if (!closed) { timer.Start(); Dispatcher.PushFrame(frame); }
+            timer.Stop(); Assert.IsTrue(closed);
+            var disposed = model.DisposeAsync().AsTask();
+            Assert.IsTrue(disposed.IsCompleted, "An inactive window has no read to drain.");
+            disposed.GetAwaiter().GetResult();
+        }
+    }
+
     private sealed class SuppliedProvider : IObservationProvider, IAsyncDisposable
     {
         private readonly Guid _session = Guid.NewGuid();
@@ -1520,6 +1662,8 @@ public sealed class MonitoringSessionTests
         public MeasurementQuality Quality { get; init; } = MeasurementQuality.Synthetic;
         public int Calls { get; private set; }
         public int FaultAfter { get; init; } = int.MaxValue;
+        public long SourceStep { get; init; } = 20;
+        public long MissingAt { get; init; } = -1;
         public Func<CancellationToken, Task>? BeforeRead { get; set; }
         public Func<Task>? BeforeDispose { get; set; }
         public ValueTask DisposeAsync() => new(BeforeDispose?.Invoke() ?? Task.CompletedTask);
@@ -1529,8 +1673,9 @@ public sealed class MonitoringSessionTests
             if (BeforeRead is { } read) { await read(cancellationToken); }
             if (sequence >= FaultAfter) { throw new InvalidOperationException("SuppliedFaultOnly"); }
             return Array.AsReadOnly(Capabilities.Select(capability => new MetricObservation(_session, "fixture", "fixture/v1", capability,
-                sequence, 10 + sequence * 20, 20 + sequence * 20, 1000, null, 0,
-                new(capability.MetricId, 42, "%", DateTimeOffset.UnixEpoch, Id, Quality, "FixtureOnly"))).ToArray());
+                sequence, 10 + sequence * SourceStep, 20 + sequence * SourceStep, 1000, null, 0,
+                new(capability.MetricId, sequence == MissingAt ? null : 42, "%", DateTimeOffset.UnixEpoch, Id,
+                    sequence == MissingAt ? MeasurementQuality.Unavailable : Quality, "FixtureOnly"))).ToArray());
         }
     }
 }

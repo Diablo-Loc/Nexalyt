@@ -16,6 +16,9 @@ public partial class MainWindow : Window
     private bool _closing;
     private bool _allowClose;
     private bool _powerSubscribed;
+    private bool _themeSubscribed;
+    private int _themePosted;
+    private readonly Dictionary<string, object> _darkBrushes = [];
     private int _powerPosted;
     private readonly bool _developmentLab;
     private readonly Func<Task<DevelopmentLab.ProcessResources>> _readLabResources;
@@ -47,6 +50,9 @@ public partial class MainWindow : Window
                 System.Diagnostics.Stopwatch.GetTimestamp());
         }));
         InitializeComponent();
+        foreach (var key in new[] { "Surface", "Panel", "Control", "Text", "Muted", "Border", "Accent" })
+        { _darkBrushes.Add(key, Resources["Nexalyt." + key + "Brush"]); }
+        ApplyContrastTheme(SystemParameters.HighContrast);
         DataContext = viewModel;
         Loaded += OnLoaded;
         Closing += OnClosing;
@@ -62,6 +68,8 @@ public partial class MainWindow : Window
         }
 
         _loaded = true;
+        SystemParameters.StaticPropertyChanged += OnThemeParameterChanged;
+        _themeSubscribed = true;
         _viewModel.RecordDiagnostic(DiagnosticEvent.WindowLoaded);
         if (_viewModel.RequiresPowerNotifications)
         {
@@ -86,6 +94,31 @@ public partial class MainWindow : Window
         }
         if (_viewModel.CanStartMonitoring) { StartMonitoringButton.Focus(); }
         if (!_viewModel.RequiresPowerNotifications) { await RefreshIfReadyAsync(); }
+    }
+
+    internal void ApplyContrastTheme(bool highContrast)
+    {
+        foreach (var (key, brush) in _darkBrushes)
+        {
+            Resources["Nexalyt." + key + "Brush"] = !highContrast ? brush : key switch
+            {
+                "Surface" => SystemColors.WindowBrush,
+                "Panel" or "Control" => SystemColors.ControlBrush,
+                "Accent" => SystemColors.HighlightBrush,
+                "Muted" => SystemColors.GrayTextBrush,
+                _ => SystemColors.WindowTextBrush,
+            };
+        }
+    }
+
+    private void OnThemeParameterChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SystemParameters.HighContrast) || _closing || Interlocked.Exchange(ref _themePosted, 1) != 0) { return; }
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            Interlocked.Exchange(ref _themePosted, 0);
+            if (!_closing) { ApplyContrastTheme(SystemParameters.HighContrast); }
+        });
     }
 
     private async void OnRefresh(object sender, RoutedEventArgs e)
@@ -129,6 +162,19 @@ public partial class MainWindow : Window
             catch (System.IO.IOException) { /* Keep cleanup-unconfirmed guidance visible. */ }
         }
         catch (System.IO.IOException) { /* Retain explicit cleanup fault; never restart automatically. */ }
+    }
+
+    private void OnStartRecording(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.CanStartRecording) { _viewModel.StartRecording(); }
+    }
+    private void OnStopRecording(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.CanStopRecording) { _viewModel.StopRecording(); }
+    }
+    private void OnClearRecording(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.CanClearRecording) { _viewModel.ClearRecording(); }
     }
 
     private async void OnStopMonitoring(object sender, RoutedEventArgs e)
@@ -504,6 +550,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        if (_themeSubscribed) { SystemParameters.StaticPropertyChanged -= OnThemeParameterChanged; _themeSubscribed = false; }
         _viewModel.RecordDiagnostic(DiagnosticEvent.WindowClosed);
         _viewModel.ClearGuardFailure();
         DetachPowerEvents();
