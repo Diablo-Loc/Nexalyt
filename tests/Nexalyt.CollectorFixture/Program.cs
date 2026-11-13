@@ -29,7 +29,22 @@ internal static class Program
             {
                 var profile = CollectorProfile.Parse(selected, Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable),
                     Environment.GetEnvironmentVariable(CollectorProfile.NvmeSlotEnvironmentVariable) is { Length: 1 } slot && slot[0] is >= '0' and <= '7' ? slot[0] - '0' : null);
+                // Test-only slow bootstrap BEFORE worker/watchdog startup;no volume is opened.
+                if (profile.VolumeRoot == @"Y:\") { await Task.Delay(TimeSpan.FromSeconds(3)); }
                 var source = new PowerProvider("profile", profile);
+                if (profile.VolumeRoot == @"Z:\")
+                {
+                    // Untrusted supplied-data peer:prove the PARENT read deadline independently ofchild watchdog.
+                    var hello = await CollectorProtocol.ReadStartupAsync(input, default);
+                    if (hello.Nonce != nonce || hello.ProviderId != source.Id) { return CollectorWorker.ProtocolExitCode; }
+                    await CollectorProtocol.WriteStartupAsync(output, hello, default);
+                    var request = await CollectorProtocol.ReadRequestAsync(input, default);
+                    await Task.Delay(TimeSpan.FromSeconds(5));
+                    var values = await source.ReadAsync(default);
+                    await CollectorProtocol.WriteReplyAsync(output, new(1, request.RequestId, values.ToArray()), default);
+                    source.Dispose();
+                    return 0;
+                }
                 var result = await CollectorWorker.RunHostAsync(() => source, WindowsObservationProvider.ProviderId, input, output,
                     nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
                 return source.Disposals == 1 ? result : 96;
@@ -280,6 +295,8 @@ internal static class Program
         public IReadOnlyList<MetricCapability> Capabilities => _source.Capabilities;
         public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken token)
         {
+            //3s bootstrap plus1.2s supplied read must succeed with a fresh2s read allowance.
+            if (profile?.VolumeRoot == @"Y:\") { await Task.Delay(TimeSpan.FromMilliseconds(1200), token); }
             var values = await _source.ReadAsync(token);
             var result = values.Select(value => new MetricObservation(value.SessionId, "fixture", "1",
                 value.Capability, value.Sequence, value.CaptureStarted, value.CaptureCompleted, value.TimestampFrequency,

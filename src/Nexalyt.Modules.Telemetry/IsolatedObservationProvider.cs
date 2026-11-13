@@ -17,6 +17,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private FileStream[]? _artifacts;
     private Task? _startup;
     private readonly TimeSpan _readTimeout;
+    private readonly TimeSpan? _startupTimeout;
     private readonly bool _enableStorageHealth;
     private StorageHealthSnapshot? _storageHealth;
     private readonly bool _enableGpuInventory;
@@ -40,17 +41,17 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? _resources;
 
     public IsolatedObservationProvider(string executable, string sha256, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null, bool enablePerformanceCounters = false, bool enableStorageHealth = false)
-        : this(executable, sha256, providerId, capabilities, readTimeout, null, enableGpuInventory, profile, enablePerformanceCounters, enableStorageHealth) { }
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null, bool enablePerformanceCounters = false, bool enableStorageHealth = false, TimeSpan? startupTimeout = null)
+        : this(executable, sha256, providerId, capabilities, readTimeout, null, enableGpuInventory, profile, enablePerformanceCounters, enableStorageHealth, startupTimeout) { }
 
     public IsolatedObservationProvider(CollectorDeployment deployment, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null, bool enablePerformanceCounters = false, bool enableStorageHealth = false)
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, bool enableGpuInventory = false, CollectorProfile? profile = null, bool enablePerformanceCounters = false, bool enableStorageHealth = false, TimeSpan? startupTimeout = null)
         : this((deployment ?? throw new ArgumentNullException(nameof(deployment))).Executable,
-            deployment.ExecutableHash, providerId, capabilities, readTimeout, deployment, enableGpuInventory, profile, enablePerformanceCounters, enableStorageHealth)
+            deployment.ExecutableHash, providerId, capabilities, readTimeout, deployment, enableGpuInventory, profile, enablePerformanceCounters, enableStorageHealth, startupTimeout)
     { }
 
     private IsolatedObservationProvider(string executable, string sha256, string providerId,
-        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment, bool enableGpuInventory, CollectorProfile? profile, bool enablePerformanceCounters, bool enableStorageHealth)
+        IReadOnlyList<MetricCapability> capabilities, TimeSpan readTimeout, CollectorDeployment? deployment, bool enableGpuInventory, CollectorProfile? profile, bool enablePerformanceCounters, bool enableStorageHealth, TimeSpan? startupTimeout)
     {
         _executable = CollectorDeployment.ValidateExecutablePath(executable);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
@@ -83,6 +84,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         _catalog = Array.AsReadOnly(catalog);
         Id = providerId;
         _readTimeout = readTimeout;
+        if (startupTimeout is { } budget && (budget <= TimeSpan.Zero || budget > TimeSpan.FromSeconds(10)))
+        { throw new ArgumentOutOfRangeException(nameof(startupTimeout)); }
+        _startupTimeout = startupTimeout;
         if (profile is not null && (deployment is null || providerId != WindowsObservationProvider.ProviderId ||
             enableGpuInventory != profile.IsCombined || !catalog.SequenceEqual(profile.Capabilities)))
         { throw new ArgumentException("CollectorProfileCatalogMismatch", nameof(profile)); }
@@ -126,7 +130,8 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
 
     private async Task<IReadOnlyList<MetricObservation>> ReadCoreAsync(TaskCompletionSource drained, CancellationToken caller)
     {
-        var timeout = new CancellationTokenSource(_readTimeout);
+        var startupBudget = _process is null ? _startupTimeout : null;
+        var timeout = new CancellationTokenSource(startupBudget ?? _readTimeout);
         var attempt = CancellationTokenSource.CreateLinkedTokenSource(caller, _stop.Token, timeout.Token);
         var token = attempt.Token;
         var started = Stopwatch.GetTimestamp();
@@ -194,6 +199,10 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             }
 
             token.ThrowIfCancellationRequested();
+            if (startupBudget is { } budget)
+            {
+                await BeginMeasurementDeadlineAsync(timeout, started, budget, _readTimeout, token).ConfigureAwait(false);
+            }
             stage = "RequestExchange";
             var request = new CollectorProtocol.Request(CollectorProtocol.Version, Guid.NewGuid(), Id);
             _exchange = ExchangeAsync(_process, request, token);
@@ -305,6 +314,20 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             lock (_gate) { _drained = null; }
             drained.TrySetResult();
         }
+    }
+
+    // One explicit bootstrap-to-read transition;no additional timer,clock source or background work.
+    internal static async Task BeginMeasurementDeadlineAsync(CancellationTokenSource timeout,
+        long started, TimeSpan startupBudget, TimeSpan readBudget, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        // A delayed timer callback must not let late startup revive the measurement deadline.
+        if (Stopwatch.GetElapsedTime(started) >= startupBudget)
+        {
+            await timeout.CancelAsync().ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+        }
+        timeout.CancelAfter(readBudget);
     }
 
     private static async Task StartSessionAsync(Process process, CollectorProtocol.Startup startup, CancellationToken token)

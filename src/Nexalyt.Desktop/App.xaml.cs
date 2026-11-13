@@ -20,7 +20,8 @@ public partial class App : Application
             _lab = await Task.Run(() => DevelopmentLab.Open(manifest, privatePreview));
             provider = new IsolatedObservationProvider(_lab.Deployment, WindowsObservationProvider.ProviderId,
                 _lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: _lab.Profile.IsCombined, profile: _lab.Profile,
-                enablePerformanceCounters: _lab.Profile.IncludesPerformanceCounters, enableStorageHealth: _lab.Profile.IncludesStorageHealth);
+                enablePerformanceCounters: _lab.Profile.IncludesPerformanceCounters, enableStorageHealth: _lab.Profile.IncludesStorageHealth,
+                startupTimeout: _lab.IsPrivatePreview ? TimeSpan.FromSeconds(10) : null);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

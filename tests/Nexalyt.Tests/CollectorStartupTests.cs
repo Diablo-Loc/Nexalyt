@@ -505,6 +505,102 @@ public sealed class CollectorStartupTests
         Assert.IsFalse(source.CleanupPending, "Process/pipe exit confirmed,not successful query disposal.");
         await Assert.ThrowsExactlyAsync<IOException>(async () => await source.DisposeAsync());
     }
+    [TestMethod]
+    public async Task SeparateBootstrapBudgetAllowsSlowBootstrapThenAFreshTwoSecondRead()
+    {
+        var (deployment, _) = CopyDeployment(); var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, @"Y:\");
+        await using var provider = new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId,
+            profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: true, profile: profile, startupTimeout: TimeSpan.FromSeconds(10));
+        var clock = Stopwatch.StartNew();
+        Assert.HasCount(10, await provider.ReadAsync(default));
+        Assert.IsTrue(clock.Elapsed >= TimeSpan.FromSeconds(4), "Supplied3s bootstrap+1.2s read must exceed the old shared2s allowance.");
+        Assert.IsTrue(provider.CleanupPending); Assert.IsNull(provider.LastReadFailure);
+        Assert.HasCount(10, await provider.ReadAsync(default));
+        await provider.StopAsync(); Assert.IsFalse(provider.CleanupPending); Assert.AreEqual(0, provider.LastExitCode);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task LegacySharedDeadlineAndExplicitExpiredBootstrapCannotAdmitLateReady(bool explicitBudget)
+    {
+        var (deployment, _) = CopyDeployment(); var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, @"Y:\");
+        await using var provider = new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId,
+            profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: true, profile: profile,
+            startupTimeout: explicitBudget ? TimeSpan.FromSeconds(1) : null);
+        await Assert.ThrowsExactlyAsync<TimeoutException>(async () => await provider.ReadAsync(default));
+        Assert.IsTrue(provider.IsRetired); Assert.IsFalse(provider.CleanupPending); Assert.IsNotNull(provider.LastExitCode);
+        Assert.AreEqual("StartupHandshake", provider.LastReadFailure!.Value.Stage);
+        Assert.AreEqual("DeadlineExceeded", provider.LastReadFailure.Value.Cause); Assert.IsNull(provider.GpuInventory);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await provider.ReadAsync(default));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CallerCancellationOrStopDuringBootstrapCannotRestartOrLeaveOwnedWorker(bool stop)
+    {
+        var (deployment, _) = CopyDeployment(); var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, @"Y:\");
+        await using var provider = new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId,
+            profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: true, profile: profile, startupTimeout: TimeSpan.FromSeconds(10));
+        using var cancel = new CancellationTokenSource(); var read = provider.ReadAsync(cancel.Token).AsTask();
+        var wait = Stopwatch.StartNew();
+        while (!provider.CleanupPending && !read.IsCompleted && wait.Elapsed < TimeSpan.FromSeconds(5)) { await Task.Delay(10); }
+        Assert.IsTrue(provider.CleanupPending, "Exercise cancellation after the exact owned process starts.");
+        if (stop) { await provider.StopAsync(); } else { await cancel.CancelAsync(); }
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await read);
+        Assert.IsFalse(provider.CleanupPending); Assert.IsTrue(provider.IsRetired); Assert.IsNotNull(provider.LastExitCode);
+        Assert.AreEqual("Cancelled", provider.LastReadFailure!.Value.Cause); Assert.IsNull(provider.GpuInventory);
+    }
+
+    [TestMethod]
+    public async Task BootstrapOptInDoesNotExtendTheParentMeasurementDeadline()
+    {
+        var (deployment, _) = CopyDeployment(); var profile = CollectorProfile.Parse(CollectorProfile.CombinedName, @"Z:\");
+        await using var provider = new IsolatedObservationProvider(deployment, WindowsObservationProvider.ProviderId,
+            profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: true, profile: profile, startupTimeout: TimeSpan.FromSeconds(10));
+        await Assert.ThrowsExactlyAsync<TimeoutException>(async () => await provider.ReadAsync(default));
+        Assert.AreEqual("RequestExchange", provider.LastReadFailure!.Value.Stage);
+        Assert.AreEqual("DeadlineExceeded", provider.LastReadFailure.Value.Cause);
+        Assert.IsTrue(provider.LastReadFailure.Value.ElapsedMilliseconds < 5000, "Peer delays5s;parent mustnot wait forbootstrap10s orpublishit.");
+        Assert.IsFalse(provider.CleanupPending); Assert.IsNotNull(provider.LastExitCode); Assert.IsNull(provider.GpuInventory);
+    }
+
+    [TestMethod]
+    public async Task ElapsedBootstrapExpiryRejectsEvenWhenTheTimerCallbackHasNotFired()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var began = Stopwatch.GetTimestamp() - Stopwatch.Frequency * 11;
+        Assert.IsFalse(timeout.IsCancellationRequested); // Simulated delayed callback,without changing OS clock or threadpool.
+        await Assert.ThrowsAsync<OperationCanceledException>(() => IsolatedObservationProvider.BeginMeasurementDeadlineAsync(
+            timeout, began, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(2), linked.Token));
+        Assert.IsTrue(timeout.IsCancellationRequested); Assert.IsTrue(linked.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task CancelledBootstrapTransitionCannotReviveTheReadToken()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var caller = new CancellationTokenSource();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, caller.Token);
+        caller.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => IsolatedObservationProvider.BeginMeasurementDeadlineAsync(
+            timeout, Stopwatch.GetTimestamp(), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(2), linked.Token));
+        Assert.IsTrue(linked.IsCancellationRequested); Assert.IsFalse(timeout.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    [DataRow(0L)]
+    [DataRow(-1L)]
+    [DataRow(100000001L)]
+    public void InvalidBootstrapOptInIsRejectedBeforeAnyLaunch(long ticks)
+    {
+        var error = Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new IsolatedObservationProvider(Fixture, new string('A', 64),
+            "fixture/bootstrap", [Capability], TimeSpan.FromSeconds(2), startupTimeout: TimeSpan.FromTicks(ticks)));
+        Assert.AreEqual("startupTimeout", error.ParamName);
+    }
+
     private static (CollectorDeployment Deployment, Dictionary<string, string> Hashes) CopyDeployment()
     {
         var directory = Path.Combine(Path.GetTempPath(), "Nexalyt-collector-" + Guid.NewGuid().ToString("N"));
