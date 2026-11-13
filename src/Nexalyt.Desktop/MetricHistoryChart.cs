@@ -20,6 +20,9 @@ public sealed class MetricHistoryChart : Control
         typeof(MetricHistoryChart), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty LineBrushProperty = DependencyProperty.Register(nameof(LineBrush), typeof(Brush),
         typeof(MetricHistoryChart), new FrameworkPropertyMetadata(Brushes.DodgerBlue, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty SelectedIndexProperty = DependencyProperty.Register(nameof(SelectedIndex), typeof(int),
+        typeof(MetricHistoryChart), new FrameworkPropertyMetadata(-1, FrameworkPropertyMetadataOptions.AffectsRender));
+    public int SelectedIndex { get => (int)GetValue(SelectedIndexProperty); set => SetValue(SelectedIndexProperty, value); }
     private INotifyCollectionChanged? _listening;
 
     public MetricHistoryChart()
@@ -96,6 +99,13 @@ public sealed class MetricHistoryChart : Control
         Text(drawingContext, first.Measurement.TimestampUtc.ToString(timeFormat, CultureInfo.InvariantCulture), new Point(plot.Left, plot.Bottom + 9), plot.Width / 2 - 4);
         var end = last.Measurement.TimestampUtc.ToString(timeFormat, CultureInfo.InvariantCulture) + " UTC";
         Text(drawingContext, end, new Point(plot.Left + plot.Width / 2, plot.Bottom + 9), plot.Width / 2, TextAlignment.Right);
+        if (SelectedIndex >= 0 && SelectedIndex < series.Count)
+        {
+            var x = span == 0 ? plot.Left + plot.Width / 2 : plot.Left + plot.Width *
+                ((double)(series[SelectedIndex].CaptureCompleted - first.CaptureCompleted) / span);
+            var cursor = new Pen(Foreground, 1) { DashStyle = DashStyles.Dash }; if (cursor.CanFreeze) { cursor.Freeze(); }
+            drawingContext.DrawLine(cursor, new Point(x, plot.Top), new Point(x, plot.Bottom));
+        }
         if (numeric == 0) { Message(drawingContext, "N/A — no numeric samples; missing is not zero"); return; }
 
         // Normalize before subtraction so even finite extreme values cannot overflow the scale.

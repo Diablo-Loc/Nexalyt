@@ -45,6 +45,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private readonly ObservableCollection<MetricObservation> _historyReadings = [];
     private HistorySnapshot? _historySnapshot;
     private string? _selectedHistoryMetric;
+    private bool _updatingHistory, _followLatestHistory = true;
+    private MetricObservation? _selectedHistoryReading;
+    private Guid _historySelectionSession;
+    private long? _historySelectionSequence;
+    private int _historySelectionIndex = -1;
+    private IReadOnlyList<MetricCard> _historySampleCards = Array.Empty<MetricCard>();
+    private string _historySelectionStatus = "No historical sample selected.";
     private string _historyStatistics = "No retained numeric samples.";
     private IReadOnlyList<MetricObservation>? _lastAccepted;
     private StorageHealthSnapshot? _storageHealth;
@@ -1156,32 +1163,38 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private void UpdateHistoryReadings()
     {
-        IReadOnlyList<HistoryFrame>? frames = ShowRecordedSession ? _recordedFrames : _historySnapshot?.Frames;
-        if (frames is not { Count: > 0 } || _selectedHistoryMetric is not { } metric)
+        _updatingHistory = true;
+        try
         {
-            if (_historyReadings.Count > 0) { _historyReadings.Clear(); }
-        }
-        else
-        {
-            var first = frames[0].Observations.Single(item => item.Capability.MetricId == metric);
-            var removed = 0;
-            while (removed < _historyReadings.Count && !ReferenceEquals(_historyReadings[removed], first)) { removed++; }
-            if (removed == _historyReadings.Count)
+            IReadOnlyList<HistoryFrame>? frames = ShowRecordedSession ? _recordedFrames : _historySnapshot?.Frames;
+            if (frames is not { Count: > 0 } || _selectedHistoryMetric is not { } metric)
             {
-                if (removed > 0) { _historyReadings.Clear(); } // Metric switch or no retained overlap.
+                if (_historyReadings.Count > 0) { _historyReadings.Clear(); }
             }
             else
             {
-                for (var index = 0; index < removed; index++) { _historyReadings.RemoveAt(0); }
-            }
-            // A captured session may share the first frame but end before the rolling view.
-            while (_historyReadings.Count > frames.Count) { _historyReadings.RemoveAt(_historyReadings.Count - 1); }
-            // Evict before appending: the live projection never exceeds the snapshot's300-frame bound.
-            for (var index = _historyReadings.Count; index < frames.Count; index++)
-            {
-                _historyReadings.Add(frames[index].Observations.Single(item => item.Capability.MetricId == metric));
+                var first = frames[0].Observations.Single(item => item.Capability.MetricId == metric);
+                var removed = 0;
+                while (removed < _historyReadings.Count && !ReferenceEquals(_historyReadings[removed], first)) { removed++; }
+                if (removed == _historyReadings.Count)
+                {
+                    if (removed > 0) { _historyReadings.Clear(); } // Metric switch or no retained overlap.
+                }
+                else
+                {
+                    for (var index = 0; index < removed; index++) { _historyReadings.RemoveAt(0); }
+                }
+                // A captured session may share the first frame but end before the rolling view.
+                while (_historyReadings.Count > frames.Count) { _historyReadings.RemoveAt(_historyReadings.Count - 1); }
+                // Evict before appending: the live projection never exceeds the snapshot's300-frame bound.
+                for (var index = _historyReadings.Count; index < frames.Count; index++)
+                {
+                    _historyReadings.Add(frames[index].Observations.Single(item => item.Capability.MetricId == metric));
+                }
             }
         }
+        finally { _updatingHistory = false; }
+        RefreshHistorySelection();
         var statistics = DescribeHistoryStatistics();
         if (_historyStatistics != statistics)
         {
@@ -1189,6 +1202,91 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             PropertyChanged?.Invoke(this, new(nameof(HistoryStatistics)));
         }
         PropertyChanged?.Invoke(this, new(nameof(HistoryReadings)));
+    }
+
+    public bool FollowLatestHistory
+    {
+        get => _followLatestHistory;
+        set
+        {
+            if (_updatingHistory || value == _followLatestHistory) { return; }
+            _followLatestHistory = value;
+            RefreshHistorySelection();
+        }
+    }
+    public int HistorySelectionMaximum => Math.Max(0, _historyReadings.Count - 1);
+    public bool HasHistorySamples => _historyReadings.Count > 0;
+    public int HistorySelectionIndex
+    {
+        get => _historySelectionIndex;
+        set
+        {
+            // Slider/ItemsControl coercion during collection changes is not user intent.
+            if (!_updatingHistory && value >= 0 && value < _historyReadings.Count)
+            { SelectedHistoryReading = _historyReadings[value]; }
+        }
+    }
+    public MetricObservation? SelectedHistoryReading
+    {
+        get => _selectedHistoryReading;
+        set
+        {
+            if (_updatingHistory || value is null || (!_followLatestHistory && ReferenceEquals(value, _selectedHistoryReading))) { return; }
+            if (!_historyReadings.Any(item => ReferenceEquals(item, value))) { return; }
+            _historySelectionSession = value.SessionId; _historySelectionSequence = value.Sequence;
+            _followLatestHistory = false;
+            RefreshHistorySelection();
+        }
+    }
+    // Following moves the chart cursor, not table keyboard focus/scroll. An explicit row selection pins it.
+    public MetricObservation? SelectedHistoryTableReading
+    {
+        get => _followLatestHistory ? null : _selectedHistoryReading;
+        set => SelectedHistoryReading = value;
+    }
+    public IReadOnlyList<MetricCard> HistorySampleCards => _historySampleCards;
+    public string HistorySelectionStatus => _historySelectionStatus;
+
+    private void RefreshHistorySelection()
+    {
+        IReadOnlyList<HistoryFrame>? frames = ShowRecordedSession ? _recordedFrames : _historySnapshot?.Frames;
+        var index = -1;
+        if (frames is { Count: > 0 } && _historyReadings.Count == frames.Count)
+        {
+            if (_followLatestHistory) { index = frames.Count - 1; }
+            else if (_historySelectionSequence is { } sequence)
+            {
+                for (var i = 0; i < frames.Count; i++)
+                {
+                    if (frames[i].Observations[0].SessionId == _historySelectionSession && frames[i].Sequence == sequence) { index = i; break; }
+                }
+            }
+        }
+        _historySelectionIndex = index;
+        _selectedHistoryReading = index >= 0 ? _historyReadings[index] : null;
+        if (index >= 0)
+        {
+            var frame = frames![index];
+            _historySelectionSession = frame.Observations[0].SessionId; _historySelectionSequence = frame.Sequence;
+            if (_historySampleCards.Count == 0 || !ReferenceEquals(_historySampleCards[0].Observation, frame.Observations[0]))
+            { _historySampleCards = Array.AsReadOnly(frame.Observations.Select(MetricCard.FromObservation).ToArray()); }
+            var utc = frame.Observations.Min(item => item.Measurement.TimestampUtc);
+            _historySelectionStatus = string.Create(CultureInfo.InvariantCulture,
+                $"Historical sample {index + 1}/{frames.Count} — {utc:yyyy-MM-dd HH:mm:ss.fff} UTC. Source quality is retained; these values are not Live or saved.");
+        }
+        else
+        {
+            _historySampleCards = Array.Empty<MetricCard>();
+            _historySelectionStatus = _historySelectionSequence is null ? "No historical sample selected."
+                : "Selected sample is not retained in this view. Choose another sample or Follow latest; no value is substituted.";
+        }
+        // Publish together after all selection state is coherent; WPF can synchronously coerce slider/row bindings.
+        _updatingHistory = true;
+        try
+        {
+            foreach (var name in HistorySelectionProperties) { PropertyChanged?.Invoke(this, new(name)); }
+        }
+        finally { _updatingHistory = false; }
     }
 
     private string DescribeHistoryStatistics()
@@ -1391,6 +1489,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(ReadingSummary), nameof(RefreshGuidance),
         nameof(HistoryChartCaption), nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails)];
+    private static readonly string[] HistorySelectionProperties = [nameof(HistorySelectionMaximum), nameof(HasHistorySamples),
+        nameof(HistorySelectionIndex), nameof(SelectedHistoryReading), nameof(SelectedHistoryTableReading), nameof(HistorySampleCards), nameof(HistorySelectionStatus), nameof(FollowLatestHistory)];
     private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory), nameof(HistoryChartCaption)];
 }

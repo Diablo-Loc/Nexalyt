@@ -162,7 +162,10 @@ internal sealed class WindowsRecordingFileApi(SecurityIdentifier expectedUser) :
         if (!Environment.Is64BitProcess || directory == 0 || directory == -1 || !RecordingFileBoundary.ValidLeaf(child) || !child.EndsWith(".nxlrec", StringComparison.Ordinal))
         { throw new RecordingBoundaryException(RecordingBoundaryCode.InvalidPath); }
         var name = Encoding.Unicode.GetBytes(child);
-        var bytes = new byte[20 + name.Length + 2]; // x64 FILE_RENAME_INFO:BOOLEAN/union0,root8,length16,name20; NUL included.
+        // Reserve the aligned x64 structure size (24) plus the UTF-16 payload, not just offset20 + NUL.
+        // FILE_RENAME_INFORMATION sizing: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information
+        // Filename still starts at20; the remaining zero padding includes its terminator. Runtime87 is not yet resolved.
+        var bytes = new byte[24 + name.Length];
         // bytes0..7 zero: ReplaceIfExists=false, no extended/POSIX flags.
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(8), directory);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(16), (uint)name.Length);

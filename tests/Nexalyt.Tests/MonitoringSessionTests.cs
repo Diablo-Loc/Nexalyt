@@ -1545,6 +1545,13 @@ public sealed class MonitoringSessionTests
         Assert.AreEqual(6, source.Calls); Assert.AreEqual(3, model.RecordedFrameCount); Assert.AreEqual(3, model.HistoryReadings.Count);
         Assert.AreEqual(6, model.HistoryFrameCount); StringAssert.Contains(model.RecordingStatus, "Nothing is saved");
         Assert.AreEqual(retainedDetails, model.RecordingDetails, "Live must not change the retained session summary.");
+        model.HistorySelectionIndex = 0;
+        Assert.AreEqual(1L, model.SelectedHistoryReading!.Sequence);
+        model.HistorySelectionIndex = 1;
+        Assert.IsNull(model.SelectedHistoryReading!.Measurement.Value);
+        Assert.AreEqual("N/A", model.HistorySampleCards.Single().ValueText);
+        model.HistorySelectionIndex = 2;
+        Assert.AreEqual(3L, model.SelectedHistoryReading!.Sequence);
         model.ShowRecordedSession = false; Assert.AreEqual(6, model.HistoryReadings.Count);
         model.ShowRecordedSession = true; Assert.AreEqual(3, model.HistoryReadings.Count);
         model.ClearRecording(); Assert.AreEqual(0, model.RecordedFrameCount); Assert.AreEqual(0, model.RecordingPayloadBytes);

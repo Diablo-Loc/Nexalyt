@@ -1,5 +1,9 @@
 # ADR0014 - Managed recording files for Phase01E2
 
+## Buffer sizing correction - 2026-11-13
+
+Following the actual Rename87, review found conservative x64 buffer sizing below the WDK FILE_RENAME_INFORMATION allocation contract: offset20 + filename bytes +2 was100 bytes for the39-character leaf, versus aligned sizeof24 + filename bytes=102. An independent sequential-layout ABI fixture fails the old allocation. Reserve24+payload (filename offset20/length/RootDirectory/nonreplacement remain unchanged); no new import, access, fallback or activation. Exact native canonical-LF pin becomes50350CABE2A5C3FDA15CE7DB524B2D23664131FE5F4D7F968163B79E2E694A05; policy pin unchanged. Scoped60/60 fake/ABI/binding cases pass. This is conservative sizing aligned with the [WDK rename structure contract](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information), NOT evidence that Win32 error87 is solved or that this was its sole cause. Actual corrected rename/reopen/recovery, hostile containment and durability remain unverified; HR12 Open, writer dormant. Earlier runtime failure/source pins below are historical evidence, not overwritten.
+
 ## Current-host observation - 2026-11-13
 
 Latest owner selected this laptop for safe synthetic lab work. ONE bounded empty-file smoke USED1/1: Rename failed Win3287/PublicationUncertain, helper exit1 kernel-confirmed without kill, partial preserved. No final reopen/recovery/content proof; HR12 Open, file backend inactive. No validation weakening, automatic retry or unsafe link/ACL/crash testing on the host. See the current-host section in the existing Phase01 plan for exact scope/evidence; this supersedes earlier no-invocation/awaiting-machine wording only. No proven root cause or production design change follows from87 alone.

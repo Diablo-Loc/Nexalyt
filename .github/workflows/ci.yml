@@ -36,6 +36,8 @@ jobs:
           global-json-file: Nexalyt/global.json
       - name: Verify Nexalyt Phase 00 including YAML TOML safety and archive regressions
         run: ./scripts/verify.ps1
+      - name: Verify inactive portable package (no native launch)
+        run: ./scripts/package-preview.ps1 -OutputDirectory artifacts/ci-inactive-preview
       - name: Upload synthetic test results only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

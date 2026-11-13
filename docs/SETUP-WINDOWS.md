@@ -77,3 +77,14 @@ Nếu đã có ZIP, dùng `-ArchiveName Nexalyt-Phase00-Review2.zip` cho cả ha
 Theo phê duyệt remediation, đã tạo baseline Git `4529dee` trên main và làm việc trên `audit/phase-00-remediation`; main giữ baseline. Không push/merge/release. ZIP nguồn không chứa .git, nên checkout giải nén mới cần chủ dự án review rồi tự quản lý version control riêng; không nhầm nó với repo đã có lịch sử. GitHub upload/protection/workflow run còn pending và cần authorization. Không có auto release/deploy/signing.
 
 Máy local audit là Home 23H2 ngoài servicing; không tự cập nhật nó. Doctor không xác nhận lifecycle. Xem COMPATIBILITY.md và SUPPORTED-ENVIRONMENT-TEST-PLAN.md trước nghiệm thu; local build xanh không đóng M03.
+
+## Gói EXE portable development
+
+Sau khi verify đạt, checkpoint source và build Release đúng commit (working tree sạch), tạo gói mới bên trong artifacts:
+
+```powershell
+pwsh -NoProfile -File ./scripts/build.ps1
+pwsh -NoProfile -File ./scripts/package-preview.ps1 -OutputDirectory artifacts/Nexalyt-Phase01-Development
+```
+
+Script chỉ copy14 runtime files theo allowlist với read leases/checksum, xác minh version commit và runtime10.0.14/rollForward Disable. Không copy đệ quy, secrets/PDB/test/recording, không ghi đè target cũ, không cài hay chạy app. Gói có `ui/Nexalyt.exe`, `collector/`, README và14 hashes/source trong package-review.json. Đây là bản unsigned development, INACTIVE/N/A vì không có preview.json/lab.json; không phải Private Beta hoặc bản Live đã được cấp quyền. Người dùng mở EXE quyền thường để xem UI; không sửa manifest/ACL hoặc chạy Admin để vượt gate. Native activation/trusted private deployment và các điều kiện nghiệm thu vẫn riêng; script không cấp quyền chạy collector hoặc ghi phiên xuống đĩa.

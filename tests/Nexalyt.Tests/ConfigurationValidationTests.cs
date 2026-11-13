@@ -307,8 +307,16 @@ public sealed partial class ConfigurationValidationTests
         var root = FindRoot();
         var document = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml"));
         Assert.AreEqual("{DynamicResource Nexalyt.Dashboard}", document.Root!.Attribute("Style")!.Value);
-        var themeSource = document.Descendants().Single(element => element.Name.LocalName == "ResourceDictionary").Attribute("Source")!.Value;
+        var themeSource = document.Descendants().Single(element => element.Name.LocalName == "ResourceDictionary" && element.Attribute("Source") is not null).Attribute("Source")!.Value;
         Assert.AreEqual("Themes/Dashboard.xaml", themeSource);
+        XNamespace names = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var sharedCard = document.Descendants().Single(element => element.Attribute(names + "Key")?.Value == "Nexalyt.MetricCardTemplate");
+        Assert.AreEqual("{x:Type local:MetricCard}", sharedCard.Attribute("DataType")!.Value);
+        foreach (var controlName in new[] { "MetricCards", "HistorySampleCards" })
+        {
+            var control = document.Descendants().Single(element => element.Attribute(names + "Name")?.Value == controlName);
+            Assert.AreEqual("{StaticResource Nexalyt.MetricCardTemplate}", control.Attribute("ItemTemplate")!.Value);
+        }
         var theme = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop", themeSource));
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
         var windowStyle = theme.Descendants().Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt.Dashboard");

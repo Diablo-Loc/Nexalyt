@@ -338,6 +338,9 @@ public sealed class RecordingFileBoundaryTests
         Assert.AreEqual(0x00120080u, inspect.Access); Assert.AreEqual(7u, inspect.Share); Assert.AreEqual(1u, inspect.Disposition);
         Assert.AreEqual(0x00120081u, WindowsRecordingFileApi.Parameters(partial, RecordingOpenPurpose.RecoveryRead).Access);
         var bytes = WindowsRecordingFileApi.RenameBuffer(12345, final);
+        // WDK FILE_RENAME_INFORMATION requires sizeof(struct) + filename bytes, including x64 tail alignment.
+        Assert.AreEqual(24, Marshal.SizeOf<NativeRenameHeader>());
+        Assert.IsTrue(bytes.Length >= Marshal.SizeOf<NativeRenameHeader>() + Encoding.Unicode.GetByteCount(final), "Rename buffer must include the aligned SDK structure size, not just the filename offset and NUL.");
         Assert.IsTrue(bytes.AsSpan(0, 8).ToArray().All(item => item == 0)); //No replace/POSIX flag.
         Assert.AreEqual(12345L, BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(8)));
         Assert.AreEqual((uint)final.Length * 2, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(16)));
@@ -370,6 +373,9 @@ public sealed class RecordingFileBoundaryTests
         var descriptor = new RawSecurityDescriptor(ControlFlags.DiscretionaryAclPresent | ControlFlags.SelfRelative, owner is null ? User : new(owner), User, null, acl);
         var bytes = new byte[descriptor.BinaryLength]; descriptor.GetBinaryForm(bytes, 0); return bytes;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct NativeRenameHeader(uint Flags, nint RootDirectory, uint FileNameLength, ushort FirstCharacter);
 
     private sealed class FakeApi : IRecordingFileApi
     {

@@ -1,0 +1,77 @@
+#requires -Version 7.2
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$OutputDirectory)
+. (Join-Path $PSScriptRoot 'Common.ps1')
+$root = Get-NexalytRoot
+$target = Assert-NexalytWritePath -Root $root -Path ([IO.Path]::GetFullPath($OutputDirectory, $root))
+if (-not $target.StartsWith((Join-Path $root 'artifacts') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Preview package must be inside checkout artifacts.' }
+if (Test-Path -LiteralPath $target) { throw 'Preview package target exists; nothing is overwritten.' }
+$changes = & git -C $root status --porcelain --untracked-files=all
+if ($LASTEXITCODE -ne 0 -or $changes) { throw 'Checkpoint reviewed source before packaging; working tree must be clean.' }
+$revision = & git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify package source.' }
+$shared = @('Nexalyt.Domain.dll','Nexalyt.Contracts.dll','Nexalyt.Modules.Telemetry.dll')
+$groups = @(@{ Folder = 'ui'; Project = 'Nexalyt.Desktop'; Assembly = 'Nexalyt' }, @{ Folder = 'collector'; Project = 'Nexalyt.CollectorHost'; Assembly = 'Nexalyt.CollectorHost' })
+$held = [Collections.Generic.List[IO.FileStream]]::new()
+$entries = [Collections.Generic.List[object]]::new()
+try {
+    foreach ($group in $groups) {
+        # Exactly fourteen named runtime files; no recursive copy, PDB, keys, recordings or test programs.
+        $names = @('.exe','.dll','.deps.json','.runtimeconfig.json') | ForEach-Object { $group.Assembly + $_ }
+        foreach ($name in @($names) + $shared) {
+            $path = Assert-NexalytWritePath -Root $root -Path (Join-Path $root ('src/' + $group.Project + '/bin/Release/net10.0-windows/' + $name))
+            $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read); $held.Add($stream)
+            if ($stream.Length -lt 1 -or $stream.Length -gt 16MB) { throw 'Preview artifact size rejected.' }
+            if ([IO.Path]::GetExtension($name) -eq '.dll' -and [Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductVersion -ne ('0.0.0+' + $revision)) { throw 'Artifacts must match the checkpoint; run Release build first.' }
+            $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)); $stream.Position = 0
+            $entries.Add([pscustomobject]@{ RelativePath = $group.Folder + '/' + $name; Bytes = $stream.Length; SHA256 = $digest; Stream = $stream })
+        }
+        $runtime = Get-Content -LiteralPath (Join-Path $root ('src/' + $group.Project + '/bin/Release/net10.0-windows/' + $group.Assembly + '.runtimeconfig.json')) -Raw | ConvertFrom-Json
+        if ($runtime.runtimeOptions.rollForward -ne 'Disable') { throw 'Runtime roll-forward must remain disabled.' }
+        $frameworks = if ($group.Folder -eq 'ui') { @($runtime.runtimeOptions.frameworks) } else { @($runtime.runtimeOptions.framework) }
+        $expected = if ($group.Folder -eq 'ui') { @('Microsoft.NETCore.App','Microsoft.WindowsDesktop.App') } else { @('Microsoft.NETCore.App') }
+        if ($frameworks.Count -ne $expected.Count -or @(Compare-Object $expected @($frameworks | ForEach-Object name)).Count -ne 0 -or @($frameworks | Where-Object { $_.version -ne '10.0.14' -or $_.name -notin $expected }).Count -ne 0) { throw 'Pinned runtime mismatch.' }
+    }
+    if ($entries.Count -ne 14) { throw 'Incomplete artifact set.' }
+    [void][IO.Directory]::CreateDirectory($target)
+    foreach ($entry in $entries) {
+        $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $entry.RelativePath)
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
+        $copy = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        try {
+            $entry.Stream.CopyTo($copy, 65536); $copy.Flush(); $copy.Position = 0
+            if ($copy.Length -ne $entry.Bytes -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($copy)) -ne $entry.SHA256) { throw 'Copy verification failed; partial package preserved.' }
+        } finally { $copy.Dispose() }
+    }
+    $review = [ordered]@{
+        Product = 'Nexalyt (System Performance Suite)'; Source = $revision; SDK = '10.0.403'; Runtime = '10.0.14'; Architecture = 'x64'
+        Activation = 'Inactive: no preview.json/lab.json. Packaging grants no native execution.'
+        Accepted = $false; HR12 = 'Open'; M03 = 'Medium/Open'; G03 = 'Human Commercial review Pending'
+        Files = @($entries | Select-Object RelativePath,Bytes,SHA256)
+    } | ConvertTo-Json -Depth 5
+    $guide = @'
+Nexalyt - Phase 01 development package (NOT accepted Private Beta)
+
+Open ui\Nexalyt.exe with an ordinary Windows account. This package is INACTIVE:
+readings remain N/A until a separately authorized trusted private Preview is
+prepared. No activation manifest is included. Do not bypass integrity/permission
+checks, run as Administrator or change Windows security. Requires x64 .NET and
+Windows Desktop runtime 10.0.14; this package installs/updates nothing.
+
+Implemented: bounded Live/History charts, independent Recording RAM, metric/time
+selection and historical snapshot review, Dark/high-contrast presentation.
+RAM sessions are NOT saved and are lost on Close. No disk writer, export,
+installer, background service, driver, optimization or synthetic hardware source.
+
+package-review.json contains the source revision and fourteen artifact hashes.
+Checksums establish integrity only; this is an unsigned development build.
+Sensor/accuracy/performance/endurance/supported-Windows qualification is incomplete.
+HR12/M03 remain Open; only the Product Owner accepts Phase 01.
+'@
+    foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = $guide })) {
+        $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)
+        $stream = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        try { $bytes = [Text.UTF8Encoding]::new($false).GetBytes($item.Text + "`n"); $stream.Write($bytes) } finally { $stream.Dispose() }
+    }
+    Write-Output "Inactive Nexalyt package verified:14 artifacts,source $revision. No process launched or runtime authority."
+} finally { foreach ($stream in $held) { $stream.Dispose() } }

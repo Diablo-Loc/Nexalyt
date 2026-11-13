@@ -6,7 +6,28 @@
         UseLayoutRounding="True" FocusManager.FocusedElement="{Binding ElementName=RefreshButton}"
         Style="{DynamicResource Nexalyt.Dashboard}">
   <Window.Resources>
-    <ResourceDictionary Source="Themes/Dashboard.xaml" />
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/Dashboard.xaml" /></ResourceDictionary.MergedDictionaries>
+          <DataTemplate x:Key="Nexalyt.MetricCardTemplate" DataType="{x:Type local:MetricCard}">
+            <GroupBox Header="{Binding Title}" AutomationProperties.Name="{Binding Title}" Style="{DynamicResource Nexalyt.MetricCard}">
+              <StackPanel>
+                <WrapPanel>
+                  <TextBlock Text="{Binding ValueText}" TextWrapping="Wrap" FontSize="26" FontWeight="SemiBold" Margin="0,0,8,0" />
+                  <TextBlock Text="{Binding Unit}" FontSize="18" VerticalAlignment="Center" />
+                </WrapPanel>
+                <TextBlock Text="{Binding Quality}" FontWeight="SemiBold" Margin="0,8,0,4" />
+                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+                <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SourceDetails}" TextWrapping="Wrap" Margin="0,8,0,4" />
+                    <TextBlock Text="{Binding TimingDetails}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+            </GroupBox>
+          </DataTemplate>
+    </ResourceDictionary>
   </Window.Resources>
   <DockPanel x:Name="DashboardShell" Margin="24">
     <WrapPanel x:Name="LiveControls" DockPanel.Dock="Top" Margin="0,0,0,8">
@@ -93,13 +114,30 @@
           <TextBlock Text="{Binding HistoryChartCaption}" FontWeight="SemiBold" Margin="0,0,0,4" />
           <TextBlock Text="{Binding HistoryMetricLabel}" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
           <TextBlock Text="{Binding HistoryMetricUnit, StringFormat='Unit: {0}'}" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-          <local:MetricHistoryChart x:Name="HistoryChart" Readings="{Binding HistoryReadings}" Unit="{Binding HistoryMetricUnit}"
+          <local:MetricHistoryChart x:Name="HistoryChart" Readings="{Binding HistoryReadings}" SelectedIndex="{Binding HistorySelectionIndex}" Unit="{Binding HistoryMetricUnit}"
                  Height="210" Margin="0,4,0,8" Foreground="{DynamicResource Nexalyt.TextBrush}"
                  Background="{DynamicResource Nexalyt.PanelBrush}" BorderBrush="{DynamicResource Nexalyt.BorderBrush}"
                  LineBrush="{DynamicResource Nexalyt.AccentBrush}" AutomationProperties.Name="{Binding HistoryChartCaption}"
                  AutomationProperties.HelpText="Time axis uses source capture time; labels are UTC. Missing, invalid and discarded samples break the line. Exact values and quality are in the sample table." />
+          <StackPanel Margin="0,12,0,8">
+            <CheckBox Content="Follow latest historical sample" IsChecked="{Binding FollowLatestHistory}"
+                      AutomationProperties.Name="Follow the latest retained historical sample" />
+            <Label Content="_Sample time" Target="{Binding ElementName=HistoryTimeline}" />
+            <Slider x:Name="HistoryTimeline" Minimum="0" Maximum="{Binding HistorySelectionMaximum}"
+                    Value="{Binding HistorySelectionIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    IsEnabled="{Binding HasHistorySamples}" TickFrequency="1" IsSnapToTickEnabled="True"
+                    SmallChange="1" LargeChange="10" AutoToolTipPlacement="None"
+                    AutomationProperties.Name="Historical sample timeline, arrow keys select a sample" />
+            <TextBlock x:Name="HistorySelectionText" Text="{Binding HistorySelectionStatus}" TextWrapping="Wrap" Margin="0,8,0,8" />
+            <Expander Header="Values at selected time — historical" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+              <ItemsControl x:Name="HistorySampleCards" ItemsSource="{Binding HistorySampleCards}"
+                            ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
+            </Expander>
+          </StackPanel>
           <Expander Header="Source samples — history table" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-          <DataGrid x:Name="HistoryGrid" Style="{DynamicResource Nexalyt.Table}" ItemsSource="{Binding HistoryReadings}" AutoGenerateColumns="False" IsReadOnly="True"
+          <DataGrid x:Name="HistoryGrid" Style="{DynamicResource Nexalyt.Table}" ItemsSource="{Binding HistoryReadings}" SelectedItem="{Binding SelectedHistoryTableReading, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True"
                     SelectionMode="Single" SelectionUnit="FullRow" RowDetailsVisibilityMode="VisibleWhenSelected"
                     KeyboardNavigation.TabNavigation="Once"
                     ClipboardCopyMode="None"
@@ -157,34 +195,14 @@
         </StackPanel>
       </GroupBox>
       <TextBlock Text="Live readings" FontSize="20" FontWeight="SemiBold" Margin="0,8,0,12" />
-      <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}">
+      <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemContainerStyle>
           <Style TargetType="{x:Type ContentPresenter}">
             <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
           </Style>
         </ItemsControl.ItemContainerStyle>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate DataType="{x:Type local:MetricCard}">
-            <GroupBox Header="{Binding Title}" AutomationProperties.Name="{Binding Title}" Style="{DynamicResource Nexalyt.MetricCard}">
-              <StackPanel>
-                <WrapPanel>
-                  <TextBlock Text="{Binding ValueText}" TextWrapping="Wrap" FontSize="26" FontWeight="SemiBold" Margin="0,0,8,0" />
-                  <TextBlock Text="{Binding Unit}" FontSize="18" VerticalAlignment="Center" />
-                </WrapPanel>
-                <TextBlock Text="{Binding Quality}" FontWeight="SemiBold" Margin="0,8,0,4" />
-                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
-                <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding SourceDetails}" TextWrapping="Wrap" Margin="0,8,0,4" />
-                    <TextBlock Text="{Binding TimingDetails}" TextWrapping="Wrap" />
-                  </StackPanel>
-                </Expander>
-              </StackPanel>
-            </GroupBox>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
+
       </ItemsControl>
       <GroupBox x:Name="PerformanceCounterPanel" Header="GPU / disk source counters" Margin="0,8,0,12" Padding="12">
         <StackPanel>

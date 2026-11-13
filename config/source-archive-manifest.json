@@ -79,6 +79,7 @@
     "scripts/doctor.ps1",
     "scripts/lint.ps1",
     "scripts/NativeBoundary.ps1",
+    "scripts/package-preview.ps1",
     "scripts/package-source.ps1",
     "scripts/restore.ps1",
     "scripts/SourceArchive.ps1",

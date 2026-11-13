@@ -1,5 +1,28 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Product follow-through across A-F - 2026-11-13
+
+Owner reiterates full Phase01 delivery, not a stop at each small checkpoint. Delivered actual UI operations: timeline/keyboard slider and source-table selection, source session+sequence pin across metric switches, chart cursor and all numeric capabilities from the selected frame. Follow latest moves the cursor without stealing table focus; eviction clears selected values rather than silently substituting another frame. Reuses existing bounded frames and one shared typed MetricCard template for Live/review, no extra polling/native/dependency/data source. Scalar selection + one <=64-card projection; expired frame references cleared. Recording300frames/8MiB/5-source-minutes and all worker/Preview limits unchanged; GPU/storage sidecars and disk writer are not added.
+
+Focused29/29 passed after fixing two selection/template regressions without weakening tests. Shown clearly marked SUPPLIED DATA/NOT HARDWARE check1/1: capture retained13, Live35 then44/51 after Stop Recording, timeline sample3/13 selected and cursor matched source time; normal Alt+F4,0fixture windows. Off-screen expander input rejected by Computer Use; same-frame card appearance was not visually certified. Existing compiled control tests verify its items/bindings; source0/missing/metric-switch/301-frame eviction and stopped RAM review are covered. Prior red/failure TRXs preserved, not counted as PASS.
+
+Recording fix from new official-source evidence: conservative x64 rename buffer sizeof24+payload, replacing20+payload+2; exact details in ADR0014,60/60 scoped fake/ABI cases green, old allocator fails strengthened layout case. Native canonicalLF pin50350CABE2A5C3FDA15CE7DB524B2D23664131FE5F4D7F968163B79E2E694A05; no import/flag/access/factory change. No corrected native trial yet; error87 cause/resolution remains unproven and HR12 Open.
+
+Added scripts/package-preview.ps1 for a reproducible portable development folder: clean checkpoint + exact build revision,14 allowlisted runtime artifacts held/hashed, pinned10.0.14/no rollforward, CreateNew output and no recursive copy. Outside-artifacts/existing-target/dirty-source checks reject3/3 without output effects. No preview.json/lab.json, process launch, install, secrets/PDB/test/recording or overwrite. Inactive folder is NOT usable Live qualification or full F acceptance. Final verify806/8060skipped,Release0warnings/errors,format/config/lockedrestore-audit/nativeguard30/secrets/source182/packaging27 PASS. Source-gate test now verifies exactly one external theme plus both panels using the one typed card template; no assertion removed/suppression. CI runs inactive packaging after verify without uploading binaries. Actual package generation follows source checkpoint. Receipt `artifacts/phase01-product-finish-20261113-01/engineering-result.json` SHA256`EDF5ED471A66231AAA93A68D567138B46012E819737FA4895A8EFFA1CD646602`; final TRX and both failed full runs preserved. Source manifest adds only this script, no reordering.
+
+Finite remaining acceptance scope (not an invented completion percentage):
+
+| Milestone | Current result | Still required for full acceptance |
+| --- | --- | --- |
+| A | Common CPU/RAM/power/capacity/inventory previously actual; new RAM UI supplied-data verified | Current product artifact actual Live integration, deployment/cleanup evidence |
+| B | PDH/NVMe decoders/adapters code; actual N/A remains | Precise actual source failure and supported sensor capability coverage incl temperature/clocks/power/VRAM; no fake unsupported verdict |
+| C | RAM recording/review/timeline and numeric memory codec | HR12 actual/adversarial proof; file content/flush/publication/recovery/quota/retention/playback/consented deletion and sidecar coverage |
+| D | Functional Modern Dark, reused typed cards, chart/timeline/accessibility labels | Actual DPI/keyboard/high-contrast/normal-use resource qualification |
+| E | Regression and short supplied-data evidence | Source parity, GC/resources/no-leak, real sleep-wake/8h/dGPU and serviced Windows; no Beta/performance PASS |
+| F | Inactive portable packaging command | Verified artifact, usable authorized Live delivery/support limits, no serious unresolved defect and final owner acceptance |
+
+Do not silently treat the owner's whole-Phase01 goal as acceptance, an8h/new native/OS privilege grant, or permission to enter Phase02. Runtime decisions must be concrete and grouped, never another unchanged candidate/research loop. G03 HUMAN Commercial Pending is separate from safe engineering. Continue independent authorized work until only actual external/risk decisions remain.
+
 ## Current-host limited filesystem smoke - 2026-11-13
 
 Latest direct owner instruction: use the current laptop safely without affecting other data/settings. Scope limited to one new private sibling of UserProfile,7 allowlisted helper artifacts and one empty generated file; no personal data, AppData, collectors, ACL repair, hardlinks/junctions/races, crash/suspend or OS configuration change. One attempt only,15s/128MiB private/2000ms CPU guard; only the exact held helper could be terminated. Target was absent, ordinary x64 token, source f301126. Microsoft runtime/System32 signatures and actual inherited owner/ACL/reparse paths passed preflight. Host23H2 remains Compatibility Development Lab, not M03 qualification.

@@ -11,7 +11,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $recordingNative -or $RelativePath -ceq $recordingPolicy) {
         $recordingCanonical = $Content.Replace("`r`n", "`n")
         $recordingHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($recordingCanonical)))
-        $recordingExpected = if ($RelativePath -ceq $recordingNative) { '042454062267595C474DCDFE2DF6B3801CA471A082AE4F12769A8CA7C8D8382A' } else { '71932E0C74B9B27DFE850C334F3276E80FF8295B52427248F6A4943DF7EF47A2' }
+        $recordingExpected = if ($RelativePath -ceq $recordingNative) { '50350CABE2A5C3FDA15CE7DB524B2D23664131FE5F4D7F968163B79E2E694A05' } else { '71932E0C74B9B27DFE850C334F3276E80FF8295B52427248F6A4943DF7EF47A2' }
         if ($recordingHash -cne $recordingExpected) { throw 'Recording file boundary source drift: review scoped authority, ABI, identity/security and exact hash.' }
         if ($RelativePath -ceq $recordingNative) { return }
     } elseif ($Content -match '\bWindowsRecordingFileApi\b|\bRecordingFileBoundary\b') {

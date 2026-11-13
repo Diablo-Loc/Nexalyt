@@ -380,6 +380,21 @@ public sealed class DashboardHistoryTests
             Assert.AreEqual("67.12", valueText.Text);
             Assert.AreEqual("2026-11-02 08:04:05.125 UTC", timeText.Text);
             Assert.AreEqual(67.123456789, model.HistoryReadings[^1].Measurement.Value);
+            var timeline = (Slider)window.FindName("HistoryTimeline");
+            timeline.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            timeline.Value = 0;
+            timeline.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual(0, model.HistorySelectionIndex); Assert.IsFalse(model.FollowLatestHistory);
+            Assert.AreSame(model.HistoryReadings[0], grid.SelectedItem);
+            Assert.AreEqual(0, ((MetricHistoryChart)window.FindName("HistoryChart")).SelectedIndex);
+            selector.SelectedValue = "battery.remaining";
+            timeline.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual(0L, model.SelectedHistoryReading!.Sequence);
+            Assert.IsNull(model.SelectedHistoryReading.Measurement.Value);
+            Assert.AreEqual(2, ((ItemsControl)window.FindName("HistorySampleCards")).Items.Count);
+            model.FollowLatestHistory = true;
+            selector.SelectedValue = "cpu.utilization";
+
             valueText.DataContext = model.HistoryReadings[0];
             view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
             Assert.AreEqual("0", valueText.Text, "A real zero must not become N/A through numeric formatting.");
@@ -411,6 +426,37 @@ public sealed class DashboardHistoryTests
             window.Close(); Pump(closed.Task); Pump(model.DisposeAsync().AsTask());
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
+    }
+
+    [TestMethod]
+    public async Task HistoricalTimelinePinsSourceFrameAcrossMetricsAndEvictionWithoutRetainingExpiredValues()
+    {
+        var provider = new SuppliedProvider();
+        await using var model = new MainViewModel(provider);
+        await model.LoadAsync(CancellationToken.None);
+        await model.LoadAsync(CancellationToken.None);
+        Assert.IsTrue(model.FollowLatestHistory); Assert.AreEqual(1, model.HistorySelectionIndex);
+        model.HistorySelectionIndex = 0;
+        var pinned = model.SelectedHistoryReading;
+        Assert.IsNotNull(pinned); Assert.AreEqual(0L, pinned.Sequence); Assert.IsFalse(model.FollowLatestHistory);
+        Assert.AreEqual(2, model.HistorySampleCards.Count);
+        Assert.AreEqual("0", model.HistorySampleCards.Single(card => card.Capability.MetricId == "cpu.utilization").ValueText);
+        var missing = model.HistorySampleCards.Single(card => card.Capability.MetricId == "battery.remaining");
+        Assert.AreEqual("N/A", missing.ValueText); Assert.AreEqual(MeasurementQuality.Unavailable, missing.Quality);
+        model.SelectedHistoryMetric = "battery.remaining";
+        Assert.AreEqual(pinned.Sequence, model.SelectedHistoryReading!.Sequence);
+        Assert.IsNull(model.SelectedHistoryReading.Measurement.Value);
+        StringAssert.Contains(model.HistorySelectionStatus, "not Live or saved");
+        for (var i = 0; i < 299; i++) { await model.LoadAsync(CancellationToken.None); }
+        Assert.AreEqual(300, model.HistoryFrameCount);
+        Assert.IsNull(model.SelectedHistoryReading); Assert.AreEqual(-1, model.HistorySelectionIndex);
+        Assert.AreEqual(0, model.HistorySampleCards.Count);
+        StringAssert.Contains(model.HistorySelectionStatus, "not retained");
+        model.FollowLatestHistory = true;
+        Assert.AreEqual(300L, model.SelectedHistoryReading!.Sequence); Assert.AreEqual(299, model.HistorySelectionIndex);
+        model.ClearHistory();
+        Assert.IsFalse(model.HasHistorySamples); Assert.IsNull(model.SelectedHistoryReading);
+        Assert.AreEqual(0, model.HistorySampleCards.Count);
     }
 
     [TestMethod]
