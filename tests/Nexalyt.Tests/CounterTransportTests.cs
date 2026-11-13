@@ -236,6 +236,11 @@ public sealed class CounterTransportTests
         Assert.AreEqual(DashboardState.Faulted, model.State);
         StringAssert.Contains(model.CollectorLifecycleStatus, "ended unexpectedly");
         StringAssert.Contains(model.CollectorLifecycleDetails, "exit code=17");
+        StringAssert.Contains(model.CollectorLifecycleDetails, "readStage=RequestExchange; cause=IoFailure");
+        StringAssert.Contains(model.CollectorLifecycleDetails, "total attempt time");
+        Assert.IsFalse(model.DiagnosticsEnabled);
+        StringAssert.Contains(model.DiagnosticsText, "Diagnostics off");
+        Assert.IsFalse(model.CollectorLifecycleDetails.Contains(Path.GetDirectoryName(Fixture)!, StringComparison.OrdinalIgnoreCase));
         Assert.IsFalse(model.CollectorLifecycleStatus.Contains("exit confirmed", StringComparison.Ordinal));
     }
     private static CollectorProtocol.Reply Reply(int count)

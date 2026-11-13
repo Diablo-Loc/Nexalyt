@@ -12,6 +12,10 @@ public sealed class DiagnosticBufferTests
     public void OptInAndDisableNeverRetainPrivateInputOrInventMissingExit()
     {
         var clock = new Clock(); var buffer = new DiagnosticBuffer(clock);
+        var inactive = buffer.Report;
+        var details = DiagnosticBuffer.DescribeReadFailure(("private-stage", "private-cause", double.NaN, null));
+        Assert.AreEqual("readStage=Unknown; cause=Unknown; readMs=N/A; nativeError=N/A", details);
+        Assert.AreSame(inactive, buffer.Report); Assert.IsFalse(buffer.Enabled); Assert.AreEqual(0, buffer.Count);
         Assert.IsFalse(buffer.Add(DiagnosticEvent.Fault, DashboardState.Faulted, "private-secret"));
         Assert.AreEqual(0, buffer.Count);
         buffer.SetEnabled(true, DashboardState.Ready);

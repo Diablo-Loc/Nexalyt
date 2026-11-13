@@ -1488,6 +1488,30 @@ public sealed class MonitoringSessionTests
         }
     }
 
+    [TestMethod]
+    [DataRow(CollectorProfile.CpuRamName, false, false, false)]
+    [DataRow(CollectorProfile.CombinedName, false, false, false)]
+    [DataRow(CollectorProfile.PdhDiskName, false, true, false)]
+    [DataRow(CollectorProfile.PdhGpuDiskName, false, true, false)]
+    [DataRow(CollectorProfile.HealthName, true, false, false)]
+    [DataRow(CollectorProfile.HardwareName, true, true, true)]
+    public async Task PreviewNoticeDescribesSelectedSourcesWithoutClaimingMeasurementsOrReading(string name, bool health, bool counters, bool memory)
+    {
+        var profile = CollectorProfile.Parse(name, name == CollectorProfile.CpuRamName ? null : @"C:\", health ? 0 : null);
+        var source = new SuppliedProvider { Capabilities = profile.Capabilities };
+        await using var model = new MainViewModel(source, enableMonitoring: true, extendedSessions: true, privatePreview: true, previewProfile: profile);
+        Assert.AreEqual(health, model.MonitoringNotice.Contains("one-time startup snapshot", StringComparison.Ordinal));
+        Assert.AreEqual(counters, model.MonitoringNotice.Contains("disk read/write rates", StringComparison.Ordinal));
+        Assert.AreEqual(memory, model.MonitoringNotice.Contains("dedicated/shared GPU memory usage", StringComparison.Ordinal));
+        if (profile.IsCombined)
+        {
+            StringAssert.Contains(model.MonitoringNotice, "not SSD health");
+            StringAssert.Contains(model.MonitoringNotice, "installed VRAM capacity");
+            StringAssert.Contains(model.MonitoringNotice, "unverified");
+        }
+        Assert.AreEqual(0, source.Calls); Assert.IsFalse(model.DiagnosticsEnabled);
+    }
+
     private sealed class SuppliedProvider : IObservationProvider, IAsyncDisposable
     {
         private readonly Guid _session = Guid.NewGuid();

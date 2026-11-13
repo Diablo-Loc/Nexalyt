@@ -33,13 +33,17 @@ internal sealed class DiagnosticBuffer(TimeProvider time)
         if (!Enabled) { return false; }
         var now = Clock();
         var text = $"{kind}; state={state}; reason={Reason(reason)}; cleanupPending={Optional(cleanupPending)}; workerExit={Optional(exitCode)}";
-        if (failure is { } item)
-        {
-            var stage = item.Stage is "ArtifactVerification" or "ProcessStart" or "StartupHandshake" or "RequestExchange" or "ReplyValidation" ? item.Stage : "Unknown";
-            var cause = item.Cause is "Cancelled" or "DeadlineExceeded" or "ProtocolOrArtifactRejected" or "ProcessStartFailed" or "IoFailure" or "ReadFailed" ? item.Cause : "Unknown";
-            text += $"; readStage={stage}; cause={cause}; readMs={Number(item.ElapsedMilliseconds)}; nativeError={Optional(item.NativeErrorCode)}";
-        }
+        var detail = DescribeReadFailure(failure);
+        if (detail.Length != 0) { text += "; " + detail; }
         Append(now, text); return true;
+    }
+    // Shared bounded formatting for the existing retained failure;does not enable/log/sample anything.
+    internal static string DescribeReadFailure((string Stage, string Cause, double ElapsedMilliseconds, int? NativeErrorCode)? failure)
+    {
+        if (failure is not { } item) { return string.Empty; }
+        var stage = item.Stage is "ArtifactVerification" or "ProcessStart" or "StartupHandshake" or "RequestExchange" or "ReplyValidation" ? item.Stage : "Unknown";
+        var cause = item.Cause is "Cancelled" or "DeadlineExceeded" or "ProtocolOrArtifactRejected" or "ProcessStartFailed" or "IoFailure" or "ReadFailed" ? item.Cause : "Unknown";
+        return $"readStage={stage}; cause={cause}; readMs={Number(item.ElapsedMilliseconds)}; nativeError={Optional(item.NativeErrorCode)}";
     }
     internal bool Resources(DevelopmentLab.ResourcePoint point)
     {

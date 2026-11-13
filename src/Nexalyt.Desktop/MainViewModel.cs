@@ -212,8 +212,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             return collector.IsRetired ? "Collector stopped; process exit information is unavailable." : "Collector has not started.";
         }
     }
-    public string CollectorLifecycleDetails => IsolatedCollector is not { } collector ? "No owned-worker evidence is provided by this source."
-        : $"Owned worker: retired={collector.IsRetired}; cleanup pending={collector.CleanupPending}; exit code={collector.LastExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "N/A"}. Process exit is not hardware/driver safety qualification.";
+    public string CollectorLifecycleDetails
+    {
+        get
+        {
+            if (IsolatedCollector is not { } collector) { return "No owned-worker evidence is provided by this source."; }
+            var state = $"Owned worker: retired={collector.IsRetired}; cleanup pending={collector.CleanupPending}; exit code={collector.LastExitCode?.ToString(CultureInfo.InvariantCulture) ?? "N/A"}. Process exit is not hardware/driver safety qualification.";
+            var failure = DiagnosticBuffer.DescribeReadFailure(collector.LastReadFailure);
+            return failure.Length == 0 ? state : state + " Retained failed attempt: " + failure +
+                ". readMs is total attempt time, including verification/startup; phase-only cost is unknown. Optional event collection remains separately controlled.";
+        }
+    }
     public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. Counter instances are fixed at session start; later games/hotplug may be absent. GPU memory counters, when supplied, show reported usage only; installed VRAM capacity, temperature and health remain unavailable.";
     public string CounterDetails => _counterSnapshot is { } snapshot ? "Current source diagnostic. " + DescribeCounterDiagnostic(snapshot)
         : _counterTerminalDetails is { } terminal ? "Historical diagnostic only; no current counter values or saved session. " + terminal
@@ -316,12 +325,26 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public string MonitoringNotice => IsPrivatePreview
         ? _monitoringEnabled
             ? IsCombinedPreview
-                ? $"System Overview Private Preview: CPU/RAM, battery/power, selected drive {PreviewProfile.VolumeRoot} space, and one startup display inventory. At most {MonitoringSampleLimit} reads or {MonitoringTimeLimit.TotalMinutes:0} minutes; Pause Live/Close stops the owned worker, no automatic restart. Drive space is not SSD health; GPU activity/VRAM/temperature are N/A. No recording or Windows changes."
+                ? DescribeCombinedPreviewNotice()
                 : $"CPU/RAM Private Preview: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling, recording or Windows changes."
             : "Live Monitoring is unavailable because this Preview deployment could not be verified. No collector has started. Use a reviewed private deployment; do not run as Administrator or change Windows security settings."
         : _monitoringEnabled
         ? $"Read-only CPU/RAM Development Lab. Start explicitly; at most{MonitoringSampleLimit} samples or{MonitoringTimeLimit.TotalSeconds:0}s, then the worker stops. No recording or Windows changes."
         : "Live collection is inactive. Missing readings are N/A, not zero. No Windows changes or optimization.";
+    private string DescribeCombinedPreviewNotice()
+    {
+        var sources = $"System Overview Private Preview: CPU/RAM, battery/power, selected drive {PreviewProfile.VolumeRoot} space and startup display inventory.";
+        if (PreviewProfile.IncludesStorageHealth) { sources += " Selected-device NVMe health is a one-time startup snapshot, not Live."; }
+        if (PreviewProfile.IncludesPerformanceCounters)
+        {
+            sources += " Configured optional counters: disk read/write rates";
+            if (PreviewProfile.IncludesGpuPerformanceCounters) { sources += ", GPU engine instances"; }
+            if (PreviewProfile.IncludesGpuMemory) { sources += ", dedicated/shared GPU memory usage"; }
+            sources += ". Availability and physical-device mapping are unverified.";
+        }
+        return sources + $" At most {MonitoringSampleLimit} reads or {MonitoringTimeLimit.TotalMinutes:0} minutes; Pause Live/Close stops the owned worker, no automatic restart. " +
+            "Drive space is not SSD health. GPU activity/sleep, installed VRAM capacity and other sensors remain unverified; missing readings are N/A. No recording or Windows changes.";
+    }
     public string ReadingSummary => State == DashboardState.Ready
         ? $"Current display — Measured: {Cards.Count(card => card.Quality == MeasurementQuality.Measured)}; " +
             $"Synthetic: {Cards.Count(card => card.Quality == MeasurementQuality.Synthetic)}; " +
