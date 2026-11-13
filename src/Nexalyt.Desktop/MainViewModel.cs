@@ -37,7 +37,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     // UI-owned immutable frame references, separate from rolling Live history. No queue or file I/O.
     private readonly List<HistoryFrame> _recordedFrames = new(InMemoryHistoryBuffer.MaximumFrames);
     private bool _recording, _showRecordedSession;
-    private int _recordedBytes;
+    private int _recordedBytes, _recordedMeasured, _recordedSynthetic, _recordedMissing;
+    private bool _recordedGap;
     private long _recordingGeneration;
     private string _recordingOutcome = "Not started";
     private readonly ObservableCollection<MetricCard> _cards = [];
@@ -310,6 +311,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public bool HasRecordedSession => _recording || _recordedFrames.Count > 0;
     public int RecordedFrameCount => _recordedFrames.Count;
     public int RecordingPayloadBytes => _recordedBytes;
+    public string RecordingDetails { get; private set; } = "No captured RAM session.";
     public string RecordingStatus { get; private set; } = "RAM session only — not started. Nothing is saved. Disk recording is unavailable in this Preview.";
     public bool ShowRecordedSession
     {
@@ -356,6 +358,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         _recording = false; _recordingGeneration++; _recordedFrames.Clear(); _recordedBytes = 0;
         _recordingOutcome = "Cleared"; _showRecordedSession = false;
+        _recordedMeasured = _recordedSynthetic = _recordedMissing = 0; _recordedGap = false;
         UpdateHistoryReadings(); NotifyRecording(); NotifyHistory();
     }
 
@@ -370,6 +373,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         { FinishRamRecording("Five-minute limit reached"); }
         else
         {
+            if (_recordedFrames.Count > 0)
+            {
+                var previous = _recordedFrames[^1];
+                _recordedGap |= frame.Sequence - previous.Sequence != 1 ||
+                    frame.Observations[0].DiscardedReadCount != previous.Observations[0].DiscardedReadCount;
+            }
+            foreach (var item in frame.Observations)
+            {
+                if (item.Measurement.Quality == MeasurementQuality.Measured) { _recordedMeasured++; }
+                else if (item.Measurement.Quality == MeasurementQuality.Synthetic) { _recordedSynthetic++; }
+                else { _recordedMissing++; }
+            }
             _recordedFrames.Add(frame); _recordedBytes += frame.PayloadBytes;
             if (_recordedFrames.Count == InMemoryHistoryBuffer.MaximumFrames) { FinishRamRecording("300-frame limit reached"); }
         }
@@ -378,11 +393,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private void NotifyRecording()
     {
+        if (_recordedFrames.Count == 0) { RecordingDetails = "No captured RAM session."; }
+        else
+        {
+            var first = _recordedFrames[0]; var last = _recordedFrames[^1];
+            var seconds = (double)(last.CaptureCompleted - first.CaptureStarted) / first.Observations[0].TimestampFrequency;
+            var start = first.Observations.Min(item => item.Measurement.TimestampUtc);
+            var end = last.Observations.Max(item => item.Measurement.TimestampUtc);
+            RecordingDetails = string.Create(CultureInfo.InvariantCulture,
+                $"Source duration: {seconds:0.###} s. UTC correlation: {start:yyyy-MM-dd HH:mm:ss.fff} to {end:yyyy-MM-dd HH:mm:ss.fff}. Readings: {_recordedMeasured} measured, {_recordedSynthetic} synthetic, {_recordedMissing} missing/invalid/stale. ") +
+                (_recordedGap ? "Source gaps detected; missing event count is unknown. " : "No sequence/discard discontinuity observed. ") +
+                "RAM only; not saved. Source timestamps and quality are retained; this is not an accuracy certificate.";
+        }
         RecordingStatus = $"RAM session only — {_recordingOutcome}; {_recordedFrames.Count} snapshots. " +
             "Nothing is saved; closing loses this session. Stop Recording leaves Live running. " +
             "Clear the retained session before starting another. Disk recording is unavailable in this Preview.";
         foreach (var name in new[] { nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanClearRecording), nameof(HasRecordedSession),
-            nameof(RecordedFrameCount), nameof(RecordingPayloadBytes), nameof(RecordingStatus), nameof(ShowRecordedSession) })
+            nameof(RecordedFrameCount), nameof(RecordingPayloadBytes), nameof(RecordingStatus), nameof(RecordingDetails), nameof(ShowRecordedSession) })
         { PropertyChanged?.Invoke(this, new(name)); }
     }
     private bool CanUseIdleHistory => !_monitoringPreparation && (!_stopping || (_preserveStoppedHistory && State == DashboardState.Stopped)) && _drained is null;

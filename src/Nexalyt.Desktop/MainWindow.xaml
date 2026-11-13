@@ -67,6 +67,10 @@
             <Button x:Name="ClearRecordingButton" Content="_Clear captured session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
                     AutomationProperties.Name="Clear only the captured RAM session" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
+          <Expander Header="Session details — RAM, not saved" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock x:Name="RecordingDetailsText" Text="{Binding RecordingDetails}" TextWrapping="Wrap"
+                       AutomationProperties.Name="Captured session duration, source time and reading quality" />
+          </Expander>
         </StackPanel>
         <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
           <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
@@ -80,7 +84,7 @@
           <TextBlock x:Name="HistoryStatisticsText" Text="{Binding HistoryStatistics}" TextWrapping="Wrap" Margin="0,4,0,8" />
           <WrapPanel>
             <Label Content="_Metric" Target="{Binding ElementName=HistoryMetricSelector}" />
-            <ComboBox x:Name="HistoryMetricSelector" ItemsSource="{Binding HistoryMetricChoices}" DisplayMemberPath="Value" SelectedValuePath="Key"
+            <ComboBox x:Name="HistoryMetricSelector" Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding HistoryMetricChoices}" DisplayMemberPath="Value" SelectedValuePath="Key"
                       SelectedValue="{Binding SelectedHistoryMetric, Mode=TwoWay}"
                       AutomationProperties.Name="History metric" MinWidth="220" Margin="0,0,12,12" />
             <Button Content="_Clear RAM history" Click="OnClearHistory" IsEnabled="{Binding CanClearHistory}"

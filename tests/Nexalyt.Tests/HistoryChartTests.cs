@@ -150,6 +150,10 @@ public sealed class HistoryChartTests
             {
                 ((Button)window.FindName("StopRecordingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.AreEqual(3, model.RecordedFrameCount); Assert.AreEqual(DashboardState.Ready, model.State);
+                var details = (TextBlock)window.FindName("RecordingDetailsText");
+                System.Windows.Data.BindingOperations.GetBindingExpression(details, TextBlock.TextProperty)!.UpdateTarget();
+                Assert.AreEqual(model.RecordingDetails, details.Text);
+                StringAssert.Contains(details.Text, "RAM only; not saved.");
             }
             if (seen == 8)
             {

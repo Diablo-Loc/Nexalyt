@@ -38,7 +38,7 @@ public sealed class SyntheticAndViewModelTests
         var changed = new List<string?>();
         viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
         await viewModel.LoadAsync(CancellationToken.None);
-        StringAssert.Contains(viewModel.Title, "Nexalyt");
+        Assert.AreEqual("Nexalyt — System Performance Suite", viewModel.Title);
         StringAssert.Contains(viewModel.ReadingsText, "Synthetic");
         CollectionAssert.Contains(changed, nameof(MainViewModel.ReadingsText));
     }

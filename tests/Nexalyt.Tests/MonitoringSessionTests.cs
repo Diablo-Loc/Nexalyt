@@ -1519,7 +1519,7 @@ public sealed class MonitoringSessionTests
         var source = new SuppliedProvider { Quality = MeasurementQuality.Measured, MissingAt = 2 }; var clock = new FastDelayClock();
         await using var model = new MainViewModel(source, clock, enableMonitoring: true, extendedSessions: true, privatePreview: true);
         Assert.IsFalse(model.CanStartRecording);
-        Task? stop = null; var seen = 0;
+        Task? stop = null; var seen = 0; string? retainedDetails = null;
         model.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == seen) { return; }
@@ -1534,15 +1534,21 @@ public sealed class MonitoringSessionTests
                 Assert.AreEqual(1L, model.HistoryReadings[0].Sequence); Assert.AreEqual(3L, model.HistoryReadings[^1].Sequence);
                 Assert.IsNull(model.HistoryReadings[1].Measurement.Value);
                 Assert.AreEqual(MeasurementQuality.Unavailable, model.HistoryReadings[1].Measurement.Quality);
+                StringAssert.Contains(model.RecordingDetails, "2 measured, 0 synthetic, 1 missing/invalid/stale");
+                StringAssert.Contains(model.RecordingDetails, "Source duration:");
+                StringAssert.Contains(model.RecordingDetails, "UTC correlation:");
+                retainedDetails = model.RecordingDetails;
             }
             if (model.MonitoringSamples == 6) { stop = model.StopMonitoringAsync(); }
         };
         await PumpTrialAsync(model.StartMonitoringAsync()); if (stop is not null) { await stop; }
         Assert.AreEqual(6, source.Calls); Assert.AreEqual(3, model.RecordedFrameCount); Assert.AreEqual(3, model.HistoryReadings.Count);
         Assert.AreEqual(6, model.HistoryFrameCount); StringAssert.Contains(model.RecordingStatus, "Nothing is saved");
+        Assert.AreEqual(retainedDetails, model.RecordingDetails, "Live must not change the retained session summary.");
         model.ShowRecordedSession = false; Assert.AreEqual(6, model.HistoryReadings.Count);
         model.ShowRecordedSession = true; Assert.AreEqual(3, model.HistoryReadings.Count);
         model.ClearRecording(); Assert.AreEqual(0, model.RecordedFrameCount); Assert.AreEqual(0, model.RecordingPayloadBytes);
+        Assert.AreEqual("No captured RAM session.", model.RecordingDetails);
         Assert.AreEqual(6, model.HistoryReadings.Count); Assert.IsFalse(model.CanStartRecording);
         await model.StopAsync(); Assert.AreEqual(0, model.HistoryReadings.Count);
     }
@@ -1638,8 +1644,18 @@ public sealed class MonitoringSessionTests
             var label = ((WrapPanel)selector.Parent).Children.OfType<Label>().Single();
             label.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
             Assert.AreSame(window.Resources["Nexalyt.TextBrush"], label.Foreground, "Metric label must remain readable on the Dark surface.");
+            selector.ApplyTemplate();
+            Assert.AreSame(window.Resources["Nexalyt.TextBrush"], selector.Foreground);
+            Assert.AreSame(window.Resources["Nexalyt.ControlBrush"], selector.Background);
+            Assert.IsNotNull(selector.Template.FindName("PART_Popup", selector));
+            Assert.IsFalse(selector.IsEditable);
+            Assert.AreEqual("Value", selector.DisplayMemberPath);
+            Assert.AreEqual("Key", selector.SelectedValuePath);
             window.ApplyContrastTheme(true); Assert.AreSame(SystemColors.WindowBrush, window.Resources["Nexalyt.SurfaceBrush"]);
             Assert.AreSame(SystemColors.WindowTextBrush, window.Resources["Nexalyt.TextBrush"]);
+            selector.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreSame(SystemColors.WindowTextBrush, selector.Foreground);
+            Assert.AreSame(SystemColors.ControlBrush, selector.Background);
             window.ApplyContrastTheme(false); Assert.AreSame(dark, window.Resources["Nexalyt.SurfaceBrush"]);
             Assert.IsFalse(model.CanStartRecording); Assert.IsFalse(model.CanStartMonitoring);
         }
