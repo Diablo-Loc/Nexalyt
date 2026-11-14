@@ -1164,6 +1164,7 @@ public sealed class MonitoringSessionTests
             (new System.IO.InvalidDataException("LabReparsePath"), "DeploymentLinkRejected"),
             (new System.IO.InvalidDataException("LabArtifactMismatch"), "DeploymentIntegrityMismatch"),
             (new System.IO.InvalidDataException("LabRequiresUnelevatedWindowsX64"), "UnsupportedLaunchContext"),
+            (new System.IO.InvalidDataException("LabPathOutsidePrivateRoot"), "PreviewNotActivated"),
             (new System.IO.InvalidDataException("LabUnexpectedDeploymentEntry"), "DeploymentLayoutInvalid"),
             (new JsonException("private-token"), "DeploymentManifestInvalid"),
             (new FormatException("private-token"), "DeploymentManifestInvalid"),
@@ -1651,6 +1652,7 @@ public sealed class MonitoringSessionTests
             var label = ((WrapPanel)selector.Parent).Children.OfType<Label>().Single();
             label.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
             Assert.AreSame(window.Resources["Nexalyt.TextBrush"], label.Foreground, "Metric label must remain readable on the Dark surface.");
+            Assert.AreEqual(Visibility.Collapsed, ((TextBlock)window.FindName("CollectorLifecycleText")).Visibility);
             selector.ApplyTemplate();
             Assert.AreSame(window.Resources["Nexalyt.TextBrush"], selector.Foreground);
             Assert.AreSame(window.Resources["Nexalyt.ControlBrush"], selector.Background);

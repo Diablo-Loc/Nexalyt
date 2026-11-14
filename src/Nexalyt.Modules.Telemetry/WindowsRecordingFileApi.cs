@@ -151,8 +151,10 @@ internal sealed class WindowsRecordingFileApi(SecurityIdentifier expectedUser) :
         {
             directory.DangerousAddRef(ref pinned);
             var bytes = RenameBuffer(directory.DangerousGetHandle(), finalChild);
-            if (SetFileInformationByHandle(file, 3, bytes, (uint)bytes.Length) == 0)
-            { throw new RecordingBoundaryException(RecordingBoundaryCode.PublicationUncertain, RecordingBoundaryStage.Rename, unchecked((uint)Marshal.GetLastPInvokeError())); }
+            // Native FileRenameInformation (10), not Win32 FileRenameInfo (3). Same held file/directory and no replacement.
+            var status = NtSetInformationFile(file, out var io, bytes, (uint)bytes.Length, 10);
+            if (status != 0 || io.Status != 0)
+            { throw new RecordingBoundaryException(RecordingBoundaryCode.PublicationUncertain, RecordingBoundaryStage.Rename, unchecked((uint)(status != 0 ? status : io.Status))); }
         }
         finally { if (pinned) { directory.DangerousRelease(); } }
     }
@@ -202,7 +204,7 @@ internal sealed class WindowsRecordingFileApi(SecurityIdentifier expectedUser) :
     [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int GetKernelObjectSecurity(SafeFileHandle handle, uint information, [Out] byte[]? securityDescriptor, uint bytes, out uint needed);
-    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [DllImport("ntdll.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern int SetFileInformationByHandle(SafeFileHandle file, int informationClass, [In] byte[] information, uint bytes);
+    private static extern int NtSetInformationFile(SafeFileHandle file, out IoStatusBlock status, [In] byte[] information, uint bytes, int informationClass);
 }

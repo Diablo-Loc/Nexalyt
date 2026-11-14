@@ -8,7 +8,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeBoundaryTests
 {
-    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "SetFileInformationByHandle"];
+    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "NtSetInformationFile"];
     private static readonly string[] ReaderNames = ["ReadCpu", "ReadPhysicalMemory", "ReadBattery"];
     private static Type Boundary => typeof(InactiveMeasurementProvider).Assembly.GetType(
         "Nexalyt.Modules.Telemetry.WindowsSystemReader", throwOnError: true)!;
@@ -30,9 +30,9 @@ public sealed class NativeBoundaryTests
             if (method.DeclaringType == typeof(WindowsRecordingFileApi))
             {
                 Assert.IsTrue(method.IsPrivate && method.IsStatic);
-                Assert.AreEqual(method.Name == "NtCreateFile" ? "ntdll.dll" : method.Name == "GetKernelObjectSecurity" ? "advapi32.dll" : "kernel32.dll", import!.Value);
+                Assert.AreEqual(method.Name is "NtCreateFile" or "NtSetInformationFile" ? "ntdll.dll" : method.Name == "GetKernelObjectSecurity" ? "advapi32.dll" : "kernel32.dll", import!.Value);
                 Assert.AreEqual(method.Name, import.EntryPoint); Assert.IsTrue(import.ExactSpelling);
-                Assert.AreEqual(method.Name != "NtCreateFile", import.SetLastError);
+                Assert.AreEqual(method.Name is not ("NtCreateFile" or "NtSetInformationFile"), import.SetLastError);
                 Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
                 Assert.AreEqual(method.Name == "CreateFileW" ? typeof(Microsoft.Win32.SafeHandles.SafeFileHandle) : typeof(int), method.ReturnType);
                 continue;

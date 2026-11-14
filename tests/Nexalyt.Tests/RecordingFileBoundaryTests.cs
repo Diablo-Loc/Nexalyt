@@ -174,14 +174,20 @@ public sealed class RecordingFileBoundaryTests
     }
 
     [TestMethod]
-    public void PublicationFailureKeepsFixedStageAndNumericCauseWithoutRawExceptions()
+    [DataRow(32u)]
+    [DataRow(0x103u)] // STATUS_PENDING must never become a publication acknowledgement.
+    [DataRow(0xC000000Du)]
+    [DataRow(0xC0000022u)]
+    public void PublicationFailureKeepsFixedStageAndNumericCauseWithoutRawExceptions(uint nativeStatus)
     {
         var api = new FakeApi(); using var root = RecordingFileBoundary.Open(api, Root); using var file = root.CreateNew(Recording);
-        api.OnRename = () => throw new RecordingBoundaryException(RecordingBoundaryCode.OpenFailed, RecordingBoundaryStage.Rename, 32);
+        api.OnRename = () => throw new RecordingBoundaryException(RecordingBoundaryCode.OpenFailed, RecordingBoundaryStage.Rename, nativeStatus);
         var error = Assert.ThrowsExactly<RecordingBoundaryException>(() => root.RenamePartial(file));
         Assert.AreEqual(RecordingBoundaryCode.PublicationUncertain, error.Code);
-        Assert.AreEqual(RecordingBoundaryStage.Rename, error.Stage); Assert.AreEqual(32u, error.NativeStatus);
+        Assert.AreEqual(RecordingBoundaryStage.Rename, error.Stage); Assert.AreEqual(nativeStatus, error.NativeStatus);
         Assert.IsNull(error.InnerException);
+        Assert.AreEqual(RecordingBoundaryCode.InvalidRecord, Assert.ThrowsExactly<RecordingBoundaryException>(() => root.RenamePartial(file)).Code);
+        Assert.AreEqual(1, api.RenameCalls); Assert.IsFalse(file.Handle.IsClosed);
     }
 
     [TestMethod]
@@ -348,6 +354,13 @@ public sealed class RecordingFileBoundaryTests
         Assert.AreEqual((byte)0, bytes[^1]); Assert.AreEqual((byte)0, bytes[^2]);
         Assert.ThrowsExactly<RecordingBoundaryException>(() => WindowsRecordingFileApi.Parameters(@"..\bad", RecordingOpenPurpose.CreatePartial));
         Assert.ThrowsExactly<RecordingBoundaryException>(() => WindowsRecordingFileApi.RenameBuffer(123, partial));
+        var rename = typeof(WindowsRecordingFileApi).GetMethod("NtSetInformationFile", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var arguments = rename.GetParameters();
+        Assert.HasCount(5, arguments);
+        Assert.AreEqual(typeof(SafeFileHandle), arguments[0].ParameterType);
+        Assert.AreEqual(typeof(WindowsRecordingFileApi.IoStatusBlock).MakeByRefType(), arguments[1].ParameterType); Assert.IsTrue(arguments[1].IsOut);
+        Assert.AreEqual(typeof(byte[]), arguments[2].ParameterType); Assert.IsTrue(arguments[2].IsIn);
+        Assert.AreEqual(typeof(uint), arguments[3].ParameterType); Assert.AreEqual(typeof(int), arguments[4].ParameterType);
         Assert.IsNull(typeof(WindowsRecordingFileApi).TypeInitializer); //No static activation side effect.
         Assert.AreEqual(5, typeof(WindowsRecordingFileApi).GetMethods(BindingFlags.NonPublic | BindingFlags.Static).Count(method => method.GetCustomAttribute<DllImportAttribute>() is not null));
     }

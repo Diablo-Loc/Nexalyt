@@ -24,6 +24,7 @@ public sealed class DevelopmentLab : IDisposable
     // Fixed copy only: never retain exception messages, paths, identities or inner exceptions.
     internal static (string Code, string Guidance) DescribeStartupFailure(Exception error) => error switch
     {
+        InvalidDataException { Message: "LabPathOutsidePrivateRoot" } => ("PreviewNotActivated", "This development package has no activated Live session. Open a reviewed Private Preview deployment to monitor hardware; no collector has started."),
         FileNotFoundException or DirectoryNotFoundException => ("DeploymentMissing", "Preview files or the activation manifest are missing. Use a complete reviewed deployment."),
         UnauthorizedAccessException or System.Security.SecurityException => ("DeploymentAccessDenied", "Preview files could not be checked with normal permissions. Request deployment review; do not run as Administrator."),
         InvalidDataException { Message: "LabUntrustedWriterAcl" } => ("UntrustedWriterPermissions", "Preview permissions allow an untrusted account to change the deployment. Request permission review; do not change Windows security settings."),
