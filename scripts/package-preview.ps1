@@ -28,8 +28,8 @@ try {
         }
         $runtime = Get-Content -LiteralPath (Join-Path $root ('src/' + $group.Project + '/bin/Release/net10.0-windows/' + $group.Assembly + '.runtimeconfig.json')) -Raw | ConvertFrom-Json
         if ($runtime.runtimeOptions.rollForward -ne 'Disable') { throw 'Runtime roll-forward must remain disabled.' }
-        $frameworks = if ($group.Folder -eq 'ui') { @($runtime.runtimeOptions.frameworks) } else { @($runtime.runtimeOptions.framework) }
-        $expected = if ($group.Folder -eq 'ui') { @('Microsoft.NETCore.App','Microsoft.WindowsDesktop.App') } else { @('Microsoft.NETCore.App') }
+        $frameworks = @(if ($group.Folder -eq 'ui') { $runtime.runtimeOptions.frameworks } else { $runtime.runtimeOptions.framework })
+        $expected = @(if ($group.Folder -eq 'ui') { 'Microsoft.NETCore.App'; 'Microsoft.WindowsDesktop.App' } else { 'Microsoft.NETCore.App' })
         if ($frameworks.Count -ne $expected.Count -or @(Compare-Object $expected @($frameworks | ForEach-Object name)).Count -ne 0 -or @($frameworks | Where-Object { $_.version -ne '10.0.14' -or $_.name -notin $expected }).Count -ne 0) { throw 'Pinned runtime mismatch.' }
     }
     if ($entries.Count -ne 14) { throw 'Incomplete artifact set.' }
