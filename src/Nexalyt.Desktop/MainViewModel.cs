@@ -64,6 +64,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public string StorageHealthDetails => _storageDiagnostic is { } detail
         ? (_storageHealth is null ? "Historical diagnostic only; no current storage values or saved session. " : "Startup source diagnostic; not Live. ") + detail
         : "No accepted storage health diagnostic.";
+    // Fixed product coverage, not a machine probe or an assertion that a source works on this device.
+    private static readonly IReadOnlyList<SystemOverviewEntry> SensorCoverage = Array.AsReadOnly<SystemOverviewEntry>([
+        new("CPU / physical RAM", "Available in reviewed Preview", "Implemented", "Windows system counters", "Live values and source quality appear on the Live page; accuracy qualification is separate."),
+        new("Battery / AC power", "Available in combined Preview", "Implemented", "Windows system power status", "Charge and AC status only; battery wear and discharge power are not measured."),
+        new("Logical drive capacity", "Available in combined Preview", "Implemented", "DriveInfo", "Selected logical drive only; not SSD identity or health."),
+        new("Graphics adapter names", "Startup inventory", "Implemented", "Windows display inventory", "Names do not prove physical device identity, activity or power state."),
+        new("GPU engine / memory usage", "Experimental; may be N/A", "Unqualified", "PDH counters", "Only an approved hardware profile enables these sources. Instance counters are not whole-device usage or installed VRAM capacity."),
+        new("Disk read / write speed", "Experimental; may be N/A", "Unqualified", "PDH counters", "Reported instances are not mapped to a logical drive or confirmed SSD."),
+        new("NVMe health / temperature", "Experimental startup snapshot", "Unqualified", "Selected NVMe health query", "One explicitly selected slot; permission and driver support vary. No overall health guarantee."),
+        new("CPU / GPU temperature, clocks and power", "N/A in this Preview", "No qualified source", "Not collected", "No additional sensor source or driver is activated. Missing readings do not prove unsupported hardware."),
+        new("Installed VRAM capacity", "N/A in this Preview", "No qualified source", "Not collected", "Usage counters cannot establish installed capacity."),
+        new("iGPU / dGPU active or sleeping", "Unknown", "No qualified source", "Not collected", "No inferred Active/Idle state and no deliberate wake just to query sensors."),
+        new("Session recording", "Bounded RAM only; not saved", "Volatile", "Existing accepted Live frames", "Disk recording, replay of files and deletion remain unavailable until storage safety is qualified."),
+    ]);
+    public IReadOnlyList<SystemOverviewEntry> HardwareCoverage { get; } = SensorCoverage;
     private GpuInventorySnapshot? _gpuInventory;
     private bool _gpuChanged;
     private bool _gpuPresentationFailed;

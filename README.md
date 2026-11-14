@@ -6,6 +6,8 @@ Nexalyt hướng đến Observe → Diagnose → Recommend → Apply khi ngườ
 
 ## Chức năng hiện có
 
+Một ứng dụng chung với bốn khu vực: **Live · History/Recording · Hardware · Details**. Live là màn hình mặc định; Pause và nút Recording luôn ở thanh thao tác. Start Recording mở phần xem phiên RAM, không tạo collector thứ hai. Hardware ghi rõ nguồn còn thử nghiệm hoặc chưa có nguồn; không suy từ N/A thành phần cứng không hỗ trợ.
+
 - Preview được triển khai/duyệt đúng phạm vi tự Live CPU/RAM, power/battery, dung lượng ổ logic đã chọn và inventory display. Biểu đồ CPU/RAM/metric hỗ trợ dùng dữ liệu hiện có, có UTC/đơn vị/Min–Max–Avg và khoảng trống N/A chính xác.
 - Start/Stop Recording RAM độc lập với Live; xem lại/chọn metric/Clear phiên, thanh thời gian và snapshot các metric cùng frame; ghim mẫu cũ không làm dừng Live, tóm tắt thời lượng và chất lượng. Capture và rolling history có giới hạn riêng300 frames/8MiB dữ liệu được tính/5 phút nguồn; không phải giới hạn heap. Phiên mất khi đóng app, chưa được lưu đĩa.
 - WPF Modern Dark nhẹ, Advanced Details, bảng lịch sử và high-contrast. Collector chạy trong worker riêng với timeout/cancellation, Pause và xác minh cleanup; không tối ưu/sửa Windows.

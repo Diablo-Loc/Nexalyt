@@ -79,13 +79,15 @@ public sealed class DashboardHistoryTests
             if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.State != DashboardState.Ready || model.HistoryFrameCount <= frames) { return; }
             frames = model.HistoryFrameCount;
             var allocated = GC.GetAllocatedBytesForCurrentThread();
+            ((TabItem)window.FindName("LiveTab")).IsSelected = true;
             Layout();
-            layoutBytes += GC.GetAllocatedBytesForCurrentThread() - allocated;
             for (var index = 0; index < model.Cards.Count; index++)
             {
                 var container = (FrameworkElement)cards.ItemContainerGenerator.ContainerFromIndex(index);
                 cardNamesCorrect &= new FrameworkElementAutomationPeer(container).GetName() == model.Cards[index].Title;
             }
+            if (queryAutomation) { ((TabItem)window.FindName("HistoryTab")).IsSelected = true; Layout(); }
+            layoutBytes += GC.GetAllocatedBytesForCurrentThread() - allocated;
             if (queryAutomation && peerQueryError is null)
             {
                 try { QueryPeers(); }
@@ -112,9 +114,11 @@ public sealed class DashboardHistoryTests
             }
             await run.WaitAsync(TimeSpan.FromSeconds(1));
             Assert.AreEqual(uiThread, Environment.CurrentManagedThreadId);
+            ((TabItem)window.FindName("HistoryTab")).IsSelected = true;
             Layout();
             Console.WriteLine(JsonSerializer.Serialize(new
             {
+                ViewScenario = queryAutomation ? "Live/history switch each frame plus peer queries" : "Live tab during capture; history inspected at end",
                 ComponentProfile = "CompiledNonshownWpf_30SuppliedFrames",
                 Frames = frames,
                 QueryAutomation = queryAutomation,
@@ -152,6 +156,87 @@ public sealed class DashboardHistoryTests
             window.DataContext = null;
             window.Close();
             window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task UnifiedSectionsKeepOneLiveSessionAndRecordingButtonsOperateIndependently()
+    {
+        var provider = new SuppliedProvider();
+        await using var model = new MainViewModel(provider, new ProfileClock(), enableMonitoring: true);
+        var window = new MainWindow(model);
+        var tabs = (TabControl)window.FindName("DashboardTabs");
+        var live = (TabItem)window.FindName("LiveTab");
+        var history = (TabItem)window.FindName("HistoryTab");
+        var content = (FrameworkElement)window.Content;
+        Task? stop = null;
+        var samples = 0;
+        var closed = false;
+        var closeFrame = new DispatcherFrame();
+        var closeTimeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        closeTimeout.Tick += (_, _) => closeFrame.Continue = false;
+        window.Closed += (_, _) => { closed = true; closeFrame.Continue = false; };
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.State != DashboardState.Ready) { return; }
+            samples = model.MonitoringSamples;
+            if (samples == 1)
+            {
+                Assert.AreSame(live, tabs.SelectedItem);
+                ((Button)window.FindName("StartRecordingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.AreSame(history, tabs.SelectedItem);
+                Assert.IsTrue(model.CanStopRecording && model.CanStopMonitoring);
+            }
+            if (samples == 4)
+            {
+                ((Button)window.FindName("StopRecordingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.AreEqual(3, model.RecordedFrameCount);
+                Assert.IsFalse(model.CanStopRecording); Assert.IsTrue(model.CanStopMonitoring);
+            }
+            if (samples == 6) { stop = model.StopMonitoringAsync(); }
+        };
+        try
+        {
+            Assert.HasCount(4, tabs.Items); Assert.AreSame(live, tabs.SelectedItem);
+
+            var run = model.StartMonitoringAsync();
+            var deadline = Stopwatch.StartNew();
+            while (!run.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+                await Task.WhenAny(run, Task.Delay(2));
+            }
+
+            await run.WaitAsync(TimeSpan.FromSeconds(1)); if (stop is not null) { await stop; }
+            Assert.AreEqual(6, samples); Assert.AreEqual(6, provider.NextSequence);
+            Assert.AreEqual(3, model.RecordedFrameCount); Assert.IsFalse(window.IsVisible);
+            foreach (var width in new[] { 560, 960 })
+            {
+                foreach (TabItem tab in tabs.Items)
+                {
+                    tab.IsSelected = true;
+                    content.Measure(new Size(width, 720)); content.Arrange(new Rect(0, 0, width, 720)); content.UpdateLayout();
+                    Assert.AreSame(tab.Content, tabs.SelectedContent);
+                    Assert.IsTrue(tabs.ActualWidth <= width);
+                    Assert.AreEqual(6, provider.NextSequence, "Changing views must not poll the provider.");
+                    Assert.AreEqual(3, model.RecordedFrameCount);
+                    if (tab.Name == "HardwareTab")
+                    { Assert.HasCount(11, ((ItemsControl)window.FindName("HardwareCoverageItems")).Items); }
+                }
+            }
+            Assert.IsTrue(model.ShowRecordedSession);
+            model.HistorySelectionIndex = 0;
+            Assert.AreEqual(1L, model.SelectedHistoryReading!.Sequence);
+            model.ShowRecordedSession = false;
+            Assert.AreEqual(6, model.HistoryReadings.Count);
+        }
+        finally
+        {
+            await model.StopAsync(); window.DataContext = null; window.Close();
+            if (!closed) { closeTimeout.Start(); Dispatcher.PushFrame(closeFrame); }
+            closeTimeout.Stop(); Assert.IsTrue(closed);
+
         }
     }
 

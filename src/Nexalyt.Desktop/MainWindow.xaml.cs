@@ -166,7 +166,7 @@ public partial class MainWindow : Window
 
     private void OnStartRecording(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.CanStartRecording) { _viewModel.StartRecording(); }
+        if (_viewModel.CanStartRecording) { _viewModel.StartRecording(); HistoryTab.IsSelected = true; HistoryScroll.ScrollToTop(); }
     }
     private void OnStopRecording(object sender, RoutedEventArgs e)
     {

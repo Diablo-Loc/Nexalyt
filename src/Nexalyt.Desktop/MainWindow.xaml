@@ -56,8 +56,17 @@
           </Style>
         </TextBlock.Style>
       </TextBlock>
+          <WrapPanel x:Name="RecordingControls" Margin="0">
+            <Button x:Name="StartRecordingButton" Content="_Start Recording (RAM)" Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}"
+                    AutomationProperties.Name="Start bounded RAM session capture, nothing saved" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="StopRecordingButton" Content="_Stop Recording" Click="OnStopRecording" IsEnabled="{Binding CanStopRecording}"
+                    AutomationProperties.Name="Stop RAM session capture, leave Live running" Style="{DynamicResource Nexalyt.ActionButton}" />
+
+            <Button x:Name="ClearRecordingButton" Content="_Clear captured session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
+                    AutomationProperties.Name="Clear only the captured RAM session" Style="{DynamicResource Nexalyt.ActionButton}" />
+          </WrapPanel>
     </WrapPanel>
-    <ScrollViewer x:Name="DashboardScroll" VerticalScrollBarVisibility="Auto">
+    <ScrollViewer x:Name="SessionControlsScroll" DockPanel.Dock="Top" VerticalScrollBarVisibility="Auto" MaxHeight="160">
     <StackPanel>
       <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
       <StackPanel x:Name="RefreshPanel">
@@ -85,15 +94,7 @@
         </WrapPanel>
         <StackPanel>
           <TextBlock Text="{Binding RecordingStatus}" TextWrapping="Wrap" Margin="0,0,0,12" />
-          <WrapPanel Margin="0,0,0,16">
-            <Button x:Name="StartRecordingButton" Content="_Start Recording (RAM)" Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}"
-                    AutomationProperties.Name="Start bounded RAM session capture, nothing saved" Style="{DynamicResource Nexalyt.ActionButton}" />
-            <Button x:Name="StopRecordingButton" Content="_Stop Recording" Click="OnStopRecording" IsEnabled="{Binding CanStopRecording}"
-                    AutomationProperties.Name="Stop RAM session capture, leave Live running" Style="{DynamicResource Nexalyt.ActionButton}" />
 
-            <Button x:Name="ClearRecordingButton" Content="_Clear captured session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
-                    AutomationProperties.Name="Clear only the captured RAM session" Style="{DynamicResource Nexalyt.ActionButton}" />
-          </WrapPanel>
           <Expander Header="Session details — RAM, not saved" Style="{DynamicResource Nexalyt.AdvancedDetails}">
             <TextBlock x:Name="RecordingDetailsText" Text="{Binding RecordingDetails}" TextWrapping="Wrap"
                        AutomationProperties.Name="Captured session duration, source time and reading quality" />
@@ -103,6 +104,71 @@
           <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
         </Expander>
       </StackPanel>
+    </StackPanel>
+    </ScrollViewer>
+      <TabControl x:Name="DashboardTabs" SelectedIndex="0" Style="{DynamicResource Nexalyt.Navigation}" AutomationProperties.Name="Dashboard sections">
+        <TabItem x:Name="LiveTab" Header="_Live" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Live readings">
+          <ScrollViewer x:Name="DashboardScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+      <TextBlock Text="Live readings" FontSize="20" FontWeight="SemiBold" Margin="0,8,0,12" />
+      <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemContainerStyle>
+          <Style TargetType="{x:Type ContentPresenter}">
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+          </Style>
+        </ItemsControl.ItemContainerStyle>
+
+      </ItemsControl>
+      <GroupBox x:Name="SystemOverviewPanel" Header="System Overview" Margin="0,8,0,12" Padding="12">
+        <StackPanel>
+          <ItemsControl x:Name="SystemOverviewItems" ItemsSource="{Binding Overview.PlatformEntries}">
+            <ItemsControl.ItemContainerStyle>
+              <Style TargetType="{x:Type ContentPresenter}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+              </Style>
+            </ItemsControl.ItemContainerStyle>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
+                <WrapPanel Margin="0,2,0,2">
+                  <TextBlock Text="{Binding Label, StringFormat='{}{0}: '}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                </WrapPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Expander Header="Advanced Details - overview" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <StackPanel>
+              <TextBlock Text="{Binding Overview.Notice}" TextWrapping="Wrap" Margin="0,8,0,8" />
+              <TextBlock Text="{Binding Overview.CapturedAtUtc, TargetNullValue='Capture time: N/A', StringFormat='Capture UTC: {0:O}'}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding Overview.Entries}">
+                <ItemsControl.ItemContainerStyle>
+                  <Style TargetType="{x:Type ContentPresenter}">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                  </Style>
+                </ItemsControl.ItemContainerStyle>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
+                    <StackPanel Margin="0,8,0,0">
+                      <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Status, StringFormat='Status: {0}'}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Source, StringFormat='Source: {0}'}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Expander>
+        </StackPanel>
+      </GroupBox>
+          </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem x:Name="HistoryTab" Header="_Sessions and History" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="History and RAM recording">
+          <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
       <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
         <StackPanel>
           <CheckBox Content="View captured RAM session (not saved)" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
@@ -200,16 +266,31 @@
           </Expander>
         </StackPanel>
       </GroupBox>
-      <TextBlock Text="Live readings" FontSize="20" FontWeight="SemiBold" Margin="0,8,0,12" />
-      <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-        <ItemsControl.ItemContainerStyle>
-          <Style TargetType="{x:Type ContentPresenter}">
-            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
-          </Style>
-        </ItemsControl.ItemContainerStyle>
-
-      </ItemsControl>
+          </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem x:Name="HardwareTab" Header="_Hardware" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="GPU and storage sources">
+          <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+      <Expander Header="Sources and availability" IsExpanded="False" Margin="0,8,0,12" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+        <StackPanel>
+          <TextBlock Text="Preview coverage, not a hardware support verdict. Current values and exact failures are shown below. N/A is not zero or a hardware fault." TextWrapping="Wrap" Margin="0,0,0,8" />
+          <ItemsControl x:Name="HardwareCoverageItems" ItemsSource="{Binding HardwareCoverage}">
+            <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="AutomationProperties.Name" Value="{Binding Label}" /></Style></ItemsControl.ItemContainerStyle>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
+                <StackPanel Margin="0,0,0,12">
+                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                  <Expander Header="Source details" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                    <StackPanel><TextBlock Text="{Binding Source}" TextWrapping="Wrap" /><TextBlock Text="{Binding Scope}" TextWrapping="Wrap" /></StackPanel>
+                  </Expander>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Expander>
       <GroupBox x:Name="PerformanceCounterPanel" Header="GPU / disk source counters" Margin="0,8,0,12" Padding="12">
         <StackPanel>
           <TextBlock Text="{Binding CounterStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -260,49 +341,6 @@
         </StackPanel>
       </GroupBox>
 
-      <GroupBox x:Name="SystemOverviewPanel" Header="System Overview" Margin="0,8,0,12" Padding="12">
-        <StackPanel>
-          <ItemsControl x:Name="SystemOverviewItems" ItemsSource="{Binding Overview.PlatformEntries}">
-            <ItemsControl.ItemContainerStyle>
-              <Style TargetType="{x:Type ContentPresenter}">
-                <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
-              </Style>
-            </ItemsControl.ItemContainerStyle>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
-                <WrapPanel Margin="0,2,0,2">
-                  <TextBlock Text="{Binding Label, StringFormat='{}{0}: '}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
-                </WrapPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Expander Header="Advanced Details - overview" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-            <StackPanel>
-              <TextBlock Text="{Binding Overview.Notice}" TextWrapping="Wrap" Margin="0,8,0,8" />
-              <TextBlock Text="{Binding Overview.CapturedAtUtc, TargetNullValue='Capture time: N/A', StringFormat='Capture UTC: {0:O}'}" TextWrapping="Wrap" />
-              <ItemsControl ItemsSource="{Binding Overview.Entries}">
-                <ItemsControl.ItemContainerStyle>
-                  <Style TargetType="{x:Type ContentPresenter}">
-                    <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
-                  </Style>
-                </ItemsControl.ItemContainerStyle>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
-                    <StackPanel Margin="0,8,0,0">
-                      <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Status, StringFormat='Status: {0}'}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Source, StringFormat='Source: {0}'}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Expander>
-        </StackPanel>
-      </GroupBox>
       <GroupBox x:Name="GpuInventoryPanel" Header="Graphics adapter reports" Margin="0,8,0,12" Padding="12">
         <StackPanel>
           <TextBlock Text="{Binding GpuSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -363,6 +401,12 @@
         </StackPanel>
       </GroupBox>
 
+          </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem x:Name="DetailsTab" Header="_Details" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Lifecycle and resource diagnostics">
+          <ScrollViewer x:Name="DetailsScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
       <Expander Header="Advanced Details - diagnostics" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
         <StackPanel>
           <TextBlock Text="{Binding CollectorLifecycleDetails}" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -381,7 +425,9 @@
       </Expander>
       <TextBlock Margin="0,24,0,0" TextWrapping="Wrap"
                  Text="{Binding MonitoringNotice}" />
-    </StackPanel>
-    </ScrollViewer>
+          </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
   </DockPanel>
 </Window>

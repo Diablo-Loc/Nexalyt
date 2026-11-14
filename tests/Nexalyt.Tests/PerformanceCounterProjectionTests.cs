@@ -295,8 +295,10 @@ public sealed class PerformanceCounterProjectionTests
         try
         {
             var shell = (DockPanel)window.Content;
+            var hardware = (TabItem)window.FindName("HardwareTab"); hardware.IsSelected = true;
+            ((Expander)((StackPanel)((ScrollViewer)hardware.Content).Content).Children[0]).IsExpanded = true;
             shell.Measure(new Size(width, height)); shell.Arrange(new Rect(0, 0, width, height)); shell.UpdateLayout();
-            var scroll = (ScrollViewer)window.FindName("DashboardScroll");
+            var scroll = (ScrollViewer)window.FindName("HardwareScroll");
             var stop = (Button)window.FindName(preview ? "PauseLiveButton" : "StopMonitoringButton");
             var other = (Button)window.FindName(preview ? "StopMonitoringButton" : "PauseLiveButton");
             Assert.AreEqual(Visibility.Visible, stop.Visibility); Assert.AreEqual(Visibility.Collapsed, other.Visibility);
@@ -308,6 +310,13 @@ public sealed class PerformanceCounterProjectionTests
             Assert.AreEqual(before, after); Assert.IsTrue(after.Top >= 0 && after.Bottom <= shell.ActualHeight);
             Assert.IsTrue(after.Left >= 0 && after.Right <= shell.ActualWidth);
             Assert.AreEqual(model.CollectorLifecycleStatus, ((TextBlock)window.FindName("CollectorLifecycleText")).Text);
+            foreach (var name in new[] { "StartRecordingButton", "StopRecordingButton", "ClearRecordingButton" })
+            {
+                var button = (Button)window.FindName(name);
+                var bounds = button.TransformToAncestor(shell).TransformBounds(new Rect(button.RenderSize));
+                Assert.IsTrue(bounds.Width > 0 && bounds.Height > 0 && bounds.Top >= 0 && bounds.Bottom <= shell.ActualHeight);
+                Assert.IsTrue(bounds.Left >= 0 && bounds.Right <= shell.ActualWidth);
+            }
             Assert.IsFalse(window.IsVisible);
         }
         finally

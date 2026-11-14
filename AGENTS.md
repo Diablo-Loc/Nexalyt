@@ -4,6 +4,8 @@
 
 The latest explicit Product Owner instruction takes priority, followed by `docs/OFFICIAL-HANDOVER.md`, accepted ADRs/specifications and current operational evidence (`docs/SOURCE-OF-TRUTH.md`). Phase00 has Conditional PASS. The owner authorizes implementation of ALL Phase01 milestones A–F, including code, UI, tests, fixes and safe feature-branch checkpoints. This is not Phase01 acceptance or permission to enter Phase02, merge, push or release.
 
+Latest owner14Nov directs ONE consolidated Phase01 delivery rather than separate micro-milestones. Integrate related safe work and report one usable package with one finite remaining-gate list. This does not renew consumed native trials or waive HR12/M03/human review/owner acceptance.
+
 Act as Engineering Lead: work through related tasks and independent milestones continuously. A commit or passing fixture is not a reason to stop. Ask only for a new privilege/native/file or system risk, a product-scope decision, missing external environment, or final owner acceptance. Complete all safe independent work before presenting a concrete grouped decision. Do not generate another candidate, plan, ADR, benchmark or unchanged test/lab loop to simulate progress.
 
 Preserve Observe -> Diagnose -> Recommend -> explicitly consented Apply -> Verify, all nine product groups and Phase00–06 in `docs/ROADMAP.md`/`docs/PRODUCT-MODULES.md`. No feature deletion, restart from scratch, unsolicited AI/API, unproven FPS promises or scope growth. The owner is the final acceptor. Keep a finite backlog and honest implemented/tested/unverified labels in `PROJECT_STATUS.md` and `docs/plans/phase-01-trusted-monitor.md`.

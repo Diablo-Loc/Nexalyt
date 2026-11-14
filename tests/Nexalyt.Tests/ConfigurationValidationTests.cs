@@ -237,7 +237,7 @@ public sealed partial class ConfigurationValidationTests
                         parent.Parent?.Attribute("ItemsSource")?.Value == "{Binding Cards}")
                         ? typeof(MetricCard)
                     : element.Ancestors().Any(parent => parent.Name.LocalName == "ItemsControl.ItemContainerStyle" &&
-                        parent.Parent?.Attribute("ItemsSource")?.Value is "{Binding Overview.PlatformEntries}" or "{Binding Overview.Entries}")
+                        parent.Parent?.Attribute("ItemsSource")?.Value is "{Binding Overview.PlatformEntries}" or "{Binding Overview.Entries}" or "{Binding HardwareCoverage}")
                         ? typeof(SystemOverviewEntry)
                     : element.Ancestors().Any(parent => parent.Name.LocalName == "ItemsControl.ItemContainerStyle" &&
                         parent.Parent?.Attribute("ItemsSource")?.Value == "{Binding Records}")
