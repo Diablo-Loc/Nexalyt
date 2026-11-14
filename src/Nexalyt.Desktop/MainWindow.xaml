@@ -357,6 +357,9 @@
           <ItemsControl x:Name="StorageHealthItems" ItemsSource="{Binding StorageHealthCards}"
                         ItemTemplate="{Binding ElementName=MetricCards, Path=ItemTemplate}"
                         ItemContainerStyle="{Binding ElementName=MetricCards, Path=ItemContainerStyle}" />
+          <Expander Header="Advanced Details - storage source" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock x:Name="StorageHealthDetailsText" Text="{Binding StorageHealthDetails}" TextWrapping="Wrap" Margin="0,8,0,0" />
+          </Expander>
         </StackPanel>
       </GroupBox>
 

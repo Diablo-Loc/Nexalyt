@@ -57,9 +57,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private StorageHealthSnapshot? _storageHealth;
     private IReadOnlyList<MetricCard> _storageHealthCards = Array.Empty<MetricCard>();
     private string _storageHealthSummary = "No storage health snapshot. This source may not be included; no device support or health is inferred.";
+    private string? _storageDiagnostic;
     private bool _storageChanged, _storagePresentationFailed;
     public IReadOnlyList<MetricCard> StorageHealthCards => _storageHealthCards;
     public string StorageHealthSummary => _storageHealthSummary;
+    public string StorageHealthDetails => _storageDiagnostic is { } detail
+        ? (_storageHealth is null ? "Historical diagnostic only; no current storage values or saved session. " : "Startup source diagnostic; not Live. ") + detail
+        : "No accepted storage health diagnostic.";
     private GpuInventorySnapshot? _gpuInventory;
     private bool _gpuChanged;
     private bool _gpuPresentationFailed;
@@ -1023,6 +1027,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         await StopAsync();
         ClearGuardFailure();
+        _storageDiagnostic = null; _storageChanged = true;
     }
 
     private async Task RenewSessionAsync(CancellationToken token)
@@ -1051,6 +1056,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             }
             _retiredSessionId = _acceptedSessionId;
             _counterTerminalDetails = null; _counterChanged = true;
+            _storageDiagnostic = null; _storageChanged = true;
             _lastAccepted = null;
             _lastCounterAccepted = null;
             _monitoringUsed = false;
@@ -1426,6 +1432,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         if (_storagePresentationFailed || ReferenceEquals(_storageHealth, health)) { return; }
         _storageHealth = health; _storageChanged = true;
+        if (health is not null)
+        {
+            var available = health.Observations.Count(item => item.Measurement.Value is not null);
+            var issue = health.Observations.FirstOrDefault(item => item.Measurement.Value is null)?.Measurement.Reason;
+            // Retain one bounded diagnostic, never values, aliases, paths or arbitrary source text.
+            var reason = issue switch
+            {
+                null => "NotProvided",
+                "AccessDenied" or "NvmeSelectedSlotUnavailable" or "NvmeWin32InvalidFunction" or "NvmeWin32NotSupported" or
+                "NvmeWin32InvalidParameter" or "NvmeReadFailed" or "NvmeResponseInvalid" or "NvmeReadAlreadyAttempted" or
+                "NativeCallUnavailable" or "NvmeTemperatureUnavailable" or "NvmeTemperatureOutsidePlausibleRange" or
+                "NvmeEnduranceEstimateSaturated" or "NvmeSparePercentageInvalid" or "NvmeCounterOutsideExactRange" => issue,
+                _ => "UnrecognizedReason",
+            };
+            _storageDiagnostic = string.Create(CultureInfo.InvariantCulture,
+                $"NVMe schema {health.SchemaVersion}; sequence {health.Sequence}; source quality {health.SourceQuality}; entries {health.Observations.Count}; available {available}; N/A {health.Observations.Count - available}; first unavailable/invalid reading reason {reason}; UTC {health.Observations[0].Measurement.TimestampUtc:O}. No physical-device mapping or health guarantee.");
+        }
         _storageHealthCards = health is null ? Array.Empty<MetricCard>()
             : Array.AsReadOnly(health.Observations.Select(MetricCard.FromObservation).ToArray());
         _storageHealthSummary = health is null ? "Storage snapshot cleared; no current health reading."
@@ -1443,11 +1466,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             {
                 PropertyChanged?.Invoke(this, new(nameof(StorageHealthCards)));
                 PropertyChanged?.Invoke(this, new(nameof(StorageHealthSummary)));
+                PropertyChanged?.Invoke(this, new(nameof(StorageHealthDetails)));
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
                 _storagePresentationFailed = true; _storageHealth = null; _storageHealthCards = Array.Empty<MetricCard>();
                 _storageHealthSummary = "Storage snapshot presentation unavailable.";
+                _storageDiagnostic = null;
             }
         }
         if (!_gpuChanged) { return; }

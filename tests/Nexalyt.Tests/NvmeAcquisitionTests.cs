@@ -156,6 +156,39 @@ public sealed class NvmeAcquisitionTests
     }
 
     [TestMethod]
+    [DataRow(0, "NotProvided", 8)]
+    [DataRow(1, "NvmeWin32InvalidFunction", 0)]
+    [DataRow(50, "NvmeWin32NotSupported", 0)]
+    [DataRow(87, "NvmeWin32InvalidParameter", 0)]
+    public async Task StorageDiagnosticSurvivesSafetyStopWithoutKeepingSensorValues(int error, string reason, int available)
+    {
+        using var api = new FakeApi { QueryError = error };
+        var model = new MainViewModel(Source(Reader(api)));
+        try
+        {
+            Assert.AreEqual("No accepted storage health diagnostic.", model.StorageHealthDetails);
+            await model.LoadAsync(default); model.FlushGpuPresentation();
+            StringAssert.Contains(model.StorageHealthDetails, "Startup source diagnostic; not Live.");
+            var changed = new List<string?>();
+            model.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+            await model.StopForMonitoringGuardAsync("CpuBudgetExceeded"); model.FlushGpuPresentation();
+            var terminal = model.StorageHealthDetails;
+            StringAssert.Contains(terminal, "Historical diagnostic only; no current storage values or saved session.");
+            StringAssert.Contains(terminal, $"available {available}; N/A {8 - available}");
+            StringAssert.Contains(terminal, $"reason {reason}");
+            Assert.HasCount(0, model.StorageHealthCards);
+            Assert.IsFalse(terminal.Contains("nvme-slot-", StringComparison.Ordinal));
+            Assert.IsFalse(terminal.Contains("36.85", StringComparison.Ordinal));
+            Assert.IsTrue(terminal.Length < 768);
+            Assert.IsTrue(changed.Contains(nameof(MainViewModel.StorageHealthDetails)));
+            await model.StopAsync(); Assert.AreEqual(terminal, model.StorageHealthDetails);
+            Assert.AreEqual(1, api.Opens); Assert.AreEqual(1, api.Queries);
+        }
+        finally { await model.DisposeAsync(); }
+        Assert.AreEqual("No accepted storage health diagnostic.", model.StorageHealthDetails);
+    }
+
+    [TestMethod]
     public async Task AccessDeniedProducesEightExplicitMissingValuesWithoutBlockingCpuRam()
     {
         using var api = new FakeApi { OpenError = 5 }; var source = Source(Reader(api));
@@ -274,6 +307,8 @@ public sealed class NvmeAcquisitionTests
                 Assert.AreEqual(8, items.Items.Count); Assert.AreSame(model.StorageHealthCards[0], items.Items[0]);
                 var text = (System.Windows.Controls.TextBlock)window.FindName("StorageHealthSummaryText");
                 Assert.AreEqual(model.StorageHealthSummary, text.Text);
+                var details = (System.Windows.Controls.TextBlock)window.FindName("StorageHealthDetailsText");
+                Assert.AreEqual(model.StorageHealthDetails, details.Text);
                 StringAssert.Contains(text.Text, "Startup snapshot - not Live");
                 Assert.AreEqual(text.Text, new System.Windows.Automation.Peers.TextBlockAutomationPeer(text).GetName());
             }
