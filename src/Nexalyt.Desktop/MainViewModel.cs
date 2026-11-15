@@ -227,7 +227,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             return prefix + (snapshot.Reason == "PdhWarmup" ? "Waiting for another valid counter snapshot."
                 : "No current counter values are available. N/A is not zero; no hardware failure is inferred.");
         }
-        return $"{prefix}{available} current source values; {snapshot.Readings.Count - available} N/A. Device mapping is unverified.";
+        var coverage = snapshot.Reason == "PdhGpuEngineLimit" ? " GPU engine readings are omitted because the instance limit was exceeded; other channels continue." : string.Empty;
+        return $"{prefix}{available} current source values; {snapshot.Readings.Count - available} N/A. Device mapping is unverified." + coverage;
     }
 
     public string CollectorLifecycleStatus

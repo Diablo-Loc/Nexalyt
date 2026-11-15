@@ -118,6 +118,24 @@ public sealed class PdhReaderTests
     }
 
     [TestMethod]
+    [DataRow(177)]
+    [DataRow(257)]
+    public void EngineInstanceOverflowDropsWholeEngineChannelButPreservesDiskAndMemory(int engines)
+    {
+        var api = new FakeApi { GpuInstances = engines }; var clock = new Clock();
+        using var reader = new PdhReader(api, clock, PdhChannels.GpuMemoryAndDiskReadWrite);
+        var initial = reader.Read(default);
+        Assert.AreEqual("PdhGpuEngineLimit", initial.Channels[0].Reason); Assert.HasCount(4, initial.Readings);
+        Assert.IsTrue(initial.Readings.All(r => r.Kind != PdhMetricKind.GpuEngineInstance));
+        clock.Advance(1); var current = reader.Capture(Guid.NewGuid(), "fixture/overflow", 1, default);
+        Assert.AreEqual("PdhGpuEngineLimit", current.Reason); Assert.HasCount(4, current.Readings);
+        Assert.AreEqual(MeasurementQuality.Measured, current.SourceQuality);
+        Assert.IsTrue(current.Readings.All(r => r.Measurement.Quality == MeasurementQuality.Measured));
+        Assert.AreEqual(4, reader.CounterCount); Assert.IsTrue(api.PeakHandles <= PdhReader.MaximumCounters);
+        Assert.AreEqual(0, api.Closes); reader.Dispose(); Assert.AreEqual(0, api.ActiveHandles);
+    }
+
+    [TestMethod]
     public void EmptyCatalogRetiresWithoutCollectOrAutoDiscoveryRetry()
     {
         var api = new FakeApi { MissingAll = true };
@@ -141,7 +159,6 @@ public sealed class PdhReaderTests
     [DataRow("duplicate", "PdhDuplicateInstance")]
     [DataRow("unterminated", "PdhStringUnterminated")]
     [DataRow("multi-tail", "PdhMultiStringInvalid")]
-    [DataRow("counter-limit", "PdhCounterLimit")]
     [DataRow("disk-limit", "PdhDiskLimit")]
     [DataRow("add", "PdhCounterAddFailed")]
     [DataRow("remove", "PdhCounterRemoveFailed")]
@@ -367,7 +384,7 @@ public sealed class PdhReaderTests
     [TestMethod]
     public void Maximum256IncludesTemporaryLocalizationHandlesAndDataStatusesRemainIndependent()
     {
-        var api = new FakeApi { GpuInstances = 254, DataStatus = 1 }; var clock = new Clock();
+        var api = new FakeApi { GpuInstances = 192, DiskInstanceCount = 32, DataStatus = 1 }; var clock = new Clock();
         using var reader = new PdhReader(api, clock, PdhChannels.GpuAndDiskReadWrite);
         Assert.HasCount(256, reader.Read(default).Readings);
         Assert.IsTrue(api.PeakHandles <= 256);
@@ -405,13 +422,13 @@ public sealed class PdhReaderTests
     [TestMethod]
     public void PartialInitializationAndFailedCloseKeepResourceOwnershipVisible()
     {
-        var api = new FakeApi { Fault = "counter-limit", CloseFails = true };
+        var api = new FakeApi { GpuInstances = 193, FailEngineRetirement = true, CloseFails = true };
         var reader = new PdhReader(api, new Clock(), PdhChannels.GpuAndDiskReadWrite);
         var snapshot = reader.Read(default);
-        Assert.AreEqual("PdhCounterLimit", snapshot.Channels[0].Reason);
+        Assert.AreEqual("PdhCounterRemoveFailed", snapshot.Channels[0].Reason);
         Assert.IsTrue(snapshot.Readings.All(item => item.Measurement.Value is null));
-        Assert.AreEqual(256, reader.CounterCount); Assert.IsTrue(reader.CleanupPending);
-        Assert.AreEqual(256, api.ActiveHandles); Assert.IsTrue(api.PeakHandles <= 256);
+        Assert.AreEqual(192, reader.CounterCount); Assert.IsTrue(reader.CleanupPending);
+        Assert.AreEqual(192, api.ActiveHandles); Assert.IsTrue(api.PeakHandles <= 256);
         Assert.ThrowsExactly<IOException>(() => reader.Dispose()); Assert.AreEqual(1, api.Closes);
     }
 
@@ -629,14 +646,13 @@ public sealed class PdhReaderTests
 
     private sealed class FakeApi : IPdhApi
     {
-        private static readonly string[] DiskInstances = ["0 PrivateVolume"];
         private readonly Dictionary<nint, int> _templates = new();
         private readonly Dictionary<nint, int> _kinds = new();
         private int _next = 10;
         public int Opens, Collects, Closes, Adds, ValueCalls, TemplateRemovals, InfoProbes, ExpandProbes, PeakHandles, GpuCalls;
         private readonly HashSet<nint> _active = new();
         public int ActiveHandles => _active.Count;
-        public int GpuInstances = 1, MemoryInstances = 1, MemoryCalls; public uint DataStatus;
+        public int GpuInstances = 1, MemoryInstances = 1, MemoryCalls, DiskInstanceCount = 1; public bool FailEngineRetirement; public uint DataStatus;
         public bool MissingMemory, ReverseSharedMemory; public string? MemoryFault;
         public bool MissingGpu, MissingAll, IncludeTotal, ChangeInfoOnce, ChangeExpansionOnce, CloseFails;
         public string? Fault, ValueFault, CancelStage, SizingFault, Qualification;
@@ -732,7 +748,7 @@ public sealed class PdhReaderTests
             var instances = Fault == "counter-limit" && kind == 0 ? Enumerable.Range(0, 257).Select(i => "pid_" + i) :
                 Fault == "disk-limit" && kind != 0 ? Enumerable.Range(0, 33).Select(i => "PrivateVolume" + i) :
                 kind >= 3 ? Enumerable.Range(0, MemoryInstances).Select(i => "private_adapter_" + i) :
-                kind == 0 ? Enumerable.Range(0, GpuInstances).Select(i => "pid_999_private_gpu_luid_" + i) : DiskInstances.AsEnumerable();
+                kind == 0 ? Enumerable.Range(0, GpuInstances).Select(i => "pid_999_private_gpu_luid_" + i) : Enumerable.Range(0, DiskInstanceCount).Select(i => i + " PrivateVolume");
             if (kind == 4 && ReverseSharedMemory) { instances = instances.Reverse(); }
             if (IncludeTotal) { instances = instances.Prepend("_Total"); }
             if (Fault == "duplicate") { instances = new[] { "same", "same" }; }
@@ -773,7 +789,12 @@ public sealed class PdhReaderTests
             if (kind >= 3 && CancelStage == "memory-add") { Cancellation!.Cancel(); }
             return Fault == "add" ? 123u : 0u;
         }
-        public uint Remove(nint counter) { TemplateRemovals++; _active.Remove(counter); return Fault == "remove" ? 123u : 0u; }
+        public uint Remove(nint counter)
+        {
+            TemplateRemovals++;
+            if (FailEngineRetirement && _kinds.TryGetValue(counter, out var kind) && kind == 0) { return 123; }
+            _active.Remove(counter); return Fault == "remove" ? 123u : 0u;
+        }
         public uint Collect(nint query)
         {
             Collects++; CollectEntered?.Set(); CollectRelease?.Wait(TimeSpan.FromSeconds(4));

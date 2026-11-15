@@ -249,6 +249,28 @@ public sealed class RecordingCodecTests
         Assert.AreEqual(0L, target.Length);
     }
 
+    [TestMethod]
+    public void IncrementalCommitsRecoverOnlyValidatedPrefixAndRejectDecreasingLosses()
+    {
+        using var stream = new MemoryStream();
+        using (var encoder = new RecordingCodec.Encoder(stream, CollectorProfile.CpuRamName, Recording, Consent, Frame(0)))
+        {
+            encoder.Append(Frame(1), new(0, 0, 0), default);
+            var firstCommitLength = stream.Length;
+            encoder.Append(Frame(2), new(1, 2, 0), default);
+            Assert.ThrowsExactly<ArgumentException>(() => encoder.Append(Frame(3), new(0, 2, 0), default));
+            encoder.Complete(new(2, 3, 0), default);
+            CollectionAssert.AreEqual(SHA256.HashData(stream.ToArray()), encoder.FinalDigest);
+            using var prefix = new MemoryStream(stream.ToArray()[..(int)firstCommitLength]);
+            var incomplete = RecordingCodec.Read(prefix);
+            Assert.AreEqual(RecordingReadState.Incomplete, incomplete.State); Assert.HasCount(1, incomplete.Frames);
+            Assert.IsNull(incomplete.Losses); // A valid commit prefix cannot prove missing-tail loss counts.
+        }
+        stream.Position = 0; var result = RecordingCodec.Read(stream);
+        Assert.AreEqual(RecordingReadState.VerifiedInMemory, result.State); Assert.HasCount(2, result.Frames);
+        Assert.AreEqual(new RecordingLossCounters(2, 3, 0), result.Losses);
+    }
+
     private static HistoryFrame Frame(long sequence, double? value = 25, MeasurementQuality quality = MeasurementQuality.Measured, string? reason = null, string provider = WindowsObservationProvider.ProviderId)
     {
         var catalog = WindowsObservationProvider.CpuMemoryCapabilities;

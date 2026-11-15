@@ -204,38 +204,56 @@ internal sealed class PdhReader : IDisposable
                 if (!ValidTemplate(localized, star)) { throw new PdhFailure("PdhTemplateWildcardInvalid"); }
                 var found = false;
                 var instances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                Expand(localized, scratch, path =>
+                var channelStart = _counters.Count;
+                try
                 {
-                    token.ThrowIfCancellationRequested();
-                    path = LocalCounterPath(path, info.MachinePrefix);
-                    var prefix = localized.AsSpan(0, star);
-                    var suffix = localized.AsSpan(star + 1);
-                    if (path.Length > MaximumPathCharacters || !path.AsSpan().StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
-                        !path.AsSpan().EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
-                        path.Length <= prefix.Length + suffix.Length) { throw new PdhFailure("PdhExpandedPathMismatch"); }
-                    var instance = path.Substring(prefix.Length, path.Length - prefix.Length - suffix.Length);
-                    if (instance.Any(c => char.IsControl(c) || c is '\\' or '(' or ')' or '*' or '?')) { throw new PdhFailure("PdhInstanceNameInvalid"); }
-                    if (instance.Equals("_Total", StringComparison.OrdinalIgnoreCase)) { return; }
-                    if (!instances.Add(instance)) { throw new PdhFailure("PdhDuplicateInstance"); }
-                    if (_counters.Count == MaximumCounters) { throw new PdhFailure("PdhCounterLimit"); }
-                    var alias = "engine-instance-" + _counters.Count.ToString("D3", CultureInfo.InvariantCulture);
-                    if (channel != 0)
+                    Expand(localized, scratch, path =>
                     {
-                        var memory = channel >= 3;
-                        var aliases = memory ? adapters : disks;
-                        if (!aliases.TryGetValue(instance, out alias))
+                        token.ThrowIfCancellationRequested();
+                        path = LocalCounterPath(path, info.MachinePrefix);
+                        var prefix = localized.AsSpan(0, star);
+                        var suffix = localized.AsSpan(star + 1);
+                        if (path.Length > MaximumPathCharacters || !path.AsSpan().StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                            !path.AsSpan().EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
+                            path.Length <= prefix.Length + suffix.Length) { throw new PdhFailure("PdhExpandedPathMismatch"); }
+                        var instance = path.Substring(prefix.Length, path.Length - prefix.Length - suffix.Length);
+                        if (instance.Any(c => char.IsControl(c) || c is '\\' or '(' or ')' or '*' or '?')) { throw new PdhFailure("PdhInstanceNameInvalid"); }
+                        if (instance.Equals("_Total", StringComparison.OrdinalIgnoreCase)) { return; }
+                        if (!instances.Add(instance)) { throw new PdhFailure("PdhDuplicateInstance"); }
+                        // Reserve all32+32 disk and (when enabled)8+8 memory slots.
+                        // Too many process-engine instances omit that entire channel, never a misleading subset.
+                        var engineBudget = MaximumCounters - 64 - (_channelReasons.Length == 5 ? 16 : 0);
+                        if (channel == 0 && _counters.Count - channelStart == engineBudget) { throw new PdhFailure("PdhGpuEngineLimit"); }
+                        if (_counters.Count == MaximumCounters) { throw new PdhFailure("PdhCounterLimit"); }
+                        var alias = "engine-instance-" + _counters.Count.ToString("D3", CultureInfo.InvariantCulture);
+                        if (channel != 0)
                         {
-                            if (aliases.Count == (memory ? 8 : 32))
-                            { throw new PdhFailure(memory ? "PdhGpuMemoryLimit" : "PdhDiskLimit"); }
-                            alias = (memory ? "gpu-memory-" : "disk-") + aliases.Count.ToString("D2", CultureInfo.InvariantCulture);
-                            aliases.Add(instance, alias);
+                            var memory = channel >= 3;
+                            var aliases = memory ? adapters : disks;
+                            if (!aliases.TryGetValue(instance, out alias))
+                            {
+                                if (aliases.Count == (memory ? 8 : 32))
+                                { throw new PdhFailure(memory ? "PdhGpuMemoryLimit" : "PdhDiskLimit"); }
+                                alias = (memory ? "gpu-memory-" : "disk-") + aliases.Count.ToString("D2", CultureInfo.InvariantCulture);
+                                aliases.Add(instance, alias);
+                            }
                         }
-                    }
-                    Require(_api.Add(_query, path, out var handle), "PdhCounterAddFailed");
-                    if (handle == 0 || _counters.Any(item => item.Handle == handle)) { throw new PdhFailure("PdhInvalidCounterHandle"); }
-                    _counters.Add(new(handle, (PdhMetricKind)channel, alias));
-                    Volatile.Write(ref _counterCount, _counters.Count); found = true;
-                }, token);
+                        Require(_api.Add(_query, path, out var handle), "PdhCounterAddFailed");
+                        if (handle == 0 || _counters.Any(item => item.Handle == handle)) { throw new PdhFailure("PdhInvalidCounterHandle"); }
+                        _counters.Add(new(handle, (PdhMetricKind)channel, alias));
+                        Volatile.Write(ref _counterCount, _counters.Count); found = true;
+                    }, token);
+                }
+                catch (PdhFailure failure) when (channel == 0 && failure.Reason == "PdhGpuEngineLimit")
+                {
+                    // Remove every retained engine handle before continuing with independent sources.
+                    // A failed removal remains a whole-query fault/owned cleanup obligation.
+                    for (var i = channelStart; i < _counters.Count; i++) { Require(_api.Remove(_counters[i].Handle), "PdhCounterRemoveFailed"); }
+                    _counters.RemoveRange(channelStart, _counters.Count - channelStart);
+                    Volatile.Write(ref _counterCount, _counters.Count);
+                    _channelReasons[channel] = failure.Reason;
+                    continue;
+                }
                 if (!found) { _channelReasons[channel] = "PdhCounterUnavailable"; }
             }
             Volatile.Write(ref _counterCount, _counters.Count);

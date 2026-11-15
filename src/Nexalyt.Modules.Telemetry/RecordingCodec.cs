@@ -12,7 +12,7 @@ internal sealed record RecordingLossCounters(long ValidationRejected, long Queue
 internal sealed record RecordingReadResult(RecordingReadState State, IReadOnlyList<HistoryFrame> Frames,
     Guid RecordingId, RecordingLossCounters? Losses);
 
-// ADR0014 format only. Caller exclusively owns the memory stream; no file authority, durability or app activation.
+// ADR0014 format only. Caller owns supplied streams; no path/file authority, durability or app activation.
 internal static class RecordingCodec
 {
     internal const int MaximumBytes = 8 * 1024 * 1024;
@@ -34,9 +34,12 @@ internal static class RecordingCodec
         {
             if (!destination.CanWrite || destination.Length != 0 || destination.Position != 0)
             { throw new InvalidOperationException("RecordingDestinationMustBeEmpty"); }
-            if (recordingId == Guid.Empty || consentReference == Guid.Empty || frames.Count is < 1 or > InMemoryHistoryBuffer.MaximumFrames || !ValidLosses(losses))
+            var count = frames.Count;
+            if (recordingId == Guid.Empty || consentReference == Guid.Empty || count is < 1 or > InMemoryHistoryBuffer.MaximumFrames || !ValidLosses(losses))
             { throw new ArgumentException("RecordingInputInvalid"); }
-            frames = frames.ToArray(); // Snapshot the bounded reference list before validation/encoding.
+            var snapshot = new HistoryFrame[count];
+            for (var index = 0; index < count; index++) { snapshot[index] = frames[index]; }
+            frames = snapshot; // Never enumerate an unbounded caller implementation.
             var catalog = Catalog(profile);
             ArgumentNullException.ThrowIfNull(frames[0]);
             var first = frames[0].Observations[0];
@@ -50,49 +53,14 @@ internal static class RecordingCodec
                 if (bytes > InMemoryHistoryBuffer.MaximumPayloadBytes) { throw new ArgumentException("RecordingInputLimit"); }
                 prior = frame;
             }
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var previousDigest = new byte[32];
-            var scratch = new byte[MaximumPayload];
-            var envelope = new byte[EnvelopeSize];
-            long ordinal = 0;
-            destination.Write("NXLYREC1"u8);
-            Emit(1, json => WriteStart(json, profile, recordingId, consentReference, first, catalog));
-            for (var index = 0; index < frames.Count; index++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var frame = frames[index];
-                Emit(2, json => WriteFrame(json, frame));
-                var dataOrdinal = ordinal - 1;
-                var dataDigest = Convert.ToHexString(previousDigest);
-                Emit(3, json => WriteCheckpoint(json, recordingId, first.SessionId, frame, index + 1, losses, dataOrdinal, dataDigest));
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            Emit(4, json => WriteCheckpoint(json, recordingId, first.SessionId, frames[^1], frames.Count, losses));
-
-            void Emit(byte kind, Action<Utf8JsonWriter> write)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                using var payload = new MemoryStream(scratch, 0, scratch.Length, true, true);
-                payload.SetLength(0);
-                using (var json = new Utf8JsonWriter(payload, new JsonWriterOptions { MaxDepth = 8 })) { write(json); json.Flush(); }
-                var length = checked((int)payload.Length);
-                if (length is < 1 or > MaximumPayload || destination.Length > MaximumBytes - EnvelopeSize - length)
-                { throw new IOException("RecordingEncodedLimit"); }
-                envelope.AsSpan().Clear();
-                BinaryPrimitives.WriteUInt32LittleEndian(envelope, (uint)length);
-                envelope[4] = kind;
-                BinaryPrimitives.WriteUInt16LittleEndian(envelope.AsSpan(6), 1);
-                BinaryPrimitives.WriteInt64LittleEndian(envelope.AsSpan(8), ordinal++);
-                hash.AppendData(envelope.AsSpan(0, 16)); hash.AppendData(previousDigest); hash.AppendData(scratch.AsSpan(0, length));
-                hash.GetHashAndReset(previousDigest);
-                previousDigest.CopyTo(envelope, 16);
-                destination.Write(envelope); destination.Write(scratch, 0, length);
-            }
+            using var encoder = new Encoder(destination, profile, recordingId, consentReference, frames[0]);
+            foreach (var frame in frames) { encoder.Append(frame, losses, cancellationToken); }
+            encoder.Complete(losses, cancellationToken);
         }
         finally { Monitor.Exit(destination); }
     }
 
-    internal static RecordingReadResult Read(MemoryStream source, CancellationToken cancellationToken = default)
+    internal static RecordingReadResult Read(Stream source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
@@ -162,15 +130,16 @@ internal static class RecordingCodec
                         if (root.GetProperty("dataOrdinal").GetInt64() != ordinal - 1 || root.GetProperty("dataDigest").GetString() != pendingDigest)
                         { return Result(RecordingReadState.Corrupt); }
                         var losses = Checkpoint(root, recording, session, pending, frames.Count + 1);
-                        if (expectedLosses is not null && losses != expectedLosses) { return Result(RecordingReadState.Corrupt); }
+                        if (!MonotonicLosses(expectedLosses, losses)) { return Result(RecordingReadState.Corrupt); }
                         expectedLosses = losses;
                         frames.Add(pending); retainedBytes += pending.PayloadBytes; pending = null;
                         break;
                     case 4 when catalog is not null && pending is null && frames.Count > 0:
                         Fields(root, "recording", "session", "sequence", "frames", "sourceDiscarded", "validationRejected", "queueLost", "uncommitted");
-                        if (Checkpoint(root, recording, session, frames[^1], frames.Count) != expectedLosses || source.ReadByte() != -1)
+                        var finalLosses = Checkpoint(root, recording, session, frames[^1], frames.Count);
+                        if (!MonotonicLosses(expectedLosses, finalLosses) || source.ReadByte() != -1)
                         { return Result(RecordingReadState.Corrupt); }
-                        return new(RecordingReadState.VerifiedInMemory, frames.AsReadOnly(), recording, expectedLosses);
+                        return new(RecordingReadState.VerifiedInMemory, frames.AsReadOnly(), recording, finalLosses);
                     default: return Result(RecordingReadState.Corrupt);
                 }
             }
@@ -184,6 +153,100 @@ internal static class RecordingCodec
         finally { Monitor.Exit(source); }
 
         RecordingReadResult Result(RecordingReadState state) => new(state, frames.AsReadOnly(), recording, null);
+    }
+
+    // Produce the closed numeric representation before a streaming queue retains it.
+    internal static HistoryFrame Project(string profile, HistoryFrame frame) => Project(profile, frame, out _);
+
+    internal static HistoryFrame Project(string profile, HistoryFrame frame, out byte[] payload)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        var catalog = Catalog(profile); var first = frame.Observations[0];
+        ValidateFrame(frame, catalog, first.SessionId, first.TimestampFrequency, null);
+        using var bytes = new MemoryStream();
+        using (var json = new Utf8JsonWriter(bytes, new JsonWriterOptions { MaxDepth = 8 })) { WriteFrame(json, frame); json.Flush(); }
+        if (bytes.Length > MaximumPayload) { throw new ArgumentException("RecordingFrameLimit"); }
+        payload = bytes.ToArray();
+        using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 8 });
+        return ReadFrame(document.RootElement, catalog, first.SessionId, first.TimestampFrequency);
+    }
+
+    internal static bool MonotonicLosses(RecordingLossCounters? prior, RecordingLossCounters current) => ValidLosses(current) &&
+        (prior is null || current.ValidationRejected >= prior.ValidationRejected && current.QueueLost >= prior.QueueLost && current.Uncommitted >= prior.Uncommitted);
+
+    // One owned worker only. Caller owns stream,per-frame durable flush,quota and lifetime.
+    internal sealed class Encoder : IDisposable
+    {
+        private readonly Stream _stream;
+        private readonly MetricCapability[] _catalog;
+        private readonly Guid _recording, _session;
+        private readonly long _frequency;
+        private readonly IncrementalHash _hash;
+        private readonly IncrementalHash _contentHash;
+        private readonly byte[] _digest = new byte[32], _scratch = new byte[MaximumPayload], _envelope = new byte[EnvelopeSize];
+        private HistoryFrame? _prior;
+        private RecordingLossCounters? _losses;
+        private long _ordinal;
+        private int _frames, _payloadBytes;
+        private bool _terminal;
+        internal long BytesWritten { get; private set; }
+        internal byte[]? FinalDigest { get; private set; }
+        internal Encoder(Stream stream, string profile, Guid recording, Guid consent, HistoryFrame source)
+        {
+            _stream = stream; _catalog = Catalog(profile); var first = source.Observations[0];
+            _recording = recording; _session = first.SessionId; _frequency = first.TimestampFrequency;
+            _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            IncrementalHash? contentHash = null;
+            try
+            {
+                _contentHash = contentHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                if (!stream.CanWrite || stream.Position != 0 || stream.Length != 0 || recording == Guid.Empty || consent == Guid.Empty)
+                { throw new ArgumentException("RecordingEncoderInputInvalid"); }
+                ValidateFrame(source, _catalog, _session, _frequency, null);
+                stream.Write("NXLYREC1"u8); _contentHash.AppendData("NXLYREC1"u8); BytesWritten = 8;
+                Emit(1, json => WriteStart(json, profile, recording, consent, first, _catalog));
+            }
+            catch { _hash.Dispose(); contentHash?.Dispose(); throw; }
+        }
+        internal void Append(HistoryFrame frame, RecordingLossCounters losses, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (_terminal || _frames == InMemoryHistoryBuffer.MaximumFrames || !MonotonicLosses(_losses, losses))
+            { throw new ArgumentException("RecordingEncoderStateInvalid"); }
+            ValidateFrame(frame, _catalog, _session, _frequency, _prior);
+            if (frame.PayloadBytes > InMemoryHistoryBuffer.MaximumPayloadBytes - _payloadBytes) { throw new ArgumentException("RecordingFrameLimit"); }
+            try
+            {
+                Emit(2, json => WriteFrame(json, frame));
+                var dataOrdinal = _ordinal - 1; var dataDigest = Convert.ToHexString(_digest);
+                Emit(3, json => WriteCheckpoint(json, _recording, _session, frame, _frames + 1, losses, dataOrdinal, dataDigest));
+                _frames++; _payloadBytes += frame.PayloadBytes; _prior = frame; _losses = losses;
+            }
+            catch { _terminal = true; throw; }
+        }
+        internal void Complete(RecordingLossCounters losses, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (_terminal || _prior is null || !MonotonicLosses(_losses, losses)) { throw new ArgumentException("RecordingEncoderStateInvalid"); }
+            _terminal = true;
+            Emit(4, json => WriteCheckpoint(json, _recording, _session, _prior, _frames, losses));
+            FinalDigest = _contentHash.GetHashAndReset();
+        }
+        private void Emit(byte kind, Action<Utf8JsonWriter> write)
+        {
+            using var payload = new MemoryStream(_scratch, 0, _scratch.Length, true, true); payload.SetLength(0);
+            using (var json = new Utf8JsonWriter(payload, new JsonWriterOptions { MaxDepth = 8 })) { write(json); json.Flush(); }
+            var length = checked((int)payload.Length);
+            if (length is < 1 or > MaximumPayload || BytesWritten > MaximumBytes - EnvelopeSize - length) { throw new IOException("RecordingEncodedLimit"); }
+            _envelope.AsSpan().Clear(); BinaryPrimitives.WriteUInt32LittleEndian(_envelope, (uint)length); _envelope[4] = kind;
+            BinaryPrimitives.WriteUInt16LittleEndian(_envelope.AsSpan(6), 1); BinaryPrimitives.WriteInt64LittleEndian(_envelope.AsSpan(8), _ordinal++);
+            _hash.AppendData(_envelope.AsSpan(0, 16)); _hash.AppendData(_digest); _hash.AppendData(_scratch.AsSpan(0, length));
+            _hash.GetHashAndReset(_digest); _digest.CopyTo(_envelope, 16);
+            _stream.Write(_envelope); _stream.Write(_scratch, 0, length);
+            _contentHash.AppendData(_envelope); _contentHash.AppendData(_scratch.AsSpan(0, length));
+            BytesWritten += EnvelopeSize + length;
+        }
+        public void Dispose() { _terminal = true; _hash.Dispose(); _contentHash.Dispose(); Array.Clear(_scratch); }
     }
 
     private static MetricCapability[] Catalog(string? profile) => profile switch

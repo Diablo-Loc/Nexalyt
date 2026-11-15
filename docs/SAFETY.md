@@ -1,5 +1,8 @@
 # Safety policy
 
+Latest runtime15Nov call_636594ca USED1/1:onlyd04d24c archive2Synthetic frames and2PDH captures;archive saved/reopened/duplicateConflict,PDH allPdhCounterLimit,no usable sensor data. Normal owned helper exits0;no app writer/physical durability/Phase01 acceptance. New managed PDH capacity isolation and bounded per-frame writer remain code/fixture only under existing account-bound decision;all grants consumed. Storage synchronous I-O can remain PendingDrain;hard containment/app activation are not inferred. No new import,real data/AppData,deletion,ACL/OS or privilege authority.
+
+
 Latest15Nov ownercall_153cbea6893a457f921302e8b959c610 explicitly approves account-bound recording criteria and CODE/FIXTURE backend per ADR0014. Actualcall_445c9346 USED1/1 disproved share0 hardlink exclusion;empty alias/partial preserved,helper forced through approved held handle/kernel confirmed,no content/PDH executed. Original failure remains. Trust current user/SYSTEM/Administrators;keep privateNTFS/CreateNew/relativehandle/type/reparse/pre-existing-link/identity/ACL/privacy/quota/consent checks,no overwrite/truncate/implicit delete. Residual concurrent equivalent-account aliasing is accepted,not claimed prevented. Revised HR12 stays Open,no native rerun/real-data/AppData/app writer/Admin/driver/OS authority. Dormant bounded save/read is not streaming Recording and tests use memory-only I-O. This dated decision supersedes literal no-alias assumptions in historical text below,not other safety constraints.
 
 

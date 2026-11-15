@@ -1,5 +1,12 @@
 # ADR0011 - Compile-only Windows observation boundary
 
+## PDH engine capacity isolation — 2026-11-15
+
+Actual approved source d04d24c passed the previous metadata guard,then returned PdhCounterLimit with0readings across all channels:localization is repaired in this scope,not proof of usable sensor values. Bounded process-engine expansion consumed the shared256counter allowance. New managed fix reserves32read+32write disk slots and,when enabled,8dedicated+8shared memory slots;engine allowance192or176. Overflow discards/removes the ENTIRE engine channel and exposes fixed PdhGpuEngineLimit,never an arbitrary partial engine sample or false overall GPU%. Other independent sources continue. Any removal failure remains a whole-query fault with owned cleanup pending. Keep256total including localization handles,256KiB scratch,all path/type/identity/privacy/no-remote checks and existing API bindings. UI explicitly labels omitted engine readings. This does not implement physical GPU mapping or whole-device utilization.
+
+Fixtures cover overflow177/257,other4channels measured withoutengine,all256slots with temporary-handle bound and failed engine retirement/close preserving ownership. No bound increase,new import,host/factory change or actual changed-source run. Array-based GPU collection or a different whole-device source would require its own reviewed API/semantics/authority;do not silently add it.
+
+
 ## Observed local PDH metadata compatibility — 2026-11-15
 
 Approved source3c1bb0c single native helper observed `PdhMachinePathUnqualified` on all channels: the local template's full path lacks a machine qualifier while its separate validated machine metadata is present. This differs from the [PDH_COUNTER_INFO member text](https://learn.microsoft.com/en-us/windows/win32/api/pdh/ns-pdh-pdh_counter_info_w), which says the field is NULL for an unspecified computer; do not misrepresent the observed variation as a documented guarantee. [Counter paths permit omission of the local machine](https://learn.microsoft.com/en-us/windows/win32/perfctrs/specifying-a-counter-path) and the [English-localization procedure](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhaddenglishcounterw) uses the returned localized path.

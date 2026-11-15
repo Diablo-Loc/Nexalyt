@@ -9,13 +9,14 @@ function Assert-NexalytNativeSource {
     $recordingNative = 'src/Nexalyt.Modules.Telemetry/WindowsRecordingFileApi.cs'
     $recordingPolicy = 'src/Nexalyt.Modules.Telemetry/RecordingFileBoundary.cs'
     $recordingArchive = 'src/Nexalyt.Modules.Telemetry/RecordingArchive.cs'
-    if ($RelativePath -ceq $recordingNative -or $RelativePath -ceq $recordingPolicy -or $RelativePath -ceq $recordingArchive) {
+    $recordingWriter = 'src/Nexalyt.Modules.Telemetry/RecordingWriter.cs'
+    if ($RelativePath -ceq $recordingNative -or $RelativePath -ceq $recordingPolicy -or $RelativePath -ceq $recordingArchive -or $RelativePath -ceq $recordingWriter) {
         $recordingCanonical = $Content.Replace("`r`n", "`n")
         $recordingHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($recordingCanonical)))
-        $recordingExpected = if ($RelativePath -ceq $recordingNative) { '6F90946474627AAED3091C09D1D031750A3928A5BACB969ACFBA42BF2DCD8747' } elseif ($RelativePath -ceq $recordingPolicy) { '89E2D4B46FE383C47917B2F0383124E176536F0E1D4BB1C84AB6AC478F5F908E' } else { 'F62795ADF8CBF6FF297CDF273C75ED29A436DDCDD0E101E4FA1BA1BD5210A2DC' }
+        $recordingExpected = if ($RelativePath -ceq $recordingNative) { '6F90946474627AAED3091C09D1D031750A3928A5BACB969ACFBA42BF2DCD8747' } elseif ($RelativePath -ceq $recordingPolicy) { '89E2D4B46FE383C47917B2F0383124E176536F0E1D4BB1C84AB6AC478F5F908E' } elseif ($RelativePath -ceq $recordingArchive) { '555D417B534E3E0B732988DC28E0A533095219EA793626D779062723ACE76A61' } else { 'A5B2073DC1B54C8E8AEC68F43B6BBCF61CA0928B09AABDB0F5F19858F4A1C100' }
         if ($recordingHash -cne $recordingExpected) { throw 'Recording file boundary source drift: review scoped authority, ABI, identity/security and exact hash.' }
         if ($RelativePath -ceq $recordingNative) { return }
-    } elseif ($Content -match '\bWindowsRecordingFileApi\b|\bRecordingFileBoundary\b|\bRecordingArchive\b|\bHandleRecordingArchiveIo\b') {
+    } elseif ($Content -match '\bWindowsRecordingFileApi\b|\bRecordingFileBoundary\b|\bRecordingArchive\b|\bHandleRecordingArchiveIo\b|\bRecordingWriter\b') {
         throw "Recording file activation outside approved dormant boundary is forbidden: $RelativePath"
     }
     # ADR0015: owner-approved owned-child lifecycle ONLY; not a native activation exception.

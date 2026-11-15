@@ -56,7 +56,7 @@ internal sealed class RecordingArchive : IAsyncDisposable
     {
         using var boundary = RecordingFileBoundary.Open(_files, _root, ct);
         using var admission = _io.Acquire(boundary.RootIdentity);
-        return (IReadOnlyList<RecordingInventoryItem>)Inventory(boundary, ct).AsReadOnly();
+        return (IReadOnlyList<RecordingInventoryItem>)Inventory(_io, _root, boundary, ct).AsReadOnly();
     }, token);
 
     internal Task<RecordingArchiveRead> ReadAsync(Guid recording, bool partial, CancellationToken token = default) => Start(ct =>
@@ -82,7 +82,7 @@ internal sealed class RecordingArchive : IAsyncDisposable
             if (expected.State != RecordingReadState.VerifiedInMemory) { return new(RecordingSaveState.InvalidInput, recording, false); }
             using var boundary = RecordingFileBoundary.Open(_files, _root, token);
             using var admission = _io.Acquire(boundary.RootIdentity);
-            var inventory = Inventory(boundary, token);
+            var inventory = Inventory(_io, _root, boundary, token);
             if (inventory.Any(item => item.RecordingId == recording)) { return new(RecordingSaveState.Conflict, recording, false); }
             var used = inventory.Sum(item => item.Bytes);
             if (encoded.Length > MaximumRootBytes - used) { return new(RecordingSaveState.QuotaExceeded, recording, false); }
@@ -126,10 +126,10 @@ internal sealed class RecordingArchive : IAsyncDisposable
         { return new(publishing ? RecordingSaveState.PublicationUncertain : RecordingSaveState.IoFailure, recording, created); }
     }
 
-    private List<RecordingInventoryItem> Inventory(RecordingFileBoundary boundary, CancellationToken token)
+    internal static List<RecordingInventoryItem> Inventory(IRecordingArchiveIo io, string root, RecordingFileBoundary boundary, CancellationToken token)
     {
         var result = new List<RecordingInventoryItem>(); var ids = new HashSet<Guid>(); long total = 0;
-        foreach (var name in _io.Names(_root))
+        foreach (var name in io.Names(root))
         {
             token.ThrowIfCancellationRequested();
             if (result.Count == MaximumEntries || !RecordingFileBoundary.ValidLeaf(name)) { throw new InvalidDataException("RecordingInventoryUnsupported"); }

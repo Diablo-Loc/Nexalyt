@@ -52,6 +52,8 @@ $cases = @(
     @{ Path = 'src/Nexalyt.Modules.Telemetry/RecordingFileBoundary.cs'; Text = 'class PolicyChangedWithoutReview {}'; Reason = 'Recording file boundary source drift:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/RecordingArchive.cs'; Text = 'class StorageChangedWithoutReview {}'; Reason = 'Recording file boundary source drift:*' }
     @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new RecordingArchive(files, root, io)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/RecordingWriter.cs'; Text = 'class WriterChangedWithoutReview {}'; Reason = 'Recording file boundary source drift:*' }
+    @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new RecordingWriter(files, io, root, profile, frame, id, consent)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
     @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsRecordingFileApi(user)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
     @{ Path = 'src/Other.cs'; Text = 'RecordingFileBoundary.Open(api, root)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
     @{ Path = 'src/Other.cs'; Text = 'Process.Start("command")'; Reason = 'Forbidden system/dependency access:*' }

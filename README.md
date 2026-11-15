@@ -12,7 +12,7 @@ Một ứng dụng chung với bốn khu vực: **Live · History/Recording · H
 - Start/Stop Recording RAM độc lập với Live; xem lại/chọn metric/Clear phiên, thanh thời gian và snapshot các metric cùng frame; ghim mẫu cũ không làm dừng Live, tóm tắt thời lượng và chất lượng. Capture và rolling history có giới hạn riêng300 frames/8MiB dữ liệu được tính/5 phút nguồn; không phải giới hạn heap. Phiên mất khi đóng app, chưa được lưu đĩa.
 - WPF Modern Dark nhẹ, Advanced Details, bảng lịch sử và high-contrast. Collector chạy trong worker riêng với timeout/cancellation, Pause và xác minh cleanup; không tối ưu/sửa Windows.
 
-GPU engine/VRAM, SSD health và các cảm biến còn cần kiểm chứng theo capability. N/A không phải0 hoặc kết luận phần cứng không hỗ trợ. Dung lượng ổ logic không phải SSD health; tên display không xác định GPU vật lý/Active/Idle. HR12 chặn backend recording file; M03 và các gate accuracy/resources/endurance/dGPU/Windows còn mở. Codec trong RAM không chứng nhận persistence hoặc độ bền dữ liệu. Không có dữ liệu giả trong production.
+GPU engine/VRAM, SSD health và các cảm biến còn cần kiểm chứng theo capability. N/A không phải0 hoặc kết luận phần cứng không hỗ trợ. Dung lượng ổ logic không phải SSD health; tên display không xác định GPU vật lý/Active/Idle. Backend lưu/mở lại file tổng hợp đã có kiểm chứng giới hạn; writer ghi từng mẫu mới qua code/fixture, chưa bật trong app. HR12 còn chặn kích hoạt recording đĩa; M03 và các gate accuracy/resources/endurance/dGPU/Windows còn mở. Codec trong RAM không chứng nhận persistence hoặc độ bền dữ liệu. Không có dữ liệu giả trong production.
 
 ## Setup và chạy trên Windows
 

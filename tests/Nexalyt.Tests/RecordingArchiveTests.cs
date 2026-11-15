@@ -146,7 +146,7 @@ public sealed class RecordingArchiveTests
 
     private static Task<RecordingSaveResult> Save(RecordingArchive archive, CancellationToken token = default) =>
         archive.SaveAsync([Frame(0, 0), Frame(1, 25)], CollectorProfile.CpuRamName, Recording, Consent, new(0, 0, 0), token);
-    private static HistoryFrame Frame(long sequence, double value)
+    internal static HistoryFrame Frame(long sequence, double value)
     {
         var catalog = WindowsObservationProvider.CpuMemoryCapabilities;
         var observations = catalog.Select(cap => new MetricObservation(Session, "CANARY-private-alias", "0.1.0-dev", cap, sequence,
@@ -156,7 +156,7 @@ public sealed class RecordingArchiveTests
         Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate(observations, catalog, out var frame)); return frame!;
     }
 
-    private sealed class MemoryIo : IRecordingArchiveIo
+    internal sealed class MemoryIo : IRecordingArchiveIo
     {
         private readonly RecordingFileBoundaryTests.FakeApi _api;
         private readonly Dictionary<RecordingFileBoundaryTests.FakeApi.Node, MemoryStream> _content = [];
@@ -164,7 +164,7 @@ public sealed class RecordingArchiveTests
         public string? Fault;
         public int Flushes;
         public bool AdmissionHeld;
-        public ManualResetEventSlim? Entered, Release;
+        public ManualResetEventSlim? Entered, Release, FlushEntered, FlushRelease;
         public MemoryIo(RecordingFileBoundaryTests.FakeApi api)
         {
             _api = api;
@@ -185,7 +185,7 @@ public sealed class RecordingArchiveTests
         }
         public void FlushToDisk(Stream stream)
         {
-            Flushes++;
+            Flushes++; FlushEntered?.Set(); FlushRelease?.Wait();
             if (Fault == "flush") { throw new IOException("CANARY-flush"); }
             if (Fault == "alias") { _api.CreatedObjects[^1].Facts = _api.CreatedObjects[^1].Facts with { Links = 2 }; }
         }
