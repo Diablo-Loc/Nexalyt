@@ -1,5 +1,12 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Actual consolidated streaming + PDH result — 15Nov2026
+
+Ownercall_cebd085e8888406d9528dd7d10184b7c USED1/1;source5f1a3cc,packet41E6A1F1EBC25BA2DB4D72EE4578E926C7D201D4DE926AF7653B2CDABA232A2B. Streaming helper:2SYNTHETIC CPU/RAM frames,2258bytes,SavedVerified/readVerifiedInMemory,flush acknowledgement2,duplicateIdempotent,uncommitted0,PendingDrainfalse;219.1135ms,private sampled12283904bytes,CPU62.5ms. PDH helper:first12unavailableWarmup,then12Measured values covering diskread/write+dedicated/sharedGPUmemory;entire engine channel omittedPdhGpuEngineLimit.2430.3896ms,private sampled12742656bytes,CPU78.125ms. Both normal kernel exit0/no forced termination;7runtime hashes unchanged;one new synthetic final retained,no deletion or ACL/Windows change. Preflight21trustedpaths/8Microsoft signatures,ordinary x64 localNTFS.
+
+Receipt artifacts/stream-recording-pdh-20261115-01/actual-result.json SHA256102E4C0FF5824BBF341200EA2451F79B0F69F11D0A086EE6149C6A5ADE9D9B1E. Clear new evidence for bounded production writer and PDH capacity isolation;not another unchanged N/A trial. No physicalmapping/accuracy/normal UI resources/GC/dGPU/endurance/powerloss/fullHR12/M03 orPhase01 acceptance. App writer remains unregistered;recording UI still RAM only. Hard storage I-O containment,retention/deletion/recovery/file-playback workflow and sidecar catalogs remain before app activation;GPUengine/NVMe/other sensor capability and E/F evidence remain. No unconsumed grant or Phase02 authority.
+
+
 ## Integrated backend follow-through — 15Nov2026
 
 Ownercall_636594cac48441a7bc386cbcfd8591bd approved one d04d24c batch,nowUSED1/1. Actual archive:2SYNTHETIC frames/2252bytes,Flush(true),same-handle exact digest/parser verification,nonreplacement rename,read/list and duplicateConflict,PendingDrainfalse;284.2209ms/private sampled14508032bytes/CPU78.125ms,normal held kernel exit0. PDH:2captures,0readings,all5channelsPdhCounterLimit;1362.0599ms/private sampled12369920bytes/CPU46.875ms,normal kernel0.7deployed hashes unchanged;one synthetic final retained. Receipt artifacts/archive-pdh-runtime-20261115-01/actual-result.json. These are helper snapshots,not Dashboard/accuracy/performance/endurance/dGPU/power-loss PASS.

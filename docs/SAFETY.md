@@ -1,5 +1,8 @@
 # Safety policy
 
+Actual follow-through15Nov:call_cebd085e8888406d9528dd7d10184b7c(USED1/1),source5f1a3cc,one bounded batch. Streaming writer2SYNTHETIC frames/2258bytes:flush-before-ack2,Stop/drain/End/same-handle digest+parser verification/nonreplacement publication/read-only reopen,duplicateIdempotent,uncommitted0/PendingDrainfalse. PDH afterwarmup:12Measured values in disk read/write and dedicated/sharedGPUmemory;engine explicitly omitted(PdhGpuEngineLimit). Both owned helpers normal kernel exit0/not forced,7hashes unchanged,all files retained. This supersedes earlier “code/fixture only/not run” statements ONLY for these finite cases. It does not qualify app activation,physical-device mapping/accuracy,normalUI resources,dGPU wake,power-loss/endurance or fullHR12/M03. All runtime grants consumed;no retry/new run/AppData/real user recording/deletion/ACL/Windows change inferred. Receipt artifacts/stream-recording-pdh-20261115-01/actual-result.json.
+
+
 Latest runtime15Nov call_636594ca USED1/1:onlyd04d24c archive2Synthetic frames and2PDH captures;archive saved/reopened/duplicateConflict,PDH allPdhCounterLimit,no usable sensor data. Normal owned helper exits0;no app writer/physical durability/Phase01 acceptance. New managed PDH capacity isolation and bounded per-frame writer remain code/fixture only under existing account-bound decision;all grants consumed. Storage synchronous I-O can remain PendingDrain;hard containment/app activation are not inferred. No new import,real data/AppData,deletion,ACL/OS or privilege authority.
 
 

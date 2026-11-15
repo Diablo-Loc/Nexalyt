@@ -1,5 +1,8 @@
 # ADR0014 - Managed recording files for Phase01E2
 
+Actual follow-through15Nov:call_cebd085e8888406d9528dd7d10184b7c(USED1/1),source5f1a3cc,one bounded batch. Streaming writer2SYNTHETIC frames/2258bytes:flush-before-ack2,Stop/drain/End/same-handle digest+parser verification/nonreplacement publication/read-only reopen,duplicateIdempotent,uncommitted0/PendingDrainfalse. PDH afterwarmup:12Measured values in disk read/write and dedicated/sharedGPUmemory;engine explicitly omitted(PdhGpuEngineLimit). Both owned helpers normal kernel exit0/not forced,7hashes unchanged,all files retained. This supersedes earlier “code/fixture only/not run” statements ONLY for these finite cases. It does not qualify app activation,physical-device mapping/accuracy,normalUI resources,dGPU wake,power-loss/endurance or fullHR12/M03. All runtime grants consumed;no retry/new run/AppData/real user recording/deletion/ACL/Windows change inferred. Receipt artifacts/stream-recording-pdh-20261115-01/actual-result.json.
+
+
 ## Incremental backend follow-through — 2026-11-15
 
 Latest grantcall_636594cac48441a7bc386cbcfd8591bd(USED1/1) qualified only d04d24c bounded archive2SYNTHETIC frames:2252bytes,Flush(true),same-handle exact verification,nonreplacement publication,read/list and duplicateConflict;normal owned helper exit0. It does not qualify physical power-loss durability,streaming,app activation or allHR12 cases. Receipt artifacts/archive-pdh-runtime-20261115-01/actual-result.json. Original strict held-link failure and accepted account-bound residual remain unchanged.

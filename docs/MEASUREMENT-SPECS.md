@@ -1,5 +1,8 @@
 # Measurement specification v0
 
+Actual follow-through15Nov:call_cebd085e8888406d9528dd7d10184b7c(USED1/1),source5f1a3cc,one bounded batch. Streaming writer2SYNTHETIC frames/2258bytes:flush-before-ack2,Stop/drain/End/same-handle digest+parser verification/nonreplacement publication/read-only reopen,duplicateIdempotent,uncommitted0/PendingDrainfalse. PDH afterwarmup:12Measured values in disk read/write and dedicated/sharedGPUmemory;engine explicitly omitted(PdhGpuEngineLimit). Both owned helpers normal kernel exit0/not forced,7hashes unchanged,all files retained. This supersedes earlier “code/fixture only/not run” statements ONLY for these finite cases. It does not qualify app activation,physical-device mapping/accuracy,normalUI resources,dGPU wake,power-loss/endurance or fullHR12/M03. All runtime grants consumed;no retry/new run/AppData/real user recording/deletion/ACL/Windows change inferred. Receipt artifacts/stream-recording-pdh-20261115-01/actual-result.json.
+
+
 15Nov PDH capacity fix(code/fixture):process-engine flood omits the entire engine channel with PdhGpuEngineLimit. The256total retains reserved disk32+32/memory8+8slots;engine allowance192withoutmemory/176withmemory. Other valid sources remain measured. This is not partial-engine coverage presented as full GPU utilization,device mapping or hardware qualification. Actual prior source now reaches counter capacity after metadata parsing;new source requires its own real evidence.
 
 
