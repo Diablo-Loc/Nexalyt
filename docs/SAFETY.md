@@ -1,5 +1,8 @@
 # Safety policy
 
+Latest15Nov ownercall_153cbea6893a457f921302e8b959c610 explicitly approves account-bound recording criteria and CODE/FIXTURE backend per ADR0014. Actualcall_445c9346 USED1/1 disproved share0 hardlink exclusion;empty alias/partial preserved,helper forced through approved held handle/kernel confirmed,no content/PDH executed. Original failure remains. Trust current user/SYSTEM/Administrators;keep privateNTFS/CreateNew/relativehandle/type/reparse/pre-existing-link/identity/ACL/privacy/quota/consent checks,no overwrite/truncate/implicit delete. Residual concurrent equivalent-account aliasing is accepted,not claimed prevented. Revised HR12 stays Open,no native rerun/real-data/AppData/app writer/Admin/driver/OS authority. Dormant bounded save/read is not streaming Recording and tests use memory-only I-O. This dated decision supersedes literal no-alias assumptions in historical text below,not other safety constraints.
+
+
 Latest combined trial14Nov `call_719bcdfb7ddc43bd9f93282cbdbe3cd3` is USED1/1: exact frozen b29b3c3/14artifacts reached Ready, then CPU guard stopped after6history frames. Worker retiredTrue/cleanupFalse/exit0 and separate held UI kernel exit0/no kill; manifest retired uniquely, postflight unchanged. Current authority grants no retry/restart or further native/file runtime. Bounded storage diagnostic retention afterward is managed presentation/fixture code only, no native/polling/writer/permission change. HR12/M03 Open; human G03 Commercial Pending. Details in current status/plan.
 
 ## Approved native rename correction - 2026-11-14

@@ -184,6 +184,8 @@
     "tests/Nexalyt.Tests/SystemMetricCalculationsTests.cs",
     "tests/Nexalyt.Tests/SystemOverviewTests.cs",
     "tests/Nexalyt.Tests/WindowsObservationProviderTests.cs",
-    "THIRD-PARTY-NOTICES.md"
+    "THIRD-PARTY-NOTICES.md",
+    "src/Nexalyt.Modules.Telemetry/RecordingArchive.cs",
+    "tests/Nexalyt.Tests/RecordingArchiveTests.cs"
   ]
 }

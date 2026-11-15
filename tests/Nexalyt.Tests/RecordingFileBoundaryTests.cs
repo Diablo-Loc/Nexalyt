@@ -390,7 +390,7 @@ public sealed class RecordingFileBoundaryTests
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct NativeRenameHeader(uint Flags, nint RootDirectory, uint FileNameLength, ushort FirstCharacter);
 
-    private sealed class FakeApi : IRecordingFileApi
+    internal sealed class FakeApi : IRecordingFileApi
     {
         internal sealed class Node(string name, RecordingFileFacts facts) { internal string Name = name; internal RecordingFileFacts Facts = facts; internal int Queries; }
         internal readonly List<(SafeFileHandle Handle, Node Node)> Handles = [];
@@ -405,9 +405,11 @@ public sealed class RecordingFileBoundaryTests
         internal RecordingOpenPurpose LastPurpose;
         public SecurityIdentifier ExpectedUser => User;
         internal int OpenHandleCount => Handles.Count(item => !item.Handle.IsClosed);
-        internal Node SeedFinal(Guid recording)
+        internal Node SeedFinal(Guid recording) => Seed(recording, partial: false);
+        internal Node SeedPartial(Guid recording) => Seed(recording, partial: true);
+        private Node Seed(Guid recording, bool partial)
         {
-            var name = RecordingFileBoundary.Leaf(recording, false);
+            var name = RecordingFileBoundary.Leaf(recording, partial);
             var node = new Node(name, new(new(1, 99999, 0), false, 0, 0, 1, 1234, false));
             _names.Add(name, node); return node;
         }

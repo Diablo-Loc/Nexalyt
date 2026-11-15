@@ -8,13 +8,14 @@ function Assert-NexalytNativeSource {
     # Owner call_f9f181d2: five dormant filesystem imports and modeled handle-policy tests ONLY.
     $recordingNative = 'src/Nexalyt.Modules.Telemetry/WindowsRecordingFileApi.cs'
     $recordingPolicy = 'src/Nexalyt.Modules.Telemetry/RecordingFileBoundary.cs'
-    if ($RelativePath -ceq $recordingNative -or $RelativePath -ceq $recordingPolicy) {
+    $recordingArchive = 'src/Nexalyt.Modules.Telemetry/RecordingArchive.cs'
+    if ($RelativePath -ceq $recordingNative -or $RelativePath -ceq $recordingPolicy -or $RelativePath -ceq $recordingArchive) {
         $recordingCanonical = $Content.Replace("`r`n", "`n")
         $recordingHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($recordingCanonical)))
-        $recordingExpected = if ($RelativePath -ceq $recordingNative) { '6F90946474627AAED3091C09D1D031750A3928A5BACB969ACFBA42BF2DCD8747' } else { '71932E0C74B9B27DFE850C334F3276E80FF8295B52427248F6A4943DF7EF47A2' }
+        $recordingExpected = if ($RelativePath -ceq $recordingNative) { '6F90946474627AAED3091C09D1D031750A3928A5BACB969ACFBA42BF2DCD8747' } elseif ($RelativePath -ceq $recordingPolicy) { '89E2D4B46FE383C47917B2F0383124E176536F0E1D4BB1C84AB6AC478F5F908E' } else { 'F62795ADF8CBF6FF297CDF273C75ED29A436DDCDD0E101E4FA1BA1BD5210A2DC' }
         if ($recordingHash -cne $recordingExpected) { throw 'Recording file boundary source drift: review scoped authority, ABI, identity/security and exact hash.' }
         if ($RelativePath -ceq $recordingNative) { return }
-    } elseif ($Content -match '\bWindowsRecordingFileApi\b|\bRecordingFileBoundary\b') {
+    } elseif ($Content -match '\bWindowsRecordingFileApi\b|\bRecordingFileBoundary\b|\bRecordingArchive\b|\bHandleRecordingArchiveIo\b') {
         throw "Recording file activation outside approved dormant boundary is forbidden: $RelativePath"
     }
     # ADR0015: owner-approved owned-child lifecycle ONLY; not a native activation exception.

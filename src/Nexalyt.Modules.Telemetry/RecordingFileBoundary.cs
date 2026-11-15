@@ -128,6 +128,30 @@ internal sealed class RecordingFileBoundary : IDisposable
         finally { pending?.Dispose(); Monitor.Exit(_gate); } // Never delete/truncate a failed new partial.
     }
 
+    // Account-bound checks detect observed changes; share0 does NOT prevent concurrent hardlinks.
+    // Caller must keep this lease owned through all data I/O and treat uncertainty as terminal.
+    internal RecordingFileFacts VerifyForContent(FileLease file, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested(); Enter();
+        try
+        {
+            RequireOpen(); RequireLease(file); ValidateRoots();
+            var facts = InspectFile(file.Handle); RequireIdentity(facts, file.Identity);
+            token.ThrowIfCancellationRequested(); return facts;
+        }
+        finally { Monitor.Exit(_gate); }
+    }
+
+    internal RecordingFileIdentity RootIdentity
+    {
+        get
+        {
+            Enter();
+            try { RequireOpen(); ValidateRoots(); return _directories[^1].Identity; }
+            finally { Monitor.Exit(_gate); }
+        }
+    }
+
     // Caller must separately flush/verify content; this result is NOT Completed, saved, durable or HR12 PASS.
     internal RecordingRenameResult RenamePartial(FileLease file, CancellationToken token = default)
     {
