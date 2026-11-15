@@ -42,12 +42,12 @@ internal sealed class WindowsNvmeHealthReader
             // Access0 requests no data read/write right. Driver/ACL may still deny it; never elevate.
             // OPEN_EXISTING3, share READ|WRITE3, null security attributes => noninheritable handle.
             using var handle = _api.Open(_selectedSlot, out var openError);
-            if (handle.IsInvalid) { return new(ErrorReason(openError)); }
+            if (handle.IsInvalid) { return new(ErrorReason(openError, query: false)); }
             token.ThrowIfCancellationRequested();
             input = BuildQuery(); output = new byte[MaximumReplyBytes];
             var success = _api.Query(handle, input, output, out var returned, out var queryError);
             token.ThrowIfCancellationRequested();
-            if (success == 0) { return new(ErrorReason(queryError)); }
+            if (success == 0) { return new(ErrorReason(queryError, query: true)); }
             var payload = ValidatedPayload(output, returned);
             var decoded = NvmeHealthDecoder.Decode(payload);
             token.ThrowIfCancellationRequested();
@@ -96,14 +96,20 @@ internal sealed class WindowsNvmeHealthReader
         return reply.Slice(checked(8 + (int)offset), 512);
     }
 
-    private static string ErrorReason(int error) => error switch
+    private static string ErrorReason(int error, bool query) => (query, error) switch
     {
-        5 => "AccessDenied",
-        2 or 3 or 21 => "NvmeSelectedSlotUnavailable",
-        1 => "NvmeWin32InvalidFunction",
-        50 => "NvmeWin32NotSupported",
-        87 => "NvmeWin32InvalidParameter",
-        _ => "NvmeReadFailed",
+        (false, 2 or 3 or 21) => "NvmeSelectedSlotUnavailable",
+        (false, 5) => "NvmeOpenAccessDenied",
+        (false, 1) => "NvmeOpenInvalidFunction",
+        (false, 50) => "NvmeOpenNotSupported",
+        (false, 87) => "NvmeOpenInvalidParameter",
+        (false, _) => "NvmeOpenFailed",
+        (true, 5) => "NvmeQueryAccessDenied",
+        (true, 1) => "NvmeQueryInvalidFunction",
+        (true, 50) => "NvmeQueryNotSupported",
+        (true, 87) => "NvmeQueryInvalidParameter",
+        (true, 21) => "NvmeQueryNotReady",
+        (true, _) => "NvmeQueryFailed",
     };
 
 }

@@ -52,13 +52,13 @@ public sealed class NvmeAcquisitionTests
     }
 
     [TestMethod]
-    [DataRow(5, "AccessDenied")]
+    [DataRow(5, "NvmeOpenAccessDenied")]
     [DataRow(2, "NvmeSelectedSlotUnavailable")]
     [DataRow(21, "NvmeSelectedSlotUnavailable")]
-    [DataRow(1, "NvmeWin32InvalidFunction")]
-    [DataRow(50, "NvmeWin32NotSupported")]
-    [DataRow(87, "NvmeWin32InvalidParameter")]
-    [DataRow(1234, "NvmeReadFailed")]
+    [DataRow(1, "NvmeOpenInvalidFunction")]
+    [DataRow(50, "NvmeOpenNotSupported")]
+    [DataRow(87, "NvmeOpenInvalidParameter")]
+    [DataRow(1234, "NvmeOpenFailed")]
     public void DeniedOpenNeverQueriesRetriesOrElevates(int code, string reason)
     {
         using var api = new FakeApi { OpenError = code }; var reader = Reader(api);
@@ -67,9 +67,12 @@ public sealed class NvmeAcquisitionTests
     }
 
     [TestMethod]
-    [DataRow(1, "NvmeWin32InvalidFunction")]
-    [DataRow(50, "NvmeWin32NotSupported")]
-    [DataRow(87, "NvmeWin32InvalidParameter")]
+    [DataRow(5, "NvmeQueryAccessDenied")]
+    [DataRow(21, "NvmeQueryNotReady")]
+    [DataRow(1234, "NvmeQueryFailed")]
+    [DataRow(1, "NvmeQueryInvalidFunction")]
+    [DataRow(50, "NvmeQueryNotSupported")]
+    [DataRow(87, "NvmeQueryInvalidParameter")]
     public void QueryFailureKeepsFixedNativeCauseWithoutFallbackOrRetainedBuffers(int code, string reason)
     {
         using var api = new FakeApi { QueryError = code }; var reader = Reader(api);
@@ -93,7 +96,7 @@ public sealed class NvmeAcquisitionTests
         if (fault == "cancel-query") { api.OnQuery = cancel.Cancel; }
         var reader = Reader(api);
         if (fault.StartsWith("cancel", StringComparison.Ordinal)) { Assert.ThrowsExactly<OperationCanceledException>(() => reader.ReadOnce(cancel.Token)); }
-        else { Assert.AreEqual(fault == "corrupt" ? "NvmeResponseInvalid" : "AccessDenied", reader.ReadOnce(default).Reason); }
+        else { Assert.AreEqual(fault == "corrupt" ? "NvmeResponseInvalid" : "NvmeQueryAccessDenied", reader.ReadOnce(default).Reason); }
         Assert.IsTrue(api.Handle!.IsClosed);
         if (api.Input is not null) { Assert.IsTrue(api.Input.All(b => b == 0)); Assert.IsTrue(api.Output!.All(b => b == 0)); }
         Assert.AreEqual("NvmeReadAlreadyAttempted", reader.ReadOnce(default).Reason); Assert.AreEqual(1, api.Opens);
@@ -157,9 +160,9 @@ public sealed class NvmeAcquisitionTests
 
     [TestMethod]
     [DataRow(0, "NotProvided", 8)]
-    [DataRow(1, "NvmeWin32InvalidFunction", 0)]
-    [DataRow(50, "NvmeWin32NotSupported", 0)]
-    [DataRow(87, "NvmeWin32InvalidParameter", 0)]
+    [DataRow(1, "NvmeQueryInvalidFunction", 0)]
+    [DataRow(50, "NvmeQueryNotSupported", 0)]
+    [DataRow(87, "NvmeQueryInvalidParameter", 0)]
     public async Task StorageDiagnosticSurvivesSafetyStopWithoutKeepingSensorValues(int error, string reason, int available)
     {
         using var api = new FakeApi { QueryError = error };
@@ -193,7 +196,7 @@ public sealed class NvmeAcquisitionTests
     {
         using var api = new FakeApi { OpenError = 5 }; var source = Source(Reader(api));
         Assert.HasCount(2, await source.ReadAsync(default));
-        Assert.IsTrue(source.StorageHealth!.Observations.All(o => o.Measurement.Value is null && o.Measurement.Reason == "AccessDenied"));
+        Assert.IsTrue(source.StorageHealth!.Observations.All(o => o.Measurement.Value is null && o.Measurement.Reason == "NvmeOpenAccessDenied"));
         await source.ReadAsync(default); Assert.AreEqual(1, api.Opens); Assert.AreEqual(0, api.Queries);
     }
 

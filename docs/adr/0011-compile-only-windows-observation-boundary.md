@@ -1,5 +1,12 @@
 # ADR0011 - Compile-only Windows observation boundary
 
+## Diagnostic-only refinement — 2026-11-15
+
+Current PDH failure evidence does not identify its exact metadata guard; split that managed guard into `PdhMachineNameEmpty`, `PdhMachineNameInvalid` and `PdhMachinePathUnqualified`. All accepted/rejected path and machine shapes remain identical. The previous fixed code stays accepted for older snapshots. This is evidence retention, not a demonstrated PDH source repair or permission to connect to a remote machine.
+
+NVMe now preserves open versus query stage and fixed error1/5/21/50/87 versus unknown. Canonical-LF source pin becomes `F5795592EBB755D8AA0DF7DB6168591F26ADB2FBC5EE463C863E04F0DCB235E1`. Review explicitly compared the complete `IWindowsNvmeApi`/`WindowsNvmeApi` suffix, native declarations/wrapper, BuildQuery and ValidatedPayload against the previously pinned source; they are byte-identical. Only managed reason selection changed. All21 private imports, IOCTL/access0/RAE1/slot/cleanup/dependency/factory boundaries remain unchanged. New fixed reasons remain N/A and never infer an unsupported/unhealthy drive. Receipt: `artifacts/hardware-recording-delivery-20261115-01/sensor-code-review.json`; actual runtime is NOT approved or performed by this refinement.
+
+
 ## Approved native rename correction - 2026-11-14
 
 Owner14Nov `call_ba8dd69eaf61490082fd3ff09b16933e` approves replacement of the one rename binding by System32/ntdll NtSetInformationFile, fixed FileRenameInformation10, exact canonical-LF source6F90946474627AAED3091C09D1D031750A3928A5BACB969ACFBA42BF2DCD8747 (five file/21 total imports unchanged). CODE/FIXTURE plus ONE conditional empty-file lab at C:\Users\DIABLO\Nexalyt-FileLab-20261114-01 after gates/checkpoint/7frozen helper hashes and actual standard-token ACL/reparse/signature preflight. Bounds15s/128MiB/2000msCPU/5scleanup, only exact created held helper may be terminated, no PID/name/tree kill, no retry. No links/races/ACL/crash/sleep, content writer, disk recording/AppData, hardware collector/GPU/reference, Admin or OS/old-data modification. Namespace verification is not content/durability/HR12 PASS. Conditional lab tied to exact reviewed source/build provenance, not repeated approval for metadata-only artifact hash changes. Current state: full809/809/Release/gates PASS; approved real NT namespace smoke PASS, kernel exit0/no kill,1/1 USED; no additional native/file runtime inferred.

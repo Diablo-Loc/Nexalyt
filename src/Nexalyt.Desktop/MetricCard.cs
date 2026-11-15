@@ -103,6 +103,12 @@ public sealed class MetricCard
             "VolumeTypeUnsupported" => "This source supports only a selected drive reported as fixed. No network or removable-drive capacity query was made.",
             "VolumeReadFailed" => "Drive space could not be read. Nexalyt will not retry with Administrator rights.",
             "AccessDenied" => "Read access was denied. Nexalyt will not elevate automatically.",
+            "NvmeOpenAccessDenied" => "Opening the selected storage device was denied. Nexalyt will not elevate automatically.",
+            "NvmeQueryAccessDenied" => "The opened device denied the health query. Nexalyt will not elevate automatically.",
+            "NvmeOpenInvalidFunction" or "NvmeOpenNotSupported" or "NvmeOpenInvalidParameter" or "NvmeOpenFailed" =>
+                "The selected device could not be opened for this source. No drive-health failure is inferred.",
+            "NvmeQueryInvalidFunction" or "NvmeQueryNotSupported" or "NvmeQueryInvalidParameter" or "NvmeQueryNotReady" or "NvmeQueryFailed" =>
+                "The device health query did not succeed. This does not prove the drive is unhealthy or lacks support.",
             "NvmeEnduranceEstimateSaturated" => "The source reports more than 254% of rated endurance used; an exact percentage is unavailable.",
             "NvmeCounterOutsideExactRange" => "The lifetime counter exceeds the exact numeric display range; no rounded count is substituted.",
             "NvmeTemperatureUnavailable" => "No usable composite temperature was supplied.",

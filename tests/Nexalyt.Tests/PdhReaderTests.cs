@@ -38,7 +38,10 @@ public sealed class PdhReaderTests
     [DataRow("prefix-extension", "PdhMachinePathMismatch")]
     [DataRow("unanchored-expansion", "PdhMachinePathMismatch")]
     [DataRow("machine-pointer", "PdhInfoPointerInvalid")]
-    [DataRow("machine-control", "PdhMachineMetadataInvalid")]
+    [DataRow("machine-control", "PdhMachineNameInvalid")]
+    [DataRow("machine-empty", "PdhMachineNameEmpty")]
+    [DataRow("machine-long", "PdhMachineNameInvalid")]
+    [DataRow("machine-unqualified", "PdhMachinePathUnqualified")]
     public void UnanchoredOrContradictoryQualifiedMetadataFailsClosed(string mode, string reason)
     {
         var api = new FakeApi { Qualification = mode };
@@ -684,7 +687,9 @@ public sealed class PdhReaderTests
             if (Qualification is not null && Qualification != "unanchored-expansion")
             {
                 machine = Qualification == "missing-machine" ? null : Qualification == "machine-control" ? "SuppliedHost\n" : Qualification == "prefixed-machine" ? @"\\SuppliedHost" : "SuppliedHost";
-                path = @"\\" + (Qualification == "mismatch-template" ? "other" : "SuppliedHost") + path;
+                if (Qualification == "machine-empty") { machine = ""; }
+                if (Qualification == "machine-long") { machine = new string('x', 256); }
+                if (Qualification != "machine-unqualified") { path = @"\\" + (Qualification == "mismatch-template" ? "other" : "SuppliedHost") + path; }
             }
             if (Fault == "template-wildcard") { path = path.Replace("(*)", "(supplied)", StringComparison.Ordinal); }
             var data = InfoBytes(path, baseAddress, machine);

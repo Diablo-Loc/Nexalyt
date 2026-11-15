@@ -280,9 +280,10 @@ internal sealed class PdhReader : IDisposable
         {
             var name = InfoString(bytes, baseAddress, length, 48);
             if (name.StartsWith(@"\\", StringComparison.Ordinal)) { name = name[2..]; }
-            if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.Any(c => char.IsControl(c) || c is '\\' or '/' or '(' or ')' or '*' or '?' or '#' or ':') ||
-                !path.StartsWith(@"\\", StringComparison.Ordinal))
-            { throw new PdhFailure("PdhMachineMetadataInvalid"); }
+            if (string.IsNullOrWhiteSpace(name)) { throw new PdhFailure("PdhMachineNameEmpty"); }
+            if (name.Length > 255 || name.Any(c => char.IsControl(c) || c is '\\' or '/' or '(' or ')' or '*' or '?' or '#' or ':'))
+            { throw new PdhFailure("PdhMachineNameInvalid"); }
+            if (!path.StartsWith(@"\\", StringComparison.Ordinal)) { throw new PdhFailure("PdhMachinePathUnqualified"); }
             machine = @"\\" + name;
         }
         return (LocalCounterPath(path, machine), machine);

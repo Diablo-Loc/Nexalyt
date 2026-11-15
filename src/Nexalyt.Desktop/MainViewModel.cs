@@ -1456,7 +1456,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             {
                 null => "NotProvided",
                 "AccessDenied" or "NvmeSelectedSlotUnavailable" or "NvmeWin32InvalidFunction" or "NvmeWin32NotSupported" or
-                "NvmeWin32InvalidParameter" or "NvmeReadFailed" or "NvmeResponseInvalid" or "NvmeReadAlreadyAttempted" or
+                "NvmeWin32InvalidParameter" or "NvmeReadFailed" or "NvmeOpenAccessDenied" or "NvmeOpenInvalidFunction" or
+                "NvmeOpenNotSupported" or "NvmeOpenInvalidParameter" or "NvmeOpenFailed" or "NvmeQueryAccessDenied" or
+                "NvmeQueryInvalidFunction" or "NvmeQueryNotSupported" or "NvmeQueryInvalidParameter" or "NvmeQueryNotReady" or "NvmeQueryFailed" or "NvmeResponseInvalid" or "NvmeReadAlreadyAttempted" or
                 "NativeCallUnavailable" or "NvmeTemperatureUnavailable" or "NvmeTemperatureOutsidePlausibleRange" or
                 "NvmeEnduranceEstimateSaturated" or "NvmeSparePercentageInvalid" or "NvmeCounterOutsideExactRange" => issue,
                 _ => "UnrecognizedReason",
