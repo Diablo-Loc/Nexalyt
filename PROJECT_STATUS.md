@@ -1,6 +1,6 @@
 # Nexalyt — current progress
 
-Updated 2026-11-14 (Asia/Saigon). Current operational record; detailed evidence remains in the existing Phase01 plan.
+Updated 2026-11-15 (Asia/Saigon). Current operational record; detailed evidence remains in the existing Phase01 plan.
 
 | Field | Current state |
 | --- | --- |
@@ -26,10 +26,23 @@ Updated 2026-11-14 (Asia/Saigon). Current operational record; detailed evidence 
 | Evidence | `artifacts/recording-handle-boundary-20261113-01/result-final.json` SHA256`2FCE417DFC9E0F6187BA4BBEFD8A07DDF6373B191FB23363C8BE466213BF5FF2`;verified-final-805.trx/verify-final-02.log. Code/fixture and actual4ed8204 hardware evidence are distinct; intermediate failures/803-suite receipts preserved. |
 | Latest host file evidence | `artifacts/host-file-padding-20261113-01/result-final.json` SHA256`CD800BECA3E3DC3DE682307B0238A3463E4D22ABE2B5B26456ABD8CE6E822494`: corrected-buffer Win32 Rename87 persists, helper103.77ms/exit1/kernel confirmed/not killed; one0-byte partial preserved at Nexalyt-FileLab-20261113-02. Postflight7hashes/13paths/7signatures; no ACL/OS/old-file change. Root01/old receipts preserved. No proof padding fixes87; NT alternative now namespace PASS in separate latest receipt; old failures preserved, not relabelled. |
 | Remaining gates | HR12 Open: real namespace baseline now PASS, adversarial links/reparse/races/negative ACL and content/durability/I-O fault proof remain. Full file backend/sidecars/quota/retention incomplete. B/E/F, M03 Medium/Open, human G03 Commercial Pending and intermittent WPF-cache cause unproven. No Phase01 PASS. |
-| Next authorized outcome | Deliver one integrated package; continue remaining safe code work as one batch. Real blockers remain actual CPU guard root cause, PDH metadata shape/NVMe cause, HR12 adversarial/content qualification/file backend, supported Windows/M03 and E/F evidence. No repeated unchanged lab/profiling, new risky runtime or automatic Phase02. |
+| Next authorized outcome | ONE concrete review packet is ready at artifacts/phase01-integrated-followthrough-20261115-01/owner-review.json for frozen65f705b/14existingartifacts, first70s without agent CUA. Fresh readonlypreflightPASS,controllerunbound,targetabsent; no actual native/deployment executed or authority inferred. Continue only after actual permission. No unchangedN-Aretry or new profilingloop. |
 | Latest combined actual14Nov | Grant call_719bcdfb USED1/1, b29b3c3: AutoLive Ready/10common cards/6history frames (5numeric CPU), PDH PdhMachineMetadataInvalid. CPU guard at16.12s:2.986/2.100/2.019% for3intervals; UI/private171.49MiB+worker16.70MiB at last guard point. UIA/startup not separated; no attribution/performance PASS. Recording not started; timeline scenario incomplete. Worker retiredTrue/cleanupFalse/exit0, normal UI kernel exit0/no kill at62.08s,0targetwindows,14hashes/21paths/9Microsoft signatures unchanged; active manifest uniquely retired. Receipt artifacts/phase01-combined-qualification-20261114-01/result-final.json. |
+| Focused follow-through15Nov | Current UI with existing supplied-data live/peers fixtures ran once each20s/20frames.12.25/12.73MB cumulative allocations,CPU734.375/437.5ms,GC1/1/1,heap -63,104/+387,968bytes;P95 UIqueue0.935/0.643ms. Hidden-grid component peers are NOT whole-windowCUA;externalUIA and listener overhead unseparated. ActualCPUguard/old26.56GB attribution remainsInconclusive;no productionhotspot/optimization/guardrelaxation. Source unchanged;prior814/814 retained,notrerunclaimed. |
 | Windows goal | Windows10/11 x64 as runtime/APIs permit; separate capabilities, tested compatibility and vendor servicing. No all-Windows claim or forced update. |
 
 Delivery agreement: usable increments, evidence-backed judgment and a finite backlog in the existing plan. Endurance may accumulate during owner use; absence of errors is not proof. Optional RAM diagnostics default off,32 events/5min/16KiB; resource events at most1/30s. No new document/ADR/abstraction without a concrete need. No recording/AppData, new native risk, Admin, OS mutation, merge/push or Phase02 inferred from short continuation prompts.
 
 On “Tiếp tục”, read AGENTS.md and this record, inspect Git status, then continue the safe outcome above. Preserve automatic Live and independent Recording controls, full A-F scope, all9 modules and safety gates. Do not recreate this consumed lab or rebuild unchanged artifacts. The owner accepts Phase01 before Phase02.
+
+## Finite Phase01 completion backlog
+
+| Remaining outcome | Required to close |
+| --- | --- |
+| A — usable real Preview | Current integrated UI must pass actual Live,independent RAM recording/review,Pause/Close/ownedworker exit and the unchanged CPU/RAM guards. Quiet-period packet only isolates this agent own observation timing; no assumed CPU fix. |
+| B — hardware coverage | Resolve PDH metadata and NVMe cause with actual fixed-code evidence; finish qualified GPU/VRAM/SSD/temperature/clocks/power sources or obtain explicit scoped capability acceptance. N/A alone cannot close unsupported-source claims. |
+| C — complete recording | HR12 real containment/adversarial/content/I-O proof before backend activation; then bounded writer,quota/retention,recovery,readback/session playback/privacy and exact consented deletion. RAM/namespace smoke do not substitute. |
+| D — product UI qualification | Four sections/theme/toolbar exist. Verify actual keyboard,highcontrast/DPI,responsiveness and resource cost; do not redesign again without a defect. |
+| E/F — evidence and handoff | Source parity/accuracy,normal CPU/RAM/GC/handles,startup/restart/sleep-wake,dGPU/endurance8h,servicedWindows/M03 and final usable package/owner acceptance.10min is not8h;current23H2 does not close supportedWindows. Human G03 Commercial stays separate and unsigned. |
+
+No product scope was removed. This is the completion list, not additional optional features. No calendar promise or completion percentage is inferred from fixture counts.
