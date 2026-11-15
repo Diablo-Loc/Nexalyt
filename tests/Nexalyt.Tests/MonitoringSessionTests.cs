@@ -1536,8 +1536,8 @@ public sealed class MonitoringSessionTests
             {
                 model.StopRecording();
                 Assert.AreEqual(3, model.RecordedFrameCount); Assert.AreEqual(DashboardState.Ready, model.State);
-                Assert.IsTrue(model.CanStopMonitoring); Assert.IsFalse(model.CanStartRecording);
-                Assert.ThrowsExactly<InvalidOperationException>(model.StartRecording);
+                Assert.IsTrue(model.CanStopMonitoring); Assert.IsTrue(model.CanStartRecording);
+                Assert.HasCount(1, model.RecordedSessions);
                 Assert.AreEqual(1L, model.HistoryReadings[0].Sequence); Assert.AreEqual(3L, model.HistoryReadings[^1].Sequence);
                 Assert.IsNull(model.HistoryReadings[1].Measurement.Value);
                 Assert.AreEqual(MeasurementQuality.Unavailable, model.HistoryReadings[1].Measurement.Quality);
@@ -1550,7 +1550,7 @@ public sealed class MonitoringSessionTests
         };
         await PumpTrialAsync(model.StartMonitoringAsync()); if (stop is not null) { await stop; }
         Assert.AreEqual(6, source.Calls); Assert.AreEqual(3, model.RecordedFrameCount); Assert.AreEqual(3, model.HistoryReadings.Count);
-        Assert.AreEqual(6, model.HistoryFrameCount); StringAssert.Contains(model.RecordingStatus, "Nothing is saved");
+        Assert.AreEqual(6, model.HistoryFrameCount); StringAssert.Contains(model.RecordingStatus, "RAM copies are not saved");
         Assert.AreEqual(retainedDetails, model.RecordingDetails, "Live must not change the retained session summary.");
         model.HistorySelectionIndex = 0;
         Assert.AreEqual(1L, model.SelectedHistoryReading!.Sequence);
@@ -1565,6 +1565,137 @@ public sealed class MonitoringSessionTests
         Assert.AreEqual("No captured RAM session.", model.RecordingDetails);
         Assert.AreEqual(6, model.HistoryReadings.Count); Assert.IsFalse(model.CanStartRecording);
         await model.StopAsync(); Assert.AreEqual(0, model.HistoryReadings.Count);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FileCaptureIsExplicitAndItsFailureNeverStopsHealthyLiveOrRam(bool rejectFile)
+    {
+        var source = new SuppliedProvider { Quality = MeasurementQuality.Measured };
+        var store = new RecordingDashboardTests.MemoryStore { RejectAfter = rejectFile ? 1 : int.MaxValue };
+        await using var model = new MainViewModel(source, new FastDelayClock(), enableMonitoring: true, extendedSessions: true,
+            privatePreview: true, recordingStore: store);
+        Assert.IsFalse(model.SaveRecordingToDisk); model.SaveRecordingToDisk = true;
+        Task? start = null, finish = null, stop = null; var seen = 0;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == seen) { return; }
+            seen = model.MonitoringSamples;
+            if (seen == 1) { start = model.StartRecordingAsync(); }
+            if (seen == 4)
+            {
+                finish = model.StopRecordingAsync(); Assert.AreEqual(3, model.RecordedFrameCount);
+                Assert.AreEqual(DashboardState.Ready, model.State); Assert.IsTrue(model.CanStopMonitoring);
+            }
+            if (seen == 6) { stop = model.StopMonitoringAsync(); }
+        };
+        await PumpTrialAsync(model.StartMonitoringAsync());
+        if (start is not null) { await start; }
+        if (finish is not null) { await finish; }
+        if (stop is not null) { await stop; }
+        Assert.AreEqual(6, source.Calls); Assert.AreEqual(3, model.RecordedFrameCount);
+        Assert.AreEqual(rejectFile ? 1 : 3, store.Captured.Count);
+        Assert.AreEqual(rejectFile ? RecordingFileState.Failed : RecordingFileState.SavedVerified, store.Status.State);
+        if (!rejectFile) { StringAssert.Contains(model.FileRecordingSummary, "Saved and verified"); }
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task RamLibrarySelectionAndDeletionPreserveOtherSessionsAndLive()
+    {
+        var source = new SuppliedProvider { Quality = MeasurementQuality.Measured };
+        await using var model = new MainViewModel(source, new FastDelayClock(), enableMonitoring: true, extendedSessions: true, privatePreview: true);
+        Task? stop = null; var seen = 0; RamRecordingSession? first = null;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == seen) { return; }
+            seen = model.MonitoringSamples;
+            if (seen == 1) { model.StartRecording(); }
+            if (seen == 3)
+            {
+                model.StopRecording(); first = model.SelectedRecordedSession;
+                Assert.HasCount(1, model.RecordedSessions); Assert.AreEqual(2, model.TotalRecordedFrames);
+                model.StartRecording(); Assert.IsFalse(model.CanSelectRecordedSession);
+                model.SelectedRecordedSession = first; Assert.IsNull(model.SelectedRecordedSession);
+            }
+            if (seen == 5)
+            {
+                model.StopRecording(); Assert.HasCount(2, model.RecordedSessions);
+                var second = model.SelectedRecordedSession;
+                Assert.AreEqual(4, model.TotalRecordedFrames); Assert.AreEqual(3L, model.HistoryReadings[0].Sequence);
+                model.SelectedRecordedSession = first;
+                Assert.AreEqual(1L, model.HistoryReadings[0].Sequence); Assert.AreEqual(2L, model.HistoryReadings[^1].Sequence);
+                model.ClearRecording(); Assert.HasCount(1, model.RecordedSessions);
+                Assert.AreSame(second, model.SelectedRecordedSession); Assert.AreEqual(3L, model.HistoryReadings[0].Sequence);
+                Assert.AreEqual(2, model.TotalRecordedFrames); Assert.AreEqual(DashboardState.Ready, model.State);
+                Assert.IsTrue(model.CanStopMonitoring); Assert.IsTrue(model.CanStartRecording);
+            }
+            if (seen == 7) { stop = model.StopMonitoringAsync(); }
+        };
+        await PumpTrialAsync(model.StartMonitoringAsync()); if (stop is not null) { await stop; }
+        Assert.AreEqual(7, source.Calls); Assert.HasCount(1, model.RecordedSessions); Assert.AreEqual(7, model.HistoryFrameCount);
+        await model.StopAsync(); Assert.HasCount(0, model.RecordedSessions); Assert.AreEqual(0, model.TotalRecordingPayloadBytes);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task RamLibraryStopsAtEightSessionsWithoutEvictionAndExplicitDeleteReopensAdmission()
+    {
+        var source = new SuppliedProvider { Quality = MeasurementQuality.Measured };
+        await using var model = new MainViewModel(source, new FastDelayClock(), enableMonitoring: true, extendedSessions: true, privatePreview: true);
+        Task? stop = null; var seen = 0;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == seen) { return; }
+            seen = model.MonitoringSamples;
+            if (seen == 1) { model.StartRecording(); }
+            else if (seen <= 9)
+            {
+                model.StopRecording();
+                if (seen < 9) { model.StartRecording(); }
+                else
+                {
+                    Assert.HasCount(8, model.RecordedSessions); Assert.AreEqual(8, model.TotalRecordedFrames);
+                    Assert.IsFalse(model.CanStartRecording); Assert.ThrowsExactly<InvalidOperationException>(model.StartRecording);
+                    var first = model.RecordedSessions[0];
+                    model.ClearRecording(); Assert.HasCount(7, model.RecordedSessions);
+                    Assert.AreSame(first, model.RecordedSessions[0]); Assert.IsTrue(model.CanStartRecording);
+                    stop = model.StopMonitoringAsync();
+                }
+            }
+        };
+        await PumpTrialAsync(model.StartMonitoringAsync()); if (stop is not null) { await stop; }
+        Assert.AreEqual(9, source.Calls); Assert.HasCount(7, model.RecordedSessions);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task RamLibrarySharesFrameBudgetAcrossSessionsRatherThanMultiplyingIt()
+    {
+        var source = new SuppliedProvider { Quality = MeasurementQuality.Measured };
+        await using var model = new MainViewModel(source, new FastDelayClock(), enableMonitoring: true, extendedSessions: true, privatePreview: true);
+        Task? stop = null; var seen = 0;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == seen) { return; }
+            seen = model.MonitoringSamples;
+            if (seen == 1) { model.StartRecording(); }
+            if (seen == 151) { model.StopRecording(); model.StartRecording(); }
+            if (seen == 301)
+            {
+                Assert.HasCount(2, model.RecordedSessions); Assert.AreEqual(300, model.TotalRecordedFrames);
+                Assert.AreEqual(150, model.RecordedFrameCount); Assert.IsFalse(model.CanStopRecording); Assert.IsFalse(model.CanStartRecording);
+                Assert.IsTrue(model.TotalRecordingPayloadBytes <= InMemoryHistoryBuffer.MaximumPayloadBytes);
+                StringAssert.Contains(model.RecordingStatus, "300-frame limit");
+                model.SelectedRecordedSession = model.RecordedSessions[0];
+                Assert.AreEqual(1L, model.HistoryReadings[0].Sequence); Assert.AreEqual(150L, model.HistoryReadings[^1].Sequence);
+                stop = model.StopMonitoringAsync();
+            }
+        };
+        await PumpTrialAsync(model.StartMonitoringAsync()); if (stop is not null) { await stop; }
+        Assert.AreEqual(301, source.Calls); Assert.AreEqual(300, model.TotalRecordedFrames);
     }
 
     [STATestMethod(UseSTASynchronizationContext = true)]

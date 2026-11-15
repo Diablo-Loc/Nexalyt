@@ -1,5 +1,8 @@
 # Safety policy
 
+Owner15Nov call_93219df9 approves integrated recording CODE/FIXTURE only:separate owned storage role/timeout,self-exit/termination of exact owned harmless fixture workers and existing NtSetInformationFile additionallyselected-delete13 with explicit consent/fresh same-handle identity.21imports unchanged;defaultapp storagefalse,root fixed to approved privatePreview/recordings. No actual new role/file/deletion/AppData,user data,link/ACL experiment or OS/privilege permission. Original account-bound residual/HR12/M03 remainOpen. New whole workflow and877fixture tests do not grant runtime or Phase01 acceptance. Full updated mechanics/evidence are in ADR0014/0015 and PROJECT_STATUS;historical narrower restrictions below are superseded only in this CODE/FIXTURE scope.
+
+
 Actual follow-through15Nov:call_cebd085e8888406d9528dd7d10184b7c(USED1/1),source5f1a3cc,one bounded batch. Streaming writer2SYNTHETIC frames/2258bytes:flush-before-ack2,Stop/drain/End/same-handle digest+parser verification/nonreplacement publication/read-only reopen,duplicateIdempotent,uncommitted0/PendingDrainfalse. PDH afterwarmup:12Measured values in disk read/write and dedicated/sharedGPUmemory;engine explicitly omitted(PdhGpuEngineLimit). Both owned helpers normal kernel exit0/not forced,7hashes unchanged,all files retained. This supersedes earlier “code/fixture only/not run” statements ONLY for these finite cases. It does not qualify app activation,physical-device mapping/accuracy,normalUI resources,dGPU wake,power-loss/endurance or fullHR12/M03. All runtime grants consumed;no retry/new run/AppData/real user recording/deletion/ACL/Windows change inferred. Receipt artifacts/stream-recording-pdh-20261115-01/actual-result.json.
 
 

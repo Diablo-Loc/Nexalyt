@@ -4,12 +4,13 @@ using System.Security.Cryptography;
 
 namespace Nexalyt.Modules.Telemetry;
 
-internal enum RecordingAdmission { Accepted, Duplicate, Busy, QueueFull, Invalid, Replay, Conflict, Closed, LimitReached }
+public enum RecordingAdmission { Accepted, Duplicate, Busy, QueueFull, Invalid, Replay, Conflict, Closed, LimitReached }
 internal enum RecordingWriterState { Starting, Recording, Stopping, SavedVerified, Cancelled, Failed }
 internal sealed record RecordingWriterResult(RecordingWriterState State, Guid RecordingId, long? LastAcknowledgedSequence,
-    int CommittedFrames, long Uncommitted, string Reason, bool PartialMayExist);
+    int CommittedFrames, long Uncommitted, string Reason, bool PartialMayExist,
+    RecordingBoundaryCode? BoundaryCode = null, RecordingBoundaryStage? BoundaryStage = null, uint? NativeStatus = null);
 
-// Dormant per-frame Data+Commit writer. No UI/native factory selects it; tests use memory-only I/O.
+// Per-frame Data+Commit writer behind explicit storage-role activation;ordinary tests use memory-only I/O.
 // Equivalent-account namespace races remain a disclosed residual,not prevented by share0/checks.
 [SupportedOSPlatform("windows")]
 internal sealed class RecordingWriter : IAsyncDisposable
@@ -31,6 +32,7 @@ internal sealed class RecordingWriter : IAsyncDisposable
     private HistoryFrame? _lastAdmitted;
     private byte[]? _lastPayload;
     private int _accepted, _outstanding, _queuedBytes, _committed;
+    private long _externalRejected, _externalLost;
     private long _validationRejected, _queueLost, _uncommitted, _admittedCharge, _fileBudget;
     private long? _acknowledged;
     private bool _stopping;
@@ -93,7 +95,7 @@ internal sealed class RecordingWriter : IAsyncDisposable
             { StopAdmission(); return RecordingAdmission.LimitReached; }
             if (_outstanding == MaximumOutstandingFrames || charge > MaximumOutstandingBytes - _queuedBytes)
             { Increment(ref _queueLost); return RecordingAdmission.QueueFull; }
-            var losses = new RecordingLossCounters(_validationRejected, _queueLost, 0);
+            var losses = LossSnapshot();
             if (!_queue.TryAdd((projected, losses, charge))) { Increment(ref _queueLost); return RecordingAdmission.QueueFull; }
             _lastAdmitted = projected; _lastPayload = payload; _accepted++; _outstanding++; _queuedBytes += charge; _admittedCharge += fileCharge;
             if (_accepted == InMemoryHistoryBuffer.MaximumFrames) { StopAdmission(); }
@@ -101,6 +103,17 @@ internal sealed class RecordingWriter : IAsyncDisposable
         }
         finally { Monitor.Exit(_gate); }
     }
+
+    internal void SetExternalLosses(RecordingLossCounters losses)
+    {
+        lock (_gate)
+        {
+            if (losses.ValidationRejected < _externalRejected || losses.QueueLost < _externalLost || losses.Uncommitted != 0)
+            { throw new ArgumentException("RecordingLossCountsInvalid"); }
+            _externalRejected = losses.ValidationRejected; _externalLost = losses.QueueLost;
+        }
+    }
+    private RecordingLossCounters LossSnapshot() => new(checked(_validationRejected + _externalRejected), checked(_queueLost + _externalLost), 0);
 
     internal Task<RecordingWriterResult> StopAsync()
     {
@@ -120,6 +133,7 @@ internal sealed class RecordingWriter : IAsyncDisposable
     {
         var created = false; var publishing = false; var reason = "RecordingIoFailure";
         var outcome = RecordingWriterState.Failed;
+        RecordingBoundaryCode? code = null; RecordingBoundaryStage? stage = null; uint? nativeStatus = null;
         try
         {
             var token = _abort.Token;
@@ -150,7 +164,7 @@ internal sealed class RecordingWriter : IAsyncDisposable
             }
             token.ThrowIfCancellationRequested();
             RecordingLossCounters finalLosses;
-            lock (_gate) { finalLosses = new(_validationRejected, _queueLost, 0); }
+            lock (_gate) { finalLosses = LossSnapshot(); }
             if (_committed == 0) { throw new WriterFailureException("RecordingEmpty"); }
             encoder.Complete(finalLosses, token); _io.FlushToDisk(stream); boundary.VerifyForContent(lease, token);
             if (stream.Length != encoder.BytesWritten || stream.Length > _fileBudget) { throw new IOException("RecordingLengthInvalid"); }
@@ -183,7 +197,7 @@ internal sealed class RecordingWriter : IAsyncDisposable
         }
         catch (OperationCanceledException) { outcome = RecordingWriterState.Cancelled; reason = "RecordingCancelled"; }
         catch (WriterFailureException error) { reason = error.Message; }
-        catch (RecordingBoundaryException) { reason = "RecordingBoundaryRejected"; }
+        catch (RecordingBoundaryException error) { reason = "RecordingBoundaryRejected"; code = error.Code; stage = error.Stage; nativeStatus = error.NativeStatus; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { reason = publishing ? "RecordingPublicationUncertain" : "RecordingIoFailure"; }
         finally
@@ -196,7 +210,7 @@ internal sealed class RecordingWriter : IAsyncDisposable
             }
             _ready.TrySetResult(false);
         }
-        return new(outcome, _recording, _acknowledged, _committed, _uncommitted, reason, created && outcome != RecordingWriterState.SavedVerified);
+        return new(outcome, _recording, _acknowledged, _committed, _uncommitted, reason, created && outcome != RecordingWriterState.SavedVerified, code, stage, nativeStatus);
     }
     private sealed class WriterFailureException(string reason) : IOException(reason);
     private static void Increment(ref long value) { if (value < long.MaxValue) { value++; } }

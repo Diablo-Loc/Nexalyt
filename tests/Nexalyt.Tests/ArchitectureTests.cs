@@ -9,7 +9,7 @@ namespace Nexalyt.Tests;
 public sealed class ArchitectureTests
 {
     private static readonly string[] ProviderMethods = ["get_Id", "ReadAsync"];
-    private static readonly string[] CollectorFriends = ["Nexalyt.CollectorHost", "Nexalyt.Tests"];
+    private static readonly string[] CollectorFriends = ["Nexalyt.CollectorHost", "Nexalyt.Tests", "Nexalyt.CollectorFixture"];
 
     [TestMethod]
     public void DomainDoesNotReferenceApplicationAssemblies()

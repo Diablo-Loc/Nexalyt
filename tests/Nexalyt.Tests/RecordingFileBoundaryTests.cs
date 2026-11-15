@@ -343,6 +343,9 @@ public sealed class RecordingFileBoundaryTests
         var inspect = WindowsRecordingFileApi.Parameters(final, RecordingOpenPurpose.PublicationInspect);
         Assert.AreEqual(0x00120080u, inspect.Access); Assert.AreEqual(7u, inspect.Share); Assert.AreEqual(1u, inspect.Disposition);
         Assert.AreEqual(0x00120081u, WindowsRecordingFileApi.Parameters(partial, RecordingOpenPurpose.RecoveryRead).Access);
+        var delete = WindowsRecordingFileApi.Parameters(final, RecordingOpenPurpose.SelectedDelete);
+        Assert.AreEqual(0x00130081u, delete.Access); Assert.AreEqual(0u, delete.Share); Assert.AreEqual(1u, delete.Disposition);
+        Assert.AreEqual(0u, delete.Access & 2u); Assert.AreEqual(0u, delete.Options & 0x1000u); //No WRITE_DATA/DeleteOnClose.
         var bytes = WindowsRecordingFileApi.RenameBuffer(12345, final);
         // WDK FILE_RENAME_INFORMATION requires sizeof(struct) + filename bytes, including x64 tail alignment.
         Assert.AreEqual(24, Marshal.SizeOf<NativeRenameHeader>());
@@ -401,7 +404,10 @@ public sealed class RecordingFileBoundaryTests
         internal Action<Node>? OnQuery;
         internal Func<Node, byte[]?>? OnSecurity;
         internal Action? OnRename;
-        internal int RenameCalls, MaximumOpenHandles;
+        internal int RenameCalls, MaximumOpenHandles, DeleteCalls;
+        internal bool CacheDirectories;
+        internal readonly Dictionary<(RecordingFileIdentity, string), Node> Directories = [];
+        internal Action? OnDelete;
         internal RecordingOpenPurpose LastPurpose;
         public SecurityIdentifier ExpectedUser => User;
         internal int OpenHandleCount => Handles.Count(item => !item.Handle.IsClosed);
@@ -419,12 +425,15 @@ public sealed class RecordingFileBoundaryTests
         {
             BeforeOpen?.Invoke(directory, child, purpose); LastPurpose = purpose; Opens.Add((child, purpose));
             Node node;
-            if (purpose is RecordingOpenPurpose.PublicationInspect or RecordingOpenPurpose.RecoveryRead)
-            { if (!_names.TryGetValue(child, out node!)) { throw new IOException("MissingFixtureName"); } }
+            if (purpose is RecordingOpenPurpose.PublicationInspect or RecordingOpenPurpose.RecoveryRead or RecordingOpenPurpose.SelectedDelete)
+            { if (!_names.TryGetValue(child, out node!)) { throw new RecordingBoundaryException(RecordingBoundaryCode.OpenFailed, RecordingBoundaryStage.RecoveryOpen, 0xC0000034); } }
             else
             {
                 var folder = purpose == RecordingOpenPurpose.Directory;
+                var parent = Handles.Single(h => ReferenceEquals(h.Handle, directory)).Node.Facts.Identity;
+                if (folder && CacheDirectories && Directories.TryGetValue((parent, child), out node!)) { return New(node); }
                 node = new(child, new(new(1, (ulong)Handles.Count + 1, 0), folder, folder ? 0x10u : 0, 0, 1, 0, false));
+                if (folder && CacheDirectories) { Directories.Add((parent, child), node); }
                 if (purpose == RecordingOpenPurpose.CreatePartial)
                 {
                     if (!_names.TryAdd(child, node)) { throw new IOException("CollisionFixture"); }
@@ -443,6 +452,12 @@ public sealed class RecordingFileBoundaryTests
         { var node = Handles.Single(item => ReferenceEquals(item.Handle, handle)).Node; node.Queries++; OnQuery?.Invoke(node); return node.Facts; }
         public byte[] ReadSecurity(SafeFileHandle handle)
         { var node = Handles.Single(item => ReferenceEquals(item.Handle, handle)).Node; return OnSecurity?.Invoke(node) ?? Security(); }
+        public void MarkSelectedDelete(SafeFileHandle file)
+        {
+            DeleteCalls++; OnDelete?.Invoke();
+            var node = Handles.Single(h => ReferenceEquals(h.Handle, file)).Node;
+            _names.Remove(node.Name); CreatedObjects.Remove(node);
+        }
         public void Rename(SafeFileHandle file, SafeFileHandle directory, string finalChild)
         {
             RenameCalls++; OnRename?.Invoke(); var node = Handles.Single(item => ReferenceEquals(item.Handle, file)).Node;

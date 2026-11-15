@@ -57,12 +57,12 @@
         </TextBlock.Style>
       </TextBlock>
           <WrapPanel x:Name="RecordingControls" Margin="0">
-            <Button x:Name="StartRecordingButton" Content="_Start Recording (RAM)" Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}"
-                    AutomationProperties.Name="Start bounded RAM session capture, nothing saved" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="StartRecordingButton" Content="_Start Recording" Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}"
+                    AutomationProperties.Name="Start bounded recording with selected RAM and optional file destination" Style="{DynamicResource Nexalyt.ActionButton}" />
             <Button x:Name="StopRecordingButton" Content="_Stop Recording" Click="OnStopRecording" IsEnabled="{Binding CanStopRecording}"
-                    AutomationProperties.Name="Stop RAM session capture, leave Live running" Style="{DynamicResource Nexalyt.ActionButton}" />
+                    AutomationProperties.Name="Stop recording and finalize any file, leave Live running" Style="{DynamicResource Nexalyt.ActionButton}" />
 
-            <Button x:Name="ClearRecordingButton" Content="_Clear captured session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
+            <Button x:Name="ClearRecordingButton" Content="_Delete selected RAM session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
                     AutomationProperties.Name="Clear only the captured RAM session" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
     </WrapPanel>
@@ -169,10 +169,39 @@
         <TabItem x:Name="HistoryTab" Header="_Sessions and History" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="History and RAM recording">
           <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto">
           <StackPanel>
-      <GroupBox Header="Recent history — RAM only" Margin="0,8,0,0" Padding="12">
+      <GroupBox Header="Session files" Margin="0,8,0,8" Padding="12">
         <StackPanel>
-          <CheckBox Content="View captured RAM session (not saved)" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
-                    AutomationProperties.Name="Switch between captured RAM session and rolling Live history" Margin="0,0,0,8" />
+          <CheckBox Content="Save new recordings to disk (approved storage only)" IsChecked="{Binding SaveRecordingToDisk}"
+                    IsEnabled="{Binding CanChooseFileRecording}" AutomationProperties.Name="Explicitly choose file recording;off by default" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding FileRecordingSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <WrapPanel>
+            <Button x:Name="RefreshFilesButton" Content="_Refresh session files" Click="OnRefreshFiles" IsEnabled="{Binding CanUseFileLibrary}"
+                    AutomationProperties.Name="Read approved recording folder inventory" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="OpenFileButton" Content="_Open selected file" Click="OnOpenFile" IsEnabled="{Binding CanOpenFile}"
+                    AutomationProperties.Name="Validate selected file and review historical samples" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="DeleteFileButton" Content="_Delete selected file…" Click="OnDeleteFile" IsEnabled="{Binding CanDeleteFile}"
+                    AutomationProperties.Name="Preview irreversible deletion of the exact selected recording file" Style="{DynamicResource Nexalyt.ActionButton}" />
+          </WrapPanel>
+          <ListBox x:Name="SavedFileSelector" ItemsSource="{Binding SavedFiles}" SelectedItem="{Binding SelectedFile,Mode=TwoWay}" DisplayMemberPath="Label"
+                   IsEnabled="{Binding CanUseFileLibrary}" MaxHeight="180" Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}"
+                   BorderBrush="{DynamicResource Nexalyt.BorderBrush}" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                   ScrollViewer.CanContentScroll="True" AutomationProperties.Name="App recording files;incomplete and unvalidated states are explicit" Margin="0,8,0,8" />
+          <Expander Header="Advanced Details — recording and storage" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock Text="{Binding FileRecordingDetails}" TextWrapping="Wrap" />
+          </Expander>
+        </StackPanel>
+      </GroupBox>
+      <GroupBox Header="History and session review" Margin="0,8,0,0" Padding="12">
+        <StackPanel>
+          <CheckBox Content="View selected session instead of recent Live history" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
+                    AutomationProperties.Name="Switch between selected session and rolling Live history" Margin="0,0,0,8" />
+          <WrapPanel Margin="0,0,0,8">
+            <Label Content="RAM _session" Target="{Binding ElementName=RecordedSessionSelector}" />
+            <ComboBox x:Name="RecordedSessionSelector" ItemsSource="{Binding RecordedSessions}" DisplayMemberPath="Label"
+                      SelectedItem="{Binding SelectedRecordedSession, Mode=TwoWay}" IsEnabled="{Binding CanSelectRecordedSession}"
+                      Style="{DynamicResource Nexalyt.MetricSelector}" MinWidth="280"
+                      AutomationProperties.Name="Recorded RAM session; not saved to disk" />
+          </WrapPanel>
           <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />
           <TextBlock x:Name="HistoryStatisticsText" Text="{Binding HistoryStatistics}" TextWrapping="Wrap" Margin="0,4,0,8" />
           <WrapPanel>

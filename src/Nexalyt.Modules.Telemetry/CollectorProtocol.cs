@@ -190,7 +190,7 @@ public static class CollectorProtocol
     private static T Decode<T>(byte[] bytes) where T : class =>
         JsonSerializer.Deserialize<T>(bytes, Options) ?? throw new InvalidDataException("CollectorProtocolViolation");
 
-    private static void RejectDuplicateProperties(JsonElement element)
+    internal static void RejectDuplicateProperties(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)
         {
@@ -207,7 +207,7 @@ public static class CollectorProtocol
         }
     }
 
-    private static byte[] Read(Stream input, int limit)
+    internal static byte[] Read(Stream input, int limit)
     {
         Span<byte> header = stackalloc byte[sizeof(int)];
         input.ReadExactly(header);
@@ -218,7 +218,7 @@ public static class CollectorProtocol
         return bytes;
     }
 
-    private static async Task<byte[]> ReadAsync(Stream input, int limit, CancellationToken token)
+    internal static async Task<byte[]> ReadAsync(Stream input, int limit, CancellationToken token)
     {
         var header = new byte[sizeof(int)];
         await input.ReadExactlyAsync(header, token).ConfigureAwait(false);
@@ -229,7 +229,7 @@ public static class CollectorProtocol
         return bytes;
     }
 
-    private static async Task WriteAsync(Stream output, byte[] bytes, int limit, CancellationToken token)
+    internal static async Task WriteAsync(Stream output, byte[] bytes, int limit, CancellationToken token)
     {
         if (bytes.Length > limit) { throw new InvalidDataException("CollectorMessageTooLargeOrEmpty"); }
         var header = new byte[sizeof(int)];

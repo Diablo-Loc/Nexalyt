@@ -17,6 +17,16 @@ public sealed class CollectorStartupTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
+    public void MemoryAndDiskProfileUsesExistingCountersWithoutNvmeSelectionOrProbe()
+    {
+        var profile = CollectorProfile.Parse(CollectorProfile.PdhMemoryName, @"C:\");
+        Assert.IsTrue(profile.IsCombined); Assert.IsTrue(profile.IncludesPerformanceCounters); Assert.IsTrue(profile.IncludesGpuMemory);
+        Assert.IsFalse(profile.IncludesStorageHealth); Assert.IsNull(profile.NvmeSlot);
+        Assert.ThrowsExactly<ArgumentException>(() => CollectorProfile.Parse(CollectorProfile.PdhMemoryName, @"C:\", 0));
+        CollectionAssert.AreEqual(CollectorProfile.Parse(CollectorProfile.CombinedName, @"C:\").Capabilities.ToArray(), profile.Capabilities.ToArray());
+    }
+
+    [TestMethod]
     public async Task CompleteDeploymentHandshakeRoundtripLocksArtifactsUntilConfirmedStop()
     {
         var (deployment, hashes) = CopyDeployment();
@@ -382,6 +392,7 @@ public sealed class CollectorStartupTests
     [DataRow(CollectorProfile.PdhGpuDiskName)]
     [DataRow(CollectorProfile.HealthName)]
     [DataRow(CollectorProfile.HardwareName)]
+    [DataRow(CollectorProfile.PdhMemoryName)]
     public async Task ExplicitProfileTravelsThroughVerifiedBootstrapWithExactCatalogAndNoNativeSources(string name)
     {
         var profile = CollectorProfile.Parse(name, name == CollectorProfile.CpuRamName ? null : @"c:\",

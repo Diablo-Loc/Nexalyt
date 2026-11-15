@@ -1,5 +1,14 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Consolidated functional implementation — 15Nov2026
+
+Owner requests one integrated Phase01 delivery. Latest call_93219df9 explicitly approves CODE/FIXTURE for separate owned storage role and exact consented file-disposition13. Implemented one UI:RAM8session library sharing300frames/8MiB;optional file Start/Stop independent ofLive;list/read-only playback/validated prefix;quota500MiB including partials,retention preview and selected-delete confirmation. New storage parent/worker/backend/protocol and UI are statically composed/dormant by default. No new project/package/import(21total),Admin,OS change or actual new file/native invocation. No rejection/unknown-tail capture is published as complete. Original readonly collector untouched;new memory/disk profile avoids NVMe without a new hypothesis.
+
+Focused production-backend workflow uses RAM/nonowned handles;harmless owned worker fixtures coverack/timeout/EOF/cancel/late-start/close-hang and resourceguard,UI injection covers independentLive/RAM/file paths and stale delete consent. New actual defaultinactive EXE opens;Live and Sessions,file controls disabled without approvedroot,maximized layout and normalAltF4/windowdisappearance observed. No kernel exitcode/DPI/hardware/performance inferred from this CUA observation. Final integrated877/877,0failed/skipped;Release0warnings/errors;format/config/lockedrestore-audit/secrets/source198/nativeguard38/lifecycle8/packaging27 PASS. Finalreceipt integrated-verify-06.log;earlier lint/heuristic/friend-baseline failures and focused reds preserved in artifacts/phase01-integrated-completion-20261115-01.
+
+Remaining:actual whole app/storage role/delete/root qualification;sidecar recording,unqualified sensor capabilities/physicalmapping,normalresource/accuracy/dGPU/sleep/8h andservicedWindows/M03;finalpackage/owneracceptance. HR12 account-bound residual unchanged,original literalaliasfailure retained. HumanCommercialG03Pending,not developmentveto. Prepare one frozen combined runtime packet;all oldactualgrants consumed,no retry/reactivation or Phase02 inferred.
+
+
 ## Actual consolidated streaming + PDH result — 15Nov2026
 
 Ownercall_cebd085e8888406d9528dd7d10184b7c USED1/1;source5f1a3cc,packet41E6A1F1EBC25BA2DB4D72EE4578E926C7D201D4DE926AF7653B2CDABA232A2B. Streaming helper:2SYNTHETIC CPU/RAM frames,2258bytes,SavedVerified/readVerifiedInMemory,flush acknowledgement2,duplicateIdempotent,uncommitted0,PendingDrainfalse;219.1135ms,private sampled12283904bytes,CPU62.5ms. PDH helper:first12unavailableWarmup,then12Measured values covering diskread/write+dedicated/sharedGPUmemory;entire engine channel omittedPdhGpuEngineLimit.2430.3896ms,private sampled12742656bytes,CPU78.125ms. Both normal kernel exit0/no forced termination;7runtime hashes unchanged;one new synthetic final retained,no deletion or ACL/Windows change. Preflight21trustedpaths/8Microsoft signatures,ordinary x64 localNTFS.

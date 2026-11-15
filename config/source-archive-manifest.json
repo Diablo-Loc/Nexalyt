@@ -109,6 +109,7 @@
     "src/Nexalyt.Desktop/GpuAdapterCard.cs",
     "src/Nexalyt.Desktop/MainViewModel.cs",
     "src/Nexalyt.Desktop/MetricCard.cs",
+    "src/Nexalyt.Desktop/RamRecordingSession.cs",
     "src/Nexalyt.Desktop/MetricHistoryChart.cs",
     "src/Nexalyt.Desktop/MainWindow.xaml",
     "src/Nexalyt.Desktop/MainWindow.xaml.cs",
@@ -188,6 +189,16 @@
     "src/Nexalyt.Modules.Telemetry/RecordingArchive.cs",
     "tests/Nexalyt.Tests/RecordingArchiveTests.cs",
     "src/Nexalyt.Modules.Telemetry/RecordingWriter.cs",
-    "tests/Nexalyt.Tests/RecordingWriterTests.cs"
+    "tests/Nexalyt.Tests/RecordingWriterTests.cs",
+    "src/Nexalyt.Desktop/MainViewModel.Recording.cs",
+    "src/Nexalyt.Modules.Telemetry/RecordingProcess.cs",
+    "src/Nexalyt.Modules.Telemetry/RecordingProtocol.cs",
+    "src/Nexalyt.Modules.Telemetry/RecordingStorage.cs",
+    "src/Nexalyt.Modules.Telemetry/RecordingStore.cs",
+    "src/Nexalyt.Modules.Telemetry/RecordingStoreBackend.cs",
+    "src/Nexalyt.Modules.Telemetry/RecordingWorker.cs",
+    "tests/Nexalyt.Tests/RecordingBackendTests.cs",
+    "tests/Nexalyt.Tests/RecordingDashboardTests.cs",
+    "tests/Nexalyt.Tests/RecordingTransportTests.cs"
   ]
 }

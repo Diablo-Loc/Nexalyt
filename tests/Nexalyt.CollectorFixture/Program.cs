@@ -18,6 +18,31 @@ internal static class Program
         using var output = Console.OpenStandardOutput();
         if (Guid.TryParseExact(Environment.GetEnvironmentVariable(CollectorWorker.StartupEnvironmentVariable), "N", out var nonce))
         {
+            if (Environment.GetEnvironmentVariable("NEXALYT_RECORDING_FIXTURE") is { } storageMode)
+            {
+                long? acknowledged = null; var committed = 0;
+                return RecordingWorker.RunHost(() => (command =>
+                {
+                    if (command.Op == RecordingProtocol.Operation.Begin && storageMode == "begin-blocked") { Thread.Sleep(Timeout.Infinite); }
+                    if (command.Op == RecordingProtocol.Operation.Append && storageMode == "parentloss")
+                    { output.WriteByte(0xEE); output.Flush(); Thread.Sleep(Timeout.Infinite); }
+                    if (command.Op == RecordingProtocol.Operation.Append && storageMode == "blocked") { Thread.Sleep(Timeout.Infinite); }
+                    var reply = new RecordingProtocol.Reply(1, command.RequestId);
+                    return command.Op switch
+                    {
+                        RecordingProtocol.Operation.Begin => reply with { WriterState = RecordingWriterState.Recording },
+                        RecordingProtocol.Operation.Append => Acknowledge(command, reply),
+                        RecordingProtocol.Operation.Finish => reply with { WriterState = RecordingWriterState.SavedVerified, Acknowledged = acknowledged, Committed = committed },
+                        RecordingProtocol.Operation.List => reply with { Items = [] },
+                        _ => reply with { Error = RecordingStoreError.InvalidOperation },
+                    };
+                    RecordingProtocol.Reply Acknowledge(RecordingProtocol.Command value, RecordingProtocol.Reply response)
+                    {
+                        using var data = JsonDocument.Parse(value.Frame!); acknowledged = data.RootElement.GetProperty("sequence").GetInt64(); committed++;
+                        return response with { Acknowledged = storageMode == "wrong-ack" ? acknowledged + 1 : acknowledged };
+                    }
+                }, new RecordingFixtureOwner(storageMode)), input, output, nonce);
+            }
             if (Environment.GetEnvironmentVariable("NEXALYT_FIXTURE_FACTORY") is "one-thread" or "one-thread-hang")
             {
                 // This dedicated test child only; never change the parent/testhost or OS pool settings.
@@ -174,6 +199,9 @@ internal static class Program
     }
 
     private static readonly MetricCapability PidCapability = new("fixture.pid", "count", "supplied-only", "test-only");
+
+    private sealed class RecordingFixtureOwner(string mode) : IDisposable
+    { public void Dispose() { if (mode == "close-blocked") { Thread.Sleep(Timeout.Infinite); } } }
 
     private sealed class ManagedProvider(CollectorProtocol.Request first, Stream output) : IObservationProvider, IDisposable
     {

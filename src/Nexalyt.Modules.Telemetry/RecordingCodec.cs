@@ -7,10 +7,10 @@ using Nexalyt.Domain;
 
 namespace Nexalyt.Modules.Telemetry;
 
-internal enum RecordingReadState { VerifiedInMemory, Incomplete, Corrupt, Unsupported, LimitExceeded, IoFailure }
-internal sealed record RecordingLossCounters(long ValidationRejected, long QueueLost, long Uncommitted);
+public enum RecordingReadState { VerifiedInMemory, Incomplete, Corrupt, Unsupported, LimitExceeded, IoFailure }
+public sealed record RecordingLossCounters(long ValidationRejected, long QueueLost, long Uncommitted);
 internal sealed record RecordingReadResult(RecordingReadState State, IReadOnlyList<HistoryFrame> Frames,
-    Guid RecordingId, RecordingLossCounters? Losses);
+    Guid RecordingId, RecordingLossCounters? Losses, string? Profile = null);
 
 // ADR0014 format only. Caller owns supplied streams; no path/file authority, durability or app activation.
 internal static class RecordingCodec
@@ -67,6 +67,7 @@ internal static class RecordingCodec
         if (!Monitor.TryEnter(source)) { throw new InvalidOperationException("RecordingStreamBusy"); }
         var frames = new List<HistoryFrame>();
         Guid recording = Guid.Empty;
+        string? profile = null;
         try
         {
             if (!source.CanRead || source.Position != 0) { throw new InvalidOperationException("RecordingSourceMustStartAtZero"); }
@@ -113,7 +114,7 @@ internal static class RecordingCodec
                         recording = NonemptyGuid(root, "recording"); _ = NonemptyGuid(root, "consent"); session = NonemptyGuid(root, "session");
                         if (root.GetProperty("alias").GetString() != "device-1" || root.GetProperty("provider").GetString() != WindowsObservationProvider.ProviderId || root.GetProperty("version").GetString() != Version)
                         { return Result(RecordingReadState.Corrupt); }
-                        catalog = Catalog(root.GetProperty("profile").GetString());
+                        profile = root.GetProperty("profile").GetString(); catalog = Catalog(profile);
                         frequency = root.GetProperty("frequency").GetInt64();
                         if (frequency <= 0 || !ValidCatalog(root.GetProperty("catalog"), catalog)) { return Result(RecordingReadState.Corrupt); }
                         break;
@@ -139,7 +140,7 @@ internal static class RecordingCodec
                         var finalLosses = Checkpoint(root, recording, session, frames[^1], frames.Count);
                         if (!MonotonicLosses(expectedLosses, finalLosses) || source.ReadByte() != -1)
                         { return Result(RecordingReadState.Corrupt); }
-                        return new(RecordingReadState.VerifiedInMemory, frames.AsReadOnly(), recording, finalLosses);
+                        return new(RecordingReadState.VerifiedInMemory, frames.AsReadOnly(), recording, finalLosses, profile);
                     default: return Result(RecordingReadState.Corrupt);
                 }
             }
@@ -152,7 +153,7 @@ internal static class RecordingCodec
         { return Result(RecordingReadState.Corrupt); }
         finally { Monitor.Exit(source); }
 
-        RecordingReadResult Result(RecordingReadState state) => new(state, frames.AsReadOnly(), recording, null);
+        RecordingReadResult Result(RecordingReadState state) => new(state, frames.AsReadOnly(), recording, null, profile);
     }
 
     // Produce the closed numeric representation before a streaming queue retains it.
@@ -169,6 +170,15 @@ internal static class RecordingCodec
         payload = bytes.ToArray();
         using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 8 });
         return ReadFrame(document.RootElement, catalog, first.SessionId, first.TimestampFrequency);
+    }
+
+    internal static HistoryFrame DecodeFrame(byte[] payload, string profile, Guid session, long frequency)
+    {
+        if (payload.Length is < 1 or > MaximumPayload || session == Guid.Empty || frequency <= 0) { throw new ArgumentException("RecordingFrameInvalid"); }
+        _ = StrictUtf8.GetCharCount(payload);
+        using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 8 });
+        var catalog = Catalog(profile); var frame = ReadFrame(document.RootElement, catalog, session, frequency);
+        ValidateFrame(frame, catalog, session, frequency, null); return frame;
     }
 
     internal static bool MonotonicLosses(RecordingLossCounters? prior, RecordingLossCounters current) => ValidLosses(current) &&

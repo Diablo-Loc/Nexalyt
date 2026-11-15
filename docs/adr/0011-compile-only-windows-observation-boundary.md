@@ -1,5 +1,12 @@
 # ADR0011 - Compile-only Windows observation boundary
 
+## Integrated storage boundary and counter-only profile — 2026-11-15
+
+Ownercall_93219df9 CODE/FIXTURE permits existing filesystem NtSetInformationFile additionallyfixed selected-delete class13 on a validated consented handle;all21private declarations remain unchanged. Exact8storage sources plus host role are reviewed/pinned in NativeBoundary;all original read-only worker/parent/hardware import pins retained. Concrete policy/ABI correction and review receipts live in artifacts/phase01-integrated-completion-20261115-01. No actual new invocation or deletion inferred.
+
+Pure profile combined-pdh-memory-preview-v1 reuses already-reviewed CPU/RAM/power/C:capacity/display/PDH engine+memory+disk APIs without NVMe selection/probe. It preserves600reads/600s/10sbootstrap/2sread/10sidle/5scleanup and existing resource/power rules. No new import or hardware source;this avoids re-probing NVMe without a new hypothesis. Existing hardware profile remains intact. New profile/whole app actual qualification is stillPending;12previous actual memory/disk readings are separate evidence,not current-build accuracy/dGPU PASS.
+
+
 Actual follow-through15Nov:call_cebd085e8888406d9528dd7d10184b7c(USED1/1),source5f1a3cc,one bounded batch. Streaming writer2SYNTHETIC frames/2258bytes:flush-before-ack2,Stop/drain/End/same-handle digest+parser verification/nonreplacement publication/read-only reopen,duplicateIdempotent,uncommitted0/PendingDrainfalse. PDH afterwarmup:12Measured values in disk read/write and dedicated/sharedGPUmemory;engine explicitly omitted(PdhGpuEngineLimit). Both owned helpers normal kernel exit0/not forced,7hashes unchanged,all files retained. This supersedes earlier “code/fixture only/not run” statements ONLY for these finite cases. It does not qualify app activation,physical-device mapping/accuracy,normalUI resources,dGPU wake,power-loss/endurance or fullHR12/M03. All runtime grants consumed;no retry/new run/AppData/real user recording/deletion/ACL/Windows change inferred. Receipt artifacts/stream-recording-pdh-20261115-01/actual-result.json.
 
 

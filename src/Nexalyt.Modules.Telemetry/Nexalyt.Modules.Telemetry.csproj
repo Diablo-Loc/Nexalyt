@@ -2,6 +2,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Nexalyt.CollectorHost" />
     <InternalsVisibleTo Include="Nexalyt.Tests" />
+    <InternalsVisibleTo Include="Nexalyt.CollectorFixture" />
     <ProjectReference Include="../Nexalyt.Contracts/Nexalyt.Contracts.csproj" />
   </ItemGroup>
 </Project>

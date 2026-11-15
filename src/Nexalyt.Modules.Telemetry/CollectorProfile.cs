@@ -9,6 +9,7 @@ public sealed class CollectorProfile
     public const string CombinedName = "combined-preview-v1";
     public const string PdhDiskName = "combined-pdh-disk-preview-v1";
     public const string PdhGpuDiskName = "combined-pdh-preview-v1";
+    public const string PdhMemoryName = "combined-pdh-memory-preview-v1";
     public const string HealthName = "combined-health-preview-v1";
     public const string HardwareName = "combined-hardware-preview-v1";
     public const string NvmeSlotEnvironmentVariable = "NEXALYT_COLLECTOR_NVME_SLOT";
@@ -23,10 +24,10 @@ public sealed class CollectorProfile
     public string? VolumeRoot { get; }
     public int? NvmeSlot { get; }
     public bool IncludesStorageHealth => Name is HealthName or HardwareName;
-    public bool IncludesGpuMemory => Name == HardwareName;
-    public bool IsCombined => Name is CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName;
-    public bool IncludesPerformanceCounters => Name is PdhDiskName or PdhGpuDiskName or HardwareName;
-    public bool IncludesGpuPerformanceCounters => Name is PdhGpuDiskName or HardwareName;
+    public bool IncludesGpuMemory => Name is HardwareName or PdhMemoryName;
+    public bool IsCombined => Name is CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName;
+    public bool IncludesPerformanceCounters => Name is PdhDiskName or PdhGpuDiskName or HardwareName or PdhMemoryName;
+    public bool IncludesGpuPerformanceCounters => Name is PdhGpuDiskName or HardwareName or PdhMemoryName;
     public IReadOnlyList<MetricCapability> Capabilities => IsCombined ? CombinedCatalog : WindowsObservationProvider.CpuMemoryCapabilities;
 
     public static CollectorProfile Parse(string? name, string? volumeRoot, int? nvmeSlot = null)
@@ -39,7 +40,7 @@ public sealed class CollectorProfile
             if (volumeRoot is not null) { throw new ArgumentException("CpuRamProfileCannotSelectVolume", nameof(volumeRoot)); }
             return CpuRam;
         }
-        if (name is not (CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName) || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
+        if (name is not (CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName) || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
             volumeRoot[1] != ':' || volumeRoot[2] != '\\') { throw new ArgumentException("CollectorProfileInvalid"); }
         return new(name, char.ToUpperInvariant(volumeRoot[0]) + volumeRoot[1..], nvmeSlot);
     }

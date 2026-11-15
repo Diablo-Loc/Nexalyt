@@ -410,7 +410,7 @@ public sealed class DashboardHistoryTests
         window.Closed += (_, _) => closed.TrySetResult();
         var panel = (StackPanel)((MetricHistoryChart)window.FindName("HistoryChart")).Parent;
         var view = (GroupBox)panel.Parent;
-        var actions = panel.Children.OfType<WrapPanel>().Single();
+        var actions = panel.Children.OfType<WrapPanel>().Single(item => item.Children.OfType<ComboBox>().Any(control => control.Name == "HistoryMetricSelector"));
         var selector = actions.Children.OfType<ComboBox>().Single();
         var clear = actions.Children.OfType<Button>().Single();
         var grid = panel.Children.OfType<Expander>().Select(item => item.Content).OfType<DataGrid>().Single();

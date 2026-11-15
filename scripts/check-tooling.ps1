@@ -56,6 +56,10 @@ $cases = @(
     @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new RecordingWriter(files, io, root, profile, frame, id, consent)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
     @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsRecordingFileApi(user)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
     @{ Path = 'src/Other.cs'; Text = 'RecordingFileBoundary.Open(api, root)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs'; Text = 'class ChangedStorageProcess {}'; Reason = 'Recording file boundary source drift:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/RecordingWorker.cs'; Text = 'Environment.Exit(1)'; Reason = 'Recording file boundary source drift:*' }
+    @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'RecordingWorker.RunHost(factory, input, output, nonce)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
+    @{ Path = 'src/Other.cs'; Text = 'new RecordingStoreBackend(files, io, root)'; Reason = 'Recording file activation outside approved dormant boundary is forbidden:*' }
     @{ Path = 'src/Other.cs'; Text = 'Process.Start("command")'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Other.cs'; Text = 'process.Kill()'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'; Text = 'Process.Start("arbitrary.exe")'; Reason = 'Collector lifecycle source drift:*' }

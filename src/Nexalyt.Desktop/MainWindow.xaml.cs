@@ -164,13 +164,27 @@ public partial class MainWindow : Window
         catch (System.IO.IOException) { /* Retain explicit cleanup fault; never restart automatically. */ }
     }
 
-    private void OnStartRecording(object sender, RoutedEventArgs e)
+    private async void OnStartRecording(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.CanStartRecording) { _viewModel.StartRecording(); HistoryTab.IsSelected = true; HistoryScroll.ScrollToTop(); }
+        if (!_viewModel.CanStartRecording) { return; }
+        await _viewModel.StartRecordingAsync(); HistoryTab.IsSelected = true; HistoryScroll.ScrollToTop();
     }
-    private void OnStopRecording(object sender, RoutedEventArgs e)
+    private async void OnStopRecording(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.CanStopRecording) { _viewModel.StopRecording(); }
+        try { await _viewModel.StopRecordingAsync(); }
+        catch (System.IO.IOException) { /* Retained explicit cleanup failure;Live is separate. */ }
+    }
+    private async void OnRefreshFiles(object sender, RoutedEventArgs e)
+    { if (_viewModel.CanUseFileLibrary) { await _viewModel.RefreshSavedFilesAsync(); } }
+    private async void OnOpenFile(object sender, RoutedEventArgs e)
+    { if (_viewModel.CanOpenFile) { await _viewModel.OpenSelectedFileAsync(); } }
+    private async void OnDeleteFile(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanDeleteFile || _viewModel.SelectedFile is not { } selected) { return; }
+        var consent = MessageBox.Show(this, "Permanently delete this exact selected recording file?\n\n" + selected.Label +
+            "\n\nIncomplete/corrupt data cannot be recovered by Nexalyt. Other files will not be selected. This does not guarantee secure erasure.",
+            "Nexalyt — confirm selected-file deletion", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (consent == MessageBoxResult.Yes) { await _viewModel.DeleteSelectedFileAsync(selected, Guid.NewGuid()); }
     }
     private void OnClearRecording(object sender, RoutedEventArgs e)
     {
@@ -244,11 +258,13 @@ public partial class MainWindow : Window
                 throw;
             }
             var worker = _viewModel.IsolatedCollector?.Resources;
+            var storage = _viewModel.RecordingWorkerResources;
             var previousPoints = budget.Points.Count;
             var elapsedMs = Elapsed().TotalMilliseconds;
             budget.Add(elapsedMs, ui, worker is { } sample
                 ? new(sample.CpuTime.TotalMilliseconds, sample.WorkingSetBytes, sample.PrivateBytes, sample.Handles) : null,
-                ui.DispatchReadyTimestamp is { } ready ? TimeProvider.System.GetElapsedTime(ready).TotalMilliseconds : null);
+                ui.DispatchReadyTimestamp is { } ready ? TimeProvider.System.GetElapsedTime(ready).TotalMilliseconds : null,
+                storage is { } fileWorker ? new(fileWorker.CpuTime.TotalMilliseconds, fileWorker.WorkingSetBytes, fileWorker.PrivateBytes, fileWorker.Handles) : null);
             if (budget.Points.Count > previousPoints) { _viewModel.RecordDiagnosticResources(budget.Points[^1]); }
             if (budget.FailureCode is { } reason)
             {

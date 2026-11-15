@@ -14,8 +14,9 @@ public sealed class DevelopmentLab : IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
     private readonly List<FileStream> _held = [];
     public sealed record Manifest(Dictionary<string, string> Ui, Dictionary<string, string> Collector, bool AutomatedTrial, bool ExtendedSessions = false,
-        string? MonitoringProfile = null, string? VolumeRoot = null, int? NvmeSlot = null);
+        string? MonitoringProfile = null, string? VolumeRoot = null, int? NvmeSlot = null, bool EnableRecording = false);
     public Nexalyt.Modules.Telemetry.CollectorDeployment Deployment { get; private set; } = null!;
+    public string? RecordingRoot { get; private set; }
     public bool AutomatedTrial { get; private set; }
     public bool IsPrivatePreview { get; private set; }
     public bool ExtendedSessions { get; private set; }
@@ -82,6 +83,14 @@ public sealed class DevelopmentLab : IDisposable
             lab.VerifyFiles(ui, "Nexalyt", manifest.Ui, root, identity.User!);
             lab.VerifyFiles(collector, "Nexalyt.CollectorHost", manifest.Collector, root, identity.User!);
             lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), manifest.Collector);
+            if (manifest.EnableRecording)
+            {
+                if (!privatePreview || manifest.AutomatedTrial || !manifest.ExtendedSessions) { throw new InvalidDataException("RecordingRequiresPrivatePreview"); }
+                var recordingRoot = Path.Combine(parent, "recordings");
+                if (!Directory.Exists(recordingRoot) || new DriveInfo(Path.GetPathRoot(recordingRoot)!).DriveFormat != "NTFS")
+                { throw new InvalidDataException("RecordingRootUnavailable"); }
+                CheckPath(recordingRoot, root, identity.User!, privateData: true); lab.RecordingRoot = recordingRoot;
+            }
             lab.AutomatedTrial = manifest.AutomatedTrial;
             lab.ExtendedSessions = manifest.ExtendedSessions;
             return lab;
@@ -117,7 +126,7 @@ public sealed class DevelopmentLab : IDisposable
         }
     }
 
-    private static void CheckPath(string path, string root, SecurityIdentifier user)
+    private static void CheckPath(string path, string root, SecurityIdentifier user, bool privateData = false)
     {
         for (var current = path; current is not null; current = Path.GetDirectoryName(current))
         {
@@ -134,6 +143,7 @@ public sealed class DevelopmentLab : IDisposable
             var forbidden = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
                 FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
             if (withinRoot) { forbidden |= FileSystemRights.Write; }
+            if (privateData && current.Equals(path, StringComparison.OrdinalIgnoreCase)) { forbidden |= FileSystemRights.ReadData; }
             foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
             {
                 if (rule.AccessControlType != AccessControlType.Allow || (rule.PropagationFlags & PropagationFlags.InheritOnly) != 0 ||
@@ -161,7 +171,8 @@ public sealed class DevelopmentLab : IDisposable
         long? ManagedHeapBytes = null, long? AllocatedBytes = null, int? Gen0 = null, int? Gen1 = null, int? Gen2 = null,
         long? DispatchReadyTimestamp = null);
     internal sealed record ResourcePoint(double ElapsedMs, ProcessResources Ui, ProcessResources? Worker,
-        double? EffectiveCapacityCpuPercent, double? UiDispatchDelayMs);
+        double? EffectiveCapacityCpuPercent, double? UiDispatchDelayMs,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? StorageWorker = null);
 
     // Development evidence/abort policy, not an OS quota or a hostile-process sandbox.
     internal static string SerializeReport(object report, int maximumBytes)
@@ -183,33 +194,36 @@ public sealed class DevelopmentLab : IDisposable
         internal const int MaximumHighCpuIntervals = 3;
         internal const int MaximumFailureDetailsCharacters = 1536;
         private readonly List<ResourcePoint> _points = new(extendedSessions ? ExtendedMaximumPoints : MaximumPoints);
-        private double _previousWorkerCpu;
+        private double _previousWorkerCpu, _previousStorageCpu;
         private int _highCpuIntervals;
         internal IReadOnlyList<ResourcePoint> Points => _points;
         internal string? FailureCode { get; private set; }
 
-        internal void Add(double elapsedMs, ProcessResources ui, ProcessResources? worker, double? uiDispatchDelayMs = null)
+        internal void Add(double elapsedMs, ProcessResources ui, ProcessResources? worker, double? uiDispatchDelayMs = null, ProcessResources? storageWorker = null)
         {
             if (FailureCode is not null) { return; }
             var previous = _points.Count == 0 ? null : _points[^1];
             if (processors <= 0 || !double.IsFinite(elapsedMs) || elapsedMs < 0 ||
                 (previous is not null && (elapsedMs <= previous.ElapsedMs || ui.CpuMs < previous.Ui.CpuMs)) ||
                 (uiDispatchDelayMs is { } delay && (!double.IsFinite(delay) || delay < 0)) ||
-                !Valid(ui) || (worker is not null && (!Valid(worker) || worker.CpuMs < _previousWorkerCpu)))
+                !Valid(ui) || (worker is not null && (!Valid(worker) || worker.CpuMs < _previousWorkerCpu)) ||
+                (storageWorker is not null && (!Valid(storageWorker) || storageWorker.CpuMs < _previousStorageCpu)))
             {
                 FailureCode = "InvalidResourceSample";
                 return;
             }
             // A missing worker snapshot stays null in evidence; the unobserved tail is excluded from CPU arithmetic.
             var workerCpu = worker?.CpuMs ?? _previousWorkerCpu;
+            var storageCpu = storageWorker?.CpuMs ?? _previousStorageCpu;
             var percent = previous is null ? (double?)null :
-                100 * (ui.CpuMs - previous.Ui.CpuMs + workerCpu - _previousWorkerCpu) /
+                100 * (ui.CpuMs - previous.Ui.CpuMs + workerCpu - _previousWorkerCpu + storageCpu - _previousStorageCpu) /
                 ((elapsedMs - previous.ElapsedMs) * processors);
             if (percent is { } value && !double.IsFinite(value)) { FailureCode = "InvalidResourceSample"; return; }
-            _previousWorkerCpu = workerCpu;
+            _previousWorkerCpu = workerCpu; _previousStorageCpu = storageCpu;
             _highCpuIntervals = percent > MaximumCpuPercent ? _highCpuIntervals + 1 : 0;
-            _points.Add(new(elapsedMs, ui, worker, percent, uiDispatchDelayMs));
-            if (ui.PrivateBytes > MaximumPrivateBytes || (worker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes)
+            _points.Add(new(elapsedMs, ui, worker, percent, uiDispatchDelayMs, storageWorker));
+            if (ui.PrivateBytes > MaximumPrivateBytes || (worker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes ||
+                (storageWorker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0))
             {
                 FailureCode = "PrivateMemoryBudgetExceeded";
             }
@@ -239,7 +253,9 @@ public sealed class DevelopmentLab : IDisposable
                     .Append("; pairedWorkerDeltaMs=").Append(Number(point.Worker is null || previous?.Worker is null ? null : point.Worker.CpuMs - previous.Worker.CpuMs))
                     .Append("; guardCpuPct=").Append(Number(point.EffectiveCapacityCpuPercent))
                     .Append("; uiPrivateMiB=").Append(Number(point.Ui.PrivateBytes / 1048576d))
-                    .Append("; workerPrivateMiB=").Append(Number(point.Worker?.PrivateBytes / 1048576d)).Append('\n');
+                    .Append("; workerPrivateMiB=").Append(Number(point.Worker?.PrivateBytes / 1048576d));
+                if (point.StorageWorker is { } storage) { text.Append("; storageCpuMs=").Append(Number(storage.CpuMs)).Append("; storagePrivateMiB=").Append(Number(storage.PrivateBytes / 1048576d)); }
+                text.Append('\n');
             }
             return text.Length <= MaximumFailureDetailsCharacters ? text.ToString() :
                 "Historical resource guard decision: " + FailureCode + ". Numeric context exceeded its bound and was not retained.";

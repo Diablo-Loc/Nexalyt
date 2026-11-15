@@ -7,13 +7,14 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Nexalyt.Modules.Telemetry;
 
-// Owner call_f9f181d2: CODE/FIXTURE ONLY. No production factory/registration, filesystem probe or real invocation.
+// Owner15Nov CODE/FIXTURE:fixed namespace/read and explicit selected-delete operations only. Host storage role is opt-in,not runtime approval.
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsRecordingFileApi(SecurityIdentifier expectedUser) : IRecordingFileApi
 {
     internal const uint DirectoryAccess = 0x001200A0; // READ_CONTROL, SYNCHRONIZE, READ_ATTRIBUTES, TRAVERSE.
     internal const uint CreateAccess = 0x00130083; // Additionally READ_DATA, WRITE_DATA and DELETE for nonreplacing rename.
     internal const uint RecoveryAccess = 0x00120081;
+    internal const uint DeleteAccess = 0x00130081; // READ_DATA/READ_ATTRIBUTES/READ_CONTROL/SYNCHRONIZE/DELETE;no WRITE_DATA.
     internal const uint InspectAccess = 0x00120080; // Metadata only; NOT READ_DATA or EXECUTE.
     internal const uint ObjectFlags = 0x1040; // CASE_INSENSITIVE | DONT_REPARSE; never INHERIT/OPENIF.
     internal const uint DirectoryOptions = 0x00200021;
@@ -51,6 +52,7 @@ internal sealed class WindowsRecordingFileApi(SecurityIdentifier expectedUser) :
             RecordingOpenPurpose.Directory => (DirectoryAccess, 3, 1, DirectoryOptions),
             RecordingOpenPurpose.CreatePartial => (CreateAccess, 0, 2, FileOptions),
             RecordingOpenPurpose.RecoveryRead => (RecoveryAccess, 0, 1, FileOptions),
+            RecordingOpenPurpose.SelectedDelete => (DeleteAccess, 0, 1, FileOptions),
             RecordingOpenPurpose.PublicationInspect => (InspectAccess, 7, 1, FileOptions),
             _ => throw new RecordingBoundaryException(RecordingBoundaryCode.InvalidPath),
         };
@@ -166,7 +168,7 @@ internal sealed class WindowsRecordingFileApi(SecurityIdentifier expectedUser) :
         var name = Encoding.Unicode.GetBytes(child);
         // Reserve the aligned x64 structure size (24) plus the UTF-16 payload, not just offset20 + NUL.
         // FILE_RENAME_INFORMATION sizing: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information
-        // Filename still starts at20; the remaining zero padding includes its terminator. Runtime87 is not yet resolved.
+        // Filename starts at20;the remaining zero padding includes its terminator. Layout alone does not qualify publication.
         var bytes = new byte[24 + name.Length];
         // bytes0..7 zero: ReplaceIfExists=false, no extended/POSIX flags.
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(8), directory);
@@ -190,6 +192,19 @@ internal sealed class WindowsRecordingFileApi(SecurityIdentifier expectedUser) :
     internal struct ObjectAttributes { internal uint Length; internal nint RootDirectory; internal nint ObjectName; internal uint Attributes; internal nint SecurityDescriptor; internal nint SecurityQualityOfService; }
     [StructLayout(LayoutKind.Sequential)]
     internal struct IoStatusBlock { internal int Status; internal nuint Information; }
+
+    // Explicit selected-file deletion ONLY;caller validates the same held file and consent before entry.
+    // After successful FileDispositionInformation the caller only closes this handle,never queries/writes it.
+    public void MarkSelectedDelete(SafeFileHandle file)
+    {
+        EnsureContext();
+        var status = NtSetInformationFile(file, out var io, [1], 1, 13);
+        if (status != 0 || io.Status != 0)
+        {
+            throw new RecordingBoundaryException(RecordingBoundaryCode.PublicationUncertain, RecordingBoundaryStage.SelectedDelete,
+            unchecked((uint)(status != 0 ? status : io.Status)));
+        }
+    }
 
     [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

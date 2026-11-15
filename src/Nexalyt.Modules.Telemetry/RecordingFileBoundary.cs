@@ -1,13 +1,15 @@
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace Nexalyt.Modules.Telemetry;
 
-internal enum RecordingOpenPurpose { Directory, CreatePartial, RecoveryRead, PublicationInspect }
+internal enum RecordingOpenPurpose { Directory, CreatePartial, RecoveryRead, PublicationInspect, SelectedDelete }
 internal enum RecordingBoundaryCode { InvalidPath, InvalidRecord, Busy, Capacity, Closed, OpenFailed, MetadataRejected, IdentityMismatch, UntrustedSecurity, RootChanged, PublicationUncertain, Unsupported }
-internal enum RecordingBoundaryStage { Policy, VolumeOpen, DirectoryOpen, PartialCreate, RecoveryOpen, PublicationOpen, FileIdentity, FileAttributes, FileStandard, SecurityProbe, SecurityRead, Rename }
+internal enum RecordingBoundaryStage { Policy, VolumeOpen, DirectoryOpen, PartialCreate, RecoveryOpen, PublicationOpen, FileIdentity, FileAttributes, FileStandard, SecurityProbe, SecurityRead, Rename, SelectedDelete }
 internal sealed class RecordingBoundaryException(RecordingBoundaryCode code, RecordingBoundaryStage stage = RecordingBoundaryStage.Policy,
     uint? nativeStatus = null, ulong? nativeInformation = null) : IOException("RecordingBoundary" + code + "/" + stage)
 {
@@ -31,6 +33,7 @@ internal interface IRecordingFileApi
     RecordingFileFacts Query(SafeFileHandle handle);
     byte[] ReadSecurity(SafeFileHandle handle);
     void Rename(SafeFileHandle file, SafeFileHandle directory, string finalChild);
+    void MarkSelectedDelete(SafeFileHandle file);
 }
 
 // Dormant namespace/security primitive, NOT a file writer or permission to run native code.
@@ -102,7 +105,10 @@ internal sealed class RecordingFileBoundary : IDisposable
     internal FileLease CreateNew(Guid recording, CancellationToken token = default) => OpenFile(recording, partial: true, create: true, token);
     internal FileLease OpenRecovery(Guid recording, bool partial, CancellationToken token = default) => OpenFile(recording, partial, create: false, token);
 
-    private FileLease OpenFile(Guid recording, bool partial, bool create, CancellationToken token)
+    internal FileLease OpenSelectedDelete(Guid recording, bool partial, CancellationToken token = default) =>
+        OpenFile(recording, partial, create: false, token, RecordingOpenPurpose.SelectedDelete);
+
+    private FileLease OpenFile(Guid recording, bool partial, bool create, CancellationToken token, RecordingOpenPurpose? purpose = null)
     {
         token.ThrowIfCancellationRequested();
         var name = Leaf(recording, partial);
@@ -113,11 +119,11 @@ internal sealed class RecordingFileBoundary : IDisposable
             RequireOpen();
             if (_files.Count == MaximumDataHandles) { throw new RecordingBoundaryException(RecordingBoundaryCode.Capacity); }
             ValidateRoots(); token.ThrowIfCancellationRequested();
-            pending = _api.OpenRelative(_directories[^1].Handle, name, create ? RecordingOpenPurpose.CreatePartial : RecordingOpenPurpose.RecoveryRead);
+            pending = _api.OpenRelative(_directories[^1].Handle, name, purpose ?? (create ? RecordingOpenPurpose.CreatePartial : RecordingOpenPurpose.RecoveryRead));
             RequireHandle(pending); token.ThrowIfCancellationRequested();
             var facts = InspectFile(pending);
             ValidateRoots(); token.ThrowIfCancellationRequested();
-            var lease = new FileLease(this, pending, facts.Identity, recording, create);
+            var lease = new FileLease(this, pending, facts.Identity, recording, create) { Partial = partial, SelectedDelete = purpose == RecordingOpenPurpose.SelectedDelete };
             _files.Add(lease); pending = null;
             return lease;
         }
@@ -187,6 +193,53 @@ internal sealed class RecordingFileBoundary : IDisposable
         catch (RecordingBoundaryException) { throw; }
         catch (Exception error) when (error is not OutOfMemoryException)
         { throw new RecordingBoundaryException(RecordingBoundaryCode.OpenFailed); }
+        finally { Monitor.Exit(_gate); }
+    }
+
+    // Ephemeral selection proof only,never recording provenance or authentication of a user account.
+    internal string SelectionToken(FileLease file, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested(); Enter();
+        try { return SelectionTokenCore(file); }
+        finally { Monitor.Exit(_gate); }
+    }
+    private string SelectionTokenCore(FileLease file)
+    {
+        RequireOpen(); RequireLease(file); ValidateRoots();
+        var facts = InspectFile(file.Handle); RequireIdentity(facts, file.Identity);
+        var root = _directories[^1].Identity;
+        var text = $"{root.Volume:X16}{root.Low:X16}{root.High:X16}{facts.Identity.Volume:X16}{facts.Identity.Low:X16}{facts.Identity.High:X16}{facts.Length:X16}{file.Recording:N}{file.Partial}";
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    }
+
+    internal bool DeleteSelected(FileLease file, string expectedToken, Guid consent, CancellationToken token = default)
+    {
+        if (consent == Guid.Empty || expectedToken is null || expectedToken.Length != 64 || expectedToken.Any(c => !char.IsAsciiHexDigit(c)))
+        { throw new ArgumentException("RecordingDeleteConsentInvalid"); }
+        token.ThrowIfCancellationRequested(); Enter();
+        try
+        {
+            RequireOpen(); RequireLease(file);
+            if (!file.SelectedDelete || file.DeleteAttempted) { throw new RecordingBoundaryException(RecordingBoundaryCode.InvalidRecord); }
+            // SelectionToken rechecks roots,file identity/link/security/length on the same held object.
+            if (!string.Equals(SelectionTokenCore(file), expectedToken, StringComparison.Ordinal)) { return false; }
+            token.ThrowIfCancellationRequested(); file.DeleteAttempted = true;
+            try
+            {
+                _api.MarkSelectedDelete(file.Handle);
+                ReleaseCore(file); // No more operations on a successfully dispositioned file handle.
+                ValidateRoots();
+                try
+                {
+                    using var found = _api.OpenRelative(_directories[^1].Handle, Leaf(file.Recording, file.Partial), RecordingOpenPurpose.RecoveryRead);
+                    throw new RecordingBoundaryException(RecordingBoundaryCode.PublicationUncertain);
+                }
+                catch (RecordingBoundaryException error) when (error.Code == RecordingBoundaryCode.OpenFailed && error.NativeStatus == 0xC0000034)
+                { return true; } // Exact child name absent under the still-held validated root.
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            { throw new RecordingBoundaryException(RecordingBoundaryCode.PublicationUncertain, RecordingBoundaryStage.SelectedDelete, (error as RecordingBoundaryException)?.NativeStatus); }
+        }
         finally { Monitor.Exit(_gate); }
     }
 
@@ -303,12 +356,13 @@ internal sealed class RecordingFileBoundary : IDisposable
     private void Release(FileLease file)
     {
         Enter();
-        try
-        {
-            if (file.Owner is null) { return; }
-            RequireLease(file); file.Handle.Dispose(); file.Owner = null; _files.Remove(file);
-        }
+        try { ReleaseCore(file); }
         finally { Monitor.Exit(_gate); }
+    }
+    private void ReleaseCore(FileLease file)
+    {
+        if (file.Owner is null) { return; }
+        RequireLease(file); file.Handle.Dispose(); file.Owner = null; _files.Remove(file);
     }
 
     public void Dispose()
@@ -335,6 +389,9 @@ internal sealed class RecordingFileBoundary : IDisposable
         internal Guid Recording { get; }
         internal bool Created { get; }
         internal bool RenameAttempted { get; set; }
+        internal bool Partial { get; init; }
+        internal bool SelectedDelete { get; init; }
+        internal bool DeleteAttempted { get; set; }
         public void Dispose() => Owner?.Release(this);
     }
 }

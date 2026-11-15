@@ -8,15 +8,29 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length != 0 || !Console.IsInputRedirected || !Console.IsOutputRedirected ||
+        var storage = args is ["--recording-worker"];
+        if ((!storage && args.Length != 0) || !Console.IsInputRedirected || !Console.IsOutputRedirected ||
             !Console.IsErrorRedirected || !Guid.TryParseExact(
-                Environment.GetEnvironmentVariable(CollectorWorker.StartupEnvironmentVariable), "N", out var nonce) ||
-            nonce == Guid.Empty)
+                Environment.GetEnvironmentVariable(CollectorWorker.StartupEnvironmentVariable), "N", out var nonce) || nonce == Guid.Empty)
+        { return 26; }
+        using var input = Console.OpenStandardInput(); using var output = Console.OpenStandardOutput();
+        if (storage)
         {
-            return 26;
+            return RecordingWorker.RunHost(() =>
+            {
+                var root = Environment.GetEnvironmentVariable(RecordingProtocol.RootEnvironment) ?? throw new InvalidOperationException("StorageRootRequired");
+                var canonical = Path.GetFullPath(root);
+                var candidate = Path.GetDirectoryName(canonical);
+                var privateRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Nexalyt-PrivateLab");
+                if (!string.Equals(canonical, root, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(canonical) != "recordings" ||
+                    candidate is null || !string.Equals(Path.GetDirectoryName(candidate), privateRoot, StringComparison.OrdinalIgnoreCase))
+                { throw new InvalidOperationException("StorageRootOutsideApprovedPreview"); }
+                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                var user = identity.User ?? throw new InvalidOperationException("StorageUserRequired");
+                var backend = new RecordingStoreBackend(new WindowsRecordingFileApi(user), new HandleRecordingArchiveIo(), root);
+                return (backend.Execute, backend);
+            }, input, output, nonce);
         }
-        using var input = Console.OpenStandardInput();
-        using var output = Console.OpenStandardOutput();
         return await CollectorWorker.RunHostAsync(
             CreateProvider,
             WindowsObservationProvider.ProviderId, input, output, nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));

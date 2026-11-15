@@ -23,7 +23,7 @@ internal interface IRecordingArchiveIo
 [SupportedOSPlatform("windows")]
 internal sealed class RecordingArchive : IAsyncDisposable
 {
-    internal const long MaximumRootBytes = 500L * 1024 * 1024;
+    internal const long MaximumRootBytes = RecordingFileSelection.MaximumRootBytes;
     internal const int MaximumEntries = 1024;
     private readonly object _gate = new();
     private readonly IRecordingFileApi _files;
@@ -56,7 +56,7 @@ internal sealed class RecordingArchive : IAsyncDisposable
     {
         using var boundary = RecordingFileBoundary.Open(_files, _root, ct);
         using var admission = _io.Acquire(boundary.RootIdentity);
-        return (IReadOnlyList<RecordingInventoryItem>)Inventory(_io, _root, boundary, ct).AsReadOnly();
+        return (IReadOnlyList<RecordingInventoryItem>)Inventory(_io, _root, boundary, ct, enforceQuota: false).AsReadOnly();
     }, token);
 
     internal Task<RecordingArchiveRead> ReadAsync(Guid recording, bool partial, CancellationToken token = default) => Start(ct =>
@@ -121,12 +121,12 @@ internal sealed class RecordingArchive : IAsyncDisposable
         catch (OperationCanceledException) { return new(publishing ? RecordingSaveState.PublicationUncertain : RecordingSaveState.Cancelled, recording, created); }
         catch (RecordingBoundaryException error) { return new(publishing ? RecordingSaveState.PublicationUncertain : RecordingSaveState.BoundaryRejected, recording, created || error.Stage == RecordingBoundaryStage.PartialCreate); }
         catch (ArgumentException) { return new(RecordingSaveState.InvalidInput, recording, created); }
-        catch (InvalidDataException) { return new(RecordingSaveState.InventoryUnsupported, recording, created); }
+        catch (InvalidDataException error) { return new(error.Message == "RecordingRootOverQuota" ? RecordingSaveState.QuotaExceeded : RecordingSaveState.InventoryUnsupported, recording, created); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { return new(publishing ? RecordingSaveState.PublicationUncertain : RecordingSaveState.IoFailure, recording, created); }
     }
 
-    internal static List<RecordingInventoryItem> Inventory(IRecordingArchiveIo io, string root, RecordingFileBoundary boundary, CancellationToken token)
+    internal static List<RecordingInventoryItem> Inventory(IRecordingArchiveIo io, string root, RecordingFileBoundary boundary, CancellationToken token, bool enforceQuota = true)
     {
         var result = new List<RecordingInventoryItem>(); var ids = new HashSet<Guid>(); long total = 0;
         foreach (var name in io.Names(root))
@@ -138,10 +138,67 @@ internal sealed class RecordingArchive : IAsyncDisposable
             using var lease = boundary.OpenRecovery(id, partial, token);
             var facts = boundary.VerifyForContent(lease, token);
             total = checked(total + facts.Length);
-            if (total > MaximumRootBytes) { throw new InvalidDataException("RecordingRootOverQuota"); }
+            if (enforceQuota && total > MaximumRootBytes) { throw new InvalidDataException("RecordingRootOverQuota"); }
             result.Add(new(id, partial, facts.Length)); // Charge partial/corrupt files too; no auto-purge.
         }
         return result;
+    }
+
+    internal Task<IReadOnlyList<RecordingFileSelection>> ListSelectionsAsync(CancellationToken token = default) => Start(ct =>
+    {
+        using var boundary = RecordingFileBoundary.Open(_files, _root, ct);
+        using var admission = _io.Acquire(boundary.RootIdentity);
+        var items = Inventory(_io, _root, boundary, ct, enforceQuota: false);
+        var selected = new List<RecordingFileSelection>(items.Count);
+        foreach (var item in items)
+        {
+            using var file = boundary.OpenRecovery(item.RecordingId, item.Partial, ct);
+            var facts = boundary.VerifyForContent(file, ct);
+            selected.Add(new(item.RecordingId, item.Partial, facts.Length, boundary.SelectionToken(file, ct)));
+        }
+        return (IReadOnlyList<RecordingFileSelection>)selected.AsReadOnly();
+    }, token);
+
+    internal Task<RecordingArchiveRead> ReadSelectionAsync(RecordingFileSelection selection, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        if (!selection.Valid) { throw new ArgumentException("RecordingSelectionInvalid"); }
+        return Start(ct =>
+        {
+            using var boundary = RecordingFileBoundary.Open(_files, _root, ct);
+            using var admission = _io.Acquire(boundary.RootIdentity);
+            using var file = boundary.OpenRecovery(selection.RecordingId, selection.Partial, ct);
+            if (boundary.SelectionToken(file, ct) != selection.SelectionToken) { throw new InvalidDataException("RecordingSelectionChanged"); }
+            using var bytes = ReadBytes(boundary, file, ct);
+            var content = RecordingCodec.Read(bytes, ct);
+            if (content.RecordingId != Guid.Empty && content.RecordingId != selection.RecordingId) { return new RecordingArchiveRead(RecordingReadState.Corrupt, false, null); }
+            boundary.VerifyForContent(file, ct);
+            return new RecordingArchiveRead(content.State, selection.Partial && content.State == RecordingReadState.VerifiedInMemory, content);
+        }, token);
+    }
+
+    internal Task<RecordingDeleteResult> DeleteAsync(RecordingFileSelection selection, Guid consent, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        if (!selection.Valid || consent == Guid.Empty) { throw new ArgumentException("RecordingDeleteConsentInvalid"); }
+        return Start(ct =>
+        {
+            var effectPossible = false;
+            try
+            {
+                using var boundary = RecordingFileBoundary.Open(_files, _root, ct);
+                using var admission = _io.Acquire(boundary.RootIdentity);
+                using var file = boundary.OpenSelectedDelete(selection.RecordingId, selection.Partial, ct);
+                if (boundary.SelectionToken(file, ct) != selection.SelectionToken) { return new(RecordingDeleteState.SelectionChanged, selection.RecordingId, false); }
+                ct.ThrowIfCancellationRequested(); effectPossible = true;
+                return boundary.DeleteSelected(file, selection.SelectionToken, consent, ct)
+                    ? new(RecordingDeleteState.Deleted, selection.RecordingId, true)
+                    : new(RecordingDeleteState.SelectionChanged, selection.RecordingId, false);
+            }
+            catch (OperationCanceledException) { return new RecordingDeleteResult(RecordingDeleteState.Cancelled, selection.RecordingId, effectPossible); }
+            catch (RecordingBoundaryException error) { return new RecordingDeleteResult(effectPossible ? RecordingDeleteState.Uncertain : RecordingDeleteState.BoundaryRejected, selection.RecordingId, effectPossible, error.Code.ToString(), error.Stage.ToString(), error.NativeStatus); }
+            catch (IOException) { return new RecordingDeleteResult(effectPossible ? RecordingDeleteState.Uncertain : RecordingDeleteState.IoFailure, selection.RecordingId, effectPossible); }
+        }, token);
     }
 
     private MemoryStream ReadBytes(RecordingFileBoundary boundary, RecordingFileBoundary.FileLease lease, CancellationToken token)

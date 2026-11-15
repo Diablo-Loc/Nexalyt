@@ -42,7 +42,8 @@ public partial class App : Application
             extendedSessions: lab?.ExtendedSessions == true, newSession: lab is { ExtendedSessions: true, IsPrivatePreview: false }
                 ? () => new IsolatedObservationProvider(lab.Deployment, WindowsObservationProvider.ProviderId,
                     WindowsObservationProvider.CpuMemoryCapabilities, TimeSpan.FromSeconds(2)) : null,
-            privatePreview: privatePreview, systemOverview: overview, previewProfile: lab?.Profile);
+            privatePreview: privatePreview, systemOverview: overview, previewProfile: lab?.Profile,
+            recordingStore: lab is { RecordingRoot: { } recordingRoot } ? new RecordingStore(lab.Deployment, recordingRoot) : null);
         if (startupFailure is { } failure) { model.SetPreviewStartupFailure(failure); }
         var window = new MainWindow(model, developmentLab: lab is not null);
         MainWindow = window;

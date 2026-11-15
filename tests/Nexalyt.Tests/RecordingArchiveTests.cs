@@ -144,6 +144,52 @@ public sealed class RecordingArchiveTests
         finally { release.Set(); await archive.DisposeAsync(); }
     }
 
+    [TestMethod]
+    public async Task SelectedDeleteRequiresFreshIdentityAndConsentAndPreservesUnselectedRecording()
+    {
+        var api = new RecordingFileBoundaryTests.FakeApi { CacheDirectories = true }; var io = new MemoryIo(api);
+        await using var archive = new RecordingArchive(api, Root, io);
+        Assert.AreEqual(RecordingSaveState.SavedVerified, (await Save(archive)).State);
+        var other = Guid.NewGuid();
+        Assert.AreEqual(RecordingSaveState.SavedVerified, (await archive.SaveAsync([Frame(0, 1)], CollectorProfile.CpuRamName, other, Consent, new(0, 0, 0))).State);
+        var untouched = io.Bytes(api.FindFinal(other));
+        var selection = (await archive.ListSelectionsAsync()).Single(item => item.RecordingId == Recording);
+        Assert.ThrowsExactly<ArgumentException>(() => archive.DeleteAsync(selection, Guid.Empty)); Assert.AreEqual(0, api.DeleteCalls);
+        var changed = selection with { SelectionToken = new string('0', 64) };
+        Assert.AreEqual(RecordingDeleteState.SelectionChanged, (await archive.DeleteAsync(changed, Consent)).State); Assert.AreEqual(0, api.DeleteCalls);
+        var result = await archive.DeleteAsync(selection, Consent);
+        Assert.AreEqual(RecordingDeleteState.Deleted, result.State); Assert.AreEqual(1, api.DeleteCalls);
+        Assert.HasCount(1, await archive.ListSelectionsAsync()); CollectionAssert.AreEqual(untouched, io.Bytes(api.FindFinal(other)));
+        Assert.AreEqual(RecordingReadState.VerifiedInMemory, (await archive.ReadAsync(other, partial: false)).State);
+        Assert.AreEqual(0, api.OpenHandleCount); Assert.IsFalse(io.AdmissionHeld);
+    }
+
+    [TestMethod]
+    public async Task OverQuotaInventoryCanBeReviewedAndExplicitlyReducedWithoutAutomaticPurge()
+    {
+        var api = new RecordingFileBoundaryTests.FakeApi { CacheDirectories = true }; var io = new MemoryIo(api);
+        var first = api.SeedFinal(Recording); var second = api.SeedPartial(Guid.NewGuid());
+        first.Facts = first.Facts with { Length = 300L * 1024 * 1024 }; second.Facts = second.Facts with { Length = 300L * 1024 * 1024 };
+        io.ExtraNames.Add(first.Name); io.ExtraNames.Add(second.Name);
+        await using var archive = new RecordingArchive(api, Root, io);
+        var selections = await archive.ListSelectionsAsync(); Assert.HasCount(2, selections); Assert.AreEqual(0, api.DeleteCalls);
+        Assert.AreEqual(RecordingSaveState.QuotaExceeded, (await Save(archive)).State); Assert.HasCount(0, api.CreatedObjects);
+        Assert.AreEqual(RecordingDeleteState.Deleted, (await archive.DeleteAsync(selections.Single(item => !item.Partial), Consent)).State);
+        Assert.AreEqual(1, api.DeleteCalls); Assert.AreEqual(300L * 1024 * 1024, second.Facts.Length);
+    }
+
+    [TestMethod]
+    public async Task SelectedDeleteFaultPreservesUncertainOutcomeAndNeverRetries()
+    {
+        var api = new RecordingFileBoundaryTests.FakeApi { CacheDirectories = true }; var io = new MemoryIo(api);
+        await using var archive = new RecordingArchive(api, Root, io); Assert.AreEqual(RecordingSaveState.SavedVerified, (await Save(archive)).State);
+        var selection = (await archive.ListSelectionsAsync()).Single();
+        api.OnDelete = () => throw new IOException("CANARY-private-fault");
+        var result = await archive.DeleteAsync(selection, Consent);
+        Assert.AreEqual(RecordingDeleteState.Uncertain, result.State); Assert.IsTrue(result.EffectMayHaveOccurred); Assert.AreEqual(1, api.DeleteCalls);
+        Assert.IsFalse(result.ToString().Contains("CANARY", StringComparison.Ordinal)); Assert.AreEqual(0, api.OpenHandleCount);
+    }
+
     private static Task<RecordingSaveResult> Save(RecordingArchive archive, CancellationToken token = default) =>
         archive.SaveAsync([Frame(0, 0), Frame(1, 25)], CollectorProfile.CpuRamName, Recording, Consent, new(0, 0, 0), token);
     internal static HistoryFrame Frame(long sequence, double value)
