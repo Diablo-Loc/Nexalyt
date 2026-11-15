@@ -73,3 +73,49 @@ foreach ($case in $cases) {
 }
 Assert-NexalytNativeSource -RelativePath 'src/Ordinary.cs' -Content 'namespace Nexalyt; public class Ordinary {}'
 Write-Output "Boundary policy regressions passed: $($cases.Count) exact rejection reasons plus ordinary-source acceptance; no native API invoked."
+
+# These are synthetic receipt files only. No UI, process, native API or private lab is run.
+$labFixtureRoot = Assert-NexalytWritePath -Root $root -Path (Join-Path (Join-Path $root 'artifacts') ('lab-lifecycle-fixtures-' + [Guid]::NewGuid().ToString('N')))
+$labCode = '0123456789012345678901234567890123456789'
+$labCases = @(
+    @{ Name = 'normal'; Reason = $null }
+    @{ Name = 'forced'; Reason = 'LabUiForcedExit' }
+    @{ Name = 'kernel'; Reason = 'LabUiKernelExitUnconfirmed' }
+    @{ Name = 'active'; Reason = 'LabActivationStillPresent' }
+    @{ Name = 'source'; Reason = 'LabSourceMismatch' }
+    @{ Name = 'typed'; Reason = 'LabReceiptTypeInvalid' }
+    @{ Name = 'duplicate'; Reason = 'LabReceiptDuplicateField' }
+    @{ Name = 'dateoffset'; Reason = 'LabTimestampInvalid' }
+)
+foreach ($labCase in $labCases) {
+    $labDirectory = Join-Path $labFixtureRoot $labCase.Name
+    [void][IO.Directory]::CreateDirectory($labDirectory)
+    $labOwned = [ordered]@{ Code = $labCode; OwnedKernelHandleRetained = $true; StartedUtc = '2026-11-15T00:01:02.1234567Z' }
+    $labExit = [ordered]@{ Code = $labCode; KernelExitConfirmed = $true; ExitCode = 0; UiKilled = $false }
+    $labPost = [ordered]@{ UiKernelExitConfirmed = $true; UiKilled = $false; ActiveManifestExists = $false; ArtifactsVerified = 14; AclChanged = $false }
+    switch ($labCase.Name) {
+        'forced' { $labExit.UiKilled = $true; $labExit.ExitCode = -1; $labPost.UiKilled = $true }
+        'kernel' { $labExit.KernelExitConfirmed = $false }
+        'active' { $labPost.ActiveManifestExists = $true }
+        'source' { $labExit.Code = '1123456789012345678901234567890123456789' }
+        'typed' { $labExit.UiKilled = 'false' }
+        'dateoffset' { $labOwned.StartedUtc = '2026-11-15T00:01:02.1234567+07:00' }
+    }
+    $labExitText = $labExit | ConvertTo-Json
+    if ($labCase.Name -eq 'duplicate') { $labExitText = $labExitText.TrimEnd().TrimEnd('}') + ',"UiKilled":false}' }
+    [IO.File]::WriteAllText((Join-Path $labDirectory 'attempt-01-actual-owned-ui.json'), ($labOwned | ConvertTo-Json))
+    [IO.File]::WriteAllText((Join-Path $labDirectory 'attempt-01-actual-owned-ui-exit.json'), $labExitText)
+    [IO.File]::WriteAllText((Join-Path $labDirectory 'attempt-01-actual-postflight.json'), ($labPost | ConvertTo-Json))
+    $labCaught = $false
+    try {
+        $labResult = & (Join-Path $PSScriptRoot 'check-lab-lifecycle.ps1') -EvidenceDirectory $labDirectory
+        if ($null -ne $labCase.Reason) { throw 'LabLifecycleAcceptedInvalidReceipt' }
+        if ($labResult.UiStartedUtc -cne '2026-11-15T00:01:02.1234567+00:00') { throw 'LabUtcTimestampChanged' }
+        if (-not $labResult.WrapperLifecycleVerified -or $labResult.HardwareQualified -or $labResult.Phase01Accepted -or -not $labResult.WorkerEvidenceRequiredSeparately) { throw 'LabLifecycleOverclaimedQualification' }
+    } catch {
+        $labCaught = $true
+        if ($null -eq $labCase.Reason -or $_.Exception.Message -cne $labCase.Reason) { throw }
+    }
+    if ($null -ne $labCase.Reason -and -not $labCaught) { throw 'LabLifecycleExpectedRejectionMissing' }
+}
+Write-Output "Lab lifecycle receipt checks passed: $($labCases.Count); no native execution or hardware qualification."

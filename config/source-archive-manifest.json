@@ -74,6 +74,7 @@
     "README.md",
     "scripts/build.ps1",
     "scripts/check-repository.ps1",
+    "scripts/check-lab-lifecycle.ps1",
     "scripts/check-tooling.ps1",
     "scripts/Common.ps1",
     "scripts/doctor.ps1",
