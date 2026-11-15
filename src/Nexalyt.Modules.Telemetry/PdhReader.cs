@@ -283,7 +283,9 @@ internal sealed class PdhReader : IDisposable
             if (string.IsNullOrWhiteSpace(name)) { throw new PdhFailure("PdhMachineNameEmpty"); }
             if (name.Length > 255 || name.Any(c => char.IsControl(c) || c is '\\' or '/' or '(' or ')' or '*' or '?' or '#' or ':'))
             { throw new PdhFailure("PdhMachineNameInvalid"); }
-            if (!path.StartsWith(@"\\", StringComparison.Ordinal)) { throw new PdhFailure("PdhMachinePathUnqualified"); }
+            // Actual local PDH metadata can retain a machine name while szFullPath stays machine-less.
+            // The handle came only from the compiled local AddEnglish paths. This prefix is for
+            // checking/stripping returned metadata, NEVER for constructing an outgoing API path.
             machine = @"\\" + name;
         }
         return (LocalCounterPath(path, machine), machine);

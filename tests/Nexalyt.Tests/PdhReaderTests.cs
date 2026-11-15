@@ -17,7 +17,9 @@ public sealed class PdhReaderTests
     [DataRow("both")]
     [DataRow("case")]
     [DataRow("prefixed-machine")]
-    public void QualifiedLocalCounterMetadataNeverBecomesARemoteApiPath(string mode)
+    [DataRow("machine-unqualified")]
+    [DataRow("machine-unqualified-both")]
+    public void LocalCounterMetadataNeverBecomesARemoteApiPath(string mode)
     {
         var api = new FakeApi { Qualification = mode }; var clock = new Clock();
         using var reader = new PdhReader(api, clock, PdhChannels.DiskReadWrite);
@@ -41,7 +43,7 @@ public sealed class PdhReaderTests
     [DataRow("machine-control", "PdhMachineNameInvalid")]
     [DataRow("machine-empty", "PdhMachineNameEmpty")]
     [DataRow("machine-long", "PdhMachineNameInvalid")]
-    [DataRow("machine-unqualified", "PdhMachinePathUnqualified")]
+    [DataRow("machine-unqualified-foreign", "PdhMachinePathMismatch")]
     public void UnanchoredOrContradictoryQualifiedMetadataFailsClosed(string mode, string reason)
     {
         var api = new FakeApi { Qualification = mode };
@@ -510,7 +512,10 @@ public sealed class PdhReaderTests
         var api = new FakeApi { CollectEntered = entered, CollectRelease = release }; var clock = new Clock();
         using var provider = new PdhObservationProvider(CollectorProfile.CpuRam.Compose(new SuppliedSystem(), clock, Guid.NewGuid()),
             new(api, clock, PdhChannels.DiskReadWrite));
-        var read = Task.Run(async () => await provider.ReadAsync(cancel.Token));
+        // This fixture deliberately blocks inside a synchronous read; do not compete with
+        // the test runner's shared pool while the caller waits for its entry barrier.
+        var read = Task.Factory.StartNew(async () => await provider.ReadAsync(cancel.Token),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
         try
         {
             Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(2)));
@@ -689,7 +694,7 @@ public sealed class PdhReaderTests
                 machine = Qualification == "missing-machine" ? null : Qualification == "machine-control" ? "SuppliedHost\n" : Qualification == "prefixed-machine" ? @"\\SuppliedHost" : "SuppliedHost";
                 if (Qualification == "machine-empty") { machine = ""; }
                 if (Qualification == "machine-long") { machine = new string('x', 256); }
-                if (Qualification != "machine-unqualified") { path = @"\\" + (Qualification == "mismatch-template" ? "other" : "SuppliedHost") + path; }
+                if (Qualification is not ("machine-unqualified" or "machine-unqualified-both" or "machine-unqualified-foreign")) { path = @"\\" + (Qualification == "mismatch-template" ? "other" : "SuppliedHost") + path; }
             }
             if (Fault == "template-wildcard") { path = path.Replace("(*)", "(supplied)", StringComparison.Ordinal); }
             var data = InfoBytes(path, baseAddress, machine);
@@ -732,9 +737,9 @@ public sealed class PdhReaderTests
             if (IncludeTotal) { instances = instances.Prepend("_Total"); }
             if (Fault == "duplicate") { instances = new[] { "same", "same" }; }
             var paths = instances.Select(instance => path.Replace("*", instance, StringComparison.Ordinal));
-            if (Qualification is "both" or "case" or "foreign-expansion" or "unanchored-expansion" or "prefix-extension")
+            if (Qualification is "both" or "case" or "foreign-expansion" or "unanchored-expansion" or "prefix-extension" or "machine-unqualified-both" or "machine-unqualified-foreign")
             {
-                var machine = Qualification == "foreign-expansion" ? "other" : Qualification == "prefix-extension" ? "SuppliedHostExtra" : Qualification == "case" ? "suppliedHOST" : "SuppliedHost";
+                var machine = Qualification is "foreign-expansion" or "machine-unqualified-foreign" ? "other" : Qualification == "prefix-extension" ? "SuppliedHostExtra" : Qualification == "case" ? "suppliedHOST" : "SuppliedHost";
                 paths = paths.Select(item => @"\\" + machine + item);
             }
             var text = string.Join('\0', paths) + "\0\0";

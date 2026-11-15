@@ -1463,7 +1463,13 @@ public sealed class MonitoringSessionTests
 
     private static async Task RunOnUiAsync(Func<Task> action)
     {
-        await Task.Run(() => { using var context = new DashboardTests.FixtureUiContext(); context.Run(action); })
+        // The managed UI pump blocks while consuming its queue. Give it its own thread
+        // instead of starving pool continuations needed by reads, cancellation and test deadlines.
+        await Task.Factory.StartNew(() =>
+        {
+            Assert.IsFalse(Thread.CurrentThread.IsThreadPoolThread);
+            using var context = new DashboardTests.FixtureUiContext(); context.Run(action);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
             .WaitAsync(TimeSpan.FromSeconds(10));
     }
 

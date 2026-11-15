@@ -1,5 +1,12 @@
 # ADR0011 - Compile-only Windows observation boundary
 
+## Observed local PDH metadata compatibility — 2026-11-15
+
+Approved source3c1bb0c single native helper observed `PdhMachinePathUnqualified` on all channels: the local template's full path lacks a machine qualifier while its separate validated machine metadata is present. This differs from the [PDH_COUNTER_INFO member text](https://learn.microsoft.com/en-us/windows/win32/api/pdh/ns-pdh-pdh_counter_info_w), which says the field is NULL for an unspecified computer; do not misrepresent the observed variation as a documented guarantee. [Counter paths permit omission of the local machine](https://learn.microsoft.com/en-us/windows/win32/perfctrs/specifying-a-counter-path) and the [English-localization procedure](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhaddenglishcounterw) uses the returned localized path.
+
+Security review: allow this specific shape ONLY in this internal decoder of a template handle from the compiled machine-less AddEnglish paths. Keep bounds/UTF16/machine validation, template/expanded object-counter matching, qualified-prefix exact matching, duplicate/instance limits and no raw metadata persistence. A validated metadata prefix may anchor/strip matching returned qualified paths; it is NEVER prepended or sent to PDH. All Expand/Add inputs remain machine-less; foreign/missing/extended prefixes still fail before collection. This expands accepted local metadata shape, not the native API or remote authority. Two positive fixtures reproduce local/matching-qualified expansions and the negative foreign-expansion case remains. Before fix3cases failed; after fix verify separately. No changed-source actual native rerun is authorized; new source functionality/accuracy/overhead remain unqualified.
+
+
 ## Diagnostic-only refinement — 2026-11-15
 
 Current PDH failure evidence does not identify its exact metadata guard; split that managed guard into `PdhMachineNameEmpty`, `PdhMachineNameInvalid` and `PdhMachinePathUnqualified`. All accepted/rejected path and machine shapes remain identical. The previous fixed code stays accepted for older snapshots. This is evidence retention, not a demonstrated PDH source repair or permission to connect to a remote machine.
