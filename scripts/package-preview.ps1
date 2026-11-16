@@ -58,10 +58,12 @@ prepared. No activation manifest is included. Do not bypass integrity/permission
 checks, run as Administrator or change Windows security. Requires x64 .NET and
 Windows Desktop runtime 10.0.14; this package installs/updates nothing.
 
-Implemented: bounded Live/History charts, independent Recording RAM, metric/time
-selection and historical snapshot review, Dark/high-contrast presentation.
-RAM sessions are NOT saved and are lost on Close. No disk writer, export,
-installer, background service, driver, optimization or synthetic hardware source.
+Implemented: bounded Live/History charts, independent RAM recording and optional
+approved-root file recording, session list/read-only replay/selected deletion,
+GPU/disk counter history and original startup context, Dark/high-contrast UI.
+RAM copies are lost on Close. File storage is disabled without separately approved
+activation and explicit user selection. No AppData/automatic purge/overwrite,
+installer, background service, driver, optimization or synthetic production source.
 
 package-review.json contains the source revision and fourteen artifact hashes.
 Checksums establish integrity only; this is an unsigned development build.

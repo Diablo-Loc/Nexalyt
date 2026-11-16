@@ -54,6 +54,7 @@ public sealed partial class MainViewModel
         ? playback.Frames[0].Observations.Select(item => item.Capability) : _capabilities;
     private void UpdateReviewCatalog(IEnumerable<MetricCapability> capabilities)
     {
+        _historySourceView = null;
         var caps = capabilities.ToArray();
         HistoryMetrics = Array.AsReadOnly(caps.Select(item => item.MetricId).ToArray());
         HistoryMetricChoices = Array.AsReadOnly(caps.Select(cap => new KeyValuePair<string, string>(cap.MetricId, MetricCard.Missing(cap, _providerId, "Historical").Title)).ToArray());
@@ -66,6 +67,9 @@ public sealed partial class MainViewModel
         if (!_saveFile) { StartRecording(); return; }
         if (!CanStartRecording || _fileStore is null || _lastAccepted is null) { throw new InvalidOperationException("FileRecordingUnavailable"); }
         if (HistoryFrame.TryCreate(_lastAccepted, _capabilities, out var source) != HistoryResult.Accepted) { throw new InvalidOperationException("FileRecordingSourceInvalid"); }
+        var current = _historySnapshot is { Frames.Count: > 0 } history ? history.Frames[^1] : null;
+        if (current is not null && current.Sequence == source!.Sequence &&
+            current.Observations[0].SessionId == source.Observations[0].SessionId) { source = current; }
         _fileStarting = true; NotifyFileUi();
         var generation = _recordingGeneration;
         try

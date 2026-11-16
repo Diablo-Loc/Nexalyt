@@ -173,6 +173,7 @@
         <StackPanel>
           <CheckBox Content="Save new recordings to disk (approved storage only)" IsChecked="{Binding SaveRecordingToDisk}"
                     IsEnabled="{Binding CanChooseFileRecording}" AutomationProperties.Name="Explicitly choose file recording;off by default" Margin="0,0,0,8" />
+          <TextBlock Text="File sessions include supported numeric readings, available GPU/disk counters and startup source context. Display descriptions are omitted. Recording starts only by your choice." TextWrapping="Wrap" Margin="0,0,0,8" />
           <TextBlock Text="{Binding FileRecordingSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
           <WrapPanel>
             <Button x:Name="RefreshFilesButton" Content="_Refresh session files" Click="OnRefreshFiles" IsEnabled="{Binding CanUseFileLibrary}"
@@ -237,6 +238,37 @@
               </ItemsControl>
             </Expander>
           </StackPanel>
+          <Expander Header="GPU, disk and startup snapshots at selected time" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <StackPanel>
+              <TextBlock Text="{Binding HistorySourceSummary}" TextWrapping="Wrap" Margin="0,8,0,8" />
+              <DataGrid x:Name="HistoryCounterGrid" Style="{DynamicResource Nexalyt.Table}" ItemsSource="{Binding HistoryCounterRows}"
+                        IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                        MaxHeight="220" KeyboardNavigation.TabNavigation="Once" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                        ClipboardCopyMode="None" AutomationProperties.Name="Historical GPU and disk counter instances, not current readings">
+                <DataGrid.RowStyle>
+                  <Style TargetType="{x:Type DataGridRow}">
+                    <Setter Property="AutomationProperties.Name">
+                      <Setter.Value><MultiBinding StringFormat="Historical {0}; {1} {2}; quality {3}" Mode="OneWay">
+                        <Binding Path="Name" /><Binding Path="ValueText" /><Binding Path="Unit" /><Binding Path="Quality" />
+                      </MultiBinding></Setter.Value>
+                    </Setter>
+                  </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Source" Binding="{Binding Name}" Width="*" />
+                  <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" Width="100" />
+                  <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="90" />
+                  <DataGridTextColumn Header="Quality" Binding="{Binding Quality}" Width="110" />
+                </DataGrid.Columns>
+              </DataGrid>
+              <ItemsControl ItemsSource="{Binding HistoryStorageCards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
+              <Expander Header="Advanced Details — recorded source context" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                <TextBlock Text="{Binding HistorySourceDetails}" TextWrapping="Wrap" />
+              </Expander>
+            </StackPanel>
+          </Expander>
           <Expander Header="Source samples — history table" Style="{DynamicResource Nexalyt.AdvancedDetails}">
           <DataGrid x:Name="HistoryGrid" Style="{DynamicResource Nexalyt.Table}" ItemsSource="{Binding HistoryReadings}" SelectedItem="{Binding SelectedHistoryTableReading, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True"
                     SelectionMode="Single" SelectionUnit="FullRow" RowDetailsVisibilityMode="VisibleWhenSelected"

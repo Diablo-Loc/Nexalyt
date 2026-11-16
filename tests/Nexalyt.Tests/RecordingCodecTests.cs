@@ -139,7 +139,7 @@ public sealed class RecordingCodecTests
         var start = JsonNode.Parse(payloads[0])!; var data = JsonNode.Parse(payloads[1])!; var commit = JsonNode.Parse(payloads[2])!;
         switch (fault)
         {
-            case "duplicate": payloads[0] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(payloads[0]).Replace("\"schema\":1", "\"schema\":1,\"schema\":1", StringComparison.Ordinal)); break;
+            case "duplicate": payloads[0] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(payloads[0]).Replace("\"schema\":2", "\"schema\":2,\"schema\":2", StringComparison.Ordinal)); break;
             case "unknown": start["host"] = "PRIVATE-CANARY"; break;
             case "catalog": start["catalog"]![0]!["unit"] = "PRIVATE-CANARY"; break;
             case "profile": start["profile"] = "PRIVATE-CANARY"; break;
@@ -271,6 +271,19 @@ public sealed class RecordingCodecTests
         Assert.AreEqual(new RecordingLossCounters(2, 3, 0), result.Losses);
     }
 
+    [TestMethod]
+    public void SchemaOneNumericRecordingsRemainReadableAfterSchemaTwoUpgrade()
+    {
+        using var current = Encode([Frame(1)]); var payloads = Payloads(current.ToArray());
+        var header = JsonNode.Parse(payloads[0])!.AsObject(); header["schema"] = 1;
+        var data = JsonNode.Parse(payloads[1])!.AsObject(); Assert.IsTrue(data.Remove("sources"));
+        payloads[0] = Encoding.UTF8.GetBytes(header.ToJsonString()); payloads[1] = Encoding.UTF8.GetBytes(data.ToJsonString());
+        using var legacy = Rechain(payloads, refreshDataDigest: true);
+        var read = RecordingCodec.Read(legacy);
+        Assert.AreEqual(RecordingReadState.VerifiedInMemory, read.State); Assert.HasCount(1, read.Frames);
+        Assert.IsNull(read.Frames[0].Sources); Assert.AreEqual(25d, read.Frames[0].Observations[0].Measurement.Value);
+    }
+
     private static HistoryFrame Frame(long sequence, double? value = 25, MeasurementQuality quality = MeasurementQuality.Measured, string? reason = null, string provider = WindowsObservationProvider.ProviderId)
     {
         var catalog = WindowsObservationProvider.CpuMemoryCapabilities;
@@ -295,11 +308,16 @@ public sealed class RecordingCodecTests
     private static byte[][] Payloads(byte[] bytes) => Boundaries(bytes).Select(offset => bytes.AsSpan(offset + 48, (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset))).ToArray()).ToArray();
 
     // Independent fixture serializer deliberately recomputes every envelope, including malicious-but-well-hashed JSON.
-    private static MemoryStream Rechain(byte[][] payloads)
+    private static MemoryStream Rechain(byte[][] payloads, bool refreshDataDigest = false)
     {
         var result = new MemoryStream(); result.Write("NXLYREC1"u8); byte[] previous = new byte[32];
         for (var index = 0; index < payloads.Length; index++)
         {
+            if (refreshDataDigest && index == 2)
+            {
+                var commit = JsonNode.Parse(payloads[index])!.AsObject(); commit["dataDigest"] = Convert.ToHexString(previous);
+                payloads[index] = Encoding.UTF8.GetBytes(commit.ToJsonString());
+            }
             var header = new byte[16]; BinaryPrimitives.WriteUInt32LittleEndian(header, (uint)payloads[index].Length);
             header[4] = (byte)(index + 1); BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(6), 1); BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(8), index);
             previous = SHA256.HashData(header.Concat(previous).Concat(payloads[index]).ToArray());

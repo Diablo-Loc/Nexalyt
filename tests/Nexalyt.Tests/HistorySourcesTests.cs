@@ -1,0 +1,105 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Contracts;
+using Nexalyt.Domain;
+using Nexalyt.Modules.Telemetry;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class HistorySourcesTests
+{
+    [TestMethod]
+    public void FullCounterInventoryAndHealthContextSurvivesRecordingWithSourceTimesAndPrivacy()
+    {
+        var frame = FrameWithSources(1, 256);
+        Assert.AreEqual(256, frame.Sources!.Counters!.Readings.Count);
+        Assert.AreEqual(120L, frame.CaptureCompleted);
+        Assert.IsGreaterThan(RecordingArchiveTests.Frame(1, 25).PayloadBytes, frame.PayloadBytes);
+        using var bytes = new MemoryStream();
+        RecordingCodec.Write(bytes, [frame, FrameWithSources(2, 256)], CollectorProfile.CpuRamName, Guid.NewGuid(), Guid.NewGuid(), new(0, 0, 0));
+        Assert.IsFalse(Encoding.UTF8.GetString(bytes.ToArray()).Contains("CANARY", StringComparison.Ordinal));
+        bytes.Position = 0; var result = RecordingCodec.Read(bytes);
+        Assert.AreEqual(RecordingReadState.VerifiedInMemory, result.State); Assert.HasCount(2, result.Frames);
+        var restored = result.Frames[1]; var context = restored.Sources!;
+        Assert.HasCount(256, context.Counters!.Readings); Assert.AreEqual(2L, context.Counters.Sequence);
+        Assert.AreEqual(1L, context.Storage!.Sequence, "Startup health stays at original source capture,not each numeric sample.");
+        Assert.AreEqual(20L, context.Inventory!.CaptureCompleted); Assert.IsTrue(context.InventoryNamesOmitted);
+        Assert.AreEqual("Description omitted from recording", context.Inventory.Adapters[0].Name);
+        Assert.AreEqual(0d, context.Counters.Readings[0].Measurement.Value);
+        Assert.IsNull(context.Counters.Readings[1].Measurement.Value);
+        Assert.AreEqual(MeasurementQuality.Unavailable, context.Counters.Readings[1].Measurement.Quality);
+        Assert.AreEqual(220L, restored.CaptureCompleted);
+        Assert.AreEqual(frame.Sources!.Storage!.Observations[0].Measurement.TimestampUtc, context.Storage.Observations[0].Measurement.TimestampUtc);
+    }
+
+    [TestMethod]
+    public void ContextChargesHistoryCapacityAndChangesDuplicateIdentity()
+    {
+        var first = FrameWithSources(1, 12); var numeric = RecordingArchiveTests.Frame(1, 25);
+        var buffer = new InMemoryHistoryBuffer(payloadByteLimit: first.PayloadBytes);
+        Assert.AreEqual(HistoryResult.Accepted, buffer.TryAppend(first));
+        Assert.AreEqual(HistoryResult.Duplicate, buffer.TryAppend(FrameWithSources(1, 12)));
+        Assert.AreEqual(HistoryResult.Conflict, buffer.TryAppend(numeric));
+        Assert.AreEqual(HistoryResult.Accepted, buffer.TryAppend(FrameWithSources(2, 12)));
+        Assert.AreEqual(HistoryResult.Accepted, buffer.TryGetSnapshot(first.Observations[0].SessionId, 220, 1000, out var snapshot));
+        Assert.HasCount(1, snapshot!.Frames); Assert.AreEqual(2L, snapshot.Frames[0].Sequence);
+    }
+
+    [TestMethod]
+    public void BadOwnerPrivateStatusAndReattachmentAreRejectedWithoutMutatingTheNumericFrame()
+    {
+        var numeric = RecordingArchiveTests.Frame(1, 25); var good = FrameWithSources(1, 2);
+        var c = good.Sources!.Counters!;
+        var foreign = new PerformanceCounterSnapshot(Guid.NewGuid(), c.ProviderId, c.Sequence, c.CaptureStarted, c.CaptureCompleted,
+            c.TimestampFrequency, c.TimestampUtc, c.SourceQuality, c.Readings);
+        Assert.AreEqual(HistoryResult.InvalidFrame, numeric.TryAttachSources(null, foreign, null, null, out _));
+        Assert.AreEqual(HistoryResult.InvalidFrame, numeric.TryAttachSources(null, null, null, "CANARY-private-status", out _));
+        Assert.AreEqual(HistoryResult.InvalidFrame, good.TryAttachSources(null, null, null, null, out _));
+        Assert.IsNull(numeric.Sources);
+    }
+
+    [TestMethod]
+    public void ClosedSourceSchemaRejectsForgedFieldsAndSequenceInIpcBeforeAdmission()
+    {
+        var frame = FrameWithSources(1, 2); RecordingCodec.Project(CollectorProfile.CpuRamName, frame, out var bytes);
+        var root = JsonNode.Parse(bytes)!.AsObject(); root["sources"]!["CANARY"] = true;
+        Assert.ThrowsExactly<ArgumentException>(() => RecordingCodec.DecodeFrame(JsonSerializer.SerializeToUtf8Bytes(root), CollectorProfile.CpuRamName,
+            frame.Observations[0].SessionId, 1000));
+        root = JsonNode.Parse(bytes)!.AsObject(); root["sources"]!["counters"]!["sequence"] = 2;
+        Assert.ThrowsExactly<ArgumentException>(() => RecordingCodec.DecodeFrame(JsonSerializer.SerializeToUtf8Bytes(root), CollectorProfile.CpuRamName,
+            frame.Observations[0].SessionId, 1000));
+    }
+
+    [TestMethod]
+    public void SupplementaryPayloadCannotBypassTheExisting64KiBFrameLimit()
+    {
+        var original = RecordingArchiveTests.Frame(1, 25).Observations[0];
+        var catalog = Enumerable.Range(0, 48).Select(i => new MetricCapability($"bounded.metric.{i}", "B", new string('A', 64), new string('S', 64))).ToArray();
+        var observations = catalog.Select(cap => new MetricObservation(original.SessionId, "bounded", original.ProviderVersion, cap,
+            1, 100, 110, 1000, null, 0, new(cap.MetricId, 1, "B", original.Measurement.TimestampUtc, original.ProviderId,
+                MeasurementQuality.Synthetic, new string('R', 512)))).ToArray();
+        Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate(observations, catalog, out var large));
+        var context = FrameWithSources(1, 256).Sources!;
+        Assert.AreEqual(HistoryResult.FrameTooLarge, large!.TryAttachSources(null, context.Counters, null, null, out var rejected));
+        Assert.IsNull(rejected); Assert.IsNull(large.Sources);
+    }
+
+    internal static HistoryFrame FrameWithSources(long sequence, int counters = 3)
+    {
+        var numeric = RecordingArchiveTests.Frame(sequence, 25); var first = numeric.Observations[0];
+        var utc = first.Measurement.TimestampUtc;
+        var inventory = new GpuInventorySnapshot(first.SessionId, first.ProviderId, 10, 20, 1000, utc.AddSeconds(-sequence), MeasurementQuality.Synthetic,
+            false, [new("adapter-0", "CANARY-private-driver-description", true, true, false)]);
+        var readings = Enumerable.Range(0, counters).Select(i => new PerformanceCounterReading(PerformanceCounterKind.GpuEngineInstance,
+            $"engine-instance-{i:D3}", new("gpu.engine.instance.utilization", i == 1 ? null : i % 100, "%", utc, "Windows.PDH/v1",
+            i == 1 ? MeasurementQuality.Unavailable : MeasurementQuality.Synthetic, i == 1 ? "PdhCounterUnavailable" : null))).ToArray();
+        var performance = new PerformanceCounterSnapshot(first.SessionId, first.ProviderId, sequence, sequence * 100, sequence * 100 + 20,
+            1000, utc, MeasurementQuality.Synthetic, readings);
+        var health = new StorageHealthSnapshot(first.SessionId, first.ProviderId, 1, MeasurementQuality.Synthetic,
+            NvmeHealthDecoder.Project(default, first.SessionId, "nvme-slot-0", 1, 100, 105, 1000, utc.AddSeconds(1 - sequence), MeasurementQuality.Synthetic));
+        Assert.AreEqual(HistoryResult.Accepted, numeric.TryAttachSources(inventory, performance, health, null, out var result)); return result!;
+    }
+}

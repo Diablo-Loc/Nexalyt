@@ -197,6 +197,39 @@ public sealed class HistoryChartTests
         }
     }
 
+    [STATestMethod]
+    [DoNotParallelize]
+    public void SupplementaryFileContextBindsToTheExistingWindowWithoutHardwareOrFilesystem()
+    {
+        var prior = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        var store = new RecordingDashboardTests.MemoryStore { IncludeSources = true };
+        var model = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System), recordingStore: store);
+        var window = new MainWindow(model) { Title = "Nexalyt — SUPPLIED FILE CONTEXT (NOT HARDWARE)", WindowState = WindowState.Normal };
+        try
+        {
+            model.RefreshSavedFilesAsync().GetAwaiter().GetResult(); model.SelectedFile = model.SavedFiles[0];
+            model.OpenSelectedFileAsync().GetAwaiter().GetResult();
+            ((TabItem)window.FindName("HistoryTab")).IsSelected = true;
+            model.SelectedHistoryMetric = "counter/0/engine-instance-000";
+            window.ApplyTemplate(); window.Measure(new Size(1100, 900)); window.Arrange(new Rect(0, 0, 1100, 900)); window.UpdateLayout();
+            var table = (DataGrid)window.FindName("HistoryCounterGrid");
+            DependencyObject? node = table;
+            while (node is not null && node is not Expander) { node = LogicalTreeHelper.GetParent(node); }
+            Assert.IsNotNull(node); ((Expander)node).IsExpanded = true;
+            window.UpdateLayout(); Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.HasCount(3, table.Items); Assert.IsTrue(table.IsReadOnly);
+            Assert.AreSame(model.HistoryReadings, ((MetricHistoryChart)window.FindName("HistoryChart")).Readings);
+            Assert.HasCount(8, model.HistoryStorageCards); Assert.AreEqual(0, store.Captured.Count);
+        }
+        finally
+        {
+            window.Close();
+            model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            SynchronizationContext.SetSynchronizationContext(prior);
+        }
+    }
+
     private sealed class ChartSource : IObservationProvider
     {
         private readonly Guid _session = Guid.NewGuid();

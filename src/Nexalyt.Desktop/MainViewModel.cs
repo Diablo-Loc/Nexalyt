@@ -444,7 +444,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private void CaptureRamFrame(HistoryFrame? frame, long generation)
     {
         if (!_recording || generation != _recordingGeneration) { return; } // Start/Stop fences an in-flight read.
-        if (frame is null) { FinishRamRecording("Frame rejected"); }
+        if (frame is null)
+        {
+            if (_fileCapturing && _fileStore is { } rejected) { rejected.AbortCapture(rejected.Status.RecordingId); }
+            FinishRamRecording("Frame rejected");
+        }
         else if (frame.PayloadBytes > InMemoryHistoryBuffer.MaximumPayloadBytes - TotalRecordingPayloadBytes)
         { FinishRamRecording("Memory budget reached"); }
         else if (_recordedFrames.Count > 0 &&
@@ -486,7 +490,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             var start = first.Observations.Min(item => item.Measurement.TimestampUtc);
             var end = last.Observations.Max(item => item.Measurement.TimestampUtc);
             RecordingDetails = string.Create(CultureInfo.InvariantCulture,
-                $"Source duration: {seconds:0.###} s. UTC correlation: {start:yyyy-MM-dd HH:mm:ss.fff} to {end:yyyy-MM-dd HH:mm:ss.fff}. Readings: {_recordedMeasured} measured, {_recordedSynthetic} synthetic, {_recordedMissing} missing/invalid/stale. ") +
+                $"Source duration: {seconds:0.###} s. UTC correlation: {start:yyyy-MM-dd HH:mm:ss.fff} to {end:yyyy-MM-dd HH:mm:ss.fff}. Numeric core readings: {_recordedMeasured} measured, {_recordedSynthetic} synthetic, {_recordedMissing} missing/invalid/stale. ") +
                 (_recordedGap ? "Source gaps detected; missing event count is unknown. " : "No sequence/discard discontinuity observed. ") +
                 "RAM only; not saved. Source timestamps and quality are retained; this is not an accuracy certificate.";
         }
@@ -653,7 +657,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public IReadOnlyList<string> HistoryMetrics { get; private set; }
     public IReadOnlyList<KeyValuePair<string, string>> HistoryMetricChoices { get; private set; }
     public string HistoryMetricLabel => HistoryMetricChoices.FirstOrDefault(item => item.Key == SelectedHistoryMetric).Value ?? "Metric";
-    public string HistoryMetricUnit => ReviewCapabilities.FirstOrDefault(item => item.MetricId == SelectedHistoryMetric)?.Unit ?? "";
+    public string HistoryMetricUnit => _selectedHistoryMetric is { } metric && _historyCounterChoices.TryGetValue(metric, out var counter) ? counter.Unit : ReviewCapabilities.FirstOrDefault(item => item.MetricId == SelectedHistoryMetric)?.Unit ?? "";
     public string HistoryChartCaption => _filePlayback is { } file ? file.State == RecordingReadState.VerifiedInMemory && !file.SealedUnpublished ? "File session — historical, validated format" : "File prefix — incomplete/corrupt/unpublished; not a complete session" : ShowRecordedSession ? "Captured RAM session — historical, not saved" :
         _monitoringCancellation is not null && State == DashboardState.Ready ? "Live trend — recent source samples in RAM" : "History trend — historical samples in RAM";
     // Read-only live UI projections; immutable observations/snapshots remain separate from these bindings.
@@ -761,6 +765,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                     { throw new InvalidDataException("StorageSnapshotRejected"); }
                 }
                 var counters = ReadCounterProjection(observations, previousCounters);
+                if (frame is not null)
+                {
+                    outcome = frame.TryAttachSources(inventory, counters.Snapshot, health, counters.Error, out frame);
+                }
                 return (Observations: observations, Frame: frame, Outcome: outcome, Inventory: inventory, Counters: counters, Health: health);
             }, cancellation.Token);
 
@@ -1256,13 +1264,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         try
         {
             IReadOnlyList<HistoryFrame>? frames = ShowRecordedSession ? ReviewFrames : _historySnapshot?.Frames;
+            SynchronizeHistorySourceCatalog(frames);
             if (frames is not { Count: > 0 } || _selectedHistoryMetric is not { } metric)
             {
                 if (_historyReadings.Count > 0) { _historyReadings.Clear(); }
             }
             else
             {
-                var first = frames[0].Observations.Single(item => item.Capability.MetricId == metric);
+                var first = HistoricalValue(frames[0], metric);
                 var removed = 0;
                 while (removed < _historyReadings.Count && !ReferenceEquals(_historyReadings[removed], first)) { removed++; }
                 if (removed == _historyReadings.Count)
@@ -1278,7 +1287,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 // Evict before appending: the live projection never exceeds the snapshot's300-frame bound.
                 for (var index = _historyReadings.Count; index < frames.Count; index++)
                 {
-                    _historyReadings.Add(frames[index].Observations.Single(item => item.Capability.MetricId == metric));
+                    _historyReadings.Add(HistoricalValue(frames[index], metric));
                 }
             }
         }
@@ -1353,6 +1362,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
         _historySelectionIndex = index;
         _selectedHistoryReading = index >= 0 ? _historyReadings[index] : null;
+        SelectHistorySources(index >= 0 ? frames![index] : null);
         if (index >= 0)
         {
             var frame = frames![index];
@@ -1361,7 +1371,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             { _historySampleCards = Array.AsReadOnly(frame.Observations.Select(MetricCard.FromObservation).ToArray()); }
             var utc = frame.Observations.Min(item => item.Measurement.TimestampUtc);
             _historySelectionStatus = string.Create(CultureInfo.InvariantCulture,
-                $"Historical sample {index + 1}/{frames.Count} — {utc:yyyy-MM-dd HH:mm:ss.fff} UTC. Source quality is retained; these values are not Live or saved.");
+                $"Historical sample {index + 1}/{frames.Count} — {utc:yyyy-MM-dd HH:mm:ss.fff} UTC. Source quality is retained; these values are {(_filePlayback is null ? "not Live or saved" : "historical, not Live")}.");
         }
         else
         {
@@ -1600,7 +1610,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(ReadingSummary), nameof(RefreshGuidance),
         nameof(HistoryChartCaption), nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails)];
     private static readonly string[] HistorySelectionProperties = [nameof(HistorySelectionMaximum), nameof(HasHistorySamples),
-        nameof(HistorySelectionIndex), nameof(SelectedHistoryReading), nameof(SelectedHistoryTableReading), nameof(HistorySampleCards), nameof(HistorySelectionStatus), nameof(FollowLatestHistory)];
+        nameof(HistorySelectionIndex), nameof(SelectedHistoryReading), nameof(SelectedHistoryTableReading), nameof(HistorySampleCards), nameof(HistorySelectionStatus), nameof(FollowLatestHistory),
+        nameof(HistoryCounterRows), nameof(HistoryStorageCards), nameof(HistorySourceSummary), nameof(HistorySourceDetails)];
     private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory), nameof(HistoryChartCaption)];
 }

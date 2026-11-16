@@ -7,7 +7,9 @@ namespace Nexalyt.Tests;
 public sealed class RecordingBackendTests
 {
     [TestMethod]
-    public void CompleteSyntheticWorkflowUsesProductionBackendAndNoActualFilesystem()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void CompleteSyntheticWorkflowUsesProductionBackendAndNoActualFilesystem(bool includeSources)
     {
         var api = new RecordingFileBoundaryTests.FakeApi { CacheDirectories = true };
         var io = new RecordingArchiveTests.MemoryIo(api);
@@ -20,7 +22,7 @@ public sealed class RecordingBackendTests
             sourcePoint.SessionId, sourcePoint.TimestampFrequency, initial)).WriterState);
         for (var sequence = 1; sequence <= 2; sequence++)
         {
-            RecordingCodec.Project(CollectorProfile.CpuRamName, RecordingArchiveTests.Frame(sequence, sequence), out var payload);
+            RecordingCodec.Project(CollectorProfile.CpuRamName, (includeSources ? HistorySourcesTests.FrameWithSources(sequence) : RecordingArchiveTests.Frame(sequence, sequence)), out var payload);
             Assert.AreEqual((long)sequence, Execute(new(1, Guid.NewGuid(), RecordingProtocol.Operation.Append, id, Frame: payload, Losses: new(1, 2, 0))).Acknowledged);
         }
         var finished = Execute(new(1, Guid.NewGuid(), RecordingProtocol.Operation.Finish, id, Losses: new(2, 3, 0)));
@@ -34,6 +36,7 @@ public sealed class RecordingBackendTests
         {
             var row = Execute(new(1, Guid.NewGuid(), RecordingProtocol.Operation.ReadNext));
             var frame = RecordingCodec.DecodeFrame(row.Frame!, opened.Profile!, opened.SessionId, opened.Frequency);
+            Assert.AreEqual(includeSources, frame.Sources is not null);
             Assert.AreEqual(index + 1L, frame.Sequence); Assert.AreEqual(index + 1 < opened.FrameCount, row.More);
         }
         var deletion = Execute(new(1, Guid.NewGuid(), RecordingProtocol.Operation.Delete, Consent: Guid.NewGuid(), Selected: selected));

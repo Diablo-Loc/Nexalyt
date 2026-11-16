@@ -62,10 +62,48 @@ public sealed class RecordingDashboardTests
         Assert.AreEqual(0, store.ListCalls); Assert.HasCount(0, store.Captured);
     }
 
+    [TestMethod]
+    public async Task FileReplaySelectsCounterChartsAndOriginalStartupContextWithoutStartingLive()
+    {
+        var store = new MemoryStore { IncludeSources = true };
+        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), recordingStore: store);
+        await model.RefreshSavedFilesAsync(); model.SelectedFile = model.SavedFiles[0]; await model.OpenSelectedFileAsync();
+        Assert.HasCount(5, model.HistoryMetricChoices); Assert.HasCount(3, model.HistoryCounterRows); Assert.HasCount(8, model.HistoryStorageCards);
+        model.SelectedHistoryMetric = "counter/0/engine-instance-000";
+        Assert.HasCount(2, model.HistoryReadings); Assert.AreEqual("%", model.HistoryMetricUnit);
+        Assert.AreEqual(0d, model.HistoryReadings[0].Measurement.Value); StringAssert.Contains(model.HistoryStatistics, "Min 0");
+        model.HistorySelectionIndex = 0; Assert.AreEqual(1L, model.SelectedHistoryReading!.Sequence);
+        StringAssert.Contains(model.HistorySourceDetails, "Display descriptions are omitted");
+        StringAssert.Contains(model.HistorySourceSummary, "not Live");
+        model.SelectedHistoryMetric = "counter/0/engine-instance-001";
+        Assert.IsTrue(model.HistoryReadings.All(r => r.Measurement.Value is null));
+        StringAssert.Contains(model.HistoryStatistics, "No retained numeric samples");
+        model.ShowRecordedSession = false;
+        Assert.HasCount(0, model.HistoryReadings); Assert.HasCount(0, model.HistoryCounterRows); Assert.HasCount(0, model.HistoryStorageCards);
+        Assert.HasCount(0, store.Captured); Assert.AreEqual(1, store.OpenCalls);
+    }
+
+    [TestMethod]
+    public async Task MissingCounterFramesStayMissingRatherThanCarryingTheLastValue()
+    {
+        var store = new MemoryStore { PlaybackFrames = [HistorySourcesTests.FrameWithSources(1), RecordingArchiveTests.Frame(2, 25)] };
+        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), recordingStore: store);
+        await model.RefreshSavedFilesAsync(); model.SelectedFile = model.SavedFiles[0]; await model.OpenSelectedFileAsync();
+        model.SelectedHistoryMetric = "counter/0/engine-instance-000";
+        Assert.HasCount(2, model.HistoryReadings); Assert.AreEqual(0d, model.HistoryReadings[0].Measurement.Value);
+        Assert.IsNull(model.HistoryReadings[1].Measurement.Value);
+        Assert.AreEqual(Nexalyt.Domain.MeasurementQuality.Unavailable, model.HistoryReadings[1].Measurement.Quality);
+        StringAssert.Contains(model.HistoryStatistics, "1/2 numeric");
+        model.HistorySelectionIndex = 1; Assert.HasCount(0, model.HistoryCounterRows);
+        model.HistorySelectionIndex = 0; Assert.HasCount(3, model.HistoryCounterRows);
+    }
+
     internal sealed class MemoryStore : IRecordingSessionStore
     {
         internal int ListCalls, OpenCalls;
         internal bool Incomplete;
+        internal bool IncludeSources;
+        internal IReadOnlyList<HistoryFrame>? PlaybackFrames;
         internal Task? FinishGate;
         internal int RejectAfter = int.MaxValue;
         private bool _aborted;
@@ -92,7 +130,7 @@ public sealed class RecordingDashboardTests
         {
             OpenCalls++;
             return Task.FromResult(new RecordingPlayback(selected.RecordingId, Incomplete ? RecordingReadState.Incomplete : RecordingReadState.VerifiedInMemory,
-                Array.AsReadOnly(new[] { RecordingArchiveTests.Frame(0, 0), RecordingArchiveTests.Frame(1, 1) }), Incomplete ? null : new(0, 0, 0), false));
+                PlaybackFrames ?? Array.AsReadOnly(IncludeSources ? new[] { HistorySourcesTests.FrameWithSources(1), HistorySourcesTests.FrameWithSources(2) } : new[] { RecordingArchiveTests.Frame(0, 0), RecordingArchiveTests.Frame(1, 1) }), Incomplete ? null : new(0, 0, 0), false));
         }
         public Task<RecordingDeleteResult> DeleteAsync(RecordingFileSelection selected, Guid consent, CancellationToken token = default)
         { if (consent == Guid.Empty) { throw new InvalidOperationException(); } Deleted.Add(selected.RecordingId); return Task.FromResult(new RecordingDeleteResult(RecordingDeleteState.Deleted, selected.RecordingId, true)); }

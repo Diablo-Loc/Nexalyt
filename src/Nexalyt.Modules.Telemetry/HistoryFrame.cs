@@ -12,16 +12,17 @@ public sealed class HistoryFrame
     public const int MaximumPayloadBytes = 64 * 1024;
     private readonly ReadOnlyCollection<MetricObservation> _observations;
 
-    private HistoryFrame(MetricObservation[] observations, int payloadBytes)
+    private HistoryFrame(MetricObservation[] observations, int payloadBytes, HistorySources? sources = null)
     {
         _observations = Array.AsReadOnly(observations);
-        PayloadBytes = payloadBytes;
+        PayloadBytes = payloadBytes; Sources = sources;
         CaptureStarted = observations.Min(item => item.CaptureStarted);
-        CaptureCompleted = observations.Max(item => item.CaptureCompleted);
+        CaptureCompleted = Math.Max(observations.Max(item => item.CaptureCompleted), sources?.Completed ?? 0);
     }
 
     public IReadOnlyList<MetricObservation> Observations => _observations;
     public int PayloadBytes { get; }
+    public HistorySources? Sources { get; }
     public long CaptureStarted { get; }
     public long CaptureCompleted { get; }
     public long Sequence => _observations[0].Sequence;
@@ -104,9 +105,26 @@ public sealed class HistoryFrame
         }
     }
 
+    public HistoryResult TryAttachSources(GpuInventorySnapshot? inventory, PerformanceCounterSnapshot? counters, StorageHealthSnapshot? storage,
+        string? counterState, out HistoryFrame? frame)
+    {
+        frame = null;
+        if (Sources is not null) { return HistoryResult.InvalidFrame; }
+        try
+        {
+            var sources = HistorySources.Create(this, inventory, counters, storage, counterState);
+            var charged = checked(PayloadBytes + sources.Encoded.Length + 11);
+            if (charged > MaximumPayloadBytes) { return HistoryResult.FrameTooLarge; }
+            frame = new(_observations.ToArray(), charged, sources); return HistoryResult.Accepted;
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidDataException or OverflowException)
+        { return HistoryResult.InvalidFrame; }
+    }
+
     internal bool SamePayload(HistoryFrame other)
     {
-        if (_observations.Count != other._observations.Count) { return false; }
+        if (_observations.Count != other._observations.Count || (Sources is null) != (other.Sources is null) ||
+            Sources is not null && !Sources.Encoded.Span.SequenceEqual(other.Sources!.Encoded.Span)) { return false; }
         for (var index = 0; index < _observations.Count; index++)
         {
             var left = _observations[index];

@@ -1646,6 +1646,32 @@ public sealed class MonitoringSessionTests
 
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
+    public async Task RejectedHistoryFrameAbortsFileRatherThanPublishingTruncatedCaptureAsComplete()
+    {
+        var capabilities = Enumerable.Range(0, 64).Select(i => new MetricCapability($"bounded.{i}", "%", new string('A', 128), new string('S', 128))).ToArray();
+        var source = new SuppliedProvider { Quality = MeasurementQuality.Measured, Capabilities = capabilities, OversizedReasonAt = 2 };
+        var store = new RecordingDashboardTests.MemoryStore();
+        await using var model = new MainViewModel(source, new FastDelayClock(), enableMonitoring: true, extendedSessions: true,
+            privatePreview: true, recordingStore: store);
+        model.SaveRecordingToDisk = true; Task? start = null, finish = null, stop = null; var seen = 0;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || seen == model.MonitoringSamples) { return; }
+            seen = model.MonitoringSamples;
+            if (seen == 1) { start = model.StartRecordingAsync(); }
+            if (seen == 4) { finish = model.StopRecordingAsync(); stop = model.StopMonitoringAsync(); }
+        };
+        await PumpTrialAsync(model.StartMonitoringAsync());
+        if (start is not null) { await start; }
+        if (finish is not null) { await finish; }
+        if (stop is not null) { await stop; }
+        Assert.HasCount(1, store.Captured); Assert.AreEqual(RecordingFileState.Failed, store.Status.State);
+        StringAssert.Contains(model.RecordingStatus, "Frame rejected");
+        Assert.IsFalse(model.FileRecordingSummary.Contains("Saved and verified", StringComparison.Ordinal));
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
     public async Task RamLibrarySelectionAndDeletionPreserveOtherSessionsAndLive()
     {
         var source = new SuppliedProvider { Quality = MeasurementQuality.Measured };
@@ -1867,6 +1893,7 @@ public sealed class MonitoringSessionTests
         public MeasurementQuality Quality { get; init; } = MeasurementQuality.Synthetic;
         public int Calls { get; private set; }
         public int FaultAfter { get; init; } = int.MaxValue;
+        public int OversizedReasonAt { get; init; } = int.MaxValue;
         public long SourceStep { get; init; } = 20;
         public long MissingAt { get; init; } = -1;
         public Func<CancellationToken, Task>? BeforeRead { get; set; }
@@ -1880,7 +1907,7 @@ public sealed class MonitoringSessionTests
             return Array.AsReadOnly(Capabilities.Select(capability => new MetricObservation(_session, "fixture", "fixture/v1", capability,
                 sequence, 10 + sequence * SourceStep, 20 + sequence * SourceStep, 1000, null, 0,
                 new(capability.MetricId, sequence == MissingAt ? null : 42, "%", DateTimeOffset.UnixEpoch, Id,
-                    sequence == MissingAt ? MeasurementQuality.Unavailable : Quality, "FixtureOnly"))).ToArray());
+                    sequence == MissingAt ? MeasurementQuality.Unavailable : Quality, sequence >= OversizedReasonAt ? new string('R', 512) : "FixtureOnly"))).ToArray());
         }
     }
 }

@@ -228,7 +228,7 @@ public sealed partial class ConfigurationValidationTests
                 var ownerTemplate = element.AncestorsAndSelf().FirstOrDefault(parent => parent.Name.LocalName == "DataTemplate");
                 XNamespace names = "http://schemas.microsoft.com/winfx/2006/xaml";
                 var counterGrid = element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid" &&
-                    parent.Attribute(names + "Name")?.Value == "PerformanceCounterGrid");
+                    parent.Attribute(names + "Name")?.Value is "PerformanceCounterGrid" or "HistoryCounterGrid");
                 var type = counterGrid && (element.Name.LocalName == "DataGridTextColumn" ||
                     element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")) ? typeof(PerformanceCounterRow)
                     : element.Name.LocalName == "DataGridTextColumn" || element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")
