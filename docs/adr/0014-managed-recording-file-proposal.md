@@ -1,4 +1,10 @@
 # ADR0014 - Managed recording files for Phase01E2
+## Current integrated qualification — 2026-11-16
+
+Source401991d now has finite real schema2 evidence under consumed ownercall_27d1325d2ab94133b298ff0b306b20cc:production helper2SYNTHETIC frames5085bytes including supplied source context;actual app31frames140939bytes saved/listed/reopened with counter chart/timeline. Stop keptLive;completion binding fix observed. Real file retained;only synthetic helper file deleted. Normal worker/UI exits;no new native source/import/pin. This qualifies the tested format/workflow only. See PROJECT_STATUS/existing plan for receipts and remaining evidence.
+
+Account-equivalent alias residual remains accepted,not prevented. No universal crash/power-loss/race/compatibility/resource proof. Detailed actual workflow/resources/limitations are in the existing Phase01 plan and PROJECT_STATUS. Historical narrower statements below are superseded only for these finite cases.
+
 ## Source-rich recording format — 2026-11-16
 
 Owner authorizes remainingPhase01 implementation;this extension uses existing accepted source snapshots,not a new native/file execution grant. Writer now emits RecordingSchema2/Policy1 inside unchanged NXLYREC1/envelope1/DataCommit/End chains. Reader also accepts closedSchema1numeric files without rewriting;unknown schema/policy staysUnsupported. Schema2 Data adds exactly nullable sources(counterState,inventory,counters,storage),with closed nested fields,compiled metric/unit/quality/reason/alias bounds. Owner session/provider/frequency and current counter sequence must match;older startup health keeps original sequence/time,not current source freshness. Prefix recovery exposes only verifiedDataCommit pairs including their context.
