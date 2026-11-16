@@ -49,10 +49,24 @@ public sealed class RecordingDashboardTests
         Assert.IsFalse(model.CanDeleteFile);
     }
 
+    [TestMethod]
+    public async Task ApprovedStorageBannersDescribeExplicitChoiceWithoutClaimingRecordingAlreadySaved()
+    {
+        var store = new MemoryStore();
+        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), enableMonitoring: true,
+            extendedSessions: true, privatePreview: true, recordingStore: store);
+        Assert.IsFalse(model.SaveRecordingToDisk);
+        Assert.IsFalse(model.RecordingStatus.Contains("unavailable", StringComparison.OrdinalIgnoreCase));
+        StringAssert.Contains(model.RecordingStatus, "No disk recording has been requested");
+        StringAssert.Contains(model.MonitoringNotice, "starts only when selected explicitly");
+        Assert.AreEqual(0, store.ListCalls); Assert.HasCount(0, store.Captured);
+    }
+
     internal sealed class MemoryStore : IRecordingSessionStore
     {
         internal int ListCalls, OpenCalls;
         internal bool Incomplete;
+        internal Task? FinishGate;
         internal int RejectAfter = int.MaxValue;
         private bool _aborted;
         internal readonly List<HistoryFrame> Captured = [];
@@ -70,8 +84,8 @@ public sealed class RecordingDashboardTests
             Captured.Add(frame); _status = _status with { AcceptedFrames = Captured.Count, CommittedFrames = Captured.Count, LastAcknowledgedSequence = frame.Sequence };
             return RecordingAdmission.Accepted;
         }
-        public Task FinishAsync(CancellationToken token = default)
-        { _status = _status with { State = Captured.Count > 0 && !_aborted ? RecordingFileState.SavedVerified : RecordingFileState.Failed }; return Task.CompletedTask; }
+        public async Task FinishAsync(CancellationToken token = default)
+        { if (FinishGate is { } gate) { await gate.WaitAsync(token); } _status = _status with { State = Captured.Count > 0 && !_aborted ? RecordingFileState.SavedVerified : RecordingFileState.Failed }; }
         public Task<IReadOnlyList<RecordingFileSelection>> ListAsync(CancellationToken token = default)
         { ListCalls++; return Task.FromResult((IReadOnlyList<RecordingFileSelection>)_files); }
         public Task<RecordingPlayback> OpenAsync(RecordingFileSelection selected, CancellationToken token = default)

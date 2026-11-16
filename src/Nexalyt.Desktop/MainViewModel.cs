@@ -81,7 +81,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         new("CPU / GPU temperature, clocks and power", "N/A in this Preview", "No qualified source", "Not collected", "No additional sensor source or driver is activated. Missing readings do not prove unsupported hardware."),
         new("Installed VRAM capacity", "N/A in this Preview", "No qualified source", "Not collected", "Usage counters cannot establish installed capacity."),
         new("iGPU / dGPU active or sleeping", "Unknown", "No qualified source", "Not collected", "No inferred Active/Idle state and no deliberate wake just to query sensors."),
-        new("Session recording", "Bounded RAM only; not saved", "Volatile", "Existing accepted Live frames", "Disk recording, replay of files and deletion remain unavailable until storage safety is qualified."),
+        new("Session recording", "Bounded RAM and optional file recording", "Explicit opt-in", "Existing accepted Live frames", "RAM copies are volatile. File recording requires a separately approved storage root; see Session files for availability and save status."),
     ]);
     public IReadOnlyList<SystemOverviewEntry> HardwareCoverage { get; } = SensorCoverage;
     private GpuInventorySnapshot? _gpuInventory;
@@ -194,6 +194,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         HistoryMetrics = Array.AsReadOnly(catalog.Select(item => item.MetricId).ToArray());
         HistoryMetricChoices = Array.AsReadOnly(_cards.Select(card => new KeyValuePair<string, string>(card.Capability.MetricId, card.Title)).ToArray());
         _selectedHistoryMetric = HistoryMetrics[0];
+        NotifyRecording();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -340,7 +341,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
     }
     public bool CanStartRecording => _monitoringEnabled && _monitoringCancellation is { IsCancellationRequested: false } && State == DashboardState.Ready &&
-        !_recording && !_fileBusy && !_fileStarting && _fileDrain.IsCompleted && _recordedSessions.Count < MaximumRamSessions && TotalRecordedFrames < InMemoryHistoryBuffer.MaximumFrames &&
+        !_recording && !_fileBusy && !_fileStarting && !_fileFinalizing && _recordedSessions.Count < MaximumRamSessions && TotalRecordedFrames < InMemoryHistoryBuffer.MaximumFrames &&
         TotalRecordingPayloadBytes < InMemoryHistoryBuffer.MaximumPayloadBytes && !_shutdown && !_stopping && Volatile.Read(ref _powerTransition) == 0;
     public bool CanStopRecording => _recording && !_shutdown;
     public bool CanClearRecording => !_recording && !_shutdown && _filePlayback is null && _selectedRecordedSession is not null;
@@ -373,7 +374,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public int RecordedFrameCount => _recordedFrames.Count;
     public int RecordingPayloadBytes => _recordedBytes;
     public string RecordingDetails { get; private set; } = "No captured RAM session.";
-    public string RecordingStatus { get; private set; } = "RAM session only — not started. Nothing is saved. Disk recording is unavailable in this Preview.";
+    public string RecordingStatus { get; private set; } = string.Empty;
     public bool ShowRecordedSession
     {
         get => _showRecordedSession;
@@ -526,7 +527,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         ? _monitoringEnabled
             ? IsCombinedPreview
                 ? DescribeCombinedPreviewNotice()
-                : $"CPU/RAM Private Preview: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling, disk recording or Windows changes."
+                : $"CPU/RAM Private Preview: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling or Windows changes. " + RecordingAvailabilityNotice
             : "Live Monitoring is unavailable because this Preview deployment could not be verified. No collector has started. Use a reviewed private deployment; do not run as Administrator or change Windows security settings."
         : _monitoringEnabled
         ? $"Read-only CPU/RAM Development Lab. Start explicitly; at most{MonitoringSampleLimit} samples or{MonitoringTimeLimit.TotalSeconds:0}s, then the worker stops. No disk recording or Windows changes."
@@ -543,7 +544,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             sources += ". Availability and physical-device mapping are unverified.";
         }
         return sources + $" At most {MonitoringSampleLimit} reads or {MonitoringTimeLimit.TotalMinutes:0} minutes; Pause Live/Close stops the owned worker, no automatic restart. " +
-            "Drive space is not SSD health. GPU activity/sleep, installed VRAM capacity and other sensors remain unverified; missing readings are N/A. No disk recording or Windows changes.";
+            "Drive space is not SSD health. GPU activity/sleep, installed VRAM capacity and other sensors remain unverified; missing readings are N/A. No Windows changes. " + RecordingAvailabilityNotice;
     }
     public string ReadingSummary => State == DashboardState.Ready
         ? $"Current display — Measured: {Cards.Count(card => card.Quality == MeasurementQuality.Measured)}; " +
@@ -604,14 +605,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             }
             : MonitoringSamples == MonitoringSampleLimit || MonitoringTimeLimitReached
                 ? "Live reached this Preview's sample/time limit and stopped safely. "
-                : "Live is paused. ") + "Recent RAM history remains available; nothing was saved. This Preview does not restart automatically."
+                : "Live is paused. ") + "Recent Live history remains in RAM; recorded-file status is reported separately. This Preview does not restart automatically."
         : State is DashboardState.Stopping or DashboardState.Cancelling
         ? "Stopping Live: waiting for the owned read and worker cleanup."
         : State == DashboardState.Faulted
         ? FaultGuidance + " Live is ending without automatic retry."
         : !_powerNotificationsReady || !_monitoringGuardReady || MonitoringSamples == 0
-        ? "Preparing Live Monitoring and checking safety limits. RAM session capture becomes available when Live is ready; nothing is saved."
-        : IsCombinedPreview ? "Supported Live readings update automatically. Display inventory is a startup snapshot; activity and GPU sensors are not measured. RAM session capture is separate; disk recording is unavailable."
+        ? "Preparing Live Monitoring and checking safety limits. Recording becomes available when Live is ready and never starts automatically."
+        : IsCombinedPreview ? "Supported Live readings update automatically. Display inventory is a startup snapshot; GPU activity/sleep remains unverified. " + RecordingAvailabilityNotice
         : "Live CPU/RAM updates automatically. Recording is separate; recent history is volatile and bounded.";
     private string MonitoringGuidance => Cards[0].Reason == "CollectorCleanupUnconfirmed"
         ? "Collector cleanup is not confirmed. This session cannot restart; do not start a replacement. Stop and request review."

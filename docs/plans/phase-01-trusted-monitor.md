@@ -1,4 +1,13 @@
 # Phase01 - Trusted Hardware Monitor delivery
+## Integrated runtime follow-through — 16Nov2026
+
+Ownercall_253af7b7 USED1/1,source3f08da9,frozen review3E74CB04…CB58663D/packetF1F408BA…FB23DF1B. Actual namespace helper:held root/parent move denial and after-release same-object controls,128ms/normal kernel0/notforced. Production storage role:2SYNTHETIC frames2258bytes saved/flushed/verified/reopened/exact-selected-deleted,ack2/uncommitted0/CleanupPendingfalse,1923ms/normal kernel0/notforced. Only new approved objects affected;no repeated link/ACL/NVMe probes. Private three-principal DACL applied at creation of two fresh roots only;original labrootSDDL and21artifacthashes unchanged.
+
+Actual WPF:autoLive common metrics,RAM+file capture23frames/52724bytes;backend SavedVerified/ack23/unack0. Real defect:Summary/library bindings remained Finishing because FinishFileCaptureAsync notified before its own _fileDrain Task completed. Optional inspection stopped;Pause observed normal collector exit and refreshed stale summary;AltF4 then held UIkernel0/notforced201.085s;manifest retired. File retained. UI list/replay/delete-dialog not performed;controller lifecycle PASS is not the whole workflow PASS.
+
+Root fix:separate UI-owned finalization flag from the Task retained for draining;publish flagfalse before notifying bound properties. No timer/polling/worker/native changes. Correct initial/root-dependent recording availability and no-save labels. Observer regression red(syncPASS/asyncFAIL)→green;new targeted8/8. First attempted Dispatcher-bound test harness timed out30s and is retained as failed test-development evidence,not a product I-O hang;final test uses existing UI context and observes real PropertyChanged values,without extra harness. Complete post-fix gates880/880,0failed/skipped;Release0warnings/errors,format/config/YAML-TOML/lockedrestore-audit/secrets/source198/nativeguard38/lifecycle8/packaging27 PASS. Complete-verify.log/full-880-passed.trx retained.
+
+Resources:UI private209.90MiB at30s/220.68MiB60s beforeComputerUse;390.625ms UI CPU delta over30.039s(not normalized to machine capacity). Whole sampled UI maximum246.53MiB,not actual peak or worker/GC/no-leak proof. dGPU/accuracy/8h/servicedWindows remainunverified. Receipt artifacts/phase01-runtime-followthrough-20261116-01/actual-result.json and wrapper-lifecycle.json. HR12/M03Open;no native rerun,noPhase01/PrivateBeta acceptance,noPhase02/merge/push.
 
 ## Consolidated functional implementation — 15Nov2026
 

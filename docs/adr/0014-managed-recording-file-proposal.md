@@ -1,4 +1,9 @@
 # ADR0014 - Managed recording files for Phase01E2
+## Finite integrated evidence — 2026-11-16
+
+Ownercall_253af7b7 USED1/1 qualifies only3f08da9/new controlled roots:heldroot/parent denial+released controls and isolated store2SYNTHETIC-frame save/flush/reopen/exact-selected-delete(normal kernel0). WPF actually saved23real common numeric frames,52724bytes,ack23/unack0/SavedVerified;UIcompletion bindings failed and optional checks stopped. Normal worker-exit observation/UIkernel0,no forcedexit,21hashes unchanged and original labrootSDDL unchanged. No app replay/list/delete-dialog or physical durability/allHR12 proof. Account-equivalent alias residual unchanged;HR12Open.
+
+Current UI fix publishes explicit finalization state before observer notification;the drain Task retains ownership purpose only. This resolves the demonstrated notification-order bug without changing native/file/worker/source policies. No runtime retry is authorized. Detailed evidence and current limits remain in PROJECT_STATUS and existing plan/artifacts.
 
 ## Integrated recording workflow — 2026-11-15
 

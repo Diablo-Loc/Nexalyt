@@ -1603,6 +1603,49 @@ public sealed class MonitoringSessionTests
 
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FileFinalizationNotifiesReadyControlsBeforeAnyPauseOrNextUserAction(bool asynchronousFinish)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new RecordingDashboardTests.MemoryStore { FinishGate = asynchronousFinish ? release.Task : null };
+        var source = new SuppliedProvider { Quality = MeasurementQuality.Measured };
+        await using var model = new MainViewModel(source, new FastDelayClock(), enableMonitoring: true, extendedSessions: true,
+            privatePreview: true, recordingStore: store);
+        model.SaveRecordingToDisk = true;
+        Task? start = null, finish = null, completion = null, stop = null;
+        var notifiedEnabled = model.CanUseFileLibrary; var notifiedSummary = model.FileRecordingSummary;
+        bool? enabledAtCompletion = null, liveContinued = null; string? summaryAtCompletion = null; var seen = 0;
+        async Task ObserveCompletionAsync()
+        {
+            await finish!;
+            enabledAtCompletion = notifiedEnabled; summaryAtCompletion = notifiedSummary;
+            liveContinued = model.CanStopMonitoring;
+            stop = model.StopMonitoringAsync();
+        }
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.CanUseFileLibrary)) { notifiedEnabled = model.CanUseFileLibrary; }
+            if (args.PropertyName == nameof(MainViewModel.FileRecordingSummary)) { notifiedSummary = model.FileRecordingSummary; }
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || seen == model.MonitoringSamples) { return; }
+            seen = model.MonitoringSamples;
+            if (seen == 1) { start = model.StartRecordingAsync(); }
+            if (seen == 4) { finish = model.StopRecordingAsync(); }
+            if (seen == 5) { release.TrySetResult(); completion = ObserveCompletionAsync(); }
+        };
+        try { await PumpTrialAsync(model.StartMonitoringAsync()); }
+        finally { release.TrySetResult(); }
+        if (start is not null) { await start; }
+        if (completion is not null) { await completion; }
+        if (stop is not null) { await stop; }
+        Assert.AreEqual(RecordingFileState.SavedVerified, store.Status.State);
+        Assert.IsTrue(liveContinued == true, "Stopping recording must not pause healthy Live.");
+        Assert.IsTrue(enabledAtCompletion == true, "Observers must re-enable the library without Pause or another UI action.");
+        StringAssert.Contains(summaryAtCompletion!, "Saved and verified");
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
     public async Task RamLibrarySelectionAndDeletionPreserveOtherSessionsAndLive()
     {
         var source = new SuppliedProvider { Quality = MeasurementQuality.Measured };

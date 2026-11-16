@@ -19,17 +19,17 @@ public sealed partial class MainViewModel
     private bool _fileStoreClosed;
     private readonly DateTimeOffset _retentionUtc;
     private readonly long _retentionTicks, _retentionFrequency;
-    private bool _fileCapturing, _fileStarting, _fileBusy, _saveFile;
+    private bool _fileCapturing, _fileStarting, _fileBusy, _fileFinalizing, _saveFile;
     private string _fileMessage = "No disk recording has been requested.";
     internal (TimeSpan CpuTime, long WorkingSetBytes, long PrivateBytes, int Handles)? RecordingWorkerResources => (_fileStore as RecordingStore)?.Resources;
     public ReadOnlyObservableCollection<RecordingFileSelection> SavedFiles => _fileView;
-    public bool CanChooseFileRecording => _fileStore is not null && !_recording && !_fileStarting && !_fileBusy && _fileDrain.IsCompleted && !_shutdown;
+    public bool CanChooseFileRecording => _fileStore is not null && !_recording && !_fileStarting && !_fileBusy && !_fileFinalizing && !_shutdown;
     public bool SaveRecordingToDisk
     {
         get => _saveFile;
         set { if (!CanChooseFileRecording || value == _saveFile) { return; } _saveFile = value; NotifyFileUi(); }
     }
-    public bool CanUseFileLibrary => _fileStore is not null && !_recording && !_fileStarting && !_fileBusy && _fileDrain.IsCompleted && !_shutdown;
+    public bool CanUseFileLibrary => _fileStore is not null && !_recording && !_fileStarting && !_fileBusy && !_fileFinalizing && !_shutdown;
     public bool CanOpenFile => CanUseFileLibrary && _selectedFile is not null;
     public bool CanDeleteFile => CanOpenFile;
     public RecordingFileSelection? SelectedFile
@@ -39,7 +39,10 @@ public sealed partial class MainViewModel
     }
     public string FileRecordingSummary => _fileStore is null ? "Disk recording is unavailable: no approved storage root." :
         _fileStarting ? "Starting file recording;Live continues." : _fileCapturing ? "Disk recording active;the file is complete only after successful Stop." :
-        !_fileDrain.IsCompleted ? "Finishing and verifying the file;Live continues." : _fileMessage;
+        _fileFinalizing ? "Finishing and verifying the file;Live continues." : _fileMessage;
+    private string RecordingAvailabilityNotice => _fileStore is null
+        ? "File recording is unavailable without an approved storage root. RAM recording is separate from Live."
+        : "File recording is optional and starts only when selected explicitly. See Session files for save status.";
     public string FileRecordingDetails => _fileStore is null ? "No approved storage worker;no file operations are enabled." : FileStatusText(_fileStore.Status);
     private static string FileStatusText(RecordingFileStatus status) =>
         $"Last capture: {status.State}; {status.CommittedFrames}/{status.AcceptedFrames} samples acknowledged after flush, {status.QueueLost} rejected by full queue, {status.UnacknowledgedFrames} unacknowledged (write outcome may be unknown). " +
@@ -83,7 +86,7 @@ public sealed partial class MainViewModel
     private void BeginFinishFileCapture()
     {
         if (!_fileCapturing || _fileStore is null) { return; }
-        _fileCapturing = false; _fileDrain = FinishFileCaptureAsync();
+        _fileCapturing = false; _fileFinalizing = true; _fileDrain = FinishFileCaptureAsync();
     }
     private async Task FinishFileCaptureAsync()
     {
@@ -95,7 +98,7 @@ public sealed partial class MainViewModel
                 : "File recording did not complete. RAM capture is separate;review Advanced Details before another explicit attempt.";
         }
         catch (IOException) { _fileMessage = "File finalization/worker cleanup is unconfirmed. Keep the application open for ownership review; no saved success is claimed."; }
-        finally { NotifyFileUi(); }
+        finally { _fileFinalizing = false; NotifyFileUi(); }
     }
     private Task CloseFileStoreAsync()
     {
