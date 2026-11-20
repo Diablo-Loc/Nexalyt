@@ -1,6 +1,6 @@
 # Nexalyt — current progress
 
-Updated 2026-11-20 (Asia/Saigon). Phase 00 remains Conditional PASS. Phase 01 and Private Beta await acceptance. The nine product groups and Phase 00–06 roadmap remain in scope.
+Updated 2026-11-20 (Asia/Saigon). Phase 00 remains Conditional PASS. Phase 01 development is closed by Product Owner decision. The bounded Development Preview is the accepted handoff scope. Private Beta and Commercial Release remain unqualified. The nine product groups and Phase 00–06 roadmap remain in scope.
 
 | Milestone | Current deliverable and evidence | Acceptance gap |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ Updated 2026-11-20 (Asia/Saigon). Phase 00 remains Conditional PASS. Phase 01 an
 | C — Recording | RAM remains independent of Live. Optional file recording has save, list, replay, retention preview and confirmed deletion of the exact selected file. Controlled NTFS trials rejected pre-existing links, junctions, collisions and an untrusted file ACL, and denied moving held root/parent directories. New tests on real synthetic files preserved torn and sealed unpublished partials, rejected corruption, refused stale selection, and deleted only the exact new synthetic file. Entry admission now stops at 1,024 files. | HR12 remains Open for release and use beyond the tested private NTFS workflow. The owner-approved account boundary accepts residual alias creation by another process running as the same account. No claim of physical power-loss durability or arbitrary storage compatibility. |
 | D — Modern Dark | The same WPF Dashboard offers Live, Sessions and History, Hardware and Details, with metric charts, timeline, unit, Min/Max/Avg and N/A gaps. The previous common Preview rendered chart/replay. | Complete DPI and accessibility qualification. |
 | E — Qualification | Functional lab evidence is finite and specific to current Windows 11 Home Single Language 23H2 / 22631.6199. | Accuracy/reference, normal CPU/RAM/GC and handles, sleep/wake and 8-hour endurance, and M03 compatibility on serviced Windows remain open. G03 independent human Commercial review remains pending. |
-| F — Handoff | Source and checksums can be packaged as an inactive development build. | Owner acceptance, installer/release packaging and support qualification remain open. |
+| F — Handoff | Source and checksums can be packaged as an inactive development build. | The Product Owner closed the development milestone. Installer/release packaging and support qualification remain open. |
 
 The sensor profile requires explicit GPU wake consent and verified installed System32 libraries. Legacy profiles do not enable it. Monitoring retains the 600-read or 600-second bound, the 10-second parent bootstrap, 2-second factory/read, 10-second idle, 5-second cleanup and existing resource guards. There is no automatic restart. CPU temperatures and GPU sleep status are shown as unavailable or unknown rather than inferred. No driver, package, service or system configuration change is required by this source path.
 
@@ -23,13 +23,13 @@ A second focused runtime check confirmed that the sensor filter reported the inv
 
 Final verification: Release with zero warnings or errors, 912/912 tests, locked restore, repository/secrets/configuration, lint, native boundary, lifecycle and 27 packaging regressions. See integrated-verify-pause.log and full-912-passed.trx in the receipt directory. The portable development package destination is artifacts/Nexalyt-Phase01-Sensors-20261120 and has no activation manifest.
 
-The active SDK/runtime pins are 10.0.404/10.0.15 with roll-forward disabled. The build uses the existing Microsoft installation. Prior authorized attempts and their evidence are retained. Source evaluation on this machine and waking the dGPU were explicitly authorized. Driver installation, administrator execution and Phase 02 remain outside this scope.
+The active SDK/runtime pins are 10.0.404/10.0.15 with roll-forward disabled. The build uses the existing Microsoft installation. Prior authorized attempts and their evidence are retained. Source evaluation on this machine and waking the dGPU were explicitly authorized. Driver installation, administrator execution remain outside this scope. This handoff does not start Phase 02 implementation.
 
 Receipts are under `artifacts/hardware-recording-closeout-20261116-01`. The previous common Preview receipts remain in `artifacts/phase01-product-completion-20261116-01`.
 
-## Phase 01 closeout decision — 2026-11-20
+## Phase 01 closed for development — 2026-11-20
 
-**Development Preview is verified for the tested workflows. Full Phase 01 remains open.** The outstanding gates below have concrete results or named evidence gaps. Previous source, fixture and runtime receipts remain separate.
+**Development status: Closed (Conditional PASS).** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.
 
 | Gate | Result | Evidence or remaining action |
 | --- | --- | --- |
@@ -38,8 +38,8 @@ Receipts are under `artifacts/hardware-recording-closeout-20261116-01`. The prev
 | C — Recording and HR12 | Pass for tested private NTFS operations; HR12 open for release | New synthetic files exercised fault preservation, validation and exact deletion. The previous app saved and replayed real files, and the new codec preserves sensor context in fixtures. Recordings stay opt-in. Deployment on a serviced client and the full release storage review remain. The approved equal-account alias risk is explicit. |
 | D — Dashboard | Pass for the observed standard-scale workflow; partial qualification | Live, source rows, metric selection, a chart and recorded timeline observed. Cross-DPI, keyboard and accessibility qualification still needs the serviced test environment. |
 | E — Resource, endurance and M03 | CPU short screen pass; working set above target; remainder open | Three eligible points over 60.315 s gave UI+collector CPU 0.333% of capacity, resident sum 364.9–376.2 MiB versus 200 MiB, private sum 264.2–274.0 MiB and UI managed allocations 26.38 MiB/s. Resident sum can double count shared pages. The UI alone was above 200 MiB. Managed heap stayed 10.6–17.9 MiB in this interval; this does not establish absence of leaks. Dispatcher samples are not input/render p95. Do not infer 8 hours, system suspend/resume or dGPU sleep behavior from this run. |
-| F — Handoff | Inactive Preview available | Exact source/SDK checksums and a checked package are available. Full phase acceptance and Phase 02 entry require owner decision after remaining gates or an explicit scope revision. Commercial signing/security review is separate. |
+| F — Handoff | Inactive Preview available | The handoff package is artifacts/Nexalyt-Phase01-Qualification-20261120 from build checkpoint 0f5b35b, with 14 checksummed artifacts. Phase 02 is the next roadmap work item. Commercial signing/security review is separate. |
 
-For full completion, profile the measured memory and allocation overhead on the reference build and confirm the budget in repeated quiet measurements. Run the serviced x64 Windows 11 suite and physical hardware parity/sleep/wake on their applicable environments. Use an explicitly scoped endurance run with preserved watchdog, resource aborts and private storage opt-in. The existing Preview stops at 600 reads or 600 seconds. There is no equivalent eight-hour receipt from combining short runs. The present Windows 11 Home 23H2 is out of Microsoft servicing, so repeat runs on this machine cannot close M03. See the [Microsoft lifecycle table](https://learn.microsoft.com/en-us/lifecycle/products/windows-11-home-and-pro).
+The release backlog starts with profiling the measured memory and allocation overhead on the reference build and verifying the budget in quiet measurements. Run the serviced x64 Windows 11 suite and physical hardware parity/sleep/wake on their applicable environments. Use an explicitly scoped endurance run with preserved watchdog, resource aborts and private storage opt-in. The existing Preview stops at 600 reads or 600 seconds. There is no equivalent eight-hour receipt from combining short runs. The present Windows 11 Home 23H2 is out of Microsoft servicing, so repeat runs on this machine cannot close M03. See the [Microsoft lifecycle table](https://learn.microsoft.com/en-us/lifecycle/products/windows-11-home-and-pro).
 
 The quiet-run summary and separate controller receipts are under `artifacts/hardware-recording-closeout-20261116-01` with prefix `sensors-closeout-resources-20261120`. Prior reference results are in `artifacts/mvp1-session-follow-through-20261102-01/session-1-analysis-v2.json`.
