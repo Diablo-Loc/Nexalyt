@@ -1625,6 +1625,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private static readonly string[] HistorySelectionProperties = [nameof(HistorySelectionMaximum), nameof(HasHistorySamples),
         nameof(HistorySelectionIndex), nameof(SelectedHistoryReading), nameof(SelectedHistoryTableReading), nameof(HistorySampleCards), nameof(HistorySelectionStatus), nameof(FollowLatestHistory),
         nameof(HistoryCounterRows), nameof(HistoryStorageCards), nameof(HistorySourceSummary), nameof(HistorySourceDetails)];
-    private static readonly string[] HistoryProperties = [nameof(OverviewReadings), nameof(OverviewStatistics), nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
+    private static readonly string[] HistoryProperties = [nameof(HasOverviewReadings), nameof(OverviewReadings), nameof(OverviewStatistics), nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory), nameof(HistoryChartCaption)];
 }

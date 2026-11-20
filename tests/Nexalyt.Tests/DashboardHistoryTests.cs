@@ -79,7 +79,7 @@ public sealed class DashboardHistoryTests
             if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.State != DashboardState.Ready || model.HistoryFrameCount <= frames) { return; }
             frames = model.HistoryFrameCount;
             var allocated = GC.GetAllocatedBytesForCurrentThread();
-            ((TabItem)window.FindName("LiveTab")).IsSelected = true;
+            ((TabItem)window.FindName("HardwareTab")).IsSelected = true;
             Layout();
             for (var index = 0; index < model.Cards.Count; index++)
             {
@@ -118,7 +118,7 @@ public sealed class DashboardHistoryTests
             Layout();
             Console.WriteLine(JsonSerializer.Serialize(new
             {
-                ViewScenario = queryAutomation ? "Live/history switch each frame plus peer queries" : "Live tab during capture; history inspected at end",
+                ViewScenario = queryAutomation ? "Hardware/history switch each frame plus peer queries" : "Hardware Monitor during capture; history inspected at end",
                 ComponentProfile = "CompiledNonshownWpf_30SuppliedFrames",
                 Frames = frames,
                 QueryAutomation = queryAutomation,

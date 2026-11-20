@@ -220,11 +220,34 @@
                           SelectedValue="{Binding OverviewMetric, Mode=TwoWay}" MinWidth="168"
                           Style="{DynamicResource Nexalyt.MetricSelector}" AutomationProperties.Name="Select Live trend metric" />
               </WrapPanel>
-              <local:MetricHistoryChart x:Name="OverviewChart" Readings="{Binding OverviewReadings}" Unit="{Binding OverviewUnit}"
-                      Height="196" Margin="0,8,0,6" Foreground="{DynamicResource Nexalyt.TextBrush}" Background="{DynamicResource Nexalyt.PanelBrush}"
-                      BorderBrush="{DynamicResource Nexalyt.BorderBrush}" LineBrush="{DynamicResource Nexalyt.CyanBrush}"
-                      AutomationProperties.Name="Rolling Live history for the selected metric"
-                      AutomationProperties.HelpText="Source time in UTC. Missing readings form gaps. GPU and disk counters by source are in History." />
+              <ContentControl Height="196" Margin="0,8,0,6">
+                <ContentControl.Style>
+                  <Style TargetType="ContentControl">
+                    <Setter Property="Content">
+                      <Setter.Value>
+                        <TextBlock Text="N/A — no retained samples for this metric" Foreground="{DynamicResource Nexalyt.MutedBrush}"
+                                   TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding HasOverviewReadings}" Value="True">
+                        <Setter Property="Content" Value="{Binding}" />
+                        <Setter Property="ContentTemplate">
+                          <Setter.Value>
+                            <DataTemplate>
+                              <local:MetricHistoryChart Readings="{Binding OverviewReadings}" Unit="{Binding OverviewUnit}"
+                                    Foreground="{DynamicResource Nexalyt.TextBrush}" Background="{DynamicResource Nexalyt.PanelBrush}"
+                                    BorderBrush="{DynamicResource Nexalyt.BorderBrush}" LineBrush="{DynamicResource Nexalyt.CyanBrush}"
+                                    AutomationProperties.Name="Rolling Live history for the selected metric"
+                                    AutomationProperties.HelpText="Source time in UTC. Missing readings form gaps. GPU and disk counters by source are in History." />
+                            </DataTemplate>
+                          </Setter.Value>
+                        </Setter>
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </ContentControl.Style>
+              </ContentControl>
               <TextBlock Text="{Binding OverviewStatistics}" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" />
               <Button Content="Open full history" AutomationProperties.Name="Open full history" HorizontalAlignment="Left" Margin="0,10,0,0"
                       Click="OnShowHistory" Style="{DynamicResource Nexalyt.ActionButton}" />
@@ -351,6 +374,14 @@
           </GroupBox>
         </StackPanel>
       </Grid>
+          </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem x:Name="HardwareTab" Header="Hard_ware Monitor" Tag="{StaticResource Nexalyt.IconHardware}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="GPU and storage sources">
+          <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+      <TextBlock Text="Hardware Monitor" Style="{StaticResource Nexalyt.PageTitle}" />
+      <TextBlock Text="Graphics, disk activity and storage health by source." Style="{StaticResource Nexalyt.PageSubtitle}" />
       <TextBlock Text="Current source readings" Style="{StaticResource Nexalyt.SectionTitle}" Margin="0,4,0,10" />
       <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -361,14 +392,6 @@
         </ItemsControl.ItemContainerStyle>
 
       </ItemsControl>
-          </StackPanel>
-          </ScrollViewer>
-        </TabItem>
-        <TabItem x:Name="HardwareTab" Header="Hard_ware Monitor" Tag="{StaticResource Nexalyt.IconHardware}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="GPU and storage sources">
-          <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto">
-          <StackPanel>
-      <TextBlock Text="Hardware Monitor" Style="{StaticResource Nexalyt.PageTitle}" />
-      <TextBlock Text="Graphics, disk activity and storage health by source." Style="{StaticResource Nexalyt.PageSubtitle}" />
       <Expander x:Name="HardwareCoverageExpander" Header="Sources and availability" IsExpanded="False" Margin="0,8,0,12" Style="{DynamicResource Nexalyt.AdvancedDetails}">
         <StackPanel>
           <TextBlock Text="Preview coverage, not a hardware support verdict. Current values and exact failures are shown below. N/A is not zero or a hardware fault." TextWrapping="Wrap" Margin="0,0,0,8" />

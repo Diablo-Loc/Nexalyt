@@ -58,6 +58,7 @@ public sealed partial class MainViewModel
         }
     }
 
+    public bool HasOverviewReadings => _historySnapshot?.Frames.Count > 0 && FindOverviewCard(_overviewMetric) is not null;
     public string OverviewUnit => _overviewMetric == "storage.volume.available" ? "GiB" : "%";
     public string OverviewStatistics => DescribeStatistics(OverviewReadings, overview: true);
 
@@ -110,6 +111,7 @@ public sealed partial class MainViewModel
 
     private void NotifyOverviewSeries()
     {
+        PropertyChanged?.Invoke(this, new(nameof(HasOverviewReadings)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewReadings)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewUnit)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewStatistics)));
