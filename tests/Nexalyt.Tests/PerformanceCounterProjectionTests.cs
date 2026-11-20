@@ -296,7 +296,7 @@ public sealed class PerformanceCounterProjectionTests
         {
             var shell = (DockPanel)window.Content;
             var hardware = (TabItem)window.FindName("HardwareTab"); hardware.IsSelected = true;
-            ((Expander)((StackPanel)((ScrollViewer)hardware.Content).Content).Children[0]).IsExpanded = true;
+            ((Expander)window.FindName("HardwareCoverageExpander")).IsExpanded = true;
             shell.Measure(new Size(width, height)); shell.Arrange(new Rect(0, 0, width, height)); shell.UpdateLayout();
             var scroll = (ScrollViewer)window.FindName("HardwareScroll");
             var stop = (Button)window.FindName(preview ? "PauseLiveButton" : "StopMonitoringButton");
@@ -309,14 +309,20 @@ public sealed class PerformanceCounterProjectionTests
             Assert.IsTrue(scroll.ScrollableHeight > 0 && scroll.VerticalOffset > 0);
             Assert.AreEqual(before, after); Assert.IsTrue(after.Top >= 0 && after.Bottom <= shell.ActualHeight);
             Assert.IsTrue(after.Left >= 0 && after.Right <= shell.ActualWidth);
-            Assert.AreEqual(model.CollectorLifecycleStatus, ((TextBlock)window.FindName("CollectorLifecycleText")).Text);
-            foreach (var name in new[] { "StartRecordingButton", "StopRecordingButton", "ClearRecordingButton" })
+            var lifecycle = (TextBlock)window.FindName("CollectorLifecycleText");
+            Assert.AreEqual(model.CollectorLifecycleStatus, lifecycle.Text);
+            Assert.AreSame(shell, lifecycle.Parent);
+            foreach (var name in new[] { "StartRecordingButton", "StopRecordingButton" })
             {
                 var button = (Button)window.FindName(name);
                 var bounds = button.TransformToAncestor(shell).TransformBounds(new Rect(button.RenderSize));
                 Assert.IsTrue(bounds.Width > 0 && bounds.Height > 0 && bounds.Top >= 0 && bounds.Bottom <= shell.ActualHeight);
                 Assert.IsTrue(bounds.Left >= 0 && bounds.Right <= shell.ActualWidth);
             }
+            var history = (TabItem)window.FindName("HistoryTab");
+            history.IsSelected = true; shell.UpdateLayout();
+            var clear = (Button)window.FindName("ClearRecordingButton");
+            Assert.IsTrue(clear.IsDescendantOf((ScrollViewer)history.Content));
             Assert.IsFalse(window.IsVisible);
         }
         finally

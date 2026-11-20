@@ -29,6 +29,24 @@ public partial class MainWindow : Window
     private bool _trialStarting;
     private bool _trialStopRequested;
 
+    public static readonly DependencyProperty NarrowLayoutProperty = DependencyProperty.Register(
+        nameof(NarrowLayout), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty ReadingColumnsProperty = DependencyProperty.Register(
+        nameof(ReadingColumns), typeof(int), typeof(MainWindow), new PropertyMetadata(2));
+
+    public bool NarrowLayout => (bool)GetValue(NarrowLayoutProperty);
+    public int ReadingColumns => (int)GetValue(ReadingColumnsProperty);
+
+    private void OnShellSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var width = e.NewSize.Width;
+        var narrow = width < 730;
+        var columns = narrow ? 1 : width >= 1060 ? 3 : 2;
+        if (NarrowLayout != narrow) { SetValue(NarrowLayoutProperty, narrow); }
+        if (ReadingColumns != columns) { SetValue(ReadingColumnsProperty, columns); }
+    }
+
     public MainWindow(MainViewModel viewModel, bool developmentLab = false)
         : this(viewModel, developmentLab, null, null, null) { }
 

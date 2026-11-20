@@ -7,6 +7,48 @@ namespace Nexalyt.Desktop;
 
 public sealed partial class MainViewModel
 {
+    private bool _preferTopNavigation;
+    public bool PreferTopNavigation
+    {
+        get => _preferTopNavigation;
+        set
+        {
+            if (_preferTopNavigation == value) { return; }
+            _preferTopNavigation = value;
+            PropertyChanged?.Invoke(this, new(nameof(PreferTopNavigation)));
+        }
+    }
+
+    // The Live chart reads an existing rolling snapshot, independent of selected replay.
+    // This view holds no duplicate measurements or point controls and is only requested when displayed.
+    public IReadOnlyList<MetricObservation> RecentCpuReadings
+    {
+        get
+        {
+            if (_historySnapshot?.Frames is not { Count: > 0 } frames) { return Array.Empty<MetricObservation>(); }
+            var observations = frames[0].Observations;
+            for (var index = 0; index < observations.Count; index++)
+            {
+                if (observations[index].Capability.MetricId == "cpu.utilization") { return new CpuTrendView(frames, index); }
+            }
+
+            return Array.Empty<MetricObservation>();
+        }
+    }
+
+    private sealed class CpuTrendView(IReadOnlyList<HistoryFrame> frames, int index) : IReadOnlyList<MetricObservation>
+    {
+        public int Count => frames.Count;
+        public MetricObservation this[int position] => frames[position].Observations[index];
+
+        public IEnumerator<MetricObservation> GetEnumerator()
+        {
+            foreach (var frame in frames) { yield return frame.Observations[index]; }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     private sealed record CounterChoice(PerformanceCounterKind Kind, string Alias, string Metric, string Unit, string Source, string Label);
     private readonly Dictionary<string, CounterChoice> _historyCounterChoices = new(StringComparer.Ordinal);
     private readonly Dictionary<HistoryFrame, MetricObservation> _historyCounterValues = [];

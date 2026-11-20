@@ -12,25 +12,65 @@
             <GroupBox Header="{Binding Title}" AutomationProperties.Name="{Binding Title}" Style="{DynamicResource Nexalyt.MetricCard}">
               <StackPanel>
                 <WrapPanel>
-                  <TextBlock Text="{Binding ValueText}" TextWrapping="Wrap" FontSize="26" FontWeight="SemiBold" Margin="0,0,8,0" />
+                  <TextBlock Text="{Binding ValueText}" TextWrapping="Wrap" FontSize="28" FontWeight="SemiBold" Margin="0,0,8,0" />
                   <TextBlock Text="{Binding Unit}" FontSize="18" VerticalAlignment="Center" />
                 </WrapPanel>
-                <TextBlock Text="{Binding Quality}" FontWeight="SemiBold" Margin="0,8,0,4" />
-                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Quality}" FontWeight="SemiBold" Margin="0,6,0,3" Foreground="{DynamicResource Nexalyt.AccentBrush}" />
+                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Reason}" Value="PreviewDeploymentUnavailable">
+                          <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
                 <Expander Header="Advanced Details" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding SourceDetails}" TextWrapping="Wrap" Margin="0,8,0,4" />
-                    <TextBlock Text="{Binding TimingDetails}" TextWrapping="Wrap" />
-                  </StackPanel>
+                  <ContentControl>
+                    <ContentControl.Style>
+                      <Style TargetType="ContentControl">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsExpanded, RelativeSource={RelativeSource AncestorType=Expander}}" Value="True">
+                            <Setter Property="Content" Value="{Binding}" />
+                            <Setter Property="ContentTemplate">
+                              <Setter.Value>
+                                <DataTemplate>
+                                  <StackPanel>
+                                    <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding SourceDetails}" TextWrapping="Wrap" Margin="0,8,0,4" />
+                                    <TextBlock Text="{Binding TimingDetails}" TextWrapping="Wrap" />
+                                  </StackPanel>
+                                </DataTemplate>
+                              </Setter.Value>
+                            </Setter>
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </ContentControl.Style>
+                  </ContentControl>
                 </Expander>
               </StackPanel>
             </GroupBox>
           </DataTemplate>
     </ResourceDictionary>
   </Window.Resources>
-  <DockPanel x:Name="DashboardShell" Margin="24">
-    <WrapPanel x:Name="LiveControls" DockPanel.Dock="Top" Margin="0,0,0,8">
+  <DockPanel x:Name="DashboardShell" Margin="16" SizeChanged="OnShellSizeChanged">
+    <Border DockPanel.Dock="Top" Margin="0,0,0,12" Padding="2,0,0,10"
+            BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="0,0,0,1">
+      <StackPanel Orientation="Horizontal">
+        <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource Nexalyt.ControlBrush}" Margin="0,0,10,0">
+          <Path Data="M 5,16 V 3 L 16,16 V 3" Stroke="{DynamicResource Nexalyt.AccentBrush}" StrokeThickness="2"
+                StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="Nexalyt" FontSize="19" FontWeight="SemiBold" />
+          <TextBlock Text="System Performance Suite" Foreground="{DynamicResource Nexalyt.MutedBrush}" FontSize="11" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <WrapPanel x:Name="LiveControls" DockPanel.Dock="Top" Margin="0,0,0,5">
       <Button x:Name="PauseLiveButton" Content="_Pause Live" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
               AutomationProperties.Name="Pause live monitoring and confirm worker exit">
         <Button.Style>
@@ -48,31 +88,35 @@
           </Style>
         </Button.Style>
       </Button>
-      <TextBlock x:Name="CollectorLifecycleText" Text="{Binding CollectorLifecycleStatus}" TextWrapping="Wrap" MaxWidth="360"
-                 Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock">
-            <Style.Triggers><DataTrigger Binding="{Binding RequiresPowerNotifications}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
           <WrapPanel x:Name="RecordingControls" Margin="0">
             <Button x:Name="StartRecordingButton" Content="_Start Recording" Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}"
                     AutomationProperties.Name="Start bounded recording with selected RAM and optional file destination" Style="{DynamicResource Nexalyt.ActionButton}" />
             <Button x:Name="StopRecordingButton" Content="_Stop Recording" Click="OnStopRecording" IsEnabled="{Binding CanStopRecording}"
                     AutomationProperties.Name="Stop recording and finalize any file, leave Live running" Style="{DynamicResource Nexalyt.ActionButton}" />
 
-            <Button x:Name="ClearRecordingButton" Content="_Delete selected RAM session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
-                    AutomationProperties.Name="Clear only the captured RAM session" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
     </WrapPanel>
-    <ScrollViewer x:Name="SessionControlsScroll" DockPanel.Dock="Top" VerticalScrollBarVisibility="Auto" MaxHeight="160">
-    <StackPanel>
-      <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock x:Name="CollectorLifecycleText" Text="{Binding CollectorLifecycleStatus}" TextWrapping="Wrap"
+                 DockPanel.Dock="Top" Margin="0,0,0,8" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Nexalyt.MutedBrush}">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Style.Triggers><DataTrigger Binding="{Binding RequiresPowerNotifications}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+      <TabControl x:Name="DashboardTabs" SelectedIndex="0" Style="{DynamicResource Nexalyt.Navigation}" AutomationProperties.Name="Dashboard sections">
+        <TabItem x:Name="LiveTab" Header="_Overview" Tag="{StaticResource Nexalyt.IconOverview}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Live readings">
+          <ScrollViewer x:Name="DashboardScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+
+      <TextBlock Text="Overview" Style="{StaticResource Nexalyt.PageTitle}" />
+      <TextBlock Text="System activity and recent readings" Style="{StaticResource Nexalyt.PageSubtitle}" />
+      <GroupBox Header="Live monitoring" Margin="0,0,0,12">
+        <StackPanel>
       <StackPanel x:Name="RefreshPanel">
-        <TextBlock Text="{Binding Status}" FontSize="16" Margin="0,16,0,8" TextWrapping="Wrap"
+        <TextBlock Text="{Binding Status}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,5" TextWrapping="Wrap"
                    AutomationProperties.LiveSetting="Polite" />
-        <TextBlock Text="{Binding RefreshGuidance}" TextWrapping="Wrap" Margin="0,0,0,16"
+        <TextBlock Text="{Binding RefreshGuidance}" TextWrapping="Wrap" Margin="0,0,0,5"
                    AutomationProperties.LiveSetting="Polite" />
         <WrapPanel Margin="0,0,0,16">
           <WrapPanel.Style>
@@ -92,27 +136,15 @@
           <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
                   AutomationProperties.Name="Cancel current refresh" Style="{DynamicResource Nexalyt.ActionButton}" />
         </WrapPanel>
-        <StackPanel>
-          <TextBlock Text="{Binding RecordingStatus}" TextWrapping="Wrap" Margin="0,0,0,12" />
-
-          <Expander Header="Session details — RAM, not saved" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-            <TextBlock x:Name="RecordingDetailsText" Text="{Binding RecordingDetails}" TextWrapping="Wrap"
-                       AutomationProperties.Name="Captured session duration, source time and reading quality" />
-          </Expander>
-        </StackPanel>
         <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
           <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
         </Expander>
       </StackPanel>
-    </StackPanel>
-    </ScrollViewer>
-      <TabControl x:Name="DashboardTabs" SelectedIndex="0" Style="{DynamicResource Nexalyt.Navigation}" AutomationProperties.Name="Dashboard sections">
-        <TabItem x:Name="LiveTab" Header="_Live" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Live readings">
-          <ScrollViewer x:Name="DashboardScroll" VerticalScrollBarVisibility="Auto">
-          <StackPanel>
-      <TextBlock Text="Live readings" FontSize="20" FontWeight="SemiBold" Margin="0,8,0,12" />
+        </StackPanel>
+      </GroupBox>
+      <TextBlock Text="Current readings" Style="{StaticResource Nexalyt.SectionTitle}" Margin="0,0,0,10" />
       <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemContainerStyle>
           <Style TargetType="{x:Type ContentPresenter}">
             <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
@@ -120,6 +152,32 @@
         </ItemsControl.ItemContainerStyle>
 
       </ItemsControl>
+      <GroupBox Header="Recent CPU activity" Margin="0,0,0,12">
+        <Expander Header="Show Live trend" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0">
+          <ContentControl>
+            <ContentControl.Style>
+              <Style TargetType="ContentControl">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsExpanded, RelativeSource={RelativeSource AncestorType=Expander}}" Value="True">
+                    <Setter Property="Content" Value="{Binding}" />
+                    <Setter Property="ContentTemplate">
+                      <Setter.Value>
+                        <DataTemplate>
+                          <local:MetricHistoryChart Readings="{Binding RecentCpuReadings}" Unit="%" Height="160" Margin="0,10,0,0"
+                              Foreground="{DynamicResource Nexalyt.TextBrush}" Background="{DynamicResource Nexalyt.PanelBrush}"
+                              BorderBrush="{DynamicResource Nexalyt.BorderBrush}" LineBrush="{DynamicResource Nexalyt.AccentBrush}"
+                              AutomationProperties.Name="Recent CPU utilization from Live history"
+                              AutomationProperties.HelpText="Percent over source time in UTC. Historical values and missing samples are available on the History page." />
+                        </DataTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ContentControl.Style>
+          </ContentControl>
+        </Expander>
+      </GroupBox>
       <GroupBox x:Name="SystemOverviewPanel" Header="System Overview" Margin="0,8,0,12" Padding="12">
         <StackPanel>
           <ItemsControl x:Name="SystemOverviewItems" ItemsSource="{Binding Overview.PlatformEntries}">
@@ -166,33 +224,33 @@
           </StackPanel>
           </ScrollViewer>
         </TabItem>
-        <TabItem x:Name="HistoryTab" Header="_Sessions and History" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="History and RAM recording">
+        <TabItem x:Name="HistoryTab" Header="_History" Tag="{StaticResource Nexalyt.IconHistory}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="History and RAM recording">
           <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto">
           <StackPanel>
-      <GroupBox Header="Session files" Margin="0,8,0,8" Padding="12">
+      <TextBlock Text="History &amp; recording" Style="{StaticResource Nexalyt.PageTitle}" />
+      <TextBlock Text="Review recent readings or a captured session." Style="{StaticResource Nexalyt.PageSubtitle}" />
+      <GroupBox Header="Recording" Margin="0,0,0,12">
         <StackPanel>
-          <CheckBox Content="Save new recordings to disk (approved storage only)" IsChecked="{Binding SaveRecordingToDisk}"
-                    IsEnabled="{Binding CanChooseFileRecording}" AutomationProperties.Name="Explicitly choose file recording;off by default" Margin="0,0,0,8" />
-          <TextBlock Text="File sessions include supported numeric readings, available GPU/disk counters and startup source context. Display descriptions are omitted. Recording starts only by your choice." TextWrapping="Wrap" Margin="0,0,0,8" />
-          <TextBlock Text="{Binding FileRecordingSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <WrapPanel>
-            <Button x:Name="RefreshFilesButton" Content="_Refresh session files" Click="OnRefreshFiles" IsEnabled="{Binding CanUseFileLibrary}"
-                    AutomationProperties.Name="Read approved recording folder inventory" Style="{DynamicResource Nexalyt.ActionButton}" />
-            <Button x:Name="OpenFileButton" Content="_Open selected file" Click="OnOpenFile" IsEnabled="{Binding CanOpenFile}"
-                    AutomationProperties.Name="Validate selected file and review historical samples" Style="{DynamicResource Nexalyt.ActionButton}" />
-            <Button x:Name="DeleteFileButton" Content="_Delete selected file…" Click="OnDeleteFile" IsEnabled="{Binding CanDeleteFile}"
-                    AutomationProperties.Name="Preview irreversible deletion of the exact selected recording file" Style="{DynamicResource Nexalyt.ActionButton}" />
-          </WrapPanel>
-          <ListBox x:Name="SavedFileSelector" ItemsSource="{Binding SavedFiles}" SelectedItem="{Binding SelectedFile,Mode=TwoWay}" DisplayMemberPath="Label"
-                   IsEnabled="{Binding CanUseFileLibrary}" MaxHeight="180" Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}"
-                   BorderBrush="{DynamicResource Nexalyt.BorderBrush}" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                   ScrollViewer.CanContentScroll="True" AutomationProperties.Name="App recording files;incomplete and unvalidated states are explicit" Margin="0,8,0,8" />
-          <Expander Header="Advanced Details — recording and storage" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-            <TextBlock Text="{Binding FileRecordingDetails}" TextWrapping="Wrap" />
+        <StackPanel>
+          <TextBlock Text="{Binding RecordingHeadline}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4" />
+          <TextBlock Text="RAM sessions are cleared when Nexalyt closes. Stopping a recording keeps Live running."
+                     TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+
+          <Expander Header="Advanced Details — current session" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <StackPanel>
+              <TextBlock Text="{Binding RecordingStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
+              <TextBlock x:Name="RecordingDetailsText" Text="{Binding RecordingDetails}" TextWrapping="Wrap"
+                         AutomationProperties.Name="Captured session duration, source time and reading quality" />
+            </StackPanel>
           </Expander>
         </StackPanel>
+          <WrapPanel Margin="0,8,0,0">
+            <Button x:Name="ClearRecordingButton" Content="_Delete selected RAM session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
+                    AutomationProperties.Name="Clear only the captured RAM session" Style="{DynamicResource Nexalyt.ActionButton}" />
+          </WrapPanel>
+        </StackPanel>
       </GroupBox>
-      <GroupBox Header="History and session review" Margin="0,8,0,0" Padding="12">
+      <GroupBox Header="Review readings" Margin="0,8,0,0" Padding="12">
         <StackPanel>
           <CheckBox Content="View selected session instead of recent Live history" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
                     AutomationProperties.Name="Switch between selected session and rolling Live history" Margin="0,0,0,8" />
@@ -234,7 +292,7 @@
             <Expander Header="Values at selected time — historical" Style="{DynamicResource Nexalyt.AdvancedDetails}">
               <ItemsControl x:Name="HistorySampleCards" ItemsSource="{Binding HistorySampleCards}"
                             ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               </ItemsControl>
             </Expander>
           </StackPanel>
@@ -262,7 +320,7 @@
                 </DataGrid.Columns>
               </DataGrid>
               <ItemsControl ItemsSource="{Binding HistoryStorageCards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               </ItemsControl>
               <Expander Header="Advanced Details — recorded source context" Style="{DynamicResource Nexalyt.AdvancedDetails}">
                 <TextBlock Text="{Binding HistorySourceDetails}" TextWrapping="Wrap" />
@@ -327,13 +385,38 @@
           </Expander>
         </StackPanel>
       </GroupBox>
+      <GroupBox Header="Session files" Margin="0,8,0,8" Padding="12">
+        <StackPanel>
+          <CheckBox Content="Save new recordings to disk (approved storage only)" IsChecked="{Binding SaveRecordingToDisk}"
+                    IsEnabled="{Binding CanChooseFileRecording}" AutomationProperties.Name="Explicitly choose file recording;off by default" Margin="0,0,0,8" />
+          <TextBlock Text="Save a copy to the approved folder when file recording is available. A recording starts only when you choose Start Recording." TextWrapping="Wrap" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding FileRecordingSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <WrapPanel>
+            <Button x:Name="RefreshFilesButton" Content="_Refresh session files" Click="OnRefreshFiles" IsEnabled="{Binding CanUseFileLibrary}"
+                    AutomationProperties.Name="Read approved recording folder inventory" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="OpenFileButton" Content="_Open selected file" Click="OnOpenFile" IsEnabled="{Binding CanOpenFile}"
+                    AutomationProperties.Name="Validate selected file and review historical samples" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button x:Name="DeleteFileButton" Content="_Delete selected file…" Click="OnDeleteFile" IsEnabled="{Binding CanDeleteFile}"
+                    AutomationProperties.Name="Preview irreversible deletion of the exact selected recording file" Style="{DynamicResource Nexalyt.ActionButton}" />
+          </WrapPanel>
+          <ListBox x:Name="SavedFileSelector" ItemsSource="{Binding SavedFiles}" SelectedItem="{Binding SelectedFile,Mode=TwoWay}" DisplayMemberPath="Label"
+                   IsEnabled="{Binding CanUseFileLibrary}" MaxHeight="180" Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}"
+                   BorderBrush="{DynamicResource Nexalyt.BorderBrush}" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                   ScrollViewer.CanContentScroll="True" AutomationProperties.Name="App recording files;incomplete and unvalidated states are explicit" Margin="0,8,0,8" />
+          <Expander Header="Advanced Details — recording and storage" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock Text="{Binding FileRecordingDetails}" TextWrapping="Wrap" />
+          </Expander>
+        </StackPanel>
+      </GroupBox>
           </StackPanel>
           </ScrollViewer>
         </TabItem>
-        <TabItem x:Name="HardwareTab" Header="_Hardware" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="GPU and storage sources">
+        <TabItem x:Name="HardwareTab" Header="Ha_rdware" Tag="{StaticResource Nexalyt.IconHardware}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="GPU and storage sources">
           <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto">
           <StackPanel>
-      <Expander Header="Sources and availability" IsExpanded="False" Margin="0,8,0,12" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+      <TextBlock Text="Hardware" Style="{StaticResource Nexalyt.PageTitle}" />
+      <TextBlock Text="Graphics, disk activity and storage health by source." Style="{StaticResource Nexalyt.PageSubtitle}" />
+      <Expander x:Name="HardwareCoverageExpander" Header="Sources and availability" IsExpanded="False" Margin="0,8,0,12" Style="{DynamicResource Nexalyt.AdvancedDetails}">
         <StackPanel>
           <TextBlock Text="Preview coverage, not a hardware support verdict. Current values and exact failures are shown below. N/A is not zero or a hardware fault." TextWrapping="Wrap" Margin="0,0,0,8" />
           <ItemsControl x:Name="HardwareCoverageItems" ItemsSource="{Binding HardwareCoverage}">
@@ -465,10 +548,12 @@
           </StackPanel>
           </ScrollViewer>
         </TabItem>
-        <TabItem x:Name="DetailsTab" Header="_Details" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Lifecycle and resource diagnostics">
+        <TabItem x:Name="DetailsTab" Header="_Details" Tag="{StaticResource Nexalyt.IconDetails}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Lifecycle and resource diagnostics">
           <ScrollViewer x:Name="DetailsScroll" VerticalScrollBarVisibility="Auto">
           <StackPanel>
-      <Expander Header="Advanced Details - diagnostics" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+      <TextBlock Text="Advanced details" Style="{StaticResource Nexalyt.PageTitle}" />
+      <TextBlock Text="Inspect collector status, safety limits and session diagnostics." Style="{StaticResource Nexalyt.PageSubtitle}" />
+      <Expander Header="Collector and diagnostics" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
         <StackPanel>
           <TextBlock Text="{Binding CollectorLifecycleDetails}" TextWrapping="Wrap" Margin="0,0,0,8" />
           <TextBlock Text="A resource guard failure keeps one small error context in RAM, even when optional event collection is off. It clears on a new session or Close." TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -488,6 +573,31 @@
                  Text="{Binding MonitoringNotice}" />
           </StackPanel>
           </ScrollViewer>
+        </TabItem>
+        <TabItem x:Name="SettingsTab" Header="Se_ttings" Tag="{StaticResource Nexalyt.IconSettings}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Nexalyt settings" Content="{Binding}">
+          <TabItem.ContentTemplate>
+            <DataTemplate>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                  <TextBlock Text="Settings" Style="{StaticResource Nexalyt.PageTitle}" />
+                  <TextBlock Text="Preferences apply to this window and reset when you close Nexalyt." Style="{StaticResource Nexalyt.PageSubtitle}" />
+                  <GroupBox Header="Appearance" Margin="0,0,0,12">
+                    <StackPanel>
+                      <CheckBox Content="Use compact top navigation" IsChecked="{Binding PreferTopNavigation, Mode=TwoWay}"
+                                AutomationProperties.HelpText="Narrow windows always use top navigation." Margin="0,0,0,8" />
+                      <TextBlock Text="Modern Dark follows Windows high contrast automatically." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+                    </StackPanel>
+                  </GroupBox>
+                  <GroupBox Header="Privacy and diagnostics">
+                    <StackPanel>
+                      <CheckBox Content="Collect diagnostics in RAM for this session" IsChecked="{Binding DiagnosticsEnabled, Mode=TwoWay}" Margin="0,0,0,8" />
+                      <TextBlock Text="Read diagnostics in Advanced details. Session recordings are controlled separately from History &amp; recording." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+                    </StackPanel>
+                  </GroupBox>
+                </StackPanel>
+              </ScrollViewer>
+            </DataTemplate>
+          </TabItem.ContentTemplate>
         </TabItem>
       </TabControl>
   </DockPanel>

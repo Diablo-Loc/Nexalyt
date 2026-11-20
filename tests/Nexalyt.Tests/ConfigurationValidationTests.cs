@@ -214,6 +214,7 @@ public sealed partial class ConfigurationValidationTests
         foreach (var element in document.Descendants())
         {
             var properties = element.Attributes().Where(attribute => attribute.Value.StartsWith("{Binding ", StringComparison.Ordinal))
+                .Where(attribute => !attribute.Value.Contains("RelativeSource=", StringComparison.Ordinal))
                 .Select(attribute => attribute.Value[9..^1].Split(',')[0]).ToList();
             if (element.Name.LocalName == "Binding" && element.Attribute("Path") is { } path) { properties.Add(path.Value); }
             foreach (var property in properties)
@@ -225,7 +226,8 @@ public sealed partial class ConfigurationValidationTests
                     count++;
                     continue;
                 }
-                var ownerTemplate = element.AncestorsAndSelf().FirstOrDefault(parent => parent.Name.LocalName == "DataTemplate");
+                var ownerTemplate = element.AncestorsAndSelf().FirstOrDefault(parent => parent.Name.LocalName == "DataTemplate" &&
+                    (parent.Attribute("DataType") is not null || parent.Parent?.Name.LocalName == "DataGrid.RowDetailsTemplate"));
                 XNamespace names = "http://schemas.microsoft.com/winfx/2006/xaml";
                 var counterGrid = element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid" &&
                     parent.Attribute(names + "Name")?.Value is "PerformanceCounterGrid" or "HistoryCounterGrid");

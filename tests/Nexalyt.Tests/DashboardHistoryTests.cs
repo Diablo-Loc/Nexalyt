@@ -198,7 +198,7 @@ public sealed class DashboardHistoryTests
         };
         try
         {
-            Assert.HasCount(4, tabs.Items); Assert.AreSame(live, tabs.SelectedItem);
+            Assert.HasCount(5, tabs.Items); Assert.AreSame(live, tabs.SelectedItem);
 
             var run = model.StartMonitoringAsync();
             var deadline = Stopwatch.StartNew();
@@ -226,6 +226,9 @@ public sealed class DashboardHistoryTests
                 }
             }
             Assert.IsTrue(model.ShowRecordedSession);
+            Assert.AreEqual(3, model.HistoryReadings.Count);
+            Assert.AreEqual(6, model.RecentCpuReadings.Count);
+            Assert.AreEqual(5L, model.RecentCpuReadings[^1].Sequence);
             model.HistorySelectionIndex = 0;
             Assert.AreEqual(1L, model.SelectedHistoryReading!.Sequence);
             model.ShowRecordedSession = false;
@@ -265,7 +268,8 @@ public sealed class DashboardHistoryTests
         var panel = (StackPanel)view.Content;
         var text = panel.Children.OfType<TextBlock>().ToArray();
         var advanced = panel.Children.OfType<Expander>().Single();
-        var details = ((StackPanel)advanced.Content).Children.OfType<TextBlock>().ToArray();
+        var detailsHost = (ContentControl)advanced.Content;
+        TextBlock[] details = [];
         var card = model.Cards[0];
         view.DataContext = card;
         view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
@@ -275,12 +279,22 @@ public sealed class DashboardHistoryTests
             Assert.AreEqual("Unavailable", text[0].Text);
             StringAssert.Contains(text[1].Text, "Live monitoring is not enabled");
             Assert.IsFalse(text.Any(item => item.Text.Contains(card.Reason, StringComparison.Ordinal)));
+            Assert.IsNull(detailsHost.Content);
+            Assert.IsNull(detailsHost.ContentTemplate);
+            advanced.IsExpanded = true;
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            Assert.AreSame(card, detailsHost.Content);
+            Assert.IsNotNull(detailsHost.ContentTemplate);
+            var detailsPanel = (StackPanel)detailsHost.ContentTemplate.LoadContent();
+            detailsPanel.DataContext = detailsHost.Content;
+            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+            details = detailsPanel.Children.OfType<TextBlock>().ToArray();
             Assert.AreEqual(card.Reason, details[0].Text);
             Assert.AreEqual(card.SourceDetails, details[1].Text);
             Assert.AreEqual(card.TimingDetails, details[2].Text);
-            advanced.IsExpanded = true;
-            view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
-            Assert.AreEqual(card.SourceDetails, details[1].Text);
+            advanced.IsExpanded = false;
+            Assert.IsNull(detailsHost.Content);
+            Assert.IsNull(detailsHost.ContentTemplate);
             Assert.AreEqual(card.Observation!.SessionId.ToString("D"), model.HistoryReadings[0].SessionId.ToString("D"));
         }
         finally

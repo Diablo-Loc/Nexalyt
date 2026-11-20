@@ -1318,7 +1318,20 @@ public sealed class MonitoringSessionTests
             }
             var first = boxes[0].TransformToAncestor(cards).Transform(new Point());
             var second = boxes[1].TransformToAncestor(cards).Transform(new Point());
-            Assert.AreEqual(first.Y, second.Y, 1); Assert.IsTrue(second.X > first.X);
+            if (width < 730)
+            {
+                Assert.IsTrue(window.NarrowLayout);
+                Assert.AreEqual(1, window.ReadingColumns);
+                Assert.AreEqual(first.X, second.X, 1);
+                Assert.IsTrue(second.Y > first.Y);
+            }
+            else
+            {
+                Assert.IsFalse(window.NarrowLayout);
+                Assert.AreEqual(2, window.ReadingColumns);
+                Assert.AreEqual(first.Y, second.Y, 1);
+                Assert.IsTrue(second.X > first.X);
+            }
             var grid = (DataGrid)window.FindName("HistoryGrid"); Assert.HasCount(2, grid.Items);
             Assert.IsTrue(grid.IsReadOnly && grid.EnableRowVirtualization && grid.EnableColumnVirtualization);
             Assert.IsFalse(model.CanStartRecording); Assert.IsFalse(model.CanStopRecording);

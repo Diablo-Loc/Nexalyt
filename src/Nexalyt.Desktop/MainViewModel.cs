@@ -375,6 +375,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public int RecordedFrameCount => _recordedFrames.Count;
     public int RecordingPayloadBytes => _recordedBytes;
     public string RecordingDetails { get; private set; } = "No captured RAM session.";
+    public string RecordingHeadline => $"RAM recording · {_recordingOutcome} · {RecordedFrameCount} samples";
     public string RecordingStatus { get; private set; } = string.Empty;
     public bool ShowRecordedSession
     {
@@ -502,7 +503,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         foreach (var name in new[] { nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanClearRecording), nameof(HasRecordedSession),
             nameof(RecordedSessions), nameof(SelectedRecordedSession), nameof(CanSelectRecordedSession), nameof(TotalRecordedFrames), nameof(TotalRecordingPayloadBytes),
             nameof(FileRecordingSummary), nameof(CanChooseFileRecording), nameof(CanUseFileLibrary), nameof(CanOpenFile), nameof(CanDeleteFile),
-            nameof(RecordedFrameCount), nameof(RecordingPayloadBytes), nameof(RecordingStatus), nameof(RecordingDetails), nameof(ShowRecordedSession) })
+            nameof(RecordedFrameCount), nameof(RecordingPayloadBytes), nameof(RecordingHeadline), nameof(RecordingStatus), nameof(RecordingDetails), nameof(ShowRecordedSession) })
         { PropertyChanged?.Invoke(this, new(name)); }
     }
     private bool CanUseIdleHistory => !_monitoringPreparation && (!_stopping || (_preserveStoppedHistory && State == DashboardState.Stopped)) && _drained is null;
@@ -1615,6 +1616,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private static readonly string[] HistorySelectionProperties = [nameof(HistorySelectionMaximum), nameof(HasHistorySamples),
         nameof(HistorySelectionIndex), nameof(SelectedHistoryReading), nameof(SelectedHistoryTableReading), nameof(HistorySampleCards), nameof(HistorySelectionStatus), nameof(FollowLatestHistory),
         nameof(HistoryCounterRows), nameof(HistoryStorageCards), nameof(HistorySourceSummary), nameof(HistorySourceDetails)];
-    private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
+    private static readonly string[] HistoryProperties = [nameof(RecentCpuReadings), nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory), nameof(HistoryChartCaption)];
 }

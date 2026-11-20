@@ -1,6 +1,6 @@
 # Nexalyt — current progress
 
-Updated 2026-11-20 (Asia/Saigon). Phase 00 remains Conditional PASS. Phase 01 development is closed by Product Owner decision. The bounded Development Preview is the accepted handoff scope. Private Beta and Commercial Release remain unqualified. The nine product groups and Phase 00–06 roadmap remain in scope.
+Updated 2026-11-20 (Asia/Saigon). Phase 00 remains Conditional PASS. Phase 01 is Conditional Complete by Product Owner decision. The bounded Development Preview is the accepted handoff scope. Private Beta and Commercial Release remain unqualified. The nine product groups and Phase 00–06 roadmap remain in scope.
 
 | Milestone | Current deliverable and evidence | Acceptance gap |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Receipts are under `artifacts/hardware-recording-closeout-20261116-01`. The prev
 
 ## Phase 01 closed for development — 2026-11-20
 
-**Development status: Closed (Conditional PASS).** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.
+**Development status: Conditional Complete.** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.
 
 | Gate | Result | Evidence or remaining action |
 | --- | --- | --- |
@@ -38,8 +38,16 @@ Receipts are under `artifacts/hardware-recording-closeout-20261116-01`. The prev
 | C — Recording and HR12 | Pass for tested private NTFS operations; HR12 open for release | New synthetic files exercised fault preservation, validation and exact deletion. The previous app saved and replayed real files, and the new codec preserves sensor context in fixtures. Recordings stay opt-in. Deployment on a serviced client and the full release storage review remain. The approved equal-account alias risk is explicit. |
 | D — Dashboard | Pass for the observed standard-scale workflow; partial qualification | Live, source rows, metric selection, a chart and recorded timeline observed. Cross-DPI, keyboard and accessibility qualification still needs the serviced test environment. |
 | E — Resource, endurance and M03 | CPU short screen pass; working set above target; remainder open | Three eligible points over 60.315 s gave UI+collector CPU 0.333% of capacity, resident sum 364.9–376.2 MiB versus 200 MiB, private sum 264.2–274.0 MiB and UI managed allocations 26.38 MiB/s. Resident sum can double count shared pages. The UI alone was above 200 MiB. Managed heap stayed 10.6–17.9 MiB in this interval; this does not establish absence of leaks. Dispatcher samples are not input/render p95. Do not infer 8 hours, system suspend/resume or dGPU sleep behavior from this run. |
-| F — Handoff | Inactive Preview available | The handoff package is artifacts/Nexalyt-Phase01-Qualification-20261120 from build checkpoint 0f5b35b, with 14 checksummed artifacts. Phase 02 is the next roadmap work item. Commercial signing/security review is separate. |
+| F — Handoff | Inactive Preview available | The handoff package is artifacts/Nexalyt-Phase01-Qualification-20261120 from build checkpoint 0f5b35b, with 14 checksummed artifacts. The owner accepts the Modern Dark UI foundation before any Phase 02 implementation. Commercial signing/security review is separate. |
 
 The release backlog starts with profiling the measured memory and allocation overhead on the reference build and verifying the budget in quiet measurements. Run the serviced x64 Windows 11 suite and physical hardware parity/sleep/wake on their applicable environments. Use an explicitly scoped endurance run with preserved watchdog, resource aborts and private storage opt-in. The existing Preview stops at 600 reads or 600 seconds. There is no equivalent eight-hour receipt from combining short runs. The present Windows 11 Home 23H2 is out of Microsoft servicing, so repeat runs on this machine cannot close M03. See the [Microsoft lifecycle table](https://learn.microsoft.com/en-us/lifecycle/products/windows-11-home-and-pro).
 
 The quiet-run summary and separate controller receipts are under `artifacts/hardware-recording-closeout-20261116-01` with prefix `sensors-closeout-resources-20261120`. Prior reference results are in `artifacts/mvp1-session-follow-through-20261102-01/session-1-analysis-v2.json`.
+
+## Modern Dark UI foundation
+
+The independent UI preview is packaged at `artifacts/Nexalyt-ModernDark-20261120`. The previous bounded Preview is preserved. Overview, History & Recording, Hardware, Advanced Details and Settings share one WPF navigation shell. Navigation moves to the top at narrow widths or when selected in Settings. Overview expands a CPU chart from existing rolling history. History still supports metric selection, comparison and session replay. Technical details are disclosed on demand. Settings are in memory. The UI package is inactive by default.
+
+The bounded comparison uses the same machine, runtime and window size. It compares ten one-second points after five seconds of settling with Live off and no UI automation or interaction during sampling. The old UI used 208.8–210.0 MiB working set and 156.1–156.4 MiB private commit. See `artifacts/modern-dark-20261120/ui-resource-comparison.json` for the new package and raw points. Working set includes resident shared pages. Private commit includes paged-out memory. Shared residency cannot be computed by subtracting these metrics. The 200 MiB active budget is unchanged and remains unqualified. Gaming Lab runtime qualification remains on hold.
+
+The owner reviews this UI foundation before Phase 02. The Phase 01 accuracy, resource, endurance, sleep/wake, M03, HR12 and release review entries remain open. Revisit Phase 01 for serious defects, direct dependencies or scheduled qualification.
