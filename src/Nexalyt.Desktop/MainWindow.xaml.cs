@@ -35,6 +35,10 @@ public partial class MainWindow : Window
     public static readonly DependencyProperty ReadingColumnsProperty = DependencyProperty.Register(
         nameof(ReadingColumns), typeof(int), typeof(MainWindow), new PropertyMetadata(2));
 
+    public static readonly DependencyProperty WideOverviewProperty = DependencyProperty.Register(
+        nameof(WideOverview), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+
+    public bool WideOverview => (bool)GetValue(WideOverviewProperty);
     public bool NarrowLayout => (bool)GetValue(NarrowLayoutProperty);
     public int ReadingColumns => (int)GetValue(ReadingColumnsProperty);
 
@@ -43,6 +47,8 @@ public partial class MainWindow : Window
         var width = e.NewSize.Width;
         var narrow = width < 730;
         var columns = narrow ? 1 : width >= 1060 ? 3 : 2;
+        var wideOverview = width >= 1180;
+        if (WideOverview != wideOverview) { SetValue(WideOverviewProperty, wideOverview); }
         if (NarrowLayout != narrow) { SetValue(NarrowLayoutProperty, narrow); }
         if (ReadingColumns != columns) { SetValue(ReadingColumnsProperty, columns); }
     }
@@ -68,7 +74,7 @@ public partial class MainWindow : Window
                 System.Diagnostics.Stopwatch.GetTimestamp());
         }));
         InitializeComponent();
-        foreach (var key in new[] { "Surface", "Panel", "Control", "Text", "Muted", "Border", "Accent" })
+        foreach (var key in new[] { "Surface", "Panel", "Control", "Text", "Muted", "Border", "Accent", "Cyan", "Violet", "Positive", "NavigationSelected", "Primary", "Brand" })
         { _darkBrushes.Add(key, Resources["Nexalyt." + key + "Brush"]); }
         ApplyContrastTheme(SystemParameters.HighContrast);
         DataContext = viewModel;
@@ -123,6 +129,7 @@ public partial class MainWindow : Window
                 "Surface" => SystemColors.WindowBrush,
                 "Panel" or "Control" => SystemColors.ControlBrush,
                 "Accent" => SystemColors.HighlightBrush,
+                "NavigationSelected" or "Primary" => SystemColors.ControlBrush,
                 "Muted" => SystemColors.GrayTextBrush,
                 _ => SystemColors.WindowTextBrush,
             };
@@ -185,7 +192,23 @@ public partial class MainWindow : Window
     private async void OnStartRecording(object sender, RoutedEventArgs e)
     {
         if (!_viewModel.CanStartRecording) { return; }
-        await _viewModel.StartRecordingAsync(); HistoryTab.IsSelected = true; HistoryScroll.ScrollToTop();
+        await _viewModel.StartRecordingAsync();
+        if (ReferenceEquals(sender, StartRecordingButton)) { ShowHistory(); }
+    }
+
+    private void ShowHistory()
+    {
+        HistoryTab.IsSelected = true;
+        HistoryScroll.ScrollToTop();
+    }
+
+    private void OnShowHistory(object sender, RoutedEventArgs e) => ShowHistory();
+
+    private void OnShowRamSession(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanSelectRecordedSession || sender is not FrameworkElement { DataContext: RamRecordingSession session }) { return; }
+        _viewModel.SelectedRecordedSession = session;
+        ShowHistory();
     }
     private async void OnStopRecording(object sender, RoutedEventArgs e)
     {

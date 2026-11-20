@@ -988,7 +988,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         {
             if (renew) { await RenewSessionAsync(token); _monitoringUsed = true; }
             NotifyMonitoring();
-            started = _time.GetTimestamp();
+            started = _time.GetTimestamp(); _overviewLiveStartedAt = started;
             while (MonitoringSamples < MonitoringSampleLimit && !_stopping && _time.GetElapsedTime(started.Value) < MonitoringTimeLimit)
             {
                 token.ThrowIfCancellationRequested();
@@ -1051,13 +1051,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private void NotifyMonitoringSample()
     {
         PropertyChanged?.Invoke(this, new(nameof(MonitoringSamples)));
+        PropertyChanged?.Invoke(this, new(nameof(LiveIndicator)));
+        PropertyChanged?.Invoke(this, new(nameof(LiveElapsed)));
         if (!IsPrivatePreview) { PropertyChanged?.Invoke(this, new(nameof(Status))); } // Legacy lab counter.
         else if (MonitoringSamples == 1) { PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance))); }
     }
 
     private void NotifyMonitoring()
     {
-        foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails) })
+        foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(LiveIndicator), nameof(LiveElapsed), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails) })
         {
             PropertyChanged?.Invoke(this, new(name));
         }
@@ -1391,14 +1393,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         finally { _updatingHistory = false; }
     }
 
-    private string DescribeHistoryStatistics()
+    private string DescribeHistoryStatistics() => DescribeStatistics(_historyReadings, overview: false);
+
+    private static string DescribeStatistics(IReadOnlyList<MetricObservation> readings, bool overview)
     {
-        if (_historyReadings.Count == 0) { return "No retained numeric samples."; }
-        var unit = _historyReadings[0].Measurement.Unit;
+        if (readings.Count == 0) { return "No retained numeric samples."; }
+        var unit = readings[0].Measurement.Unit;
         if (unit is "bool" or "bitmask") { return "Statistics are not calculated for status/bitmask readings."; }
         var count = 0; var measured = false; var synthetic = false;
         double minimum = double.PositiveInfinity, maximum = double.NegativeInfinity, mean = 0;
-        foreach (var item in _historyReadings)
+        foreach (var item in readings)
         {
             var reading = item.Measurement;
             if (reading.Value is not { } value || reading.Quality is not (MeasurementQuality.Measured or MeasurementQuality.Synthetic)) { continue; }
@@ -1409,7 +1413,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         if (count == 0) { return "No retained numeric samples; missing or invalid values are excluded."; }
         if (measured && synthetic) { return "Statistics unavailable: measured and test values are mixed."; }
         return string.Create(CultureInfo.InvariantCulture,
-            $"{(synthetic ? "Supplied test samples" : "Historical measured samples")}: Min {minimum:G6} | Max {maximum:G6} | Avg (sample mean) {mean:G6} {unit} | {count}/{_historyReadings.Count} numeric. Not time-weighted or Live.");
+            $"{(synthetic ? "Supplied test samples" : "Historical measured samples")}: Min {minimum:G6} | Max {maximum:G6} | Avg (sample mean) {mean:G6} {unit} | {count}/{readings.Count} numeric. {(overview ? "Rolling history, not time-weighted." : "Not time-weighted or Live.")}");
     }
 
     private void NotifyHistory()
@@ -1430,6 +1434,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         {
             PropertyChanged?.Invoke(this, new(nameof(Cards)));
         }
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpu)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewRam)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewDisk)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingsText)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingSummary)));
         if (!_monitoringEnabled || State != DashboardState.Ready) { PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance))); }
@@ -1507,6 +1514,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         _counterChanged = false;
         try
         {
+            PropertyChanged?.Invoke(this, new(nameof(OverviewGpu)));
+            PropertyChanged?.Invoke(this, new(nameof(OverviewGpuStatus)));
             // Stable ItemsSource already observes bounded slot changes;no redundant reset or state announcement.
             if (_counterPresentationFailed) { PropertyChanged?.Invoke(this, new(nameof(CounterRows))); }
             var status = CounterStatus; var details = CounterDetails;
@@ -1611,11 +1620,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
     }
 
-    private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(ReadingSummary), nameof(RefreshGuidance),
+    private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(LiveIndicator), nameof(LiveElapsed), nameof(ReadingSummary), nameof(RefreshGuidance),
         nameof(HistoryChartCaption), nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails)];
     private static readonly string[] HistorySelectionProperties = [nameof(HistorySelectionMaximum), nameof(HasHistorySamples),
         nameof(HistorySelectionIndex), nameof(SelectedHistoryReading), nameof(SelectedHistoryTableReading), nameof(HistorySampleCards), nameof(HistorySelectionStatus), nameof(FollowLatestHistory),
         nameof(HistoryCounterRows), nameof(HistoryStorageCards), nameof(HistorySourceSummary), nameof(HistorySourceDetails)];
-    private static readonly string[] HistoryProperties = [nameof(RecentCpuReadings), nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
+    private static readonly string[] HistoryProperties = [nameof(OverviewReadings), nameof(OverviewStatistics), nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory), nameof(HistoryChartCaption)];
 }

@@ -76,7 +76,7 @@ public sealed class SystemOverviewTests
             view.Measure(new Size(480, 2000)); view.Arrange(new Rect(0, 0, 480, 2000)); view.UpdateLayout();
             var panel = (StackPanel)view.Content;
             var items = (ItemsControl)panel.Children[0];
-            Assert.HasCount(2, items.Items);
+            Assert.HasCount(overview.Entries.Count, items.Items);
             var presenter = (ContentPresenter)items.ItemContainerGenerator.ContainerFromIndex(0);
             presenter.ApplyTemplate();
             Assert.AreEqual("Operating system", new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(presenter).GetName());

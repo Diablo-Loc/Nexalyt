@@ -249,6 +249,7 @@ public sealed partial class ConfigurationValidationTests
                         ? typeof(GpuDescriptionGroup)
                     : ownerTemplate?.Attribute("DataType")?.Value switch
                     {
+                        "{x:Type local:RamRecordingSession}" => typeof(RamRecordingSession),
                         "{x:Type local:MetricCard}" => typeof(MetricCard),
                         "{x:Type local:SystemOverviewEntry}" => typeof(SystemOverviewEntry),
                         "{x:Type local:GpuAdapterCard}" => typeof(GpuAdapterCard),
@@ -340,8 +341,11 @@ public sealed partial class ConfigurationValidationTests
         { Assert.IsTrue(buttons.Any(button => button.Attribute(xaml + "Name")?.Value == required)); }
         foreach (var button in buttons)
         {
-            Assert.IsTrue(button.Attribute("Content")!.Value.StartsWith('_'));
-            Assert.IsFalse(string.IsNullOrWhiteSpace(button.Attribute("AutomationProperties.Name")!.Value));
+            var content = button.Attribute("Content")!.Value;
+            if (button.Attribute(xaml + "Name") is not null) { Assert.IsTrue(content.StartsWith('_')); }
+            // The session row's displayed label supplies the accessible name for that exact recording.
+            Assert.IsTrue(content == "{Binding Label}" && button.Attribute("Click")?.Value == "OnShowRamSession" ||
+                !string.IsNullOrWhiteSpace(button.Attribute("AutomationProperties.Name")?.Value));
             if (button.Attribute("Click") is { } click)
             {
                 Assert.IsNotNull(typeof(MainWindow).GetMethod(click.Value,

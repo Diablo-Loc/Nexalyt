@@ -110,6 +110,7 @@
     "src/Nexalyt.Desktop/MainViewModel.cs",
     "src/Nexalyt.Desktop/MetricCard.cs",
     "src/Nexalyt.Desktop/RamRecordingSession.cs",
+    "src/Nexalyt.Desktop/MetricDial.cs",
     "src/Nexalyt.Desktop/MetricHistoryChart.cs",
     "src/Nexalyt.Desktop/MainWindow.xaml",
     "src/Nexalyt.Desktop/MainWindow.xaml.cs",

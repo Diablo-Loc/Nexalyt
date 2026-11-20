@@ -45,6 +45,8 @@ public sealed class MetricCard
         _ => Capability.MetricId,
     };
 
+    public double? NumericValue => Quality is MeasurementQuality.Measured or MeasurementQuality.Synthetic ? Observation?.Measurement.Value : null;
+
     public string ValueText => Quality is MeasurementQuality.Measured or MeasurementQuality.Synthetic
         ? (Capability.MetricId, Observation!.Measurement.Value!.Value) switch
         {

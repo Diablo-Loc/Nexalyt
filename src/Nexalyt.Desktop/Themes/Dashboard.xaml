@@ -1,13 +1,30 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- Presentation only: frozen brushes, native input semantics, no animations/effects/background work. -->
-  <SolidColorBrush x:Key="Nexalyt.SurfaceBrush" Color="#101318" />
-  <SolidColorBrush x:Key="Nexalyt.PanelBrush" Color="#191E27" />
-  <SolidColorBrush x:Key="Nexalyt.ControlBrush" Color="#232C39" />
+  <SolidColorBrush x:Key="Nexalyt.SurfaceBrush" Color="#070D1B" />
+  <SolidColorBrush x:Key="Nexalyt.PanelBrush" Color="#101C2D" />
+  <SolidColorBrush x:Key="Nexalyt.ControlBrush" Color="#1A2A41" />
   <SolidColorBrush x:Key="Nexalyt.TextBrush" Color="#EDF2FA" />
-  <SolidColorBrush x:Key="Nexalyt.MutedBrush" Color="#ADB9CB" />
-  <SolidColorBrush x:Key="Nexalyt.BorderBrush" Color="#384456" />
-  <SolidColorBrush x:Key="Nexalyt.AccentBrush" Color="#92BFFF" />
+  <SolidColorBrush x:Key="Nexalyt.MutedBrush" Color="#B3C3D9" />
+  <SolidColorBrush x:Key="Nexalyt.BorderBrush" Color="#293E58" />
+  <SolidColorBrush x:Key="Nexalyt.AccentBrush" Color="#7EB9FF" />
+  <SolidColorBrush x:Key="Nexalyt.CyanBrush" Color="#41DCF6" />
+  <SolidColorBrush x:Key="Nexalyt.VioletBrush" Color="#BA91FF" />
+  <SolidColorBrush x:Key="Nexalyt.PositiveBrush" Color="#26DB94" />
+  <LinearGradientBrush x:Key="Nexalyt.NavigationSelectedBrush" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#302070" Offset="0" /><GradientStop Color="#133C6C" Offset="1" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Nexalyt.PrimaryBrush" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#6732D3" Offset="0" /><GradientStop Color="#3D42C8" Offset="1" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Nexalyt.BrandBrush" StartPoint="0,1" EndPoint="1,0">
+    <GradientStop Color="#388DFF" Offset="0" /><GradientStop Color="#9D4CFF" Offset="0.62" /><GradientStop Color="#C789FF" Offset="1" />
+  </LinearGradientBrush>
+  <Style x:Key="Nexalyt.StatusBadge" TargetType="Border">
+    <Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="10,5" />
+    <Setter Property="Background" Value="{DynamicResource Nexalyt.PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Nexalyt.BorderBrush}" /><Setter Property="BorderThickness" Value="1" />
+  </Style>
   <Style x:Key="Nexalyt.Dashboard" TargetType="Window">
     <Setter Property="Background" Value="{DynamicResource Nexalyt.SurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
@@ -40,6 +57,9 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <Style x:Key="Nexalyt.PrimaryButton" TargetType="Button" BasedOn="{StaticResource Nexalyt.ActionButton}">
+    <Setter Property="Background" Value="{DynamicResource Nexalyt.PrimaryBrush}" />
+  </Style>
   <Style x:Key="Nexalyt.Panel" TargetType="GroupBox">
     <Setter Property="Background" Value="{DynamicResource Nexalyt.PanelBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
@@ -62,6 +82,24 @@
     </Setter>
   </Style>
   <Style TargetType="GroupBox" BasedOn="{StaticResource Nexalyt.Panel}" />
+  <Style x:Key="Nexalyt.HighlightCard" TargetType="GroupBox" BasedOn="{StaticResource Nexalyt.Panel}">
+    <Setter Property="Padding" Value="11" />
+    <Setter Property="Margin" Value="0,0,8,8" />
+    <Setter Property="HeaderTemplate">
+      <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource Nexalyt.TextBrush}" /></DataTemplate></Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Nexalyt.DialValue" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style x:Key="Nexalyt.MetricNote" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="11" /><Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" /><Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Geometry x:Key="Nexalyt.IconStorage">M 2,5 H 18 V 15 H 2 Z M 4,11 H 9 M 14,11 H 16</Geometry>
+  <Geometry x:Key="Nexalyt.IconGaming">M 4,6 H 16 L 19,14 L 16,16 L 13,13 H 7 L 4,16 L 1,14 Z M 5,9 H 9 M 7,7 V 11 M 14,9 H 16</Geometry>
+  <Geometry x:Key="Nexalyt.IconPulse">M 1,10 H 5 L 8,4 L 11,16 L 14,10 H 19</Geometry>
+  <Geometry x:Key="Nexalyt.IconCleanup">M 5,11 L 12,3 L 15,5 L 10,12 L 15,16 H 3 Z M 5,11 L 10,12</Geometry>
+  <Geometry x:Key="Nexalyt.IconAbout">M 10,2 A 8,8 0 1 1 10,18 A 8,8 0 1 1 10,2 M 10,9 V 14 M 10,6 V 7</Geometry>
   <Style x:Key="Nexalyt.MetricCard" TargetType="GroupBox" BasedOn="{StaticResource Nexalyt.Panel}">
     <Setter Property="Margin" Value="0,0,12,12" />
   </Style>
@@ -204,9 +242,9 @@
       <Setter.Value>
         <ControlTemplate TargetType="TabControl">
           <DockPanel KeyboardNavigation.TabNavigation="Local" LastChildFill="True">
-            <Border x:Name="NavigationPane" Width="190" DockPanel.Dock="Left" Padding="8" CornerRadius="10"
+            <Border x:Name="NavigationPane" Width="224" DockPanel.Dock="Left" Padding="8" CornerRadius="10"
                     Background="{DynamicResource Nexalyt.PanelBrush}" BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="1">
-              <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="0" />
+              <ScrollViewer x:Name="NavigationScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="0" /></ScrollViewer>
             </Border>
             <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="20,0,0,0"
                               KeyboardNavigation.TabIndex="1" />
@@ -216,6 +254,7 @@
               <Setter TargetName="NavigationPane" Property="DockPanel.Dock" Value="Top" />
               <Setter TargetName="NavigationPane" Property="Width" Value="Auto" />
               <Setter TargetName="NavigationPane" Property="Padding" Value="4" />
+              <Setter TargetName="NavigationScroll" Property="VerticalScrollBarVisibility" Value="Disabled" />
               <Setter TargetName="PART_SelectedContentHost" Property="Margin" Value="0,14,0,0" />
             </Trigger>
           </ControlTemplate.Triggers>
@@ -241,16 +280,22 @@
         <ControlTemplate TargetType="TabItem">
           <Border x:Name="TabBorder" Background="{TemplateBinding Background}" BorderBrush="Transparent"
                   BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-            <StackPanel Orientation="Horizontal">
-              <Path Width="16" Height="16" Margin="0,0,9,0" Stretch="Uniform" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4"
-                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
-              <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
-            </StackPanel>
+            <DockPanel>
+              <Path DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,9,0" Stretch="Uniform" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Top" />
+              <StackPanel>
+                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center">
+                  <ContentPresenter.Resources><Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap" /></Style></ContentPresenter.Resources>
+                </ContentPresenter>
+                <TextBlock x:Name="Soon" FontSize="10" Foreground="{DynamicResource Nexalyt.MutedBrush}" Visibility="Collapsed" Text="Coming soon" />
+              </StackPanel>
+            </DockPanel>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource Nexalyt.ControlBrush}" /></Trigger>
+            <Trigger Property="AutomationProperties.ItemStatus" Value="Coming soon"><Setter TargetName="Soon" Property="Visibility" Value="Visible" /></Trigger>
             <Trigger Property="IsSelected" Value="True">
-              <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource Nexalyt.ControlBrush}" />
+              <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource Nexalyt.NavigationSelectedBrush}" />
               <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}" />
               <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
             </Trigger>

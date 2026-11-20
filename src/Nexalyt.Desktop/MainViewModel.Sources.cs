@@ -19,9 +19,31 @@ public sealed partial class MainViewModel
         }
     }
 
-    // The Live chart reads an existing rolling snapshot, independent of selected replay.
-    // This view holds no duplicate measurements or point controls and is only requested when displayed.
-    public IReadOnlyList<MetricObservation> RecentCpuReadings
+    private string _overviewMetric = "cpu.utilization";
+    private long? _overviewLiveStartedAt;
+
+    public IReadOnlyList<KeyValuePair<string, string>> OverviewMetrics { get; } = Array.AsReadOnly(
+        new KeyValuePair<string, string>[]
+        {
+            new("cpu.utilization", "CPU"),
+            new("memory.physical.used.percent", "RAM"),
+            new("battery.remaining", "Battery"),
+            new("storage.volume.available", "Drive space available"),
+        });
+
+    public string OverviewMetric
+    {
+        get => _overviewMetric;
+        set
+        {
+            if (value == _overviewMetric || !OverviewMetrics.Any(metric => metric.Key == value)) { return; }
+            _overviewMetric = value;
+            PropertyChanged?.Invoke(this, new(nameof(OverviewMetric)));
+            NotifyOverviewSeries();
+        }
+    }
+
+    public IReadOnlyList<MetricObservation> OverviewReadings
     {
         get
         {
@@ -29,14 +51,72 @@ public sealed partial class MainViewModel
             var observations = frames[0].Observations;
             for (var index = 0; index < observations.Count; index++)
             {
-                if (observations[index].Capability.MetricId == "cpu.utilization") { return new CpuTrendView(frames, index); }
+                if (observations[index].Capability.MetricId == _overviewMetric) { return new RollingMetricView(frames, index); }
             }
 
             return Array.Empty<MetricObservation>();
         }
     }
 
-    private sealed class CpuTrendView(IReadOnlyList<HistoryFrame> frames, int index) : IReadOnlyList<MetricObservation>
+    public string OverviewUnit => _overviewMetric == "storage.volume.available" ? "GiB" : "%";
+    public string OverviewStatistics => DescribeStatistics(OverviewReadings, overview: true);
+
+    public string LiveIndicator => !_monitoringEnabled ? "Live unavailable"
+        : _monitoringCancellation is not null && MonitoringSamples > 0 && State == DashboardState.Ready ? "Live"
+        : State is DashboardState.Stopped or DashboardState.Cancelled ? "Live paused"
+        : State == DashboardState.Faulted ? "Live interrupted"
+        : _monitoringCancellation is not null ? "Starting Live" : "Live inactive";
+    public string LiveElapsed => _monitoringCancellation is not null && MonitoringSamples > 0 &&
+        State == DashboardState.Ready && _overviewLiveStartedAt is { } start
+        ? _time.GetElapsedTime(start).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
+        : "—";
+
+    public MetricCard? OverviewCpu => FindOverviewCard("cpu.utilization");
+    public MetricCard? OverviewRam => FindOverviewCard("memory.physical.used.percent");
+    public MetricCard? OverviewDisk => FindOverviewCard("storage.volume.available");
+    public PerformanceCounterRow? OverviewGpu
+    {
+        get
+        {
+            PerformanceCounterRow? reading = null;
+            foreach (var row in CounterRows)
+            {
+                if (row.Observation.Kind != PerformanceCounterKind.NvidiaUtilization) { continue; }
+                if (reading is not null) { return null; } // Requires an unambiguous source-local device.
+                reading = row;
+            }
+            return reading;
+        }
+    }
+    public string OverviewGpuStatus => OverviewGpu is { } row
+        ? row.Quality switch
+        {
+            MeasurementQuality.Measured => row.Name,
+            MeasurementQuality.Synthetic => "Supplied test sample",
+            _ => "The device source could not report utilization. See Hardware Monitor.",
+        }
+        : _counterSnapshot?.Readings.Count(reading => reading.Kind == PerformanceCounterKind.NvidiaUtilization) > 1
+            ? "Multiple NVIDIA devices reported. See Hardware Monitor for individual readings."
+            : "No device-wide GPU utilization is available. See Hardware Monitor.";
+
+    private MetricCard? FindOverviewCard(string id)
+    {
+        foreach (var card in _cards)
+        {
+            if (card.Capability.MetricId == id) { return card; }
+        }
+        return null;
+    }
+
+    private void NotifyOverviewSeries()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(OverviewReadings)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewUnit)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewStatistics)));
+    }
+
+    // A view of the existing bounded frames, independent of the selected replay session.
+    private sealed class RollingMetricView(IReadOnlyList<HistoryFrame> frames, int index) : IReadOnlyList<MetricObservation>
     {
         public int Count => frames.Count;
         public MetricObservation this[int position] => frames[position].Observations[index];
