@@ -54,6 +54,9 @@ public sealed class DiagnosticBufferTests
         clock.Ticks = 29999; Assert.IsFalse(buffer.Resources(point)); Assert.AreEqual(count, buffer.Count);
         clock.Ticks = 30000; Assert.IsTrue(buffer.Resources(point)); Assert.AreEqual(count + 1, buffer.Count);
         StringAssert.Contains(buffer.Report, "uiPrivateMiB=1");
+        StringAssert.Contains(buffer.Report, "workerResidentMiB=2");
+        StringAssert.Contains(buffer.Report, "workerCpuMs=1");
+        StringAssert.Contains(buffer.Report, "dispatchMs=N/A");
         StringAssert.Contains(buffer.Report, "intervalCpuPct=N/A");
         StringAssert.Contains(buffer.Report, "CPU excludes unobserved worker tail");
         Assert.AreEqual(1, buffer.Report.Split("WorkerObserved;").Length - 1);
