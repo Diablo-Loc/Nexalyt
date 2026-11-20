@@ -139,7 +139,7 @@ public sealed class RecordingCodecTests
         var start = JsonNode.Parse(payloads[0])!; var data = JsonNode.Parse(payloads[1])!; var commit = JsonNode.Parse(payloads[2])!;
         switch (fault)
         {
-            case "duplicate": payloads[0] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(payloads[0]).Replace("\"schema\":2", "\"schema\":2,\"schema\":2", StringComparison.Ordinal)); break;
+            case "duplicate": payloads[0] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(payloads[0]).Replace("\"schema\":3", "\"schema\":3,\"schema\":3", StringComparison.Ordinal)); break;
             case "unknown": start["host"] = "PRIVATE-CANARY"; break;
             case "catalog": start["catalog"]![0]!["unit"] = "PRIVATE-CANARY"; break;
             case "profile": start["profile"] = "PRIVATE-CANARY"; break;
@@ -282,6 +282,27 @@ public sealed class RecordingCodecTests
         var read = RecordingCodec.Read(legacy);
         Assert.AreEqual(RecordingReadState.VerifiedInMemory, read.State); Assert.HasCount(1, read.Frames);
         Assert.IsNull(read.Frames[0].Sources); Assert.AreEqual(25d, read.Frames[0].Observations[0].Measurement.Value);
+    }
+
+    [TestMethod]
+    public void LegacySchemaTwoRemainsReadableButCannotSmuggleNewGpuKinds()
+    {
+        using var current = Encode([Frame(1)]); var legacyPayloads = Payloads(current.ToArray());
+        var header = JsonNode.Parse(legacyPayloads[0])!; header["schema"] = 2;
+        legacyPayloads[0] = Encoding.UTF8.GetBytes(header.ToJsonString());
+        using var legacy = Rechain(legacyPayloads, refreshDataDigest: true);
+        Assert.AreEqual(RecordingReadState.VerifiedInMemory, RecordingCodec.Read(legacy).State);
+
+        var numeric = Frame(1); var owner = numeric.Observations[0];
+        var reading = new PerformanceCounterReading(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00",
+            new("gpu.nvidia.temperature", 49, "°C", owner.Measurement.TimestampUtc, "NVIDIA.NVML/v1", MeasurementQuality.Measured));
+        var counters = new PerformanceCounterSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence, numeric.CaptureCompleted,
+            numeric.CaptureCompleted + 1, owner.TimestampFrequency, owner.Measurement.TimestampUtc, MeasurementQuality.Measured, [reading]);
+        Assert.AreEqual(HistoryResult.Accepted, numeric.TryAttachSources(null, counters, null, null, out var enriched));
+        using var encoded = Encode([enriched!]); var payloads = Payloads(encoded.ToArray());
+        header = JsonNode.Parse(payloads[0])!; header["schema"] = 2; payloads[0] = Encoding.UTF8.GetBytes(header.ToJsonString());
+        using var wrongSchema = Rechain(payloads, refreshDataDigest: true);
+        Assert.AreEqual(RecordingReadState.Corrupt, RecordingCodec.Read(wrongSchema).State);
     }
 
     private static HistoryFrame Frame(long sequence, double? value = 25, MeasurementQuality quality = MeasurementQuality.Measured, string? reason = null, string provider = WindowsObservationProvider.ProviderId)

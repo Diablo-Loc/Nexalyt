@@ -1,5 +1,7 @@
 # Third-party inventory and license review status
 
+The optional sensor Preview calls installed Windows DXCore and NVIDIA NVML libraries from System32. The Preview verifies the reviewed hashes and uses the user's existing driver installation. Packages do not copy or redistribute those DLLs. NVIDIA runtime support and final redistribution/release review remain separate. See the [NVIDIA NVML reference](https://docs.nvidia.com/deploy/nvml-api/latest/index.html).
+
 Phase 00 source archive không chứa SDK, NuGet binaries, sensor driver hoặc PresentMon executable. Restore tải test/build dependencies từ NuGet. Metadata/lock files không là legal clearance cho sản phẩm.
 
 | Component | Tình trạng | License / hành động cần làm |

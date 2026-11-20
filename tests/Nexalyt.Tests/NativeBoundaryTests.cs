@@ -8,7 +8,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeBoundaryTests
 {
-    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "NtSetInformationFile"];
+    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "NtSetInformationFile", "DXCoreCreateAdapterFactory", "nvmlInitWithFlags", "nvmlShutdown", "nvmlDeviceGetCount_v2", "nvmlDeviceGetHandleByIndex_v2", "nvmlDeviceGetMemoryInfo", "nvmlDeviceGetTemperature", "nvmlDeviceGetClockInfo", "nvmlDeviceGetPowerUsage", "nvmlDeviceGetPowerManagementLimitConstraints", "nvmlDeviceGetUtilizationRates"];
     private static readonly string[] ReaderNames = ["ReadCpu", "ReadPhysicalMemory", "ReadBattery"];
     private static Type Boundary => typeof(InactiveMeasurementProvider).Assembly.GetType(
         "Nexalyt.Modules.Telemetry.WindowsSystemReader", throwOnError: true)!;
@@ -17,7 +17,7 @@ public sealed class NativeBoundaryTests
         "Nexalyt.Modules.Telemetry.WindowsDisplayAdapterReader", throwOnError: true)!;
 
     [TestMethod]
-    public void OnlyTwentyOneApprovedPrivateSystem32ImportsExistAndNoneAreInvoked()
+    public void OnlyThirtyTwoApprovedPrivateSystem32ImportsExistAndNoneAreInvoked()
     {
         var imports = typeof(InactiveMeasurementProvider).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
@@ -35,6 +35,18 @@ public sealed class NativeBoundaryTests
                 Assert.AreEqual(method.Name is not ("NtCreateFile" or "NtSetInformationFile"), import.SetLastError);
                 Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
                 Assert.AreEqual(method.Name == "CreateFileW" ? typeof(Microsoft.Win32.SafeHandles.SafeFileHandle) : typeof(int), method.ReturnType);
+                continue;
+            }
+            if (method.DeclaringType == typeof(WindowsNativeGpuApi))
+            {
+                var dx = method.Name == "DXCoreCreateAdapterFactory";
+                Assert.IsTrue(method.IsPrivate && method.IsStatic);
+                Assert.AreEqual(dx ? "dxcore.dll" : "nvml.dll", import!.Value);
+                Assert.IsTrue(import.ExactSpelling); Assert.IsFalse(import.SetLastError);
+                Assert.AreEqual(method.Name, import.EntryPoint);
+                Assert.AreEqual(dx ? typeof(int) : typeof(uint), method.ReturnType);
+                Assert.AreEqual(dx ? CallingConvention.Winapi : CallingConvention.Cdecl, import.CallingConvention);
+                Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
                 continue;
             }
             var display = method.Name == "EnumDisplayDevicesW";

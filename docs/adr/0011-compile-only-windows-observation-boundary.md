@@ -1,5 +1,14 @@
 # ADR0011 - Compile-only Windows observation boundary
 
+## Sensor composition and measured quality — 2026-11-20
+
+The explicit sensor profile holds and verifies installed System32 DXCore/NVML libraries, with GPU wake consent. It combines the product's existing PDH disk rates, Windows display inventory and a device-scoped NVMe health snapshot with source-local DXCore/NVML readings. DXCore reports adapter type, dedicated capacity and maximum shared system memory. NVML reports framebuffer total/used, temperature, clocks, power and utilization, with no cross-API identity mapping or sleep inference. See [Microsoft DXCore properties](https://learn.microsoft.com/en-us/windows/win32/api/dxcore_interface/ne-dxcore_interface-dxcoreadapterproperty) and [NVIDIA device queries](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html).
+
+The first UI run reproduced a PDH warm-up/GPU provenance failure. The corrected UI run recorded 19 RAM frames and shut down normally. It also exposed successful 0 °C responses and a 590.006 W reported peak. For this ambient-cooled Preview, zero temperature is invalid. Power is admitted only within 125% of the same device's reported maximum power-management limit, up to the existing 1,500 W format ceiling. This is an outlier filter. The driver can omit the limit, in which case power is unavailable. The added read-only NVML constraints binding runs at most once per device, with a maximum of eight devices, under the existing factory watchdog. No setter, redistribution, driver install or process privilege change. Current results and constraints are tracked in PROJECT_STATUS.md.
+
+16Nov source review:owner extends current-machine source evaluation and permits dGPU wake. Device-scoped NVMe CODE/FIXTURE option reads StorageDeviceProperty0 on the same access0 handle,then StorageDeviceProtocolSpecificProperty50/RAE1 only for reported BusTypeNvme17. Legacy49/default and21imports unchanged;fixed query templates only,no scan/fallback/elevation.50NvmeAcquisition cases pass. Exact old/new pin and unchanged native-declaration suffix in artifacts/hardware-recording-closeout-20261116-01/storage-source-review.json. This is a new transport hypothesis,not proven cause/recovery of oldERROR_INVALID_FUNCTION1. Source evaluation runtime remains a separately recorded reviewed action under the latest owner grant.
+
+
 ## Integrated storage boundary and counter-only profile — 2026-11-15
 
 Ownercall_93219df9 CODE/FIXTURE permits existing filesystem NtSetInformationFile additionallyfixed selected-delete class13 on a validated consented handle;all21private declarations remain unchanged. Exact8storage sources plus host role are reviewed/pinned in NativeBoundary;all original read-only worker/parent/hardware import pins retained. Concrete policy/ABI correction and review receipts live in artifacts/phase01-integrated-completion-20261115-01. No actual new invocation or deletion inferred.

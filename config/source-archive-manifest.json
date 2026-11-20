@@ -202,6 +202,8 @@
     "src/Nexalyt.Modules.Telemetry/RecordingWorker.cs",
     "tests/Nexalyt.Tests/RecordingBackendTests.cs",
     "tests/Nexalyt.Tests/RecordingDashboardTests.cs",
-    "tests/Nexalyt.Tests/RecordingTransportTests.cs"
+    "tests/Nexalyt.Tests/RecordingTransportTests.cs",
+    "src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs",
+    "tests/Nexalyt.Tests/NativeGpuTests.cs"
   ]
 }

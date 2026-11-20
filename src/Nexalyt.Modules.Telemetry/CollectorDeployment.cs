@@ -8,10 +8,13 @@ public sealed class CollectorDeployment
 {
     private static readonly char[] PathSeparators = ['\\', '/'];
     private readonly KeyValuePair<string, byte[]>[] _files;
+    private readonly KeyValuePair<string, byte[]>[] _sensorFiles;
+    internal bool HasGpuLibraries => _sensorFiles.Length > 0;
+    internal bool EnablesNvidia => _sensorFiles.Any(file => file.Key == "nvml.dll");
     public string Executable { get; }
     internal string ExecutableHash => Convert.ToHexString(_files[0].Value);
 
-    public CollectorDeployment(string executable, IReadOnlyDictionary<string, string> reviewedHashes)
+    public CollectorDeployment(string executable, IReadOnlyDictionary<string, string> reviewedHashes, IReadOnlyDictionary<string, string>? sensorLibraries = null)
     {
         ArgumentNullException.ThrowIfNull(reviewedHashes);
         Executable = ValidateExecutablePath(executable);
@@ -22,6 +25,12 @@ public sealed class CollectorDeployment
         {
             throw new ArgumentException("CompleteDeploymentRequired", nameof(reviewedHashes));
         }
+        if (sensorLibraries is not null && (sensorLibraries.Count is < 1 or > 2 ||
+            !sensorLibraries.ContainsKey("dxcore.dll") || sensorLibraries.Keys.Any(name => name is not ("dxcore.dll" or "nvml.dll"))))
+        { throw new ArgumentException("SensorLibraryAllowlistRequired", nameof(sensorLibraries)); }
+        _sensorFiles = sensorLibraries is null ? [] : sensorLibraries.Select(file =>
+            new KeyValuePair<string, byte[]>(file.Key, file.Value is { Length: 64 } ? Convert.FromHexString(file.Value) :
+                throw new ArgumentException("SensorLibraryHashRequired", nameof(sensorLibraries)))).ToArray();
         _files = new KeyValuePair<string, byte[]>[names.Length];
         for (var index = 0; index < names.Length; index++)
         {
@@ -87,6 +96,18 @@ public sealed class CollectorDeployment
                 {
                     throw new InvalidDataException("CollectorArtifactMismatch");
                 }
+            }
+            foreach (var (name, expected) in _sensorFiles)
+            {
+                token.ThrowIfCancellationRequested();
+                var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), name);
+                RejectReparsePath(path);
+                var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan);
+                held.Add(file);
+                if (file.Length is < 1 or > 64 * 1024 * 1024 ||
+                    !CryptographicOperations.FixedTimeEquals(await SHA256.HashDataAsync(file, token).ConfigureAwait(false), expected))
+                { throw new InvalidDataException("SensorLibraryMismatch"); }
             }
             return held.ToArray();
         }

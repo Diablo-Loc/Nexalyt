@@ -20,6 +20,60 @@ namespace Nexalyt.Tests;
 public sealed class NvmeAcquisitionTests
 {
     [TestMethod]
+    [DataRow(17u, true)]
+    [DataRow(8u, false)]
+    [DataRow(11u, false)]
+    [DataRow(0u, false)]
+    public void DeviceScopedHealthChecksTransportBeforeUsingTheNamespaceRequest(uint bus, bool exposed)
+    {
+        using var api = new FakeApi { DeviceBus = bus };
+        var reader = new WindowsNvmeHealthReader(0, api, MeasurementQuality.Synthetic, deviceScoped: true);
+        var result = reader.ReadOnce(default);
+        if (exposed) { Assert.AreEqual((ushort)310, result.Value!.Value.TemperatureKelvin); }
+        else { Assert.IsNull(result.Value); Assert.AreEqual("NvmeTransportNotExposed", result.Reason); }
+        CollectionAssert.AreEqual(exposed ? new uint[] { 0, 50 } : new uint[] { 0 }, api.Properties.ToArray());
+        Assert.AreEqual(1, api.Opens); Assert.IsTrue(api.Handle!.IsClosed);
+        Assert.IsTrue(api.Buffers.All(buffer => buffer.All(value => value == 0)));
+        Assert.AreEqual("NvmeReadAlreadyAttempted", reader.ReadOnce(default).Reason);
+    }
+
+    [TestMethod]
+    [DataRow(5, "StorageDescriptorAccessDenied")]
+    [DataRow(1, "StorageDescriptorQueryUnavailable")]
+    public void DeviceCapabilityFailureDoesNotSendAHealthRequestOrRetry(int error, string expected)
+    {
+        using var api = new FakeApi { QueryError = error };
+        var reader = new WindowsNvmeHealthReader(0, api, MeasurementQuality.Synthetic, deviceScoped: true);
+        Assert.AreEqual(expected, reader.ReadOnce(default).Reason);
+        CollectionAssert.AreEqual(new uint[] { 0 }, api.Properties.ToArray());
+        Assert.IsTrue(api.Handle!.IsClosed); Assert.IsTrue(api.Buffers.All(buffer => buffer.All(value => value == 0)));
+    }
+
+    [TestMethod]
+    public void DeviceScopedTemplatesKeepRetainEventFlagAndRejectMalformedCapabilityBounds()
+    {
+        var legacy = WindowsNvmeHealthReader.BuildQuery();
+        var device = WindowsNvmeHealthReader.BuildQuery(deviceScoped: true);
+        Assert.AreEqual(50u, BinaryPrimitives.ReadUInt32LittleEndian(device));
+        Assert.IsTrue(legacy.AsSpan(4).SequenceEqual(device.AsSpan(4)));
+        Assert.AreEqual(1u, BinaryPrimitives.ReadUInt32LittleEndian(device.AsSpan(44)));
+        var query = WindowsNvmeHealthReader.BuildDeviceDescriptorQuery();
+        Assert.AreEqual(12, query.Length); Assert.IsTrue(query.All(value => value == 0));
+        var descriptor = new byte[40];
+        BinaryPrimitives.WriteUInt32LittleEndian(descriptor, 40);
+        BinaryPrimitives.WriteUInt32LittleEndian(descriptor.AsSpan(4), 40);
+        BinaryPrimitives.WriteUInt32LittleEndian(descriptor.AsSpan(28), 17);
+        Assert.IsTrue(WindowsNvmeHealthReader.DeviceDescriptorExposesNvme(descriptor, 40));
+        foreach (var field in new[] { 0, 4, 32 })
+        {
+            var bad = (byte[])descriptor.Clone(); BinaryPrimitives.WriteUInt32LittleEndian(bad.AsSpan(field), uint.MaxValue);
+            Assert.ThrowsExactly<ArgumentException>(() => WindowsNvmeHealthReader.DeviceDescriptorExposesNvme(bad, 40));
+        }
+        Assert.ThrowsExactly<ArgumentException>(() => WindowsNvmeHealthReader.DeviceDescriptorExposesNvme(descriptor, 35));
+        Assert.ThrowsExactly<ArgumentException>(() => WindowsNvmeHealthReader.DeviceDescriptorExposesNvme(descriptor, 41));
+    }
+
+    [TestMethod]
     public void FixedRequestRetainsEventsAndHasNoDiscoveryOrWriteCommand()
     {
         var query = WindowsNvmeHealthReader.BuildQuery();
@@ -348,6 +402,9 @@ public sealed class NvmeAcquisitionTests
     private sealed class FakeApi : IWindowsNvmeApi, IDisposable
     {
         public int Opens, Queries, Slot;
+        public uint DeviceBus = 17;
+        public readonly List<uint> Properties = [];
+        public readonly List<byte[]> Buffers = [];
         public int OpenError, QueryError;
         public bool Corrupt;
         public Action? OnOpen, OnQuery;
@@ -359,6 +416,16 @@ public sealed class NvmeAcquisitionTests
         public int Query(SafeFileHandle handle, byte[] input, byte[] output, out uint returned, out int error)
         {
             Assert.AreSame(Handle, handle); Assert.IsFalse(handle.IsClosed); Queries++; Input = input; Output = output;
+            Buffers.Add(input); Buffers.Add(output);
+            var property = BinaryPrimitives.ReadUInt32LittleEndian(input); Properties.Add(property);
+            if (property == 0)
+            {
+                Assert.AreEqual(12, input.Length);
+                BinaryPrimitives.WriteUInt32LittleEndian(output, 40);
+                BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(4), 40);
+                BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(28), DeviceBus);
+                OnQuery?.Invoke(); returned = 40; error = QueryError; return error == 0 ? 1 : 0;
+            }
             Assert.AreEqual(1u, BinaryPrimitives.ReadUInt32LittleEndian(input.AsSpan(44))); ReplyBytes().CopyTo(output, 0);
             if (Corrupt) { output[0] = 0; }
             OnQuery?.Invoke(); returned = 560; error = QueryError; return error == 0 ? 1 : 0;

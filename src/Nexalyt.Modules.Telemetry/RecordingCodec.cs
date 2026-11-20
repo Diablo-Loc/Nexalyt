@@ -109,7 +109,7 @@ internal static class RecordingCodec
                 {
                     case 1 when ordinal == 0:
                         Fields(root, "schema", "policy", "recording", "consent", "session", "alias", "provider", "version", "profile", "frequency", "catalog");
-                        if ((schema = root.GetProperty("schema").GetInt32()) is not (1 or 2) || root.GetProperty("policy").GetInt32() != 1)
+                        if ((schema = root.GetProperty("schema").GetInt32()) is not (1 or 2 or 3) || root.GetProperty("policy").GetInt32() != 1)
                         { return Result(RecordingReadState.Unsupported); }
                         recording = NonemptyGuid(root, "recording"); _ = NonemptyGuid(root, "consent"); session = NonemptyGuid(root, "session");
                         if (root.GetProperty("alias").GetString() != "device-1" || root.GetProperty("provider").GetString() != WindowsObservationProvider.ProviderId || root.GetProperty("version").GetString() != Version)
@@ -292,7 +292,7 @@ internal static class RecordingCodec
     private static bool ValidLosses(RecordingLossCounters losses) => losses.ValidationRejected >= 0 && losses.QueueLost >= 0 && losses.Uncommitted >= 0;
     private static void WriteStart(Utf8JsonWriter json, string profile, Guid recording, Guid consent, MetricObservation first, MetricCapability[] catalog)
     {
-        json.WriteStartObject(); json.WriteNumber("schema", 2); json.WriteNumber("policy", 1);
+        json.WriteStartObject(); json.WriteNumber("schema", 3); json.WriteNumber("policy", 1);
         json.WriteString("recording", recording); json.WriteString("consent", consent); json.WriteString("session", first.SessionId);
         json.WriteString("alias", "device-1"); json.WriteString("provider", WindowsObservationProvider.ProviderId); json.WriteString("version", Version);
         json.WriteString("profile", profile); json.WriteNumber("frequency", first.TimestampFrequency); json.WriteStartArray("catalog");
@@ -339,7 +339,7 @@ internal static class RecordingCodec
         return losses;
     }
 
-    private static HistoryFrame ReadFrame(JsonElement root, MetricCapability[] catalog, Guid session, long frequency, int schema = 2)
+    private static HistoryFrame ReadFrame(JsonElement root, MetricCapability[] catalog, Guid session, long frequency, int schema = 3)
     {
         if (schema == 1) { Fields(root, "sequence", "discarded", "observations"); }
         else { Fields(root, "sequence", "discarded", "observations", "sources"); }
@@ -361,9 +361,11 @@ internal static class RecordingCodec
                     (MeasurementQuality)value.GetProperty("quality").GetInt32(), reason));
         }
         if (HistoryFrame.TryCreate(observations, catalog, out var frame) != HistoryResult.Accepted) { throw new ArgumentException("RecordingFrameInvalid"); }
-        if (schema == 2 && root.GetProperty("sources") is { ValueKind: not JsonValueKind.Null } sources)
+        if (schema >= 2 && root.GetProperty("sources") is { ValueKind: not JsonValueKind.Null } sources)
         {
             var context = HistorySources.Read(sources, frame!);
+            if (schema == 2 && context.Counters?.Readings.Any(r => PerformanceCounterReading.IsNativeGpu(r.Kind)) == true)
+            { throw new ArgumentException("RecordingSchemaKindMismatch"); }
             if (frame!.TryAttachSources(context.Inventory, context.Counters, context.Storage, context.CounterState, out var attached) != HistoryResult.Accepted)
             { throw new ArgumentException("RecordingSourcesInvalid"); }
             frame = attached;

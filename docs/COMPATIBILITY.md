@@ -6,7 +6,7 @@ Observed2026-11-02 Compatibility DEVELOPMENT LAB: Windows11 Home Single Language
 
 Owner2026-11-02 supersedes the historical absolute serviced-client lab veto below. Windows10/11 x64 breadth is a compatibility goal when runtime/APIs permit, with detection/fallback/N/A; not a blanket vendor-support claim. Track separately technical capability, observed tested compatibility and official support. Current23H2/22631.6199 is conditionally authorized for ONE bounded CPU/RAM Compatibility Development Lab after technical preflight; no forced update. M03 stays Open; Private Beta/release declarations need their own matrix/evidence.
 
-Mục tiêu tương thích là Windows10/11 x64 khi runtime/API cho phép; công bố hỗ trợ chính thức cần matrix và lifecycle phù hợp [S01]. `net10.0-windows` là compile target, không tự bảo đảm edition/lifecycle. Doctor kiểm tra OS major>=10 và kiến trúc x64; không chứng nhận support lifecycle hoặc phân biệt mọi Windows Server build. Người review phải ghi đúng edition/build khi test. SDK pin10.0.403; patch update qua review.
+Mục tiêu tương thích là Windows10/11 x64 khi runtime/API cho phép; công bố hỗ trợ chính thức cần matrix và lifecycle phù hợp [S01]. `net10.0-windows` là compile target, không tự bảo đảm edition/lifecycle. Doctor kiểm tra OS major>=10 và kiến trúc x64; không chứng nhận support lifecycle hoặc phân biệt mọi Windows Server build. Người review phải ghi đúng edition/build khi test. SDK pin10.0.404; patch update qua review.
 
 | Cấu hình | Phase 00 | Live modules tương lai | Điều kiện công bố hỗ trợ |
 | --- | --- | --- | --- |

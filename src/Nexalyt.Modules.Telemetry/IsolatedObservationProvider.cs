@@ -96,6 +96,8 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         if ((deployment is not null && enableStorageHealth != (profile?.IncludesStorageHealth == true)) ||
             (profile is not null && enableStorageHealth != profile.IncludesStorageHealth))
         { throw new ArgumentException("StorageProfileOptInMismatch", nameof(enableStorageHealth)); }
+        if ((profile?.IncludesNativeGpu == true) != (deployment?.HasGpuLibraries == true))
+        { throw new ArgumentException("GpuLibraryOptInMismatch", nameof(profile)); }
         _enableStorageHealth = enableStorageHealth;
         _enablePerformanceCounters = enablePerformanceCounters;
         _enableGpuInventory = enableGpuInventory;
@@ -136,6 +138,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         var token = attempt.Token;
         var started = Stopwatch.GetTimestamp();
         var stage = _process is null ? "ArtifactVerification" : "RequestExchange";
+        Task<CollectorProtocol.Reply>? admittedExchange = null;
         try
         {
             if (_process is null)
@@ -179,6 +182,8 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 if (_profile is { } profile)
                 {
                     start.Environment[CollectorProfile.ProfileEnvironmentVariable] = profile.Name;
+                    if (profile.IncludesNativeGpu)
+                    { start.Environment[CollectorProfile.NvidiaEnvironmentVariable] = _deployment!.EnablesNvidia ? "1" : "0"; }
                     if (profile.NvmeSlot is { } slot) { start.Environment[CollectorProfile.NvmeSlotEnvironmentVariable] = slot.ToString(System.Globalization.CultureInfo.InvariantCulture); }
                     if (profile.VolumeRoot is { } root) { start.Environment[CollectorProfile.VolumeEnvironmentVariable] = root; }
                 }
@@ -205,7 +210,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             }
             stage = "RequestExchange";
             var request = new CollectorProtocol.Request(CollectorProtocol.Version, Guid.NewGuid(), Id);
-            _exchange = ExchangeAsync(_process, request, token);
+            _exchange = admittedExchange = ExchangeAsync(_process, request, token, timeout.Token);
             var reply = await _exchange.WaitAsync(token).ConfigureAwait(false);
             stage = "ReplyValidation";
             if (reply.RequestId != request.RequestId ||
@@ -247,6 +252,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             if (reply.PerformanceCounters is { } counters)
             {
                 if (!_enablePerformanceCounters) { throw new InvalidDataException("CollectorCounterNotEnabled"); }
+                if (counters.Readings.Any(item => PerformanceCounterReading.IsNativeGpu(item.Kind) &&
+                    (_profile?.IncludesNativeGpu != true || item.Kind >= PerformanceCounterKind.NvidiaMemoryTotal && _deployment?.EnablesNvidia != true)))
+                { throw new InvalidDataException("CollectorGpuSourceNotEnabled"); }
                 CollectorProtocol.ValidateCounterOwner(counters, frame.Observations);
                 var now = DateTimeOffset.UtcNow;
                 if (counters.TimestampFrequency != Stopwatch.Frequency || counters.CaptureCompleted > Stopwatch.GetTimestamp() ||
@@ -298,7 +306,8 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             }
             // Capture BEFORE cleanup; termination/drain time must not be mistaken for read time.
             // Never publish a partial/late response or restart after any admitted failure/cancel.
-            await CleanupAsync().ConfigureAwait(false);
+            await CleanupAsync(cancelledExchange: (caller.IsCancellationRequested || _stop.IsCancellationRequested) &&
+                !timeout.IsCancellationRequested ? admittedExchange : null).ConfigureAwait(false);
             if (caller.IsCancellationRequested || _stop.IsCancellationRequested)
             {
                 throw new OperationCanceledException("CollectorReadCancelled", caller.IsCancellationRequested ? caller : _stop.Token);
@@ -337,10 +346,10 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         if (ready != startup) { throw new InvalidDataException("CollectorStartupRejected"); }
     }
 
-    private static async Task<CollectorProtocol.Reply> ExchangeAsync(Process process, CollectorProtocol.Request request, CancellationToken token)
+    private static async Task<CollectorProtocol.Reply> ExchangeAsync(Process process, CollectorProtocol.Request request, CancellationToken admission, CancellationToken deadline)
     {
-        await CollectorProtocol.WriteRequestAsync(process.StandardInput.BaseStream, request, token).ConfigureAwait(false);
-        return await CollectorProtocol.ReadReplyAsync(process.StandardOutput.BaseStream, token).ConfigureAwait(false);
+        await CollectorProtocol.WriteRequestAsync(process.StandardInput.BaseStream, request, admission).ConfigureAwait(false);
+        return await CollectorProtocol.ReadReplyAsync(process.StandardOutput.BaseStream, deadline).ConfigureAwait(false);
     }
 
     public Task StopAsync()
@@ -378,13 +387,25 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         { throw new IOException("CollectorCleanupUnconfirmed"); }
     }
 
-    private async Task CleanupAsync(bool graceful = false)
+    private async Task CleanupAsync(bool graceful = false, Task<CollectorProtocol.Reply>? cancelledExchange = null)
     {
         if (_process is not { } process) { ReleaseArtifacts(); return; }
         var cleanupStarted = Stopwatch.GetTimestamp();
         using var deadline = new CancellationTokenSource(CleanupTimeout);
         try
         {
+            if (cancelledExchange is not null)
+            {
+                // Discard the already admitted reply. A brief drain permits normal EOF without starting another read.
+                try
+                {
+                    await cancelledExchange.WaitAsync(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
+                    graceful = true;
+                }
+                catch (Exception error) when (error is TimeoutException or OperationCanceledException or IOException or InvalidDataException or ArgumentException or System.Text.Json.JsonException)
+                { /* The existing owned-process fallback applies. */ }
+            }
+
             // .NET10 HasExited/WaitForExitAsync may accept an early exit CODE before kernel termination.
             // The bounded synchronous wait checks the held process's actual signal, on our non-UI worker.
             if (graceful && !process.WaitForExit(0))

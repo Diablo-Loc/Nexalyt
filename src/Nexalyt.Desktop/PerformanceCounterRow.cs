@@ -11,6 +11,7 @@ public sealed class PerformanceCounterRow
     {
         ArgumentNullException.ThrowIfNull(reading);
         Observation = reading;
+        if (PerformanceCounterReading.IsNativeGpu(reading.Kind)) { ProjectGpu(reading); return; }
         var gpu = reading.Kind == PerformanceCounterKind.GpuEngineInstance;
         var memory = reading.Kind is PerformanceCounterKind.GpuDedicatedBytes or PerformanceCounterKind.GpuSharedBytes;
         var index = int.Parse(reading.Alias.AsSpan(gpu ? 16 : memory ? 11 : 5), NumberStyles.None, CultureInfo.InvariantCulture) + 1;
@@ -26,12 +27,39 @@ public sealed class PerformanceCounterRow
             : memory ? "Reported adapter memory usage, not installed VRAM capacity or a per-process budget. Shared usage is system RAM. No display-inventory mapping, physical GPU identity or Active/Idle proof."
             : "Reported disk instance; not mapped to a drive letter or proven to be an SSD.";
     }
+    private void ProjectGpu(PerformanceCounterReading reading)
+    {
+        var kind = reading.Kind; var windows = kind <= PerformanceCounterKind.WindowsGpuIntegratedRole;
+        var index = int.Parse(reading.Alias.AsSpan(windows ? 11 : 9), NumberStyles.None, CultureInfo.InvariantCulture) + 1;
+        var label = kind switch
+        {
+            PerformanceCounterKind.WindowsGpuDedicatedCapacity => "reported dedicated capacity",
+            PerformanceCounterKind.WindowsGpuSharedMaximum => "maximum shared memory",
+            PerformanceCounterKind.WindowsGpuIntegratedRole => "reported type",
+            PerformanceCounterKind.NvidiaMemoryTotal => "reported framebuffer total",
+            PerformanceCounterKind.NvidiaMemoryUsed => "framebuffer used",
+            PerformanceCounterKind.NvidiaTemperature => "temperature",
+            PerformanceCounterKind.NvidiaCoreClock => "core clock",
+            PerformanceCounterKind.NvidiaMemoryClock => "memory clock",
+            PerformanceCounterKind.NvidiaPower => "power",
+            PerformanceCounterKind.NvidiaUtilization => "utilization",
+            _ => throw new ArgumentOutOfRangeException(nameof(reading)),
+        };
+        Name = (windows ? "Windows GPU " : "NVIDIA device ") + index.ToString(CultureInfo.InvariantCulture) + " — " + label;
+        Unit = reading.Measurement.Unit == "B" ? "MiB" : reading.Measurement.Unit == "bool" ? string.Empty : reading.Measurement.Unit;
+        var value = reading.Measurement.Value / (reading.Measurement.Unit == "B" ? 1048576d : 1);
+        ValueText = value is null ? "N/A" : kind == PerformanceCounterKind.WindowsGpuIntegratedRole ? value == 1 ? "Integrated" : "Discrete"
+            : value.Value.ToString("0.##", CultureInfo.InvariantCulture);
+        Quality = reading.Measurement.Quality; Reason = reading.Measurement.Reason ?? string.Empty;
+        Scope = windows ? "DXCore source-local adapter. Shared memory is a maximum, not current usage. No cross-source identity or active/sleep inference."
+            : "NVML source-local device; polling may wake or keep NVIDIA graphics awake. Power averaging depends on hardware/API; 0% utilization does not mean sleeping.";
+    }
     public PerformanceCounterReading Observation { get; }
-    public string Name { get; }
-    public string ValueText { get; }
-    public string Unit { get; }
-    public MeasurementQuality Quality { get; }
-    public string Reason { get; }
-    public string Scope { get; }
+    public string Name { get; private set; } = string.Empty;
+    public string ValueText { get; private set; } = string.Empty;
+    public string Unit { get; private set; } = string.Empty;
+    public MeasurementQuality Quality { get; private set; }
+    public string Reason { get; private set; } = string.Empty;
+    public string Scope { get; private set; } = string.Empty;
     public string AccessibleName => $"{Name}; {ValueText} {Unit}; {Quality}; unmapped device";
 }

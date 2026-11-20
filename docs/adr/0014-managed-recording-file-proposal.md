@@ -1,4 +1,13 @@
 # ADR0014 - Managed recording files for Phase01E2
+
+## Verified private NTFS cases and format update — 2026-11-20
+
+The current storage path was exercised with controlled local NTFS files under the accepted per-account threat model. Tested scenarios included rejected pre-existing links and reparse points, held root and parent rename protection, unchanged originals after torn writes and failed final flush, rejected corrupted data and stale selection, and deletion of only the exactly selected new synthetic session. The 1,024-entry limit now reserves the prospective partial before creation. The accepted equivalent-account hardlink race remains documented. HR12 is Open outside the tested private deployment and for release.
+
+Schema 3 keeps the format envelope and adds fixed source-local GPU kinds. Schemas 1 and 2 remain readable. Tests verify provenance, legacy admission, and the zero/N/A distinction. November 20 checked schema 3 GPU values in RAM recording/replay and exercised legacy and new file codecs in memory. The earlier integrated schema 2 run saved and opened 31 real frames. These are separate bodies of evidence.
+
+16Nov correctness review found a real entry-count admission bug:inventory accepts1024 entries for read/list,but Save/Writer could create entry1025. Both now reserve the new partial before creation;exact1024 returnsQuotaExceeded without file effects,1023 still succeeds. Regression before:2pass/2fail;after:4pass,full895PASS before subsequent source-evaluation work. Only one managed guard line added per component;native declarations/file API unchanged. Reviewed pins in artifacts/hardware-recording-closeout-20261116-01/quota-source-review.json. Read-only inventory/explicit selected cleanup remain available when full;no purge.
+
 ## Current integrated qualification — 2026-11-16
 
 Source401991d now has finite real schema2 evidence under consumed ownercall_27d1325d2ab94133b298ff0b306b20cc:production helper2SYNTHETIC frames5085bytes including supplied source context;actual app31frames140939bytes saved/listed/reopened with counter chart/timeline. Stop keptLive;completion binding fix observed. Real file retained;only synthetic helper file deleted. Normal worker/UI exits;no new native source/import/pin. This qualifies the tested format/workflow only. See PROJECT_STATUS/existing plan for receipts and remaining evidence.

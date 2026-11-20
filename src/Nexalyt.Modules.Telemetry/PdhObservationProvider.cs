@@ -1,4 +1,5 @@
 using Nexalyt.Contracts;
+using Nexalyt.Domain;
 
 namespace Nexalyt.Modules.Telemetry;
 
@@ -7,14 +8,15 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
 {
     private readonly WindowsObservationProvider _source;
     private readonly PdhReader _counters;
+    private readonly NativeGpuReader? _gpu;
     private PerformanceCounterSnapshot? _snapshot;
     private int _busy;
     private bool _disposed;
 
-    internal PdhObservationProvider(WindowsObservationProvider source, PdhReader counters)
+    internal PdhObservationProvider(WindowsObservationProvider source, PdhReader counters, NativeGpuReader? gpu = null)
     {
         ArgumentNullException.ThrowIfNull(source); ArgumentNullException.ThrowIfNull(counters);
-        _source = source; _counters = counters;
+        _source = source; _counters = counters; _gpu = gpu;
     }
     public string Id => _source.Id;
     public IReadOnlyList<MetricCapability> Capabilities => _source.Capabilities;
@@ -34,11 +36,38 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
             cancellationToken.ThrowIfCancellationRequested();
             var first = observations[0]; // Sealed Windows source supplies its fixed,nonempty bounded catalog.
             var snapshot = _counters.Capture(first.SessionId, Id, first.Sequence, cancellationToken);
+            if (_gpu is not null)
+            {
+                var gpu = _gpu.Capture(first.SessionId, Id, first.Sequence, cancellationToken);
+                snapshot = Combine(snapshot, gpu);
+            }
             cancellationToken.ThrowIfCancellationRequested();
             Volatile.Write(ref _snapshot, snapshot);
             return observations;
         }
         finally { Volatile.Write(ref _busy, 0); }
+    }
+
+    internal static PerformanceCounterSnapshot Combine(PerformanceCounterSnapshot first, PerformanceCounterSnapshot next)
+    {
+        if (first.SessionId != next.SessionId || first.ProviderId != next.ProviderId || first.Sequence != next.Sequence ||
+            first.TimestampFrequency != next.TimestampFrequency || next.CaptureStarted < first.CaptureCompleted)
+        {
+            throw new InvalidDataException("CounterSourceMergeRejected");
+        }
+
+        var firstAvailable = first.SourceQuality != MeasurementQuality.Unavailable;
+        var nextAvailable = next.SourceQuality != MeasurementQuality.Unavailable;
+        if (firstAvailable && nextAvailable && first.SourceQuality != next.SourceQuality)
+        {
+            throw new InvalidDataException("CounterSourceMergeRejected");
+        }
+
+        // An unavailable warmup channel cannot downgrade valid values from another source.
+        var quality = firstAvailable ? first.SourceQuality : next.SourceQuality;
+        var timestamp = first.TimestampUtc > next.TimestampUtc ? first.TimestampUtc : next.TimestampUtc;
+        return new(first.SessionId, first.ProviderId, first.Sequence, first.CaptureStarted, next.CaptureCompleted,
+            first.TimestampFrequency, timestamp, quality, first.Readings.Concat(next.Readings).ToArray(), first.Reason ?? next.Reason);
     }
 
     public void Dispose()
@@ -49,7 +78,8 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
             _disposed = true;
             Volatile.Write(ref _snapshot, null);
             // Reader is idempotent after success;failed close remains explicit without another native close attempt.
-            _counters.Dispose();
+            try { _counters.Dispose(); }
+            finally { _gpu?.Dispose(); }
         }
         finally { Volatile.Write(ref _busy, 0); }
     }

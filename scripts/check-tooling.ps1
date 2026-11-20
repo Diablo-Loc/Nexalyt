@@ -32,6 +32,8 @@ try {
 Write-Output 'Nexalyt tooling checks passed: path rejection, error propagation, process environment and directory restoration.'
 . (Join-Path $PSScriptRoot 'NativeBoundary.ps1')
 $cases = @(
+    @{ Path = 'src/Nexalyt.Desktop/App.xaml.cs'; Text = 'new WindowsNativeGpuApi(true)'; Reason = 'GPU sensor activation outside reviewed host:*' }
+    @{ Path = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'; Text = 'DllImport("unreviewed.dll")'; Reason = 'GPU source drift:*' }
     @{ Path = 'src/Other.cs'; Text = 'DllImport("arbitrary.dll")'; Reason = 'Native access/activation outside compile-only boundary:*' }
     @{ Path = 'src/Other.cs'; Text = 'LibraryImport("arbitrary.dll")'; Reason = 'Native access/activation outside compile-only boundary:*' }
     @{ Path = 'src/Other.cs'; Text = 'NativeLibrary.Load("arbitrary.dll")'; Reason = 'Native access/activation outside compile-only boundary:*' }

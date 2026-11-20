@@ -225,6 +225,23 @@ public sealed class IsolatedCollectorTests
     }
 
     [TestMethod]
+    public async Task CancellationDiscardsAdmittedReplyAndLetsResponsiveChildExitNormally()
+    {
+        await using var provider = Create("cancel-drain");
+        await provider.ReadAsync(CancellationToken.None);
+        using var cancel = new CancellationTokenSource();
+        var read = provider.ReadAsync(cancel.Token).AsTask();
+        await Task.Delay(50);
+        await cancel.CancelAsync();
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => read);
+        await provider.StopAsync();
+        Assert.AreEqual("Cancelled", provider.LastReadFailure?.Cause);
+        Assert.IsTrue(provider.IsRetired);
+        Assert.IsFalse(provider.CleanupPending);
+        Assert.AreEqual(0, provider.LastExitCode);
+    }
+
+    [TestMethod]
     public async Task DashboardUsesOwnedWorkerTransportAndDrainsStopWithNoLateHistory()
     {
         await using var provider = Create("late", TimeSpan.FromSeconds(10));

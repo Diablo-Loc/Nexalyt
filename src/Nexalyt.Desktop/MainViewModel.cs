@@ -78,9 +78,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         new("GPU engine / memory usage", "Experimental; may be N/A", "Unqualified", "PDH counters", "Only an approved hardware profile enables these sources. Instance counters are not whole-device usage or installed VRAM capacity."),
         new("Disk read / write speed", "Experimental; may be N/A", "Unqualified", "PDH counters", "Reported instances are not mapped to a logical drive or confirmed SSD."),
         new("NVMe health / temperature", "Experimental startup snapshot", "Unqualified", "Selected NVMe health query", "One explicitly selected slot; permission and driver support vary. No overall health guarantee."),
-        new("CPU / GPU temperature, clocks and power", "N/A in this Preview", "No qualified source", "Not collected", "No additional sensor source or driver is activated. Missing readings do not prove unsupported hardware."),
-        new("Installed VRAM capacity", "N/A in this Preview", "No qualified source", "Not collected", "Usage counters cannot establish installed capacity."),
-        new("iGPU / dGPU active or sleeping", "Unknown", "No qualified source", "Not collected", "No inferred Active/Idle state and no deliberate wake just to query sensors."),
+        new("GPU temperature, clocks and power", "Optional reviewed sensor profile", "Implemented; device support varies", "Installed NVIDIA NVML", "Source-local readings appear below when explicitly enabled. Polling may wake or keep NVIDIA graphics awake. No driver is installed by Nexalyt."),
+        new("Reported GPU memory capacity", "Optional reviewed sensor profile", "Implemented; source-specific", "Windows DXCore / NVIDIA NVML", "Capacity, framebuffer total/used and maximum shared memory have different scopes. They are not interchangeable or cross-mapped by index."),
+        new("CPU temperature, clocks and power", "N/A: source not configured", "Not collected", "No privileged sensor source enabled", "This is a source coverage gap, not proof that the CPU does not support sensors."),
+        new("iGPU / dGPU active or sleeping", "Unknown", "No qualified source", "Not collected", "No inferred Active/Idle state. The optional NVIDIA sensor profile requires explicit GPU-wake consent."),
         new("Session recording", "Bounded RAM and optional file recording", "Explicit opt-in", "Existing accepted Live frames", "RAM copies are volatile. File recording requires a separately approved storage root; see Session files for availability and save status."),
     ]);
     public IReadOnlyList<SystemOverviewEntry> HardwareCoverage { get; } = SensorCoverage;
@@ -267,7 +268,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 ". readMs is total attempt time, including verification/startup; phase-only cost is unknown. Optional event collection remains separately controlled.";
         }
     }
-    public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. Counter instances are fixed at session start; later games/hotplug may be absent. GPU memory counters, when supplied, show reported usage only; installed VRAM capacity, temperature and health remain unavailable.";
+    public string CounterScopeNotice { get; } = "Unassigned GPU engine instances are not total GPU usage or proof of Active/Idle. Reported disk instances are not mapped to a drive letter or confirmed SSDs. Counter instances are fixed at session start; later games/hotplug may be absent. PDH memory values are usage, not installed VRAM capacity. DXCore reports capacity/shared maximum/type; NVIDIA sensor values are scoped to their NVML device. These source-local device numbers are not cross-mapped. Zero utilization is not proof of sleep.";
     public string CounterDetails => _counterSnapshot is { } snapshot ? "Current source diagnostic. " + DescribeCounterDiagnostic(snapshot)
         : _counterTerminalDetails is { } terminal ? "Historical diagnostic only; no current counter values or saved session. " + terminal
         : "No accepted performance-counter snapshot.";
@@ -283,7 +284,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
         // Only validated fixed reasons/counts/clocks; no source values,aliases,paths or exceptions retained.
         var text = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"PDH schema {snapshot.SchemaVersion}; sequence {snapshot.Sequence}; source quality {snapshot.SourceQuality}; entries {snapshot.Readings.Count}; available {available}; N/A {snapshot.Readings.Count - available}; source reason {snapshot.Reason ?? "NotProvided"}; first unavailable/invalid reading reason {firstIssue ?? "NotProvided"}; capture {snapshot.CaptureStarted}..{snapshot.CaptureCompleted} @ {snapshot.TimestampFrequency} Hz; UTC {snapshot.TimestampUtc:O}. No physical-device mapping.");
+            $"Source schema {snapshot.SchemaVersion}; sequence {snapshot.Sequence}; source quality {snapshot.SourceQuality}; entries {snapshot.Readings.Count}; available {available}; N/A {snapshot.Readings.Count - available}; source reason {snapshot.Reason ?? "NotProvided"}; first unavailable/invalid reading reason {firstIssue ?? "NotProvided"}; capture {snapshot.CaptureStarted}..{snapshot.CaptureCompleted} @ {snapshot.TimestampFrequency} Hz; UTC {snapshot.TimestampUtc:O}. No physical-device mapping.");
         return text.Length <= 768 ? text : "Source diagnostic exceeded the display limit; no values retained.";
     }
 
@@ -547,8 +548,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             if (PreviewProfile.IncludesGpuMemory) { sources += ", dedicated/shared GPU memory usage"; }
             sources += ". Availability and physical-device mapping are unverified.";
         }
+        if (PreviewProfile.IncludesNativeGpu) { sources += " GPU sensor polling is enabled and may wake or keep NVIDIA graphics awake; this is separate from recording."; }
         return sources + $" At most {MonitoringSampleLimit} reads or {MonitoringTimeLimit.TotalMinutes:0} minutes; Pause Live/Close stops the owned worker, no automatic restart. " +
-            "Drive space is not SSD health. GPU activity/sleep, installed VRAM capacity and other sensors remain unverified; missing readings are N/A. No Windows changes. " + RecordingAvailabilityNotice;
+            "Drive space is not SSD health. GPU activity/sleep and installed VRAM capacity across sources remain unverified; optional capacity and sensor values keep their source-specific meaning; missing readings are N/A. No Windows changes. " + RecordingAvailabilityNotice;
     }
     public string ReadingSummary => State == DashboardState.Ready
         ? $"Current display — Measured: {Cards.Count(card => card.Quality == MeasurementQuality.Measured)}; " +
@@ -1537,6 +1539,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 "NvmeWin32InvalidParameter" or "NvmeReadFailed" or "NvmeOpenAccessDenied" or "NvmeOpenInvalidFunction" or
                 "NvmeOpenNotSupported" or "NvmeOpenInvalidParameter" or "NvmeOpenFailed" or "NvmeQueryAccessDenied" or
                 "NvmeQueryInvalidFunction" or "NvmeQueryNotSupported" or "NvmeQueryInvalidParameter" or "NvmeQueryNotReady" or "NvmeQueryFailed" or "NvmeResponseInvalid" or "NvmeReadAlreadyAttempted" or
+                "StorageDescriptorAccessDenied" or "StorageDescriptorQueryUnavailable" or "NvmeTransportNotExposed" or
                 "NativeCallUnavailable" or "NvmeTemperatureUnavailable" or "NvmeTemperatureOutsidePlausibleRange" or
                 "NvmeEnduranceEstimateSaturated" or "NvmeSparePercentageInvalid" or "NvmeCounterOutsideExactRange" => issue,
                 _ => "UnrecognizedReason",

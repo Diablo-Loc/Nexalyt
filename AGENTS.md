@@ -1,5 +1,10 @@
 # Nexalyt repository instructions
 
+Current qualification details are in PROJECT_STATUS.md. November 20 continues the existing owner scope. The explicit sensor profile uses reviewed System32 DXCore/NVML bindings (32 total production imports) and the device-scoped NVMe path. The November 16 sensor Preview failed before admission; the November 20 corrected Preview exercised real Live, RAM recording/replay and normal close. Do not reuse either consumed controller. Historical cases below retain their recorded original scope and results.
+
+16Nov latest owner requests complete Hardware+Recording delivery,allows evaluating sources on the current machine(reply to call_aa273cf3a54544eab5d1e3b2122d51d9: 'tôi cho phép lấy mọi thứ máy để chạy') and explicitly permits waking the dGPU. Proceed with scoped read-only capability evaluation and new controlled synthetic recording qualification after source/ABI/trust/bounds review. This is not driver installation,Administrator/UI elevation,olddata/ACL/Windows changes,Phase02 or release acceptance. Prior frozen one-attempt grants stay consumed;do not reuse them. The fresh evaluation scope/receipts belong in artifacts/hardware-recording-closeout-20261116-01;record current runtime authority and results separately,not a retroactive prior-packet approval.
+
+
 ## Authority and delivery
 
 The latest explicit Product Owner instruction takes priority,then docs/OFFICIAL-HANDOVER.md,accepted ADRs/specs and current evidence under docs/SOURCE-OF-TRUTH.md. Phase00 Conditional PASS;owner authorizes ALL Phase01A-F code/UI/tests/fixes/checkpoints and asks for integrated usable delivery. This is not final acceptance,Phase02,merge,push or release authority. Preserve all9 product groups/Phase00-06 and Observe -> Diagnose -> Recommend -> explicitly consented Apply -> Verify. No feature deletion,AI/API addition,unproven FPS promises or architecture restart.
@@ -39,7 +44,7 @@ REA remains inactive optional research under docs/RESEARCH-TOOLS.md. Prefer offi
 
 ## Architecture and verification
 
-Keep Nexalyt branding,.NET10LTS/C#14/WPF/MVVM/modular monolith/offline-first. Domain has no project dependencies;Contracts ->Domain;modules ->Contracts,not each other;Desktop static composition,no hardware in ViewModels/dynamic plugin loader. Reuse measurement/history/worker/contracts/styles. No new dependency/project/abstraction without implementation need;exact provenance/license/transitive/security review and applicable ADR before dependency/privilege decisions. Keep nullable/analyzers/warnings-as-errors,SDK10.0.403/rollForwarddisable,locked dependencies.
+Keep Nexalyt branding,.NET10LTS/C#14/WPF/MVVM/modular monolith/offline-first. Domain has no project dependencies;Contracts ->Domain;modules ->Contracts,not each other;Desktop static composition,no hardware in ViewModels/dynamic plugin loader. Reuse measurement/history/worker/contracts/styles. No new dependency/project/abstraction without implementation need;exact provenance/license/transitive/security review and applicable ADR before dependency/privilege decisions. Keep nullable/analyzers/warnings-as-errors,SDK10.0.404/rollForwarddisable,locked dependencies.
 
 Use PowerShell7,scripts/doctor.ps1 and scripts/verify.ps1 for material changes. Focused tests during development,then one relevant complete gate;repeat only for new edits/failures/unresolved concerns. Never remove failing tests,suppress warnings/skips or call fixtures hardware proof. NuGet restore uses approved access,no installs/execution-policy bypass. Cache/temp/env changes process-only/checkout-scoped. Preserve WPF cache failures;documented process-only IntermediateOutputPath workaround is not a root-cause fix.
 

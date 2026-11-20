@@ -14,18 +14,19 @@ internal sealed class WindowsNvmeHealthReader
     internal const int QueryBytes = 8 + 40 + 512;
     internal const int MaximumReplyBytes = 4096;
     private readonly int _selectedSlot;
+    private readonly bool _deviceScoped;
     private readonly IWindowsNvmeApi _api;
     internal MeasurementQuality SourceQuality { get; }
     private int _attempted;
 
-    internal WindowsNvmeHealthReader(int selectedSlot, IWindowsNvmeApi api, MeasurementQuality sourceQuality)
+    internal WindowsNvmeHealthReader(int selectedSlot, IWindowsNvmeApi api, MeasurementQuality sourceQuality, bool deviceScoped = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(selectedSlot);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(selectedSlot, 7);
         ArgumentNullException.ThrowIfNull(api);
         if (sourceQuality is not (MeasurementQuality.Measured or MeasurementQuality.Synthetic))
         { throw new ArgumentOutOfRangeException(nameof(sourceQuality)); }
-        _selectedSlot = selectedSlot; _api = api; SourceQuality = sourceQuality;
+        _selectedSlot = selectedSlot; _api = api; SourceQuality = sourceQuality; _deviceScoped = deviceScoped;
     }
 
     internal string Alias => "nvme-slot-" + _selectedSlot.ToString(CultureInfo.InvariantCulture);
@@ -44,7 +45,18 @@ internal sealed class WindowsNvmeHealthReader
             using var handle = _api.Open(_selectedSlot, out var openError);
             if (handle.IsInvalid) { return new(ErrorReason(openError, query: false)); }
             token.ThrowIfCancellationRequested();
-            input = BuildQuery(); output = new byte[MaximumReplyBytes];
+            output = new byte[MaximumReplyBytes];
+            if (_deviceScoped)
+            {
+                // One capability query on the SAME selected device handle. No slot scan,serial/model read or fallback.
+                input = BuildDeviceDescriptorQuery();
+                var described = _api.Query(handle, input, output, out var descriptorBytes, out var descriptorError);
+                token.ThrowIfCancellationRequested();
+                if (described == 0) { return new(descriptorError == 5 ? "StorageDescriptorAccessDenied" : "StorageDescriptorQueryUnavailable"); }
+                if (!DeviceDescriptorExposesNvme(output, descriptorBytes)) { return new("NvmeTransportNotExposed"); }
+                Array.Clear(input); Array.Clear(output);
+            }
+            input = BuildQuery(_deviceScoped);
             var success = _api.Query(handle, input, output, out var returned, out var queryError);
             token.ThrowIfCancellationRequested();
             if (success == 0) { return new(ErrorReason(queryError, query: true)); }
@@ -65,10 +77,10 @@ internal sealed class WindowsNvmeHealthReader
     }
 
     // Pure wire helpers. Input-only request fields are not assumed to be echoed by Windows.
-    internal static byte[] BuildQuery()
+    internal static byte[] BuildQuery(bool deviceScoped = false)
     {
         var data = new byte[QueryBytes];
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(0), 49); // StorageAdapterProtocolSpecificProperty.
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(0), deviceScoped ? 50u : 49u); // Device/namespace versus legacy controller property.
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(8), 3); // ProtocolTypeNvme.
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(12), 2); // NVMeDataTypeLogPage.
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(16), 2); // Health log0x02.
@@ -78,6 +90,24 @@ internal sealed class WindowsNvmeHealthReader
         // SubValue4 bit0: request retention of asynchronous events; never retry with this bit cleared.
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(44), 1);
         return data;
+    }
+
+    internal static byte[] BuildDeviceDescriptorQuery()
+    {
+        var query = new byte[12]; // StorageDeviceProperty0,PropertyStandardQuery0,padded AdditionalParameters.
+        return query;
+    }
+
+    internal static bool DeviceDescriptorExposesNvme(ReadOnlySpan<byte> bytes, uint returned)
+    {
+        if (returned < 36 || returned > MaximumReplyBytes || returned > bytes.Length) { throw new ArgumentException("StorageDescriptorInvalid"); }
+        var version = BinaryPrimitives.ReadUInt32LittleEndian(bytes);
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..]);
+        if (version < 36 || version > size || size < 36 || size > returned ||
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[32..]) > size - 36)
+        { throw new ArgumentException("StorageDescriptorInvalid"); }
+        // A RAID/USB/SCSI descriptor does not prove the underlying drive is not NVMe. It blocks this transport only.
+        return BinaryPrimitives.ReadUInt32LittleEndian(bytes[28..]) == 17;
     }
 
     internal static ReadOnlySpan<byte> ValidatedPayload(ReadOnlySpan<byte> reply, uint returned)
@@ -134,8 +164,10 @@ internal sealed class WindowsNvmeApi : IWindowsNvmeApi
     }
     public int Query(SafeFileHandle handle, byte[] input, byte[] output, out uint returned, out int error)
     {
-        if (input.Length != WindowsNvmeHealthReader.QueryBytes || output.Length != WindowsNvmeHealthReader.MaximumReplyBytes ||
-            !input.AsSpan().SequenceEqual(WindowsNvmeHealthReader.BuildQuery()))
+        if (output.Length != WindowsNvmeHealthReader.MaximumReplyBytes ||
+            !(input.AsSpan().SequenceEqual(WindowsNvmeHealthReader.BuildQuery()) ||
+              input.AsSpan().SequenceEqual(WindowsNvmeHealthReader.BuildQuery(deviceScoped: true)) ||
+              input.AsSpan().SequenceEqual(WindowsNvmeHealthReader.BuildDeviceDescriptorQuery())))
         { throw new ArgumentException("NvmeQueryRejected"); }
         var success = DeviceIoControl(handle, WindowsNvmeHealthReader.QueryPropertyIoctl, input, (uint)input.Length,
             output, (uint)output.Length, out returned, 0);

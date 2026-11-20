@@ -30,7 +30,7 @@ try {
         if ($runtime.runtimeOptions.rollForward -ne 'Disable') { throw 'Runtime roll-forward must remain disabled.' }
         $frameworks = @(if ($group.Folder -eq 'ui') { $runtime.runtimeOptions.frameworks } else { $runtime.runtimeOptions.framework })
         $expected = @(if ($group.Folder -eq 'ui') { 'Microsoft.NETCore.App'; 'Microsoft.WindowsDesktop.App' } else { 'Microsoft.NETCore.App' })
-        if ($frameworks.Count -ne $expected.Count -or @(Compare-Object $expected @($frameworks | ForEach-Object name)).Count -ne 0 -or @($frameworks | Where-Object { $_.version -ne '10.0.14' -or $_.name -notin $expected }).Count -ne 0) { throw 'Pinned runtime mismatch.' }
+        if ($frameworks.Count -ne $expected.Count -or @(Compare-Object $expected @($frameworks | ForEach-Object name)).Count -ne 0 -or @($frameworks | Where-Object { $_.version -ne '10.0.15' -or $_.name -notin $expected }).Count -ne 0) { throw 'Pinned runtime mismatch.' }
     }
     if ($entries.Count -ne 14) { throw 'Incomplete artifact set.' }
     [void][IO.Directory]::CreateDirectory($target)
@@ -44,7 +44,7 @@ try {
         } finally { $copy.Dispose() }
     }
     $review = [ordered]@{
-        Product = 'Nexalyt (System Performance Suite)'; Source = $revision; SDK = '10.0.403'; Runtime = '10.0.14'; Architecture = 'x64'
+        Product = 'Nexalyt (System Performance Suite)'; Source = $revision; SDK = '10.0.404'; Runtime = '10.0.15'; Architecture = 'x64'
         Activation = 'Inactive: no preview.json/lab.json. Packaging grants no native execution.'
         Accepted = $false; HR12 = 'Open'; M03 = 'Medium/Open'; G03 = 'Human Commercial review Pending'
         Files = @($entries | Select-Object RelativePath,Bytes,SHA256)
@@ -56,7 +56,7 @@ Open ui\Nexalyt.exe with an ordinary Windows account. This package is INACTIVE:
 readings remain N/A until a separately authorized trusted private Preview is
 prepared. No activation manifest is included. Do not bypass integrity/permission
 checks, run as Administrator or change Windows security. Requires x64 .NET and
-Windows Desktop runtime 10.0.14; this package installs/updates nothing.
+Windows Desktop runtime 10.0.15; this package installs/updates nothing.
 
 Implemented: bounded Live/History charts, independent RAM recording and optional
 approved-root file recording, session list/read-only replay/selected deletion,

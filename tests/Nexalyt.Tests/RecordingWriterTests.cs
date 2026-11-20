@@ -21,6 +21,24 @@ public sealed class RecordingWriterTests
     }
 
     [TestMethod]
+    [DataRow(1023, true)]
+    [DataRow(1024, false)]
+    public async Task EntryCapacityReservesTheNewPartialBeforeWriterReadiness(int count, bool canCreate)
+    {
+        var api = new RecordingFileBoundaryTests.FakeApi { CacheDirectories = true }; var io = new RecordingArchiveTests.MemoryIo(api);
+        for (var index = 0; index < count; index++)
+        { var node = api.SeedFinal(Guid.NewGuid()); io.ExtraNames.Add(node.Name); }
+        await using var writer = Writer(api, io);
+        Assert.AreEqual(canCreate, await writer.Ready.WaitAsync(TimeSpan.FromSeconds(5)));
+        if (canCreate) { Assert.AreEqual(RecordingAdmission.Accepted, Offer(writer, Frame(1))); }
+        var result = await writer.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(canCreate ? RecordingWriterState.SavedVerified : RecordingWriterState.Failed, result.State);
+        if (!canCreate) { Assert.AreEqual("RecordingQuotaExceeded", result.Reason); }
+        Assert.HasCount(canCreate ? 1 : 0, api.CreatedObjects);
+        Assert.AreEqual(0, api.DeleteCalls); Assert.AreEqual(0, api.OpenHandleCount); Assert.IsFalse(io.AdmissionHeld);
+    }
+
+    [TestMethod]
     public async Task FlushAcknowledgementPrecedesVerifiedPublicationAndReadablePlayback()
     {
         var api = new RecordingFileBoundaryTests.FakeApi();

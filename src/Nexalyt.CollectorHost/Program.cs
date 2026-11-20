@@ -46,11 +46,25 @@ internal static class Program
             profile.IsCombined ? new DriveVolumeReader(profile.VolumeRoot!) : null,
             profile.IsCombined ? new WindowsDisplayAdapterReader() : null,
             profile.IncludesStorageHealth ? new WindowsNvmeHealthReader(profile.NvmeSlot!.Value,
-                new WindowsNvmeApi(), Nexalyt.Domain.MeasurementQuality.Measured) : null);
+                new WindowsNvmeApi(), Nexalyt.Domain.MeasurementQuality.Measured, deviceScoped: profile.IncludesNativeGpu) : null);
         return profile.IncludesPerformanceCounters ? new PdhObservationProvider(source,
             new PdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesGpuMemory ? PdhChannels.GpuMemoryAndDiskReadWrite : profile.IncludesGpuPerformanceCounters
-                ? PdhChannels.GpuAndDiskReadWrite : PdhChannels.DiskReadWrite)) : source;
+                ? PdhChannels.GpuAndDiskReadWrite : PdhChannels.DiskReadWrite),
+            profile.IncludesNativeGpu ? CreateGpu() : null) : source;
     }
+
+    private static NativeGpuReader CreateGpu()
+    {
+        var api = new WindowsNativeGpuApi(ParseNvidia());
+        try
+        {
+            api.Initialize(CancellationToken.None);
+            return new(api, TimeProvider.System, Nexalyt.Domain.MeasurementQuality.Measured);
+        }
+        catch { api.Dispose(); throw; }
+    }
+    private static bool ParseNvidia() => Environment.GetEnvironmentVariable(CollectorProfile.NvidiaEnvironmentVariable) switch
+    { "0" => false, "1" => true, _ => throw new ArgumentException("GpuOptInRequired") };
 
     private static int? ParseSlot(string? text) => text is null ? null
         : text.Length == 1 && text[0] is >= '0' and <= '7' ? text[0] - '0'

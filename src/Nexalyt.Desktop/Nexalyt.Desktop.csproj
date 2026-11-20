@@ -6,7 +6,7 @@
     <AssemblyName>Nexalyt</AssemblyName>
     <RootNamespace>Nexalyt.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <RuntimeFrameworkVersion>10.0.14</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion>10.0.15</RuntimeFrameworkVersion>
     <RollForward>Disable</RollForward>
   </PropertyGroup>
   <ItemGroup>

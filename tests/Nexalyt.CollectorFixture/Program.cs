@@ -153,6 +153,7 @@ internal static class Program
 
                 var capability = new MetricCapability("fixture.value", "%", "supplied-only", "test-only");
                 var current = mode == "replay" ? 0 : sequence++;
+                if (mode == "cancel-drain" && current > 0) { await Task.Delay(250); }
                 var measurement = new Measurement(capability.MetricId, mode == "missing" ? null : 0, "%", DateTimeOffset.UtcNow,
                     request.ProviderId, mode == "missing" ? MeasurementQuality.Unavailable : MeasurementQuality.Synthetic,
                     mode == "missing" ? "FixtureMissing" : "FixtureOnly");

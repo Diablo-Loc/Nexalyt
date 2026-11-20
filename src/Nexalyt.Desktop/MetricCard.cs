@@ -103,6 +103,9 @@ public sealed class MetricCard
             "VolumeTypeUnsupported" => "This source supports only a selected drive reported as fixed. No network or removable-drive capacity query was made.",
             "VolumeReadFailed" => "Drive space could not be read. Nexalyt will not retry with Administrator rights.",
             "AccessDenied" => "Read access was denied. Nexalyt will not elevate automatically.",
+            "StorageDescriptorAccessDenied" => "Read access to storage capability information was denied; no health query was attempted.",
+            "StorageDescriptorQueryUnavailable" => "The selected storage transport did not provide a usable capability descriptor; no health query was attempted.",
+            "NvmeTransportNotExposed" => "The selected device does not expose an NVMe transport through this API. A RAID/USB bridge may hide it; this is not a drive-health diagnosis.",
             "NvmeOpenAccessDenied" => "Opening the selected storage device was denied. Nexalyt will not elevate automatically.",
             "NvmeQueryAccessDenied" => "The opened device denied the health query. Nexalyt will not elevate automatically.",
             "NvmeOpenInvalidFunction" or "NvmeOpenNotSupported" or "NvmeOpenInvalidParameter" or "NvmeOpenFailed" =>

@@ -16,6 +16,23 @@ public sealed class RecordingArchiveTests
     private const string Root = @"C:\Lab\Recordings";
 
     [TestMethod]
+    [DataRow(1023, true)]
+    [DataRow(1024, false)]
+    public async Task EntryCapacityReservesTheNewPartialBeforeAnyCreate(int count, bool canCreate)
+    {
+        var api = new RecordingFileBoundaryTests.FakeApi { CacheDirectories = true }; var io = new MemoryIo(api);
+        for (var index = 0; index < count; index++)
+        { var node = api.SeedFinal(Guid.NewGuid()); io.ExtraNames.Add(node.Name); }
+        await using var archive = new RecordingArchive(api, Root, io);
+        Assert.AreEqual(canCreate ? RecordingSaveState.SavedVerified : RecordingSaveState.QuotaExceeded, (await Save(archive)).State);
+        Assert.HasCount(canCreate ? 1 : 0, api.CreatedObjects);
+        var inventory = await archive.ListSelectionsAsync();
+        Assert.HasCount(canCreate ? 1024 : count, inventory);
+        Assert.AreEqual(0, api.DeleteCalls); Assert.AreEqual(0, api.OpenHandleCount);
+        Assert.IsFalse(io.AdmissionHeld);
+    }
+
+    [TestMethod]
     public async Task SaveRoundTripPublishesOnlyVerifiedBytesAndPreservesSourceAndPrivacy()
     {
         var api = new RecordingFileBoundaryTests.FakeApi(); var io = new MemoryIo(api);

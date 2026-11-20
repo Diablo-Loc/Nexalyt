@@ -4,7 +4,7 @@
 
 Giữ project root tên `Nexalyt`; hiện tại: `D:\HocTap\18_NEXALYT\Nexalyt`. Đây là repo nguồn; parent folder do người dùng chọn không cần đổi tên. Dùng tài khoản thường, không Run as administrator.
 
-Cần Windows 11 x64 còn được servicing, PowerShell 7.2+ và .NET **SDK 10.0.403 x64**. Git chỉ cần cho version control. WPF CLI build không cần cài Visual Studio. Nếu dùng IDE, chọn phiên bản hỗ trợ SDK đã pin theo tài liệu Microsoft.
+Cần Windows 11 x64 còn được servicing, PowerShell 7.2+ và .NET **SDK 10.0.404 x64**. Git chỉ cần cho version control. WPF CLI build không cần cài Visual Studio. Nếu dùng IDE, chọn phiên bản hỗ trợ SDK đã pin theo tài liệu Microsoft.
 
 Tải SDK thủ công từ [Microsoft .NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0); xác minh publisher/hash theo nguồn Microsoft. SDK khác version sẽ không được dùng tự động. Scripts không cài SDK, runtime, driver, service, certificate hoặc tool toàn cục. Xem DEPENDENCIES.md khi cập nhật patch.
 
@@ -87,4 +87,4 @@ pwsh -NoProfile -File ./scripts/build.ps1
 pwsh -NoProfile -File ./scripts/package-preview.ps1 -OutputDirectory artifacts/Nexalyt-Phase01-Development
 ```
 
-Script chỉ copy14 runtime files theo allowlist với read leases/checksum, xác minh version commit và runtime10.0.14/rollForward Disable. Không copy đệ quy, secrets/PDB/test/recording, không ghi đè target cũ, không cài hay chạy app. Gói có `ui/Nexalyt.exe`, `collector/`, README và14 hashes/source trong package-review.json. Đây là bản unsigned development, INACTIVE/N/A vì không có preview.json/lab.json; không phải Private Beta hoặc bản Live đã được cấp quyền. Người dùng mở EXE quyền thường để xem UI; không sửa manifest/ACL hoặc chạy Admin để vượt gate. Native activation/trusted private deployment và các điều kiện nghiệm thu vẫn riêng; script không cấp quyền chạy collector hoặc ghi phiên xuống đĩa.
+Script chỉ copy14 runtime files theo allowlist với read leases/checksum, xác minh version commit và runtime10.0.15/rollForward Disable. Không copy đệ quy, secrets/PDB/test/recording, không ghi đè target cũ, không cài hay chạy app. Gói có `ui/Nexalyt.exe`, `collector/`, README và14 hashes/source trong package-review.json. Đây là bản unsigned development, INACTIVE/N/A vì không có preview.json/lab.json; không phải Private Beta hoặc bản Live đã được cấp quyền. Người dùng mở EXE quyền thường để xem UI; không sửa manifest/ACL hoặc chạy Admin để vượt gate. Native activation/trusted private deployment và các điều kiện nghiệm thu vẫn riêng; script không cấp quyền chạy collector hoặc ghi phiên xuống đĩa.

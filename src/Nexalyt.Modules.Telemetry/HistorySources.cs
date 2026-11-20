@@ -58,6 +58,7 @@ public sealed class HistorySources
     private static bool SafeCounterState(string? state) => state is null or "CounterSourceNotIncluded" or "CounterSourceRejected" or "CounterSourceUnavailable";
     private static string? SafeStorageReason(string? reason) => reason is null or "NvmeTemperatureUnavailable" or "NvmeTemperatureOutsidePlausibleRange" or
         "NvmeSparePercentageInvalid" or "NvmeEnduranceEstimateSaturated" or "NvmeCounterOutsideExactRange" or "ProviderReasonRedacted" or
+        "StorageDescriptorAccessDenied" or "StorageDescriptorQueryUnavailable" or "NvmeTransportNotExposed" or
         "NvmeApiUnavailable" or "NvmeResponseInvalid" or "NvmeSelectedSlotUnavailable" or "NvmeOpenAccessDenied" or "NvmeOpenInvalidFunction" or
         "NvmeOpenNotSupported" or "NvmeOpenInvalidParameter" or "NvmeOpenFailed" or "NvmeQueryAccessDenied" or "NvmeQueryInvalidFunction" or
         "NvmeQueryNotSupported" or "NvmeQueryInvalidParameter" or "NvmeQueryNotReady" or "NvmeQueryFailed" ? reason : "ProviderReasonRedacted";
@@ -155,8 +156,8 @@ public sealed class HistorySources
             foreach (var r in rows.EnumerateArray())
             {
                 RecordingCodec.Fields(r, "kind", "alias", "utc", "value", "quality", "reason");
-                var kind = (PerformanceCounterKind)r.GetProperty("kind").GetInt32(); var (metric, unit) = CounterMetric(kind);
-                readings.Add(new(kind, r.GetProperty("alias").GetString()!, ReadValue(r, metric, unit, "Windows.PDH/v1")));
+                var kind = (PerformanceCounterKind)r.GetProperty("kind").GetInt32(); var (metric, unit, sourceApi) = PerformanceCounterReading.Specification(kind);
+                readings.Add(new(kind, r.GetProperty("alias").GetString()!, ReadValue(r, metric, unit, sourceApi)));
             }
             counters = new(session, provider, source.GetProperty("sequence").GetInt64(), source.GetProperty("start").GetInt64(), source.GetProperty("end").GetInt64(),
                 frequency, Utc(source), (MeasurementQuality)source.GetProperty("quality").GetInt32(), readings, source.GetProperty("reason").GetString());
@@ -180,15 +181,8 @@ public sealed class HistorySources
         }
         return Create(owner, inventory, counters, storage, root.GetProperty("counterState").GetString());
     }
-    internal static (string Metric, string Unit) CounterMetric(PerformanceCounterKind kind) => kind switch
-    {
-        PerformanceCounterKind.GpuEngineInstance => ("gpu.engine.instance.utilization", "%"),
-        PerformanceCounterKind.DiskReadBytesPerSecond => ("storage.physical.read.rate", "B/s"),
-        PerformanceCounterKind.DiskWriteBytesPerSecond => ("storage.physical.write.rate", "B/s"),
-        PerformanceCounterKind.GpuDedicatedBytes => ("gpu.adapter.memory.dedicated.usage", "B"),
-        PerformanceCounterKind.GpuSharedBytes => ("gpu.adapter.memory.shared.usage", "B"),
-        _ => throw new ArgumentException("HistoryCounterKind"),
-    };
+    internal static (string Metric, string Unit) CounterMetric(PerformanceCounterKind kind)
+    { var spec = PerformanceCounterReading.Specification(kind); return (spec.Metric, spec.Unit); }
     private static DateTimeOffset Utc(JsonElement e)
     { var value = e.GetProperty("utc").GetDateTimeOffset(); if (value.Offset != TimeSpan.Zero) { throw new ArgumentException("HistoryUtcInvalid"); } return value; }
     private static Measurement ReadValue(JsonElement e, string metric, string unit, string provider)

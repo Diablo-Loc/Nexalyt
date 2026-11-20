@@ -7,7 +7,7 @@ namespace Nexalyt.Desktop;
 
 public sealed partial class MainViewModel
 {
-    private sealed record CounterChoice(PerformanceCounterKind Kind, string Alias, string Metric, string Unit, string Label);
+    private sealed record CounterChoice(PerformanceCounterKind Kind, string Alias, string Metric, string Unit, string Source, string Label);
     private readonly Dictionary<string, CounterChoice> _historyCounterChoices = new(StringComparer.Ordinal);
     private readonly Dictionary<HistoryFrame, MetricObservation> _historyCounterValues = [];
     private object? _historySourceView;
@@ -38,8 +38,8 @@ public sealed partial class MainViewModel
                 {
                     var key = string.Create(CultureInfo.InvariantCulture, $"counter/{(int)r.Kind}/{r.Alias}");
                     if (_historyCounterChoices.ContainsKey(key)) { continue; }
-                    if (_historyCounterChoices.Count >= 336) { throw new InvalidOperationException("HistoryCounterChoiceLimit"); }
-                    _historyCounterChoices.Add(key, new(r.Kind, r.Alias, r.Measurement.MetricId, r.Measurement.Unit, new PerformanceCounterRow(r).Name));
+                    if (_historyCounterChoices.Count >= 416) { throw new InvalidOperationException("HistoryCounterChoiceLimit"); }
+                    _historyCounterChoices.Add(key, new(r.Kind, r.Alias, r.Measurement.MetricId, r.Measurement.Unit, r.Measurement.Source, new PerformanceCounterRow(r).Name));
                     changed = true;
                 }
             }
@@ -67,8 +67,8 @@ public sealed partial class MainViewModel
         if (_historyCounterValues.TryGetValue(frame, out var cached)) { return cached; }
         var owner = frame.Observations[0]; var counters = frame.Sources?.Counters;
         var measured = counters?.Readings.FirstOrDefault(r => r.Kind == choice.Kind && r.Alias == choice.Alias)?.Measurement;
-        var measurement = measured ?? new(choice.Metric, null, choice.Unit, owner.Measurement.TimestampUtc, "Windows.PDH/v1", MeasurementQuality.Unavailable, "CounterNotRecorded");
-        var value = new MetricObservation(owner.SessionId, choice.Alias, "pdh-v1", new(choice.Metric, choice.Unit, "Windows.PDH/v1", "reported-instance-not-physical-device"),
+        var measurement = measured ?? new(choice.Metric, null, choice.Unit, owner.Measurement.TimestampUtc, choice.Source, MeasurementQuality.Unavailable, "CounterNotRecorded");
+        var value = new MetricObservation(owner.SessionId, choice.Alias, PerformanceCounterReading.IsNativeGpu(choice.Kind) ? "gpu-v1" : "pdh-v1", new(choice.Metric, choice.Unit, choice.Source, "reported-instance-not-physical-device"),
             frame.Sequence, counters?.CaptureStarted ?? frame.CaptureStarted, counters?.CaptureCompleted ?? frame.CaptureCompleted,
             owner.TimestampFrequency, null, owner.DiscardedReadCount, measurement);
         _historyCounterValues.Add(frame, value); return value;
@@ -84,6 +84,6 @@ public sealed partial class MainViewModel
             : string.Create(CultureInfo.InvariantCulture, $"Historical context: {HistoryCounterRows.Count} counter readings, {sources.Inventory?.Adapters.Count ?? 0} display reports, {HistoryStorageCards.Count} storage-health values. Startup snapshots keep their original time; these values are not Live.");
         HistorySourceDetails = sources is null ? "Older files may contain numeric observations only. Reviewing a file never starts a collector."
             : string.Create(CultureInfo.InvariantCulture, $"Counter status: {sources.CounterState ?? sources.Counters?.Reason ?? "NotProvided"}. Counter capture UTC: {sources.Counters?.TimestampUtc:O}; display capture UTC: {sources.Inventory?.TimestampUtc:O}; storage capture UTC: {sources.Storage?.Observations[0].Measurement.TimestampUtc:O}. ") +
-                "Display descriptions are omitted from recordings. Counter aliases are session-local; physical GPU/disk mapping, active/sleep state and installed VRAM cannot be inferred.";
+                "Display descriptions are omitted from recordings. Counter aliases are session-local; cross-source GPU/disk mapping and active/sleep state cannot be inferred. Capacity readings retain their source-specific meaning.";
     }
 }

@@ -84,6 +84,7 @@ internal sealed class RecordingArchive : IAsyncDisposable
             using var admission = _io.Acquire(boundary.RootIdentity);
             var inventory = Inventory(_io, _root, boundary, token);
             if (inventory.Any(item => item.RecordingId == recording)) { return new(RecordingSaveState.Conflict, recording, false); }
+            if (inventory.Count >= MaximumEntries) { return new(RecordingSaveState.QuotaExceeded, recording, false); }
             var used = inventory.Sum(item => item.Bytes);
             if (encoded.Length > MaximumRootBytes - used) { return new(RecordingSaveState.QuotaExceeded, recording, false); }
             token.ThrowIfCancellationRequested();

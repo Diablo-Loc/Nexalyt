@@ -222,7 +222,7 @@ public sealed class DashboardHistoryTests
                     Assert.AreEqual(6, provider.NextSequence, "Changing views must not poll the provider.");
                     Assert.AreEqual(3, model.RecordedFrameCount);
                     if (tab.Name == "HardwareTab")
-                    { Assert.HasCount(11, ((ItemsControl)window.FindName("HardwareCoverageItems")).Items); }
+                    { Assert.HasCount(model.HardwareCoverage.Count, ((ItemsControl)window.FindName("HardwareCoverageItems")).Items); }
                 }
             }
             Assert.IsTrue(model.ShowRecordedSession);

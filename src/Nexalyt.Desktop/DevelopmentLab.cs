@@ -14,7 +14,8 @@ public sealed class DevelopmentLab : IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
     private readonly List<FileStream> _held = [];
     public sealed record Manifest(Dictionary<string, string> Ui, Dictionary<string, string> Collector, bool AutomatedTrial, bool ExtendedSessions = false,
-        string? MonitoringProfile = null, string? VolumeRoot = null, int? NvmeSlot = null, bool EnableRecording = false);
+        string? MonitoringProfile = null, string? VolumeRoot = null, int? NvmeSlot = null, bool EnableRecording = false,
+        Dictionary<string, string>? SensorLibraries = null, bool AllowGpuWake = false);
     public Nexalyt.Modules.Telemetry.CollectorDeployment Deployment { get; private set; } = null!;
     public string? RecordingRoot { get; private set; }
     public bool AutomatedTrial { get; private set; }
@@ -82,7 +83,18 @@ public sealed class DevelopmentLab : IDisposable
             }
             lab.VerifyFiles(ui, "Nexalyt", manifest.Ui, root, identity.User!);
             lab.VerifyFiles(collector, "Nexalyt.CollectorHost", manifest.Collector, root, identity.User!);
-            lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), manifest.Collector);
+            if (lab.Profile.IncludesNativeGpu)
+            {
+                if (!manifest.AllowGpuWake || manifest.SensorLibraries is null ||
+                    manifest.SensorLibraries.Count is < 1 or > 2 || !manifest.SensorLibraries.ContainsKey("dxcore.dll") ||
+                    manifest.SensorLibraries.Keys.Any(name => name is not ("dxcore.dll" or "nvml.dll")))
+                { throw new InvalidDataException("GpuSourceConsentRequired"); }
+                foreach (var name in manifest.SensorLibraries.Keys)
+                { CheckPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), name), root, identity.User!); }
+            }
+            else if (manifest.AllowGpuWake || manifest.SensorLibraries is not null)
+            { throw new InvalidDataException("GpuSourceProfileMismatch"); }
+            lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), manifest.Collector, manifest.SensorLibraries);
             if (manifest.EnableRecording)
             {
                 if (!privatePreview || manifest.AutomatedTrial || !manifest.ExtendedSessions) { throw new InvalidDataException("RecordingRequiresPrivatePreview"); }
@@ -142,7 +154,7 @@ public sealed class DevelopmentLab : IDisposable
             }
             var forbidden = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
                 FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
-            if (withinRoot) { forbidden |= FileSystemRights.Write; }
+            if (withinRoot || !isDirectory) { forbidden |= FileSystemRights.Write; }
             if (privateData && current.Equals(path, StringComparison.OrdinalIgnoreCase)) { forbidden |= FileSystemRights.ReadData; }
             foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
             {

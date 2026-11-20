@@ -141,6 +141,7 @@ internal sealed class RecordingWriter : IAsyncDisposable
             using var admission = _io.Acquire(boundary.RootIdentity);
             var inventory = RecordingArchive.Inventory(_io, _root, boundary, token);
             if (inventory.Any(i => i.RecordingId == _recording)) { throw new WriterFailureException("RecordingConflict"); }
+            if (inventory.Count >= RecordingArchive.MaximumEntries) { throw new WriterFailureException("RecordingQuotaExceeded"); }
             _fileBudget = Math.Min(RecordingCodec.MaximumBytes, RecordingArchive.MaximumRootBytes - inventory.Sum(i => i.Bytes));
             if (_fileBudget < 2 * ControlReservation + RecordingCodec.MaximumPayload) { throw new WriterFailureException("RecordingQuotaExceeded"); }
             token.ThrowIfCancellationRequested(); created = true;

@@ -3,39 +3,63 @@ using Nexalyt.Domain;
 
 namespace Nexalyt.Contracts;
 
-// Snapshot getter only: no I/O/polling in the property. Numeric frame admission owns correlation/publication.
+// Source-local readings. Old PDH kinds retain their numeric values and validation.
 public interface IPerformanceCounterSnapshotProvider
 {
     PerformanceCounterSnapshot? PerformanceCounters { get; }
 }
 
-public enum PerformanceCounterKind { GpuEngineInstance, DiskReadBytesPerSecond, DiskWriteBytesPerSecond, GpuDedicatedBytes, GpuSharedBytes }
+public enum PerformanceCounterKind
+{
+    GpuEngineInstance, DiskReadBytesPerSecond, DiskWriteBytesPerSecond, GpuDedicatedBytes, GpuSharedBytes,
+    WindowsGpuDedicatedCapacity, WindowsGpuSharedMaximum, WindowsGpuIntegratedRole,
+    NvidiaMemoryTotal, NvidiaMemoryUsed, NvidiaTemperature, NvidiaCoreClock, NvidiaMemoryClock, NvidiaPower, NvidiaUtilization
+}
 
 public sealed class PerformanceCounterReading
 {
+    public static (string Metric, string Unit, string Source) Specification(PerformanceCounterKind kind) => kind switch
+    {
+        PerformanceCounterKind.GpuEngineInstance => ("gpu.engine.instance.utilization", "%", "Windows.PDH/v1"),
+        PerformanceCounterKind.DiskReadBytesPerSecond => ("storage.physical.read.rate", "B/s", "Windows.PDH/v1"),
+        PerformanceCounterKind.DiskWriteBytesPerSecond => ("storage.physical.write.rate", "B/s", "Windows.PDH/v1"),
+        PerformanceCounterKind.GpuDedicatedBytes => ("gpu.adapter.memory.dedicated.usage", "B", "Windows.PDH/v1"),
+        PerformanceCounterKind.GpuSharedBytes => ("gpu.adapter.memory.shared.usage", "B", "Windows.PDH/v1"),
+        PerformanceCounterKind.WindowsGpuDedicatedCapacity => ("gpu.windows.memory.dedicated.capacity", "B", "Windows.DXCore/v1"),
+        PerformanceCounterKind.WindowsGpuSharedMaximum => ("gpu.windows.memory.shared.maximum", "B", "Windows.DXCore/v1"),
+        PerformanceCounterKind.WindowsGpuIntegratedRole => ("gpu.windows.integrated", "bool", "Windows.DXCore/v1"),
+        PerformanceCounterKind.NvidiaMemoryTotal => ("gpu.nvidia.memory.total", "B", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaMemoryUsed => ("gpu.nvidia.memory.used", "B", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaTemperature => ("gpu.nvidia.temperature", "°C", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaCoreClock => ("gpu.nvidia.clock.core", "MHz", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaMemoryClock => ("gpu.nvidia.clock.memory", "MHz", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaPower => ("gpu.nvidia.power", "W", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaUtilization => ("gpu.nvidia.utilization", "%", "NVIDIA.NVML/v1"),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+    public static bool IsNativeGpu(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.WindowsGpuDedicatedCapacity and <= PerformanceCounterKind.NvidiaUtilization;
     public PerformanceCounterReading(PerformanceCounterKind kind, string alias, Measurement measurement)
     {
         ArgumentNullException.ThrowIfNull(measurement); ArgumentNullException.ThrowIfNull(alias);
-        var (metric, unit) = kind switch
-        {
-            PerformanceCounterKind.GpuEngineInstance => ("gpu.engine.instance.utilization", "%"),
-            PerformanceCounterKind.DiskReadBytesPerSecond => ("storage.physical.read.rate", "B/s"),
-            PerformanceCounterKind.DiskWriteBytesPerSecond => ("storage.physical.write.rate", "B/s"),
-            PerformanceCounterKind.GpuDedicatedBytes => ("gpu.adapter.memory.dedicated.usage", "B"),
-            PerformanceCounterKind.GpuSharedBytes => ("gpu.adapter.memory.shared.usage", "B"),
-            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-        };
+        var (metric, unit, source) = Specification(kind);
         var memory = kind is PerformanceCounterKind.GpuDedicatedBytes or PerformanceCounterKind.GpuSharedBytes;
-        var prefix = kind == PerformanceCounterKind.GpuEngineInstance ? "engine-instance-" : memory ? "gpu-memory-" : "disk-";
+        var native = IsNativeGpu(kind);
+        var windowsGpu = kind is >= PerformanceCounterKind.WindowsGpuDedicatedCapacity and <= PerformanceCounterKind.WindowsGpuIntegratedRole;
+        var prefix = native ? windowsGpu ? "dxcore-gpu-" : "nvml-gpu-" :
+            kind == PerformanceCounterKind.GpuEngineInstance ? "engine-instance-" : memory ? "gpu-memory-" : "disk-";
         var digits = kind == PerformanceCounterKind.GpuEngineInstance ? 3 : 2;
         if (alias.Length != prefix.Length + digits || !alias.StartsWith(prefix, StringComparison.Ordinal) ||
             !int.TryParse(alias.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index) ||
-            index < 0 || index >= (kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory ? 8 : 32) ||
-            measurement.MetricId != metric || measurement.Unit != unit || measurement.Source != "Windows.PDH/v1" ||
+            index < 0 || index >= (kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory || native ? 8 : 32) ||
+            measurement.MetricId != metric || measurement.Unit != unit || measurement.Source != source ||
             !PerformanceCounterSnapshot.IsSafeReason(measurement.Reason) ||
             (measurement.Value is not null && measurement.Reason is not null) || measurement.Value is < 0 ||
-            (kind == PerformanceCounterKind.GpuEngineInstance && measurement.Value is > 100) ||
-            (memory && measurement.Value is { } bytes && (bytes > 9_007_199_254_740_991d || bytes != Math.Truncate(bytes))))
+            (unit == "%" && measurement.Value is > 100) ||
+            (unit == "B" && measurement.Value is { } bytes && (bytes > 9_007_199_254_740_991d || bytes != Math.Truncate(bytes))) ||
+            (unit == "bool" && measurement.Value is { } flag && flag is not (0 or 1)) ||
+            (kind == PerformanceCounterKind.NvidiaTemperature && measurement.Value is > 150) ||
+            (unit == "MHz" && measurement.Value is > 20000) ||
+            (unit == "W" && measurement.Value is > 1500))
         { throw new ArgumentException("InvalidPerformanceCounterReading"); }
         Kind = kind; Alias = alias; Measurement = measurement;
     }
@@ -44,7 +68,6 @@ public sealed class PerformanceCounterReading
     public Measurement Measurement { get; }
 }
 
-// Redacted counter-instance identity ONLY. No physical GPU mapping,PID/path,SSD identity,activity or total-GPU claim.
 public sealed class PerformanceCounterSnapshot
 {
     public const int MaximumReadings = 256;
@@ -56,7 +79,8 @@ public sealed class PerformanceCounterSnapshot
         "PdhMachineMetadataInvalid", "PdhMachinePathMismatch", "PdhMachineNameEmpty", "PdhMachineNameInvalid", "PdhMachinePathUnqualified",
         "PdhCounterLimit", "PdhGpuEngineLimit", "PdhDiskLimit", "PdhCounterRemoveFailed", "PdhInfoSizeInvalid", "PdhCounterInfoFailed",
         "PdhBufferChanged", "PdhInfoInvalid", "PdhInfoPointerInvalid", "PdhExpansionSizeInvalid", "PdhExpansionFailed",
-        "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable", "PdhGpuMemoryLimit"
+        "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable", "PdhGpuMemoryLimit",
+        "GpuSourceUnavailable", "GpuSourcePartialUnavailable", "GpuSensorUnsupported", "GpuSensorAccessDenied", "GpuSensorUnavailable", "GpuValueInvalid", "GpuDeviceRemoved", "GpuPowerReferenceUnavailable"
     };
 
     public PerformanceCounterSnapshot(Guid sessionId, string providerId, long sequence, long captureStarted, long captureCompleted,

@@ -352,7 +352,7 @@
           </ItemsControl>
         </StackPanel>
       </Expander>
-      <GroupBox x:Name="PerformanceCounterPanel" Header="GPU / disk source counters" Margin="0,8,0,12" Padding="12">
+      <GroupBox x:Name="PerformanceCounterPanel" Header="GPU sensors / disk readings" Margin="0,8,0,12" Padding="12">
         <StackPanel>
           <TextBlock Text="{Binding CounterStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           <TextBlock Text="{Binding CounterScopeNotice}" TextWrapping="Wrap" Margin="0,4,0,8" />
@@ -361,7 +361,7 @@
                         Height="180" EnableRowVirtualization="True" EnableColumnVirtualization="True"
                         VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
                         SelectionMode="Single" SelectionUnit="FullRow" KeyboardNavigation.TabNavigation="Once"
-                        AutomationProperties.Name="Unassigned source counters, not physical device measurements">
+                        AutomationProperties.Name="Source-specific GPU sensors and disk readings">
                 <DataGrid.Style>
                   <Style TargetType="DataGrid" BasedOn="{StaticResource Nexalyt.Table}">
                     <Style.Triggers>

@@ -9,8 +9,8 @@ function Assert-NexalytNativeSource {
     $recordingSources = @{
         'src/Nexalyt.Modules.Telemetry/WindowsRecordingFileApi.cs' = '9FD9C7E97E3A05510B82F09D0B140096AAAC2FC858C755C2F36BC0289294DC53'
         'src/Nexalyt.Modules.Telemetry/RecordingFileBoundary.cs' = 'E1FFD5096A1070D1E1815FB9C85228E34A18D0E3859E95B54540486D7FB85EB5'
-        'src/Nexalyt.Modules.Telemetry/RecordingArchive.cs' = '99BAF6F6123F21B0FA43E1A59DA751C4AEAC2F32F239E12DB54C288274F73CDB'
-        'src/Nexalyt.Modules.Telemetry/RecordingWriter.cs' = 'A9DB55B8C1BEFE4B3C8474D01FE439AC7CEDCABDFE3530B5E6DED59092725470'
+        'src/Nexalyt.Modules.Telemetry/RecordingArchive.cs' = '645DD398CDEE85DCEB7D663D7CCFBDC2DF8F77E363EFDCDC8C586E1B81339422'
+        'src/Nexalyt.Modules.Telemetry/RecordingWriter.cs' = 'BA79B84F743D7282E10E36504CF8EB67F33BE9B8751074F2398F85C686187AC9'
         'src/Nexalyt.Modules.Telemetry/RecordingStoreBackend.cs' = 'A6AEF4868B8B191986FA44230D1DFEF45EF5E1F937AEB443E5EEECD918C07C64'
         'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' = '1FED22D2EA457C41DE91820961C41F7E1025B84696EE444CB4E2F354F4618652'
         'src/Nexalyt.Modules.Telemetry/RecordingStore.cs' = '257E53EB8C3E3271B4C2171A196A6CF3B6B54321162974BFB357819420DB2F8C'
@@ -29,7 +29,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne 'F7C4BFB43A1D54BABFB44BEA36E9BB8B51BBF9F4EAEA1D8A5593B9FAC974D141') {
+        if ($processHash -cne '06A9BB314C7EDB67CC7FEEAAE198649E41E2137C708AD9A7E05F53C3B2A4618D') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start|\.Kill\s*\(') {
@@ -53,16 +53,24 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne 'B98C4126A4E1A5970F7237D007581D1A8CE273D0F5E4DEB8D053C8CAEFEFD5E3') {
+        if ($hostHash -cne 'AE68F0267553B61558046D6CF72F25F33DAD5CC6D5F4320D2FA1113D81311A59') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
+    # Owner16Nov approved scoped current-machine source evaluation and dGPU wake;only explicit verified sensor profiles activate it.
+    $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
+    if ($RelativePath -ceq $sensorBoundary) {
+        $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
+        if ($sensorHash -cne 'A74341A44EA2EB16F4C6622362D716E7185A730834146E2334B3CE39ACBF5ABE') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        return
+    }
+    if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }
     # Owner12Nov call_0cf8cef9: two fixed storage read bindings,CODE/FIXTURE only.
     $nvmeBoundary = 'src/Nexalyt.Modules.Telemetry/WindowsNvmeHealthReader.cs'
     if ($RelativePath -ceq $nvmeBoundary) {
         $nvmeCanonical = $Content.Replace("`r`n", "`n")
         $nvmeHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($nvmeCanonical)))
-        if ($nvmeHash -cne 'F5795592EBB755D8AA0DF7DB6168591F26ADB2FBC5EE463C863E04F0DCB235E1') { throw 'NVMe binding source drift: review ADR0011,fixed read query,ABI/fixtures and exact hash.' }
+        if ($nvmeHash -cne '24F9C75BE288CC86CB3F2BDDFD4BED23C8B92E1A1AC157DC9CA52EA1C30D50FF') { throw 'NVMe binding source drift: review ADR0011,fixed read query,ABI/fixtures and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNvmeApi\b') { throw "NVMe activation outside reviewed host is forbidden: $RelativePath" }
