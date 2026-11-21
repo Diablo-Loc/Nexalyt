@@ -14,7 +14,7 @@ public sealed class IntelCpuAdvancedSessionTests
         var path = Path.Combine(AppContext.BaseDirectory, "CollectorFixture", "Nexalyt.CollectorFixture.exe");
         var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
         return new(path, hash, IntelCpuAdvancedSensors.FixtureSource + suffix,
-            IntelCpuAdvancedSensors.CreateCatalog(2, 3), TimeSpan.FromSeconds(1), startupTimeout: TimeSpan.FromSeconds(10));
+            IntelCpuAdvancedSensors.CreateCatalog(2, 3), TimeSpan.FromSeconds(2), startupTimeout: TimeSpan.FromSeconds(10));
     }
 
     [TestMethod]

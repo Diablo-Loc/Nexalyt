@@ -147,6 +147,14 @@ PawnIO 2.2.0 was unpacked as data from the exact official installer. The officia
 
 Windows inventory returned Crucial CT16G48C40S5.C8A1 in Controller0-ChannelA-DIMM0 and CT16G48C40S5.M8A1 in Controller1-ChannelA-DIMM0. These identities are independent of the physical sensor capability. No verified temperature endpoint and no safe controller-to-module thermal transaction were established, so DDR5 temperature remains unavailable. No EC or SMBus scan occurred.
 
+## CPU card follow-through — 2026-11-21
+
+Overview uses the existing CPU model, physical core/logical thread topology, total utilization and clock with its Windows source label. The card additionally shows the highest load among valid measured logical-processor PDH samples when present; no new poll and no inferred effective clock. Package/core DTS, package watts and effective clock are still pending real measurement admission.
+
+A bounded standalone read-only CPU qualification helper was implemented in artifacts/cpu-card-qualification-20261121 using the verified official PawnIO declarations and fixed Intel DTS, RAPL and APERF/MPERF inputs for the i5-13500HX. It checks the official driver path and binary, administrator token, running service, exact library/module hashes, processor topology, sample bounds and cleanup before or during applicable execution. It accepts no arbitrary hardware command and does not manage the service. The compiled final helper was executed in preflight-only mode. It returned PawnIoOfficialServicePathRequired (exit 12, hardwareAccess=false) against the existing portable service. The library was not opened, module was not loaded and no MSR read or UAC occurred. This helper is for qualification only and does not feed the product UI. Its hardware-reading path and results remain unverified.
+
+A real CPU run requires a safe resolution of the existing PawnIO service conflict or a compatible physical lab with the independently verified official installation. The current ImagePath belongs to the directory of CapFrameX Portable 1.8.6.2. Replacing it can affect sensor collection in that separate application and requires an explicit migration decision. The driver and CapFrameX configuration were preserved.
+
 ## Phase 01 closed for development — 2026-11-20
 
 **Development status: Conditional Complete.** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.

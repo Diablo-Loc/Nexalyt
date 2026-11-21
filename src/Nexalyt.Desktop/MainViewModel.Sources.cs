@@ -34,6 +34,21 @@ public sealed partial class MainViewModel
         : "—";
 
     public string OverviewCpuLabel => Overview.ProcessorTopology ?? OverviewCpuSummary;
+    public string? OverviewCpuModel => Overview.CpuInventory;
+    public string? OverviewCpuPeakLogicalLoad
+    {
+        get
+        {
+            var peak = -1d;
+            foreach (var row in CounterRows)
+            {
+                if (row.Observation is
+                    { Kind: PerformanceCounterKind.LogicalProcessorUtilization, Measurement: { Quality: MeasurementQuality.Measured, Value: { } load } })
+                { peak = Math.Max(peak, load); }
+            }
+            return peak >= 0 ? $"Luồng bận nhất · {FormatMetricNumber(peak)}%" : null;
+        }
+    }
     private double? CpuReportedMhz => CounterRows.FirstOrDefault(row => row.Observation.Kind == PerformanceCounterKind.WindowsCpuReportedClock)?.Observation.Measurement.Value;
     private double? CpuPdhMhz => FindCardSensor(PerformanceCounterKind.WindowsPdhReportedFrequency)?.Observation.Measurement.Value;
     public string OverviewCpuClock => (CpuPdhMhz ?? CpuReportedMhz ?? Overview.ProcessorBootClockMHz) is { } mhz
@@ -349,6 +364,7 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuRelativePerformance)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPeakLogicalLoad)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuSensorAvailability)));
