@@ -12,14 +12,23 @@ public partial class App : Application
         base.OnStartup(e);
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;
-        var evidence = Console.IsOutputRedirected && e.Args is ["--overview-live", .., "--overview-evidence"];
-        var args = evidence ? e.Args[..^1] : e.Args;
+        var softwareRendering = (product && e.Args is ["--overview-live", "--software-render", ..]) ||
+            !product && e.Args is ["--software-render"];
+        var launchArgs = softwareRendering
+            ? (product ? ["--overview-live", .. e.Args[2..]] : Array.Empty<string>())
+            : e.Args;
+        var evidence = Console.IsOutputRedirected && launchArgs is ["--overview-live", .., "--overview-evidence"];
+        var args = evidence ? launchArgs[..^1] : launchArgs;
         var integrated = product && args is
             ["--overview-live"] or ["--overview-live", "--nvidia-sensors"] or
             ["--overview-live", "--nvidia-sensors", "--cpu-clock-probe"] or ["--overview-live", "--cpu-clock-probe"];
-        var useNvidiaSensors = product && (e.Args is ["--nvidia-sensors"] || integrated && args.Contains("--nvidia-sensors"));
-        var useCpuClockProbe = product && (e.Args is ["--cpu-clock-probe"] || integrated && args.Contains("--cpu-clock-probe"));
-        var privatePreview = e.Args.Length == 0 || integrated || useNvidiaSensors || useCpuClockProbe;
+        var useNvidiaSensors = product && (args is ["--nvidia-sensors"] || integrated && args.Contains("--nvidia-sensors"));
+        var useCpuClockProbe = product && (args is ["--cpu-clock-probe"] || integrated && args.Contains("--cpu-clock-probe"));
+        var privatePreview = args.Length == 0 || integrated || useNvidiaSensors || useCpuClockProbe;
+        if (softwareRendering && (integrated || !product && args.Length == 0))
+        {
+            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        }
         (string Code, string Guidance)? startupFailure = null;
         try
         {
