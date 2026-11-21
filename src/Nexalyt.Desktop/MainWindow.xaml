@@ -577,8 +577,8 @@
                         <TextBlock Grid.Column="1" Text="{Binding CpuDisplay}" HorizontalAlignment="Right"
                                    Foreground="{DynamicResource Nexalyt.AccentBrush}" ToolTip="{Binding CpuHint}" />
                         <TextBlock Grid.Column="2" Text="{Binding WorkingSetDisplay}" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
-                        <TextBlock Grid.Column="3" Text="N/A" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.MutedBrush}"
-                                   ToolTip="Nguồn GPU theo tiến trình chưa được bật trong bản này." />
+                        <TextBlock Grid.Column="3" Text="{Binding GpuDisplay}" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.MutedBrush}"
+                                   ToolTip="{Binding GpuHint}" />
                       </Grid>
                     </Border>
                   </DataTemplate>

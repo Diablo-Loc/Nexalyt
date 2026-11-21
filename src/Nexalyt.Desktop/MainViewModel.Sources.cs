@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
     public string OverviewFirstDimmHint => DimmHint(FindDimmSensor(0));
     public string OverviewSecondDimmHint => DimmHint(FindDimmSensor(1));
     public string OverviewCpuThermalHint => PreviewProfile?.IncludesEnvironmentSensors != true
-        ? "Bản này chưa bật nguồn đọc nhiệt độ và công suất CPU package."
+        ? "Windows không cung cấp nhiệt độ và công suất CPU package qua nguồn đang dùng."
         : FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature)?.Observation.Measurement.Reason switch
         {
             "ExternalSensorSourceUnavailable" => "Nguồn cảm biến WMI cục bộ không khả dụng. Chỉ nguồn tương thích có xuất WMI mới cung cấp số này.",
@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
         ? PerformanceCounterKind.NvidiaUtilization : PerformanceCounterKind.WindowsGpuEngineLoad);
     public string OverviewGpuStatus => SelectedOverviewGpu.Label;
     public string OverviewGpuSourceStatus => PreviewProfile?.IncludesNativeGpu != true
-        ? "Cảm biến GPU · Chưa bật trong bản này"
+        ? "Cảm biến GPU · Chưa có nguồn phù hợp với driver"
         : OverviewGpu?.Observation.Measurement.Value is null ? "Tải GPU · Chưa có số đo" : "Tải GPU · Có số đo";
     public string OverviewGpuDataHint => SelectedOverviewGpu.Key.StartsWith("pending-", StringComparison.Ordinal)
         ? "Tên do Windows báo. Chưa có số đo gắn với tên này."

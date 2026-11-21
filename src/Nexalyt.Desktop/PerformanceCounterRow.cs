@@ -45,7 +45,7 @@ public sealed class PerformanceCounterRow
         var index = int.Parse(reading.Alias.AsSpan(gpu ? 16 : memory ? 11 : 5), NumberStyles.None, CultureInfo.InvariantCulture) + 1;
         Name = gpu ? $"GPU engine counter {index}" : memory
             ? $"Reported GPU memory {index} — {(reading.Kind == PerformanceCounterKind.GpuDedicatedBytes ? "dedicated" : "shared")} usage"
-            : $"Reported disk counter {index} — {(reading.Kind == PerformanceCounterKind.DiskReadBytesPerSecond ? "read" : "write")}";
+            : $"Reported disk counter {index} — {(reading.Kind is PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.OverviewDiskRead ? "read" : "write")}";
         Unit = gpu ? "%" : memory ? "MiB" : "MiB/s";
         var value = reading.Measurement.Value / (gpu ? 1 : 1024d * 1024);
         ValueText = value is null ? "N/A" : value is > 0 and < .01 ? "< 0.01" : value.Value.ToString("0.##", CultureInfo.InvariantCulture);

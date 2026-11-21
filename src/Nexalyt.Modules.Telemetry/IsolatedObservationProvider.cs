@@ -259,7 +259,8 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                     PerformanceCounterReading.IsNativeGpu(item.Kind) && _profile?.IncludesNativeGpu != true ||
                     PerformanceCounterReading.IsNvidia(item.Kind) && _deployment?.EnablesNvidia != true ||
                     (item.AdapterName is not null || PerformanceCounterReading.IsCardSensor(item.Kind)) && _profile?.IncludesCardSensors != true ||
-                    PerformanceCounterReading.IsEnvironmentSensor(item.Kind) && _profile?.IncludesEnvironmentSensors != true))
+                    PerformanceCounterReading.IsEnvironmentSensor(item.Kind) && _profile?.IncludesEnvironmentSensors != true ||
+                    PerformanceCounterReading.IsOverviewPdh(item.Kind) && _profile?.IncludesWindowsVolumeHealth != true))
                 { throw new InvalidDataException("CollectorGpuSourceNotEnabled"); }
                 CollectorProtocol.ValidateCounterOwner(counters, frame.Observations);
                 var now = DateTimeOffset.UtcNow;

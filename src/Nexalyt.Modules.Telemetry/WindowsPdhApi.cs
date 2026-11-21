@@ -2,8 +2,8 @@ using System.Runtime.InteropServices;
 
 namespace Nexalyt.Modules.Telemetry;
 
-// Dormant binding ONLY. No factory/initializer/registration; tests never instantiate or invoke this type.
-internal sealed class WindowsPdhApi : IPdhApi
+// System32 bindings used by the isolated collector; ordinary tests never invoke this type.
+internal sealed class WindowsPdhApi : IPdhArrayApi
 {
     public uint Open(out nint query) => PdhOpenQueryW(0, 0, out query);
     public uint AddEnglish(nint query, string path, out nint counter) => PdhAddEnglishCounterW(query, path, 0, out counter);
@@ -13,6 +13,19 @@ internal sealed class WindowsPdhApi : IPdhApi
     public uint Value(nint counter, out uint type, out PdhFormattedValue value) =>
         PdhGetFormattedCounterValue(counter, 0x00009200, out type, out value); // DOUBLE | NOSCALE | NOCAP100; validate, never clamp.
     public uint Close(nint query) => PdhCloseQuery(query);
+
+    public uint ReadArray(nint counter, byte[] buffer, ref uint bytes, out uint count, out ulong baseAddress)
+    {
+        if (bytes > buffer.Length) { throw new ArgumentOutOfRangeException(nameof(bytes)); }
+        var pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+        try
+        {
+            var address = pin.AddrOfPinnedObject();
+            baseAddress = (ulong)(nuint)address;
+            return PdhGetFormattedCounterArrayW(counter, 0x9200, ref bytes, out count, address);
+        }
+        finally { pin.Free(); }
+    }
 
     public uint Info(nint counter, byte[]? buffer, ref uint bytes, out nuint baseAddress)
     {
@@ -65,4 +78,7 @@ internal sealed class WindowsPdhApi : IPdhApi
     [DllImport("pdh.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint PdhCloseQuery(nint query);
+    [DllImport("pdh.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint PdhGetFormattedCounterArrayW(nint counter, uint format, ref uint bytes, out uint count, nint buffer);
 }

@@ -1,4 +1,7 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using Nexalyt.Domain;
 
@@ -15,11 +18,14 @@ public enum PerformanceCounterKind
     GpuEngineInstance, DiskReadBytesPerSecond, DiskWriteBytesPerSecond, GpuDedicatedBytes, GpuSharedBytes,
     WindowsGpuDedicatedCapacity, WindowsGpuSharedMaximum, WindowsGpuIntegratedRole,
     NvidiaMemoryTotal, NvidiaMemoryUsed, NvidiaTemperature, NvidiaCoreClock, NvidiaMemoryClock, NvidiaPower, NvidiaUtilization, WindowsGpuSharedResident, WindowsGpuEngineLoad, WindowsCpuReportedClock,
-    WindowsGpuPowerState, ExternalCpuPackageTemperature, ExternalCpuPackagePower, ExternalDimmTemperature
+    WindowsGpuPowerState, ExternalCpuPackageTemperature, ExternalCpuPackagePower, ExternalDimmTemperature,
+    OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite
 }
 
 public sealed class PerformanceCounterReading
 {
+    private static readonly SearchValues<char> HexChars = SearchValues.Create("0123456789ABCDEF");
+
     public static (string Metric, string Unit, string Source) Specification(PerformanceCounterKind kind) => kind switch
     {
         PerformanceCounterKind.GpuEngineInstance => ("gpu.engine.instance.utilization", "%", "Windows.PDH/v1"),
@@ -44,6 +50,9 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.ExternalCpuPackageTemperature => ("cpu.external.package.temperature", "°C", "LHM.WMI/v1"),
         PerformanceCounterKind.ExternalCpuPackagePower => ("cpu.external.package.power", "W", "LHM.WMI/v1"),
         PerformanceCounterKind.ExternalDimmTemperature => ("memory.external.dimm.temperature", "°C", "LHM.WMI/v1"),
+        PerformanceCounterKind.OverviewProcessGpu => ("gpu.process.peak", "%", "Windows.PDH/v1"),
+        PerformanceCounterKind.OverviewDiskRead => ("storage.total.read.rate", "B/s", "Windows.PDH/v1"),
+        PerformanceCounterKind.OverviewDiskWrite => ("storage.total.write.rate", "B/s", "Windows.PDH/v1"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
     public static bool IsNvidia(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization;
@@ -53,6 +62,20 @@ public sealed class PerformanceCounterReading
     public static bool IsCardSensor(PerformanceCounterKind kind) => kind is PerformanceCounterKind.WindowsGpuSharedResident or
         PerformanceCounterKind.WindowsGpuEngineLoad or PerformanceCounterKind.WindowsCpuReportedClock;
     public static bool IsEnvironmentSensor(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.WindowsGpuPowerState and <= PerformanceCounterKind.ExternalDimmTemperature;
+    public static bool IsOverviewPdh(PerformanceCounterKind kind) =>
+        kind is PerformanceCounterKind.OverviewProcessGpu or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite;
+
+    public static string ProcessGpuAlias(Guid session, int processId, long startUtcTicks)
+    {
+        Span<byte> identity = stackalloc byte[28];
+        session.TryWriteBytes(identity);
+        BinaryPrimitives.WriteInt32LittleEndian(identity[16..], processId);
+        BinaryPrimitives.WriteInt64LittleEndian(identity[20..], startUtcTicks);
+        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(identity, digest);
+        return "proc-" + Convert.ToHexString(digest[..12]);
+    }
+
     public PerformanceCounterReading(PerformanceCounterKind kind, string alias, Measurement measurement, string? adapterName = null)
     {
         ArgumentNullException.ThrowIfNull(measurement); ArgumentNullException.ThrowIfNull(alias);
@@ -65,9 +88,16 @@ public sealed class PerformanceCounterReading
         var prefix = cpuClock ? "cpu-clock-" : cpuThermal ? "cpu-sensor-" : dimm ? "dimm-" : native ? IsNvidia(kind) ? "nvml-gpu-" : "dxcore-gpu-" :
             kind == PerformanceCounterKind.GpuEngineInstance ? "engine-instance-" : memory ? "gpu-memory-" : "disk-";
         var digits = kind == PerformanceCounterKind.GpuEngineInstance ? 3 : 2;
-        if (alias.Length != prefix.Length + digits || !alias.StartsWith(prefix, StringComparison.Ordinal) ||
-            !int.TryParse(alias.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index) ||
-            index < 0 || index >= (cpuClock || cpuThermal ? 1 : dimm ? 16 : kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory || native ? 8 : 32) ||
+        var aliasValid = kind switch
+        {
+            PerformanceCounterKind.OverviewProcessGpu => alias.Length == 29 && alias.StartsWith("proc-", StringComparison.Ordinal) &&
+                alias.AsSpan(5).IndexOfAnyExcept(HexChars) < 0,
+            PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite => alias == "disk-total",
+            _ => alias.Length == prefix.Length + digits && alias.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(alias.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index) &&
+                index >= 0 && index < (cpuClock || cpuThermal ? 1 : dimm ? 16 : kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory || native ? 8 : 32),
+        };
+        if (!aliasValid ||
             measurement.MetricId != metric || measurement.Unit != unit || measurement.Source != source ||
             !PerformanceCounterSnapshot.IsSafeReason(measurement.Reason) ||
             (measurement.Value is not null && measurement.Reason is not null) || measurement.Value is < 0 ||

@@ -27,6 +27,12 @@ The active SDK/runtime pins are 10.0.404/10.0.15 with roll-forward disabled. The
 
 Receipts are under `artifacts/hardware-recording-closeout-20261116-01`. The previous common Preview receipts remain in `artifacts/phase01-product-completion-20261116-01`.
 
+## Overview delivery — 2026-11-21
+
+Portable build 0.1.0-preview.8 adds Windows PDH process GPU engine load and physical disk read/write throughput to Overview. The process table displays the highest measured engine load among matched group members. Process identities never enter history or recording. The chart uses total disk throughput and retains the existing cadence and ring buffer. The product falls back to the Windows-only Overview when its optional NVIDIA libraries are absent or differ from the reviewed digests. Existing adapter-specific telemetry stays on the reviewed profile. Hardware Monitor and the other pages are outside this delivery.
+
+CPU package temperature/power and DIMM temperatures still depend on a trustworthy source on the specific machine. A missing counter row is distinct from measured zero. Windows Storage health is a status for a uniquely mapped NVMe disk, with no inferred wear percentage. Phase 01, HR12/M03 and public-release qualification remain as recorded below.
+
 ## Phase 01 closed for development — 2026-11-20
 
 **Development status: Conditional Complete.** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.

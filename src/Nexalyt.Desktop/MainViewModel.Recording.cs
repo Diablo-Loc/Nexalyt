@@ -133,7 +133,7 @@ public sealed partial class MainViewModel
         if (counters is not null && gpu != disk)
         {
             var readings = counters.Readings.Where(reading =>
-                (reading.Kind is PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.DiskWriteBytesPerSecond) == disk).ToArray();
+                (reading.Kind is PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.DiskWriteBytesPerSecond or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite) == disk).ToArray();
             counters = readings.Length == 0 ? null : new PerformanceCounterSnapshot(counters.SessionId, counters.ProviderId,
                 counters.Sequence, counters.CaptureStarted, counters.CaptureCompleted, counters.TimestampFrequency,
                 counters.TimestampUtc, counters.SourceQuality, readings, counters.Reason);

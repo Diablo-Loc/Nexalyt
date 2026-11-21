@@ -59,7 +59,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '17C9064A74F5C21E51C7567C69EB8AF5E28C6558EEE1394C98EDAF15FCFDF2A6') {
+        if ($processHash -cne '524ED76B1490538E852D02C2D3C75119664AED0609AB611444AAAC2FA4D089DE') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -83,7 +83,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne 'C0A8E75A3201A27BE0790B4F49617FEBE4F87927E003B34E5688D37C1E9D315A') {
+        if ($hostHash -cne '14626EA733C268828637EC95AA091839A373BBC2D2B900AEFB91D21D2438D012') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
@@ -109,8 +109,8 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $pdhBoundary) {
         $pdhCanonical = $Content.Replace("`r`n", "`n")
         $pdhHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($pdhCanonical)))
-        if ($pdhHash -cne '99647A3B8431321E230A1289AD0FEFA03720DA0AD920663F4FB05C25B13804A8') {
-            throw 'PDH binding source drift: review ADR0011,9 approved imports,ABI/fixtures and exact hash before changing this pin.'
+        if ($pdhHash -cne '8B23779B4E5A43557E6E78CA6B12C952CAF6150F120A8A61410E02654BFB823C') {
+            throw 'PDH binding source drift: review ADR0011,approved imports,ABI/fixtures and exact hash before changing this pin.'
         }
         return
     }

@@ -149,6 +149,7 @@
     "src/Nexalyt.Modules.Telemetry/RecordingFileBoundary.cs",
     "src/Nexalyt.Modules.Telemetry/WindowsRecordingFileApi.cs",
     "src/Nexalyt.Modules.Telemetry/InMemoryHistoryBuffer.cs",
+    "src/Nexalyt.Modules.Telemetry/OverviewPdhReader.cs",
     "src/Nexalyt.Modules.Telemetry/PdhObservationProvider.cs",
     "src/Nexalyt.Modules.Telemetry/PdhReader.cs",
     "src/Nexalyt.Modules.Telemetry/VolumeSpaceReader.cs",

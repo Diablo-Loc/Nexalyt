@@ -1532,7 +1532,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                     (snapshot.Sequence <= previous.Sequence || snapshot.CaptureStarted < previous.CaptureCompleted)) ||
                 (IsPrivatePreview && snapshot.SourceQuality == MeasurementQuality.Synthetic))
             { return (null, [], "CounterSourceRejected"); }
-            return (snapshot, snapshot.Readings.Select(reading => new PerformanceCounterRow(reading)).ToArray(), null);
+            return (snapshot, snapshot.Readings.Where(reading => !PerformanceCounterReading.IsOverviewPdh(reading.Kind)).Select(reading => new PerformanceCounterRow(reading)).ToArray(), null);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         { return (null, [], "CounterSourceUnavailable"); } // Isolate optional-source faults;never expose exception text.

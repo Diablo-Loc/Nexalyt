@@ -12,6 +12,27 @@ namespace Nexalyt.Tests;
 public sealed class HistorySourcesTests
 {
     [TestMethod]
+    public void OverviewDiskReadSurvivesCaptureButProcessIdentityNeverEntersHistory()
+    {
+        var frame = RecordingArchiveTests.Frame(1, 25);
+        var owner = frame.Observations[0];
+        var utc = owner.Measurement.TimestampUtc;
+        var alias = PerformanceCounterReading.ProcessGpuAlias(owner.SessionId, 423, 123456);
+        PerformanceCounterReading Create(PerformanceCounterKind kind, string key, double value)
+        {
+            var (metric, unit, source) = PerformanceCounterReading.Specification(kind);
+            return new(kind, key, new(metric, value, unit, utc, source, MeasurementQuality.Synthetic));
+        }
+
+        var counters = new PerformanceCounterSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence, owner.CaptureStarted,
+            owner.CaptureCompleted, owner.TimestampFrequency, utc, MeasurementQuality.Synthetic,
+            [Create(PerformanceCounterKind.OverviewProcessGpu, alias, 5), Create(PerformanceCounterKind.OverviewDiskRead, "disk-total", 100)]);
+        Assert.AreEqual(HistoryResult.Accepted, frame.TryAttachSources(null, counters, null, null, out var attached));
+        Assert.AreEqual(PerformanceCounterKind.OverviewDiskRead, attached!.Sources!.Counters!.Readings.Single().Kind);
+        RecordingCodec.Project(CollectorProfile.CpuRamName, attached, out var encoded);
+        Assert.DoesNotContain(alias, Encoding.UTF8.GetString(encoded));
+    }
+    [TestMethod]
     public void FullCounterInventoryAndHealthContextSurvivesRecordingWithSourceTimesAndPrivacy()
     {
         var frame = FrameWithSources(1, 256);

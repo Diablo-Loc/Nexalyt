@@ -13,6 +13,32 @@ namespace Nexalyt.Tests;
 public sealed class PdhReaderTests
 {
     [TestMethod]
+    public void OverviewWildcardArrayKeepsMeasuredZeroAndUsesBusiestEngineWithoutSumming()
+    {
+        const ulong address = 0x100000;
+        var buffer = new byte[512];
+        WriteItem(0, 96, "pid_120_luid_0x0_0x12_phys_0_eng_0", 0, 30);
+        WriteItem(1, 180, "pid_120_luid_0x0_0x14_phys_0_eng_1", 1, 52);
+        WriteItem(2, 264, "pid_345_luid_0x0_0x12_phys_0_eng_0", 0, 0);
+        WriteItem(3, 348, "pid_999_luid_0x0_0x12_phys_0_eng_0", 2, 11);
+        Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 4, address, out var values));
+        Assert.AreEqual(52d, values[120]);
+        Assert.AreEqual(0d, values[345]);
+        Assert.IsNull(values[999]);
+        Assert.IsFalse(OverviewPdhReader.TryReadGpuPeaks(buffer, 2049, address, out _));
+        BinaryPrimitives.WriteUInt64LittleEndian(buffer, address - 1);
+        Assert.IsFalse(OverviewPdhReader.TryReadGpuPeaks(buffer, 4, address, out _));
+
+        void WriteItem(int index, int offset, string name, uint status, double value)
+        {
+            var item = buffer.AsSpan(index * 24, 24);
+            BinaryPrimitives.WriteUInt64LittleEndian(item, address + (uint)offset);
+            BinaryPrimitives.WriteUInt32LittleEndian(item[8..], status);
+            BinaryPrimitives.WriteDoubleLittleEndian(item[16..], value);
+            Encoding.Unicode.GetBytes(name + "\0", buffer.AsSpan(offset));
+        }
+    }
+    [TestMethod]
     [DataRow("template")]
     [DataRow("both")]
     [DataRow("case")]
@@ -351,7 +377,7 @@ public sealed class PdhReaderTests
         var api = typeof(WindowsPdhApi);
         var methods = api.GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
             .Where(method => method.GetCustomAttribute<DllImportAttribute>() is not null).ToArray();
-        Assert.HasCount(9, methods); Assert.IsNull(api.TypeInitializer); Assert.IsFalse(api.IsPublic);
+        Assert.HasCount(10, methods); Assert.IsNull(api.TypeInitializer); Assert.IsFalse(api.IsPublic);
         foreach (var method in methods)
         {
             var import = method.GetCustomAttribute<DllImportAttribute>()!;
@@ -371,6 +397,7 @@ public sealed class PdhReaderTests
             ["PdhRemoveCounter"] = [pointer],
             ["PdhCollectQueryData"] = [pointer],
             ["PdhGetFormattedCounterValue"] = [pointer, size, sizeRef, typeof(PdhFormattedValue).MakeByRefType()],
+            ["PdhGetFormattedCounterArrayW"] = [pointer, size, sizeRef, sizeRef, pointer],
             ["PdhCloseQuery"] = [pointer],
         };
         foreach (var method in methods)

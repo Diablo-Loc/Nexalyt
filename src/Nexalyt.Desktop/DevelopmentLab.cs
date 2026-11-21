@@ -78,16 +78,9 @@ public sealed class DevelopmentLab : IDisposable
             CheckPath(collector, root, user);
             lab.VerifyFiles(collector, "Nexalyt.CollectorHost", hashes, root, user);
             var libraries = ReadProductGpuCatalog();
-            if (libraries is not null)
-            {
-                var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
-                foreach (var name in libraries.Keys)
-                {
-                    CheckPath(Path.Combine(system, name), root, user);
-                }
-            }
+            if (libraries is not null && !MatchesProductGpuLibraries(libraries, root, user)) { libraries = null; }
             lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), hashes, libraries);
-            var profile = libraries is null ? Nexalyt.Modules.Telemetry.CollectorProfile.CombinedName
+            var profile = libraries is null ? Nexalyt.Modules.Telemetry.CollectorProfile.OverviewName
                 : Nexalyt.Modules.Telemetry.CollectorProfile.CardsStorageName;
             lab.Profile = Nexalyt.Modules.Telemetry.CollectorProfile.Parse(profile, Path.GetPathRoot(Environment.SystemDirectory));
             lab.IsPrivatePreview = true;
@@ -95,6 +88,28 @@ public sealed class DevelopmentLab : IDisposable
             return lab;
         }
         catch { lab.Dispose(); throw; }
+    }
+
+    private static bool MatchesProductGpuLibraries(Dictionary<string, string> libraries, string root, SecurityIdentifier user)
+    {
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        try
+        {
+            foreach (var (name, hash) in libraries)
+            {
+                var path = Path.Combine(system, name);
+                CheckPath(path, root, user);
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (file.Length is < 1 or > 64 * 1024 * 1024 ||
+                    !CryptographicOperations.FixedTimeEquals(SHA256.HashData(file), Convert.FromHexString(hash))) { return false; }
+            }
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or InvalidDataException)
+        {
+            // The fixed Windows-only Overview still runs. The unchecked optional libraries are not given to the worker.
+            return false;
+        }
     }
 
     private static Dictionary<string, string>? ReadProductGpuCatalog()

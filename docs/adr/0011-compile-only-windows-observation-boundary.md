@@ -178,3 +178,9 @@ The owner approved implementation and testing of the Overview sensors. The RTX p
 The public Windows interface definitions are [MSFT_Partition](https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/msft-partition) and [MSFT_Disk](https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/msft-disk).
 
 The first app trial passed the picker check but the Windows Storage automation provider rejected enumeration of the forward-only result with 0x80020009. A normal-token COM probe returned C: / Disk 0 / BusType 17 / HealthStatus 0 when both fixed queries returned their complete result sets, without a proxy security change. The implementation uses that mode, verifies the returned drive letter as well as the disk number, and retains the existing owned-worker deadline.
+
+## 2026-11-21 — Product Overview counters
+
+Both Product Overview profiles use a single read-only local PDH query inside the existing isolated collector. The two fixed PhysicalDisk _Total byte-rate counters and one GPU Engine wildcard run on the existing cadence. The new System32 PdhGetFormattedCounterArrayW binding replaces per-instance handles for this profile's GPU process projection. Bounds are 256 KiB scratch, 2,048 engine rows and 96 process identities. A malformed or overflowing array provides no process readings. Disk rates remain independent of the GPU result.
+
+For process groups, the UI reports the maximum measured member-engine load. Process identity is correlated using PID and process creation time across both sample boundaries, and only a session-local digest crosses the worker protocol. Process readings are excluded from Live/RAM history and durable recording. No system setting, driver, dependency, elevation, or recording path changes. The existing deadline, resource guard and ownership rules still apply.

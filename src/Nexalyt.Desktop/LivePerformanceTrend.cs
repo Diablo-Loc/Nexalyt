@@ -70,7 +70,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
     public string WriteSummary => _summaries[(int)TrendSeries.Write];
     public string GpuLabel { get; private set; } = "N/A · Chưa có mức tải của GPU rời.";
     public string DiskLabel => _diskAlias is null ? "Chưa có bộ đếm đọc/ghi" :
-        "Ổ PDH " + (int.Parse(_diskAlias.AsSpan(^2), CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture) + " · MB/s";
+        _diskAlias == "disk-total" ? "Tổng tốc độ đọc/ghi các ổ vật lý Windows đo được" : "Ổ PDH " + (int.Parse(_diskAlias.AsSpan(^2), CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture) + " · MB/s";
     public int PlotRevision { get; private set; }
 
     internal int Count => (_snapshot?.Frames.Count ?? 0) - _startIndex;
@@ -124,7 +124,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
             {
                 foreach (var item in counters.Readings)
                 {
-                    if (item.Kind is PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.DiskWriteBytesPerSecond)
+                    if (item.Kind is PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.DiskWriteBytesPerSecond or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite)
                     {
                         SetDiskAlias(item.Alias);
                         break;
@@ -175,9 +175,11 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
                     case PerformanceCounterKind.WindowsGpuIntegratedRole when item.Alias == _gpuAlias:
                         discrete = item.Measurement.Quality == MeasurementQuality.Measured && item.Measurement.Value == 0;
                         break;
+                    case PerformanceCounterKind.OverviewDiskRead when item.Alias == _diskAlias:
                     case PerformanceCounterKind.DiskReadBytesPerSecond when item.Alias == _diskAlias:
                         read = MakePoint(item.Measurement, counters.CaptureCompleted, anchor, "B/s");
                         break;
+                    case PerformanceCounterKind.OverviewDiskWrite when item.Alias == _diskAlias:
                     case PerformanceCounterKind.DiskWriteBytesPerSecond when item.Alias == _diskAlias:
                         write = MakePoint(item.Measurement, counters.CaptureCompleted, anchor, "B/s");
                         break;

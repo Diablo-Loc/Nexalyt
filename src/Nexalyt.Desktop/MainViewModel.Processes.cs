@@ -1,11 +1,18 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using Nexalyt.Contracts;
+using Nexalyt.Domain;
 
 namespace Nexalyt.Desktop;
 
 public sealed record ProcessResourceRow(string Name, int ProcessCount, long WorkingSetBytes, double? CpuPercent, int CpuSampleCount)
 {
+    public double? GpuPercent { get; init; }
+    public string GpuDisplay => GpuPercent is { } percent ? percent.ToString("0.0", CultureInfo.CurrentCulture) + "%" : "—";
+    public string GpuHint => GpuPercent.HasValue
+        ? "Windows PDH · tải engine cao nhất trong các tiến trình đo được của nhóm."
+        : "Chưa có mẫu GPU hợp lệ khớp với tiến trình hiện tại.";
     public string DisplayName => ProcessCount > 1 ? $"{Name} ({ProcessCount})" : Name;
     public string CpuDisplay
     {
@@ -64,7 +71,8 @@ public sealed partial class MainViewModel
         {
             var current = await Task.Run(() => ReadProcessResources(cancellationToken), cancellationToken);
             if (generation != _processGeneration || cancellationToken.IsCancellationRequested) { return; }
-            var rows = SummarizeProcessResources(current.Groups, _previousProcesses, current.Cpu, Environment.ProcessorCount);
+            var rows = SummarizeProcessResources(current.Groups, _previousProcesses, current.Cpu, Environment.ProcessorCount,
+                _counterSnapshot is { } snapshot && _time.GetUtcNow() - snapshot.TimestampUtc <= _displayMaximumAge ? snapshot : null);
             _previousProcesses = current.Cpu;
             PublishProcessResources(rows, rows.Length == 0 ? "N/A · Không có tiến trình đọc được." : ProcessSourceStatus);
         }
@@ -99,19 +107,28 @@ public sealed partial class MainViewModel
 
     internal static ProcessResourceRow[] SummarizeProcessResources(IReadOnlyList<ProcessGroup> groups,
         IReadOnlyDictionary<int, ProcessCpuSample>? previous, IReadOnlyDictionary<int, ProcessCpuSample> current,
-        int logicalProcessors)
+        int logicalProcessors, PerformanceCounterSnapshot? counters = null)
     {
+        var gpu = counters?.Readings.Where(item => item.Kind == PerformanceCounterKind.OverviewProcessGpu &&
+            item.Measurement.Quality == MeasurementQuality.Measured && item.Measurement.Value.HasValue)
+            .ToDictionary(item => item.Alias, item => item.Measurement.Value!.Value, StringComparer.Ordinal);
         var rows = new ProcessResourceRow[groups.Count];
         for (var index = 0; index < groups.Count; index++)
         {
             var group = groups[index];
             var coverage = 0;
             var cpu = 0d;
+            double? gpuPeak = null;
             foreach (var (id, sample) in current)
             {
-                if (!string.Equals(sample.Name, group.Name, StringComparison.OrdinalIgnoreCase) ||
-                    previous?.TryGetValue(id, out var old) != true ||
-                    sample.StartedUtcTicks <= 0 || old.StartedUtcTicks != sample.StartedUtcTicks ||
+                if (!string.Equals(sample.Name, group.Name, StringComparison.OrdinalIgnoreCase) || sample.StartedUtcTicks <= 0) { continue; }
+                if (gpu is { Count: > 0 } && counters is not null &&
+                    gpu.TryGetValue(PerformanceCounterReading.ProcessGpuAlias(counters.SessionId, id, sample.StartedUtcTicks), out var measured))
+                {
+                    gpuPeak = Math.Max(gpuPeak ?? measured, measured);
+                }
+
+                if (previous?.TryGetValue(id, out var old) != true || old.StartedUtcTicks != sample.StartedUtcTicks ||
                     !string.Equals(old.Name, sample.Name, StringComparison.OrdinalIgnoreCase)) { continue; }
                 var value = ProcessCpuPercentage(old.CpuTicks, sample.CpuTicks,
                     Stopwatch.GetElapsedTime(old.ObservedAt, sample.ObservedAt), logicalProcessors);
@@ -121,7 +138,7 @@ public sealed partial class MainViewModel
             }
 
             var name = group.Name.Length > 80 ? group.Name[..80] : group.Name;
-            rows[index] = new(name, group.Count, group.WorkingSetBytes, coverage > 0 && cpu <= 100 ? cpu : null, coverage);
+            rows[index] = new(name, group.Count, group.WorkingSetBytes, coverage > 0 && cpu <= 100 ? cpu : null, coverage) { GpuPercent = gpuPeak };
         }
         return rows;
     }

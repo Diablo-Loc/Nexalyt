@@ -138,7 +138,7 @@ Open ui\Nexalyt.exe with an ordinary Windows account. This package is INACTIVE:
 readings remain N/A until a separately authorized trusted private Preview is
 prepared. No activation manifest is included. Do not bypass integrity/permission
 checks, run as Administrator or change Windows security. The Overview process
-card lists up to five real processes by resident RAM when you select Refresh.
+card lists up to five real process groups by resident RAM during Live.
 System Information reads the configuration available to the Windows account.
 Requires x64 .NET and
 Windows Desktop runtime 10.0.15; this package installs/updates nothing.
@@ -163,21 +163,19 @@ Extract the complete package to a private folder in your Windows profile on a
 local fixed drive. Keep ui and collector together. Open ui\Nexalyt.exe under
 your usual account. Requires .NET Desktop Runtime x64 10.0.15. Live starts
 after security and resource checks. It reads CPU, RAM, battery/AC,
-Windows-volume capacity and display inventory.
+Windows-volume capacity, display inventory, total disk read/write rates and GPU engine load by process when available. Windows Storage checks health only for a uniquely mapped NVMe disk.
 
 Live stops at 600 samples or ten minutes. Close and reopen for a new session.
 Recording captures bounded RAM sessions independently of Live. History opens
-the captured samples. Sessions are cleared on close. Disk recording, NVML,
-PDH and NVMe health polling are off.
+the captured samples. Sessions are cleared on close. Disk recording is off.
 
 Unsigned candidate. Public release, compatibility and Live resource targets
 are pending. package-review.json lists all fourteen artifact digests.
 "@
     }
     if ($gpu.Count -eq 3) {
-        $guide = $guide.Replace('Disk recording, NVML,', 'Disk recording,').Replace(
-            'Unsigned candidate.',
-            'This hardware package includes an isolated Windows Storage startup check for the uniquely mapped NVMe drive. It uses three exact reviewed System32 library digests. NVIDIA monitoring may wake the discrete GPU. A driver update may require requalification. Unsigned candidate.')
+        $guide = $guide.Replace('Unsigned candidate.',
+            "NVIDIA sensors require the three reviewed System32 library digests and may wake the discrete GPU. When the libraries are absent or differ, the Windows-only Overview remains available.$([Environment]::NewLine)$([Environment]::NewLine)Unsigned candidate.")
     }
     foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = "Nexalyt $version" + [Environment]::NewLine + $guide })) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)

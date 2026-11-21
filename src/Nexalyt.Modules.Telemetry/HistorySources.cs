@@ -40,11 +40,11 @@ public sealed class HistorySources
         }
         try { CollectorProtocol.ValidateCounterOwner(counters, owner.Observations); }
         catch (InvalidDataException error) { throw new ArgumentException("HistoryCounterOwnerInvalid", error); }
-        if (counters is not null && counters.Readings.Any(reading => reading.AdapterName is not null))
+        if (counters is not null && counters.Readings.Any(reading => reading.AdapterName is not null || reading.Kind == PerformanceCounterKind.OverviewProcessGpu))
         {
             counters = new(counters.SessionId, counters.ProviderId, counters.Sequence, counters.CaptureStarted,
                 counters.CaptureCompleted, counters.TimestampFrequency, counters.TimestampUtc, counters.SourceQuality,
-                counters.Readings.Select(reading => reading.AdapterName is null ? reading :
+                counters.Readings.Where(reading => reading.Kind != PerformanceCounterKind.OverviewProcessGpu).Select(reading => reading.AdapterName is null ? reading :
                     new PerformanceCounterReading(reading.Kind, reading.Alias, reading.Measurement)).ToArray(), counters.Reason);
         }
         if (storage is not null)
@@ -165,7 +165,9 @@ public sealed class HistorySources
             foreach (var r in rows.EnumerateArray())
             {
                 RecordingCodec.Fields(r, "kind", "alias", "utc", "value", "quality", "reason");
-                var kind = (PerformanceCounterKind)r.GetProperty("kind").GetInt32(); var (metric, unit, sourceApi) = PerformanceCounterReading.Specification(kind);
+                var kind = (PerformanceCounterKind)r.GetProperty("kind").GetInt32();
+                if (kind == PerformanceCounterKind.OverviewProcessGpu) { throw new InvalidDataException("HistoryProcessCounterRejected"); }
+                var (metric, unit, sourceApi) = PerformanceCounterReading.Specification(kind);
                 readings.Add(new(kind, r.GetProperty("alias").GetString()!, ReadValue(r, metric, unit, sourceApi)));
             }
             counters = new(session, provider, source.GetProperty("sequence").GetInt64(), source.GetProperty("start").GetInt64(), source.GetProperty("end").GetInt64(),
