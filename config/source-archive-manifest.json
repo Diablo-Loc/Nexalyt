@@ -157,6 +157,7 @@
     "src/Nexalyt.Modules.Telemetry/WindowsObservationProvider.cs",
     "src/Nexalyt.Modules.Telemetry/WindowsPdhApi.cs",
     "src/Nexalyt.Modules.Telemetry/WindowsSystemReader.cs",
+    "src/Nexalyt.Modules.Telemetry/WindowsVolumeHealthReader.cs",
     "tests/Nexalyt.Tests/ArchitectureTests.cs",
     "tests/Nexalyt.Tests/ConfigurationValidationTests.cs",
     "tests/Nexalyt.Tests/DashboardTests.cs",

@@ -45,12 +45,21 @@ function Assert-NexalytNativeSource {
     } elseif ($RelativePath -cne 'src/Nexalyt.CollectorHost/Program.cs' -and $Content -match '\bWindowsRecordingFileApi\b|\bRecordingFileBoundary\b|\bRecordingArchive\b|\bHandleRecordingArchiveIo\b|\bRecordingWriter\b|\bRecordingStoreBackend\b|\bRecordingProcess\b|\bRecordingWorker\b') {
         throw "Recording file activation outside approved dormant boundary is forbidden: $RelativePath"
     }
+    # Local fixed WMI queries for the uniquely mapped Windows NVMe disk. Only the owned worker composes this source.
+    $volumeHealthPath = 'src/Nexalyt.Modules.Telemetry/WindowsVolumeHealthReader.cs'
+    if ($RelativePath -ceq $volumeHealthPath) {
+        $volumeHealthHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10), [string][char]10))))
+        if ($volumeHealthHash -cne 'F3E0148636B03C2DF486E0AA67704F3BEB799FABAAFBCBB71ABE6D04D05DA5C4') { throw 'Windows volume health source drift: review local queries and exact hash.' }
+    } elseif ($RelativePath -notin @('src/Nexalyt.CollectorHost/Program.cs','src/Nexalyt.Modules.Telemetry/WindowsObservationProvider.cs') -and
+        $Content -match '\bWindowsVolumeHealthReader\b') {
+        throw "Windows volume health activation outside the owned worker: $RelativePath"
+    }
     # ADR0015: owner-approved owned-child lifecycle ONLY; not a native activation exception.
     $processBoundary = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '46B3BB194DF34BA54346C3FDF6F538DBA5999253257531585C3D5BD06E3371EF') {
+        if ($processHash -cne '17C9064A74F5C21E51C7567C69EB8AF5E28C6558EEE1394C98EDAF15FCFDF2A6') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -74,7 +83,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne '5A573A2330B3ACB51FC06DBEB56468B8F73D6A0D12FC13DC56FA7999B7C7F9F7') {
+        if ($hostHash -cne 'C0A8E75A3201A27BE0790B4F49617FEBE4F87927E003B34E5688D37C1E9D315A') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }

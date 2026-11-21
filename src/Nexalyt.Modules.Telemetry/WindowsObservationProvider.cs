@@ -88,6 +88,7 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
     }
 
     internal WindowsNvmeHealthReader? NvmeReader { get; init; }
+    internal WindowsVolumeHealthReader? VolumeHealthReader { get; set; }
     public StorageHealthSnapshot? StorageHealth { get; private set; }
     public GpuInventorySnapshot? GpuInventory { get; private set; }
     public string Id => ProviderId;
@@ -173,6 +174,22 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                 health = new(_sessionId, Id, sequence, reader.SourceQuality, projected);
             }
             cancellationToken.ThrowIfCancellationRequested();
+            if (health is null && VolumeHealthReader is { } volumeHealth)
+            {
+                var started = _time.GetTimestamp();
+                var (state, reason) = volumeHealth.Read(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                var completed = _time.GetTimestamp();
+                var utc = _time.GetUtcNow();
+                if (_time.TimestampFrequency != _timestampFrequency || started < 0 || completed < started)
+                { throw new InvalidOperationException("MonotonicClockDiscontinuity"); }
+                var capability = StorageHealthSnapshot.WindowsCapabilities[0];
+                var frame = new MetricObservation(_sessionId, StorageHealthSnapshot.WindowsAlias,
+                    StorageHealthSnapshot.WindowsProviderVersion, capability, sequence, started, completed, _timestampFrequency, null, 0,
+                    new(capability.MetricId, state, capability.Unit, utc, StorageHealthSnapshot.WindowsProviderId,
+                        state.HasValue ? MeasurementQuality.Measured : MeasurementQuality.Unavailable, reason));
+                health = new(_sessionId, Id, sequence, MeasurementQuality.Measured, [frame]);
+            }
             StorageHealth = health;
             GpuInventory = inventory; // Publish only with a complete, uncancelled numeric frame. Once per source session.
             IReadOnlyList<MetricObservation> observations = Array.AsReadOnly(values);

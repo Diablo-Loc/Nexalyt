@@ -47,7 +47,10 @@ public sealed class NativeGpuTests
         await model.LoadAsync(default);
         model.FlushCounterPresentation();
 
-        Assert.HasCount(5, model.OverviewGpuChoices);
+        Assert.HasCount(4, model.OverviewGpuChoices);
+        Assert.IsFalse(model.OverviewGpuChoices.Any(choice => choice.Key == "dxcore-gpu-01"));
+        Assert.IsTrue(model.CounterRows.Any(row => row.Observation.Alias == "dxcore-gpu-01" &&
+            row.Observation.Kind == PerformanceCounterKind.WindowsGpuDedicatedCapacity));
         Assert.AreEqual("nvml-gpu-00", model.SelectedOverviewGpuKey);
         Assert.AreEqual("0", model.OverviewGpu!.ValueText);
         Assert.AreEqual("NVIDIA Fixture · NVIDIA", model.OverviewGpuStatus);
@@ -67,10 +70,7 @@ public sealed class NativeGpuTests
         Assert.AreEqual("0.5 / 8 GiB", model.OverviewGpuMemory);
         Assert.AreEqual("RAM chung dùng / tối đa", model.OverviewGpuMemoryLabel);
         StringAssert.StartsWith(model.OverviewGpuStatus, "iGPU");
-        model.SelectedOverviewGpuKey = "dxcore-gpu-01";
-        Assert.IsNull(model.OverviewGpu);
-        Assert.AreEqual("4 GiB", model.OverviewGpuMemory);
-        StringAssert.StartsWith(model.OverviewGpuStatus, "GPU rời");
+
         model.SelectedOverviewGpuKey = model.OverviewGpuChoices.Single(choice => choice.Label == "Inventory-only Intel").Key;
         Assert.IsNull(model.OverviewGpu);
         Assert.AreEqual("N/A", model.OverviewGpuMemory);
@@ -82,7 +82,21 @@ public sealed class NativeGpuTests
         Assert.AreEqual("N/A", model.OverviewGpuMemory);
     }
 
-    private sealed class SuppliedDashboardSource : IObservationProvider, IPerformanceCounterSnapshotProvider
+    [TestMethod]
+    public async Task AmbiguousGpuModelDoesNotHidePhysicalChoices()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(duplicateNvidiaName: true));
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+
+        Assert.IsTrue(model.OverviewGpuChoices.Any(choice => choice.Key == "nvml-gpu-00"));
+        Assert.IsTrue(model.OverviewGpuChoices.Any(choice => choice.Key == "nvml-gpu-01"));
+        Assert.IsTrue(model.OverviewGpuChoices.Any(choice => choice.Key == "dxcore-gpu-01"));
+        model.SelectedOverviewGpuKey = "dxcore-gpu-01";
+        Assert.AreEqual("4 GiB", model.OverviewGpuMemory);
+    }
+
+    private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false) : IObservationProvider, IPerformanceCounterSnapshotProvider
     {
         public string Id => "fixture/gpu";
         public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("cpu.utilization", "%", "fixture", "fixture")];
@@ -110,7 +124,7 @@ public sealed class NativeGpuTests
                 Reading(PerformanceCounterKind.NvidiaMemoryUsed, "nvml-gpu-00", 2L << 30),
                 Reading(PerformanceCounterKind.NvidiaMemoryTotal, "nvml-gpu-00", 8L << 30),
                 Reading(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 42),
-                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 61),
+                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 61, duplicateNvidiaName ? "NVIDIA Fixture" : null),
                 Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1, "Intel Fixture"),
                 Reading(PerformanceCounterKind.WindowsGpuEngineLoad, "dxcore-gpu-00", 12),
                 Reading(PerformanceCounterKind.WindowsGpuSharedResident, "dxcore-gpu-00", 512L << 20),

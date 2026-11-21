@@ -63,7 +63,9 @@ public sealed class HistorySources
         return new(inventory, counters, storage, counterState);
     }
     private static bool SafeCounterState(string? state) => state is null or "CounterSourceNotIncluded" or "CounterSourceRejected" or "CounterSourceUnavailable";
-    private static string? SafeStorageReason(string? reason) => reason is null or "NvmeTemperatureUnavailable" or "NvmeTemperatureOutsidePlausibleRange" or
+    private static string? SafeStorageReason(string? reason) => reason is null or
+        "WindowsStorageSourceUnavailable" or "WindowsStorageMappingAmbiguous" or "WindowsStorageNvmeNotConfirmed" or
+        "WindowsStorageHealthNotReported" or "AccessDenied" or "NvmeTemperatureUnavailable" or "NvmeTemperatureOutsidePlausibleRange" or
         "NvmeSparePercentageInvalid" or "NvmeEnduranceEstimateSaturated" or "NvmeCounterOutsideExactRange" or "ProviderReasonRedacted" or
         "StorageDescriptorAccessDenied" or "StorageDescriptorQueryUnavailable" or "NvmeTransportNotExposed" or
         "NvmeApiUnavailable" or "NvmeResponseInvalid" or "NvmeSelectedSlotUnavailable" or "NvmeOpenAccessDenied" or "NvmeOpenInvalidFunction" or
@@ -74,7 +76,7 @@ public sealed class HistorySources
         for (var i = 0; i < storage.Observations.Count; i++)
         {
             if (storage.Observations[i].Measurement.Value is not { } value) { continue; }
-            var valid = i switch
+            var valid = storage.IsWindowsVolume ? value is 0 or 1 or 2 : i switch
             {
                 0 => value is >= -100 and <= 300,
                 1 or 2 => value is >= 0 and <= 100,
@@ -173,16 +175,20 @@ public sealed class HistorySources
         if (source.ValueKind != JsonValueKind.Null)
         {
             RecordingCodec.Fields(source, "start", "end", "utc", "sequence", "quality", "alias", "values");
-            var values = source.GetProperty("values"); var catalog = StorageHealthSnapshot.Capabilities;
+            var alias = source.GetProperty("alias").GetString()!;
+            var windows = alias == StorageHealthSnapshot.WindowsAlias;
+            var catalog = windows ? StorageHealthSnapshot.WindowsCapabilities : StorageHealthSnapshot.Capabilities;
+            var values = source.GetProperty("values");
             if (values.GetArrayLength() != catalog.Count) { throw new ArgumentException("HistoryStorageCatalog"); }
             var sequence = source.GetProperty("sequence").GetInt64(); var start = source.GetProperty("start").GetInt64(); var end = source.GetProperty("end").GetInt64();
-            var utc = Utc(source); var alias = source.GetProperty("alias").GetString()!; var observations = new MetricObservation[catalog.Count];
+            var utc = Utc(source); var observations = new MetricObservation[catalog.Count];
             for (var i = 0; i < observations.Length; i++)
             {
                 var v = values[i]; RecordingCodec.Fields(v, "utc", "value", "quality", "reason"); var cap = catalog[i];
-                var measurement = ReadValue(v, cap.MetricId, cap.Unit, "nvme-health/v1");
+                var measurement = ReadValue(v, cap.MetricId, cap.Unit, windows ? StorageHealthSnapshot.WindowsProviderId : "nvme-health/v1");
                 if (measurement.TimestampUtc != utc || measurement.Reason != SafeStorageReason(measurement.Reason)) { throw new ArgumentException("HistoryStorageValue"); }
-                observations[i] = new(session, alias, "decoder-v1", cap, sequence, start, end, frequency, null, 0, measurement);
+                observations[i] = new(session, alias, windows ? StorageHealthSnapshot.WindowsProviderVersion : "decoder-v1",
+                    cap, sequence, start, end, frequency, null, 0, measurement);
             }
             storage = new(session, provider, sequence, (MeasurementQuality)source.GetProperty("quality").GetInt32(), observations);
         }

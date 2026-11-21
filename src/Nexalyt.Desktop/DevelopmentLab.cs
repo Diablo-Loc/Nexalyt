@@ -88,7 +88,7 @@ public sealed class DevelopmentLab : IDisposable
             }
             lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), hashes, libraries);
             var profile = libraries is null ? Nexalyt.Modules.Telemetry.CollectorProfile.CombinedName
-                : Nexalyt.Modules.Telemetry.CollectorProfile.CardsName;
+                : Nexalyt.Modules.Telemetry.CollectorProfile.CardsStorageName;
             lab.Profile = Nexalyt.Modules.Telemetry.CollectorProfile.Parse(profile, Path.GetPathRoot(Environment.SystemDirectory));
             lab.IsPrivatePreview = true;
             lab.ExtendedSessions = true;

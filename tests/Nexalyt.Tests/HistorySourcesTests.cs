@@ -36,6 +36,38 @@ public sealed class HistorySourcesTests
     }
 
     [TestMethod]
+    public async Task WindowsVolumeHealthPreservesSourceAndOriginalStartupTime()
+    {
+        var numeric = RecordingArchiveTests.Frame(1, 25);
+        var owner = numeric.Observations[0];
+        var cap = StorageHealthSnapshot.WindowsCapabilities[0];
+        var clock = owner.Measurement.TimestampUtc;
+        MetricObservation Create(double code) => new(owner.SessionId, StorageHealthSnapshot.WindowsAlias,
+            StorageHealthSnapshot.WindowsProviderVersion, cap, owner.Sequence, owner.CaptureStarted, owner.CaptureCompleted,
+            owner.TimestampFrequency, null, 0, new(cap.MetricId, code, cap.Unit, clock, StorageHealthSnapshot.WindowsProviderId,
+                MeasurementQuality.Synthetic));
+        var health = new StorageHealthSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence, MeasurementQuality.Synthetic, [Create(0)]);
+        Assert.ThrowsExactly<ArgumentException>(() => new StorageHealthSnapshot(owner.SessionId, owner.ProviderId,
+            owner.Sequence, MeasurementQuality.Synthetic, [Create(42)]));
+        using var wire = new MemoryStream();
+        await CollectorProtocol.WriteReplyAsync(wire, new(CollectorProtocol.Version, Guid.NewGuid(), numeric.Observations.ToArray(),
+            StorageHealth: health), default);
+        wire.Position = 0;
+        var reply = await CollectorProtocol.ReadReplyAsync(wire, default);
+        Assert.IsTrue(reply.StorageHealth!.IsWindowsVolume);
+
+        Assert.AreEqual(HistoryResult.Accepted, numeric.TryAttachSources(null, null, reply.StorageHealth, null, out var attached));
+        using var bytes = new MemoryStream();
+        RecordingCodec.Write(bytes, [attached!], CollectorProfile.CpuRamName, Guid.NewGuid(), Guid.NewGuid(), new(0, 0, 0));
+        bytes.Position = 0;
+        var result = RecordingCodec.Read(bytes);
+        var restored = result.Frames.Single().Sources!.Storage!;
+        Assert.IsTrue(restored.IsWindowsVolume);
+        Assert.AreEqual(clock, restored.Observations[0].Measurement.TimestampUtc);
+        Assert.AreEqual(0d, restored.Observations[0].Measurement.Value);
+    }
+
+    [TestMethod]
     public void ContextChargesHistoryCapacityAndChangesDuplicateIdentity()
     {
         var first = FrameWithSources(1, 12); var numeric = RecordingArchiveTests.Frame(1, 25);

@@ -177,7 +177,7 @@ are pending. package-review.json lists all fourteen artifact digests.
     if ($gpu.Count -eq 3) {
         $guide = $guide.Replace('Disk recording, NVML,', 'Disk recording,').Replace(
             'Unsigned candidate.',
-            'This hardware package uses three exact reviewed System32 library digests. NVIDIA monitoring may wake the discrete GPU. A driver update may require requalification. Unsigned candidate.')
+            'This hardware package includes an isolated Windows Storage startup check for the uniquely mapped NVMe drive. It uses three exact reviewed System32 library digests. NVIDIA monitoring may wake the discrete GPU. A driver update may require requalification. Unsigned candidate.')
     }
     foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = "Nexalyt $version" + [Environment]::NewLine + $guide })) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)

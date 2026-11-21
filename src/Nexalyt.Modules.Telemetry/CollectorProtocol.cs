@@ -114,13 +114,15 @@ public static class CollectorProtocol
             if (health.ValueKind != JsonValueKind.Object || !health.TryGetProperty("SchemaVersion", out var healthSchema) ||
                 healthSchema.ValueKind != JsonValueKind.Number || !healthSchema.TryGetInt32(out var healthVersion) || healthVersion != 1 ||
                 !health.TryGetProperty("Observations", out var healthItems) || healthItems.ValueKind != JsonValueKind.Array ||
-                healthItems.GetArrayLength() != StorageHealthSnapshot.Capabilities.Count ||
+                (healthItems.GetArrayLength() != StorageHealthSnapshot.Capabilities.Count &&
+                    healthItems.GetArrayLength() != StorageHealthSnapshot.WindowsCapabilities.Count) ||
                 System.Text.Encoding.UTF8.GetByteCount(health.GetRawText()) > StorageHealthSnapshot.MaximumSerializedBytes)
             { throw new InvalidDataException("CollectorStoragePayloadRejected"); }
             foreach (var item in healthItems.EnumerateArray())
             {
                 if (item.GetProperty("SchemaVersion").GetInt32() != MetricObservation.CurrentSchemaVersion ||
-                    item.GetProperty("ProviderId").GetString() != "nvme-health/v1")
+                    item.GetProperty("ProviderId").GetString() != (healthItems.GetArrayLength() == StorageHealthSnapshot.WindowsCapabilities.Count
+                        ? StorageHealthSnapshot.WindowsProviderId : "nvme-health/v1"))
                 { throw new InvalidDataException("CollectorStoragePayloadRejected"); }
             }
         }

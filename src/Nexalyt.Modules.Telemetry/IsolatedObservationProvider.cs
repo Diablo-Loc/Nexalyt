@@ -242,7 +242,8 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
 
             if (reply.StorageHealth is { } health)
             {
-                if (!_enableStorageHealth || _storageHealth is not null) { throw new InvalidDataException("CollectorStorageNotEnabledOrRepeated"); }
+                if (!_enableStorageHealth || _storageHealth is not null ||
+                    _profile is not null && health.IsWindowsVolume != _profile.IncludesWindowsVolumeHealth) { throw new InvalidDataException("CollectorStorageNotEnabledOrRepeated"); }
                 CollectorProtocol.ValidateStorageHealthOwner(health, frame.Observations);
                 var capture = health.Observations[0]; var now = DateTimeOffset.UtcNow;
                 if (capture.TimestampFrequency != Stopwatch.Frequency || capture.CaptureCompleted > Stopwatch.GetTimestamp() ||

@@ -66,7 +66,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private bool _storageChanged, _storagePresentationFailed;
     public IReadOnlyList<MetricCard> StorageHealthCards => _storageHealthCards;
     public string StorageHealthSummary => _storageHealthSummary;
-    public string OverviewStorageHealthLabel => PreviewProfile?.IncludesStorageHealth != true
+    public string OverviewStorageHealthLabel => _storageHealth?.IsWindowsVolume == true && StorageHealthCards.Count > 0
+        ? $"Ổ Windows · {StorageHealthCards[0].ValueText}"
+        : PreviewProfile?.IncludesStorageHealth != true
         ? "SSD health · Chưa bật trong bản này"
         : StorageHealthCards.Count == 0 ? "SSD health · Chưa có số đo" : StorageHealthSummary;
     public string StorageHealthDetails => _storageDiagnostic is { } detail
@@ -597,7 +599,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private string DescribeCombinedPreviewNotice()
     {
         var sources = $"System Overview Private Preview: CPU/RAM, battery/power, selected drive {PreviewProfile.VolumeRoot} space and startup display inventory.";
-        if (PreviewProfile.IncludesStorageHealth) { sources += " Selected-device NVMe health is a one-time startup snapshot, not Live."; }
+        if (PreviewProfile.IncludesWindowsVolumeHealth) { sources += " Windows reports health for the single NVMe disk mapped to the Windows volume at startup."; }
+        else if (PreviewProfile.IncludesStorageHealth) { sources += " Selected-device NVMe health is a one-time startup snapshot, not Live."; }
         if (PreviewProfile.IncludesPerformanceCounters)
         {
             sources += " Configured optional counters: disk read/write rates";
@@ -1621,12 +1624,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 "NvmeEnduranceEstimateSaturated" or "NvmeSparePercentageInvalid" or "NvmeCounterOutsideExactRange" => issue,
                 _ => "UnrecognizedReason",
             };
-            _storageDiagnostic = string.Create(CultureInfo.InvariantCulture,
+            _storageDiagnostic = health.IsWindowsVolume
+                ? $"Windows Storage startup sample; {available} values; UTC {health.Observations[0].Measurement.TimestampUtc:O}."
+                : string.Create(CultureInfo.InvariantCulture,
                 $"NVMe schema {health.SchemaVersion}; sequence {health.Sequence}; source quality {health.SourceQuality}; entries {health.Observations.Count}; available {available}; N/A {health.Observations.Count - available}; first unavailable/invalid reading reason {reason}; UTC {health.Observations[0].Measurement.TimestampUtc:O}. No physical-device mapping or health guarantee.");
         }
         _storageHealthCards = health is null ? Array.Empty<MetricCard>()
             : Array.AsReadOnly(health.Observations.Select(MetricCard.FromObservation).ToArray());
         _storageHealthSummary = health is null ? "Storage snapshot cleared; no current health reading."
+            : health.IsWindowsVolume ? $"Trạng thái ổ NVMe chứa phân vùng {PreviewProfile?.VolumeRoot} theo Windows Storage lúc mở phiên. UTC {health.Observations[0].Measurement.TimestampUtc:O}. {StorageHealthCards[0].StatusText}"
             : $"Startup snapshot - not Live. Captured UTC: {health.Observations[0].Measurement.TimestampUtc:O}. " +
               (health.SourceQuality == MeasurementQuality.Synthetic ? "Supplied test data. " : string.Empty) +
               "Selected slot is not stable device identity or a mapping to C:. No overall health guarantee.";

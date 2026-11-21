@@ -45,8 +45,9 @@ internal static class Program
         var source = profile.Compose(new WindowsSystemReader(), TimeProvider.System, Guid.NewGuid(),
             profile.IsCombined ? new DriveVolumeReader(profile.VolumeRoot!) : null,
             profile.IsCombined ? new WindowsDisplayAdapterReader() : null,
-            profile.IncludesStorageHealth ? new WindowsNvmeHealthReader(profile.NvmeSlot!.Value,
+            profile.IncludesNvmeHealth ? new WindowsNvmeHealthReader(profile.NvmeSlot!.Value,
                 new WindowsNvmeApi(), Nexalyt.Domain.MeasurementQuality.Measured, deviceScoped: profile.IncludesNativeGpu) : null);
+        if (profile.IncludesWindowsVolumeHealth) { source.VolumeHealthReader = new WindowsVolumeHealthReader(profile.VolumeRoot!); }
         if (profile.IncludesCardSensors) { return new PdhObservationProvider(source, null, CreateGpu(cardSensors: true, environmentSensors: profile.IncludesEnvironmentSensors)); }
         return profile.IncludesPerformanceCounters ? new PdhObservationProvider(source,
             new PdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesGpuMemory ? PdhChannels.GpuMemoryAndDiskReadWrite : profile.IncludesGpuPerformanceCounters

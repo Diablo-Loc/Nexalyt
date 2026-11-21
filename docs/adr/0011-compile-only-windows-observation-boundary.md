@@ -170,3 +170,9 @@ The owner approved one normal-token run and code for the new hardware-cards-prev
 ## Opt-in device power and local sensor bridge — 2026-11-21
 
 Owner approved only the read-only hardware-cards-full-preview-v1 extensions and one bounded normal-token session. Four import additions are pinned: DisplayConfigGetDeviceInfo (GET_ADAPTER_NAME only), CM_Get_Device_Interface_PropertyW (device Instance ID only), CM_Locate_DevNodeW (local normal flags) and CM_Get_DevNode_PropertyW (PowerData only). Local WMI is fixed to the external sensor namespace and read-only projection. No elevation, driver or provider activation by Nexalyt, setters, device reconfiguration, recording activation, or physical storage probes. Existing profiles retain their previous scope. Runtime evidence is in PROJECT_STATUS and the qualification artifacts.
+
+## Product Windows-volume health — 2026-11-21
+
+The owner approved implementation and testing of the Overview sensors. The RTX product profile reads two fixed, local Windows Storage queries in the owned worker: one MSFT_Partition for the Windows drive letter, and one MSFT_Disk for that partition's exact disk number. It accepts only one match at each step and BusType 17, then projects HealthStatus 0/1/2 as an enum. Unavailable, ambiguous, unsupported and denied sources remain unavailable. No SMART command, raw disk handle, hardware write, name, path, serial number or identifier is included in the observation. Query and COM release stay under the existing worker deadline. This is a startup status at the original timestamp and does not estimate SSD life or qualify the optional NVMe SMART reader.
+
+The public Windows interface definitions are [MSFT_Partition](https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/msft-partition) and [MSFT_Disk](https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/msft-disk).

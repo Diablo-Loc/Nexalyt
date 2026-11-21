@@ -1,0 +1,101 @@
+using System.Collections;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Microsoft.CSharp.RuntimeBinder;
+
+namespace Nexalyt.Modules.Telemetry;
+
+// Local WMI only, within the existing owned worker timeout. No raw disk handle or write call.
+internal sealed class WindowsVolumeHealthReader
+{
+    private readonly char _driveLetter;
+
+    internal WindowsVolumeHealthReader(string volume)
+    {
+        if (volume.Length != 3 || !char.IsAsciiLetter(volume[0]) || volume[1] != ':' || volume[2] != '\\')
+        { throw new ArgumentException("WindowsStorageRequiresDriveLetter", nameof(volume)); }
+        _driveLetter = char.ToUpperInvariant(volume[0]);
+    }
+
+    internal (uint? State, string? Reason) Read(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsWindows()) { return (null, "WindowsStorageSourceUnavailable"); }
+        object? locator = null, services = null;
+        try
+        {
+            var type = Type.GetTypeFromProgID("WbemScripting.SWbemLocator");
+            if (type is null || (locator = Activator.CreateInstance(type)) is null)
+            { return (null, "WindowsStorageSourceUnavailable"); }
+
+            services = ((dynamic)locator).ConnectServer(".", @"root\Microsoft\Windows\Storage", "", "", "", "", 128);
+            if (services is null) { return (null, "WindowsStorageSourceUnavailable"); }
+            var partition = QuerySingle<uint>(services,
+                $"SELECT DiskNumber FROM MSFT_Partition WHERE DriveLetter = '{_driveLetter}'",
+                row => Unsigned((object?)((dynamic)row).DiskNumber), token);
+            if (partition is not { } number) { return (null, "WindowsStorageMappingAmbiguous"); }
+
+            var query = string.Create(CultureInfo.InvariantCulture,
+                $"SELECT Number,BusType,HealthStatus FROM MSFT_Disk WHERE Number = {number}");
+            var disk = QuerySingle<(uint? Number, uint? Bus, uint? Health)>(services, query, row =>
+            {
+                dynamic data = row;
+                return (Unsigned((object?)data.Number), Unsigned((object?)data.BusType), Unsigned((object?)data.HealthStatus));
+            }, token);
+            return Classify(number, disk?.Number, disk?.Bus, disk?.Health);
+        }
+        catch (UnauthorizedAccessException) { return (null, "AccessDenied"); }
+        catch (COMException error) when (error.HResult is unchecked((int)0x80041003) or unchecked((int)0x80070005))
+        { return (null, "AccessDenied"); }
+        catch (Exception error) when (error is COMException or RuntimeBinderException or InvalidCastException)
+        { return (null, "WindowsStorageSourceUnavailable"); }
+        finally { Release(services); Release(locator); }
+    }
+
+    internal static (uint? State, string? Reason) Classify(uint expectedNumber, uint? diskNumber, uint? bus, uint? health)
+    {
+        if (diskNumber != expectedNumber) { return (null, "WindowsStorageMappingAmbiguous"); }
+        if (bus != 17) { return (null, "WindowsStorageNvmeNotConfirmed"); }
+        return health is 0 or 1 or 2 ? (health, null) : (null, "WindowsStorageHealthNotReported");
+    }
+
+    private static T? QuerySingle<T>(object services, string wql, Func<object, T?> read, CancellationToken token) where T : struct
+    {
+        token.ThrowIfCancellationRequested();
+        object? results = null;
+        try
+        {
+            results = ((dynamic)services).ExecQuery(wql, "WQL", 48); // Forward-only and return immediately.
+            T? found = null;
+            var readFirst = false;
+            foreach (object row in (IEnumerable)results!)
+            {
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (readFirst) { return null; }
+                    readFirst = true;
+                    found = read(row);
+                }
+                finally { Release(row); }
+            }
+            return found;
+        }
+        finally { Release(results); }
+    }
+
+    private static uint? Unsigned(object? value) => value switch
+    {
+        byte number => number,
+        ushort number => number,
+        uint number => number,
+        short number when number >= 0 => (uint)number,
+        int number when number >= 0 => (uint)number,
+        _ => null,
+    };
+
+    private static void Release(object? value)
+    {
+        if (OperatingSystem.IsWindows() && value is not null && Marshal.IsComObject(value)) { _ = Marshal.ReleaseComObject(value); }
+    }
+}

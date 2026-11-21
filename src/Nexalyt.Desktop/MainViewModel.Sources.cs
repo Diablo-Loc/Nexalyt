@@ -172,7 +172,7 @@ public sealed partial class MainViewModel
         // Aliases belong to their respective APIs. A matching ordinal does not identify the same device.
         var choices = new List<OverviewGpuChoice>(16);
         OverviewGpuChoice? discrete = null;
-        string? discreteModel = null;
+        var namedNvidia = new Dictionary<string, OverviewGpuChoice?>(StringComparer.OrdinalIgnoreCase);
         var currentNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in CounterRows)
         {
@@ -181,8 +181,13 @@ public sealed partial class MainViewModel
             var slot = int.Parse(reading.Alias.AsSpan(^2), CultureInfo.InvariantCulture) + 1;
 
             var label = reading.AdapterName is { } name ? $"{name} · NVIDIA" : $"NVIDIA {slot} · NVML";
-            if (reading.AdapterName is { } nvidiaName) { currentNames.Add(nvidiaName); }
-            choices.Add(new(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, true));
+            var choice = new OverviewGpuChoice(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, true);
+            if (reading.AdapterName is { } nvidiaName)
+            {
+                currentNames.Add(nvidiaName);
+                if (!namedNvidia.TryAdd(nvidiaName, choice)) { namedNvidia[nvidiaName] = null; }
+            }
+            choices.Add(choice);
         }
 
         foreach (var row in CounterRows)
@@ -192,15 +197,23 @@ public sealed partial class MainViewModel
             var slot = int.Parse(reading.Alias.AsSpan(^2), CultureInfo.InvariantCulture) + 1;
             var type = reading.Measurement.Value switch { 1 => "iGPU", 0 => "GPU rời", _ => "GPU" };
             var label = reading.AdapterName is { } name ? $"{type} · {name}" : $"{type} {slot} · Windows";
-            if (reading.AdapterName is { } windowsName) { currentNames.Add(windowsName); }
+            if (reading.AdapterName is { } windowsName)
+            {
+                currentNames.Add(windowsName);
+                // Collapse a unique duplicate label in the picker only. Raw DXCore rows remain in Hardware.
+                // Keep the NVML card and plot on their original alias; a name match never joins readings.
+                if (reading.Measurement.Value == 0 && namedNvidia.TryGetValue(windowsName, out var nvidia) &&
+                    nvidia is not null && CounterRows.Count(item => item.Observation.Kind == PerformanceCounterKind.WindowsGpuIntegratedRole &&
+                        string.Equals(item.Observation.AdapterName, windowsName, StringComparison.OrdinalIgnoreCase)) == 1)
+                {
+                    discrete ??= nvidia;
+                    continue;
+                }
+            }
             var choice = new OverviewGpuChoice(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, false,
                 reading.Measurement.Value is { } role ? role == 1 : null);
             choices.Add(choice);
-            if (choice.Integrated == false && discrete is null)
-            {
-                discrete = choice;
-                discreteModel = reading.AdapterName;
-            }
+            if (choice.Integrated == false) { discrete ??= choice; }
         }
 
         if (choices.Count > 0 && Overview.DisplayAdapterNames.Count > 0)
@@ -214,22 +227,6 @@ public sealed partial class MainViewModel
         }
         ApplyOverviewGpuChoices(choices.Count == 0 ? _startupGpuChoices :
             OverviewGpuChoices.SequenceEqual(choices) ? OverviewGpuChoices : choices.AsReadOnly());
-        // Classification by a single agreed model is only for choosing a whole NVIDIA series.
-        // Every plotted number remains tied to its original NVML alias; never combine adapter readings across APIs.
-        if (discreteModel is not null &&
-            CounterRows.Count(row => row.Observation.Kind == PerformanceCounterKind.WindowsGpuIntegratedRole &&
-                string.Equals(row.Observation.AdapterName, discreteModel, StringComparison.Ordinal)) == 1)
-        {
-            OverviewGpuChoice? nvidia = null;
-            foreach (var choice in choices)
-            {
-                if (!choice.UsesNvml || choice.Label != discreteModel + " · NVIDIA") { continue; }
-                if (nvidia is not null) { nvidia = null; break; }
-                nvidia = choice;
-            }
-            discrete = nvidia ?? discrete;
-        }
-
         LiveTrend.SelectGpu(discrete?.Key ?? "pending-discrete", discrete?.Label ?? "N/A · Chưa có mức tải của GPU rời.");
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClock)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));

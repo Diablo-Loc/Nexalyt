@@ -21,22 +21,36 @@ public sealed class StorageHealthSnapshot
         new("storage.nvme.unclean.shutdowns", "count", "NVMe SMART/Health log 0x02", "reported-lifetime-counter"),
         new("storage.nvme.media.errors", "count", "NVMe SMART/Health log 0x02", "reported-lifetime-counter"),
     ]);
+    public const string WindowsProviderId = "windows-volume-disk/v1";
+    public const string WindowsProviderVersion = "msft-disk-v1";
+    public const string WindowsAlias = "windows-disk";
+    private static readonly System.Collections.ObjectModel.ReadOnlyCollection<MetricCapability> WindowsCatalog = Array.AsReadOnly<MetricCapability>(
+        [new("storage.windows.nvme.health", "state", "MSFT_Partition.DiskNumber / MSFT_Disk.HealthStatus", "selected-volume-single-nvme-disk")]);
     public static IReadOnlyList<MetricCapability> Capabilities => Catalog;
+    public static IReadOnlyList<MetricCapability> WindowsCapabilities => WindowsCatalog;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsWindowsVolume => Observations[0].ProviderId == WindowsProviderId;
     public StorageHealthSnapshot(Guid sessionId, string providerId, long sequence, MeasurementQuality sourceQuality,
         IReadOnlyList<MetricObservation> observations)
     {
         ArgumentNullException.ThrowIfNull(observations);
+        var windows = observations.Count == WindowsCatalog.Count && observations[0]?.ProviderId == WindowsProviderId;
+        var catalog = windows ? WindowsCatalog : Catalog;
         if (sessionId == Guid.Empty || string.IsNullOrWhiteSpace(providerId) || providerId.Length > 128 || sequence < 0 ||
-            sourceQuality is not (MeasurementQuality.Measured or MeasurementQuality.Synthetic) || observations.Count != Catalog.Count)
+            sourceQuality is not (MeasurementQuality.Measured or MeasurementQuality.Synthetic) || observations.Count != catalog.Count)
         { throw new ArgumentException("StorageHealthSnapshotInvalid"); }
-        var owned = new MetricObservation[Catalog.Count];
+        var owned = new MetricObservation[catalog.Count];
         for (var i = 0; i < owned.Length; i++)
         {
             var item = observations[i];
-            if (item is null || item.SessionId != sessionId || item.Sequence != sequence || item.Capability != Catalog[i] ||
-                item.ProviderId != "nvme-health/v1" || item.ProviderVersion != "decoder-v1" || item.IntervalTicks is not null ||
-                item.DiscardedReadCount != 0 || item.DeviceAlias.Length != 11 ||
-                !item.DeviceAlias.StartsWith("nvme-slot-", StringComparison.Ordinal) || item.DeviceAlias[10] is < '0' or > '7' ||
+            if (item is null || item.SessionId != sessionId || item.Sequence != sequence || item.Capability != catalog[i] ||
+                item.IntervalTicks is not null || item.DiscardedReadCount != 0 ||
+                (windows ? item.ProviderId != WindowsProviderId || item.ProviderVersion != WindowsProviderVersion ||
+                    item.DeviceAlias != WindowsAlias || item.Measurement.Value is { } state && state is not (0 or 1 or 2)
+                    : item.ProviderId != "nvme-health/v1" || item.ProviderVersion != "decoder-v1" ||
+                    item.DeviceAlias.Length != 11 || !item.DeviceAlias.StartsWith("nvme-slot-", StringComparison.Ordinal) ||
+                    item.DeviceAlias[10] is < '0' or > '7') ||
                 item.Measurement.Quality != sourceQuality && item.Measurement.Quality is not (MeasurementQuality.Invalid or MeasurementQuality.Unavailable))
             { throw new ArgumentException("StorageHealthObservationInvalid"); }
             if (i > 0 && (item.DeviceAlias != owned[0].DeviceAlias || item.CaptureStarted != owned[0].CaptureStarted ||
