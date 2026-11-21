@@ -1,6 +1,6 @@
 #requires -Version 7.2
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$Product)
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$Product, [string]$GpuReview)
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $root = Get-NexalytRoot
 $target = Assert-NexalytWritePath -Root $root -Path ([IO.Path]::GetFullPath($OutputDirectory, $root))
@@ -13,11 +13,37 @@ if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') { throw 'Canno
 [xml]$buildProperties = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
 $version = $buildProperties.Project.PropertyGroup.InformationalVersion
 if ($version -notmatch '^\d+\.\d+\.\d+-preview\.\d+$') { throw 'Preview version is invalid.' }
+$gpu = [ordered]@{}
+$gpuCatalogPath = $null
+if ($GpuReview) {
+    if (!$Product) { throw 'GPU review requires a product package.' }
+    $approved = Assert-NexalytWritePath -Root $root -Path ([IO.Path]::GetFullPath($GpuReview,$root))
+    if ((Get-Item -LiteralPath $approved).Length -gt 16KB) { throw 'GPU review size rejected.' }
+    $receipt = Get-Content -LiteralPath $approved -Raw | ConvertFrom-Json -AsHashtable
+    if ($receipt.Profile -cne 'hardware-cards-full-preview-v1' -or $null -eq $receipt.Libraries) { throw 'Unsupported GPU review.' }
+    $windowsSystem = [Environment]::GetFolderPath([Environment+SpecialFolder]::System)
+    foreach ($name in @('dxcore.dll','powrprof.dll','nvml.dll')) {
+        $path = Join-Path $windowsSystem $name
+        $signature = Get-AuthenticodeSignature -LiteralPath $path
+        $digest = (Get-FileHash -LiteralPath $path).Hash
+        if ($signature.Status -ne 'Valid' -or $digest -cne $receipt.Libraries[$name]) { throw 'A reviewed System32 sensor library is missing, changed, or not trusted.' }
+        $gpu.Add($name, $digest)
+    }
+    $gpuCatalogPath = Assert-NexalytWritePath -Root $root -Path (Join-Path $root ('.tmp/ProductGpu-' + [guid]::NewGuid().ToString('N') + '.sha256'))
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($gpuCatalogPath))
+    $file = [IO.File]::Open($gpuCatalogPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try {
+        $lines = @($gpu.Keys | ForEach-Object { $_ + '|' + $gpu[$_] }) -join [char]10
+        $file.Write([Text.Encoding]::ASCII.GetBytes($lines + [char]10))
+    } finally { $file.Dispose() }
+}
 # Build the worker first. The product desktop embeds its seven exact hashes.
 Invoke-NexalytEnvironment {
     Invoke-NexalytDotnet -Arguments @('build','src/Nexalyt.CollectorHost/Nexalyt.CollectorHost.csproj','-c','Release','--no-restore','--no-incremental','--disable-build-servers')
     $mode = if ($Product) { 'true' } else { 'false' }
-    Invoke-NexalytDotnet -Arguments @('build','src/Nexalyt.Desktop/Nexalyt.Desktop.csproj','-c','Release','--no-restore','--no-incremental','--no-dependencies','--disable-build-servers',"-p:NexalytProductBuild=$mode")
+    $argsForDesktop = @('build','src/Nexalyt.Desktop/Nexalyt.Desktop.csproj','-c','Release','--no-restore','--no-incremental','--no-dependencies','--disable-build-servers',"-p:NexalytProductBuild=$mode")
+    if ($gpuCatalogPath) { $argsForDesktop += "-p:NexalytProductGpuCatalog=$gpuCatalogPath" }
+    Invoke-NexalytDotnet -Arguments $argsForDesktop
 }
 $activation = if ($Product) {
     'Product candidate: checks the embedded collector catalog and trusted local path before bounded Live.'
@@ -75,6 +101,20 @@ try {
             }
         } finally { $reader.Dispose() }
     }
+    $gpuResource = $assembly.GetManifestResourceStream('Nexalyt.ProductGpu.sha256')
+    if (($null -ne $gpuResource) -ne ($gpu.Count -eq 3)) {
+        if ($null -ne $gpuResource) { $gpuResource.Dispose() }
+        throw 'GPU resource mismatch.'
+    }
+    if ($gpuResource) {
+        $reader = [IO.StreamReader]::new($gpuResource)
+        try {
+            foreach ($name in $gpu.Keys) {
+                if ($reader.ReadLine() -cne ($name + '|' + $gpu[$name])) { throw 'Embedded GPU digest mismatch.' }
+            }
+            if ($null -ne $reader.ReadLine()) { throw 'Unexpected GPU resource entry.' }
+        } finally { $reader.Dispose() }
+    }
     [void][IO.Directory]::CreateDirectory($target)
     foreach ($entry in $entries) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $entry.RelativePath)
@@ -87,7 +127,7 @@ try {
     }
     $review = [ordered]@{
         Product = 'Nexalyt (System Performance Suite)'; Version = $version; Source = $revision; SDK = '10.0.404'; Runtime = '10.0.15'; Architecture = 'x64'
-        Activation = $activation
+        Activation = $activation; SensorLibraries = $gpu
         Accepted = $false; HR12 = 'Open'; M03 = 'Medium/Open'; G03 = 'Human Commercial review Pending'
         Files = @($entries | Select-Object RelativePath,Bytes,SHA256)
     } | ConvertTo-Json -Depth 5
@@ -133,6 +173,11 @@ PDH and NVMe health polling are off.
 Unsigned candidate. Public release, compatibility and Live resource targets
 are pending. package-review.json lists all fourteen artifact digests.
 "@
+    }
+    if ($gpu.Count -eq 3) {
+        $guide = $guide.Replace('Disk recording, NVML,', 'Disk recording,').Replace(
+            'Unsigned candidate.',
+            'This hardware package uses three exact reviewed System32 library digests. NVIDIA monitoring may wake the discrete GPU. A driver update may require requalification. Unsigned candidate.')
     }
     foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = "Nexalyt $version" + [Environment]::NewLine + $guide })) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)

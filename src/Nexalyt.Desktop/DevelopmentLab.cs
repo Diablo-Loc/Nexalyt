@@ -40,6 +40,7 @@ public sealed class DevelopmentLab : IDisposable
     };
 
     private const string ProductCatalog = "Nexalyt.ProductCollector.sha256";
+    private const string ProductGpuCatalog = "Nexalyt.ProductGpu.sha256";
 
     internal static bool IsProductBuild => typeof(DevelopmentLab).Assembly
         .GetManifestResourceInfo(ProductCatalog) is not null;
@@ -76,14 +77,44 @@ public sealed class DevelopmentLab : IDisposable
             var collector = Path.Combine(root, "collector");
             CheckPath(collector, root, user);
             lab.VerifyFiles(collector, "Nexalyt.CollectorHost", hashes, root, user);
-            lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), hashes);
-            lab.Profile = Nexalyt.Modules.Telemetry.CollectorProfile.Parse(
-                Nexalyt.Modules.Telemetry.CollectorProfile.CombinedName, Path.GetPathRoot(Environment.SystemDirectory));
+            var libraries = ReadProductGpuCatalog();
+            if (libraries is not null)
+            {
+                var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                foreach (var name in libraries.Keys)
+                {
+                    CheckPath(Path.Combine(system, name), root, user);
+                }
+            }
+            lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), hashes, libraries);
+            var profile = libraries is null ? Nexalyt.Modules.Telemetry.CollectorProfile.CombinedName
+                : Nexalyt.Modules.Telemetry.CollectorProfile.CardsName;
+            lab.Profile = Nexalyt.Modules.Telemetry.CollectorProfile.Parse(profile, Path.GetPathRoot(Environment.SystemDirectory));
             lab.IsPrivatePreview = true;
             lab.ExtendedSessions = true;
             return lab;
         }
         catch { lab.Dispose(); throw; }
+    }
+
+    private static Dictionary<string, string>? ReadProductGpuCatalog()
+    {
+        using var catalog = typeof(DevelopmentLab).Assembly.GetManifestResourceStream(ProductGpuCatalog);
+        if (catalog is null) { return null; }
+
+        using var reader = new StreamReader(catalog);
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (reader.ReadLine() is { } line)
+        {
+            var split = line.IndexOf('|');
+            if (split <= 0 || line.Length - split != 65 ||
+                line[..split] is not ("dxcore.dll" or "powrprof.dll" or "nvml.dll") ||
+                !hashes.TryAdd(line[..split], line[(split + 1)..]))
+            {
+                throw new InvalidDataException("ProductGpuCatalogInvalid");
+            }
+        }
+        return hashes.Count == 3 ? hashes : throw new InvalidDataException("ProductGpuCatalogIncomplete");
     }
 
     private static SecurityIdentifier GetStandardUser()

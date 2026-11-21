@@ -33,6 +33,8 @@
                       Lines="@(_NexalytCollectorDigest->'%(Filename)%(Extension)|%(FileHash)')" />
     <ItemGroup>
       <EmbeddedResource Include="$(_NexalytCollectorCatalog)" LogicalName="Nexalyt.ProductCollector.sha256" />
+      <EmbeddedResource Include="$(NexalytProductGpuCatalog)" LogicalName="Nexalyt.ProductGpu.sha256"
+                        Condition="'$(NexalytProductGpuCatalog)' != ''" />
     </ItemGroup>
   </Target>
 </Project>
