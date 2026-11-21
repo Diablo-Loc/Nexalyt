@@ -19,7 +19,11 @@ internal sealed class WindowsVolumeHealthReader
     }
 
     internal (uint? State, string? Reason, WindowsPhysicalDiskDetails? Disk) Read(CancellationToken token)
+        => Read(token, out _);
+
+    internal (uint? State, string? Reason, WindowsPhysicalDiskDetails? Disk) Read(CancellationToken token, out uint? diskNumber)
     {
+        diskNumber = null;
         token.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows()) { return (null, "WindowsStorageSourceUnavailable", null); }
         object? locator = null, services = null;
@@ -54,6 +58,7 @@ internal sealed class WindowsVolumeHealthReader
                     model, ReadCapacity(size));
             }, token);
             var (state, reason) = Classify(number, disk?.Number, disk?.Bus, disk?.Health);
+            if (disk?.Number == number) { diskNumber = number; }
             return (state, reason, disk is { } mapped && mapped.Number == number &&
                 mapped.Bus is 3 or 10 or 11 or 17 && mapped.Capacity is > 0 &&
                 mapped.Model is { Length: > 0 and <= 128 } name &&

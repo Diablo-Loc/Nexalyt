@@ -332,6 +332,29 @@ public sealed class PerformanceCounterProjectionTests
             timeout.Stop(); Assert.IsTrue(closed, "Nonshown window must complete its queued close.");
         }
     }
+    [TestMethod]
+    public async Task OverviewKeepsRelativePerformanceAbove100SeparateFromClockAndExpiresBoth()
+    {
+        var clock = new Clock();
+        var source = new Source(clock) { IncludeCpuClock = true };
+        await using var model = new MainViewModel(source, clock);
+        Assert.IsNull(model.OverviewCpuRelativePerformance);
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+
+        Assert.AreEqual("2.5 GHz", model.OverviewCpuClock);
+        Assert.AreEqual("Windows PDH", model.OverviewCpuClockKind);
+        StringAssert.Contains(model.OverviewCpuRelativePerformance, "157");
+        StringAssert.Contains(model.OverviewCpuRelativePerformance, "% danh định");
+        StringAssert.Contains(model.OverviewCpuClockHint, "không phải xung hiệu dụng");
+
+        clock.Advance(10);
+        model.ExpireCounterReadings();
+        model.FlushCounterPresentation();
+        Assert.AreEqual("N/A", model.OverviewCpuClock);
+        Assert.IsNull(model.OverviewCpuRelativePerformance);
+    }
+
     private static PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double value) =>
         new(kind, alias, new(kind == PerformanceCounterKind.GpuEngineInstance ? "gpu.engine.instance.utilization" :
             kind == PerformanceCounterKind.DiskReadBytesPerSecond ? "storage.physical.read.rate" : "storage.physical.write.rate",
@@ -365,6 +388,7 @@ public sealed class PerformanceCounterProjectionTests
         public string? Fault;
         public string? CounterReason;
         public bool IncludeMemory;
+        public bool IncludeCpuClock;
         public MeasurementQuality NumericQuality = MeasurementQuality.Synthetic;
         public MeasurementQuality CounterQuality = MeasurementQuality.Synthetic;
         public TaskCompletionSource? Gate, Entered;
@@ -391,6 +415,14 @@ public sealed class PerformanceCounterProjectionTests
                 raw = [.. raw,
                     new(PerformanceCounterKind.GpuDedicatedBytes, "gpu-memory-00", new("gpu.adapter.memory.dedicated.usage", 1048576, "B", readingUtc, "Windows.PDH/v1", CounterQuality)),
                     new(PerformanceCounterKind.GpuSharedBytes, "gpu-memory-00", new("gpu.adapter.memory.shared.usage", 0, "B", readingUtc, "Windows.PDH/v1", CounterQuality))];
+            }
+            if (IncludeCpuClock)
+            {
+                raw = [.. raw,
+                    new(PerformanceCounterKind.WindowsPdhReportedFrequency, "cpu-pdh-maximum",
+                        new("cpu.windows.pdh.frequency.maximum", 2500, "MHz", readingUtc, "Windows.PDH/v1", CounterQuality)),
+                    new(PerformanceCounterKind.WindowsPdhProcessorPerformance, "cpu-pdh-maximum",
+                        new("cpu.windows.pdh.performance.maximum", 157.69, "% nominal", readingUtc, "Windows.PDH/v1", CounterQuality))];
             }
             if (Fault == "old-utc")
             {

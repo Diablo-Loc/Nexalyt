@@ -29,6 +29,7 @@ public sealed class StorageHealthSnapshot
     private static readonly System.Collections.ObjectModel.ReadOnlyCollection<MetricCapability> WindowsCatalog = Array.AsReadOnly<MetricCapability>(
         [new("storage.windows.nvme.health", "state", "MSFT_Partition.DiskNumber / MSFT_Disk.HealthStatus", "selected-volume-single-nvme-disk")]);
     public const string WindowsDirectDiskAlias = "windows-direct-disk";
+    public const string MappedNvmeAlias = "nvme-windows-disk";
     private static readonly System.Collections.ObjectModel.ReadOnlyCollection<MetricCapability> WindowsDirectDiskCatalog = Array.AsReadOnly<MetricCapability>(
         [new("storage.windows.disk.health", "state", "MSFT_Partition.DiskNumber / MSFT_Disk.HealthStatus", "selected-volume-single-direct-disk")]);
     public static IReadOnlyList<MetricCapability> Capabilities => Catalog;
@@ -56,8 +57,8 @@ public sealed class StorageHealthSnapshot
                 (windows ? item.ProviderId != WindowsProviderId || item.ProviderVersion != WindowsProviderVersion ||
                     item.DeviceAlias is not (WindowsAlias or WindowsDirectDiskAlias) || item.Measurement.Value is { } state && state is not (0 or 1 or 2)
                     : item.ProviderId != "nvme-health/v1" || item.ProviderVersion != "decoder-v1" ||
-                    item.DeviceAlias.Length != 11 || !item.DeviceAlias.StartsWith("nvme-slot-", StringComparison.Ordinal) ||
-                    item.DeviceAlias[10] is < '0' or > '7') ||
+                    item.DeviceAlias != MappedNvmeAlias && (item.DeviceAlias.Length != 11 ||
+                    !item.DeviceAlias.StartsWith("nvme-slot-", StringComparison.Ordinal) || item.DeviceAlias[10] is < '0' or > '7')) ||
                 item.Measurement.Quality != sourceQuality && item.Measurement.Quality is not (MeasurementQuality.Invalid or MeasurementQuality.Unavailable))
             { throw new ArgumentException("StorageHealthObservationInvalid"); }
             if (i > 0 && (item.DeviceAlias != owned[0].DeviceAlias || item.CaptureStarted != owned[0].CaptureStarted ||
@@ -68,7 +69,8 @@ public sealed class StorageHealthSnapshot
         }
         SessionId = sessionId; ProviderId = providerId; Sequence = sequence; SourceQuality = sourceQuality;
         Observations = Array.AsReadOnly(owned);
-        if (windowsPhysicalDisk is { } disk && (!windows || alias != WindowsDirectDiskAlias || disk.BusType is not (3 or 10 or 11 or 17) ||
+        if (windowsPhysicalDisk is { } disk && (alias is not (WindowsDirectDiskAlias or MappedNvmeAlias) ||
+            (windows ? disk.BusType is not (3 or 10 or 11 or 17) : disk.BusType != 17 || owned.All(item => item.Measurement.Value is null)) ||
             disk.CapacityBytes == 0 || disk.Model is not { Length: > 0 and <= 128 } || string.IsNullOrWhiteSpace(disk.Model) ||
             !disk.Model.All(character => char.IsAsciiLetterOrDigit(character) || character is ' ' or '-' or '_' or '.' or '(' or ')')))
         { throw new ArgumentException("WindowsPhysicalDiskDetailsInvalid", nameof(windowsPhysicalDisk)); }

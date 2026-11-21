@@ -41,9 +41,14 @@ public sealed partial class MainViewModel
     public string OverviewCpuClockKind => CpuPdhMhz is not null ? "Windows PDH"
         : CpuReportedMhz is not null ? "Windows báo"
         : Overview.ProcessorBootClockMHz is not null ? "Lúc khởi động" : "Chưa có nguồn";
-    public string OverviewCpuClockHint => FindCardSensor(PerformanceCounterKind.WindowsPdhProcessorPerformance) is { } performance
-        ? $"Hiệu năng cao nhất Windows PDH báo so với danh định: {performance.ValueText}%. Xung hiển thị là số Windows báo, không phải xung hiệu dụng."
-        : "Xung cao nhất Windows báo theo mẫu. Khi chưa có mẫu, hiển thị xung lúc khởi động từ firmware. Không phải xung hiệu dụng.";
+    public string OverviewCpuClockHint => CpuPdhMhz is not null || CpuReportedMhz is not null
+        ? "Xung cao nhất Windows báo trong mẫu hiện tại. Đây không phải xung hiệu dụng."
+        : Overview.ProcessorBootClockMHz is not null
+            ? "Xung lúc khởi động do firmware báo. Đây không phải xung đo trực tiếp."
+            : "Chưa có nguồn xung CPU trong mẫu hiện tại.";
+    public string? OverviewCpuRelativePerformance => FindCardSensor(PerformanceCounterKind.WindowsPdhProcessorPerformance)?.Observation.Measurement.Value is { } value
+        ? $"Hiệu năng tương đối · {FormatMetricNumber(value)}% danh định"
+        : PreviewProfile.IncludesCpuClockProbe ? "Hiệu năng tương đối · N/A" : null;
     public string OverviewCpuTemperature => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature));
     public string OverviewCpuPower => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
     public string OverviewFirstDimmTemperature => FormatCardSensor(FindDimmSensor(0));
@@ -282,6 +287,7 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClock)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockHint)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuRelativePerformance)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));

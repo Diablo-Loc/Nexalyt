@@ -24,7 +24,7 @@ public partial class App : Application
                 ? DevelopmentLab.OpenProduct(useNvidiaSensors, useCpuClockProbe)
                 : DevelopmentLab.Open(manifest, privatePreview));
             provider = new IsolatedObservationProvider(_lab.Deployment, WindowsObservationProvider.ProviderId,
-                _lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: _lab.Profile.IsCombined, profile: _lab.Profile,
+                _lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: _lab.Profile.IncludesDisplayInventory, profile: _lab.Profile,
                 enablePerformanceCounters: _lab.Profile.IncludesPerformanceCounters, enableStorageHealth: _lab.Profile.IncludesStorageHealth,
                 startupTimeout: _lab.IsPrivatePreview ? TimeSpan.FromSeconds(10) : null);
         }

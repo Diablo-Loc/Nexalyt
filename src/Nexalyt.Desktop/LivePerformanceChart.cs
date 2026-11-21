@@ -32,7 +32,8 @@ public sealed class LivePerformanceChart : Control
     private int _hoverIndex = -2, _hoverRevision = -1;
     private Typeface? _typeface;
     private DrawingGroup? _grid;
-    private (Rect Plot, int Divisions, bool Percent, double Dpi) _gridKey;
+    private (Rect Plot, int Divisions, bool Percent, bool AbsoluteTime, double Dpi) _gridKey;
+    private RectangleGeometry? _plotClip;
     private DrawingGroup? _diskLabels;
     private (Rect Plot, int Divisions, double Scale, double Dpi) _diskLabelsKey;
 
@@ -141,7 +142,7 @@ public sealed class LivePerformanceChart : Control
 
         var diskScale = maxDisk > 0 ? maxDisk : 1;
         var divisions = _plot.Width >= 390 ? 5 : 3;
-        DrawGrid(drawing, divisions, percentAxis);
+        DrawGrid(drawing, divisions, percentAxis, trend.EndUtc.HasValue);
         if (diskAxis) { DrawDiskLabels(drawing, divisions, diskScale); }
         for (var index = 0; index <= divisions; index++)
         {
@@ -156,7 +157,6 @@ public sealed class LivePerformanceChart : Control
             var labelX = Math.Clamp(x - labelWidth / 2, 2, ActualWidth - labelWidth - 2);
             Text(drawing, timeLabel, new Point(labelX, _plot.Bottom + 7), labelWidth, TextAlignment.Center);
         }
-        Text(drawing, trend.EndUtc.HasValue ? "UTC" : "Thời gian tương đối", new Point(_plot.Left, ActualHeight - 18), _plot.Width, TextAlignment.Center);
 
         if (!trend.HasNumeric)
         {
@@ -169,9 +169,9 @@ public sealed class LivePerformanceChart : Control
         DrawSeries(drawing, trend, diskScale);
     }
 
-    private void DrawGrid(DrawingContext drawing, int divisions, bool percentAxis)
+    private void DrawGrid(DrawingContext drawing, int divisions, bool percentAxis, bool absoluteTime)
     {
-        var key = (_plot, divisions, percentAxis, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var key = (_plot, divisions, percentAxis, absoluteTime, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         if (_grid is null || _gridKey != key)
         {
             _gridKey = key;
@@ -190,6 +190,8 @@ public sealed class LivePerformanceChart : Control
                 }
             }
             grid.DrawRectangle(null, AxisPen, _plot);
+            Text(grid, absoluteTime ? "UTC" : "Thời gian tương đối",
+                new Point(_plot.Left, ActualHeight - 18), _plot.Width, TextAlignment.Center);
         }
 
         drawing.DrawDrawing(_grid);
@@ -225,7 +227,12 @@ public sealed class LivePerformanceChart : Control
         previous.Clear();
         Span<bool> joined = stackalloc bool[LivePerformanceTrend.SeriesCount];
         joined.Clear();
-        drawing.PushClip(new RectangleGeometry(_plot));
+        if (_plotClip is null || _plotClip.Rect != _plot)
+        {
+            _plotClip = new RectangleGeometry(_plot);
+            _plotClip.Freeze();
+        }
+        drawing.PushClip(_plotClip);
         try
         {
             for (var s = 0; s < _paths.Length; s++)

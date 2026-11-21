@@ -70,6 +70,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 ? StorageHealthCards[0] is { NumericValue: not null } measured
             ? $"Ổ Windows · {measured.ValueText}"
             : $"Ổ Windows · {StorageHealthCards[0].StatusText}"
+        : _storageHealth?.Observations[0].DeviceAlias == StorageHealthSnapshot.MappedNvmeAlias && StorageHealthCards.Count >= 4
+        ? _storageHealth.WindowsPhysicalDisk is null ? $"NVMe ổ Windows · {StorageHealthCards[0].StatusText}"
+            : $"NVMe ổ Windows · {StorageHealthCards[0].ValueText}{(StorageHealthCards[0].NumericValue is null ? "" : " °C")} · Đã dùng {StorageHealthCards[3].ValueText}{(StorageHealthCards[3].NumericValue is null ? "" : "% độ bền")}"
         : PreviewProfile?.IncludesStorageHealth != true
         ? "SSD health · Chưa bật trong bản này"
         : StorageHealthCards.Count == 0 ? "SSD health · Chưa có số đo" : StorageHealthSummary;
@@ -834,7 +837,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                     var capture = health.Observations[0]; var now = _time.GetUtcNow();
                     if (capture.TimestampFrequency != _time.TimestampFrequency || capture.CaptureCompleted > _time.GetTimestamp() ||
                         capture.Measurement.TimestampUtc > now || now - capture.Measurement.TimestampUtc > TimeSpan.FromSeconds(5) ||
-                        (PreviewProfile.NvmeSlot is { } slot && capture.DeviceAlias != "nvme-slot-" + slot))
+                        (PreviewProfile.NvmeSlot is { } slot && capture.DeviceAlias != "nvme-slot-" + slot) ||
+                        (capture.DeviceAlias == StorageHealthSnapshot.MappedNvmeAlias) != PreviewProfile.IncludesMappedNvme)
                     { throw new InvalidDataException("StorageSnapshotRejected"); }
                 }
                 var counters = ReadCounterProjection(observations, previousCounters);
@@ -1637,6 +1641,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 "NvmeOpenNotSupported" or "NvmeOpenInvalidParameter" or "NvmeOpenFailed" or "NvmeQueryAccessDenied" or
                 "NvmeQueryInvalidFunction" or "NvmeQueryNotSupported" or "NvmeQueryInvalidParameter" or "NvmeQueryNotReady" or "NvmeQueryFailed" or "NvmeResponseInvalid" or "NvmeReadAlreadyAttempted" or
                 "StorageDescriptorAccessDenied" or "StorageDescriptorQueryUnavailable" or "NvmeTransportNotExposed" or
+                "NvmeVolumeMappingUnconfirmed" or "NvmeVolumeOpenUnavailable" or "NvmeDeviceIdentityUnconfirmed" or
+                "NvmeDeviceModelMismatch" or "NvmeDeviceIdentityChanged" or
                 "NativeCallUnavailable" or "NvmeTemperatureUnavailable" or "NvmeTemperatureOutsidePlausibleRange" or
                 "NvmeEnduranceEstimateSaturated" or "NvmeSparePercentageInvalid" or "NvmeCounterOutsideExactRange" => issue,
                 _ => "UnrecognizedReason",
@@ -1644,12 +1650,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             _storageDiagnostic = health.IsWindowsVolume
                 ? $"Windows Storage startup sample; {available} values; UTC {health.Observations[0].Measurement.TimestampUtc:O}."
                 : string.Create(CultureInfo.InvariantCulture,
-                $"NVMe schema {health.SchemaVersion}; sequence {health.Sequence}; source quality {health.SourceQuality}; entries {health.Observations.Count}; available {available}; N/A {health.Observations.Count - available}; first unavailable/invalid reading reason {reason}; UTC {health.Observations[0].Measurement.TimestampUtc:O}. No physical-device mapping or health guarantee.");
+                $"NVMe schema {health.SchemaVersion}; sequence {health.Sequence}; source quality {health.SourceQuality}; entries {health.Observations.Count}; available {available}; N/A {health.Observations.Count - available}; first unavailable/invalid reading reason {reason}; UTC {health.Observations[0].Measurement.TimestampUtc:O}.");
         }
         _storageHealthCards = health is null ? Array.Empty<MetricCard>()
             : Array.AsReadOnly(health.Observations.Select(MetricCard.FromObservation).ToArray());
         _storageHealthSummary = health is null ? "Storage snapshot cleared; no current health reading."
             : health.IsWindowsVolume ? $"Trạng thái ổ vật lý chứa phân vùng {PreviewProfile?.VolumeRoot} theo Windows Storage lúc mở phiên. UTC {health.Observations[0].Measurement.TimestampUtc:O}. {StorageHealthCards[0].StatusText}"
+            : health.Observations[0].DeviceAlias == StorageHealthSnapshot.MappedNvmeAlias
+            ? $"NVMe ổ vật lý chứa phân vùng {PreviewProfile.VolumeRoot} lúc mở phiên. UTC {health.Observations[0].Measurement.TimestampUtc:O}. {StorageHealthCards[0].StatusText}"
             : $"Startup snapshot - not Live. Captured UTC: {health.Observations[0].Measurement.TimestampUtc:O}. " +
               (health.SourceQuality == MeasurementQuality.Synthetic ? "Supplied test data. " : string.Empty) +
               "Selected slot is not stable device identity or a mapping to C:. No overall health guarantee.";

@@ -431,6 +431,82 @@ public sealed class NvmeAcquisitionTests
             OnQuery?.Invoke(); returned = 560; error = QueryError; return error == 0 ? 1 : 0;
         }
     }
+    [TestMethod]
+    [DataRow(1u, false, false, null, 1)]
+    [DataRow(9u, false, false, null, 1)]
+    [DataRow(9u, true, false, "NvmeVolumeMappingUnconfirmed", 0)]
+    [DataRow(9u, false, true, "NvmeDeviceIdentityChanged", 1)]
+    public void MappedNvmeUsesTheResolvedDiskAndFencesRemapping(uint number, bool ambiguous, bool changed, string? reason, int queries)
+    {
+        var api = new MappedApi(number, ambiguous, changed);
+        var reader = new WindowsNvmeHealthReader(@"C:\", api, MeasurementQuality.Synthetic);
+        var result = reader.ReadOnce(default, number, new("Fixture Disk", 100_000, 17));
+        Assert.AreEqual(reason, result.Reason);
+        Assert.AreEqual(queries, api.SmartQueries);
+        Assert.AreEqual(ambiguous ? (uint?)null : number, api.OpenedNumber);
+        Assert.IsTrue(api.Volume.IsClosed);
+        Assert.AreEqual(!ambiguous, api.Disk.IsClosed);
+        Assert.AreEqual("NvmeReadAlreadyAttempted", reader.ReadOnce(default).Reason);
+    }
+
+    private sealed class MappedApi(uint number, bool ambiguous, bool changed) : IWindowsNvmeMappingApi
+    {
+        internal SafeFileHandle Volume { get; } = new(77, ownsHandle: false);
+        internal SafeFileHandle Disk { get; } = new(78, ownsHandle: false);
+        internal uint? OpenedNumber { get; private set; }
+        internal int SmartQueries { get; private set; }
+        private int _extents;
+        public SafeFileHandle Open(int selectedSlot, out int error) => throw new AssertFailedException("Unexpected slot fallback");
+        public SafeFileHandle OpenVolume(string root, out int error) { Assert.AreEqual(@"C:\", root); error = 0; return Volume; }
+        public SafeFileHandle OpenMappedDisk(uint selected, out int error)
+        { Assert.IsFalse(Volume.IsClosed); OpenedNumber = selected; error = 0; return Disk; }
+        public int ReadIdentity(SafeFileHandle handle, uint request, byte[] output, out uint returned)
+        {
+            if (request == WindowsNvmeApi.VolumeExtentsIoctl)
+            {
+                Assert.AreSame(Volume, handle);
+                BinaryPrimitives.WriteUInt32LittleEndian(output, ambiguous ? 2u : 1u);
+                BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(8), ++_extents > 1 && changed ? number + 1 : number);
+                BinaryPrimitives.WriteInt64LittleEndian(output.AsSpan(16), 4096);
+                BinaryPrimitives.WriteInt64LittleEndian(output.AsSpan(24), 8192);
+                returned = 32;
+            }
+            else
+            {
+                Assert.AreEqual(WindowsNvmeApi.DeviceNumberIoctl, request);
+                Assert.AreSame(Disk, handle);
+                BinaryPrimitives.WriteUInt32LittleEndian(output, 7);
+                BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(4), number);
+                returned = 12;
+            }
+            return 1;
+        }
+        public int Query(SafeFileHandle handle, byte[] input, byte[] output, out uint returned, out int error)
+        {
+            Assert.AreSame(Disk, handle);
+            Assert.IsFalse(Volume.IsClosed);
+            error = 0;
+            if (BinaryPrimitives.ReadUInt32LittleEndian(input) == 0)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(output, 40);
+                BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(4), 64);
+                BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(16), 40);
+                BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(28), 17);
+                "Fixture Disk\0"u8.CopyTo(output.AsSpan(40));
+                returned = 64;
+            }
+            else
+            {
+                Assert.AreEqual(50u, BinaryPrimitives.ReadUInt32LittleEndian(input));
+                Assert.AreEqual(1u, BinaryPrimitives.ReadUInt32LittleEndian(input.AsSpan(44)));
+                SmartQueries++;
+                ReplyBytes().CopyTo(output, 0);
+                returned = 560;
+            }
+            return 1;
+        }
+    }
+
     private sealed class SystemReader : IWindowsSystemReader
     {
         public WindowsReadResult<CpuSnapshot> ReadCpu() => new(value: new(new(100, 1000, 500), 1));

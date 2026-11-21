@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
+using Nexalyt.Contracts;
 using Nexalyt.Domain;
 
 namespace Nexalyt.Modules.Telemetry;
@@ -14,6 +16,7 @@ internal sealed class WindowsNvmeHealthReader
     internal const int QueryBytes = 8 + 40 + 512;
     internal const int MaximumReplyBytes = 4096;
     private readonly int _selectedSlot;
+    private readonly string? _volumeRoot;
     private readonly bool _deviceScoped;
     private readonly IWindowsNvmeApi _api;
     internal MeasurementQuality SourceQuality { get; }
@@ -29,10 +32,21 @@ internal sealed class WindowsNvmeHealthReader
         _selectedSlot = selectedSlot; _api = api; SourceQuality = sourceQuality; _deviceScoped = deviceScoped;
     }
 
-    internal string Alias => "nvme-slot-" + _selectedSlot.ToString(CultureInfo.InvariantCulture);
+    internal WindowsNvmeHealthReader(string volumeRoot, IWindowsNvmeMappingApi api, MeasurementQuality sourceQuality)
+        : this(0, api, sourceQuality, deviceScoped: true)
+    {
+        if (volumeRoot is not [var letter, ':', '\\'] || !char.IsAsciiLetterUpper(letter))
+        { throw new ArgumentException("NvmeVolumeInvalid", nameof(volumeRoot)); }
+        _volumeRoot = volumeRoot;
+    }
+
+    internal bool MapsWindowsVolume => _volumeRoot is not null;
+    internal string Alias => MapsWindowsVolume ? StorageHealthSnapshot.MappedNvmeAlias
+        : "nvme-slot-" + _selectedSlot.ToString(CultureInfo.InvariantCulture);
 
     // One admitted attempt per instance; no retry/fallback/elevation or background work.
-    internal WindowsReadResult<NvmeHealthSnapshot> ReadOnce(CancellationToken token)
+    internal WindowsReadResult<NvmeHealthSnapshot> ReadOnce(CancellationToken token,
+        uint? expectedDiskNumber = null, WindowsPhysicalDiskDetails? expectedDisk = null)
     {
         token.ThrowIfCancellationRequested();
         if (Interlocked.CompareExchange(ref _attempted, 1, 0) != 0) { return new("NvmeReadAlreadyAttempted"); }
@@ -42,10 +56,24 @@ internal sealed class WindowsNvmeHealthReader
         {
             // Access0 requests no data read/write right. Driver/ACL may still deny it; never elevate.
             // OPEN_EXISTING3, share READ|WRITE3, null security attributes => noninheritable handle.
-            using var handle = _api.Open(_selectedSlot, out var openError);
-            if (handle.IsInvalid) { return new(ErrorReason(openError, query: false)); }
-            token.ThrowIfCancellationRequested();
             output = new byte[MaximumReplyBytes];
+            var mapping = _volumeRoot is null ? null : (IWindowsNvmeMappingApi)_api;
+            if (mapping is not null && (expectedDisk is not { BusType: 17 } || expectedDiskNumber is null))
+            { return new("NvmeVolumeMappingUnconfirmed"); }
+            using var volume = _volumeRoot is { } root ? mapping!.OpenVolume(root, out _) : null;
+            token.ThrowIfCancellationRequested();
+            if (volume is { IsInvalid: true }) { return new("NvmeVolumeOpenUnavailable"); }
+            var extent = volume is null ? null : ReadVolumeExtent(mapping!, volume, output, token);
+            if (volume is not null && (extent is null || extent.Value.Number != expectedDiskNumber ||
+                (ulong)extent.Value.Start + (ulong)extent.Value.Length > expectedDisk!.CapacityBytes))
+            { return new("NvmeVolumeMappingUnconfirmed"); }
+            using var handle = extent is { } selected
+                ? mapping!.OpenMappedDisk(selected.Number, out var openError)
+                : _api.Open(_selectedSlot, out openError);
+            token.ThrowIfCancellationRequested();
+            if (handle.IsInvalid) { return new(ErrorReason(openError, query: false)); }
+            if (extent is { } initial && !MatchesDisk(mapping!, handle, initial.Number, output, token))
+            { return new("NvmeDeviceIdentityUnconfirmed"); }
             if (_deviceScoped)
             {
                 // One capability query on the SAME selected device handle. No slot scan,serial/model read or fallback.
@@ -54,6 +82,8 @@ internal sealed class WindowsNvmeHealthReader
                 token.ThrowIfCancellationRequested();
                 if (described == 0) { return new(descriptorError == 5 ? "StorageDescriptorAccessDenied" : "StorageDescriptorQueryUnavailable"); }
                 if (!DeviceDescriptorExposesNvme(output, descriptorBytes)) { return new("NvmeTransportNotExposed"); }
+                if (mapping is not null && !DescriptorMatchesModel(output, expectedDisk!.Model))
+                { return new("NvmeDeviceModelMismatch"); }
                 Array.Clear(input); Array.Clear(output);
             }
             input = BuildQuery(_deviceScoped);
@@ -63,6 +93,10 @@ internal sealed class WindowsNvmeHealthReader
             var payload = ValidatedPayload(output, returned);
             var decoded = NvmeHealthDecoder.Decode(payload);
             token.ThrowIfCancellationRequested();
+            if (extent is { } confirmed &&
+                (!MatchesDisk(mapping!, handle, confirmed.Number, output, token) ||
+                 ReadVolumeExtent(mapping!, volume!, output, token) != confirmed))
+            { return new("NvmeDeviceIdentityChanged"); }
             return new(decoded);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
@@ -74,6 +108,50 @@ internal sealed class WindowsNvmeHealthReader
             if (input is not null) { Array.Clear(input); }
             if (output is not null) { Array.Clear(output); }
         }
+    }
+
+    private static (uint Number, long Start, long Length)? ReadVolumeExtent(IWindowsNvmeMappingApi api,
+        SafeFileHandle volume, byte[] output, CancellationToken token)
+    {
+        Array.Clear(output);
+        var success = api.ReadIdentity(volume, WindowsNvmeApi.VolumeExtentsIoctl, output, out var returned);
+        token.ThrowIfCancellationRequested();
+        if (success == 0 || returned != 32 || BinaryPrimitives.ReadUInt32LittleEndian(output) != 1) { return null; }
+        // x64 VOLUME_DISK_EXTENTS: first DISK_EXTENT at offset 8, then two aligned LARGE_INTEGER fields.
+        var number = BinaryPrimitives.ReadUInt32LittleEndian(output.AsSpan(8));
+        var start = BinaryPrimitives.ReadInt64LittleEndian(output.AsSpan(16));
+        var length = BinaryPrimitives.ReadInt64LittleEndian(output.AsSpan(24));
+        return number <= int.MaxValue && start >= 0 && length > 0 ? (number, start, length) : null;
+    }
+
+    private static bool MatchesDisk(IWindowsNvmeMappingApi api, SafeFileHandle disk, uint number, byte[] output, CancellationToken token)
+    {
+        Array.Clear(output);
+        var success = api.ReadIdentity(disk, WindowsNvmeApi.DeviceNumberIoctl, output, out var returned);
+        token.ThrowIfCancellationRequested();
+        return success != 0 && returned == 12 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(output) == 7 && // FILE_DEVICE_DISK
+            BinaryPrimitives.ReadUInt32LittleEndian(output.AsSpan(4)) == number &&
+            BinaryPrimitives.ReadUInt32LittleEndian(output.AsSpan(8)) is 0 or uint.MaxValue;
+    }
+
+    private static bool DescriptorMatchesModel(ReadOnlySpan<byte> data, string expected)
+    {
+        var size = (int)BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
+        var product = DescriptorText(data[..size], BinaryPrimitives.ReadUInt32LittleEndian(data[16..]));
+        if (product is null) { return false; }
+        if (string.Equals(expected, product, StringComparison.OrdinalIgnoreCase)) { return true; }
+        var vendor = DescriptorText(data[..size], BinaryPrimitives.ReadUInt32LittleEndian(data[12..]));
+        return vendor is not null && string.Equals(expected, vendor + " " + product, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? DescriptorText(ReadOnlySpan<byte> data, uint offset)
+    {
+        if (offset < 36 || offset >= data.Length) { return null; }
+        var text = data[(int)offset..];
+        var end = text.IndexOf((byte)0);
+        if (end is < 1 or > 128 || text[..end].ContainsAnyExceptInRange((byte)32, (byte)126)) { return null; }
+        return Encoding.ASCII.GetString(text[..end]).Trim();
     }
 
     // Pure wire helpers. Input-only request fields are not assumed to be echoed by Windows.
@@ -151,13 +229,46 @@ internal interface IWindowsNvmeApi
 }
 
 // Only the reviewed child composes this API; constructors/getters do not open anything.
-internal sealed class WindowsNvmeApi : IWindowsNvmeApi
+internal interface IWindowsNvmeMappingApi : IWindowsNvmeApi
 {
+    SafeFileHandle OpenVolume(string root, out int error);
+    SafeFileHandle OpenMappedDisk(uint number, out int error);
+    int ReadIdentity(SafeFileHandle handle, uint request, byte[] output, out uint returned);
+}
+
+internal sealed class WindowsNvmeApi : IWindowsNvmeMappingApi
+{
+    internal const uint VolumeExtentsIoctl = 0x00560000;
+    internal const uint DeviceNumberIoctl = 0x002D1080;
+
+    public SafeFileHandle OpenVolume(string root, out int error)
+    {
+        if (!Environment.Is64BitProcess || root is not [var letter, ':', '\\'] || !char.IsAsciiLetterUpper(letter))
+        { throw new ArgumentException("NvmeVolumeInvalid", nameof(root)); }
+        return OpenDevice(@"\\.\" + root[..2], out error);
+    }
+
+    public SafeFileHandle OpenMappedDisk(uint number, out int error)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(number, (uint)int.MaxValue);
+        return OpenDevice(@"\\.\PhysicalDrive" + number.ToString(CultureInfo.InvariantCulture), out error);
+    }
+
+    public int ReadIdentity(SafeFileHandle handle, uint request, byte[] output, out uint returned)
+    {
+        if (request is not (VolumeExtentsIoctl or DeviceNumberIoctl) || output.Length != WindowsNvmeHealthReader.MaximumReplyBytes)
+        { throw new ArgumentException("NvmeIdentityRequestRejected"); }
+        return DeviceIoControl(handle, request, null, 0, output, (uint)output.Length, out returned, 0);
+    }
     public SafeFileHandle Open(int selectedSlot, out int error)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(selectedSlot);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(selectedSlot, 7);
-        var path = @"\\.\PhysicalDrive" + selectedSlot.ToString(CultureInfo.InvariantCulture);
+        return OpenMappedDisk((uint)selectedSlot, out error);
+    }
+
+    private static SafeFileHandle OpenDevice(string path, out int error)
+    {
         var handle = CreateFileW(path, 0, 3, 0, 3, 0, 0);
         error = Marshal.GetLastPInvokeError();
         return handle;
@@ -183,5 +294,5 @@ internal sealed class WindowsNvmeApi : IWindowsNvmeApi
     [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int DeviceIoControl(SafeFileHandle handle, uint fixedQueryProperty,
-        [In] byte[] input, uint inputBytes, [Out] byte[] output, uint outputBytes, out uint returnedBytes, nint overlappedNull);
+        [In] byte[]? input, uint inputBytes, [Out] byte[] output, uint outputBytes, out uint returnedBytes, nint overlappedNull);
 }

@@ -42,12 +42,17 @@ internal static class Program
         var profile = CollectorProfile.Parse(Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable),
             Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable),
             ParseSlot(Environment.GetEnvironmentVariable(CollectorProfile.NvmeSlotEnvironmentVariable)));
+        if (profile.IncludesMappedNvme && !string.Equals(profile.VolumeRoot, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase))
+        { throw new InvalidOperationException("MappedNvmeProbeRequiresWindowsVolume"); }
         var source = profile.Compose(new WindowsSystemReader(), TimeProvider.System, Guid.NewGuid(),
             profile.IsCombined ? new DriveVolumeReader(profile.VolumeRoot!) : null,
-            profile.IsCombined ? new WindowsDisplayAdapterReader() : null,
-            profile.IncludesNvmeHealth ? new WindowsNvmeHealthReader(profile.NvmeSlot!.Value,
+            profile.IncludesDisplayInventory ? new WindowsDisplayAdapterReader() : null,
+            profile.IncludesMappedNvme ? new WindowsNvmeHealthReader(profile.VolumeRoot!,
+                new WindowsNvmeApi(), Nexalyt.Domain.MeasurementQuality.Measured)
+            : profile.IncludesNvmeHealth ? new WindowsNvmeHealthReader(profile.NvmeSlot!.Value,
                 new WindowsNvmeApi(), Nexalyt.Domain.MeasurementQuality.Measured, deviceScoped: profile.IncludesNativeGpu) : null);
-        if (profile.IncludesWindowsVolumeHealth) { source.VolumeHealthReader = new WindowsVolumeHealthReader(profile.VolumeRoot!); }
+        if (profile.IncludesWindowsVolumeHealth || profile.IncludesMappedNvme)
+        { source.VolumeHealthReader = new WindowsVolumeHealthReader(profile.VolumeRoot!); }
         if (profile.IncludesCardSensors || profile.IncludesWindowsVolumeHealth)
         {
             var gpu = profile.IncludesCardSensors ? CreateGpu(cardSensors: true, environmentSensors: profile.IncludesEnvironmentSensors,

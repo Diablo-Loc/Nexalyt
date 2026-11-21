@@ -88,7 +88,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         { throw new ArgumentOutOfRangeException(nameof(startupTimeout)); }
         _startupTimeout = startupTimeout;
         if (profile is not null && (deployment is null || providerId != WindowsObservationProvider.ProviderId ||
-            enableGpuInventory != profile.IsCombined || !catalog.SequenceEqual(profile.Capabilities)))
+            enableGpuInventory != profile.IncludesDisplayInventory || !catalog.SequenceEqual(profile.Capabilities)))
         { throw new ArgumentException("CollectorProfileCatalogMismatch", nameof(profile)); }
         if ((deployment is not null && enablePerformanceCounters != (profile?.IncludesPerformanceCounters == true)) ||
             (profile is not null && enablePerformanceCounters != profile.IncludesPerformanceCounters))
@@ -243,7 +243,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             if (reply.StorageHealth is { } health)
             {
                 if (!_enableStorageHealth || _storageHealth is not null ||
-                    _profile is not null && health.IsWindowsVolume != _profile.IncludesWindowsVolumeHealth) { throw new InvalidDataException("CollectorStorageNotEnabledOrRepeated"); }
+                    _profile is not null && (health.IsWindowsVolume != _profile.IncludesWindowsVolumeHealth ||
+                    (health.Observations[0].DeviceAlias == StorageHealthSnapshot.MappedNvmeAlias) != _profile.IncludesMappedNvme))
+                { throw new InvalidDataException("CollectorStorageNotEnabledOrRepeated"); }
                 CollectorProtocol.ValidateStorageHealthOwner(health, frame.Observations);
                 var capture = health.Observations[0]; var now = DateTimeOffset.UtcNow;
                 if (capture.TimestampFrequency != Stopwatch.Frequency || capture.CaptureCompleted > Stopwatch.GetTimestamp() ||
