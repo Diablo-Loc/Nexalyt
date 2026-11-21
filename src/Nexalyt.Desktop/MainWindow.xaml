@@ -1047,7 +1047,16 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <Expander Header="Dữ liệu gốc và chẩn đoán" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,0,0,8">
+      <Expander Header="Dữ liệu gốc và chẩn đoán" Margin="0,0,0,8">
+        <Expander.Style>
+          <Style TargetType="Expander" BasedOn="{StaticResource Nexalyt.AdvancedDetails}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding SensorGroups.Count}" Value="0">
+                <Setter Property="IsExpanded" Value="True" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Expander.Style>
       <StackPanel>
       <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
