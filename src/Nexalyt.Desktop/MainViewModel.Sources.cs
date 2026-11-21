@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
@@ -19,86 +20,241 @@ public sealed partial class MainViewModel
         }
     }
 
-    private string _overviewMetric = "cpu.utilization";
     private long? _overviewLiveStartedAt;
+    public LivePerformanceTrend LiveTrend { get; } = new();
 
-    public IReadOnlyList<KeyValuePair<string, string>> OverviewMetrics { get; } = Array.AsReadOnly(
-        new KeyValuePair<string, string>[]
-        {
-            new("cpu.utilization", "CPU"),
-            new("memory.physical.used.percent", "RAM"),
-            new("battery.remaining", "Battery"),
-            new("storage.volume.available", "Drive space available"),
-        });
-
-    public string OverviewMetric
-    {
-        get => _overviewMetric;
-        set
-        {
-            if (value == _overviewMetric || !OverviewMetrics.Any(metric => metric.Key == value)) { return; }
-            _overviewMetric = value;
-            PropertyChanged?.Invoke(this, new(nameof(OverviewMetric)));
-            NotifyOverviewSeries();
-        }
-    }
-
-    public IReadOnlyList<MetricObservation> OverviewReadings
-    {
-        get
-        {
-            if (_historySnapshot?.Frames is not { Count: > 0 } frames) { return Array.Empty<MetricObservation>(); }
-            var observations = frames[0].Observations;
-            for (var index = 0; index < observations.Count; index++)
-            {
-                if (observations[index].Capability.MetricId == _overviewMetric) { return new RollingMetricView(frames, index); }
-            }
-
-            return Array.Empty<MetricObservation>();
-        }
-    }
-
-    public bool HasOverviewReadings => _historySnapshot?.Frames.Count > 0 && FindOverviewCard(_overviewMetric) is not null;
-    public string OverviewUnit => _overviewMetric == "storage.volume.available" ? "GiB" : "%";
-    public string OverviewStatistics => DescribeStatistics(OverviewReadings, overview: true);
-
-    public string LiveIndicator => !_monitoringEnabled ? "Live unavailable"
+    public string LiveIndicator => !_monitoringEnabled ? "Chưa giám sát"
         : _monitoringCancellation is not null && MonitoringSamples > 0 && State == DashboardState.Ready ? "Live"
-        : State is DashboardState.Stopped or DashboardState.Cancelled ? "Live paused"
-        : State == DashboardState.Faulted ? "Live interrupted"
-        : _monitoringCancellation is not null ? "Starting Live" : "Live inactive";
+        : State is DashboardState.Stopped or DashboardState.Cancelled ? "Đã tạm dừng"
+        : State == DashboardState.Faulted ? "Giám sát bị gián đoạn"
+        : _monitoringCancellation is not null ? "Đang khởi động" : "Chưa giám sát";
     public string LiveElapsed => _monitoringCancellation is not null && MonitoringSamples > 0 &&
         State == DashboardState.Ready && _overviewLiveStartedAt is { } start
         ? _time.GetElapsedTime(start).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
         : "—";
 
+    public string OverviewCpuLabel => Overview.ProcessorTopology ?? OverviewCpuSummary;
+    private double? CpuReportedMhz => CounterRows.FirstOrDefault(row => row.Observation.Kind == PerformanceCounterKind.WindowsCpuReportedClock)?.Observation.Measurement.Value;
+    public string OverviewCpuClock => (CpuReportedMhz ?? Overview.ProcessorBootClockMHz) is { } mhz
+        ? FormattableString.Invariant($"{mhz / 1000d:0.##} GHz") : "N/A";
+    public string OverviewCpuClockKind => CpuReportedMhz is not null ? "Windows báo"
+        : Overview.ProcessorBootClockMHz is not null ? "Lúc khởi động" : "Chưa có nguồn";
+    public string OverviewCpuTemperature => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature));
+    public string OverviewCpuPower => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
+    public string OverviewFirstDimmTemperature => FormatCardSensor(FindDimmSensor(0));
+    public string OverviewSecondDimmTemperature => FormatCardSensor(FindDimmSensor(1));
+    public string OverviewFirstDimmHint => DimmHint(FindDimmSensor(0));
+    public string OverviewSecondDimmHint => DimmHint(FindDimmSensor(1));
+    public string OverviewCpuThermalHint => FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature)?.Observation.Measurement.Reason switch
+    {
+        "ExternalSensorSourceUnavailable" => "Nguồn cảm biến WMI cục bộ không khả dụng. Chỉ nguồn tương thích có xuất WMI mới cung cấp số này.",
+        "ExternalSensorDataInvalid" => "Nguồn cảm biến CPU trả dữ liệu thiếu, trùng hoặc ngoài giới hạn.",
+        _ => "Nhiệt độ và công suất do nguồn cảm biến CPU package cục bộ báo khi có giá trị.",
+    };
+    private PerformanceCounterRow? FindCardSensor(PerformanceCounterKind kind) => CounterRows.FirstOrDefault(row => row.Observation.Kind == kind);
+    private PerformanceCounterRow? FindDimmSensor(int index) => CounterRows.Where(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature)
+        .ElementAtOrDefault(index);
+    private static string FormatCardSensor(PerformanceCounterRow? sensor) => sensor?.Observation.Measurement.Value is { } number
+        ? $"{FormatMetricNumber(number)} {sensor.Unit}" : "N/A";
+    private static string DimmHint(PerformanceCounterRow? sensor) => sensor is not null
+        ? $"{sensor.Name} · định danh theo nguồn cảm biến, không phải số khe trên bo mạch."
+        : "Nguồn cảm biến chưa báo nhiệt độ của thanh RAM này.";
+    public string OverviewRamSpeed => Overview.MemorySpeedMtPerSecond is { } speed
+        ? FormattableString.Invariant($"{speed} MT/s") : "N/A";
+    public bool OverviewHasSecondMemoryDevice => Overview.MemoryDeviceCount >= 2 || FindDimmSensor(1) is not null;
+    public string OverviewRamInstalled => Overview.InstalledMemory ?? "N/A";
+    public string OverviewCpuSummary => Overview.CpuInventory ?? (Overview.Entries[^1].Value is { } count && count != "N/A"
+        ? count + " luồng khả dụng" : "N/A");
+
+    public string OverviewGpuLabel => Overview.GpuInventory ?? (GpuDescriptionGroups.Count switch
+    {
+        1 => GpuDescriptionGroups[0].Name,
+        > 1 => $"{GpuDescriptionGroups[0].Name} · +{GpuDescriptionGroups.Count - 1}",
+        _ => "N/A",
+    });
+
+    public string OverviewMemoryLabel => Overview.RamInventory ?? (FindOverviewCard("memory.physical.total") is { NumericValue: not null } ram
+        ? $"{ram.ValueText} {ram.Unit} khả dụng cho Windows" : "N/A");
+    public string OverviewStorageLabel => Overview.VolumeInventory ?? (FindOverviewCard("storage.volume.capacity") is { NumericValue: not null } storage
+        ? $"{storage.ValueText} {storage.Unit}" : "N/A");
+
     public MetricCard? OverviewCpu => FindOverviewCard("cpu.utilization");
     public MetricCard? OverviewRam => FindOverviewCard("memory.physical.used.percent");
     public MetricCard? OverviewDisk => FindOverviewCard("storage.volume.available");
-    public PerformanceCounterRow? OverviewGpu
+    public sealed record OverviewGpuChoice(string Key, string Number, string Label, bool UsesNvml, bool? Integrated = null);
+
+    private readonly ReadOnlyCollection<OverviewGpuChoice> _startupGpuChoices;
+    public IReadOnlyList<OverviewGpuChoice> OverviewGpuChoices { get; private set; }
+    private string _selectedOverviewGpuKey;
+    private bool _overviewGpuSelectedManually;
+
+    private static ReadOnlyCollection<OverviewGpuChoice> CreateStartupGpuChoices(IReadOnlyList<string> names)
     {
-        get
+        if (names.Count == 0) { return Array.AsReadOnly<OverviewGpuChoice>([new("pending-inventory", "1", "Chưa xác định được GPU", false)]); }
+        return Array.AsReadOnly(names.Take(8).Select((name, index) =>
+            new OverviewGpuChoice($"pending-inventory-{index}", (index + 1).ToString(CultureInfo.InvariantCulture), name, false)).ToArray());
+    }
+
+    public string SelectedOverviewGpuKey
+    {
+        get => _selectedOverviewGpuKey;
+        set
         {
-            PerformanceCounterRow? reading = null;
-            foreach (var row in CounterRows)
-            {
-                if (row.Observation.Kind != PerformanceCounterKind.NvidiaUtilization) { continue; }
-                if (reading is not null) { return null; } // Requires an unambiguous source-local device.
-                reading = row;
-            }
-            return reading;
+            if (_selectedOverviewGpuKey == value || !OverviewGpuChoices.Any(choice => choice.Key == value)) { return; }
+            _selectedOverviewGpuKey = value;
+            _overviewGpuSelectedManually = true;
+            PropertyChanged?.Invoke(this, new(nameof(SelectedOverviewGpuKey)));
+            NotifyOverviewGpuReadout();
         }
     }
-    public string OverviewGpuStatus => OverviewGpu is { } row
-        ? row.Quality switch
+
+    private OverviewGpuChoice SelectedOverviewGpu => OverviewGpuChoices.First(choice => choice.Key == _selectedOverviewGpuKey);
+
+    public PerformanceCounterRow? OverviewGpu => FindOverviewGpuCounter(SelectedOverviewGpu.UsesNvml
+        ? PerformanceCounterKind.NvidiaUtilization : PerformanceCounterKind.WindowsGpuEngineLoad);
+    public string OverviewGpuStatus => SelectedOverviewGpu.Label;
+    public string OverviewGpuDataHint => SelectedOverviewGpu.Key.StartsWith("pending-", StringComparison.Ordinal)
+        ? "Tên do Windows báo. Chưa có số đo gắn với tên này."
+        : "Mỗi số đo thuộc adapter do nguồn này báo. Tải Windows là tải engine cao nhất. Trạng thái ngủ chưa xác định.";
+    public string OverviewGpuPowerState => GpuValue(PerformanceCounterKind.WindowsGpuPowerState) is { } state
+        ? FormattableString.Invariant($"Nguồn điện · D{state:0}") : "Nguồn điện · N/A";
+    public string OverviewGpuPowerStateHint => GpuValue(PerformanceCounterKind.WindowsGpuPowerState) is not null
+        ? "Trạng thái nguồn gần nhất Windows báo cho adapter này. D3 gồm cả D3hot và D3cold."
+        : "Chưa có trạng thái nguồn Windows cho nguồn đo đang chọn.";
+    public string OverviewGpuMemoryLabel => SelectedOverviewGpu.UsesNvml ? "VRAM dùng / tổng"
+        : DxCoreSharedUsed is not null ? "RAM chung dùng / tối đa"
+        : UseDxCoreDedicatedCapacity ? "Bộ nhớ riêng (DXCore)"
+        : DxCoreSharedCapacity is not null ? "RAM chung tối đa" : "Bộ nhớ GPU";
+    public string OverviewGpuMemory => SelectedOverviewGpu.UsesNvml
+        ? FormatPair(GpuValue(PerformanceCounterKind.NvidiaMemoryUsed), GpuValue(PerformanceCounterKind.NvidiaMemoryTotal), "GiB", 1073741824d)
+        : DxCoreSharedUsed is { } shared ? FormatPair(shared, DxCoreSharedCapacity, "GiB", 1073741824d)
+        : UseDxCoreDedicatedCapacity ? FormatGpuValue(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "GiB", 1073741824d)
+        : FormatGpuValue(PerformanceCounterKind.WindowsGpuSharedMaximum, "GiB", 1073741824d);
+    private double? DxCoreDedicatedCapacity => GpuValue(PerformanceCounterKind.WindowsGpuDedicatedCapacity);
+    private double? DxCoreSharedUsed => GpuValue(PerformanceCounterKind.WindowsGpuSharedResident);
+    private double? DxCoreSharedCapacity => GpuValue(PerformanceCounterKind.WindowsGpuSharedMaximum);
+    private bool UseDxCoreDedicatedCapacity => DxCoreDedicatedCapacity is > 0 &&
+        (SelectedOverviewGpu.Integrated != true || DxCoreSharedCapacity is null);
+    public string OverviewGpuTemperature => FormatGpuValue(PerformanceCounterKind.NvidiaTemperature, "°C");
+    public string OverviewGpuPower => FormatGpuValue(PerformanceCounterKind.NvidiaPower, "W");
+    public string OverviewGpuClock => FormatGpuValue(PerformanceCounterKind.NvidiaCoreClock, "MHz");
+    public string OverviewGpuClockHint => $"Xung nhân · {OverviewGpuClock}\nXung bộ nhớ · {FormatGpuValue(PerformanceCounterKind.NvidiaMemoryClock, "MHz")}";
+
+    public string OverviewRamCapacity => FormatPair(FindOverviewCard("memory.physical.used")?.NumericValue,
+        FindOverviewCard("memory.physical.total")?.NumericValue, "GiB");
+
+    private static string FormatPair(double? used, double? total, string unit, double divisor = 1)
+    {
+        if (used is null && total is null) { return "N/A"; }
+        return $"{FormatMetricNumber(used / divisor)} / {FormatMetricNumber(total / divisor)} {unit}";
+    }
+
+    private static string FormatMetricNumber(double? value) => value is { } number
+        ? number.ToString("0.#", CultureInfo.InvariantCulture) : "N/A";
+
+    private PerformanceCounterRow? FindOverviewGpuCounter(PerformanceCounterKind kind)
+    {
+        foreach (var row in CounterRows)
         {
-            MeasurementQuality.Measured => row.Name,
-            MeasurementQuality.Synthetic => "Supplied test sample",
-            _ => "The device source could not report utilization. See Hardware Monitor.",
+            if (row.Observation.Kind == kind && row.Observation.Alias == _selectedOverviewGpuKey) { return row; }
         }
-        : _counterSnapshot?.Readings.Count(reading => reading.Kind == PerformanceCounterKind.NvidiaUtilization) > 1
-            ? "Multiple NVIDIA devices reported. See Hardware Monitor for individual readings."
-            : "No device-wide GPU utilization is available. See Hardware Monitor.";
+
+        return null;
+    }
+
+    private double? GpuValue(PerformanceCounterKind kind) => FindOverviewGpuCounter(kind)?.Observation.Measurement.Value;
+
+    private string FormatGpuValue(PerformanceCounterKind kind, string unit, double divisor = 1) =>
+        GpuValue(kind) is { } value ? $"{FormatMetricNumber(value / divisor)} {unit}" : "N/A";
+
+    private void RefreshOverviewGpuChoices()
+    {
+        // Aliases belong to their respective APIs. A matching ordinal does not identify the same device.
+        var choices = new List<OverviewGpuChoice>(16);
+        var chartKey = "pending-nvidia";
+        var currentNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in CounterRows)
+        {
+            var reading = row.Observation;
+            if (reading.Kind != PerformanceCounterKind.NvidiaUtilization) { continue; }
+            var slot = int.Parse(reading.Alias.AsSpan(^2), CultureInfo.InvariantCulture) + 1;
+            if (choices.Count == 0) { chartKey = reading.Alias; }
+            var label = reading.AdapterName is { } name ? $"{name} · NVIDIA" : $"NVIDIA {slot} · NVML";
+            if (reading.AdapterName is { } nvidiaName) { currentNames.Add(nvidiaName); }
+            choices.Add(new(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, true));
+        }
+
+        foreach (var row in CounterRows)
+        {
+            var reading = row.Observation;
+            if (reading.Kind != PerformanceCounterKind.WindowsGpuIntegratedRole) { continue; }
+            var slot = int.Parse(reading.Alias.AsSpan(^2), CultureInfo.InvariantCulture) + 1;
+            var type = reading.Measurement.Value switch { 1 => "iGPU", 0 => "GPU rời", _ => "GPU" };
+            var label = reading.AdapterName is { } name ? $"{type} · {name}" : $"{type} {slot} · Windows";
+            if (reading.AdapterName is { } windowsName) { currentNames.Add(windowsName); }
+            choices.Add(new(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, false,
+                reading.Measurement.Value is { } role ? role == 1 : null));
+        }
+
+        if (choices.Count > 0 && Overview.DisplayAdapterNames.Count > 0)
+        {
+            // Keep startup-only names visible with no readings. A name match only avoids repeated labels.
+            foreach (var device in _startupGpuChoices)
+            {
+                if (currentNames.Contains(device.Label)) { continue; }
+                choices.Add(device with { Number = (choices.Count + 1).ToString(CultureInfo.InvariantCulture) });
+            }
+        }
+        ApplyOverviewGpuChoices(choices.Count == 0 ? _startupGpuChoices :
+            OverviewGpuChoices.SequenceEqual(choices) ? OverviewGpuChoices : choices.AsReadOnly());
+        LiveTrend.SelectGpu(chartKey, "GPU 1 · NVIDIA");
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClock)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewFirstDimmTemperature)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewSecondDimmTemperature)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewFirstDimmHint)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewSecondDimmHint)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewHasSecondMemoryDevice)));
+        NotifyOverviewGpuReadout();
+    }
+
+    private void ApplyOverviewGpuChoices(IReadOnlyList<OverviewGpuChoice> choices)
+    {
+        var listChanged = !ReferenceEquals(OverviewGpuChoices, choices);
+        OverviewGpuChoices = choices;
+        if (!choices.Any(choice => choice.Key == _selectedOverviewGpuKey)) { _overviewGpuSelectedManually = false; }
+        var previous = _selectedOverviewGpuKey;
+        if (!_overviewGpuSelectedManually)
+        {
+            // Prefer a currently sampled NVIDIA device. If it is unavailable, select an identified iGPU when present.
+            var next = choices.FirstOrDefault(choice => choice.UsesNvml && CounterRows.Any(row =>
+                row.Observation.Alias == choice.Key && row.Observation.Kind == PerformanceCounterKind.NvidiaUtilization &&
+                row.Observation.Measurement.Value is not null));
+            next ??= choices.FirstOrDefault(choice => choice.Integrated == true);
+            _selectedOverviewGpuKey = (next ?? choices[0]).Key;
+        }
+        if (listChanged) { PropertyChanged?.Invoke(this, new(nameof(OverviewGpuChoices))); }
+        if (listChanged || previous != _selectedOverviewGpuKey) { PropertyChanged?.Invoke(this, new(nameof(SelectedOverviewGpuKey))); }
+    }
+
+
+    private void NotifyOverviewGpuReadout()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpu)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuStatus)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuDataHint)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPowerState)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPowerStateHint)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuMemory)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuMemoryLabel)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuTemperature)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPower)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuClock)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuClockHint)));
+    }
 
     private MetricCard? FindOverviewCard(string id)
     {
@@ -107,28 +263,6 @@ public sealed partial class MainViewModel
             if (card.Capability.MetricId == id) { return card; }
         }
         return null;
-    }
-
-    private void NotifyOverviewSeries()
-    {
-        PropertyChanged?.Invoke(this, new(nameof(HasOverviewReadings)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewReadings)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewUnit)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewStatistics)));
-    }
-
-    // A view of the existing bounded frames, independent of the selected replay session.
-    private sealed class RollingMetricView(IReadOnlyList<HistoryFrame> frames, int index) : IReadOnlyList<MetricObservation>
-    {
-        public int Count => frames.Count;
-        public MetricObservation this[int position] => frames[position].Observations[index];
-
-        public IEnumerator<MetricObservation> GetEnumerator()
-        {
-            foreach (var frame in frames) { yield return frame.Observations[index]; }
-        }
-
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed record CounterChoice(PerformanceCounterKind Kind, string Alias, string Metric, string Unit, string Source, string Label);
@@ -192,7 +326,7 @@ public sealed partial class MainViewModel
         var owner = frame.Observations[0]; var counters = frame.Sources?.Counters;
         var measured = counters?.Readings.FirstOrDefault(r => r.Kind == choice.Kind && r.Alias == choice.Alias)?.Measurement;
         var measurement = measured ?? new(choice.Metric, null, choice.Unit, owner.Measurement.TimestampUtc, choice.Source, MeasurementQuality.Unavailable, "CounterNotRecorded");
-        var value = new MetricObservation(owner.SessionId, choice.Alias, PerformanceCounterReading.IsNativeGpu(choice.Kind) ? "gpu-v1" : "pdh-v1", new(choice.Metric, choice.Unit, choice.Source, "reported-instance-not-physical-device"),
+        var value = new MetricObservation(owner.SessionId, choice.Alias, PerformanceCounterReading.IsEnvironmentSensor(choice.Kind) ? "card-source-v1" : choice.Kind == PerformanceCounterKind.WindowsCpuReportedClock ? "powerinfo-v1" : PerformanceCounterReading.IsNativeGpu(choice.Kind) ? "gpu-v1" : "pdh-v1", new(choice.Metric, choice.Unit, choice.Source, "reported-instance-not-physical-device"),
             frame.Sequence, counters?.CaptureStarted ?? frame.CaptureStarted, counters?.CaptureCompleted ?? frame.CaptureCompleted,
             owner.TimestampFrequency, null, owner.DiscardedReadCount, measurement);
         _historyCounterValues.Add(frame, value); return value;

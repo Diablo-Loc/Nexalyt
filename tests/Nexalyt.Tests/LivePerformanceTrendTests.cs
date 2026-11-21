@@ -1,0 +1,214 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Media;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Contracts;
+using Nexalyt.Desktop;
+using Nexalyt.Domain;
+using Nexalyt.Modules.Telemetry;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class LivePerformanceTrendTests
+{
+    private static readonly Guid Session = new("e1b9476b-2ce9-4ce6-a585-c6d77e106f56");
+    private static readonly DateTimeOffset Epoch = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
+    private static readonly MetricCapability Cpu = new("cpu.utilization", "%", "Fixture", "cpu");
+    private static readonly MetricCapability Ram = new("memory.physical.used.percent", "%", "Fixture", "ram");
+
+    [TestMethod]
+    public void SustainedSamplesStayBoundedAndRangeSelectionDoesNotMutateHistory()
+    {
+        var trend = new LivePerformanceTrend();
+        var buffer = new InMemoryHistoryBuffer();
+        HistorySnapshot? snapshot = null;
+        HistoryFrame? current = null;
+        for (var index = 0; index < 2400; index++)
+        {
+            current = Frame(index * 1000L, index, index % 100, 65);
+            Assert.AreEqual(HistoryResult.Accepted, buffer.TryAppend(current));
+        }
+        Assert.AreEqual(HistoryResult.Accepted, buffer.TryGetSnapshot(Session, current!.CaptureCompleted, 1000, out snapshot));
+        trend.SetSnapshot(snapshot);
+        Assert.IsNotNull(snapshot);
+        Assert.HasCount(300, snapshot.Frames);
+        Assert.AreEqual(2100L, snapshot.FirstRetainedSequence);
+        Assert.AreEqual(2100L, snapshot.EvictedCount);
+        Assert.IsTrue(snapshot.PayloadBytes <= InMemoryHistoryBuffer.MaximumPayloadBytes);
+        Assert.AreEqual(300, trend.Count);
+
+        trend.OneMinute = true;
+        Assert.AreEqual(61, trend.Count);
+        Assert.AreEqual(39d, trend.Stats(TrendSeries.Cpu).Min, 0.000001);
+        Assert.AreEqual(69d, trend.Stats(TrendSeries.Cpu).Mean, 0.000001);
+        Assert.AreEqual(99d, trend.Stats(TrendSeries.Cpu).Max);
+        trend.ThreeMinutes = true;
+        Assert.AreEqual(181, trend.Count);
+        trend.ShowRam = false;
+        Assert.IsFalse(trend.IsVisible(TrendSeries.Ram));
+        trend.FiveMinutes = true;
+        Assert.AreEqual(300, trend.Count);
+        Assert.AreEqual(300, trend.RetainedFrameCount);
+        Assert.AreEqual(0d, trend.Stats(TrendSeries.Cpu).Min);
+        Assert.AreSame(current, snapshot.Frames[^1]);
+    }
+
+    [TestMethod]
+    public void KindsAndAdapterAliasesStaySeparateAndMissingValuesAreGaps()
+    {
+        var trend = new LivePerformanceTrend();
+        var buffer = new InMemoryHistoryBuffer();
+        var first = Frame(1000, 1, 0, 60, addCounters: true);
+        var missing = Frame(2000, 2, null, 61);
+        var paused = Frame(13000, 3, 90, 62, addCounters: true);
+        foreach (var frame in new[] { first, missing, paused }) { buffer.TryAppend(frame); }
+        buffer.TryGetSnapshot(Session, paused.CaptureCompleted, 1000, out var snapshot);
+        trend.SetSnapshot(snapshot);
+        trend.SelectGpu("nvml-gpu-00", "NVIDIA 1 · NVML");
+
+        Assert.AreEqual(0d, trend.Read(0).Cpu!.Value.Value);
+        Assert.IsNull(trend.Read(1).Cpu);
+        Assert.IsNull(trend.Read(1).Gpu);
+        Assert.AreEqual(28d, trend.Read(0).Gpu!.Value.Value);
+        Assert.AreEqual(3d, trend.Read(0).Read!.Value.Value);
+        Assert.AreEqual(0d, trend.Read(0).Write!.Value.Value);
+        Assert.AreEqual(1004L, trend.Read(0).Gpu!.Value.Ticks);
+        Assert.AreEqual(Epoch.AddMilliseconds(1003), trend.Read(0).Gpu!.Value.Utc);
+        Assert.IsFalse(trend.Read(2).Gpu!.Value.ConnectsTo(trend.Read(0).Gpu!.Value, trend.Frequency));
+        Assert.IsFalse(trend.Read(2).Ram!.Value.ConnectsTo(trend.Read(1).Ram!.Value, trend.Frequency));
+        Assert.AreEqual(1, trend.NearestFrame(2020));
+        Assert.AreEqual(-1, trend.NearestFrame(7500));
+        Assert.AreEqual(45d, trend.Stats(TrendSeries.Cpu).Mean);
+        Assert.AreEqual(2, trend.Stats(TrendSeries.Cpu).Count);
+
+        trend.SelectGpu("nvml-gpu-01", "NVIDIA 2 · NVML");
+        Assert.AreEqual(71d, trend.Read(0).Gpu!.Value.Value);
+        trend.SelectGpu("dxcore-gpu-00", "iGPU");
+        Assert.IsNull(trend.Read(0).Gpu);
+        Assert.AreEqual(0, trend.Stats(TrendSeries.Gpu).Count);
+        Assert.AreEqual(3d, trend.Read(2).Read!.Value.Value);
+        trend.SetSnapshot(null);
+        Assert.AreEqual(0, trend.RetainedFrameCount);
+        Assert.IsNull(trend.EndUtc);
+    }
+
+    [TestMethod]
+    public void AnInvalidReadingOrDiscardedSequenceCannotBridgeThePlot()
+    {
+        var trend = new LivePerformanceTrend();
+        var buffer = new InMemoryHistoryBuffer();
+        var frames = new[] { Frame(1000, 1, 31, 50), Frame(2000, 2, null, 50), Frame(3000, 3, 70, null),
+            Frame(4000, 4, 61, 50, discarded: 1) };
+        foreach (var frame in frames) { buffer.TryAppend(frame); }
+        buffer.TryGetSnapshot(Session, frames[^1].CaptureCompleted, 1000, out var snapshot);
+        trend.SetSnapshot(snapshot);
+        Assert.IsNull(trend.Read(1).Cpu);
+        Assert.IsNull(trend.Read(2).Ram);
+        Assert.IsFalse(trend.Read(3).Cpu!.Value.ConnectsTo(trend.Read(2).Cpu!.Value, trend.Frequency));
+        Assert.AreEqual(70d, trend.Stats(TrendSeries.Cpu).Peak.Value);
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void SuppliedThroughputAndGpuRenderHaveABoundedUpdateCost()
+    {
+        var trend = new LivePerformanceTrend();
+        var buffer = new InMemoryHistoryBuffer();
+        var snapshots = new HistorySnapshot[2];
+        for (var i = 0; i <= 300; i++)
+        {
+            var frame = Frame((i + 1) * 1000L, i, i % 100, 60, addCounters: true);
+            buffer.TryAppend(frame);
+            if (i >= 299)
+            {
+                buffer.TryGetSnapshot(Session, frame.CaptureCompleted, 1000, out var current);
+                snapshots[i - 299] = current!;
+            }
+        }
+
+        trend.SelectGpu("nvml-gpu-00", "NVIDIA 1 · NVML");
+        trend.SetSnapshot(snapshots[0]);
+        var chart = new LivePerformanceChart { Trend = trend, Foreground = Brushes.White, Background = Brushes.Black };
+        chart.Measure(new Size(680, 190));
+        chart.Arrange(new Rect(0, 0, 680, 190));
+        var visual = new DrawingVisual();
+        Render(chart, visual);
+
+        const int updates = 200;
+        var started = Stopwatch.GetTimestamp();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < updates; i++)
+        {
+            trend.SetSnapshot(snapshots[(i + 1) & 1]);
+            Render(chart, visual);
+        }
+
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        var elapsed = Stopwatch.GetElapsedTime(started);
+        Console.WriteLine($"Live trend supplied fixture: {updates} updates, {bytes / updates} bytes/update, {elapsed.TotalMilliseconds / updates:0.###} ms/update; {trend.Count} retained frames");
+        Assert.AreEqual(300, trend.Count);
+        Assert.IsLessThan(128 * 1024L, bytes / updates, "Bound per redraw for a 300-frame supplied CPU/RAM/GPU and read/write plot.");
+        Assert.IsLessThan(25.0, elapsed.TotalMilliseconds / updates, "Mean supplied redraw JIT-warmed on the running build machine.");
+    }
+
+    [TestMethod]
+    public void UpdatingDropsThePreviousSnapshotReference()
+    {
+        var trend = new LivePerformanceTrend();
+        var obsolete = ReplaceSnapshot(trend);
+        GC.Collect();
+        Assert.IsFalse(obsolete.IsAlive);
+        GC.KeepAlive(trend);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ReplaceSnapshot(LivePerformanceTrend trend)
+    {
+        var buffer = new InMemoryHistoryBuffer(2);
+        var first = Frame(1000, 1, 30, 50);
+        buffer.TryAppend(first);
+        buffer.TryGetSnapshot(Session, first.CaptureCompleted, 1000, out var old);
+        trend.SetSnapshot(old);
+        var weak = new WeakReference(old!);
+        var next = Frame(2000, 2, 32, 51);
+        buffer.TryAppend(next);
+        buffer.TryGetSnapshot(Session, next.CaptureCompleted, 1000, out var latest);
+        trend.SetSnapshot(latest);
+        return weak;
+    }
+
+    private static void Render(LivePerformanceChart chart, DrawingVisual visual)
+    {
+        using var context = visual.RenderOpen();
+        chart.DrawPlot(context);
+    }
+
+    private static HistoryFrame Frame(long ticks, long sequence, double? cpu, double? ram, bool addCounters = false, long discarded = 0)
+    {
+        MetricObservation Observation(MetricCapability metric, double? value) =>
+            new(Session, "system", "fixture", metric, sequence, ticks, ticks + 3, 1000, null, discarded,
+                new(metric.MetricId, value, metric.Unit, Epoch.AddMilliseconds(ticks + 2), "fixture",
+                    value.HasValue ? MeasurementQuality.Measured : MeasurementQuality.Invalid, value.HasValue ? null : "Missing"));
+        var result = HistoryFrame.TryCreate([Observation(Cpu, cpu), Observation(Ram, ram)], [Cpu, Ram], out var frame);
+        if (result != HistoryResult.Accepted) { throw new InvalidOperationException(result.ToString()); }
+        if (!addCounters) { return frame!; }
+
+        PerformanceCounterReading Counter(PerformanceCounterKind kind, string alias, double value)
+        {
+            var (id, unit, source) = PerformanceCounterReading.Specification(kind);
+            return new(kind, alias, new(id, value, unit, Epoch.AddMilliseconds(ticks + 3), source, MeasurementQuality.Measured));
+        }
+        var counters = new PerformanceCounterSnapshot(Session, "fixture", sequence, ticks, ticks + 4, 1000, Epoch.AddMilliseconds(ticks + 4),
+            MeasurementQuality.Measured,
+            [
+                Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 28), Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 71),
+                Counter(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", 3_000_000), Counter(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", 0),
+                Counter(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-01", 50_000_000),
+            ]);
+        result = frame!.TryAttachSources(null, counters, null, null, out var attached);
+        if (result != HistoryResult.Accepted) { throw new InvalidOperationException(result.ToString()); }
+        return attached!;
+    }
+}

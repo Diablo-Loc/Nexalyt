@@ -1,18 +1,221 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- Presentation only: frozen brushes, native input semantics, no animations/effects/background work. -->
-  <SolidColorBrush x:Key="Nexalyt.SurfaceBrush" Color="#070D1B" />
-  <SolidColorBrush x:Key="Nexalyt.PanelBrush" Color="#101C2D" />
+  <DrawingBrush x:Key="Nexalyt.CaptionWave" Viewbox="0,0,720,84" ViewboxUnits="Absolute" Stretch="Fill">
+    <DrawingBrush.Drawing>
+      <DrawingGroup>
+        <DrawingGroup.ClipGeometry><RectangleGeometry Rect="0,0,720,84" /></DrawingGroup.ClipGeometry>
+        <DrawingGroup.OpacityMask>
+          <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+            <GradientStop Color="#00FFFFFF" Offset="0" /><GradientStop Color="#F0FFFFFF" Offset="0.33" />
+            <GradientStop Color="#FFFFFFFF" Offset="0.77" /><GradientStop Color="#00FFFFFF" Offset="1" />
+          </LinearGradientBrush>
+        </DrawingGroup.OpacityMask>
+        <GeometryDrawing Geometry="M 0,0 H 720 V 84 H 0 Z">
+          <GeometryDrawing.Brush>
+            <RadialGradientBrush Center="0.69,0.89" GradientOrigin="0.70,0.83" RadiusX="0.46" RadiusY="0.61">
+              <GradientStop Color="#763625C4" Offset="0" /><GradientStop Color="#3C163E91" Offset="0.47" /><GradientStop Color="#002652AC" Offset="1" />
+            </RadialGradientBrush>
+          </GeometryDrawing.Brush>
+        </GeometryDrawing>
+        <GeometryDrawing Geometry="M 2.7,73.2 L 19.3,74.4 35.9,75.2 52.6,75.7 69.2,75.7 85.8,75.3 102.4,74.5 119,73.2 135.7,71.6 152.3,69.6 168.9,67.2 185.5,64.5 202.1,61.6 218.8,58.5 235.4,55.1 252,51.6 268.6,47.9 285.2,44 301.8,39.9 318.5,35.6 335.1,31.1 351.7,26.3 368.3,21.1 384.9,15.7 401.6,10 418.2,4.1 434.8,-2 451.4,-8.1 468,-14.1 484.7,-19.7 501.3,-24.7 517.9,-28.9 534.5,-32.1 551.1,-34 567.8,-34.6 584.4,-33.6 601,-31.3 617.6,-27.6 634.2,-22.7 650.9,-16.9 667.5,-10.3 684.1,-3.5 700.7,3.5 717.3,10.2 734,16.4 745,65.6 727.3,63.9 709.7,62.1 692,60.3 674.4,58.6 656.7,57 639.1,55.6 621.5,54.5 603.8,53.8 586.2,53.7 568.5,54.1 550.9,55.1 533.2,56.8 515.6,59.1 498,61.9 480.3,65.2 462.7,68.8 445,72.5 427.4,76.1 409.8,79.7 392.1,82.8 374.5,85.6 356.8,87.9 339.2,89.6 321.5,90.8 303.9,91.5 286.3,91.7 268.6,91.6 251,91.2 233.3,90.7 215.7,90.1 198,89.6 180.4,89.3 162.8,89.1 145.1,89.3 127.5,89.7 109.8,90.5 92.2,91.7 74.6,93.3 56.9,95.2 39.3,97.3 21.6,99.8 4,102.4 -13.7,105.2 -31.3,108 Z">
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0.55,1">
+              <GradientStop Color="#23052F83" Offset="0" /><GradientStop Color="#322E239D" Offset="0.52" /><GradientStop Color="#00050B1B" Offset="1" />
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+        </GeometryDrawing>
+        <GeometryDrawing>
+          <GeometryDrawing.Geometry>
+            <Geometry>
+              M -31.3,108 L -13.7,105.2 4,102.4 21.6,99.8 39.3,97.3 56.9,95.2 74.6,93.3 92.2,91.7 109.8,90.5 127.5,89.7 145.1,89.3 162.8,89.1 180.4,89.3 198,89.6 215.7,90.1 233.3,90.7 251,91.2 268.6,91.6 286.3,91.7 303.9,91.5 321.5,90.8 339.2,89.6 356.8,87.9 374.5,85.6 392.1,82.8 409.8,79.7 427.4,76.1 445,72.5 462.7,68.8 480.3,65.2 498,61.9 515.6,59.1 533.2,56.8 550.9,55.1 568.5,54.1 586.2,53.7 603.8,53.8 621.5,54.5 639.1,55.6 656.7,57 674.4,58.6 692,60.3 709.7,62.1 727.3,63.9 745,65.6
+              M -29.7,106.4 L -12.1,103.6 5.5,100.7 23.1,98 40.7,95.4 58.3,93.1 75.9,91 93.5,89.2 111.1,87.8 128.7,86.7 146.3,85.9 163.8,85.5 181.4,85.4 199,85.6 216.6,85.9 234.2,86.2 251.8,86.6 269.4,86.9 287,86.9 304.6,86.6 322.2,85.9 339.8,84.7 357.4,83.1 375,80.8 392.6,78.2 410.2,75 427.7,71.6 445.3,68 462.9,64.4 480.5,60.9 498.1,57.7 515.7,54.9 533.3,52.7 550.9,51.1 568.5,50.2 586.1,49.8 603.7,50.1 621.3,50.9 638.9,52 656.5,53.5 674.1,55.2 691.6,56.9 709.2,58.7 726.8,60.5 744.4,62.2
+              M -28.1,104.9 L -10.5,102.1 7,99.2 24.6,96.4 42.1,93.7 59.7,91.2 77.2,89 94.8,87 112.3,85.3 129.8,83.9 147.4,82.9 164.9,82.2 182.5,81.9 200,81.7 217.6,81.8 235.1,82 252.7,82.2 270.2,82.3 287.7,82.2 305.3,81.9 322.8,81.2 340.4,80 357.9,78.3 375.5,76.1 393,73.5 410.6,70.4 428.1,67.1 445.6,63.5 463.2,60 480.7,56.6 498.3,53.4 515.8,50.8 533.4,48.6 550.9,47.1 568.5,46.3 586,46 603.5,46.4 621.1,47.3 638.6,48.6 656.2,50.1 673.7,51.9 691.3,53.7 708.8,55.5 726.4,57.3 743.9,59
+              M -26.4,103.4 L -8.9,100.7 8.5,97.8 26,95 43.5,92.2 61,89.6 78.5,87.2 96,85 113.5,83 131,81.4 148.5,80.2 166,79.2 183.5,78.6 201,78.2 218.5,78 236,78 253.5,78 271,78 288.5,77.8 306,77.3 323.5,76.5 341,75.3 358.5,73.6 376,71.4 393.5,68.8 411,65.8 428.5,62.5 445.9,59 463.4,55.6 480.9,52.2 498.4,49.2 515.9,46.5 533.4,44.5 550.9,43.1 568.4,42.3 585.9,42.2 603.4,42.7 620.9,43.7 638.4,45.1 655.9,46.8 673.4,48.7 690.9,50.6 708.4,52.5 725.9,54.3 743.4,56
+              M -24.8,102.1 L -7.4,99.4 10.1,96.6 27.5,93.7 45,90.9 62.4,88.2 79.9,85.6 97.3,83.2 114.8,81.1 132.2,79.2 149.6,77.7 167.1,76.5 184.5,75.6 202,74.9 219.4,74.5 236.9,74.2 254.3,74 271.8,73.8 289.2,73.5 306.7,72.9 324.1,72 341.6,70.7 359,69 376.5,66.8 393.9,64.2 411.4,61.3 428.8,58 446.3,54.5 463.7,51.1 481.1,47.8 498.6,44.8 516,42.3 533.5,40.3 550.9,39 568.4,38.4 585.8,38.4 603.3,39 620.7,40.2 638.2,41.8 655.6,43.6 673.1,45.6 690.5,47.6 708,49.6 725.4,51.5 742.9,53.1
+              M -23.2,100.7 L -5.8,98.1 11.6,95.4 29,92.5 46.4,89.7 63.8,86.9 81.2,84.2 98.6,81.7 116,79.3 133.4,77.3 150.8,75.5 168.2,74.1 185.6,72.9 203,72 220.4,71.3 237.8,70.8 255.2,70.3 272.6,69.9 290,69.4 307.4,68.7 324.8,67.6 342.2,66.3 359.6,64.5 377,62.3 394.4,59.7 411.8,56.7 429.2,53.5 446.6,50.1 464,46.6 481.4,43.4 498.8,40.5 516.1,38 533.5,36.1 550.9,34.9 568.3,34.4 585.7,34.5 603.1,35.3 620.5,36.6 637.9,38.4 655.3,40.4 672.7,42.6 690.1,44.7 707.5,46.8 724.9,48.8 742.3,50.5
+              M -21.6,99.3 L -4.2,96.9 13.1,94.2 30.5,91.5 47.8,88.6 65.2,85.8 82.5,83 99.9,80.3 117.2,77.9 134.6,75.6 151.9,73.6 169.3,71.9 186.6,70.5 204,69.3 221.3,68.3 238.7,67.6 256,66.9 273.4,66.2 290.7,65.5 308.1,64.6 325.4,63.5 342.8,62 360.1,60.2 377.5,57.9 394.8,55.2 412.2,52.2 429.5,49 446.9,45.6 464.2,42.2 481.6,39 498.9,36.1 516.3,33.7 533.6,31.8 551,30.7 568.3,30.3 585.7,30.6 603,31.6 620.4,33.1 637.7,35 655.1,37.2 672.4,39.6 689.8,41.9 707.1,44.1 724.5,46.2 741.8,48
+              M -20,98 L -2.7,95.7 14.6,93.2 31.9,90.5 49.2,87.7 66.5,84.8 83.8,82 101.1,79.2 118.4,76.6 135.7,74.1 153,71.9 170.3,70 187.6,68.3 204.9,66.9 222.2,65.7 239.6,64.6 256.9,63.7 274.2,62.8 291.5,61.9 308.8,60.8 326.1,59.5 343.4,57.9 360.7,56 378,53.6 395.3,50.9 412.6,47.8 429.9,44.6 447.2,41.1 464.5,37.7 481.8,34.5 499.1,31.7 516.4,29.3 533.7,27.6 551,26.5 568.3,26.2 585.6,26.7 602.9,27.8 620.2,29.5 637.5,31.6 654.8,34 672.1,36.6 689.4,39.1 706.7,41.5 724,43.7 741.3,45.6
+              M -18.3,96.6 L -1.1,94.5 16.2,92.1 33.4,89.5 50.7,86.8 67.9,83.9 85.2,81.1 102.4,78.2 119.7,75.5 136.9,72.9 154.2,70.5 171.4,68.4 188.7,66.4 205.9,64.7 223.2,63.3 240.4,62 257.7,60.8 274.9,59.7 292.2,58.5 309.4,57.2 326.7,55.8 344,54 361.2,51.9 378.5,49.5 395.7,46.7 413,43.5 430.2,40.2 447.5,36.7 464.7,33.3 482,30.1 499.2,27.2 516.5,24.9 533.7,23.2 551,22.3 568.2,22.1 585.5,22.7 602.7,23.9 620,25.8 637.2,28.2 654.5,30.8 671.7,33.6 689,36.4 706.3,39 723.5,41.4 740.8,43.4
+              M -16.7,95.2 L 0.5,93.3 17.7,91.1 34.9,88.6 52.1,86 69.3,83.2 86.5,80.3 103.7,77.4 120.9,74.6 138.1,71.9 155.3,69.4 172.5,67 189.7,64.8 206.9,62.9 224.1,61.2 241.3,59.6 258.5,58.2 275.7,56.8 292.9,55.4 310.1,53.9 327.3,52.2 344.5,50.3 361.8,48 379,45.5 396.2,42.6 413.4,39.3 430.6,35.9 447.8,32.4 465,28.9 482.2,25.7 499.4,22.8 516.6,20.5 533.8,18.8 551,17.9 568.2,17.9 585.4,18.6 602.6,20 619.8,22.1 637,24.7 654.2,27.6 671.4,30.6 688.6,33.7 705.8,36.5 723,39.1 740.2,41.2
+              M -15.1,93.7 L 2,92 19.2,90 36.4,87.7 53.5,85.2 70.7,82.5 87.8,79.7 105,76.8 122.1,73.9 139.3,71.1 156.4,68.4 173.6,65.8 190.8,63.5 207.9,61.3 225.1,59.4 242.2,57.5 259.4,55.8 276.5,54.2 293.7,52.6 310.8,50.8 328,48.9 345.1,46.8 362.3,44.4 379.5,41.7 396.6,38.6 413.8,35.3 430.9,31.8 448.1,28.2 465.2,24.6 482.4,21.3 499.5,18.4 516.7,16.1 533.9,14.4 551,13.6 568.2,13.6 585.3,14.5 602.5,16.1 619.6,18.4 636.8,21.2 653.9,24.3 671.1,27.6 688.2,30.9 705.4,34 722.6,36.8 739.7,39.2
+              M -13.5,92.2 L 3.6,90.8 20.7,89 37.8,86.9 54.9,84.5 72,81.9 89.1,79.1 106.3,76.2 123.4,73.3 140.5,70.4 157.6,67.6 174.7,64.9 191.8,62.4 208.9,60 226,57.8 243.1,55.7 260.2,53.8 277.3,51.9 294.4,50 311.5,48 328.6,45.9 345.7,43.6 362.8,41 380,38 397.1,34.8 414.2,31.4 431.3,27.7 448.4,24 465.5,20.4 482.6,17 499.7,14 516.8,11.7 533.9,10 551,9.2 568.1,9.3 585.2,10.3 602.3,12 619.4,14.5 636.6,17.6 653.7,21 670.8,24.6 687.9,28.2 705,31.5 722.1,34.6 739.2,37.2
+              M -11.9,90.6 L 5.2,89.4 22.2,87.9 39.3,86 56.4,83.8 73.4,81.3 90.5,78.6 107.5,75.8 124.6,72.9 141.6,70 158.7,67.1 175.8,64.2 192.8,61.5 209.9,59 226.9,56.5 244,54.2 261.1,52 278.1,49.9 295.2,47.7 312.2,45.5 329.3,43.1 346.3,40.6 363.4,37.7 380.5,34.6 397.5,31.2 414.6,27.6 431.6,23.8 448.7,20 465.7,16.2 482.8,12.7 499.9,9.7 516.9,7.3 534,5.6 551,4.8 568.1,4.9 585.1,6 602.2,7.9 619.3,10.6 636.3,13.9 653.4,17.6 670.4,21.5 687.5,25.4 704.5,29 721.6,32.4 738.7,35.2
+              M -10.3,88.9 L 6.8,88 23.8,86.7 40.8,85.1 57.8,83 74.8,80.7 91.8,78.2 108.8,75.4 125.8,72.6 142.8,69.6 159.8,66.7 176.8,63.7 193.9,60.9 210.9,58.2 227.9,55.5 244.9,53 261.9,50.5 278.9,48.1 295.9,45.7 312.9,43.3 329.9,40.7 346.9,37.8 363.9,34.8 381,31.5 398,27.9 415,24 432,20.1 449,16 466,12.1 483,8.5 500,5.4 517,2.9 534,1.2 551,0.4 568.1,0.6 585.1,1.7 602.1,3.8 619.1,6.7 636.1,10.2 653.1,14.1 670.1,18.3 687.1,22.5 704.1,26.5 721.1,30.2 738.1,33.3
+              M -8.6,87.2 L 8.3,86.6 25.3,85.5 42.2,84.1 59.2,82.3 76.2,80.2 93.1,77.8 110.1,75.1 127,72.3 144,69.4 161,66.4 177.9,63.4 194.9,60.5 211.8,57.6 228.8,54.8 245.8,52 262.7,49.3 279.7,46.7 296.7,44 313.6,41.3 330.6,38.4 347.5,35.4 364.5,32.1 381.5,28.5 398.4,24.7 415.4,20.7 432.3,16.5 449.3,12.3 466.3,8.2 483.2,4.4 500.2,1.2 517.1,-1.4 534.1,-3.2 551.1,-4.1 568,-3.9 585,-2.7 601.9,-0.5 618.9,2.6 635.9,6.3 652.8,10.6 669.8,15.1 686.7,19.6 703.7,23.9 720.7,27.9 737.6,31.4
+              M -7,85.4 L 9.9,85.1 26.8,84.3 43.7,83.1 60.6,81.5 77.5,79.6 94.5,77.4 111.4,74.9 128.3,72.1 145.2,69.3 162.1,66.3 179,63.3 195.9,60.2 212.8,57.2 229.7,54.2 246.7,51.3 263.6,48.4 280.5,45.5 297.4,42.6 314.3,39.6 331.2,36.5 348.1,33.2 365,29.7 382,25.9 398.9,21.8 415.8,17.5 432.7,13.1 449.6,8.7 466.5,4.4 483.4,0.5 500.3,-3 517.2,-5.7 534.2,-7.6 551.1,-8.5 568,-8.3 584.9,-7.1 601.8,-4.8 618.7,-1.5 635.6,2.4 652.5,6.9 669.4,11.7 686.4,16.6 703.3,21.3 720.2,25.6 737.1,29.4
+              M -5.4,83.5 L 11.5,83.5 28.3,83 45.2,82 62.1,80.7 78.9,79 95.8,77 112.6,74.6 129.5,72 146.4,69.2 163.2,66.3 180.1,63.2 197,60.1 213.8,57 230.7,53.9 247.5,50.8 264.4,47.7 281.3,44.6 298.1,41.5 315,38.3 331.9,34.9 348.7,31.3 365.6,27.5 382.4,23.4 399.3,19.1 416.2,14.6 433,10 449.9,5.3 466.8,0.8 483.6,-3.3 500.5,-7 517.4,-9.9 534.2,-11.9 551.1,-12.9 567.9,-12.8 584.8,-11.5 601.7,-9.1 618.5,-5.7 635.4,-1.6 652.3,3.2 669.1,8.3 686,13.5 702.8,18.6 719.7,23.3 736.6,27.4
+              M -3.8,81.6 L 13,81.8 29.9,81.6 46.7,80.9 63.5,79.8 80.3,78.4 97.1,76.5 113.9,74.4 130.7,71.9 147.6,69.2 164.4,66.4 181.2,63.3 198,60.2 214.8,57 231.6,53.8 248.4,50.6 265.2,47.3 282.1,44 298.9,40.7 315.7,37.2 332.5,33.6 349.3,29.7 366.1,25.6 382.9,21.3 399.8,16.7 416.6,12 433.4,7.1 450.2,2.1 467,-2.6 483.8,-7 500.6,-10.9 517.5,-14 534.3,-16.2 551.1,-17.3 567.9,-17.2 584.7,-15.9 601.5,-13.5 618.3,-10 635.2,-5.7 652,-0.6 668.8,4.8 685.6,10.3 702.4,15.8 719.2,20.9 736,25.4
+              M -2.2,79.6 L 14.6,80 31.4,80.1 48.1,79.7 64.9,78.9 81.7,77.7 98.4,76.1 115.2,74.1 132,71.9 148.7,69.3 165.5,66.5 182.3,63.5 199,60.4 215.8,57.2 232.6,53.9 249.3,50.5 266.1,47.1 282.9,43.7 299.6,40.1 316.4,36.4 333.2,32.5 349.9,28.4 366.7,24.1 383.4,19.5 400.2,14.6 417,9.6 433.7,4.4 450.5,-0.8 467.3,-5.8 484,-10.5 500.8,-14.6 517.6,-18 534.3,-20.3 551.1,-21.6 567.9,-21.6 584.6,-20.4 601.4,-17.9 618.2,-14.4 634.9,-9.8 651.7,-4.6 668.5,1.1 685.2,7 702,12.9 718.8,18.3 735.5,23.3
+              M -0.5,77.5 L 16.2,78.2 32.9,78.5 49.6,78.4 66.3,77.9 83,77 99.8,75.6 116.5,73.9 133.2,71.8 149.9,69.4 166.6,66.7 183.3,63.8 200.1,60.7 216.8,57.5 233.5,54.2 250.2,50.7 266.9,47.2 283.6,43.5 300.4,39.8 317.1,35.9 333.8,31.7 350.5,27.4 367.2,22.8 383.9,17.9 400.7,12.8 417.4,7.4 434.1,2 450.8,-3.5 467.5,-8.8 484.2,-13.8 501,-18.2 517.7,-21.8 534.4,-24.4 551.1,-25.8 567.8,-26 584.5,-24.8 601.3,-22.4 618,-18.7 634.7,-14.1 651.4,-8.6 668.1,-2.6 684.8,3.7 701.6,9.9 718.3,15.7 735,21.1
+              M 1.1,75.4 L 17.7,76.3 34.4,76.9 51.1,77.1 67.8,76.8 84.4,76.2 101.1,75.1 117.8,73.6 134.4,71.7 151.1,69.5 167.8,67 184.4,64.2 201.1,61.1 217.8,57.9 234.4,54.6 251.1,51.1 267.8,47.4 284.4,43.6 301.1,39.7 317.8,35.6 334.4,31.3 351.1,26.7 367.8,21.8 384.4,16.7 401.1,11.3 417.8,5.6 434.4,-0.2 451.1,-6 467.8,-11.6 484.5,-16.9 501.1,-21.6 517.8,-25.5 534.5,-28.3 551.1,-30 567.8,-30.3 584.5,-29.3 601.1,-26.9 617.8,-23.2 634.5,-18.4 651.1,-12.7 667.8,-6.4 684.5,0.2 701.1,6.7 717.8,13 734.5,18.8
+              M 2.7,73.2 L 19.3,74.4 35.9,75.2 52.6,75.7 69.2,75.7 85.8,75.3 102.4,74.5 119,73.2 135.7,71.6 152.3,69.6 168.9,67.2 185.5,64.5 202.1,61.6 218.8,58.5 235.4,55.1 252,51.6 268.6,47.9 285.2,44 301.8,39.9 318.5,35.6 335.1,31.1 351.7,26.3 368.3,21.1 384.9,15.7 401.6,10 418.2,4.1 434.8,-2 451.4,-8.1 468,-14.1 484.7,-19.7 501.3,-24.7 517.9,-28.9 534.5,-32.1 551.1,-34 567.8,-34.6 584.4,-33.6 601,-31.3 617.6,-27.6 634.2,-22.7 650.9,-16.9 667.5,-10.3 684.1,-3.5 700.7,3.5 717.3,10.2 734,16.4
+              M -31.3,108 L -29.4,106.1 -27.5,104.4 -25.6,102.7 -23.7,101.1 -21.9,99.5 -20,98 -18.1,96.3 -16.2,94.7 -14.3,92.9 -12.4,91.1 -10.5,89.2 -8.6,87.2 -6.7,85.1 -4.9,82.9 -3,80.6 -1.1,78.2 0.8,75.7 2.7,73.2
+              M -10.9,104.7 L -9,102.9 -7.2,101.2 -5.4,99.6 -3.6,98.1 -1.8,96.7 0.1,95.3 1.9,93.9 3.7,92.5 5.5,91.1 7.4,89.6 9.2,88.1 11,86.4 12.8,84.7 14.7,82.9 16.5,80.9 18.3,78.9 20.1,76.8 21.9,74.5
+              M 9.6,101.5 L 11.3,99.6 13.1,97.9 14.8,96.3 16.6,94.9 18.3,93.6 20.1,92.3 21.9,91.2 23.6,90 25.4,88.8 27.1,87.7 28.9,86.4 30.6,85.1 32.4,83.8 34.2,82.3 35.9,80.7 37.7,79 39.4,77.3 41.2,75.4
+              M 30,98.6 L 31.7,96.5 33.4,94.6 35.1,93 36.7,91.6 38.4,90.3 40.1,89.1 41.8,88.1 43.5,87.1 45.2,86.2 46.9,85.2 48.6,84.3 50.3,83.3 52,82.3 53.7,81.1 55.4,79.9 57,78.6 58.7,77.2 60.4,75.7
+              M 50.4,95.9 L 52,93.6 53.7,91.6 55.3,89.8 56.9,88.3 58.5,87 60.2,85.9 61.8,84.9 63.4,84 65,83.2 66.7,82.4 68.3,81.7 69.9,81 71.5,80.2 73.2,79.4 74.8,78.6 76.4,77.6 78,76.6 79.7,75.5
+              M 70.8,93.6 L 72.4,91.1 74,88.8 75.5,86.9 77.1,85.2 78.6,83.8 80.2,82.6 81.8,81.5 83.3,80.7 84.9,80 86.4,79.4 88,78.8 89.6,78.3 91.1,77.8 92.7,77.3 94.2,76.7 95.8,76.1 97.4,75.4 98.9,74.7
+              M 91.3,91.8 L 92.8,88.9 94.3,86.4 95.7,84.2 97.2,82.3 98.7,80.7 100.2,79.3 101.7,78.2 103.2,77.4 104.7,76.6 106.2,76.1 107.7,75.6 109.2,75.3 110.7,75 112.2,74.7 113.7,74.4 115.2,74.1 116.7,73.7 118.2,73.3
+              M 111.7,90.4 L 113.1,87.2 114.6,84.3 116,81.8 117.4,79.7 118.8,77.8 120.3,76.3 121.7,75.1 123.1,74.1 124.5,73.3 126,72.7 127.4,72.3 128.8,72 130.3,71.8 131.7,71.7 133.1,71.6 134.5,71.6 136,71.5 137.4,71.4
+              M 132.1,89.6 L 133.5,86 134.8,82.8 136.2,79.9 137.6,77.4 138.9,75.3 140.3,73.5 141.7,72.1 143,70.9 144.4,70 145.7,69.3 147.1,68.9 148.5,68.6 149.8,68.5 151.2,68.5 152.6,68.5 153.9,68.7 155.3,68.8 156.6,69
+              M 152.5,89.2 L 153.8,85.2 155.1,81.6 156.4,78.4 157.7,75.6 159,73.2 160.3,71.1 161.6,69.4 162.9,68 164.2,66.9 165.5,66 166.8,65.5 168.1,65.1 169.4,65 170.7,65 172,65.2 173.3,65.4 174.6,65.8 175.9,66.1
+              M 173,89.2 L 174.2,84.8 175.4,80.9 176.7,77.3 177.9,74.2 179.1,71.4 180.4,69 181.6,67 182.8,65.3 184.1,63.9 185.3,62.9 186.5,62.2 187.7,61.7 189,61.5 190.2,61.5 191.4,61.6 192.7,61.9 193.9,62.4 195.1,62.9
+              M 193.4,89.5 L 194.6,84.9 195.7,80.6 196.9,76.7 198.1,73.1 199.2,70 200.4,67.2 201.6,64.9 202.7,62.9 203.9,61.2 205.1,59.9 206.2,59 207.4,58.3 208.6,57.9 209.7,57.8 210.9,57.9 212,58.2 213.2,58.7 214.4,59.3
+              M 213.8,90.1 L 214.9,85.1 216,80.5 217.1,76.3 218.2,72.4 219.3,68.9 220.4,65.8 221.5,63.1 222.6,60.7 223.7,58.8 224.8,57.2 225.9,55.9 227,55 228.1,54.5 229.2,54.2 230.3,54.2 231.4,54.4 232.5,54.9 233.6,55.5
+              M 234.3,90.7 L 235.3,85.5 236.3,80.6 237.4,76.1 238.4,71.9 239.4,68 240.5,64.6 241.5,61.5 242.5,58.8 243.6,56.5 244.6,54.6 245.6,53.1 246.7,51.9 247.7,51 248.7,50.6 249.8,50.4 250.8,50.5 251.8,50.8 252.9,51.4
+              M 254.7,91.3 L 255.7,85.9 256.6,80.8 257.6,76 258.6,71.5 259.5,67.3 260.5,63.5 261.5,60.1 262.4,57.1 263.4,54.4 264.4,52.1 265.3,50.3 266.3,48.8 267.3,47.7 268.2,46.9 269.2,46.5 270.2,46.4 271.1,46.6 272.1,47.1
+              M 275.1,91.7 L 276,86.1 276.9,80.8 277.8,75.8 278.7,71 279.6,66.6 280.5,62.5 281.4,58.7 282.3,55.4 283.2,52.4 284.1,49.8 285,47.6 285.9,45.7 286.8,44.3 287.7,43.2 288.6,42.5 289.5,42.2 290.4,42.2 291.4,42.5
+              M 295.5,91.7 L 296.4,86 297.2,80.6 298.1,75.3 298.9,70.4 299.7,65.7 300.6,61.3 301.4,57.3 302.2,53.6 303.1,50.3 303.9,47.3 304.7,44.8 305.6,42.6 306.4,40.8 307.2,39.5 308.1,38.5 308.9,37.8 309.8,37.6 310.6,37.7
+              M 316,91.1 L 316.7,85.4 317.5,79.9 318.3,74.5 319.1,69.4 319.8,64.5 320.6,60 321.4,55.7 322.1,51.7 322.9,48 323.7,44.8 324.4,41.9 325.2,39.4 326,37.2 326.8,35.5 327.5,34.2 328.3,33.3 329.1,32.7 329.8,32.5
+              M 336.4,89.8 L 337.1,84.2 337.8,78.6 338.5,73.2 339.2,68 339.9,63 340.6,58.2 341.3,53.7 342,49.4 342.7,45.5 343.4,42 344.1,38.7 344.9,35.9 345.6,33.4 346.3,31.3 347,29.7 347.7,28.4 348.4,27.5 349.1,27
+              M 356.8,87.9 L 357.5,82.3 358.1,76.7 358.7,71.3 359.4,66 360,60.9 360.7,56 361.3,51.3 361.9,46.8 362.6,42.6 363.2,38.8 363.9,35.3 364.5,32.1 365.1,29.3 365.8,26.9 366.4,24.8 367,23.2 367.7,22 368.3,21.1
+              M 377.3,85.2 L 377.8,79.7 378.4,74.2 379,68.8 379.5,63.4 380.1,58.2 380.7,53.2 381.3,48.4 381.8,43.7 382.4,39.3 383,35.2 383.6,31.4 384.1,27.9 384.7,24.8 385.3,22 385.8,19.6 386.4,17.6 387,16 387.6,14.8
+              M 397.7,81.9 L 398.2,76.4 398.7,71 399.2,65.6 399.7,60.3 400.2,55.1 400.7,50 401.2,45 401.7,40.2 402.2,35.6 402.8,31.3 403.3,27.2 403.8,23.5 404.3,20 404.8,16.9 405.3,14.1 405.8,11.7 406.3,9.7 406.8,8.2
+              M 418.1,78 L 418.5,72.7 419,67.3 419.4,62 419.9,56.7 420.3,51.5 420.8,46.3 421.2,41.3 421.6,36.4 422.1,31.6 422.5,27.1 423,22.8 423.4,18.7 423.8,14.9 424.3,11.5 424.7,8.3 425.2,5.6 425.6,3.2 426.1,1.2
+              M 438.5,73.8 L 438.9,68.6 439.3,63.3 439.7,58.1 440,52.8 440.4,47.6 440.8,42.4 441.2,37.3 441.5,32.3 441.9,27.4 442.3,22.7 442.7,18.2 443,13.8 443.4,9.8 443.8,6 444.2,2.5 444.5,-0.7 444.9,-3.5 445.3,-5.9
+              M 459,69.5 L 459.3,64.4 459.6,59.2 459.9,54.1 460.2,48.8 460.5,43.6 460.8,38.5 461.1,33.3 461.4,28.2 461.8,23.2 462.1,18.3 462.4,13.6 462.7,9.1 463,4.7 463.3,0.6 463.6,-3.2 463.9,-6.8 464.2,-10 464.5,-12.9
+              M 479.4,65.4 L 479.6,60.4 479.9,55.3 480.1,50.2 480.4,45 480.6,39.9 480.9,34.7 481.1,29.5 481.3,24.4 481.6,19.3 481.8,14.3 482.1,9.4 482.3,4.6 482.6,0 482.8,-4.4 483.1,-8.6 483.3,-12.5 483.5,-16.1 483.8,-19.4
+              M 499.8,61.6 L 500,56.7 500.2,51.7 500.4,46.7 500.5,41.6 500.7,36.5 500.9,31.4 501.1,26.2 501.2,21.1 501.4,15.9 501.6,10.8 501.8,5.8 502,0.9 502.1,-4 502.3,-8.6 502.5,-13.1 502.7,-17.4 502.9,-21.5 503,-25.2
+              M 520.2,58.4 L 520.4,53.6 520.5,48.7 520.6,43.8 520.7,38.9 520.8,33.8 520.9,28.8 521,23.7 521.1,18.5 521.3,13.4 521.4,8.2 521.5,3.1 521.6,-2 521.7,-7 521.8,-11.9 521.9,-16.7 522,-21.3 522.2,-25.7 522.3,-29.9
+              M 540.7,56 L 540.7,51.3 540.8,46.5 540.8,41.8 540.9,36.9 540.9,32 541,27 541,22 541,16.9 541.1,11.8 541.1,6.6 541.2,1.5 541.2,-3.7 541.3,-8.8 541.3,-13.9 541.4,-18.9 541.4,-23.8 541.5,-28.5 541.5,-33.1
+              M 561.1,54.4 L 561.1,49.8 561.1,45.2 561,40.6 561,35.8 561,31.1 561,26.2 561,21.3 560.9,16.4 560.9,11.3 560.9,6.2 560.9,1.1 560.9,-4.1 560.9,-9.3 560.8,-14.4 560.8,-19.6 560.8,-24.7 560.8,-29.6 560.8,-34.5
+              M 581.5,53.7 L 581.4,49.2 581.4,44.7 581.3,40.2 581.2,35.7 581.1,31.1 581,26.5 580.9,21.7 580.9,16.9 580.8,12 580.7,7.1 580.6,2 580.5,-3.1 580.4,-8.2 580.3,-13.4 580.3,-18.6 580.2,-23.8 580.1,-29 580,-34
+              M 602,53.8 L 601.8,49.4 601.7,45.1 601.5,40.8 601.4,36.4 601.2,32.1 601.1,27.6 600.9,23.1 600.8,18.5 600.6,13.9 600.5,9.1 600.3,4.2 600.1,-0.7 600,-5.8 599.8,-10.9 599.7,-16 599.5,-21.2 599.4,-26.4 599.2,-31.6
+              M 622.4,54.6 L 622.2,50.3 622,46.2 621.7,42 621.5,37.9 621.3,33.8 621.1,29.6 620.9,25.3 620.7,21 620.4,16.6 620.2,12.1 620,7.5 619.8,2.8 619.6,-2 619.4,-7 619.1,-12 618.9,-17.1 618.7,-22.2 618.5,-27.4
+              M 642.8,55.9 L 642.5,51.8 642.2,47.7 642,43.8 641.7,39.9 641.4,36 641.1,32.1 640.8,28.2 640.6,24.1 640.3,20.1 640,15.9 639.7,11.6 639.4,7.2 639.1,2.7 638.9,-2 638.6,-6.7 638.3,-11.6 638,-16.5 637.7,-21.6
+              M 663.2,57.6 L 662.9,53.5 662.5,49.7 662.2,45.9 661.8,42.2 661.5,38.6 661.2,35 660.8,31.3 660.5,27.7 660.1,23.9 659.8,20.1 659.4,16.2 659.1,12.2 658.7,8.1 658.4,3.8 658,-0.6 657.7,-5.1 657.3,-9.8 657,-14.5
+              M 683.7,59.5 L 683.3,55.5 682.8,51.8 682.4,48.2 682,44.7 681.6,41.3 681.2,37.9 680.8,34.6 680.4,31.3 679.9,27.9 679.5,24.5 679.1,21 678.7,17.5 678.3,13.8 677.9,9.9 677.5,6 677,1.9 676.6,-2.4 676.2,-6.7
+              M 704.1,61.5 L 703.6,57.6 703.1,53.9 702.7,50.4 702.2,47.1 701.7,43.9 701.2,40.8 700.7,37.8 700.3,34.8 699.8,31.8 699.3,28.8 698.8,25.7 698.3,22.6 697.9,19.4 697.4,16 696.9,12.6 696.4,9 695.9,5.2 695.5,1.3
+              M 724.5,63.6 L 724,59.7 723.4,56 722.9,52.6 722.3,49.4 721.8,46.3 721.3,43.4 720.7,40.6 720.2,37.9 719.6,35.3 719.1,32.6 718.5,30 718,27.3 717.4,24.6 716.9,21.7 716.3,18.8 715.8,15.7 715.3,12.5 714.7,9.2
+              M 745,65.6 L 744.3,61.6 743.7,58 743.1,54.5 742.5,51.3 741.9,48.4 741.3,45.6 740.7,43 740.1,40.6 739.5,38.2 738.8,35.9 738.2,33.6 737.6,31.4 737,29.1 736.4,26.8 735.8,24.4 735.2,21.8 734.6,19.2 734,16.4
+            </Geometry>
+          </GeometryDrawing.Geometry>
+          <GeometryDrawing.Pen>
+            <Pen Thickness="0.49">
+              <Pen.Brush>
+                <LinearGradientBrush StartPoint="0,0.74" EndPoint="1,0.32">
+                  <GradientStop Color="#481D58B3" Offset="0" /><GradientStop Color="#A27542EA" Offset="0.67" />
+                  <GradientStop Color="#563D59C9" Offset="1" />
+                </LinearGradientBrush>
+              </Pen.Brush>
+            </Pen>
+          </GeometryDrawing.Pen>
+        </GeometryDrawing>
+        <GeometryDrawing Geometry="M -6.5,84.8 L 10.4,84.5 27.3,83.9 44.2,82.8 61.1,81.3 78,79.4 94.9,77.2 111.8,74.8 128.7,72.1 145.6,69.2 162.5,66.3 179.4,63.2 196.3,60.2 213.2,57.1 230.1,54.1 247,51.1 263.8,48.2 280.7,45.2 297.6,42.2 314.5,39.2 331.4,36 348.3,32.6 365.2,28.9 382.1,25 399,20.9 415.9,16.5 432.8,12.1 449.7,7.6 466.6,3.2 483.5,-0.8 500.4,-4.3 517.3,-7.1 534.2,-9 551.1,-10 568,-9.8 584.9,-8.5 601.8,-6.2 618.7,-2.9 635.5,1.1 652.4,5.7 669.3,10.6 686.2,15.6 703.1,20.4 720,24.8 736.9,28.8 M -5.1,83.2 L 11.7,83.2 28.6,82.7 45.4,81.9 62.3,80.6 79.2,78.9 96,76.9 112.9,74.6 129.7,72 146.6,69.2 163.4,66.3 180.3,63.2 197.1,60.1 214,57 230.8,53.9 247.7,50.8 264.6,47.7 281.4,44.5 298.3,41.3 315.1,38.1 332,34.6 348.8,31 365.7,27.2 382.5,23.1 399.4,18.7 416.2,14.1 433.1,9.5 450,4.8 466.8,0.2 483.7,-4 500.5,-7.7 517.4,-10.6 534.2,-12.6 551.1,-13.7 567.9,-13.5 584.8,-12.2 601.6,-9.9 618.5,-6.5 635.4,-2.3 652.2,2.5 669.1,7.7 685.9,13 702.8,18.1 719.6,22.9 736.5,27.1">
+          <GeometryDrawing.Pen>
+            <Pen Thickness="0.86">
+              <Pen.Brush>
+                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.4">
+                  <GradientStop Color="#002A84FF" Offset="0.12" /><GradientStop Color="#755188FD" Offset="0.31" />
+                  <GradientStop Color="#C58E54FF" Offset="0.72" /><GradientStop Color="#514E2DA8" Offset="1" />
+                </LinearGradientBrush>
+              </Pen.Brush>
+            </Pen>
+          </GeometryDrawing.Pen>
+        </GeometryDrawing>
+      </DrawingGroup>
+    </DrawingBrush.Drawing>
+  </DrawingBrush>
+  <RadialGradientBrush x:Key="Nexalyt.SidebarAmbient" Center="0.28,0.73" GradientOrigin="0.22,0.66" RadiusX="0.88" RadiusY="0.62">
+    <GradientStop Color="#30193268" Offset="0" />
+    <GradientStop Color="#20151C3F" Offset="0.58" />
+    <GradientStop Color="#00070C16" Offset="1" />
+  </RadialGradientBrush>
+  <DrawingBrush x:Key="Nexalyt.SidebarRibbon" Viewbox="0,0,320,260" ViewboxUnits="Absolute" Stretch="Fill">
+    <DrawingBrush.Drawing>
+      <DrawingGroup>
+        <DrawingGroup.ClipGeometry><RectangleGeometry Rect="0,0,320,260" /></DrawingGroup.ClipGeometry>
+        <DrawingGroup.OpacityMask>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#00FFFFFF" Offset="0" />
+            <GradientStop Color="#DDFFFFFF" Offset="0.29" />
+            <GradientStop Color="#FFFFFFFF" Offset="0.63" />
+            <GradientStop Color="#63FFFFFF" Offset="0.87" />
+            <GradientStop Color="#00FFFFFF" Offset="1" />
+          </LinearGradientBrush>
+        </DrawingGroup.OpacityMask>
+        <GeometryDrawing Geometry="M 0,0 H 320 V 260 H 0 Z">
+          <GeometryDrawing.Brush>
+            <RadialGradientBrush Center="0.23,0.59" GradientOrigin="0.26,0.57" RadiusX="0.76" RadiusY="0.47">
+              <GradientStop Color="#711653F3" Offset="0" />
+              <GradientStop Color="#462C2BAE" Offset="0.39" />
+              <GradientStop Color="#00152876" Offset="1" />
+            </RadialGradientBrush>
+          </GeometryDrawing.Brush>
+        </GeometryDrawing>
+        <GeometryDrawing Geometry="M 0,0 H 320 V 260 H 0 Z">
+          <GeometryDrawing.Brush>
+            <RadialGradientBrush Center="0.77,0.56" GradientOrigin="0.78,0.5" RadiusX="0.69" RadiusY="0.41">
+              <GradientStop Color="#8A6429E7" Offset="0" />
+              <GradientStop Color="#424316A8" Offset="0.46" />
+              <GradientStop Color="#00200B63" Offset="1" />
+            </RadialGradientBrush>
+          </GeometryDrawing.Brush>
+        </GeometryDrawing>
+        <GeometryDrawing Geometry="M -18,162 C 32,156 60,101 106,106 C 167,113 187,166 225,156 C 266,146 287,100 342,102 C 292,118 277,168 230,176 C 181,185 141,146 103,144 C 53,141 42,180 -18,194 Z">
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0.12,0.1" EndPoint="0.72,1">
+              <GradientStop Color="#C12872FB" Offset="0" />
+              <GradientStop Color="#A43444DB" Offset="0.33" />
+              <GradientStop Color="#4B4822AC" Offset="0.68" />
+              <GradientStop Color="#07272583" Offset="1" />
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+        </GeometryDrawing>
+        <GeometryDrawing Geometry="M -20,190 C 48,187 74,158 117,150 C 178,137 191,137 220,111 C 251,84 283,54 342,61 C 297,78 277,109 245,136 C 190,183 155,167 112,181 C 65,195 39,222 -20,221 Z">
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0.65,0" EndPoint="0.35,1">
+              <GradientStop Color="#B98243FF" Offset="0" />
+              <GradientStop Color="#AE5428DA" Offset="0.32" />
+              <GradientStop Color="#714329C6" Offset="0.61" />
+              <GradientStop Color="#0E1B225F" Offset="1" />
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+        </GeometryDrawing>
+        <GeometryDrawing Geometry="M -18,162 C 32,156 60,101 106,106 C 167,113 187,166 225,156 C 266,146 287,100 342,102">
+          <GeometryDrawing.Pen>
+            <Pen Thickness="2.3">
+              <Pen.Brush>
+                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                  <GradientStop Color="#0028A5FF" Offset="0" />
+                  <GradientStop Color="#9B489AFF" Offset="0.26" />
+                  <GradientStop Color="#694F59EB" Offset="0.56" />
+                  <GradientStop Color="#005D3BE7" Offset="1" />
+                </LinearGradientBrush>
+              </Pen.Brush>
+            </Pen>
+          </GeometryDrawing.Pen>
+        </GeometryDrawing>
+        <GeometryDrawing Geometry="M -20,190 C 48,187 74,158 117,150 C 178,137 191,137 220,111 C 251,84 283,54 342,61">
+          <GeometryDrawing.Pen>
+            <Pen Thickness="1.8">
+              <Pen.Brush>
+                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                  <GradientStop Color="#003A69ED" Offset="0" />
+                  <GradientStop Color="#775A58F7" Offset="0.27" />
+                  <GradientStop Color="#DAAD68FF" Offset="0.63" />
+                  <GradientStop Color="#69874BF7" Offset="1" />
+                </LinearGradientBrush>
+              </Pen.Brush>
+            </Pen>
+          </GeometryDrawing.Pen>
+        </GeometryDrawing>
+      </DrawingGroup>
+    </DrawingBrush.Drawing>
+  </DrawingBrush>
+  <SolidColorBrush x:Key="Nexalyt.SurfaceBrush" Color="#070C16" />
+  <SolidColorBrush x:Key="Nexalyt.PanelBrush" Color="#0D1928" />
   <SolidColorBrush x:Key="Nexalyt.ControlBrush" Color="#1A2A41" />
   <SolidColorBrush x:Key="Nexalyt.TextBrush" Color="#EDF2FA" />
   <SolidColorBrush x:Key="Nexalyt.MutedBrush" Color="#B3C3D9" />
-  <SolidColorBrush x:Key="Nexalyt.BorderBrush" Color="#293E58" />
+  <SolidColorBrush x:Key="Nexalyt.BorderBrush" Color="#21344B" />
   <SolidColorBrush x:Key="Nexalyt.AccentBrush" Color="#7EB9FF" />
   <SolidColorBrush x:Key="Nexalyt.CyanBrush" Color="#41DCF6" />
   <SolidColorBrush x:Key="Nexalyt.VioletBrush" Color="#BA91FF" />
   <SolidColorBrush x:Key="Nexalyt.PositiveBrush" Color="#26DB94" />
   <LinearGradientBrush x:Key="Nexalyt.NavigationSelectedBrush" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#302070" Offset="0" /><GradientStop Color="#133C6C" Offset="1" />
+    <GradientStop Color="#43258B" Offset="0" /><GradientStop Color="#263478" Offset="0.49" /><GradientStop Color="#154A81" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="Nexalyt.PrimaryBrush" StartPoint="0,0" EndPoint="1,1">
     <GradientStop Color="#6732D3" Offset="0" /><GradientStop Color="#3D42C8" Offset="1" />
@@ -57,6 +260,59 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <SolidColorBrush x:Key="Nexalyt.StorageAccentBrush" Color="#FFAC5B" />
+  <Style x:Key="Nexalyt.LiveTrendLegend" TargetType="CheckBox">
+    <Setter Property="Margin" Value="0,0,12,3" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <DockPanel VerticalAlignment="Center" Background="Transparent">
+            <Border x:Name="CheckTile" DockPanel.Dock="Left" Width="16" Height="16" CornerRadius="4" Margin="0,0,5,0"
+                    BorderBrush="{TemplateBinding Foreground}" BorderThickness="1">
+              <Path x:Name="Mark" Data="M 2,6 L 5,9 L 10,3" Stroke="{DynamicResource Nexalyt.SurfaceBrush}"
+                    StrokeThickness="1.65" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" />
+            </Border>
+            <ContentPresenter VerticalAlignment="Center" />
+          </DockPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="CheckTile" Property="Background" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+              <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="CheckTile" Property="BorderThickness" Value="2" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Nexalyt.LiveTrendRange" TargetType="RadioButton">
+    <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Margin" Value="0,0,3,4" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Border x:Name="RangeTile" Background="{DynamicResource Nexalyt.ControlBrush}" CornerRadius="7" Padding="8,4"
+                  BorderThickness="1" BorderBrush="Transparent">
+            <ContentPresenter />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="RangeTile" Property="Background" Value="{DynamicResource Nexalyt.PrimaryBrush}" /></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="RangeTile" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Nexalyt.CaptionButton" TargetType="Button" BasedOn="{StaticResource Nexalyt.ActionButton}">
+    <Setter Property="Width" Value="42" /><Setter Property="Height" Value="37" />
+    <Setter Property="Margin" Value="2,0,0,0" /><Setter Property="Padding" Value="0" />
+    <Setter Property="FontSize" Value="17" /><Setter Property="Background" Value="{DynamicResource Nexalyt.SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
   <Style x:Key="Nexalyt.PrimaryButton" TargetType="Button" BasedOn="{StaticResource Nexalyt.ActionButton}">
     <Setter Property="Background" Value="{DynamicResource Nexalyt.PrimaryBrush}" />
   </Style>
@@ -64,7 +320,7 @@
     <Setter Property="Background" Value="{DynamicResource Nexalyt.PanelBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Nexalyt.BorderBrush}" />
-    <Setter Property="Padding" Value="16" />
+    <Setter Property="Padding" Value="13" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="GroupBox">
@@ -78,19 +334,92 @@
       </Setter.Value>
     </Setter>
     <Setter Property="HeaderTemplate">
-      <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" /></DataTemplate></Setter.Value>
+      <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Nexalyt.TextBrush}" /></DataTemplate></Setter.Value>
     </Setter>
   </Style>
   <Style TargetType="GroupBox" BasedOn="{StaticResource Nexalyt.Panel}" />
   <Style x:Key="Nexalyt.HighlightCard" TargetType="GroupBox" BasedOn="{StaticResource Nexalyt.Panel}">
     <Setter Property="Padding" Value="11" />
-    <Setter Property="Margin" Value="0,0,8,8" />
+    <Setter Property="MinHeight" Value="105" />
+    <Setter Property="Margin" Value="0,0,10,9" />
     <Setter Property="HeaderTemplate">
       <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource Nexalyt.TextBrush}" /></DataTemplate></Setter.Value>
     </Setter>
   </Style>
+  <Style x:Key="Nexalyt.SensorCard" TargetType="GroupBox" BasedOn="{StaticResource Nexalyt.HighlightCard}">
+    <Setter Property="MinHeight" Value="137" />
+    <Setter Property="Padding" Value="11,8" />
+  </Style>
+  <SolidColorBrush x:Key="Nexalyt.TemperatureBrush" Color="#FF958A" />
+  <Geometry x:Key="Nexalyt.IconThermometer">M 6,11 V 4 A 2,2 0 0 1 10,4 V 11 A 4,4 0 1 1 6,11 Z M 8,7 V 15 M 12,5 H 15 M 12,8 H 14</Geometry>
+  <Geometry x:Key="Nexalyt.IconEnergy">M 9,1 L 2,10 H 7 L 6,17 L 14,7 H 9 Z</Geometry>
+  <Geometry x:Key="Nexalyt.IconClock">M 2,14 A 7,7 0 0 1 16,14 M 9,13 L 12,8 M 4,12 L 5,11 M 13,12 L 14,11 M 8,7 V 5</Geometry>
+  <Geometry x:Key="Nexalyt.IconMemoryStick">M 2,4 H 18 V 13 H 2 Z M 5,7 H 8 V 10 H 5 Z M 12,7 H 15 V 10 H 12 Z M 5,13 V 16 M 9,13 V 16 M 13,13 V 16 M 16,13 V 16</Geometry>
+  <Geometry x:Key="Nexalyt.IconBus">M 2,10 H 5 L 8,4 L 11,15 L 14,8 H 18</Geometry>
+  <Geometry x:Key="Nexalyt.IconGraphicsCard">M 2,5 H 18 V 14 H 2 Z M 2,7 H 0 V 16 M 7,14 V 16 H 14 V 14 M 6,9 A 3,3 0 1 0 12,9 A 3,3 0 1 0 6,9 M 14,8 H 16 M 14,11 H 16</Geometry>
+  <Style x:Key="Nexalyt.SensorGlyphTile" TargetType="Border">
+    <Setter Property="Width" Value="23" /><Setter Property="Height" Value="23" />
+    <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="CornerRadius" Value="5" /><Setter Property="Background" Value="{DynamicResource Nexalyt.ControlBrush}" />
+  </Style>
+  <Style x:Key="Nexalyt.SensorTitle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>  <Style x:Key="Nexalyt.SensorReading" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+    <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="12" />
+    <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="VerticalAlignment" Value="Center" />
+    <Style.Triggers>
+      <Trigger Property="Text" Value="N/A"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" /></Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="Nexalyt.SensorHeroReading" TargetType="TextBlock" BasedOn="{StaticResource Nexalyt.SensorReading}">
+    <Setter Property="FontSize" Value="29" />
+  </Style>
+  <Style x:Key="Nexalyt.SensorPercent" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
+    <Setter Property="Margin" Value="4,0,0,4" /><Setter Property="VerticalAlignment" Value="Bottom" />
+    <Style.Triggers>
+      <Trigger Property="Tag" Value="N/A"><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="Nexalyt.GpuSelector" TargetType="ListBox">
+    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Margin" Value="7,0,0,0" /><Setter Property="Padding" Value="0" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+    <Setter Property="MaxWidth" Value="124" /><Setter Property="MaxHeight" Value="51" />
+    <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Setter.Value></Setter>
+    <Setter Property="ItemContainerStyle">
+      <Setter.Value>
+        <Style TargetType="ListBoxItem">
+          <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
+          <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+          <Setter Property="Template">
+            <Setter.Value>
+              <ControlTemplate TargetType="ListBoxItem">
+                <Border x:Name="GpuChoice" MinWidth="22" MinHeight="22" Padding="4,1" Margin="0,0,3,2" CornerRadius="5"
+                        Background="{DynamicResource Nexalyt.ControlBrush}" BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="1"
+                        ToolTip="{Binding Label}">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsSelected" Value="True">
+                    <Setter TargetName="GpuChoice" Property="BorderBrush" Value="{DynamicResource Nexalyt.PositiveBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
+                  </Trigger>
+                  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="GpuChoice" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}" /></Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <Style x:Key="Nexalyt.DialValue" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="26" /><Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style x:Key="Nexalyt.MetricNote" TargetType="TextBlock">
     <Setter Property="FontSize" Value="11" /><Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" /><Setter Property="TextWrapping" Value="Wrap" />
@@ -242,20 +571,43 @@
       <Setter.Value>
         <ControlTemplate TargetType="TabControl">
           <DockPanel KeyboardNavigation.TabNavigation="Local" LastChildFill="True">
-            <Border x:Name="NavigationPane" Width="224" DockPanel.Dock="Left" Padding="8" CornerRadius="10"
-                    Background="{DynamicResource Nexalyt.PanelBrush}" BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="1">
-              <ScrollViewer x:Name="NavigationScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="0" /></ScrollViewer>
+            <Border x:Name="NavigationPane" Width="238" DockPanel.Dock="Left" Padding="10,28,10,0" Background="{StaticResource Nexalyt.SidebarAmbient}">
+                            <Grid ClipToBounds="True">
+                <DockPanel x:Name="NavigationDecor" LastChildFill="False" IsHitTestVisible="False">
+                  <Grid DockPanel.Dock="Bottom" Height="235" Margin="-8,0,-12,0" ClipToBounds="True">
+                    <Border Background="{StaticResource Nexalyt.SidebarRibbon}">
+                      <Border.OpacityMask>
+                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                          <GradientStop Color="#35FFFFFF" Offset="0" />
+                          <GradientStop Color="#FFFFFFFF" Offset="0.12" />
+                          <GradientStop Color="#FFFFFFFF" Offset="0.84" />
+                          <GradientStop Color="#2BFFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                      </Border.OpacityMask>
+                    </Border>
+                    <StackPanel Margin="18,0,15,52" VerticalAlignment="Bottom" Background="Transparent">
+                      <TextBlock Text="Nexalyt · Preview" FontWeight="SemiBold" Margin="0,0,0,4" />
+                      <TextBlock Text="System Performance Suite" FontSize="11" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+                    </StackPanel>
+                  </Grid>
+                </DockPanel>
+                <ScrollViewer x:Name="NavigationScroll" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><TabPanel IsItemsHost="True" HorizontalAlignment="Stretch" KeyboardNavigation.TabIndex="0" /></ScrollViewer>
+              </Grid>
             </Border>
-            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="20,0,0,0"
-                              KeyboardNavigation.TabIndex="1" />
+            <Border x:Name="PageSurface" Margin="0,0,0,0" Padding="16,12" BorderThickness="1"
+                    Background="{DynamicResource Nexalyt.SurfaceBrush}" BorderBrush="{DynamicResource Nexalyt.BorderBrush}" CornerRadius="18">
+              <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" KeyboardNavigation.TabIndex="1" />
+            </Border>
           </DockPanel>
           <ControlTemplate.Triggers>
             <Trigger Property="TabStripPlacement" Value="Top">
               <Setter TargetName="NavigationPane" Property="DockPanel.Dock" Value="Top" />
               <Setter TargetName="NavigationPane" Property="Width" Value="Auto" />
               <Setter TargetName="NavigationPane" Property="Padding" Value="4" />
+              <Setter TargetName="NavigationPane" Property="Background" Value="Transparent" />
               <Setter TargetName="NavigationScroll" Property="VerticalScrollBarVisibility" Value="Disabled" />
-              <Setter TargetName="PART_SelectedContentHost" Property="Margin" Value="0,14,0,0" />
+              <Setter TargetName="NavigationDecor" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="PageSurface" Property="Margin" Value="0,8,0,0" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -270,43 +622,75 @@
       </DataTrigger>
     </Style.Triggers>
   </Style>
+  <Geometry x:Key="Nexalyt.IconNavHome">M 2,9 L 10,2 L 18,9 M 4,8 V 17 H 8 V 12 H 12 V 17 H 16 V 8</Geometry>
+  <Geometry x:Key="Nexalyt.IconNavRecord">M 10,2 A 8,8 0 1 1 10,18 A 8,8 0 1 1 10,2 M 10,7 A 3,3 0 1 1 10,13 A 3,3 0 1 1 10,7 Z</Geometry>
+  <Geometry x:Key="Nexalyt.IconNavReports">M 3,10 H 6 V 17 H 3 Z M 8,4 H 11 V 17 H 8 Z M 13,7 H 16 V 17 H 13 Z</Geometry>
+  <Geometry x:Key="Nexalyt.IconNavGear">M 8,2 H 12 L 13,5 L 16,5 L 18,8 L 16,10 L 18,12 L 16,15 L 13,15 L 12,18 H 8 L 7,15 L 4,15 L 2,12 L 4,10 L 2,8 L 4,5 H 7 Z M 10,7 A 3,3 0 1 1 10,13 A 3,3 0 1 1 10,7</Geometry>
   <Style x:Key="Nexalyt.NavigationTab" TargetType="TabItem">
-    <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Padding" Value="10,10" />
-    <Setter Property="Margin" Value="1,2" />
+    <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TabItem">
-          <Border x:Name="TabBorder" Background="{TemplateBinding Background}" BorderBrush="Transparent"
-                  BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-            <DockPanel>
-              <Path DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,9,0" Stretch="Uniform" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4"
-                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Top" />
-              <StackPanel>
-                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center">
-                  <ContentPresenter.Resources><Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap" /></Style></ContentPresenter.Resources>
+          <DockPanel LastChildFill="True">
+            <Border DockPanel.Dock="Top" x:Name="SectionRule" Height="1" Background="{DynamicResource Nexalyt.BorderBrush}"
+                    Margin="4,11,4,9" />
+            <Border x:Name="TabBorder" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                    CornerRadius="8" Padding="{TemplateBinding Padding}" Height="40" Margin="2" SnapsToDevicePixels="True">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="25" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Path x:Name="NavIcon" Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Center" Stretch="Uniform"
+                      Stroke="{DynamicResource Nexalyt.MutedBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center">
+                  <ContentPresenter.Resources>
+                    <Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+                  </ContentPresenter.Resources>
                 </ContentPresenter>
-                <TextBlock x:Name="Soon" FontSize="10" Foreground="{DynamicResource Nexalyt.MutedBrush}" Visibility="Collapsed" Text="Coming soon" />
-              </StackPanel>
-            </DockPanel>
-          </Border>
+                <Border x:Name="SoonBadge" Grid.Column="2" Margin="5,0,0,0" Padding="5,2" CornerRadius="8"
+                        Background="{DynamicResource Nexalyt.ControlBrush}" Visibility="Collapsed" VerticalAlignment="Center">
+                  <TextBlock Text="Sắp có" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+                </Border>
+              </Grid>
+            </Border>
+          </DockPanel>
           <ControlTemplate.Triggers>
+            <Trigger Property="BorderThickness" Value="0"><Setter TargetName="SectionRule" Property="Visibility" Value="Collapsed" /></Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource Nexalyt.ControlBrush}" /></Trigger>
-            <Trigger Property="AutomationProperties.ItemStatus" Value="Coming soon"><Setter TargetName="Soon" Property="Visibility" Value="Visible" /></Trigger>
+            <Trigger Property="AutomationProperties.ItemStatus" Value="Coming soon">
+              <Setter TargetName="SoonBadge" Property="Visibility" Value="Visible" />
+              <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
+            </Trigger>
+            <DataTrigger Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource AncestorType=TabControl}}" Value="Top">
+              <Setter TargetName="SoonBadge" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
             <Trigger Property="IsSelected" Value="True">
               <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource Nexalyt.NavigationSelectedBrush}" />
-              <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}" />
+              <Setter TargetName="NavIcon" Property="Stroke" Value="{DynamicResource Nexalyt.TextBrush}" />
               <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}" /><Setter TargetName="TabBorder" Property="BorderThickness" Value="2" /></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}" />
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
     <Style.Triggers>
       <DataTrigger Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource AncestorType=TabControl}}" Value="Top">
-        <Setter Property="Padding" Value="7,8" />
+        <Setter Property="Padding" Value="7,4" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="Nexalyt.NavigationGroupStart" TargetType="TabItem" BasedOn="{StaticResource Nexalyt.NavigationTab}">
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource AncestorType=TabControl}}" Value="Top">
+        <Setter Property="BorderThickness" Value="0" />
       </DataTrigger>
     </Style.Triggers>
   </Style>

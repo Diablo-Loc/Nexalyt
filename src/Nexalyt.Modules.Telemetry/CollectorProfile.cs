@@ -13,6 +13,8 @@ public sealed class CollectorProfile
     public const string HealthName = "combined-health-preview-v1";
     public const string HardwareName = "combined-hardware-preview-v1";
     public const string SensorsName = "combined-sensors-preview-v1";
+    public const string CardsName = "hardware-cards-preview-v1";
+    public const string FullCardsName = "hardware-cards-full-preview-v1";
     internal const string NvidiaEnvironmentVariable = "NEXALYT_COLLECTOR_NVIDIA";
     public const string NvmeSlotEnvironmentVariable = "NEXALYT_COLLECTOR_NVME_SLOT";
     public const string ProfileEnvironmentVariable = "NEXALYT_COLLECTOR_PROFILE";
@@ -26,10 +28,12 @@ public sealed class CollectorProfile
     public string? VolumeRoot { get; }
     public int? NvmeSlot { get; }
     public bool IncludesStorageHealth => Name is HealthName or HardwareName or SensorsName;
-    public bool IncludesNativeGpu => Name == SensorsName;
+    public bool IncludesNativeGpu => Name is SensorsName or CardsName or FullCardsName;
+    public bool IncludesCardSensors => Name is CardsName or FullCardsName;
+    public bool IncludesEnvironmentSensors => Name == FullCardsName;
     public bool IncludesGpuMemory => Name is HardwareName or PdhMemoryName;
-    public bool IsCombined => Name is CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName or SensorsName;
-    public bool IncludesPerformanceCounters => Name is PdhDiskName or PdhGpuDiskName or HardwareName or PdhMemoryName or SensorsName;
+    public bool IsCombined => Name is CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName or SensorsName or CardsName or FullCardsName;
+    public bool IncludesPerformanceCounters => Name is PdhDiskName or PdhGpuDiskName or HardwareName or PdhMemoryName or SensorsName or CardsName or FullCardsName;
     public bool IncludesGpuPerformanceCounters => Name is PdhGpuDiskName or HardwareName or PdhMemoryName;
     public IReadOnlyList<MetricCapability> Capabilities => IsCombined ? CombinedCatalog : WindowsObservationProvider.CpuMemoryCapabilities;
 
@@ -43,7 +47,7 @@ public sealed class CollectorProfile
             if (volumeRoot is not null) { throw new ArgumentException("CpuRamProfileCannotSelectVolume", nameof(volumeRoot)); }
             return CpuRam;
         }
-        if (name is not (CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName or SensorsName) || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
+        if (name is not (CombinedName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName or SensorsName or CardsName or FullCardsName) || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
             volumeRoot[1] != ':' || volumeRoot[2] != '\\') { throw new ArgumentException("CollectorProfileInvalid"); }
         return new(name, char.ToUpperInvariant(volumeRoot[0]) + volumeRoot[1..], nvmeSlot);
     }

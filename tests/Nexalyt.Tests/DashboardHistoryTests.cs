@@ -198,7 +198,7 @@ public sealed class DashboardHistoryTests
         };
         try
         {
-            Assert.HasCount(10, tabs.Items); Assert.AreSame(live, tabs.SelectedItem);
+            Assert.HasCount(11, tabs.Items); Assert.AreSame(live, tabs.SelectedItem);
 
             var run = model.StartMonitoringAsync();
             var deadline = Stopwatch.StartNew();
@@ -227,14 +227,14 @@ public sealed class DashboardHistoryTests
             }
             Assert.IsTrue(model.ShowRecordedSession);
             Assert.AreEqual(3, model.HistoryReadings.Count);
-            Assert.AreEqual(6, model.OverviewReadings.Count);
-            Assert.AreEqual(5L, model.OverviewReadings[^1].Sequence);
-            model.OverviewMetric = "battery.remaining";
-            Assert.HasCount(6, model.OverviewReadings);
-            Assert.IsTrue(model.OverviewReadings.All(reading => reading.Capability.MetricId == "battery.remaining"));
+            Assert.AreEqual(6, model.LiveTrend.Count);
+            Assert.AreEqual(5L, model.LiveTrend.Read(5).Cpu!.Value.Sequence);
+            model.LiveTrend.OneMinute = true;
+            Assert.AreEqual(6, model.LiveTrend.Count);
+            model.LiveTrend.ShowRam = false;
+            Assert.IsFalse(model.LiveTrend.IsVisible(TrendSeries.Ram));
             Assert.HasCount(3, model.HistoryReadings);
-            model.OverviewMetric = "storage.volume.available";
-            Assert.HasCount(0, model.OverviewReadings);
+            Assert.AreEqual(6, provider.NextSequence);
             Assert.IsNull(model.OverviewGpu);
             Assert.IsNull(model.OverviewDisk);
             model.HistorySelectionIndex = 0;

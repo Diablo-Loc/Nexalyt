@@ -1825,6 +1825,63 @@ public sealed class MonitoringSessionTests
 
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
+    public async Task RecordingOptionsFilterAndDownsampleTheSessionWithoutChangingLive()
+    {
+        var source = new SuppliedProvider
+        {
+            Quality = MeasurementQuality.Measured,
+            SourceStep = 2000,
+            Capabilities =
+            [
+                new("cpu.utilization", "%", "SuppliedOnly", "test-only"),
+                new("memory.physical.used.percent", "%", "SuppliedOnly", "test-only"),
+            ],
+        };
+        await using var model = new MainViewModel(source, new FastDelayClock(), enableMonitoring: true,
+            extendedSessions: true, privatePreview: true);
+        model.RecordingDurationMinutes = 1;
+        model.RecordingIntervalSeconds = 5;
+        model.RecordingRamQuotaMiB = 2;
+        model.RecordRam = model.RecordGpu = model.RecordDisk = model.RecordPower = false;
+        var lastSample = 0;
+        Task? stop = null;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == lastSample) { return; }
+            lastSample = model.MonitoringSamples;
+            if (lastSample == 1)
+            {
+                model.RecordCpu = false;
+                Assert.IsFalse(model.CanStartRecording);
+                model.RecordCpu = true;
+                model.StartRecording();
+                model.RecordingDurationMinutes = 3;
+                Assert.AreEqual(1, model.RecordingDurationMinutes);
+                Assert.IsFalse(model.CanChangeRecordingSettings);
+            }
+            else if (!model.CanStopRecording && stop is null)
+            {
+                Assert.IsTrue(model.CanStopMonitoring);
+                Assert.AreEqual(42d, model.Cards.Single(card => card.Capability.MetricId == "memory.physical.used.percent").NumericValue);
+                stop = model.StopMonitoringAsync();
+            }
+        };
+
+        await PumpTrialAsync(model.StartMonitoringAsync());
+        Assert.IsNotNull(stop);
+        await stop;
+        StringAssert.Contains(model.RecordingStatus, "Selected recording duration");
+        var session = model.RecentRecordedSessions.Single();
+        Assert.IsGreaterThan(session.FrameCount, source.Calls);
+        Assert.IsGreaterThan(1, session.FrameCount);
+        Assert.IsFalse(session.Gap, "Intentional downsampling is not source loss.");
+        Assert.IsTrue(session.Frames.All(frame => frame.Observations[1].Measurement is
+        { Value: null, Quality: MeasurementQuality.Unavailable, Reason: "RecordingMetricExcluded" }));
+        Assert.IsTrue(session.Frames.Zip(session.Frames.Skip(1)).All(pair => pair.Second.CaptureCompleted - pair.First.CaptureCompleted >= 5000));
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
     [DataRow(true)]
     [DataRow(false)]
     public async Task RamSessionStartAndStopFenceAnAlreadyInFlightRead(bool startDuringRead)

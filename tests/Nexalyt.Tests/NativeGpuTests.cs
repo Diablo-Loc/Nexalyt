@@ -39,6 +39,92 @@ public sealed class NativeGpuTests
     }
 
     [TestMethod]
+    public async Task DashboardGpuChoicesKeepEachSourceAndNeverBorrowOrSumReadings()
+    {
+        var overview = SystemOverview.CaptureRuntime(new WindowsOverviewInventory(null, null, new(null, null, null, null, null),
+            ["NVIDIA Fixture", "Intel Fixture", "Inventory-only Intel"], null));
+        await using var model = new MainViewModel(new SuppliedDashboardSource(), systemOverview: overview);
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+
+        Assert.HasCount(5, model.OverviewGpuChoices);
+        Assert.AreEqual("nvml-gpu-00", model.SelectedOverviewGpuKey);
+        Assert.AreEqual("0", model.OverviewGpu!.ValueText);
+        Assert.AreEqual("NVIDIA Fixture · NVIDIA", model.OverviewGpuStatus);
+        Assert.AreEqual("2 / 8 GiB", model.OverviewGpuMemory);
+        Assert.AreEqual("3.4 GHz", model.OverviewCpuClock);
+        Assert.AreEqual("Windows báo", model.OverviewCpuClockKind);
+        Assert.AreEqual("42 °C", model.OverviewGpuTemperature);
+        StringAssert.Contains(model.OverviewGpuDataHint, "Trạng thái ngủ chưa xác định");
+
+        model.SelectedOverviewGpuKey = "nvml-gpu-01";
+        Assert.AreEqual("61", model.OverviewGpu!.ValueText);
+        Assert.AreEqual("N/A", model.OverviewGpuTemperature);
+        Assert.AreEqual("N/A", model.OverviewGpuMemory);
+        model.SelectedOverviewGpuKey = "dxcore-gpu-00";
+        Assert.AreEqual("12", model.OverviewGpu!.ValueText, "An iGPU must never inherit NVIDIA or PDH utilization.");
+        Assert.AreEqual("0.5 / 8 GiB", model.OverviewGpuMemory);
+        Assert.AreEqual("RAM chung dùng / tối đa", model.OverviewGpuMemoryLabel);
+        StringAssert.StartsWith(model.OverviewGpuStatus, "iGPU");
+        model.SelectedOverviewGpuKey = "dxcore-gpu-01";
+        Assert.IsNull(model.OverviewGpu);
+        Assert.AreEqual("4 GiB", model.OverviewGpuMemory);
+        StringAssert.StartsWith(model.OverviewGpuStatus, "GPU rời");
+        model.SelectedOverviewGpuKey = model.OverviewGpuChoices.Single(choice => choice.Label == "Inventory-only Intel").Key;
+        Assert.IsNull(model.OverviewGpu);
+        Assert.AreEqual("N/A", model.OverviewGpuMemory);
+        StringAssert.Contains(model.OverviewGpuDataHint, "Chưa có số đo");
+
+        await model.StopAsync();
+        model.FlushCounterPresentation();
+        Assert.IsNull(model.OverviewGpu);
+        Assert.AreEqual("N/A", model.OverviewGpuMemory);
+    }
+
+    private sealed class SuppliedDashboardSource : IObservationProvider, IPerformanceCounterSnapshotProvider
+    {
+        public string Id => "fixture/gpu";
+        public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("cpu.utilization", "%", "fixture", "fixture")];
+        public PerformanceCounterSnapshot? PerformanceCounters { get; private set; }
+
+        public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var utc = TimeProvider.System.GetUtcNow();
+            var tick = TimeProvider.System.GetTimestamp();
+            var frequency = TimeProvider.System.TimestampFrequency;
+            var session = Guid.NewGuid();
+            var cap = Capabilities[0];
+            var frame = new MetricObservation(session, "fixture", "1", cap, 0, tick, tick, frequency, null, 0,
+                new(cap.MetricId, 20, cap.Unit, utc, Id, MeasurementQuality.Synthetic));
+            PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double value, string? name = null)
+            {
+                var (metric, unit, source) = PerformanceCounterReading.Specification(kind);
+                return new(kind, alias, new(metric, value, unit, utc, source, MeasurementQuality.Synthetic), name);
+            }
+
+            PerformanceCounters = new(session, Id, 0, tick, tick, frequency, utc, MeasurementQuality.Synthetic,
+            [
+                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 0, "NVIDIA Fixture"),
+                Reading(PerformanceCounterKind.NvidiaMemoryUsed, "nvml-gpu-00", 2L << 30),
+                Reading(PerformanceCounterKind.NvidiaMemoryTotal, "nvml-gpu-00", 8L << 30),
+                Reading(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 42),
+                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 61),
+                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1, "Intel Fixture"),
+                Reading(PerformanceCounterKind.WindowsGpuEngineLoad, "dxcore-gpu-00", 12),
+                Reading(PerformanceCounterKind.WindowsGpuSharedResident, "dxcore-gpu-00", 512L << 20),
+                Reading(PerformanceCounterKind.WindowsCpuReportedClock, "cpu-clock-00", 3400),
+                Reading(PerformanceCounterKind.WindowsGpuSharedMaximum, "dxcore-gpu-00", 8L << 30),
+                Reading(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "dxcore-gpu-00", 128L << 20),
+                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0),
+                Reading(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "dxcore-gpu-01", 4L << 30),
+                Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", 99),
+            ]);
+            return ValueTask.FromResult<IReadOnlyList<MetricObservation>>([frame]);
+        }
+    }
+
+    [TestMethod]
     public void InvalidFieldBecomesNaWithoutPoisoningOtherValuesAndFaultRetiresWithoutRetry()
     {
         var api = new SuppliedApi([
@@ -80,33 +166,98 @@ public sealed class NativeGpuTests
     public void OversizedOrDuplicateApiResultFailsClosedWithoutNativeInvocation()
     {
         var item = new GpuScalar(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 40);
-        using var oversized = new NativeGpuReader(new SuppliedApi(Enumerable.Repeat(item, 81).ToArray()), TimeProvider.System, MeasurementQuality.Synthetic);
+        using var oversized = new NativeGpuReader(new SuppliedApi(Enumerable.Repeat(item, 124).ToArray()), TimeProvider.System, MeasurementQuality.Synthetic);
         Assert.ThrowsExactly<InvalidDataException>(() => oversized.Capture(Guid.NewGuid(), "fixture", 0, default));
         using var duplicate = new NativeGpuReader(new SuppliedApi([item, item]), TimeProvider.System, MeasurementQuality.Synthetic);
         Assert.ThrowsExactly<ArgumentException>(() => duplicate.Capture(Guid.NewGuid(), "fixture", 0, default));
     }
 
     [TestMethod]
+    public void ThermalProjectionReadsPackageAndExactDimmChannels()
+    {
+        var readings = CardEnvironmentReader.ProjectThermals(
+        [
+            ("/intelcpu/0", "CPU Package", "/intelcpu/0/temperature/16", "Temperature", 65),
+            ("/intelcpu/0", "CPU Package", "/intelcpu/0/power/0", "Power", 18.5),
+            ("/intelcpu/0", "CPU Cores", "/intelcpu/0/power/1", "Power", 100),
+            ("/memory/dimm/2", "DIMM #2", "/memory/dimm/2/temperature/0", "Temperature", 42),
+            ("/memory/dimm/2", "Threshold", "/memory/dimm/2/temperature/1", "Temperature", 100),
+            ("/memory/dimm/4", "DIMM #4", "/memory/dimm/4/temperature/0", "Temperature", double.NaN),
+        ]);
+        Assert.HasCount(4, readings);
+        Assert.AreEqual(65d, readings.Single(row => row.Kind == PerformanceCounterKind.ExternalCpuPackageTemperature).Value);
+        Assert.AreEqual(18.5d, readings.Single(row => row.Kind == PerformanceCounterKind.ExternalCpuPackagePower).Value);
+        Assert.AreEqual(42d, readings.Single(row => row.Alias == "dimm-02").Value);
+        Assert.IsNull(readings.Single(row => row.Alias == "dimm-04").Value);
+        var duplicate = CardEnvironmentReader.ProjectThermals(
+        [
+            ("/memory/dimm/2", "DIMM #2", "/memory/dimm/2/temperature/0", "Temperature", 42),
+            ("/memory/dimm/2", "DIMM #2", "/memory/dimm/2/temperature/0", "Temperature", 55),
+        ]);
+        Assert.IsNull(duplicate.Single(row => row.Alias == "dimm-02").Value);
+    }
+
+    [TestMethod]
+    public void GpuPowerStateUsesOnlyTheWindowsBinaryState()
+    {
+        var buffer = new byte[56];
+        Assert.IsNull(CardEnvironmentReader.DecodePowerState(buffer));
+        buffer[0] = 56;
+        buffer[4] = 1;
+        Assert.AreEqual(0, CardEnvironmentReader.DecodePowerState(buffer));
+        buffer[4] = 4;
+        Assert.AreEqual(3, CardEnvironmentReader.DecodePowerState(buffer));
+        buffer[4] = 5;
+        Assert.IsNull(CardEnvironmentReader.DecodePowerState(buffer));
+        Assert.IsNull(CardEnvironmentReader.DecodePowerState(buffer.AsSpan(0, 24)));
+    }
+
+    [TestMethod]
+    public void NewReadoutsRejectMalformedInputAndUseTheBusiestEngineWithoutSumming()
+    {
+        var cpuRows = new byte[72];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(cpuRows.AsSpan(8), 2100);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(cpuRows.AsSpan(24), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(cpuRows.AsSpan(32), 4000);
+        Assert.AreEqual(4000u, WindowsNativeGpuApi.DecodeProcessorClock(cpuRows));
+        cpuRows[24] = 0;
+        Assert.IsNull(WindowsNativeGpuApi.DecodeProcessorClock(cpuRows));
+        Assert.IsNull(WindowsNativeGpuApi.DecodeProcessorClock(cpuRows.AsSpan(0, 71)));
+        Assert.AreEqual("Intel UHD", WindowsNativeGpuApi.DecodeAdapterName("Intel UHD\0"u8));
+        Assert.IsNull(WindowsNativeGpuApi.DecodeAdapterName("Intel UHD"u8));
+        Assert.IsNull(WindowsNativeGpuApi.DecodeAdapterName("C:\\private\0"u8));
+        Assert.AreEqual(60d, WindowsNativeGpuApi.CalculateEngineLoad([10, 10], [600010, 500010], 1000000));
+        Assert.AreEqual(0d, WindowsNativeGpuApi.CalculateEngineLoad([10], [10], 1000000));
+        Assert.IsNull(WindowsNativeGpuApi.CalculateEngineLoad([10], [9], 1000000));
+        Assert.IsNull(WindowsNativeGpuApi.CalculateEngineLoad([10], [1100010], 1000000));
+    }
+
+    [TestMethod]
     public async Task NewKindsSurviveActualIpcAndRecordingReplayWithTheirSourceAndQuality()
     {
         var frame = RecordingArchiveTests.Frame(1, 25); var owner = frame.Observations[0]; var utc = owner.Measurement.TimestampUtc;
-        var kinds = Enum.GetValues<PerformanceCounterKind>().Where(PerformanceCounterReading.IsNativeGpu).ToArray();
+        var kinds = Enum.GetValues<PerformanceCounterKind>().Where(kind =>
+            PerformanceCounterReading.IsNativeGpu(kind) || PerformanceCounterReading.IsCardSensor(kind)).ToArray();
         var readings = kinds.Select(kind =>
         {
             var spec = PerformanceCounterReading.Specification(kind);
-            return new PerformanceCounterReading(kind, kind <= PerformanceCounterKind.WindowsGpuIntegratedRole ? "dxcore-gpu-00" : "nvml-gpu-00",
-                new(spec.Metric, 0, spec.Unit, utc, spec.Source, MeasurementQuality.Measured));
+            var alias = kind == PerformanceCounterKind.WindowsCpuReportedClock ? "cpu-clock-00" :
+                PerformanceCounterReading.IsNvidia(kind) ? "nvml-gpu-00" : "dxcore-gpu-00";
+            var name = kind == PerformanceCounterKind.NvidiaUtilization ? "Named NVIDIA fixture" : null;
+            return new PerformanceCounterReading(kind, alias, new(spec.Metric, 0, spec.Unit, utc, spec.Source, MeasurementQuality.Measured), name);
         }).ToArray();
         var snapshot = new PerformanceCounterSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence, frame.CaptureCompleted,
             frame.CaptureCompleted + 1, owner.TimestampFrequency, utc, MeasurementQuality.Measured, readings);
         using var wire = new MemoryStream();
         await CollectorProtocol.WriteReplyAsync(wire, new(CollectorProtocol.Version, Guid.NewGuid(), frame.Observations.ToArray(), PerformanceCounters: snapshot), default);
         wire.Position = 0; var received = (await CollectorProtocol.ReadReplyAsync(wire, default)).PerformanceCounters!;
+        Assert.AreEqual("Named NVIDIA fixture", received.Readings.Single(reading => reading.Kind == PerformanceCounterKind.NvidiaUtilization).AdapterName);
         Assert.AreEqual(HistoryResult.Accepted, frame.TryAttachSources(null, received, null, null, out var attached));
+        Assert.IsTrue(attached!.Sources!.Counters!.Readings.All(reading => reading.AdapterName is null));
         using var recording = new MemoryStream();
         RecordingCodec.Write(recording, [attached!], CollectorProfile.CpuRamName, Guid.NewGuid(), Guid.NewGuid(), new(0, 0, 0));
         recording.Position = 0; var replay = RecordingCodec.Read(recording);
-        Assert.AreEqual(RecordingReadState.VerifiedInMemory, replay.State); Assert.HasCount(10, replay.Frames[0].Sources!.Counters!.Readings);
+        Assert.AreEqual(RecordingReadState.VerifiedInMemory, replay.State); Assert.HasCount(kinds.Length, replay.Frames[0].Sources!.Counters!.Readings);
         for (var i = 0; i < readings.Length; i++)
         {
             var actual = replay.Frames[0].Sources!.Counters!.Readings[i];

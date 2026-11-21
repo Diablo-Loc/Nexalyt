@@ -2,9 +2,14 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Nexalyt.Desktop"
-        Title="{Binding Title}" Width="960" Height="760" MinWidth="560" MinHeight="360"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="{Binding Title}" Width="1560" Height="880" MinWidth="560" MinHeight="420" WindowStyle="SingleBorderWindow" KeyDown="OnWindowKeyDown"
+        WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True" FocusManager.FocusedElement="{Binding ElementName=RefreshButton}"
         Style="{DynamicResource Nexalyt.Dashboard}">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="53" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+  </shell:WindowChrome.WindowChrome>
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/Dashboard.xaml" /></ResourceDictionary.MergedDictionaries>
@@ -58,28 +63,69 @@
         <StackPanel Margin="0,0,0,12">
           <TextBlock Text="{Binding}" Style="{StaticResource Nexalyt.PageTitle}" />
           <Border Style="{StaticResource Nexalyt.StatusBadge}" HorizontalAlignment="Left" Margin="0,12,0,0">
-            <TextBlock Text="Coming soon" />
+            <TextBlock Text="Sắp có" />
           </Border>
         </StackPanel>
       </DataTemplate>
     </ResourceDictionary>
   </Window.Resources>
-  <DockPanel x:Name="DashboardShell" Margin="16" SizeChanged="OnShellSizeChanged">
-    <Border DockPanel.Dock="Top" Margin="0,0,0,7" Padding="10,7,10,8" Background="{DynamicResource Nexalyt.PanelBrush}" CornerRadius="9"
-            BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="0,0,0,1">
-      <WrapPanel>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource Nexalyt.ControlBrush}" Margin="0,0,10,0">
-          <Path Data="M 3,18 L 6,3 L 15,17 L 18,2" Stroke="{DynamicResource Nexalyt.BrandBrush}" StrokeThickness="4.5"
-                StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+  <DockPanel x:Name="DashboardShell" SizeChanged="OnShellSizeChanged">
+    <DockPanel.Style>
+      <Style TargetType="DockPanel">
+        <Style.Triggers>
+          <MultiDataTrigger>
+            <MultiDataTrigger.Conditions>
+              <Condition Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized" />
+              <Condition Binding="{Binding WindowStyle, RelativeSource={RelativeSource AncestorType=Window}}" Value="SingleBorderWindow" />
+            </MultiDataTrigger.Conditions>
+            <Setter Property="Margin" Value="{x:Static SystemParameters.WindowResizeBorderThickness}" />
+          </MultiDataTrigger>
+        </Style.Triggers>
+      </Style>
+    </DockPanel.Style>
+<Border DockPanel.Dock="Top" Background="{DynamicResource Nexalyt.SurfaceBrush}" Padding="12,4,12,3">
+      <Grid ClipToBounds="True">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" MinHeight="53" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Border Grid.Column="1" Width="700" Height="62" Margin="0,0,0,-6"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" IsHitTestVisible="False"
+                Background="{StaticResource Nexalyt.CaptionWave}">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding WideOverview, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
         </Border>
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="Nexalyt" FontSize="19" FontWeight="SemiBold" />
-          <TextBlock Text="System Performance Suite" Foreground="{DynamicResource Nexalyt.MutedBrush}" FontSize="11" />
+        <StackPanel Width="240" Orientation="Horizontal" VerticalAlignment="Center" Margin="5,0,0,0">
+          <Path Width="38" Height="35" Data="M 3,18 L 6,3 L 15,17 L 18,2" Stroke="{DynamicResource Nexalyt.BrandBrush}"
+                StrokeThickness="4.8" Stretch="Uniform" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                Margin="5,0,12,0" VerticalAlignment="Center" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Nexalyt" FontSize="24" FontWeight="Bold" />
+            <TextBlock Text="System Performance Suite" Foreground="{DynamicResource Nexalyt.MutedBrush}" FontSize="11" />
+          </StackPanel>
         </StackPanel>
-        <Border Style="{StaticResource Nexalyt.StatusBadge}" Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock Text="Preview" FontSize="11" /></Border>
-      </StackPanel>
-    <WrapPanel x:Name="LiveControls" Margin="16,0,0,0" VerticalAlignment="Center">
+        <Border Grid.Column="1" Style="{StaticResource Nexalyt.StatusBadge}" HorizontalAlignment="Left"
+                VerticalAlignment="Center" Padding="8,3" Margin="6,2,0,0">
+          <TextBlock Text="Preview" FontSize="11" FontWeight="SemiBold" />
+        </Border>
+        <WrapPanel x:Name="LiveControls" Margin="8,0,7,0" VerticalAlignment="Center" HorizontalAlignment="Right" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <WrapPanel.Style>
+            <Style TargetType="WrapPanel">
+              <Setter Property="Grid.Column" Value="1" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding NarrowLayout, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                  <Setter Property="Grid.Row" Value="1" /><Setter Property="Grid.Column" Value="0" /><Setter Property="Grid.ColumnSpan" Value="3" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsUnactivatedPreview}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </WrapPanel.Style>
       <Button x:Name="PauseLiveButton" Content="_Pause Live" Click="OnStopMonitoring" IsEnabled="{Binding CanStopMonitoring}"
               AutomationProperties.Name="Pause live monitoring and confirm worker exit">
         <Button.Style>
@@ -97,7 +143,20 @@
           </Style>
         </Button.Style>
       </Button>
-          <WrapPanel x:Name="RecordingControls" Margin="0">
+          <WrapPanel x:Name="RecordingControls">
+            <WrapPanel.Style>
+              <Style TargetType="WrapPanel">
+                <Style.Triggers>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Binding="{Binding IsSelected, ElementName=LiveTab}" Value="True" />
+                      <Condition Binding="{Binding WideOverview, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </WrapPanel.Style>
             <Button x:Name="StartRecordingButton" Content="_Start Recording" Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}"
                     AutomationProperties.Name="Start bounded recording with selected RAM and optional file destination" Style="{DynamicResource Nexalyt.ActionButton}" />
             <Button x:Name="StopRecordingButton" Content="_Stop Recording" Click="OnStopRecording" IsEnabled="{Binding CanStopRecording}"
@@ -105,22 +164,65 @@
 
           </WrapPanel>
     </WrapPanel>
-      </WrapPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <StackPanel Orientation="Horizontal">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Style.Triggers><DataTrigger Binding="{Binding NarrowLayout, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+          <Button Click="OnShowSystemStatus" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Cảnh báo và trạng thái" AutomationProperties.Name="Cảnh báo và trạng thái">
+            <Path Width="17" Height="17" Data="M 1,14 H 15 L 13,11 V 7 A 5,5 0 0 0 3,7 V 11 Z M 6,16 Q 8,19 10,16" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
+                  StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" />
+          </Button>
+          <Button Click="OnShowAbout" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Giới thiệu Nexalyt" AutomationProperties.Name="Giới thiệu Nexalyt">
+            <Path Width="17" Height="17" Data="M 9,1 A 8,8 0 1 1 9,17 A 8,8 0 1 1 9,1 M 6,6 Q 9,2 12,6 Q 13,9 9,10 V 11 M 9,14 L 9.1,14" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
+                  StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" />
+          </Button>
+            <Border Width="1" Height="22" Background="{DynamicResource Nexalyt.BorderBrush}" Margin="7,0" />
+          </StackPanel>
+          <Button Click="OnMinimizeWindow" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Thu nhỏ" AutomationProperties.Name="Thu nhỏ">
+            <Path Width="13" Height="12" Data="M 1,5 H 15" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
+                  StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" />
+          </Button>
+          <Button Click="OnToggleMaximize" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Phóng to hoặc khôi phục · F11: toàn màn hình"
+                  AutomationProperties.Name="Phóng to hoặc khôi phục">
+            <Path Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}" StrokeThickness="1.5">
+              <Path.Style>
+                <Style TargetType="Path">
+                  <Setter Property="Data" Value="M 2,2 H 14 V 14 H 2 Z" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                      <Setter Property="Data" Value="M 2,5 H 11 V 14 H 2 Z M 5,5 V 2 H 14 V 11 H 11" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Path.Style>
+            </Path>
+          </Button>
+          <Button Click="OnCloseWindow" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Đóng" AutomationProperties.Name="Đóng">
+            <Path Width="15" Height="15" Data="M 2,2 L 14,14 M 14,2 L 2,14" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
+                  StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" />
+          </Button>
+        </StackPanel>
+      </Grid>
     </Border>
       <TextBlock x:Name="CollectorLifecycleText" Text="{Binding CollectorLifecycleStatus}" TextWrapping="Wrap"
-                 DockPanel.Dock="Top" Margin="0,0,0,8" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Nexalyt.MutedBrush}">
+                 DockPanel.Dock="Top" Margin="12,3,12,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Nexalyt.MutedBrush}">
         <TextBlock.Style>
           <Style TargetType="TextBlock">
             <Style.Triggers><DataTrigger Binding="{Binding RequiresPowerNotifications}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
           </Style>
         </TextBlock.Style>
       </TextBlock>
-      <TabControl x:Name="DashboardTabs" SelectedIndex="0" Style="{DynamicResource Nexalyt.Navigation}" AutomationProperties.Name="Dashboard sections">
-        <TabItem x:Name="LiveTab" Header="System _Overview" Tag="{StaticResource Nexalyt.IconOverview}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Live readings">
-          <ScrollViewer x:Name="DashboardScroll" VerticalScrollBarVisibility="Auto">
-          <StackPanel>
-
-      <Grid Margin="0,0,0,4">
+      <TabControl x:Name="DashboardTabs" Margin="8,0,9,8" SelectedIndex="0" Style="{DynamicResource Nexalyt.Navigation}" AutomationProperties.Name="Dashboard sections">
+        <TabItem x:Name="LiveTab" Header="_Tổng quan" Tag="{StaticResource Nexalyt.IconNavHome}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Live readings">
+          <Grid x:Name="OverviewViewport" ClipToBounds="True" SizeChanged="OnOverviewFitChanged">
+          <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+          <Grid x:Name="OverviewCanvas" Width="1000" Height="704" TextOptions.TextFormattingMode="Display">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+      <Grid x:Name="OverviewHeading" Margin="0,0,0,8" SizeChanged="OnOverviewFitChanged">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <TextBlock Text="System Overview" Style="{StaticResource Nexalyt.PageTitle}" VerticalAlignment="Center" />
         <Border Grid.Column="1" Style="{StaticResource Nexalyt.StatusBadge}" Margin="8,2,0,2">
@@ -138,244 +240,770 @@
               </Ellipse.Style>
             </Ellipse>
             <TextBlock Text="{Binding LiveIndicator}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
-            <TextBlock Text="{Binding LiveElapsed, StringFormat='Elapsed {0}'}" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="12,0,0,0" ToolTip="Elapsed time for the current Live session." />
+            <TextBlock Text="{Binding LiveElapsed, StringFormat='Thời gian chạy: {0}'}" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="12,0,0,0" ToolTip="Elapsed time for the current Live session." />
           </WrapPanel>
         </Border>
       </Grid>
-      <TextBlock Text="Live performance and system readings" Style="{StaticResource Nexalyt.PageSubtitle}" />
-      <Grid x:Name="OverviewLayout">
-        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+      <Grid x:Name="OverviewLayout" Grid.Row="1">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <StackPanel x:Name="OverviewPrimary" Grid.Row="0" Grid.Column="0">
-          <UniformGrid Margin="0,0,0,4">
-            <UniformGrid.Style>
-              <Style TargetType="UniformGrid">
-                <Setter Property="Columns" Value="4" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding WideOverview, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"><Setter Property="Columns" Value="2" /></DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </UniformGrid.Style>
-            <GroupBox Header="CPU" Style="{DynamicResource Nexalyt.HighlightCard}" ToolTip="System-wide processor utilization. Open Hardware Monitor for source details." AutomationProperties.Name="CPU">
-              <StackPanel>
-                <DockPanel Margin="0,0,0,4">
-                  <local:MetricDial DockPanel.Dock="Left" Width="39" Height="39" Margin="0,0,7,0" IsHitTestVisible="False"
-                      Value="{Binding OverviewCpu.NumericValue}" Track="{DynamicResource Nexalyt.BorderBrush}" Fill="{DynamicResource Nexalyt.CyanBrush}" />
-                  <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding OverviewCpu.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.DialValue}" />
-                    <TextBlock Text="{Binding OverviewCpu.Unit}" Foreground="{DynamicResource Nexalyt.MutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
-                  </WrapPanel>
-                </DockPanel>
-                <TextBlock Text="{Binding OverviewCpu.StatusText, FallbackValue='No source in this Preview.'}" TextWrapping="Wrap" Style="{StaticResource Nexalyt.MetricNote}" />
-              </StackPanel>
-            </GroupBox>
-            <GroupBox Header="RAM" Style="{DynamicResource Nexalyt.HighlightCard}" ToolTip="Used percentage of physical memory reported by Windows." AutomationProperties.Name="RAM">
-              <StackPanel>
-                <DockPanel Margin="0,0,0,4">
-                  <local:MetricDial DockPanel.Dock="Left" Width="39" Height="39" Margin="0,0,7,0" IsHitTestVisible="False"
-                      Value="{Binding OverviewRam.NumericValue}" Track="{DynamicResource Nexalyt.BorderBrush}" Fill="{DynamicResource Nexalyt.VioletBrush}" />
-                  <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding OverviewRam.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.DialValue}" />
-                    <TextBlock Text="{Binding OverviewRam.Unit}" Foreground="{DynamicResource Nexalyt.MutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
-                  </WrapPanel>
-                </DockPanel>
-                <TextBlock Text="{Binding OverviewRam.StatusText, FallbackValue='No source in this Preview.'}" TextWrapping="Wrap" Style="{StaticResource Nexalyt.MetricNote}" />
-              </StackPanel>
-            </GroupBox>
-            <GroupBox Header="GPU" Style="{DynamicResource Nexalyt.HighlightCard}" ToolTip="Device-wide NVIDIA utilization when exactly one source-local device is reported." AutomationProperties.Name="GPU">
-              <StackPanel>
-                <DockPanel Margin="0,0,0,4">
-                  <local:MetricDial DockPanel.Dock="Left" Width="39" Height="39" Margin="0,0,7,0" IsHitTestVisible="False"
-                      Value="{Binding OverviewGpu.Observation.Measurement.Value}" Track="{DynamicResource Nexalyt.BorderBrush}" Fill="{DynamicResource Nexalyt.PositiveBrush}" />
-                  <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding OverviewGpu.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.DialValue}" />
-                    <TextBlock Text="{Binding OverviewGpu.Unit}" Foreground="{DynamicResource Nexalyt.MutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
-                  </WrapPanel>
-                </DockPanel>
-                <TextBlock Text="{Binding OverviewGpuStatus}" TextWrapping="Wrap" Style="{StaticResource Nexalyt.MetricNote}" />
-              </StackPanel>
-            </GroupBox>
-            <GroupBox Header="SSD / Storage" Style="{DynamicResource Nexalyt.HighlightCard}" ToolTip="Available space on the selected logical volume. NVMe health is reported separately." AutomationProperties.Name="SSD / Storage">
-              <StackPanel>
-                <DockPanel Margin="0,0,0,4">
-                  <Path DockPanel.Dock="Left" Width="23" Height="24" Margin="0,0,8,0" StrokeThickness="1.5" Stretch="Uniform" Data="{StaticResource Nexalyt.IconStorage}" Stroke="{DynamicResource Nexalyt.CyanBrush}" />
-                  <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding OverviewDisk.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.DialValue}" />
-                    <TextBlock Text="{Binding OverviewDisk.Unit}" Foreground="{DynamicResource Nexalyt.MutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
-                  </WrapPanel>
-                </DockPanel>
-                <TextBlock Text="Logical drive available" Style="{StaticResource Nexalyt.MetricNote}" />
-                <TextBlock Text="{Binding OverviewDisk.StatusText, FallbackValue='N/A: no volume source in this Preview.'}" TextWrapping="Wrap" Style="{StaticResource Nexalyt.MetricNote}" />
-              </StackPanel>
-            </GroupBox>
-          </UniformGrid>
-          <GroupBox Header="Performance over time" Margin="0,0,0,12">
-            <StackPanel>
-              <WrapPanel>
-                <Label Content="Trend _metric" Target="{Binding ElementName=OverviewMetricSelector}" />
-                <ComboBox x:Name="OverviewMetricSelector" ItemsSource="{Binding OverviewMetrics}" DisplayMemberPath="Value" SelectedValuePath="Key"
-                          SelectedValue="{Binding OverviewMetric, Mode=TwoWay}" MinWidth="168"
-                          Style="{DynamicResource Nexalyt.MetricSelector}" AutomationProperties.Name="Select Live trend metric" />
-              </WrapPanel>
-              <ContentControl Height="196" Margin="0,8,0,6">
-                <ContentControl.Style>
-                  <Style TargetType="ContentControl">
-                    <Setter Property="Content">
-                      <Setter.Value>
-                        <TextBlock Text="N/A — no retained samples for this metric" Foreground="{DynamicResource Nexalyt.MutedBrush}"
-                                   TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                      </Setter.Value>
-                    </Setter>
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding HasOverviewReadings}" Value="True">
-                        <Setter Property="Content" Value="{Binding}" />
-                        <Setter Property="ContentTemplate">
-                          <Setter.Value>
-                            <DataTemplate>
-                              <local:MetricHistoryChart Readings="{Binding OverviewReadings}" Unit="{Binding OverviewUnit}"
-                                    Foreground="{DynamicResource Nexalyt.TextBrush}" Background="{DynamicResource Nexalyt.PanelBrush}"
-                                    BorderBrush="{DynamicResource Nexalyt.BorderBrush}" LineBrush="{DynamicResource Nexalyt.CyanBrush}"
-                                    AutomationProperties.Name="Rolling Live history for the selected metric"
-                                    AutomationProperties.HelpText="Source time in UTC. Missing readings form gaps. GPU and disk counters by source are in History." />
-                            </DataTemplate>
-                          </Setter.Value>
-                        </Setter>
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </ContentControl.Style>
-              </ContentControl>
-              <TextBlock Text="{Binding OverviewStatistics}" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" />
-              <Button Content="Open full history" AutomationProperties.Name="Open full history" HorizontalAlignment="Left" Margin="0,10,0,0"
-                      Click="OnShowHistory" Style="{DynamicResource Nexalyt.ActionButton}" />
-            </StackPanel>
-          </GroupBox>
-          <GroupBox Header="Alerts &amp; system status" Margin="0,0,0,12">
-            <StackPanel>
-              <StackPanel x:Name="RefreshPanel">
-        <TextBlock Text="{Binding Status}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,5" TextWrapping="Wrap"
-                   AutomationProperties.LiveSetting="Polite" />
-        <TextBlock Text="{Binding RefreshGuidance}" TextWrapping="Wrap" Margin="0,0,0,5"
-                   AutomationProperties.LiveSetting="Polite" />
-        <WrapPanel Margin="0,0,0,16">
-          <WrapPanel.Style>
-            <Style TargetType="WrapPanel">
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding IsPrivatePreview}" Value="True">
-                  <Setter Property="Visibility" Value="Collapsed" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </WrapPanel.Style>
-          <Button x:Name="StartMonitoringButton" Content="_Start Monitoring" Click="OnStartMonitoring" IsEnabled="{Binding CanStartMonitoring}"
-                  AutomationProperties.Name="Start bounded CPU and RAM monitoring" Style="{DynamicResource Nexalyt.ActionButton}" />
+        <Grid x:Name="OverviewPrimary" Grid.Row="0" Grid.Column="0">
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+      <UniformGrid x:Name="OverviewKpis" Columns="3" Margin="0,0,-10,1" SizeChanged="OnOverviewFitChanged">
+              <GroupBox Header="CPU" Style="{StaticResource Nexalyt.SensorCard}" AutomationProperties.Name="CPU">
+                <GroupBox.HeaderTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                      <Border Style="{StaticResource Nexalyt.SensorGlyphTile}"><Path Data="{StaticResource Nexalyt.IconHardware}" Stroke="{DynamicResource Nexalyt.CyanBrush}" Width="16" Height="16"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Border>
+                      <TextBlock Text="{Binding}" Style="{StaticResource Nexalyt.SensorTitle}" />
 
-          <Button x:Name="RefreshButton" Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
-                  AutomationProperties.Name="Refresh inactive observations" Style="{DynamicResource Nexalyt.ActionButton}" />
-          <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
-                  AutomationProperties.Name="Cancel current refresh" Style="{DynamicResource Nexalyt.ActionButton}" />
-        </WrapPanel>
-        <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-          <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
-        </Expander>
-      </StackPanel>
-              <TextBlock Text="{Binding StorageHealthSummary}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="0,8,0,0" />
-            </StackPanel>
-          </GroupBox>
-        </StackPanel>
-        <StackPanel x:Name="OverviewRail">
-          <StackPanel.Style>
-            <Style TargetType="StackPanel">
-              <Setter Property="Grid.Row" Value="1" /><Setter Property="Grid.Column" Value="0" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding WideOverview, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                  <Setter Property="Grid.Row" Value="0" /><Setter Property="Grid.Column" Value="1" /><Setter Property="Margin" Value="12,0,0,0" /><Setter Property="Width" Value="292" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </StackPanel.Style>
-          <GroupBox x:Name="SystemOverviewPanel" Header="System information" Margin="0,0,0,12">
-        <StackPanel>
-          <ItemsControl x:Name="SystemOverviewItems" ItemsSource="{Binding Overview.Entries}">
-            <ItemsControl.ItemContainerStyle>
-              <Style TargetType="{x:Type ContentPresenter}">
-                <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
-              </Style>
-            </ItemsControl.ItemContainerStyle>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
-                <WrapPanel Margin="0,2,0,2">
-                  <TextBlock Text="{Binding Label, StringFormat='{}{0}: '}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
-                </WrapPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Expander Header="Advanced Details - overview" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-            <StackPanel>
-              <TextBlock Text="{Binding Overview.Notice}" TextWrapping="Wrap" Margin="0,8,0,8" />
-              <TextBlock Text="{Binding Overview.CapturedAtUtc, TargetNullValue='Capture time: N/A', StringFormat='Capture UTC: {0:O}'}" TextWrapping="Wrap" />
-              <ItemsControl ItemsSource="{Binding Overview.Entries}">
-                <ItemsControl.ItemContainerStyle>
-                  <Style TargetType="{x:Type ContentPresenter}">
-                    <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
-                  </Style>
-                </ItemsControl.ItemContainerStyle>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
-                    <StackPanel Margin="0,8,0,0">
-                      <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Status, StringFormat='Status: {0}'}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Source, StringFormat='Source: {0}'}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" />
                     </StackPanel>
+                  </DataTemplate>
+                </GroupBox.HeaderTemplate>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="95" /></Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,7,0" VerticalAlignment="Top">
+                    <StackPanel Orientation="Horizontal" ToolTip="Mức sử dụng CPU">
+                      <local:MetricDial Width="49" Height="49" Margin="0,0,8,0" IsHitTestVisible="False"
+                          Value="{Binding OverviewCpu.NumericValue}" Track="{DynamicResource Nexalyt.ControlBrush}" Fill="{DynamicResource Nexalyt.CyanBrush}" />
+                      <WrapPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding OverviewCpu.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Tag="{DynamicResource Nexalyt.CyanBrush}"
+                                   Style="{StaticResource Nexalyt.SensorHeroReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Mức sử dụng CPU: {0}'}" />
+                        <TextBlock Text="%" Tag="{Binding OverviewCpu.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.SensorPercent}" />
+                      </WrapPanel>
+                    </StackPanel>
+                    <TextBlock Text="{Binding OverviewCpuLabel}" Style="{StaticResource Nexalyt.MetricNote}" Margin="0,6,0,0" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Padding="8,0,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
+                    <StackPanel VerticalAlignment="Top">
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="Xung cao nhất Windows báo theo mẫu. Khi chưa có mẫu, hiển thị xung lúc khởi động từ firmware.">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
+                          <Grid>
+                            <Path Data="{StaticResource Nexalyt.IconClock}" Stroke="{DynamicResource Nexalyt.CyanBrush}" Width="15" Height="15"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                          </Grid>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding OverviewCpuClock}" Tag="{DynamicResource Nexalyt.CyanBrush}"
+                                     Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Xung CPU: {0}'}" />
+                          <TextBlock Text="{Binding OverviewCpuClockKind}" FontSize="9" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+                        </StackPanel>
+                      </DockPanel>
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="{Binding OverviewCpuThermalHint}">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
+                          <Grid>
+                            <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}" Width="15" Height="15"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                          </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding OverviewCpuTemperature}" Tag="{DynamicResource Nexalyt.TemperatureBrush}"
+                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Nhiệt CPU: {0}'}" />
+                      </DockPanel>
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="{Binding OverviewCpuThermalHint}">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
+                          <Grid>
+                            <Path Data="{StaticResource Nexalyt.IconEnergy}" Stroke="{DynamicResource Nexalyt.StorageAccentBrush}" Width="15" Height="15"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                          </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding OverviewCpuPower}" Tag="{DynamicResource Nexalyt.StorageAccentBrush}"
+                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Công suất CPU: {0}'}" />
+                      </DockPanel>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </GroupBox>
+              <GroupBox Header="RAM" Style="{StaticResource Nexalyt.SensorCard}" AutomationProperties.Name="RAM">
+                <GroupBox.Resources>
+                  <BooleanToVisibilityConverter x:Key="RamDeviceVisibility" />
+                </GroupBox.Resources>
+                <GroupBox.HeaderTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                      <Border Style="{StaticResource Nexalyt.SensorGlyphTile}"><Path Data="{StaticResource Nexalyt.IconMemoryStick}" Stroke="{DynamicResource Nexalyt.VioletBrush}" Width="16" Height="16"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Border>
+                      <TextBlock Text="{Binding}" Style="{StaticResource Nexalyt.SensorTitle}" />
+
+                    </StackPanel>
+                  </DataTemplate>
+                </GroupBox.HeaderTemplate>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="95" /></Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,7,0" VerticalAlignment="Top">
+                    <StackPanel Orientation="Horizontal" ToolTip="Mức sử dụng RAM">
+                      <local:MetricDial Width="49" Height="49" Margin="0,0,8,0" IsHitTestVisible="False"
+                          Value="{Binding OverviewRam.NumericValue}" Track="{DynamicResource Nexalyt.ControlBrush}" Fill="{DynamicResource Nexalyt.VioletBrush}" />
+                      <WrapPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding OverviewRam.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Tag="{DynamicResource Nexalyt.VioletBrush}"
+                                   Style="{StaticResource Nexalyt.SensorHeroReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Mức sử dụng RAM: {0}'}" />
+                        <TextBlock Text="%" Tag="{Binding OverviewRam.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.SensorPercent}" />
+                      </WrapPanel>
+                    </StackPanel>
+                    <DockPanel ToolTip="RAM vật lý đã dùng / tổng dung lượng Windows báo cáo." Margin="0,6,0,0" LastChildFill="True">
+                      <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}"><Path Data="{StaticResource Nexalyt.IconMemoryStick}" Stroke="{DynamicResource Nexalyt.VioletBrush}" Width="13" Height="13"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Border>
+                      <TextBlock Text="{Binding OverviewRamCapacity}" Tag="{DynamicResource Nexalyt.VioletBrush}" Style="{StaticResource Nexalyt.SensorReading}"
+                                 AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='RAM đã dùng / tổng: {0}'}" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding OverviewRamInstalled}"
+                               Style="{StaticResource Nexalyt.MetricNote}" Margin="0,3,0,0" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Padding="8,0,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
+                    <StackPanel VerticalAlignment="Top">
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="{Binding OverviewFirstDimmHint}">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
+                          <Grid>
+                            <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}" Width="11" Height="14"
+                                  Stretch="Uniform" StrokeThickness="1.55" HorizontalAlignment="Left" Margin="3,0,0,0" />
+                            <TextBlock Text="1" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Nexalyt.TemperatureBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,3,2" />
+                          </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding OverviewFirstDimmTemperature}" Tag="{DynamicResource Nexalyt.TemperatureBrush}"
+                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Nhiệt RAM nguồn 1: {0}'}" />
+                      </DockPanel>
+                      <DockPanel Margin="0,2" LastChildFill="True" Visibility="{Binding OverviewHasSecondMemoryDevice, Converter={StaticResource RamDeviceVisibility}}"
+                                ToolTip="{Binding OverviewSecondDimmHint}">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
+                          <Grid>
+                            <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}" Width="11" Height="14"
+                                  Stretch="Uniform" StrokeThickness="1.55" HorizontalAlignment="Left" Margin="3,0,0,0" />
+                            <TextBlock Text="2" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Nexalyt.TemperatureBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,3,2" />
+                          </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding OverviewSecondDimmTemperature}" Tag="{DynamicResource Nexalyt.TemperatureBrush}"
+                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Nhiệt RAM nguồn 2: {0}'}" />
+                      </DockPanel>
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="Tốc độ RAM được cấu hình theo firmware (MT/s). Giá trị cập nhật khi mở ứng dụng.">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
+                          <Grid>
+                            <Path Data="{StaticResource Nexalyt.IconBus}" Stroke="{DynamicResource Nexalyt.VioletBrush}" Width="15" Height="15"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                          </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding OverviewRamSpeed}" Tag="{DynamicResource Nexalyt.VioletBrush}"
+                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Tốc độ RAM cấu hình: {0}'}" />
+                      </DockPanel>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </GroupBox>
+              <GroupBox Header="GPU" Style="{StaticResource Nexalyt.SensorCard}" AutomationProperties.Name="GPU">
+                <GroupBox.HeaderTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                      <Border Style="{StaticResource Nexalyt.SensorGlyphTile}"><Path Data="{StaticResource Nexalyt.IconGraphicsCard}" Stroke="{DynamicResource Nexalyt.PositiveBrush}" Width="16" Height="16"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Border>
+                      <TextBlock Text="{Binding}" Style="{StaticResource Nexalyt.SensorTitle}" />
+                      <ListBox ItemsSource="{Binding DataContext.OverviewGpuChoices, RelativeSource={RelativeSource AncestorType=Window}}"
+                               SelectedValue="{Binding DataContext.SelectedOverviewGpuKey, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                               SelectedValuePath="Key" Style="{StaticResource Nexalyt.GpuSelector}" AutomationProperties.Name="Chọn nguồn GPU">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate DataType="{x:Type local:MainViewModel+OverviewGpuChoice}">
+                            <TextBlock Text="{Binding Number}" ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}" />
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </StackPanel>
+                  </DataTemplate>
+                </GroupBox.HeaderTemplate>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="95" /></Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,7,0" VerticalAlignment="Top">
+                    <StackPanel Orientation="Horizontal" ToolTip="{Binding OverviewGpuDataHint}">
+                      <local:MetricDial Width="49" Height="49" Margin="0,0,8,0" IsHitTestVisible="False"
+                          Value="{Binding OverviewGpu.Observation.Measurement.Value}" Track="{DynamicResource Nexalyt.ControlBrush}" Fill="{DynamicResource Nexalyt.PositiveBrush}" />
+                      <WrapPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding OverviewGpu.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Tag="{DynamicResource Nexalyt.PositiveBrush}"
+                                   Style="{StaticResource Nexalyt.SensorHeroReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Mức sử dụng GPU: {0}'}" />
+                        <TextBlock Text="%" Tag="{Binding OverviewGpu.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.SensorPercent}" />
+                      </WrapPanel>
+                    </StackPanel>
+                    <DockPanel ToolTip="{Binding OverviewGpuMemoryLabel}" Margin="0,6,0,0" LastChildFill="True">
+                      <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}"><Path Data="{StaticResource Nexalyt.IconMemoryStick}" Stroke="{DynamicResource Nexalyt.PositiveBrush}" Width="13" Height="13"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Border>
+                      <StackPanel>
+                        <TextBlock Text="{Binding OverviewGpuMemory}" Tag="{DynamicResource Nexalyt.PositiveBrush}" Style="{StaticResource Nexalyt.SensorReading}" />
+                        <TextBlock Text="{Binding OverviewGpuMemoryLabel}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="11" />
+                      </StackPanel>
+                    </DockPanel>
+                    <TextBlock Text="{Binding OverviewGpuStatus}" Style="{StaticResource Nexalyt.MetricNote}" Margin="0,3,0,0"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                      <TextBlock.ToolTip>
+                        <StackPanel MaxWidth="330">
+                          <TextBlock Text="{Binding OverviewGpuStatus}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding OverviewGpuDataHint}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </TextBlock.ToolTip>
+                    </TextBlock>
+                    <TextBlock Text="{Binding OverviewGpuPowerState}" ToolTip="{Binding OverviewGpuPowerStateHint}"
+                               Style="{StaticResource Nexalyt.MetricNote}" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Padding="8,0,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
+                    <StackPanel VerticalAlignment="Top">
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="{Binding OverviewGpuClockHint}">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
+                          <Grid>
+                            <Path Data="{StaticResource Nexalyt.IconClock}" Stroke="{DynamicResource Nexalyt.CyanBrush}" Width="15" Height="15"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                          </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding OverviewGpuClock}" Tag="{DynamicResource Nexalyt.CyanBrush}"
+                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Xung nhân GPU: {0}'}" />
+                      </DockPanel>
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="Nhiệt độ GPU đang chọn, theo nguồn hiện có.">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
+                          <Grid>
+                            <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}" Width="15" Height="15"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                          </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding OverviewGpuTemperature}" Tag="{DynamicResource Nexalyt.TemperatureBrush}"
+                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Nhiệt GPU: {0}'}" />
+                      </DockPanel>
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="Công suất GPU đang chọn, theo nguồn hiện có.">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
+                          <Grid>
+                            <Path Data="{StaticResource Nexalyt.IconEnergy}" Stroke="{DynamicResource Nexalyt.StorageAccentBrush}" Width="15" Height="15"
+                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                          </Grid>
+                        </Border>
+                        <TextBlock Text="{Binding OverviewGpuPower}" Tag="{DynamicResource Nexalyt.StorageAccentBrush}"
+                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Công suất GPU: {0}'}" />
+                      </DockPanel>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </GroupBox>
+      </UniformGrid>
+          <Border Grid.Row="1" Margin="0,0,0,10" Padding="12,9,12,10" CornerRadius="11" BorderThickness="1"
+                  Background="{DynamicResource Nexalyt.PanelBrush}">
+            <Border.BorderBrush>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#AD467DEF" Offset="0" /><GradientStop Color="#9258AA" Offset="0.37" />
+                <GradientStop Color="#436AB3" Offset="1" />
+              </LinearGradientBrush>
+            </Border.BorderBrush>
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <Grid Margin="0,0,0,5">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <WrapPanel Margin="0,0,8,0">
+                  <StackPanel Orientation="Horizontal" Margin="0,3,14,4">
+                    <Path Width="16" Height="16" Margin="0,0,6,0" Stretch="Uniform" StrokeThickness="1.7"
+                          Stroke="{DynamicResource Nexalyt.VioletBrush}" Data="{StaticResource Nexalyt.IconPulse}" />
+                    <TextBlock Text="Hiệu năng thời gian thực" FontSize="15" FontWeight="SemiBold"
+                               AutomationProperties.HeadingLevel="Level2" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Margin="0,3,6,0">
+                    <CheckBox Content="CPU" IsChecked="{Binding LiveTrend.ShowCpu, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.AccentBrush}"
+                              Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="CPU" ToolTip="Mức sử dụng CPU (%)" />
+                    <CheckBox Content="RAM" IsChecked="{Binding LiveTrend.ShowRam, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.VioletBrush}"
+                              Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="RAM" ToolTip="Mức sử dụng RAM vật lý (%)" />
+                    <CheckBox Content="GPU" IsChecked="{Binding LiveTrend.ShowGpu, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.PositiveBrush}"
+                              Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="GPU 1, card rời" ToolTip="Mức sử dụng GPU 1 (card rời) nếu nguồn có số liệu." />
+                    <CheckBox Content="Ổ đĩa I/O" IsChecked="{Binding LiveTrend.ShowDisk, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.StorageAccentBrush}"
+                              Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="Ổ đĩa I/O" ToolTip="Đọc và ghi theo bộ đếm PDH, MB/s. Không phải phần trăm hoạt động." />
+                  </StackPanel>
+                </WrapPanel>
+                <UniformGrid Grid.Column="1" Columns="3" HorizontalAlignment="Right" VerticalAlignment="Top">
+                  <RadioButton Content="1 phút" GroupName="LiveRange" IsChecked="{Binding LiveTrend.OneMinute, Mode=TwoWay}"
+                               Style="{StaticResource Nexalyt.LiveTrendRange}" AutomationProperties.Name="Xem 1 phút gần nhất" />
+                  <RadioButton Content="3 phút" GroupName="LiveRange" IsChecked="{Binding LiveTrend.ThreeMinutes, Mode=TwoWay}"
+                               Style="{StaticResource Nexalyt.LiveTrendRange}" AutomationProperties.Name="Xem 3 phút gần nhất" />
+                  <RadioButton Content="5 phút" GroupName="LiveRange" IsChecked="{Binding LiveTrend.FiveMinutes, Mode=TwoWay}"
+                               Style="{StaticResource Nexalyt.LiveTrendRange}" AutomationProperties.Name="Xem 5 phút gần nhất" />
+                </UniformGrid>
+              </Grid>
+              <local:LivePerformanceChart x:Name="OverviewLiveChart" Grid.Row="1" Trend="{Binding LiveTrend}" MinHeight="135"
+                    FontFamily="Segoe UI" Background="{DynamicResource Nexalyt.PanelBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}"
+                    AutomationProperties.Name="Biểu đồ hiệu năng thời gian thực"
+                    AutomationProperties.HelpText="CPU, RAM và GPU theo phần trăm; đọc và ghi đĩa theo MB/s ở trục phải. Di chuột lên mẫu để xem thời gian UTC." />
+              <Border Grid.Row="2" Padding="0,6,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
+                <StackPanel>
+                  <TextBlock Text="Min / Avg / Max" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" Margin="0,0,0,2" />
+                  <UniformGrid Columns="4">
+                    <StackPanel Margin="0,0,6,0">
+                      <TextBlock Text="CPU · %" Foreground="{DynamicResource Nexalyt.AccentBrush}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding LiveTrend.CpuSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,6,0">
+                      <TextBlock Text="RAM · %" Foreground="{DynamicResource Nexalyt.VioletBrush}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding LiveTrend.RamSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,6,0">
+                      <TextBlock Text="GPU 1 · %" Foreground="{DynamicResource Nexalyt.PositiveBrush}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding LiveTrend.GpuSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Text="Ổ đĩa · MB/s" Foreground="{DynamicResource Nexalyt.StorageAccentBrush}" FontWeight="SemiBold"
+                                 ToolTip="{Binding LiveTrend.DiskLabel}" />
+                      <TextBlock Text="{Binding LiveTrend.ReadSummary, StringFormat='Đọc {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
+                      <TextBlock Text="{Binding LiveTrend.WriteSummary, StringFormat='Ghi {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
+                    </StackPanel>
+                  </UniformGrid>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Border>
+          <Grid x:Name="OverviewLowerCards" Grid.Row="2" SizeChanged="OnOverviewFitChanged">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="304" /></Grid.ColumnDefinitions>
+          <GroupBox Header="Tiến trình tiêu thụ tài nguyên" Padding="12,9">
+            <GroupBox.HeaderTemplate>
+              <DataTemplate>
+                <DockPanel>
+                  <Path Width="16" Height="16" Margin="0,0,7,0" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.CyanBrush}"
+                        StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="{StaticResource Nexalyt.IconHardware}" />
+                  <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" />
+                </DockPanel>
+              </DataTemplate>
+            </GroupBox.HeaderTemplate>
+            <StackPanel TextElement.FontSize="12">
+              <DockPanel Margin="0,0,0,3">
+                <Button DockPanel.Dock="Right" Content="_Làm mới" Click="OnRefreshProcesses" Padding="8,2"
+                        IsEnabled="{Binding CanRefreshProcesses}" AutomationProperties.Name="Làm mới danh sách tiến trình"
+                        Style="{DynamicResource Nexalyt.ActionButton}" />
+                <TextBlock Text="RAM cư trú · tối đa 5 tiến trình" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Nexalyt.MutedBrush}"
+                           ToolTip="Working set gồm cả các trang chia sẻ. Chỉ đọc khi bạn bấm Làm mới." />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding ProcessResources}" AutomationProperties.Name="Tiến trình theo RAM cư trú">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="{x:Type local:ProcessResourceRow}">
+                    <Border Padding="0,3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding WorkingSetDisplay}"
+                                   Margin="8,0,0,0" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                      </DockPanel>
+                    </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-            </StackPanel>
-          </Expander>
-        </StackPanel>
-      </GroupBox>
-          <GroupBox Header="Recording" Margin="0,0,0,12">
-            <StackPanel>
-              <TextBlock Text="{Binding RecordingHeadline}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
-              <TextBlock Text="Stopping a recording keeps Live running." Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
-              <WrapPanel>
-                <Button Content="Start recording" AutomationProperties.Name="Start recording from Overview" Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}" Style="{DynamicResource Nexalyt.PrimaryButton}" />
-                <Button Content="Stop" Click="OnStopRecording" IsEnabled="{Binding CanStopRecording}" Style="{DynamicResource Nexalyt.ActionButton}" AutomationProperties.Name="Stop recording and keep Live running" />
-              </WrapPanel>
+              <TextBlock Text="{Binding ProcessResourcesStatus}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                         ToolTip="{Binding ProcessResourcesStatus}" AutomationProperties.LiveSetting="Polite"
+                         Foreground="{DynamicResource Nexalyt.MutedBrush}" />
             </StackPanel>
           </GroupBox>
-          <GroupBox Header="RAM sessions" Margin="0,0,0,12">
+          <GroupBox Grid.Column="1" Margin="10,0,0,0" Header="Cảnh báo &amp; Trạng thái" Padding="12,9">
+            <GroupBox.HeaderTemplate>
+              <DataTemplate>
+                <DockPanel><Path Width="19" Height="19" Margin="0,0,9,0" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.PositiveBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 10,2 L 17,5 V 10 C 17,14 14,17 10,19 C 6,17 3,14 3,10 V 5 Z M 6.5,10 L 9,12.5 L 13.5,8" VerticalAlignment="Center" /><TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" /></DockPanel>
+              </DataTemplate>
+            </GroupBox.HeaderTemplate>
             <StackPanel>
-              <TextBlock Text="No RAM sessions yet." Foreground="{DynamicResource Nexalyt.MutedBrush}">
+              <StackPanel.Resources>
+                <Style x:Key="OverviewStatusRow" TargetType="DockPanel">
+                  <Setter Property="Margin" Value="0,0,0,5" />
+                  <Setter Property="TextElement.FontSize" Value="12" />
+                </Style>
+                <Style x:Key="OverviewStatusTile" TargetType="Border">
+                  <Setter Property="Width" Value="18" /><Setter Property="Height" Value="18" />
+                  <Setter Property="CornerRadius" Value="9" /><Setter Property="Margin" Value="0,0,7,0" />
+                  <Setter Property="Background" Value="#173650" />
+                  <Style.Triggers>
+                    <Trigger Property="Tag" Value="Live"><Setter Property="Background" Value="#134936" /></Trigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Resources>
+              <DockPanel Style="{StaticResource OverviewStatusRow}">
+                <Border DockPanel.Dock="Left" Style="{StaticResource OverviewStatusTile}" Tag="{Binding LiveIndicator}">
+                  <Path Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.7" StrokeStartLineCap="Round">
+                    <Path.Style>
+                      <Style TargetType="Path">
+                        <Setter Property="Stroke" Value="{DynamicResource Nexalyt.AccentBrush}" />
+                        <Setter Property="Data" Value="{StaticResource Nexalyt.IconPulse}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding LiveIndicator}" Value="Live">
+                            <Setter Property="Stroke" Value="{DynamicResource Nexalyt.PositiveBrush}" />
+                            <Setter Property="Data" Value="M 2,5 L 4,7 L 8,3" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Path.Style>
+                  </Path>
+                </Border>
+                <TextBlock Text="{Binding LiveIndicator, StringFormat='Giám sát · {0}'}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+              </DockPanel>
+              <DockPanel Style="{StaticResource OverviewStatusRow}">
+                <Border DockPanel.Dock="Left" Style="{StaticResource OverviewStatusTile}">
+                  <Path Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.6"
+                        Stroke="{DynamicResource Nexalyt.AccentBrush}" Data="{StaticResource Nexalyt.IconAbout}" />
+                </Border>
+                <TextBlock Text="Nhiệt độ hệ thống · N/A" ToolTip="Chưa có đánh giá nhiệt độ toàn hệ thống." VerticalAlignment="Center" />
+              </DockPanel>
+              <DockPanel Style="{StaticResource OverviewStatusRow}">
+                <Border DockPanel.Dock="Left" Style="{StaticResource OverviewStatusTile}">
+                  <Path Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.6"
+                        Stroke="{DynamicResource Nexalyt.AccentBrush}" Data="{StaticResource Nexalyt.IconStorage}" />
+                </Border>
+                <TextBlock Text="{Binding OverviewStorageHealthLabel}" ToolTip="{Binding StorageHealthSummary}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+              <DockPanel Style="{StaticResource OverviewStatusRow}">
+                <Border DockPanel.Dock="Left" Style="{StaticResource OverviewStatusTile}">
+                  <Path Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.6"
+                        Stroke="{DynamicResource Nexalyt.AccentBrush}" Data="{StaticResource Nexalyt.IconAbout}" />
+                </Border>
+                <TextBlock Text="Cảnh báo hiệu năng · Đang phát triển" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+              <Expander x:Name="MonitorStatusDetails" Header="Chi tiết giám sát">
+                <Expander.Style>
+                  <Style TargetType="Expander" BasedOn="{StaticResource Nexalyt.AdvancedDetails}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsPrivatePreview}" Value="False"><Setter Property="IsExpanded" Value="True" /></DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Expander.Style>
+                <StackPanel x:Name="RefreshPanel">
+                  <TextBlock Text="{Binding Status}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,5" TextWrapping="Wrap"
+                             AutomationProperties.LiveSetting="Polite" />
+                  <TextBlock TextWrapping="Wrap" Margin="0,0,0,5" AutomationProperties.LiveSetting="Polite">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="11" />
+                        <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
+                        <Setter Property="Text" Value="{Binding RefreshGuidance}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsUnactivatedPreview}" Value="True">
+                            <Setter Property="Text" Value="Bản xem giao diện chưa có phiên giám sát đang chạy." />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <WrapPanel Margin="0,0,0,16">
+                    <WrapPanel.Style>
+                      <Style TargetType="WrapPanel">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsPrivatePreview}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </WrapPanel.Style>
+                    <Button x:Name="StartMonitoringButton" Content="_Start Monitoring" Click="OnStartMonitoring" IsEnabled="{Binding CanStartMonitoring}"
+                            AutomationProperties.Name="Start bounded CPU and RAM monitoring" Style="{DynamicResource Nexalyt.ActionButton}" />
+
+                    <Button x:Name="RefreshButton" Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
+                            AutomationProperties.Name="Refresh inactive observations" Style="{DynamicResource Nexalyt.ActionButton}" />
+                    <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
+                            AutomationProperties.Name="Cancel current refresh" Style="{DynamicResource Nexalyt.ActionButton}" />
+                  </WrapPanel>
+                  <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                    <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
+                  </Expander>
+                </StackPanel>
+              </Expander>
+            </StackPanel>
+          </GroupBox>
+          </Grid>
+        </Grid>
+        <Grid Grid.Column="1" Width="336" Margin="12,0,0,0">
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+          <GroupBox x:Name="SystemOverviewPanel" SizeChanged="OnOverviewFitChanged" Header="Thông tin hệ thống" Margin="0,0,0,10" Padding="12,9">
+            <GroupBox.HeaderTemplate>
+              <DataTemplate>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Width="24" Height="23" MinHeight="0" Padding="0" Margin="0"
+                          Style="{DynamicResource Nexalyt.ActionButton}" Click="OnShowSystemOverviewDetails"
+                          ToolTip="Xem chi tiết hệ thống" AutomationProperties.Name="Xem chi tiết hệ thống">
+                    <Path Width="13" Height="13" Stretch="Uniform" StrokeThickness="1.5"
+                          Stroke="{DynamicResource Nexalyt.MutedBrush}" Data="{StaticResource Nexalyt.IconDetails}" />
+                  </Button>
+                  <Path DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,8,0" Stretch="Uniform" StrokeThickness="1.6"
+                        Stroke="{DynamicResource Nexalyt.CyanBrush}" Data="M 2,3 H 18 V 14 H 2 Z M 10,14 V 18 M 6,18 H 14" />
+                  <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+              </DataTemplate>
+            </GroupBox.HeaderTemplate>
+            <StackPanel>
+              <StackPanel.Resources>
+                <Style x:Key="SystemSummaryRow" TargetType="DockPanel">
+                  <Setter Property="MinHeight" Value="28" />
+                  <Setter Property="Margin" Value="0,0,0,2" />
+                </Style>
+                <Style x:Key="SystemSummaryIcon" TargetType="Path">
+                  <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" />
+                  <Setter Property="Stretch" Value="Uniform" /><Setter Property="StrokeThickness" Value="1.6" />
+                  <Setter Property="Stroke" Value="{DynamicResource Nexalyt.CyanBrush}" />
+                  <Setter Property="Margin" Value="0,0,8,0" />
+                </Style>
+                <Style x:Key="SystemSummaryLabel" TargetType="TextBlock">
+                  <Setter Property="Width" Value="59" /><Setter Property="VerticalAlignment" Value="Center" />
+                  <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
+                </Style>
+                <Style x:Key="SystemSummaryValue" TargetType="TextBlock">
+                  <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="VerticalAlignment" Value="Center" />
+                  <Setter Property="TextWrapping" Value="Wrap" />
+                  <Setter Property="Margin" Value="0,2" />
+                  <Style.Triggers>
+                    <Trigger Property="Text" Value="N/A">
+                      <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
+                    </Trigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Resources>
+              <DockPanel Style="{StaticResource SystemSummaryRow}">
+                <Path Style="{StaticResource SystemSummaryIcon}" Data="M 2,4 L 9,3 V 9 H 2 Z M 11,3 L 18,2 V 9 H 11 Z M 2,11 H 9 V 17 L 2,16 Z M 11,11 H 18 V 18 L 11,17 Z" />
+                <TextBlock Text="Windows" Style="{StaticResource SystemSummaryLabel}" />
+                <TextBlock Text="{Binding Overview.WindowsSummary}" Style="{StaticResource SystemSummaryValue}" />
+              </DockPanel>
+              <DockPanel Style="{StaticResource SystemSummaryRow}">
+                <Path Style="{StaticResource SystemSummaryIcon}" Data="{StaticResource Nexalyt.IconHardware}" />
+                <TextBlock Text="CPU" Style="{StaticResource SystemSummaryLabel}" />
+                <TextBlock Text="{Binding OverviewCpuSummary}" Style="{StaticResource SystemSummaryValue}"
+                           ToolTip="Model và topology do firmware báo cáo. Khi thiếu số đo, số luồng khả dụng là theo tiến trình Nexalyt." />
+              </DockPanel>
+              <DockPanel Style="{StaticResource SystemSummaryRow}">
+                <Path Style="{StaticResource SystemSummaryIcon}" Data="{StaticResource Nexalyt.IconGraphicsCard}" />
+                <TextBlock Text="GPU" Style="{StaticResource SystemSummaryLabel}" />
+                <TextBlock Text="{Binding OverviewGpuLabel}" Style="{StaticResource SystemSummaryValue}"
+                           ToolTip="{Binding Overview.GpuInventoryDetails}" />
+              </DockPanel>
+              <DockPanel Style="{StaticResource SystemSummaryRow}">
+                <Path Style="{StaticResource SystemSummaryIcon}" Data="{StaticResource Nexalyt.IconMemoryStick}" />
+                <TextBlock Text="RAM" Style="{StaticResource SystemSummaryLabel}" />
+                <TextBlock Text="{Binding OverviewMemoryLabel}" Style="{StaticResource SystemSummaryValue}" ToolTip="Tổng RAM lắp đặt và tốc độ cấu hình do firmware báo cáo nếu có." />
+              </DockPanel>
+              <DockPanel Style="{StaticResource SystemSummaryRow}" Margin="0">
+                <Path Style="{StaticResource SystemSummaryIcon}" Data="{StaticResource Nexalyt.IconStorage}" />
+                <TextBlock Text="Ổ đĩa" Style="{StaticResource SystemSummaryLabel}" />
+                <TextBlock Text="{Binding OverviewStorageLabel}" Style="{StaticResource SystemSummaryValue}"
+                           ToolTip="Dung lượng ổ logic hệ thống. Loại, model và sức khỏe thiết bị vật lý cần nguồn xác định riêng." />
+              </DockPanel>
+            </StackPanel>
+          </GroupBox>
+          <GroupBox x:Name="OverviewRecordingCard" Grid.Row="1" SizeChanged="OnOverviewFitChanged" Header="Ghi lại hiệu năng" Margin="0,0,0,10" Padding="12,9">
+            <GroupBox.HeaderTemplate>
+              <DataTemplate>
+                <DockPanel>
+                  <Path DockPanel.Dock="Left" Width="17" Height="17" Margin="0,0,8,0" Stretch="Uniform"
+                        Stroke="{DynamicResource Nexalyt.TemperatureBrush}" StrokeThickness="1.6" Data="{StaticResource Nexalyt.IconNavRecord}" />
+                  <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+              </DataTemplate>
+            </GroupBox.HeaderTemplate>
+            <StackPanel>
+              <DockPanel Margin="0,0,0,7">
+                <Button DockPanel.Dock="Right" Width="32" Height="30" Padding="0" Margin="7,0,0,0" VerticalAlignment="Top"
+                        Click="OnToggleRecordingSettings" Style="{DynamicResource Nexalyt.ActionButton}"
+                        AutomationProperties.Name="Cài đặt ghi phiên" ToolTip="Cài đặt ghi phiên">
+                  <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.6"
+                        Stroke="{DynamicResource Nexalyt.TextBrush}" Data="{StaticResource Nexalyt.IconNavGear}" />
+                </Button>
+                <StackPanel>
+                  <TextBlock Text="{Binding RecordingElapsed}" Style="{StaticResource Nexalyt.DialValue}" AutomationProperties.Name="Thời gian ghi" />
+                  <WrapPanel>
+                    <TextBlock Text="{Binding RecordingCardStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                               Foreground="{DynamicResource Nexalyt.MutedBrush}" ToolTip="{Binding FileRecordingSummary}" Margin="0,0,7,2" />
+                    <TextBlock Text="{Binding RecordingSaveLabel}" Foreground="{DynamicResource Nexalyt.AccentBrush}" />
+                  </WrapPanel>
+                </StackPanel>
+              </DockPanel>
+              <UniformGrid Columns="2">
+                <Button Content="▶  Bắt đầu ghi" AutomationProperties.Name="Bắt đầu ghi phiên"
+                        Click="OnStartRecording" IsEnabled="{Binding CanStartRecording}" Margin="0,0,4,0" Padding="5,7"
+                        Style="{DynamicResource Nexalyt.PrimaryButton}" />
+                <Button Content="■  Dừng" AutomationProperties.Name="Dừng ghi và tiếp tục giám sát"
+                        Click="OnStopRecording" IsEnabled="{Binding CanStopRecording}" Margin="4,0,0,0" Padding="5,7"
+                        Style="{DynamicResource Nexalyt.ActionButton}" />
+              </UniformGrid>
+              <Border x:Name="RecordingSettingsPanel" Visibility="Collapsed" Margin="0,10,0,0" Padding="9,9,9,8" CornerRadius="8"
+                      BorderThickness="1" BorderBrush="{DynamicResource Nexalyt.BorderBrush}" Background="{DynamicResource Nexalyt.SurfaceBrush}">
+                <StackPanel>
+                  <StackPanel.Resources>
+                    <Style x:Key="RecordingOptionSelector" TargetType="ComboBox" BasedOn="{StaticResource Nexalyt.MetricSelector}">
+                      <Setter Property="MinHeight" Value="29" />
+                      <Setter Property="FontSize" Value="12" />
+                    </Style>
+                    <Style x:Key="RecordingOptionCheck" TargetType="CheckBox">
+                      <Setter Property="Tag" Value="{DynamicResource Nexalyt.AccentBrush}" />
+                      <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
+                      <Setter Property="FontSize" Value="12" />
+                      <Setter Property="Margin" Value="0,0,5,5" />
+                      <Setter Property="Padding" Value="6,4" />
+                      <Setter Property="Template">
+                        <Setter.Value>
+                          <ControlTemplate TargetType="CheckBox">
+                            <Border x:Name="Chip" Padding="{TemplateBinding Padding}" CornerRadius="6" BorderThickness="1"
+                                    BorderBrush="{DynamicResource Nexalyt.BorderBrush}" Background="{DynamicResource Nexalyt.PanelBrush}">
+                              <DockPanel>
+                                <Border x:Name="CheckTile" DockPanel.Dock="Left" Width="13" Height="13" CornerRadius="3"
+                                        VerticalAlignment="Center" Margin="0,0,5,0" BorderThickness="1"
+                                        BorderBrush="{DynamicResource Nexalyt.MutedBrush}">
+                                  <Path x:Name="CheckMark" Data="M 1,4 L 3.5,6.5 L 7.5,2" Stretch="None"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" StrokeThickness="1.5"
+                                        Stroke="{DynamicResource Nexalyt.SurfaceBrush}" Visibility="Collapsed" />
+                                </Border>
+                                <ContentPresenter VerticalAlignment="Center" />
+                              </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Nexalyt.ControlBrush}" />
+                                <Setter TargetName="CheckTile" Property="Background" Value="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                                <Setter TargetName="CheckTile" Property="BorderBrush" Value="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                              </Trigger>
+                              <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}" />
+                              </Trigger>
+                              <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}" />
+                              </Trigger>
+                              <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chip" Property="Opacity" Value="0.62" />
+                              </Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </Setter.Value>
+                      </Setter>
+                    </Style>
+                  </StackPanel.Resources>
+                  <Grid IsEnabled="{Binding CanChangeRecordingSettings}">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="2*" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Label Target="{Binding ElementName=RecordingDurationSelector}" Content="Thời lượng tối đa" Padding="0" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="RecordingDurationSelector" Grid.Column="1" Margin="0,0,0,5"
+                              ItemsSource="{Binding RecordingDurationChoices}" SelectedItem="{Binding RecordingDurationMinutes, Mode=TwoWay}"
+                              Style="{StaticResource RecordingOptionSelector}">
+                      <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat='{}{0} phút'}" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Label Grid.Row="1" Target="{Binding ElementName=RecordingIntervalSelector}" Content="Khoảng lấy mẫu" Padding="0" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="RecordingIntervalSelector" Grid.Row="1" Grid.Column="1" Margin="0,0,0,5"
+                              ItemsSource="{Binding RecordingIntervalChoices}" SelectedItem="{Binding RecordingIntervalSeconds, Mode=TwoWay}"
+                              Style="{StaticResource RecordingOptionSelector}" ToolTip="Áp dụng riêng cho Recording. Live tiếp tục theo nhịp hiện tại.">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock>
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding StringFormat='{}{0} giây'}" />
+                                <Style.Triggers><DataTrigger Binding="{Binding}" Value="0"><Setter Property="Text" Value="Theo Live" /></DataTrigger></Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Label Grid.Row="2" Target="{Binding ElementName=RecordingQuotaSelector}" Content="Giới hạn RAM / phiên" Padding="0" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="RecordingQuotaSelector" Grid.Row="2" Grid.Column="1"
+                              ItemsSource="{Binding RecordingRamQuotaChoices}" SelectedItem="{Binding RecordingRamQuotaMiB, Mode=TwoWay}"
+                              IsEnabled="{Binding CanChangeRecordingRamQuota}" Style="{StaticResource RecordingOptionSelector}">
+                      <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat='{}{0} MiB'}" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                  <TextBlock Text="Nhóm dữ liệu" FontSize="12" FontWeight="SemiBold" Margin="0,11,0,5" />
+                  <WrapPanel IsEnabled="{Binding CanChangeRecordingSettings}">
+                    <CheckBox Content="CPU" IsChecked="{Binding RecordCpu}" Tag="{DynamicResource Nexalyt.AccentBrush}" Style="{StaticResource RecordingOptionCheck}" />
+                    <CheckBox Content="RAM" IsChecked="{Binding RecordRam}" Tag="{DynamicResource Nexalyt.VioletBrush}" Style="{StaticResource RecordingOptionCheck}" />
+                    <CheckBox Content="GPU" IsChecked="{Binding RecordGpu}" Tag="{DynamicResource Nexalyt.PositiveBrush}" Style="{StaticResource RecordingOptionCheck}" />
+                    <CheckBox Content="Ổ đĩa" IsChecked="{Binding RecordDisk}" Tag="{DynamicResource Nexalyt.StorageAccentBrush}" Style="{StaticResource RecordingOptionCheck}" />
+                    <CheckBox Content="Pin / nguồn" IsChecked="{Binding RecordPower}" Tag="{DynamicResource Nexalyt.CyanBrush}" Style="{StaticResource RecordingOptionCheck}" />
+                  </WrapPanel>
+                  <TextBlock Text="Chọn ít nhất một nhóm để ghi." Margin="0,0,0,4">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Nexalyt.MetricNote}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding HasRecordingMetrics}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Text="Lưu trữ" FontSize="12" FontWeight="SemiBold" Margin="0,6,0,5" />
+                  <CheckBox Content="Lưu thêm một bản xuống đĩa" IsChecked="{Binding SaveRecordingToDisk}" IsEnabled="{Binding CanChooseFileRecording}"
+                            AutomationProperties.Name="Lưu phiên vào thư mục được phê duyệt" Style="{StaticResource RecordingOptionCheck}"
+                            Margin="0,0,0,6" HorizontalAlignment="Left" />
+                  <Border Background="{DynamicResource Nexalyt.PanelBrush}" Padding="7,6" CornerRadius="6">
+                    <StackPanel>
+                      <TextBlock Text="{Binding RecordingQuotaLabel}" Style="{StaticResource Nexalyt.MetricNote}" FontWeight="SemiBold" />
+                      <TextBlock Text="Tự dừng khi đến giới hạn." Style="{StaticResource Nexalyt.MetricNote}" Margin="0,2,0,0" />
+                      <TextBlock Text="Chưa có thư mục ghi đĩa được phê duyệt." Margin="0,3,0,0">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock" BasedOn="{StaticResource Nexalyt.MetricNote}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding HasApprovedRecordingStorage}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </GroupBox>
+          <GroupBox x:Name="OverviewQuickHistory" Grid.Row="2" Header="Lịch sử nhanh" Padding="12,9" MinHeight="68" SizeChanged="OnQuickHistorySizeChanged">
+            <GroupBox.HeaderTemplate>
+              <DataTemplate>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Xem tất cả →" Click="OnShowHistory" AutomationProperties.Name="Xem tất cả phiên ghi"
+                          Style="{DynamicResource Nexalyt.ActionButton}" Margin="5,0,0,0" Padding="2,1" FontSize="12"
+                          Foreground="{DynamicResource Nexalyt.AccentBrush}" Background="Transparent" BorderBrush="Transparent" />
+                  <Path DockPanel.Dock="Left" Width="17" Height="17" Margin="0,0,8,0" Stretch="Uniform" StrokeThickness="1.6"
+                        Stroke="{DynamicResource Nexalyt.AccentBrush}" Data="{StaticResource Nexalyt.IconClock}" />
+                  <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+              </DataTemplate>
+            </GroupBox.HeaderTemplate>
+            <StackPanel>
+              <TextBlock Text="Chưa có phiên ghi.">
                 <TextBlock.Style>
-                  <Style TargetType="TextBlock">
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Nexalyt.MetricNote}">
                     <Setter Property="Visibility" Value="Collapsed" />
                     <Style.Triggers><DataTrigger Binding="{Binding RecordedSessions.Count}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
                   </Style>
                 </TextBlock.Style>
               </TextBlock>
-              <ItemsControl ItemsSource="{Binding RecordedSessions}">
+              <ItemsControl ItemsSource="{Binding RecentRecordedSessions}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="{x:Type local:RamRecordingSession}">
-                    <Button Content="{Binding Label}" HorizontalAlignment="Left" Click="OnShowRamSession"
-                            IsEnabled="{Binding DataContext.CanSelectRecordedSession, RelativeSource={RelativeSource AncestorType=Window}}"
-                            Style="{DynamicResource Nexalyt.ActionButton}" />
+                    <Button Click="OnShowRamSession" IsEnabled="{Binding DataContext.CanSelectRecordedSession, RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="{Binding Title}" ToolTip="Mở phiên trong Lịch sử &amp; Ghi lại"
+                            Height="38" Margin="0,0,0,3" Padding="6,4" HorizontalContentAlignment="Stretch"
+                            Style="{DynamicResource Nexalyt.ActionButton}" Background="Transparent" BorderBrush="Transparent">
+                      <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                          <Border x:Name="SessionRow" CornerRadius="6" Padding="{TemplateBinding Padding}" BorderThickness="1"
+                                  BorderBrush="Transparent" Background="{TemplateBinding Background}">
+                            <ContentPresenter />
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SessionRow" Property="Background" Value="{DynamicResource Nexalyt.ControlBrush}" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SessionRow" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="SessionRow" Property="Opacity" Value="0.55" /></Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Button.Template>
+                      <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="26" Height="26" Margin="0,0,8,0" CornerRadius="5" Background="{DynamicResource Nexalyt.ControlBrush}">
+                          <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.65"
+                                Stroke="{DynamicResource Nexalyt.PositiveBrush}" Data="{StaticResource Nexalyt.IconHistory}" />
+                        </Border>
+                        <Path DockPanel.Dock="Right" Width="7" Height="12" VerticalAlignment="Center" Margin="7,0,0,0"
+                              Stroke="{DynamicResource Nexalyt.MutedBrush}" StrokeThickness="1.5" Stretch="Uniform" Data="M 1,1 L 6,6 L 1,11" />
+                        <StackPanel>
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Summary}" Style="{StaticResource Nexalyt.MetricNote}" />
+                        </StackPanel>
+                      </DockPanel>
+                    </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Button Content="View all sessions" AutomationProperties.Name="View all recording sessions" Click="OnShowHistory" HorizontalAlignment="Left" Margin="0,8,0,0" Style="{DynamicResource Nexalyt.ActionButton}" />
             </StackPanel>
           </GroupBox>
-        </StackPanel>
+        </Grid>
       </Grid>
-          </StackPanel>
-          </ScrollViewer>
+          </Grid>
+          </Viewbox>
+          </Grid>
         </TabItem>
         <TabItem x:Name="HardwareTab" Header="Hard_ware Monitor" Tag="{StaticResource Nexalyt.IconHardware}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="GPU and storage sources">
           <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto">
@@ -527,13 +1155,13 @@
         <TabItem x:Name="GamingTab" Header="_Gaming Lab" Content="Gaming Lab"
                  Tag="{StaticResource Nexalyt.IconGaming}" Style="{DynamicResource Nexalyt.NavigationTab}"
                  AutomationProperties.ItemStatus="Coming soon" ContentTemplate="{StaticResource Nexalyt.ComingSoonPage}" />
-        <TabItem x:Name="RecommendationsTab" Header="Diagnostics &amp; R_ecommendations" Content="Diagnostics &amp; Recommendations"
+        <TabItem x:Name="RecommendationsTab" Header="Chẩn đoán &amp; Đề _xuất" Content="Diagnostics &amp; Recommendations"
                  Tag="{StaticResource Nexalyt.IconPulse}" Style="{DynamicResource Nexalyt.NavigationTab}"
                  AutomationProperties.ItemStatus="Coming soon" ContentTemplate="{StaticResource Nexalyt.ComingSoonPage}" />
-        <TabItem x:Name="OptimizationTab" Header="Cleanup &amp; Optimiz_ation" Content="Cleanup &amp; Optimization"
+        <TabItem x:Name="OptimizationTab" Header="Dọn dẹp &amp; Tối ư_u" Content="Cleanup &amp; Optimization"
                  Tag="{StaticResource Nexalyt.IconCleanup}" Style="{DynamicResource Nexalyt.NavigationTab}"
                  AutomationProperties.ItemStatus="Coming soon" ContentTemplate="{StaticResource Nexalyt.ComingSoonPage}" />
-        <TabItem x:Name="HistoryTab" Header="_History &amp; Recording" Tag="{StaticResource Nexalyt.IconHistory}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="History and RAM recording">
+        <TabItem x:Name="HistoryTab" Header="_Lịch sử &amp; Ghi lại" Tag="{StaticResource Nexalyt.IconNavRecord}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="History and RAM recording">
           <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto">
           <StackPanel>
       <TextBlock Text="History &amp; recording" Style="{StaticResource Nexalyt.PageTitle}" />
@@ -720,7 +1348,7 @@
           </StackPanel>
           </ScrollViewer>
         </TabItem>
-        <TabItem x:Name="ReportsTab" Header="_Reports" Tag="{StaticResource Nexalyt.IconDetails}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Reports">
+        <TabItem x:Name="ReportsTab" Header="_Báo cáo" Tag="{StaticResource Nexalyt.IconNavReports}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Reports">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
               <TextBlock Text="Reports" Style="{StaticResource Nexalyt.PageTitle}" />
@@ -736,7 +1364,78 @@
             </StackPanel>
           </ScrollViewer>
         </TabItem>
-        <TabItem x:Name="DetailsTab" Header="Advanced _Details" Tag="{StaticResource Nexalyt.IconDetails}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Lifecycle and resource diagnostics">
+        <TabItem x:Name="SystemInformationTab" Visibility="Collapsed" IsTabStop="False"
+                 Header="Thông tin hệ thống" Style="{DynamicResource Nexalyt.NavigationTab}">
+          <DockPanel x:Name="SystemInformationPage" AutomationProperties.Name="Thông tin hệ thống">
+            <DockPanel.Resources>
+              <Style x:Key="SystemInformationColumns" TargetType="UniformGrid">
+                <Setter Property="Columns" Value="2" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding NarrowLayout, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                    <Setter Property="Columns" Value="1" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+              <Style x:Key="SystemInformationCard" TargetType="GroupBox" BasedOn="{StaticResource Nexalyt.Panel}">
+                <Setter Property="Padding" Value="16,13" />
+                <Setter Property="Margin" Value="0,0,12,12" />
+              </Style>
+              <Style x:Key="SystemInformationValue" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="17" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+              </Style>
+              <Style x:Key="SystemInformationNote" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="0,5,0,0" />
+              </Style>
+            </DockPanel.Resources>
+            <Grid DockPanel.Dock="Top" Margin="0,0,12,14">
+              <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <TextBlock Text="Chi tiết hệ thống" Style="{StaticResource Nexalyt.PageTitle}" TextWrapping="Wrap"
+                         Margin="0,0,12,0" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
+              <Button x:Name="SystemInformationBackButton" Grid.Column="1" Click="OnBackFromSystemOverviewDetails"
+                      Content="_Quay về" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0"
+                      VerticalAlignment="Top" AutomationProperties.Name="Quay về Tổng quan" />
+            </Grid>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <UniformGrid Style="{StaticResource SystemInformationColumns}">
+                  <GroupBox Header="Windows" Style="{StaticResource SystemInformationCard}">
+                    <TextBlock Text="{Binding Overview.WindowsSummary}" Style="{StaticResource SystemInformationValue}" />
+                  </GroupBox>
+                  <GroupBox Header="Bộ xử lý (CPU)" Style="{StaticResource SystemInformationCard}">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Overview.ProcessorModel, TargetNullValue='Chưa xác định được model'}" Style="{StaticResource SystemInformationValue}" />
+                      <TextBlock Text="{Binding Overview.ProcessorTopology, TargetNullValue='Chưa xác định được số nhân và luồng'}" Style="{StaticResource SystemInformationNote}" />
+                    </StackPanel>
+                  </GroupBox>
+                  <GroupBox Header="Đồ họa (GPU)" Style="{StaticResource SystemInformationCard}">
+                    <TextBlock Text="{Binding Overview.GpuInventoryDetails, TargetNullValue='Chưa xác định được adapter GPU'}"
+                               Style="{StaticResource SystemInformationValue}" LineHeight="25" />
+                  </GroupBox>
+                  <GroupBox Header="Bộ nhớ (RAM)" Style="{StaticResource SystemInformationCard}">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Overview.InstalledMemory, TargetNullValue='Chưa xác định được dung lượng'}"
+                                 Style="{StaticResource SystemInformationValue}" />
+                      <TextBlock Text="{Binding Overview.MemoryConfiguration, TargetNullValue='Chưa xác định được loại hoặc tốc độ RAM'}"
+                                 Style="{StaticResource SystemInformationNote}" />
+                    </StackPanel>
+                  </GroupBox>
+                </UniformGrid>
+                <GroupBox Header="Ổ Windows (ổ logic)" Style="{StaticResource SystemInformationCard}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Overview.VolumeInventory, TargetNullValue='Chưa xác định được ổ Windows'}" Style="{StaticResource SystemInformationValue}" />
+                    <TextBlock Text="{Binding Overview.VolumeFileSystem, StringFormat='Hệ thống tệp · {0}', TargetNullValue=N/A}" Style="{StaticResource SystemInformationNote}" />
+                    <TextBlock Text="{Binding Overview.VolumeFreeCapacity, StringFormat='Còn trống khi mở ứng dụng · {0}', TargetNullValue=N/A}" Style="{StaticResource SystemInformationNote}" />
+                  </StackPanel>
+                </GroupBox>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </TabItem>
+        <TabItem x:Name="DetailsTab" Visibility="Collapsed" IsTabStop="False" Header="Chi tiết _nâng cao" Tag="{StaticResource Nexalyt.IconDetails}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Lifecycle and resource diagnostics">
           <ScrollViewer x:Name="DetailsScroll" VerticalScrollBarVisibility="Auto">
           <StackPanel>
       <TextBlock Text="Advanced details" Style="{StaticResource Nexalyt.PageTitle}" />
@@ -762,7 +1461,7 @@
           </StackPanel>
           </ScrollViewer>
         </TabItem>
-        <TabItem x:Name="SettingsTab" Header="Se_ttings" Tag="{StaticResource Nexalyt.IconSettings}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Nexalyt settings" Content="{Binding}">
+        <TabItem x:Name="SettingsTab" Header="_Cài đặt" Tag="{StaticResource Nexalyt.IconNavGear}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="Nexalyt settings" Content="{Binding}">
           <TabItem.ContentTemplate>
             <DataTemplate>
               <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -780,6 +1479,8 @@
                     <StackPanel>
                       <CheckBox Content="Collect diagnostics in RAM for this session" IsChecked="{Binding DiagnosticsEnabled, Mode=TwoWay}" Margin="0,0,0,8" />
                       <TextBlock Text="Read diagnostics in Advanced details. Session recordings are controlled separately from History &amp; recording." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+                      <Button Content="Chi tiết _nâng cao" AutomationProperties.Name="Mở chi tiết nâng cao" Click="OnShowAdvancedDetails"
+                              HorizontalAlignment="Left" Margin="0,8,0,0" Style="{DynamicResource Nexalyt.ActionButton}" />
                     </StackPanel>
                   </GroupBox>
                 </StackPanel>
@@ -787,7 +1488,7 @@
             </DataTemplate>
           </TabItem.ContentTemplate>
         </TabItem>
-        <TabItem x:Name="AboutTab" Header="A_bout" Tag="{StaticResource Nexalyt.IconAbout}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="About Nexalyt">
+        <TabItem x:Name="AboutTab" Header="_Giới thiệu" Tag="{StaticResource Nexalyt.IconAbout}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="About Nexalyt">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
               <TextBlock Text="About" Style="{StaticResource Nexalyt.PageTitle}" />

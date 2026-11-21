@@ -84,6 +84,23 @@ public sealed class RecordingDashboardTests
     }
 
     [TestMethod]
+    public void RecordingMetricSelectionKeepsFileFormatAndOmitsExcludedValuesAndSources()
+    {
+        var source = HistorySourcesTests.FrameWithSources(1);
+        var catalog = source.Observations.Select(item => item.Capability).ToArray();
+        var projected = MainViewModel.ProjectRecordingFrame(source, MainViewModel.RecordingMetrics.Cpu, catalog);
+        Assert.IsNotNull(projected);
+        var decoded = RecordingCodec.Project(CollectorProfile.CpuRamName, projected, out _);
+        Assert.AreEqual(source.Observations[0].Measurement.Value, decoded.Observations[0].Measurement.Value);
+        Assert.IsNull(decoded.Observations[1].Measurement.Value);
+        Assert.IsNull(decoded.Sources?.Inventory);
+        Assert.IsNull(decoded.Sources?.Counters);
+        Assert.IsNull(decoded.Sources?.Storage);
+        Assert.IsNotNull(source.Observations[1].Measurement.Value);
+        Assert.IsNotNull(source.Sources?.Counters);
+    }
+
+    [TestMethod]
     public async Task MissingCounterFramesStayMissingRatherThanCarryingTheLastValue()
     {
         var store = new MemoryStore { PlaybackFrames = [HistorySourcesTests.FrameWithSources(1), RecordingArchiveTests.Frame(2, 25)] };

@@ -96,7 +96,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         if ((deployment is not null && enableStorageHealth != (profile?.IncludesStorageHealth == true)) ||
             (profile is not null && enableStorageHealth != profile.IncludesStorageHealth))
         { throw new ArgumentException("StorageProfileOptInMismatch", nameof(enableStorageHealth)); }
-        if ((profile?.IncludesNativeGpu == true) != (deployment?.HasGpuLibraries == true))
+        if ((profile?.IncludesNativeGpu == true) != (deployment?.HasGpuLibraries == true) ||
+            (profile?.IncludesCardSensors == true) != (deployment?.HasCardSensorLibraries == true) ||
+            (profile?.IncludesEnvironmentSensors == true) != (deployment?.HasEnvironmentSensorLibraries == true))
         { throw new ArgumentException("GpuLibraryOptInMismatch", nameof(profile)); }
         _enableStorageHealth = enableStorageHealth;
         _enablePerformanceCounters = enablePerformanceCounters;
@@ -252,8 +254,11 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             if (reply.PerformanceCounters is { } counters)
             {
                 if (!_enablePerformanceCounters) { throw new InvalidDataException("CollectorCounterNotEnabled"); }
-                if (counters.Readings.Any(item => PerformanceCounterReading.IsNativeGpu(item.Kind) &&
-                    (_profile?.IncludesNativeGpu != true || item.Kind >= PerformanceCounterKind.NvidiaMemoryTotal && _deployment?.EnablesNvidia != true)))
+                if (counters.Readings.Any(item =>
+                    PerformanceCounterReading.IsNativeGpu(item.Kind) && _profile?.IncludesNativeGpu != true ||
+                    PerformanceCounterReading.IsNvidia(item.Kind) && _deployment?.EnablesNvidia != true ||
+                    (item.AdapterName is not null || PerformanceCounterReading.IsCardSensor(item.Kind)) && _profile?.IncludesCardSensors != true ||
+                    PerformanceCounterReading.IsEnvironmentSensor(item.Kind) && _profile?.IncludesEnvironmentSensors != true))
                 { throw new InvalidDataException("CollectorGpuSourceNotEnabled"); }
                 CollectorProtocol.ValidateCounterOwner(counters, frame.Observations);
                 var now = DateTimeOffset.UtcNow;

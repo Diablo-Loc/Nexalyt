@@ -36,7 +36,15 @@ public partial class App : Application
             // Ordinary launch stays explicit N/A if deployment is untrusted. Never fall back to in-process native calls.
             startupFailure = DevelopmentLab.DescribeStartupFailure(error);
         }
-        var overview = await Task.Run(SystemOverview.Capture);
+        SystemOverview overview;
+        try
+        {
+            overview = await Task.Run(SystemOverview.Capture).WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (TimeoutException)
+        {
+            overview = SystemOverview.CaptureRuntime();
+        }
         var lab = _lab;
         var model = new MainViewModel(provider, TimeProvider.System, enableMonitoring: lab is not null,
             extendedSessions: lab?.ExtendedSessions == true, newSession: lab is { ExtendedSessions: true, IsPrivatePreview: false }

@@ -3,35 +3,84 @@ using System.Runtime.InteropServices;
 
 namespace Nexalyt.Desktop;
 
-// Runtime metadata, not a sensor provider or a hardware inventory. Captured once by App off the UI thread.
+// Startup metadata and local inventory, captured off the UI thread. Sensor state remains separate.
 public sealed class SystemOverview
 {
-    private SystemOverview(DateTimeOffset? capturedAtUtc, params SystemOverviewEntry[] entries)
+    private SystemOverview(DateTimeOffset? capturedAtUtc, WindowsOverviewInventory? inventory, params SystemOverviewEntry[] entries)
     {
         CapturedAtUtc = capturedAtUtc?.ToUniversalTime();
         Entries = Array.AsReadOnly(entries);
         PlatformEntries = Array.AsReadOnly(entries[..2]);
+        WindowsSummary = inventory?.Windows is { } windows && entries[1].Value != "N/A"
+            ? $"{windows} · {entries[1].Value.ToLowerInvariant()}" : inventory?.Windows ?? FormatWindows(entries[0].Value, entries[1].Value);
+        CpuInventory = inventory?.Cpu;
+        GpuInventory = inventory?.Gpu;
+        GpuInventoryDetails = inventory?.GpuDetails;
+        RamInventory = inventory?.Ram;
+        VolumeInventory = inventory?.Volume;
+        ProcessorModel = inventory?.CpuModel;
+        ProcessorTopology = inventory?.CpuTopology;
+        ProcessorBootClockMHz = inventory?.Firmware.BootClockMHz;
+        MemorySpeedMtPerSecond = inventory?.Firmware.Speed;
+        MemoryDeviceCount = inventory?.Firmware.MemoryDeviceCount ?? 0;
+        DisplayAdapterNames = inventory?.Adapters ?? Array.Empty<string>();
+        InstalledMemory = inventory?.InstalledMemory is { } installed ? $"{installed} lắp đặt" : null;
+        MemoryConfiguration = inventory?.MemoryConfiguration;
+        VolumeFileSystem = inventory?.SystemVolume?.FileSystem;
+        VolumeFreeCapacity = inventory?.SystemVolume?.FreeCapacity;
     }
 
     public DateTimeOffset? CapturedAtUtc { get; }
     public IReadOnlyList<SystemOverviewEntry> Entries { get; }
     public IReadOnlyList<SystemOverviewEntry> PlatformEntries { get; }
-    public string Notice { get; } = "Startup metadata only; not a compatibility or Windows support verdict. CPU availability is the runtime's process budget, not physical cores or total machine CPU count. Hardware model, GPU/VRAM, SSD and additional sensors are not yet queried.";
+    public string WindowsSummary { get; }
+    public string? CpuInventory { get; }
+    public string? GpuInventory { get; }
+    public string? GpuInventoryDetails { get; }
+    public string? RamInventory { get; }
+    public string? VolumeInventory { get; }
+    public string? ProcessorModel { get; }
+    public string? ProcessorTopology { get; }
+    internal ushort? ProcessorBootClockMHz { get; }
+    internal uint? MemorySpeedMtPerSecond { get; }
+    internal int MemoryDeviceCount { get; }
+    internal IReadOnlyList<string> DisplayAdapterNames { get; }
+    public string? InstalledMemory { get; }
+    public string? MemoryConfiguration { get; }
+    public string? VolumeFileSystem { get; }
+    public string? VolumeFreeCapacity { get; }
+    public string Notice { get; } = "Startup metadata only; not a compatibility or Windows support verdict. CPU availability is the runtime's process budget, not physical cores or total machine CPU count. Startup inventory is a snapshot. Adapter names do not imply activity or VRAM. System volume capacity is logical; physical model, type and health require a verified device mapping.";
     internal static SystemOverview Unavailable { get; } = Read(() => null, () => null, () => null, () => null, () => 0, null);
 
-    internal static SystemOverview Capture() => Read(
+    internal static SystemOverview Capture() => CaptureRuntime(WindowsOverviewInventory.Capture());
+
+    internal static SystemOverview CaptureRuntime(WindowsOverviewInventory? inventory = null) => Read(
         () => RuntimeInformation.OSDescription,
         () => RuntimeInformation.OSArchitecture.ToString(),
         () => RuntimeInformation.ProcessArchitecture.ToString(),
         () => RuntimeInformation.FrameworkDescription,
         () => Environment.ProcessorCount,
-        DateTimeOffset.UtcNow);
+        DateTimeOffset.UtcNow, inventory);
+
+    private static string FormatWindows(string description, string architecture)
+    {
+        const string prefix = "Microsoft Windows ";
+        if (description.StartsWith(prefix, StringComparison.Ordinal) &&
+            Version.TryParse(description.AsSpan(prefix.Length), out var version) && version.Build >= 0)
+        {
+            description = "Build " + version.Build.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (architecture == "N/A") { return description; }
+        var platform = architecture.ToLowerInvariant();
+        return description == "N/A" ? platform : $"{description} · {platform}";
+    }
 
     // Supplied getters exercise partial failure without querying a test machine or adding a provider framework.
     internal static SystemOverview Read(Func<string?> operatingSystem, Func<string?> osArchitecture,
-        Func<string?> processArchitecture, Func<string?> runtime, Func<int> processors, DateTimeOffset? capturedAtUtc)
+        Func<string?> processArchitecture, Func<string?> runtime, Func<int> processors, DateTimeOffset? capturedAtUtc, WindowsOverviewInventory? inventory = null)
     {
-        return new(capturedAtUtc,
+        return new(capturedAtUtc, inventory,
             Text("Operating system", operatingSystem, "RuntimeInformation.OSDescription", "Opaque display text; do not parse for feature or support decisions."),
             Text("OS architecture", osArchitecture, "RuntimeInformation.OSArchitecture", "Runtime-reported underlying OS architecture; not device enumeration."),
             Text("App architecture", processArchitecture, "RuntimeInformation.ProcessArchitecture", "Architecture of this Nexalyt process."),

@@ -1,17 +1,26 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace Nexalyt.Desktop;
 
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "WPF owns this window lifecycle; Closed cancels and disposes its token.")]
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly WindowChrome _windowChrome;
+    private WindowState? _fullScreenRestoreState;
+    private Button? _systemInformationEntryButton;
     private readonly DispatcherTimer _freshnessTimer = new(DispatcherPriority.Background)
     {
         Interval = TimeSpan.FromSeconds(1),
     };
+    private readonly CancellationTokenSource _windowLifetime = new();
     private bool _loaded;
     private bool _closing;
     private bool _allowClose;
@@ -47,10 +56,39 @@ public partial class MainWindow : Window
         var width = e.NewSize.Width;
         var narrow = width < 730;
         var columns = narrow ? 1 : width >= 1060 ? 3 : 2;
-        var wideOverview = width >= 1180;
+        var wideOverview = width >= 1200;
         if (WideOverview != wideOverview) { SetValue(WideOverviewProperty, wideOverview); }
         if (NarrowLayout != narrow) { SetValue(NarrowLayoutProperty, narrow); }
         if (ReadingColumns != columns) { SetValue(ReadingColumnsProperty, columns); }
+    }
+
+    private void OnOverviewFitChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (OverviewViewport is not { ActualWidth: > 0, ActualHeight: > 0 } viewport ||
+            OverviewRecordingCard is null) { return; }
+
+        // Keep the same card order at every width. Shrink the page uniformly only once its content no longer fits.
+        const double minimumWidth = 1000;
+        const double minimumHeight = 704;
+        const double chartAndSpacing = 265;
+        const double historyAndSpacing = 96;
+        var requiredHeight = OverviewHeading.ActualHeight + Math.Max(
+            OverviewKpis.ActualHeight + OverviewLowerCards.ActualHeight + chartAndSpacing,
+            SystemOverviewPanel.ActualHeight + OverviewRecordingCard.ActualHeight + historyAndSpacing);
+        var scale = Math.Min(1, Math.Min(viewport.ActualWidth / minimumWidth,
+            viewport.ActualHeight / Math.Max(minimumHeight, requiredHeight)));
+        var width = viewport.ActualWidth / scale;
+        var height = viewport.ActualHeight / scale;
+        if (Math.Abs(OverviewCanvas.Width - width) > 0.5) { OverviewCanvas.Width = width; }
+        if (Math.Abs(OverviewCanvas.Height - height) > 0.5) { OverviewCanvas.Height = height; }
+    }
+
+    private void OnQuickHistorySizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        const double headingAndPadding = 54;
+        const double rowHeightWithGap = 41;
+        var rows = (int)Math.Floor((e.NewSize.Height - headingAndPadding) / rowHeightWithGap);
+        _viewModel.SetRecentRecordingRowLimit(rows);
     }
 
     public MainWindow(MainViewModel viewModel, bool developmentLab = false)
@@ -74,7 +112,13 @@ public partial class MainWindow : Window
                 System.Diagnostics.Stopwatch.GetTimestamp());
         }));
         InitializeComponent();
-        foreach (var key in new[] { "Surface", "Panel", "Control", "Text", "Muted", "Border", "Accent", "Cyan", "Violet", "Positive", "NavigationSelected", "Primary", "Brand" })
+        _windowChrome = WindowChrome.GetWindowChrome(this);
+        var workArea = SystemParameters.WorkArea;
+        Width = Math.Min(Width, Math.Max(1, workArea.Width - 24));
+        Height = Math.Min(Height, Math.Max(1, workArea.Height - 24));
+        MinWidth = Math.Min(MinWidth, Width);
+        MinHeight = Math.Min(MinHeight, Height);
+        foreach (var key in new[] { "Surface", "Panel", "Control", "Text", "Muted", "Border", "Accent", "Cyan", "Violet", "Positive", "StorageAccent", "Temperature", "NavigationSelected", "Primary", "Brand" })
         { _darkBrushes.Add(key, Resources["Nexalyt." + key + "Brush"]); }
         ApplyContrastTheme(SystemParameters.HighContrast);
         DataContext = viewModel;
@@ -82,6 +126,88 @@ public partial class MainWindow : Window
         Closing += OnClosing;
         Closed += OnClosed;
         _freshnessTimer.Tick += OnFreshnessTick;
+    }
+
+    private void OnMinimizeWindow(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    private void OnCloseWindow(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
+
+    private async void OnRefreshProcesses(object sender, RoutedEventArgs e)
+    {
+        if (!_closing) { await _viewModel.RefreshProcessResourcesAsync(_windowLifetime.Token); }
+    }
+
+    private void OnShowSystemStatus(object sender, RoutedEventArgs e)
+    {
+        LiveTab.IsSelected = true;
+        MonitorStatusDetails.IsExpanded = true;
+    }
+
+    private void OnShowAbout(object sender, RoutedEventArgs e) => AboutTab.IsSelected = true;
+    private void OnShowAdvancedDetails(object sender, RoutedEventArgs e) => DetailsTab.IsSelected = true;
+
+    private void OnShowSystemOverviewDetails(object sender, RoutedEventArgs e)
+    {
+        _systemInformationEntryButton = sender as Button;
+        SystemInformationTab.IsSelected = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (SystemInformationTab.IsSelected) { SystemInformationBackButton.Focus(); }
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void OnBackFromSystemOverviewDetails(object sender, RoutedEventArgs e)
+    {
+        LiveTab.IsSelected = true;
+        var entryButton = _systemInformationEntryButton;
+        _systemInformationEntryButton = null;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (LiveTab.IsSelected) { entryButton?.Focus(); }
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void OnToggleMaximize(object sender, RoutedEventArgs e)
+    {
+        if (_fullScreenRestoreState.HasValue) { ExitFullScreen(); }
+        else if (WindowState == WindowState.Maximized) { SystemCommands.RestoreWindow(this); }
+        else { SystemCommands.MaximizeWindow(this); }
+    }
+
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.None) { return; }
+        if (e.Key == Key.F11)
+        {
+            e.Handled = true;
+            if (e.IsRepeat) { return; }
+            if (_fullScreenRestoreState.HasValue) { ExitFullScreen(); }
+            else { EnterFullScreen(); }
+        }
+        else if (e.Key == Key.Escape && _fullScreenRestoreState.HasValue)
+        {
+            e.Handled = true;
+            ExitFullScreen();
+        }
+    }
+
+    private void EnterFullScreen()
+    {
+        _fullScreenRestoreState = WindowState;
+        // Re-enter Maximized after switching chrome so Windows recomputes the bounds.
+        WindowState = WindowState.Normal;
+        WindowChrome.SetWindowChrome(this, null);
+        WindowStyle = WindowStyle.None;
+        WindowState = WindowState.Maximized;
+    }
+
+    private void ExitFullScreen()
+    {
+        if (_fullScreenRestoreState is not { } restoreState) { return; }
+        _fullScreenRestoreState = null;
+        WindowState = WindowState.Normal;
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        WindowChrome.SetWindowChrome(this, _windowChrome);
+        WindowState = restoreState;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -203,6 +329,12 @@ public partial class MainWindow : Window
     }
 
     private void OnShowHistory(object sender, RoutedEventArgs e) => ShowHistory();
+
+    private void OnToggleRecordingSettings(object sender, RoutedEventArgs e)
+    {
+        RecordingSettingsPanel.Visibility = RecordingSettingsPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void OnShowRamSession(object sender, RoutedEventArgs e)
     {
@@ -540,6 +672,7 @@ public partial class MainWindow : Window
 
     private void OnFreshnessTick(object? sender, EventArgs e)
     {
+        _viewModel.UpdateRecordingClock();
         _viewModel.ExpireDiagnostics();
         _viewModel.FlushGpuPresentation();
         _viewModel.IsMinimized = WindowState == WindowState.Minimized;
@@ -614,6 +747,8 @@ public partial class MainWindow : Window
         _freshnessTimer.Stop();
         _freshnessTimer.Tick -= OnFreshnessTick;
         Loaded -= OnLoaded;
+        _windowLifetime.Cancel();
+        _windowLifetime.Dispose();
         Closing -= OnClosing;
         Closed -= OnClosed;
     }

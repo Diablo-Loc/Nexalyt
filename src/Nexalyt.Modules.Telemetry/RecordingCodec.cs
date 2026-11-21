@@ -364,7 +364,7 @@ internal static class RecordingCodec
         if (schema >= 2 && root.GetProperty("sources") is { ValueKind: not JsonValueKind.Null } sources)
         {
             var context = HistorySources.Read(sources, frame!);
-            if (schema == 2 && context.Counters?.Readings.Any(r => PerformanceCounterReading.IsNativeGpu(r.Kind)) == true)
+            if (schema == 2 && context.Counters?.Readings.Any(r => PerformanceCounterReading.IsNativeGpu(r.Kind) || PerformanceCounterReading.IsCardSensor(r.Kind) || PerformanceCounterReading.IsEnvironmentSensor(r.Kind)) == true)
             { throw new ArgumentException("RecordingSchemaKindMismatch"); }
             if (frame!.TryAttachSources(context.Inventory, context.Counters, context.Storage, context.CounterState, out var attached) != HistoryResult.Accepted)
             { throw new ArgumentException("RecordingSourcesInvalid"); }

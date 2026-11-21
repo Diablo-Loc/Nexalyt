@@ -111,6 +111,8 @@
     "src/Nexalyt.Desktop/MetricCard.cs",
     "src/Nexalyt.Desktop/RamRecordingSession.cs",
     "src/Nexalyt.Desktop/MetricDial.cs",
+    "src/Nexalyt.Desktop/LivePerformanceChart.cs",
+    "src/Nexalyt.Desktop/LivePerformanceTrend.cs",
     "src/Nexalyt.Desktop/MetricHistoryChart.cs",
     "src/Nexalyt.Desktop/MainWindow.xaml",
     "src/Nexalyt.Desktop/MainWindow.xaml.cs",
@@ -118,6 +120,7 @@
     "src/Nexalyt.Desktop/packages.lock.json",
     "src/Nexalyt.Desktop/PerformanceCounterRow.cs",
     "src/Nexalyt.Desktop/SystemOverview.cs",
+    "src/Nexalyt.Desktop/WindowsOverviewInventory.cs",
     "src/Nexalyt.Domain/Measurement.cs",
     "src/Nexalyt.Domain/MeasurementQuality.cs",
     "src/Nexalyt.Domain/MetricCalculation.cs",
@@ -168,6 +171,7 @@
     "tests/Nexalyt.CollectorFixture/packages.lock.json",
     "docs/adr/0015-owned-collector-process-containment.md",
     "tests/Nexalyt.Tests/HistoryChartTests.cs",
+    "tests/Nexalyt.Tests/LivePerformanceTrendTests.cs",
     "tests/Nexalyt.Tests/HistorySourcesTests.cs",
     "tests/Nexalyt.Tests/InMemoryHistoryBufferTests.cs",
     "tests/Nexalyt.Tests/RecordingCodecTests.cs",
@@ -193,6 +197,7 @@
     "tests/Nexalyt.Tests/RecordingArchiveTests.cs",
     "src/Nexalyt.Modules.Telemetry/RecordingWriter.cs",
     "tests/Nexalyt.Tests/RecordingWriterTests.cs",
+    "src/Nexalyt.Desktop/MainViewModel.Processes.cs",
     "src/Nexalyt.Desktop/MainViewModel.Recording.cs",
     "src/Nexalyt.Desktop/MainViewModel.Sources.cs",
     "src/Nexalyt.Modules.Telemetry/RecordingProcess.cs",
@@ -205,6 +210,7 @@
     "tests/Nexalyt.Tests/RecordingDashboardTests.cs",
     "tests/Nexalyt.Tests/RecordingTransportTests.cs",
     "src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs",
+    "src/Nexalyt.Modules.Telemetry/CardEnvironmentReader.cs",
     "tests/Nexalyt.Tests/NativeGpuTests.cs"
   ]
 }

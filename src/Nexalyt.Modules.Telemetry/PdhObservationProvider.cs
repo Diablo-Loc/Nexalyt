@@ -7,15 +7,16 @@ namespace Nexalyt.Modules.Telemetry;
 internal sealed class PdhObservationProvider : IObservationProvider, IGpuInventoryProvider, IPerformanceCounterSnapshotProvider, IStorageHealthSnapshotProvider, IDisposable
 {
     private readonly WindowsObservationProvider _source;
-    private readonly PdhReader _counters;
+    private readonly PdhReader? _counters;
     private readonly NativeGpuReader? _gpu;
     private PerformanceCounterSnapshot? _snapshot;
     private int _busy;
     private bool _disposed;
 
-    internal PdhObservationProvider(WindowsObservationProvider source, PdhReader counters, NativeGpuReader? gpu = null)
+    internal PdhObservationProvider(WindowsObservationProvider source, PdhReader? counters, NativeGpuReader? gpu = null)
     {
-        ArgumentNullException.ThrowIfNull(source); ArgumentNullException.ThrowIfNull(counters);
+        ArgumentNullException.ThrowIfNull(source);
+        if (counters is null && gpu is null) { throw new ArgumentException("A supplementary source is required."); }
         _source = source; _counters = counters; _gpu = gpu;
     }
     public string Id => _source.Id;
@@ -35,11 +36,11 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
             var observations = await _source.ReadAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var first = observations[0]; // Sealed Windows source supplies its fixed,nonempty bounded catalog.
-            var snapshot = _counters.Capture(first.SessionId, Id, first.Sequence, cancellationToken);
+            var snapshot = _counters?.Capture(first.SessionId, Id, first.Sequence, cancellationToken);
             if (_gpu is not null)
             {
                 var gpu = _gpu.Capture(first.SessionId, Id, first.Sequence, cancellationToken);
-                snapshot = Combine(snapshot, gpu);
+                snapshot = snapshot is null ? gpu : Combine(snapshot, gpu);
             }
             cancellationToken.ThrowIfCancellationRequested();
             Volatile.Write(ref _snapshot, snapshot);
@@ -78,7 +79,7 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
             _disposed = true;
             Volatile.Write(ref _snapshot, null);
             // Reader is idempotent after success;failed close remains explicit without another native close attempt.
-            try { _counters.Dispose(); }
+            try { _counters?.Dispose(); }
             finally { _gpu?.Dispose(); }
         }
         finally { Volatile.Write(ref _busy, 0); }

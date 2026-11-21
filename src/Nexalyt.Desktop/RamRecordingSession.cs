@@ -1,3 +1,4 @@
+using System.Globalization;
 using Nexalyt.Modules.Telemetry;
 
 namespace Nexalyt.Desktop;
@@ -11,8 +12,17 @@ public sealed class RamRecordingSession
         Frames = Array.AsReadOnly(frames.ToArray()); PayloadBytes = bytes;
         Measured = measured; Synthetic = synthetic; Missing = missing; Gap = gap; Outcome = outcome;
         Label = $"RAM session {number} — {frames.Count} snapshots (not saved)";
+        var first = frames[0];
+        var start = first.Observations[0].Measurement.TimestampUtc;
+        var seconds = (frames[^1].CaptureCompleted - first.CaptureStarted) / (double)first.Observations[0].TimestampFrequency;
+        var duration = seconds is >= 0 and < 3600
+            ? TimeSpan.FromSeconds(seconds).ToString(@"mm\:ss", CultureInfo.InvariantCulture) : "—";
+        Title = $"Phiên {number:00} · {start.ToLocalTime():HH:mm}";
+        Summary = string.Create(CultureInfo.InvariantCulture, $"RAM · {duration} · {bytes / 1024d:0.#} KiB");
     }
     public string Label { get; }
+    public string Title { get; }
+    public string Summary { get; }
     public int FrameCount => Frames.Count;
     public int PayloadBytes { get; }
     internal IReadOnlyList<HistoryFrame> Frames { get; }

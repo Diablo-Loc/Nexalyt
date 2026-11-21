@@ -215,10 +215,13 @@ public sealed partial class ConfigurationValidationTests
         {
             var properties = element.Attributes().Where(attribute => attribute.Value.StartsWith("{Binding ", StringComparison.Ordinal))
                 .Where(attribute => !attribute.Value.Contains("RelativeSource=", StringComparison.Ordinal))
-                .Select(attribute => attribute.Value[9..^1].Split(',')[0]).ToList();
+                .Select(attribute => attribute.Value[9..^1].Split(',').Select(option => option.Trim())
+                    .FirstOrDefault(option => option.StartsWith("ElementName=", StringComparison.Ordinal))
+                    ?? attribute.Value[9..^1].Split(',')[0]).ToList();
             if (element.Name.LocalName == "Binding" && element.Attribute("Path") is { } path) { properties.Add(path.Value); }
             foreach (var property in properties)
             {
+                if (property.StartsWith("StringFormat=", StringComparison.Ordinal)) { continue; }
                 if (property.StartsWith("ElementName=", StringComparison.Ordinal))
                 {
                     XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -249,12 +252,14 @@ public sealed partial class ConfigurationValidationTests
                         ? typeof(GpuDescriptionGroup)
                     : ownerTemplate?.Attribute("DataType")?.Value switch
                     {
+                        "{x:Type local:MainViewModel+OverviewGpuChoice}" => typeof(MainViewModel.OverviewGpuChoice),
                         "{x:Type local:RamRecordingSession}" => typeof(RamRecordingSession),
                         "{x:Type local:MetricCard}" => typeof(MetricCard),
                         "{x:Type local:SystemOverviewEntry}" => typeof(SystemOverviewEntry),
                         "{x:Type local:GpuAdapterCard}" => typeof(GpuAdapterCard),
                         "{x:Type local:GpuDescriptionGroup}" => typeof(GpuDescriptionGroup),
                         "{x:Type local:PerformanceCounterRow}" => typeof(PerformanceCounterRow),
+                        "{x:Type local:ProcessResourceRow}" => typeof(ProcessResourceRow),
                         null when ownerTemplate?.Parent?.Name.LocalName == "DataGrid.RowDetailsTemplate" => typeof(Nexalyt.Contracts.MetricObservation),
                         null when ownerTemplate is null => typeof(MainViewModel),
                         _ => throw new InvalidDataException("Unexpected untyped template"),
@@ -341,8 +346,8 @@ public sealed partial class ConfigurationValidationTests
         { Assert.IsTrue(buttons.Any(button => button.Attribute(xaml + "Name")?.Value == required)); }
         foreach (var button in buttons)
         {
-            var content = button.Attribute("Content")!.Value;
-            if (button.Attribute(xaml + "Name") is not null) { Assert.IsTrue(content.StartsWith('_')); }
+            var content = button.Attribute("Content")?.Value;
+            if (button.Attribute(xaml + "Name") is not null) { Assert.IsTrue(content?.StartsWith('_') == true); }
             // The session row's displayed label supplies the accessible name for that exact recording.
             Assert.IsTrue(content == "{Binding Label}" && button.Attribute("Click")?.Value == "OnShowRamSession" ||
                 !string.IsNullOrWhiteSpace(button.Attribute("AutomationProperties.Name")?.Value));
@@ -373,9 +378,14 @@ public sealed partial class ConfigurationValidationTests
         StringAssert.Contains(lifecycle, "SystemEvents.PowerModeChanged -= OnPowerModeChanged;");
         Assert.IsTrue(lifecycle.IndexOf("SystemEvents.PowerModeChanged += OnPowerModeChanged;", StringComparison.Ordinal) <
             lifecycle.IndexOf("_viewModel.ConfirmPowerNotificationsReady();", StringComparison.Ordinal));
-        StringAssert.Contains(lifecycle, "PowerModes.Suspend or PowerModes.Resume");
-        Assert.IsTrue(lifecycle.IndexOf("_viewModel.RetireForPowerTransition();", StringComparison.Ordinal) <
-            lifecycle.IndexOf("Dispatcher.InvokeAsync", StringComparison.Ordinal));
+        var powerStart = lifecycle.IndexOf("private void OnPowerModeChanged", StringComparison.Ordinal);
+        var powerEnd = lifecycle.IndexOf("private void DetachPowerEvents", StringComparison.Ordinal);
+        Assert.IsTrue(powerStart >= 0 && powerEnd > powerStart);
+        var powerHandler = lifecycle[powerStart..powerEnd];
+        StringAssert.Contains(powerHandler, "PowerModes.Suspend or PowerModes.Resume");
+        var retire = powerHandler.IndexOf("_viewModel.RetireForPowerTransition();", StringComparison.Ordinal);
+        var dispatch = powerHandler.IndexOf("Dispatcher.InvokeAsync", StringComparison.Ordinal);
+        Assert.IsTrue(retire >= 0 && retire < dispatch);
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")]

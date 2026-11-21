@@ -47,15 +47,16 @@ internal static class Program
             profile.IsCombined ? new WindowsDisplayAdapterReader() : null,
             profile.IncludesStorageHealth ? new WindowsNvmeHealthReader(profile.NvmeSlot!.Value,
                 new WindowsNvmeApi(), Nexalyt.Domain.MeasurementQuality.Measured, deviceScoped: profile.IncludesNativeGpu) : null);
+        if (profile.IncludesCardSensors) { return new PdhObservationProvider(source, null, CreateGpu(cardSensors: true, environmentSensors: profile.IncludesEnvironmentSensors)); }
         return profile.IncludesPerformanceCounters ? new PdhObservationProvider(source,
             new PdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesGpuMemory ? PdhChannels.GpuMemoryAndDiskReadWrite : profile.IncludesGpuPerformanceCounters
                 ? PdhChannels.GpuAndDiskReadWrite : PdhChannels.DiskReadWrite),
             profile.IncludesNativeGpu ? CreateGpu() : null) : source;
     }
 
-    private static NativeGpuReader CreateGpu()
+    private static NativeGpuReader CreateGpu(bool cardSensors = false, bool environmentSensors = false)
     {
-        var api = new WindowsNativeGpuApi(ParseNvidia());
+        var api = new WindowsNativeGpuApi(ParseNvidia(), cardSensors, environmentSensors);
         try
         {
             api.Initialize(CancellationToken.None);

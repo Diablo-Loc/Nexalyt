@@ -2,12 +2,147 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using Nexalyt.Contracts;
+using Nexalyt.Domain;
 using Nexalyt.Modules.Telemetry;
 
 namespace Nexalyt.Desktop;
 
 public sealed partial class MainViewModel
 {
+    [Flags]
+    internal enum RecordingMetrics
+    {
+        Cpu = 1, Ram = 2, Gpu = 4, Disk = 8, Power = 16,
+        All = Cpu | Ram | Gpu | Disk | Power,
+    }
+
+    private const int MaximumRecordingMinutes = 5;
+    private const int BytesPerMiB = 1024 * 1024;
+    private RecordingMetrics _recordingMetrics = RecordingMetrics.All;
+    private int _recordingDurationMinutes = MaximumRecordingMinutes;
+    private int _recordingIntervalSeconds;
+    private int _recordingRamQuotaMiB = InMemoryHistoryBuffer.MaximumPayloadBytes / BytesPerMiB;
+    private long _recordingStartedAt;
+    private (long Sequence, long Discarded)? _lastRecordingSource;
+    private long? _lastRetainedRecordingTick;
+    private long? _firstRecordingSourceTick;
+
+    public IReadOnlyList<int> RecordingDurationChoices { get; } = Array.AsReadOnly(new[] { 1, 3, MaximumRecordingMinutes });
+    public IReadOnlyList<int> RecordingIntervalChoices { get; } = Array.AsReadOnly(new[] { 0, 2, 5 });
+    public IReadOnlyList<int> RecordingRamQuotaChoices { get; } = Array.AsReadOnly(new[] { 2, 4, InMemoryHistoryBuffer.MaximumPayloadBytes / BytesPerMiB });
+
+    public bool CanChangeRecordingSettings => !_recording && !_fileStarting && !_fileBusy && !_fileFinalizing && !_shutdown;
+    public bool CanChangeRecordingRamQuota => CanChangeRecordingSettings && !_saveFile;
+    public bool HasApprovedRecordingStorage => _fileStore is not null;
+    public bool HasRecordingMetrics => _recordingMetrics != 0;
+    public string RecordingSaveLabel => _saveFile ? "Lưu: Đĩa + RAM" : "Lưu: RAM";
+    public string RecordingQuotaLabel => _saveFile ? "8 MiB/tệp · 500 MiB/thư mục" : "RAM chung: 8 MiB · tối đa 300 mẫu";
+    public string RecordingCardStatus => _fileStarting ? "Đang chuẩn bị ghi đĩa" :
+        _fileFinalizing ? "Đang xác minh tệp ghi" :
+        _recording ? $"{(_saveFile && !_fileCapturing ? "Đang ghi RAM" : "Đang ghi")} · {RecordedFrameCount} mẫu" :
+        _recordingOutcome is "Five-minute limit reached" or "Selected recording duration reached" ? "Đã đạt thời lượng tối đa" :
+        _recordingOutcome is "Memory budget reached" or "300-frame limit reached across RAM library" ? "Đã đạt giới hạn ghi" :
+        RecordedFrameCount > 0 ? $"Đã dừng · {RecordedFrameCount} mẫu" : "Chưa ghi lại";
+
+    public int RecordingDurationMinutes
+    {
+        get => _recordingDurationMinutes;
+        set => SetRecordingOption(ref _recordingDurationMinutes, value, RecordingDurationChoices, nameof(RecordingDurationMinutes));
+    }
+
+    public int RecordingIntervalSeconds
+    {
+        get => _recordingIntervalSeconds;
+        set => SetRecordingOption(ref _recordingIntervalSeconds, value, RecordingIntervalChoices, nameof(RecordingIntervalSeconds));
+    }
+
+    public int RecordingRamQuotaMiB
+    {
+        get => _recordingRamQuotaMiB;
+        set => SetRecordingOption(ref _recordingRamQuotaMiB, value, RecordingRamQuotaChoices, nameof(RecordingRamQuotaMiB));
+    }
+
+    public bool RecordCpu { get => _recordingMetrics.HasFlag(RecordingMetrics.Cpu); set => SetRecordingMetric(RecordingMetrics.Cpu, value, nameof(RecordCpu)); }
+    public bool RecordRam { get => _recordingMetrics.HasFlag(RecordingMetrics.Ram); set => SetRecordingMetric(RecordingMetrics.Ram, value, nameof(RecordRam)); }
+    public bool RecordGpu { get => _recordingMetrics.HasFlag(RecordingMetrics.Gpu); set => SetRecordingMetric(RecordingMetrics.Gpu, value, nameof(RecordGpu)); }
+    public bool RecordDisk { get => _recordingMetrics.HasFlag(RecordingMetrics.Disk); set => SetRecordingMetric(RecordingMetrics.Disk, value, nameof(RecordDisk)); }
+    public bool RecordPower { get => _recordingMetrics.HasFlag(RecordingMetrics.Power); set => SetRecordingMetric(RecordingMetrics.Power, value, nameof(RecordPower)); }
+
+    private void SetRecordingOption(ref int current, int value, IReadOnlyList<int> choices, string property)
+    {
+        if (!CanChangeRecordingSettings || value == current || !choices.Contains(value)) { return; }
+        current = value;
+        PropertyChanged?.Invoke(this, new(property));
+    }
+
+    private void SetRecordingMetric(RecordingMetrics flag, bool enabled, string property)
+    {
+        if (!CanChangeRecordingSettings) { return; }
+        var next = enabled ? _recordingMetrics | flag : _recordingMetrics & ~flag;
+        if (_recordingMetrics == next) { return; }
+        _recordingMetrics = next;
+        PropertyChanged?.Invoke(this, new(property));
+        PropertyChanged?.Invoke(this, new(nameof(CanStartRecording)));
+        PropertyChanged?.Invoke(this, new(nameof(HasRecordingMetrics)));
+    }
+
+    internal void UpdateRecordingClock()
+    {
+        if (!_recording) { return; }
+        if (_time.GetElapsedTime(_recordingStartedAt).TotalMinutes >= _recordingDurationMinutes)
+        {
+            FinishRamRecording(RecordingDurationOutcome);
+            NotifyRecording();
+        }
+        else { PropertyChanged?.Invoke(this, new(nameof(RecordingElapsed))); }
+    }
+
+    private string RecordingDurationOutcome => _recordingDurationMinutes == MaximumRecordingMinutes
+        ? "Five-minute limit reached" : "Selected recording duration reached";
+
+    private static double RecordingSecondsSince(long tick, HistoryFrame frame) =>
+        (frame.CaptureCompleted - tick) / (double)frame.Observations[0].TimestampFrequency;
+
+    private static bool IncludesRecordingMetric(RecordingMetrics selected, string id)
+    {
+        var group = id.StartsWith("cpu.", StringComparison.Ordinal) ? RecordingMetrics.Cpu :
+            id.StartsWith("memory.", StringComparison.Ordinal) ? RecordingMetrics.Ram :
+            id.StartsWith("gpu.", StringComparison.Ordinal) ? RecordingMetrics.Gpu :
+            id.StartsWith("storage.", StringComparison.Ordinal) ? RecordingMetrics.Disk :
+            id.StartsWith("power.", StringComparison.Ordinal) || id.StartsWith("battery.", StringComparison.Ordinal)
+                ? RecordingMetrics.Power : RecordingMetrics.All;
+        return (selected & group) == group;
+    }
+
+    internal static HistoryFrame? ProjectRecordingFrame(HistoryFrame frame, RecordingMetrics selected, IReadOnlyList<MetricCapability> catalog)
+    {
+        // Keep schema/catalog and timing intact. Omitted measurements retain only their N/A envelope.
+        if (selected == RecordingMetrics.All) { return frame; }
+        var observations = frame.Observations.Select(item =>
+            IncludesRecordingMetric(selected, item.Capability.MetricId) ? item :
+            new MetricObservation(item.SessionId, item.DeviceAlias, item.ProviderVersion, item.Capability,
+                item.Sequence, item.CaptureStarted, item.CaptureCompleted, item.TimestampFrequency,
+                item.IntervalTicks, item.DiscardedReadCount, new(item.Measurement.MetricId, null, item.Measurement.Unit,
+                    item.Measurement.TimestampUtc, item.Measurement.Source, MeasurementQuality.Unavailable, "RecordingMetricExcluded")))
+            .ToArray();
+        if (HistoryFrame.TryCreate(observations, catalog, out var projected) != HistoryResult.Accepted) { return null; }
+        if (frame.Sources is not { } sources) { return projected; }
+        var gpu = selected.HasFlag(RecordingMetrics.Gpu);
+        var disk = selected.HasFlag(RecordingMetrics.Disk);
+        var counters = gpu || disk ? sources.Counters : null;
+        if (counters is not null && gpu != disk)
+        {
+            var readings = counters.Readings.Where(reading =>
+                (reading.Kind is PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.DiskWriteBytesPerSecond) == disk).ToArray();
+            counters = readings.Length == 0 ? null : new PerformanceCounterSnapshot(counters.SessionId, counters.ProviderId,
+                counters.Sequence, counters.CaptureStarted, counters.CaptureCompleted, counters.TimestampFrequency,
+                counters.TimestampUtc, counters.SourceQuality, readings, counters.Reason);
+        }
+
+        return projected!.TryAttachSources(gpu ? sources.Inventory : null, counters, disk ? sources.Storage : null,
+            gpu || disk ? sources.CounterState : null, out var result) == HistoryResult.Accepted ? result : null;
+    }
+
     private readonly IRecordingSessionStore? _fileStore;
     private readonly ObservableCollection<RecordingFileSelection> _savedFiles = [];
     private readonly ReadOnlyObservableCollection<RecordingFileSelection> _fileView;
@@ -74,6 +209,17 @@ public sealed partial class MainViewModel
         var generation = _recordingGeneration;
         try
         {
+            var metrics = _recordingMetrics;
+            if (metrics != RecordingMetrics.All)
+            {
+                var initializationFrame = source!;
+                source = await Task.Run(() => ProjectRecordingFrame(initializationFrame, metrics, _capabilities), _fileLifetime.Token);
+                if (source is null || _shutdown || _stopping || generation != _recordingGeneration ||
+                    Volatile.Read(ref _powerTransition) != 0 || State != DashboardState.Ready)
+                {
+                    throw new InvalidOperationException("FileRecordingSourceInvalid");
+                }
+            }
             await _fileStore.BeginAsync(source!, PreviewProfile.IsCombined ? CollectorProfile.CombinedName : CollectorProfile.CpuRamName, Guid.NewGuid(), _fileLifetime.Token);
             if (_shutdown || _stopping || Volatile.Read(ref _powerTransition) != 0 || generation != _recordingGeneration || State != DashboardState.Ready)
             { _fileMessage = "File recording canceled before capture;no complete session is claimed."; _fileStore.Retire(); await _fileStore.DisposeAsync(); return; }

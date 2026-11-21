@@ -10,6 +10,9 @@ $changes = & git -C $root status --porcelain --untracked-files=all
 if ($LASTEXITCODE -ne 0 -or $changes) { throw 'Checkpoint reviewed source before packaging; working tree must be clean.' }
 $revision = & git -C $root rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify package source.' }
+[xml]$buildProperties = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
+$version = $buildProperties.Project.PropertyGroup.InformationalVersion
+if ($version -notmatch '^\d+\.\d+\.\d+-preview\.\d+$') { throw 'Preview version is invalid.' }
 $shared = @('Nexalyt.Domain.dll','Nexalyt.Contracts.dll','Nexalyt.Modules.Telemetry.dll')
 $groups = @(@{ Folder = 'ui'; Project = 'Nexalyt.Desktop'; Assembly = 'Nexalyt' }, @{ Folder = 'collector'; Project = 'Nexalyt.CollectorHost'; Assembly = 'Nexalyt.CollectorHost' })
 $held = [Collections.Generic.List[IO.FileStream]]::new()
@@ -22,7 +25,7 @@ try {
             $path = Assert-NexalytWritePath -Root $root -Path (Join-Path $root ('src/' + $group.Project + '/bin/Release/net10.0-windows/' + $name))
             $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read); $held.Add($stream)
             if ($stream.Length -lt 1 -or $stream.Length -gt 16MB) { throw 'Preview artifact size rejected.' }
-            if ([IO.Path]::GetExtension($name) -eq '.dll' -and [Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductVersion -ne ('0.0.0+' + $revision)) { throw 'Artifacts must match the checkpoint; run Release build first.' }
+            if ([IO.Path]::GetExtension($name) -eq '.dll' -and [Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductVersion -ne ($version + '+' + $revision)) { throw 'Artifacts must match the checkpoint; run Release build first.' }
             $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)); $stream.Position = 0
             $entries.Add([pscustomobject]@{ RelativePath = $group.Folder + '/' + $name; Bytes = $stream.Length; SHA256 = $digest; Stream = $stream })
         }
@@ -44,18 +47,21 @@ try {
         } finally { $copy.Dispose() }
     }
     $review = [ordered]@{
-        Product = 'Nexalyt (System Performance Suite)'; Source = $revision; SDK = '10.0.404'; Runtime = '10.0.15'; Architecture = 'x64'
+        Product = 'Nexalyt (System Performance Suite)'; Version = $version; Source = $revision; SDK = '10.0.404'; Runtime = '10.0.15'; Architecture = 'x64'
         Activation = 'Inactive: no preview.json/lab.json. Packaging grants no native execution.'
         Accepted = $false; HR12 = 'Open'; M03 = 'Medium/Open'; G03 = 'Human Commercial review Pending'
         Files = @($entries | Select-Object RelativePath,Bytes,SHA256)
     } | ConvertTo-Json -Depth 5
     $guide = @'
-Nexalyt - Phase 01 development package (NOT accepted Private Beta)
+Nexalyt - Windows x64 portable preview
 
 Open ui\Nexalyt.exe with an ordinary Windows account. This package is INACTIVE:
 readings remain N/A until a separately authorized trusted private Preview is
 prepared. No activation manifest is included. Do not bypass integrity/permission
-checks, run as Administrator or change Windows security. Requires x64 .NET and
+checks, run as Administrator or change Windows security. The Overview process
+card lists up to five real processes by resident RAM when you select Refresh.
+System Information reads the configuration available to the Windows account.
+Requires x64 .NET and
 Windows Desktop runtime 10.0.15; this package installs/updates nothing.
 
 Implemented: bounded Live/History charts, independent RAM recording and optional
@@ -70,7 +76,7 @@ Checksums establish integrity only; this is an unsigned development build.
 Sensor/accuracy/performance/endurance/supported-Windows qualification is incomplete.
 HR12/M03 remain Open; only the Product Owner accepts Phase 01.
 '@
-    foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = $guide })) {
+    foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = "Nexalyt $version" + [Environment]::NewLine + $guide })) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)
         $stream = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
         try { $bytes = [Text.UTF8Encoding]::new($false).GetBytes($item.Text + "`n"); $stream.Write($bytes) } finally { $stream.Dispose() }

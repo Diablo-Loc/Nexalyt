@@ -2,7 +2,28 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
-    if ($Content -match 'Microsoft\.Win32\.Registry|HttpClient|LibreHardwareMonitor|PresentMon|ManagementObject') {
+    # System Information uses one local read-only registry inventory file. This pin does not admit native sensors or writers.
+    $inventoryBoundary = 'src/Nexalyt.Desktop/WindowsOverviewInventory.cs'
+    if ($RelativePath -ceq $inventoryBoundary) {
+        $inventoryCanonical = $Content.Replace([string][char]13 + [char]10, [string][char]10)
+        $inventoryHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($inventoryCanonical)))
+        if ($inventoryHash -cne '74F1E5743833F0E813F63F0CA1BEC4DFFB613B2D6BFEF2F20EC39D335E231651') {
+            throw 'System inventory source drift: review local read-only fields, bounds and exact hash.'
+        }
+    } elseif ($Content -match '\bRegistry(Key|Hive|View|ValueOptions)\b|Microsoft\.Win32\.Registry|\bRegistry\.(LocalMachine|CurrentUser|SetValue|GetValue)') {
+        throw "Forbidden system/dependency access: $RelativePath"
+    }
+    # Explicit card sensor profile only. The reader uses fixed local WMI and read-only PnP APIs.
+    $environmentBoundary = 'src/Nexalyt.Modules.Telemetry/CardEnvironmentReader.cs'
+    if ($RelativePath -ceq $environmentBoundary) {
+        $environmentHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
+        if ($environmentHash -cne '55B1DB171E1B7B24A10E4F1256E336FB52258EE35EDAB7C31ACEBF85C3832863') { throw 'Card environment source drift: review the read-only scope and exact hash.' }
+        return
+    }
+    if ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs' -and $Content -match '\bCardEnvironmentReader\b') {
+        throw "Card environment sensor activation outside the owned worker: $RelativePath"
+    }
+    if ($Content -match 'HttpClient|LibreHardwareMonitor|PresentMon|ManagementObject') {
         throw "Forbidden system/dependency access: $RelativePath"
     }
     # Owner15Nov call_93219df9:expanded CODE/FIXTURE storage boundary only;not actual activation authority.
@@ -29,7 +50,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '06A9BB314C7EDB67CC7FEEAAE198649E41E2137C708AD9A7E05F53C3B2A4618D') {
+        if ($processHash -cne '46B3BB194DF34BA54346C3FDF6F538DBA5999253257531585C3D5BD06E3371EF') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start|\.Kill\s*\(') {
@@ -53,7 +74,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne 'AE68F0267553B61558046D6CF72F25F33DAD5CC6D5F4320D2FA1113D81311A59') {
+        if ($hostHash -cne '5A573A2330B3ACB51FC06DBEB56468B8F73D6A0D12FC13DC56FA7999B7C7F9F7') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
@@ -61,7 +82,7 @@ function Assert-NexalytNativeSource {
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne 'A74341A44EA2EB16F4C6622362D716E7185A730834146E2334B3CE39ACBF5ABE') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne '1B6AADE537BDFF85109DDAD43EEB98FF8C7B2B38B963CE20D187D91766E13903') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }

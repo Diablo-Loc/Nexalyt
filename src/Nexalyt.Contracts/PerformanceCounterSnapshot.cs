@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Nexalyt.Domain;
 
 namespace Nexalyt.Contracts;
@@ -13,7 +14,8 @@ public enum PerformanceCounterKind
 {
     GpuEngineInstance, DiskReadBytesPerSecond, DiskWriteBytesPerSecond, GpuDedicatedBytes, GpuSharedBytes,
     WindowsGpuDedicatedCapacity, WindowsGpuSharedMaximum, WindowsGpuIntegratedRole,
-    NvidiaMemoryTotal, NvidiaMemoryUsed, NvidiaTemperature, NvidiaCoreClock, NvidiaMemoryClock, NvidiaPower, NvidiaUtilization
+    NvidiaMemoryTotal, NvidiaMemoryUsed, NvidiaTemperature, NvidiaCoreClock, NvidiaMemoryClock, NvidiaPower, NvidiaUtilization, WindowsGpuSharedResident, WindowsGpuEngineLoad, WindowsCpuReportedClock,
+    WindowsGpuPowerState, ExternalCpuPackageTemperature, ExternalCpuPackagePower, ExternalDimmTemperature
 }
 
 public sealed class PerformanceCounterReading
@@ -35,37 +37,63 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.NvidiaMemoryClock => ("gpu.nvidia.clock.memory", "MHz", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.NvidiaPower => ("gpu.nvidia.power", "W", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.NvidiaUtilization => ("gpu.nvidia.utilization", "%", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.WindowsGpuSharedResident => ("gpu.windows.memory.shared.resident", "B", "Windows.DXCore/v1"),
+        PerformanceCounterKind.WindowsGpuEngineLoad => ("gpu.windows.engine.peak", "%", "Windows.DXCore/v1"),
+        PerformanceCounterKind.WindowsCpuReportedClock => ("cpu.windows.reported.clock", "MHz", "Windows.PowerInfo/v1"),
+        PerformanceCounterKind.WindowsGpuPowerState => ("gpu.windows.power.state", "D", "Windows.PnP/v1"),
+        PerformanceCounterKind.ExternalCpuPackageTemperature => ("cpu.external.package.temperature", "°C", "LHM.WMI/v1"),
+        PerformanceCounterKind.ExternalCpuPackagePower => ("cpu.external.package.power", "W", "LHM.WMI/v1"),
+        PerformanceCounterKind.ExternalDimmTemperature => ("memory.external.dimm.temperature", "°C", "LHM.WMI/v1"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
-    public static bool IsNativeGpu(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.WindowsGpuDedicatedCapacity and <= PerformanceCounterKind.NvidiaUtilization;
-    public PerformanceCounterReading(PerformanceCounterKind kind, string alias, Measurement measurement)
+    public static bool IsNvidia(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization;
+    public static bool IsNativeGpu(PerformanceCounterKind kind) => IsNvidia(kind) ||
+        kind is PerformanceCounterKind.WindowsGpuDedicatedCapacity or PerformanceCounterKind.WindowsGpuSharedMaximum or
+            PerformanceCounterKind.WindowsGpuIntegratedRole or PerformanceCounterKind.WindowsGpuSharedResident or PerformanceCounterKind.WindowsGpuEngineLoad or PerformanceCounterKind.WindowsGpuPowerState;
+    public static bool IsCardSensor(PerformanceCounterKind kind) => kind is PerformanceCounterKind.WindowsGpuSharedResident or
+        PerformanceCounterKind.WindowsGpuEngineLoad or PerformanceCounterKind.WindowsCpuReportedClock;
+    public static bool IsEnvironmentSensor(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.WindowsGpuPowerState and <= PerformanceCounterKind.ExternalDimmTemperature;
+    public PerformanceCounterReading(PerformanceCounterKind kind, string alias, Measurement measurement, string? adapterName = null)
     {
         ArgumentNullException.ThrowIfNull(measurement); ArgumentNullException.ThrowIfNull(alias);
         var (metric, unit, source) = Specification(kind);
         var memory = kind is PerformanceCounterKind.GpuDedicatedBytes or PerformanceCounterKind.GpuSharedBytes;
         var native = IsNativeGpu(kind);
-        var windowsGpu = kind is >= PerformanceCounterKind.WindowsGpuDedicatedCapacity and <= PerformanceCounterKind.WindowsGpuIntegratedRole;
-        var prefix = native ? windowsGpu ? "dxcore-gpu-" : "nvml-gpu-" :
+        var cpuClock = kind == PerformanceCounterKind.WindowsCpuReportedClock;
+        var cpuThermal = kind is PerformanceCounterKind.ExternalCpuPackageTemperature or PerformanceCounterKind.ExternalCpuPackagePower;
+        var dimm = kind == PerformanceCounterKind.ExternalDimmTemperature;
+        var prefix = cpuClock ? "cpu-clock-" : cpuThermal ? "cpu-sensor-" : dimm ? "dimm-" : native ? IsNvidia(kind) ? "nvml-gpu-" : "dxcore-gpu-" :
             kind == PerformanceCounterKind.GpuEngineInstance ? "engine-instance-" : memory ? "gpu-memory-" : "disk-";
         var digits = kind == PerformanceCounterKind.GpuEngineInstance ? 3 : 2;
         if (alias.Length != prefix.Length + digits || !alias.StartsWith(prefix, StringComparison.Ordinal) ||
             !int.TryParse(alias.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index) ||
-            index < 0 || index >= (kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory || native ? 8 : 32) ||
+            index < 0 || index >= (cpuClock || cpuThermal ? 1 : dimm ? 16 : kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory || native ? 8 : 32) ||
             measurement.MetricId != metric || measurement.Unit != unit || measurement.Source != source ||
             !PerformanceCounterSnapshot.IsSafeReason(measurement.Reason) ||
             (measurement.Value is not null && measurement.Reason is not null) || measurement.Value is < 0 ||
             (unit == "%" && measurement.Value is > 100) ||
             (unit == "B" && measurement.Value is { } bytes && (bytes > 9_007_199_254_740_991d || bytes != Math.Truncate(bytes))) ||
             (unit == "bool" && measurement.Value is { } flag && flag is not (0 or 1)) ||
-            (kind == PerformanceCounterKind.NvidiaTemperature && measurement.Value is > 150) ||
+            (unit == "D" && measurement.Value is { } state && state is not (0 or 1 or 2 or 3)) ||
+            (unit == "°C" && measurement.Value is > 150) ||
+            (dimm && measurement.Value is > 125) ||
             (unit == "MHz" && measurement.Value is > 20000) ||
             (unit == "W" && measurement.Value is > 1500))
         { throw new ArgumentException("InvalidPerformanceCounterReading"); }
-        Kind = kind; Alias = alias; Measurement = measurement;
+        if (adapterName is not null && (kind is not (PerformanceCounterKind.WindowsGpuIntegratedRole or PerformanceCounterKind.NvidiaUtilization) ||
+            !IsAdapterNameSafe(adapterName)))
+        { throw new ArgumentException("InvalidCounterAdapterName", nameof(adapterName)); }
+        Kind = kind; Alias = alias; Measurement = measurement; AdapterName = adapterName;
     }
     public PerformanceCounterKind Kind { get; }
     public string Alias { get; }
     public Measurement Measurement { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AdapterName { get; }
+
+    public static bool IsAdapterNameSafe(string name) => name.Length is > 0 and <= 96 &&
+        !string.IsNullOrWhiteSpace(name) && !name.Any(c => char.IsControl(c) || char.IsSurrogate(c) ||
+            char.GetUnicodeCategory(c) == UnicodeCategory.Format || c is '\\' or '/' or ':');
 }
 
 public sealed class PerformanceCounterSnapshot
@@ -80,7 +108,7 @@ public sealed class PerformanceCounterSnapshot
         "PdhCounterLimit", "PdhGpuEngineLimit", "PdhDiskLimit", "PdhCounterRemoveFailed", "PdhInfoSizeInvalid", "PdhCounterInfoFailed",
         "PdhBufferChanged", "PdhInfoInvalid", "PdhInfoPointerInvalid", "PdhExpansionSizeInvalid", "PdhExpansionFailed",
         "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable", "PdhGpuMemoryLimit",
-        "GpuSourceUnavailable", "GpuSourcePartialUnavailable", "GpuSensorUnsupported", "GpuSensorAccessDenied", "GpuSensorUnavailable", "GpuValueInvalid", "GpuDeviceRemoved", "GpuPowerReferenceUnavailable"
+        "ExternalSensorSourceUnavailable", "ExternalSensorNotReported", "ExternalSensorDataInvalid", "GpuSourceUnavailable", "GpuSourcePartialUnavailable", "GpuSensorUnsupported", "GpuSensorAccessDenied", "GpuSensorUnavailable", "GpuValueInvalid", "GpuDeviceRemoved", "GpuPowerReferenceUnavailable"
     };
 
     public PerformanceCounterSnapshot(Guid sessionId, string providerId, long sequence, long captureStarted, long captureCompleted,

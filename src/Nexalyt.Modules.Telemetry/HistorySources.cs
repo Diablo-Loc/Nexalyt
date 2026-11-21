@@ -40,6 +40,13 @@ public sealed class HistorySources
         }
         try { CollectorProtocol.ValidateCounterOwner(counters, owner.Observations); }
         catch (InvalidDataException error) { throw new ArgumentException("HistoryCounterOwnerInvalid", error); }
+        if (counters is not null && counters.Readings.Any(reading => reading.AdapterName is not null))
+        {
+            counters = new(counters.SessionId, counters.ProviderId, counters.Sequence, counters.CaptureStarted,
+                counters.CaptureCompleted, counters.TimestampFrequency, counters.TimestampUtc, counters.SourceQuality,
+                counters.Readings.Select(reading => reading.AdapterName is null ? reading :
+                    new PerformanceCounterReading(reading.Kind, reading.Alias, reading.Measurement)).ToArray(), counters.Reason);
+        }
         if (storage is not null)
         {
             var sample = storage.Observations[0];

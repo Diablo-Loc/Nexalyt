@@ -11,6 +11,34 @@ public sealed class PerformanceCounterRow
     {
         ArgumentNullException.ThrowIfNull(reading);
         Observation = reading;
+        if (reading.Kind == PerformanceCounterKind.WindowsCpuReportedClock)
+        {
+            Name = "Highest processor clock reported by Windows";
+            Unit = "MHz";
+            ValueText = reading.Measurement.Value?.ToString("0", CultureInfo.InvariantCulture) ?? "N/A";
+            Quality = reading.Measurement.Quality;
+            Reason = reading.Measurement.Reason ?? string.Empty;
+            Scope = "Highest Windows-reported speed across logical processors. This is not a hardware effective-clock reading.";
+            return;
+        }
+        if (PerformanceCounterReading.IsEnvironmentSensor(reading.Kind))
+        {
+            Name = reading.Kind switch
+            {
+                PerformanceCounterKind.WindowsGpuPowerState => $"Windows GPU {reading.Alias[^2..]} power state",
+                PerformanceCounterKind.ExternalCpuPackageTemperature => "CPU package temperature",
+                PerformanceCounterKind.ExternalCpuPackagePower => "CPU package power",
+                _ => $"DIMM #{int.Parse(reading.Alias.AsSpan(^2), CultureInfo.InvariantCulture)} temperature",
+            };
+            Unit = reading.Measurement.Unit;
+            ValueText = reading.Measurement.Value?.ToString("0.#", CultureInfo.InvariantCulture) ?? "N/A";
+            Quality = reading.Measurement.Quality;
+            Reason = reading.Measurement.Reason ?? string.Empty;
+            Scope = reading.Kind == PerformanceCounterKind.WindowsGpuPowerState
+                ? "Most recent D-state reported by Windows for this adapter. D3 does not distinguish D3hot from D3cold."
+                : "Reading from an external local sensor provider. Acquisition time is the WMI query time.";
+            return;
+        }
         if (PerformanceCounterReading.IsNativeGpu(reading.Kind)) { ProjectGpu(reading); return; }
         var gpu = reading.Kind == PerformanceCounterKind.GpuEngineInstance;
         var memory = reading.Kind is PerformanceCounterKind.GpuDedicatedBytes or PerformanceCounterKind.GpuSharedBytes;
@@ -29,13 +57,15 @@ public sealed class PerformanceCounterRow
     }
     private void ProjectGpu(PerformanceCounterReading reading)
     {
-        var kind = reading.Kind; var windows = kind <= PerformanceCounterKind.WindowsGpuIntegratedRole;
+        var kind = reading.Kind; var windows = !PerformanceCounterReading.IsNvidia(kind);
         var index = int.Parse(reading.Alias.AsSpan(windows ? 11 : 9), NumberStyles.None, CultureInfo.InvariantCulture) + 1;
         var label = kind switch
         {
             PerformanceCounterKind.WindowsGpuDedicatedCapacity => "reported dedicated capacity",
             PerformanceCounterKind.WindowsGpuSharedMaximum => "maximum shared memory",
             PerformanceCounterKind.WindowsGpuIntegratedRole => "reported type",
+            PerformanceCounterKind.WindowsGpuSharedResident => "resident shared memory",
+            PerformanceCounterKind.WindowsGpuEngineLoad => "busiest engine utilization",
             PerformanceCounterKind.NvidiaMemoryTotal => "reported framebuffer total",
             PerformanceCounterKind.NvidiaMemoryUsed => "framebuffer used",
             PerformanceCounterKind.NvidiaTemperature => "temperature",
@@ -45,7 +75,7 @@ public sealed class PerformanceCounterRow
             PerformanceCounterKind.NvidiaUtilization => "utilization",
             _ => throw new ArgumentOutOfRangeException(nameof(reading)),
         };
-        Name = (windows ? "Windows GPU " : "NVIDIA device ") + index.ToString(CultureInfo.InvariantCulture) + " — " + label;
+        Name = (reading.AdapterName ?? (windows ? "Windows GPU " : "NVIDIA device ") + index.ToString(CultureInfo.InvariantCulture)) + " — " + label;
         Unit = reading.Measurement.Unit == "B" ? "MiB" : reading.Measurement.Unit == "bool" ? string.Empty : reading.Measurement.Unit;
         var value = reading.Measurement.Value / (reading.Measurement.Unit == "B" ? 1048576d : 1);
         ValueText = value is null ? "N/A" : kind == PerformanceCounterKind.WindowsGpuIntegratedRole ? value == 1 ? "Integrated" : "Discrete"

@@ -1,13 +1,15 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
 
 namespace Nexalyt.Modules.Telemetry;
 
-internal readonly record struct GpuScalar(PerformanceCounterKind Kind, string Alias, double? Value, string? Reason = null);
+internal readonly record struct GpuScalar(PerformanceCounterKind Kind, string Alias, double? Value, string? Reason = null, string? AdapterName = null);
 internal interface INativeGpuApi : IDisposable
 {
     IReadOnlyList<GpuScalar> Read(CancellationToken token);
@@ -36,20 +38,21 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
                 { _retired = true; }
             }
             token.ThrowIfCancellationRequested();
-            if (scalars.Count > 80) { throw new InvalidDataException("GpuReadingLimit"); }
+            if (scalars.Count > 123) { throw new InvalidDataException("GpuReadingLimit"); }
             var end = time.GetTimestamp(); var utc = time.GetUtcNow();
             if (start < 0 || end < start || time.TimestampFrequency <= 0) { throw new InvalidDataException("GpuClockInvalid"); }
             var readings = new List<PerformanceCounterReading>(scalars.Count);
             foreach (var raw in scalars)
             {
-                if (!PerformanceCounterReading.IsNativeGpu(raw.Kind)) { throw new InvalidDataException("GpuKindInvalid"); }
+                if (!PerformanceCounterReading.IsNativeGpu(raw.Kind) && !PerformanceCounterReading.IsCardSensor(raw.Kind) &&
+                    !PerformanceCounterReading.IsEnvironmentSensor(raw.Kind)) { throw new InvalidDataException("GpuKindInvalid"); }
                 var spec = PerformanceCounterReading.Specification(raw.Kind);
-                var reason = raw.Reason is null or "GpuSensorUnsupported" or "GpuSensorAccessDenied" or "GpuSensorUnavailable" or "GpuDeviceRemoved" or "GpuValueInvalid" or "GpuPowerReferenceUnavailable"
+                var reason = raw.Reason is null or "GpuSensorUnsupported" or "GpuSensorAccessDenied" or "GpuSensorUnavailable" or "GpuDeviceRemoved" or "GpuValueInvalid" or "GpuPowerReferenceUnavailable" or "ExternalSensorSourceUnavailable" or "ExternalSensorNotReported" or "ExternalSensorDataInvalid"
                     ? raw.Reason : "GpuSensorUnavailable";
                 var quality = raw.Value is not null ? sourceQuality : reason == "GpuValueInvalid" ? MeasurementQuality.Invalid : MeasurementQuality.Unavailable;
-                try { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, raw.Value, spec.Unit, utc, spec.Source, quality, reason))); }
+                try { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, raw.Value, spec.Unit, utc, spec.Source, quality, reason), raw.AdapterName)); }
                 catch (ArgumentException) when (raw.Value is not null)
-                { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, null, spec.Unit, utc, spec.Source, MeasurementQuality.Invalid, "GpuValueInvalid"))); }
+                { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, null, spec.Unit, utc, spec.Source, MeasurementQuality.Invalid, "GpuValueInvalid"), raw.AdapterName)); }
             }
             return new(session, provider, sequence, start, end, time.TimestampFrequency, utc, sourceQuality, readings,
                 readings.Count == 0 ? "GpuSourceUnavailable" : readings.Any(r => r.Measurement.Value is null) ? "GpuSourcePartialUnavailable" : null);
@@ -67,35 +70,59 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
 // System32-only read APIs, no setter, event registration, process query or driver installation.
 // NVML device acquisition can wake/keep a dGPU awake;the explicit sensor profile must disclose/opt in.
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsNativeGpuApi(bool enableNvidia) : INativeGpuApi
+internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = false, bool environmentSensors = false) : INativeGpuApi
 {
     private IDxFactory? _factory;
     private IDxList? _list;
-    private readonly List<(IDxAdapter Adapter, string Alias)> _adapters = new(8);
-    private readonly List<(nint Handle, string Alias, string? Error, uint? MaximumPower)> _nvidia = new(8);
+    private readonly List<(IDxAdapter Adapter, string Alias, string? Name, IntegratedRead? Reads, uint? Node)> _adapters = new(8);
+    private readonly List<(nint Handle, string Alias, string? Error, uint? MaximumPower, string? Name)> _nvidia = new(8);
+    private readonly byte[]? _processorInfo = cardSensors ? new byte[64 * 24] : null;
+    private readonly CardEnvironmentReader? _environment = environmentSensors ? new() : null;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    private sealed class IntegratedRead(int engines, bool sharedMemory)
+    {
+        internal ulong[] Previous { get; } = new ulong[engines];
+        internal ulong[] Current { get; } = new ulong[engines];
+        internal bool SharedMemory { get; } = sharedMemory;
+        internal long? PreviousTick { get; set; }
+    }
     private bool _opened, _nvmlOpened, _disposed;
 
     public IReadOnlyList<GpuScalar> Read(CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(_disposed, this); token.ThrowIfCancellationRequested();
         Initialize(token);
-        var result = new List<GpuScalar>(_adapters.Count * 3 + _nvidia.Count * 7);
-        foreach (var (adapter, alias) in _adapters)
+        var result = new List<GpuScalar>(_adapters.Count * (cardSensors ? 5 : 3) + _nvidia.Count * 7 + (cardSensors ? 1 : 0));
+        if (_processorInfo is { } processorInfo)
+        {
+            Add(result, PerformanceCounterKind.WindowsCpuReportedClock, "cpu-clock-00", ReadProcessorClock(processorInfo));
+        }
+        foreach (var (adapter, alias, name, reads, node) in _adapters)
         {
             token.ThrowIfCancellationRequested();
             if (!adapter.IsValid())
             {
                 Add(result, PerformanceCounterKind.WindowsGpuDedicatedCapacity, alias, null, "GpuDeviceRemoved");
                 Add(result, PerformanceCounterKind.WindowsGpuSharedMaximum, alias, null, "GpuDeviceRemoved");
-                Add(result, PerformanceCounterKind.WindowsGpuIntegratedRole, alias, null, "GpuDeviceRemoved"); continue;
+                Add(result, PerformanceCounterKind.WindowsGpuIntegratedRole, alias, null, "GpuDeviceRemoved", name);
+                if (reads is not null) { reads.PreviousTick = null; }
+                continue;
             }
             var capacity = Property(adapter, 7, 8); var shared = Property(adapter, 9, 8);
             var hardware = Property(adapter, 11, 1); var integrated = Property(adapter, 12, 1);
             Add(result, PerformanceCounterKind.WindowsGpuDedicatedCapacity, alias, capacity is null ? null : BinaryPrimitives.ReadUInt64LittleEndian(capacity));
             Add(result, PerformanceCounterKind.WindowsGpuSharedMaximum, alias, shared is null ? null : BinaryPrimitives.ReadUInt64LittleEndian(shared));
-            Add(result, PerformanceCounterKind.WindowsGpuIntegratedRole, alias, hardware is [1] && integrated is [0 or 1] ? integrated[0] : null);
+            var role = hardware is [1] && integrated is [0 or 1] ? (byte?)integrated[0] : null;
+            Add(result, PerformanceCounterKind.WindowsGpuIntegratedRole, alias, role, adapterName: name);
+            if (reads is not null && role == 1) { ReadIntegrated(adapter, alias, reads, result, token); }
+            if (_environment is not null)
+            {
+                Add(result, PerformanceCounterKind.WindowsGpuPowerState, alias,
+                    node is { } id ? CardEnvironmentReader.ReadPowerState(id) : null);
+            }
         }
-        foreach (var (device, alias, unavailable, maximumPower) in _nvidia)
+        foreach (var (device, alias, unavailable, maximumPower, name) in _nvidia)
         {
             token.ThrowIfCancellationRequested();
             if (device == 0)
@@ -123,8 +150,9 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia) : INativeGpuApi
                 result.Add(PowerReading(alias, 0, 0, null));
             }
             status = nvmlDeviceGetUtilizationRates(device, out var utilization);
-            Add(result, PerformanceCounterKind.NvidiaUtilization, alias, status == 0 ? utilization.Gpu : null, Reason(status));
+            Add(result, PerformanceCounterKind.NvidiaUtilization, alias, status == 0 ? utilization.Gpu : null, Reason(status), name);
         }
+        if (_environment is not null) { result.AddRange(_environment.ReadThermals(token)); }
         token.ThrowIfCancellationRequested(); return result.AsReadOnly();
     }
     internal void Initialize(CancellationToken token)
@@ -137,8 +165,8 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia) : INativeGpuApi
         PerformanceCounterKind.NvidiaMemoryTotal, PerformanceCounterKind.NvidiaMemoryUsed, PerformanceCounterKind.NvidiaTemperature,
         PerformanceCounterKind.NvidiaCoreClock, PerformanceCounterKind.NvidiaMemoryClock, PerformanceCounterKind.NvidiaPower, PerformanceCounterKind.NvidiaUtilization
     ];
-    private static void Add(List<GpuScalar> result, PerformanceCounterKind kind, string alias, double? value, string? reason = null) =>
-        result.Add(new(kind, alias, value, reason ?? (value is null ? "GpuSensorUnsupported" : null)));
+    private static void Add(List<GpuScalar> result, PerformanceCounterKind kind, string alias, double? value, string? reason = null, string? adapterName = null) =>
+        result.Add(new(kind, alias, value, reason ?? (value is null ? "GpuSensorUnsupported" : null), adapterName));
     internal static GpuScalar TemperatureReading(string alias, uint status, uint degrees)
     {
         // This ambient-cooled Preview treats the observed successful zero as suspect.
@@ -194,7 +222,13 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia) : INativeGpuApi
                 {
                     Marshal.ThrowExceptionForHR(_list.GetAdapter(index, in adapterId, out adapter));
                     if (!adapter.IsValid() || Property(adapter, 11, 1) is [0]) { continue; }
-                    _adapters.Add((adapter, "dxcore-gpu-" + index.ToString("D2", CultureInfo.InvariantCulture))); adapter = null;
+                    var name = cardSensors ? ReadDxName(adapter) : null;
+                    var reads = cardSensors && Property(adapter, 11, 1) is [1] && Property(adapter, 12, 1) is [1]
+                        ? PrepareIntegrated(adapter) : null;
+                    var node = _environment is not null && Property(adapter, 0, 8) is { } luid
+                        ? CardEnvironmentReader.ResolveAdapterNode(luid) : null;
+                    _adapters.Add((adapter, "dxcore-gpu-" + index.ToString("D2", CultureInfo.InvariantCulture), name, reads, node));
+                    adapter = null;
                 }
                 finally { if (adapter is not null) { Marshal.FinalReleaseComObject(adapter); } }
             }
@@ -215,11 +249,136 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia) : INativeGpuApi
                 token.ThrowIfCancellationRequested();
                 var status = nvmlDeviceGetHandleByIndex_v2(index, out var device);
                 var maximumPower = status == 0 && device != 0 ? ReadMaximumPower(device) : null;
-                _nvidia.Add((status == 0 ? device : 0, "nvml-gpu-" + index.ToString("D2", CultureInfo.InvariantCulture), Reason(status), maximumPower));
+                var name = cardSensors && status == 0 && device != 0 ? ReadNvidiaName(device) : null;
+                _nvidia.Add((status == 0 ? device : 0, "nvml-gpu-" + index.ToString("D2", CultureInfo.InvariantCulture), Reason(status), maximumPower, name));
             }
         }
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { }
     }
+    private static string? ReadDxName(IDxAdapter adapter)
+    {
+        const uint driverDescription = 2;
+        if (!adapter.IsPropertySupported(driverDescription) || adapter.GetPropertySize(driverDescription, out var size) < 0 ||
+            size is < 2 or > 384) { return null; }
+        var buffer = Marshal.AllocHGlobal((int)size);
+        try
+        {
+            var bytes = new byte[(int)size];
+            Marshal.Copy(bytes, 0, buffer, bytes.Length);
+            if (adapter.GetProperty(driverDescription, size, buffer) < 0) { return null; }
+            Marshal.Copy(buffer, bytes, 0, bytes.Length);
+            return DecodeAdapterName(bytes);
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    private static string? ReadNvidiaName(nint device)
+    {
+        var bytes = new byte[96];
+        try { return nvmlDeviceGetName(device, bytes, (uint)bytes.Length) == 0 ? DecodeAdapterName(bytes) : null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    internal static string? DecodeAdapterName(ReadOnlySpan<byte> bytes)
+    {
+        var zero = bytes.IndexOf((byte)0);
+        if (zero < 1) { return null; }
+        try
+        {
+            var name = StrictUtf8.GetString(bytes[..zero]).Trim();
+            return PerformanceCounterReading.IsAdapterNameSafe(name) ? name : null;
+        }
+        catch (DecoderFallbackException) { return null; }
+    }
+
+    private static uint? ReadProcessorClock(byte[] bytes)
+    {
+        if (Environment.ProcessorCount > 64) { return null; }
+        Array.Clear(bytes);
+        try { return CallNtPowerInformation(11, 0, 0, bytes, (uint)bytes.Length) == 0 ? DecodeProcessorClock(bytes) : null; }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return null; }
+    }
+
+    internal static uint? DecodeProcessorClock(ReadOnlySpan<byte> bytes)
+    {
+        const int recordSize = 24;
+        if (bytes.Length == 0 || bytes.Length % recordSize != 0 || bytes.Length > 64 * recordSize) { return null; }
+        var max = 0u;
+        var firstUnused = false;
+        for (var index = 0; index < bytes.Length / recordSize; index++)
+        {
+            var row = bytes.Slice(index * recordSize, recordSize);
+            if (row.IndexOfAnyExcept((byte)0) < 0) { firstUnused = true; continue; }
+            if (firstUnused || BinaryPrimitives.ReadUInt32LittleEndian(row) != (uint)index) { return null; }
+            var frequency = BinaryPrimitives.ReadUInt32LittleEndian(row[8..]);
+            if (frequency is 0 or > 20_000) { return null; }
+            max = Math.Max(max, frequency);
+        }
+        return max == 0 ? null : max;
+    }
+
+    private static IntegratedRead? PrepareIntegrated(IDxAdapter adapter)
+    {
+        // Query a physical index only after the driver has confirmed this logical adapter has exactly one.
+        if (Property(adapter, 15, 4) is not { } physical || BinaryPrimitives.ReadUInt32LittleEndian(physical) != 1) { return null; }
+        var shared = adapter.IsQueryStateSupported(2);
+        var engines = 0u;
+        if (adapter.IsQueryStateSupported(4) && adapter is IDxAdapter1 extended && adapter.IsPropertySupported(16))
+        {
+            uint physicalIndex = 0;
+            if (extended.GetPropertyWithInput(16, 4, in physicalIndex, 4, out var count) >= 0 && count is >= 1 and <= 16) { engines = count; }
+        }
+        return shared || engines != 0 ? new((int)engines, shared) : null;
+    }
+
+    private static void ReadIntegrated(IDxAdapter adapter, string alias, IntegratedRead reads, List<GpuScalar> result, CancellationToken token)
+    {
+        var buffer = Marshal.AllocHGlobal(32);
+        try
+        {
+            var output = buffer + 8;
+            Marshal.WriteInt32(buffer, 0);
+            if (reads.SharedMemory)
+            {
+                Marshal.WriteInt32(buffer, 4, 1); // Shared; the 16-byte output is committed, resident.
+                Marshal.WriteInt64(output, 0); Marshal.WriteInt64(output, 8, 0);
+                var status = adapter.QueryState(2, 8, buffer, 16, output);
+                var resident = status >= 0 ? Marshal.ReadInt64(output, 8) : -1;
+                Add(result, PerformanceCounterKind.WindowsGpuSharedResident, alias, resident < 0 ? null : resident);
+            }
+            if (reads.Current.Length == 0) { return; }
+            var tick = Stopwatch.GetTimestamp();
+            for (var index = 0; index < reads.Current.Length; index++)
+            {
+                token.ThrowIfCancellationRequested();
+                Marshal.WriteInt32(buffer, 4, index);
+                Marshal.WriteInt64(output, 0); Marshal.WriteInt64(output, 8, 0);
+                if (adapter.QueryState(4, 8, buffer, 16, output) < 0) { reads.PreviousTick = null; return; }
+                reads.Current[index] = unchecked((ulong)Marshal.ReadInt64(output));
+            }
+            var load = reads.PreviousTick is { } previous && tick > previous
+                ? CalculateEngineLoad(reads.Previous, reads.Current, Stopwatch.GetElapsedTime(previous, tick).TotalMicroseconds) : null;
+            reads.Current.CopyTo(reads.Previous, 0);
+            reads.PreviousTick = tick;
+            Add(result, PerformanceCounterKind.WindowsGpuEngineLoad, alias, load);
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    internal static double? CalculateEngineLoad(ReadOnlySpan<ulong> previous, ReadOnlySpan<ulong> current, double elapsedMicroseconds)
+    {
+        if (previous.Length != current.Length || current.IsEmpty || elapsedMicroseconds is < 250_000 or > 5_000_000) { return null; }
+        var peak = 0d;
+        for (var index = 0; index < current.Length; index++)
+        {
+            if (current[index] < previous[index]) { return null; }
+            var delta = current[index] - previous[index];
+            if (delta > elapsedMicroseconds) { return null; }
+            peak = Math.Max(peak, delta * 100d / elapsedMicroseconds);
+        }
+        return peak;
+    }
+
     private static byte[]? Property(IDxAdapter adapter, uint property, int expected)
     {
         if (!adapter.IsPropertySupported(property) || adapter.GetPropertySize(property, out var size) < 0) { return null; }
@@ -244,8 +403,9 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia) : INativeGpuApi
             try { failed = nvmlShutdown() != 0; }
             catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { failed = true; }
         }
-        foreach (var (adapter, _) in _adapters) { try { Marshal.FinalReleaseComObject(adapter); } catch (COMException) { failed = true; } }
+        foreach (var (adapter, _, _, _, _) in _adapters) { try { Marshal.FinalReleaseComObject(adapter); } catch (COMException) { failed = true; } }
         _adapters.Clear(); _nvidia.Clear();
+        try { _environment?.Dispose(); } catch (COMException) { failed = true; }
         if (_list is not null) { try { Marshal.FinalReleaseComObject(_list); } catch (COMException) { failed = true; } _list = null; }
         if (_factory is not null) { try { Marshal.FinalReleaseComObject(_factory); } catch (COMException) { failed = true; } _factory = null; }
         if (failed) { throw new IOException("GpuCleanupUnconfirmed"); }
@@ -276,9 +436,33 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia) : INativeGpuApi
         [PreserveSig][return: MarshalAs(UnmanagedType.I1)] bool IsPropertySupported(uint property);
         [PreserveSig] int GetProperty(uint property, nuint size, nint output);
         [PreserveSig] int GetPropertySize(uint property, out nuint size);
+        [PreserveSig][return: MarshalAs(UnmanagedType.I1)] bool IsQueryStateSupported(uint state);
+        [PreserveSig] int QueryState(uint state, nuint inputSize, nint input, nuint outputSize, nint output);
     }
     [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern uint nvmlInitWithFlags(uint flags);
+    [ComImport, Guid("a0783366-cfa3-43be-9d79-55b2da97c63c"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDxAdapter1
+    {
+        // Slots 1-10 are the inherited IDXCoreAdapter methods. Only the added read method is called through this interface.
+        [PreserveSig] int InheritedSlot1();
+        [PreserveSig] int InheritedSlot2();
+        [PreserveSig] int InheritedSlot3();
+        [PreserveSig] int InheritedSlot4();
+        [PreserveSig] int InheritedSlot5();
+        [PreserveSig] int InheritedSlot6();
+        [PreserveSig] int InheritedSlot7();
+        [PreserveSig] int InheritedSlot8();
+        [PreserveSig] int InheritedSlot9();
+        [PreserveSig] int InheritedSlot10();
+        [PreserveSig] int GetPropertyWithInput(uint property, nuint inputSize, in uint physicalIndex, nuint outputSize, out uint result);
+    }
+    [DllImport("powrprof.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int CallNtPowerInformation(uint level, nint input, uint inputSize, [Out] byte[] output, uint outputSize);
+    [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint nvmlDeviceGetName(nint device, [Out] byte[] name, uint length);
     [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern uint nvmlShutdown();
     [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]

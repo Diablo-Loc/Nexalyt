@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
@@ -66,8 +67,16 @@ public sealed class SystemOverviewTests
         var fragment = root.Descendants(wpf + "GroupBox").Single(element => (string?)element.Attribute(x + "Name") == "SystemOverviewPanel");
         fragment.SetAttributeValue(XNamespace.Xmlns + "x", x.NamespaceName);
         fragment.SetAttributeValue(XNamespace.Xmlns + "local", "clr-namespace:Nexalyt.Desktop;assembly=Nexalyt");
+        fragment.AddFirst(new XElement(wpf + "GroupBox.Resources",
+            new XElement(wpf + "ResourceDictionary", new XAttribute("Source", "pack://application:,,,/Nexalyt;component/Themes/Dashboard.xaml"))));
+        // The standalone card does not have the shell's layout and click handlers.
+        fragment.DescendantsAndSelf().Attributes().Where(attribute => attribute.Name.LocalName is "Click" or "SizeChanged").Remove();
         var view = (GroupBox)XamlReader.Parse(fragment.ToString());
-        var overview = SystemOverview.Read(() => "Fixture Windows", () => "X64", () => "X64", () => ".NET fixture", () => 8, CaptureTime);
+        var inventory = new WindowsOverviewInventory("Windows fixture", "Test processor",
+            new(8, 16, 16L * 1024 * 1024 * 1024, "DDR5", 4800, 3600, 2), ["Adapter A", "Adapter B", "Adapter C"],
+            new("C:", 512L * 1024 * 1024 * 1024, "128 GiB", "NTFS"));
+        var overview = SystemOverview.Read(() => "Microsoft Windows 10.0.22631", () => "X64", () => "X64", () => ".NET fixture",
+            () => 8, CaptureTime, inventory);
         var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), systemOverview: overview);
         var missingModel = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
         try
@@ -75,23 +84,84 @@ public sealed class SystemOverviewTests
             view.DataContext = model;
             view.Measure(new Size(480, 2000)); view.Arrange(new Rect(0, 0, 480, 2000)); view.UpdateLayout();
             var panel = (StackPanel)view.Content;
-            var items = (ItemsControl)panel.Children[0];
-            Assert.HasCount(overview.Entries.Count, items.Items);
-            var presenter = (ContentPresenter)items.ItemContainerGenerator.ContainerFromIndex(0);
-            presenter.ApplyTemplate();
-            Assert.AreEqual("Operating system", new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(presenter).GetName());
-            var row = (WrapPanel)System.Windows.Media.VisualTreeHelper.GetChild(presenter, 0);
-            Assert.AreEqual("Operating system: ", ((TextBlock)row.Children[0]).Text);
-            Assert.AreEqual("Fixture Windows", ((TextBlock)row.Children[1]).Text);
-            var details = (Expander)panel.Children[1]; Assert.IsFalse(details.IsExpanded);
+            var rows = panel.Children.OfType<DockPanel>().ToArray();
+            Assert.HasCount(5, rows);
+            Assert.AreEqual("Windows", ((TextBlock)rows[0].Children[1]).Text);
+            Assert.AreEqual("Windows fixture · x64", ((TextBlock)rows[0].Children[2]).Text);
+            Assert.AreEqual(inventory.Cpu, ((TextBlock)rows[1].Children[2]).Text);
+            Assert.AreEqual(inventory.Gpu, ((TextBlock)rows[2].Children[2]).Text);
+            Assert.AreEqual(inventory.Ram, ((TextBlock)rows[3].Children[2]).Text);
+            Assert.AreEqual(inventory.Volume, ((TextBlock)rows[4].Children[2]).Text);
+            Assert.AreEqual("Adapter A\nAdapter B\nAdapter C", model.Overview.GpuInventoryDetails);
+            Assert.AreEqual("8 nhân · 16 luồng", model.Overview.ProcessorTopology);
+            Assert.AreEqual("16 GiB lắp đặt", model.Overview.InstalledMemory);
+            Assert.AreEqual("DDR5 · 4800 MT/s", model.Overview.MemoryConfiguration);
+            Assert.AreEqual("NTFS", model.Overview.VolumeFileSystem);
+            Assert.AreEqual("128 GiB", model.Overview.VolumeFreeCapacity);
+            Assert.AreEqual("3.6 GHz", model.OverviewCpuClock);
+            Assert.AreEqual("4800 MT/s", model.OverviewRamSpeed);
+            Assert.IsTrue(model.OverviewHasSecondMemoryDevice);
+            Assert.AreEqual("Adapter A", model.OverviewGpuStatus);
+            model.SelectedOverviewGpuKey = model.OverviewGpuChoices[1].Key;
+            Assert.AreEqual("Adapter B", model.OverviewGpuStatus);
+            Assert.IsNull(model.OverviewGpu);
+            Assert.AreEqual("N/A", model.OverviewGpuMemory);
             Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A"));
             Assert.IsFalse(model.CanStartMonitoring);
             Assert.IsFalse(model.DiagnosticsEnabled);
             view.DataContext = missingModel;
+            view.UpdateLayout();
+            Assert.IsTrue(rows.All(row => ((TextBlock)row.Children[2]).Text == "N/A"));
             Assert.IsTrue(((MainViewModel)view.DataContext).Overview.Entries.All(entry => entry.Status == "Unavailable" && entry.Value == "N/A"));
             Assert.IsNull(((MainViewModel)view.DataContext).Overview.CapturedAtUtc);
         }
         finally { view.DataContext = null; model.DisposeAsync().AsTask().GetAwaiter().GetResult(); missingModel.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+    }
+
+    [TestMethod]
+    public void WindowsClientNameUsesKnownBuildWithoutRenamingServers()
+    {
+        Assert.AreEqual("Windows 11 Home Single Language\n23H2 · Build 22631.6199",
+            WindowsOverviewInventory.FormatWindowsLabel("Windows 10 Home Single Language", "Client", "23H2", 22631, 6199));
+        Assert.AreEqual("Windows Server\nBuild 26100",
+            WindowsOverviewInventory.FormatWindowsLabel("Windows Server", "Server", null, 26100, null));
+        Assert.IsNull(WindowsOverviewInventory.FormatWindowsLabel(null, "Client", null, 22631, null));
+    }
+
+    [TestMethod]
+    public void CpuAndRamUseValidatedFirmwareRecordsAndRejectTruncatedData()
+    {
+        var cpu = new byte[0x30]; cpu[0] = 4; cpu[1] = 0x30; cpu[0x18] = 0x40; cpu[0x23] = 14; cpu[0x25] = 20;
+        var ram = new byte[0x22]; ram[0] = 17; ram[1] = 0x22; ram[0x12] = 0x22;
+        BinaryPrimitives.WriteUInt16LittleEndian(cpu.AsSpan(0x16), 3600);
+        BinaryPrimitives.WriteUInt16LittleEndian(ram.AsSpan(0x0C), 8192);
+        BinaryPrimitives.WriteUInt16LittleEndian(ram.AsSpan(0x20), 4800);
+        var table = new byte[] { 0, 3, 4, 0, 0, 0, 0, 0 }
+            .Concat(cpu).Concat(new byte[2]).Concat(ram).Concat(new byte[2]).Concat(ram)
+            .Concat(new byte[] { 0, 0, 127, 4, 0, 0, 0, 0 }).ToArray();
+        BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(4), table.Length - 8);
+        var decoded = WindowsOverviewInventory.DecodeFirmware(table);
+        Assert.IsNotNull(decoded);
+        Assert.AreEqual(14, decoded.Cores);
+        Assert.AreEqual(20, decoded.Threads);
+        Assert.AreEqual(16L * 1024 * 1024 * 1024, decoded.Bytes);
+        Assert.AreEqual("DDR5", decoded.MemoryType);
+        Assert.AreEqual(4800u, decoded.Speed);
+        Assert.AreEqual((ushort)3600, decoded.BootClockMHz);
+        Assert.AreEqual(2, decoded.MemoryDeviceCount);
+        Assert.IsNull(WindowsOverviewInventory.DecodeFirmware(table.AsSpan(0, table.Length - 1)));
+        table[9] = 3;
+        Assert.IsNull(WindowsOverviewInventory.DecodeFirmware(table));
+    }
+
+    [TestMethod]
+    public void VideoRegistryPathCannotLeaveLocalVideoNamespace()
+    {
+        const string prefix = @"\Registry\Machine\System\CurrentControlSet\Control\Video\{3C516027-88C9-4CBB-AFBA-328940FB1C31}\";
+        Assert.IsTrue(WindowsOverviewInventory.ValidVideoKey(prefix + "0001"));
+        Assert.IsFalse(WindowsOverviewInventory.ValidVideoKey(prefix + @"..\1"));
+        Assert.IsFalse(WindowsOverviewInventory.ValidVideoKey(prefix + @"0001\User"));
+        Assert.IsFalse(WindowsOverviewInventory.ValidVideoKey(@"\Registry\User\Software\Other"));
     }
 
     private static string FindRoot()

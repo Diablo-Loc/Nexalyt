@@ -86,8 +86,11 @@ public sealed class DevelopmentLab : IDisposable
             if (lab.Profile.IncludesNativeGpu)
             {
                 if (!manifest.AllowGpuWake || manifest.SensorLibraries is null ||
-                    manifest.SensorLibraries.Count is < 1 or > 2 || !manifest.SensorLibraries.ContainsKey("dxcore.dll") ||
-                    manifest.SensorLibraries.Keys.Any(name => name is not ("dxcore.dll" or "nvml.dll")))
+                    manifest.SensorLibraries.Count is < 1 or > 5 || !manifest.SensorLibraries.ContainsKey("dxcore.dll") ||
+                    manifest.SensorLibraries.ContainsKey("powrprof.dll") != lab.Profile.IncludesCardSensors ||
+                    manifest.SensorLibraries.ContainsKey("cfgmgr32.dll") != lab.Profile.IncludesEnvironmentSensors ||
+                    manifest.SensorLibraries.ContainsKey("user32.dll") != lab.Profile.IncludesEnvironmentSensors ||
+                    manifest.SensorLibraries.Keys.Any(name => name is not ("dxcore.dll" or "nvml.dll" or "powrprof.dll" or "cfgmgr32.dll" or "user32.dll")))
                 { throw new InvalidDataException("GpuSourceConsentRequired"); }
                 foreach (var name in manifest.SensorLibraries.Keys)
                 { CheckPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), name), root, identity.User!); }

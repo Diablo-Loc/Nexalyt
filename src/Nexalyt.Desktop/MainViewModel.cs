@@ -66,6 +66,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private bool _storageChanged, _storagePresentationFailed;
     public IReadOnlyList<MetricCard> StorageHealthCards => _storageHealthCards;
     public string StorageHealthSummary => _storageHealthSummary;
+    public string OverviewStorageHealthLabel => StorageHealthCards.Count == 0 ? "Chưa có dữ liệu sức khỏe SSD." : StorageHealthSummary;
     public string StorageHealthDetails => _storageDiagnostic is { } detail
         ? (_storageHealth is null ? "Historical diagnostic only; no current storage values or saved session. " : "Startup source diagnostic; not Live. ") + detail
         : "No accepted storage health diagnostic.";
@@ -168,6 +169,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             !catalog.SequenceEqual(previewProfile.Capabilities))) { throw new ArgumentException("CombinedPreviewProfileMismatch", nameof(previewProfile)); }
         PreviewProfile = previewProfile ?? CollectorProfile.CpuRam;
         Overview = systemOverview ?? SystemOverview.Unavailable;
+        _startupGpuChoices = CreateStartupGpuChoices(Overview.DisplayAdapterNames);
+        OverviewGpuChoices = _startupGpuChoices;
+        _selectedOverviewGpuKey = _startupGpuChoices[0].Key;
         IsPrivatePreview = privatePreview;
         ExtendedSessions = extendedSessions;
         MonitoringSampleLimit = extendedSessions ? 600 : MaximumMonitoringSamples;
@@ -188,6 +192,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
         _counterView = new(_counterRows);
         _recordedSessionView = new(_recordedSessions);
+        _recordedSessions.CollectionChanged += (_, _) => PropertyChanged?.Invoke(this, new(nameof(RecentRecordedSessions)));
         _counterPublishedStatus = CounterStatus; _counterPublishedDetails = CounterDetails;
         Cards = new ReadOnlyObservableCollection<MetricCard>(_cards);
         HistoryReadings = new ReadOnlyObservableCollection<MetricObservation>(_historyReadings);
@@ -342,11 +347,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
     }
     public bool CanStartRecording => _monitoringEnabled && _monitoringCancellation is { IsCancellationRequested: false } && State == DashboardState.Ready &&
-        !_recording && !_fileBusy && !_fileStarting && !_fileFinalizing && _recordedSessions.Count < MaximumRamSessions && TotalRecordedFrames < InMemoryHistoryBuffer.MaximumFrames &&
+        HasRecordingMetrics && !_recording && !_fileBusy && !_fileStarting && !_fileFinalizing && _recordedSessions.Count < MaximumRamSessions && TotalRecordedFrames < InMemoryHistoryBuffer.MaximumFrames &&
         TotalRecordingPayloadBytes < InMemoryHistoryBuffer.MaximumPayloadBytes && !_shutdown && !_stopping && Volatile.Read(ref _powerTransition) == 0;
     public bool CanStopRecording => _recording && !_shutdown;
     public bool CanClearRecording => !_recording && !_shutdown && _filePlayback is null && _selectedRecordedSession is not null;
     public ReadOnlyObservableCollection<RamRecordingSession> RecordedSessions => _recordedSessionView;
+    private int _recentRecordingRowLimit = 3;
+    public IReadOnlyList<RamRecordingSession> RecentRecordedSessions =>
+        _recordedSessions.AsEnumerable().Reverse().Take(_recentRecordingRowLimit).ToArray();
+
+    internal void SetRecentRecordingRowLimit(int rows)
+    {
+        var limit = Math.Clamp(rows, 0, 3);
+        if (_recentRecordingRowLimit == limit) { return; }
+        _recentRecordingRowLimit = limit;
+        PropertyChanged?.Invoke(this, new(nameof(RecentRecordedSessions)));
+    }
     public bool CanSelectRecordedSession => !_recording && !_shutdown && _recordedSessions.Count > 0;
     public int TotalRecordedFrames => _recordedSessions.Sum(session => session.FrameCount) + (_recording ? _recordedFrames.Count : 0);
     public int TotalRecordingPayloadBytes => _recordedSessions.Sum(session => session.PayloadBytes) + (_recording ? _recordedBytes : 0);
@@ -376,6 +392,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public int RecordingPayloadBytes => _recordedBytes;
     public string RecordingDetails { get; private set; } = "No captured RAM session.";
     public string RecordingHeadline => $"RAM recording · {_recordingOutcome} · {RecordedFrameCount} samples";
+    public string RecordingElapsed
+    {
+        get
+        {
+            if (_recording) { return _time.GetElapsedTime(_recordingStartedAt).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture); }
+            if (_recordedFrames.Count == 0) { return "00:00:00"; }
+            var first = _recordedFrames[0];
+            var last = _recordedFrames[^1];
+            var seconds = (last.CaptureCompleted - first.CaptureStarted) / (double)first.Observations[0].TimestampFrequency;
+            return seconds >= 0 && seconds < TimeSpan.MaxValue.TotalSeconds
+                ? TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
+                : "—";
+        }
+    }
     public string RecordingStatus { get; private set; } = string.Empty;
     public bool ShowRecordedSession
     {
@@ -397,6 +427,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         _filePlayback = null;
         _selectedRecordedSession = null; _recordedFrames.Clear(); _recordedBytes = 0;
         _recordedMeasured = _recordedSynthetic = _recordedMissing = 0; _recordedGap = false;
+        _recordingStartedAt = _time.GetTimestamp();
+        _firstRecordingSourceTick = _lastRetainedRecordingTick = null;
+        _lastRecordingSource = null;
         _recording = true; _recordingGeneration++; _recordingOutcome = "Capturing";
         _showRecordedSession = true;
         UpdateReviewCatalog(_capabilities); UpdateHistoryReadings(); NotifyRecording(); NotifyHistory();
@@ -422,6 +455,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     {
         if (!_recording) { return; }
         _recording = false; _recordingGeneration++; _recordingOutcome = outcome;
+        _lastRecordingSource = null;
         BeginFinishFileCapture();
         if (_recordedFrames.Count > 0)
         {
@@ -439,45 +473,64 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         _recordedSessions.Clear(); _selectedRecordedSession = null;
         _recording = false; _recordingGeneration++; _recordedFrames.Clear(); _recordedBytes = 0;
         _recordingOutcome = "Cleared"; _showRecordedSession = false;
+        _lastRecordingSource = null;
         _recordedMeasured = _recordedSynthetic = _recordedMissing = 0; _recordedGap = false;
         UpdateHistoryReadings(); NotifyRecording(); NotifyHistory();
     }
 
-    private void CaptureRamFrame(HistoryFrame? frame, long generation)
+    private void CaptureRamFrame(HistoryFrame? sourceFrame, HistoryFrame? recorded, bool retain, long generation)
     {
-        if (!_recording || generation != _recordingGeneration) { return; } // Start/Stop fences an in-flight read.
-        if (frame is null)
+        if (!_recording || generation != _recordingGeneration) { return; }
+        if (sourceFrame is null || retain && recorded is null)
         {
             if (_fileCapturing && _fileStore is { } rejected) { rejected.AbortCapture(rejected.Status.RecordingId); }
             FinishRamRecording("Frame rejected");
         }
-        else if (frame.PayloadBytes > InMemoryHistoryBuffer.MaximumPayloadBytes - TotalRecordingPayloadBytes)
-        { FinishRamRecording("Memory budget reached"); }
-        else if (_recordedFrames.Count > 0 &&
-            (double)(frame.CaptureCompleted - _recordedFrames[0].CaptureStarted) / frame.Observations[0].TimestampFrequency > 300)
-        { FinishRamRecording("Five-minute limit reached"); }
+        else if (_time.GetElapsedTime(_recordingStartedAt).TotalMinutes >= _recordingDurationMinutes ||
+                 _firstRecordingSourceTick is { } first && RecordingSecondsSince(first, sourceFrame) > _recordingDurationMinutes * 60)
+        {
+            FinishRamRecording(RecordingDurationOutcome);
+        }
         else
         {
-            if (_recordedFrames.Count > 0)
+            var discarded = sourceFrame.Observations[0].DiscardedReadCount;
+            if (_lastRecordingSource is { } previous)
             {
-                var previous = _recordedFrames[^1];
-                _recordedGap |= frame.Sequence - previous.Sequence != 1 ||
-                    frame.Observations[0].DiscardedReadCount != previous.Observations[0].DiscardedReadCount;
+                _recordedGap |= sourceFrame.Sequence - previous.Sequence != 1 ||
+                    discarded != previous.Discarded;
             }
-            foreach (var item in frame.Observations)
+            _lastRecordingSource = (sourceFrame.Sequence, discarded);
+            if (!retain) { return; }
+            var frame = recorded!;
+            var sessionQuota = _saveFile ? InMemoryHistoryBuffer.MaximumPayloadBytes : _recordingRamQuotaMiB * BytesPerMiB;
+            if (frame.PayloadBytes > InMemoryHistoryBuffer.MaximumPayloadBytes - TotalRecordingPayloadBytes ||
+                frame.PayloadBytes > sessionQuota - _recordedBytes)
             {
-                if (item.Measurement.Quality == MeasurementQuality.Measured) { _recordedMeasured++; }
-                else if (item.Measurement.Quality == MeasurementQuality.Synthetic) { _recordedSynthetic++; }
-                else { _recordedMissing++; }
+                FinishRamRecording("Memory budget reached");
             }
-            _recordedFrames.Add(frame); _recordedBytes += frame.PayloadBytes;
-            if (_fileCapturing && _fileStore is { } store)
+            else
             {
-                var admission = store.TryAppend(frame);
-                if (admission is not (RecordingAdmission.Accepted or RecordingAdmission.Duplicate))
-                { _fileMessage = $"File admission stopped: {admission}. RAM capture continues; no complete file is claimed."; store.AbortCapture(store.Status.RecordingId); BeginFinishFileCapture(); }
+                _firstRecordingSourceTick ??= sourceFrame.CaptureStarted;
+                _lastRetainedRecordingTick = sourceFrame.CaptureCompleted;
+                foreach (var item in frame.Observations)
+                {
+                    if (item.Measurement.Quality == MeasurementQuality.Measured) { _recordedMeasured++; }
+                    else if (item.Measurement.Quality == MeasurementQuality.Synthetic) { _recordedSynthetic++; }
+                    else { _recordedMissing++; }
+                }
+                _recordedFrames.Add(frame); _recordedBytes += frame.PayloadBytes;
+                if (_fileCapturing && _fileStore is { } store)
+                {
+                    var admission = store.TryAppend(frame);
+                    if (admission is not (RecordingAdmission.Accepted or RecordingAdmission.Duplicate))
+                    {
+                        _fileMessage = $"File admission stopped: {admission}. RAM capture continues; no complete file is claimed.";
+                        store.AbortCapture(store.Status.RecordingId);
+                        BeginFinishFileCapture();
+                    }
+                }
+                if (TotalRecordedFrames == InMemoryHistoryBuffer.MaximumFrames) { FinishRamRecording("300-frame limit reached across RAM library"); }
             }
-            if (TotalRecordedFrames == InMemoryHistoryBuffer.MaximumFrames) { FinishRamRecording("300-frame limit reached across RAM library"); }
         }
         NotifyRecording();
     }
@@ -502,8 +555,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             "Delete a selected RAM session to free capacity. " + FileRecordingSummary;
         foreach (var name in new[] { nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanClearRecording), nameof(HasRecordedSession),
             nameof(RecordedSessions), nameof(SelectedRecordedSession), nameof(CanSelectRecordedSession), nameof(TotalRecordedFrames), nameof(TotalRecordingPayloadBytes),
-            nameof(FileRecordingSummary), nameof(CanChooseFileRecording), nameof(CanUseFileLibrary), nameof(CanOpenFile), nameof(CanDeleteFile),
-            nameof(RecordedFrameCount), nameof(RecordingPayloadBytes), nameof(RecordingHeadline), nameof(RecordingStatus), nameof(RecordingDetails), nameof(ShowRecordedSession) })
+            nameof(RecordingCardStatus), nameof(RecordingSaveLabel), nameof(RecordingQuotaLabel), nameof(CanChangeRecordingSettings),
+            nameof(CanChangeRecordingRamQuota), nameof(FileRecordingSummary), nameof(CanChooseFileRecording), nameof(CanUseFileLibrary), nameof(CanOpenFile), nameof(CanDeleteFile),
+            nameof(RecordedFrameCount), nameof(RecordingPayloadBytes), nameof(RecordingHeadline), nameof(RecordingElapsed), nameof(RecordingStatus), nameof(RecordingDetails), nameof(ShowRecordedSession) })
         { PropertyChanged?.Invoke(this, new(name)); }
     }
     private bool CanUseIdleHistory => !_monitoringPreparation && (!_stopping || (_preserveStoppedHistory && State == DashboardState.Stopped)) && _drained is null;
@@ -570,6 +624,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         { throw new InvalidOperationException("StartupFailureRequiresUnavailablePreview"); }
         _previewStartupFailure = failure;
     }
+    public bool IsUnactivatedPreview => _previewStartupFailure?.Code == "PreviewNotActivated";
+
     public string RefreshGuidance => IsPrivatePreview ? PreviewGuidance : _monitoringEnabled ? MonitoringGuidance
         : CollectorRetired && State is not (DashboardState.Stopping or DashboardState.Stopped)
         ? _provider is IsolatedObservationProvider { CleanupPending: true } || Cards[0].Reason == "CollectorCleanupUnconfirmed"
@@ -738,6 +794,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             var previousCounters = _lastCounterAccepted;
             var previousHealth = _storageHealth;
             var recordingGeneration = _recordingGeneration;
+            var recordingMetrics = _recording ? _recordingMetrics : RecordingMetrics.All;
+            var recordingInterval = _recording ? _recordingIntervalSeconds : 0;
+            var lastRecordingTick = _recording ? _lastRetainedRecordingTick : null;
             var result = await Task.Run(async () =>
             {
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -772,7 +831,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 {
                     outcome = frame.TryAttachSources(inventory, counters.Snapshot, health, counters.Error, out frame);
                 }
-                return (Observations: observations, Frame: frame, Outcome: outcome, Inventory: inventory, Counters: counters, Health: health);
+                var retain = frame is not null && (lastRecordingTick is not { } tick || recordingInterval == 0 ||
+                    RecordingSecondsSince(tick, frame) >= recordingInterval);
+                var recordingFrame = retain ? ProjectRecordingFrame(frame!, recordingMetrics, _capabilities) : null;
+                return (Observations: observations, Frame: frame, RecordingFrame: recordingFrame, Retain: retain,
+                    Outcome: outcome, Inventory: inventory, Counters: counters, Health: health);
             }, cancellation.Token);
 
             // CancelAsync can defer linked-token callbacks: fence against the original request/Close before publication.
@@ -814,7 +877,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             }
 
             HistoryStatus = outcome.ToString();
-            CaptureRamFrame(result.Frame, recordingGeneration);
+            CaptureRamFrame(result.Frame, result.RecordingFrame, result.Retain, recordingGeneration);
             UpdateHistoryReadings();
             SetCards(observations.Select(MetricCard.FromObservation).ToArray());
             if (!monitoringRead || State != DashboardState.Ready) { SetState(DashboardState.Ready); }
@@ -1393,10 +1456,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         finally { _updatingHistory = false; }
     }
 
-    private string DescribeHistoryStatistics() => DescribeStatistics(_historyReadings, overview: false);
-
-    private static string DescribeStatistics(IReadOnlyList<MetricObservation> readings, bool overview)
+    private string DescribeHistoryStatistics()
     {
+        var readings = _historyReadings;
         if (readings.Count == 0) { return "No retained numeric samples."; }
         var unit = readings[0].Measurement.Unit;
         if (unit is "bool" or "bitmask") { return "Statistics are not calculated for status/bitmask readings."; }
@@ -1413,11 +1475,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         if (count == 0) { return "No retained numeric samples; missing or invalid values are excluded."; }
         if (measured && synthetic) { return "Statistics unavailable: measured and test values are mixed."; }
         return string.Create(CultureInfo.InvariantCulture,
-            $"{(synthetic ? "Supplied test samples" : "Historical measured samples")}: Min {minimum:G6} | Max {maximum:G6} | Avg (sample mean) {mean:G6} {unit} | {count}/{readings.Count} numeric. {(overview ? "Rolling history, not time-weighted." : "Not time-weighted or Live.")}");
+            $"{(synthetic ? "Supplied test samples" : "Historical measured samples")}: Min {minimum:G6} | Max {maximum:G6} | Avg (sample mean) {mean:G6} {unit} | {count}/{readings.Count} numeric. Not time-weighted or Live.");
     }
 
     private void NotifyHistory()
     {
+        LiveTrend.SetSnapshot(_historySnapshot);
         foreach (var name in HistoryProperties) { PropertyChanged?.Invoke(this, new(name)); }
     }
 
@@ -1436,7 +1499,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpu)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewRam)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewRamCapacity)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewDisk)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewMemoryLabel)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewStorageLabel)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingsText)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingSummary)));
         if (!_monitoringEnabled || State != DashboardState.Ready) { PropertyChanged?.Invoke(this, new(nameof(RefreshGuidance))); }
@@ -1514,8 +1580,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         _counterChanged = false;
         try
         {
-            PropertyChanged?.Invoke(this, new(nameof(OverviewGpu)));
-            PropertyChanged?.Invoke(this, new(nameof(OverviewGpuStatus)));
+            RefreshOverviewGpuChoices();
             // Stable ItemsSource already observes bounded slot changes;no redundant reset or state announcement.
             if (_counterPresentationFailed) { PropertyChanged?.Invoke(this, new(nameof(CounterRows))); }
             var status = CounterStatus; var details = CounterDetails;
@@ -1574,6 +1639,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             {
                 PropertyChanged?.Invoke(this, new(nameof(StorageHealthCards)));
                 PropertyChanged?.Invoke(this, new(nameof(StorageHealthSummary)));
+                PropertyChanged?.Invoke(this, new(nameof(OverviewStorageHealthLabel)));
                 PropertyChanged?.Invoke(this, new(nameof(StorageHealthDetails)));
             }
             catch (Exception error) when (error is not OutOfMemoryException)
@@ -1589,6 +1655,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         {
             PropertyChanged?.Invoke(this, new(nameof(GpuAdapters)));
             PropertyChanged?.Invoke(this, new(nameof(GpuDescriptionGroups)));
+            PropertyChanged?.Invoke(this, new(nameof(OverviewGpuLabel)));
             PropertyChanged?.Invoke(this, new(nameof(GpuSummary)));
             PropertyChanged?.Invoke(this, new(nameof(GpuDetails)));
         }
@@ -1625,6 +1692,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private static readonly string[] HistorySelectionProperties = [nameof(HistorySelectionMaximum), nameof(HasHistorySamples),
         nameof(HistorySelectionIndex), nameof(SelectedHistoryReading), nameof(SelectedHistoryTableReading), nameof(HistorySampleCards), nameof(HistorySelectionStatus), nameof(FollowLatestHistory),
         nameof(HistoryCounterRows), nameof(HistoryStorageCards), nameof(HistorySourceSummary), nameof(HistorySourceDetails)];
-    private static readonly string[] HistoryProperties = [nameof(HasOverviewReadings), nameof(OverviewReadings), nameof(OverviewStatistics), nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
+    private static readonly string[] HistoryProperties = [nameof(HistoryFrameCount), nameof(HistoryPayloadBytes), nameof(HistoryEvictedCount),
         nameof(HistoryStatus), nameof(HistoryOverview), nameof(HistorySummary), nameof(CanClearHistory), nameof(HistoryChartCaption)];
 }
