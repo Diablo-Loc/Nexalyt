@@ -40,12 +40,23 @@ public sealed class PerformanceCounterRow
             return;
         }
         if (PerformanceCounterReading.IsNativeGpu(reading.Kind)) { ProjectGpu(reading); return; }
+        if (reading.Kind is PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite)
+        {
+            Name = reading.Kind == PerformanceCounterKind.OverviewDiskRead ? "Tổng đọc các ổ vật lý" : "Tổng ghi các ổ vật lý";
+            Unit = "MiB/s";
+            var rate = reading.Measurement.Value / 1048576d;
+            ValueText = rate is null ? "N/A" : rate is > 0 and < .01 ? "< 0.01" : rate.Value.ToString("0.##", CultureInfo.InvariantCulture);
+            Quality = reading.Measurement.Quality;
+            Reason = reading.Measurement.Reason ?? string.Empty;
+            Scope = "Tổng tốc độ qua bộ đếm Windows PhysicalDisk. Không ánh xạ vào một phân vùng.";
+            return;
+        }
         var gpu = reading.Kind == PerformanceCounterKind.GpuEngineInstance;
         var memory = reading.Kind is PerformanceCounterKind.GpuDedicatedBytes or PerformanceCounterKind.GpuSharedBytes;
         var index = int.Parse(reading.Alias.AsSpan(gpu ? 16 : memory ? 11 : 5), NumberStyles.None, CultureInfo.InvariantCulture) + 1;
         Name = gpu ? $"GPU engine counter {index}" : memory
             ? $"Reported GPU memory {index} — {(reading.Kind == PerformanceCounterKind.GpuDedicatedBytes ? "dedicated" : "shared")} usage"
-            : $"Reported disk counter {index} — {(reading.Kind is PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.OverviewDiskRead ? "read" : "write")}";
+            : $"Reported disk counter {index} — {(reading.Kind == PerformanceCounterKind.DiskReadBytesPerSecond ? "read" : "write")}";
         Unit = gpu ? "%" : memory ? "MiB" : "MiB/s";
         var value = reading.Measurement.Value / (gpu ? 1 : 1024d * 1024);
         ValueText = value is null ? "N/A" : value is > 0 and < .01 ? "< 0.01" : value.Value.ToString("0.##", CultureInfo.InvariantCulture);

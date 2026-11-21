@@ -565,7 +565,7 @@
                 <TextBlock Text="Tiến trình" FontWeight="SemiBold" />
                 <TextBlock Grid.Column="1" Text="CPU" HorizontalAlignment="Right" />
                 <TextBlock Grid.Column="2" Text="RAM" HorizontalAlignment="Right" ToolTip="Cộng RAM cư trú của các tiến trình cùng tên thực thi. Trang dùng chung có thể được tính ở nhiều tiến trình." />
-                <TextBlock Grid.Column="3" Text="GPU" HorizontalAlignment="Right" ToolTip="Bản này chưa có nguồn GPU đáng tin cậy theo từng tiến trình." />
+                <TextBlock Grid.Column="3" Text="GPU" HorizontalAlignment="Right" ToolTip="Tải engine GPU cao nhất trong các tiến trình đo được của nhóm, theo Windows PDH." />
               </Grid>
               <ItemsControl ItemsSource="{Binding ProcessResources}" AutomationProperties.Name="Tối đa năm nhóm tên tiến trình theo RAM cư trú">
                 <ItemsControl.ItemTemplate>

@@ -28,7 +28,12 @@ public sealed class HistorySourcesTests
             owner.CaptureCompleted, owner.TimestampFrequency, utc, MeasurementQuality.Synthetic,
             [Create(PerformanceCounterKind.OverviewProcessGpu, alias, 5), Create(PerformanceCounterKind.OverviewDiskRead, "disk-total", 100)]);
         Assert.AreEqual(HistoryResult.Accepted, frame.TryAttachSources(null, counters, null, null, out var attached));
-        Assert.AreEqual(PerformanceCounterKind.OverviewDiskRead, attached!.Sources!.Counters!.Readings.Single().Kind);
+        var capturedRate = attached!.Sources!.Counters!.Readings.Single();
+        Assert.AreEqual(PerformanceCounterKind.OverviewDiskRead, capturedRate.Kind);
+        var row = new Nexalyt.Desktop.PerformanceCounterRow(capturedRate);
+        Assert.AreEqual("Tổng đọc các ổ vật lý", row.Name);
+        Assert.AreEqual("MiB/s", row.Unit);
+        Assert.AreEqual("< 0.01", row.ValueText);
         RecordingCodec.Project(CollectorProfile.CpuRamName, attached, out var encoded);
         Assert.DoesNotContain(alias, Encoding.UTF8.GetString(encoded));
     }
