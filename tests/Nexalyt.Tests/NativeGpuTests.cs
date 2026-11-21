@@ -10,6 +10,9 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeGpuTests
 {
+    private static readonly string[] DimmAliases = ["dimm-02", "dimm-05", "dimm-09", "dimm-15"];
+    private static readonly string[] DimmTemperatures = ["39", "40", "41", "42"];
+
     [TestMethod]
     public void ActualReaderProjectsBoundedSuppliedValuesAndDoesNotInventSleepOrCapacity()
     {
@@ -96,7 +99,27 @@ public sealed class NativeGpuTests
         Assert.AreEqual("4 GiB", model.OverviewGpuMemory);
     }
 
-    private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false) : IObservationProvider, IPerformanceCounterSnapshotProvider
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(4)]
+    public async Task OverviewDimmReadingsFollowAvailableSourceIdsInsteadOfSlotOrder(int count)
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(dimmCount: count));
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+
+        Assert.HasCount(count, model.OverviewDimmTemperatures);
+        CollectionAssert.AreEqual(DimmAliases.Take(count).ToArray(),
+            model.OverviewDimmTemperatures.Select(row => row.Observation.Alias).ToArray());
+        CollectionAssert.AreEqual(DimmTemperatures.Take(count).ToArray(),
+            model.OverviewDimmTemperatures.Select(row => row.ValueText).ToArray());
+
+        await model.StopAsync();
+        model.FlushCounterPresentation();
+        Assert.HasCount(0, model.OverviewDimmTemperatures);
+    }
+
+    private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false, int dimmCount = 0) : IObservationProvider, IPerformanceCounterSnapshotProvider
     {
         public string Id => "fixture/gpu";
         public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("cpu.utilization", "%", "fixture", "fixture")];
@@ -110,16 +133,16 @@ public sealed class NativeGpuTests
             var frequency = TimeProvider.System.TimestampFrequency;
             var session = Guid.NewGuid();
             var cap = Capabilities[0];
+            var quality = dimmCount > 0 ? MeasurementQuality.Measured : MeasurementQuality.Synthetic;
             var frame = new MetricObservation(session, "fixture", "1", cap, 0, tick, tick, frequency, null, 0,
-                new(cap.MetricId, 20, cap.Unit, utc, Id, MeasurementQuality.Synthetic));
+                new(cap.MetricId, 20, cap.Unit, utc, Id, quality));
             PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double value, string? name = null)
             {
                 var (metric, unit, source) = PerformanceCounterReading.Specification(kind);
-                return new(kind, alias, new(metric, value, unit, utc, source, MeasurementQuality.Synthetic), name);
+                return new(kind, alias, new(metric, value, unit, utc, source, quality), name);
             }
 
-            PerformanceCounters = new(session, Id, 0, tick, tick, frequency, utc, MeasurementQuality.Synthetic,
-            [
+            List<PerformanceCounterReading> readings = [
                 Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 0, "NVIDIA Fixture"),
                 Reading(PerformanceCounterKind.NvidiaMemoryUsed, "nvml-gpu-00", 2L << 30),
                 Reading(PerformanceCounterKind.NvidiaMemoryTotal, "nvml-gpu-00", 8L << 30),
@@ -134,7 +157,18 @@ public sealed class NativeGpuTests
                 Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0, "NVIDIA Fixture"),
                 Reading(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "dxcore-gpu-01", 4L << 30),
                 Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", 99),
-            ]);
+            ];
+            if (dimmCount > 0)
+            {
+                for (var index = dimmCount - 1; index >= 0; index--)
+                {
+                    readings.Add(Reading(PerformanceCounterKind.ExternalDimmTemperature, DimmAliases[index], 39 + index));
+                }
+                var (metric, unit, source) = PerformanceCounterReading.Specification(PerformanceCounterKind.ExternalDimmTemperature);
+                readings.Add(new(PerformanceCounterKind.ExternalDimmTemperature, "dimm-01",
+                    new(metric, null, unit, utc, source, MeasurementQuality.Unavailable, "ExternalSensorNotReported")));
+            }
+            PerformanceCounters = new(session, Id, 0, tick, tick, frequency, utc, quality, readings);
             return ValueTask.FromResult<IReadOnlyList<MetricObservation>>([frame]);
         }
     }

@@ -92,18 +92,14 @@ public sealed partial class MainViewModel
     public string OverviewCpuPower => IntelCpu?.PackageW is { } watts
         ? $"{FormatMetricNumber(watts)} W"
         : FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
-    public string? OverviewDimmSensorAvailability => !OverviewHasFirstDimmReading
-        ? "Nhiệt RAM · chưa có số đo theo thanh"
-        : Overview.MemoryDeviceCount >= 2 && !OverviewHasSecondDimmReading
-            ? "Nhiệt RAM · nguồn chỉ báo một thanh" : null;
-    public string OverviewFirstDimmTemperature => FormatCardSensor(FindDimmSensor(0));
-    public string OverviewSecondDimmTemperature => FormatCardSensor(FindDimmSensor(1));
-    public bool OverviewHasFirstDimmReading => FindDimmSensor(0) is not null;
-    public bool OverviewHasSecondDimmReading => FindDimmSensor(1) is not null;
-    public string? OverviewFirstDimmSource => DimmSource(FindDimmSensor(0));
-    public string? OverviewSecondDimmSource => DimmSource(FindDimmSensor(1));
-    public string OverviewFirstDimmHint => DimmHint(FindDimmSensor(0));
-    public string OverviewSecondDimmHint => DimmHint(FindDimmSensor(1));
+    public IReadOnlyList<PerformanceCounterRow> OverviewDimmTemperatures => Array.AsReadOnly(CounterRows
+        .Where(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature &&
+            row.Observation.Measurement is { Quality: MeasurementQuality.Measured, Value: not null })
+        .OrderBy(row => row.Observation.Alias, StringComparer.Ordinal).ToArray());
+
+    public static string OverviewDimmTemperatureHint =>
+        "Chưa có số đo nhiệt độ theo module RAM từ nguồn hiện tại.";
+
     public string OverviewCpuThermalHint => IntelCpu is { } frame
         ? "Nhiệt CPU Package và từng nhân · Intel DTS" + Environment.NewLine +
             string.Join(Environment.NewLine, frame.Cores.Select((core, index) =>
@@ -119,17 +115,8 @@ public sealed partial class MainViewModel
             _ => "Nhiệt độ và công suất do nguồn cảm biến CPU package cục bộ báo khi có giá trị.",
         };
     private PerformanceCounterRow? FindCardSensor(PerformanceCounterKind kind) => CounterRows.FirstOrDefault(row => row.Observation.Kind == kind);
-    private PerformanceCounterRow? FindDimmSensor(int index) => CounterRows
-        .Where(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature && row.Observation.Measurement.Value.HasValue)
-        .ElementAtOrDefault(index);
-    private static string? DimmSource(PerformanceCounterRow? sensor) => sensor is null
-        ? null
-        : $"Nguồn {sensor.Observation.Alias}";
     private static string FormatCardSensor(PerformanceCounterRow? sensor) => sensor?.Observation.Measurement.Value is { } number
         ? $"{FormatMetricNumber(number)} {sensor.Unit}" : "N/A";
-    private static string DimmHint(PerformanceCounterRow? sensor) => sensor is not null
-        ? $"{sensor.Name} · định danh theo nguồn cảm biến, không phải số khe trên bo mạch."
-        : "Nguồn RAM hiện tại chỉ báo dung lượng và thông tin firmware. Chưa có số đo nhiệt độ gắn với thanh RAM này.";
     public string OverviewRamSpeed => Overview.MemorySpeedMtPerSecond is { } speed
         ? FormattableString.Invariant($"{speed} MT/s") : "N/A";
 
@@ -394,16 +381,8 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuRelativePerformance)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewDimmSensorAvailability)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewFirstDimmTemperature)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewSecondDimmTemperature)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewFirstDimmHint)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewSecondDimmHint)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewHasFirstDimmReading)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewHasSecondDimmReading)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewFirstDimmSource)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewSecondDimmSource)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewDimmTemperatures)));
         NotifyOverviewGpuReadout();
     }
 

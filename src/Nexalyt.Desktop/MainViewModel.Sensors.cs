@@ -129,7 +129,7 @@ public sealed partial class MainViewModel
             {
                 AddRow(groups, "CPU", new("Nhiệt CPU package", "N/A", "°C", "—", "—", "—", "Chưa có nguồn", OverviewCpuThermalHint, null));
                 AddRow(groups, "CPU", new("Công suất CPU package", "N/A", "W", "—", "—", "—", "Chưa có nguồn", OverviewCpuThermalHint, null));
-                AddRow(groups, "RAM", new("Nhiệt theo DIMM", "N/A", "°C", "—", "—", "—", "Chưa có nguồn", OverviewFirstDimmHint, null));
+                AddRow(groups, "RAM", new("Nhiệt theo DIMM", "N/A", "°C", "—", "—", "—", "Chưa có nguồn", OverviewDimmTemperatureHint, null));
             }
         }
 

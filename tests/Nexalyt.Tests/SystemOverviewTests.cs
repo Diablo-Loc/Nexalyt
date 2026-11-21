@@ -102,8 +102,7 @@ public sealed class SystemOverviewTests
             Assert.AreEqual("N/A", model.OverviewCpuClock);
             Assert.AreEqual("4800 MT/s", model.OverviewRamSpeed);
             Assert.AreEqual(2, model.Overview.MemoryDeviceCount);
-            Assert.IsFalse(model.OverviewHasFirstDimmReading);
-            Assert.IsFalse(model.OverviewHasSecondDimmReading);
+            Assert.HasCount(0, model.OverviewDimmTemperatures);
             Assert.AreEqual("Adapter A", model.OverviewGpuStatus);
             model.SelectedOverviewGpuKey = model.OverviewGpuChoices[1].Key;
             Assert.AreEqual("Adapter B", model.OverviewGpuStatus);
