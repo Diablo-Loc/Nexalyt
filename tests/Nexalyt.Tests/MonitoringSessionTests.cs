@@ -103,6 +103,36 @@ public sealed class MonitoringSessionTests
     }
 
     [TestMethod]
+    public async Task OrdinaryLiveCanPassTenMinutesAndRetainsOnlyRecentHistory()
+    {
+        var clock = new FastDelayClock { FixedTimestamp = 0 };
+        var provider = new SuppliedProvider { SourceStep = 1000 };
+        await using var model = new MainViewModel(provider, clock, enableMonitoring: true,
+            extendedSessions: true, continuousMonitoring: true);
+        model.ConfirmPowerNotificationsReady();
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples == 0) { return; }
+            clock.FixedTimestamp = model.MonitoringSamples * 1000L;
+            if (model.MonitoringSamples == 625) { _ = model.StopMonitoringAsync(); }
+        };
+
+        await model.StartMonitoringAsync().WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.AreEqual(625, provider.Calls);
+        Assert.IsFalse(model.MonitoringTimeLimitReached);
+        Assert.HasCount(300, model.HistoryReadings);
+        Assert.AreEqual(325L, model.HistoryReadings[0].Sequence);
+
+        var budget = new DevelopmentLab.ResourceBudget(1, extendedSessions: true, rolling: true);
+        for (var index = 0; index < 400; index++) { budget.Add(index * 2000, new(0, 1, 1, 1), null); }
+        Assert.IsNull(budget.FailureCode);
+        Assert.HasCount(DevelopmentLab.ResourceBudget.MaximumPoints, budget.Points);
+        budget.Add(800000, new(0, 1, 1, 1), null, gpuHelper: new(0, 1, DevelopmentLab.ResourceBudget.MaximumPrivateBytes, 1));
+        Assert.AreEqual("PrivateMemoryBudgetExceeded", budget.FailureCode);
+    }
+
+    [TestMethod]
     public async Task GuardFailureContextIsFaultOnlySurvivesStopAndClearsOnSessionOrDispose()
     {
         var budget = new DevelopmentLab.ResourceBudget(1);

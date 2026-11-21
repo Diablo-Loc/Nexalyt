@@ -11,6 +11,7 @@ namespace Nexalyt.Desktop;
 internal static class IntelCpuLiveSession
 {
     private const string HelperHash = "AD39F0AEAA0264233ACCAFE21CC27A3069D1161A9A86458AA297F4338CE136BA";
+    private const string ContinuousHelperHash = "B275B6C74EB5238C28D48742C0A44B2A462A75079594C2755170DF1202F2D8BA";
     private const int MaximumFrameBytes = 4096;
     private const int MaximumSamples = 600;
     private const int MaximumDurationSeconds = 600;
@@ -20,15 +21,15 @@ internal static class IntelCpuLiveSession
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
     };
 
-    internal sealed record Frame(int Sample, double? PackageC, double? PackageW, Core[] Cores, Logical[] Logical, long CpuMs, long PrivateBytes);
+    internal sealed record Frame(long Sample, double? PackageC, double? PackageW, Core[] Cores, Logical[] Logical, long CpuMs, long PrivateBytes);
     internal sealed record Core(int Group, int FirstLogical, double? C);
     internal sealed record Logical(int Group, int Index, double? EffectiveMHz);
 
-    internal static async Task RunAsync(Func<Frame, Task> publish, CancellationToken token)
+    internal static async Task RunAsync(Func<Frame, Task> publish, bool continuous, CancellationToken token)
     {
         var root = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         var directory = Path.Combine(root, "Nexalyt");
-        var path = Path.Combine(directory, "intel-cpu-monitor.exe");
+        var path = Path.Combine(directory, continuous ? "intel-cpu-continuous.exe" : "intel-cpu-monitor.exe");
         var name = "Nexalyt-IntelCpu-" + Guid.NewGuid().ToString("N");
         using var pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -40,7 +41,7 @@ internal static class IntelCpuLiveSession
         }
         using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (lease.Length is < 1 or > 1024 * 1024 ||
-            !CryptographicOperations.FixedTimeEquals(SHA256.HashData(lease), Convert.FromHexString(HelperHash)))
+            !CryptographicOperations.FixedTimeEquals(SHA256.HashData(lease), Convert.FromHexString(continuous ? ContinuousHelperHash : HelperHash)))
         { throw new IOException("CpuHelperHashMismatch"); }
         token.ThrowIfCancellationRequested();
 
@@ -68,9 +69,9 @@ internal static class IntelCpuLiveSession
             int[]? coreMap = null;
             int[]? logicalMap = null;
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
-            lifetime.CancelAfter(TimeSpan.FromSeconds(MaximumDurationSeconds));
+            if (!continuous) { lifetime.CancelAfter(TimeSpan.FromSeconds(MaximumDurationSeconds)); }
             long previousCpuMs = 0;
-            for (var sequence = 0; sequence < MaximumSamples; sequence++)
+            for (long sequence = 0; continuous || sequence < MaximumSamples; sequence++)
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(2));

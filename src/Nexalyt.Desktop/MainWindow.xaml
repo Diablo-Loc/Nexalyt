@@ -361,9 +361,6 @@
                       <TextBlock Text="{Binding OverviewRamCapacity}" Tag="{DynamicResource Nexalyt.VioletBrush}" Style="{StaticResource Nexalyt.SensorReading}"
                                  AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='RAM đã dùng / tổng: {0}'}" />
                     </DockPanel>
-                    <TextBlock Text="{Binding OverviewRamAvailable}" Style="{StaticResource Nexalyt.MetricNote}" Margin="0,3,0,0" />
-                    <TextBlock Text="{Binding OverviewRamInstalled}" Style="{StaticResource Nexalyt.MetricNote}" />
-                    <TextBlock Text="{Binding OverviewDimmSensorAvailability}" Style="{StaticResource Nexalyt.MetricNote}" ToolTip="{Binding OverviewFirstDimmHint}" />
                   </StackPanel>
                   <Border Grid.Column="1" Padding="8,0,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
                     <StackPanel VerticalAlignment="Top">

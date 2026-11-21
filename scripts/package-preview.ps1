@@ -166,7 +166,8 @@ your usual account. Requires .NET Desktop Runtime x64 10.0.15. Live starts
 after security and resource checks. It reads CPU, per-logical-processor load (up to 64), RAM, battery/AC,
 Windows-volume capacity, display inventory, total disk read/write rates and GPU engine load by process when available. Windows Storage checks the health of the uniquely mapped direct-attached Windows disk (ATA, SATA, SAS or NVMe).
 
-Live stops at 600 samples or ten minutes. Close and reopen for a new session.
+Ordinary Live runs until Pause, Close or a safety stop. The chart keeps at
+most five minutes in memory. The ten-minute limit applies to test sessions.
 Recording captures bounded RAM sessions independently of Live. History opens
 the captured samples. Sessions are cleared on close. Disk recording is off.
 
@@ -177,6 +178,17 @@ are pending. package-review.json lists all fourteen artifact digests.
     if ($gpu.Count -eq 3) {
         $guide = $guide.Replace('Unsigned candidate.',
             "Optional NVIDIA sensors: from PowerShell in the package root, run & .\ui\Nexalyt.exe --nvidia-sensors. NVML may wake or keep the discrete GPU awake. A normal launch does not initialize NVML. If NVIDIA is unavailable, Windows readings continue where the reviewed DXCore and PowerInfo libraries are available. CPU package temperature/power, individual DIMM temperatures and adapter-specific optional sensors may be unavailable.$([Environment]::NewLine)$([Environment]::NewLine)Unsigned candidate.")
+    }
+    if ($gpu.Count -eq 3) {
+        $guide += @'
+
+Intel UHD clock and power (existing supported Intel driver):
+  .\ui\Nexalyt.exe --overview-live --intel-uhd-sensors
+Intel UHD plus optional i5-13500HX Advanced CPU Sensors on the qualified laptop:
+  .\ui\Nexalyt.exe --overview-live --intel-cpu-sensors --intel-uhd-sensors
+Advanced CPU uses the separately provisioned helper and asks for Windows UAC.
+The helper and PawnIO are external to this portable package.
+'@
     }
     foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = "Nexalyt $version" + [Environment]::NewLine + $guide })) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)

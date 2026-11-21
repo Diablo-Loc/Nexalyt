@@ -19,8 +19,9 @@ public partial class App : Application
             : e.Args;
         var evidence = Console.IsOutputRedirected && launchArgs is ["--overview-live", .., "--overview-evidence"];
         var requested = evidence ? launchArgs[..^1] : launchArgs;
-        var useIntelUhd = product && requested is ["--overview-live", "--intel-uhd-sensors"];
-        var useIntelCpu = product && requested is ["--overview-live", "--intel-cpu-sensors"];
+        var combinedIntel = product && requested is ["--overview-live", "--intel-cpu-sensors", "--intel-uhd-sensors"];
+        var useIntelUhd = combinedIntel || product && requested is ["--overview-live", "--intel-uhd-sensors"];
+        var useIntelCpu = combinedIntel || product && requested is ["--overview-live", "--intel-cpu-sensors"];
         var args = useIntelUhd || useIntelCpu ? ["--overview-live"] : requested;
         var integrated = product && args is
             ["--overview-live"] or ["--overview-live", "--nvidia-sensors"] or
@@ -65,11 +66,13 @@ public partial class App : Application
             overview = SystemOverview.CaptureRuntime();
         }
         var lab = _lab;
+        var continuousMonitoring = product && lab is not null && !evidence;
         var model = new MainViewModel(provider, TimeProvider.System, enableMonitoring: lab is not null,
             extendedSessions: lab?.ExtendedSessions == true, newSession: lab is { ExtendedSessions: true } &&
-                (!lab.IsPrivatePreview || lab.Profile.IsIntegratedOverview) ? () => CreateCollector(lab) : null,
+                (continuousMonitoring || !lab.IsPrivatePreview || lab.Profile.IsIntegratedOverview) ? () => CreateCollector(lab) : null,
             privatePreview: privatePreview, systemOverview: overview, previewProfile: lab?.Profile,
-            recordingStore: lab is { RecordingRoot: { } recordingRoot } ? new RecordingStore(lab.Deployment, recordingRoot) : null);
+            recordingStore: lab is { RecordingRoot: { } recordingRoot } ? new RecordingStore(lab.Deployment, recordingRoot) : null,
+            continuousMonitoring: continuousMonitoring);
         if (startupFailure is { } failure) { model.SetPreviewStartupFailure(failure); }
         var window = new MainWindow(model, developmentLab: lab is not null)
         {

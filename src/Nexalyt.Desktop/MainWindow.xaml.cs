@@ -449,7 +449,7 @@ public partial class MainWindow : Window
         using var cancellationLease = cancellation;
         var token = cancellation.Token;
         await Task.Yield(); // Publish the owned guard task before callbacks/Close can observe it.
-        var budget = new DevelopmentLab.ResourceBudget(Environment.ProcessorCount, _viewModel.ExtendedSessions);
+        var budget = new DevelopmentLab.ResourceBudget(Environment.ProcessorCount, _viewModel.ExtendedSessions, _viewModel.ContinuousMonitoring);
         var observations = new List<object>(privatePreview ? 0 : _viewModel.MonitoringSampleLimit);
         var failed = false;
         var measured = 0;
@@ -503,21 +503,23 @@ public partial class MainWindow : Window
             var worker = _viewModel.IsolatedCollector?.Resources;
             var storage = _viewModel.RecordingWorkerResources;
             var cpu = _intelCpuResource;
-            var previousPoints = budget.Points.Count;
+            var gpu = _intelUhdWorker?.Resources;
+            var lastPoint = budget.Points.Count == 0 ? null : budget.Points[^1];
             var elapsedMs = Elapsed().TotalMilliseconds;
             budget.Add(elapsedMs, ui, worker is { } sample
                 ? new(sample.CpuTime.TotalMilliseconds, sample.WorkingSetBytes, sample.PrivateBytes, sample.Handles) : null,
                 ui.DispatchReadyTimestamp is { } ready ? TimeProvider.System.GetElapsedTime(ready).TotalMilliseconds : null,
                 storage is { } fileWorker ? new(fileWorker.CpuTime.TotalMilliseconds, fileWorker.WorkingSetBytes, fileWorker.PrivateBytes, fileWorker.Handles) : null,
-                cpu is null ? null : new(cpu.CpuMs, 0, cpu.PrivateBytes, 0));
-            if (budget.Points.Count > previousPoints) { _viewModel.RecordDiagnosticResources(budget.Points[^1]); }
+                cpu is null ? null : new(cpu.CpuMs, 0, cpu.PrivateBytes, 0),
+                gpu is { } helper ? new(helper.CpuTime.TotalMilliseconds, helper.WorkingSetBytes, helper.PrivateBytes, helper.Handles) : null);
+            if (budget.Points.Count > 0 && budget.Points[^1] != lastPoint) { _viewModel.RecordDiagnosticResources(budget.Points[^1]); }
             if (budget.FailureCode is { } reason)
             {
                 failed = true;
                 failureCode ??= reason;
                 _viewModel.RecordGuardFailure(budget);
             }
-            if (Elapsed() >= stopWatchdog)
+            if (!_viewModel.ContinuousMonitoring && Elapsed() >= stopWatchdog)
             {
                 failed = true;
                 failureCode ??= "TrialDeadlineExceeded";
@@ -847,7 +849,7 @@ public partial class MainWindow : Window
                         _viewModel.OverviewCpuEffectiveClock,
                     };
                 }
-            }).Task, token), token);
+            }).Task, _viewModel.ContinuousMonitoring, token), token);
         }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
             Win32Exception or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
@@ -884,7 +886,7 @@ public partial class MainWindow : Window
                 return;
             }
             if (!_viewModel.HasMappedIntelUhd || _intelUhdFailed) { return; }
-            if (_intelUhdAttempts >= 600 || _intelUhdClock.Elapsed >= TimeSpan.FromMinutes(10))
+            if (!_viewModel.ContinuousMonitoring && (_intelUhdAttempts >= 600 || _intelUhdClock.Elapsed >= TimeSpan.FromMinutes(10)))
             {
                 if (_intelUhdWorker is { } expired) { await expired.StopAsync(); }
                 _viewModel.PresentIntelUhd(null);
@@ -894,7 +896,7 @@ public partial class MainWindow : Window
                 CollectorProfile.IntelUhdProviderId, CollectorProfile.IntelUhd.Capabilities, TimeSpan.FromSeconds(2),
                 profile: CollectorProfile.IntelUhd, startupTimeout: TimeSpan.FromSeconds(10));
             if (!_intelUhdClock.IsRunning) { _intelUhdClock.Start(); }
-            _intelUhdAttempts++;
+            if (_intelUhdAttempts < int.MaxValue) { _intelUhdAttempts++; }
             var samples = await worker.ReadAsync(_windowLifetime.Token);
             if (_closing || _viewModel.LiveIndicator != "Live") { return; }
             var ui = await _readLabResources();
@@ -902,7 +904,7 @@ public partial class MainWindow : Window
 
             var standard = _viewModel.IsolatedCollector?.Resources;
             var auxiliary = worker.Resources;
-            var budget = _intelUhdBudget ??= new(Environment.ProcessorCount, extendedSessions: true);
+            var budget = _intelUhdBudget ??= new(Environment.ProcessorCount, extendedSessions: true, rolling: _viewModel.ContinuousMonitoring);
             budget.Add(_intelUhdClock.Elapsed.TotalMilliseconds, ui,
                 standard is { } main ? new(main.CpuTime.TotalMilliseconds, main.WorkingSetBytes, main.PrivateBytes, main.Handles) : null,
                 storageWorker: auxiliary is { } side ? new(side.CpuTime.TotalMilliseconds, side.WorkingSetBytes, side.PrivateBytes, side.Handles) : null);
