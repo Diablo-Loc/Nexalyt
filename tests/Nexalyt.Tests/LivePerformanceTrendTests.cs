@@ -109,6 +109,31 @@ public sealed class LivePerformanceTrendTests
     }
 
     [TestMethod]
+    public void GroupCpuSumsMatchingMembersAndRejectsAReusedPid()
+    {
+        MainViewModel.ProcessGroup[] groups = [new("chrome", 3, 2048)];
+        var previous = new Dictionary<int, MainViewModel.ProcessCpuSample>
+        {
+            [1] = new("chrome", 9, 0, 0),
+            [2] = new("Chrome", 10, 0, 0),
+            [3] = new("chrome", 11, 0, 0),
+        };
+        var current = new Dictionary<int, MainViewModel.ProcessCpuSample>
+        {
+            [1] = new("Chrome", 9, Stopwatch.Frequency, TimeSpan.TicksPerSecond),
+            [2] = new("chrome", 10, Stopwatch.Frequency, TimeSpan.TicksPerSecond),
+            [3] = new("chrome", 15, Stopwatch.Frequency, TimeSpan.TicksPerSecond),
+        };
+        var row = MainViewModel.SummarizeProcessResources(groups, previous, current, 8).Single();
+        Assert.AreEqual("chrome (3)", row.DisplayName);
+        Assert.AreEqual(2048L, row.WorkingSetBytes);
+        Assert.AreEqual(25d, row.CpuPercent);
+        Assert.AreEqual(2, row.CpuSampleCount);
+        StringAssert.StartsWith(row.CpuDisplay, "≥");
+        Assert.IsNull(MainViewModel.SummarizeProcessResources(groups, null, current, 8).Single().CpuPercent);
+    }
+
+    [TestMethod]
     public void AnInvalidReadingOrDiscardedSequenceCannotBridgeThePlot()
     {
         var trend = new LivePerformanceTrend();

@@ -45,12 +45,14 @@ public sealed partial class MainViewModel
     public string OverviewSecondDimmTemperature => FormatCardSensor(FindDimmSensor(1));
     public string OverviewFirstDimmHint => DimmHint(FindDimmSensor(0));
     public string OverviewSecondDimmHint => DimmHint(FindDimmSensor(1));
-    public string OverviewCpuThermalHint => FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature)?.Observation.Measurement.Reason switch
-    {
-        "ExternalSensorSourceUnavailable" => "Nguồn cảm biến WMI cục bộ không khả dụng. Chỉ nguồn tương thích có xuất WMI mới cung cấp số này.",
-        "ExternalSensorDataInvalid" => "Nguồn cảm biến CPU trả dữ liệu thiếu, trùng hoặc ngoài giới hạn.",
-        _ => "Nhiệt độ và công suất do nguồn cảm biến CPU package cục bộ báo khi có giá trị.",
-    };
+    public string OverviewCpuThermalHint => PreviewProfile?.IncludesEnvironmentSensors != true
+        ? "Bản này chưa bật nguồn đọc nhiệt độ và công suất CPU package."
+        : FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature)?.Observation.Measurement.Reason switch
+        {
+            "ExternalSensorSourceUnavailable" => "Nguồn cảm biến WMI cục bộ không khả dụng. Chỉ nguồn tương thích có xuất WMI mới cung cấp số này.",
+            "ExternalSensorDataInvalid" => "Nguồn cảm biến CPU trả dữ liệu thiếu, trùng hoặc ngoài giới hạn.",
+            _ => "Nhiệt độ và công suất do nguồn cảm biến CPU package cục bộ báo khi có giá trị.",
+        };
     private PerformanceCounterRow? FindCardSensor(PerformanceCounterKind kind) => CounterRows.FirstOrDefault(row => row.Observation.Kind == kind);
     private PerformanceCounterRow? FindDimmSensor(int index) => CounterRows.Where(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature)
         .ElementAtOrDefault(index);
@@ -113,6 +115,9 @@ public sealed partial class MainViewModel
     public PerformanceCounterRow? OverviewGpu => FindOverviewGpuCounter(SelectedOverviewGpu.UsesNvml
         ? PerformanceCounterKind.NvidiaUtilization : PerformanceCounterKind.WindowsGpuEngineLoad);
     public string OverviewGpuStatus => SelectedOverviewGpu.Label;
+    public string OverviewGpuSourceStatus => PreviewProfile?.IncludesNativeGpu != true
+        ? "Cảm biến GPU · Chưa bật trong bản này"
+        : OverviewGpu?.Observation.Measurement.Value is null ? "Tải GPU · Chưa có số đo" : "Tải GPU · Có số đo";
     public string OverviewGpuDataHint => SelectedOverviewGpu.Key.StartsWith("pending-", StringComparison.Ordinal)
         ? "Tên do Windows báo. Chưa có số đo gắn với tên này."
         : "Mỗi số đo thuộc adapter do nguồn này báo. Tải Windows là tải engine cao nhất. Trạng thái ngủ chưa xác định.";
@@ -243,6 +248,7 @@ public sealed partial class MainViewModel
     {
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpu)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuStatus)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuSourceStatus)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuDataHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuMemory)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuMemoryLabel)));

@@ -564,21 +564,21 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="58" /><ColumnDefinition Width="94" /><ColumnDefinition Width="49" /></Grid.ColumnDefinitions>
                 <TextBlock Text="Tiến trình" FontWeight="SemiBold" />
                 <TextBlock Grid.Column="1" Text="CPU" HorizontalAlignment="Right" />
-                <TextBlock Grid.Column="2" Text="RAM" HorizontalAlignment="Right" ToolTip="Working set, gồm cả RAM chia sẻ." />
+                <TextBlock Grid.Column="2" Text="RAM" HorizontalAlignment="Right" ToolTip="Cộng RAM cư trú của các tiến trình cùng tên thực thi. Trang dùng chung có thể được tính ở nhiều tiến trình." />
                 <TextBlock Grid.Column="3" Text="GPU" HorizontalAlignment="Right" ToolTip="Bản này chưa có nguồn GPU đáng tin cậy theo từng tiến trình." />
               </Grid>
-              <ItemsControl ItemsSource="{Binding ProcessResources}" AutomationProperties.Name="Năm tiến trình theo RAM cư trú">
+              <ItemsControl ItemsSource="{Binding ProcessResources}" AutomationProperties.Name="Tối đa năm nhóm tên tiến trình theo RAM cư trú">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="{x:Type local:ProcessResourceRow}">
                     <Border Padding="0,3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="58" /><ColumnDefinition Width="94" /><ColumnDefinition Width="49" /></Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" />
                         <TextBlock Grid.Column="1" Text="{Binding CpuDisplay}" HorizontalAlignment="Right"
-                                   Foreground="{DynamicResource Nexalyt.AccentBrush}" ToolTip="Tỷ lệ CPU trên tổng năng lực máy giữa hai lần đo." />
+                                   Foreground="{DynamicResource Nexalyt.AccentBrush}" ToolTip="{Binding CpuHint}" />
                         <TextBlock Grid.Column="2" Text="{Binding WorkingSetDisplay}" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
                         <TextBlock Grid.Column="3" Text="N/A" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.MutedBrush}"
-                                   ToolTip="Chưa có nguồn GPU được xác minh theo tiến trình." />
+                                   ToolTip="Nguồn GPU theo tiến trình chưa được bật trong bản này." />
                       </Grid>
                     </Border>
                   </DataTemplate>
@@ -635,7 +635,7 @@
                   <Path Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.6"
                         Stroke="{DynamicResource Nexalyt.AccentBrush}" Data="{StaticResource Nexalyt.IconAbout}" />
                 </Border>
-                <TextBlock Text="Nhiệt độ hệ thống · N/A" ToolTip="Chưa có đánh giá nhiệt độ toàn hệ thống." VerticalAlignment="Center" />
+                <TextBlock Text="{Binding OverviewCpuTemperature, StringFormat='Nhiệt CPU · {0}'}" ToolTip="{Binding OverviewCpuThermalHint}" VerticalAlignment="Center" />
               </DockPanel>
               <DockPanel Style="{StaticResource OverviewStatusRow}">
                 <Border DockPanel.Dock="Left" Style="{StaticResource OverviewStatusTile}">
@@ -650,7 +650,7 @@
                   <Path Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.6"
                         Stroke="{DynamicResource Nexalyt.AccentBrush}" Data="{StaticResource Nexalyt.IconAbout}" />
                 </Border>
-                <TextBlock Text="Cảnh báo hiệu năng · Đang phát triển" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding OverviewGpuSourceStatus}" ToolTip="{Binding OverviewGpuDataHint}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </DockPanel>
               <Expander x:Name="MonitorStatusDetails" Header="Chi tiết giám sát">
                 <Expander.Style>

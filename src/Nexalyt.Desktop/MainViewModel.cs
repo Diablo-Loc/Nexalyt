@@ -66,7 +66,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private bool _storageChanged, _storagePresentationFailed;
     public IReadOnlyList<MetricCard> StorageHealthCards => _storageHealthCards;
     public string StorageHealthSummary => _storageHealthSummary;
-    public string OverviewStorageHealthLabel => StorageHealthCards.Count == 0 ? "Chưa có dữ liệu sức khỏe SSD." : StorageHealthSummary;
+    public string OverviewStorageHealthLabel => PreviewProfile?.IncludesStorageHealth != true
+        ? "SSD health · Chưa bật trong bản này"
+        : StorageHealthCards.Count == 0 ? "SSD health · Chưa có số đo" : StorageHealthSummary;
     public string StorageHealthDetails => _storageDiagnostic is { } detail
         ? (_storageHealth is null ? "Historical diagnostic only; no current storage values or saved session. " : "Startup source diagnostic; not Live. ") + detail
         : "No accepted storage health diagnostic.";

@@ -4,9 +4,20 @@ using System.Globalization;
 
 namespace Nexalyt.Desktop;
 
-public sealed record ProcessResourceRow(string Name, long WorkingSetBytes, double? CpuPercent)
+public sealed record ProcessResourceRow(string Name, int ProcessCount, long WorkingSetBytes, double? CpuPercent, int CpuSampleCount)
 {
-    public string CpuDisplay => CpuPercent?.ToString("0.0", CultureInfo.CurrentCulture) is { } value ? value + "%" : "N/A";
+    public string DisplayName => ProcessCount > 1 ? $"{Name} ({ProcessCount})" : Name;
+    public string CpuDisplay
+    {
+        get
+        {
+            if (CpuPercent is not { } percent) { return "N/A"; }
+            if (CpuSampleCount == ProcessCount) { return percent.ToString("0.0", CultureInfo.CurrentCulture) + "%"; }
+            var lowerBound = Math.Floor(percent * 10) / 10;
+            return "≥ " + lowerBound.ToString("0.0", CultureInfo.CurrentCulture) + "%";
+        }
+    }
+    public string CpuHint => $"CPU từ {CpuSampleCount}/{ProcessCount} tiến trình qua hai mẫu cùng định danh. N/A khi chưa có cặp hợp lệ hoặc Windows từ chối đọc.";
     public string WorkingSetDisplay =>
         (WorkingSetBytes / 1048576d).ToString("N1", CultureInfo.CurrentCulture) + " MiB";
 }
@@ -15,16 +26,18 @@ public sealed partial class MainViewModel
 {
     private const int MaximumProcessReads = 1024;
     private const int MaximumProcessRows = 5;
+    private const int MaximumCpuReads = 128;
     private static readonly TimeSpan ProcessInterval = TimeSpan.FromSeconds(2);
     private const string ProcessIdleStatus = "Tiến trình sẽ cập nhật khi Tổng quan đang Live.";
-    private const string ProcessSourceStatus = "RAM cư trú · cập nhật mỗi 2 giây khi Live";
-    private IReadOnlyList<ProcessSample> _previousProcesses = [];
+    private const string ProcessSourceStatus = "Gộp theo tên tiến trình · RAM cư trú · mỗi 2 giây";
+    private IReadOnlyDictionary<int, ProcessCpuSample>? _previousProcesses;
     private long? _processReadStartedAt;
     private int _processGeneration;
     private bool _processReadPending;
 
-    private readonly record struct ProcessSample(int Id, long StartedUtcTicks, long ObservedAt,
-        long CpuTicks, string Name, long WorkingSetBytes);
+    internal readonly record struct ProcessGroup(string Name, int Count, long WorkingSetBytes);
+    internal readonly record struct ProcessCpuSample(string Name, long StartedUtcTicks, long ObservedAt, long CpuTicks);
+    private sealed record ProcessSnapshot(ProcessGroup[] Groups, Dictionary<int, ProcessCpuSample> Cpu);
 
     public IReadOnlyList<ProcessResourceRow> ProcessResources { get; private set; } = [];
     public string ProcessResourcesStatus { get; private set; } = ProcessIdleStatus;
@@ -36,7 +49,7 @@ public sealed partial class MainViewModel
             if (_processReadStartedAt is null) { return; }
             _processGeneration++;
             _processReadStartedAt = null;
-            _previousProcesses = [];
+            _previousProcesses = null;
             PublishProcessResources([], ProcessIdleStatus);
             return;
         }
@@ -51,22 +64,8 @@ public sealed partial class MainViewModel
         {
             var current = await Task.Run(() => ReadProcessResources(cancellationToken), cancellationToken);
             if (generation != _processGeneration || cancellationToken.IsCancellationRequested) { return; }
-            var rows = new ProcessResourceRow[current.Length];
-            for (var i = 0; i < current.Length; i++)
-            {
-                var sample = current[i];
-                double? percentage = null;
-                foreach (var previous in _previousProcesses)
-                {
-                    if (sample.Id != previous.Id || sample.StartedUtcTicks == 0 ||
-                        sample.StartedUtcTicks != previous.StartedUtcTicks) { continue; }
-                    percentage = ProcessCpuPercentage(previous.CpuTicks, sample.CpuTicks,
-                        Stopwatch.GetElapsedTime(previous.ObservedAt, sample.ObservedAt), Environment.ProcessorCount);
-                    break;
-                }
-                rows[i] = new(sample.Name, sample.WorkingSetBytes, percentage);
-            }
-            _previousProcesses = current;
+            var rows = SummarizeProcessResources(current.Groups, _previousProcesses, current.Cpu, Environment.ProcessorCount);
+            _previousProcesses = current.Cpu;
             PublishProcessResources(rows, rows.Length == 0 ? "N/A · Không có tiến trình đọc được." : ProcessSourceStatus);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -74,7 +73,7 @@ public sealed partial class MainViewModel
         {
             if (generation == _processGeneration && !cancellationToken.IsCancellationRequested)
             {
-                _previousProcesses = [];
+                _previousProcesses = null;
                 PublishProcessResources([], "N/A · Không đọc được danh sách tiến trình.");
             }
         }
@@ -98,7 +97,36 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(ProcessResourcesStatus)));
     }
 
-    private static ProcessSample[] ReadProcessResources(CancellationToken cancellationToken)
+    internal static ProcessResourceRow[] SummarizeProcessResources(IReadOnlyList<ProcessGroup> groups,
+        IReadOnlyDictionary<int, ProcessCpuSample>? previous, IReadOnlyDictionary<int, ProcessCpuSample> current,
+        int logicalProcessors)
+    {
+        var rows = new ProcessResourceRow[groups.Count];
+        for (var index = 0; index < groups.Count; index++)
+        {
+            var group = groups[index];
+            var coverage = 0;
+            var cpu = 0d;
+            foreach (var (id, sample) in current)
+            {
+                if (!string.Equals(sample.Name, group.Name, StringComparison.OrdinalIgnoreCase) ||
+                    previous?.TryGetValue(id, out var old) != true ||
+                    sample.StartedUtcTicks <= 0 || old.StartedUtcTicks != sample.StartedUtcTicks ||
+                    !string.Equals(old.Name, sample.Name, StringComparison.OrdinalIgnoreCase)) { continue; }
+                var value = ProcessCpuPercentage(old.CpuTicks, sample.CpuTicks,
+                    Stopwatch.GetElapsedTime(old.ObservedAt, sample.ObservedAt), logicalProcessors);
+                if (value is not { } percentage) { continue; }
+                coverage++;
+                cpu += percentage;
+            }
+
+            var name = group.Name.Length > 80 ? group.Name[..80] : group.Name;
+            rows[index] = new(name, group.Count, group.WorkingSetBytes, coverage > 0 && cpu <= 100 ? cpu : null, coverage);
+        }
+        return rows;
+    }
+
+    private static ProcessSnapshot ReadProcessResources(CancellationToken cancellationToken)
     {
         var processes = Process.GetProcesses();
         try
@@ -108,20 +136,21 @@ public sealed partial class MainViewModel
                 throw new InvalidOperationException("Process snapshot exceeds the dashboard limit.");
             }
 
-            var largest = new List<(Process Process, string Name, long Bytes)>(MaximumProcessRows);
+            var groups = new Dictionary<string, ProcessGroup>(StringComparer.OrdinalIgnoreCase);
+            var candidates = new List<(Process Process, string Name)>(processes.Length);
             foreach (var process in processes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
                     var bytes = process.WorkingSet64;
-                    if (bytes <= 0 || (largest.Count == MaximumProcessRows && bytes <= largest[^1].Bytes)) { continue; }
+                    if (bytes <= 0) { continue; }
                     var name = process.ProcessName;
                     if (string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl)) { continue; }
-                    var index = largest.FindIndex(row => row.Bytes < bytes);
-                    if (index < 0) { index = largest.Count; }
-                    if (largest.Count == MaximumProcessRows) { largest.RemoveAt(MaximumProcessRows - 1); }
-                    largest.Insert(index, (process, name.Length > 80 ? name[..80] : name, bytes));
+                    groups[name] = groups.TryGetValue(name, out var current)
+                        ? current with { Count = current.Count + 1, WorkingSetBytes = current.WorkingSetBytes + bytes }
+                        : new(name, 1, bytes);
+                    candidates.Add((process, name));
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
                 {
@@ -129,24 +158,28 @@ public sealed partial class MainViewModel
                 }
             }
 
-            var samples = new ProcessSample[largest.Count];
-            for (var index = 0; index < largest.Count; index++)
+            var top = groups.Values.OrderByDescending(group => group.WorkingSetBytes)
+                .ThenBy(group => group.Name, StringComparer.OrdinalIgnoreCase).Take(MaximumProcessRows).ToArray();
+            var shownNames = top.Select(group => group.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var samples = new Dictionary<int, ProcessCpuSample>(MaximumCpuReads);
+            var cpuReads = 0;
+            foreach (var (process, name) in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var (process, name, bytes) = largest[index];
-                long started = 0, cpu = -1;
+                if (!shownNames.Contains(name)) { continue; }
+                if (cpuReads++ >= MaximumCpuReads) { break; }
                 try
                 {
-                    started = process.StartTime.ToUniversalTime().Ticks;
-                    cpu = process.TotalProcessorTime.Ticks;
+                    var started = process.StartTime.ToUniversalTime().Ticks;
+                    var cpu = process.TotalProcessorTime.Ticks;
+                    samples.Add(process.Id, new(name, started, Stopwatch.GetTimestamp(), cpu));
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
                 {
-                    // The working set remains a valid snapshot even without a CPU reading.
+                    // Report partial CPU coverage; keep this process in the RAM group.
                 }
-                samples[index] = new(process.Id, started, Stopwatch.GetTimestamp(), cpu, name, bytes);
             }
-            return samples;
+            return new(top, samples);
         }
         finally
         {
