@@ -59,7 +59,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '7A4560EA2ABD1DCB02BA24A3BEFA9A97D2B54ABE26A55D6950FDED42C724F350') {
+        if ($processHash -cne '37B8B4C4ECFEC516E7CF90B83C4CAD8DE1F7922AA42AC4132F418BF27668F72D') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -83,7 +83,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne '8C0522808D0DF376DF5E648D740D5294FB037B88B0A0D38BB497C79915927864') {
+        if ($hostHash -cne 'C7AA1D4B06BC02CD2C98798A9730F83167516FE1EA135056BF5EFD400550EF04') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }

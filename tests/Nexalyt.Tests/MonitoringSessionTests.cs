@@ -1236,6 +1236,24 @@ public sealed class MonitoringSessionTests
     public void InvalidProfileOrVolumeNeverFallsBackOrPerformsIo(string? name, string? root) =>
         Assert.ThrowsExactly<ArgumentException>(() => CollectorProfile.Parse(name, root));
 
+    [TestMethod]
+    public async Task IntegratedOverviewAcceptsOnlyItsGuardedRenewalFactory()
+    {
+        var legacy = CollectorProfile.Parse(CollectorProfile.CombinedName, @"C:\");
+        var integrated = CollectorProfile.Parse(CollectorProfile.IntegratedOverviewName, @"C:\");
+        var clock = new FastDelayClock();
+        var reader = new CombinedReaders();
+        WindowsObservationProvider Source() => legacy.Compose(reader, clock, Guid.NewGuid(), reader, reader);
+        var source = Source();
+        await using var model = new MainViewModel(source, clock, enableMonitoring: true, extendedSessions: true,
+            newSession: Source, privatePreview: true, previewProfile: integrated);
+        Assert.IsTrue(model.CanStartMonitoring);
+        Assert.IsFalse(model.CanResumePreview);
+        Assert.ThrowsExactly<ArgumentException>(() => new MainViewModel(source, clock, enableMonitoring: true, extendedSessions: true,
+            newSession: Source, privatePreview: true, previewProfile: legacy));
+        Assert.AreEqual(0, reader.Calls);
+    }
+
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
     public async Task CombinedPreviewAutoLiveUsesTenReadingsRecordingDoesNotStopLiveAndPauseDrains()

@@ -175,7 +175,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             throw new ArgumentException("Explicit extended monitoring profile required.", nameof(extendedSessions));
         }
         if (privatePreview && enableMonitoring && !extendedSessions) { throw new ArgumentException("PreviewRequiresBoundedExtendedProfile", nameof(extendedSessions)); }
-        if (previewProfile is { IsCombined: true } && (!privatePreview || !enableMonitoring || !extendedSessions || newSession is not null ||
+        if (previewProfile is { IsCombined: true } && (!privatePreview || !enableMonitoring || !extendedSessions ||
+            (newSession is not null && !previewProfile.IsIntegratedOverview) ||
             !catalog.SequenceEqual(previewProfile.Capabilities))) { throw new ArgumentException("CombinedPreviewProfileMismatch", nameof(previewProfile)); }
         PreviewProfile = previewProfile ?? CollectorProfile.CpuRam;
         Overview = systemOverview ?? SystemOverview.Unavailable;
@@ -582,12 +583,27 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         : _monitoringEnabled
         ? $"CPU / RAM Development Lab — {State} — {MonitoringSamples}/{MonitoringSampleLimit} samples"
         : $"Monitor — {State} — live activation remains gated; no optimization";
-    private bool CanRenewSession => ExtendedSessions && _newSession is not null && _monitoringUsed && !_monitoringGuardActive &&
+    private bool _operatorPausedPreview;
+    private int _previewReadAttempts;
+    private long? _previewBudgetStarted;
+    private bool PreviewMayRenew => PreviewProfile.IsIntegratedOverview && _operatorPausedPreview &&
+        _previewReadAttempts < MonitoringSampleLimit && PreviewRemaining > TimeSpan.Zero;
+    private TimeSpan PreviewRemaining => _previewBudgetStarted is { } started
+        ? MonitoringTimeLimit - _time.GetElapsedTime(started) : MonitoringTimeLimit;
+    public bool CanResumePreview => IsPrivatePreview && CanStartMonitoring && CanRenewSession;
+
+    internal void MarkOperatorPause()
+    {
+        if (PreviewProfile.IsIntegratedOverview && _monitoringCancellation is not null)
+        { _operatorPausedPreview = true; }
+    }
+
+    private bool CanRenewSession => (!IsPrivatePreview || PreviewMayRenew) && ExtendedSessions && _newSession is not null && _monitoringUsed && !_monitoringGuardActive &&
         State == DashboardState.Stopped && _drained is null && _monitoringCancellation is null &&
         _monitoringTask?.IsCompleted != false && (_monitoringFailure is null or "RefreshCancelled") &&
         (_provider is not IsolatedObservationProvider isolated || (!isolated.CleanupPending &&
             (isolated.LastExitCode == 0 || (isolated.LastExitCode is null && isolated.IsRetired && isolated.Resources is null))));
-    public bool CanStartMonitoring => _monitoringEnabled && (!IsPrivatePreview || !_monitoringUsed) && !_shutdown && _powerNotificationsReady && _monitoringGuardReady &&
+    public bool CanStartMonitoring => _monitoringEnabled && (!IsPrivatePreview || !_monitoringUsed || PreviewMayRenew) && !_shutdown && _powerNotificationsReady && _monitoringGuardReady &&
         _monitoringCancellation is null && Volatile.Read(ref _powerTransition) == 0 &&
         ((!_monitoringUsed && !_stopping && !CollectorRetired) || CanRenewSession);
     public bool CanStopMonitoring => _monitoringPreparation || _monitoringCancellation is not null;
@@ -679,9 +695,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 "PrivateMemoryBudgetExceeded" => "Live stopped because Nexalyt exceeded this Preview's private memory budget. Inspect the resource guard context in Advanced Details. ",
                 _ => "Live stopped after a read failure or safety check. See Advanced Details; no automatic retry. "
             }
-            : MonitoringSamples == MonitoringSampleLimit || MonitoringTimeLimitReached
+            : MonitoringSamples == MonitoringSampleLimit || MonitoringTimeLimitReached ||
+                PreviewProfile.IsIntegratedOverview && (_previewReadAttempts >= MonitoringSampleLimit || PreviewRemaining <= TimeSpan.Zero)
                 ? "Live reached this Preview's sample/time limit and stopped safely. "
-                : "Live is paused. ") + "Recent Live history remains in RAM; recorded-file status is reported separately. This Preview does not restart automatically."
+                : "Live is paused. ") + (CanResumePreview
+                ? "Choose Resume Live for a fresh guarded worker. Saved RAM recordings remain available."
+                : "Recent Live history remains in RAM. This Preview does not restart automatically.")
         : State is DashboardState.Stopping or DashboardState.Cancelling
         ? "Stopping Live: waiting for the owned read and worker cleanup."
         : State == DashboardState.Faulted
@@ -1053,7 +1072,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         _monitoringUsed = true;
         RecordDiagnostic(DiagnosticEvent.LiveStarting);
         _monitoringCancellation = new();
-        _monitoringCancellation.CancelAfter(MonitoringTimeLimit);
+        if (PreviewProfile.IsIntegratedOverview)
+        {
+            _previewBudgetStarted ??= _time.GetTimestamp();
+            _operatorPausedPreview = false;
+            var remaining = PreviewRemaining;
+            _monitoringCancellation.CancelAfter(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+        }
+        else { _monitoringCancellation.CancelAfter(MonitoringTimeLimit); }
         // Owned UI-affine loop; every read itself runs on the existing non-UI worker. No accumulating timer ticks.
         return _monitoringTask = MonitorAsync(renew, _monitoringCancellation.Token);
     }
@@ -1070,6 +1096,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             while (MonitoringSamples < MonitoringSampleLimit && !_stopping && _time.GetElapsedTime(started.Value) < MonitoringTimeLimit)
             {
                 token.ThrowIfCancellationRequested();
+                if (PreviewProfile.IsIntegratedOverview)
+                {
+                    if (_previewReadAttempts >= MonitoringSampleLimit || PreviewRemaining <= TimeSpan.Zero) { break; }
+                    _previewReadAttempts++;
+                }
                 await LoadCoreAsync(monitoringRead: true, token);
                 if (State != DashboardState.Ready) { _monitoringFailure = Cards[0].Reason; break; }
                 MonitoringSamples++;
@@ -1137,7 +1168,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
     private void NotifyMonitoring()
     {
-        foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(LiveIndicator), nameof(LiveElapsed), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails) })
+        foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanResumePreview), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(LiveIndicator), nameof(LiveElapsed), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails) })
         {
             PropertyChanged?.Invoke(this, new(name));
         }

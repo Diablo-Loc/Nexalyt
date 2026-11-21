@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, object> _darkBrushes = [];
     private int _powerPosted;
     private readonly bool _developmentLab;
+    internal bool WriteOverviewEvidence { get; init; }
     private readonly bool _productProcessReadings = DevelopmentLab.IsProductBuild;
     private readonly Func<Task<DevelopmentLab.ProcessResources>> _readLabResources;
     private readonly TimeProvider _labTime;
@@ -377,8 +378,17 @@ public partial class MainWindow : Window
         if (_viewModel.CanClearRecording) { _viewModel.ClearRecording(); }
     }
 
+    private async void OnResumePreview(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanResumePreview || _developmentTrialTask?.IsCompleted == false) { return; }
+        _developmentTrialTask = null;
+        _trialStopRequested = false;
+        await StartPrivatePreviewAsync();
+    }
+
     private async void OnStopMonitoring(object sender, RoutedEventArgs e)
     {
+        if (ReferenceEquals(sender, PauseLiveButton)) { _viewModel.MarkOperatorPause(); }
         _trialStopRequested = true;
         try
         {
@@ -434,6 +444,7 @@ public partial class MainWindow : Window
         bool? enabledBeforeStart = null;
         string? stateBeforeStart = null;
         var monitoringStartRequested = false;
+        object? liveEvidence = null;
         async Task CaptureAsync()
         {
             DevelopmentLab.ProcessResources ui;
@@ -442,6 +453,29 @@ public partial class MainWindow : Window
             {
                 failureCode ??= "ResourceReadFailed";
                 throw;
+            }
+            if (WriteOverviewEvidence && liveEvidence is null && _viewModel.MonitoringSamples >= 6)
+            {
+                liveEvidence = new
+                {
+                    _viewModel.OverviewCpuClock,
+                    _viewModel.OverviewCpuRelativePerformance,
+                    _viewModel.OverviewStorageHealthLabel,
+                    Metrics = _viewModel.Cards.Concat(_viewModel.StorageHealthCards).Select(card => new
+                    { Id = card.Capability.MetricId, card.NumericValue, card.Unit, card.Quality, At = card.Observation?.Measurement.TimestampUtc }).ToArray(),
+                    Sensors = _viewModel.CounterRows.Where(row => row.Observation.Kind is not Nexalyt.Contracts.PerformanceCounterKind.LogicalProcessorUtilization)
+                        .Take(32).Select(row => new
+                        {
+                            Kind = row.Observation.Kind.ToString(),
+                            row.Observation.Alias,
+                            row.Observation.Measurement.Value,
+                            row.Observation.Measurement.Unit,
+                            row.Observation.Measurement.TimestampUtc,
+                            row.Observation.Measurement.Quality
+                        }).ToArray(),
+                    _viewModel.ProcessResourcesStatus,
+                    ProcessGroups = _viewModel.ProcessResources.Count
+                };
             }
             var worker = _viewModel.IsolatedCollector?.Resources;
             var storage = _viewModel.RecordingWorkerResources;
@@ -674,6 +708,33 @@ public partial class MainWindow : Window
             _viewModel.PropertyChanged -= Changed;
             _cancelDevelopmentTrial = null;
             _viewModel.CompleteMonitoringGuard();
+            if (WriteOverviewEvidence)
+            {
+                var collector = _viewModel.IsolatedCollector;
+                var report = new
+                {
+                    OverviewEvidence = true,
+                    Profile = _viewModel.PreviewProfile.Name,
+                    Failed = failed,
+                    Cause = failureCode,
+                    ReadFailure = readFailureReason,
+                    Samples = _viewModel.MonitoringSamples,
+                    HistoryFrames = _viewModel.HistoryFrameCount,
+                    _viewModel.RecordedFrameCount,
+                    CleanupPending = collector?.CleanupPending,
+                    WorkerExitCode = collector?.LastExitCode,
+                    Processors = Environment.ProcessorCount,
+                    Live = liveEvidence,
+                    Resources = budget.Points
+                };
+                try
+                {
+                    var json = DevelopmentLab.SerializeReport(report, 160 * 1024);
+                    await Task.Run(() => { Console.WriteLine(json); Console.Out.Flush(); });
+                }
+                catch (Exception error) when (error is System.IO.IOException or ObjectDisposedException or NotSupportedException)
+                { /* Loss of the opt-in evidence sink cannot reactivate a stopped worker. */ }
+            }
         }
         if (automatedTrial && _viewModel.IsolatedCollector is { CleanupPending: false }) { Close(); }
     }

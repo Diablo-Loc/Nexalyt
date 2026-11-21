@@ -131,7 +131,19 @@
         <Button.Style>
           <Style TargetType="Button" BasedOn="{StaticResource Nexalyt.ActionButton}">
             <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers><DataTrigger Binding="{Binding IsPrivatePreview}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsPrivatePreview}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+              <DataTrigger Binding="{Binding CanResumePreview}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Button.Style>
+      </Button>
+      <Button x:Name="ResumeLiveButton" Content="_Resume Live" Click="OnResumePreview"
+              AutomationProperties.Name="Resume live monitoring">
+        <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource Nexalyt.ActionButton}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers><DataTrigger Binding="{Binding CanResumePreview}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
           </Style>
         </Button.Style>
       </Button>

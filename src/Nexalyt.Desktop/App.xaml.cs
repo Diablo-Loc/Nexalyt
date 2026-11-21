@@ -12,21 +12,23 @@ public partial class App : Application
         base.OnStartup(e);
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;
-        var useNvidiaSensors = product && e.Args is ["--nvidia-sensors"];
-        var useCpuClockProbe = product && e.Args is ["--cpu-clock-probe"];
-        var privatePreview = e.Args.Length == 0 || useNvidiaSensors || useCpuClockProbe;
+        var evidence = Console.IsOutputRedirected && e.Args is ["--overview-live", .., "--overview-evidence"];
+        var args = evidence ? e.Args[..^1] : e.Args;
+        var integrated = product && args is
+            ["--overview-live"] or ["--overview-live", "--nvidia-sensors"] or
+            ["--overview-live", "--nvidia-sensors", "--cpu-clock-probe"] or ["--overview-live", "--cpu-clock-probe"];
+        var useNvidiaSensors = product && (e.Args is ["--nvidia-sensors"] || integrated && args.Contains("--nvidia-sensors"));
+        var useCpuClockProbe = product && (e.Args is ["--cpu-clock-probe"] || integrated && args.Contains("--cpu-clock-probe"));
+        var privatePreview = e.Args.Length == 0 || integrated || useNvidiaSensors || useCpuClockProbe;
         (string Code, string Guidance)? startupFailure = null;
         try
         {
             if (!privatePreview && (DevelopmentLab.IsProductBuild || e.Args.Length != 2 || e.Args[0] != "--cpu-ram-lab")) { throw new InvalidDataException("LabArgumentsInvalid"); }
             var manifest = privatePreview ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "preview.json")) : e.Args[1];
             _lab = await Task.Run(() => privatePreview && DevelopmentLab.IsProductBuild
-                ? DevelopmentLab.OpenProduct(useNvidiaSensors, useCpuClockProbe)
+                ? DevelopmentLab.OpenProduct(useNvidiaSensors, useCpuClockProbe, integrated)
                 : DevelopmentLab.Open(manifest, privatePreview));
-            provider = new IsolatedObservationProvider(_lab.Deployment, WindowsObservationProvider.ProviderId,
-                _lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: _lab.Profile.IncludesDisplayInventory, profile: _lab.Profile,
-                enablePerformanceCounters: _lab.Profile.IncludesPerformanceCounters, enableStorageHealth: _lab.Profile.IncludesStorageHealth,
-                startupTimeout: _lab.IsPrivatePreview ? TimeSpan.FromSeconds(10) : null);
+            provider = CreateCollector(_lab);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -52,18 +54,24 @@ public partial class App : Application
         }
         var lab = _lab;
         var model = new MainViewModel(provider, TimeProvider.System, enableMonitoring: lab is not null,
-            extendedSessions: lab?.ExtendedSessions == true, newSession: lab is { ExtendedSessions: true, IsPrivatePreview: false }
-                ? () => new IsolatedObservationProvider(lab.Deployment, WindowsObservationProvider.ProviderId,
-                    WindowsObservationProvider.CpuMemoryCapabilities, TimeSpan.FromSeconds(2)) : null,
+            extendedSessions: lab?.ExtendedSessions == true, newSession: lab is { ExtendedSessions: true } &&
+                (!lab.IsPrivatePreview || lab.Profile.IsIntegratedOverview) ? () => CreateCollector(lab) : null,
             privatePreview: privatePreview, systemOverview: overview, previewProfile: lab?.Profile,
             recordingStore: lab is { RecordingRoot: { } recordingRoot } ? new RecordingStore(lab.Deployment, recordingRoot) : null);
         if (startupFailure is { } failure) { model.SetPreviewStartupFailure(failure); }
-        var window = new MainWindow(model, developmentLab: lab is not null);
+        var window = new MainWindow(model, developmentLab: lab is not null)
+        { WriteOverviewEvidence = evidence && integrated && lab is not null };
         MainWindow = window;
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }
         if (lab is { AutomatedTrial: true }) { await window.RunDevelopmentTrialAsync(); }
     }
+
+    private static IsolatedObservationProvider CreateCollector(DevelopmentLab lab) =>
+        new(lab.Deployment, WindowsObservationProvider.ProviderId,
+            lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: lab.Profile.IncludesDisplayInventory, profile: lab.Profile,
+            enablePerformanceCounters: lab.Profile.IncludesPerformanceCounters, enableStorageHealth: lab.Profile.IncludesStorageHealth,
+            startupTimeout: lab.IsPrivatePreview ? TimeSpan.FromSeconds(10) : null);
 
     protected override void OnExit(ExitEventArgs e)
     {

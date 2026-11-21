@@ -56,9 +56,9 @@ internal static class Program
         if (profile.IncludesCardSensors || profile.IncludesWindowsVolumeHealth)
         {
             var gpu = profile.IncludesCardSensors ? CreateGpu(cardSensors: true, environmentSensors: profile.IncludesEnvironmentSensors,
-                mapOverviewAdapters: profile.IncludesWindowsVolumeHealth) : null;
+                mapOverviewAdapters: profile.IncludesOverviewCounters) : null;
             return new PdhObservationProvider(source, null, gpu,
-                profile.IncludesWindowsVolumeHealth ? new OverviewPdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesCpuClockProbe) : null);
+                profile.IncludesOverviewCounters ? new OverviewPdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesCpuClockProbe) : null);
         }
         return profile.IncludesPerformanceCounters ? new PdhObservationProvider(source,
             new PdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesGpuMemory ? PdhChannels.GpuMemoryAndDiskReadWrite : profile.IncludesGpuPerformanceCounters

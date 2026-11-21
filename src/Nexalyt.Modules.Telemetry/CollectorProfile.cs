@@ -17,9 +17,13 @@ public sealed class CollectorProfile
     public const string OverviewName = "overview-windows-v1";
     public const string OverviewCpuClockProbeName = "overview-cpu-clock-probe-v1";
     public const string OverviewMappedNvmeProbeName = "overview-mapped-nvme-probe-v1";
-    public bool IncludesMappedNvme => Name == OverviewMappedNvmeProbeName;
-    public bool IncludesDisplayInventory => IsCombined && !IncludesMappedNvme;
-    public bool IncludesCpuClockProbe => Name == OverviewCpuClockProbeName;
+    public const string IntegratedOverviewName = "overview-integrated-v1";
+    public const string IntegratedOverviewClockName = "overview-integrated-clock-v1";
+    public bool IsIntegratedOverview => Name is IntegratedOverviewName or IntegratedOverviewClockName;
+    public bool IncludesMappedNvme => Name == OverviewMappedNvmeProbeName || IsIntegratedOverview;
+    internal bool IncludesOverviewCounters => IncludesWindowsVolumeHealth || IsIntegratedOverview;
+    public bool IncludesDisplayInventory => IsCombined && Name != OverviewMappedNvmeProbeName;
+    public bool IncludesCpuClockProbe => Name is OverviewCpuClockProbeName or IntegratedOverviewClockName;
     public const string CardsStorageName = "hardware-cards-storage-v1";
     public const string FullCardsName = "hardware-cards-full-preview-v1";
     internal const string NvidiaEnvironmentVariable = "NEXALYT_COLLECTOR_NVIDIA";
@@ -37,12 +41,12 @@ public sealed class CollectorProfile
     public bool IncludesStorageHealth => IncludesNvmeHealth || IncludesMappedNvme || IncludesWindowsVolumeHealth;
     internal bool IncludesNvmeHealth => Name is HealthName or HardwareName or SensorsName;
     public bool IncludesWindowsVolumeHealth => Name is OverviewName or CardsStorageName or OverviewCpuClockProbeName;
-    public bool IncludesNativeGpu => Name is SensorsName or CardsName or CardsStorageName or FullCardsName;
-    public bool IncludesCardSensors => Name is CardsName or CardsStorageName or FullCardsName;
+    public bool IncludesNativeGpu => IsIntegratedOverview || Name is SensorsName or CardsName or CardsStorageName or FullCardsName;
+    public bool IncludesCardSensors => IsIntegratedOverview || Name is CardsName or CardsStorageName or FullCardsName;
     public bool IncludesEnvironmentSensors => Name == FullCardsName;
     public bool IncludesGpuMemory => Name is HardwareName or PdhMemoryName;
     public bool IsCombined => IncludesMappedNvme || Name is CombinedName or OverviewName or OverviewCpuClockProbeName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName or SensorsName or CardsName or CardsStorageName or FullCardsName;
-    public bool IncludesPerformanceCounters => Name is OverviewName or OverviewCpuClockProbeName or PdhDiskName or PdhGpuDiskName or HardwareName or PdhMemoryName or SensorsName or CardsName or CardsStorageName or FullCardsName;
+    public bool IncludesPerformanceCounters => IsIntegratedOverview || Name is OverviewName or OverviewCpuClockProbeName or PdhDiskName or PdhGpuDiskName or HardwareName or PdhMemoryName or SensorsName or CardsName or CardsStorageName or FullCardsName;
     public bool IncludesGpuPerformanceCounters => Name is PdhGpuDiskName or HardwareName or PdhMemoryName;
     public IReadOnlyList<MetricCapability> Capabilities => IsCombined ? CombinedCatalog : WindowsObservationProvider.CpuMemoryCapabilities;
 
@@ -56,7 +60,7 @@ public sealed class CollectorProfile
             if (volumeRoot is not null) { throw new ArgumentException("CpuRamProfileCannotSelectVolume", nameof(volumeRoot)); }
             return CpuRam;
         }
-        if (name is not (CombinedName or OverviewName or OverviewCpuClockProbeName or OverviewMappedNvmeProbeName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName or SensorsName or CardsName or CardsStorageName or FullCardsName) || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
+        if (name is not (CombinedName or OverviewName or OverviewCpuClockProbeName or OverviewMappedNvmeProbeName or IntegratedOverviewName or IntegratedOverviewClockName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName or SensorsName or CardsName or CardsStorageName or FullCardsName) || volumeRoot is null || volumeRoot.Length != 3 || !char.IsAsciiLetter(volumeRoot[0]) ||
             volumeRoot[1] != ':' || volumeRoot[2] != '\\') { throw new ArgumentException("CollectorProfileInvalid"); }
         return new(name, char.ToUpperInvariant(volumeRoot[0]) + volumeRoot[1..], nvmeSlot);
     }
