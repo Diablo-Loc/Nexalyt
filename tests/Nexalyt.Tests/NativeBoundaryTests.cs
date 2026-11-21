@@ -8,7 +8,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeBoundaryTests
 {
-    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhGetFormattedCounterArrayW", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "NtSetInformationFile", "DXCoreCreateAdapterFactory", "nvmlInitWithFlags", "nvmlShutdown", "nvmlDeviceGetCount_v2", "nvmlDeviceGetHandleByIndex_v2", "nvmlDeviceGetMemoryInfo", "nvmlDeviceGetTemperature", "nvmlDeviceGetClockInfo", "nvmlDeviceGetPowerUsage", "nvmlDeviceGetPowerManagementLimitConstraints", "nvmlDeviceGetUtilizationRates", "nvmlDeviceGetName", "CallNtPowerInformation", "DisplayConfigGetDeviceInfo", "CM_Get_Device_Interface_PropertyW", "CM_Locate_DevNodeW", "CM_Get_DevNode_PropertyW"];
+    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhGetFormattedCounterArrayW", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "NtSetInformationFile", "DXCoreCreateAdapterFactory", "nvmlInitWithFlags", "nvmlShutdown", "nvmlDeviceGetCount_v2", "nvmlDeviceGetHandleByIndex_v2", "nvmlDeviceGetMemoryInfo", "nvmlDeviceGetTemperature", "nvmlDeviceGetClockInfo", "nvmlDeviceGetPowerUsage", "nvmlDeviceGetPowerManagementLimitConstraints", "nvmlDeviceGetUtilizationRates", "nvmlDeviceGetName", "CallNtPowerInformation", "DisplayConfigGetDeviceInfo", "CM_Get_Device_Interface_PropertyW", "CM_Locate_DevNodeW", "CM_Get_DevNode_PropertyW", "ctlInit", "ctlEnumerateDevices", "ctlGetDeviceProperties", "ctlPowerTelemetryGet", "ctlClose"];
     private static readonly string[] ReaderNames = ["ReadCpu", "ReadPhysicalMemory", "ReadBattery"];
     private static Type Boundary => typeof(InactiveMeasurementProvider).Assembly.GetType(
         "Nexalyt.Modules.Telemetry.WindowsSystemReader", throwOnError: true)!;
@@ -46,6 +46,17 @@ public sealed class NativeBoundaryTests
                 Assert.IsFalse(import.SetLastError);
                 Assert.AreEqual(method.Name, import.EntryPoint);
                 Assert.AreEqual(displayConfig ? typeof(int) : typeof(uint), method.ReturnType);
+                Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
+                continue;
+            }
+            if (method.DeclaringType == typeof(IntelUhdObservationProvider))
+            {
+                Assert.IsTrue(method.IsPrivate && method.IsStatic);
+                Assert.AreEqual("ControlLib.dll", import!.Value);
+                Assert.IsTrue(import.ExactSpelling);
+                Assert.IsFalse(import.SetLastError);
+                Assert.AreEqual(method.Name, import.EntryPoint);
+                Assert.AreEqual(typeof(uint), method.ReturnType);
                 Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
                 continue;
             }

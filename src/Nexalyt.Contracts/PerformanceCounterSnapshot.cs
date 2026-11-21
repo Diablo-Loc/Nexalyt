@@ -96,7 +96,7 @@ public sealed class PerformanceCounterReading
         return "proc-" + Convert.ToHexString(digest[..12]);
     }
 
-    public PerformanceCounterReading(PerformanceCounterKind kind, string alias, Measurement measurement, string? adapterName = null)
+    public PerformanceCounterReading(PerformanceCounterKind kind, string alias, Measurement measurement, string? adapterName = null, ulong? adapterLuid = null)
     {
         ArgumentNullException.ThrowIfNull(measurement); ArgumentNullException.ThrowIfNull(alias);
         var (metric, unit, source) = Specification(kind);
@@ -137,13 +137,18 @@ public sealed class PerformanceCounterReading
         if (adapterName is not null && (kind is not (PerformanceCounterKind.WindowsGpuIntegratedRole or PerformanceCounterKind.NvidiaUtilization) ||
             !IsAdapterNameSafe(adapterName)))
         { throw new ArgumentException("InvalidCounterAdapterName", nameof(adapterName)); }
-        Kind = kind; Alias = alias; Measurement = measurement; AdapterName = adapterName;
+        if (adapterLuid is not null && (adapterLuid == 0 || kind != PerformanceCounterKind.WindowsGpuIntegratedRole ||
+            measurement.Value != 1))
+        { throw new ArgumentException("InvalidIntegratedAdapterLuid", nameof(adapterLuid)); }
+        Kind = kind; Alias = alias; Measurement = measurement; AdapterName = adapterName; AdapterLuid = adapterLuid;
     }
     public PerformanceCounterKind Kind { get; }
     public string Alias { get; }
     public Measurement Measurement { get; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AdapterName { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ulong? AdapterLuid { get; }
 
     public static bool IsAdapterNameSafe(string name) => name.Length is > 0 and <= 96 &&
         !string.IsNullOrWhiteSpace(name) && !name.Any(c => char.IsControl(c) || char.IsSurrogate(c) ||

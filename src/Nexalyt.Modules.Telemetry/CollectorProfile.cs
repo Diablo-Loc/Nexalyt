@@ -6,6 +6,15 @@ namespace Nexalyt.Modules.Telemetry;
 public sealed class CollectorProfile
 {
     public const string CpuRamName = "cpu-ram-v1";
+    public const string IntelUhdName = "intel-uhd-telemetry-v1";
+    public const string IntelUhdProviderId = "Intel.IGCL/v1";
+    public static CollectorProfile IntelUhd { get; } = new(IntelUhdName, null);
+    private static readonly IReadOnlyList<MetricCapability> IntelUhdCatalog = Array.AsReadOnly<MetricCapability>(
+    [
+        new("gpu.intel.clock", "MHz", "Intel IGCL", "Intel iGPU"),
+        new("gpu.intel.power", "W", "Intel IGCL", "Intel iGPU interval"),
+        new("gpu.intel.temperature", "°C", "Intel IGCL", "Intel iGPU"),
+    ]);
     public const string CombinedName = "combined-preview-v1";
     public const string PdhDiskName = "combined-pdh-disk-preview-v1";
     public const string PdhGpuDiskName = "combined-pdh-preview-v1";
@@ -48,13 +57,18 @@ public sealed class CollectorProfile
     public bool IsCombined => IncludesMappedNvme || Name is CombinedName or OverviewName or OverviewCpuClockProbeName or PdhDiskName or PdhGpuDiskName or HealthName or HardwareName or PdhMemoryName or SensorsName or CardsName or CardsStorageName or FullCardsName;
     public bool IncludesPerformanceCounters => IsIntegratedOverview || Name is OverviewName or OverviewCpuClockProbeName or PdhDiskName or PdhGpuDiskName or HardwareName or PdhMemoryName or SensorsName or CardsName or CardsStorageName or FullCardsName;
     public bool IncludesGpuPerformanceCounters => Name is PdhGpuDiskName or HardwareName or PdhMemoryName;
-    public IReadOnlyList<MetricCapability> Capabilities => IsCombined ? CombinedCatalog : WindowsObservationProvider.CpuMemoryCapabilities;
+    public IReadOnlyList<MetricCapability> Capabilities => Name == IntelUhdName ? IntelUhdCatalog : IsCombined ? CombinedCatalog : WindowsObservationProvider.CpuMemoryCapabilities;
 
     public static CollectorProfile Parse(string? name, string? volumeRoot, int? nvmeSlot = null)
     {
         var health = name is HealthName or HardwareName or SensorsName;
         if (health ? nvmeSlot is null or < 0 or > 7 : nvmeSlot is not null)
         { throw new ArgumentException("CollectorStorageSelectionInvalid", nameof(nvmeSlot)); }
+        if (name == IntelUhdName)
+        {
+            if (volumeRoot is not null) { throw new ArgumentException("IntelUhdCannotSelectVolume", nameof(volumeRoot)); }
+            return IntelUhd;
+        }
         if (name is null or CpuRamName)
         {
             if (volumeRoot is not null) { throw new ArgumentException("CpuRamProfileCannotSelectVolume", nameof(volumeRoot)); }

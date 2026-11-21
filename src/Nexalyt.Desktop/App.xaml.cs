@@ -18,7 +18,9 @@ public partial class App : Application
             ? (product ? ["--overview-live", .. e.Args[2..]] : Array.Empty<string>())
             : e.Args;
         var evidence = Console.IsOutputRedirected && launchArgs is ["--overview-live", .., "--overview-evidence"];
-        var args = evidence ? launchArgs[..^1] : launchArgs;
+        var requested = evidence ? launchArgs[..^1] : launchArgs;
+        var useIntelUhd = product && requested is ["--overview-live", "--intel-uhd-sensors"];
+        var args = useIntelUhd ? ["--overview-live"] : requested;
         var integrated = product && args is
             ["--overview-live"] or ["--overview-live", "--nvidia-sensors"] or
             ["--overview-live", "--nvidia-sensors", "--cpu-clock-probe"] or ["--overview-live", "--cpu-clock-probe"];
@@ -35,7 +37,7 @@ public partial class App : Application
             if (!privatePreview && (DevelopmentLab.IsProductBuild || e.Args.Length != 2 || e.Args[0] != "--cpu-ram-lab")) { throw new InvalidDataException("LabArgumentsInvalid"); }
             var manifest = privatePreview ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "preview.json")) : e.Args[1];
             _lab = await Task.Run(() => privatePreview && DevelopmentLab.IsProductBuild
-                ? DevelopmentLab.OpenProduct(useNvidiaSensors, useCpuClockProbe, integrated)
+                ? DevelopmentLab.OpenProduct(useNvidiaSensors, useCpuClockProbe, integrated, useIntelUhd)
                 : DevelopmentLab.Open(manifest, privatePreview));
             provider = CreateCollector(_lab);
         }
@@ -69,7 +71,10 @@ public partial class App : Application
             recordingStore: lab is { RecordingRoot: { } recordingRoot } ? new RecordingStore(lab.Deployment, recordingRoot) : null);
         if (startupFailure is { } failure) { model.SetPreviewStartupFailure(failure); }
         var window = new MainWindow(model, developmentLab: lab is not null)
-        { WriteOverviewEvidence = evidence && integrated && lab is not null };
+        {
+            WriteOverviewEvidence = evidence && integrated && lab is not null,
+            IntelUhdDeployment = lab?.IntelUhdDeployment,
+        };
         MainWindow = window;
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }

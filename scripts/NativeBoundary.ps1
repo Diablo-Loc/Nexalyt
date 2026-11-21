@@ -59,7 +59,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '37B8B4C4ECFEC516E7CF90B83C4CAD8DE1F7922AA42AC4132F418BF27668F72D') {
+        if ($processHash -cne 'AECB1B6EC4EFC126CBF947B83632076688A0C7A7B75D07BCEE24240A536CEAD9') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -83,15 +83,23 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne 'C7AA1D4B06BC02CD2C98798A9730F83167516FE1EA135056BF5EFD400550EF04') {
+        if ($hostHash -cne '0964BC2C64042829585B2D1B83FF8B68BB5199BC2F30FDFEAEEF18211B9D448C') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
+    # Reviewed Intel UHD worker. Fixed System32 read-only IGCL calls and per-adapter LUID matching.
+    $intelBoundary = 'src/Nexalyt.Modules.Telemetry/IntelUhdObservationProvider.cs'
+    if ($RelativePath -ceq $intelBoundary) {
+        $intelHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
+        if ($intelHash -cne '4E9FF352BF6D2220B7CDB83C3A3463310C4040B7DB372D5DCFE8F04BFE44FE23') { throw 'Intel UHD boundary source drift: review read-only ABI, bounds and exact hash.' }
+        return
+    }
+    if ($RelativePath -cne $hostBoundary -and $Content -match '\bIntelUhdObservationProvider\b') { throw "Intel UHD activation outside reviewed host: $RelativePath" }
     # Owner16Nov approved scoped current-machine source evaluation and dGPU wake;only explicit verified sensor profiles activate it.
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne '4BED0585F65999B0E5B9DDC00D7034EF1B763204D4D5C8EA74F9C8850BE0814F') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne '877C1B1786F083C8321D59DE6808E2456846033CE379BD31FA095321E7FDDF92') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }

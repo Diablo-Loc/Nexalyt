@@ -87,7 +87,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         if (startupTimeout is { } budget && (budget <= TimeSpan.Zero || budget > TimeSpan.FromSeconds(10)))
         { throw new ArgumentOutOfRangeException(nameof(startupTimeout)); }
         _startupTimeout = startupTimeout;
-        if (profile is not null && (deployment is null || providerId != WindowsObservationProvider.ProviderId ||
+        if (profile is not null && (deployment is null || providerId != (profile == CollectorProfile.IntelUhd ? CollectorProfile.IntelUhdProviderId : WindowsObservationProvider.ProviderId) ||
             enableGpuInventory != profile.IncludesDisplayInventory || !catalog.SequenceEqual(profile.Capabilities)))
         { throw new ArgumentException("CollectorProfileCatalogMismatch", nameof(profile)); }
         if ((deployment is not null && enablePerformanceCounters != (profile?.IncludesPerformanceCounters == true)) ||

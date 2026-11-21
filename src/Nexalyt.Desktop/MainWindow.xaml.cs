@@ -5,6 +5,8 @@ using System.Windows.Input;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Nexalyt.Contracts;
+using Nexalyt.Modules.Telemetry;
 
 namespace Nexalyt.Desktop;
 
@@ -31,6 +33,13 @@ public partial class MainWindow : Window
     private int _powerPosted;
     private readonly bool _developmentLab;
     internal bool WriteOverviewEvidence { get; init; }
+    internal CollectorDeployment? IntelUhdDeployment { get; init; }
+    private IsolatedObservationProvider? _intelUhdWorker;
+    private bool _intelUhdBusy, _intelUhdFailed;
+    private int _intelUhdAttempts;
+    private object? _intelUhdEvidence;
+    private DevelopmentLab.ResourceBudget? _intelUhdBudget;
+    private readonly System.Diagnostics.Stopwatch _intelUhdClock = new();
     private readonly bool _productProcessReadings = DevelopmentLab.IsProductBuild;
     private readonly Func<Task<DevelopmentLab.ProcessResources>> _readLabResources;
     private readonly TimeProvider _labTime;
@@ -728,6 +737,9 @@ public partial class MainWindow : Window
                     WorkerExitCode = collector?.LastExitCode,
                     Processors = Environment.ProcessorCount,
                     Live = liveEvidence,
+                    IntelUhd = _intelUhdEvidence,
+                    IntelUhdCleanupPending = _intelUhdWorker?.CleanupPending,
+                    IntelUhdWorkerExitCode = _intelUhdWorker?.LastExitCode,
                     Resources = budget.Points
                 };
                 try
@@ -757,12 +769,96 @@ public partial class MainWindow : Window
         _viewModel.ExpireCounterReadings();
         _viewModel.FlushCounterPresentation();
         _viewModel.RefreshSensorPage();
+        await TickIntelUhdAsync();
         if (_productProcessReadings && !_closing)
         {
             await _viewModel.UpdateProcessResourcesAsync(
                 LiveTab.IsSelected && !_viewModel.IsMinimized && _viewModel.LiveIndicator == "Live",
                 _windowLifetime.Token);
         }
+    }
+
+    private async Task TickIntelUhdAsync()
+    {
+        if (IntelUhdDeployment is null || _closing || _intelUhdBusy) { return; }
+        _intelUhdBusy = true;
+        try
+        {
+            if (_viewModel.LiveIndicator != "Live")
+            {
+                _viewModel.PresentIntelUhd(null);
+                if (_intelUhdWorker is { } previous)
+                {
+                    await previous.StopAsync();
+                    _intelUhdWorker = null;
+                }
+                _intelUhdFailed = false;
+                _intelUhdAttempts = 0;
+                _intelUhdBudget = null;
+                _intelUhdClock.Reset();
+                return;
+            }
+            if (!_viewModel.HasMappedIntelUhd || _intelUhdFailed) { return; }
+            if (_intelUhdAttempts >= 600 || _intelUhdClock.Elapsed >= TimeSpan.FromMinutes(10))
+            {
+                if (_intelUhdWorker is { } expired) { await expired.StopAsync(); }
+                _viewModel.PresentIntelUhd(null);
+                return;
+            }
+            var worker = _intelUhdWorker ??= new(IntelUhdDeployment,
+                CollectorProfile.IntelUhdProviderId, CollectorProfile.IntelUhd.Capabilities, TimeSpan.FromSeconds(2),
+                profile: CollectorProfile.IntelUhd, startupTimeout: TimeSpan.FromSeconds(10));
+            if (!_intelUhdClock.IsRunning) { _intelUhdClock.Start(); }
+            _intelUhdAttempts++;
+            var samples = await worker.ReadAsync(_windowLifetime.Token);
+            if (_closing || _viewModel.LiveIndicator != "Live") { return; }
+            var ui = await _readLabResources();
+            if (_closing || _viewModel.LiveIndicator != "Live") { return; }
+
+            var standard = _viewModel.IsolatedCollector?.Resources;
+            var auxiliary = worker.Resources;
+            var budget = _intelUhdBudget ??= new(Environment.ProcessorCount, extendedSessions: true);
+            budget.Add(_intelUhdClock.Elapsed.TotalMilliseconds, ui,
+                standard is { } main ? new(main.CpuTime.TotalMilliseconds, main.WorkingSetBytes, main.PrivateBytes, main.Handles) : null,
+                storageWorker: auxiliary is { } side ? new(side.CpuTime.TotalMilliseconds, side.WorkingSetBytes, side.PrivateBytes, side.Handles) : null);
+            if (budget.FailureCode is { } limits)
+            {
+                _intelUhdFailed = true;
+                _viewModel.PresentIntelUhd(null);
+                await worker.StopAsync();
+                if (WriteOverviewEvidence) { _intelUhdEvidence = new { Guard = limits }; }
+                return;
+            }
+            _viewModel.PresentIntelUhd(samples);
+            if (WriteOverviewEvidence)
+            {
+                if (_intelUhdAttempts == 1) { _viewModel.SelectIntelUhdForEvidence(); }
+                _intelUhdEvidence = new
+                {
+                    _viewModel.OverviewGpuStatus,
+                    _viewModel.OverviewGpuClock,
+                    _viewModel.OverviewGpuPower,
+                    _viewModel.OverviewGpuTemperature,
+                    Values = samples.Select(item => new
+                    {
+                        item.Capability.MetricId,
+                        item.Measurement.Value,
+                        item.Measurement.Unit,
+                        item.Measurement.TimestampUtc,
+                        item.Measurement.Quality,
+                        item.Measurement.Reason,
+                    }).ToArray(),
+                    WorkerPrivateBytes = auxiliary?.PrivateBytes,
+                };
+            }
+        }
+        catch (Exception error) when (error is System.IO.IOException or TimeoutException or OperationCanceledException or InvalidOperationException)
+        {
+            _intelUhdFailed = true;
+            _viewModel.PresentIntelUhd(null);
+            if (WriteOverviewEvidence) { _intelUhdEvidence = new { Failure = error.GetType().Name, Diagnostic = _intelUhdWorker?.LastReadFailure }; }
+        }
+        finally { _intelUhdBusy = false; }
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
@@ -807,6 +903,12 @@ public partial class MainWindow : Window
         try
         {
             var stop = _viewModel.StopAsync();
+            if (_intelUhdWorker is { } optional)
+            {
+                try { await optional.StopAsync(); }
+                catch (System.IO.IOException) { _intelUhdFailed = true; }
+                if (optional.CleanupPending) { throw new System.IO.IOException("IntelUhdCleanupUnconfirmed"); }
+            }
             if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
             await stop;
         }

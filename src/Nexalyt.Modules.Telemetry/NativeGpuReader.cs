@@ -9,7 +9,7 @@ using Nexalyt.Domain;
 
 namespace Nexalyt.Modules.Telemetry;
 
-internal readonly record struct GpuScalar(PerformanceCounterKind Kind, string Alias, double? Value, string? Reason = null, string? AdapterName = null);
+internal readonly record struct GpuScalar(PerformanceCounterKind Kind, string Alias, double? Value, string? Reason = null, string? AdapterName = null, ulong? AdapterLuid = null);
 internal interface INativeGpuApi : IDisposable
 {
     IReadOnlyList<GpuScalar> Read(CancellationToken token);
@@ -52,7 +52,7 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
                 var reason = raw.Reason is null or "GpuSensorUnsupported" or "GpuSensorAccessDenied" or "GpuSensorUnavailable" or "GpuDeviceRemoved" or "GpuValueInvalid" or "GpuPowerReferenceUnavailable" or "ExternalSensorSourceUnavailable" or "ExternalSensorNotReported" or "ExternalSensorDataInvalid"
                     ? raw.Reason : "GpuSensorUnavailable";
                 var quality = raw.Value is not null ? sourceQuality : reason == "GpuValueInvalid" ? MeasurementQuality.Invalid : MeasurementQuality.Unavailable;
-                try { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, raw.Value, spec.Unit, utc, spec.Source, quality, reason), raw.AdapterName)); }
+                try { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, raw.Value, spec.Unit, utc, spec.Source, quality, reason), raw.AdapterName, raw.AdapterLuid)); }
                 catch (ArgumentException) when (raw.Value is not null)
                 { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, null, spec.Unit, utc, spec.Source, MeasurementQuality.Invalid, "GpuValueInvalid"), raw.AdapterName)); }
             }
@@ -75,6 +75,7 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
 internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = false, bool environmentSensors = false, bool mapOverviewAdapters = false) : INativeGpuApi
 {
     private readonly Dictionary<ulong, string> _overviewAdapterAliases = [];
+    private readonly Dictionary<string, ulong> _intelLuids = new(StringComparer.Ordinal);
     public IReadOnlyDictionary<ulong, string>? OverviewAdapterAliases => mapOverviewAdapters ? _overviewAdapterAliases : null;
     private IDxFactory? _factory;
     private IDxList? _list;
@@ -118,7 +119,8 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             Add(result, PerformanceCounterKind.WindowsGpuDedicatedCapacity, alias, capacity is null ? null : BinaryPrimitives.ReadUInt64LittleEndian(capacity));
             Add(result, PerformanceCounterKind.WindowsGpuSharedMaximum, alias, shared is null ? null : BinaryPrimitives.ReadUInt64LittleEndian(shared));
             var role = hardware is [1] && integrated is [0 or 1] ? (byte?)integrated[0] : null;
-            Add(result, PerformanceCounterKind.WindowsGpuIntegratedRole, alias, role, adapterName: name);
+            result.Add(new(PerformanceCounterKind.WindowsGpuIntegratedRole, alias, role,
+                role is null ? "GpuSensorUnsupported" : null, name, role == 1 ? IntelLuid(alias) : null));
             if (reads is not null && role == 1) { ReadIntegrated(adapter, alias, reads, result, token); }
             if (_environment is not null)
             {
@@ -247,6 +249,9 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                         // Equal LUIDs are ambiguous. Once ambiguous, keep the entry unusable for the whole session.
                         var key = BinaryPrimitives.ReadUInt64LittleEndian(identity);
                         if (!_overviewAdapterAliases.TryAdd(key, alias)) { _overviewAdapterAliases[key] = string.Empty; }
+                        if (key != 0 && Property(adapter, 12, 1) is [1] && Property(adapter, 3, 16) is { } hardware &&
+                            BinaryPrimitives.ReadUInt32LittleEndian(hardware) == 0x8086)
+                        { _intelLuids.Add(alias, key); }
                     }
                     _adapters.Add((adapter, alias, name, reads, node));
                     adapter = null;
@@ -256,6 +261,24 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         }
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { }
     }
+    internal ulong? UniqueIntelLuid
+    {
+        get
+        {
+            ulong? match = null;
+            foreach (var (adapter, alias, _, _, _) in _adapters)
+            {
+                if (!adapter.IsValid() || IntelLuid(alias) is not { } luid) { continue; }
+                if (match is not null) { return null; }
+                match = luid;
+            }
+            return match;
+        }
+    }
+
+    private ulong? IntelLuid(string alias) => _intelLuids.TryGetValue(alias, out var key) &&
+        _overviewAdapterAliases.GetValueOrDefault(key) == alias ? key : null;
+
     private void OpenNvidia(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -403,7 +426,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
     private static byte[]? Property(IDxAdapter adapter, uint property, int expected)
     {
         if (!adapter.IsPropertySupported(property) || adapter.GetPropertySize(property, out var size) < 0) { return null; }
-        if (size != (nuint)expected || size is < 1 or > 8) { throw new InvalidDataException("GpuPropertySize"); }
+        if (size != (nuint)expected || size is < 1 or > 16) { throw new InvalidDataException("GpuPropertySize"); }
         var memory = Marshal.AllocHGlobal(expected);
         try
         {
@@ -425,7 +448,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { failed = true; }
         }
         foreach (var (adapter, _, _, _, _) in _adapters) { try { Marshal.FinalReleaseComObject(adapter); } catch (COMException) { failed = true; } }
-        _adapters.Clear(); _nvidia.Clear();
+        _adapters.Clear(); _nvidia.Clear(); _intelLuids.Clear();
         try { _environment?.Dispose(); } catch (COMException) { failed = true; }
         if (_list is not null) { try { Marshal.FinalReleaseComObject(_list); } catch (COMException) { failed = true; } _list = null; }
         if (_factory is not null) { try { Marshal.FinalReleaseComObject(_factory); } catch (COMException) { failed = true; } _factory = null; }

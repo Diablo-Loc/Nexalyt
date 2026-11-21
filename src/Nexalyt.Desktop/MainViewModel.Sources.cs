@@ -169,6 +169,49 @@ public sealed partial class MainViewModel
         }
     }
     public string OverviewGpuStatus => SelectedOverviewGpu.Label;
+    private IReadOnlyList<MetricObservation> _intelUhdReadings = [];
+    internal bool HasMappedIntelUhd => CounterRows.Count(row => row.Observation.AdapterLuid is not null) == 1;
+
+    internal void PresentIntelUhd(IReadOnlyList<MetricObservation>? readings)
+    {
+        if (_intelUhdReadings.Count == 0 && readings is null) { return; }
+        _intelUhdReadings = readings ?? [];
+        NotifyOverviewGpuReadout();
+    }
+
+    internal void SelectIntelUhdForEvidence()
+    {
+        var role = CounterRows.FirstOrDefault(row => row.Observation.AdapterLuid.HasValue);
+        if (role is not null) { SelectedOverviewGpuKey = role.Observation.Alias; }
+    }
+
+    private Measurement? IntelUhdValue(string metric)
+    {
+        var selected = FindOverviewGpuCounter(PerformanceCounterKind.WindowsGpuIntegratedRole);
+        if (SelectedOverviewGpu.UsesNvml || selected?.Observation.AdapterLuid is not { } luid) { return null; }
+        foreach (var reading in _intelUhdReadings)
+        {
+            if (reading.ProviderId == CollectorProfile.IntelUhdProviderId && reading.DeviceAlias ==
+                "intel-igpu-" + luid.ToString("X16", CultureInfo.InvariantCulture) &&
+                reading.Capability.MetricId == "gpu.intel." + metric &&
+                reading.Measurement.Quality is MeasurementQuality.Measured or MeasurementQuality.Unavailable &&
+                reading.Measurement.TimestampUtc <= _time.GetUtcNow() &&
+                _time.GetUtcNow() - reading.Measurement.TimestampUtc <= TimeSpan.FromSeconds(5))
+            { return reading.Measurement; }
+        }
+        return null;
+    }
+
+    private string? IntelUhdText(string metric) => IntelUhdValue(metric) is { Value: { } value } reading
+        ? $"{FormatMetricNumber(value)} {reading.Unit}" : null;
+    private string? IntelUhdHint(string metric) => IntelUhdValue(metric) switch
+    {
+        { Quality: MeasurementQuality.Measured } => "Intel IGCL · số đo của Intel UHD đang chọn.",
+        { Reason: "IntelTelemetryUnsupported" } => "Driver Intel không hỗ trợ chỉ số này qua IGCL.",
+        { Reason: "IntelTelemetryWarmup" } => "Đang chờ mẫu thứ hai để tính công suất trung bình.",
+        { } => "Intel IGCL chưa trả số đo hợp lệ cho chỉ số này.",
+        _ => null,
+    };
     public string OverviewGpuSourceStatus => PreviewProfile?.IncludesNativeGpu != true
         ? "Cảm biến GPU · Chưa có nguồn phù hợp với driver"
         : OverviewGpu?.Observation.Measurement.Value is null ? "Tải GPU · Chưa có số đo" : "Tải GPU · Có số đo";
@@ -207,12 +250,12 @@ public sealed partial class MainViewModel
         _ when !SelectedOverviewGpu.UsesNvml => "Nguồn Windows của adapter này chưa cung cấp cảm biến. NVML chỉ đọc adapter NVIDIA đã xác minh khi được bật.",
         _ => "Nguồn NVIDIA chưa trả mẫu hợp lệ.",
     };
-    public string OverviewGpuThermalHint => GpuSensorHint(PerformanceCounterKind.NvidiaTemperature);
-    public string OverviewGpuPowerHint => GpuSensorHint(PerformanceCounterKind.NvidiaPower);
-    public string OverviewGpuTemperature => FormatGpuValue(PerformanceCounterKind.NvidiaTemperature, "°C");
-    public string OverviewGpuPower => FormatGpuValue(PerformanceCounterKind.NvidiaPower, "W");
-    public string OverviewGpuClock => FormatGpuValue(PerformanceCounterKind.NvidiaCoreClock, "MHz");
-    public string OverviewGpuClockHint => $"Xung nhân · {OverviewGpuClock}\nXung bộ nhớ · {FormatGpuValue(PerformanceCounterKind.NvidiaMemoryClock, "MHz")}\n{GpuSensorHint(PerformanceCounterKind.NvidiaCoreClock)}";
+    public string OverviewGpuThermalHint => IntelUhdHint("temperature") ?? GpuSensorHint(PerformanceCounterKind.NvidiaTemperature);
+    public string OverviewGpuPowerHint => IntelUhdHint("power") ?? GpuSensorHint(PerformanceCounterKind.NvidiaPower);
+    public string OverviewGpuTemperature => IntelUhdText("temperature") ?? FormatGpuValue(PerformanceCounterKind.NvidiaTemperature, "°C");
+    public string OverviewGpuPower => IntelUhdText("power") ?? FormatGpuValue(PerformanceCounterKind.NvidiaPower, "W");
+    public string OverviewGpuClock => IntelUhdText("clock") ?? FormatGpuValue(PerformanceCounterKind.NvidiaCoreClock, "MHz");
+    public string OverviewGpuClockHint => IntelUhdHint("clock") ?? $"Xung nhân · {OverviewGpuClock}\nXung bộ nhớ · {FormatGpuValue(PerformanceCounterKind.NvidiaMemoryClock, "MHz")}\n{GpuSensorHint(PerformanceCounterKind.NvidiaCoreClock)}";
 
     public string OverviewRamCapacity => FormatPair(FindOverviewCard("memory.physical.used")?.NumericValue,
         FindOverviewCard("memory.physical.total")?.NumericValue, "GiB");

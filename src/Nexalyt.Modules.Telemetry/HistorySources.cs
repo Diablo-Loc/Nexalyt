@@ -40,11 +40,11 @@ public sealed class HistorySources
         }
         try { CollectorProtocol.ValidateCounterOwner(counters, owner.Observations); }
         catch (InvalidDataException error) { throw new ArgumentException("HistoryCounterOwnerInvalid", error); }
-        if (counters is not null && counters.Readings.Any(reading => reading.AdapterName is not null || reading.Kind == PerformanceCounterKind.OverviewProcessGpu))
+        if (counters is not null && counters.Readings.Any(reading => reading.AdapterName is not null || reading.AdapterLuid is not null || reading.Kind == PerformanceCounterKind.OverviewProcessGpu))
         {
             counters = new(counters.SessionId, counters.ProviderId, counters.Sequence, counters.CaptureStarted,
                 counters.CaptureCompleted, counters.TimestampFrequency, counters.TimestampUtc, counters.SourceQuality,
-                counters.Readings.Where(reading => reading.Kind != PerformanceCounterKind.OverviewProcessGpu).Select(reading => reading.AdapterName is null ? reading :
+                counters.Readings.Where(reading => reading.Kind != PerformanceCounterKind.OverviewProcessGpu).Select(reading => reading.AdapterName is null && reading.AdapterLuid is null ? reading :
                     new PerformanceCounterReading(reading.Kind, reading.Alias, reading.Measurement)).ToArray(), counters.Reason);
         }
         if (storage is not null)

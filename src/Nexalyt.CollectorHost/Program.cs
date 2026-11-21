@@ -33,7 +33,9 @@ internal static class Program
         }
         return await CollectorWorker.RunHostAsync(
             CreateProvider,
-            WindowsObservationProvider.ProviderId, input, output, nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
+            Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable) == CollectorProfile.IntelUhdName
+                ? CollectorProfile.IntelUhdProviderId : WindowsObservationProvider.ProviderId,
+            input, output, nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
     }
 
     // Invoked only after nonce/startup validation under the existing EOF/deadline watchdog.
@@ -42,6 +44,11 @@ internal static class Program
         var profile = CollectorProfile.Parse(Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable),
             Environment.GetEnvironmentVariable(CollectorProfile.VolumeEnvironmentVariable),
             ParseSlot(Environment.GetEnvironmentVariable(CollectorProfile.NvmeSlotEnvironmentVariable)));
+        if (profile == CollectorProfile.IntelUhd)
+        {
+            return new IntelUhdObservationProvider(
+                new WindowsNativeGpuApi(false, mapOverviewAdapters: true), TimeProvider.System);
+        }
         if (profile.IncludesMappedNvme && !string.Equals(profile.VolumeRoot, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase))
         { throw new InvalidOperationException("MappedNvmeProbeRequiresWindowsVolume"); }
         var source = profile.Compose(new WindowsSystemReader(), TimeProvider.System, Guid.NewGuid(),
