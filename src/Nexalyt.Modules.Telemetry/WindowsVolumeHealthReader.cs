@@ -31,8 +31,15 @@ internal sealed class WindowsVolumeHealthReader
             services = ((dynamic)locator).ConnectServer(".", @"root\Microsoft\Windows\Storage", "", "", "", "", 128);
             if (services is null) { return (null, "WindowsStorageSourceUnavailable"); }
             var partition = QuerySingle<uint>(services,
-                $"SELECT DiskNumber FROM MSFT_Partition WHERE DriveLetter = '{_driveLetter}'",
-                row => Unsigned((object?)((dynamic)row).DiskNumber), token);
+                $"SELECT DiskNumber,DriveLetter FROM MSFT_Partition WHERE DriveLetter = '{_driveLetter}'",
+                row =>
+                {
+                    dynamic partitionRow = row;
+                    object? letter = partitionRow.DriveLetter;
+                    var matches = letter is string { Length: 1 } text ? char.ToUpperInvariant(text[0]) == _driveLetter
+                        : letter is char character ? char.ToUpperInvariant(character) == _driveLetter : Unsigned(letter) == _driveLetter;
+                    return matches ? Unsigned((object?)partitionRow.DiskNumber) : null;
+                }, token);
             if (partition is not { } number) { return (null, "WindowsStorageMappingAmbiguous"); }
 
             var query = string.Create(CultureInfo.InvariantCulture,
@@ -65,7 +72,9 @@ internal sealed class WindowsVolumeHealthReader
         object? results = null;
         try
         {
-            results = ((dynamic)services).ExecQuery(wql, "WQL", 48); // Forward-only and return immediately.
+            // Windows Storage on this path may fail when a forward-only result is enumerated.
+            // The query is filtered to one local drive or disk; the owned worker still enforces its deadline.
+            results = ((dynamic)services).ExecQuery(wql, "WQL", 0);
             T? found = null;
             var readFirst = false;
             foreach (object row in (IEnumerable)results!)
