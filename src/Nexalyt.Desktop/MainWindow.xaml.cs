@@ -33,6 +33,10 @@ public partial class MainWindow : Window
     private int _powerPosted;
     private readonly bool _developmentLab;
     internal bool WriteOverviewEvidence { get; init; }
+    internal bool EnableIntelCpu { get; init; }
+    private readonly CancellationTokenSource _intelCpuStop = new();
+    private Task? _intelCpuTask;
+    private object? _intelCpuEvidence;
     internal CollectorDeployment? IntelUhdDeployment { get; init; }
     private IsolatedObservationProvider? _intelUhdWorker;
     private bool _intelUhdBusy, _intelUhdFailed;
@@ -738,6 +742,7 @@ public partial class MainWindow : Window
                     Processors = Environment.ProcessorCount,
                     Live = liveEvidence,
                     IntelUhd = _intelUhdEvidence,
+                    IntelCpu = _intelCpuEvidence,
                     IntelUhdCleanupPending = _intelUhdWorker?.CleanupPending,
                     IntelUhdWorkerExitCode = _intelUhdWorker?.LastExitCode,
                     Resources = budget.Points
@@ -769,12 +774,56 @@ public partial class MainWindow : Window
         _viewModel.ExpireCounterReadings();
         _viewModel.FlushCounterPresentation();
         _viewModel.RefreshSensorPage();
+        TickIntelCpu();
         await TickIntelUhdAsync();
         if (_productProcessReadings && !_closing)
         {
             await _viewModel.UpdateProcessResourcesAsync(
                 LiveTab.IsSelected && !_viewModel.IsMinimized && _viewModel.LiveIndicator == "Live",
                 _windowLifetime.Token);
+        }
+    }
+
+    private void TickIntelCpu()
+    {
+        if (!EnableIntelCpu || _closing) { return; }
+        if (_viewModel.LiveIndicator != "Live")
+        {
+            if (_intelCpuTask is not null) { _intelCpuStop.Cancel(); }
+            _viewModel.PresentIntelCpu(null);
+            return;
+        }
+        _viewModel.ExpireIntelCpu();
+        _intelCpuTask ??= RunIntelCpuAsync();
+    }
+
+    private async Task RunIntelCpuAsync()
+    {
+        var token = _intelCpuStop.Token;
+        try
+        {
+            await Task.Run(() => IntelCpuLiveSession.RunAsync(frame => Dispatcher.InvokeAsync(() =>
+            {
+                if (_closing || token.IsCancellationRequested || _viewModel.LiveIndicator != "Live") { return; }
+                _viewModel.PresentIntelCpu(frame);
+                if (WriteOverviewEvidence)
+                {
+                    _intelCpuEvidence = new
+                    {
+                        Frame = frame,
+                        _viewModel.OverviewCpuTemperature,
+                        _viewModel.OverviewCpuPower,
+                        _viewModel.OverviewCpuEffectiveClock,
+                    };
+                }
+            }).Task, token));
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+            Win32Exception or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            _viewModel.PresentIntelCpu(null);
+            if (WriteOverviewEvidence && !token.IsCancellationRequested)
+            { _intelCpuEvidence = new { Failure = error.GetType().Name }; }
         }
     }
 
@@ -899,6 +948,7 @@ public partial class MainWindow : Window
         _closing = true;
         DetachPowerEvents();
         _freshnessTimer.Stop();
+        _intelCpuStop.Cancel();
         // Close/publication fence must precede guard cancellation; keep ownership while both drain.
         try
         {
@@ -936,6 +986,7 @@ public partial class MainWindow : Window
         Loaded -= OnLoaded;
         _windowLifetime.Cancel();
         _windowLifetime.Dispose();
+        _intelCpuStop.Dispose();
         Closing -= OnClosing;
         Closed -= OnClosed;
     }

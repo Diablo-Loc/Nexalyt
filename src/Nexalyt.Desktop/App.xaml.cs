@@ -20,7 +20,8 @@ public partial class App : Application
         var evidence = Console.IsOutputRedirected && launchArgs is ["--overview-live", .., "--overview-evidence"];
         var requested = evidence ? launchArgs[..^1] : launchArgs;
         var useIntelUhd = product && requested is ["--overview-live", "--intel-uhd-sensors"];
-        var args = useIntelUhd ? ["--overview-live"] : requested;
+        var useIntelCpu = product && requested is ["--overview-live", "--intel-cpu-sensors"];
+        var args = useIntelUhd || useIntelCpu ? ["--overview-live"] : requested;
         var integrated = product && args is
             ["--overview-live"] or ["--overview-live", "--nvidia-sensors"] or
             ["--overview-live", "--nvidia-sensors", "--cpu-clock-probe"] or ["--overview-live", "--cpu-clock-probe"];
@@ -74,6 +75,7 @@ public partial class App : Application
         {
             WriteOverviewEvidence = evidence && integrated && lab is not null,
             IntelUhdDeployment = lab?.IntelUhdDeployment,
+            EnableIntelCpu = useIntelCpu && lab is not null,
         };
         MainWindow = window;
         window.Show();

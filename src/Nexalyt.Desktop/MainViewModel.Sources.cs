@@ -64,8 +64,38 @@ public sealed partial class MainViewModel
     public string? OverviewCpuRelativePerformance => FindCardSensor(PerformanceCounterKind.WindowsPdhProcessorPerformance)?.Observation.Measurement.Value is { } value
         ? $"Hiệu năng tương đối · {FormatMetricNumber(value)}% danh định"
         : PreviewProfile.IncludesCpuClockProbe ? "Hiệu năng tương đối · N/A" : null;
-    public string OverviewCpuTemperature => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature));
-    public string OverviewCpuPower => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
+    private IntelCpuLiveSession.Frame? _intelCpu;
+    private long _intelCpuReceived;
+    private IntelCpuLiveSession.Frame? IntelCpu => _intelCpu is not null &&
+        _time.GetElapsedTime(_intelCpuReceived) <= TimeSpan.FromSeconds(3) ? _intelCpu : null;
+
+    internal void PresentIntelCpu(IntelCpuLiveSession.Frame? frame)
+    {
+        if (frame is null && _intelCpu is null) { return; }
+        _intelCpu = frame;
+        _intelCpuReceived = _time.GetTimestamp();
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuSensorAvailability)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuEffectiveClock)));
+    }
+
+    internal void ExpireIntelCpu()
+    {
+        if (_intelCpu is not null && IntelCpu is null) { PresentIntelCpu(null); }
+    }
+
+    public string? OverviewCpuEffectiveClock => IntelCpu?.Logical is { } threads &&
+        threads.All(thread => thread.EffectiveMHz.HasValue)
+        ? $"Xung hiệu dụng TB · {FormatMetricNumber(threads.Average(thread => thread.EffectiveMHz!.Value))} MHz"
+        : null;
+    public string OverviewCpuTemperature => IntelCpu?.PackageC is { } degrees
+        ? $"{FormatMetricNumber(degrees)} °C"
+        : FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature));
+    public string OverviewCpuPower => IntelCpu?.PackageW is { } watts
+        ? $"{FormatMetricNumber(watts)} W"
+        : FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
     public string? OverviewCpuSensorAvailability => OverviewCpuTemperature == "N/A" || OverviewCpuPower == "N/A"
         ? "Nhiệt / công suất · thiếu số đo" : null;
     public string? OverviewDimmSensorAvailability => !OverviewHasFirstDimmReading
@@ -80,7 +110,13 @@ public sealed partial class MainViewModel
     public string? OverviewSecondDimmSource => DimmSource(FindDimmSensor(1));
     public string OverviewFirstDimmHint => DimmHint(FindDimmSensor(0));
     public string OverviewSecondDimmHint => DimmHint(FindDimmSensor(1));
-    public string OverviewCpuThermalHint => PreviewProfile?.IncludesEnvironmentSensors != true
+    public string OverviewCpuThermalHint => IntelCpu is { } frame
+        ? "Nhiệt CPU Package và từng nhân · Intel DTS" + Environment.NewLine +
+            string.Join(Environment.NewLine, frame.Cores.Select((core, index) =>
+                $"Nhân {index + 1} (luồng {core.Group}:{core.FirstLogical}) · " +
+                (core.C is { } degrees ? $"{FormatMetricNumber(degrees)} °C" : "N/A"))) +
+            Environment.NewLine + "Công suất Package trung bình theo mẫu · Intel RAPL"
+        : PreviewProfile?.IncludesEnvironmentSensors != true
         ? "Windows không cung cấp nhiệt độ và công suất CPU package qua nguồn đang dùng."
         : FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature)?.Observation.Measurement.Reason switch
         {

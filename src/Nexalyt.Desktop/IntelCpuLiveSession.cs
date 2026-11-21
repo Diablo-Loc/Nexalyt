@@ -1,0 +1,119 @@
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
+
+namespace Nexalyt.Desktop;
+
+internal static class IntelCpuLiveSession
+{
+    private const string HelperHash = "AB7BD6A963DC94647F9038A465E9F580846A491B529F16AFFA087279BF222627";
+    private const int MaximumFrameBytes = 4096;
+    private static readonly JsonSerializerOptions Format = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+    };
+
+    internal sealed record Frame(int Sample, double? PackageC, double? PackageW, Core[] Cores, Logical[] Logical);
+    internal sealed record Core(int Group, int FirstLogical, double? C);
+    internal sealed record Logical(int Group, int Index, double? EffectiveMHz);
+
+    internal static async Task RunAsync(Func<Frame, Task> publish, CancellationToken token)
+    {
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var directory = Path.Combine(root, "Nexalyt");
+        var path = Path.Combine(directory, "intel-cpu-live.exe");
+        var name = "Nexalyt-IntelCpu-" + Guid.NewGuid().ToString("N");
+        using var pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        using var cancellation = token.Register(static state => ((NamedPipeServerStream)state!).Dispose(), pipe);
+        token.ThrowIfCancellationRequested();
+        foreach (var item in new[] { root, directory, path })
+        {
+            if ((File.GetAttributes(item) & FileAttributes.ReparsePoint) != 0) { throw new IOException("CpuHelperPathRejected"); }
+        }
+        using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (lease.Length is < 1 or > 1024 * 1024 ||
+            !CryptographicOperations.FixedTimeEquals(SHA256.HashData(lease), Convert.FromHexString(HelperHash)))
+        { throw new IOException("CpuHelperHashMismatch"); }
+        token.ThrowIfCancellationRequested();
+
+        var start = new ProcessStartInfo(path)
+        {
+            Arguments = name,
+            WorkingDirectory = directory,
+            UseShellExecute = true,
+            Verb = "runas",
+        };
+        using var helper = Process.Start(start) ?? throw new IOException("CpuHelperLaunchFailed");
+        Exception? failure = null;
+        bool exited;
+        try
+        {
+            using var startup = CancellationTokenSource.CreateLinkedTokenSource(token);
+            startup.CancelAfter(TimeSpan.FromSeconds(5));
+            await pipe.WaitForConnectionAsync(startup.Token).ConfigureAwait(false);
+            if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var client) || client != (uint)helper.Id)
+            { throw new IOException("CpuHelperPeerRejected"); }
+            using var buffer = new BufferedStream(pipe, MaximumFrameBytes);
+            var frame = new byte[MaximumFrameBytes];
+            var single = new byte[1];
+            int[]? coreMap = null;
+            int[]? logicalMap = null;
+            for (var sequence = 0; sequence < 8; sequence++)
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(2));
+                var count = 0;
+                while (true)
+                {
+                    if (await buffer.ReadAsync(single, timeout.Token).ConfigureAwait(false) != 1)
+                    { throw new IOException("CpuHelperFrameMissing"); }
+                    if (single[0] == (byte)'\n') { break; }
+                    if (count == frame.Length) { throw new IOException("CpuHelperFrameTooLarge"); }
+                    frame[count++] = single[0];
+                }
+                var sample = JsonSerializer.Deserialize<Frame>(frame.AsSpan(0, count), Format);
+                if (sample is null || sample.Sample != sequence ||
+                    sample.Cores is not { Length: 14 } || sample.Logical is not { Length: 20 } ||
+                    !InBounds(sample.PackageC, -100, 150) || !InBounds(sample.PackageW, 0, 500) ||
+                    sequence == 0 && (sample.PackageW is not null || sample.Logical.Any(item => item?.EffectiveMHz is not null)) ||
+                    sample.Cores.Any(item => item is null || item.Group != 0 || item.FirstLogical is < 0 or >= 64 || !InBounds(item.C, -100, 150)) ||
+                    sample.Logical.Any(item => item is null || item.Group != 0 || item.Index is < 0 or >= 64 || !InBounds(item.EffectiveMHz, 0, 10000)))
+                { throw new IOException("CpuHelperFrameRejected"); }
+                var cores = sample.Cores.Select(item => item.FirstLogical).ToArray();
+                var logical = sample.Logical.Select(item => item.Index).ToArray();
+                if (cores.Distinct().Count() != cores.Length || logical.Distinct().Count() != logical.Length ||
+                    cores.Any(index => !logical.Contains(index)) ||
+                    coreMap is not null && (!cores.SequenceEqual(coreMap) || !logical.SequenceEqual(logicalMap!)))
+                { throw new IOException("CpuHelperTopologyChanged"); }
+                coreMap ??= cores;
+                logicalMap ??= logical;
+                token.ThrowIfCancellationRequested();
+                await publish(sample).ConfigureAwait(false);
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        { failure = error; }
+        finally
+        {
+            pipe.Dispose();
+            exited = helper.WaitForExit(21_000);
+        }
+        if (!exited) { throw new IOException("CpuHelperExitUnconfirmed"); }
+        if (failure is not null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); }
+        if (helper.ExitCode != 0) { throw new IOException("CpuHelperExitFailed"); }
+    }
+
+    private static bool InBounds(double? value, double minimum, double maximum) =>
+        value is null || double.IsFinite(value.Value) && value >= minimum && value <= maximum;
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint processId);
+}

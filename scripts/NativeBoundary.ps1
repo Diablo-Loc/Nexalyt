@@ -2,6 +2,13 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
+    # Optional CPU helper. One-way local pipe and exact launched process identity.
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/IntelCpuLiveSession.cs') {
+        $canonicalCpu = $Content.Replace(([string][char]13 + [char]10),[string][char]10)
+        $cpuHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalCpu)))
+        if ($cpuHash -cne '5AE5DE7216009DC7187EDB2989BF2DBD33A790E997C17777B6A563FBA3C74DB9') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
+        return
+    }
     # System Information uses one local read-only registry inventory file. This pin does not admit native sensors or writers.
     $inventoryBoundary = 'src/Nexalyt.Desktop/WindowsOverviewInventory.cs'
     if ($RelativePath -ceq $inventoryBoundary) {

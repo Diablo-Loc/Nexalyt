@@ -106,6 +106,7 @@
     "src/Nexalyt.Desktop/Themes/Dashboard.xaml",
     "src/Nexalyt.Desktop/App.xaml.cs",
     "src/Nexalyt.Desktop/DevelopmentLab.cs",
+    "src/Nexalyt.Desktop/IntelCpuLiveSession.cs",
     "src/Nexalyt.Desktop/DiagnosticBuffer.cs",
     "src/Nexalyt.Desktop/GpuAdapterCard.cs",
     "src/Nexalyt.Desktop/MainViewModel.cs",
