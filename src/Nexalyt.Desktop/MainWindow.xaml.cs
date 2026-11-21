@@ -123,6 +123,11 @@ public partial class MainWindow : Window
         { _darkBrushes.Add(key, Resources["Nexalyt." + key + "Brush"]); }
         ApplyContrastTheme(SystemParameters.HighContrast);
         DataContext = viewModel;
+        if (_productProcessReadings)
+        {
+            DashboardTabs.SelectionChanged += OnDashboardTabChanged;
+            _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected);
+        }
         Loaded += OnLoaded;
         Closing += OnClosing;
         Closed += OnClosed;
@@ -318,6 +323,14 @@ public partial class MainWindow : Window
         if (!_viewModel.CanStartRecording) { return; }
         await _viewModel.StartRecordingAsync();
         if (ReferenceEquals(sender, StartRecordingButton)) { ShowHistory(); }
+    }
+
+    private void OnDashboardTabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, DashboardTabs))
+        {
+            _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected);
+        }
     }
 
     private void ShowHistory()

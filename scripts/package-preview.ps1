@@ -163,7 +163,7 @@ Extract the complete package to a private folder in your Windows profile on a
 local fixed drive. Keep ui and collector together. Open ui\Nexalyt.exe under
 your usual account. Requires .NET Desktop Runtime x64 10.0.15. Live starts
 after security and resource checks. It reads CPU, RAM, battery/AC,
-Windows-volume capacity, display inventory, total disk read/write rates and GPU engine load by process when available. Windows Storage checks health only for a uniquely mapped NVMe disk.
+Windows-volume capacity, display inventory, total disk read/write rates and GPU engine load by process when available. Windows Storage checks the health of the uniquely mapped direct-attached Windows disk (ATA, SATA, SAS or NVMe).
 
 Live stops at 600 samples or ten minutes. Close and reopen for a new session.
 Recording captures bounded RAM sessions independently of Live. History opens

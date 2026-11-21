@@ -83,6 +83,23 @@ public sealed partial class MainViewModel
     public MetricCard? OverviewCpu => FindOverviewCard("cpu.utilization");
     public MetricCard? OverviewRam => FindOverviewCard("memory.physical.used.percent");
     public MetricCard? OverviewDisk => FindOverviewCard("storage.volume.available");
+    public string OverviewPowerStatus
+    {
+        get
+        {
+            var battery = FindOverviewCard("battery.remaining");
+            var ac = FindOverviewCard("power.ac")?.NumericValue;
+            if (battery?.Reason == "BatteryAbsent") { return ac == 1 ? "Cắm điện · Không có pin" : "Không có pin"; }
+            if (battery?.NumericValue is { } percentage)
+            {
+                var status = FindOverviewCard("battery.charging")?.NumericValue == 1 ? " · Đang sạc"
+                    : ac == 1 ? " · Cắm điện" : string.Empty;
+                return FormattableString.Invariant($"Pin · {percentage:0}%{status}");
+            }
+            return ac == 1 ? "Cắm điện · Chưa đọc được pin"
+                : ac == 0 ? "Không cắm điện · Chưa đọc được pin" : "Nguồn · Chưa có số đo";
+        }
+    }
     public sealed record OverviewGpuChoice(string Key, string Number, string Label, bool UsesNvml, bool? Integrated = null);
 
     private readonly ReadOnlyCollection<OverviewGpuChoice> _startupGpuChoices;

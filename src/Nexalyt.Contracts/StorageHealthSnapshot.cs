@@ -26,7 +26,11 @@ public sealed class StorageHealthSnapshot
     public const string WindowsAlias = "windows-disk";
     private static readonly System.Collections.ObjectModel.ReadOnlyCollection<MetricCapability> WindowsCatalog = Array.AsReadOnly<MetricCapability>(
         [new("storage.windows.nvme.health", "state", "MSFT_Partition.DiskNumber / MSFT_Disk.HealthStatus", "selected-volume-single-nvme-disk")]);
+    public const string WindowsDirectDiskAlias = "windows-direct-disk";
+    private static readonly System.Collections.ObjectModel.ReadOnlyCollection<MetricCapability> WindowsDirectDiskCatalog = Array.AsReadOnly<MetricCapability>(
+        [new("storage.windows.disk.health", "state", "MSFT_Partition.DiskNumber / MSFT_Disk.HealthStatus", "selected-volume-single-direct-disk")]);
     public static IReadOnlyList<MetricCapability> Capabilities => Catalog;
+    public static IReadOnlyList<MetricCapability> WindowsDirectDiskCapabilities => WindowsDirectDiskCatalog;
     public static IReadOnlyList<MetricCapability> WindowsCapabilities => WindowsCatalog;
 
     [System.Text.Json.Serialization.JsonIgnore]
@@ -36,7 +40,8 @@ public sealed class StorageHealthSnapshot
     {
         ArgumentNullException.ThrowIfNull(observations);
         var windows = observations.Count == WindowsCatalog.Count && observations[0]?.ProviderId == WindowsProviderId;
-        var catalog = windows ? WindowsCatalog : Catalog;
+        var alias = observations.Count != 0 ? observations[0]?.DeviceAlias : null;
+        var catalog = !windows ? Catalog : alias == WindowsDirectDiskAlias ? WindowsDirectDiskCatalog : WindowsCatalog;
         if (sessionId == Guid.Empty || string.IsNullOrWhiteSpace(providerId) || providerId.Length > 128 || sequence < 0 ||
             sourceQuality is not (MeasurementQuality.Measured or MeasurementQuality.Synthetic) || observations.Count != catalog.Count)
         { throw new ArgumentException("StorageHealthSnapshotInvalid"); }
@@ -47,7 +52,7 @@ public sealed class StorageHealthSnapshot
             if (item is null || item.SessionId != sessionId || item.Sequence != sequence || item.Capability != catalog[i] ||
                 item.IntervalTicks is not null || item.DiscardedReadCount != 0 ||
                 (windows ? item.ProviderId != WindowsProviderId || item.ProviderVersion != WindowsProviderVersion ||
-                    item.DeviceAlias != WindowsAlias || item.Measurement.Value is { } state && state is not (0 or 1 or 2)
+                    item.DeviceAlias is not (WindowsAlias or WindowsDirectDiskAlias) || item.Measurement.Value is { } state && state is not (0 or 1 or 2)
                     : item.ProviderId != "nvme-health/v1" || item.ProviderVersion != "decoder-v1" ||
                     item.DeviceAlias.Length != 11 || !item.DeviceAlias.StartsWith("nvme-slot-", StringComparison.Ordinal) ||
                     item.DeviceAlias[10] is < '0' or > '7') ||

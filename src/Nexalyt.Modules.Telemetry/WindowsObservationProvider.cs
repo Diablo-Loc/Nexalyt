@@ -183,8 +183,8 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                 var utc = _time.GetUtcNow();
                 if (_time.TimestampFrequency != _timestampFrequency || started < 0 || completed < started)
                 { throw new InvalidOperationException("MonotonicClockDiscontinuity"); }
-                var capability = StorageHealthSnapshot.WindowsCapabilities[0];
-                var frame = new MetricObservation(_sessionId, StorageHealthSnapshot.WindowsAlias,
+                var capability = StorageHealthSnapshot.WindowsDirectDiskCapabilities[0];
+                var frame = new MetricObservation(_sessionId, StorageHealthSnapshot.WindowsDirectDiskAlias,
                     StorageHealthSnapshot.WindowsProviderVersion, capability, sequence, started, completed, _timestampFrequency, null, 0,
                     new(capability.MetricId, state, capability.Unit, utc, StorageHealthSnapshot.WindowsProviderId,
                         state.HasValue ? MeasurementQuality.Measured : MeasurementQuality.Unavailable, reason));

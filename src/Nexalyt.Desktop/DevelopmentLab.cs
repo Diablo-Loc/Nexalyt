@@ -78,7 +78,18 @@ public sealed class DevelopmentLab : IDisposable
             CheckPath(collector, root, user);
             lab.VerifyFiles(collector, "Nexalyt.CollectorHost", hashes, root, user);
             var libraries = ReadProductGpuCatalog();
-            if (libraries is not null && !MatchesProductGpuLibraries(libraries, root, user)) { libraries = null; }
+            if (libraries is not null)
+            {
+                if (!MatchesProductGpuLibrary("dxcore.dll", libraries["dxcore.dll"], root, user) ||
+                    !MatchesProductGpuLibrary("powrprof.dll", libraries["powrprof.dll"], root, user))
+                {
+                    libraries = null;
+                }
+                else if (!MatchesProductGpuLibrary("nvml.dll", libraries["nvml.dll"], root, user))
+                {
+                    libraries.Remove("nvml.dll");
+                }
+            }
             lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), hashes, libraries);
             var profile = libraries is null ? Nexalyt.Modules.Telemetry.CollectorProfile.OverviewName
                 : Nexalyt.Modules.Telemetry.CollectorProfile.CardsStorageName;
@@ -90,20 +101,15 @@ public sealed class DevelopmentLab : IDisposable
         catch { lab.Dispose(); throw; }
     }
 
-    private static bool MatchesProductGpuLibraries(Dictionary<string, string> libraries, string root, SecurityIdentifier user)
+    private static bool MatchesProductGpuLibrary(string name, string hash, string root, SecurityIdentifier user)
     {
-        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         try
         {
-            foreach (var (name, hash) in libraries)
-            {
-                var path = Path.Combine(system, name);
-                CheckPath(path, root, user);
-                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                if (file.Length is < 1 or > 64 * 1024 * 1024 ||
-                    !CryptographicOperations.FixedTimeEquals(SHA256.HashData(file), Convert.FromHexString(hash))) { return false; }
-            }
-            return true;
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), name);
+            CheckPath(path, root, user);
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return file.Length is >= 1 and <= 64 * 1024 * 1024 &&
+                CryptographicOperations.FixedTimeEquals(SHA256.HashData(file), Convert.FromHexString(hash));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or InvalidDataException)
         {

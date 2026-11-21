@@ -35,6 +35,12 @@ The 0.1.0-preview.8 runtime exposed a Live stop when the first total-disk readin
 
 The .9 package was built from bfc5fea and checked against all 14 binary hashes. Release build, verification and 932/932 tests passed. On the current Windows 11 23H2 laptop, Live displayed CPU/RAM, NVIDIA RTX 4060 utilization/VRAM/clock/temperature/power, changing disk read/write rates, measured process GPU values and mapped Windows-volume health. Stop Recording retained 13 RAM samples and left Live running. Both the worker and UI exited normally. A 49.386-second interacted run sampled 332.19 MiB combined private bytes and 443.75 MiB summed working sets. The private-memory target remains unmet. The trial does not qualify other drivers, sustained overhead or public release. See the .9 screenshot, runtime receipt and package checksum in artifacts.
 
+## Overview follow-through
+
+Build 0.1.0-preview.10 exposes live battery/AC with a separate no-battery state and retains DXCore on approved library pairs even when the optional NVML digest is unavailable. Windows Storage now reports the health status of a uniquely mapped direct-attached ATA, SATA, SAS or NVMe Windows disk. Virtual, pooled, RAID, unknown or ambiguous mappings do not assert physical health. Previous Windows/NVMe session archives remain readable. See Microsoft MSFT_Partition.DiskNumber and MSFT_Disk.Number, BusType and HealthStatus.
+
+The hidden History tab no longer rebuilds its presentation for every Live sample. The same bounded archive snapshots feed the Overview chart and Recording, and opening History refreshes its complete current projection. Budget, endurance, disk recording authority and the separate Windows/service-matrix and human release gates are unchanged.
+
 ## Phase 01 closed for development — 2026-11-20
 
 **Development status: Conditional Complete.** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.

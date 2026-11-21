@@ -35,6 +35,7 @@ public sealed class MetricCard
         "storage.volume.capacity" => "Selected drive reported capacity",
         "storage.volume.available" => "Drive space available to Nexalyt",
         "storage.windows.nvme.health" => "Trạng thái ổ NVMe chứa Windows",
+        "storage.windows.disk.health" => "Trạng thái ổ vật lý chứa Windows",
         "storage.nvme.temperature" => "NVMe controller temperature",
         "storage.nvme.spare.available" => "NVMe available spare",
         "storage.nvme.spare.threshold" => "NVMe spare threshold",
@@ -55,16 +56,16 @@ public sealed class MetricCard
             ("power.ac", 1) => "Connected",
             ("battery.charging", 0) => "Not charging",
             ("battery.charging", 1) => "Charging",
-            ("storage.windows.nvme.health", 0) => "Bình thường",
-            ("storage.windows.nvme.health", 1) => "Cảnh báo",
-            ("storage.windows.nvme.health", 2) => "Không khỏe",
+            ("storage.windows.nvme.health" or "storage.windows.disk.health", 0) => "Bình thường",
+            ("storage.windows.nvme.health" or "storage.windows.disk.health", 1) => "Cảnh báo",
+            ("storage.windows.nvme.health" or "storage.windows.disk.health", 2) => "Không khỏe",
             ("storage.nvme.critical.warning", 0) => "No warning reported",
             ("storage.nvme.critical.warning", _) => "Warning reported",
             ("storage.volume.capacity" or "storage.volume.available" or "memory.physical.total" or "memory.physical.available" or "memory.physical.used", > 0 and < 0.01) => "< 0.01",
             (_, var value) => value.ToString("0.##", CultureInfo.InvariantCulture),
         } : "N/A";
 
-    public string Unit => Capability.MetricId is "power.ac" or "battery.charging" or "storage.nvme.critical.warning" or "storage.windows.nvme.health" ? string.Empty : Capability.Unit;
+    public string Unit => Capability.MetricId is "power.ac" or "battery.charging" or "storage.nvme.critical.warning" or "storage.windows.nvme.health" or "storage.windows.disk.health" ? string.Empty : Capability.Unit;
     // Fixed presentation copy: unknown provider diagnostics belong in Advanced Details, not the overview.
     public string StatusText => Quality switch
     {
@@ -78,6 +79,8 @@ public sealed class MetricCard
             "Reported total minus available RAM in the same snapshot; this is not process memory or evidence of a leak.",
         MeasurementQuality.Measured when Capability.MetricId == "storage.windows.nvme.health" =>
             "Trạng thái Windows Storage báo tại thời điểm khởi động cho đúng ổ NVMe chứa phân vùng đã chọn. Không phải phần trăm tuổi thọ.",
+        MeasurementQuality.Measured when Capability.MetricId == "storage.windows.disk.health" =>
+            "Windows Storage báo trạng thái ổ vật lý chứa phân vùng khi bắt đầu giám sát. Chỉ số này không phải phần trăm tuổi thọ.",
         MeasurementQuality.Measured when Capability.MetricId == "storage.nvme.temperature" => "Controller-reported composite temperature; no generic overheating limit is inferred.",
         MeasurementQuality.Measured when Capability.MetricId is "storage.nvme.spare.available" or "storage.nvme.spare.threshold" => "Controller spare capacity, not free disk space.",
         MeasurementQuality.Measured when Capability.MetricId == "storage.nvme.endurance.used" => "Vendor endurance estimate; reaching 100% alone does not establish drive failure.",
@@ -112,6 +115,7 @@ public sealed class MetricCard
             "VolumeReadFailed" => "Drive space could not be read. Nexalyt will not retry with Administrator rights.",
             "AccessDenied" => "Read access was denied. Nexalyt will not elevate automatically.",
             "WindowsStorageMappingAmbiguous" => "Windows chưa xác định duy nhất ổ vật lý chứa phân vùng hệ thống.",
+            "WindowsStorageDirectDiskNotConfirmed" => "Windows chưa xác nhận phân vùng thuộc một ổ vật lý kết nối trực tiếp được hỗ trợ.",
             "WindowsStorageNvmeNotConfirmed" => "Windows chưa xác nhận ổ chứa phân vùng là NVMe.",
             "WindowsStorageHealthNotReported" or "WindowsStorageSourceUnavailable" => "Windows Storage chưa trả trạng thái sức khỏe có thể dùng.",
             "StorageDescriptorAccessDenied" => "Read access to storage capability information was denied; no health query was attempted.",

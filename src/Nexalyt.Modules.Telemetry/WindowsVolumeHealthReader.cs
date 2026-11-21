@@ -62,7 +62,8 @@ internal sealed class WindowsVolumeHealthReader
     internal static (uint? State, string? Reason) Classify(uint expectedNumber, uint? diskNumber, uint? bus, uint? health)
     {
         if (diskNumber != expectedNumber) { return (null, "WindowsStorageMappingAmbiguous"); }
-        if (bus != 17) { return (null, "WindowsStorageNvmeNotConfirmed"); }
+        // Storage Spaces, RAID and virtual disks may represent multiple or non-local physical devices.
+        if (bus is not (3 or 10 or 11 or 17)) { return (null, "WindowsStorageDirectDiskNotConfirmed"); }
         return health is 0 or 1 or 2 ? (health, null) : (null, "WindowsStorageHealthNotReported");
     }
 

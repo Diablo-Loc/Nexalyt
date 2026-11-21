@@ -45,11 +45,11 @@ function Assert-NexalytNativeSource {
     } elseif ($RelativePath -cne 'src/Nexalyt.CollectorHost/Program.cs' -and $Content -match '\bWindowsRecordingFileApi\b|\bRecordingFileBoundary\b|\bRecordingArchive\b|\bHandleRecordingArchiveIo\b|\bRecordingWriter\b|\bRecordingStoreBackend\b|\bRecordingProcess\b|\bRecordingWorker\b') {
         throw "Recording file activation outside approved dormant boundary is forbidden: $RelativePath"
     }
-    # Local fixed WMI queries for the uniquely mapped Windows NVMe disk. Only the owned worker composes this source.
+    # Local fixed WMI queries for the uniquely mapped direct-attached Windows disk. Only the owned worker composes this source.
     $volumeHealthPath = 'src/Nexalyt.Modules.Telemetry/WindowsVolumeHealthReader.cs'
     if ($RelativePath -ceq $volumeHealthPath) {
         $volumeHealthHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10), [string][char]10))))
-        if ($volumeHealthHash -cne '78A0BC79D35E5E69C842F0D6F8912D23439B4319F0565177B26EB731A6372A5E') { throw 'Windows volume health source drift: review local queries and exact hash.' }
+        if ($volumeHealthHash -cne '5DC00826F120FD1E5BA6479B858011C3F0E496D39C8EC57047E7E9101BECD87D') { throw 'Windows volume health source drift: review local queries and exact hash.' }
     } elseif ($RelativePath -notin @('src/Nexalyt.CollectorHost/Program.cs','src/Nexalyt.Modules.Telemetry/WindowsObservationProvider.cs') -and
         $Content -match '\bWindowsVolumeHealthReader\b') {
         throw "Windows volume health activation outside the owned worker: $RelativePath"

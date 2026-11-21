@@ -67,7 +67,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public IReadOnlyList<MetricCard> StorageHealthCards => _storageHealthCards;
     public string StorageHealthSummary => _storageHealthSummary;
     public string OverviewStorageHealthLabel => _storageHealth?.IsWindowsVolume == true && StorageHealthCards.Count > 0
-        ? $"Ổ Windows · {StorageHealthCards[0].ValueText}"
+                ? StorageHealthCards[0] is { NumericValue: not null } measured
+            ? $"Ổ Windows · {measured.ValueText}"
+            : $"Ổ Windows · {StorageHealthCards[0].StatusText}"
         : PreviewProfile?.IncludesStorageHealth != true
         ? "SSD health · Chưa bật trong bản này"
         : StorageHealthCards.Count == 0 ? "SSD health · Chưa có số đo" : StorageHealthSummary;
@@ -599,7 +601,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private string DescribeCombinedPreviewNotice()
     {
         var sources = $"System Overview Private Preview: CPU/RAM, battery/power, selected drive {PreviewProfile.VolumeRoot} space and startup display inventory.";
-        if (PreviewProfile.IncludesWindowsVolumeHealth) { sources += " Windows reports health for the single NVMe disk mapped to the Windows volume at startup."; }
+        if (PreviewProfile.IncludesWindowsVolumeHealth) { sources += " Windows reports health for the single supported physical disk mapped to the Windows volume at startup."; }
         else if (PreviewProfile.IncludesStorageHealth) { sources += " Selected-device NVMe health is a one-time startup snapshot, not Live."; }
         if (PreviewProfile.IncludesPerformanceCounters)
         {
@@ -883,7 +885,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
             HistoryStatus = outcome.ToString();
             CaptureRamFrame(result.Frame, result.RecordingFrame, result.Retain, recordingGeneration);
-            UpdateHistoryReadings();
+            if (!_deferLiveHistoryPresentation) { UpdateHistoryReadings(); }
             SetCards(observations.Select(MetricCard.FromObservation).ToArray());
             if (!monitoringRead || State != DashboardState.Ready) { SetState(DashboardState.Ready); }
             NotifyHistory();
@@ -1331,6 +1333,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         NotifyHistory();
     }
 
+    private bool _deferLiveHistoryPresentation;
+
+    internal void SetLiveHistoryPresentationActive(bool active)
+    {
+        if (_deferLiveHistoryPresentation == !active) { return; }
+        _deferLiveHistoryPresentation = !active;
+        if (active) { UpdateHistoryReadings(); }
+    }
+
     private void UpdateHistoryReadings()
     {
         _updatingHistory = true;
@@ -1506,6 +1517,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         PropertyChanged?.Invoke(this, new(nameof(OverviewRam)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewRamCapacity)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewDisk)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewPowerStatus)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewMemoryLabel)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewStorageLabel)));
         PropertyChanged?.Invoke(this, new(nameof(ReadingsText)));
@@ -1632,7 +1644,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         _storageHealthCards = health is null ? Array.Empty<MetricCard>()
             : Array.AsReadOnly(health.Observations.Select(MetricCard.FromObservation).ToArray());
         _storageHealthSummary = health is null ? "Storage snapshot cleared; no current health reading."
-            : health.IsWindowsVolume ? $"Trạng thái ổ NVMe chứa phân vùng {PreviewProfile?.VolumeRoot} theo Windows Storage lúc mở phiên. UTC {health.Observations[0].Measurement.TimestampUtc:O}. {StorageHealthCards[0].StatusText}"
+            : health.IsWindowsVolume ? $"Trạng thái ổ vật lý chứa phân vùng {PreviewProfile?.VolumeRoot} theo Windows Storage lúc mở phiên. UTC {health.Observations[0].Measurement.TimestampUtc:O}. {StorageHealthCards[0].StatusText}"
             : $"Startup snapshot - not Live. Captured UTC: {health.Observations[0].Measurement.TimestampUtc:O}. " +
               (health.SourceQuality == MeasurementQuality.Synthetic ? "Supplied test data. " : string.Empty) +
               "Selected slot is not stable device identity or a mapping to C:. No overall health guarantee.";

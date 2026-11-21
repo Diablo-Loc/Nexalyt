@@ -62,13 +62,16 @@ public sealed class HistorySourcesTests
     }
 
     [TestMethod]
-    public async Task WindowsVolumeHealthPreservesSourceAndOriginalStartupTime()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task WindowsVolumeHealthPreservesSourceAndOriginalStartupTime(bool direct)
     {
         var numeric = RecordingArchiveTests.Frame(1, 25);
         var owner = numeric.Observations[0];
-        var cap = StorageHealthSnapshot.WindowsCapabilities[0];
+        var cap = (direct ? StorageHealthSnapshot.WindowsDirectDiskCapabilities : StorageHealthSnapshot.WindowsCapabilities)[0];
+        var alias = direct ? StorageHealthSnapshot.WindowsDirectDiskAlias : StorageHealthSnapshot.WindowsAlias;
         var clock = owner.Measurement.TimestampUtc;
-        MetricObservation Create(double code) => new(owner.SessionId, StorageHealthSnapshot.WindowsAlias,
+        MetricObservation Create(double code) => new(owner.SessionId, alias,
             StorageHealthSnapshot.WindowsProviderVersion, cap, owner.Sequence, owner.CaptureStarted, owner.CaptureCompleted,
             owner.TimestampFrequency, null, 0, new(cap.MetricId, code, cap.Unit, clock, StorageHealthSnapshot.WindowsProviderId,
                 MeasurementQuality.Synthetic));
@@ -91,6 +94,8 @@ public sealed class HistorySourcesTests
         Assert.IsTrue(restored.IsWindowsVolume);
         Assert.AreEqual(clock, restored.Observations[0].Measurement.TimestampUtc);
         Assert.AreEqual(0d, restored.Observations[0].Measurement.Value);
+        Assert.AreEqual(cap, restored.Observations[0].Capability);
+        Assert.AreEqual(alias, restored.Observations[0].DeviceAlias);
     }
 
     [TestMethod]

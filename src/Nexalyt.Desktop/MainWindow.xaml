@@ -652,6 +652,14 @@
                 </Border>
                 <TextBlock Text="{Binding OverviewGpuSourceStatus}" ToolTip="{Binding OverviewGpuDataHint}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </DockPanel>
+              <DockPanel Style="{StaticResource OverviewStatusRow}">
+                <Border DockPanel.Dock="Left" Style="{StaticResource OverviewStatusTile}">
+                  <Path Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.6"
+                        Stroke="{DynamicResource Nexalyt.AccentBrush}" Data="{StaticResource Nexalyt.IconPulse}" />
+                </Border>
+                <TextBlock Text="{Binding OverviewPowerStatus}" ToolTip="{Binding OverviewPowerStatus}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
               <Expander x:Name="MonitorStatusDetails" Header="Chi tiết giám sát">
                 <Expander.Style>
                   <Style TargetType="Expander" BasedOn="{StaticResource Nexalyt.AdvancedDetails}">

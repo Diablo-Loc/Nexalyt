@@ -65,7 +65,7 @@ public sealed class HistorySources
     private static bool SafeCounterState(string? state) => state is null or "CounterSourceNotIncluded" or "CounterSourceRejected" or "CounterSourceUnavailable";
     private static string? SafeStorageReason(string? reason) => reason is null or
         "WindowsStorageSourceUnavailable" or "WindowsStorageMappingAmbiguous" or "WindowsStorageNvmeNotConfirmed" or
-        "WindowsStorageHealthNotReported" or "AccessDenied" or "NvmeTemperatureUnavailable" or "NvmeTemperatureOutsidePlausibleRange" or
+        "WindowsStorageDirectDiskNotConfirmed" or "WindowsStorageHealthNotReported" or "AccessDenied" or "NvmeTemperatureUnavailable" or "NvmeTemperatureOutsidePlausibleRange" or
         "NvmeSparePercentageInvalid" or "NvmeEnduranceEstimateSaturated" or "NvmeCounterOutsideExactRange" or "ProviderReasonRedacted" or
         "StorageDescriptorAccessDenied" or "StorageDescriptorQueryUnavailable" or "NvmeTransportNotExposed" or
         "NvmeApiUnavailable" or "NvmeResponseInvalid" or "NvmeSelectedSlotUnavailable" or "NvmeOpenAccessDenied" or "NvmeOpenInvalidFunction" or
@@ -178,8 +178,13 @@ public sealed class HistorySources
         {
             RecordingCodec.Fields(source, "start", "end", "utc", "sequence", "quality", "alias", "values");
             var alias = source.GetProperty("alias").GetString()!;
-            var windows = alias == StorageHealthSnapshot.WindowsAlias;
-            var catalog = windows ? StorageHealthSnapshot.WindowsCapabilities : StorageHealthSnapshot.Capabilities;
+            var windows = alias is StorageHealthSnapshot.WindowsAlias or StorageHealthSnapshot.WindowsDirectDiskAlias;
+            var catalog = alias switch
+            {
+                StorageHealthSnapshot.WindowsAlias => StorageHealthSnapshot.WindowsCapabilities,
+                StorageHealthSnapshot.WindowsDirectDiskAlias => StorageHealthSnapshot.WindowsDirectDiskCapabilities,
+                _ => StorageHealthSnapshot.Capabilities,
+            };
             var values = source.GetProperty("values");
             if (values.GetArrayLength() != catalog.Count) { throw new ArgumentException("HistoryStorageCatalog"); }
             var sequence = source.GetProperty("sequence").GetInt64(); var start = source.GetProperty("start").GetInt64(); var end = source.GetProperty("end").GetInt64();
