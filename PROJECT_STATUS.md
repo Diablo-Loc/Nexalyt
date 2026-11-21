@@ -155,6 +155,14 @@ A bounded standalone read-only CPU qualification helper was implemented in artif
 
 A real CPU run requires a safe resolution of the existing PawnIO service conflict or a compatible physical lab with the independently verified official installation. The current ImagePath belongs to the directory of CapFrameX Portable 1.8.6.2. Replacing it can affect sensor collection in that separate application and requires an explicit migration decision. The driver and CapFrameX configuration were preserved.
 
+## Official PawnIO and CPU hardware qualification — 2026-11-21
+
+The owner approved replacing the existing shared PawnIO driver registration. The old CapFrameX portable service configuration, registry export, security descriptor and binary hash were captured before setup. The exact Microsoft-catalog-verified official PawnIO 2.2.0 installer completed with exit 0 and no requested reboot. Windows now reports the official x64 driver under DriverStore, SHA-256 FCA6E7D58B0CF38DBB913A2B9E532F48629145D395F454B16A9F58E97B8D3940, and the PawnIO service Running. The CapFrameX executable and portable driver file hashes are unchanged. The shared registration did change and this exact CapFrameX version has not been runtime tested against it.
+
+The pinned read-only CPU qualifier ran elevated from its protected Program Files directory. It collected 8 valid package temperatures, 112 core temperatures (14 physical cores x 8), 7 valid power intervals (9.023–13.277 W), and 140 valid effective-clock values (20 logical processors x 7 intervals). The first power and effective-clock sample correctly needs a baseline and has no numeric value. The final package was 47 C, cores 39–44 C and package power 9.032 W. The helper and its controller returned 0 without forced shutdown and no helper remained running. Nexalyt Desktop was not elevated and was not run for this qualification.
+
+Evidence is in artifacts/pawnio-22631-migration-20261121, especially before.json, after.json and cpu-qualification.json (SHA-256 BC563040F2E870AF44694F2586BEA3FAF70053301A2BBF30285BFCD425CBD817). The old portable path is no longer the hardware lab blocker. The qualifier is not a live product source. The pending deliverables are authenticated user-mode transport from an isolated optional helper to the normal-token dashboard, source/interval preservation and failure fallback, and an independent matched-laptop comparison plus Live and cleanup verification. CapFrameX sensor/capture equivalence and longer-duration qualification remain unverified.
+
 ## Phase 01 closed for development — 2026-11-20
 
 **Development status: Conditional Complete.** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.
