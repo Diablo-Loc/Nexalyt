@@ -269,7 +269,9 @@ public sealed partial class ConfigurationValidationTests
                     };
                 foreach (var part in property.Split('.'))
                 {
-                    var info = type.GetProperty(part);
+                    var info = type.GetProperty(part) ?? (type.IsInterface
+                        ? type.GetInterfaces().Select(parent => parent.GetProperty(part)).FirstOrDefault(item => item is not null)
+                        : null);
                     Assert.IsNotNull(info, type.Name + "." + part);
                     type = info.PropertyType;
                 }
