@@ -92,10 +92,26 @@ public sealed partial class MainViewModel
     public string OverviewCpuPower => IntelCpu?.PackageW is { } watts
         ? $"{FormatMetricNumber(watts)} W"
         : FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
-    public IReadOnlyList<PerformanceCounterRow> OverviewDimmTemperatures => Array.AsReadOnly(CounterRows
-        .Where(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature &&
-            row.Observation.Measurement is { Quality: MeasurementQuality.Measured, Value: not null })
-        .OrderBy(row => row.Observation.Alias, StringComparer.Ordinal).ToArray());
+    public sealed record OverviewDimmReading(string Alias, string ValueText, string SourceHint);
+    private ReadOnlyCollection<OverviewDimmReading> _spdTemperatures = ReadOnlyCollection<OverviewDimmReading>.Empty;
+    public IReadOnlyList<OverviewDimmReading> OverviewDimmTemperatures => _spdTemperatures.Count != 0 ? _spdTemperatures :
+        Array.AsReadOnly(CounterRows
+            .Where(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature &&
+                row.Observation.Measurement is { Quality: MeasurementQuality.Measured, Value: not null })
+            .OrderBy(row => row.Observation.Alias, StringComparer.Ordinal)
+            .Select(row => new OverviewDimmReading(row.Observation.Alias, row.ValueText, "Nguồn cảm biến cục bộ · Chưa xác minh khe vật lý."))
+            .ToArray());
+
+    internal void PresentSpdTemperatures(IntelCpuLiveSession.DimmSensor[]? sensors)
+    {
+        if (sensors is null && _spdTemperatures.Count == 0) { return; }
+        _spdTemperatures = sensors is null ? ReadOnlyCollection<OverviewDimmReading>.Empty : Array.AsReadOnly(sensors.OrderBy(sensor => sensor.Address)
+            .Select(sensor => new OverviewDimmReading(
+                FormattableString.Invariant($"SPD 0x{sensor.Address:X2}"),
+                FormattableString.Invariant($"{sensor.Celsius:0.##}"),
+                "PawnIO · Cảm biến DDR5 SPD · Chưa xác minh khe vật lý.")).ToArray());
+        PropertyChanged?.Invoke(this, new(nameof(OverviewDimmTemperatures)));
+    }
 
     public static string OverviewDimmTemperatureHint =>
         "Chưa có số đo nhiệt độ theo module RAM từ nguồn hiện tại.";

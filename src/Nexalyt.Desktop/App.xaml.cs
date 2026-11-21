@@ -19,6 +19,11 @@ public partial class App : Application
             : e.Args;
         var evidence = Console.IsOutputRedirected && launchArgs is ["--overview-live", .., "--overview-evidence"];
         var requested = evidence ? launchArgs[..^1] : launchArgs;
+        var useDimm = product && requested.Contains("--dimm-sensors", StringComparer.Ordinal);
+        if (useDimm && requested.Count(argument => argument == "--dimm-sensors") == 1)
+        {
+            requested = requested.Where(argument => argument != "--dimm-sensors").ToArray();
+        }
         var combinedIntel = product && requested is ["--overview-live", "--intel-cpu-sensors", "--intel-uhd-sensors"];
         var useIntelUhd = combinedIntel || product && requested is ["--overview-live", "--intel-uhd-sensors"];
         var useIntelCpu = combinedIntel || product && requested is ["--overview-live", "--intel-cpu-sensors"];
@@ -79,6 +84,7 @@ public partial class App : Application
             WriteOverviewEvidence = evidence && integrated && lab is not null,
             IntelUhdDeployment = lab?.IntelUhdDeployment,
             EnableIntelCpu = useIntelCpu && lab is not null,
+            EnableDimm = useDimm && integrated && lab is not null,
         };
         MainWindow = window;
         window.Show();

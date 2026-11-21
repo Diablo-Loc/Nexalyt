@@ -255,6 +255,7 @@ public sealed partial class ConfigurationValidationTests
                     : ownerTemplate?.Attribute("DataType")?.Value switch
                     {
                         "{x:Type local:MainViewModel+OverviewGpuChoice}" => typeof(MainViewModel.OverviewGpuChoice),
+                        "{x:Type local:MainViewModel+OverviewDimmReading}" => typeof(MainViewModel.OverviewDimmReading),
                         "{x:Type local:RamRecordingSession}" => typeof(RamRecordingSession),
                         "{x:Type local:MetricCard}" => typeof(MetricCard),
                         "{x:Type local:SystemOverviewEntry}" => typeof(SystemOverviewEntry),

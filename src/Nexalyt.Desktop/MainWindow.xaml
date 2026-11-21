@@ -367,9 +367,9 @@
                                     AutomationProperties.Name="Nhiệt độ theo module RAM">
                         <ItemsControl x:Name="RamTemperatureRows" ItemsSource="{Binding OverviewDimmTemperatures}">
                           <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type local:PerformanceCounterRow}">
+                            <DataTemplate DataType="{x:Type local:MainViewModel+OverviewDimmReading}">
                               <DockPanel Margin="0,2" LastChildFill="True"
-                                         ToolTip="Định danh module của nguồn cảm biến. Khe vật lý chưa được đối chiếu.">
+                                         ToolTip="{Binding SourceHint}">
                                 <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
                                   <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}"
                                         Width="11" Height="14" Stretch="Uniform" StrokeThickness="1.55" />
@@ -377,7 +377,7 @@
                                 <StackPanel VerticalAlignment="Center">
                                   <TextBlock Text="{Binding ValueText, StringFormat={}{0} °C}" Tag="{DynamicResource Nexalyt.TemperatureBrush}"
                                              Style="{StaticResource Nexalyt.SensorReading}" />
-                                  <TextBlock Text="{Binding Observation.Alias}" Style="{StaticResource Nexalyt.MetricNote}" />
+                                  <TextBlock Text="{Binding Alias}" Style="{StaticResource Nexalyt.MetricNote}" />
                                 </StackPanel>
                               </DockPanel>
                             </DataTemplate>

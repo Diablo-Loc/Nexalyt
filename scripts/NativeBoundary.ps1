@@ -6,7 +6,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/IntelCpuLiveSession.cs') {
         $canonicalCpu = $Content.Replace(([string][char]13 + [char]10),[string][char]10)
         $cpuHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalCpu)))
-        if ($cpuHash -cne '1D993595FCE92F4718C02109EF9C0CF7152EE82297F32FBCEB33AE155D1B893B') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
+        if ($cpuHash -cne '776EF4A8BD1C71B5FAF08B4EFDFB715EEDD81378222808CF8982AF4A2D2A8A8C') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
         return
     }
     # System Information uses one local read-only registry inventory file. This pin does not admit native sensors or writers.

@@ -302,7 +302,8 @@ public sealed class DevelopmentLab : IDisposable
         double? EffectiveCapacityCpuPercent, double? UiDispatchDelayMs,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? StorageWorker = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? CpuHelper = null,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? GpuHelper = null);
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? GpuHelper = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? DimmHelper = null);
 
     // Development evidence/abort policy, not an OS quota or a hostile-process sandbox.
     internal static string SerializeReport(object report, int maximumBytes)
@@ -324,12 +325,12 @@ public sealed class DevelopmentLab : IDisposable
         internal const int MaximumHighCpuIntervals = 3;
         internal const int MaximumFailureDetailsCharacters = 1536;
         private readonly List<ResourcePoint> _points = new(!rolling && extendedSessions ? ExtendedMaximumPoints : MaximumPoints);
-        private double _previousWorkerCpu, _previousStorageCpu, _previousCpuHelperCpu, _previousGpuHelperCpu;
+        private double _previousWorkerCpu, _previousStorageCpu, _previousCpuHelperCpu, _previousGpuHelperCpu, _previousDimmHelperCpu;
         private int _highCpuIntervals;
         internal IReadOnlyList<ResourcePoint> Points => _points;
         internal string? FailureCode { get; private set; }
 
-        internal void Add(double elapsedMs, ProcessResources ui, ProcessResources? worker, double? uiDispatchDelayMs = null, ProcessResources? storageWorker = null, ProcessResources? cpuHelper = null, ProcessResources? gpuHelper = null)
+        internal void Add(double elapsedMs, ProcessResources ui, ProcessResources? worker, double? uiDispatchDelayMs = null, ProcessResources? storageWorker = null, ProcessResources? cpuHelper = null, ProcessResources? gpuHelper = null, ProcessResources? dimmHelper = null)
         {
             if (FailureCode is not null) { return; }
             var previous = _points.Count == 0 ? null : _points[^1];
@@ -339,7 +340,8 @@ public sealed class DevelopmentLab : IDisposable
                 !Valid(ui) || (worker is not null && (!Valid(worker) || worker.CpuMs < _previousWorkerCpu)) ||
                 (storageWorker is not null && (!Valid(storageWorker) || storageWorker.CpuMs < _previousStorageCpu)) ||
                 (cpuHelper is not null && (!Valid(cpuHelper) || cpuHelper.CpuMs < _previousCpuHelperCpu)) ||
-                (gpuHelper is not null && (!Valid(gpuHelper) || gpuHelper.CpuMs < _previousGpuHelperCpu)))
+                (gpuHelper is not null && (!Valid(gpuHelper) || gpuHelper.CpuMs < _previousGpuHelperCpu)) ||
+                (dimmHelper is not null && (!Valid(dimmHelper) || dimmHelper.CpuMs < _previousDimmHelperCpu)))
             {
                 FailureCode = "InvalidResourceSample";
                 return;
@@ -349,18 +351,20 @@ public sealed class DevelopmentLab : IDisposable
             var storageCpu = storageWorker?.CpuMs ?? _previousStorageCpu;
             var cpuHelperTime = cpuHelper?.CpuMs ?? _previousCpuHelperCpu;
             var gpuHelperTime = gpuHelper?.CpuMs ?? _previousGpuHelperCpu;
+            var dimmHelperTime = dimmHelper?.CpuMs ?? _previousDimmHelperCpu;
             var percent = previous is null ? (double?)null :
-                100 * (ui.CpuMs - previous.Ui.CpuMs + workerCpu - _previousWorkerCpu + storageCpu - _previousStorageCpu + cpuHelperTime - _previousCpuHelperCpu + gpuHelperTime - _previousGpuHelperCpu) /
+                100 * (ui.CpuMs - previous.Ui.CpuMs + workerCpu - _previousWorkerCpu + storageCpu - _previousStorageCpu + cpuHelperTime - _previousCpuHelperCpu + gpuHelperTime - _previousGpuHelperCpu + dimmHelperTime - _previousDimmHelperCpu) /
                 ((elapsedMs - previous.ElapsedMs) * processors);
             if (percent is { } value && !double.IsFinite(value)) { FailureCode = "InvalidResourceSample"; return; }
-            _previousWorkerCpu = workerCpu; _previousStorageCpu = storageCpu; _previousCpuHelperCpu = cpuHelperTime; _previousGpuHelperCpu = gpuHelperTime;
+            _previousWorkerCpu = workerCpu; _previousStorageCpu = storageCpu; _previousCpuHelperCpu = cpuHelperTime; _previousGpuHelperCpu = gpuHelperTime; _previousDimmHelperCpu = dimmHelperTime;
             _highCpuIntervals = percent > MaximumCpuPercent ? _highCpuIntervals + 1 : 0;
             if (rolling && _points.Count == MaximumPoints) { _points.RemoveAt(0); }
-            _points.Add(new(elapsedMs, ui, worker, percent, uiDispatchDelayMs, storageWorker, cpuHelper, gpuHelper));
+            _points.Add(new(elapsedMs, ui, worker, percent, uiDispatchDelayMs, storageWorker, cpuHelper, gpuHelper, dimmHelper));
             if (ui.PrivateBytes > MaximumPrivateBytes || (worker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes ||
                 (storageWorker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) ||
                 (cpuHelper?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) - (storageWorker?.PrivateBytes ?? 0) ||
-                (gpuHelper?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) - (storageWorker?.PrivateBytes ?? 0) - (cpuHelper?.PrivateBytes ?? 0))
+                (gpuHelper?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) - (storageWorker?.PrivateBytes ?? 0) - (cpuHelper?.PrivateBytes ?? 0) ||
+                (dimmHelper?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) - (storageWorker?.PrivateBytes ?? 0) - (cpuHelper?.PrivateBytes ?? 0) - (gpuHelper?.PrivateBytes ?? 0))
             {
                 FailureCode = "PrivateMemoryBudgetExceeded";
             }

@@ -110,10 +110,17 @@ public sealed class NativeGpuTests
 
         Assert.HasCount(count, model.OverviewDimmTemperatures);
         CollectionAssert.AreEqual(DimmAliases.Take(count).ToArray(),
-            model.OverviewDimmTemperatures.Select(row => row.Observation.Alias).ToArray());
+            model.OverviewDimmTemperatures.Select(row => row.Alias).ToArray());
         CollectionAssert.AreEqual(DimmTemperatures.Take(count).ToArray(),
             model.OverviewDimmTemperatures.Select(row => row.ValueText).ToArray());
 
+        model.PresentSpdTemperatures([new(0x52, 49.75), new(0x50, 49.25)]);
+        Assert.HasCount(2, model.OverviewDimmTemperatures);
+        Assert.AreEqual("SPD 0x50", model.OverviewDimmTemperatures[0].Alias);
+        Assert.AreEqual("49.75", model.OverviewDimmTemperatures[1].ValueText);
+        StringAssert.Contains(model.OverviewDimmTemperatures[1].SourceHint, "Chưa xác minh khe vật lý");
+
+        model.PresentSpdTemperatures(null);
         await model.StopAsync();
         model.FlushCounterPresentation();
         Assert.HasCount(0, model.OverviewDimmTemperatures);

@@ -34,6 +34,12 @@ public partial class MainWindow : Window
     private readonly bool _developmentLab;
     internal bool WriteOverviewEvidence { get; init; }
     internal bool EnableIntelCpu { get; init; }
+    internal bool EnableDimm { get; init; }
+    private CancellationTokenSource? _dimmStop;
+    private Task? _dimmTask;
+    private IntelCpuLiveSession.DimmFrame? _dimmResource;
+    private bool _dimmExitUnconfirmed;
+    private long _dimmReceivedAt;
     private CancellationTokenSource? _intelCpuStop;
     private IntelCpuLiveSession.Frame? _intelCpuResource;
     private bool _intelCpuExitUnconfirmed;
@@ -404,13 +410,19 @@ public partial class MainWindow : Window
             if (_closing) { return; }
             if (!_intelCpuExitUnconfirmed) { _intelCpuTask = null; }
         }
+        if (EnableDimm && !_dimmExitUnconfirmed)
+        {
+            await StopDimmAsync();
+            if (_closing) { return; }
+            if (!_dimmExitUnconfirmed) { _dimmTask = null; }
+        }
         await StartPrivatePreviewAsync();
     }
 
     private async void OnStopMonitoring(object sender, RoutedEventArgs e)
     {
         if (ReferenceEquals(sender, PauseLiveButton)) { _viewModel.MarkOperatorPause(); }
-        var cpuStop = StopIntelCpuAsync();
+        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
         _trialStopRequested = true;
         try
         {
@@ -504,6 +516,7 @@ public partial class MainWindow : Window
             var storage = _viewModel.RecordingWorkerResources;
             var cpu = _intelCpuResource;
             var gpu = _intelUhdWorker?.Resources;
+            var dimm = _dimmResource;
             var lastPoint = budget.Points.Count == 0 ? null : budget.Points[^1];
             var elapsedMs = Elapsed().TotalMilliseconds;
             budget.Add(elapsedMs, ui, worker is { } sample
@@ -511,7 +524,8 @@ public partial class MainWindow : Window
                 ui.DispatchReadyTimestamp is { } ready ? TimeProvider.System.GetElapsedTime(ready).TotalMilliseconds : null,
                 storage is { } fileWorker ? new(fileWorker.CpuTime.TotalMilliseconds, fileWorker.WorkingSetBytes, fileWorker.PrivateBytes, fileWorker.Handles) : null,
                 cpu is null ? null : new(cpu.CpuMs, 0, cpu.PrivateBytes, 0),
-                gpu is { } helper ? new(helper.CpuTime.TotalMilliseconds, helper.WorkingSetBytes, helper.PrivateBytes, helper.Handles) : null);
+                gpu is { } helper ? new(helper.CpuTime.TotalMilliseconds, helper.WorkingSetBytes, helper.PrivateBytes, helper.Handles) : null,
+                dimm is null ? null : new(dimm.CpuMs, 0, dimm.PrivateBytes, 0));
             if (budget.Points.Count > 0 && budget.Points[^1] != lastPoint) { _viewModel.RecordDiagnosticResources(budget.Points[^1]); }
             if (budget.FailureCode is { } reason)
             {
@@ -790,12 +804,69 @@ public partial class MainWindow : Window
         _viewModel.FlushCounterPresentation();
         _viewModel.RefreshSensorPage();
         TickIntelCpu();
+        TickDimm();
         await TickIntelUhdAsync();
         if (_productProcessReadings && !_closing)
         {
             await _viewModel.UpdateProcessResourcesAsync(
                 LiveTab.IsSelected && !_viewModel.IsMinimized && _viewModel.LiveIndicator == "Live",
                 _windowLifetime.Token);
+        }
+    }
+
+    private void TickDimm()
+    {
+        if (!EnableDimm || _closing) { return; }
+        if (_viewModel.LiveIndicator != "Live")
+        {
+            _dimmStop?.Cancel();
+            _viewModel.PresentSpdTemperatures(null);
+            return;
+        }
+        if (_dimmResource is not null && _labTime.GetElapsedTime(_dimmReceivedAt) > TimeSpan.FromSeconds(8))
+        { _viewModel.PresentSpdTemperatures(null); }
+        if (_dimmTask is null && !_dimmExitUnconfirmed)
+        {
+            _dimmStop = new CancellationTokenSource();
+            _dimmTask = RunDimmAsync(_dimmStop.Token);
+        }
+    }
+
+    private async Task RunDimmAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Run(() => IntelCpuLiveSession.RunDimmAsync(frame => Dispatcher.InvokeAsync(() =>
+            {
+                if (_closing || token.IsCancellationRequested || _viewModel.LiveIndicator != "Live") { return; }
+                _dimmResource = frame;
+                _dimmReceivedAt = _labTime.GetTimestamp();
+                _viewModel.PresentSpdTemperatures(frame.Sensors);
+            }).Task, _viewModel.ContinuousMonitoring, token), token);
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+            Win32Exception or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            _dimmExitUnconfirmed |= error is System.IO.IOException { Message: "CpuHelperExitUnconfirmed" };
+        }
+        finally
+        {
+            _dimmResource = null;
+            _viewModel.PresentSpdTemperatures(null);
+        }
+    }
+
+    private async Task StopDimmAsync()
+    {
+        _dimmStop?.Cancel();
+        _viewModel.PresentSpdTemperatures(null);
+        if (_dimmTask is not { } running) { return; }
+        try { await running.WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (TimeoutException) { _dimmExitUnconfirmed = true; }
+        if (running.IsCompleted)
+        {
+            _dimmStop?.Dispose();
+            _dimmStop = null;
         }
     }
 
@@ -958,7 +1029,7 @@ public partial class MainWindow : Window
         {
             _freshnessTimer.Stop();
             await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
-            var cpuStop = StopIntelCpuAsync();
+            var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
             try { await _viewModel.StopForPowerTransitionAsync(); }
             catch (System.IO.IOException) { /* StopAsync leaves explicit cleanup-unconfirmed state. */ }
             await cpuStop;
@@ -988,7 +1059,7 @@ public partial class MainWindow : Window
         _closing = true;
         DetachPowerEvents();
         _freshnessTimer.Stop();
-        var cpuStop = StopIntelCpuAsync();
+        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
         // Close/publication fence must precede guard cancellation; keep ownership while both drain.
         try
         {
@@ -1028,6 +1099,7 @@ public partial class MainWindow : Window
         _windowLifetime.Cancel();
         _windowLifetime.Dispose();
         _intelCpuStop?.Dispose();
+        _dimmStop?.Dispose();
         Closing -= OnClosing;
         Closed -= OnClosed;
     }
