@@ -19,7 +19,7 @@ public enum PerformanceCounterKind
     WindowsGpuDedicatedCapacity, WindowsGpuSharedMaximum, WindowsGpuIntegratedRole,
     NvidiaMemoryTotal, NvidiaMemoryUsed, NvidiaTemperature, NvidiaCoreClock, NvidiaMemoryClock, NvidiaPower, NvidiaUtilization, WindowsGpuSharedResident, WindowsGpuEngineLoad, WindowsCpuReportedClock,
     WindowsGpuPowerState, ExternalCpuPackageTemperature, ExternalCpuPackagePower, ExternalDimmTemperature,
-    OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite
+    OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes
 }
 
 public sealed class PerformanceCounterReading
@@ -53,6 +53,9 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.OverviewProcessGpu => ("gpu.process.peak", "%", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewDiskRead => ("storage.total.read.rate", "B/s", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewDiskWrite => ("storage.total.write.rate", "B/s", "Windows.PDH/v1"),
+        PerformanceCounterKind.OverviewAdapterGpuLoad => ("gpu.pdh.engine.peak", "%", "Windows.PDH/v1"),
+        PerformanceCounterKind.OverviewAdapterSharedBytes => ("gpu.pdh.memory.shared.usage", "B", "Windows.PDH/v1"),
+        PerformanceCounterKind.OverviewAdapterDedicatedBytes => ("gpu.pdh.memory.dedicated.usage", "B", "Windows.PDH/v1"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
     public static bool IsNvidia(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization;
@@ -63,7 +66,10 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.WindowsGpuEngineLoad or PerformanceCounterKind.WindowsCpuReportedClock;
     public static bool IsEnvironmentSensor(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.WindowsGpuPowerState and <= PerformanceCounterKind.ExternalDimmTemperature;
     public static bool IsOverviewPdh(PerformanceCounterKind kind) =>
+        IsOverviewGpuPdh(kind) ||
         kind is PerformanceCounterKind.OverviewProcessGpu or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite;
+    public static bool IsOverviewGpuPdh(PerformanceCounterKind kind) => kind is PerformanceCounterKind.OverviewAdapterGpuLoad
+        or PerformanceCounterKind.OverviewAdapterSharedBytes or PerformanceCounterKind.OverviewAdapterDedicatedBytes;
 
     public static string ProcessGpuAlias(Guid session, int processId, long startUtcTicks)
     {
@@ -81,7 +87,7 @@ public sealed class PerformanceCounterReading
         ArgumentNullException.ThrowIfNull(measurement); ArgumentNullException.ThrowIfNull(alias);
         var (metric, unit, source) = Specification(kind);
         var memory = kind is PerformanceCounterKind.GpuDedicatedBytes or PerformanceCounterKind.GpuSharedBytes;
-        var native = IsNativeGpu(kind);
+        var native = IsNativeGpu(kind) || IsOverviewGpuPdh(kind);
         var cpuClock = kind == PerformanceCounterKind.WindowsCpuReportedClock;
         var cpuThermal = kind is PerformanceCounterKind.ExternalCpuPackageTemperature or PerformanceCounterKind.ExternalCpuPackagePower;
         var dimm = kind == PerformanceCounterKind.ExternalDimmTemperature;

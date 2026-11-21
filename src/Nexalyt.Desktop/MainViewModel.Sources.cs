@@ -129,8 +129,16 @@ public sealed partial class MainViewModel
 
     private OverviewGpuChoice SelectedOverviewGpu => OverviewGpuChoices.First(choice => choice.Key == _selectedOverviewGpuKey);
 
-    public PerformanceCounterRow? OverviewGpu => FindOverviewGpuCounter(SelectedOverviewGpu.UsesNvml
-        ? PerformanceCounterKind.NvidiaUtilization : PerformanceCounterKind.WindowsGpuEngineLoad);
+    public PerformanceCounterRow? OverviewGpu
+    {
+        get
+        {
+            if (SelectedOverviewGpu.UsesNvml) { return FindOverviewGpuCounter(PerformanceCounterKind.NvidiaUtilization); }
+            var dxCore = FindOverviewGpuCounter(PerformanceCounterKind.WindowsGpuEngineLoad);
+            return dxCore?.Observation.Measurement.Value is not null ? dxCore
+                : FindOverviewGpuCounter(PerformanceCounterKind.OverviewAdapterGpuLoad) ?? dxCore;
+        }
+    }
     public string OverviewGpuStatus => SelectedOverviewGpu.Label;
     public string OverviewGpuSourceStatus => PreviewProfile?.IncludesNativeGpu != true
         ? "Cảm biến GPU · Chưa có nguồn phù hợp với driver"
@@ -139,16 +147,20 @@ public sealed partial class MainViewModel
         ? "Tên do Windows báo. Chưa có số đo gắn với tên này."
         : "Mỗi số đo thuộc adapter do nguồn này báo. Tải Windows là tải engine cao nhất. Trạng thái ngủ chưa xác định.";
     public string OverviewGpuMemoryLabel => SelectedOverviewGpu.UsesNvml ? "VRAM dùng / tổng"
+        : UseDxCoreDedicatedCapacity ? (PdhDedicatedUsed is null ? "Bộ nhớ riêng · Tổng" : "VRAM dùng / tổng")
         : DxCoreSharedUsed is not null ? "RAM chung dùng / tối đa"
-        : UseDxCoreDedicatedCapacity ? "Bộ nhớ riêng (DXCore)"
         : DxCoreSharedCapacity is not null ? "RAM chung tối đa" : "Bộ nhớ GPU";
     public string OverviewGpuMemory => SelectedOverviewGpu.UsesNvml
         ? FormatPair(GpuValue(PerformanceCounterKind.NvidiaMemoryUsed), GpuValue(PerformanceCounterKind.NvidiaMemoryTotal), "GiB", 1073741824d)
+        : UseDxCoreDedicatedCapacity ? PdhDedicatedUsed is { } dedicated
+            ? FormatPair(dedicated, DxCoreDedicatedCapacity, "GiB", 1073741824d)
+            : FormatGpuValue(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "GiB", 1073741824d)
         : DxCoreSharedUsed is { } shared ? FormatPair(shared, DxCoreSharedCapacity, "GiB", 1073741824d)
-        : UseDxCoreDedicatedCapacity ? FormatGpuValue(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "GiB", 1073741824d)
         : FormatGpuValue(PerformanceCounterKind.WindowsGpuSharedMaximum, "GiB", 1073741824d);
     private double? DxCoreDedicatedCapacity => GpuValue(PerformanceCounterKind.WindowsGpuDedicatedCapacity);
-    private double? DxCoreSharedUsed => GpuValue(PerformanceCounterKind.WindowsGpuSharedResident);
+    private double? DxCoreSharedUsed => GpuValue(PerformanceCounterKind.WindowsGpuSharedResident) ??
+        GpuValue(PerformanceCounterKind.OverviewAdapterSharedBytes);
+    private double? PdhDedicatedUsed => GpuValue(PerformanceCounterKind.OverviewAdapterDedicatedBytes);
     private double? DxCoreSharedCapacity => GpuValue(PerformanceCounterKind.WindowsGpuSharedMaximum);
     private bool UseDxCoreDedicatedCapacity => DxCoreDedicatedCapacity is > 0 &&
         (SelectedOverviewGpu.Integrated != true || DxCoreSharedCapacity is null);
@@ -171,7 +183,8 @@ public sealed partial class MainViewModel
 
     private PerformanceCounterRow? FindOverviewGpuCounter(PerformanceCounterKind kind)
     {
-        foreach (var row in CounterRows)
+        var rows = PerformanceCounterReading.IsOverviewGpuPdh(kind) ? (IReadOnlyList<PerformanceCounterRow>)_overviewGpuPdhRows : CounterRows;
+        foreach (var row in rows)
         {
             if (row.Observation.Kind == kind && row.Observation.Alias == _selectedOverviewGpuKey) { return row; }
         }

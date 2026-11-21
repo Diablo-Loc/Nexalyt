@@ -37,7 +37,7 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
             var observations = await _source.ReadAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var first = observations[0]; // Sealed Windows source supplies its fixed,nonempty bounded catalog.
-            var snapshot = _overview?.Capture(first.SessionId, Id, first.Sequence, cancellationToken)
+            var snapshot = _overview?.Capture(first.SessionId, Id, first.Sequence, _gpu?.OverviewAdapterAliases, cancellationToken)
                 ?? _counters?.Capture(first.SessionId, Id, first.Sequence, cancellationToken);
             if (_gpu is not null)
             {

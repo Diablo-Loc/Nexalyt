@@ -83,7 +83,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne '14626EA733C268828637EC95AA091839A373BBC2D2B900AEFB91D21D2438D012') {
+        if ($hostHash -cne 'B3BBFD1DBEC5EDA7248D5CC3C55BF401FFB51143FEAB022478A6952AB4D69D09') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
@@ -91,7 +91,7 @@ function Assert-NexalytNativeSource {
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne '1B6AADE537BDFF85109DDAD43EEB98FF8C7B2B38B963CE20D187D91766E13903') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne '28E33DEB12001FF782C9769877F1DF67C244AACA851396701B6C2256E4B157DC') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }

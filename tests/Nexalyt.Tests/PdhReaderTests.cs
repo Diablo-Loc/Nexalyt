@@ -39,6 +39,21 @@ public sealed class PdhReaderTests
         }
     }
     [TestMethod]
+    public void AdapterGpuPdhCorrelatesWindowsLuidAndRejectsAmbiguity()
+    {
+        Assert.IsTrue(OverviewPdhReader.TryReadAdapter("luid_0x00000004_0x0000192a_phys_0_eng_1_engtype_3D", out var id, out var suffix));
+        Assert.AreEqual(0x000000040000192Aul, id);
+        Assert.IsTrue(suffix.SequenceEqual("_eng_1_engtype_3D"));
+        Assert.IsFalse(OverviewPdhReader.TryReadAdapter("luid_0x0_0x192a_phys_01", out _, out _));
+
+        var engines = new Dictionary<(ulong, int), double?> { [(id, 1)] = 44, [(id, 2)] = 20, [(2, 1)] = 90 };
+        Assert.AreEqual(44d, OverviewPdhReader.ReadAdapterEnginePeak(engines, id));
+        Assert.IsNull(OverviewPdhReader.ReadAdapterEnginePeak(engines, 3));
+        engines[(id, 3)] = 101;
+        Assert.IsNull(OverviewPdhReader.ReadAdapterEnginePeak(engines, id));
+    }
+
+    [TestMethod]
     [DataRow("template")]
     [DataRow("both")]
     [DataRow("case")]

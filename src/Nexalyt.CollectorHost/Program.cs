@@ -50,7 +50,8 @@ internal static class Program
         if (profile.IncludesWindowsVolumeHealth) { source.VolumeHealthReader = new WindowsVolumeHealthReader(profile.VolumeRoot!); }
         if (profile.IncludesCardSensors || profile.IncludesWindowsVolumeHealth)
         {
-            var gpu = profile.IncludesCardSensors ? CreateGpu(cardSensors: true, environmentSensors: profile.IncludesEnvironmentSensors) : null;
+            var gpu = profile.IncludesCardSensors ? CreateGpu(cardSensors: true, environmentSensors: profile.IncludesEnvironmentSensors,
+                mapOverviewAdapters: profile.IncludesWindowsVolumeHealth) : null;
             return new PdhObservationProvider(source, null, gpu,
                 profile.IncludesWindowsVolumeHealth ? new OverviewPdhReader(new WindowsPdhApi(), TimeProvider.System) : null);
         }
@@ -60,9 +61,9 @@ internal static class Program
             profile.IncludesNativeGpu ? CreateGpu() : null) : source;
     }
 
-    private static NativeGpuReader CreateGpu(bool cardSensors = false, bool environmentSensors = false)
+    private static NativeGpuReader CreateGpu(bool cardSensors = false, bool environmentSensors = false, bool mapOverviewAdapters = false)
     {
-        var api = new WindowsNativeGpuApi(ParseNvidia(), cardSensors, environmentSensors);
+        var api = new WindowsNativeGpuApi(ParseNvidia(), cardSensors, environmentSensors, mapOverviewAdapters);
         try
         {
             api.Initialize(CancellationToken.None);

@@ -39,6 +39,22 @@ public sealed class PerformanceCounterRow
                 : "Reading from an external local sensor provider. Acquisition time is the WMI query time.";
             return;
         }
+        if (PerformanceCounterReading.IsOverviewGpuPdh(reading.Kind))
+        {
+            Name = reading.Kind switch
+            {
+                PerformanceCounterKind.OverviewAdapterGpuLoad => "GPU · Tải engine cao nhất (Windows PDH)",
+                PerformanceCounterKind.OverviewAdapterDedicatedBytes => "GPU · Bộ nhớ riêng đã dùng (Windows PDH)",
+                _ => "GPU · Bộ nhớ chung đã dùng (Windows PDH)",
+            };
+            Unit = reading.Measurement.Unit == "B" ? "MiB" : reading.Measurement.Unit;
+            var number = reading.Measurement.Value / (Unit == "MiB" ? 1048576d : 1);
+            ValueText = number?.ToString("0.##", CultureInfo.InvariantCulture) ?? "N/A";
+            Quality = reading.Measurement.Quality;
+            Reason = reading.Measurement.Reason ?? string.Empty;
+            Scope = "Windows PDH · Mapped to its physical adapter through the Windows LUID.";
+            return;
+        }
         if (PerformanceCounterReading.IsNativeGpu(reading.Kind)) { ProjectGpu(reading); return; }
         if (reading.Kind is PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite)
         {

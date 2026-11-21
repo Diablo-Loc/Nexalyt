@@ -13,6 +13,7 @@ internal readonly record struct GpuScalar(PerformanceCounterKind Kind, string Al
 internal interface INativeGpuApi : IDisposable
 {
     IReadOnlyList<GpuScalar> Read(CancellationToken token);
+    IReadOnlyDictionary<ulong, string>? OverviewAdapterAliases => null;
 }
 
 // No independent polling. Called only by the owned source worker for its existing admitted read.
@@ -20,6 +21,7 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
 {
     private bool _retired, _disposed;
     private int _busy;
+    internal IReadOnlyDictionary<ulong, string>? OverviewAdapterAliases => api.OverviewAdapterAliases;
     internal PerformanceCounterSnapshot Capture(Guid session, string provider, long sequence, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -70,8 +72,10 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
 // System32-only read APIs, no setter, event registration, process query or driver installation.
 // NVML device acquisition can wake/keep a dGPU awake;the explicit sensor profile must disclose/opt in.
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = false, bool environmentSensors = false) : INativeGpuApi
+internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = false, bool environmentSensors = false, bool mapOverviewAdapters = false) : INativeGpuApi
 {
+    private readonly Dictionary<ulong, string> _overviewAdapterAliases = [];
+    public IReadOnlyDictionary<ulong, string>? OverviewAdapterAliases => mapOverviewAdapters ? _overviewAdapterAliases : null;
     private IDxFactory? _factory;
     private IDxList? _list;
     private readonly List<(IDxAdapter Adapter, string Alias, string? Name, IntegratedRead? Reads, uint? Node)> _adapters = new(8);
@@ -227,7 +231,16 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                         ? PrepareIntegrated(adapter) : null;
                     var node = _environment is not null && Property(adapter, 0, 8) is { } luid
                         ? CardEnvironmentReader.ResolveAdapterNode(luid) : null;
-                    _adapters.Add((adapter, "dxcore-gpu-" + index.ToString("D2", CultureInfo.InvariantCulture), name, reads, node));
+                    var alias = "dxcore-gpu-" + index.ToString("D2", CultureInfo.InvariantCulture);
+                    if (mapOverviewAdapters && Property(adapter, 11, 1) is [1] &&
+                        Property(adapter, 15, 4) is { } physical && BinaryPrimitives.ReadUInt32LittleEndian(physical) == 1 &&
+                        Property(adapter, 0, 8) is { } identity)
+                    {
+                        // Equal LUIDs are ambiguous. Once ambiguous, keep the entry unusable for the whole session.
+                        var key = BinaryPrimitives.ReadUInt64LittleEndian(identity);
+                        if (!_overviewAdapterAliases.TryAdd(key, alias)) { _overviewAdapterAliases[key] = string.Empty; }
+                    }
+                    _adapters.Add((adapter, alias, name, reads, node));
                     adapter = null;
                 }
                 finally { if (adapter is not null) { Marshal.FinalReleaseComObject(adapter); } }

@@ -159,7 +159,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
         var anchor = frame.Observations[0];
         var cpu = CorePoint(frame, _cpuIndex);
         var ram = CorePoint(frame, _ramIndex);
-        TrendPoint? gpu = null, read = null, write = null;
+        TrendPoint? gpu = null, pdhGpu = null, read = null, write = null;
         var windowsGpu = _gpuAlias?.StartsWith("dxcore-gpu-", StringComparison.Ordinal) == true;
         var discrete = false;
         if ((_gpuAlias is not null || _diskAlias is not null) && frame.Sources?.Counters is { } counters)
@@ -171,6 +171,9 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
                     case PerformanceCounterKind.NvidiaUtilization when item.Alias == _gpuAlias:
                     case PerformanceCounterKind.WindowsGpuEngineLoad when item.Alias == _gpuAlias:
                         gpu = MakePoint(item.Measurement, counters.CaptureCompleted, anchor, "%");
+                        break;
+                    case PerformanceCounterKind.OverviewAdapterGpuLoad when item.Alias == _gpuAlias:
+                        pdhGpu = MakePoint(item.Measurement, counters.CaptureCompleted, anchor, "%");
                         break;
                     case PerformanceCounterKind.WindowsGpuIntegratedRole when item.Alias == _gpuAlias:
                         discrete = item.Measurement.Quality == MeasurementQuality.Measured && item.Measurement.Value == 0;
@@ -187,7 +190,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
             }
         }
 
-        return new(cpu, ram, windowsGpu && !discrete ? null : gpu, read, write);
+        return new(cpu, ram, windowsGpu && !discrete ? null : gpu ?? pdhGpu, read, write);
     }
 
     private TrendPoint? CorePoint(HistoryFrame frame, int index)

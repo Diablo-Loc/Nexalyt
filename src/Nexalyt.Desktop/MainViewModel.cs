@@ -100,6 +100,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private readonly ObservableCollection<PerformanceCounterRow> _counterRows = [];
     private readonly ReadOnlyObservableCollection<PerformanceCounterRow> _counterView;
     private PerformanceCounterSnapshot? _counterSnapshot, _lastCounterAccepted;
+    private PerformanceCounterRow[] _overviewGpuPdhRows = [];
     private string? _counterError = "CounterSourceNotIncluded";
     private bool _counterChanged, _counterPresentationFailed;
     private long _counterAcceptedAt;
@@ -1562,6 +1563,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
         else if (_counterSnapshot is { } previous) { _counterTerminalDetails = DescribeCounterDiagnostic(previous); }
         _counterSnapshot = snapshot; _counterError = error; _counterAcceptedAt = receivedAt;
+        _overviewGpuPdhRows = snapshot is null ? [] :
+            snapshot.Readings.Where(reading => PerformanceCounterReading.IsOverviewGpuPdh(reading.Kind))
+                .Select(reading => new PerformanceCounterRow(reading)).ToArray();
         if (snapshot is not null) { _lastCounterAccepted = snapshot; }
         try
         {

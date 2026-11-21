@@ -20,12 +20,12 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
     private const int MaximumProcesses = 96;
     private const int EngineItemBytes = 24;
     private readonly byte[] _buffer = new byte[PdhReader.MaximumBufferBytes];
-    private nint _query, _gpu, _read, _write;
+    private nint _query, _gpu, _read, _write, _shared, _dedicated;
     private bool _opened;
     private long? _previous;
     private DateTimeOffset _previousUtc;
 
-    internal PerformanceCounterSnapshot Capture(Guid session, string provider, long sequence, CancellationToken token)
+    internal PerformanceCounterSnapshot Capture(Guid session, string provider, long sequence, IReadOnlyDictionary<ulong, string>? adapterAliases, CancellationToken token)
     {
         var started = time.GetTimestamp();
         var utc = time.GetUtcNow();
@@ -34,7 +34,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
         try
         {
             token.ThrowIfCancellationRequested();
-            reason = Sample(session, started, utc, readings, token);
+            reason = Sample(session, started, utc, readings, adapterAliases, token);
         }
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
@@ -47,7 +47,8 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
             readings.Count == 0 ? MeasurementQuality.Unavailable : MeasurementQuality.Measured, readings, reason);
     }
 
-    private string? Sample(Guid session, long now, DateTimeOffset utc, List<PerformanceCounterReading> values, CancellationToken token)
+    private string? Sample(Guid session, long now, DateTimeOffset utc, List<PerformanceCounterReading> values,
+        IReadOnlyDictionary<ulong, string>? adapterAliases, CancellationToken token)
     {
         if (!_opened)
         {
@@ -58,6 +59,11 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
                 _read = Add(@"\PhysicalDisk(_Total)\Disk Read Bytes/sec");
                 _write = Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");
                 _gpu = Add(@"\GPU Engine(*)\Utilization Percentage");
+                if (adapterAliases is { Count: > 0 })
+                {
+                    _shared = Add(@"\GPU Adapter Memory(*)\Shared Usage");
+                    _dedicated = Add(@"\GPU Adapter Memory(*)\Dedicated Usage");
+                }
             }
         }
 
@@ -79,7 +85,12 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
         token.ThrowIfCancellationRequested();
         var hasRead = AddRate(_read, PerformanceCounterKind.OverviewDiskRead, utc, values);
         var hasWrite = AddRate(_write, PerformanceCounterKind.OverviewDiskWrite, utc, values);
-        var hasGpu = AddGpu(session, priorUtc, utc, values, token);
+        var hasGpu = AddGpu(session, priorUtc, utc, values, adapterAliases, token);
+        if (adapterAliases is { Count: > 0 })
+        {
+            AddAdapterMemory(_shared, PerformanceCounterKind.OverviewAdapterSharedBytes, utc, values, adapterAliases);
+            AddAdapterMemory(_dedicated, PerformanceCounterKind.OverviewAdapterDedicatedBytes, utc, values, adapterAliases);
+        }
         return hasRead && hasWrite && hasGpu ? null :
             values.Count == 0 ? "PdhCounterUnavailable" : "PdhPartialUnavailable";
     }
@@ -94,12 +105,23 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
         return true;
     }
 
-    private bool AddGpu(Guid session, DateTimeOffset priorUtc, DateTimeOffset utc, List<PerformanceCounterReading> values, CancellationToken token)
+    private bool AddGpu(Guid session, DateTimeOffset priorUtc, DateTimeOffset utc, List<PerformanceCounterReading> values,
+        IReadOnlyDictionary<ulong, string>? adapterAliases, CancellationToken token)
     {
+        var adapterEngines = adapterAliases is { Count: > 0 } ? new Dictionary<(ulong Luid, int Engine), double?>() : null;
         var bytes = (uint)_buffer.Length;
         if (_gpu == 0 || api.ReadArray(_gpu, _buffer, ref bytes, out var count, out var address) != 0 ||
-            bytes > _buffer.Length || !TryReadGpuPeaks(_buffer.AsSpan(0, (int)bytes), count, address, out var peaks)) { return false; }
+            bytes > _buffer.Length || !TryReadGpuPeaks(_buffer.AsSpan(0, (int)bytes), count, address, out var peaks, adapterEngines)) { return false; }
 
+        if (adapterEngines is not null && adapterAliases is not null)
+        {
+            foreach (var (key, alias) in adapterAliases)
+            {
+                if (alias.Length == 0) { continue; }
+                var peak = ReadAdapterEnginePeak(adapterEngines, key);
+                if (peak is { } load) { values.Add(Reading(PerformanceCounterKind.OverviewAdapterGpuLoad, alias, load, utc)); }
+            }
+        }
         foreach (var (pid, peak) in peaks)
         {
             token.ThrowIfCancellationRequested();
@@ -124,29 +146,36 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
     }
 
     // PDH_FMT_COUNTERVALUE_ITEM_W on x64; the returned pointer is used only as a checked buffer offset.
-    internal static bool TryReadGpuPeaks(ReadOnlySpan<byte> buffer, uint count, ulong address, out Dictionary<int, double?> peaks)
+    internal static bool TryReadGpuPeaks(ReadOnlySpan<byte> buffer, uint count, ulong address, out Dictionary<int, double?> peaks, Dictionary<(ulong Luid, int Engine), double?>? adapterEngines = null)
     {
         peaks = [];
         if (count > MaximumEngines || count > (uint)(buffer.Length / EngineItemBytes)) { return false; }
+        var seenEngines = adapterEngines is null ? null : new HashSet<(ulong Luid, int Engine, int Pid)>();
         var tableLength = (int)count * EngineItemBytes;
         for (var index = 0; index < tableLength; index += EngineItemBytes)
         {
             var item = buffer.Slice(index, EngineItemBytes);
-            var pointer = BinaryPrimitives.ReadUInt64LittleEndian(item);
-            if (pointer < address || ((pointer - address) & 1) != 0 ||
-                pointer - address < (ulong)tableLength || pointer - address >= (ulong)buffer.Length) { return false; }
-            var nameStart = (int)(pointer - address);
-            var name = MemoryMarshal.Cast<byte, char>(buffer.Slice(nameStart, Math.Min(buffer.Length - nameStart, 384)));
-            var end = name.IndexOf('\0');
-            if (end < 0) { return false; }
-            name = name[..end];
+            if (!TryGetName(buffer, item, tableLength, address, out var name)) { return false; }
             if (!name.StartsWith("pid_", StringComparison.Ordinal)) { continue; }
             var separator = name[4..].IndexOf("_luid_", StringComparison.Ordinal);
-            if (separator < 1 || !int.TryParse(name.Slice(4, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var pid) || pid <= 0) { continue; }
+            if (separator < 1 || !int.TryParse(name.Slice(4, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var pid) || pid < 0) { continue; }
 
             var status = BinaryPrimitives.ReadUInt32LittleEndian(item[8..]);
             var value = BinaryPrimitives.ReadDoubleLittleEndian(item[16..]);
             var valid = status <= 1 && double.IsFinite(value) && value is >= 0 and <= 100;
+            if (adapterEngines is not null && TryReadAdapter(name[(separator + 5)..], out var luid, out var suffix) &&
+                suffix.StartsWith("_eng_", StringComparison.Ordinal))
+            {
+                var end = suffix[5..].IndexOf('_');
+                if (end > 0 && int.TryParse(suffix.Slice(5, end), NumberStyles.None, CultureInfo.InvariantCulture, out var engine))
+                {
+                    var key = (luid, engine);
+                    if (!adapterEngines.TryGetValue(key, out var current)) { current = 0; }
+                    var unique = seenEngines!.Add((luid, engine, pid));
+                    adapterEngines[key] = valid && unique ? current + value : null;
+                }
+            }
+            if (pid == 0) { continue; }
             if (peaks.TryGetValue(pid, out var previous))
             {
                 peaks[pid] = valid && previous is { } peak ? Math.Max(peak, value) : null;
@@ -157,6 +186,80 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
                 peaks.Add(pid, valid ? value : null);
             }
         }
+        return true;
+    }
+
+    internal static double? ReadAdapterEnginePeak(IReadOnlyDictionary<(ulong Luid, int Engine), double?> engines, ulong luid)
+    {
+        double? peak = null;
+        foreach (var (key, total) in engines)
+        {
+            if (key.Luid != luid) { continue; }
+            if (total is not (>= 0 and <= 100)) { return null; }
+            peak = Math.Max(peak ?? 0, total.Value);
+        }
+        return peak;
+    }
+
+    private void AddAdapterMemory(nint handle, PerformanceCounterKind kind, DateTimeOffset utc, List<PerformanceCounterReading> values,
+        IReadOnlyDictionary<ulong, string> aliases)
+    {
+        var bytes = (uint)_buffer.Length;
+        if (handle == 0 || api.ReadArray(handle, _buffer, ref bytes, out var count, out var address) != 0 ||
+            bytes > _buffer.Length || count > 64 || count > bytes / EngineItemBytes) { return; }
+        var span = _buffer.AsSpan(0, (int)bytes);
+        var tableLength = (int)count * EngineItemBytes;
+        var samples = new Dictionary<ulong, double?>();
+        for (var index = 0; index < tableLength; index += EngineItemBytes)
+        {
+            var item = span.Slice(index, EngineItemBytes);
+            if (!TryGetName(span, item, tableLength, address, out var name)) { return; }
+            if (!TryReadAdapter(name, out var luid, out var suffix) || !suffix.IsEmpty ||
+                !aliases.TryGetValue(luid, out var alias) || alias.Length == 0) { continue; }
+            var value = BinaryPrimitives.ReadDoubleLittleEndian(item[16..]);
+            var valid = BinaryPrimitives.ReadUInt32LittleEndian(item[8..]) <= 1 && value is >= 0 and <= 9_007_199_254_740_991d &&
+                value == Math.Truncate(value);
+            if (!samples.TryAdd(luid, valid ? value : null)) { samples[luid] = null; }
+        }
+        foreach (var (luid, data) in samples)
+        {
+            if (data is { } value) { values.Add(Reading(kind, aliases[luid], value, utc)); }
+        }
+    }
+
+    private static bool TryGetName(ReadOnlySpan<byte> buffer, ReadOnlySpan<byte> item, int tableLength, ulong address, out ReadOnlySpan<char> name)
+    {
+        var pointer = BinaryPrimitives.ReadUInt64LittleEndian(item);
+        name = default;
+        if (pointer < address || ((pointer - address) & 1) != 0 ||
+            pointer - address < (ulong)tableLength || pointer - address >= (ulong)buffer.Length) { return false; }
+        var start = (int)(pointer - address);
+        var characters = MemoryMarshal.Cast<byte, char>(buffer.Slice(start, Math.Min(buffer.Length - start, 384)));
+        var end = characters.IndexOf('\0');
+        if (end < 0) { return false; }
+        name = characters[..end];
+        return true;
+    }
+
+    internal static bool TryReadAdapter(ReadOnlySpan<char> name, out ulong luid, out ReadOnlySpan<char> suffix)
+    {
+        luid = 0;
+        suffix = default;
+        const string prefix = "luid_0x";
+        const string lowPart = "_0x";
+        const string physicalZero = "_phys_0";
+        if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { return false; }
+        var highStart = prefix.Length;
+        var separator = name[highStart..].IndexOf(lowPart, StringComparison.OrdinalIgnoreCase);
+        if (separator is < 1 or > 8 ||
+            !uint.TryParse(name.Slice(highStart, separator), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var high)) { return false; }
+        var lowStart = highStart + separator + lowPart.Length;
+        var physical = name[lowStart..].IndexOf(physicalZero, StringComparison.OrdinalIgnoreCase);
+        if (physical is < 1 or > 8 ||
+            !uint.TryParse(name.Slice(lowStart, physical), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var low)) { return false; }
+        suffix = name[(lowStart + physical + physicalZero.Length)..];
+        if (!suffix.IsEmpty && suffix[0] != '_') { return false; }
+        luid = ((ulong)high << 32) | low;
         return true;
     }
 
