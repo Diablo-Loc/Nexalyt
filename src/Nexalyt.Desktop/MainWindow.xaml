@@ -1024,13 +1024,13 @@
                  TextWrapping="Wrap" Margin="0,0,0,10" />
       <ItemsControl ItemsSource="{Binding SensorGroups}" AutomationProperties.Name="Cảm biến phần cứng theo thiết bị">
         <ItemsControl.ItemTemplate>
-          <DataTemplate>
+          <DataTemplate DataType="{x:Type local:SensorDisplayGroup}">
             <Expander Header="{Binding Name}" IsExpanded="{Binding Expanded, Mode=TwoWay}" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,0,0,8">
-              <DataGrid ItemsSource="{Binding Rows}" Style="{StaticResource Nexalyt.Table}" AutoGenerateColumns="False"
+              <DataGrid x:Name="SensorGrid" ItemsSource="{Binding Rows}" Style="{StaticResource Nexalyt.Table}" AutoGenerateColumns="False"
                         MaxHeight="310" EnableColumnVirtualization="True" EnableRowVirtualization="True"
                         VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
                         IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" ClipboardCopyMode="None"
-                        AutomationProperties.Name="{Binding Name}">
+                        KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="{Binding Name}">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Cảm biến" Binding="{Binding Name}" />
                   <DataGridTextColumn Header="Hiện tại" Binding="{Binding Current}" />
