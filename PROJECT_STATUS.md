@@ -49,6 +49,10 @@ On this laptop .11 showed the registered Intel UHD name but no DXCore adapter te
 
 Actual .12 run (source 0139533): Intel UHD and RTX 4060 appeared as two independent choices. Selecting Intel UHD showed busiest-engine load changing from 57.56% to 51.60% and shared memory about 0.9/15.9 GiB. The NVIDIA card retained its own NVML utilization, temperature, memory, clock and power readings. The launch closed with UI and worker exit 0. Release build and 934/934 tests passed. An interacted 33.746-second run peaked at 326.66 MiB of combined private bytes, above the target, with 0.912% mean CPU across 27 active intervals. Current-machine checks of LibreHardwareMonitor and OpenHardwareMonitor WMI namespaces reported invalid namespace, and no CPU package temperature/power or per-DIMM thermal source was added. Intel UHD clock/temperature/power remain unavailable. This evidence qualifies the two cards' shown data within this short run only.
 
+## Integrated Hardware Monitor release candidate
+
+The portable 0.1.0-rc.1 candidate adds the existing mapped GPU and aggregate disk readings to Hardware Monitor, with source identity, units and a reason for unavailable/invalid samples. Process-level readings stay in Overview and are excluded from saved histories. The existing guarded NVML path requires explicit launch with --nvidia-sensors. A normal launch retains reviewed Windows counters and does not initialize NVML. The change avoids duplicate GUI projections for mapped GPU rows and skips recording projection work when recording is idle. The existing data bounds and disk recording authorization are unchanged.
+
 ## Phase 01 closed for development — 2026-11-20
 
 **Development status: Conditional Complete.** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.

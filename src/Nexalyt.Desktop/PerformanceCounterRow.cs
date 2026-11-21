@@ -118,5 +118,17 @@ public sealed class PerformanceCounterRow
     public MeasurementQuality Quality { get; private set; }
     public string Reason { get; private set; } = string.Empty;
     public string Scope { get; private set; } = string.Empty;
-    public string AccessibleName => $"{Name}; {ValueText} {Unit}; {Quality}; unmapped device";
+    public string StatusText => Observation.Measurement.Reason switch
+    {
+        "GpuSensorUnsupported" => "Nguồn không hỗ trợ",
+        "GpuSensorAccessDenied" or "AccessDenied" => "Bị từ chối quyền đọc",
+        "GpuDeviceRemoved" => "Thiết bị đã ngắt",
+        "GpuValueInvalid" or "PdhCounterValueInvalid" => "Mẫu không hợp lệ",
+        "PdhWarmup" => "Đang chờ mẫu kế tiếp",
+        "GpuPowerReferenceUnavailable" => "Thiếu giới hạn để đối chiếu",
+        null when Quality == MeasurementQuality.Measured => "Đã đo",
+        null when Quality == MeasurementQuality.Synthetic => "Dữ liệu kiểm thử",
+        _ => "Chưa đọc được",
+    };
+    public string AccessibleName => $"{Name}; {ValueText} {Unit}; {StatusText}; {Observation.Measurement.Source}";
 }

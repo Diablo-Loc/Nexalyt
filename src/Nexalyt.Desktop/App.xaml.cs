@@ -11,14 +11,16 @@ public partial class App : Application
     {
         base.OnStartup(e);
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
-        var privatePreview = e.Args.Length == 0;
+        var product = DevelopmentLab.IsProductBuild;
+        var useNvidiaSensors = product && e.Args is ["--nvidia-sensors"];
+        var privatePreview = e.Args.Length == 0 || useNvidiaSensors;
         (string Code, string Guidance)? startupFailure = null;
         try
         {
             if (!privatePreview && (DevelopmentLab.IsProductBuild || e.Args.Length != 2 || e.Args[0] != "--cpu-ram-lab")) { throw new InvalidDataException("LabArgumentsInvalid"); }
             var manifest = privatePreview ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "preview.json")) : e.Args[1];
             _lab = await Task.Run(() => privatePreview && DevelopmentLab.IsProductBuild
-                ? DevelopmentLab.OpenProduct()
+                ? DevelopmentLab.OpenProduct(useNvidiaSensors)
                 : DevelopmentLab.Open(manifest, privatePreview));
             provider = new IsolatedObservationProvider(_lab.Deployment, WindowsObservationProvider.ProviderId,
                 _lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: _lab.Profile.IsCombined, profile: _lab.Profile,

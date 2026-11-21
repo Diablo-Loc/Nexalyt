@@ -100,7 +100,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private readonly ObservableCollection<PerformanceCounterRow> _counterRows = [];
     private readonly ReadOnlyObservableCollection<PerformanceCounterRow> _counterView;
     private PerformanceCounterSnapshot? _counterSnapshot, _lastCounterAccepted;
-    private PerformanceCounterRow[] _overviewGpuPdhRows = [];
+
     private string? _counterError = "CounterSourceNotIncluded";
     private bool _counterChanged, _counterPresentationFailed;
     private long _counterAcceptedAt;
@@ -242,7 +242,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private static string DescribeCounterAvailability(PerformanceCounterSnapshot snapshot)
     {
         var available = 0;
-        foreach (var reading in snapshot.Readings) { if (reading.Measurement.Value is not null) { available++; } }
+        foreach (var reading in snapshot.Readings) { if (reading.Kind != PerformanceCounterKind.OverviewProcessGpu && reading.Measurement.Value is not null) { available++; } }
         var prefix = snapshot.SourceQuality == MeasurementQuality.Synthetic ? "Supplied test counters — not your hardware. " : string.Empty;
         if (available == 0)
         {
@@ -250,7 +250,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 : "No current counter values are available. N/A is not zero; no hardware failure is inferred.");
         }
         var coverage = snapshot.Reason == "PdhGpuEngineLimit" ? " GPU engine readings are omitted because the instance limit was exceeded; other channels continue." : string.Empty;
-        return $"{prefix}{available} current source values; {snapshot.Readings.Count - available} N/A. Device mapping is unverified." + coverage;
+        var unavailable = snapshot.Readings.Count(reading =>
+            reading.Kind != PerformanceCounterKind.OverviewProcessGpu && reading.Measurement.Value is null);
+        return $"{prefix}{available} current source values; {unavailable} unavailable. Adapter and disk scope is shown with each source." + coverage;
     }
 
     public string CollectorLifecycleStatus
@@ -802,6 +804,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             var previousCounters = _lastCounterAccepted;
             var previousHealth = _storageHealth;
             var recordingGeneration = _recordingGeneration;
+            var recordingActive = _recording;
             var recordingMetrics = _recording ? _recordingMetrics : RecordingMetrics.All;
             var recordingInterval = _recording ? _recordingIntervalSeconds : 0;
             var lastRecordingTick = _recording ? _lastRetainedRecordingTick : null;
@@ -839,7 +842,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 {
                     outcome = frame.TryAttachSources(inventory, counters.Snapshot, health, counters.Error, out frame);
                 }
-                var retain = frame is not null && (lastRecordingTick is not { } tick || recordingInterval == 0 ||
+                var retain = recordingActive && frame is not null && (lastRecordingTick is not { } tick || recordingInterval == 0 ||
                     RecordingSecondsSince(tick, frame) >= recordingInterval);
                 var recordingFrame = retain ? ProjectRecordingFrame(frame!, recordingMetrics, _capabilities) : null;
                 return (Observations: observations, Frame: frame, RecordingFrame: recordingFrame, Retain: retain,
@@ -1545,7 +1548,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                     (snapshot.Sequence <= previous.Sequence || snapshot.CaptureStarted < previous.CaptureCompleted)) ||
                 (IsPrivatePreview && snapshot.SourceQuality == MeasurementQuality.Synthetic))
             { return (null, [], "CounterSourceRejected"); }
-            return (snapshot, snapshot.Readings.Where(reading => !PerformanceCounterReading.IsOverviewPdh(reading.Kind)).Select(reading => new PerformanceCounterRow(reading)).ToArray(), null);
+            return (snapshot, snapshot.Readings.Where(reading => reading.Kind != PerformanceCounterKind.OverviewProcessGpu).Select(reading => new PerformanceCounterRow(reading)).ToArray(), null);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         { return (null, [], "CounterSourceUnavailable"); } // Isolate optional-source faults;never expose exception text.
@@ -1563,9 +1566,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
         else if (_counterSnapshot is { } previous) { _counterTerminalDetails = DescribeCounterDiagnostic(previous); }
         _counterSnapshot = snapshot; _counterError = error; _counterAcceptedAt = receivedAt;
-        _overviewGpuPdhRows = snapshot is null ? [] :
-            snapshot.Readings.Where(reading => PerformanceCounterReading.IsOverviewGpuPdh(reading.Kind))
-                .Select(reading => new PerformanceCounterRow(reading)).ToArray();
+
         if (snapshot is not null) { _lastCounterAccepted = snapshot; }
         try
         {

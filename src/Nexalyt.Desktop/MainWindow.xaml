@@ -452,7 +452,7 @@
                         <TextBlock Text="{Binding OverviewGpuClock}" Tag="{DynamicResource Nexalyt.CyanBrush}"
                                    Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Xung nhân GPU: {0}'}" />
                       </DockPanel>
-                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="Nhiệt độ GPU đang chọn, theo nguồn hiện có.">
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="{Binding OverviewGpuThermalHint}">
                         <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
                           <Grid>
                             <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}" Width="15" Height="15"
@@ -462,7 +462,7 @@
                         <TextBlock Text="{Binding OverviewGpuTemperature}" Tag="{DynamicResource Nexalyt.TemperatureBrush}"
                                    Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Nhiệt GPU: {0}'}" />
                       </DockPanel>
-                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="Công suất GPU đang chọn, theo nguồn hiện có.">
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="{Binding OverviewGpuPowerHint}">
                         <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
                           <Grid>
                             <Path Data="{StaticResource Nexalyt.IconEnergy}" Stroke="{DynamicResource Nexalyt.StorageAccentBrush}" Width="15" Height="15"
@@ -1074,10 +1074,12 @@
                   </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="Counter" Binding="{Binding Name}" />
+                  <DataGridTextColumn Header="Thông số" Binding="{Binding Name}" />
+                  <DataGridTextColumn Header="Định danh nguồn" Binding="{Binding Observation.Alias}" />
                   <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" />
                   <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" />
-                  <DataGridTextColumn Header="Source quality" Binding="{Binding Quality}" />
+                  <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusText}" />
+                  <DataGridTextColumn Header="Nguồn" Binding="{Binding Observation.Measurement.Source}" />
                 </DataGrid.Columns>
                 <DataGrid.RowDetailsTemplate>
                   <DataTemplate DataType="{x:Type local:PerformanceCounterRow}">

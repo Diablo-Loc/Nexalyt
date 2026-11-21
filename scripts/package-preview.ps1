@@ -12,7 +12,8 @@ $revision = & git -C $root rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify package source.' }
 [xml]$buildProperties = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
 $version = $buildProperties.Project.PropertyGroup.InformationalVersion
-if ($version -notmatch '^\d+\.\d+\.\d+-preview\.\d+$') { throw 'Preview version is invalid.' }
+if ($version -notmatch '^\d+\.\d+\.\d+-(preview|rc)\.\d+$') { throw 'Preview version is invalid.' }
+if ($version -match '-rc\.' -and !$Product) { throw 'A release candidate requires a product package.' }
 $gpu = [ordered]@{}
 $gpuCatalogPath = $null
 if ($GpuReview) {
@@ -157,7 +158,7 @@ HR12/M03 remain Open; only the Product Owner accepts Phase 01.
 '@
     if ($Product) {
         $guide = @"
-Nexalyt Hardware Monitor - Windows x64 product candidate
+Nexalyt Hardware Monitor - Windows x64 portable release candidate
 
 Extract the complete package to a private folder in your Windows profile on a
 local fixed drive. Keep ui and collector together. Open ui\Nexalyt.exe under
@@ -175,7 +176,7 @@ are pending. package-review.json lists all fourteen artifact digests.
     }
     if ($gpu.Count -eq 3) {
         $guide = $guide.Replace('Unsigned candidate.',
-            "NVIDIA sensors require the three reviewed System32 library digests and may wake the discrete GPU. When the libraries are absent or differ, the Windows-only Overview remains available.$([Environment]::NewLine)$([Environment]::NewLine)Unsigned candidate.")
+            "Optional NVIDIA sensors: from PowerShell in the package root, run & .\ui\Nexalyt.exe --nvidia-sensors. NVML may wake or keep the discrete GPU awake. A normal launch does not initialize NVML. If NVIDIA is unavailable, Windows readings continue where the reviewed DXCore and PowerInfo libraries are available. CPU package temperature/power, individual DIMM temperatures and adapter-specific optional sensors may be unavailable.$([Environment]::NewLine)$([Environment]::NewLine)Unsigned candidate.")
     }
     foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = "Nexalyt $version" + [Environment]::NewLine + $guide })) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)

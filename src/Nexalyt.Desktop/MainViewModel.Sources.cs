@@ -164,10 +164,25 @@ public sealed partial class MainViewModel
     private double? DxCoreSharedCapacity => GpuValue(PerformanceCounterKind.WindowsGpuSharedMaximum);
     private bool UseDxCoreDedicatedCapacity => DxCoreDedicatedCapacity is > 0 &&
         (SelectedOverviewGpu.Integrated != true || DxCoreSharedCapacity is null);
+    private string GpuSensorHint(PerformanceCounterKind kind) => FindOverviewGpuCounter(kind)?.Observation.Measurement.Reason switch
+    {
+        "GpuSensorAccessDenied" => "Driver từ chối đọc cảm biến.",
+        "GpuDeviceRemoved" => "Adapter không còn khả dụng trong phiên này.",
+        "GpuValueInvalid" => "Giá trị nguồn trả về không hợp lệ.",
+        "GpuPowerReferenceUnavailable" => "Không đọc được giới hạn của nguồn để kiểm tra số đo công suất.",
+        "GpuSensorUnsupported" => "Driver không cung cấp chỉ số này qua nguồn đang dùng.",
+        null when GpuValue(kind).HasValue => "Nguồn NVIDIA NVML · số đo của GPU đang chọn.",
+        _ when _counterError == "CounterSourceExpired" => "Số đo trước đã hết hạn.",
+        _ when LiveIndicator != "Live" => "Chưa có mẫu Live.",
+        _ when !SelectedOverviewGpu.UsesNvml => "Nguồn Windows của adapter này chưa cung cấp cảm biến. NVML chỉ đọc adapter NVIDIA đã xác minh khi được bật.",
+        _ => "Nguồn NVIDIA chưa trả mẫu hợp lệ.",
+    };
+    public string OverviewGpuThermalHint => GpuSensorHint(PerformanceCounterKind.NvidiaTemperature);
+    public string OverviewGpuPowerHint => GpuSensorHint(PerformanceCounterKind.NvidiaPower);
     public string OverviewGpuTemperature => FormatGpuValue(PerformanceCounterKind.NvidiaTemperature, "°C");
     public string OverviewGpuPower => FormatGpuValue(PerformanceCounterKind.NvidiaPower, "W");
     public string OverviewGpuClock => FormatGpuValue(PerformanceCounterKind.NvidiaCoreClock, "MHz");
-    public string OverviewGpuClockHint => $"Xung nhân · {OverviewGpuClock}\nXung bộ nhớ · {FormatGpuValue(PerformanceCounterKind.NvidiaMemoryClock, "MHz")}";
+    public string OverviewGpuClockHint => $"Xung nhân · {OverviewGpuClock}\nXung bộ nhớ · {FormatGpuValue(PerformanceCounterKind.NvidiaMemoryClock, "MHz")}\n{GpuSensorHint(PerformanceCounterKind.NvidiaCoreClock)}";
 
     public string OverviewRamCapacity => FormatPair(FindOverviewCard("memory.physical.used")?.NumericValue,
         FindOverviewCard("memory.physical.total")?.NumericValue, "GiB");
@@ -183,8 +198,7 @@ public sealed partial class MainViewModel
 
     private PerformanceCounterRow? FindOverviewGpuCounter(PerformanceCounterKind kind)
     {
-        var rows = PerformanceCounterReading.IsOverviewGpuPdh(kind) ? (IReadOnlyList<PerformanceCounterRow>)_overviewGpuPdhRows : CounterRows;
-        foreach (var row in rows)
+        foreach (var row in CounterRows)
         {
             if (row.Observation.Kind == kind && row.Observation.Alias == _selectedOverviewGpuKey) { return row; }
         }
@@ -304,6 +318,8 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPower)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuClock)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuClockHint)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuThermalHint)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPowerHint)));
     }
 
     private MetricCard? FindOverviewCard(string id)
