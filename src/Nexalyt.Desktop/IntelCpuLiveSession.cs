@@ -50,6 +50,7 @@ internal static class IntelCpuLiveSession
             WorkingDirectory = directory,
             UseShellExecute = true,
             Verb = "runas",
+            WindowStyle = ProcessWindowStyle.Hidden,
         };
         using var helper = Process.Start(start) ?? throw new IOException("CpuHelperLaunchFailed");
         Exception? failure = null;

@@ -349,6 +349,14 @@ public sealed class PerformanceCounterProjectionTests
         StringAssert.Contains(model.OverviewCpuRelativePerformance, "% danh định");
         StringAssert.Contains(model.OverviewCpuClockHint, "không phải xung hiệu dụng");
 
+        model.PresentIntelCpu(new(0, 50, null, [], [new(0, 0, null), new(0, 1, null)], 10, 1000));
+        Assert.AreEqual("2.5 GHz", model.OverviewCpuClock);
+        model.PresentIntelCpu(new(1, 50, 15, [], [new(0, 0, 1800), new(0, 1, 0)], 20, 1000));
+        Assert.AreEqual("0.9 GHz", model.OverviewCpuClock);
+        Assert.AreEqual("Hiệu dụng TB", model.OverviewCpuClockKind);
+        model.PresentIntelCpu(new(2, 51, 16, [], [new(0, 0, 2000), new(0, 1, 1200)], 30, 1000));
+        Assert.AreEqual("1.6 GHz", model.OverviewCpuClock);
+
         clock.Advance(10);
         model.ExpireCounterReadings();
         model.FlushCounterPresentation();

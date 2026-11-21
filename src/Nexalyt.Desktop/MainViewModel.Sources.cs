@@ -33,18 +33,22 @@ public sealed partial class MainViewModel
         ? _time.GetElapsedTime(start).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
         : "—";
 
-    public string? OverviewCpuModel => Overview.CpuInventory;
+    public string? OverviewCpuModel => Overview.ProcessorModel;
     private double? CpuReportedMhz => CounterRows.FirstOrDefault(row => row.Observation.Kind == PerformanceCounterKind.WindowsCpuReportedClock)?.Observation.Measurement.Value;
     private double? CpuPdhMhz => FindCardSensor(PerformanceCounterKind.WindowsPdhReportedFrequency)?.Observation.Measurement.Value;
-    public string OverviewCpuClock => (CpuPdhMhz ?? CpuReportedMhz ?? Overview.ProcessorBootClockMHz) is { } mhz
-        ? FormattableString.Invariant($"{mhz / 1000d:0.##} GHz") : "N/A";
-    public string OverviewCpuClockKind => CpuPdhMhz is not null ? "Xung báo qua PDH"
-        : CpuReportedMhz is not null ? "Xung Windows báo"
-        : Overview.ProcessorBootClockMHz is not null ? "Xung lúc khởi động" : "Chưa có nguồn";
-    public string OverviewCpuClockHint => CpuPdhMhz is not null || CpuReportedMhz is not null
-        ? "Xung cao nhất Windows báo trong mẫu hiện tại. Đây không phải xung hiệu dụng."
-        : Overview.ProcessorBootClockMHz is not null
-            ? "Xung lúc khởi động do firmware báo. Đây không phải xung đo trực tiếp."
+    private double? CpuEffectiveMhz => IntelCpu?.Logical is { Length: > 0 } threads &&
+        threads.All(thread => thread.EffectiveMHz.HasValue)
+        ? threads.Average(thread => thread.EffectiveMHz!.Value)
+        : null;
+    public string OverviewCpuClock => (CpuEffectiveMhz ?? CpuPdhMhz ?? CpuReportedMhz) is { } mhz
+        ? FormattableString.Invariant($"{mhz / 1000d:0.###} GHz") : "N/A";
+    public string OverviewCpuClockKind => CpuEffectiveMhz is not null ? "Hiệu dụng TB"
+        : CpuPdhMhz is not null ? "Xung báo qua PDH"
+        : CpuReportedMhz is not null ? "Xung Windows báo" : "Chưa có nguồn";
+    public string OverviewCpuClockHint => CpuEffectiveMhz is not null
+        ? "Xung hiệu dụng trung bình của toàn CPU theo thời gian trôi qua, tính cả lúc nghỉ."
+        : CpuPdhMhz is not null || CpuReportedMhz is not null
+            ? "Xung cao nhất Windows báo trong mẫu hiện tại. Đây không phải xung hiệu dụng."
             : "Chưa có nguồn xung CPU trong mẫu hiện tại.";
     public string? OverviewCpuRelativePerformance => FindCardSensor(PerformanceCounterKind.WindowsPdhProcessorPerformance)?.Observation.Measurement.Value is { } value
         ? $"Hiệu năng tương đối · {FormatMetricNumber(value)}% danh định"
@@ -63,6 +67,7 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuEffectiveClock)));
+        NotifyOverviewCpuClock();
     }
 
     internal void ExpireIntelCpu()
@@ -70,10 +75,17 @@ public sealed partial class MainViewModel
         if (_intelCpu is not null && IntelCpu is null) { PresentIntelCpu(null); }
     }
 
-    public string? OverviewCpuEffectiveClock => IntelCpu?.Logical is { } threads &&
-        threads.All(thread => thread.EffectiveMHz.HasValue)
-        ? $"Xung hiệu dụng TB · {FormatMetricNumber(threads.Average(thread => thread.EffectiveMHz!.Value))} MHz"
+    public string? OverviewCpuEffectiveClock => CpuEffectiveMhz is { } mhz
+        ? $"Xung hiệu dụng TB · {FormatMetricNumber(mhz)} MHz"
         : null;
+
+    private void NotifyOverviewCpuClock()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClock)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockHint)));
+    }
+
     public string OverviewCpuTemperature => IntelCpu?.PackageC is { } degrees
         ? $"{FormatMetricNumber(degrees)} °C"
         : FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature));
@@ -378,9 +390,7 @@ public sealed partial class MainViewModel
         ApplyOverviewGpuChoices(choices.Count == 0 ? _startupGpuChoices :
             OverviewGpuChoices.SequenceEqual(choices) ? OverviewGpuChoices : choices.AsReadOnly());
         LiveTrend.SelectGpu(discrete?.Key ?? "pending-discrete", discrete?.Label ?? "N/A · Chưa có mức tải của GPU rời.");
-        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClock)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockHint)));
+        NotifyOverviewCpuClock();
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuRelativePerformance)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));

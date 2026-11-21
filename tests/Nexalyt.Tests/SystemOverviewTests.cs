@@ -93,12 +93,13 @@ public sealed class SystemOverviewTests
             Assert.AreEqual(inventory.Ram, ((TextBlock)rows[3].Children[2]).Text);
             Assert.AreEqual(inventory.Volume, ((TextBlock)rows[4].Children[2]).Text);
             Assert.AreEqual("Adapter A\nAdapter B\nAdapter C", model.Overview.GpuInventoryDetails);
+            Assert.AreEqual("Test processor", model.OverviewCpuModel);
             Assert.AreEqual("8 nhân · 16 luồng", model.Overview.ProcessorTopology);
             Assert.AreEqual("16 GiB lắp đặt", model.Overview.InstalledMemory);
             Assert.AreEqual("DDR5 · 4800 MT/s", model.Overview.MemoryConfiguration);
             Assert.AreEqual("NTFS", model.Overview.VolumeFileSystem);
             Assert.AreEqual("128 GiB", model.Overview.VolumeFreeCapacity);
-            Assert.AreEqual("3.6 GHz", model.OverviewCpuClock);
+            Assert.AreEqual("N/A", model.OverviewCpuClock);
             Assert.AreEqual("4800 MT/s", model.OverviewRamSpeed);
             Assert.AreEqual(2, model.Overview.MemoryDeviceCount);
             Assert.IsFalse(model.OverviewHasFirstDimmReading);
