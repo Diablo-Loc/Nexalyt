@@ -172,6 +172,7 @@ public sealed partial class MainViewModel
         // Aliases belong to their respective APIs. A matching ordinal does not identify the same device.
         var choices = new List<OverviewGpuChoice>(16);
         OverviewGpuChoice? discrete = null;
+        string? discreteModel = null;
         var currentNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in CounterRows)
         {
@@ -195,7 +196,11 @@ public sealed partial class MainViewModel
             var choice = new OverviewGpuChoice(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, false,
                 reading.Measurement.Value is { } role ? role == 1 : null);
             choices.Add(choice);
-            if (choice.Integrated == false) { discrete ??= choice; }
+            if (choice.Integrated == false && discrete is null)
+            {
+                discrete = choice;
+                discreteModel = reading.AdapterName;
+            }
         }
 
         if (choices.Count > 0 && Overview.DisplayAdapterNames.Count > 0)
@@ -209,6 +214,22 @@ public sealed partial class MainViewModel
         }
         ApplyOverviewGpuChoices(choices.Count == 0 ? _startupGpuChoices :
             OverviewGpuChoices.SequenceEqual(choices) ? OverviewGpuChoices : choices.AsReadOnly());
+        // Classification by a single agreed model is only for choosing a whole NVIDIA series.
+        // Every plotted number remains tied to its original NVML alias; never combine adapter readings across APIs.
+        if (discreteModel is not null &&
+            CounterRows.Count(row => row.Observation.Kind == PerformanceCounterKind.WindowsGpuIntegratedRole &&
+                string.Equals(row.Observation.AdapterName, discreteModel, StringComparison.Ordinal)) == 1)
+        {
+            OverviewGpuChoice? nvidia = null;
+            foreach (var choice in choices)
+            {
+                if (!choice.UsesNvml || choice.Label != discreteModel + " · NVIDIA") { continue; }
+                if (nvidia is not null) { nvidia = null; break; }
+                nvidia = choice;
+            }
+            discrete = nvidia ?? discrete;
+        }
+
         LiveTrend.SelectGpu(discrete?.Key ?? "pending-discrete", discrete?.Label ?? "N/A · Chưa có mức tải của GPU rời.");
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClock)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));

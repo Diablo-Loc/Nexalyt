@@ -51,6 +51,7 @@ public sealed class NativeGpuTests
         Assert.AreEqual("nvml-gpu-00", model.SelectedOverviewGpuKey);
         Assert.AreEqual("0", model.OverviewGpu!.ValueText);
         Assert.AreEqual("NVIDIA Fixture · NVIDIA", model.OverviewGpuStatus);
+        Assert.AreEqual("NVIDIA Fixture · NVIDIA", model.LiveTrend.GpuLabel);
         Assert.AreEqual("2 / 8 GiB", model.OverviewGpuMemory);
         Assert.AreEqual("3.4 GHz", model.OverviewCpuClock);
         Assert.AreEqual("Windows báo", model.OverviewCpuClockKind);
@@ -116,7 +117,7 @@ public sealed class NativeGpuTests
                 Reading(PerformanceCounterKind.WindowsCpuReportedClock, "cpu-clock-00", 3400),
                 Reading(PerformanceCounterKind.WindowsGpuSharedMaximum, "dxcore-gpu-00", 8L << 30),
                 Reading(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "dxcore-gpu-00", 128L << 20),
-                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0),
+                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0, "NVIDIA Fixture"),
                 Reading(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "dxcore-gpu-01", 4L << 30),
                 Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", 99),
             ]);
