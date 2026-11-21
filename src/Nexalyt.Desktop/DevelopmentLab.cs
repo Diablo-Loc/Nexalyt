@@ -34,22 +34,75 @@ public sealed class DevelopmentLab : IDisposable
         InvalidDataException { Message: "LabReparsePath" } => ("DeploymentLinkRejected", "Preview contains a linked path. Use a reviewed local deployment without linked paths."),
         InvalidDataException { Message: "LabArtifactMismatch" } => ("DeploymentIntegrityMismatch", "Preview files do not match the reviewed checksums. Request a verified build; do not bypass the integrity check."),
         InvalidDataException { Message: "LabRequiresUnelevatedWindowsX64" } => ("UnsupportedLaunchContext", "Preview requires Windows x64 and normal user permissions. Do not run as Administrator."),
-        InvalidDataException { Message: "LabDeploymentIncomplete" or "LabUnexpectedDeploymentEntry" or "LabUiDeploymentMismatch" } => ("DeploymentLayoutInvalid", "Preview files are incomplete or in an unexpected layout. Use the complete reviewed package."),
+        InvalidDataException { Message: "LabDeploymentIncomplete" or "LabUnexpectedDeploymentEntry" or "LabUiDeploymentMismatch" or "LabDeploymentLayoutInvalid" } => ("DeploymentLayoutInvalid", "Preview files are incomplete or in an unexpected layout. Use the complete reviewed package."),
         JsonException or FormatException => ("DeploymentManifestInvalid", "Preview activation data is invalid. Request deployment review; do not edit it to bypass checks."),
         _ => ("DeploymentVerificationFailed", "Preview safety checks could not finish. Request deployment review; no automatic retry or elevation."),
     };
+
+    private const string ProductCatalog = "Nexalyt.ProductCollector.sha256";
+
+    internal static bool IsProductBuild => typeof(DevelopmentLab).Assembly
+        .GetManifestResourceInfo(ProductCatalog) is not null;
+
+    // The release build hashes the fixed worker artifacts and embeds the catalog in the desktop assembly.
+    // The product never accepts a collector path, profile, or hash from a file next to the application.
+    internal static DevelopmentLab OpenProduct()
+    {
+        var lab = new DevelopmentLab();
+        try
+        {
+            var user = GetStandardUser();
+            using var catalog = typeof(DevelopmentLab).Assembly.GetManifestResourceStream(ProductCatalog)
+                ?? throw new InvalidDataException("ProductCollectorCatalogMissing");
+            using var reader = new StreamReader(catalog);
+            var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+            while (reader.ReadLine() is { } line)
+            {
+                var split = line.IndexOf('|');
+                if (hashes.Count >= 7 || split <= 0 || line.Length - split != 65 ||
+                    !hashes.TryAdd(line[..split], line[(split + 1)..]))
+                {
+                    throw new InvalidDataException("ProductCollectorCatalogInvalid");
+                }
+            }
+
+            var ui = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            var root = Path.GetDirectoryName(ui) ?? throw new InvalidDataException("LabDeploymentLayoutInvalid");
+            if (Path.GetFileName(ui) != "ui" || new DriveInfo(Path.GetPathRoot(root)!).DriveType != DriveType.Fixed)
+            {
+                throw new InvalidDataException("LabDeploymentLayoutInvalid");
+            }
+            CheckPath(ui, root, user);
+            var collector = Path.Combine(root, "collector");
+            CheckPath(collector, root, user);
+            lab.VerifyFiles(collector, "Nexalyt.CollectorHost", hashes, root, user);
+            lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), hashes);
+            lab.Profile = Nexalyt.Modules.Telemetry.CollectorProfile.Parse(
+                Nexalyt.Modules.Telemetry.CollectorProfile.CombinedName, Path.GetPathRoot(Environment.SystemDirectory));
+            lab.IsPrivatePreview = true;
+            lab.ExtendedSessions = true;
+            return lab;
+        }
+        catch { lab.Dispose(); throw; }
+    }
+
+    private static SecurityIdentifier GetStandardUser()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess || identity.User is not { } user ||
+            new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+        {
+            throw new InvalidDataException("LabRequiresUnelevatedWindowsX64");
+        }
+        return user;
+    }
 
     public static DevelopmentLab Open(string manifestPath, bool privatePreview = false)
     {
         var lab = new DevelopmentLab();
         try
         {
-            using var identity = WindowsIdentity.GetCurrent();
-            if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess ||
-                new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-            {
-                throw new InvalidDataException("LabRequiresUnelevatedWindowsX64");
-            }
+            var user = GetStandardUser();
             var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Nexalyt-PrivateLab");
             var path = Path.GetFullPath(manifestPath);
             if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
@@ -62,7 +115,7 @@ public sealed class DevelopmentLab : IDisposable
                 throw new InvalidDataException("LabRequiresLocalFixedVolume");
             }
             var parent = Path.GetDirectoryName(path)!;
-            CheckPath(path, root, identity.User!);
+            CheckPath(path, root, user);
             var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             lab._held.Add(file);
             if (file.Length is < 1 or > 16 * 1024) { throw new InvalidDataException("LabManifestBounds"); }
@@ -81,8 +134,8 @@ public sealed class DevelopmentLab : IDisposable
             {
                 throw new InvalidDataException("LabUiDeploymentMismatch");
             }
-            lab.VerifyFiles(ui, "Nexalyt", manifest.Ui, root, identity.User!);
-            lab.VerifyFiles(collector, "Nexalyt.CollectorHost", manifest.Collector, root, identity.User!);
+            lab.VerifyFiles(ui, "Nexalyt", manifest.Ui, root, user);
+            lab.VerifyFiles(collector, "Nexalyt.CollectorHost", manifest.Collector, root, user);
             if (lab.Profile.IncludesNativeGpu)
             {
                 if (!manifest.AllowGpuWake || manifest.SensorLibraries is null ||
@@ -93,7 +146,7 @@ public sealed class DevelopmentLab : IDisposable
                     manifest.SensorLibraries.Keys.Any(name => name is not ("dxcore.dll" or "nvml.dll" or "powrprof.dll" or "cfgmgr32.dll" or "user32.dll")))
                 { throw new InvalidDataException("GpuSourceConsentRequired"); }
                 foreach (var name in manifest.SensorLibraries.Keys)
-                { CheckPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), name), root, identity.User!); }
+                { CheckPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), name), root, user); }
             }
             else if (manifest.AllowGpuWake || manifest.SensorLibraries is not null)
             { throw new InvalidDataException("GpuSourceProfileMismatch"); }
@@ -104,7 +157,7 @@ public sealed class DevelopmentLab : IDisposable
                 var recordingRoot = Path.Combine(parent, "recordings");
                 if (!Directory.Exists(recordingRoot) || new DriveInfo(Path.GetPathRoot(recordingRoot)!).DriveFormat != "NTFS")
                 { throw new InvalidDataException("RecordingRootUnavailable"); }
-                CheckPath(recordingRoot, root, identity.User!, privateData: true); lab.RecordingRoot = recordingRoot;
+                CheckPath(recordingRoot, root, user, privateData: true); lab.RecordingRoot = recordingRoot;
             }
             lab.AutomatedTrial = manifest.AutomatedTrial;
             lab.ExtendedSessions = manifest.ExtendedSessions;

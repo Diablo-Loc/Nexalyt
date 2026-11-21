@@ -15,9 +15,11 @@ public partial class App : Application
         (string Code, string Guidance)? startupFailure = null;
         try
         {
-            if (!privatePreview && (e.Args.Length != 2 || e.Args[0] != "--cpu-ram-lab")) { throw new InvalidDataException("LabArgumentsInvalid"); }
+            if (!privatePreview && (DevelopmentLab.IsProductBuild || e.Args.Length != 2 || e.Args[0] != "--cpu-ram-lab")) { throw new InvalidDataException("LabArgumentsInvalid"); }
             var manifest = privatePreview ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "preview.json")) : e.Args[1];
-            _lab = await Task.Run(() => DevelopmentLab.Open(manifest, privatePreview));
+            _lab = await Task.Run(() => privatePreview && DevelopmentLab.IsProductBuild
+                ? DevelopmentLab.OpenProduct()
+                : DevelopmentLab.Open(manifest, privatePreview));
             provider = new IsolatedObservationProvider(_lab.Deployment, WindowsObservationProvider.ProviderId,
                 _lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: _lab.Profile.IsCombined, profile: _lab.Profile,
                 enablePerformanceCounters: _lab.Profile.IncludesPerformanceCounters, enableStorageHealth: _lab.Profile.IncludesStorageHealth,

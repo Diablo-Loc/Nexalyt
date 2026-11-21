@@ -1,6 +1,6 @@
 #requires -Version 7.2
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory)
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$Product)
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $root = Get-NexalytRoot
 $target = Assert-NexalytWritePath -Root $root -Path ([IO.Path]::GetFullPath($OutputDirectory, $root))
@@ -13,6 +13,17 @@ if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') { throw 'Canno
 [xml]$buildProperties = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
 $version = $buildProperties.Project.PropertyGroup.InformationalVersion
 if ($version -notmatch '^\d+\.\d+\.\d+-preview\.\d+$') { throw 'Preview version is invalid.' }
+# Build the worker first. The product desktop embeds its seven exact hashes.
+Invoke-NexalytEnvironment {
+    Invoke-NexalytDotnet -Arguments @('build','src/Nexalyt.CollectorHost/Nexalyt.CollectorHost.csproj','-c','Release','--no-restore','--no-incremental','--disable-build-servers')
+    $mode = if ($Product) { 'true' } else { 'false' }
+    Invoke-NexalytDotnet -Arguments @('build','src/Nexalyt.Desktop/Nexalyt.Desktop.csproj','-c','Release','--no-restore','--no-incremental','--no-dependencies','--disable-build-servers',"-p:NexalytProductBuild=$mode")
+}
+$activation = if ($Product) {
+    'Product candidate: checks the embedded collector catalog and trusted local path before bounded Live.'
+} else {
+    'Inactive: no preview.json/lab.json. Packaging grants no native execution.'
+}
 $shared = @('Nexalyt.Domain.dll','Nexalyt.Contracts.dll','Nexalyt.Modules.Telemetry.dll')
 $groups = @(@{ Folder = 'ui'; Project = 'Nexalyt.Desktop'; Assembly = 'Nexalyt' }, @{ Folder = 'collector'; Project = 'Nexalyt.CollectorHost'; Assembly = 'Nexalyt.CollectorHost' })
 $held = [Collections.Generic.List[IO.FileStream]]::new()
@@ -36,6 +47,34 @@ try {
         if ($frameworks.Count -ne $expected.Count -or @(Compare-Object $expected @($frameworks | ForEach-Object name)).Count -ne 0 -or @($frameworks | Where-Object { $_.version -ne '10.0.15' -or $_.name -notin $expected }).Count -ne 0) { throw 'Pinned runtime mismatch.' }
     }
     if ($entries.Count -ne 14) { throw 'Incomplete artifact set.' }
+    # Read the catalog from the built desktop without running it. Compare all seven worker digests.
+    $desktop = $entries | Where-Object RelativePath -ceq 'ui/Nexalyt.dll'
+    $assemblyBytes = [byte[]]::new($desktop.Bytes)
+    try { $desktop.Stream.ReadExactly($assemblyBytes) } finally { $desktop.Stream.Position = 0 }
+    $assembly = [Reflection.Assembly]::Load($assemblyBytes)
+    $catalog = $assembly.GetManifestResourceStream('Nexalyt.ProductCollector.sha256')
+    if (($null -ne $catalog) -ne $Product.IsPresent) {
+        if ($null -ne $catalog) { $catalog.Dispose() }
+        throw 'Desktop build mode and package mode do not match.'
+    }
+    if ($Product) {
+        $reader = [IO.StreamReader]::new($catalog)
+        try {
+            $hashes = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+            while ($null -ne ($line = $reader.ReadLine())) {
+                $pair = $line.Split('|', 2)
+                if ($pair.Count -ne 2 -or $hashes.Count -ge 7 -or !$hashes.TryAdd($pair[0], $pair[1])) {
+                    throw 'Embedded collector catalog is malformed.'
+                }
+            }
+            foreach ($entry in $entries | Where-Object RelativePath -clike 'collector/*') {
+                if (!$hashes.ContainsKey($entry.RelativePath.Substring(10)) -or
+                    $hashes[$entry.RelativePath.Substring(10)] -cne $entry.SHA256) {
+                    throw 'Embedded collector does not match packaged worker.'
+                }
+            }
+        } finally { $reader.Dispose() }
+    }
     [void][IO.Directory]::CreateDirectory($target)
     foreach ($entry in $entries) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $entry.RelativePath)
@@ -48,7 +87,7 @@ try {
     }
     $review = [ordered]@{
         Product = 'Nexalyt (System Performance Suite)'; Version = $version; Source = $revision; SDK = '10.0.404'; Runtime = '10.0.15'; Architecture = 'x64'
-        Activation = 'Inactive: no preview.json/lab.json. Packaging grants no native execution.'
+        Activation = $activation
         Accepted = $false; HR12 = 'Open'; M03 = 'Medium/Open'; G03 = 'Human Commercial review Pending'
         Files = @($entries | Select-Object RelativePath,Bytes,SHA256)
     } | ConvertTo-Json -Depth 5
@@ -76,10 +115,29 @@ Checksums establish integrity only; this is an unsigned development build.
 Sensor/accuracy/performance/endurance/supported-Windows qualification is incomplete.
 HR12/M03 remain Open; only the Product Owner accepts Phase 01.
 '@
+    if ($Product) {
+        $guide = @"
+Nexalyt Hardware Monitor - Windows x64 product candidate
+
+Extract the complete package to a private folder in your Windows profile on a
+local fixed drive. Keep ui and collector together. Open ui\Nexalyt.exe under
+your usual account. Requires .NET Desktop Runtime x64 10.0.15. Live starts
+after security and resource checks. It reads CPU, RAM, battery/AC,
+Windows-volume capacity and display inventory.
+
+Live stops at 600 samples or ten minutes. Close and reopen for a new session.
+Recording captures bounded RAM sessions independently of Live. History opens
+the captured samples. Sessions are cleared on close. Disk recording, NVML,
+PDH and NVMe health polling are off.
+
+Unsigned candidate. Public release, compatibility and Live resource targets
+are pending. package-review.json lists all fourteen artifact digests.
+"@
+    }
     foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = "Nexalyt $version" + [Environment]::NewLine + $guide })) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)
         $stream = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
         try { $bytes = [Text.UTF8Encoding]::new($false).GetBytes($item.Text + "`n"); $stream.Write($bytes) } finally { $stream.Dispose() }
     }
-    Write-Output "Inactive Nexalyt package verified:14 artifacts,source $revision. No process launched or runtime authority."
+    Write-Output "Nexalyt package verified:14 artifacts,source $revision. $activation"
 } finally { foreach ($stream in $held) { $stream.Dispose() } }
