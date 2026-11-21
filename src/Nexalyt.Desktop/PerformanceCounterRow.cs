@@ -52,7 +52,7 @@ public sealed class PerformanceCounterRow
             ValueText = number?.ToString("0.##", CultureInfo.InvariantCulture) ?? "N/A";
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
-            Scope = "Windows PDH · Mapped to its physical adapter through the Windows LUID.";
+            Scope = "Windows PDH · Chỉ thiết bị vật lý index 0 thuộc adapter có LUID khớp.";
             return;
         }
         if (PerformanceCounterReading.IsNativeGpu(reading.Kind)) { ProjectGpu(reading); return; }

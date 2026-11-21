@@ -215,8 +215,15 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             var factoryId = typeof(IDxFactory).GUID;
             if (DXCoreCreateAdapterFactory(in factoryId, out _factory) < 0) { return; }
             var listId = typeof(IDxList).GUID;
-            Guid[] filters = [new("8c47866b-7583-450d-f0f0-6bada895af4b")];
-            if (_factory.CreateAdapterList(1, filters, in listId, out _list) < 0) { return; }
+            var d3d11Graphics = new Guid("8c47866b-7583-450d-f0f0-6bada895af4b");
+            var d3d12Graphics = new Guid("0c9ece4d-2f6e-4f01-8c96-e89e331b47b1");
+            var status = _factory.CreateAdapterList(1, [mapOverviewAdapters ? d3d12Graphics : d3d11Graphics], in listId, out _list);
+            if (mapOverviewAdapters && (status < 0 || _list.GetAdapterCount() == 0))
+            {
+                if (_list is not null) { Marshal.FinalReleaseComObject(_list); _list = null; }
+                status = _factory.CreateAdapterList(1, [d3d11Graphics], in listId, out _list);
+            }
+            if (status < 0) { return; }
             var count = _list.GetAdapterCount(); if (count > 8) { throw new InvalidDataException("GpuAdapterLimit"); }
             var adapterId = typeof(IDxAdapter).GUID;
             for (uint index = 0; index < count; index++)
@@ -232,8 +239,9 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                     var node = _environment is not null && Property(adapter, 0, 8) is { } luid
                         ? CardEnvironmentReader.ResolveAdapterNode(luid) : null;
                     var alias = "dxcore-gpu-" + index.ToString("D2", CultureInfo.InvariantCulture);
+                    var physical = mapOverviewAdapters ? Property(adapter, 15, 4) : null;
                     if (mapOverviewAdapters && Property(adapter, 11, 1) is [1] &&
-                        Property(adapter, 15, 4) is { } physical && BinaryPrimitives.ReadUInt32LittleEndian(physical) == 1 &&
+                        (physical is null || BinaryPrimitives.ReadUInt32LittleEndian(physical) == 1) &&
                         Property(adapter, 0, 8) is { } identity)
                     {
                         // Equal LUIDs are ambiguous. Once ambiguous, keep the entry unusable for the whole session.

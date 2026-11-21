@@ -45,6 +45,8 @@ Actual .10 evidence (source 85712b5): release build clean, 933/933 tests and 27 
 
 Build 0.1.0-preview.11 adds a Windows PDH fallback for GPU usage and dedicated/shared memory in Overview. It only associates samples with an enumerated DXCore adapter by exact Windows LUID, after the driver identifies a single physical adapter. It rejects duplicate identities and ambiguous/invalid sampled engine rows. NVIDIA adapter-specific values continue to use NVML. The mapping is worker-only and no raw LUID is exported or recorded. The change adds no native import or driver.
 
+On this laptop .11 showed the registered Intel UHD name but no DXCore adapter telemetry. The .12 Overview requests the published DXCore Direct3D 12 graphics attribute first, with one Direct3D 11 fallback on an empty or rejected enumeration. It reports PDH physical-index-0 counters only for matching LUIDs on older drivers without a physical-count query, and still declines adapters reporting multiple physical devices. No names are used to join measurements.
+
 ## Phase 01 closed for development — 2026-11-20
 
 **Development status: Conditional Complete.** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.
