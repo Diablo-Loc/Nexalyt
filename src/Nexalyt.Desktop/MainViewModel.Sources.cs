@@ -116,11 +116,6 @@ public sealed partial class MainViewModel
     public string OverviewGpuDataHint => SelectedOverviewGpu.Key.StartsWith("pending-", StringComparison.Ordinal)
         ? "Tên do Windows báo. Chưa có số đo gắn với tên này."
         : "Mỗi số đo thuộc adapter do nguồn này báo. Tải Windows là tải engine cao nhất. Trạng thái ngủ chưa xác định.";
-    public string OverviewGpuPowerState => GpuValue(PerformanceCounterKind.WindowsGpuPowerState) is { } state
-        ? FormattableString.Invariant($"Nguồn điện · D{state:0}") : "Nguồn điện · N/A";
-    public string OverviewGpuPowerStateHint => GpuValue(PerformanceCounterKind.WindowsGpuPowerState) is not null
-        ? "Trạng thái nguồn gần nhất Windows báo cho adapter này. D3 gồm cả D3hot và D3cold."
-        : "Chưa có trạng thái nguồn Windows cho nguồn đo đang chọn.";
     public string OverviewGpuMemoryLabel => SelectedOverviewGpu.UsesNvml ? "VRAM dùng / tổng"
         : DxCoreSharedUsed is not null ? "RAM chung dùng / tối đa"
         : UseDxCoreDedicatedCapacity ? "Bộ nhớ riêng (DXCore)"
@@ -171,14 +166,14 @@ public sealed partial class MainViewModel
     {
         // Aliases belong to their respective APIs. A matching ordinal does not identify the same device.
         var choices = new List<OverviewGpuChoice>(16);
-        var chartKey = "pending-nvidia";
+        OverviewGpuChoice? discrete = null;
         var currentNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in CounterRows)
         {
             var reading = row.Observation;
             if (reading.Kind != PerformanceCounterKind.NvidiaUtilization) { continue; }
             var slot = int.Parse(reading.Alias.AsSpan(^2), CultureInfo.InvariantCulture) + 1;
-            if (choices.Count == 0) { chartKey = reading.Alias; }
+
             var label = reading.AdapterName is { } name ? $"{name} · NVIDIA" : $"NVIDIA {slot} · NVML";
             if (reading.AdapterName is { } nvidiaName) { currentNames.Add(nvidiaName); }
             choices.Add(new(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, true));
@@ -192,8 +187,10 @@ public sealed partial class MainViewModel
             var type = reading.Measurement.Value switch { 1 => "iGPU", 0 => "GPU rời", _ => "GPU" };
             var label = reading.AdapterName is { } name ? $"{type} · {name}" : $"{type} {slot} · Windows";
             if (reading.AdapterName is { } windowsName) { currentNames.Add(windowsName); }
-            choices.Add(new(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, false,
-                reading.Measurement.Value is { } role ? role == 1 : null));
+            var choice = new OverviewGpuChoice(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, false,
+                reading.Measurement.Value is { } role ? role == 1 : null);
+            choices.Add(choice);
+            if (choice.Integrated == false) { discrete ??= choice; }
         }
 
         if (choices.Count > 0 && Overview.DisplayAdapterNames.Count > 0)
@@ -207,7 +204,7 @@ public sealed partial class MainViewModel
         }
         ApplyOverviewGpuChoices(choices.Count == 0 ? _startupGpuChoices :
             OverviewGpuChoices.SequenceEqual(choices) ? OverviewGpuChoices : choices.AsReadOnly());
-        LiveTrend.SelectGpu(chartKey, "GPU 1 · NVIDIA");
+        LiveTrend.SelectGpu(discrete?.Key ?? "pending-discrete", discrete?.Label ?? "N/A · Chưa có mức tải của GPU rời.");
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClock)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
@@ -233,6 +230,7 @@ public sealed partial class MainViewModel
             var next = choices.FirstOrDefault(choice => choice.UsesNvml && CounterRows.Any(row =>
                 row.Observation.Alias == choice.Key && row.Observation.Kind == PerformanceCounterKind.NvidiaUtilization &&
                 row.Observation.Measurement.Value is not null));
+            next ??= choices.FirstOrDefault(choice => choice.Integrated == false);
             next ??= choices.FirstOrDefault(choice => choice.Integrated == true);
             _selectedOverviewGpuKey = (next ?? choices[0]).Key;
         }
@@ -246,8 +244,6 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpu)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuStatus)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuDataHint)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPowerState)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPowerStateHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuMemory)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuMemoryLabel)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuTemperature)));

@@ -266,7 +266,7 @@
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="95" /></Grid.ColumnDefinitions>
                   <StackPanel Margin="0,0,7,0" VerticalAlignment="Top">
-                    <StackPanel Orientation="Horizontal" ToolTip="Mức sử dụng CPU">
+                    <StackPanel Orientation="Horizontal" ToolTip="{Binding OverviewCpu.StatusText, FallbackValue=Chưa có số liệu CPU}">
                       <local:MetricDial Width="49" Height="49" Margin="0,0,8,0" IsHitTestVisible="False"
                           Value="{Binding OverviewCpu.NumericValue}" Track="{DynamicResource Nexalyt.ControlBrush}" Fill="{DynamicResource Nexalyt.CyanBrush}" />
                       <WrapPanel VerticalAlignment="Center">
@@ -333,7 +333,7 @@
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="95" /></Grid.ColumnDefinitions>
                   <StackPanel Margin="0,0,7,0" VerticalAlignment="Top">
-                    <StackPanel Orientation="Horizontal" ToolTip="Mức sử dụng RAM">
+                    <StackPanel Orientation="Horizontal" ToolTip="{Binding OverviewRam.StatusText, FallbackValue=Chưa có số liệu RAM}">
                       <local:MetricDial Width="49" Height="49" Margin="0,0,8,0" IsHitTestVisible="False"
                           Value="{Binding OverviewRam.NumericValue}" Track="{DynamicResource Nexalyt.ControlBrush}" Fill="{DynamicResource Nexalyt.VioletBrush}" />
                       <WrapPanel VerticalAlignment="Center">
@@ -438,8 +438,7 @@
                         </StackPanel>
                       </TextBlock.ToolTip>
                     </TextBlock>
-                    <TextBlock Text="{Binding OverviewGpuPowerState}" ToolTip="{Binding OverviewGpuPowerStateHint}"
-                               Style="{StaticResource Nexalyt.MetricNote}" />
+
                   </StackPanel>
                   <Border Grid.Column="1" Padding="8,0,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
                     <StackPanel VerticalAlignment="Top">
@@ -502,8 +501,8 @@
                               Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="CPU" ToolTip="Mức sử dụng CPU (%)" />
                     <CheckBox Content="RAM" IsChecked="{Binding LiveTrend.ShowRam, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.VioletBrush}"
                               Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="RAM" ToolTip="Mức sử dụng RAM vật lý (%)" />
-                    <CheckBox Content="GPU" IsChecked="{Binding LiveTrend.ShowGpu, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.PositiveBrush}"
-                              Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="GPU 1, card rời" ToolTip="Mức sử dụng GPU 1 (card rời) nếu nguồn có số liệu." />
+                    <CheckBox Content="GPU rời" IsChecked="{Binding LiveTrend.ShowGpu, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.PositiveBrush}"
+                              Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="GPU rời" ToolTip="{Binding LiveTrend.GpuLabel}" />
                     <CheckBox Content="Ổ đĩa I/O" IsChecked="{Binding LiveTrend.ShowDisk, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.StorageAccentBrush}"
                               Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="Ổ đĩa I/O" ToolTip="Đọc và ghi theo bộ đếm PDH, MB/s. Không phải phần trăm hoạt động." />
                   </StackPanel>
@@ -534,11 +533,11 @@
                       <TextBlock Text="{Binding LiveTrend.RamSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
                     </StackPanel>
                     <StackPanel Margin="0,0,6,0">
-                      <TextBlock Text="GPU 1 · %" Foreground="{DynamicResource Nexalyt.PositiveBrush}" FontWeight="SemiBold" />
+                      <TextBlock Text="GPU rời · %" Foreground="{DynamicResource Nexalyt.PositiveBrush}" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding LiveTrend.GpuSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
                     </StackPanel>
                     <StackPanel>
-                      <TextBlock Text="Ổ đĩa · MB/s" Foreground="{DynamicResource Nexalyt.StorageAccentBrush}" FontWeight="SemiBold"
+                      <TextBlock Text="Ổ đĩa" Foreground="{DynamicResource Nexalyt.StorageAccentBrush}" FontWeight="SemiBold"
                                  ToolTip="{Binding LiveTrend.DiskLabel}" />
                       <TextBlock Text="{Binding LiveTrend.ReadSummary, StringFormat='Đọc {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
                       <TextBlock Text="{Binding LiveTrend.WriteSummary, StringFormat='Ghi {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
@@ -561,23 +560,26 @@
               </DataTemplate>
             </GroupBox.HeaderTemplate>
             <StackPanel TextElement.FontSize="12">
-              <DockPanel Margin="0,0,0,3">
-                <Button DockPanel.Dock="Right" Content="_Làm mới" Click="OnRefreshProcesses" Padding="8,2"
-                        IsEnabled="{Binding CanRefreshProcesses}" AutomationProperties.Name="Làm mới danh sách tiến trình"
-                        Style="{DynamicResource Nexalyt.ActionButton}" />
-                <TextBlock Text="RAM cư trú · tối đa 5 tiến trình" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Nexalyt.MutedBrush}"
-                           ToolTip="Working set gồm cả các trang chia sẻ. Chỉ đọc khi bạn bấm Làm mới." />
-              </DockPanel>
-              <ItemsControl ItemsSource="{Binding ProcessResources}" AutomationProperties.Name="Tiến trình theo RAM cư trú">
+              <Grid Margin="0,0,0,3">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="58" /><ColumnDefinition Width="94" /><ColumnDefinition Width="49" /></Grid.ColumnDefinitions>
+                <TextBlock Text="Tiến trình" FontWeight="SemiBold" />
+                <TextBlock Grid.Column="1" Text="CPU" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="RAM" HorizontalAlignment="Right" ToolTip="Working set, gồm cả RAM chia sẻ." />
+                <TextBlock Grid.Column="3" Text="GPU" HorizontalAlignment="Right" ToolTip="Bản này chưa có nguồn GPU đáng tin cậy theo từng tiến trình." />
+              </Grid>
+              <ItemsControl ItemsSource="{Binding ProcessResources}" AutomationProperties.Name="Năm tiến trình theo RAM cư trú">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate DataType="{x:Type local:ProcessResourceRow}">
                     <Border Padding="0,3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
-                      <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding WorkingSetDisplay}"
-                                   Margin="8,0,0,0" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="58" /><ColumnDefinition Width="94" /><ColumnDefinition Width="49" /></Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                      </DockPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding CpuDisplay}" HorizontalAlignment="Right"
+                                   Foreground="{DynamicResource Nexalyt.AccentBrush}" ToolTip="Tỷ lệ CPU trên tổng năng lực máy giữa hai lần đo." />
+                        <TextBlock Grid.Column="2" Text="{Binding WorkingSetDisplay}" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                        <TextBlock Grid.Column="3" Text="N/A" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.MutedBrush}"
+                                   ToolTip="Chưa có nguồn GPU được xác minh theo tiến trình." />
+                      </Grid>
                     </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>

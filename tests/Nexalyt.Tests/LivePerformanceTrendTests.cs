@@ -86,12 +86,26 @@ public sealed class LivePerformanceTrendTests
         trend.SelectGpu("nvml-gpu-01", "NVIDIA 2 · NVML");
         Assert.AreEqual(71d, trend.Read(0).Gpu!.Value.Value);
         trend.SelectGpu("dxcore-gpu-00", "iGPU");
-        Assert.IsNull(trend.Read(0).Gpu);
+        Assert.IsNull(trend.Read(0).Gpu, "An iGPU load must not be graphed as discrete GPU.");
         Assert.AreEqual(0, trend.Stats(TrendSeries.Gpu).Count);
+        trend.SelectGpu("dxcore-gpu-01", "dGPU");
+        Assert.AreEqual(42d, trend.Read(0).Gpu!.Value.Value);
+        Assert.IsNull(trend.Read(1).Gpu);
         Assert.AreEqual(3d, trend.Read(2).Read!.Value.Value);
         trend.SetSnapshot(null);
         Assert.AreEqual(0, trend.RetainedFrameCount);
         Assert.IsNull(trend.EndUtc);
+    }
+
+    [TestMethod]
+    public void ProcessCpuNormalizesAgainstTotalCapacityAndRejectsInvalidDeltas()
+    {
+        var twoSeconds = TimeSpan.FromSeconds(2);
+        Assert.AreEqual(12.5, MainViewModel.ProcessCpuPercentage(0, twoSeconds.Ticks, twoSeconds, 8));
+        Assert.AreEqual(0d, MainViewModel.ProcessCpuPercentage(4, 4, twoSeconds, 8));
+        Assert.IsNull(MainViewModel.ProcessCpuPercentage(5, 4, twoSeconds, 8));
+        Assert.IsNull(MainViewModel.ProcessCpuPercentage(0, 1, TimeSpan.Zero, 8));
+        Assert.IsNull(MainViewModel.ProcessCpuPercentage(0, TimeSpan.FromSeconds(3).Ticks, twoSeconds, 1));
     }
 
     [TestMethod]
@@ -206,6 +220,10 @@ public sealed class LivePerformanceTrendTests
                 Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 28), Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 71),
                 Counter(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", 3_000_000), Counter(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", 0),
                 Counter(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-01", 50_000_000),
+                Counter(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1),
+                Counter(PerformanceCounterKind.WindowsGpuEngineLoad, "dxcore-gpu-00", 80),
+                Counter(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0),
+                Counter(PerformanceCounterKind.WindowsGpuEngineLoad, "dxcore-gpu-01", 42),
             ]);
         result = frame!.TryAttachSources(null, counters, null, null, out var attached);
         if (result != HistoryResult.Accepted) { throw new InvalidOperationException(result.ToString()); }

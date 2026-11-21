@@ -68,7 +68,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
     public string GpuSummary => _summaries[(int)TrendSeries.Gpu];
     public string ReadSummary => _summaries[(int)TrendSeries.Read];
     public string WriteSummary => _summaries[(int)TrendSeries.Write];
-    public string GpuLabel { get; private set; } = "Chưa có nguồn tải GPU";
+    public string GpuLabel { get; private set; } = "N/A · Chưa có mức tải của GPU rời.";
     public string DiskLabel => _diskAlias is null ? "Chưa có bộ đếm đọc/ghi" :
         "Ổ PDH " + (int.Parse(_diskAlias.AsSpan(^2), CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture) + " · MB/s";
     public int PlotRevision { get; private set; }
@@ -143,8 +143,9 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
 
     internal void SelectGpu(string alias, string label)
     {
-        if (alias.StartsWith("pending-", StringComparison.Ordinal) && Count != 0) { return; }
-        var key = alias.StartsWith("nvml-gpu-", StringComparison.Ordinal) ? alias : null;
+
+        var key = alias.StartsWith("nvml-gpu-", StringComparison.Ordinal) ||
+            alias.StartsWith("dxcore-gpu-", StringComparison.Ordinal) ? alias : null;
         if (_gpuAlias == key && GpuLabel == label) { return; }
         _gpuAlias = key;
         GpuLabel = label;
@@ -159,6 +160,8 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
         var cpu = CorePoint(frame, _cpuIndex);
         var ram = CorePoint(frame, _ramIndex);
         TrendPoint? gpu = null, read = null, write = null;
+        var windowsGpu = _gpuAlias?.StartsWith("dxcore-gpu-", StringComparison.Ordinal) == true;
+        var discrete = false;
         if ((_gpuAlias is not null || _diskAlias is not null) && frame.Sources?.Counters is { } counters)
         {
             foreach (var item in counters.Readings)
@@ -166,7 +169,11 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
                 switch (item.Kind)
                 {
                     case PerformanceCounterKind.NvidiaUtilization when item.Alias == _gpuAlias:
+                    case PerformanceCounterKind.WindowsGpuEngineLoad when item.Alias == _gpuAlias:
                         gpu = MakePoint(item.Measurement, counters.CaptureCompleted, anchor, "%");
+                        break;
+                    case PerformanceCounterKind.WindowsGpuIntegratedRole when item.Alias == _gpuAlias:
+                        discrete = item.Measurement.Quality == MeasurementQuality.Measured && item.Measurement.Value == 0;
                         break;
                     case PerformanceCounterKind.DiskReadBytesPerSecond when item.Alias == _diskAlias:
                         read = MakePoint(item.Measurement, counters.CaptureCompleted, anchor, "B/s");
@@ -178,7 +185,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
             }
         }
 
-        return new(cpu, ram, gpu, read, write);
+        return new(cpu, ram, windowsGpu && !discrete ? null : gpu, read, write);
     }
 
     private TrendPoint? CorePoint(HistoryFrame frame, int index)

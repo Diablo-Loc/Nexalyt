@@ -97,3 +97,9 @@ Release, lint, 926 regression tests, 42 source-boundary cases, eight lifecycle r
 The packaged desktop has a separate product startup path with its seven collector hashes embedded at build time. It starts the existing bounded combined read-only profile from a trusted local extraction with no lab manifest or command argument. The package compares the embedded catalog with the final worker files before copying. CPU/RAM, battery/AC, capacity of the Windows logical volume and display inventory are in scope. Independent RAM recording/history are retained. No product storage writer, PDH, NVML or NVMe probe is enabled. Inactive and authorized lab builds are still available independently.
 
 The candidate preserves the finite Preview cutoffs and resource guard. It needs actual startup/Live/RAM playback/cleanup validation against the exact packaged artifact. Phase 01 stays Conditional Complete. HR12, M03, Live performance, endorsement and public signing/release gates remain open. No Phase 02 work.
+
+## Live Dashboard follow-up 0.1.0-preview.3
+
+The product Overview samples up to five processes by resident RAM every two seconds while visible and Live. CPU is the change in processor time for the same PID and start time divided by elapsed monotonic time and logical CPU capacity. Missing or unreadable CPU remains N/A. Per-process GPU is N/A until a correctly attributed source is qualified. The chart accepts DXCore load only for a source-local adapter explicitly reported as discrete in that frame. The static MB/s axis caption and the GPU power-state line on the Overview are removed. Counter units remain in tooltips. CPU and RAM still use the existing hardware sampling cycle. No new native source, disk recording or extension of the existing session limits was enabled.
+
+Release build, lint, 927 regression tests and 27 packaging regressions passed. Live performance, HR12, M03 and public release qualification remain open.

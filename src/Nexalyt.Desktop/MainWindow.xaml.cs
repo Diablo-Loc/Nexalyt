@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, object> _darkBrushes = [];
     private int _powerPosted;
     private readonly bool _developmentLab;
+    private readonly bool _productProcessReadings = DevelopmentLab.IsProductBuild;
     private readonly Func<Task<DevelopmentLab.ProcessResources>> _readLabResources;
     private readonly TimeProvider _labTime;
     private readonly Func<bool> _labVisible;
@@ -131,10 +132,6 @@ public partial class MainWindow : Window
     private void OnMinimizeWindow(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     private void OnCloseWindow(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
-    private async void OnRefreshProcesses(object sender, RoutedEventArgs e)
-    {
-        if (!_closing) { await _viewModel.RefreshProcessResourcesAsync(_windowLifetime.Token); }
-    }
 
     private void OnShowSystemStatus(object sender, RoutedEventArgs e)
     {
@@ -286,6 +283,7 @@ public partial class MainWindow : Window
         {
             // A background power notification can retire admission after the UI readiness check.
             _freshnessTimer.Stop();
+            await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
             try { await _viewModel.StopForPowerTransitionAsync(); }
             catch (System.IO.IOException) { /* Keep cleanup-unconfirmed guidance visible. */ }
         }
@@ -670,7 +668,7 @@ public partial class MainWindow : Window
         if (_viewModel.CanClearHistory) { _viewModel.ClearHistory(); }
     }
 
-    private void OnFreshnessTick(object? sender, EventArgs e)
+    private async void OnFreshnessTick(object? sender, EventArgs e)
     {
         _viewModel.UpdateRecordingClock();
         _viewModel.ExpireDiagnostics();
@@ -679,6 +677,12 @@ public partial class MainWindow : Window
         if (!_viewModel.IsMinimized) { _viewModel.ExpireReadings(); }
         _viewModel.ExpireCounterReadings();
         _viewModel.FlushCounterPresentation();
+        if (_productProcessReadings && !_closing)
+        {
+            await _viewModel.UpdateProcessResourcesAsync(
+                LiveTab.IsSelected && !_viewModel.IsMinimized && _viewModel.LiveIndicator == "Live",
+                _windowLifetime.Token);
+        }
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
@@ -690,6 +694,7 @@ public partial class MainWindow : Window
         _ = Dispatcher.InvokeAsync(async () =>
         {
             _freshnessTimer.Stop();
+            await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
             try { await _viewModel.StopForPowerTransitionAsync(); }
             catch (System.IO.IOException) { /* StopAsync leaves explicit cleanup-unconfirmed state. */ }
         });

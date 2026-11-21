@@ -53,7 +53,7 @@ function Assert-NexalytNativeSource {
         if ($processHash -cne '46B3BB194DF34BA54346C3FDF6F538DBA5999253257531585C3D5BD06E3371EF') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
-    } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start|\.Kill\s*\(') {
+    } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
         throw "Forbidden system/dependency access: $RelativePath"
     }
     $workerBoundary = 'src/Nexalyt.Modules.Telemetry/CollectorWorker.cs'

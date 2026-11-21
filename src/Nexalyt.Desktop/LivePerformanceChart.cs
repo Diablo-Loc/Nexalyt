@@ -134,15 +134,15 @@ public sealed class LivePerformanceChart : Control
         drawing.DrawRectangle(Background, null, new Rect(RenderSize));
 
         var percentAxis = trend.ShowCpu || trend.ShowRam || trend.ShowGpu;
-        var diskAxis = trend.ShowDisk;
+        var diskAxis = trend.ShowDisk && (trend.Stats(TrendSeries.Read).Count > 0 || trend.Stats(TrendSeries.Write).Count > 0);
         var axisGutter = percentAxis || diskAxis ? 54 : 10;
         _plot = new Rect(axisGutter, 13, ActualWidth - 2 * axisGutter, ActualHeight - 54);
         var maxDisk = Math.Max(trend.Stats(TrendSeries.Read).Max, trend.Stats(TrendSeries.Write).Max);
-        var diskHasValues = trend.Stats(TrendSeries.Read).Count > 0 || trend.Stats(TrendSeries.Write).Count > 0;
+
         var diskScale = maxDisk > 0 ? maxDisk : 1;
         var divisions = _plot.Width >= 390 ? 5 : 3;
         DrawGrid(drawing, divisions, percentAxis);
-        if (diskAxis) { DrawDiskLabels(drawing, divisions, diskHasValues ? diskScale : 0); }
+        if (diskAxis) { DrawDiskLabels(drawing, divisions, diskScale); }
         for (var index = 0; index <= divisions; index++)
         {
             var fraction = index / (double)divisions;
@@ -213,7 +213,7 @@ public sealed class LivePerformanceChart : Control
                         new Point(_plot.Right + 6, y - 8), ActualWidth - _plot.Right - 6);
                 }
             }
-            Text(labels, "MB/s", new Point(_plot.Right + 6, ActualHeight - 18), ActualWidth - _plot.Right - 6);
+
         }
 
         drawing.DrawDrawing(_diskLabels);
