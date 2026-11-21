@@ -344,7 +344,7 @@ public sealed class PerformanceCounterProjectionTests
         model.FlushCounterPresentation();
 
         Assert.AreEqual("2.5 GHz", model.OverviewCpuClock);
-        Assert.AreEqual("Windows PDH", model.OverviewCpuClockKind);
+        Assert.AreEqual("Xung báo qua PDH", model.OverviewCpuClockKind);
         StringAssert.Contains(model.OverviewCpuRelativePerformance, "157");
         StringAssert.Contains(model.OverviewCpuRelativePerformance, "% danh định");
         StringAssert.Contains(model.OverviewCpuClockHint, "không phải xung hiệu dụng");

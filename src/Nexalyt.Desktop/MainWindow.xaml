@@ -379,28 +379,33 @@
                   </StackPanel>
                   <Border Grid.Column="1" Padding="8,0,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
                     <StackPanel VerticalAlignment="Top">
-                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="{Binding OverviewFirstDimmHint}">
+                      <DockPanel Margin="0,2" LastChildFill="True" Visibility="{Binding OverviewHasFirstDimmReading, Converter={StaticResource RamDeviceVisibility}}"
+                                ToolTip="{Binding OverviewFirstDimmHint}">
                         <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
                           <Grid>
                             <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}" Width="11" Height="14"
                                   Stretch="Uniform" StrokeThickness="1.55" HorizontalAlignment="Left" Margin="3,0,0,0" />
-                            <TextBlock Text="1" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Nexalyt.TemperatureBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,3,2" />
+
                           </Grid>
                         </Border>
-                        <TextBlock Text="{Binding OverviewFirstDimmTemperature}" Tag="{DynamicResource Nexalyt.TemperatureBrush}"
-                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Nhiệt RAM nguồn 1: {0}'}" />
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding OverviewFirstDimmTemperature}" Tag="{DynamicResource Nexalyt.TemperatureBrush}" Style="{StaticResource Nexalyt.SensorReading}" />
+                          <TextBlock Text="{Binding OverviewFirstDimmSource}" Style="{StaticResource Nexalyt.MetricNote}" />
+                        </StackPanel>
                       </DockPanel>
-                      <DockPanel Margin="0,2" LastChildFill="True" Visibility="{Binding OverviewHasSecondMemoryDevice, Converter={StaticResource RamDeviceVisibility}}"
+                      <DockPanel Margin="0,2" LastChildFill="True" Visibility="{Binding OverviewHasSecondDimmReading, Converter={StaticResource RamDeviceVisibility}}"
                                 ToolTip="{Binding OverviewSecondDimmHint}">
                         <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
                           <Grid>
                             <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}" Width="11" Height="14"
                                   Stretch="Uniform" StrokeThickness="1.55" HorizontalAlignment="Left" Margin="3,0,0,0" />
-                            <TextBlock Text="2" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Nexalyt.TemperatureBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,3,2" />
+
                           </Grid>
                         </Border>
-                        <TextBlock Text="{Binding OverviewSecondDimmTemperature}" Tag="{DynamicResource Nexalyt.TemperatureBrush}"
-                                   Style="{StaticResource Nexalyt.SensorReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Nhiệt RAM nguồn 2: {0}'}" />
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding OverviewSecondDimmTemperature}" Tag="{DynamicResource Nexalyt.TemperatureBrush}" Style="{StaticResource Nexalyt.SensorReading}" />
+                          <TextBlock Text="{Binding OverviewSecondDimmSource}" Style="{StaticResource Nexalyt.MetricNote}" />
+                        </StackPanel>
                       </DockPanel>
                       <DockPanel Margin="0,2" LastChildFill="True" ToolTip="Tốc độ RAM được cấu hình theo firmware (MT/s). Giá trị cập nhật khi mở ứng dụng.">
                         <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">

@@ -38,9 +38,9 @@ public sealed partial class MainViewModel
     private double? CpuPdhMhz => FindCardSensor(PerformanceCounterKind.WindowsPdhReportedFrequency)?.Observation.Measurement.Value;
     public string OverviewCpuClock => (CpuPdhMhz ?? CpuReportedMhz ?? Overview.ProcessorBootClockMHz) is { } mhz
         ? FormattableString.Invariant($"{mhz / 1000d:0.##} GHz") : "N/A";
-    public string OverviewCpuClockKind => CpuPdhMhz is not null ? "Windows PDH"
-        : CpuReportedMhz is not null ? "Windows báo"
-        : Overview.ProcessorBootClockMHz is not null ? "Lúc khởi động" : "Chưa có nguồn";
+    public string OverviewCpuClockKind => CpuPdhMhz is not null ? "Xung báo qua PDH"
+        : CpuReportedMhz is not null ? "Xung Windows báo"
+        : Overview.ProcessorBootClockMHz is not null ? "Xung lúc khởi động" : "Chưa có nguồn";
     public string OverviewCpuClockHint => CpuPdhMhz is not null || CpuReportedMhz is not null
         ? "Xung cao nhất Windows báo trong mẫu hiện tại. Đây không phải xung hiệu dụng."
         : Overview.ProcessorBootClockMHz is not null
@@ -53,11 +53,16 @@ public sealed partial class MainViewModel
     public string OverviewCpuPower => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
     public string? OverviewCpuSensorAvailability => OverviewCpuTemperature == "N/A" || OverviewCpuPower == "N/A"
         ? "Nhiệt / công suất · thiếu số đo" : null;
-    public string? OverviewDimmSensorAvailability => OverviewFirstDimmTemperature == "N/A" ||
-        (OverviewHasSecondMemoryDevice && OverviewSecondDimmTemperature == "N/A")
-        ? "Nhiệt RAM · thiếu số đo" : null;
+    public string? OverviewDimmSensorAvailability => !OverviewHasFirstDimmReading
+        ? "Nhiệt RAM · chưa có số đo theo thanh"
+        : Overview.MemoryDeviceCount >= 2 && !OverviewHasSecondDimmReading
+            ? "Nhiệt RAM · nguồn chỉ báo một thanh" : null;
     public string OverviewFirstDimmTemperature => FormatCardSensor(FindDimmSensor(0));
     public string OverviewSecondDimmTemperature => FormatCardSensor(FindDimmSensor(1));
+    public bool OverviewHasFirstDimmReading => FindDimmSensor(0) is not null;
+    public bool OverviewHasSecondDimmReading => FindDimmSensor(1) is not null;
+    public string? OverviewFirstDimmSource => DimmSource(FindDimmSensor(0));
+    public string? OverviewSecondDimmSource => DimmSource(FindDimmSensor(1));
     public string OverviewFirstDimmHint => DimmHint(FindDimmSensor(0));
     public string OverviewSecondDimmHint => DimmHint(FindDimmSensor(1));
     public string OverviewCpuThermalHint => PreviewProfile?.IncludesEnvironmentSensors != true
@@ -69,8 +74,12 @@ public sealed partial class MainViewModel
             _ => "Nhiệt độ và công suất do nguồn cảm biến CPU package cục bộ báo khi có giá trị.",
         };
     private PerformanceCounterRow? FindCardSensor(PerformanceCounterKind kind) => CounterRows.FirstOrDefault(row => row.Observation.Kind == kind);
-    private PerformanceCounterRow? FindDimmSensor(int index) => CounterRows.Where(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature)
+    private PerformanceCounterRow? FindDimmSensor(int index) => CounterRows
+        .Where(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature && row.Observation.Measurement.Value.HasValue)
         .ElementAtOrDefault(index);
+    private static string? DimmSource(PerformanceCounterRow? sensor) => sensor is null
+        ? null
+        : $"Nguồn {sensor.Observation.Alias}";
     private static string FormatCardSensor(PerformanceCounterRow? sensor) => sensor?.Observation.Measurement.Value is { } number
         ? $"{FormatMetricNumber(number)} {sensor.Unit}" : "N/A";
     private static string DimmHint(PerformanceCounterRow? sensor) => sensor is not null
@@ -78,7 +87,7 @@ public sealed partial class MainViewModel
         : "Nguồn RAM hiện tại chỉ báo dung lượng và thông tin firmware. Chưa có số đo nhiệt độ gắn với thanh RAM này.";
     public string OverviewRamSpeed => Overview.MemorySpeedMtPerSecond is { } speed
         ? FormattableString.Invariant($"{speed} MT/s") : "N/A";
-    public bool OverviewHasSecondMemoryDevice => Overview.MemoryDeviceCount >= 2 || FindDimmSensor(1) is not null;
+
     public string OverviewRamInstalled => Overview.InstalledMemory is { } installed
         ? Overview.MemoryDeviceCount is > 0 ? $"{installed} · {Overview.MemoryDeviceCount} thanh" : installed : "N/A";
     public string OverviewRamAvailable => FindOverviewCard("memory.physical.available") is { NumericValue: not null } available
@@ -168,22 +177,23 @@ public sealed partial class MainViewModel
         : "Mỗi số đo thuộc adapter do nguồn này báo. Tải Windows là tải engine cao nhất. Trạng thái ngủ chưa xác định.";
     public string OverviewGpuMemoryLabel => SelectedOverviewGpu.UsesNvml ? "VRAM dùng / tổng"
         : UseDxCoreDedicatedCapacity ? (PdhDedicatedUsed is null ? "Bộ nhớ riêng · Tổng" : "VRAM dùng / tổng")
-        : DxCoreSharedUsed is not null ? "RAM chung dùng / tối đa"
+        : DxCoreSharedUsed is not null ? (DxCoreSharedCapacity is null ? "RAM chung đang dùng" : "RAM chung dùng / tối đa")
         : DxCoreSharedCapacity is not null ? "RAM chung tối đa" : "Bộ nhớ GPU";
     public string OverviewGpuMemory => SelectedOverviewGpu.UsesNvml
         ? FormatPair(GpuValue(PerformanceCounterKind.NvidiaMemoryUsed), GpuValue(PerformanceCounterKind.NvidiaMemoryTotal), "GiB", 1073741824d)
         : UseDxCoreDedicatedCapacity ? PdhDedicatedUsed is { } dedicated
             ? FormatPair(dedicated, DxCoreDedicatedCapacity, "GiB", 1073741824d)
             : FormatGpuValue(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "GiB", 1073741824d)
-        : DxCoreSharedUsed is { } shared ? FormatPair(shared, DxCoreSharedCapacity, "GiB", 1073741824d)
+        : DxCoreSharedUsed is { } shared ? DxCoreSharedCapacity is { } sharedLimit
+            ? FormatPair(shared, sharedLimit, "GiB", 1073741824d)
+            : $"{FormatMetricNumber(shared / 1073741824d)} GiB"
         : FormatGpuValue(PerformanceCounterKind.WindowsGpuSharedMaximum, "GiB", 1073741824d);
     private double? DxCoreDedicatedCapacity => GpuValue(PerformanceCounterKind.WindowsGpuDedicatedCapacity);
     private double? DxCoreSharedUsed => GpuValue(PerformanceCounterKind.WindowsGpuSharedResident) ??
         GpuValue(PerformanceCounterKind.OverviewAdapterSharedBytes);
     private double? PdhDedicatedUsed => GpuValue(PerformanceCounterKind.OverviewAdapterDedicatedBytes);
     private double? DxCoreSharedCapacity => GpuValue(PerformanceCounterKind.WindowsGpuSharedMaximum);
-    private bool UseDxCoreDedicatedCapacity => DxCoreDedicatedCapacity is > 0 &&
-        (SelectedOverviewGpu.Integrated != true || DxCoreSharedCapacity is null);
+    private bool UseDxCoreDedicatedCapacity => SelectedOverviewGpu.Integrated != true && DxCoreDedicatedCapacity is > 0;
     private string GpuSensorHint(PerformanceCounterKind kind) => FindOverviewGpuCounter(kind)?.Observation.Measurement.Reason switch
     {
         "GpuSensorAccessDenied" => "Driver từ chối đọc cảm biến.",
@@ -305,7 +315,10 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewSecondDimmTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewFirstDimmHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewSecondDimmHint)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewHasSecondMemoryDevice)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewHasFirstDimmReading)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewHasSecondDimmReading)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewFirstDimmSource)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewSecondDimmSource)));
         NotifyOverviewGpuReadout();
     }
 

@@ -57,7 +57,7 @@ public sealed class NativeGpuTests
         Assert.AreEqual("NVIDIA Fixture · NVIDIA", model.LiveTrend.GpuLabel);
         Assert.AreEqual("2 / 8 GiB", model.OverviewGpuMemory);
         Assert.AreEqual("3.4 GHz", model.OverviewCpuClock);
-        Assert.AreEqual("Windows báo", model.OverviewCpuClockKind);
+        Assert.AreEqual("Xung Windows báo", model.OverviewCpuClockKind);
         Assert.AreEqual("42 °C", model.OverviewGpuTemperature);
         StringAssert.Contains(model.OverviewGpuDataHint, "Trạng thái ngủ chưa xác định");
 
