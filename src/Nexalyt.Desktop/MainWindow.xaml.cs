@@ -718,6 +718,9 @@ public partial class MainWindow : Window
                     Failed = failed,
                     Cause = failureCode,
                     ReadFailure = readFailureReason,
+                    CollectorReadFailure = collector?.LastReadFailure is { } diagnostic
+                        ? new { diagnostic.Stage, diagnostic.Cause, diagnostic.ElapsedMilliseconds, diagnostic.NativeErrorCode }
+                        : null,
                     Samples = _viewModel.MonitoringSamples,
                     HistoryFrames = _viewModel.HistoryFrameCount,
                     _viewModel.RecordedFrameCount,

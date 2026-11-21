@@ -91,6 +91,11 @@ internal static class Program
             {
                 var request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None);
                 var mode = request.ProviderId["fixture/".Length..];
+                if (IntelCpuAdvancedSensors.IsFixtureSource(request.ProviderId))
+                {
+                    var provider = new IntelAdvancedFixture(request.ProviderId);
+                    return await CollectorWorker.RunAsync(provider, input, output, request, TimeSpan.FromSeconds(2));
+                }
                 if (mode.StartsWith("health", StringComparison.Ordinal))
                 {
                     using var healthProvider = new HealthProvider(mode);
@@ -166,6 +171,37 @@ internal static class Program
             }
         }
         catch (EndOfStreamException) { return 0; }
+    }
+
+    private sealed class IntelAdvancedFixture(string id) : IObservationProvider
+    {
+        private readonly Guid _session = Guid.NewGuid();
+        private long _sequence;
+
+        public string Id => id;
+        public IReadOnlyList<MetricCapability> Capabilities { get; } = IntelCpuAdvancedSensors.CreateCatalog(2, 3);
+
+        public async ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken token)
+        {
+            var sequence = _sequence++;
+            if (id.EndsWith("/hang", StringComparison.Ordinal) && sequence > 0)
+            { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+            if (id.EndsWith("/fault", StringComparison.Ordinal) && sequence > 0)
+            { throw new IOException("FixtureFault"); }
+
+            var tick = Stopwatch.GetTimestamp();
+            var utc = DateTimeOffset.UtcNow;
+            var quality = id.EndsWith("/forged", StringComparison.Ordinal)
+                ? MeasurementQuality.Measured : MeasurementQuality.Synthetic;
+            return Capabilities.Select(metric =>
+            {
+                var warmup = sequence == 0 && metric.Unit == "MHz";
+                return new MetricObservation(_session, "cpu-package-00", "fixture-v1", metric, sequence, tick, tick,
+                    Stopwatch.Frequency, warmup || metric.Unit == "°C" ? null : Stopwatch.Frequency, 0,
+                    new Measurement(metric.MetricId, warmup ? null : metric.Unit switch { "°C" => 51d, "W" => 13d, _ => 830d },
+                        metric.Unit, utc, Id, warmup ? MeasurementQuality.Unavailable : quality, IntelCpuAdvancedSensors.FixtureMarker));
+            }).ToArray();
+        }
     }
 
     private static ManagedProvider CreateBootstrapProvider(Stream output)
