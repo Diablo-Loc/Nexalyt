@@ -39,6 +39,20 @@ public sealed class PdhReaderTests
         }
     }
     [TestMethod]
+    [DataRow("0,17", true, 0, 17, false)]
+    [DataRow("1,3", true, 1, 3, false)]
+    [DataRow("_Total", true, 0, 0, true)]
+    [DataRow("2,_Total", true, 2, 0, true)]
+    [DataRow("0,64", false, 0, 64, false)]
+    public void LogicalCpuCounterPreservesProcessorGroup(string instance, bool valid, int group, int processor, bool aggregate)
+    {
+        Assert.AreEqual(valid, OverviewPdhReader.TryLogicalProcessor(instance, out var actualGroup, out var actualProcessor, out var actualAggregate));
+        Assert.AreEqual(group, actualGroup);
+        Assert.AreEqual(processor, actualProcessor);
+        Assert.AreEqual(aggregate, actualAggregate);
+    }
+
+    [TestMethod]
     public void AdapterGpuPdhCorrelatesWindowsLuidAndRejectsAmbiguity()
     {
         Assert.IsTrue(OverviewPdhReader.TryReadAdapter("luid_0x00000004_0x0000192a_phys_0_eng_1_engtype_3D", out var id, out var suffix));

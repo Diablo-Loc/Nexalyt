@@ -1020,7 +1020,35 @@
           <StackPanel>
       <TextBlock Text="Hardware Monitor" Style="{StaticResource Nexalyt.PageTitle}" />
       <TextBlock Text="Graphics, disk activity and storage health by source." Style="{StaticResource Nexalyt.PageSubtitle}" />
-      <TextBlock Text="Current source readings" Style="{StaticResource Nexalyt.SectionTitle}" Margin="0,4,0,10" />
+      <TextBlock Text="Min / Max / Trung bình dùng các số đo hợp lệ còn trong lịch sử Live. UTC là thời điểm nguồn ghi nhận."
+                 TextWrapping="Wrap" Margin="0,0,0,10" />
+      <ItemsControl ItemsSource="{Binding SensorGroups}" AutomationProperties.Name="Cảm biến phần cứng theo thiết bị">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Expander Header="{Binding Name}" IsExpanded="{Binding Expanded, Mode=TwoWay}" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,0,0,8">
+              <DataGrid ItemsSource="{Binding Rows}" Style="{StaticResource Nexalyt.Table}" AutoGenerateColumns="False"
+                        MaxHeight="310" EnableColumnVirtualization="True" EnableRowVirtualization="True"
+                        VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
+                        IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" ClipboardCopyMode="None"
+                        AutomationProperties.Name="{Binding Name}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Cảm biến" Binding="{Binding Name}" />
+                  <DataGridTextColumn Header="Hiện tại" Binding="{Binding Current}" />
+                  <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" />
+                  <DataGridTextColumn Header="Min" Binding="{Binding Minimum}" />
+                  <DataGridTextColumn Header="Max" Binding="{Binding Maximum}" />
+                  <DataGridTextColumn Header="TB" Binding="{Binding Average}" />
+                  <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status}" />
+                  <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" />
+                  <DataGridTextColumn Header="UTC" Binding="{Binding Timestamp, StringFormat={}{0:HH:mm:ss.fff}}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Expander>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Expander Header="Dữ liệu gốc và chẩn đoán" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,0,0,8">
+      <StackPanel>
       <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemContainerStyle>
@@ -1161,6 +1189,8 @@
         </StackPanel>
       </GroupBox>
 
+      </StackPanel>
+      </Expander>
           </StackPanel>
           </ScrollViewer>
         </TabItem>

@@ -19,7 +19,7 @@ public enum PerformanceCounterKind
     WindowsGpuDedicatedCapacity, WindowsGpuSharedMaximum, WindowsGpuIntegratedRole,
     NvidiaMemoryTotal, NvidiaMemoryUsed, NvidiaTemperature, NvidiaCoreClock, NvidiaMemoryClock, NvidiaPower, NvidiaUtilization, WindowsGpuSharedResident, WindowsGpuEngineLoad, WindowsCpuReportedClock,
     WindowsGpuPowerState, ExternalCpuPackageTemperature, ExternalCpuPackagePower, ExternalDimmTemperature,
-    OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes
+    OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes, LogicalProcessorUtilization
 }
 
 public sealed class PerformanceCounterReading
@@ -56,6 +56,7 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.OverviewAdapterGpuLoad => ("gpu.pdh.engine.peak", "%", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewAdapterSharedBytes => ("gpu.pdh.memory.shared.usage", "B", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewAdapterDedicatedBytes => ("gpu.pdh.memory.dedicated.usage", "B", "Windows.PDH/v1"),
+        PerformanceCounterKind.LogicalProcessorUtilization => ("cpu.logical.utilization", "%", "Windows.PDH/v1"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
     public static bool IsNvidia(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization;
@@ -66,10 +67,18 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.WindowsGpuEngineLoad or PerformanceCounterKind.WindowsCpuReportedClock;
     public static bool IsEnvironmentSensor(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.WindowsGpuPowerState and <= PerformanceCounterKind.ExternalDimmTemperature;
     public static bool IsOverviewPdh(PerformanceCounterKind kind) =>
-        IsOverviewGpuPdh(kind) ||
+        kind == PerformanceCounterKind.LogicalProcessorUtilization || IsOverviewGpuPdh(kind) ||
         kind is PerformanceCounterKind.OverviewProcessGpu or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite;
     public static bool IsOverviewGpuPdh(PerformanceCounterKind kind) => kind is PerformanceCounterKind.OverviewAdapterGpuLoad
         or PerformanceCounterKind.OverviewAdapterSharedBytes or PerformanceCounterKind.OverviewAdapterDedicatedBytes;
+
+    public static bool TryLogicalProcessorAlias(ReadOnlySpan<char> alias, out int group, out int processor)
+    {
+        group = processor = 0;
+        return alias.Length == 10 && alias.StartsWith("cpu-", StringComparison.Ordinal) && alias[7] == '-' &&
+            int.TryParse(alias.Slice(4, 3), NumberStyles.None, CultureInfo.InvariantCulture, out group) && group < 256 &&
+            int.TryParse(alias[8..], NumberStyles.None, CultureInfo.InvariantCulture, out processor) && processor < 64;
+    }
 
     public static string ProcessGpuAlias(Guid session, int processId, long startUtcTicks)
     {
@@ -99,6 +108,7 @@ public sealed class PerformanceCounterReading
             PerformanceCounterKind.OverviewProcessGpu => alias.Length == 29 && alias.StartsWith("proc-", StringComparison.Ordinal) &&
                 alias.AsSpan(5).IndexOfAnyExcept(HexChars) < 0,
             PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite => alias == "disk-total",
+            PerformanceCounterKind.LogicalProcessorUtilization => TryLogicalProcessorAlias(alias, out _, out _),
             _ => alias.Length == prefix.Length + digits && alias.StartsWith(prefix, StringComparison.Ordinal) &&
                 int.TryParse(alias.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index) &&
                 index >= 0 && index < (cpuClock || cpuThermal ? 1 : dimm ? 16 : kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory || native ? 8 : 32),
@@ -143,7 +153,7 @@ public sealed class PerformanceCounterSnapshot
         "PdhMachineMetadataInvalid", "PdhMachinePathMismatch", "PdhMachineNameEmpty", "PdhMachineNameInvalid", "PdhMachinePathUnqualified",
         "PdhCounterLimit", "PdhGpuEngineLimit", "PdhDiskLimit", "PdhCounterRemoveFailed", "PdhInfoSizeInvalid", "PdhCounterInfoFailed",
         "PdhBufferChanged", "PdhInfoInvalid", "PdhInfoPointerInvalid", "PdhExpansionSizeInvalid", "PdhExpansionFailed",
-        "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable", "PdhGpuMemoryLimit",
+        "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable", "PdhGpuMemoryLimit", "PdhLogicalCpuUnavailable", "PdhLogicalCpuLimit",
         "ExternalSensorSourceUnavailable", "ExternalSensorNotReported", "ExternalSensorDataInvalid", "GpuSourceUnavailable", "GpuSourcePartialUnavailable", "GpuSensorUnsupported", "GpuSensorAccessDenied", "GpuSensorUnavailable", "GpuValueInvalid", "GpuDeviceRemoved", "GpuPowerReferenceUnavailable"
     };
 

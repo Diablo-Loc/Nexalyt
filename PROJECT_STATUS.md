@@ -59,6 +59,14 @@ External sampling recorded RC peaks of 338.45 MiB combined private bytes and 459
 
 Remaining mandatory work includes the memory budget, quiet allocation and responsiveness evidence, longer lifecycle/endurance and supported Windows matrix (M03), dGPU-wake evidence, independent commercial review (G03) and disk recording qualification (HR12). CPU package thermals/power and per-DIMM temperatures have no verified source on the current machine. Some iGPU telemetry and device-specific SMART/NVMe attributes remain outside the qualified sources. The local unsigned RC does not satisfy commercial release acceptance.
 
+## Shared Sensor Engine follow-through
+
+Version 0.1.0-rc.2 adds the local Windows PDH Processor Information % Processor Time wildcard to the same isolated read. Processor group and logical index are retained; aggregate, malformed, duplicate and over-limit cases are handled without inventing physical core identity. The channel uses the same 256 KiB reuse buffer and a 64 logical-processor ceiling. The Windows-reported clock remains distinct from actual/effective frequency.
+
+The grouped Hardware Monitor uses the same validated, bounded Live history as Overview and Recording. Sensor statistics use retained, valid numeric samples of the same metric and source-local device; unavailable values and categorical states do not enter the calculation. The screen computes its projection only while selected. There is no separate polling or historical sensor cache. Recording filtering keeps CPU and DIMM supplemental values with their selected groups.
+
+CPU package/core thermals and power, effective clock and DIMM thermals still lack a verified public source on this machine. LibreHardwareMonitor's Intel package path uses privileged MSR access and no compatible local WMI endpoint was found. HWiNFO shared memory is an optional third-party dependency with licensing and redistribution implications and is not integrated. The documented Windows MSFT_Disk-to-reliability-counter association remains a separate read-only candidate for mapped temperature/wear. Existing Windows health is a status, and previous raw NVMe readings do not prove a match to the system volume. Battery wear/power and optional Intel temperature/clock are not enabled. No new driver, elevation or external tool is part of this build.
+
 ## Phase 01 closed for development — 2026-11-20
 
 **Development status: Conditional Complete.** The Product Owner explicitly ended Phase 01 development after reviewing the open qualification items. The handoff is the bounded Development Preview. Qualification findings below carry forward to the release backlog. Prior passes, partials and failures retain their evidence and scope.

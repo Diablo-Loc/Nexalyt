@@ -69,8 +69,13 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
         // An unavailable warmup channel cannot downgrade valid values from another source.
         var quality = firstAvailable ? first.SourceQuality : next.SourceQuality;
         var timestamp = first.TimestampUtc > next.TimestampUtc ? first.TimestampUtc : next.TimestampUtc;
+        var logicalOverflow = first.Readings.Count + next.Readings.Count > PerformanceCounterSnapshot.MaximumReadings;
+        var readings = logicalOverflow
+            ? first.Readings.Where(row => row.Kind != PerformanceCounterKind.LogicalProcessorUtilization)
+            : first.Readings;
         return new(first.SessionId, first.ProviderId, first.Sequence, first.CaptureStarted, next.CaptureCompleted,
-            first.TimestampFrequency, timestamp, quality, first.Readings.Concat(next.Readings).ToArray(), first.Reason ?? next.Reason);
+            first.TimestampFrequency, timestamp, quality, readings.Concat(next.Readings).ToArray(),
+            logicalOverflow ? "PdhLogicalCpuLimit" : first.Reason ?? next.Reason);
     }
 
     public void Dispose()

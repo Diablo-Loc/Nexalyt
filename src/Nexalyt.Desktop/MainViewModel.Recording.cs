@@ -129,18 +129,27 @@ public sealed partial class MainViewModel
         if (frame.Sources is not { } sources) { return projected; }
         var gpu = selected.HasFlag(RecordingMetrics.Gpu);
         var disk = selected.HasFlag(RecordingMetrics.Disk);
-        var counters = gpu || disk ? sources.Counters : null;
-        if (counters is not null && gpu != disk)
+        var cpu = selected.HasFlag(RecordingMetrics.Cpu);
+        var ram = selected.HasFlag(RecordingMetrics.Ram);
+        var counters = gpu || disk || cpu || ram ? sources.Counters : null;
+        if (counters is not null)
         {
-            var readings = counters.Readings.Where(reading =>
-                (reading.Kind is PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.DiskWriteBytesPerSecond or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite) == disk).ToArray();
+            var readings = counters.Readings.Where(reading => reading.Kind switch
+            {
+                PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.DiskWriteBytesPerSecond or
+                    PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite => disk,
+                PerformanceCounterKind.LogicalProcessorUtilization or PerformanceCounterKind.WindowsCpuReportedClock or
+                    PerformanceCounterKind.ExternalCpuPackageTemperature or PerformanceCounterKind.ExternalCpuPackagePower => cpu,
+                PerformanceCounterKind.ExternalDimmTemperature => ram,
+                _ => gpu,
+            }).ToArray();
             counters = readings.Length == 0 ? null : new PerformanceCounterSnapshot(counters.SessionId, counters.ProviderId,
                 counters.Sequence, counters.CaptureStarted, counters.CaptureCompleted, counters.TimestampFrequency,
                 counters.TimestampUtc, counters.SourceQuality, readings, counters.Reason);
         }
 
         return projected!.TryAttachSources(gpu ? sources.Inventory : null, counters, disk ? sources.Storage : null,
-            gpu || disk ? sources.CounterState : null, out var result) == HistoryResult.Accepted ? result : null;
+            gpu || disk || cpu || ram ? sources.CounterState : null, out var result) == HistoryResult.Accepted ? result : null;
     }
 
     private readonly IRecordingSessionStore? _fileStore;

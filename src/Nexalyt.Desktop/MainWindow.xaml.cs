@@ -127,6 +127,7 @@ public partial class MainWindow : Window
         {
             DashboardTabs.SelectionChanged += OnDashboardTabChanged;
             _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected);
+            _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
         }
         Loaded += OnLoaded;
         Closing += OnClosing;
@@ -330,6 +331,7 @@ public partial class MainWindow : Window
         if (ReferenceEquals(e.Source, DashboardTabs))
         {
             _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected);
+            _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
         }
     }
 
@@ -690,6 +692,7 @@ public partial class MainWindow : Window
         if (!_viewModel.IsMinimized) { _viewModel.ExpireReadings(); }
         _viewModel.ExpireCounterReadings();
         _viewModel.FlushCounterPresentation();
+        _viewModel.RefreshSensorPage();
         if (_productProcessReadings && !_closing)
         {
             await _viewModel.UpdateProcessResourcesAsync(

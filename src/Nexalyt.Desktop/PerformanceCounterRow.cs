@@ -11,6 +11,17 @@ public sealed class PerformanceCounterRow
     {
         ArgumentNullException.ThrowIfNull(reading);
         Observation = reading;
+        if (reading.Kind == PerformanceCounterKind.LogicalProcessorUtilization)
+        {
+            PerformanceCounterReading.TryLogicalProcessorAlias(reading.Alias, out var group, out var processor);
+            Name = $"Tải CPU logic {group}:{processor}";
+            Unit = "%";
+            ValueText = reading.Measurement.Value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "N/A";
+            Quality = reading.Measurement.Quality;
+            Reason = reading.Measurement.Reason ?? string.Empty;
+            Scope = "Windows Processor Information. Nhóm và số CPU logic do Windows cấp, không phải số nhân vật lý.";
+            return;
+        }
         if (reading.Kind == PerformanceCounterKind.WindowsCpuReportedClock)
         {
             Name = "Highest processor clock reported by Windows";

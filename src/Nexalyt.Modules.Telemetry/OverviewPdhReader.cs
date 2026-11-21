@@ -18,9 +18,10 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
 {
     private const int MaximumEngines = 2048;
     private const int MaximumProcesses = 96;
+    private const int MaximumLogicalProcessors = 64;
     private const int EngineItemBytes = 24;
     private readonly byte[] _buffer = new byte[PdhReader.MaximumBufferBytes];
-    private nint _query, _gpu, _read, _write, _shared, _dedicated;
+    private nint _query, _gpu, _read, _write, _shared, _dedicated, _logicalCpu;
     private bool _opened;
     private long? _previous;
     private DateTimeOffset _previousUtc;
@@ -59,6 +60,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
                 _read = Add(@"\PhysicalDisk(_Total)\Disk Read Bytes/sec");
                 _write = Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");
                 _gpu = Add(@"\GPU Engine(*)\Utilization Percentage");
+                _logicalCpu = Add(@"\Processor Information(*)\% Processor Time");
                 if (adapterAliases is { Count: > 0 })
                 {
                     _shared = Add(@"\GPU Adapter Memory(*)\Shared Usage");
@@ -67,7 +69,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
             }
         }
 
-        if (_query == 0 || (_read == 0 && _write == 0 && _gpu == 0)) { return "PdhCounterUnavailable"; }
+        if (_query == 0 || (_read == 0 && _write == 0 && _gpu == 0 && _logicalCpu == 0)) { return "PdhCounterUnavailable"; }
         if (api.Collect(_query) != 0)
         {
             _previous = null;
@@ -91,8 +93,65 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
             AddAdapterMemory(_shared, PerformanceCounterKind.OverviewAdapterSharedBytes, utc, values, adapterAliases);
             AddAdapterMemory(_dedicated, PerformanceCounterKind.OverviewAdapterDedicatedBytes, utc, values, adapterAliases);
         }
-        return hasRead && hasWrite && hasGpu ? null :
-            values.Count == 0 ? "PdhCounterUnavailable" : "PdhPartialUnavailable";
+        var cpuIssue = AddLogicalCpu(utc, values);
+        return cpuIssue ?? (hasRead && hasWrite && hasGpu ? null :
+            values.Count == 0 ? "PdhCounterUnavailable" : "PdhPartialUnavailable");
+    }
+
+    private string? AddLogicalCpu(DateTimeOffset utc, List<PerformanceCounterReading> values)
+    {
+        var bytes = (uint)_buffer.Length;
+        if (_logicalCpu == 0 || api.ReadArray(_logicalCpu, _buffer, ref bytes, out var count, out var address) != 0 ||
+            bytes > _buffer.Length || count > bytes / EngineItemBytes) { return "PdhLogicalCpuUnavailable"; }
+        var span = _buffer.AsSpan(0, (int)bytes);
+        var length = (int)count * EngineItemBytes;
+        var first = values.Count;
+        var seen = new HashSet<(int, int)>();
+        for (var i = 0; i < length; i += EngineItemBytes)
+        {
+            var item = span.Slice(i, EngineItemBytes);
+            if (!TryGetName(span, item, length, address, out var name) ||
+                !TryLogicalProcessor(name, out var group, out var processor, out var aggregate))
+            {
+                values.RemoveRange(first, values.Count - first);
+                return "PdhLogicalCpuUnavailable";
+            }
+            if (aggregate) { continue; }
+            if (!seen.Add((group, processor)) || seen.Count > MaximumLogicalProcessors)
+            {
+                values.RemoveRange(first, values.Count - first);
+                return "PdhLogicalCpuLimit";
+            }
+            var status = BinaryPrimitives.ReadUInt32LittleEndian(item[8..]);
+            var value = BinaryPrimitives.ReadDoubleLittleEndian(item[16..]);
+            var alias = string.Create(CultureInfo.InvariantCulture, $"cpu-{group:000}-{processor:00}");
+            if (status <= 1 && value is >= 0 and <= 100)
+            {
+                values.Add(Reading(PerformanceCounterKind.LogicalProcessorUtilization, alias, value, utc));
+            }
+            else
+            {
+                var (metric, unit, source) = PerformanceCounterReading.Specification(PerformanceCounterKind.LogicalProcessorUtilization);
+                values.Add(new(PerformanceCounterKind.LogicalProcessorUtilization, alias,
+                    new(metric, null, unit, utc, source, MeasurementQuality.Unavailable, "PdhCounterUnavailable")));
+            }
+        }
+        return seen.Count > 0 ? null : "PdhLogicalCpuUnavailable";
+    }
+
+    internal static bool TryLogicalProcessor(ReadOnlySpan<char> name, out int group, out int processor, out bool aggregate)
+    {
+        group = processor = 0;
+        aggregate = name.SequenceEqual("_Total");
+        if (aggregate) { return true; }
+        var separator = name.IndexOf(',');
+        if (separator is < 1 or > 3 ||
+            !int.TryParse(name[..separator], NumberStyles.None, CultureInfo.InvariantCulture, out group) || group >= 256)
+        { return false; }
+        var suffix = name[(separator + 1)..];
+        aggregate = suffix.SequenceEqual("_Total");
+        return aggregate || (suffix.Length <= 2 &&
+            int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out processor) && processor < 64);
     }
 
     private nint Add(string path) => api.AddEnglish(_query, path, out var handle) == 0 ? handle : 0;
