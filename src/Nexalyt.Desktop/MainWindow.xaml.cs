@@ -34,7 +34,9 @@ public partial class MainWindow : Window
     private readonly bool _developmentLab;
     internal bool WriteOverviewEvidence { get; init; }
     internal bool EnableIntelCpu { get; init; }
-    private readonly CancellationTokenSource _intelCpuStop = new();
+    private CancellationTokenSource? _intelCpuStop;
+    private IntelCpuLiveSession.Frame? _intelCpuResource;
+    private bool _intelCpuExitUnconfirmed;
     private Task? _intelCpuTask;
     private object? _intelCpuEvidence;
     internal CollectorDeployment? IntelUhdDeployment { get; init; }
@@ -396,12 +398,19 @@ public partial class MainWindow : Window
         if (!_viewModel.CanResumePreview || _developmentTrialTask?.IsCompleted == false) { return; }
         _developmentTrialTask = null;
         _trialStopRequested = false;
+        if (EnableIntelCpu && !_intelCpuExitUnconfirmed)
+        {
+            await StopIntelCpuAsync();
+            if (_closing) { return; }
+            if (!_intelCpuExitUnconfirmed) { _intelCpuTask = null; }
+        }
         await StartPrivatePreviewAsync();
     }
 
     private async void OnStopMonitoring(object sender, RoutedEventArgs e)
     {
         if (ReferenceEquals(sender, PauseLiveButton)) { _viewModel.MarkOperatorPause(); }
+        var cpuStop = StopIntelCpuAsync();
         _trialStopRequested = true;
         try
         {
@@ -410,6 +419,7 @@ public partial class MainWindow : Window
             if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
             await stop;
             if (_developmentTrialTask is { } trial) { await trial; }
+            await cpuStop;
         }
         catch (System.IO.IOException) { /* Keep unconfirmed-cleanup guidance visible. */ }
     }
@@ -492,12 +502,14 @@ public partial class MainWindow : Window
             }
             var worker = _viewModel.IsolatedCollector?.Resources;
             var storage = _viewModel.RecordingWorkerResources;
+            var cpu = _intelCpuResource;
             var previousPoints = budget.Points.Count;
             var elapsedMs = Elapsed().TotalMilliseconds;
             budget.Add(elapsedMs, ui, worker is { } sample
                 ? new(sample.CpuTime.TotalMilliseconds, sample.WorkingSetBytes, sample.PrivateBytes, sample.Handles) : null,
                 ui.DispatchReadyTimestamp is { } ready ? TimeProvider.System.GetElapsedTime(ready).TotalMilliseconds : null,
-                storage is { } fileWorker ? new(fileWorker.CpuTime.TotalMilliseconds, fileWorker.WorkingSetBytes, fileWorker.PrivateBytes, fileWorker.Handles) : null);
+                storage is { } fileWorker ? new(fileWorker.CpuTime.TotalMilliseconds, fileWorker.WorkingSetBytes, fileWorker.PrivateBytes, fileWorker.Handles) : null,
+                cpu is null ? null : new(cpu.CpuMs, 0, cpu.PrivateBytes, 0));
             if (budget.Points.Count > previousPoints) { _viewModel.RecordDiagnosticResources(budget.Points[^1]); }
             if (budget.FailureCode is { } reason)
             {
@@ -743,6 +755,7 @@ public partial class MainWindow : Window
                     Live = liveEvidence,
                     IntelUhd = _intelUhdEvidence,
                     IntelCpu = _intelCpuEvidence,
+                    IntelCpuExitUnconfirmed = _intelCpuExitUnconfirmed,
                     IntelUhdCleanupPending = _intelUhdWorker?.CleanupPending,
                     IntelUhdWorkerExitCode = _intelUhdWorker?.LastExitCode,
                     Resources = budget.Points
@@ -789,22 +802,40 @@ public partial class MainWindow : Window
         if (!EnableIntelCpu || _closing) { return; }
         if (_viewModel.LiveIndicator != "Live")
         {
-            if (_intelCpuTask is not null) { _intelCpuStop.Cancel(); }
+            _intelCpuStop?.Cancel();
             _viewModel.PresentIntelCpu(null);
             return;
         }
         _viewModel.ExpireIntelCpu();
-        _intelCpuTask ??= RunIntelCpuAsync();
+        if (_intelCpuTask is null && !_intelCpuExitUnconfirmed)
+        {
+            _intelCpuStop = new CancellationTokenSource();
+            _intelCpuTask = RunIntelCpuAsync(_intelCpuStop.Token);
+        }
     }
 
-    private async Task RunIntelCpuAsync()
+    private async Task StopIntelCpuAsync()
     {
-        var token = _intelCpuStop.Token;
+        _intelCpuStop?.Cancel();
+        _viewModel.PresentIntelCpu(null);
+        if (_intelCpuTask is not { } running) { return; }
+        try { await running.WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (TimeoutException) { _intelCpuExitUnconfirmed = true; }
+        if (running.IsCompleted)
+        {
+            _intelCpuStop?.Dispose();
+            _intelCpuStop = null;
+        }
+    }
+
+    private async Task RunIntelCpuAsync(CancellationToken token)
+    {
         try
         {
             await Task.Run(() => IntelCpuLiveSession.RunAsync(frame => Dispatcher.InvokeAsync(() =>
             {
                 if (_closing || token.IsCancellationRequested || _viewModel.LiveIndicator != "Live") { return; }
+                _intelCpuResource = frame;
                 _viewModel.PresentIntelCpu(frame);
                 if (WriteOverviewEvidence)
                 {
@@ -816,14 +847,19 @@ public partial class MainWindow : Window
                         _viewModel.OverviewCpuEffectiveClock,
                     };
                 }
-            }).Task, token));
+            }).Task, token), token);
         }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
             Win32Exception or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
         {
-            _viewModel.PresentIntelCpu(null);
+            _intelCpuExitUnconfirmed |= error is System.IO.IOException { Message: "CpuHelperExitUnconfirmed" };
             if (WriteOverviewEvidence && !token.IsCancellationRequested)
             { _intelCpuEvidence = new { Failure = error.GetType().Name }; }
+        }
+        finally
+        {
+            _intelCpuResource = null;
+            _viewModel.PresentIntelCpu(null);
         }
     }
 
@@ -920,8 +956,10 @@ public partial class MainWindow : Window
         {
             _freshnessTimer.Stop();
             await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
+            var cpuStop = StopIntelCpuAsync();
             try { await _viewModel.StopForPowerTransitionAsync(); }
             catch (System.IO.IOException) { /* StopAsync leaves explicit cleanup-unconfirmed state. */ }
+            await cpuStop;
         });
     }
 
@@ -948,7 +986,7 @@ public partial class MainWindow : Window
         _closing = true;
         DetachPowerEvents();
         _freshnessTimer.Stop();
-        _intelCpuStop.Cancel();
+        var cpuStop = StopIntelCpuAsync();
         // Close/publication fence must precede guard cancellation; keep ownership while both drain.
         try
         {
@@ -968,6 +1006,7 @@ public partial class MainWindow : Window
             _closing = false;
             return;
         }
+        await cpuStop;
         if (_developmentTrialTask is { } trial) { await trial; }
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
@@ -986,7 +1025,7 @@ public partial class MainWindow : Window
         Loaded -= OnLoaded;
         _windowLifetime.Cancel();
         _windowLifetime.Dispose();
-        _intelCpuStop.Dispose();
+        _intelCpuStop?.Dispose();
         Closing -= OnClosing;
         Closed -= OnClosed;
     }

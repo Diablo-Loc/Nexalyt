@@ -33,22 +33,7 @@ public sealed partial class MainViewModel
         ? _time.GetElapsedTime(start).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
         : "—";
 
-    public string OverviewCpuLabel => Overview.ProcessorTopology ?? OverviewCpuSummary;
     public string? OverviewCpuModel => Overview.CpuInventory;
-    public string? OverviewCpuPeakLogicalLoad
-    {
-        get
-        {
-            var peak = -1d;
-            foreach (var row in CounterRows)
-            {
-                if (row.Observation is
-                    { Kind: PerformanceCounterKind.LogicalProcessorUtilization, Measurement: { Quality: MeasurementQuality.Measured, Value: { } load } })
-                { peak = Math.Max(peak, load); }
-            }
-            return peak >= 0 ? $"Luồng bận nhất · {FormatMetricNumber(peak)}%" : null;
-        }
-    }
     private double? CpuReportedMhz => CounterRows.FirstOrDefault(row => row.Observation.Kind == PerformanceCounterKind.WindowsCpuReportedClock)?.Observation.Measurement.Value;
     private double? CpuPdhMhz => FindCardSensor(PerformanceCounterKind.WindowsPdhReportedFrequency)?.Observation.Measurement.Value;
     public string OverviewCpuClock => (CpuPdhMhz ?? CpuReportedMhz ?? Overview.ProcessorBootClockMHz) is { } mhz
@@ -76,7 +61,6 @@ public sealed partial class MainViewModel
         _intelCpuReceived = _time.GetTimestamp();
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuSensorAvailability)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuEffectiveClock)));
     }
@@ -96,8 +80,6 @@ public sealed partial class MainViewModel
     public string OverviewCpuPower => IntelCpu?.PackageW is { } watts
         ? $"{FormatMetricNumber(watts)} W"
         : FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
-    public string? OverviewCpuSensorAvailability => OverviewCpuTemperature == "N/A" || OverviewCpuPower == "N/A"
-        ? "Nhiệt / công suất · thiếu số đo" : null;
     public string? OverviewDimmSensorAvailability => !OverviewHasFirstDimmReading
         ? "Nhiệt RAM · chưa có số đo theo thanh"
         : Overview.MemoryDeviceCount >= 2 && !OverviewHasSecondDimmReading
@@ -400,10 +382,8 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuRelativePerformance)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPeakLogicalLoad)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
-        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuSensorAvailability)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewDimmSensorAvailability)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewFirstDimmTemperature)));

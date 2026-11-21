@@ -10,15 +10,17 @@ namespace Nexalyt.Desktop;
 
 internal static class IntelCpuLiveSession
 {
-    private const string HelperHash = "AB7BD6A963DC94647F9038A465E9F580846A491B529F16AFFA087279BF222627";
+    private const string HelperHash = "AD39F0AEAA0264233ACCAFE21CC27A3069D1161A9A86458AA297F4338CE136BA";
     private const int MaximumFrameBytes = 4096;
+    private const int MaximumSamples = 600;
+    private const int MaximumDurationSeconds = 600;
     private static readonly JsonSerializerOptions Format = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
     };
 
-    internal sealed record Frame(int Sample, double? PackageC, double? PackageW, Core[] Cores, Logical[] Logical);
+    internal sealed record Frame(int Sample, double? PackageC, double? PackageW, Core[] Cores, Logical[] Logical, long CpuMs, long PrivateBytes);
     internal sealed record Core(int Group, int FirstLogical, double? C);
     internal sealed record Logical(int Group, int Index, double? EffectiveMHz);
 
@@ -26,7 +28,7 @@ internal static class IntelCpuLiveSession
     {
         var root = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         var directory = Path.Combine(root, "Nexalyt");
-        var path = Path.Combine(directory, "intel-cpu-live.exe");
+        var path = Path.Combine(directory, "intel-cpu-monitor.exe");
         var name = "Nexalyt-IntelCpu-" + Guid.NewGuid().ToString("N");
         using var pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -64,21 +66,28 @@ internal static class IntelCpuLiveSession
             var single = new byte[1];
             int[]? coreMap = null;
             int[]? logicalMap = null;
-            for (var sequence = 0; sequence < 8; sequence++)
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+            lifetime.CancelAfter(TimeSpan.FromSeconds(MaximumDurationSeconds));
+            long previousCpuMs = 0;
+            for (var sequence = 0; sequence < MaximumSamples; sequence++)
             {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(2));
                 var count = 0;
+                // A normal EOF is allowed between frames only.
+                if (await buffer.ReadAsync(single, timeout.Token).ConfigureAwait(false) == 0) { break; }
                 while (true)
                 {
-                    if (await buffer.ReadAsync(single, timeout.Token).ConfigureAwait(false) != 1)
-                    { throw new IOException("CpuHelperFrameMissing"); }
                     if (single[0] == (byte)'\n') { break; }
                     if (count == frame.Length) { throw new IOException("CpuHelperFrameTooLarge"); }
                     frame[count++] = single[0];
+                    if (await buffer.ReadAsync(single, timeout.Token).ConfigureAwait(false) != 1)
+                    { throw new IOException("CpuHelperFrameMissing"); }
                 }
                 var sample = JsonSerializer.Deserialize<Frame>(frame.AsSpan(0, count), Format);
                 if (sample is null || sample.Sample != sequence ||
+                    sample.CpuMs < previousCpuMs || sample.PrivateBytes <= 0 ||
+                    sample.PrivateBytes > DevelopmentLab.ResourceBudget.MaximumPrivateBytes ||
                     sample.Cores is not { Length: 14 } || sample.Logical is not { Length: 20 } ||
                     !InBounds(sample.PackageC, -100, 150) || !InBounds(sample.PackageW, 0, 500) ||
                     sequence == 0 && (sample.PackageW is not null || sample.Logical.Any(item => item?.EffectiveMHz is not null)) ||
@@ -91,6 +100,7 @@ internal static class IntelCpuLiveSession
                     cores.Any(index => !logical.Contains(index)) ||
                     coreMap is not null && (!cores.SequenceEqual(coreMap) || !logical.SequenceEqual(logicalMap!)))
                 { throw new IOException("CpuHelperTopologyChanged"); }
+                previousCpuMs = sample.CpuMs;
                 coreMap ??= cores;
                 logicalMap ??= logical;
                 token.ThrowIfCancellationRequested();
@@ -102,7 +112,7 @@ internal static class IntelCpuLiveSession
         finally
         {
             pipe.Dispose();
-            exited = helper.WaitForExit(21_000);
+            exited = helper.WaitForExit(5_000);
         }
         if (!exited) { throw new IOException("CpuHelperExitUnconfirmed"); }
         if (failure is not null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); }

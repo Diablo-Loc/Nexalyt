@@ -289,37 +289,11 @@
                     </StackPanel>
                     <TextBlock Text="{Binding OverviewCpuModel}" ToolTip="{Binding OverviewCpuModel}" TextTrimming="CharacterEllipsis"
                                Style="{StaticResource Nexalyt.MetricNote}" Margin="0,6,0,0" />
-                    <TextBlock Text="{Binding OverviewCpuLabel}" Style="{StaticResource Nexalyt.MetricNote}" />
-                    <TextBlock Text="{Binding OverviewCpuPeakLogicalLoad}"
-                               ToolTip="Tải cao nhất trong các luồng CPU có mẫu hợp lệ do Windows PDH báo.">
-                      <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource Nexalyt.MetricNote}">
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding OverviewCpuPeakLogicalLoad}" Value="{x:Null}">
-                              <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock Text="{Binding OverviewCpuSensorAvailability}" Style="{StaticResource Nexalyt.MetricNote}" ToolTip="{Binding OverviewCpuThermalHint}" />
                     <TextBlock Text="{Binding OverviewCpuEffectiveClock}" ToolTip="Hiệu dụng trung bình trên các luồng CPU theo thời gian trôi qua, gồm cả thời gian nghỉ.">
                       <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Nexalyt.MetricNote}">
                           <Style.Triggers>
                             <DataTrigger Binding="{Binding OverviewCpuEffectiveClock}" Value="{x:Null}">
-                              <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock Text="{Binding OverviewCpuRelativePerformance}" Margin="0,3,0,0"
-                               ToolTip="Nguồn Windows PDH. Giá trị cao nhất trong các CPU logic có mẫu hợp lệ, tính theo phần trăm hiệu năng danh định. Có thể vượt 100% và không phải mức sử dụng CPU.">
-                      <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource Nexalyt.MetricNote}">
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding OverviewCpuRelativePerformance}" Value="{x:Null}">
                               <Setter Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                           </Style.Triggers>
