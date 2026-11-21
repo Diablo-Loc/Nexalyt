@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.CSharp.RuntimeBinder;
+using Nexalyt.Contracts;
 
 namespace Nexalyt.Modules.Telemetry;
 
@@ -17,19 +18,19 @@ internal sealed class WindowsVolumeHealthReader
         _driveLetter = char.ToUpperInvariant(volume[0]);
     }
 
-    internal (uint? State, string? Reason) Read(CancellationToken token)
+    internal (uint? State, string? Reason, WindowsPhysicalDiskDetails? Disk) Read(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!OperatingSystem.IsWindows()) { return (null, "WindowsStorageSourceUnavailable"); }
+        if (!OperatingSystem.IsWindows()) { return (null, "WindowsStorageSourceUnavailable", null); }
         object? locator = null, services = null;
         try
         {
             var type = Type.GetTypeFromProgID("WbemScripting.SWbemLocator");
             if (type is null || (locator = Activator.CreateInstance(type)) is null)
-            { return (null, "WindowsStorageSourceUnavailable"); }
+            { return (null, "WindowsStorageSourceUnavailable", null); }
 
             services = ((dynamic)locator).ConnectServer(".", @"root\Microsoft\Windows\Storage", "", "", "", "", 128);
-            if (services is null) { return (null, "WindowsStorageSourceUnavailable"); }
+            if (services is null) { return (null, "WindowsStorageSourceUnavailable", null); }
             var partition = QuerySingle<uint>(services,
                 $"SELECT DiskNumber,DriveLetter FROM MSFT_Partition WHERE DriveLetter = '{_driveLetter}'",
                 row =>
@@ -40,22 +41,30 @@ internal sealed class WindowsVolumeHealthReader
                         : letter is char character ? char.ToUpperInvariant(character) == _driveLetter : Unsigned(letter) == _driveLetter;
                     return matches ? Unsigned((object?)partitionRow.DiskNumber) : null;
                 }, token);
-            if (partition is not { } number) { return (null, "WindowsStorageMappingAmbiguous"); }
+            if (partition is not { } number) { return (null, "WindowsStorageMappingAmbiguous", null); }
 
             var query = string.Create(CultureInfo.InvariantCulture,
-                $"SELECT Number,BusType,HealthStatus FROM MSFT_Disk WHERE Number = {number}");
-            var disk = QuerySingle<(uint? Number, uint? Bus, uint? Health)>(services, query, row =>
+                $"SELECT Number,BusType,HealthStatus,Model,Size FROM MSFT_Disk WHERE Number = {number}");
+            var disk = QuerySingle<(uint? Number, uint? Bus, uint? Health, string? Model, ulong? Capacity)>(services, query, row =>
             {
                 dynamic data = row;
-                return (Unsigned((object?)data.Number), Unsigned((object?)data.BusType), Unsigned((object?)data.HealthStatus));
+                var model = ((object?)data.Model as string)?.Trim();
+                object? size = data.Size;
+                return (Unsigned((object?)data.Number), Unsigned((object?)data.BusType), Unsigned((object?)data.HealthStatus),
+                    model, ReadCapacity(size));
             }, token);
-            return Classify(number, disk?.Number, disk?.Bus, disk?.Health);
+            var (state, reason) = Classify(number, disk?.Number, disk?.Bus, disk?.Health);
+            return (state, reason, disk is { } mapped && mapped.Number == number &&
+                mapped.Bus is 3 or 10 or 11 or 17 && mapped.Capacity is > 0 &&
+                mapped.Model is { Length: > 0 and <= 128 } name &&
+                name.All(character => char.IsAsciiLetterOrDigit(character) || character is ' ' or '-' or '_' or '.' or '(' or ')')
+                ? new WindowsPhysicalDiskDetails(name, mapped.Capacity.Value, mapped.Bus.Value) : null);
         }
-        catch (UnauthorizedAccessException) { return (null, "AccessDenied"); }
+        catch (UnauthorizedAccessException) { return (null, "AccessDenied", null); }
         catch (COMException error) when (error.HResult is unchecked((int)0x80041003) or unchecked((int)0x80070005))
-        { return (null, "AccessDenied"); }
+        { return (null, "AccessDenied", null); }
         catch (Exception error) when (error is COMException or RuntimeBinderException or InvalidCastException)
-        { return (null, "WindowsStorageSourceUnavailable"); }
+        { return (null, "WindowsStorageSourceUnavailable", null); }
         finally { Release(services); Release(locator); }
     }
 
@@ -93,6 +102,14 @@ internal sealed class WindowsVolumeHealthReader
         }
         finally { Release(results); }
     }
+
+    private static ulong? ReadCapacity(object? value) => value switch
+    {
+        ulong size => size,
+        long size when size > 0 => (ulong)size,
+        string text when ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var size) => size,
+        _ => null,
+    };
 
     private static uint? Unsigned(object? value) => value switch
     {

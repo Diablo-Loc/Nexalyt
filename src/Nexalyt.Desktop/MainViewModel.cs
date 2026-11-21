@@ -1665,6 +1665,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 PropertyChanged?.Invoke(this, new(nameof(StorageHealthCards)));
                 PropertyChanged?.Invoke(this, new(nameof(StorageHealthSummary)));
                 PropertyChanged?.Invoke(this, new(nameof(OverviewStorageHealthLabel)));
+                PropertyChanged?.Invoke(this, new(nameof(OverviewStorageLabel)));
                 PropertyChanged?.Invoke(this, new(nameof(StorageHealthDetails)));
             }
             catch (Exception error) when (error is not OutOfMemoryException)

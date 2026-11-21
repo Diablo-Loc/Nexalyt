@@ -35,10 +35,15 @@ public sealed partial class MainViewModel
 
     public string OverviewCpuLabel => Overview.ProcessorTopology ?? OverviewCpuSummary;
     private double? CpuReportedMhz => CounterRows.FirstOrDefault(row => row.Observation.Kind == PerformanceCounterKind.WindowsCpuReportedClock)?.Observation.Measurement.Value;
-    public string OverviewCpuClock => (CpuReportedMhz ?? Overview.ProcessorBootClockMHz) is { } mhz
+    private double? CpuPdhMhz => FindCardSensor(PerformanceCounterKind.WindowsPdhReportedFrequency)?.Observation.Measurement.Value;
+    public string OverviewCpuClock => (CpuPdhMhz ?? CpuReportedMhz ?? Overview.ProcessorBootClockMHz) is { } mhz
         ? FormattableString.Invariant($"{mhz / 1000d:0.##} GHz") : "N/A";
-    public string OverviewCpuClockKind => CpuReportedMhz is not null ? "Windows báo"
+    public string OverviewCpuClockKind => CpuPdhMhz is not null ? "Windows PDH"
+        : CpuReportedMhz is not null ? "Windows báo"
         : Overview.ProcessorBootClockMHz is not null ? "Lúc khởi động" : "Chưa có nguồn";
+    public string OverviewCpuClockHint => FindCardSensor(PerformanceCounterKind.WindowsPdhProcessorPerformance) is { } performance
+        ? $"Hiệu năng cao nhất Windows PDH báo so với danh định: {performance.ValueText}%. Xung hiển thị là số Windows báo, không phải xung hiệu dụng."
+        : "Xung cao nhất Windows báo theo mẫu. Khi chưa có mẫu, hiển thị xung lúc khởi động từ firmware. Không phải xung hiệu dụng.";
     public string OverviewCpuTemperature => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature));
     public string OverviewCpuPower => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
     public string OverviewFirstDimmTemperature => FormatCardSensor(FindDimmSensor(0));
@@ -77,7 +82,9 @@ public sealed partial class MainViewModel
 
     public string OverviewMemoryLabel => Overview.RamInventory ?? (FindOverviewCard("memory.physical.total") is { NumericValue: not null } ram
         ? $"{ram.ValueText} {ram.Unit} khả dụng cho Windows" : "N/A");
-    public string OverviewStorageLabel => Overview.VolumeInventory ?? (FindOverviewCard("storage.volume.capacity") is { NumericValue: not null } storage
+    public string OverviewStorageLabel => _storageHealth?.WindowsPhysicalDisk is { } disk
+        ? FormattableString.Invariant($"{disk.Model} · {disk.CapacityBytes / 1073741824d:0.##} GiB")
+        : Overview.VolumeInventory ?? (FindOverviewCard("storage.volume.capacity") is { NumericValue: not null } storage
         ? $"{storage.ValueText} {storage.Unit}" : "N/A");
 
     public MetricCard? OverviewCpu => FindOverviewCard("cpu.utilization");
@@ -274,6 +281,7 @@ public sealed partial class MainViewModel
         LiveTrend.SelectGpu(discrete?.Key ?? "pending-discrete", discrete?.Label ?? "N/A · Chưa có mức tải của GPU rời.");
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClock)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockKind)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));

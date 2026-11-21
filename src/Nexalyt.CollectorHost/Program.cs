@@ -53,7 +53,7 @@ internal static class Program
             var gpu = profile.IncludesCardSensors ? CreateGpu(cardSensors: true, environmentSensors: profile.IncludesEnvironmentSensors,
                 mapOverviewAdapters: profile.IncludesWindowsVolumeHealth) : null;
             return new PdhObservationProvider(source, null, gpu,
-                profile.IncludesWindowsVolumeHealth ? new OverviewPdhReader(new WindowsPdhApi(), TimeProvider.System) : null);
+                profile.IncludesWindowsVolumeHealth ? new OverviewPdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesCpuClockProbe) : null);
         }
         return profile.IncludesPerformanceCounters ? new PdhObservationProvider(source,
             new PdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesGpuMemory ? PdhChannels.GpuMemoryAndDiskReadWrite : profile.IncludesGpuPerformanceCounters

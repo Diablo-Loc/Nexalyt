@@ -49,7 +49,7 @@ function Assert-NexalytNativeSource {
     $volumeHealthPath = 'src/Nexalyt.Modules.Telemetry/WindowsVolumeHealthReader.cs'
     if ($RelativePath -ceq $volumeHealthPath) {
         $volumeHealthHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10), [string][char]10))))
-        if ($volumeHealthHash -cne '5DC00826F120FD1E5BA6479B858011C3F0E496D39C8EC57047E7E9101BECD87D') { throw 'Windows volume health source drift: review local queries and exact hash.' }
+        if ($volumeHealthHash -cne 'D079D5D9DC56BA8B176254ED3E0A6B1F77B9E1230ABC6A289F87A7ED905F46DB') { throw 'Windows volume health source drift: review local queries and exact hash.' }
     } elseif ($RelativePath -notin @('src/Nexalyt.CollectorHost/Program.cs','src/Nexalyt.Modules.Telemetry/WindowsObservationProvider.cs') -and
         $Content -match '\bWindowsVolumeHealthReader\b') {
         throw "Windows volume health activation outside the owned worker: $RelativePath"
@@ -59,7 +59,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '524ED76B1490538E852D02C2D3C75119664AED0609AB611444AAAC2FA4D089DE') {
+        if ($processHash -cne '78BFD5D035E6478676FEB8CA9F8D730699BA2092B499E4F0235E11A381D6212D') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -83,7 +83,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne 'B3BBFD1DBEC5EDA7248D5CC3C55BF401FFB51143FEAB022478A6952AB4D69D09') {
+        if ($hostHash -cne '4142D40EC7EADAC5A80FEEB0700AB3AD35ABAD94B43F7B85E2255439BE3926AF') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }

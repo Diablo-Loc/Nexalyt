@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using Nexalyt.Modules.Telemetry;
 
 namespace Nexalyt.Desktop;
 
@@ -47,7 +48,7 @@ public sealed class DevelopmentLab : IDisposable
 
     // The release build hashes the fixed worker artifacts and embeds the catalog in the desktop assembly.
     // The product never accepts a collector path, profile, or hash from a file next to the application.
-    internal static DevelopmentLab OpenProduct(bool useNvidiaSensors)
+    internal static DevelopmentLab OpenProduct(bool useNvidiaSensors, bool useCpuClockProbe)
     {
         var lab = new DevelopmentLab();
         try
@@ -77,7 +78,7 @@ public sealed class DevelopmentLab : IDisposable
             var collector = Path.Combine(root, "collector");
             CheckPath(collector, root, user);
             lab.VerifyFiles(collector, "Nexalyt.CollectorHost", hashes, root, user);
-            var libraries = ReadProductGpuCatalog();
+            var libraries = useCpuClockProbe ? null : ReadProductGpuCatalog();
             if (libraries is not null)
             {
                 if (!MatchesProductGpuLibrary("dxcore.dll", libraries["dxcore.dll"], root, user) ||
@@ -91,7 +92,8 @@ public sealed class DevelopmentLab : IDisposable
                 }
             }
             lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), hashes, libraries);
-            var profile = libraries is null ? Nexalyt.Modules.Telemetry.CollectorProfile.OverviewName
+            var profile = useCpuClockProbe ? CollectorProfile.OverviewCpuClockProbeName
+                : libraries is null ? CollectorProfile.OverviewName
                 : Nexalyt.Modules.Telemetry.CollectorProfile.CardsStorageName;
             lab.Profile = Nexalyt.Modules.Telemetry.CollectorProfile.Parse(profile, Path.GetPathRoot(Environment.SystemDirectory));
             lab.IsPrivatePreview = true;

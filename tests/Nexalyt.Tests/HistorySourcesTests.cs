@@ -75,7 +75,8 @@ public sealed class HistorySourcesTests
             StorageHealthSnapshot.WindowsProviderVersion, cap, owner.Sequence, owner.CaptureStarted, owner.CaptureCompleted,
             owner.TimestampFrequency, null, 0, new(cap.MetricId, code, cap.Unit, clock, StorageHealthSnapshot.WindowsProviderId,
                 MeasurementQuality.Synthetic));
-        var health = new StorageHealthSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence, MeasurementQuality.Synthetic, [Create(0)]);
+        WindowsPhysicalDiskDetails? details = direct ? new("Drive-model CANARY", 512_000_000_000, 17) : null;
+        var health = new StorageHealthSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence, MeasurementQuality.Synthetic, [Create(0)], details);
         Assert.ThrowsExactly<ArgumentException>(() => new StorageHealthSnapshot(owner.SessionId, owner.ProviderId,
             owner.Sequence, MeasurementQuality.Synthetic, [Create(42)]));
         using var wire = new MemoryStream();
@@ -84,6 +85,7 @@ public sealed class HistorySourcesTests
         wire.Position = 0;
         var reply = await CollectorProtocol.ReadReplyAsync(wire, default);
         Assert.IsTrue(reply.StorageHealth!.IsWindowsVolume);
+        Assert.AreEqual(details, reply.StorageHealth.WindowsPhysicalDisk);
 
         Assert.AreEqual(HistoryResult.Accepted, numeric.TryAttachSources(null, null, reply.StorageHealth, null, out var attached));
         using var bytes = new MemoryStream();
@@ -93,6 +95,8 @@ public sealed class HistorySourcesTests
         var restored = result.Frames.Single().Sources!.Storage!;
         Assert.IsTrue(restored.IsWindowsVolume);
         Assert.AreEqual(clock, restored.Observations[0].Measurement.TimestampUtc);
+        Assert.IsNull(restored.WindowsPhysicalDisk);
+        Assert.IsFalse(Encoding.UTF8.GetString(bytes.ToArray()).Contains("CANARY", StringComparison.Ordinal));
         Assert.AreEqual(0d, restored.Observations[0].Measurement.Value);
         Assert.AreEqual(cap, restored.Observations[0].Capability);
         Assert.AreEqual(alias, restored.Observations[0].DeviceAlias);

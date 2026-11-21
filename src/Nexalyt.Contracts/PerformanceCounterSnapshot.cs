@@ -19,7 +19,7 @@ public enum PerformanceCounterKind
     WindowsGpuDedicatedCapacity, WindowsGpuSharedMaximum, WindowsGpuIntegratedRole,
     NvidiaMemoryTotal, NvidiaMemoryUsed, NvidiaTemperature, NvidiaCoreClock, NvidiaMemoryClock, NvidiaPower, NvidiaUtilization, WindowsGpuSharedResident, WindowsGpuEngineLoad, WindowsCpuReportedClock,
     WindowsGpuPowerState, ExternalCpuPackageTemperature, ExternalCpuPackagePower, ExternalDimmTemperature,
-    OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes, LogicalProcessorUtilization
+    OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes, LogicalProcessorUtilization, WindowsPdhReportedFrequency, WindowsPdhProcessorPerformance
 }
 
 public sealed class PerformanceCounterReading
@@ -57,6 +57,8 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.OverviewAdapterSharedBytes => ("gpu.pdh.memory.shared.usage", "B", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewAdapterDedicatedBytes => ("gpu.pdh.memory.dedicated.usage", "B", "Windows.PDH/v1"),
         PerformanceCounterKind.LogicalProcessorUtilization => ("cpu.logical.utilization", "%", "Windows.PDH/v1"),
+        PerformanceCounterKind.WindowsPdhReportedFrequency => ("cpu.windows.pdh.frequency.maximum", "MHz", "Windows.PDH/v1"),
+        PerformanceCounterKind.WindowsPdhProcessorPerformance => ("cpu.windows.pdh.performance.maximum", "% nominal", "Windows.PDH/v1"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
     public static bool IsNvidia(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization;
@@ -67,8 +69,11 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.WindowsGpuEngineLoad or PerformanceCounterKind.WindowsCpuReportedClock;
     public static bool IsEnvironmentSensor(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.WindowsGpuPowerState and <= PerformanceCounterKind.ExternalDimmTemperature;
     public static bool IsOverviewPdh(PerformanceCounterKind kind) =>
-        kind == PerformanceCounterKind.LogicalProcessorUtilization || IsOverviewGpuPdh(kind) ||
+        IsCpuClockProbe(kind) || kind == PerformanceCounterKind.LogicalProcessorUtilization || IsOverviewGpuPdh(kind) ||
         kind is PerformanceCounterKind.OverviewProcessGpu or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite;
+    public static bool IsCpuClockProbe(PerformanceCounterKind kind) =>
+        kind is PerformanceCounterKind.WindowsPdhReportedFrequency or PerformanceCounterKind.WindowsPdhProcessorPerformance;
+
     public static bool IsOverviewGpuPdh(PerformanceCounterKind kind) => kind is PerformanceCounterKind.OverviewAdapterGpuLoad
         or PerformanceCounterKind.OverviewAdapterSharedBytes or PerformanceCounterKind.OverviewAdapterDedicatedBytes;
 
@@ -109,6 +114,7 @@ public sealed class PerformanceCounterReading
                 alias.AsSpan(5).IndexOfAnyExcept(HexChars) < 0,
             PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite => alias == "disk-total",
             PerformanceCounterKind.LogicalProcessorUtilization => TryLogicalProcessorAlias(alias, out _, out _),
+            PerformanceCounterKind.WindowsPdhReportedFrequency or PerformanceCounterKind.WindowsPdhProcessorPerformance => alias == "cpu-pdh-maximum",
             _ => alias.Length == prefix.Length + digits && alias.StartsWith(prefix, StringComparison.Ordinal) &&
                 int.TryParse(alias.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index) &&
                 index >= 0 && index < (cpuClock || cpuThermal ? 1 : dimm ? 16 : kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory || native ? 8 : 32),
@@ -118,6 +124,8 @@ public sealed class PerformanceCounterReading
             !PerformanceCounterSnapshot.IsSafeReason(measurement.Reason) ||
             (measurement.Value is not null && measurement.Reason is not null) || measurement.Value is < 0 ||
             (unit == "%" && measurement.Value is > 100) ||
+            (unit == "% nominal" && measurement.Value is > 1000) ||
+            (kind == PerformanceCounterKind.WindowsPdhReportedFrequency && measurement.Value is <= 0) ||
             (unit == "B" && measurement.Value is { } bytes && (bytes > 9_007_199_254_740_991d || bytes != Math.Truncate(bytes))) ||
             (unit == "bool" && measurement.Value is { } flag && flag is not (0 or 1)) ||
             (unit == "D" && measurement.Value is { } state && state is not (0 or 1 or 2 or 3)) ||

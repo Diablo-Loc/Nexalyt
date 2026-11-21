@@ -164,8 +164,10 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
         var discrete = false;
         if ((_gpuAlias is not null || _diskAlias is not null) && frame.Sources?.Counters is { } counters)
         {
-            foreach (var item in counters.Readings)
+            var readings = counters.Readings;
+            for (var readingIndex = 0; readingIndex < readings.Count; readingIndex++)
             {
+                var item = readings[readingIndex];
                 switch (item.Kind)
                 {
                     case PerformanceCounterKind.NvidiaUtilization when item.Alias == _gpuAlias:

@@ -12,9 +12,9 @@ public sealed class HistoryFrame
     public const int MaximumPayloadBytes = 64 * 1024;
     private readonly ReadOnlyCollection<MetricObservation> _observations;
 
-    private HistoryFrame(MetricObservation[] observations, int payloadBytes, HistorySources? sources = null)
+    private HistoryFrame(ReadOnlyCollection<MetricObservation> observations, int payloadBytes, HistorySources? sources = null)
     {
-        _observations = Array.AsReadOnly(observations);
+        _observations = observations;
         PayloadBytes = payloadBytes; Sources = sources;
         CaptureStarted = observations.Min(item => item.CaptureStarted);
         CaptureCompleted = Math.Max(observations.Max(item => item.CaptureCompleted), sources?.Completed ?? 0);
@@ -96,7 +96,7 @@ public sealed class HistoryFrame
                 json.Flush();
             }
 
-            frame = new HistoryFrame(owned, counter.Written);
+            frame = new HistoryFrame(Array.AsReadOnly(owned), counter.Written);
             return HistoryResult.Accepted;
         }
         catch (PayloadLimitException)
@@ -115,7 +115,7 @@ public sealed class HistoryFrame
             var sources = HistorySources.Create(this, inventory, counters, storage, counterState);
             var charged = checked(PayloadBytes + sources.Encoded.Length + 11);
             if (charged > MaximumPayloadBytes) { return HistoryResult.FrameTooLarge; }
-            frame = new(_observations.ToArray(), charged, sources); return HistoryResult.Accepted;
+            frame = new(_observations, charged, sources); return HistoryResult.Accepted;
         }
         catch (Exception error) when (error is ArgumentException or InvalidDataException or OverflowException)
         { return HistoryResult.InvalidFrame; }

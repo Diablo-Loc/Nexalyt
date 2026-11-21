@@ -279,7 +279,7 @@
                   </StackPanel>
                   <Border Grid.Column="1" Padding="8,0,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
                     <StackPanel VerticalAlignment="Top">
-                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="Xung cao nhất Windows báo theo mẫu. Khi chưa có mẫu, hiển thị xung lúc khởi động từ firmware.">
+                      <DockPanel Margin="0,2" LastChildFill="True" ToolTip="{Binding OverviewCpuClockHint}">
                         <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}">
                           <Grid>
                             <Path Data="{StaticResource Nexalyt.IconClock}" Stroke="{DynamicResource Nexalyt.CyanBrush}" Width="15" Height="15"
@@ -783,7 +783,7 @@
                 <Path Style="{StaticResource SystemSummaryIcon}" Data="{StaticResource Nexalyt.IconStorage}" />
                 <TextBlock Text="Ổ đĩa" Style="{StaticResource SystemSummaryLabel}" />
                 <TextBlock Text="{Binding OverviewStorageLabel}" Style="{StaticResource SystemSummaryValue}"
-                           ToolTip="Dung lượng ổ logic hệ thống. Loại, model và sức khỏe thiết bị vật lý cần nguồn xác định riêng." />
+                           ToolTip="Khi xác định đúng ổ vật lý, hiện model và dung lượng của ổ đó theo Windows Storage. Nếu chưa ánh xạ được, mục này hiện dung lượng phân vùng Windows." />
               </DockPanel>
             </StackPanel>
           </GroupBox>

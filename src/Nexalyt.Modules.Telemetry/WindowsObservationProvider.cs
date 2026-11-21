@@ -177,7 +177,7 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
             if (health is null && VolumeHealthReader is { } volumeHealth)
             {
                 var started = _time.GetTimestamp();
-                var (state, reason) = volumeHealth.Read(cancellationToken);
+                var (state, reason, disk) = volumeHealth.Read(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 var completed = _time.GetTimestamp();
                 var utc = _time.GetUtcNow();
@@ -188,7 +188,7 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                     StorageHealthSnapshot.WindowsProviderVersion, capability, sequence, started, completed, _timestampFrequency, null, 0,
                     new(capability.MetricId, state, capability.Unit, utc, StorageHealthSnapshot.WindowsProviderId,
                         state.HasValue ? MeasurementQuality.Measured : MeasurementQuality.Unavailable, reason));
-                health = new(_sessionId, Id, sequence, MeasurementQuality.Measured, [frame]);
+                health = new(_sessionId, Id, sequence, MeasurementQuality.Measured, [frame], disk);
             }
             StorageHealth = health;
             GpuInventory = inventory; // Publish only with a complete, uncancelled numeric frame. Once per source session.

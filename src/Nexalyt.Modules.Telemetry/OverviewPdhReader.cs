@@ -14,14 +14,14 @@ internal interface IPdhArrayApi : IPdhApi
 }
 
 // Owned by the isolated Overview worker. Windows resolves wildcard membership on each sample.
-internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : IDisposable
+internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, bool includeClockProbe = false) : IDisposable
 {
     private const int MaximumEngines = 2048;
     private const int MaximumProcesses = 96;
     private const int MaximumLogicalProcessors = 64;
     private const int EngineItemBytes = 24;
     private readonly byte[] _buffer = new byte[PdhReader.MaximumBufferBytes];
-    private nint _query, _gpu, _read, _write, _shared, _dedicated, _logicalCpu;
+    private nint _query, _gpu, _read, _write, _shared, _dedicated, _logicalCpu, _frequencyProbe, _performanceProbe;
     private bool _opened;
     private long? _previous;
     private DateTimeOffset _previousUtc;
@@ -61,6 +61,11 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
                 _write = Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");
                 _gpu = Add(@"\GPU Engine(*)\Utilization Percentage");
                 _logicalCpu = Add(@"\Processor Information(*)\% Processor Time");
+                if (includeClockProbe)
+                {
+                    _frequencyProbe = Add(@"\Processor Information(*)\Processor Frequency");
+                    _performanceProbe = Add(@"\Processor Information(*)\% Processor Performance");
+                }
                 if (adapterAliases is { Count: > 0 })
                 {
                     _shared = Add(@"\GPU Adapter Memory(*)\Shared Usage");
@@ -94,8 +99,38 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time) : I
             AddAdapterMemory(_dedicated, PerformanceCounterKind.OverviewAdapterDedicatedBytes, utc, values, adapterAliases);
         }
         var cpuIssue = AddLogicalCpu(utc, values);
+        if (includeClockProbe)
+        {
+            AddCpuProbe(_frequencyProbe, PerformanceCounterKind.WindowsPdhReportedFrequency, utc, values);
+            AddCpuProbe(_performanceProbe, PerformanceCounterKind.WindowsPdhProcessorPerformance, utc, values);
+        }
         return cpuIssue ?? (hasRead && hasWrite && hasGpu ? null :
             values.Count == 0 ? "PdhCounterUnavailable" : "PdhPartialUnavailable");
+    }
+
+    private void AddCpuProbe(nint handle, PerformanceCounterKind kind, DateTimeOffset utc, List<PerformanceCounterReading> values)
+    {
+        var bytes = (uint)_buffer.Length;
+        if (handle == 0 || api.ReadArray(handle, _buffer, ref bytes, out var count, out var address) != 0 ||
+            bytes > _buffer.Length || count > bytes / EngineItemBytes) { return; }
+        var span = _buffer.AsSpan(0, (int)bytes);
+        var length = (int)count * EngineItemBytes;
+        var seen = new HashSet<(int Group, int Processor)>();
+        double? maximum = null;
+        for (var index = 0; index < length; index += EngineItemBytes)
+        {
+            var row = span.Slice(index, EngineItemBytes);
+            if (!TryGetName(span, row, length, address, out var name) ||
+                !TryLogicalProcessor(name, out var group, out var processor, out var aggregate)) { return; }
+            if (aggregate) { continue; }
+            var value = BinaryPrimitives.ReadDoubleLittleEndian(row[16..]);
+            if (!seen.Add((group, processor)) || seen.Count > MaximumLogicalProcessors ||
+                BinaryPrimitives.ReadUInt32LittleEndian(row[8..]) > 1 ||
+                (kind == PerformanceCounterKind.WindowsPdhReportedFrequency ? value is not (> 0 and <= 20_000) : value is not (>= 0 and <= 1000)))
+            { return; }
+            maximum = Math.Max(maximum ?? value, value);
+        }
+        if (maximum is { } observed) { values.Add(Reading(kind, "cpu-pdh-maximum", observed, utc)); }
     }
 
     private string? AddLogicalCpu(DateTimeOffset utc, List<PerformanceCounterReading> values)

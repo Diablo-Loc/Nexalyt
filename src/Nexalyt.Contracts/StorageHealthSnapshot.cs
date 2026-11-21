@@ -7,6 +7,8 @@ public interface IStorageHealthSnapshotProvider
     StorageHealthSnapshot? StorageHealth { get; }
 }
 
+public sealed record WindowsPhysicalDiskDetails(string Model, ulong CapacityBytes, uint BusType);
+
 // One startup capture, not Live/history samples or stable physical-device identity.
 public sealed class StorageHealthSnapshot
 {
@@ -36,7 +38,7 @@ public sealed class StorageHealthSnapshot
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsWindowsVolume => Observations[0].ProviderId == WindowsProviderId;
     public StorageHealthSnapshot(Guid sessionId, string providerId, long sequence, MeasurementQuality sourceQuality,
-        IReadOnlyList<MetricObservation> observations)
+        IReadOnlyList<MetricObservation> observations, WindowsPhysicalDiskDetails? windowsPhysicalDisk = null)
     {
         ArgumentNullException.ThrowIfNull(observations);
         var windows = observations.Count == WindowsCatalog.Count && observations[0]?.ProviderId == WindowsProviderId;
@@ -66,7 +68,14 @@ public sealed class StorageHealthSnapshot
         }
         SessionId = sessionId; ProviderId = providerId; Sequence = sequence; SourceQuality = sourceQuality;
         Observations = Array.AsReadOnly(owned);
+        if (windowsPhysicalDisk is { } disk && (!windows || alias != WindowsDirectDiskAlias || disk.BusType is not (3 or 10 or 11 or 17) ||
+            disk.CapacityBytes == 0 || disk.Model is not { Length: > 0 and <= 128 } || string.IsNullOrWhiteSpace(disk.Model) ||
+            !disk.Model.All(character => char.IsAsciiLetterOrDigit(character) || character is ' ' or '-' or '_' or '.' or '(' or ')')))
+        { throw new ArgumentException("WindowsPhysicalDiskDetailsInvalid", nameof(windowsPhysicalDisk)); }
+        WindowsPhysicalDisk = windowsPhysicalDisk;
     }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WindowsPhysicalDiskDetails? WindowsPhysicalDisk { get; }
     public int SchemaVersion { get; } = 1;
     public Guid SessionId { get; }
     public string ProviderId { get; }

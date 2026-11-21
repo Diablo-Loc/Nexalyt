@@ -138,7 +138,8 @@ public sealed partial class MainViewModel
             {
                 PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.DiskWriteBytesPerSecond or
                     PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite => disk,
-                PerformanceCounterKind.LogicalProcessorUtilization or PerformanceCounterKind.WindowsCpuReportedClock or
+                PerformanceCounterKind.WindowsPdhReportedFrequency or PerformanceCounterKind.WindowsPdhProcessorPerformance or
+                    PerformanceCounterKind.LogicalProcessorUtilization or PerformanceCounterKind.WindowsCpuReportedClock or
                     PerformanceCounterKind.ExternalCpuPackageTemperature or PerformanceCounterKind.ExternalCpuPackagePower => cpu,
                 PerformanceCounterKind.ExternalDimmTemperature => ram,
                 _ => gpu,
