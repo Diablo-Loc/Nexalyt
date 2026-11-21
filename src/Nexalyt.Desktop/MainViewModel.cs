@@ -275,6 +275,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             return collector.IsRetired ? "Collector stopped; process exit information is unavailable." : "Collector has not started.";
         }
     }
+    public string? OverviewWorkerNotice => IsolatedCollector is { } worker
+        ? worker.CleanupPending && (worker.IsRetired || State is DashboardState.Stopping or DashboardState.Cancelling or DashboardState.Faulted)
+            ? State is DashboardState.Stopping or DashboardState.Cancelling
+                ? "Đang dừng Live và xác nhận worker đã thoát…"
+                : "Chưa xác nhận worker đã thoát. Xem Chi tiết nâng cao."
+            : worker.LastExitCode is not (null or 0) ? "Worker đã dừng bất thường. Xem Chi tiết nâng cao." : null
+        : null;
+
     public string CollectorLifecycleDetails
     {
         get
@@ -1168,7 +1176,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
     private void NotifyMonitoring()
     {
-        foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanResumePreview), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(LiveIndicator), nameof(LiveElapsed), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails) })
+        foreach (var name in new[] { nameof(CanStartMonitoring), nameof(CanResumePreview), nameof(CanStopMonitoring), nameof(MonitoringSamples), nameof(LiveIndicator), nameof(LiveElapsed), nameof(Status), nameof(RefreshGuidance), nameof(CanClearHistory), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails), nameof(OverviewWorkerNotice) })
         {
             PropertyChanged?.Invoke(this, new(name));
         }
@@ -1555,6 +1563,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpu)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewRam)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewRamCapacity)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewRamAvailable)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewDisk)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewPowerStatus)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewMemoryLabel)));
@@ -1753,7 +1762,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     }
 
     private static readonly string[] StateProperties = [nameof(State), nameof(Status), nameof(LiveIndicator), nameof(LiveElapsed), nameof(ReadingSummary), nameof(RefreshGuidance),
-        nameof(HistoryChartCaption), nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails)];
+        nameof(HistoryChartCaption), nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanRefresh), nameof(CanCancel), nameof(CanClearHistory), nameof(CanStartMonitoring), nameof(CanStopMonitoring), nameof(CollectorLifecycleStatus), nameof(CollectorLifecycleDetails), nameof(OverviewWorkerNotice)];
     private static readonly string[] HistorySelectionProperties = [nameof(HistorySelectionMaximum), nameof(HasHistorySamples),
         nameof(HistorySelectionIndex), nameof(SelectedHistoryReading), nameof(SelectedHistoryTableReading), nameof(HistorySampleCards), nameof(HistorySelectionStatus), nameof(FollowLatestHistory),
         nameof(HistoryCounterRows), nameof(HistoryStorageCards), nameof(HistorySourceSummary), nameof(HistorySourceDetails)];

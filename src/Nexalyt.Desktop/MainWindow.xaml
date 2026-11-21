@@ -219,11 +219,11 @@
         </StackPanel>
       </Grid>
     </Border>
-      <TextBlock x:Name="CollectorLifecycleText" Text="{Binding CollectorLifecycleStatus}" TextWrapping="Wrap"
+      <TextBlock x:Name="CollectorLifecycleText" Text="{Binding OverviewWorkerNotice}" TextWrapping="Wrap"
                  DockPanel.Dock="Top" Margin="12,3,12,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Nexalyt.MutedBrush}">
         <TextBlock.Style>
           <Style TargetType="TextBlock">
-            <Style.Triggers><DataTrigger Binding="{Binding RequiresPowerNotifications}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+            <Style.Triggers><DataTrigger Binding="{Binding OverviewWorkerNotice}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
           </Style>
         </TextBlock.Style>
       </TextBlock>
@@ -288,6 +288,7 @@
                       </WrapPanel>
                     </StackPanel>
                     <TextBlock Text="{Binding OverviewCpuLabel}" Style="{StaticResource Nexalyt.MetricNote}" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding OverviewCpuSensorAvailability}" Style="{StaticResource Nexalyt.MetricNote}" ToolTip="{Binding OverviewCpuThermalHint}" />
                     <TextBlock Text="{Binding OverviewCpuRelativePerformance}" Margin="0,3,0,0"
                                ToolTip="Nguồn Windows PDH. Giá trị cao nhất trong các CPU logic có mẫu hợp lệ, tính theo phần trăm hiệu năng danh định. Có thể vượt 100% và không phải mức sử dụng CPU.">
                       <TextBlock.Style>
@@ -372,8 +373,9 @@
                       <TextBlock Text="{Binding OverviewRamCapacity}" Tag="{DynamicResource Nexalyt.VioletBrush}" Style="{StaticResource Nexalyt.SensorReading}"
                                  AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='RAM đã dùng / tổng: {0}'}" />
                     </DockPanel>
-                    <TextBlock Text="{Binding OverviewRamInstalled}"
-                               Style="{StaticResource Nexalyt.MetricNote}" Margin="0,3,0,0" />
+                    <TextBlock Text="{Binding OverviewRamAvailable}" Style="{StaticResource Nexalyt.MetricNote}" Margin="0,3,0,0" />
+                    <TextBlock Text="{Binding OverviewRamInstalled}" Style="{StaticResource Nexalyt.MetricNote}" />
+                    <TextBlock Text="{Binding OverviewDimmSensorAvailability}" Style="{StaticResource Nexalyt.MetricNote}" ToolTip="{Binding OverviewFirstDimmHint}" />
                   </StackPanel>
                   <Border Grid.Column="1" Padding="8,0,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
                     <StackPanel VerticalAlignment="Top">
@@ -546,25 +548,25 @@
                     AutomationProperties.HelpText="CPU, RAM và GPU theo phần trăm; đọc và ghi đĩa theo MB/s ở trục phải. Di chuột lên mẫu để xem thời gian UTC." />
               <Border Grid.Row="2" Padding="0,6,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
                 <StackPanel>
-                  <TextBlock Text="Min / Avg / Max" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" Margin="0,0,0,2" />
+                  <TextBlock Text="Min / Avg / Max" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" Margin="0,0,0,2" />
                   <UniformGrid Columns="4">
                     <StackPanel Margin="0,0,6,0">
                       <TextBlock Text="CPU · %" Foreground="{DynamicResource Nexalyt.AccentBrush}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding LiveTrend.CpuSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
+                      <TextBlock Text="{Binding LiveTrend.CpuSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
                     </StackPanel>
                     <StackPanel Margin="0,0,6,0">
                       <TextBlock Text="RAM · %" Foreground="{DynamicResource Nexalyt.VioletBrush}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding LiveTrend.RamSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
+                      <TextBlock Text="{Binding LiveTrend.RamSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
                     </StackPanel>
                     <StackPanel Margin="0,0,6,0">
                       <TextBlock Text="GPU rời · %" Foreground="{DynamicResource Nexalyt.PositiveBrush}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding LiveTrend.GpuSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
+                      <TextBlock Text="{Binding LiveTrend.GpuSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
                     </StackPanel>
                     <StackPanel>
                       <TextBlock Text="Ổ đĩa" Foreground="{DynamicResource Nexalyt.StorageAccentBrush}" FontWeight="SemiBold"
                                  ToolTip="{Binding LiveTrend.DiskLabel}" />
-                      <TextBlock Text="{Binding LiveTrend.ReadSummary, StringFormat='Đọc {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
-                      <TextBlock Text="{Binding LiveTrend.WriteSummary, StringFormat='Ghi {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="12" />
+                      <TextBlock Text="{Binding LiveTrend.ReadSummary, StringFormat='Đọc {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
+                      <TextBlock Text="{Binding LiveTrend.WriteSummary, StringFormat='Ghi {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
                     </StackPanel>
                   </UniformGrid>
                 </StackPanel>
@@ -1517,6 +1519,7 @@
       <TextBlock Text="Inspect collector status, safety limits and session diagnostics." Style="{StaticResource Nexalyt.PageSubtitle}" />
       <Expander Header="Collector and diagnostics" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
         <StackPanel>
+          <TextBlock Text="{Binding CollectorLifecycleStatus}" TextWrapping="Wrap" Margin="0,0,0,4" />
           <TextBlock Text="{Binding CollectorLifecycleDetails}" TextWrapping="Wrap" Margin="0,0,0,8" />
           <TextBlock Text="A resource guard failure keeps one small error context in RAM, even when optional event collection is off. It clears on a new session or Close." TextWrapping="Wrap" Margin="0,0,0,8" />
           <TextBox x:Name="GuardFailureContext" Text="{Binding GuardFailureDetails, Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False"

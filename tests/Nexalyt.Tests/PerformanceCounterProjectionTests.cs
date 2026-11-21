@@ -310,7 +310,8 @@ public sealed class PerformanceCounterProjectionTests
             Assert.AreEqual(before, after); Assert.IsTrue(after.Top >= 0 && after.Bottom <= shell.ActualHeight);
             Assert.IsTrue(after.Left >= 0 && after.Right <= shell.ActualWidth);
             var lifecycle = (TextBlock)window.FindName("CollectorLifecycleText");
-            Assert.AreEqual(model.CollectorLifecycleStatus, lifecycle.Text);
+            Assert.IsNull(model.OverviewWorkerNotice);
+            Assert.AreEqual(Visibility.Collapsed, lifecycle.Visibility);
             Assert.AreSame(shell, lifecycle.Parent);
             foreach (var name in new[] { "StartRecordingButton", "StopRecordingButton" })
             {

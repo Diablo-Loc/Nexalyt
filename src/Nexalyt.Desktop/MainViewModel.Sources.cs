@@ -51,6 +51,11 @@ public sealed partial class MainViewModel
         : PreviewProfile.IncludesCpuClockProbe ? "Hiệu năng tương đối · N/A" : null;
     public string OverviewCpuTemperature => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature));
     public string OverviewCpuPower => FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
+    public string? OverviewCpuSensorAvailability => OverviewCpuTemperature == "N/A" || OverviewCpuPower == "N/A"
+        ? "Nhiệt / công suất · thiếu số đo" : null;
+    public string? OverviewDimmSensorAvailability => OverviewFirstDimmTemperature == "N/A" ||
+        (OverviewHasSecondMemoryDevice && OverviewSecondDimmTemperature == "N/A")
+        ? "Nhiệt RAM · thiếu số đo" : null;
     public string OverviewFirstDimmTemperature => FormatCardSensor(FindDimmSensor(0));
     public string OverviewSecondDimmTemperature => FormatCardSensor(FindDimmSensor(1));
     public string OverviewFirstDimmHint => DimmHint(FindDimmSensor(0));
@@ -70,11 +75,14 @@ public sealed partial class MainViewModel
         ? $"{FormatMetricNumber(number)} {sensor.Unit}" : "N/A";
     private static string DimmHint(PerformanceCounterRow? sensor) => sensor is not null
         ? $"{sensor.Name} · định danh theo nguồn cảm biến, không phải số khe trên bo mạch."
-        : "Nguồn cảm biến chưa báo nhiệt độ của thanh RAM này.";
+        : "Nguồn RAM hiện tại chỉ báo dung lượng và thông tin firmware. Chưa có số đo nhiệt độ gắn với thanh RAM này.";
     public string OverviewRamSpeed => Overview.MemorySpeedMtPerSecond is { } speed
         ? FormattableString.Invariant($"{speed} MT/s") : "N/A";
     public bool OverviewHasSecondMemoryDevice => Overview.MemoryDeviceCount >= 2 || FindDimmSensor(1) is not null;
-    public string OverviewRamInstalled => Overview.InstalledMemory ?? "N/A";
+    public string OverviewRamInstalled => Overview.InstalledMemory is { } installed
+        ? Overview.MemoryDeviceCount is > 0 ? $"{installed} · {Overview.MemoryDeviceCount} thanh" : installed : "N/A";
+    public string OverviewRamAvailable => FindOverviewCard("memory.physical.available") is { NumericValue: not null } available
+        ? $"Khả dụng · {available.ValueText} {available.Unit}" : "Khả dụng · N/A";
     public string OverviewCpuSummary => Overview.CpuInventory ?? (Overview.Entries[^1].Value is { } count && count != "N/A"
         ? count + " luồng khả dụng" : "N/A");
 
@@ -290,6 +298,8 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuRelativePerformance)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewCpuSensorAvailability)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewDimmSensorAvailability)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewFirstDimmTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewSecondDimmTemperature)));

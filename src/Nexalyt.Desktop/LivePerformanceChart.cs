@@ -351,7 +351,7 @@ public sealed class LivePerformanceChart : Control
         _pointTip.Content = tooltip.Length == 0 ? null : tooltip.ToString();
     }
 
-    private void Text(DrawingContext drawing, string text, Point origin, double width, TextAlignment alignment = TextAlignment.Left, double fontSize = 12)
+    private void Text(DrawingContext drawing, string text, Point origin, double width, TextAlignment alignment = TextAlignment.Left, double fontSize = 14)
     {
         _typeface ??= new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
         var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
