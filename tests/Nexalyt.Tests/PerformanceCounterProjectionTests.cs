@@ -40,7 +40,7 @@ public sealed class PerformanceCounterProjectionTests
         Assert.AreEqual("1", row.ValueText); Assert.AreEqual("MiB", row.Unit);
         Assert.AreEqual(1048576, row.Observation.Measurement.Value); StringAssert.Contains(row.Name, "memory 8");
         StringAssert.Contains(row.Name, kind == PerformanceCounterKind.GpuDedicatedBytes ? "dedicated" : "shared");
-        StringAssert.Contains(row.Scope, "not installed VRAM"); StringAssert.Contains(row.AccessibleName, "Synthetic");
+        StringAssert.Contains(row.Scope, "not installed VRAM"); StringAssert.Contains(row.AccessibleName, "Dữ liệu kiểm thử");
         Assert.AreEqual("0", new PerformanceCounterRow(Make(0)).ValueText);
         Assert.AreEqual("< 0.01", new PerformanceCounterRow(Make(1)).ValueText);
         var missing = new PerformanceCounterRow(Make(null, MeasurementQuality.Unavailable));
@@ -202,7 +202,7 @@ public sealed class PerformanceCounterProjectionTests
             Assert.AreSame(stack, grid.Parent); Assert.AreEqual(Visibility.Visible, grid.Visibility);
             StringAssert.Contains(((TextBlock)stack.Children[0]).Text, "test counters");
             Assert.AreEqual("GPU engine counter 1", ((PerformanceCounterRow)grid.Items[0]).Name);
-            StringAssert.Contains(((PerformanceCounterRow)grid.Items[0]).AccessibleName, "Synthetic");
+            StringAssert.Contains(((PerformanceCounterRow)grid.Items[0]).AccessibleName, "Dữ liệu kiểm thử");
             Assert.IsTrue(grid.EnableRowVirtualization && grid.EnableColumnVirtualization);
             await model.StopAsync(); model.FlushCounterPresentation(); surface.UpdateLayout(); Assert.HasCount(0, grid.Items);
             Assert.AreEqual(Visibility.Collapsed, grid.Visibility);
@@ -211,8 +211,8 @@ public sealed class PerformanceCounterProjectionTests
     }
 
     [TestMethod]
-    [DataRow("good", "3 current source values; 0 N/A", 3)]
-    [DataRow("partial", "2 current source values; 1 N/A", 2)]
+    [DataRow("good", "3 current source values; 0 unavailable", 3)]
+    [DataRow("partial", "2 current source values; 1 unavailable", 2)]
     [DataRow("unavailable", "No current counter values", 0)]
     [DataRow("empty", "No current counter values", 0)]
     [DataRow("warmup", "Waiting for another valid counter snapshot", 0)]
