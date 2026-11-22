@@ -158,7 +158,8 @@ public sealed partial class MainViewModel
         AddRow(groups, board, UnsupportedSensor("Nhiệt độ bo mạch", "°C"));
         AddRow(groups, board, UnsupportedSensor("Điện áp bo mạch", "V"));
         AddRow(groups, board, UnsupportedSensor("Tốc độ quạt", "RPM"));
-        AddRow(groups, board, UnsupportedSensor("PCH · Nhiệt độ chipset", "°C"));
+        AddRow(groups, board, new("PCH · Nhiệt độ chipset", "N/A", "°C", "—", "—", "—",
+            "Chưa có nguồn PCH xác minh", "Vị trí cảm biến ACPI do firmware công bố chưa được xác nhận là chipset.", null));
         if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature))
         {
             AddRow(groups, board, new("ACPI · Nhiệt độ vùng do firmware báo", "N/A", "°C", "—", "—", "—",

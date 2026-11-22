@@ -693,10 +693,12 @@ public sealed class PdhReaderTests
         public WindowsReadResult<BatterySnapshot> ReadBattery() => new(value: new(0, 50, 1));
     }
     [TestMethod]
-    public void ThermalZonePdhUsesFirmwareIdentityAndRejectsInvalidReadings()
+    [DataRow(false, 64.1)]
+    [DataRow(true, 64.0)]
+    public void ThermalZonePdhUsesFirmwareIdentityAndRejectsInvalidReadings(bool wholeKelvin, double expected)
     {
         var clock = new Clock();
-        using var reader = new OverviewPdhReader(new ThermalApi(), clock);
+        using var reader = new OverviewPdhReader(new ThermalApi(wholeKelvin), clock);
         var session = Guid.NewGuid();
         reader.Capture(session, "fixture", 0, null, default);
         clock.Advance(1);
@@ -704,7 +706,7 @@ public sealed class PdhReaderTests
         Assert.HasCount(2, readings);
         var zone = readings.Single(item => item.Alias == "acpi-_TZ.TZ01");
         Assert.AreEqual(PerformanceCounterKind.AcpiThermalZoneTemperature, zone.Kind);
-        Assert.AreEqual(64.1d, zone.Measurement.Value!.Value, .11d);
+        Assert.AreEqual(expected, zone.Measurement.Value!.Value, .001d);
         Assert.AreEqual("°C", zone.Measurement.Unit);
         Assert.IsNull(readings.Single(item => item.Alias == "acpi-_TZ.TZ02").Measurement.Value);
     }
@@ -756,11 +758,13 @@ public sealed class PdhReaderTests
         }
     }
 
-    private sealed class ThermalApi : FakeApi, IPdhArrayApi
+    private sealed class ThermalApi(bool wholeKelvin) : FakeApi, IPdhArrayApi
     {
         public override uint AddEnglish(nint query, string path, out nint counter)
         {
-            counter = path == @"\Thermal Zone Information(*)\High Precision Temperature" ? 1 : 0;
+            var expected = wholeKelvin ? @"\Thermal Zone Information(*)\Temperature"
+                : @"\Thermal Zone Information(*)\High Precision Temperature";
+            counter = path == expected ? 1 : 0;
             return counter == 0 ? 1u : 0;
         }
 
@@ -769,7 +773,7 @@ public sealed class PdhReaderTests
             baseAddress = 0x100000;
             count = 3;
             bytes = 224;
-            Put(0, 72, @"\_tz.tz01", 3372);
+            Put(0, 72, @"\_tz.tz01", wholeKelvin ? 337 : 3372);
             Put(1, 120, @"\_tz.tz02", 0);
             Put(2, 168, @"\\PC\unsafe", 3372);
             return 0;

@@ -23,7 +23,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
     private const int MaximumPhysicalDisks = 8;
     private const int EngineItemBytes = 24;
     private readonly byte[] _buffer = new byte[PdhReader.MaximumBufferBytes];
-    private nint _query, _gpu, _read, _write, _shared, _dedicated, _logicalCpu, _frequencyProbe, _performanceProbe, _thermal, _physicalRead, _physicalWrite;
+    private nint _query, _gpu, _read, _write, _shared, _dedicated, _logicalCpu, _frequencyProbe, _performanceProbe, _thermal, _thermalWholeKelvin, _physicalRead, _physicalWrite;
     private bool _opened;
     private long? _previous;
     private DateTimeOffset _previousUtc;
@@ -66,6 +66,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                 _gpu = Add(@"\GPU Engine(*)\Utilization Percentage");
                 _logicalCpu = Add(@"\Processor Information(*)\% Processor Time");
                 _thermal = Add(@"\Thermal Zone Information(*)\High Precision Temperature");
+                if (_thermal == 0) { _thermalWholeKelvin = Add(@"\Thermal Zone Information(*)\Temperature"); }
                 if (includeClockProbe)
                 {
                     _frequencyProbe = Add(@"\Processor Information(*)\Processor Frequency");
@@ -79,7 +80,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             }
         }
 
-        if (_query == 0 || (_read == 0 && _write == 0 && _gpu == 0 && _logicalCpu == 0 && _thermal == 0 &&
+        if (_query == 0 || (_read == 0 && _write == 0 && _gpu == 0 && _logicalCpu == 0 && _thermal == 0 && _thermalWholeKelvin == 0 &&
             _physicalRead == 0 && _physicalWrite == 0)) { return "PdhCounterUnavailable"; }
         if (api.Collect(_query) != 0)
         {
@@ -156,7 +157,8 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
     private void AddThermalZones(DateTimeOffset utc, List<PerformanceCounterReading> values)
     {
         var bytes = (uint)_buffer.Length;
-        if (_thermal == 0 || api.ReadArray(_thermal, _buffer, ref bytes, out var count, out var address) != 0 ||
+        var handle = _thermal != 0 ? _thermal : _thermalWholeKelvin;
+        if (handle == 0 || api.ReadArray(handle, _buffer, ref bytes, out var count, out var address) != 0 ||
             bytes > _buffer.Length || count is 0 or > MaximumThermalZones || count > bytes / EngineItemBytes) { return; }
 
         var span = _buffer.AsSpan(0, (int)bytes);
@@ -168,10 +170,10 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             if (!TryGetName(span, row, length, address, out var name) || name.Length is < 2 or > 30 || name[0] != '\\') { continue; }
             var normalized = name[1..].ToString().ToUpperInvariant();
             if (!PerformanceCounterReading.IsAcpiZonePath(normalized)) { continue; }
-            // The high-precision Windows counter reports tenths of a kelvin.
-            var kelvinTenths = BinaryPrimitives.ReadDoubleLittleEndian(row[16..]);
-            double? celsius = BinaryPrimitives.ReadUInt32LittleEndian(row[8..]) <= 1 && kelvinTenths is >= 2732 and <= 4231
-                ? Math.Round(kelvinTenths / 10 - 273.15, 1) : null;
+            // Windows reports Kelvin in the standard counter and tenths of a kelvin in the high-precision counter.
+            var kelvin = BinaryPrimitives.ReadDoubleLittleEndian(row[16..]) / (_thermal != 0 ? 10 : 1);
+            double? celsius = BinaryPrimitives.ReadUInt32LittleEndian(row[8..]) <= 1 && kelvin is >= 273.15 and <= 423.15
+                ? Math.Round(kelvin - 273.15, _thermal != 0 ? 1 : 0) : null;
             if (!zones.TryAdd("acpi-" + normalized, celsius)) { return; }
         }
         const PerformanceCounterKind kind = PerformanceCounterKind.AcpiThermalZoneTemperature;
