@@ -91,10 +91,17 @@ internal sealed class WindowsVolumeHealthReader
                     token.ThrowIfCancellationRequested();
                     if (disks.Count == StorageHealthSnapshot.MaximumWindowsDisks) { return null; }
                     dynamic data = row;
-                    var number = Unsigned((object?)data.Number);
-                    var bus = Unsigned((object?)data.BusType);
-                    var status = Unsigned((object?)data.HealthStatus);
-                    var capacity = ReadCapacity((object?)data.Size);
+                    object properties = data.Properties_;
+                    uint? number, bus, status;
+                    ulong? capacity;
+                    try
+                    {
+                        number = Unsigned(ReadProperty(properties, "Number"));
+                        bus = Unsigned(ReadProperty(properties, "BusType"));
+                        status = Unsigned(ReadProperty(properties, "HealthStatus"));
+                        capacity = ReadCapacity(ReadProperty(properties, "Size"));
+                    }
+                    finally { Release(properties); }
                     if (number is not { } disk || disk > 999 || bus is not (<= 255) || capacity is not (> 0) ||
                         disks.Any(item => item.Number == disk)) { return null; }
                     disks.Add(new(disk, bus.Value, status is <= 2 ? status : null, capacity.Value));
@@ -106,6 +113,13 @@ internal sealed class WindowsVolumeHealthReader
         catch (Exception error) when (error is UnauthorizedAccessException or COMException or RuntimeBinderException or InvalidCastException)
         { return null; }
         finally { Release(results); }
+    }
+
+    private static object? ReadProperty(object properties, string name)
+    {
+        object property = ((dynamic)properties).Item(name, 0);
+        try { return ((dynamic)property).Value; }
+        finally { Release(property); }
     }
 
     internal static (uint? State, string? Reason) Classify(uint expectedNumber, uint? diskNumber, uint? bus, uint? health)

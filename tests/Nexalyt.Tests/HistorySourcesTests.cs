@@ -103,6 +103,29 @@ public sealed class HistorySourcesTests
     }
 
     [TestMethod]
+    public async Task DiskHealthListUsesBoundedLiveTransportAndStaysOutsideRecordingContext()
+    {
+        var frame = RecordingArchiveTests.Frame(1, 25);
+        var owner = frame.Observations[0];
+        var observations = NvmeHealthDecoder.Project(default, owner.SessionId, StorageHealthSnapshot.MappedNvmeAlias,
+            owner.Sequence, owner.CaptureStarted, owner.CaptureCompleted, owner.TimestampFrequency,
+            owner.Measurement.TimestampUtc, MeasurementQuality.Measured);
+        WindowsDiskStatus[] disks = [new(0, 17, 0, 512_000_000_000), new(1, 17, 1, 1_000_000_000_000), new(2, 1, null, 64_000_000_000)];
+        var health = new StorageHealthSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence,
+            MeasurementQuality.Measured, observations, windowsDisks: disks);
+        Assert.ThrowsExactly<ArgumentException>(() => new StorageHealthSnapshot(owner.SessionId, owner.ProviderId,
+            owner.Sequence, MeasurementQuality.Measured, observations, windowsDisks: [disks[0], disks[0]]));
+        using var wire = new MemoryStream();
+        await CollectorProtocol.WriteReplyAsync(wire, new(CollectorProtocol.Version, Guid.NewGuid(), frame.Observations.ToArray(),
+            StorageHealth: health), default);
+        wire.Position = 0;
+        var reply = await CollectorProtocol.ReadReplyAsync(wire, default);
+        CollectionAssert.AreEqual(disks, reply.StorageHealth!.WindowsDisks!.ToArray());
+        Assert.AreEqual(HistoryResult.Accepted, frame.TryAttachSources(null, null, reply.StorageHealth, null, out var attached));
+        Assert.IsNull(attached!.Sources!.Storage!.WindowsDisks);
+    }
+
+    [TestMethod]
     public void ContextChargesHistoryCapacityAndChangesDuplicateIdentity()
     {
         var first = FrameWithSources(1, 12); var numeric = RecordingArchiveTests.Frame(1, 25);

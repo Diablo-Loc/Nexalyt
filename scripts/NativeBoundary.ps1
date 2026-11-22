@@ -56,7 +56,7 @@ function Assert-NexalytNativeSource {
     $volumeHealthPath = 'src/Nexalyt.Modules.Telemetry/WindowsVolumeHealthReader.cs'
     if ($RelativePath -ceq $volumeHealthPath) {
         $volumeHealthHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10), [string][char]10))))
-        if ($volumeHealthHash -cne '924FAED608EE7447DC3427028EDCD26B9904EFFCCA404B61B578E137D58B4CC8') { throw 'Windows volume health source drift: review local queries and exact hash.' }
+        if ($volumeHealthHash -cne '4C4F8A58C660AEA5FB494FF59AE658B351DE49E9AA16D650497DBE9E9F6A10A6') { throw 'Windows volume health source drift: review local queries and exact hash.' }
     } elseif ($RelativePath -notin @('src/Nexalyt.CollectorHost/Program.cs','src/Nexalyt.Modules.Telemetry/WindowsObservationProvider.cs') -and
         $Content -match '\bWindowsVolumeHealthReader\b') {
         throw "Windows volume health activation outside the owned worker: $RelativePath"
