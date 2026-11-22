@@ -237,6 +237,9 @@ public sealed partial class MainViewModel
         foreach (var row in CounterRows)
         {
             var counter = row.Observation;
+            if (PerformanceCounterReading.IsPhysicalDiskRate(counter.Kind) &&
+                uint.TryParse(counter.Alias.AsSpan(10), NumberStyles.None, CultureInfo.InvariantCulture, out var diskIndex) &&
+                disks?.Any(disk => disk.Number == diskIndex && IsCardReader(disk)) == true) { continue; }
             if (counter.Measurement.Quality == MeasurementQuality.Synthetic && IsPrivatePreview ||
                 counter.Kind is PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite) { continue; }
             var group = counter.Alias.StartsWith("dxcore-gpu-", StringComparison.Ordinal) || counter.Alias.StartsWith("nvml-gpu-", StringComparison.Ordinal)
@@ -359,6 +362,7 @@ public sealed partial class MainViewModel
             var measuredAt = healthSnapshot.Observations[0].Measurement.TimestampUtc;
             foreach (var disk in currentDisks.OrderBy(item => item.Number))
             {
+                if (IsCardReader(disk)) { continue; }
                 var group = DiskGroup(disk.Number);
                 var health = disk.HealthStatus switch { 0 => "Tốt", 1 => "Cảnh báo", 2 => "Không tốt", _ => "N/A" };
                 var bus = disk.BusType switch { 1 => "SCSI", 3 => "ATA", 7 => "USB", 8 => "RAID", 10 => "SAS", 11 => "SATA", 17 => "NVMe", _ => "N/A" };
@@ -366,6 +370,18 @@ public sealed partial class MainViewModel
                 AddRow(groups, group, new("Trạng thái ổ theo Windows", health, "", "—", "—", "—", source,
                     disk.HealthStatus.HasValue ? "Trạng thái Windows lúc mở phiên" : "Windows chưa báo trạng thái", measuredAt));
                 AddRow(groups, group, new("Dung lượng", Format(disk.CapacityBytes / 1073741824d), "GiB", "—", "—", "—", source, bus, measuredAt));
+                if (disk.Smart is { } smart)
+                {
+                    string[] labels = ["Nhiệt độ NVMe", "Dung lượng dự phòng", "Ngưỡng dự phòng", "Độ bền đã dùng",
+                        "Cảnh báo NVMe", "Giờ hoạt động", "Lần tắt không an toàn", "Lỗi dữ liệu"];
+                    for (var index = 0; index < smart.Count; index++)
+                    {
+                        var capability = StorageHealthSnapshot.Capabilities[index];
+                        var value = smart[index];
+                        AddRow(groups, group, new(labels[index], value is { } measured ? Format(measured) : "N/A", capability.Unit,
+                            "—", "—", "—", capability.Api, value.HasValue ? "Ảnh chụp lúc mở phiên" : "Ổ không trả giá trị hợp lệ", measuredAt));
+                    }
+                }
             }
         }
 
@@ -429,6 +445,9 @@ public sealed partial class MainViewModel
             PropertyChanged?.Invoke(this, new(nameof(SensorGroups)));
         }
     }
+
+    private static bool IsCardReader(WindowsDiskStatus disk) => disk.BusType is 12 or 13 ||
+        disk.Model?.Contains("Card Reader", StringComparison.OrdinalIgnoreCase) == true;
 
     private static SensorDisplayRow UnsupportedSensor(string name, string unit) =>
         new(name, "N/A", unit, "—", "—", "—", "Chưa có nguồn được xác minh",

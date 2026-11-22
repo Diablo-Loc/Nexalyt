@@ -169,6 +169,25 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                     disk = mappedVolume.Read(cancellationToken, out diskNumber, out disks, includeDiskList: reader.SourceQuality == MeasurementQuality.Measured).Disk;
                 }
                 var result = reader.ReadOnce(cancellationToken, diskNumber, disk);
+                if (reader.MapsWindowsVolume && disks is not null)
+                {
+                    var inventoryDisks = disks.ToArray();
+                    for (var index = 0; index < inventoryDisks.Length; index++)
+                    {
+                        var item = inventoryDisks[index];
+                        if (item.Number == diskNumber || item.BusType != 17 || item.Model is null) { continue; }
+                        if (_time.GetElapsedTime(started) >= TimeSpan.FromMilliseconds(750)) { break; }
+                        var smart = reader.ReadIdentifiedDisk(item, cancellationToken);
+                        if (smart.Value is not { } snapshot) { continue; }
+                        inventoryDisks[index] = item with
+                        {
+                            Smart = Array.AsReadOnly(NvmeHealthDecoder.Project(snapshot, _sessionId, reader.Alias, sequence,
+                                started, _time.GetTimestamp(), _timestampFrequency, _time.GetUtcNow(), reader.SourceQuality)
+                                .Select(sample => sample.Measurement.Value).ToArray())
+                        };
+                    }
+                    disks = inventoryDisks;
+                }
                 cancellationToken.ThrowIfCancellationRequested();
                 var completed = _time.GetTimestamp(); var utc = _time.GetUtcNow();
                 if (_time.TimestampFrequency != _timestampFrequency || started < 0 || completed < started)

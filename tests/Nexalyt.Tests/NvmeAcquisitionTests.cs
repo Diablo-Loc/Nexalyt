@@ -449,6 +449,25 @@ public sealed class NvmeAcquisitionTests
         Assert.AreEqual("NvmeReadAlreadyAttempted", reader.ReadOnce(default).Reason);
     }
 
+    [TestMethod]
+    public void SecondaryNvmeRequiresItsOwnIdentityAndMatchingDescriptor()
+    {
+        var api = new MappedApi(1, false, false);
+        var reader = new WindowsNvmeHealthReader(@"C:\", api, MeasurementQuality.Synthetic);
+        var result = reader.ReadIdentifiedDisk(new(1, 17, 0, 100_000, "Fixture Disk"), default);
+        Assert.IsNull(result.Reason);
+        Assert.AreEqual(1u, api.OpenedNumber);
+        Assert.AreEqual(1, api.SmartQueries);
+        Assert.IsFalse(api.Volume.IsClosed);
+        Assert.IsTrue(api.Disk.IsClosed);
+
+        var wrong = new MappedApi(2, false, false);
+        var other = new WindowsNvmeHealthReader(@"C:\", wrong, MeasurementQuality.Synthetic);
+        Assert.AreEqual("NvmeDeviceIdentityUnconfirmed",
+            other.ReadIdentifiedDisk(new(1, 17, 0, 100_000, "Fixture Disk"), default).Reason);
+        Assert.AreEqual(0, wrong.SmartQueries);
+    }
+
     private sealed class MappedApi(uint number, bool ambiguous, bool changed) : IWindowsNvmeMappingApi
     {
         internal SafeFileHandle Volume { get; } = new(77, ownsHandle: false);

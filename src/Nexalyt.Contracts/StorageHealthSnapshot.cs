@@ -8,7 +8,7 @@ public interface IStorageHealthSnapshotProvider
 }
 
 public sealed record WindowsPhysicalDiskDetails(string Model, ulong CapacityBytes, uint BusType);
-public sealed record WindowsDiskStatus(uint Number, uint BusType, uint? HealthStatus, ulong CapacityBytes, string? Model = null);
+public sealed record WindowsDiskStatus(uint Number, uint BusType, uint? HealthStatus, ulong CapacityBytes, string? Model = null, IReadOnlyList<double?>? Smart = null);
 
 // One startup capture, not Live/history samples or stable physical-device identity.
 public sealed class StorageHealthSnapshot
@@ -87,12 +87,24 @@ public sealed class StorageHealthSnapshot
                 windowsDisks.Count is < 1 or > MaximumWindowsDisks ||
                 windowsDisks.Any(item => item is null || item.Number > 999 || item.BusType > 255 ||
                     item.HealthStatus is > 2 || item.CapacityBytes == 0 ||
-                    item.Model is { } model && !IsSafeDiskModel(model)) ||
+                    (item.Model is { } model && !IsSafeDiskModel(model)) ||
+                    (item.Smart is { } smart && (item.BusType != 17 || smart.Count != Catalog.Count ||
+                        smart.Where((value, index) => value is { } number && !IsSmartValue(number, index)).Any()))) ||
                 windowsDisks.Select(item => item.Number).Distinct().Count() != windowsDisks.Count)
             { throw new ArgumentException("WindowsDiskListInvalid", nameof(windowsDisks)); }
-            WindowsDisks = Array.AsReadOnly(windowsDisks.ToArray());
+            WindowsDisks = Array.AsReadOnly(windowsDisks.Select(item => item.Smart is { } smart
+                ? item with { Smart = Array.AsReadOnly(smart.ToArray()) } : item).ToArray());
         }
     }
+
+    private static bool IsSmartValue(double value, int index) => double.IsFinite(value) && (index switch
+    {
+        0 => value is >= -100 and <= 300,
+        1 or 2 => value is >= 0 and <= 100 && value == Math.Truncate(value),
+        3 => value is >= 0 and <= 254 && value == Math.Truncate(value),
+        4 => value is >= 0 and <= 255 && value == Math.Truncate(value),
+        _ => value is >= 0 and <= 9_007_199_254_740_991d && value == Math.Truncate(value),
+    });
 
     public static bool IsSafeDiskModel(string model) => model is { Length: > 0 and <= 128 } && !string.IsNullOrWhiteSpace(model) &&
         model.All(character => char.IsAsciiLetterOrDigit(character) || character is ' ' or '-' or '_' or '.' or '(' or ')');

@@ -110,7 +110,9 @@ public sealed class HistorySourcesTests
         var observations = NvmeHealthDecoder.Project(default, owner.SessionId, StorageHealthSnapshot.MappedNvmeAlias,
             owner.Sequence, owner.CaptureStarted, owner.CaptureCompleted, owner.TimestampFrequency,
             owner.Measurement.TimestampUtc, MeasurementQuality.Measured);
-        WindowsDiskStatus[] disks = [new(0, 17, 0, 512_000_000_000, "NVMe Model"), new(1, 17, 1, 1_000_000_000_000), new(2, 1, null, 64_000_000_000)];
+        WindowsDiskStatus[] disks = [new(0, 17, 0, 512_000_000_000, "NVMe Model"),
+            new(1, 17, 1, 1_000_000_000_000, "Second NVMe", new double?[] { 47, 100, 10, 2, 0, 1000, 5, 0 }),
+            new(2, 1, null, 64_000_000_000)];
         var health = new StorageHealthSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence,
             MeasurementQuality.Measured, observations, windowsDisks: disks, windowsVolumeDiskNumber: 0);
         Assert.ThrowsExactly<ArgumentException>(() => new StorageHealthSnapshot(owner.SessionId, owner.ProviderId,
@@ -120,7 +122,10 @@ public sealed class HistorySourcesTests
             StorageHealth: health), default);
         wire.Position = 0;
         var reply = await CollectorProtocol.ReadReplyAsync(wire, default);
-        CollectionAssert.AreEqual(disks, reply.StorageHealth!.WindowsDisks!.ToArray());
+        var received = reply.StorageHealth!.WindowsDisks!;
+        CollectionAssert.AreEqual(disks.Select(disk => disk with { Smart = null }).ToArray(),
+            received.Select(disk => disk with { Smart = null }).ToArray());
+        CollectionAssert.AreEqual(disks[1].Smart!.ToArray(), received[1].Smart!.ToArray());
         Assert.AreEqual(0u, reply.StorageHealth.WindowsVolumeDiskNumber);
         Assert.AreEqual(HistoryResult.Accepted, frame.TryAttachSources(null, null, reply.StorageHealth, null, out var attached));
         Assert.IsNull(attached!.Sources!.Storage!.WindowsDisks);

@@ -124,7 +124,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $nvmeBoundary) {
         $nvmeCanonical = $Content.Replace("`r`n", "`n")
         $nvmeHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($nvmeCanonical)))
-        if ($nvmeHash -cne 'AEB0451E4444E95A4FD415927760B1CEF80116182D5664D4D40EA8E660D1B52A') { throw 'NVMe binding source drift: review ADR0011,fixed read query,ABI/fixtures and exact hash.' }
+        if ($nvmeHash -cne '716188D08E1824C1FC23E47B7FF397A06B7909EEAF0C106244367369C76C16F1') { throw 'NVMe binding source drift: review ADR0011,fixed read query,ABI/fixtures and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNvmeApi\b') { throw "NVMe activation outside reviewed host is forbidden: $RelativePath" }

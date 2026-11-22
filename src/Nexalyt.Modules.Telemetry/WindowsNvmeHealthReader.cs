@@ -40,13 +40,17 @@ internal sealed class WindowsNvmeHealthReader
         _volumeRoot = volumeRoot;
     }
 
+    internal WindowsReadResult<NvmeHealthSnapshot> ReadIdentifiedDisk(WindowsDiskStatus disk, CancellationToken token) =>
+        new WindowsNvmeHealthReader(0, _api, SourceQuality, deviceScoped: true).ReadOnce(token, disk.Number,
+            disk is { BusType: 17, Model: { } model } ? new(model, disk.CapacityBytes, disk.BusType) : null, directDisk: true);
+
     internal bool MapsWindowsVolume => _volumeRoot is not null;
     internal string Alias => MapsWindowsVolume ? StorageHealthSnapshot.MappedNvmeAlias
         : "nvme-slot-" + _selectedSlot.ToString(CultureInfo.InvariantCulture);
 
     // One admitted attempt per instance; no retry/fallback/elevation or background work.
     internal WindowsReadResult<NvmeHealthSnapshot> ReadOnce(CancellationToken token,
-        uint? expectedDiskNumber = null, WindowsPhysicalDiskDetails? expectedDisk = null)
+        uint? expectedDiskNumber = null, WindowsPhysicalDiskDetails? expectedDisk = null, bool directDisk = false)
     {
         token.ThrowIfCancellationRequested();
         if (Interlocked.CompareExchange(ref _attempted, 1, 0) != 0) { return new("NvmeReadAlreadyAttempted"); }
@@ -57,7 +61,7 @@ internal sealed class WindowsNvmeHealthReader
             // Access0 requests no data read/write right. Driver/ACL may still deny it; never elevate.
             // OPEN_EXISTING3, share READ|WRITE3, null security attributes => noninheritable handle.
             output = new byte[MaximumReplyBytes];
-            var mapping = _volumeRoot is null ? null : (IWindowsNvmeMappingApi)_api;
+            var mapping = _volumeRoot is not null || directDisk ? (IWindowsNvmeMappingApi)_api : null;
             if (mapping is not null && (expectedDisk is not { BusType: 17 } || expectedDiskNumber is null))
             { return new("NvmeVolumeMappingUnconfirmed"); }
             using var volume = _volumeRoot is { } root ? mapping!.OpenVolume(root, out _) : null;
@@ -67,14 +71,15 @@ internal sealed class WindowsNvmeHealthReader
             if (volume is not null && (extent is null || extent.Value.Number != expectedDiskNumber ||
                 (ulong)extent.Value.Start + (ulong)extent.Value.Length > expectedDisk!.CapacityBytes))
             { return new("NvmeVolumeMappingUnconfirmed"); }
-            using var handle = extent is { } selected
-                ? mapping!.OpenMappedDisk(selected.Number, out var openError)
+            var targetNumber = directDisk ? expectedDiskNumber : extent?.Number;
+            using var handle = targetNumber is { } selected
+                ? mapping!.OpenMappedDisk(selected, out var openError)
                 : _api.Open(_selectedSlot, out openError);
             token.ThrowIfCancellationRequested();
             if (handle.IsInvalid) { return new(ErrorReason(openError, query: false)); }
-            if (extent is { } initial && !MatchesDisk(mapping!, handle, initial.Number, output, token))
+            if (targetNumber is { } initial && !MatchesDisk(mapping!, handle, initial, output, token))
             { return new("NvmeDeviceIdentityUnconfirmed"); }
-            if (_deviceScoped)
+            if (_deviceScoped || directDisk)
             {
                 // One capability query on the SAME selected device handle. No slot scan,serial/model read or fallback.
                 input = BuildDeviceDescriptorQuery();
@@ -86,16 +91,15 @@ internal sealed class WindowsNvmeHealthReader
                 { return new("NvmeDeviceModelMismatch"); }
                 Array.Clear(input); Array.Clear(output);
             }
-            input = BuildQuery(_deviceScoped);
+            input = BuildQuery(_deviceScoped || directDisk);
             var success = _api.Query(handle, input, output, out var returned, out var queryError);
             token.ThrowIfCancellationRequested();
             if (success == 0) { return new(ErrorReason(queryError, query: true)); }
             var payload = ValidatedPayload(output, returned);
             var decoded = NvmeHealthDecoder.Decode(payload);
             token.ThrowIfCancellationRequested();
-            if (extent is { } confirmed &&
-                (!MatchesDisk(mapping!, handle, confirmed.Number, output, token) ||
-                 ReadVolumeExtent(mapping!, volume!, output, token) != confirmed))
+            if ((targetNumber is { } confirmed && !MatchesDisk(mapping!, handle, confirmed, output, token)) ||
+                (extent is { } expectedExtent && ReadVolumeExtent(mapping!, volume!, output, token) != expectedExtent))
             { return new("NvmeDeviceIdentityChanged"); }
             return new(decoded);
         }
