@@ -266,6 +266,7 @@ public sealed partial class MainViewModel
                 PerformanceCounterKind.NvidiaMemoryTemperature => "Nhiệt bộ nhớ GPU",
                 PerformanceCounterKind.NvidiaMemoryJunctionTemperature => "Nhiệt VRAM · Junction",
                 PerformanceCounterKind.NvidiaHotspotTemperature => "Nhiệt điểm nóng GPU",
+                PerformanceCounterKind.NvidiaCoreVoltage => "Điện áp nhân GPU",
                 PerformanceCounterKind.NvidiaFanRpm => "Quạt GPU · RPM cao nhất do driver báo",
                 PerformanceCounterKind.NvidiaTemperature or PerformanceCounterKind.NvidiaNvapiCoreTemperature => "Nhiệt nhân GPU",
                 PerformanceCounterKind.NvidiaPower => "Công suất GPU",
@@ -305,7 +306,11 @@ public sealed partial class MainViewModel
             {
                 AddRow(groups, group, UnsupportedSensor("Nhiệt bộ nhớ GPU", "°C"));
             }
-            AddRow(groups, group, UnsupportedSensor("Điện áp nhân GPU", "V"));
+            if (!CounterRows.Any(row => row.Observation.Alias == nvidia.Observation.Alias &&
+                row.Observation.Kind == PerformanceCounterKind.NvidiaCoreVoltage))
+            {
+                AddRow(groups, group, UnsupportedSensor("Điện áp nhân GPU", "V"));
+            }
             if (!CounterRows.Any(row => row.Observation.Alias == nvidia.Observation.Alias &&
                 row.Observation.Kind == PerformanceCounterKind.NvidiaFanRpm))
             {
@@ -499,11 +504,12 @@ public sealed partial class MainViewModel
         if (measurement is null || device is null || !stats.TryGetValue((measurement.MetricId, device, measurement.Source), out var values) || values.IsMixed)
         { return new(name, current, unit, "—", "—", "—", measurement?.Source ?? source, status, measurement?.TimestampUtc); }
         var scale = unit is "MiB" or "MiB/s" && measurement.Unit is "B" or "B/s" ? 1048576d : 1d;
-        return new(name, current, unit, Format(values.Minimum / scale), Format(values.Maximum / scale),
-            Format(values.Average / scale), measurement.Source, status, measurement.TimestampUtc);
+        var digits = measurement.MetricId == "gpu.nvidia.voltage.core" ? "0.000" : "0.##";
+        return new(name, current, unit, Format(values.Minimum / scale, digits), Format(values.Maximum / scale, digits),
+            Format(values.Average / scale, digits), measurement.Source, status, measurement.TimestampUtc);
     }
 
-    private static string Format(double value) => value.ToString("0.##", CultureInfo.CurrentCulture);
+    private static string Format(double value, string digits = "0.##") => value.ToString(digits, CultureInfo.CurrentCulture);
 
     private static void AddStatistics(Dictionary<(string Metric, string Device, string Source), SensorStatistics> stats, Measurement measurement, string device)
     {

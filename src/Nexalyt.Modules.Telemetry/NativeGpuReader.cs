@@ -179,6 +179,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                 {
                     var (hotspot, junction) = thermals.Read(alias);
                     result.Add(hotspot);
+                    result.Add(thermals.ReadVoltage(alias));
                     result.Add(junction.Value.HasValue ? junction : ReadMemoryTemperature(device, alias));
                 }
                 else
@@ -635,6 +636,9 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
     internal static double? DecodeNvidiaExtendedTemperature(int raw) =>
         raw is > 0 and <= 150 * 256 ? raw / 256d : null;
 
+    internal static double? DecodeNvidiaCoreVoltage(uint low, uint high) =>
+        high == 0 && low is > 0 and <= 2_000_000 ? low / 1_000_000d : null;
+
     internal static int? DecodeNvidiaCoreTemperature(ReadOnlySpan<int> sample)
     {
         if (sample.Length != 17 || sample[1] is < 1 or > 3) { return null; }
@@ -659,13 +663,15 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         private readonly ReadThermals _read;
         private readonly ReadCoreThermal? _readCore;
         private readonly Control _unload;
+        private readonly ReadVoltageRail? _readVoltage;
 
-        private NvidiaExtendedThermals(FileStream lease, nint gpu, ReadThermals read, ReadCoreThermal? readCore, Control unload)
+        private NvidiaExtendedThermals(FileStream lease, nint gpu, ReadThermals read, ReadCoreThermal? readCore, ReadVoltageRail? readVoltage, Control unload)
         {
             _lease = lease;
             _gpu = gpu;
             _read = read;
             _readCore = readCore;
+            _readVoltage = readVoltage;
             _unload = unload;
         }
 
@@ -674,6 +680,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         private const string QualifiedDigest = "24B2BD04AD44855A92F541B42970EEB345ECB9BB9A542C8201FAA3E165A0403A";
         private readonly int[] _sample = new int[42];
         private readonly int[] _coreSample = new int[17];
+        private readonly uint[] _voltageSample = new uint[19];
 
         internal static NvidiaExtendedThermals? TryOpen(nint nvmlDevice, CancellationToken token, out bool cleanupFailed)
         {
@@ -715,7 +722,8 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                 { return null; }
 
                 token.ThrowIfCancellationRequested();
-                var reader = new NvidiaExtendedThermals(held, handles[0], thermal, Resolve<ReadCoreThermal>(0xE3640A56), shutdown);
+                var reader = new NvidiaExtendedThermals(held, handles[0], thermal, Resolve<ReadCoreThermal>(0xE3640A56),
+                    Resolve<ReadVoltageRail>(0x465F9BCF), shutdown);
                 held = null;
                 initialized = false;
                 return reader;
@@ -741,6 +749,19 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             if (_readCore(_gpu, 15, _coreSample) != 0) { return null; }
             var temperature = DecodeNvidiaCoreTemperature(_coreSample);
             return temperature is { } value ? new(PerformanceCounterKind.NvidiaNvapiCoreTemperature, alias, value) : null;
+        }
+
+        internal GpuScalar ReadVoltage(string alias)
+        {
+            const PerformanceCounterKind kind = PerformanceCounterKind.NvidiaCoreVoltage;
+            if (_readVoltage is null) { return new(kind, alias, null, "GpuSensorUnsupported"); }
+            Array.Clear(_voltageSample);
+            _voltageSample[0] = 0x1004C;
+            var status = _readVoltage(_gpu, _voltageSample);
+            if (status != 0)
+            { return new(kind, alias, null, status == -104 ? "GpuSensorUnsupported" : "GpuSensorUnavailable"); }
+            var volts = DecodeNvidiaCoreVoltage(_voltageSample[10], _voltageSample[11]);
+            return new(kind, alias, volts, volts.HasValue ? null : "GpuValueInvalid");
         }
 
         internal (GpuScalar Hotspot, GpuScalar Junction) Read(string alias)
@@ -784,6 +805,8 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         private delegate int ReadThermals(nint gpu, [In, Out, MarshalAs(UnmanagedType.LPArray, SizeConst = 42)] int[] buffer);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int ReadCoreThermal(nint gpu, int target, [In, Out, MarshalAs(UnmanagedType.LPArray, SizeConst = 17)] int[] buffer);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int ReadVoltageRail(nint gpu, [In, Out, MarshalAs(UnmanagedType.LPArray, SizeConst = 19)] uint[] buffer);
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 68)]

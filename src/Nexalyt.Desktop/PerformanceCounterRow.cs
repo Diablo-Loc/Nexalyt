@@ -159,6 +159,7 @@ public sealed class PerformanceCounterRow
             PerformanceCounterKind.NvidiaUtilization => "utilization",
             PerformanceCounterKind.NvidiaMemoryActivity => "memory read/write activity",
             PerformanceCounterKind.NvidiaMemoryTemperature => "memory temperature",
+            PerformanceCounterKind.NvidiaCoreVoltage => "core voltage",
             PerformanceCounterKind.NvidiaMemoryJunctionTemperature => "memory junction temperature",
             PerformanceCounterKind.NvidiaHotspotTemperature => "hotspot temperature",
             PerformanceCounterKind.NvidiaFanRpm => "highest reported fan RPM",
@@ -168,9 +169,10 @@ public sealed class PerformanceCounterRow
         Unit = reading.Measurement.Unit == "B" ? "MiB" : reading.Measurement.Unit == "bool" ? string.Empty : reading.Measurement.Unit;
         var value = reading.Measurement.Value / (reading.Measurement.Unit == "B" ? 1048576d : 1);
         ValueText = value is null ? "N/A" : kind == PerformanceCounterKind.WindowsGpuIntegratedRole ? value == 1 ? "Integrated" : "Discrete"
-            : value.Value.ToString("0.##", CultureInfo.InvariantCulture);
+            : value.Value.ToString(kind == PerformanceCounterKind.NvidiaCoreVoltage ? "0.000" : "0.##", CultureInfo.InvariantCulture);
         Quality = reading.Measurement.Quality; Reason = reading.Measurement.Reason ?? string.Empty;
         Scope = windows ? "DXCore source-local adapter. Shared memory is a maximum, not current usage. No cross-source identity or active/sleep inference."
+            : reading.Measurement.Source == "NVIDIA.NVAPI/v1" ? "NVAPI reading matched to this NVIDIA device by PCI identity."
             : "NVML source-local device; polling may wake or keep NVIDIA graphics awake. Power averaging depends on hardware/API; 0% utilization does not mean sleeping.";
     }
     public PerformanceCounterReading Observation { get; }

@@ -468,7 +468,8 @@ public sealed class NativeGpuTests
             var alias = kind == PerformanceCounterKind.WindowsCpuReportedClock ? "cpu-clock-00" :
                 PerformanceCounterReading.IsNvidia(kind) ? "nvml-gpu-00" : "dxcore-gpu-00";
             var name = kind == PerformanceCounterKind.NvidiaUtilization ? "Named NVIDIA fixture" : null;
-            return new PerformanceCounterReading(kind, alias, new(spec.Metric, 0, spec.Unit, utc, spec.Source, MeasurementQuality.Measured), name);
+            var value = kind == PerformanceCounterKind.NvidiaCoreVoltage ? 0.665d : 0d;
+            return new PerformanceCounterReading(kind, alias, new(spec.Metric, value, spec.Unit, utc, spec.Source, MeasurementQuality.Measured), name);
         }).ToArray();
         var snapshot = new PerformanceCounterSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence, frame.CaptureCompleted,
             frame.CaptureCompleted + 1, owner.TimestampFrequency, utc, MeasurementQuality.Measured, readings);
@@ -546,6 +547,10 @@ public sealed class NativeGpuTests
         Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaExtendedTemperature(0));
         Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaExtendedTemperature(-1));
         Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaExtendedTemperature(150 * 256 + 1));
+        Assert.AreEqual<double?>(0.665, WindowsNativeGpuApi.DecodeNvidiaCoreVoltage(665_000, 0));
+        Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaCoreVoltage(0, 0));
+        Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaCoreVoltage(665_000, 1));
+        Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaCoreVoltage(2_000_001, 0));
 
         var coreSample = new int[17];
         coreSample[1] = 1;

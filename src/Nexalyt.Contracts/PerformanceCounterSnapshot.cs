@@ -22,7 +22,7 @@ public enum PerformanceCounterKind
     OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes, LogicalProcessorUtilization, WindowsPdhReportedFrequency, WindowsPdhProcessorPerformance,
     NvidiaMemoryActivity, AcpiThermalZoneTemperature, NvidiaMemoryTemperature, NvidiaFanRpm,
     BatteryVoltage, BatteryDesignCapacity, BatteryFullCapacity, BatteryWear,
-    PhysicalDiskRead, PhysicalDiskWrite, NvidiaHotspotTemperature, NvidiaMemoryJunctionTemperature, NvidiaNvapiCoreTemperature
+    PhysicalDiskRead, PhysicalDiskWrite, NvidiaHotspotTemperature, NvidiaMemoryJunctionTemperature, NvidiaNvapiCoreTemperature, NvidiaCoreVoltage
 }
 
 public sealed class PerformanceCounterReading
@@ -49,6 +49,7 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.NvidiaMemoryActivity => ("gpu.nvidia.memory.activity", "%", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.AcpiThermalZoneTemperature => ("thermal.acpi.zone.temperature", "°C", "Windows.PDH/v1"),
         PerformanceCounterKind.NvidiaMemoryTemperature => ("gpu.nvidia.memory.temperature", "°C", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaCoreVoltage => ("gpu.nvidia.voltage.core", "V", "NVIDIA.NVAPI/v1"),
         PerformanceCounterKind.NvidiaNvapiCoreTemperature => ("gpu.nvidia.nvapi.core.temperature", "°C", "NVIDIA.NVAPI/v1"),
         PerformanceCounterKind.NvidiaHotspotTemperature => ("gpu.nvidia.hotspot.temperature", "°C", "NVIDIA.NVAPI/v1"),
         PerformanceCounterKind.NvidiaMemoryJunctionTemperature => ("gpu.nvidia.memory.junction.temperature", "°C", "NVIDIA.NVAPI/v1"),
@@ -80,7 +81,7 @@ public sealed class PerformanceCounterReading
     public static bool IsNvidia(PerformanceCounterKind kind) => kind is
         >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization or
         PerformanceCounterKind.NvidiaMemoryActivity or PerformanceCounterKind.NvidiaMemoryTemperature or PerformanceCounterKind.NvidiaFanRpm or
-        PerformanceCounterKind.NvidiaHotspotTemperature or PerformanceCounterKind.NvidiaMemoryJunctionTemperature or PerformanceCounterKind.NvidiaNvapiCoreTemperature;
+        PerformanceCounterKind.NvidiaHotspotTemperature or PerformanceCounterKind.NvidiaMemoryJunctionTemperature or PerformanceCounterKind.NvidiaNvapiCoreTemperature or PerformanceCounterKind.NvidiaCoreVoltage;
     public static bool IsBatterySensor(PerformanceCounterKind kind) =>
         kind is >= PerformanceCounterKind.BatteryVoltage and <= PerformanceCounterKind.BatteryWear;
     public static bool IsNativeGpu(PerformanceCounterKind kind) => IsNvidia(kind) ||
@@ -178,6 +179,7 @@ public sealed class PerformanceCounterReading
             (unit == "MHz" && measurement.Value is > 20000) ||
             (unit == "W" && measurement.Value is > 1500) ||
             (unit == "RPM" && measurement.Value is > 50_000) ||
+            (kind == PerformanceCounterKind.NvidiaCoreVoltage && measurement.Value is <= 0 or > 2) ||
             (kind == PerformanceCounterKind.BatteryVoltage && measurement.Value is <= 0 or > 100) ||
             (unit == "mWh" && measurement.Value is <= 0 or > 1_000_000))
         { throw new ArgumentException("InvalidPerformanceCounterReading"); }
