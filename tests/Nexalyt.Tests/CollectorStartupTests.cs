@@ -514,6 +514,11 @@ public sealed class CollectorStartupTests
         await Assert.ThrowsExactlyAsync<IOException>(() => source.StopAsync());
         Assert.IsNull(source.PerformanceCounters); Assert.AreEqual(CollectorWorker.ProtocolExitCode, source.LastExitCode);
         Assert.IsFalse(source.CleanupPending, "Process/pipe exit confirmed,not successful query disposal.");
+        // The failed query close still rejects a normal Stop. Terminal window Close
+        // can finish after the actual process and pipe ownership has been released.
+        var dashboard = new Nexalyt.Desktop.MainViewModel(source);
+        await dashboard.StopAsync();
+        Assert.AreEqual(CollectorWorker.ProtocolExitCode, source.LastExitCode);
         await Assert.ThrowsExactlyAsync<IOException>(async () => await source.DisposeAsync());
     }
     [TestMethod]

@@ -1224,6 +1224,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         if (_provider is IsolatedObservationProvider isolated)
         {
             try { await isolated.StopAsync(); }
+            catch (IOException) when (_shutdown && isolated is { CleanupPending: false, LastExitCode: not null })
+            {
+                // Kernel exit, pipe drain and handle release are already confirmed. Keep the
+                // provider failure in diagnostics, but do not trap the window on terminal Close.
+                RecordDiagnostic(DiagnosticEvent.Fault, "CollectorCleanupUnconfirmed");
+            }
             catch (IOException)
             {
                 SetCards(MissingCards("CollectorCleanupUnconfirmed"));

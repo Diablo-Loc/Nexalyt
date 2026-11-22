@@ -412,6 +412,7 @@ public partial class MainWindow : Window
             if (_closing) { return; }
             if (!_dimmExitUnconfirmed) { _dimmTask = null; }
         }
+        _freshnessTimer.Start();
         await StartPrivatePreviewAsync();
     }
 
@@ -734,8 +735,11 @@ public partial class MainWindow : Window
             failureCode ??= token.IsCancellationRequested ? (_trialStopRequested ? "OperatorStop" : "WindowClosed") : "TrialOperationFailed";
             try
             {
-                if (failed) { await _viewModel.StopForMonitoringGuardAsync(GuardStopReason()); }
-                else { await _viewModel.StopMonitoringAsync(); }
+                if (!_closing)
+                {
+                    if (failed) { await _viewModel.StopForMonitoringGuardAsync(GuardStopReason()); }
+                    else { await _viewModel.StopMonitoringAsync(); }
+                }
             }
             catch (System.IO.IOException) { /* Do not abandon an unconfirmed worker. */ }
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -790,6 +794,11 @@ public partial class MainWindow : Window
         if (_viewModel.CanClearHistory) { _viewModel.ClearHistory(); }
     }
 
+    // Let the Standard worker and initial WPF bindings settle before starting additional work.
+    // Finite qualification sessions keep their original cadence.
+    private bool ReadyForOptionalWork(int minimumSamples) =>
+        !_viewModel.ContinuousMonitoring || _viewModel.MonitoringSamples >= minimumSamples;
+
     private async void OnFreshnessTick(object? sender, EventArgs e)
     {
         _viewModel.UpdateRecordingClock();
@@ -807,7 +816,7 @@ public partial class MainWindow : Window
         if (_productProcessReadings && !_closing)
         {
             await _viewModel.UpdateProcessResourcesAsync(
-                LiveTab.IsSelected && !_viewModel.IsMinimized && _viewModel.LiveIndicator == "Live",
+                LiveTab.IsSelected && !_viewModel.IsMinimized && _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5),
                 _windowLifetime.Token);
         }
     }
@@ -821,7 +830,7 @@ public partial class MainWindow : Window
             return;
         }
         // Each existing helper publishes only after its UAC prompt has completed.
-        if (_acerTask is not null ||
+        if (_acerTask is not null || !ReadyForOptionalWork(15) ||
             EnableIntelCpu && (_intelCpuTask is null || _intelCpuTask is { IsCompleted: false } && _intelCpuResource is null) ||
             EnableDimm && (_dimmTask is null || _dimmTask is { IsCompleted: false } && _dimmResource is null))
         { return; }
@@ -884,7 +893,7 @@ public partial class MainWindow : Window
         { _viewModel.PresentSpdTemperatures(null); }
         // Let Windows finish the CPU elevation prompt before requesting DIMM elevation.
         if (EnableIntelCpu && _intelCpuTask is { IsCompleted: false } && _intelCpuResource is null) { return; }
-        if (_dimmTask is null && !_dimmExitUnconfirmed)
+        if (_dimmTask is null && !_dimmExitUnconfirmed && ReadyForOptionalWork(12))
         {
             _dimmStop = new CancellationTokenSource();
             _dimmTask = RunDimmAsync(_dimmStop.Token);
@@ -939,7 +948,7 @@ public partial class MainWindow : Window
             return;
         }
         _viewModel.ExpireIntelCpu();
-        if (_intelCpuTask is null && !_intelCpuExitUnconfirmed)
+        if (_intelCpuTask is null && !_intelCpuExitUnconfirmed && ReadyForOptionalWork(9))
         {
             _intelCpuStop = new CancellationTokenSource();
             _intelCpuTask = RunIntelCpuAsync(_intelCpuStop.Token);
@@ -1015,7 +1024,7 @@ public partial class MainWindow : Window
                 _intelUhdClock.Reset();
                 return;
             }
-            if (!_viewModel.HasMappedIntelUhd || _intelUhdFailed) { return; }
+            if (!_viewModel.HasMappedIntelUhd || _intelUhdFailed || _intelUhdWorker is null && !ReadyForOptionalWork(6)) { return; }
             if (!_viewModel.ContinuousMonitoring && (_intelUhdAttempts >= 600 || _intelUhdClock.Elapsed >= TimeSpan.FromMinutes(10)))
             {
                 if (_intelUhdWorker is { } expired) { await expired.StopAsync(); }
