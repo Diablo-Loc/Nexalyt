@@ -288,6 +288,34 @@ public partial class MainWindow : Window
         });
     }
 
+    private async void OnReadAcerSensors(object sender, RoutedEventArgs e)
+    {
+        AcerReadButton.IsEnabled = false;
+        AcerReadStatus.Text = "Đang chờ xác nhận và đọc ba kênh Acer…";
+        _viewModel.SetAcerSnapshot(null);
+        var token = _windowLifetime.Token;
+        try
+        {
+            var snapshot = await Task.Run(() => AcerSensorSnapshot.Read(token), token);
+            if (_closing) { return; }
+            _viewModel.SetAcerSnapshot(snapshot);
+            AcerReadStatus.Text = $"Đã đọc lúc {snapshot.Captured.ToLocalTime():HH:mm:ss} · Xem Bo mạch chủ.";
+        }
+        catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
+        {
+            if (!_closing) { AcerReadStatus.Text = "Đã hủy yêu cầu quyền Acer."; }
+        }
+        catch (Exception error) when (error is System.IO.IOException or System.Text.Json.JsonException or
+            System.ComponentModel.Win32Exception or UnauthorizedAccessException or OperationCanceledException)
+        {
+            if (!_closing) { AcerReadStatus.Text = "Chưa đọc được cảm biến Acer. Kiểm tra quyền và mẫu máy PHN16-71."; }
+        }
+        finally
+        {
+            if (!_closing) { AcerReadButton.IsEnabled = true; }
+        }
+    }
+
     private async void OnRefresh(object sender, RoutedEventArgs e)
     {
         await RefreshIfReadyAsync();

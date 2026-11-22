@@ -117,7 +117,7 @@ internal static class IntelCpuLiveSession
             using var startup = CancellationTokenSource.CreateLinkedTokenSource(token);
             startup.CancelAfter(TimeSpan.FromSeconds(5));
             await pipe.WaitForConnectionAsync(startup.Token).ConfigureAwait(false);
-            if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var client) || client != (uint)helper.Id)
+            if (!IsOwnedPipePeer(pipe, helper.Id))
             { throw new IOException("CpuHelperPeerRejected"); }
             using var buffer = new BufferedStream(pipe, MaximumFrameBytes);
             var frame = new byte[MaximumFrameBytes];
@@ -161,6 +161,9 @@ internal static class IntelCpuLiveSession
 
     private static bool InBounds(double? value, double minimum, double maximum) =>
         value is null || double.IsFinite(value.Value) && value >= minimum && value <= maximum;
+
+    internal static bool IsOwnedPipePeer(NamedPipeServerStream pipe, int processId) =>
+        GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var client) && client == (uint)processId;
 
     [DllImport("kernel32.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

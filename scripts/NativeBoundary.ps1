@@ -6,7 +6,14 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/IntelCpuLiveSession.cs') {
         $canonicalCpu = $Content.Replace(([string][char]13 + [char]10),[string][char]10)
         $cpuHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalCpu)))
-        if ($cpuHash -cne '776EF4A8BD1C71B5FAF08B4EFDFB715EEDD81378222808CF8982AF4A2D2A8A8C') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
+        if ($cpuHash -cne '82BEB4BE2CC2B32E86BDC3D7A5DD2A9E8A3DC2A7A23BB45003DF985E7DE76FDE') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
+        return
+    }
+    # Owner-approved fixed, one-shot Acer read with explicit UAC and owned local pipe.
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/AcerSensorSnapshot.cs') {
+        $canonicalAcer = $Content.Replace("`r`n","`n")
+        $acerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalAcer)))
+        if ($acerHash -cne '6CC6548D985C8B83B619C9659CFAD45849D17F870B8DCF63B75C3EC8E9D2952D') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
         return
     }
     # Fixed local read-only inventory: cached firmware (including type-2 board labels) only. No sensor or writer authority.

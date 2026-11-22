@@ -92,6 +92,15 @@ public sealed partial class MainViewModel
     private readonly Dictionary<(string Source, string Device, string Name), (SensorStatistics Values, DateTimeOffset? Timestamp)> _advancedStatistics = [];
     private bool _sensorPageVisible;
 
+    private AcerSensorSnapshot.Snapshot? _acerSensors;
+
+    internal void SetAcerSnapshot(AcerSensorSnapshot.Snapshot? snapshot)
+    {
+        _acerSensors = snapshot;
+        _presentedSensorState = null;
+        RefreshSensorPage();
+    }
+
     public IReadOnlyList<SensorDisplayGroup> SensorGroups { get; private set; } = [];
 
     internal void SetSensorPageVisible(bool visible)
@@ -157,7 +166,20 @@ public sealed partial class MainViewModel
         var board = Overview.Baseboard is { } boardName ? $"Bo mạch chủ · {boardName}" : "Bo mạch chủ";
         AddRow(groups, board, UnsupportedSensor("Nhiệt độ bo mạch", "°C"));
         AddRow(groups, board, UnsupportedSensor("Điện áp bo mạch", "V"));
-        AddRow(groups, board, UnsupportedSensor("Tốc độ quạt", "RPM"));
+        if (_acerSensors is { } acer)
+        {
+            AddRow(groups, board, AcerRow("Nhiệt ngoài Acer · Kênh 2", "°C", acer.ExternalTemperature));
+            AddRow(groups, board, AcerRow("Quạt CPU · Acer", "RPM", acer.CpuFan));
+            AddRow(groups, board, AcerRow("Quạt GPU · Acer", "RPM", acer.GpuFan));
+
+            SensorDisplayRow AcerRow(string name, string unit, int? value) =>
+                new(name, value is { } number ? Format(number) : "N/A", unit, "—", "—", "—", "Acer WMI",
+                    value.HasValue ? $"Đo tại {acer.Captured.ToLocalTime():HH:mm:ss}" : "Firmware không công bố kênh", acer.Captured);
+        }
+        else
+        {
+            AddRow(groups, board, UnsupportedSensor("Tốc độ quạt", "RPM"));
+        }
         AddRow(groups, board, new("PCH · Nhiệt độ chipset", "N/A", "°C", "—", "—", "—",
             "Chưa có nguồn PCH xác minh", "Vị trí cảm biến ACPI do firmware công bố chưa được xác nhận là chipset.", null));
         if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature))
