@@ -231,7 +231,8 @@ public sealed partial class MainViewModel
     {
         if (_intelUhdReadings.Count == 0 && readings is null) { return; }
         _intelUhdReadings = readings ?? [];
-        NotifyOverviewGpuReadout();
+        if (FindOverviewGpuCounter(PerformanceCounterKind.WindowsGpuIntegratedRole)?.Observation.AdapterLuid is null) { return; }
+        NotifyOverviewGpuSensorReadout();
     }
 
     internal void SelectIntelUhdForEvidence()
@@ -435,6 +436,11 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuDataHint)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuMemory)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuMemoryLabel)));
+        NotifyOverviewGpuSensorReadout();
+    }
+
+    private void NotifyOverviewGpuSensorReadout()
+    {
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPower)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuClock)));

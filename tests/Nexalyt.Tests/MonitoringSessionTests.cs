@@ -1001,6 +1001,61 @@ public sealed class MonitoringSessionTests
 
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
+    [DataRow(true, false, 1)]
+    [DataRow(false, false, 6)]
+    [DataRow(true, true, 0)]
+    public async Task LiveStartupChecksResourcesBeforeFirstReadWithoutRequiringFiniteLabBaseline(
+        bool continuous, bool exceedsPrivateMemoryLimit, int expectedChecks)
+    {
+        var clock = new FastDelayClock();
+        var captures = 0;
+        int? checksBeforeFirstRead = null;
+        var provider = new SuppliedProvider
+        {
+            BeforeRead = _ =>
+            {
+                checksBeforeFirstRead ??= captures;
+                return Task.CompletedTask;
+            }
+        };
+        await using var model = new MainViewModel(provider, clock, enableMonitoring: true,
+            extendedSessions: true, privatePreview: true, continuousMonitoring: continuous);
+        var window = new MainWindow(model, true, () =>
+        {
+            captures++;
+            var memory = exceedsPrivateMemoryLimit ? DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1 : 1;
+            return Task.FromResult(new DevelopmentLab.ProcessResources(0, 1, memory, 1));
+        }, clock, () => true);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        Task? paused = null;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.MonitoringSamples) && model.MonitoringSamples == 1)
+            { paused ??= model.StopMonitoringAsync(); }
+        };
+        try
+        {
+            var run = window.StartPrivatePreviewAsync();
+            await PumpTrialAsync(run);
+            if (paused is not null) { await paused; }
+            if (exceedsPrivateMemoryLimit)
+            {
+                Assert.AreEqual(0, provider.Calls);
+                Assert.AreEqual(1, captures);
+                StringAssert.Contains(model.GuardFailureDetails, "PrivateMemoryBudgetExceeded");
+            }
+            else
+            {
+                Assert.AreEqual(1, provider.Calls);
+                Assert.AreEqual(expectedChecks, checksBeforeFirstRead);
+            }
+        }
+        finally { window.Close(); await PumpTrialAsync(closed.Task); }
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
     [DataRow("pause")]
     [DataRow("read-fault")]
     [DataRow("resource-fault")]

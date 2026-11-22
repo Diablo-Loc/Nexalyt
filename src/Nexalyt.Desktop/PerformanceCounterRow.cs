@@ -16,7 +16,6 @@ public sealed class PerformanceCounterRow
             var frequency = reading.Kind == PerformanceCounterKind.WindowsPdhReportedFrequency;
             Name = frequency ? "Xung cao nhất Windows PDH báo" : "Hiệu năng CPU cao nhất so với danh định";
             Unit = reading.Measurement.Unit;
-            ValueText = reading.Measurement.Value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "N/A";
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
             Scope = "Windows Processor Information · lấy giá trị cao nhất trong các CPU logic báo mẫu.";
@@ -32,7 +31,6 @@ public sealed class PerformanceCounterRow
                 _ => "Hao mòn ước tính",
             };
             Unit = reading.Measurement.Unit;
-            ValueText = reading.Measurement.Value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "N/A";
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
             Scope = "Windows Battery Class · dung lượng và điện áp do bộ điều khiển pin báo. Hao mòn dựa trên tỷ lệ dung lượng.";
@@ -42,7 +40,6 @@ public sealed class PerformanceCounterRow
         {
             Name = $"Vùng {reading.Alias[5..]}";
             Unit = "°C";
-            ValueText = reading.Measurement.Value?.ToString("0.0", CultureInfo.InvariantCulture) ?? "N/A";
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
             Scope = "Windows PDH · vùng nhiệt do firmware báo. Vị trí cảm biến vật lý chưa xác định.";
@@ -53,7 +50,6 @@ public sealed class PerformanceCounterRow
             PerformanceCounterReading.TryLogicalProcessorAlias(reading.Alias, out var group, out var processor);
             Name = $"Tải CPU logic {group}:{processor}";
             Unit = "%";
-            ValueText = reading.Measurement.Value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "N/A";
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
             Scope = "Windows Processor Information. Nhóm và số CPU logic do Windows cấp, không phải số nhân vật lý.";
@@ -63,7 +59,6 @@ public sealed class PerformanceCounterRow
         {
             Name = "Highest processor clock reported by Windows";
             Unit = "MHz";
-            ValueText = reading.Measurement.Value?.ToString("0", CultureInfo.InvariantCulture) ?? "N/A";
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
             Scope = "Highest Windows-reported speed across logical processors. This is not a hardware effective-clock reading.";
@@ -79,7 +74,6 @@ public sealed class PerformanceCounterRow
                 _ => $"DIMM #{int.Parse(reading.Alias.AsSpan(^2), CultureInfo.InvariantCulture)} temperature",
             };
             Unit = reading.Measurement.Unit;
-            ValueText = reading.Measurement.Value?.ToString("0.#", CultureInfo.InvariantCulture) ?? "N/A";
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
             Scope = reading.Kind == PerformanceCounterKind.WindowsGpuPowerState
@@ -96,8 +90,6 @@ public sealed class PerformanceCounterRow
                 _ => "GPU · Bộ nhớ chung đã dùng (Windows PDH)",
             };
             Unit = reading.Measurement.Unit == "B" ? "MiB" : reading.Measurement.Unit;
-            var number = reading.Measurement.Value / (Unit == "MiB" ? 1048576d : 1);
-            ValueText = number?.ToString("0.##", CultureInfo.InvariantCulture) ?? "N/A";
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
             Scope = "Windows PDH · Chỉ thiết bị vật lý index 0 thuộc adapter có LUID khớp.";
@@ -115,8 +107,6 @@ public sealed class PerformanceCounterRow
                 _ => "Tổng ghi các ổ vật lý",
             };
             Unit = "MiB/s";
-            var rate = reading.Measurement.Value / 1048576d;
-            ValueText = rate is null ? "N/A" : rate is > 0 and < .01 ? "< 0.01" : rate.Value.ToString("0.##", CultureInfo.InvariantCulture);
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
             Scope = PerformanceCounterReading.IsPhysicalDiskRate(reading.Kind)
@@ -131,8 +121,6 @@ public sealed class PerformanceCounterRow
             ? $"Reported GPU memory {index} — {(reading.Kind == PerformanceCounterKind.GpuDedicatedBytes ? "dedicated" : "shared")} usage"
             : $"Reported disk counter {index} — {(reading.Kind == PerformanceCounterKind.DiskReadBytesPerSecond ? "read" : "write")}";
         Unit = gpu ? "%" : memory ? "MiB" : "MiB/s";
-        var value = reading.Measurement.Value / (gpu ? 1 : 1024d * 1024);
-        ValueText = value is null ? "N/A" : value is > 0 and < .01 ? "< 0.01" : value.Value.ToString("0.##", CultureInfo.InvariantCulture);
         Quality = reading.Measurement.Quality;
         Reason = reading.Measurement.Reason ?? string.Empty;
         Scope = gpu ? "Unassigned engine instance; not total GPU usage or proof of Active/Idle."
@@ -167,9 +155,6 @@ public sealed class PerformanceCounterRow
         };
         Name = (reading.AdapterName ?? (windows ? "Windows GPU " : "NVIDIA device ") + index.ToString(CultureInfo.InvariantCulture)) + " — " + label;
         Unit = reading.Measurement.Unit == "B" ? "MiB" : reading.Measurement.Unit == "bool" ? string.Empty : reading.Measurement.Unit;
-        var value = reading.Measurement.Value / (reading.Measurement.Unit == "B" ? 1048576d : 1);
-        ValueText = value is null ? "N/A" : kind == PerformanceCounterKind.WindowsGpuIntegratedRole ? value == 1 ? "Integrated" : "Discrete"
-            : value.Value.ToString(kind == PerformanceCounterKind.NvidiaCoreVoltage ? "0.000" : "0.##", CultureInfo.InvariantCulture);
         Quality = reading.Measurement.Quality; Reason = reading.Measurement.Reason ?? string.Empty;
         Scope = windows ? "DXCore source-local adapter. Shared memory is a maximum, not current usage. No cross-source identity or active/sleep inference."
             : reading.Measurement.Source == "NVIDIA.NVAPI/v1" ? "NVAPI reading matched to this NVIDIA device by PCI identity."
@@ -177,7 +162,29 @@ public sealed class PerformanceCounterRow
     }
     public PerformanceCounterReading Observation { get; }
     public string Name { get; private set; } = string.Empty;
-    public string ValueText { get; private set; } = string.Empty;
+    private string? _valueText;
+    public string ValueText => _valueText ??= FormatValue();
+
+    // Hidden source tables still receive snapshots, but numeric text is only needed by rows that bind it.
+    private string FormatValue()
+    {
+        if (Observation.Measurement.Value is not { } value) { return "N/A"; }
+        var kind = Observation.Kind;
+        if (kind == PerformanceCounterKind.WindowsGpuIntegratedRole) { return value == 1 ? "Integrated" : "Discrete"; }
+        if (Unit is "MiB" or "MiB/s") { value /= 1048576d; }
+        if (value is > 0 and < .01 && (Unit == "MiB/s" || kind is PerformanceCounterKind.GpuEngineInstance or
+            PerformanceCounterKind.GpuDedicatedBytes or PerformanceCounterKind.GpuSharedBytes))
+        { return "< 0.01"; }
+        var format = kind switch
+        {
+            PerformanceCounterKind.AcpiThermalZoneTemperature => "0.0",
+            PerformanceCounterKind.WindowsCpuReportedClock => "0",
+            PerformanceCounterKind.NvidiaCoreVoltage => "0.000",
+            _ when PerformanceCounterReading.IsEnvironmentSensor(kind) => "0.#",
+            _ => "0.##",
+        };
+        return value.ToString(format, CultureInfo.InvariantCulture);
+    }
     public string Unit { get; private set; } = string.Empty;
     public MeasurementQuality Quality { get; private set; }
     public string Reason { get; private set; } = string.Empty;

@@ -670,11 +670,16 @@ public partial class MainWindow : Window
             await _viewModel.PrepareMonitoringGuardAsync(token);
             await CaptureAsync();
             if (failed) { throw new InvalidOperationException("LabResourceBudgetExceeded"); }
-            for (var index = 0; index < 5; index++)
+            // Finite trials capture a comparable ten-second idle baseline. Product Live can
+            // start after the first resource check and still collects guarded CPU deltas every two seconds.
+            if (!_viewModel.ContinuousMonitoring)
             {
-                await Task.Delay(TimeSpan.FromSeconds(2), _labTime, token);
-                await CaptureAsync(); // Ten-second baseline, guarded throughout; zero hardware reads.
-                if (failed) { throw new InvalidOperationException("LabResourceBudgetExceeded"); }
+                for (var index = 0; index < 5; index++)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2), _labTime, token);
+                    await CaptureAsync();
+                    if (failed) { throw new InvalidOperationException("LabResourceBudgetExceeded"); }
+                }
             }
             token.ThrowIfCancellationRequested();
             phase = "StartReadiness";
