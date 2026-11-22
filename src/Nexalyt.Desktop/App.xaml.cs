@@ -87,6 +87,7 @@ public partial class App : Application
             IntelUhdDeployment = lab?.IntelUhdDeployment,
             EnableIntelCpu = useIntelCpu && lab is not null && SupportsIntelCpu(overview.ProcessorModel),
             EnableDimm = useDimm && integrated && lab is not null && SupportsAcerDimm(overview.Baseboard),
+            EnableAcerSnapshot = defaultProductLaunch && integrated && lab is not null && SupportsAcerDimm(overview.Baseboard),
         };
         MainWindow = window;
         window.Show();

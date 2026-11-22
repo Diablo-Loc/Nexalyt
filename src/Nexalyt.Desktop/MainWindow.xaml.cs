@@ -35,6 +35,9 @@ public partial class MainWindow : Window
     internal bool WriteOverviewEvidence { get; init; }
     internal bool EnableIntelCpu { get; init; }
     internal bool EnableDimm { get; init; }
+    internal bool EnableAcerSnapshot { get; init; }
+    private CancellationTokenSource? _acerStop;
+    private Task<bool>? _acerTask;
     private CancellationTokenSource? _dimmStop;
     private Task? _dimmTask;
     private IntelCpuLiveSession.DimmFrame? _dimmResource;
@@ -289,34 +292,6 @@ public partial class MainWindow : Window
         });
     }
 
-    private async void OnReadAcerSensors(object sender, RoutedEventArgs e)
-    {
-        AcerReadButton.IsEnabled = false;
-        AcerReadStatus.Text = "Đang chờ xác nhận và đọc Acer, PCH…";
-        _viewModel.SetAcerSnapshot(null);
-        var token = _windowLifetime.Token;
-        try
-        {
-            var snapshot = await Task.Run(() => AcerSensorSnapshot.Read(token), token);
-            if (_closing) { return; }
-            _viewModel.SetAcerSnapshot(snapshot);
-            AcerReadStatus.Text = $"Đã đọc lúc {snapshot.Captured.ToLocalTime():HH:mm:ss} · Xem Bo mạch chủ.";
-        }
-        catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
-        {
-            if (!_closing) { AcerReadStatus.Text = "Đã hủy yêu cầu quyền Acer."; }
-        }
-        catch (Exception error) when (error is System.IO.IOException or System.Text.Json.JsonException or
-            System.ComponentModel.Win32Exception or UnauthorizedAccessException or OperationCanceledException)
-        {
-            if (!_closing) { AcerReadStatus.Text = "Chưa đọc được cảm biến Acer. Kiểm tra quyền và mẫu máy PHN16-71."; }
-        }
-        finally
-        {
-            if (!_closing) { AcerReadButton.IsEnabled = true; }
-        }
-    }
-
     private async void OnRefresh(object sender, RoutedEventArgs e)
     {
         await RefreshIfReadyAsync();
@@ -444,6 +419,7 @@ public partial class MainWindow : Window
     {
         if (ReferenceEquals(sender, PauseLiveButton)) { _viewModel.MarkOperatorPause(); }
         var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
+        _acerStop?.Cancel();
         _trialStopRequested = true;
         try
         {
@@ -826,6 +802,7 @@ public partial class MainWindow : Window
         _viewModel.RefreshSensorPage();
         TickIntelCpu();
         TickDimm();
+        TickAcerSnapshot();
         await TickIntelUhdAsync();
         if (_productProcessReadings && !_closing)
         {
@@ -833,6 +810,65 @@ public partial class MainWindow : Window
                 LiveTab.IsSelected && !_viewModel.IsMinimized && _viewModel.LiveIndicator == "Live",
                 _windowLifetime.Token);
         }
+    }
+
+    private void TickAcerSnapshot()
+    {
+        if (!EnableAcerSnapshot || _closing) { return; }
+        if (_viewModel.LiveIndicator != "Live")
+        {
+            _acerStop?.Cancel();
+            return;
+        }
+        // Each existing helper publishes only after its UAC prompt has completed.
+        if (_acerTask is not null ||
+            EnableIntelCpu && (_intelCpuTask is null || _intelCpuTask is { IsCompleted: false } && _intelCpuResource is null) ||
+            EnableDimm && (_dimmTask is null || _dimmTask is { IsCompleted: false } && _dimmResource is null))
+        { return; }
+
+        _acerStop = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
+        _viewModel.SetAcerSnapshot(null, "Đang đọc cảm biến Acer và PCH.");
+        _acerTask = ReadAcerSnapshotAsync(_acerStop.Token);
+    }
+
+    private async Task<bool> ReadAcerSnapshotAsync(CancellationToken token)
+    {
+        try
+        {
+            var snapshot = await Task.Run(() => AcerSensorSnapshot.Read(token), token);
+            if (!_closing && !token.IsCancellationRequested && _viewModel.LiveIndicator == "Live")
+            { _viewModel.SetAcerSnapshot(snapshot); }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            if (!_closing) { _viewModel.SetAcerSnapshot(null, "Lần đọc Acer/PCH đã dừng."); }
+        }
+        catch (Win32Exception error) when (error.NativeErrorCode == 1223)
+        {
+            if (!_closing && !token.IsCancellationRequested)
+            { _viewModel.SetAcerSnapshot(null, "Đã từ chối quyền đọc cảm biến Acer."); }
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+            Win32Exception or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            if (!_closing && !token.IsCancellationRequested)
+            {
+                _viewModel.SetAcerSnapshot(null, error is System.IO.IOException { Message: "AcerHelperExitUnconfirmed" }
+                    ? "Chưa xác nhận helper Acer đã thoát." : "Không đọc được cảm biến Acer/PCH.");
+            }
+            return error is not System.IO.IOException { Message: "AcerHelperExitUnconfirmed" };
+        }
+        return true;
+    }
+
+    private async Task<bool> StopAcerSnapshotAsync()
+    {
+        _acerStop?.Cancel();
+        if (_acerTask is not { } task) { return true; }
+        var exited = await task;
+        _acerStop?.Dispose();
+        _acerStop = null;
+        return exited;
     }
 
     private void TickDimm()
@@ -1053,6 +1089,7 @@ public partial class MainWindow : Window
             _freshnessTimer.Stop();
             await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
             var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
+            _acerStop?.Cancel();
             try { await _viewModel.StopForPowerTransitionAsync(); }
             catch (System.IO.IOException) { /* StopAsync leaves explicit cleanup-unconfirmed state. */ }
             await cpuStop;
@@ -1082,6 +1119,7 @@ public partial class MainWindow : Window
         _closing = true;
         DetachPowerEvents();
         _freshnessTimer.Stop();
+        _acerStop?.Cancel();
         var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
         // Close/publication fence must precede guard cancellation; keep ownership while both drain.
         try
@@ -1103,6 +1141,13 @@ public partial class MainWindow : Window
             return;
         }
         await cpuStop;
+        var acerExited = await StopAcerSnapshotAsync();
+        if (!acerExited)
+        {
+            _viewModel.SetAcerSnapshot(null, "Chưa xác nhận helper Acer đã thoát.");
+            _closing = false;
+            return;
+        }
         if (_developmentTrialTask is { } trial) { await trial; }
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);

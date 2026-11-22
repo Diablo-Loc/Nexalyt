@@ -94,9 +94,12 @@ public sealed partial class MainViewModel
 
     private AcerSensorSnapshot.Snapshot? _acerSensors;
 
-    internal void SetAcerSnapshot(AcerSensorSnapshot.Snapshot? snapshot)
+    private string? _acerSnapshotStatus;
+
+    internal void SetAcerSnapshot(AcerSensorSnapshot.Snapshot? snapshot, string? status = null)
     {
         _acerSensors = snapshot;
+        _acerSnapshotStatus = status;
         _presentedSensorState = null;
         RefreshSensorPage();
     }
@@ -178,7 +181,8 @@ public sealed partial class MainViewModel
         }
         else
         {
-            AddRow(groups, board, UnsupportedSensor("Tốc độ quạt", "RPM"));
+            AddRow(groups, board, new("Tốc độ quạt", "N/A", "RPM", "—", "—", "—",
+                "Acer WMI", _acerSnapshotStatus ?? "Chưa có số đo quạt Acer.", null));
         }
         var pchStatus = _acerSensors?.PchStatus switch
         {
@@ -187,7 +191,7 @@ public sealed partial class MainViewModel
             "Unverified" => "Chưa xác minh được phần cứng hoặc các tệp đọc PCH.",
             "Unavailable" => "PawnIO hoặc cảm biến PCH chưa trả được dữ liệu.",
             "Invalid" => "PCH không trả đủ mẫu hợp lệ.",
-            _ => "Bấm Đọc cảm biến Acer và PCH để lấy số đo.",
+            _ => _acerSnapshotStatus ?? "Nguồn HM770 tự đọc khi Advanced Live khởi động trên máy hỗ trợ.",
         };
         AddRow(groups, board, new("PCH · Nhiệt độ chipset", _acerSensors?.PchTemperature is { } pch ? Format(pch) : "N/A",
             "°C", "—", "—", "—", "Intel HM770 DTS · PawnIO", pchStatus, _acerSensors?.Captured));
