@@ -178,7 +178,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         if (cardSensors && mapOverviewAdapters)
         {
             var tick = Environment.TickCount64;
-            if (_battery is null || tick - _batteryTick >= 10_000)
+            if (_battery is null || BatterySampleNeedsRefresh(tick - _batteryTick))
             {
                 var capture = WindowsBatteryReader.Capture(token);
                 var timestamp = DateTimeOffset.UtcNow;
@@ -224,6 +224,9 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             ? new(PerformanceCounterKind.NvidiaPower, alias, milliwatts / 1000d)
             : new(PerformanceCounterKind.NvidiaPower, alias, null, "GpuValueInvalid");
     }
+
+    // IPC rejects readings older than five seconds. Leave room for the two-second read deadline.
+    internal static bool BatterySampleNeedsRefresh(long ageMilliseconds) => ageMilliseconds is < 0 or >= 2_000;
 
     private static GpuScalar ReadMemoryTemperature(nint device, string alias)
     {

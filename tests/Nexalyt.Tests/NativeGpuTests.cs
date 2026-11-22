@@ -213,6 +213,15 @@ public sealed class NativeGpuTests
     }
 
     [TestMethod]
+    public void BatterySamplesRefreshBeforeTheCollectorFreshnessLimit()
+    {
+        Assert.IsFalse(WindowsNativeGpuApi.BatterySampleNeedsRefresh(1_999));
+        Assert.IsTrue(WindowsNativeGpuApi.BatterySampleNeedsRefresh(2_000));
+        Assert.IsTrue(WindowsNativeGpuApi.BatterySampleNeedsRefresh(5_000));
+        Assert.IsTrue(WindowsNativeGpuApi.BatterySampleNeedsRefresh(-1));
+    }
+
+    [TestMethod]
     public void BatteryWearRequiresAbsoluteValidCapacityAndDoesNotClampAboveDesign()
     {
         Assert.IsNull(WindowsBatteryReader.Capacity(90_090, false));
