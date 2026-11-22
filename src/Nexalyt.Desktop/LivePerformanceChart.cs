@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Text;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -9,15 +8,23 @@ using System.Windows.Media;
 
 namespace Nexalyt.Desktop;
 
-// One WPF visual, five reusable path geometries and one tooltip. No per-point controls or timer.
+// The hover layer updates independently of the five reusable series geometries.
 public sealed class LivePerformanceChart : Control
 {
     public static readonly DependencyProperty TrendProperty = DependencyProperty.Register(nameof(Trend), typeof(LivePerformanceTrend),
         typeof(LivePerformanceChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnTrendChanged));
     public LivePerformanceTrend? Trend { get => (LivePerformanceTrend?)GetValue(TrendProperty); set => SetValue(TrendProperty, value); }
 
-    private static readonly Brush[] Colors = [Frozen(0x4CA9FF), Frozen(0xBD7DFF), Frozen(0x32DD98), Frozen(0xFFA855), Frozen(0xF87969)];
-    private static readonly string[] Labels = ["CPU", "RAM", "GPU", "Đọc đĩa", "Ghi đĩa"];
+    public static Brush CpuBrush { get; } = Frozen(0x4CA9FF);
+    public static Brush RamBrush { get; } = Frozen(0xBD7DFF);
+    public static Brush GpuBrush { get; } = Frozen(0x32DD98);
+    public static Brush DiskReadBrush { get; } = Frozen(0xFFAC5B);
+    public static Brush DiskWriteBrush { get; } = Frozen(0xF87969);
+
+    private static readonly Brush[] Colors = [CpuBrush, RamBrush, GpuBrush, DiskReadBrush, DiskWriteBrush];
+    private static readonly string[] Labels = ["CPU", "RAM", "GPU rời", "Đọc đĩa", "Ghi đĩa"];
+    private static readonly Brush HoverBackground = Frozen(0x081422);
+    private static readonly Pen CrosshairPen = MakePen(0xAABED5);
     private static readonly Pen[] Lines = Colors.Select(brush =>
     {
         var pen = new Pen(brush, 1.65); pen.Freeze(); return pen;
@@ -26,10 +33,12 @@ public sealed class LivePerformanceChart : Control
     private static readonly Pen AxisPen = MakePen(0x425875);
     private readonly StreamGeometry[] _paths = Enumerable.Range(0, LivePerformanceTrend.SeriesCount).Select(_ => new StreamGeometry()).ToArray();
     private readonly StreamGeometryContext?[] _contexts = new StreamGeometryContext[LivePerformanceTrend.SeriesCount];
-    private readonly ToolTip _pointTip = new() { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+    private readonly DrawingGroup _hover = new();
     private LivePerformanceTrend? _listening;
     private Rect _plot;
+    private Point? _pointer;
     private int _hoverIndex = -2, _hoverRevision = -1;
+    private double _diskScale;
     private Typeface? _typeface;
     private DrawingGroup? _grid;
     private (Rect Plot, int Divisions, bool Percent, bool AbsoluteTime, double Dpi) _gridKey;
@@ -40,10 +49,6 @@ public sealed class LivePerformanceChart : Control
     public LivePerformanceChart()
     {
         ClipToBounds = true;
-        _pointTip.SetResourceReference(BackgroundProperty, "Nexalyt.PanelBrush");
-        _pointTip.SetResourceReference(ForegroundProperty, "Nexalyt.TextBrush");
-        ToolTip = _pointTip;
-        ToolTipService.SetInitialShowDelay(this, 125);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -76,10 +81,7 @@ public sealed class LivePerformanceChart : Control
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         Unsubscribe();
-        _pointTip.IsOpen = false;
-        _pointTip.Content = null;
-        _hoverIndex = -2;
-        _hoverRevision = -1;
+        ClearHover();
     }
 
     private void Subscribe()
@@ -98,7 +100,6 @@ public sealed class LivePerformanceChart : Control
 
     private void OnPlotChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_pointTip.IsOpen) { UpdateTip(Mouse.GetPosition(this)); }
         InvalidateVisual();
     }
 
@@ -126,6 +127,12 @@ public sealed class LivePerformanceChart : Control
     {
         base.OnRender(drawingContext);
         DrawPlot(drawingContext);
+        if (_pointer is { } pointer)
+        {
+            _hoverIndex = -2;
+            UpdateHover(pointer);
+        }
+        drawingContext.DrawDrawing(_hover);
     }
 
     internal void DrawPlot(DrawingContext drawing)
@@ -140,10 +147,10 @@ public sealed class LivePerformanceChart : Control
         _plot = new Rect(axisGutter, 13, ActualWidth - 2 * axisGutter, ActualHeight - 54);
         var maxDisk = Math.Max(trend.Stats(TrendSeries.Read).Max, trend.Stats(TrendSeries.Write).Max);
 
-        var diskScale = maxDisk > 0 ? maxDisk : 1;
+        _diskScale = maxDisk > 0 ? maxDisk : 1;
         var divisions = _plot.Width >= 390 ? 5 : 3;
         DrawGrid(drawing, divisions, percentAxis, trend.EndUtc.HasValue);
-        if (diskAxis) { DrawDiskLabels(drawing, divisions, diskScale); }
+        if (diskAxis) { DrawDiskLabels(drawing, divisions, _diskScale); }
         for (var index = 0; index <= divisions; index++)
         {
             var fraction = index / (double)divisions;
@@ -151,7 +158,7 @@ public sealed class LivePerformanceChart : Control
             var secondsAgo = trend.Seconds * (1 - fraction);
             var timeLabel = trend.EndUtc is { } end
                 ? new DateTimeOffset(Math.Max(0, end.UtcTicks - (long)(secondsAgo * TimeSpan.TicksPerSecond)), TimeSpan.Zero)
-                    .ToString("HH:mm:ss", CultureInfo.InvariantCulture)
+                    .ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)
                 : secondsAgo == 0 ? "0" : "−" + secondsAgo.ToString("0", CultureInfo.InvariantCulture) + "s";
             var labelWidth = Math.Min(61, _plot.Width / divisions);
             var labelX = Math.Clamp(x - labelWidth / 2, 2, ActualWidth - labelWidth - 2);
@@ -166,7 +173,7 @@ public sealed class LivePerformanceChart : Control
             return;
         }
 
-        DrawSeries(drawing, trend, diskScale);
+        DrawSeries(drawing, trend, _diskScale);
     }
 
     private void DrawGrid(DrawingContext drawing, int divisions, bool percentAxis, bool absoluteTime)
@@ -190,7 +197,7 @@ public sealed class LivePerformanceChart : Control
                 }
             }
             grid.DrawRectangle(null, AxisPen, _plot);
-            Text(grid, absoluteTime ? "UTC" : "Thời gian tương đối",
+            Text(grid, absoluteTime ? "Giờ địa phương" : "Thời gian tương đối",
                 new Point(_plot.Left, ActualHeight - 18), _plot.Width, TextAlignment.Center);
         }
 
@@ -302,53 +309,83 @@ public sealed class LivePerformanceChart : Control
             _plot.Bottom - _plot.Height * Math.Clamp(point.Value / scale, 0, 1));
     }
 
-    protected override void OnToolTipOpening(ToolTipEventArgs e)
-    {
-        UpdateTip(Mouse.GetPosition(this));
-        if (_pointTip.Content is null) { e.Handled = true; }
-        base.OnToolTipOpening(e);
-    }
-
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (_pointTip.IsOpen) { UpdateTip(e.GetPosition(this)); }
+        _pointer = e.GetPosition(this);
+        UpdateHover(_pointer.Value);
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
-        _pointTip.IsOpen = false;
-        _pointTip.Content = null;
-        _hoverIndex = -2;
+        ClearHover();
     }
 
-    private void UpdateTip(Point pointer)
+    private void ClearHover()
     {
-        if (Trend is not { } trend || _plot.IsEmpty || !_plot.Contains(pointer))
+        _pointer = null;
+        _hoverIndex = -2;
+        _hover.Children.Clear();
+    }
+
+    private void UpdateHover(Point pointer)
+    {
+        if (Trend is not { } trend || _plot.IsEmpty || !_plot.Contains(pointer) || !trend.HasNumeric)
         {
-            _pointTip.Content = null; _hoverIndex = -2; return;
+            _hoverIndex = -2;
+            _hover.Children.Clear();
+            return;
         }
+
         var fraction = (_plot.Right - pointer.X) / _plot.Width;
         var ticks = trend.EndTicks - (long)Math.Min(trend.EndTicks, fraction * trend.Seconds * trend.Frequency);
         var index = trend.NearestFrame(ticks);
         if (index == _hoverIndex && _hoverRevision == trend.PlotRevision) { return; }
         _hoverIndex = index;
         _hoverRevision = trend.PlotRevision;
-        if (index < 0) { _pointTip.Content = null; return; }
+        using var drawing = _hover.Open();
+        if (index < 0) { return; }
 
         var frame = trend.Read(index);
-        var tooltip = new StringBuilder(180);
-        for (var s = 0; s < LivePerformanceTrend.SeriesCount; s++)
+        var x = _plot.Right - _plot.Width * ((trend.EndTicks - trend.FrameTicks(index)) / (double)trend.Frequency / trend.Seconds);
+        drawing.DrawLine(CrosshairPen, new Point(x, _plot.Top), new Point(x, _plot.Bottom));
+        var rows = 0;
+        for (var s = 0; s < Colors.Length; s++)
         {
             var series = (TrendSeries)s;
-            if (!trend.IsVisible(series) || frame[series] is not { } point) { continue; }
-            if (tooltip.Length != 0) { tooltip.AppendLine(); }
-            var label = series == TrendSeries.Gpu ? trend.GpuLabel : Labels[s];
-            var unit = s < (int)TrendSeries.Read ? "%" : " MB/s";
-            tooltip.Append(CultureInfo.InvariantCulture, $"{label}  {point.Value:0.##}{unit}   {point.Utc:HH:mm:ss.fff} UTC");
+            if (!trend.IsVisible(series)) { continue; }
+            rows++;
+            if (frame[series] is { } point)
+            {
+                var scale = (int)series < (int)TrendSeries.Read ? 100 : _diskScale;
+                drawing.DrawEllipse(Colors[s], CrosshairPen, Project(trend, point, scale), 4, 4);
+            }
         }
-        _pointTip.Content = tooltip.Length == 0 ? null : tooltip.ToString();
+
+        const double rowHeight = 17;
+        var width = Math.Min(192, RenderSize.Width - 8);
+        var left = Math.Clamp(x + (x + width + 12 <= RenderSize.Width ? 12 : -width - 12), 4, RenderSize.Width - width - 4);
+        var height = 26 + rows * rowHeight;
+        var top = Math.Max(2, Math.Min(_plot.Top + 6, RenderSize.Height - height - 2));
+        drawing.DrawRoundedRectangle(HoverBackground, AxisPen, new Rect(left, top, width, height), 8, 8);
+        Text(drawing, trend.FrameUtc(index).ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+            new Point(left + 10, top + 5), width - 20, fontSize: 13);
+
+        var y = top + 23;
+        for (var s = 0; s < Colors.Length; s++)
+        {
+            var series = (TrendSeries)s;
+            if (!trend.IsVisible(series)) { continue; }
+            var value = frame[series] is { } point
+                ? (int)series < (int)TrendSeries.Read
+                    ? string.Create(CultureInfo.InvariantCulture, $"{point.Value:0.##}%")
+                    : LivePerformanceTrend.FormatDiskRate(point.Value) + " MB/s"
+                : "N/A";
+            drawing.DrawEllipse(Colors[s], null, new Point(left + 13, y + 8), 3, 3);
+            Text(drawing, Labels[s] + "  " + value, new Point(left + 23, y), width - 33, fontSize: 13);
+            y += rowHeight;
+        }
     }
 
     private void Text(DrawingContext drawing, string text, Point origin, double width, TextAlignment alignment = TextAlignment.Left, double fontSize = 14)

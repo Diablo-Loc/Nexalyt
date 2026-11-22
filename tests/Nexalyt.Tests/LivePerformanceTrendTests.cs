@@ -37,9 +37,7 @@ public sealed class LivePerformanceTrendTests
         Assert.AreEqual(2100L, snapshot.FirstRetainedSequence);
         Assert.AreEqual(2100L, snapshot.EvictedCount);
         Assert.IsTrue(snapshot.PayloadBytes <= InMemoryHistoryBuffer.MaximumPayloadBytes);
-        Assert.AreEqual(300, trend.Count);
-
-        trend.OneMinute = true;
+        Assert.IsTrue(trend.OneMinute);
         Assert.AreEqual(61, trend.Count);
         Assert.AreEqual(39d, trend.Stats(TrendSeries.Cpu).Min, 0.000001);
         Assert.AreEqual(69d, trend.Stats(TrendSeries.Cpu).Mean, 0.000001);
@@ -95,6 +93,27 @@ public sealed class LivePerformanceTrendTests
         trend.SetSnapshot(null);
         Assert.AreEqual(0, trend.RetainedFrameCount);
         Assert.IsNull(trend.EndUtc);
+    }
+
+    [TestMethod]
+    public void DiskUsesTheWindowsTotalWithoutMixingLegacyDevicesAndPreservesSmallRates()
+    {
+        var trend = new LivePerformanceTrend();
+        var buffer = new InMemoryHistoryBuffer();
+        var legacy = Frame(1000, 1, 50, 50, addCounters: true);
+        var total = Frame(2000, 2, 50, 50, addCounters: true, includeDiskTotal: true);
+        buffer.TryAppend(legacy);
+        buffer.TryGetSnapshot(Session, legacy.CaptureCompleted, 1000, out var snapshot);
+        trend.SetSnapshot(snapshot);
+        Assert.AreEqual(3d, trend.Read(0).Read!.Value.Value);
+
+        buffer.TryAppend(total);
+        buffer.TryGetSnapshot(Session, total.CaptureCompleted, 1000, out snapshot);
+        trend.SetSnapshot(snapshot);
+        Assert.IsNull(trend.Read(0).Read);
+        Assert.AreEqual(0.0005d, trend.Read(1).Read!.Value.Value, 0.00000001);
+        Assert.AreEqual(8d, trend.Read(1).Write!.Value.Value);
+        Assert.AreEqual("<0.001 / <0.001 / <0.001", trend.ReadSummary);
     }
 
     [TestMethod]
@@ -173,23 +192,29 @@ public sealed class LivePerformanceTrendTests
         chart.Measure(new Size(680, 190));
         chart.Arrange(new Rect(0, 0, 680, 190));
         var visual = new DrawingVisual();
-        Render(chart, visual);
-
         const int updates = 200;
-        var started = Stopwatch.GetTimestamp();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < updates; i++)
+        foreach (var minutes in new[] { 5, 1, 1, 5 })
         {
-            trend.SetSnapshot(snapshots[(i + 1) & 1]);
-            Render(chart, visual);
-        }
+            if (minutes == 1) { trend.OneMinute = true; }
+            else { trend.FiveMinutes = true; }
+            for (var i = 0; i < 20; i++) { Render(chart, visual); }
 
-        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        var elapsed = Stopwatch.GetElapsedTime(started);
-        Console.WriteLine($"Live trend supplied fixture: {updates} updates, {bytes / updates} bytes/update, {elapsed.TotalMilliseconds / updates:0.###} ms/update; {trend.Count} retained frames");
-        Assert.AreEqual(300, trend.Count);
-        Assert.IsLessThan(128 * 1024L, bytes / updates, "Bound per redraw for a 300-frame supplied CPU/RAM/GPU and read/write plot.");
-        Assert.IsLessThan(25.0, elapsed.TotalMilliseconds / updates, "Mean supplied redraw JIT-warmed on the running build machine.");
+            var started = Stopwatch.GetTimestamp();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < updates; i++)
+            {
+                trend.SetSnapshot(snapshots[(i + 1) & 1]);
+                Render(chart, visual);
+            }
+
+            var bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / updates;
+            var ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds / updates;
+            Console.WriteLine($"Live trend {minutes} min: {trend.Count} displayed / {trend.RetainedFrameCount} retained frames, {bytes} bytes/update, {ms:0.###} ms/update.");
+            Assert.AreEqual(minutes == 1 ? 61 : 300, trend.Count);
+            Assert.AreEqual(300, trend.RetainedFrameCount);
+            Assert.IsLessThan(128 * 1024L, bytes, "Bound per redraw for the supplied CPU/RAM/GPU and read/write plot.");
+            Assert.IsLessThan(25.0, ms, "Mean supplied redraw JIT-warmed on the running build machine.");
+        }
     }
 
     [TestMethod]
@@ -224,7 +249,7 @@ public sealed class LivePerformanceTrendTests
         chart.DrawPlot(context);
     }
 
-    private static HistoryFrame Frame(long ticks, long sequence, double? cpu, double? ram, bool addCounters = false, long discarded = 0)
+    private static HistoryFrame Frame(long ticks, long sequence, double? cpu, double? ram, bool addCounters = false, long discarded = 0, bool includeDiskTotal = false)
     {
         MetricObservation Observation(MetricCapability metric, double? value) =>
             new(Session, "system", "fixture", metric, sequence, ticks, ticks + 3, 1000, null, discarded,
@@ -245,6 +270,11 @@ public sealed class LivePerformanceTrendTests
                 Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 28), Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 71),
                 Counter(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", 3_000_000), Counter(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", 0),
                 Counter(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-01", 50_000_000),
+                .. includeDiskTotal ? new[]
+                {
+                    Counter(PerformanceCounterKind.OverviewDiskRead, "disk-total", 500),
+                    Counter(PerformanceCounterKind.OverviewDiskWrite, "disk-total", 8_000_000),
+                } : [],
                 Counter(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1),
                 Counter(PerformanceCounterKind.WindowsGpuEngineLoad, "dxcore-gpu-00", 80),
                 Counter(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0),

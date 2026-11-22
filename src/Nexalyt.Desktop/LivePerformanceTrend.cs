@@ -42,7 +42,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
     private HistorySnapshot? _snapshot;
     private string? _gpuAlias;
     private string? _diskAlias;
-    private int _minutes = 5;
+    private int _minutes = 1;
     private int _startIndex;
     private int _cpuIndex = -1, _ramIndex = -1;
     private bool _cpu = true, _ram = true, _gpu = true, _disk = true;
@@ -80,6 +80,10 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
     internal DateTimeOffset? EndUtc { get; private set; }
     internal int RetainedFrameCount => _snapshot?.Frames.Count ?? 0;
     internal long FrameTicks(int index) => _snapshot!.Frames[_startIndex + index].CaptureCompleted;
+    internal DateTimeOffset FrameUtc(int index) =>
+        _snapshot!.Frames[_startIndex + index].Observations[0].Measurement.TimestampUtc;
+    internal static string FormatDiskRate(double value) => value is > 0 and < 0.001
+        ? "<0.001" : value.ToString("0.###", CultureInfo.InvariantCulture);
     internal TrendStatistics Stats(TrendSeries series) => _stats[(int)series];
     internal bool IsVisible(TrendSeries series) => series switch
     {
@@ -120,16 +124,22 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
                 }
             }
 
-            if (_diskAlias is null && last.Sources?.Counters is { } counters)
+            if (last.Sources?.Counters is { } counters && _diskAlias != "disk-total")
             {
+                var diskAlias = _diskAlias;
                 foreach (var item in counters.Readings)
                 {
                     if (item.Kind is PerformanceCounterKind.DiskReadBytesPerSecond or PerformanceCounterKind.DiskWriteBytesPerSecond or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite)
                     {
-                        SetDiskAlias(item.Alias);
-                        break;
+                        if (item.Alias == "disk-total")
+                        {
+                            diskAlias = item.Alias;
+                            break;
+                        }
+                        diskAlias ??= item.Alias;
                     }
                 }
+                SetDiskAlias(diskAlias);
             }
         }
         else
@@ -280,7 +290,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
         }
         for (var s = 0; s < SeriesCount; s++)
         {
-            var summary = _stats[s].Summary();
+            var summary = _stats[s].Summary(s >= (int)TrendSeries.Read);
             if (_summaries[s] == summary) { continue; }
             _summaries[s] = summary;
             PropertyChanged?.Invoke(this, SummaryChanges[s]);
@@ -313,6 +323,12 @@ internal struct TrendStatistics
         _synthetic |= point.Quality == MeasurementQuality.Synthetic;
     }
 
-    public readonly string Summary() => Count == 0 || _measured && _synthetic ? "N/A / N/A / N/A"
-        : string.Create(CultureInfo.InvariantCulture, $"{Min:0.##} / {Mean:0.##} / {Max:0.##}{(_synthetic ? " · thử" : string.Empty)}");
+    public readonly string Summary(bool isDisk)
+    {
+        if (Count == 0 || _measured && _synthetic) { return "N/A / N/A / N/A"; }
+        var suffix = _synthetic ? " · thử" : string.Empty;
+        return isDisk
+            ? $"{LivePerformanceTrend.FormatDiskRate(Min)} / {LivePerformanceTrend.FormatDiskRate(Mean)} / {LivePerformanceTrend.FormatDiskRate(Max)}{suffix}"
+            : string.Create(CultureInfo.InvariantCulture, $"{Min:0.##} / {Mean:0.##} / {Max:0.##}{suffix}");
+    }
 }

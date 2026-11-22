@@ -521,13 +521,13 @@
                                AutomationProperties.HeadingLevel="Level2" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Margin="0,3,6,0">
-                    <CheckBox Content="CPU" IsChecked="{Binding LiveTrend.ShowCpu, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.AccentBrush}"
+                    <CheckBox Content="CPU" IsChecked="{Binding LiveTrend.ShowCpu, Mode=TwoWay}" Foreground="{x:Static local:LivePerformanceChart.CpuBrush}"
                               Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="CPU" ToolTip="Mức sử dụng CPU (%)" />
-                    <CheckBox Content="RAM" IsChecked="{Binding LiveTrend.ShowRam, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.VioletBrush}"
+                    <CheckBox Content="RAM" IsChecked="{Binding LiveTrend.ShowRam, Mode=TwoWay}" Foreground="{x:Static local:LivePerformanceChart.RamBrush}"
                               Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="RAM" ToolTip="Mức sử dụng RAM vật lý (%)" />
-                    <CheckBox Content="GPU rời" IsChecked="{Binding LiveTrend.ShowGpu, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.PositiveBrush}"
+                    <CheckBox Content="GPU rời" IsChecked="{Binding LiveTrend.ShowGpu, Mode=TwoWay}" Foreground="{x:Static local:LivePerformanceChart.GpuBrush}"
                               Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="GPU rời" ToolTip="{Binding LiveTrend.GpuLabel}" />
-                    <CheckBox Content="Ổ đĩa I/O" IsChecked="{Binding LiveTrend.ShowDisk, Mode=TwoWay}" Foreground="{DynamicResource Nexalyt.StorageAccentBrush}"
+                    <CheckBox Content="Ổ đĩa I/O" IsChecked="{Binding LiveTrend.ShowDisk, Mode=TwoWay}" Foreground="{x:Static local:LivePerformanceChart.DiskReadBrush}"
                               Style="{StaticResource Nexalyt.LiveTrendLegend}" AutomationProperties.Name="Ổ đĩa I/O" ToolTip="Đọc và ghi theo bộ đếm PDH, MB/s. Không phải phần trăm hoạt động." />
                   </StackPanel>
                 </WrapPanel>
@@ -543,28 +543,32 @@
               <local:LivePerformanceChart x:Name="OverviewLiveChart" Grid.Row="1" Trend="{Binding LiveTrend}" MinHeight="135"
                     FontFamily="Segoe UI" Background="{DynamicResource Nexalyt.PanelBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}"
                     AutomationProperties.Name="Biểu đồ hiệu năng thời gian thực"
-                    AutomationProperties.HelpText="CPU, RAM và GPU theo phần trăm; đọc và ghi đĩa theo MB/s ở trục phải. Di chuột lên mẫu để xem thời gian UTC." />
+                    AutomationProperties.HelpText="CPU, RAM và GPU theo phần trăm; đọc và ghi đĩa theo MB/s ở trục phải. Di chuột lên mẫu để xem giờ địa phương và giá trị từng đường." />
               <Border Grid.Row="2" Padding="0,6,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
                 <StackPanel>
                   <TextBlock Text="Min / Avg / Max" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" Margin="0,0,0,2" />
                   <UniformGrid Columns="4">
                     <StackPanel Margin="0,0,6,0">
-                      <TextBlock Text="CPU · %" Foreground="{DynamicResource Nexalyt.AccentBrush}" FontWeight="SemiBold" />
+                      <TextBlock Text="CPU · %" Foreground="{x:Static local:LivePerformanceChart.CpuBrush}" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding LiveTrend.CpuSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
                     </StackPanel>
                     <StackPanel Margin="0,0,6,0">
-                      <TextBlock Text="RAM · %" Foreground="{DynamicResource Nexalyt.VioletBrush}" FontWeight="SemiBold" />
+                      <TextBlock Text="RAM · %" Foreground="{x:Static local:LivePerformanceChart.RamBrush}" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding LiveTrend.RamSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
                     </StackPanel>
                     <StackPanel Margin="0,0,6,0">
-                      <TextBlock Text="GPU rời · %" Foreground="{DynamicResource Nexalyt.PositiveBrush}" FontWeight="SemiBold" />
+                      <TextBlock Text="GPU rời · %" Foreground="{x:Static local:LivePerformanceChart.GpuBrush}" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding LiveTrend.GpuSummary}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
                     </StackPanel>
                     <StackPanel>
-                      <TextBlock Text="Ổ đĩa" Foreground="{DynamicResource Nexalyt.StorageAccentBrush}" FontWeight="SemiBold"
+                      <TextBlock Text="Ổ đĩa · MB/s" Foreground="{x:Static local:LivePerformanceChart.DiskReadBrush}" FontWeight="SemiBold"
                                  ToolTip="{Binding LiveTrend.DiskLabel}" />
-                      <TextBlock Text="{Binding LiveTrend.ReadSummary, StringFormat='Đọc {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
-                      <TextBlock Text="{Binding LiveTrend.WriteSummary, StringFormat='Ghi {0}'}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}" />
+                      <TextBlock Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}">
+                        <Run Text="Đọc" Foreground="{x:Static local:LivePerformanceChart.DiskReadBrush}" /><Run Text=" " /><Run Text="{Binding LiveTrend.ReadSummary, Mode=OneWay}" />
+                      </TextBlock>
+                      <TextBlock Style="{StaticResource Nexalyt.MetricNote}" FontSize="14" Foreground="{DynamicResource Nexalyt.TextBrush}">
+                        <Run Text="Ghi" Foreground="{x:Static local:LivePerformanceChart.DiskWriteBrush}" /><Run Text=" " /><Run Text="{Binding LiveTrend.WriteSummary, Mode=OneWay}" />
+                      </TextBlock>
                     </StackPanel>
                   </UniformGrid>
                 </StackPanel>
