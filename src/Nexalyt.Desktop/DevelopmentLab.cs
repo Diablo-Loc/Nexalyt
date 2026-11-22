@@ -49,7 +49,7 @@ public sealed class DevelopmentLab : IDisposable
 
     // The release build hashes the fixed worker artifacts and embeds the catalog in the desktop assembly.
     // The product never accepts a collector path, profile, or hash from a file next to the application.
-    internal static DevelopmentLab OpenProduct(bool useNvidiaSensors, bool useCpuClockProbe, bool integratedOverview, bool useIntelUhd = false)
+    internal static DevelopmentLab OpenProduct(bool useNvidiaSensors, bool useCpuClockProbe, bool integratedOverview, bool useIntelUhd = false, bool allowStandardFallback = false)
     {
         var lab = new DevelopmentLab();
         try
@@ -94,9 +94,9 @@ public sealed class DevelopmentLab : IDisposable
             }
             lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), hashes, libraries);
             if (useIntelUhd) { lab.IntelUhdDeployment = new(lab.Deployment.Executable, hashes); }
-            if (integratedOverview && (libraries is null || useNvidiaSensors && !libraries.ContainsKey("nvml.dll")))
+            if (integratedOverview && !allowStandardFallback && (libraries is null || useNvidiaSensors && !libraries.ContainsKey("nvml.dll")))
             { throw new InvalidDataException("OverviewReviewedLibrariesUnavailable"); }
-            var profile = integratedOverview
+            var profile = integratedOverview && libraries is not null
                 ? (useCpuClockProbe ? CollectorProfile.IntegratedOverviewClockName : CollectorProfile.IntegratedOverviewName)
                 : useCpuClockProbe ? CollectorProfile.OverviewCpuClockProbeName
                 : libraries is null ? CollectorProfile.OverviewName

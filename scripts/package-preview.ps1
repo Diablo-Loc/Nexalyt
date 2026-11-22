@@ -47,7 +47,7 @@ Invoke-NexalytEnvironment {
     Invoke-NexalytDotnet -Arguments $argsForDesktop
 }
 $activation = if ($Product) {
-    'Product candidate: checks the embedded collector catalog and trusted local path before bounded Live.'
+    'Product candidate: checks the embedded collector catalog and trusted local path before Advanced Live.'
 } else {
     'Inactive: no preview.json/lab.json. Packaging grants no native execution.'
 }
@@ -162,8 +162,10 @@ Nexalyt Hardware Monitor - Windows x64 portable release candidate
 
 Extract the complete package to a private folder in your Windows profile on a
 local fixed drive. Keep ui and collector together. Open ui\Nexalyt.exe under
-your usual account. Requires .NET Desktop Runtime x64 10.0.15. Live starts
-after security and resource checks. It reads CPU, per-logical-processor load (up to 64), RAM, battery/AC,
+your usual account. Requires .NET Desktop Runtime x64 10.0.15. Advanced Live
+starts after security and resource checks. On supported systems, the installed
+Intel CPU and DDR5 helpers request Windows consent separately. Declining consent
+leaves standard monitoring available. Live reads CPU, per-logical-processor load (up to 64), RAM, battery/AC,
 Windows-volume capacity, display inventory, total disk read/write rates and GPU engine load by process when available. Windows Storage checks the health of the uniquely mapped direct-attached Windows disk (ATA, SATA, SAS or NVMe).
 
 Ordinary Live runs until Pause, Close or a safety stop. The chart keeps at
@@ -177,7 +179,7 @@ are pending. package-review.json lists all fourteen artifact digests.
     }
     if ($gpu.Count -eq 3) {
         $guide = $guide.Replace('Unsigned candidate.',
-            "Optional NVIDIA sensors: from PowerShell in the package root, run & .\ui\Nexalyt.exe --nvidia-sensors. NVML may wake or keep the discrete GPU awake. A normal launch does not initialize NVML. If NVIDIA is unavailable, Windows readings continue where the reviewed DXCore and PowerInfo libraries are available. CPU package temperature/power, individual DIMM temperatures and adapter-specific optional sensors may be unavailable.$([Environment]::NewLine)$([Environment]::NewLine)Unsigned candidate.")
+            "A normal launch requests reviewed NVIDIA and Intel UHD sensors. NVML may wake or keep the discrete GPU awake. For Live without optional NVIDIA/Intel sources, run & .\ui\Nexalyt.exe --overview-live from PowerShell in the package root. Hardware-dependent values remain unavailable when their source cannot be verified.$([Environment]::NewLine)$([Environment]::NewLine)Unsigned candidate.")
     }
     if ($gpu.Count -eq 3) {
         $guide += @'

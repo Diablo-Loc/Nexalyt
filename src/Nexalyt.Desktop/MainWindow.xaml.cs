@@ -819,6 +819,8 @@ public partial class MainWindow : Window
         }
         if (_dimmResource is not null && _labTime.GetElapsedTime(_dimmReceivedAt) > TimeSpan.FromSeconds(8))
         { _viewModel.PresentSpdTemperatures(null); }
+        // Let Windows finish the CPU elevation prompt before requesting DIMM elevation.
+        if (EnableIntelCpu && _intelCpuTask is { IsCompleted: false } && _intelCpuResource is null) { return; }
         if (_dimmTask is null && !_dimmExitUnconfirmed)
         {
             _dimmStop = new CancellationTokenSource();

@@ -400,7 +400,10 @@ public sealed partial class ConfigurationValidationTests
     [TestMethod]
     public void ProductOverviewAcceptsExplicitIntelAndNvidiaOptionsTogether()
     {
-        var (args, cpu, uhd) = App.SplitIntelOptions(["--overview-live", "--nvidia-sensors", "--intel-cpu-sensors", "--intel-uhd-sensors"]);
+        Assert.HasCount(0, App.ResolveStartupArgs([], product: false));
+        var startup = App.ResolveStartupArgs([], product: true);
+        Assert.AreEqual("--dimm-sensors", startup[^1]);
+        var (args, cpu, uhd) = App.SplitIntelOptions(startup[..^1]);
         Assert.HasCount(2, args);
         Assert.AreEqual("--overview-live", args[0]);
         Assert.AreEqual("--nvidia-sensors", args[1]);

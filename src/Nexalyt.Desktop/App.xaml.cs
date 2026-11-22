@@ -12,11 +12,13 @@ public partial class App : Application
         base.OnStartup(e);
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;
+        var defaultProductLaunch = product && e.Args.Length == 0;
+        var startupArgs = ResolveStartupArgs(e.Args, product);
         var softwareRendering = (product && e.Args is ["--overview-live", "--software-render", ..]) ||
             !product && e.Args is ["--software-render"];
         var launchArgs = softwareRendering
             ? (product ? ["--overview-live", .. e.Args[2..]] : Array.Empty<string>())
-            : e.Args;
+            : startupArgs;
         var evidence = Console.IsOutputRedirected && launchArgs is ["--overview-live", .., "--overview-evidence"];
         var requested = evidence ? launchArgs[..^1] : launchArgs;
         var useDimm = product && requested.Contains("--dimm-sensors", StringComparer.Ordinal);
@@ -41,7 +43,7 @@ public partial class App : Application
             if (!privatePreview && (DevelopmentLab.IsProductBuild || e.Args.Length != 2 || e.Args[0] != "--cpu-ram-lab")) { throw new InvalidDataException("LabArgumentsInvalid"); }
             var manifest = privatePreview ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "preview.json")) : e.Args[1];
             _lab = await Task.Run(() => privatePreview && DevelopmentLab.IsProductBuild
-                ? DevelopmentLab.OpenProduct(useNvidiaSensors, useCpuClockProbe, integrated, useIntelUhd)
+                ? DevelopmentLab.OpenProduct(useNvidiaSensors, useCpuClockProbe, integrated, useIntelUhd, defaultProductLaunch)
                 : DevelopmentLab.Open(manifest, privatePreview));
             provider = CreateCollector(_lab);
         }
@@ -88,6 +90,11 @@ public partial class App : Application
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }
         if (lab is { AutomatedTrial: true }) { await window.RunDevelopmentTrialAsync(); }
     }
+
+    internal static string[] ResolveStartupArgs(string[] args, bool product) =>
+        product && args.Length == 0
+            ? ["--overview-live", "--nvidia-sensors", "--intel-cpu-sensors", "--intel-uhd-sensors", "--dimm-sensors"]
+            : args;
 
     internal static (string[] Args, bool Cpu, bool Uhd) SplitIntelOptions(string[] args)
     {
