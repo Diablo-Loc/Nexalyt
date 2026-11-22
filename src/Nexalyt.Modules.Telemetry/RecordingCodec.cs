@@ -318,7 +318,7 @@ internal static class RecordingCodec
             json.WriteNumber("quality", (int)item.Measurement.Quality); json.WriteString("reason", Reason(item.Measurement.Reason)); json.WriteEndObject();
         }
         json.WriteEndArray(); json.WritePropertyName("sources");
-        if (frame.Sources is { } sources) { json.WriteRawValue(sources.Encoded.Span); } else { json.WriteNullValue(); }
+        if (frame.Sources is { } sources) { sources.Write(json); } else { json.WriteNullValue(); }
         json.WriteEndObject();
     }
 

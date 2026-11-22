@@ -113,7 +113,7 @@ public sealed class HistoryFrame
         try
         {
             var sources = HistorySources.Create(this, inventory, counters, storage, counterState);
-            var charged = checked(PayloadBytes + sources.Encoded.Length + 11);
+            var charged = checked(PayloadBytes + sources.EncodedLength + 11);
             if (charged > MaximumPayloadBytes) { return HistoryResult.FrameTooLarge; }
             frame = new(_observations, charged, sources); return HistoryResult.Accepted;
         }
@@ -123,8 +123,7 @@ public sealed class HistoryFrame
 
     internal bool SamePayload(HistoryFrame other)
     {
-        if (_observations.Count != other._observations.Count || (Sources is null) != (other.Sources is null) ||
-            Sources is not null && !Sources.Encoded.Span.SequenceEqual(other.Sources!.Encoded.Span)) { return false; }
+        if (_observations.Count != other._observations.Count || (Sources is null) != (other.Sources is null)) { return false; }
         for (var index = 0; index < _observations.Count; index++)
         {
             var left = _observations[index];
@@ -133,7 +132,7 @@ public sealed class HistoryFrame
                 BitConverter.DoubleToInt64Bits(leftValue) != BitConverter.DoubleToInt64Bits(rightValue))) { return false; }
         }
 
-        return true;
+        return Sources is null || Sources.SamePayload(other.Sources!);
     }
 
     private static bool ValidCapability(MetricCapability capability) =>
@@ -167,10 +166,10 @@ public sealed class HistoryFrame
         json.WriteEndObject();
     }
 
-    private sealed class PayloadLimitException : Exception;
+    internal sealed class PayloadLimitException : Exception;
 
     // Counts/discards UTF8 output; scratch and total output are independently bounded.
-    private sealed class AccountingWriter : IBufferWriter<byte>
+    internal sealed class AccountingWriter : IBufferWriter<byte>
     {
         private byte[] _scratch = new byte[4096];
         public int Written { get; private set; }

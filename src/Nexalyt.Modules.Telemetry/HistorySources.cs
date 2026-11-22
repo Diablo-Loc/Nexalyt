@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
@@ -7,21 +8,41 @@ namespace Nexalyt.Modules.Telemetry;
 // Immutable, privacy-projected context for the same admitted frame; never reads a device or a clock.
 public sealed class HistorySources
 {
-    private readonly byte[] _encoded;
     private HistorySources(GpuInventorySnapshot? inventory, PerformanceCounterSnapshot? counters, StorageHealthSnapshot? storage, string? counterState)
     {
         Inventory = inventory; Counters = counters; Storage = storage; CounterState = counterState;
-        using var bytes = new MemoryStream();
-        using (var json = new Utf8JsonWriter(bytes)) { Write(json); json.Flush(); }
-        if (bytes.Length > HistoryFrame.MaximumPayloadBytes) { throw new ArgumentException("HistorySourcesLimit"); }
-        _encoded = bytes.ToArray();
+        // Charge the exact JSON length without retaining a second copy of the readings.
+        try
+        {
+            var counter = new HistoryFrame.AccountingWriter();
+            using var json = new Utf8JsonWriter(counter);
+            Write(json);
+            json.Flush();
+            EncodedLength = counter.Written;
+        }
+        catch (HistoryFrame.PayloadLimitException error)
+        {
+            throw new ArgumentException("HistorySourcesLimit", error);
+        }
     }
     public GpuInventorySnapshot? Inventory { get; }
     public PerformanceCounterSnapshot? Counters { get; }
     public StorageHealthSnapshot? Storage { get; }
     public string? CounterState { get; }
     public bool InventoryNamesOmitted => Inventory is not null;
-    internal ReadOnlyMemory<byte> Encoded => _encoded;
+    internal int EncodedLength { get; }
+
+    internal bool SamePayload(HistorySources other)
+    {
+        if (ReferenceEquals(this, other)) { return true; }
+        if (EncodedLength != other.EncodedLength) { return false; }
+        // Exact byte equality is only needed on duplicate admission, including signed zero.
+        var left = new ArrayBufferWriter<byte>(EncodedLength);
+        var right = new ArrayBufferWriter<byte>(EncodedLength);
+        using (var json = new Utf8JsonWriter(left)) { Write(json); json.Flush(); }
+        using (var json = new Utf8JsonWriter(right)) { other.Write(json); json.Flush(); }
+        return left.WrittenSpan.SequenceEqual(right.WrittenSpan);
+    }
     internal long Completed => Math.Max(Counters?.CaptureCompleted ?? 0, Math.Max(Inventory?.CaptureCompleted ?? 0, Storage?.Observations[0].CaptureCompleted ?? 0));
 
     internal static HistorySources Create(HistoryFrame owner, GpuInventorySnapshot? inventory, PerformanceCounterSnapshot? counters,
@@ -87,7 +108,7 @@ public sealed class HistorySources
             if (!valid) { throw new ArgumentException("HistoryStorageValueInvalid"); }
         }
     }
-    private void Write(Utf8JsonWriter json)
+    internal void Write(Utf8JsonWriter json)
     {
         json.WriteStartObject(); json.WriteString("counterState", CounterState);
         json.WritePropertyName("inventory");

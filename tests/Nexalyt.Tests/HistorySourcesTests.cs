@@ -138,6 +138,13 @@ public sealed class HistorySourcesTests
         var buffer = new InMemoryHistoryBuffer(payloadByteLimit: first.PayloadBytes);
         Assert.AreEqual(HistoryResult.Accepted, buffer.TryAppend(first));
         Assert.AreEqual(HistoryResult.Duplicate, buffer.TryAppend(FrameWithSources(1, 12)));
+        var conflict = FrameWithSources(1, 12, firstReading: 1);
+        Assert.AreEqual(first.PayloadBytes, conflict.PayloadBytes);
+        Assert.AreEqual(HistoryResult.Conflict, buffer.TryAppend(conflict));
+        RecordingCodec.Project(CollectorProfile.CpuRamName, first, out var encoded);
+        using var wireFrame = JsonDocument.Parse(encoded);
+        var sourceBytes = Encoding.UTF8.GetByteCount(wireFrame.RootElement.GetProperty("sources").GetRawText());
+        Assert.AreEqual(numeric.PayloadBytes + sourceBytes + 11, first.PayloadBytes);
         Assert.AreEqual(HistoryResult.Conflict, buffer.TryAppend(numeric));
         Assert.AreEqual(HistoryResult.Accepted, buffer.TryAppend(FrameWithSources(2, 12)));
         Assert.AreEqual(HistoryResult.Accepted, buffer.TryGetSnapshot(first.Observations[0].SessionId, 220, 1000, out var snapshot));
@@ -183,14 +190,14 @@ public sealed class HistorySourcesTests
         Assert.IsNull(rejected); Assert.IsNull(large.Sources);
     }
 
-    internal static HistoryFrame FrameWithSources(long sequence, int counters = 3)
+    internal static HistoryFrame FrameWithSources(long sequence, int counters = 3, int firstReading = 0)
     {
         var numeric = RecordingArchiveTests.Frame(sequence, 25); var first = numeric.Observations[0];
         var utc = first.Measurement.TimestampUtc;
         var inventory = new GpuInventorySnapshot(first.SessionId, first.ProviderId, 10, 20, 1000, utc.AddSeconds(-sequence), MeasurementQuality.Synthetic,
             false, [new("adapter-0", "CANARY-private-driver-description", true, true, false)]);
         var readings = Enumerable.Range(0, counters).Select(i => new PerformanceCounterReading(PerformanceCounterKind.GpuEngineInstance,
-            $"engine-instance-{i:D3}", new("gpu.engine.instance.utilization", i == 1 ? null : i % 100, "%", utc, "Windows.PDH/v1",
+            $"engine-instance-{i:D3}", new("gpu.engine.instance.utilization", i == 1 ? null : i == 0 ? firstReading : i % 100, "%", utc, "Windows.PDH/v1",
             i == 1 ? MeasurementQuality.Unavailable : MeasurementQuality.Synthetic, i == 1 ? "PdhCounterUnavailable" : null))).ToArray();
         var performance = new PerformanceCounterSnapshot(first.SessionId, first.ProviderId, sequence, sequence * 100, sequence * 100 + 20,
             1000, utc, MeasurementQuality.Synthetic, readings);
