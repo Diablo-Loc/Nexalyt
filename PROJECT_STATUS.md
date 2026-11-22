@@ -304,4 +304,4 @@ The no-argument product smoke run at b47959b showed CPU package readings, both S
 
 The four Live chart legend choices now persist as one preference byte in Local AppData. The stored value contains no telemetry or recordings. Missing, invalid or inaccessible preferences use the normal visible defaults.
 
-System Overview closeout: GPU 1 is selected at every fresh launch, including a one-adapter machine, and missing samples never switch the default to another GPU. Manual choices remain session-only. The Overview GPU card omits the GPU memory row; source readings remain available to Hardware Monitor. Hardware Monitor is the next product area.
+System Overview closeout: GPU 1 is selected at every fresh launch, including a one-adapter machine, and missing samples never switch the default to another GPU. Manual choices remain session-only. The Overview GPU card shows its memory icon and formatted value without a visible caption. The tooltip identifies the memory type, and source readings remain available to Hardware Monitor. Hardware Monitor is the next product area.
