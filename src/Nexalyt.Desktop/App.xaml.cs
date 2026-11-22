@@ -24,10 +24,7 @@ public partial class App : Application
         {
             requested = requested.Where(argument => argument != "--dimm-sensors").ToArray();
         }
-        var combinedIntel = product && requested is ["--overview-live", "--intel-cpu-sensors", "--intel-uhd-sensors"];
-        var useIntelUhd = combinedIntel || product && requested is ["--overview-live", "--intel-uhd-sensors"];
-        var useIntelCpu = combinedIntel || product && requested is ["--overview-live", "--intel-cpu-sensors"];
-        var args = useIntelUhd || useIntelCpu ? ["--overview-live"] : requested;
+        var (args, useIntelCpu, useIntelUhd) = product ? SplitIntelOptions(requested) : (requested, false, false);
         var integrated = product && args is
             ["--overview-live"] or ["--overview-live", "--nvidia-sensors"] or
             ["--overview-live", "--nvidia-sensors", "--cpu-clock-probe"] or ["--overview-live", "--cpu-clock-probe"];
@@ -90,6 +87,20 @@ public partial class App : Application
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }
         if (lab is { AutomatedTrial: true }) { await window.RunDevelopmentTrialAsync(); }
+    }
+
+    internal static (string[] Args, bool Cpu, bool Uhd) SplitIntelOptions(string[] args)
+    {
+        if (args is not ["--overview-live", ..]) { return (args, false, false); }
+
+        var prefixLength = args is ["--overview-live", "--nvidia-sensors", ..] ? 2 : 1;
+        return args.AsSpan(prefixLength) switch
+        {
+            ["--intel-cpu-sensors", "--intel-uhd-sensors"] => (args[..prefixLength], true, true),
+            ["--intel-cpu-sensors"] => (args[..prefixLength], true, false),
+            ["--intel-uhd-sensors"] => (args[..prefixLength], false, true),
+            _ => (args, false, false),
+        };
     }
 
     private static IsolatedObservationProvider CreateCollector(DevelopmentLab lab) =>

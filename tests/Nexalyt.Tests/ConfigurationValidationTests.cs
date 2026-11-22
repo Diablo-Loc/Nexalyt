@@ -397,6 +397,21 @@ public sealed partial class ConfigurationValidationTests
         Assert.IsTrue(retire >= 0 && retire < dispatch);
     }
 
+    [TestMethod]
+    public void ProductOverviewAcceptsExplicitIntelAndNvidiaOptionsTogether()
+    {
+        var (args, cpu, uhd) = App.SplitIntelOptions(["--overview-live", "--nvidia-sensors", "--intel-cpu-sensors", "--intel-uhd-sensors"]);
+        Assert.HasCount(2, args);
+        Assert.AreEqual("--overview-live", args[0]);
+        Assert.AreEqual("--nvidia-sensors", args[1]);
+        Assert.IsTrue(cpu && uhd);
+
+        string[] invalid = ["--overview-live", "--intel-cpu-sensors", "--unknown"];
+        var (unchanged, invalidCpu, invalidUhd) = App.SplitIntelOptions(invalid);
+        Assert.AreSame(invalid, unchanged);
+        Assert.IsFalse(invalidCpu || invalidUhd);
+    }
+
     [GeneratedRegex(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")]
     private static partial Regex PinnedAction();
 
