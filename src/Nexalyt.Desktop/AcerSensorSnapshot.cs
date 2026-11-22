@@ -44,7 +44,9 @@ internal static class AcerSensorSnapshot
         var channel = "Nexalyt-Acer-" + Guid.NewGuid().ToString("N");
         using var pipe = new NamedPipeServerStream(channel, PipeDirection.In, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        var pchRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "pch"));
+        var uiDirectory = Path.GetDirectoryName(typeof(AcerSensorSnapshot).Assembly.Location)
+            ?? throw new IOException("AcerPackagePathUnavailable");
+        var pchRoot = Path.GetFullPath(Path.Combine(uiDirectory, "..", "pch"));
         var pchPath = Convert.ToBase64String(Encoding.Unicode.GetBytes(pchRoot));
         var payload = ReadOnlyCommand.Replace("__SID__", sid, StringComparison.Ordinal)
             .Replace("__PCH_PATH__", pchPath, StringComparison.Ordinal)
