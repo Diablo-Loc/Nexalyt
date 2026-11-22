@@ -29,6 +29,13 @@ public partial class GamingLabView : UserControl
     private async void ImportTrace(object sender, RoutedEventArgs args)
     {
         if (_model is not { CanOperate: true } model) { return; }
+        var typedPath = TracePath.Text.Trim().Trim('"');
+        if (typedPath.Length > 0)
+        {
+            await model.ImportAsync(typedPath);
+            return;
+        }
+
         var dialog = new OpenFileDialog { Title = "Chọn trace PresentMon v2", Filter = "CSV PresentMon (*.csv)|*.csv", CheckFileExists = true };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true) { await model.ImportAsync(dialog.FileName); }
     }
