@@ -1241,6 +1241,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         catch (IOException error) { cleanupFailure ??= error; SetState(DashboardState.Faulted); }
         if (cleanupFailure is not null) { throw new IOException("OwnedWorkerCleanupUnconfirmed", cleanupFailure); }
 
+        preserveHistory &= !_shutdown; // Close may have started while an explicit stop was draining.
         _preserveStoppedHistory = preserveHistory;
         SetCards(MissingCards(Volatile.Read(ref _powerTransition) != 0 ? "PowerLifecycleRequiresNewSession" :
             preserveHistory && _monitoringFailure is not null ? _monitoringFailure : "MonitorStopped"));
