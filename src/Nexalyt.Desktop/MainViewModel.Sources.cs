@@ -24,6 +24,7 @@ public sealed partial class MainViewModel
     public LivePerformanceTrend LiveTrend { get; } = new();
 
     public string LiveIndicator => !_monitoringEnabled ? "Chưa giám sát"
+        : State is DashboardState.Stopping or DashboardState.Cancelling ? "Đang dừng"
         : _monitoringCancellation is not null && MonitoringSamples > 0 && State == DashboardState.Ready ? "Live"
         : State is DashboardState.Stopped or DashboardState.Cancelled ? "Đã tạm dừng"
         : State == DashboardState.Faulted ? "Giám sát bị gián đoạn"

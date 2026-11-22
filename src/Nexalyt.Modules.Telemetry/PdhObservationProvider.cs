@@ -73,9 +73,11 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
         var readings = logicalOverflow
             ? first.Readings.Where(row => row.Kind != PerformanceCounterKind.LogicalProcessorUtilization)
             : first.Readings;
+        var processOverflow = logicalOverflow && readings.Count() + next.Readings.Count > PerformanceCounterSnapshot.MaximumReadings;
+        if (processOverflow) { readings = readings.Where(row => row.Kind != PerformanceCounterKind.OverviewProcessGpu); }
         return new(first.SessionId, first.ProviderId, first.Sequence, first.CaptureStarted, next.CaptureCompleted,
             first.TimestampFrequency, timestamp, quality, readings.Concat(next.Readings).ToArray(),
-            logicalOverflow ? "PdhLogicalCpuLimit" : first.Reason ?? next.Reason);
+            processOverflow ? "PdhCounterLimit" : logicalOverflow ? "PdhLogicalCpuLimit" : first.Reason ?? next.Reason);
     }
 
     public void Dispose()

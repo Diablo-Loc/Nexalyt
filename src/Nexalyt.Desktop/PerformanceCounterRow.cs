@@ -22,6 +22,32 @@ public sealed class PerformanceCounterRow
             Scope = "Windows Processor Information · lấy giá trị cao nhất trong các CPU logic báo mẫu.";
             return;
         }
+        if (PerformanceCounterReading.IsBatterySensor(reading.Kind))
+        {
+            Name = reading.Kind switch
+            {
+                PerformanceCounterKind.BatteryVoltage => "Điện áp pin",
+                PerformanceCounterKind.BatteryDesignCapacity => "Dung lượng thiết kế",
+                PerformanceCounterKind.BatteryFullCapacity => "Dung lượng sạc đầy",
+                _ => "Hao mòn ước tính",
+            };
+            Unit = reading.Measurement.Unit;
+            ValueText = reading.Measurement.Value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "N/A";
+            Quality = reading.Measurement.Quality;
+            Reason = reading.Measurement.Reason ?? string.Empty;
+            Scope = "Windows Battery Class · dung lượng và điện áp do bộ điều khiển pin báo. Hao mòn dựa trên tỷ lệ dung lượng.";
+            return;
+        }
+        if (reading.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature)
+        {
+            Name = $"Vùng {reading.Alias[5..]}";
+            Unit = "°C";
+            ValueText = reading.Measurement.Value?.ToString("0.0", CultureInfo.InvariantCulture) ?? "N/A";
+            Quality = reading.Measurement.Quality;
+            Reason = reading.Measurement.Reason ?? string.Empty;
+            Scope = "Windows PDH · vùng nhiệt do firmware báo. Vị trí cảm biến vật lý chưa xác định.";
+            return;
+        }
         if (reading.Kind == PerformanceCounterKind.LogicalProcessorUtilization)
         {
             PerformanceCounterReading.TryLogicalProcessorAlias(reading.Alias, out var group, out var processor);
@@ -123,6 +149,8 @@ public sealed class PerformanceCounterRow
             PerformanceCounterKind.NvidiaPower => "power",
             PerformanceCounterKind.NvidiaUtilization => "utilization",
             PerformanceCounterKind.NvidiaMemoryActivity => "memory read/write activity",
+            PerformanceCounterKind.NvidiaMemoryTemperature => "memory temperature",
+            PerformanceCounterKind.NvidiaFanRpm => "highest reported fan RPM",
             _ => throw new ArgumentOutOfRangeException(nameof(reading)),
         };
         Name = (reading.AdapterName ?? (windows ? "Windows GPU " : "NVIDIA device ") + index.ToString(CultureInfo.InvariantCulture)) + " — " + label;
@@ -144,6 +172,9 @@ public sealed class PerformanceCounterRow
     public string StatusText => Observation.Measurement.Reason switch
     {
         "GpuSensorUnsupported" => "Nguồn không hỗ trợ",
+        "BatteryNotReported" => "Bộ điều khiển pin không trả số đo.",
+        "BatteryReadFailed" => "Không đọc được bộ điều khiển pin.",
+        "BatteryCapacityAboveDesign" => "Dung lượng sạc đầy vượt thiết kế. Không tính hao mòn.",
         "GpuSensorAccessDenied" or "AccessDenied" => "Bị từ chối quyền đọc",
         "GpuDeviceRemoved" => "Thiết bị đã ngắt",
         "GpuValueInvalid" or "PdhCounterValueInvalid" => "Mẫu không hợp lệ",

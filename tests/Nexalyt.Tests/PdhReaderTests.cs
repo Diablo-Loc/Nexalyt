@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Contracts;
 using Nexalyt.Domain;
 using Nexalyt.Modules.Telemetry;
 
@@ -691,6 +692,51 @@ public sealed class PdhReaderTests
         public WindowsReadResult<PhysicalMemorySnapshot> ReadPhysicalMemory() => new(value: new(100, 25));
         public WindowsReadResult<BatterySnapshot> ReadBattery() => new(value: new(0, 50, 1));
     }
+    [TestMethod]
+    public void ThermalZonePdhUsesFirmwareIdentityAndRejectsInvalidReadings()
+    {
+        var clock = new Clock();
+        using var reader = new OverviewPdhReader(new ThermalApi(), clock);
+        var session = Guid.NewGuid();
+        reader.Capture(session, "fixture", 0, null, default);
+        clock.Advance(1);
+        var readings = reader.Capture(session, "fixture", 1, null, default).Readings;
+        Assert.HasCount(2, readings);
+        var zone = readings.Single(item => item.Alias == "acpi-_TZ.TZ01");
+        Assert.AreEqual(PerformanceCounterKind.AcpiThermalZoneTemperature, zone.Kind);
+        Assert.AreEqual(64.1d, zone.Measurement.Value!.Value, .11d);
+        Assert.AreEqual("°C", zone.Measurement.Unit);
+        Assert.IsNull(readings.Single(item => item.Alias == "acpi-_TZ.TZ02").Measurement.Value);
+    }
+
+    private sealed class ThermalApi : FakeApi, IPdhArrayApi
+    {
+        public override uint AddEnglish(nint query, string path, out nint counter)
+        {
+            counter = path == @"\Thermal Zone Information(*)\High Precision Temperature" ? 1 : 0;
+            return counter == 0 ? 1u : 0;
+        }
+
+        public uint ReadArray(nint counter, byte[] buffer, ref uint bytes, out uint count, out ulong baseAddress)
+        {
+            baseAddress = 0x100000;
+            count = 3;
+            bytes = 224;
+            Put(0, 72, @"\_tz.tz01", 3372);
+            Put(1, 120, @"\_tz.tz02", 0);
+            Put(2, 168, @"\\PC\unsafe", 3372);
+            return 0;
+
+            void Put(int index, int offset, string name, double value)
+            {
+                var row = buffer.AsSpan(index * 24, 24);
+                BinaryPrimitives.WriteUInt64LittleEndian(row, 0x100000ul + (uint)offset);
+                BinaryPrimitives.WriteDoubleLittleEndian(row[16..], value);
+                Encoding.Unicode.GetBytes(name + "\0", buffer.AsSpan(offset));
+            }
+        }
+    }
+
     private sealed class Clock : TimeProvider
     {
         private long _tick;
@@ -700,7 +746,7 @@ public sealed class PdhReaderTests
         public void Advance(double seconds) => _tick += (long)(seconds * 1000);
     }
 
-    private sealed class FakeApi : IPdhApi
+    private class FakeApi : IPdhApi
     {
         private readonly Dictionary<nint, int> _templates = new();
         private readonly Dictionary<nint, int> _kinds = new();
@@ -725,7 +771,7 @@ public sealed class PdhReaderTests
             if (Fault == "exception") { throw new IOException("private-sentinel"); }
             return Fault == "open" ? 123u : Fault == "denied" ? 5u : 0u;
         }
-        public uint AddEnglish(nint query, string path, out nint counter)
+        public virtual uint AddEnglish(nint query, string path, out nint counter)
         {
             if (path.StartsWith(@"\\", StringComparison.Ordinal)) { QualifiedApiInputs++; }
             var kind = Kind(path); if (kind >= 3) { MemoryCalls++; }

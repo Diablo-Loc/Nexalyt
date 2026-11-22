@@ -9,7 +9,7 @@ using Nexalyt.Domain;
 
 namespace Nexalyt.Modules.Telemetry;
 
-internal readonly record struct GpuScalar(PerformanceCounterKind Kind, string Alias, double? Value, string? Reason = null, string? AdapterName = null, ulong? AdapterLuid = null);
+internal readonly record struct GpuScalar(PerformanceCounterKind Kind, string Alias, double? Value, string? Reason = null, string? AdapterName = null, ulong? AdapterLuid = null, DateTimeOffset? TimestampUtc = null);
 internal interface INativeGpuApi : IDisposable
 {
     IReadOnlyList<GpuScalar> Read(CancellationToken token);
@@ -40,19 +40,22 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
                 { _retired = true; }
             }
             token.ThrowIfCancellationRequested();
-            if (scalars.Count > 131) { throw new InvalidDataException("GpuReadingLimit"); }
+            if (scalars.Count > 163) { throw new InvalidDataException("GpuReadingLimit"); }
             var end = time.GetTimestamp(); var utc = time.GetUtcNow();
             if (start < 0 || end < start || time.TimestampFrequency <= 0) { throw new InvalidDataException("GpuClockInvalid"); }
             var readings = new List<PerformanceCounterReading>(scalars.Count);
             foreach (var raw in scalars)
             {
                 if (!PerformanceCounterReading.IsNativeGpu(raw.Kind) && !PerformanceCounterReading.IsCardSensor(raw.Kind) &&
-                    !PerformanceCounterReading.IsEnvironmentSensor(raw.Kind)) { throw new InvalidDataException("GpuKindInvalid"); }
+                    !PerformanceCounterReading.IsEnvironmentSensor(raw.Kind) && !PerformanceCounterReading.IsBatterySensor(raw.Kind)) { throw new InvalidDataException("GpuKindInvalid"); }
                 var spec = PerformanceCounterReading.Specification(raw.Kind);
-                var reason = raw.Reason is null or "GpuSensorUnsupported" or "GpuSensorAccessDenied" or "GpuSensorUnavailable" or "GpuDeviceRemoved" or "GpuValueInvalid" or "GpuPowerReferenceUnavailable" or "ExternalSensorSourceUnavailable" or "ExternalSensorNotReported" or "ExternalSensorDataInvalid"
+                var reason = raw.Reason is null or "GpuSensorUnsupported" or "GpuSensorAccessDenied" or "GpuSensorUnavailable" or "GpuDeviceRemoved" or "GpuValueInvalid" or "GpuPowerReferenceUnavailable" or "ExternalSensorSourceUnavailable" or "ExternalSensorNotReported" or "ExternalSensorDataInvalid" or "BatteryNotReported" or
+                    "BatteryReadFailed" or "BatteryCapacityAboveDesign" or "AccessDenied"
                     ? raw.Reason : "GpuSensorUnavailable";
                 var quality = raw.Value is not null ? sourceQuality : reason == "GpuValueInvalid" ? MeasurementQuality.Invalid : MeasurementQuality.Unavailable;
-                try { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, raw.Value, spec.Unit, utc, spec.Source, quality, reason), raw.AdapterName, raw.AdapterLuid)); }
+                var measuredAt = raw.TimestampUtc ?? utc;
+                if (measuredAt > utc) { continue; }
+                try { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, raw.Value, spec.Unit, measuredAt, spec.Source, quality, reason), raw.AdapterName, raw.AdapterLuid)); }
                 catch (ArgumentException) when (raw.Value is not null)
                 { readings.Add(new(raw.Kind, raw.Alias, new(spec.Metric, null, spec.Unit, utc, spec.Source, MeasurementQuality.Invalid, "GpuValueInvalid"), raw.AdapterName)); }
             }
@@ -93,6 +96,8 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         internal long? PreviousTick { get; set; }
     }
     private bool _opened, _nvmlOpened, _disposed;
+    private GpuScalar[]? _battery;
+    private long _batteryTick;
 
     public IReadOnlyList<GpuScalar> Read(CancellationToken token)
     {
@@ -134,6 +139,11 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             if (device == 0)
             {
                 foreach (var kind in NvidiaKinds) { Add(result, kind, alias, null, unavailable); }
+                if (mapOverviewAdapters)
+                {
+                    Add(result, PerformanceCounterKind.NvidiaMemoryTemperature, alias, null, unavailable);
+                    Add(result, PerformanceCounterKind.NvidiaFanRpm, alias, null, unavailable);
+                }
                 continue;
             }
             var status = nvmlDeviceGetMemoryInfo(device, out var memory);
@@ -158,8 +168,25 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             status = nvmlDeviceGetUtilizationRates(device, out var utilization);
             Add(result, PerformanceCounterKind.NvidiaUtilization, alias, status == 0 ? utilization.Gpu : null, Reason(status), name);
             Add(result, PerformanceCounterKind.NvidiaMemoryActivity, alias, status == 0 ? utilization.Memory : null, Reason(status));
+            if (mapOverviewAdapters)
+            {
+                result.Add(ReadMemoryTemperature(device, alias));
+                result.Add(ReadFanMaximum(device, alias, token));
+            }
         }
         if (_environment is not null) { result.AddRange(_environment.ReadThermals(token)); }
+        if (cardSensors && mapOverviewAdapters)
+        {
+            var tick = Environment.TickCount64;
+            if (_battery is null || tick - _batteryTick >= 10_000)
+            {
+                var capture = WindowsBatteryReader.Capture(token);
+                var timestamp = DateTimeOffset.UtcNow;
+                _battery = capture.Select(item => item with { TimestampUtc = timestamp }).ToArray();
+                _batteryTick = tick;
+            }
+            result.AddRange(_battery);
+        }
         token.ThrowIfCancellationRequested(); return result.AsReadOnly();
     }
     internal void Initialize(CancellationToken token)
@@ -197,6 +224,87 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             ? new(PerformanceCounterKind.NvidiaPower, alias, milliwatts / 1000d)
             : new(PerformanceCounterKind.NvidiaPower, alias, null, "GpuValueInvalid");
     }
+
+    private static GpuScalar ReadMemoryTemperature(nint device, string alias)
+    {
+        const PerformanceCounterKind kind = PerformanceCounterKind.NvidiaMemoryTemperature;
+        try
+        {
+            int? hottest = null;
+            for (uint index = 0; index < 3; index++)
+            {
+                var status = nvmlDeviceGetThermalSettings(device, index, out var thermal);
+                if (status == 2 && index > 0) { break; } // No further sensor at that index.
+                if (status != 0) { return new(kind, alias, null, Reason(status)); }
+                if (thermal.Count > 3) { return new(kind, alias, null, "GpuValueInvalid"); }
+                for (var item = 0; item < thermal.Count; item++)
+                {
+                    var sensor = item switch { 0 => thermal.First, 1 => thermal.Second, _ => thermal.Third };
+                    if (sensor.Target != 2) { continue; } // NVIDIA memory target
+                    if (sensor.Current is <= 0 or > 150) { return new(kind, alias, null, "GpuValueInvalid"); }
+                    hottest = Math.Max(hottest ?? sensor.Current, sensor.Current);
+                }
+                if (thermal.Count is 0 or 3) { break; }
+            }
+            return hottest is { } degrees ? new(kind, alias, degrees) : new(kind, alias, null, "GpuSensorUnsupported");
+        }
+        catch (EntryPointNotFoundException) { return new(kind, alias, null, "GpuSensorUnsupported"); }
+    }
+
+    private static GpuScalar ReadFanMaximum(nint device, string alias, CancellationToken token)
+    {
+        const PerformanceCounterKind kind = PerformanceCounterKind.NvidiaFanRpm;
+        try
+        {
+            var status = nvmlDeviceGetNumFans(device, out var fans);
+            if (status != 0) { return new(kind, alias, null, Reason(status)); }
+            if (fans == 0) { return new(kind, alias, null, "GpuSensorUnsupported"); }
+            if (fans > 4) { return new(kind, alias, null, "GpuValueInvalid"); }
+            uint maximum = 0;
+            for (uint index = 0; index < fans; index++)
+            {
+                token.ThrowIfCancellationRequested();
+                var fan = new NvFan { Version = 12u | (1u << 24), Fan = index };
+                status = nvmlDeviceGetFanSpeedRPM(device, ref fan);
+                if (status != 0) { return new(kind, alias, null, Reason(status)); }
+                if (fan.Speed > 50_000) { return new(kind, alias, null, "GpuValueInvalid"); }
+                maximum = Math.Max(maximum, fan.Speed);
+            }
+            return new(kind, alias, maximum);
+        }
+        catch (EntryPointNotFoundException) { return new(kind, alias, null, "GpuSensorUnsupported"); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NvThermalSensor
+    {
+        public int Controller, DefaultMinimum, DefaultMaximum, Current, Target;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NvThermal
+    {
+        public uint Count;
+        public NvThermalSensor First, Second, Third;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NvFan
+    {
+        public uint Version, Fan, Speed;
+    }
+
+    [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint nvmlDeviceGetThermalSettings(nint device, uint sensorIndex, out NvThermal settings);
+
+    [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint nvmlDeviceGetNumFans(nint device, out uint fans);
+
+    [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint nvmlDeviceGetFanSpeedRPM(nint device, ref NvFan fan);
 
     private static uint? ReadMaximumPower(nint device)
     {

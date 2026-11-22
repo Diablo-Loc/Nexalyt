@@ -158,6 +158,7 @@
     "src/Nexalyt.Modules.Telemetry/PdhObservationProvider.cs",
     "src/Nexalyt.Modules.Telemetry/PdhReader.cs",
     "src/Nexalyt.Modules.Telemetry/VolumeSpaceReader.cs",
+    "src/Nexalyt.Modules.Telemetry/WindowsBatteryReader.cs",
     "src/Nexalyt.Modules.Telemetry/WindowsDisplayAdapterReader.cs",
     "src/Nexalyt.Modules.Telemetry/WindowsNvmeHealthReader.cs",
     "src/Nexalyt.Modules.Telemetry/WindowsObservationProvider.cs",

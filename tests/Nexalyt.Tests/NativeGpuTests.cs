@@ -212,6 +212,17 @@ public sealed class NativeGpuTests
         Assert.IsFalse(model.SensorGroups.SelectMany(group => group.Rows).Any(row => row.Name == "Nhiệt module SPD 0x50"));
     }
 
+    [TestMethod]
+    public void BatteryWearRequiresAbsoluteValidCapacityAndDoesNotClampAboveDesign()
+    {
+        Assert.IsNull(WindowsBatteryReader.Capacity(90_090, false));
+        Assert.IsNull(WindowsBatteryReader.Capacity(uint.MaxValue, true));
+        Assert.AreEqual(90_090d, WindowsBatteryReader.Capacity(90_090, true));
+        Assert.AreEqual(21.7438d, WindowsBatteryReader.Wear(90_090, 70_501)!.Value, .001d);
+        Assert.IsNull(WindowsBatteryReader.Wear(90_090, 95_000));
+        Assert.IsNull(WindowsBatteryReader.Wear(null, 70_501));
+    }
+
     private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false, int dimmCount = 0,
         bool firstGpuUnavailable = false, bool intelOnly = false, bool includeIntelLuid = false) : IObservationProvider, IPerformanceCounterSnapshotProvider
     {
@@ -316,7 +327,7 @@ public sealed class NativeGpuTests
     public void OversizedOrDuplicateApiResultFailsClosedWithoutNativeInvocation()
     {
         var item = new GpuScalar(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 40);
-        using var oversized = new NativeGpuReader(new SuppliedApi(Enumerable.Repeat(item, 132).ToArray()), TimeProvider.System, MeasurementQuality.Synthetic);
+        using var oversized = new NativeGpuReader(new SuppliedApi(Enumerable.Repeat(item, 164).ToArray()), TimeProvider.System, MeasurementQuality.Synthetic);
         Assert.ThrowsExactly<InvalidDataException>(() => oversized.Capture(Guid.NewGuid(), "fixture", 0, default));
         using var duplicate = new NativeGpuReader(new SuppliedApi([item, item]), TimeProvider.System, MeasurementQuality.Synthetic);
         Assert.ThrowsExactly<ArgumentException>(() => duplicate.Capture(Guid.NewGuid(), "fixture", 0, default));

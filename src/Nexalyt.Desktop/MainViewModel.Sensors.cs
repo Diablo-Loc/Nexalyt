@@ -144,7 +144,10 @@ public sealed partial class MainViewModel
             {
                 foreach (var observation in frame.Observations) { AddStatistics(stats, observation.Measurement, observation.DeviceAlias); }
                 if (frame.Sources?.Counters is not { } counters) { continue; }
-                foreach (var reading in counters.Readings) { AddStatistics(stats, reading.Measurement, reading.Alias); }
+                foreach (var reading in counters.Readings)
+                {
+                    if (!PerformanceCounterReading.IsBatterySensor(reading.Kind)) { AddStatistics(stats, reading.Measurement, reading.Alias); }
+                }
             }
         }
 
@@ -154,7 +157,11 @@ public sealed partial class MainViewModel
         AddRow(groups, board, UnsupportedSensor("Điện áp bo mạch", "V"));
         AddRow(groups, board, UnsupportedSensor("Tốc độ quạt", "RPM"));
         AddRow(groups, "Chipset · PCH", UnsupportedSensor("Nhiệt độ chipset", "°C"));
-        AddRow(groups, "Vùng nhiệt · ACPI", UnsupportedSensor("Nhiệt độ vùng do firmware báo", "°C"));
+        if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature))
+        {
+            AddRow(groups, "Vùng nhiệt · ACPI", new("Nhiệt độ vùng do firmware báo", "N/A", "°C", "—", "—", "—",
+                "Windows PDH", LiveIndicator == "Live" ? "Windows chưa trả vùng nhiệt hợp lệ." : "Chưa có mẫu Live.", null));
+        }
         if (Overview.MemorySpeedMtPerSecond is { } memorySpeed)
         {
             AddRow(groups, "RAM", new("Tốc độ cấu hình", Format(memorySpeed), "MT/s", "—", "—", "—",
@@ -204,6 +211,8 @@ public sealed partial class MainViewModel
             if (counter.Measurement.Quality == MeasurementQuality.Synthetic && IsPrivatePreview) { continue; }
             var group = counter.Alias.StartsWith("dxcore-gpu-", StringComparison.Ordinal) || counter.Alias.StartsWith("nvml-gpu-", StringComparison.Ordinal)
                 ? GpuGroup(counter.Alias)
+                : PerformanceCounterReading.IsBatterySensor(counter.Kind) ? $"Pin · Thiết bị {counter.Alias[^2..]}"
+                : counter.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature ? "Vùng nhiệt · ACPI"
                 : counter.Kind == PerformanceCounterKind.LogicalProcessorUtilization ? "CPU · Từng luồng"
                 : counter.Alias.StartsWith("cpu-", StringComparison.Ordinal) ? "CPU"
                 : counter.Alias.StartsWith("dimm-", StringComparison.Ordinal) ? "RAM"
@@ -213,6 +222,8 @@ public sealed partial class MainViewModel
             {
                 PerformanceCounterKind.NvidiaUtilization => "Tải nhân GPU",
                 PerformanceCounterKind.NvidiaMemoryActivity => "Hoạt động đọc/ghi bộ nhớ GPU",
+                PerformanceCounterKind.NvidiaMemoryTemperature => "Nhiệt bộ nhớ GPU · cao nhất",
+                PerformanceCounterKind.NvidiaFanRpm => "Quạt GPU · RPM cao nhất do driver báo",
                 PerformanceCounterKind.NvidiaTemperature => "Nhiệt nhân GPU",
                 PerformanceCounterKind.NvidiaPower => "Công suất GPU",
                 PerformanceCounterKind.NvidiaCoreClock => "Xung nhân GPU",
@@ -221,8 +232,10 @@ public sealed partial class MainViewModel
                 PerformanceCounterKind.NvidiaMemoryTotal => "Tổng VRAM",
                 _ => row.Name,
             };
-            AddRow(groups, group, ProjectSensor(label, row.ValueText, row.Unit, row.StatusText,
-                counter.Measurement, counter.Alias, stats, counter.Measurement.Source));
+            AddRow(groups, group, PerformanceCounterReading.IsBatterySensor(counter.Kind)
+                ? new(label, row.ValueText, row.Unit, "—", "—", "—", counter.Measurement.Source, row.StatusText, counter.Measurement.TimestampUtc)
+                : ProjectSensor(label, row.ValueText, row.Unit, row.StatusText,
+                    counter.Measurement, counter.Alias, stats, counter.Measurement.Source));
         }
 
         if (gpuNames.Count == 0 && !CounterRows.Any(row => row.Observation.Kind is
@@ -239,12 +252,21 @@ public sealed partial class MainViewModel
         {
             var group = GpuGroup(nvidia.Observation.Alias);
             AddRow(groups, group, UnsupportedSensor("Nhiệt điểm nóng GPU", "°C"));
-            AddRow(groups, group, UnsupportedSensor("Nhiệt VRAM", "°C"));
+            if (!CounterRows.Any(row => row.Observation.Alias == nvidia.Observation.Alias &&
+                row.Observation.Kind == PerformanceCounterKind.NvidiaMemoryTemperature))
+            {
+                AddRow(groups, group, UnsupportedSensor("Nhiệt bộ nhớ GPU", "°C"));
+            }
             AddRow(groups, group, UnsupportedSensor("Điện áp nhân GPU", "V"));
-            AddRow(groups, group, UnsupportedSensor("Tốc độ quạt GPU", "RPM"));
+            if (!CounterRows.Any(row => row.Observation.Alias == nvidia.Observation.Alias &&
+                row.Observation.Kind == PerformanceCounterKind.NvidiaFanRpm))
+            {
+                AddRow(groups, group, UnsupportedSensor("Tốc độ quạt GPU", "RPM"));
+            }
         }
 
-        if (Cards.Any(card => card.Capability.MetricId.StartsWith("battery.", StringComparison.Ordinal)))
+        if (Cards.Any(card => card.Capability.MetricId.StartsWith("battery.", StringComparison.Ordinal)) &&
+            !CounterRows.Any(row => PerformanceCounterReading.IsBatterySensor(row.Observation.Kind)))
         {
             AddRow(groups, "Pin và nguồn", UnsupportedSensor("Điện áp pin", "V"));
             AddRow(groups, "Pin và nguồn", UnsupportedSensor("Dung lượng sạc đầy", "mWh"));
@@ -345,6 +367,7 @@ public sealed partial class MainViewModel
             "CPU · Từng nhân" or "CPU · Từng luồng" => 2,
             "RAM" => 3,
             "Pin và nguồn" => 6,
+            _ when group.Key.StartsWith("Pin · ", StringComparison.Ordinal) => 6,
             _ when group.Key.StartsWith("Ổ ", StringComparison.Ordinal) ||
                 group.Key.StartsWith("I/O ", StringComparison.Ordinal) ||
                 group.Key.StartsWith("NVMe ", StringComparison.Ordinal) => 5,

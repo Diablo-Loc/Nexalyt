@@ -8,7 +8,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeBoundaryTests
 {
-    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhGetFormattedCounterArrayW", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "NtSetInformationFile", "DXCoreCreateAdapterFactory", "nvmlInitWithFlags", "nvmlShutdown", "nvmlDeviceGetCount_v2", "nvmlDeviceGetHandleByIndex_v2", "nvmlDeviceGetMemoryInfo", "nvmlDeviceGetTemperature", "nvmlDeviceGetClockInfo", "nvmlDeviceGetPowerUsage", "nvmlDeviceGetPowerManagementLimitConstraints", "nvmlDeviceGetUtilizationRates", "nvmlDeviceGetName", "CallNtPowerInformation", "DisplayConfigGetDeviceInfo", "CM_Get_Device_Interface_PropertyW", "CM_Locate_DevNodeW", "CM_Get_DevNode_PropertyW", "ctlInit", "ctlEnumerateDevices", "ctlGetDeviceProperties", "ctlPowerTelemetryGet", "ctlClose"];
+    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhGetFormattedCounterArrayW", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "NtSetInformationFile", "DXCoreCreateAdapterFactory", "nvmlInitWithFlags", "nvmlShutdown", "nvmlDeviceGetCount_v2", "nvmlDeviceGetHandleByIndex_v2", "nvmlDeviceGetMemoryInfo", "nvmlDeviceGetTemperature", "nvmlDeviceGetClockInfo", "nvmlDeviceGetPowerUsage", "nvmlDeviceGetPowerManagementLimitConstraints", "nvmlDeviceGetUtilizationRates", "nvmlDeviceGetName", "CallNtPowerInformation", "DisplayConfigGetDeviceInfo", "CM_Get_Device_Interface_PropertyW", "CM_Locate_DevNodeW", "CM_Get_DevNode_PropertyW", "ctlInit", "ctlEnumerateDevices", "ctlGetDeviceProperties", "ctlPowerTelemetryGet", "ctlClose", "nvmlDeviceGetThermalSettings", "nvmlDeviceGetNumFans", "nvmlDeviceGetFanSpeedRPM", "SetupDiGetClassDevsW", "SetupDiEnumDeviceInterfaces", "SetupDiGetDeviceInterfaceDetailW", "SetupDiDestroyDeviceInfoList", "CreateFileW", "DeviceIoControl"];
     private static readonly string[] ReaderNames = ["ReadCpu", "ReadPhysicalMemory", "ReadBattery"];
     private static Type Boundary => typeof(InactiveMeasurementProvider).Assembly.GetType(
         "Nexalyt.Modules.Telemetry.WindowsSystemReader", throwOnError: true)!;
@@ -57,6 +57,15 @@ public sealed class NativeBoundaryTests
                 Assert.IsFalse(import.SetLastError);
                 Assert.AreEqual(method.Name, import.EntryPoint);
                 Assert.AreEqual(typeof(uint), method.ReturnType);
+                Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
+                continue;
+            }
+            if (method.DeclaringType == typeof(WindowsBatteryReader))
+            {
+                Assert.IsTrue(method.IsPrivate && method.IsStatic);
+                Assert.AreEqual(method.Name.StartsWith("SetupDi", StringComparison.Ordinal) ? "setupapi.dll" : "kernel32.dll", import!.Value);
+                Assert.AreEqual(method.Name, import.EntryPoint);
+                Assert.IsTrue(import.ExactSpelling); Assert.AreEqual(method.Name != "SetupDiDestroyDeviceInfoList", import.SetLastError);
                 Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
                 continue;
             }
@@ -111,6 +120,9 @@ public sealed class NativeBoundaryTests
         AssertLayout("MemoryStatus", 64, ("Length", 0), ("MemoryLoad", 4),
             ("TotalPhysical", 8), ("AvailablePhysical", 16), ("TotalPageFile", 24),
             ("AvailablePageFile", 32), ("TotalVirtual", 40), ("AvailableVirtual", 48), ("AvailableExtendedVirtual", 56));
+        Assert.AreEqual(32, Marshal.SizeOf(typeof(WindowsBatteryReader).GetNestedType("InterfaceData", BindingFlags.NonPublic)!));
+        Assert.AreEqual(64, Marshal.SizeOf(typeof(WindowsNativeGpuApi).GetNestedType("NvThermal", BindingFlags.NonPublic)!));
+        Assert.AreEqual(12, Marshal.SizeOf(typeof(WindowsNativeGpuApi).GetNestedType("NvFan", BindingFlags.NonPublic)!));
         AssertLayout("PowerStatus", 12, ("AcLineStatus", 0), ("BatteryFlags", 1),
             ("BatteryPercent", 2), ("SystemStatusFlag", 3), ("BatteryLifeTime", 4), ("BatteryFullLifeTime", 8));
     }

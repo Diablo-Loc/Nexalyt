@@ -20,7 +20,8 @@ public enum PerformanceCounterKind
     NvidiaMemoryTotal, NvidiaMemoryUsed, NvidiaTemperature, NvidiaCoreClock, NvidiaMemoryClock, NvidiaPower, NvidiaUtilization, WindowsGpuSharedResident, WindowsGpuEngineLoad, WindowsCpuReportedClock,
     WindowsGpuPowerState, ExternalCpuPackageTemperature, ExternalCpuPackagePower, ExternalDimmTemperature,
     OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes, LogicalProcessorUtilization, WindowsPdhReportedFrequency, WindowsPdhProcessorPerformance,
-    NvidiaMemoryActivity
+    NvidiaMemoryActivity, AcpiThermalZoneTemperature, NvidiaMemoryTemperature, NvidiaFanRpm,
+    BatteryVoltage, BatteryDesignCapacity, BatteryFullCapacity, BatteryWear
 }
 
 public sealed class PerformanceCounterReading
@@ -45,6 +46,13 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.NvidiaPower => ("gpu.nvidia.power", "W", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.NvidiaUtilization => ("gpu.nvidia.utilization", "%", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.NvidiaMemoryActivity => ("gpu.nvidia.memory.activity", "%", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.AcpiThermalZoneTemperature => ("thermal.acpi.zone.temperature", "°C", "Windows.PDH/v1"),
+        PerformanceCounterKind.NvidiaMemoryTemperature => ("gpu.nvidia.memory.temperature", "°C", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaFanRpm => ("gpu.nvidia.fan.rpm.maximum", "RPM", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.BatteryVoltage => ("battery.voltage", "V", "Windows.BatteryClass/v1"),
+        PerformanceCounterKind.BatteryDesignCapacity => ("battery.capacity.design", "mWh", "Windows.BatteryClass/v1"),
+        PerformanceCounterKind.BatteryFullCapacity => ("battery.capacity.full", "mWh", "Windows.BatteryClass/v1"),
+        PerformanceCounterKind.BatteryWear => ("battery.wear", "%", "Windows.BatteryClass/v1"),
         PerformanceCounterKind.WindowsGpuSharedResident => ("gpu.windows.memory.shared.resident", "B", "Windows.DXCore/v1"),
         PerformanceCounterKind.WindowsGpuEngineLoad => ("gpu.windows.engine.peak", "%", "Windows.DXCore/v1"),
         PerformanceCounterKind.WindowsCpuReportedClock => ("cpu.windows.reported.clock", "MHz", "Windows.PowerInfo/v1"),
@@ -64,7 +72,10 @@ public sealed class PerformanceCounterReading
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
     public static bool IsNvidia(PerformanceCounterKind kind) => kind is
-        >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization or PerformanceCounterKind.NvidiaMemoryActivity;
+        >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization or
+        PerformanceCounterKind.NvidiaMemoryActivity or PerformanceCounterKind.NvidiaMemoryTemperature or PerformanceCounterKind.NvidiaFanRpm;
+    public static bool IsBatterySensor(PerformanceCounterKind kind) =>
+        kind is >= PerformanceCounterKind.BatteryVoltage and <= PerformanceCounterKind.BatteryWear;
     public static bool IsNativeGpu(PerformanceCounterKind kind) => IsNvidia(kind) ||
         kind is PerformanceCounterKind.WindowsGpuDedicatedCapacity or PerformanceCounterKind.WindowsGpuSharedMaximum or
             PerformanceCounterKind.WindowsGpuIntegratedRole or PerformanceCounterKind.WindowsGpuSharedResident or PerformanceCounterKind.WindowsGpuEngineLoad or PerformanceCounterKind.WindowsGpuPowerState;
@@ -73,7 +84,8 @@ public sealed class PerformanceCounterReading
     public static bool IsEnvironmentSensor(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.WindowsGpuPowerState and <= PerformanceCounterKind.ExternalDimmTemperature;
     public static bool IsOverviewPdh(PerformanceCounterKind kind) =>
         IsCpuClockProbe(kind) || kind == PerformanceCounterKind.LogicalProcessorUtilization || IsOverviewGpuPdh(kind) ||
-        kind is PerformanceCounterKind.OverviewProcessGpu or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite;
+        kind is PerformanceCounterKind.OverviewProcessGpu or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite or
+            PerformanceCounterKind.AcpiThermalZoneTemperature;
     public static bool IsCpuClockProbe(PerformanceCounterKind kind) =>
         kind is PerformanceCounterKind.WindowsPdhReportedFrequency or PerformanceCounterKind.WindowsPdhProcessorPerformance;
 
@@ -86,6 +98,21 @@ public sealed class PerformanceCounterReading
         return alias.Length == 10 && alias.StartsWith("cpu-", StringComparison.Ordinal) && alias[7] == '-' &&
             int.TryParse(alias.Slice(4, 3), NumberStyles.None, CultureInfo.InvariantCulture, out group) && group < 256 &&
             int.TryParse(alias[8..], NumberStyles.None, CultureInfo.InvariantCulture, out processor) && processor < 64;
+    }
+
+    public static bool IsAcpiZonePath(ReadOnlySpan<char> path)
+    {
+        if (path.Length is < 1 or > 29) { return false; }
+        foreach (var segment in path.Split('.'))
+        {
+            var name = path[segment];
+            if (name.Length is < 1 or > 4 || !(char.IsAsciiLetterUpper(name[0]) || name[0] == '_')) { return false; }
+            foreach (var character in name)
+            {
+                if (!(char.IsAsciiLetterUpper(character) || char.IsAsciiDigit(character) || character == '_')) { return false; }
+            }
+        }
+        return true;
     }
 
     public static string ProcessGpuAlias(Guid session, int processId, long startUtcTicks)
@@ -105,22 +132,24 @@ public sealed class PerformanceCounterReading
         var (metric, unit, source) = Specification(kind);
         var memory = kind is PerformanceCounterKind.GpuDedicatedBytes or PerformanceCounterKind.GpuSharedBytes;
         var native = IsNativeGpu(kind) || IsOverviewGpuPdh(kind);
+        var battery = IsBatterySensor(kind);
         var cpuClock = kind == PerformanceCounterKind.WindowsCpuReportedClock;
         var cpuThermal = kind is PerformanceCounterKind.ExternalCpuPackageTemperature or PerformanceCounterKind.ExternalCpuPackagePower;
         var dimm = kind == PerformanceCounterKind.ExternalDimmTemperature;
-        var prefix = cpuClock ? "cpu-clock-" : cpuThermal ? "cpu-sensor-" : dimm ? "dimm-" : native ? IsNvidia(kind) ? "nvml-gpu-" : "dxcore-gpu-" :
+        var prefix = cpuClock ? "cpu-clock-" : cpuThermal ? "cpu-sensor-" : dimm ? "dimm-" : battery ? "battery-" : native ? IsNvidia(kind) ? "nvml-gpu-" : "dxcore-gpu-" :
             kind == PerformanceCounterKind.GpuEngineInstance ? "engine-instance-" : memory ? "gpu-memory-" : "disk-";
         var digits = kind == PerformanceCounterKind.GpuEngineInstance ? 3 : 2;
         var aliasValid = kind switch
         {
             PerformanceCounterKind.OverviewProcessGpu => alias.Length == 29 && alias.StartsWith("proc-", StringComparison.Ordinal) &&
                 alias.AsSpan(5).IndexOfAnyExcept(HexChars) < 0,
+            PerformanceCounterKind.AcpiThermalZoneTemperature => alias.StartsWith("acpi-", StringComparison.Ordinal) && IsAcpiZonePath(alias.AsSpan(5)),
             PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite => alias == "disk-total",
             PerformanceCounterKind.LogicalProcessorUtilization => TryLogicalProcessorAlias(alias, out _, out _),
             PerformanceCounterKind.WindowsPdhReportedFrequency or PerformanceCounterKind.WindowsPdhProcessorPerformance => alias == "cpu-pdh-maximum",
             _ => alias.Length == prefix.Length + digits && alias.StartsWith(prefix, StringComparison.Ordinal) &&
                 int.TryParse(alias.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index) &&
-                index >= 0 && index < (cpuClock || cpuThermal ? 1 : dimm ? 16 : kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory || native ? 8 : 32),
+                index >= 0 && index < (cpuClock || cpuThermal ? 1 : dimm ? 16 : battery ? 4 : kind == PerformanceCounterKind.GpuEngineInstance ? 256 : memory || native ? 8 : 32),
         };
         if (!aliasValid ||
             measurement.MetricId != metric || measurement.Unit != unit || measurement.Source != source ||
@@ -135,7 +164,10 @@ public sealed class PerformanceCounterReading
             (unit == "°C" && measurement.Value is > 150) ||
             (dimm && measurement.Value is > 125) ||
             (unit == "MHz" && measurement.Value is > 20000) ||
-            (unit == "W" && measurement.Value is > 1500))
+            (unit == "W" && measurement.Value is > 1500) ||
+            (unit == "RPM" && measurement.Value is > 50_000) ||
+            (kind == PerformanceCounterKind.BatteryVoltage && measurement.Value is <= 0 or > 100) ||
+            (unit == "mWh" && measurement.Value is <= 0 or > 1_000_000))
         { throw new ArgumentException("InvalidPerformanceCounterReading"); }
         if (adapterName is not null && (kind is not (PerformanceCounterKind.WindowsGpuIntegratedRole or PerformanceCounterKind.NvidiaUtilization) ||
             !IsAdapterNameSafe(adapterName)))
@@ -170,6 +202,7 @@ public sealed class PerformanceCounterSnapshot
         "PdhCounterLimit", "PdhGpuEngineLimit", "PdhDiskLimit", "PdhCounterRemoveFailed", "PdhInfoSizeInvalid", "PdhCounterInfoFailed",
         "PdhBufferChanged", "PdhInfoInvalid", "PdhInfoPointerInvalid", "PdhExpansionSizeInvalid", "PdhExpansionFailed",
         "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable", "PdhGpuMemoryLimit", "PdhLogicalCpuUnavailable", "PdhLogicalCpuLimit",
+        "BatteryNotReported", "BatteryReadFailed", "BatteryCapacityAboveDesign",
         "ExternalSensorSourceUnavailable", "ExternalSensorNotReported", "ExternalSensorDataInvalid", "GpuSourceUnavailable", "GpuSourcePartialUnavailable", "GpuSensorUnsupported", "GpuSensorAccessDenied", "GpuSensorUnavailable", "GpuValueInvalid", "GpuDeviceRemoved", "GpuPowerReferenceUnavailable"
     };
 

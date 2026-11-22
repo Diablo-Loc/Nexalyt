@@ -142,6 +142,10 @@ public sealed partial class MainViewModel
                     PerformanceCounterKind.LogicalProcessorUtilization or PerformanceCounterKind.WindowsCpuReportedClock or
                     PerformanceCounterKind.ExternalCpuPackageTemperature or PerformanceCounterKind.ExternalCpuPackagePower => cpu,
                 PerformanceCounterKind.ExternalDimmTemperature => ram,
+                // These device-level readings have no corresponding recording selection.
+                PerformanceCounterKind.AcpiThermalZoneTemperature or PerformanceCounterKind.BatteryVoltage or
+                    PerformanceCounterKind.BatteryDesignCapacity or PerformanceCounterKind.BatteryFullCapacity or
+                    PerformanceCounterKind.BatteryWear => false,
                 _ => gpu,
             }).ToArray();
             counters = readings.Length == 0 ? null : new PerformanceCounterSnapshot(counters.SessionId, counters.ProviderId,

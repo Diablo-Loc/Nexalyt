@@ -19,9 +19,10 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
     private const int MaximumEngines = 2048;
     private const int MaximumProcesses = 96;
     private const int MaximumLogicalProcessors = 64;
+    private const int MaximumThermalZones = 8;
     private const int EngineItemBytes = 24;
     private readonly byte[] _buffer = new byte[PdhReader.MaximumBufferBytes];
-    private nint _query, _gpu, _read, _write, _shared, _dedicated, _logicalCpu, _frequencyProbe, _performanceProbe;
+    private nint _query, _gpu, _read, _write, _shared, _dedicated, _logicalCpu, _frequencyProbe, _performanceProbe, _thermal;
     private bool _opened;
     private long? _previous;
     private DateTimeOffset _previousUtc;
@@ -61,6 +62,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                 _write = Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");
                 _gpu = Add(@"\GPU Engine(*)\Utilization Percentage");
                 _logicalCpu = Add(@"\Processor Information(*)\% Processor Time");
+                _thermal = Add(@"\Thermal Zone Information(*)\High Precision Temperature");
                 if (includeClockProbe)
                 {
                     _frequencyProbe = Add(@"\Processor Information(*)\Processor Frequency");
@@ -74,7 +76,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             }
         }
 
-        if (_query == 0 || (_read == 0 && _write == 0 && _gpu == 0 && _logicalCpu == 0)) { return "PdhCounterUnavailable"; }
+        if (_query == 0 || (_read == 0 && _write == 0 && _gpu == 0 && _logicalCpu == 0 && _thermal == 0)) { return "PdhCounterUnavailable"; }
         if (api.Collect(_query) != 0)
         {
             _previous = null;
@@ -99,6 +101,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             AddAdapterMemory(_dedicated, PerformanceCounterKind.OverviewAdapterDedicatedBytes, utc, values, adapterAliases);
         }
         var cpuIssue = AddLogicalCpu(utc, values);
+        AddThermalZones(utc, values);
         if (includeClockProbe)
         {
             AddCpuProbe(_frequencyProbe, PerformanceCounterKind.WindowsPdhReportedFrequency, utc, values);
@@ -106,6 +109,36 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
         }
         return cpuIssue ?? (hasRead && hasWrite && hasGpu ? null :
             values.Count == 0 ? "PdhCounterUnavailable" : "PdhPartialUnavailable");
+    }
+
+    private void AddThermalZones(DateTimeOffset utc, List<PerformanceCounterReading> values)
+    {
+        var bytes = (uint)_buffer.Length;
+        if (_thermal == 0 || api.ReadArray(_thermal, _buffer, ref bytes, out var count, out var address) != 0 ||
+            bytes > _buffer.Length || count is 0 or > MaximumThermalZones || count > bytes / EngineItemBytes) { return; }
+
+        var span = _buffer.AsSpan(0, (int)bytes);
+        var length = (int)count * EngineItemBytes;
+        var zones = new Dictionary<string, double?>((int)count, StringComparer.Ordinal);
+        for (var index = 0; index < length; index += EngineItemBytes)
+        {
+            var row = span.Slice(index, EngineItemBytes);
+            if (!TryGetName(span, row, length, address, out var name) || name.Length is < 2 or > 30 || name[0] != '\\') { continue; }
+            var normalized = name[1..].ToString().ToUpperInvariant();
+            if (!PerformanceCounterReading.IsAcpiZonePath(normalized)) { continue; }
+            // The high-precision Windows counter reports tenths of a kelvin.
+            var kelvinTenths = BinaryPrimitives.ReadDoubleLittleEndian(row[16..]);
+            double? celsius = BinaryPrimitives.ReadUInt32LittleEndian(row[8..]) <= 1 && kelvinTenths is >= 2732 and <= 4231
+                ? Math.Round(kelvinTenths / 10 - 273.15, 1) : null;
+            if (!zones.TryAdd("acpi-" + normalized, celsius)) { return; }
+        }
+        const PerformanceCounterKind kind = PerformanceCounterKind.AcpiThermalZoneTemperature;
+        var spec = PerformanceCounterReading.Specification(kind);
+        foreach (var (alias, value) in zones)
+        {
+            values.Add(value is { } temperature ? Reading(kind, alias, temperature, utc)
+                : new(kind, alias, new(spec.Metric, null, spec.Unit, utc, spec.Source, MeasurementQuality.Unavailable, "PdhCounterUnavailable")));
+        }
     }
 
     private void AddCpuProbe(nint handle, PerformanceCounterKind kind, DateTimeOffset utc, List<PerformanceCounterReading> values)

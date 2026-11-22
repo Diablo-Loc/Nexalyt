@@ -61,12 +61,12 @@ function Assert-NexalytNativeSource {
         $Content -match '\bWindowsVolumeHealthReader\b') {
         throw "Windows volume health activation outside the owned worker: $RelativePath"
     }
-    # ADR0015: owner-approved owned-child lifecycle ONLY; not a native activation exception.
+    # ADR0015: owned-child lifecycle and profile admission. Battery kinds require the integrated read-only profile.
     $processBoundary = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne 'AECB1B6EC4EFC126CBF947B83632076688A0C7A7B75D07BCEE24240A536CEAD9') {
+        if ($processHash -cne '8DE5B38F26DD9FDC15D0AB917C797A4AB9DDD127EA375FF679732FD118343D40') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -102,11 +102,20 @@ function Assert-NexalytNativeSource {
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bIntelUhdObservationProvider\b') { throw "Intel UHD activation outside reviewed host: $RelativePath" }
+    # Owner-approved read-only Windows battery class. Keep these bindings in the isolated sensor worker.
+    if ($RelativePath -ceq 'src/Nexalyt.Modules.Telemetry/WindowsBatteryReader.cs') {
+        $batteryHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10),[string][char]10))))
+        if ($batteryHash -cne '021191419FED870FD7E064EDED866146BE93C1549F814DF36175F6E673D84C72') { throw 'Battery source drift: review device path, ABI, read IOCTLs and limits.' }
+        return
+    }
+    if ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs' -and $Content -match '\bWindowsBatteryReader\b') {
+        throw "Battery activation outside reviewed worker: $RelativePath"
+    }
     # Owner16Nov approved scoped current-machine source evaluation and dGPU wake;only explicit verified sensor profiles activate it.
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne '19F09680CED9C9B2479E7288288D7F913F5A26F7B6B60843BD7ED95693389791') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne '4ED42C5CFE5F12C7940BC9DFE1C3B4DD8A5723963234CC8BE18C44048AE52E1B') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }
