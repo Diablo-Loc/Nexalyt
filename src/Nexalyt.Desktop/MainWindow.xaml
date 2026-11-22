@@ -995,6 +995,21 @@
         </TabItem>
         <TabItem x:Name="HardwareTab" Header="Hard_ware Monitor" Tag="{StaticResource Nexalyt.IconHardware}"
                  Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Hardware Monitor">
+          <TabItem.Resources>
+            <Style x:Key="HardwareCurrentValue" TargetType="TextBlock">
+              <Setter Property="FontWeight" Value="SemiBold" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Unit}" Value="°C"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.TemperatureBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Unit}" Value="V"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.StorageAccentBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Unit}" Value="W"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.StorageAccentBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Unit}" Value="RPM"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.VioletBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Unit}" Value="MHz"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.CyanBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Unit}" Value="Mb/s"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.CyanBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Unit}" Value="%"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.PositiveBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding Current}" Value="N/A"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" /></DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TabItem.Resources>
           <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto">
             <StackPanel>
               <DockPanel LastChildFill="True" Margin="0,0,0,12">
@@ -1045,13 +1060,32 @@
                             <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
                           </DataTemplate>
                         </Expander.HeaderTemplate>
-                        <DataGrid x:Name="SensorGrid" ItemsSource="{Binding Rows}" Style="{StaticResource Nexalyt.Table}"
+                        <Grid>
+                          <Grid.Resources>
+                            <CollectionViewSource x:Key="HardwareCategories" Source="{Binding Rows}">
+                              <CollectionViewSource.GroupDescriptions>
+                                <PropertyGroupDescription PropertyName="Category" />
+                              </CollectionViewSource.GroupDescriptions>
+                            </CollectionViewSource>
+                          </Grid.Resources>
+                        <DataGrid x:Name="SensorGrid" ItemsSource="{Binding Source={StaticResource HardwareCategories}}" Style="{StaticResource Nexalyt.Table}"
                                   AutoGenerateColumns="False" MaxHeight="340" Margin="0,7,0,0"
                                   EnableColumnVirtualization="True" EnableRowVirtualization="True"
-                                  VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizingWhenGrouping="True" ScrollViewer.CanContentScroll="True"
                                   IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
                                   ClipboardCopyMode="None" SelectionUnit="FullRow" SelectionMode="Single"
                                   HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="{Binding Name}">
+                          <DataGrid.GroupStyle>
+                            <GroupStyle>
+                              <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                  <Border Background="{DynamicResource Nexalyt.ControlBrush}" Padding="8,5" Margin="0,3,0,0">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Nexalyt.TextBrush}" />
+                                  </Border>
+                                </DataTemplate>
+                              </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                          </DataGrid.GroupStyle>
                           <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow">
                               <Setter Property="ToolTip" Value="{Binding Details}" />
@@ -1060,171 +1094,19 @@
                           </DataGrid.RowStyle>
                           <DataGrid.Columns>
                             <DataGridTextColumn Header="Cảm biến" Binding="{Binding Name}" Width="3*" MinWidth="142" />
-                            <DataGridTextColumn Header="Hiện tại" Binding="{Binding Current}" Width="*" MinWidth="72" FontWeight="SemiBold" />
+                            <DataGridTextColumn Header="Hiện tại" Binding="{Binding Current}" Width="*" MinWidth="72" ElementStyle="{StaticResource HardwareCurrentValue}" />
                             <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="68" />
                             <DataGridTextColumn Header="Min" Binding="{Binding Minimum}" Width="*" MinWidth="55" />
                             <DataGridTextColumn Header="Max" Binding="{Binding Maximum}" Width="*" MinWidth="55" />
                             <DataGridTextColumn Header="Trung bình" Binding="{Binding Average}" Width="*" MinWidth="84" />
                           </DataGrid.Columns>
                         </DataGrid>
+                        </Grid>
                       </Expander>
                     </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-      <Expander Header="Dữ liệu gốc và chẩn đoán" Margin="0,0,0,8">
-        <Expander.Style>
-          <Style TargetType="Expander" BasedOn="{StaticResource Nexalyt.AdvancedDetails}">
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding SensorGroups.Count}" Value="0">
-                <Setter Property="IsExpanded" Value="True" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </Expander.Style>
-      <StackPanel>
-      <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-        <ItemsControl.ItemContainerStyle>
-          <Style TargetType="{x:Type ContentPresenter}">
-            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
-          </Style>
-        </ItemsControl.ItemContainerStyle>
-
-      </ItemsControl>
-      <Expander x:Name="HardwareCoverageExpander" Header="Sources and availability" IsExpanded="False" Margin="0,8,0,12" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-        <StackPanel>
-          <TextBlock Text="Preview coverage, not a hardware support verdict. Current values and exact failures are shown below. N/A is not zero or a hardware fault." TextWrapping="Wrap" Margin="0,0,0,8" />
-          <ItemsControl x:Name="HardwareCoverageItems" ItemsSource="{Binding HardwareCoverage}">
-            <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="AutomationProperties.Name" Value="{Binding Label}" /></Style></ItemsControl.ItemContainerStyle>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
-                <StackPanel Margin="0,0,0,12">
-                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
-                  <Expander Header="Source details" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-                    <StackPanel><TextBlock Text="{Binding Source}" TextWrapping="Wrap" /><TextBlock Text="{Binding Scope}" TextWrapping="Wrap" /></StackPanel>
-                  </Expander>
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-      </Expander>
-      <GroupBox x:Name="PerformanceCounterPanel" Header="GPU sensors / disk readings" Margin="0,8,0,12" Padding="12">
-        <StackPanel>
-          <TextBlock Text="{Binding CounterStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-          <TextBlock Text="{Binding CounterScopeNotice}" TextWrapping="Wrap" Margin="0,4,0,8" />
-              <DataGrid x:Name="PerformanceCounterGrid" ItemsSource="{Binding CounterRows}" AutoGenerateColumns="False" IsReadOnly="True"
-                        CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" ClipboardCopyMode="None"
-                        Height="180" EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                        VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
-                        SelectionMode="Single" SelectionUnit="FullRow" KeyboardNavigation.TabNavigation="Once"
-                        AutomationProperties.Name="Source-specific GPU sensors and disk readings">
-                <DataGrid.Style>
-                  <Style TargetType="DataGrid" BasedOn="{StaticResource Nexalyt.Table}">
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding ElementName=PerformanceCounterGrid, Path=Items.Count}" Value="0">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </DataGrid.Style>
-                <DataGrid.RowStyle>
-                  <Style TargetType="{x:Type DataGridRow}">
-                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                  </Style>
-                </DataGrid.RowStyle>
-                <DataGrid.Columns>
-                  <DataGridTextColumn Header="Thông số" Binding="{Binding Name}" />
-                  <DataGridTextColumn Header="Định danh nguồn" Binding="{Binding Observation.Alias}" />
-                  <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" />
-                  <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" />
-                  <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusText}" />
-                  <DataGridTextColumn Header="Nguồn" Binding="{Binding Observation.Measurement.Source}" />
-                </DataGrid.Columns>
-                <DataGrid.RowDetailsTemplate>
-                  <DataTemplate DataType="{x:Type local:PerformanceCounterRow}">
-                    <Expander Header="Advanced Details — selected counter" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-                    <StackPanel Margin="12">
-                      <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Observation.Alias, StringFormat='Source alias: {0}'}" />
-                      <TextBlock Text="{Binding Observation.Measurement.Value, TargetNullValue=N/A, StringFormat='Raw source value: {0}'}" />
-                      <TextBlock Text="{Binding Observation.Measurement.TimestampUtc, StringFormat='Source UTC: {0:O}'}" />
-                      <TextBlock Text="{Binding Reason, StringFormat='Source reason: {0}'}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    </Expander>
-                  </DataTemplate>
-                </DataGrid.RowDetailsTemplate>
-              </DataGrid>
-          <Expander x:Name="CounterSourceDetails" Header="Advanced Details — counter source" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-            <TextBlock Text="{Binding CounterDetails}" TextWrapping="Wrap" Margin="0,8,0,0" />
-          </Expander>
-        </StackPanel>
-      </GroupBox>
-
-      <GroupBox x:Name="GpuInventoryPanel" Header="Graphics adapter reports" Margin="0,8,0,12" Padding="12">
-        <StackPanel>
-          <TextBlock Text="{Binding GpuSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <ItemsControl x:Name="GpuDescriptionGroups" ItemsSource="{Binding GpuDescriptionGroups}">
-            <ItemsControl.ItemContainerStyle>
-              <Style TargetType="{x:Type ContentPresenter}">
-                <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-              </Style>
-            </ItemsControl.ItemContainerStyle>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="{x:Type local:GpuDescriptionGroup}">
-                <GroupBox Header="{Binding Name}" Style="{DynamicResource Nexalyt.MetricCard}">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Activity, StringFormat='Activity: {0}'}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding SensorStatus}" TextWrapping="Wrap" />
-                    <Expander Header="Advanced Details - source display records" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-                      <StackPanel>
-                        <TextBlock Text="{Binding RecordCount, StringFormat='Reported display records: {0}. Flags below belong to each record.'}" TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding Records}">
-                          <ItemsControl.ItemContainerStyle>
-                            <Style TargetType="{x:Type ContentPresenter}">
-                              <Setter Property="AutomationProperties.Name" Value="{Binding Alias}" />
-                            </Style>
-                          </ItemsControl.ItemContainerStyle>
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type local:GpuAdapterCard}">
-                              <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="{Binding Name, StringFormat='Source description: {0}'}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding Alias}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding Role}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding DesktopAssociation}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding PrimaryDesktop}" TextWrapping="Wrap" />
-                              </StackPanel>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </StackPanel>
-                    </Expander>
-                  </StackPanel>
-                </GroupBox>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Expander Header="Advanced Details - inventory source" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-            <TextBlock Text="{Binding GpuDetails}" TextWrapping="Wrap" />
-          </Expander>
-        </StackPanel>
-      </GroupBox>
-      <GroupBox Header="Storage health - startup snapshot" Margin="0,8,0,12" Padding="12">
-        <StackPanel>
-          <TextBlock x:Name="StorageHealthSummaryText" Text="{Binding StorageHealthSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <ItemsControl x:Name="StorageHealthItems" ItemsSource="{Binding StorageHealthCards}"
-                        ItemTemplate="{Binding ElementName=MetricCards, Path=ItemTemplate}"
-                        ItemContainerStyle="{Binding ElementName=MetricCards, Path=ItemContainerStyle}" />
-          <Expander Header="Advanced Details - storage source" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-            <TextBlock x:Name="StorageHealthDetailsText" Text="{Binding StorageHealthDetails}" TextWrapping="Wrap" Margin="0,8,0,0" />
-          </Expander>
-        </StackPanel>
-      </GroupBox>
-
-      </StackPanel>
-      </Expander>
           </StackPanel>
           </ScrollViewer>
         </TabItem>
@@ -1573,6 +1455,150 @@
                    AcceptsReturn="True" TextWrapping="Wrap" Height="180" VerticalScrollBarVisibility="Auto"
                    AutomationProperties.Name="Bounded diagnostic report, RAM only" />
         </StackPanel>
+      </Expander>
+      <Expander x:Name="HardwareSourceDetails" Header="Nguồn và dữ liệu cảm biến" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,12,0,0">
+      <StackPanel>
+      <ItemsControl x:Name="MetricCards" ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemContainerStyle>
+          <Style TargetType="{x:Type ContentPresenter}">
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+          </Style>
+        </ItemsControl.ItemContainerStyle>
+
+      </ItemsControl>
+      <Expander x:Name="HardwareCoverageExpander" Header="Sources and availability" IsExpanded="False" Margin="0,8,0,12" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+        <StackPanel>
+          <TextBlock Text="Preview coverage, not a hardware support verdict. Current values and exact failures are shown below. N/A is not zero or a hardware fault." TextWrapping="Wrap" Margin="0,0,0,8" />
+          <ItemsControl x:Name="HardwareCoverageItems" ItemsSource="{Binding HardwareCoverage}">
+            <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="AutomationProperties.Name" Value="{Binding Label}" /></Style></ItemsControl.ItemContainerStyle>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type local:SystemOverviewEntry}">
+                <StackPanel Margin="0,0,0,12">
+                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                  <Expander Header="Source details" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                    <StackPanel><TextBlock Text="{Binding Source}" TextWrapping="Wrap" /><TextBlock Text="{Binding Scope}" TextWrapping="Wrap" /></StackPanel>
+                  </Expander>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Expander>
+      <GroupBox x:Name="PerformanceCounterPanel" Header="GPU sensors / disk readings" Margin="0,8,0,12" Padding="12">
+        <StackPanel>
+          <TextBlock Text="{Binding CounterStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Text="{Binding CounterScopeNotice}" TextWrapping="Wrap" Margin="0,4,0,8" />
+              <DataGrid x:Name="PerformanceCounterGrid" ItemsSource="{Binding CounterRows}" AutoGenerateColumns="False" IsReadOnly="True"
+                        CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" ClipboardCopyMode="None"
+                        Height="180" EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                        VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
+                        SelectionMode="Single" SelectionUnit="FullRow" KeyboardNavigation.TabNavigation="Once"
+                        AutomationProperties.Name="Source-specific GPU sensors and disk readings">
+                <DataGrid.Style>
+                  <Style TargetType="DataGrid" BasedOn="{StaticResource Nexalyt.Table}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding ElementName=PerformanceCounterGrid, Path=Items.Count}" Value="0">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </DataGrid.Style>
+                <DataGrid.RowStyle>
+                  <Style TargetType="{x:Type DataGridRow}">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                  </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Thông số" Binding="{Binding Name}" />
+                  <DataGridTextColumn Header="Định danh nguồn" Binding="{Binding Observation.Alias}" />
+                  <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" />
+                  <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" />
+                  <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusText}" />
+                  <DataGridTextColumn Header="Nguồn" Binding="{Binding Observation.Measurement.Source}" />
+                </DataGrid.Columns>
+                <DataGrid.RowDetailsTemplate>
+                  <DataTemplate DataType="{x:Type local:PerformanceCounterRow}">
+                    <Expander Header="Advanced Details — selected counter" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                    <StackPanel Margin="12">
+                      <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Observation.Alias, StringFormat='Source alias: {0}'}" />
+                      <TextBlock Text="{Binding Observation.Measurement.Value, TargetNullValue=N/A, StringFormat='Raw source value: {0}'}" />
+                      <TextBlock Text="{Binding Observation.Measurement.TimestampUtc, StringFormat='Source UTC: {0:O}'}" />
+                      <TextBlock Text="{Binding Reason, StringFormat='Source reason: {0}'}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    </Expander>
+                  </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
+              </DataGrid>
+          <Expander x:Name="CounterSourceDetails" Header="Advanced Details — counter source" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock Text="{Binding CounterDetails}" TextWrapping="Wrap" Margin="0,8,0,0" />
+          </Expander>
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox x:Name="GpuInventoryPanel" Header="Graphics adapter reports" Margin="0,8,0,12" Padding="12">
+        <StackPanel>
+          <TextBlock Text="{Binding GpuSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <ItemsControl x:Name="GpuDescriptionGroups" ItemsSource="{Binding GpuDescriptionGroups}">
+            <ItemsControl.ItemContainerStyle>
+              <Style TargetType="{x:Type ContentPresenter}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+              </Style>
+            </ItemsControl.ItemContainerStyle>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type local:GpuDescriptionGroup}">
+                <GroupBox Header="{Binding Name}" Style="{DynamicResource Nexalyt.MetricCard}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Activity, StringFormat='Activity: {0}'}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SensorStatus}" TextWrapping="Wrap" />
+                    <Expander Header="Advanced Details - source display records" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding RecordCount, StringFormat='Reported display records: {0}. Flags below belong to each record.'}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Records}">
+                          <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="{x:Type ContentPresenter}">
+                              <Setter Property="AutomationProperties.Name" Value="{Binding Alias}" />
+                            </Style>
+                          </ItemsControl.ItemContainerStyle>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:GpuAdapterCard}">
+                              <StackPanel Margin="0,8,0,0">
+                                <TextBlock Text="{Binding Name, StringFormat='Source description: {0}'}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Alias}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Role}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding DesktopAssociation}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding PrimaryDesktop}" TextWrapping="Wrap" />
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Expander>
+                  </StackPanel>
+                </GroupBox>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Expander Header="Advanced Details - inventory source" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock Text="{Binding GpuDetails}" TextWrapping="Wrap" />
+          </Expander>
+        </StackPanel>
+      </GroupBox>
+      <GroupBox Header="Storage health - startup snapshot" Margin="0,8,0,12" Padding="12">
+        <StackPanel>
+          <TextBlock x:Name="StorageHealthSummaryText" Text="{Binding StorageHealthSummary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <ItemsControl x:Name="StorageHealthItems" ItemsSource="{Binding StorageHealthCards}"
+                        ItemTemplate="{Binding ElementName=MetricCards, Path=ItemTemplate}"
+                        ItemContainerStyle="{Binding ElementName=MetricCards, Path=ItemContainerStyle}" />
+          <Expander Header="Advanced Details - storage source" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock x:Name="StorageHealthDetailsText" Text="{Binding StorageHealthDetails}" TextWrapping="Wrap" Margin="0,8,0,0" />
+          </Expander>
+        </StackPanel>
+      </GroupBox>
+
+      </StackPanel>
       </Expander>
       <TextBlock Margin="0,24,0,0" TextWrapping="Wrap"
                  Text="{Binding MonitoringNotice}" />

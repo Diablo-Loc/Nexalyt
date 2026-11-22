@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Net.NetworkInformation;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
 using Nexalyt.Modules.Telemetry;
@@ -9,6 +10,19 @@ namespace Nexalyt.Desktop;
 public sealed record SensorDisplayRow(string Name, string Current, string Unit, string Minimum, string Maximum,
     string Average, string Source, string Status, DateTimeOffset? Timestamp)
 {
+    public string Category => Unit switch
+    {
+        "°C" => "Nhiệt độ",
+        "V" => "Điện áp",
+        "RPM" => "Quạt",
+        "W" => "Công suất",
+        "MHz" or "GHz" or "MT/s" => "Xung và tốc độ",
+        "%" when Name.Contains("hao mòn", StringComparison.Ordinal) => "Tình trạng pin",
+        "%" => "Mức sử dụng và dung lượng",
+        "B/s" or "MiB/s" or "MB/s" or "Mb/s" => "Tốc độ truyền",
+        "B" or "MiB" or "GiB" or "mWh" => "Bộ nhớ và dung lượng",
+        _ => "Thông tin",
+    };
     public string Details => Timestamp is { } utc
         ? $"{Status} · {Source} · {utc.UtcDateTime:HH:mm:ss.fff} UTC"
         : $"{Status} · {Source}";
@@ -99,6 +113,31 @@ public sealed partial class MainViewModel
         }
 
         var groups = new Dictionary<string, List<SensorDisplayRow>>(StringComparer.Ordinal);
+        var board = Overview.Baseboard is { } boardName ? $"Bo mạch chủ · {boardName}" : "Bo mạch chủ";
+        AddRow(groups, board, UnsupportedSensor("Nhiệt độ bo mạch", "°C"));
+        AddRow(groups, board, UnsupportedSensor("Điện áp bo mạch", "V"));
+        AddRow(groups, board, UnsupportedSensor("Tốc độ quạt", "RPM"));
+        AddRow(groups, "CPU", UnsupportedSensor("Điện áp CPU", "V"));
+
+        var networks = Overview.NetworkAdapters;
+        for (var index = 0; index < networks.Count; index++)
+        {
+            var network = networks[index];
+            var group = $"Mạng {index + 1} · {network.Name}";
+            const string source = "Windows · khi mở app";
+            var link = network.Status switch
+            {
+                OperationalStatus.Up => "Đang kết nối",
+                OperationalStatus.Down or OperationalStatus.LowerLayerDown => "Mất liên kết",
+                OperationalStatus.Dormant => "Chờ kết nối",
+                _ => "Chưa xác định",
+            };
+            AddRow(groups, group, new("Loại giao diện", network.Type, "", "—", "—", "—", source, "Ảnh chụp khi mở app", Overview.CapturedAtUtc));
+            AddRow(groups, group, new("Liên kết", link, "", "—", "—", "—", source, "Ảnh chụp khi mở app", Overview.CapturedAtUtc));
+            AddRow(groups, group, new("Tốc độ liên kết", network.SpeedMbps is { } speed ? Format(speed) : "N/A",
+                "Mb/s", "—", "—", "—", source, "Tốc độ liên kết tại lúc mở app", Overview.CapturedAtUtc));
+        }
+
         foreach (var card in Cards)
         {
             var metric = card.Capability.MetricId;
@@ -134,6 +173,22 @@ public sealed partial class MainViewModel
                 : "Bộ đếm thiết bị khác";
             AddRow(groups, group, ProjectSensor(row.Name, row.ValueText, row.Unit, row.StatusText,
                 counter.Measurement, counter.Alias, stats, counter.Measurement.Source));
+        }
+
+        foreach (var nvidia in CounterRows.Where(row => row.Observation.Kind == PerformanceCounterKind.NvidiaUtilization))
+        {
+            var group = GpuGroup(nvidia.Observation.Alias);
+            AddRow(groups, group, UnsupportedSensor("Nhiệt điểm nóng GPU", "°C"));
+            AddRow(groups, group, UnsupportedSensor("Nhiệt VRAM", "°C"));
+            AddRow(groups, group, UnsupportedSensor("Điện áp nhân GPU", "V"));
+            AddRow(groups, group, UnsupportedSensor("Tốc độ quạt GPU", "RPM"));
+        }
+
+        if (Cards.Any(card => card.Capability.MetricId.StartsWith("battery.", StringComparison.Ordinal)))
+        {
+            AddRow(groups, "Pin và nguồn", UnsupportedSensor("Điện áp pin", "V"));
+            AddRow(groups, "Pin và nguồn", UnsupportedSensor("Dung lượng sạc đầy", "mWh"));
+            AddRow(groups, "Pin và nguồn", UnsupportedSensor("Mức hao mòn pin", "%"));
         }
 
         if (advancedCpu is { } cpu)
@@ -191,6 +246,11 @@ public sealed partial class MainViewModel
                     card.Observation?.DeviceAlias, stats, card.Capability.Api));
         }
 
+        if (!StorageHealthCards.Any(card => card.Unit == "°C"))
+        {
+            AddRow(groups, "Ổ vật lý · sức khỏe", UnsupportedSensor("Nhiệt độ ổ vật lý", "°C"));
+        }
+
         if (PreviewProfile?.IncludesWindowsVolumeHealth == true)
         {
             if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.LogicalProcessorUtilization))
@@ -217,15 +277,17 @@ public sealed partial class MainViewModel
         var next = new List<SensorDisplayGroup>(groups.Count);
         foreach (var (name, rows) in groups.OrderBy(group => group.Key switch
         {
-            "CPU" => 0,
-            "CPU · Từng nhân" or "CPU · Từng luồng" => 1,
-            "RAM" => 2,
-            "Pin và nguồn" => 5,
+            _ when group.Key.StartsWith("Bo mạch chủ", StringComparison.Ordinal) => 0,
+            "CPU" => 1,
+            "CPU · Từng nhân" or "CPU · Từng luồng" => 2,
+            "RAM" => 3,
+            "Pin và nguồn" => 6,
+            _ when group.Key.StartsWith("Mạng ", StringComparison.Ordinal) => 7,
             _ when group.Key.StartsWith("Ổ ", StringComparison.Ordinal) ||
                 group.Key.StartsWith("I/O ", StringComparison.Ordinal) ||
-                group.Key.StartsWith("NVMe ", StringComparison.Ordinal) => 4,
-            "Bộ đếm thiết bị khác" => 6,
-            _ => 3,
+                group.Key.StartsWith("NVMe ", StringComparison.Ordinal) => 5,
+            "Bộ đếm thiết bị khác" => 8,
+            _ => 4,
         }))
         {
             var group = SensorGroups.FirstOrDefault(candidate => candidate.Name == name) ??
@@ -239,6 +301,10 @@ public sealed partial class MainViewModel
             PropertyChanged?.Invoke(this, new(nameof(SensorGroups)));
         }
     }
+
+    private static SensorDisplayRow UnsupportedSensor(string name, string unit) =>
+        new(name, "N/A", unit, "—", "—", "—", "Chưa có nguồn được xác minh",
+            "Chỉ số chưa khả dụng qua nguồn hiện tại", null);
 
     private static SensorDisplayRow CurrentSensor(string name, double? value, string unit, string source) =>
         new(name, value is { } number ? Format(number) : "N/A", unit, "—", "—", "—", source,

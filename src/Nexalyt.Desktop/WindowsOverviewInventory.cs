@@ -1,7 +1,10 @@
 using System.Buffers.Binary;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Security;
+using System.Text;
 using Microsoft.Win32;
 
 namespace Nexalyt.Desktop;
@@ -10,6 +13,8 @@ namespace Nexalyt.Desktop;
 internal sealed record WindowsOverviewInventory(string? Windows, string? CpuModel, WindowsOverviewInventory.FirmwareFields Firmware,
     IReadOnlyList<string> Adapters, WindowsOverviewInventory.VolumeFields? SystemVolume)
 {
+    internal IReadOnlyList<NetworkFields> NetworkAdapters { get; init; } = [];
+
     private const string VersionKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
     private const string VideoKey = @"HARDWARE\DEVICEMAP\VIDEO";
     private const string VideoPrefix = @"\Registry\Machine\System\CurrentControlSet\Control\Video\";
@@ -44,7 +49,33 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
         return new(ReadMachineKey(VersionKey, key => FormatWindowsLabel(ReadText(key, "ProductName"),
                        ReadText(key, "InstallationType"), ReadText(key, "DisplayVersion"), Environment.OSVersion.Version.Build,
                        key.GetValue("UBR") is int revision && revision >= 0 ? revision : null)),
-            cpu, firmware, adapters.AsReadOnly(), BestEffort(ReadSystemVolume));
+            cpu, firmware, adapters.AsReadOnly(), BestEffort(ReadSystemVolume))
+        {
+            NetworkAdapters = ReadNetworkAdapters(),
+        };
+    }
+
+    private static ReadOnlyCollection<NetworkFields> ReadNetworkAdapters()
+    {
+        try
+        {
+            var result = new List<NetworkFields>(8);
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                var type = adapter.NetworkInterfaceType;
+                if (type is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or
+                    NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.FastEthernetT or NetworkInterfaceType.FastEthernetFx) ||
+                    CleanText(adapter.Description) is not { } name) { continue; }
+
+                var status = adapter.OperationalStatus;
+                var speed = status == OperationalStatus.Up ? adapter.Speed : 0;
+                result.Add(new(name, type == NetworkInterfaceType.Wireless80211 ? "Wi-Fi" : "Ethernet", status,
+                    speed is > 0 and < long.MaxValue ? speed / 1_000_000d : null));
+                if (result.Count == 16) { break; }
+            }
+            return result.AsReadOnly();
+        }
+        catch (NetworkInformationException) { return ReadOnlyCollection<NetworkFields>.Empty; }
     }
 
     private static VolumeFields? ReadSystemVolume()
@@ -124,7 +155,7 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
         }) ?? new(null, null, null, null, null);
 
     // Accept the observed Windows cache only when the sized header and the full table are valid.
-    // SMBIOS types 4 and 17 only. Strings, serials, UUIDs and device locators are never projected.
+    // Project processor/memory sizing and the unique baseboard name. Omit serials, UUIDs and locators.
     internal static FirmwareFields? DecodeFirmware(ReadOnlySpan<byte> bytes)
     {
         const int headerSize = 8;
@@ -134,6 +165,8 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
         var table = bytes[headerSize..];
         var offset = 0;
         var socketCount = 0;
+        var boardCount = 0;
+        string? board = null;
         var populatedSlots = 0;
         int? cores = 0, threads = 0;
         ushort? bootClock = null;
@@ -155,10 +188,16 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
             {
                 if (length != 4) { return null; }
                 return new(socketCount == 0 ? null : cores, socketCount == 0 ? null : threads,
-                    populatedSlots == 0 ? null : memory, memoryType, speed, bootClock, populatedSlots);
+                    populatedSlots == 0 ? null : memory, memoryType, speed, bootClock, populatedSlots, board);
             }
 
-            if (type == 4 && length > 0x18 && (row[0x18] & 0x40) != 0)
+            if (type == 2)
+            {
+                boardCount++;
+                board = boardCount == 1 && length >= 8
+                    ? Join(FirmwareText(tail[..terminator], row[4]), FirmwareText(tail[..terminator], row[5])) : null;
+            }
+            else if (type == 4 && length > 0x18 && (row[0x18] & 0x40) != 0)
             {
                 socketCount++;
                 var reportedBootClock = Word(row, 0x16);
@@ -204,6 +243,23 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
         return null;
     }
 
+    private static string? FirmwareText(ReadOnlySpan<byte> strings, int index)
+    {
+        while (index > 0 && !strings.IsEmpty)
+        {
+            var separator = strings.IndexOf((byte)0);
+            var part = separator < 0 ? strings : strings[..separator];
+            if (--index == 0)
+            {
+                return part.Length <= 96 && part.IndexOfAnyExceptInRange((byte)32, (byte)126) < 0
+                    ? CleanText(Encoding.ASCII.GetString(part)) : null;
+            }
+            if (separator < 0) { break; }
+            strings = strings[(separator + 1)..];
+        }
+        return null;
+    }
+
     private static int? ProcessorCount(ReadOnlySpan<byte> row, int shortOffset, int extendedOffset)
     {
         if (row.Length <= shortOffset || row[shortOffset] == 0) { return null; }
@@ -233,8 +289,10 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
     }
 
     private static string? ReadText(RegistryKey key, string name) =>
-        key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string value &&
-        value.Trim() is { Length: > 0 and <= 192 } clean &&
+        CleanText(key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string);
+
+    private static string? CleanText(string? value) =>
+        value?.Trim() is { Length: > 0 and <= 192 } clean &&
         !clean.Any(c => char.IsControl(c) || char.IsSurrogate(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format)
             ? clean : null;
 
@@ -254,5 +312,6 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
 
     internal sealed record VolumeFields(string Name, long TotalBytes, string? FreeCapacity, string? FileSystem);
     internal sealed record FirmwareFields(int? Cores, int? Threads, long? Bytes, string? MemoryType, uint? Speed,
-        ushort? BootClockMHz = null, int MemoryDeviceCount = 0);
+        ushort? BootClockMHz = null, int MemoryDeviceCount = 0, string? Baseboard = null);
+    internal sealed record NetworkFields(string Name, string Type, OperationalStatus Status, double? SpeedMbps);
 }

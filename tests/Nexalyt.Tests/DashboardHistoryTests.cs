@@ -32,6 +32,7 @@ public sealed class DashboardHistoryTests
         var grid = (DataGrid)window.FindName("HistoryGrid");
         var surface = (FrameworkElement)window.Content;
         var cards = (ItemsControl)window.FindName("MetricCards");
+        ((Expander)window.FindName("HardwareSourceDetails")).IsExpanded = true;
         var historyResets = 0;
         var cardResets = 0;
         var frames = 0;
@@ -79,7 +80,7 @@ public sealed class DashboardHistoryTests
             if (e.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.State != DashboardState.Ready || model.HistoryFrameCount <= frames) { return; }
             frames = model.HistoryFrameCount;
             var allocated = GC.GetAllocatedBytesForCurrentThread();
-            ((TabItem)window.FindName("HardwareTab")).IsSelected = true;
+            ((TabItem)window.FindName("DetailsTab")).IsSelected = true;
             Layout();
             for (var index = 0; index < model.Cards.Count; index++)
             {
@@ -118,7 +119,7 @@ public sealed class DashboardHistoryTests
             Layout();
             Console.WriteLine(JsonSerializer.Serialize(new
             {
-                ViewScenario = queryAutomation ? "Hardware/history switch each frame plus peer queries" : "Hardware Monitor during capture; history inspected at end",
+                ViewScenario = queryAutomation ? "Source details/history switch each frame plus peer queries" : "Source details during capture; history inspected at end",
                 ComponentProfile = "CompiledNonshownWpf_30SuppliedFrames",
                 Frames = frames,
                 QueryAutomation = queryAutomation,

@@ -9,12 +9,12 @@ function Assert-NexalytNativeSource {
         if ($cpuHash -cne '776EF4A8BD1C71B5FAF08B4EFDFB715EEDD81378222808CF8982AF4A2D2A8A8C') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
         return
     }
-    # System Information uses one local read-only registry inventory file. This pin does not admit native sensors or writers.
+    # Fixed local read-only inventory: cached firmware (including type-2 board labels) and managed Windows link metadata. No sensor or writer authority.
     $inventoryBoundary = 'src/Nexalyt.Desktop/WindowsOverviewInventory.cs'
     if ($RelativePath -ceq $inventoryBoundary) {
         $inventoryCanonical = $Content.Replace([string][char]13 + [char]10, [string][char]10)
         $inventoryHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($inventoryCanonical)))
-        if ($inventoryHash -cne '74F1E5743833F0E813F63F0CA1BEC4DFFB613B2D6BFEF2F20EC39D335E231651') {
+        if ($inventoryHash -cne 'C41C7D14796EA60284D0241C62A29D735762E09BC137D3E190F58E961278D78A') {
             throw 'System inventory source drift: review local read-only fields, bounds and exact hash.'
         }
     } elseif ($Content -match '\bRegistry(Key|Hive|View|ValueOptions)\b|Microsoft\.Win32\.Registry|\bRegistry\.(LocalMachine|CurrentUser|SetValue|GetValue)') {

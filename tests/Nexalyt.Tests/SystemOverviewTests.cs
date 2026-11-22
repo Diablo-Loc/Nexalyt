@@ -157,6 +157,20 @@ public sealed class SystemOverviewTests
     }
 
     [TestMethod]
+    public void BaseboardUsesOnlyTheNamedFirmwareFieldsAndRejectsAmbiguity()
+    {
+        byte[] record = [2, 8, 0, 0, 1, 2, 0, 3, .. "Vendor\0Model\0PrivateSerial\0\0"u8];
+        byte[] header = [0, 3, 4, 0, 0, 0, 0, 0];
+        byte[] singleton = [.. header, .. record, 127, 4, 0, 0, 0, 0];
+        BinaryPrimitives.WriteInt32LittleEndian(singleton.AsSpan(4), singleton.Length - 8);
+        Assert.AreEqual("Vendor · Model", WindowsOverviewInventory.DecodeFirmware(singleton)?.Baseboard);
+        byte[] ambiguous = [.. header, .. record, .. record, 127, 4, 0, 0, 0, 0];
+        BinaryPrimitives.WriteInt32LittleEndian(ambiguous.AsSpan(4), ambiguous.Length - 8);
+        Assert.IsNotNull(WindowsOverviewInventory.DecodeFirmware(ambiguous));
+        Assert.IsNull(WindowsOverviewInventory.DecodeFirmware(ambiguous)?.Baseboard);
+    }
+
+    [TestMethod]
     public void VideoRegistryPathCannotLeaveLocalVideoNamespace()
     {
         const string prefix = @"\Registry\Machine\System\CurrentControlSet\Control\Video\{3C516027-88C9-4CBB-AFBA-328940FB1C31}\";

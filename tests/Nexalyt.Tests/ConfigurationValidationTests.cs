@@ -214,7 +214,8 @@ public sealed partial class ConfigurationValidationTests
         foreach (var element in document.Descendants())
         {
             var properties = element.Attributes().Where(attribute => attribute.Value.StartsWith("{Binding ", StringComparison.Ordinal))
-                .Where(attribute => !attribute.Value.Contains("RelativeSource=", StringComparison.Ordinal))
+                .Where(attribute => !attribute.Value.Contains("RelativeSource=", StringComparison.Ordinal) &&
+                    !attribute.Value.StartsWith("{Binding Source=", StringComparison.Ordinal))
                 .Select(attribute => attribute.Value[9..^1].Split(',').Select(option => option.Trim())
                     .FirstOrDefault(option => option.StartsWith("ElementName=", StringComparison.Ordinal))
                     ?? attribute.Value[9..^1].Split(',')[0]).ToList();
@@ -238,7 +239,8 @@ public sealed partial class ConfigurationValidationTests
                     element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")) &&
                     element.Ancestors().Any(parent =>
                         parent.Name.LocalName == "DataGrid" && parent.Attribute(names + "Name")?.Value == "SensorGrid");
-                var type = sensorGrid ? typeof(SensorDisplayRow) : counterGrid && (element.Name.LocalName == "DataGridTextColumn" ||
+                var sensorValueStyle = element.Ancestors().Any(parent => parent.Attribute(names + "Key")?.Value == "HardwareCurrentValue");
+                var type = sensorGrid || sensorValueStyle ? typeof(SensorDisplayRow) : counterGrid && (element.Name.LocalName == "DataGridTextColumn" ||
                     element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")) ? typeof(PerformanceCounterRow)
                     : element.Name.LocalName == "DataGridTextColumn" || element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")
                     ? typeof(Nexalyt.Contracts.MetricObservation)
