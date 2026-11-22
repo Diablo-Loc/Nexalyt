@@ -410,13 +410,7 @@ public sealed partial class MainViewModel
         var previous = _selectedOverviewGpuKey;
         if (!_overviewGpuSelectedManually)
         {
-            // Prefer a currently sampled NVIDIA device. If it is unavailable, select an identified iGPU when present.
-            var next = choices.FirstOrDefault(choice => choice.UsesNvml && CounterRows.Any(row =>
-                row.Observation.Alias == choice.Key && row.Observation.Kind == PerformanceCounterKind.NvidiaUtilization &&
-                row.Observation.Measurement.Value is not null));
-            next ??= choices.FirstOrDefault(choice => choice.Integrated == false);
-            next ??= choices.FirstOrDefault(choice => choice.Integrated == true);
-            _selectedOverviewGpuKey = (next ?? choices[0]).Key;
+            _selectedOverviewGpuKey = choices[0].Key;
         }
         if (listChanged) { PropertyChanged?.Invoke(this, new(nameof(OverviewGpuChoices))); }
         if (listChanged || previous != _selectedOverviewGpuKey) { PropertyChanged?.Invoke(this, new(nameof(SelectedOverviewGpuKey))); }

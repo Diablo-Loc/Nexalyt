@@ -445,14 +445,6 @@
                         <TextBlock Text="%" Tag="{Binding OverviewGpu.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.SensorPercent}" />
                       </WrapPanel>
                     </StackPanel>
-                    <DockPanel ToolTip="{Binding OverviewGpuMemoryLabel}" Margin="0,6,0,0" LastChildFill="True">
-                      <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}"><Path Data="{StaticResource Nexalyt.IconMemoryStick}" Stroke="{DynamicResource Nexalyt.PositiveBrush}" Width="13" Height="13"
-                              Stretch="Uniform" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" /></Border>
-                      <StackPanel>
-                        <TextBlock Text="{Binding OverviewGpuMemory}" Tag="{DynamicResource Nexalyt.PositiveBrush}" Style="{StaticResource Nexalyt.SensorReading}" />
-                        <TextBlock Text="{Binding OverviewGpuMemoryLabel}" Style="{StaticResource Nexalyt.MetricNote}" FontSize="11" />
-                      </StackPanel>
-                    </DockPanel>
                     <TextBlock Text="{Binding OverviewGpuStatus}" Style="{StaticResource Nexalyt.MetricNote}" Margin="0,3,0,0"
                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
                       <TextBlock.ToolTip>

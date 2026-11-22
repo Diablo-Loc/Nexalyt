@@ -86,6 +86,30 @@ public sealed class NativeGpuTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task OverviewDefaultsToGpuOneEvenWithoutALoadSample(bool intelOnly)
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(firstGpuUnavailable: true, intelOnly: intelOnly));
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+
+        var first = model.OverviewGpuChoices[0];
+        Assert.AreEqual("1", first.Number);
+        Assert.AreEqual(first.Key, model.SelectedOverviewGpuKey);
+        if (intelOnly)
+        {
+            Assert.HasCount(1, model.OverviewGpuChoices);
+            Assert.AreEqual("dxcore-gpu-00", first.Key);
+        }
+        else
+        {
+            Assert.AreEqual("nvml-gpu-00", first.Key);
+            Assert.IsNull(model.OverviewGpu!.Observation.Measurement.Value);
+        }
+    }
+
+    [TestMethod]
     public async Task AmbiguousGpuModelDoesNotHidePhysicalChoices()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource(duplicateNvidiaName: true));
@@ -126,7 +150,8 @@ public sealed class NativeGpuTests
         Assert.HasCount(0, model.OverviewDimmTemperatures);
     }
 
-    private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false, int dimmCount = 0) : IObservationProvider, IPerformanceCounterSnapshotProvider
+    private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false, int dimmCount = 0,
+        bool firstGpuUnavailable = false, bool intelOnly = false) : IObservationProvider, IPerformanceCounterSnapshotProvider
     {
         public string Id => "fixture/gpu";
         public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("cpu.utilization", "%", "fixture", "fixture")];
@@ -143,14 +168,15 @@ public sealed class NativeGpuTests
             var quality = dimmCount > 0 ? MeasurementQuality.Measured : MeasurementQuality.Synthetic;
             var frame = new MetricObservation(session, "fixture", "1", cap, 0, tick, tick, frequency, null, 0,
                 new(cap.MetricId, 20, cap.Unit, utc, Id, quality));
-            PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double value, string? name = null)
+            PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double? value, string? name = null)
             {
                 var (metric, unit, source) = PerformanceCounterReading.Specification(kind);
-                return new(kind, alias, new(metric, value, unit, utc, source, quality), name);
+                return new(kind, alias, new(metric, value, unit, utc, source, value.HasValue ? quality : MeasurementQuality.Unavailable,
+                    value.HasValue ? null : "GpuSensorUnsupported"), name);
             }
 
             List<PerformanceCounterReading> readings = [
-                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 0, "NVIDIA Fixture"),
+                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", firstGpuUnavailable ? null : 0, "NVIDIA Fixture"),
                 Reading(PerformanceCounterKind.NvidiaMemoryUsed, "nvml-gpu-00", 2L << 30),
                 Reading(PerformanceCounterKind.NvidiaMemoryTotal, "nvml-gpu-00", 8L << 30),
                 Reading(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 42),
@@ -165,6 +191,11 @@ public sealed class NativeGpuTests
                 Reading(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "dxcore-gpu-01", 4L << 30),
                 Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", 99),
             ];
+            if (intelOnly)
+            {
+                readings.RemoveAll(reading => reading.Alias.StartsWith("nvml-", StringComparison.Ordinal) ||
+                    reading.Alias == "dxcore-gpu-01");
+            }
             if (dimmCount > 0)
             {
                 for (var index = dimmCount - 1; index >= 0; index--)
