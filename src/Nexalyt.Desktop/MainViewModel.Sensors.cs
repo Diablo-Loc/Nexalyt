@@ -12,18 +12,18 @@ public sealed record SensorDisplayRow(string Name, string Current, string Unit, 
     public string Category => Name.StartsWith("PCH · ", StringComparison.Ordinal) ? "Chipset · PCH"
         : Name.StartsWith("ACPI · ", StringComparison.Ordinal) ? "Vùng nhiệt · ACPI"
         : Unit switch
-    {
-        "°C" => "Nhiệt độ",
-        "V" => "Điện áp",
-        "RPM" => "Quạt",
-        "W" => "Công suất",
-        "MHz" or "GHz" or "MT/s" => "Xung và tốc độ",
-        "%" when Name.Contains("hao mòn", StringComparison.Ordinal) => "Tình trạng pin",
-        "%" => "Mức sử dụng và dung lượng",
-        "B/s" or "MiB/s" or "MB/s" or "Mb/s" => "Tốc độ truyền",
-        "B" or "MiB" or "GiB" or "mWh" => "Bộ nhớ và dung lượng",
-        _ => "Thông tin",
-    };
+        {
+            "°C" => "Nhiệt độ",
+            "V" => "Điện áp",
+            "RPM" => "Quạt",
+            "W" => "Công suất",
+            "MHz" or "GHz" or "MT/s" => "Xung và tốc độ",
+            "%" when Name.Contains("hao mòn", StringComparison.Ordinal) => "Tình trạng pin",
+            "%" => "Mức sử dụng và dung lượng",
+            "B/s" or "MiB/s" or "MB/s" or "Mb/s" => "Tốc độ truyền",
+            "B" or "MiB" or "GiB" or "mWh" => "Bộ nhớ và dung lượng",
+            _ => "Thông tin",
+        };
     public string CurrentWithUnit => Current == "N/A" || Unit.Length == 0 ? Current : $"{Current} {Unit}";
     public string Details => Timestamp is { } utc
         ? $"{Status} · {Source} · {utc.UtcDateTime:HH:mm:ss.fff} UTC"
@@ -418,8 +418,16 @@ public sealed partial class MainViewModel
                 var health = disk.HealthStatus switch { 0 => "Tốt", 1 => "Cảnh báo", 2 => "Không tốt", _ => "N/A" };
                 var bus = disk.BusType switch
                 {
-                    1 => "SCSI", 3 => "ATA", 7 => "USB", 8 => "RAID", 10 => "SAS", 11 => "SATA",
-                    12 => "SD", 13 => "MMC", 17 => "NVMe", _ => "N/A",
+                    1 => "SCSI",
+                    3 => "ATA",
+                    7 => "USB",
+                    8 => "RAID",
+                    10 => "SAS",
+                    11 => "SATA",
+                    12 => "SD",
+                    13 => "MMC",
+                    17 => "NVMe",
+                    _ => "N/A",
                 };
                 var source = "Windows MSFT_Disk";
                 AddRow(groups, group, new("Trạng thái ổ theo Windows", health, "", "—", "—", "—", source,
