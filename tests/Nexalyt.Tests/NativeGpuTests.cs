@@ -180,8 +180,10 @@ public sealed class NativeGpuTests
         Assert.AreSame(categories, cpu.Categories);
         Assert.AreSame(temperature, cpu.Categories.Single(category => category.Name == "Nhiệt độ").Readings.Single());
         Assert.AreEqual("56 °C", temperature.Reading.CurrentWithUnit);
-        Assert.IsTrue(model.SensorGroups.Any(group => group.Name == "Chipset · PCH"));
-        Assert.IsTrue(model.SensorGroups.Any(group => group.Name == "Vùng nhiệt · ACPI"));
+        var board = model.SensorGroups.Single(group => group.Name.StartsWith("Bo mạch chủ", StringComparison.Ordinal));
+        Assert.IsTrue(board.Categories.Any(category => category.Name == "Chipset · PCH"));
+        Assert.IsTrue(board.Categories.Any(category => category.Name == "Vùng nhiệt · ACPI"));
+        Assert.HasCount(1, model.SensorGroups.Where(group => group.Name.StartsWith("NVIDIA Fixture", StringComparison.Ordinal)).ToArray());
         Assert.AreEqual("55", package.Average);
         Assert.AreEqual(55.5, double.Parse(temperature.Reading.Average, System.Globalization.CultureInfo.CurrentCulture));
         model.PresentSpdTemperatures([new(0x50, 47)]);

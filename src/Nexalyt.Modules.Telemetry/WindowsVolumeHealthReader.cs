@@ -82,7 +82,7 @@ internal sealed class WindowsVolumeHealthReader
         try
         {
             token.ThrowIfCancellationRequested();
-            results = ((dynamic)services).ExecQuery("SELECT Number,BusType,HealthStatus,Size FROM MSFT_Disk", "WQL", 0);
+            results = ((dynamic)services).ExecQuery("SELECT Number,BusType,HealthStatus,Size,Model FROM MSFT_Disk", "WQL", 0);
             var disks = new List<WindowsDiskStatus>(StorageHealthSnapshot.MaximumWindowsDisks);
             foreach (object row in (IEnumerable)results!)
             {
@@ -94,17 +94,20 @@ internal sealed class WindowsVolumeHealthReader
                     object properties = data.Properties_;
                     uint? number, bus, status;
                     ulong? capacity;
+                    string? model;
                     try
                     {
                         number = Unsigned(ReadProperty(properties, "Number"));
                         bus = Unsigned(ReadProperty(properties, "BusType"));
                         status = Unsigned(ReadProperty(properties, "HealthStatus"));
                         capacity = ReadCapacity(ReadProperty(properties, "Size"));
+                        model = (ReadProperty(properties, "Model") as string)?.Trim();
                     }
                     finally { Release(properties); }
                     if (number is not { } disk || disk > 999 || bus is not (<= 255) || capacity is not (> 0) ||
                         disks.Any(item => item.Number == disk)) { return null; }
-                    disks.Add(new(disk, bus.Value, status is <= 2 ? status : null, capacity.Value));
+                    disks.Add(new(disk, bus.Value, status is <= 2 ? status : null, capacity.Value,
+                        model is not null && StorageHealthSnapshot.IsSafeDiskModel(model) ? model : null));
                 }
                 finally { Release(row); }
             }

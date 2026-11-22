@@ -9,7 +9,9 @@ namespace Nexalyt.Desktop;
 public sealed record SensorDisplayRow(string Name, string Current, string Unit, string Minimum, string Maximum,
     string Average, string Source, string Status, DateTimeOffset? Timestamp)
 {
-    public string Category => Unit switch
+    public string Category => Name.StartsWith("PCH · ", StringComparison.Ordinal) ? "Chipset · PCH"
+        : Name.StartsWith("ACPI · ", StringComparison.Ordinal) ? "Vùng nhiệt · ACPI"
+        : Unit switch
     {
         "°C" => "Nhiệt độ",
         "V" => "Điện áp",
@@ -156,10 +158,10 @@ public sealed partial class MainViewModel
         AddRow(groups, board, UnsupportedSensor("Nhiệt độ bo mạch", "°C"));
         AddRow(groups, board, UnsupportedSensor("Điện áp bo mạch", "V"));
         AddRow(groups, board, UnsupportedSensor("Tốc độ quạt", "RPM"));
-        AddRow(groups, "Chipset · PCH", UnsupportedSensor("Nhiệt độ chipset", "°C"));
+        AddRow(groups, board, UnsupportedSensor("PCH · Nhiệt độ chipset", "°C"));
         if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature))
         {
-            AddRow(groups, "Vùng nhiệt · ACPI", new("Nhiệt độ vùng do firmware báo", "N/A", "°C", "—", "—", "—",
+            AddRow(groups, board, new("ACPI · Nhiệt độ vùng do firmware báo", "N/A", "°C", "—", "—", "—",
                 "Windows PDH", LiveIndicator == "Live" ? "Windows chưa trả vùng nhiệt hợp lệ." : "Chưa có mẫu Live.", null));
         }
         if (Overview.MemorySpeedMtPerSecond is { } memorySpeed)
@@ -169,12 +171,22 @@ public sealed partial class MainViewModel
         }
         AddRow(groups, "CPU", UnsupportedSensor("Điện áp CPU", "V"));
 
+        var disks = _storageHealth?.WindowsDisks;
+        var windowsDisk = _storageHealth?.WindowsVolumeDiskNumber;
+        string DiskGroup(uint number)
+        {
+            var model = disks?.FirstOrDefault(disk => disk.Number == number)?.Model;
+            if (model is null && number == windowsDisk) { model = _storageHealth?.WindowsPhysicalDisk?.Model; }
+            var title = $"Ổ vật lý · Đĩa {number}";
+            return model is null ? title : $"{title} · {model}";
+        }
+
         foreach (var card in Cards)
         {
             var metric = card.Capability.MetricId;
             var group = metric.StartsWith("cpu.", StringComparison.Ordinal) ? "CPU"
                 : metric.StartsWith("memory.", StringComparison.Ordinal) ? "RAM"
-                : metric.StartsWith("storage.", StringComparison.Ordinal) ? "Ổ logic Windows"
+                : metric.StartsWith("storage.", StringComparison.Ordinal) ? windowsDisk is { } diskNumber ? DiskGroup(diskNumber) : "Ổ logic Windows"
                 : "Pin và nguồn";
             var observation = card.Observation;
             var label = metric switch
@@ -201,26 +213,45 @@ public sealed partial class MainViewModel
             var sample = row.Observation;
             if (sample.AdapterName is { } name) { gpuNames[sample.Alias] = name; }
         }
-        string GpuGroup(string alias) => gpuNames.GetValueOrDefault(alias, "GPU") +
-            (alias.StartsWith("nvml-", StringComparison.Ordinal) ? " · NVIDIA" : " · Windows") +
-            " " + alias[^2..];
+        // Unambiguous matching labels may share a display group; each reading retains its API alias and statistics.
+        var gpuGroups = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var named in gpuNames.GroupBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase))
+        {
+            var entries = named.ToArray();
+            if (entries is [var only]) { gpuGroups.Add(only.Key, only.Value); continue; }
+            if (entries.Length != 2) { continue; }
+            var nvml = entries.FirstOrDefault(pair => pair.Key.StartsWith("nvml-", StringComparison.Ordinal));
+            var windows = entries.FirstOrDefault(pair => pair.Key.StartsWith("dxcore-", StringComparison.Ordinal));
+            if (nvml.Key is not null && windows.Key is not null && CounterRows.Any(row =>
+                row.Observation.Alias == windows.Key && row.Observation.Kind == PerformanceCounterKind.WindowsGpuIntegratedRole &&
+                row.Observation.Measurement.Value == 0))
+            {
+                gpuGroups.Add(nvml.Key, nvml.Value);
+                gpuGroups.Add(windows.Key, nvml.Value);
+            }
+        }
+        string GpuGroup(string alias) => gpuGroups.TryGetValue(alias, out var group) ? group
+            : gpuNames.GetValueOrDefault(alias, "GPU") + (alias.StartsWith("nvml-", StringComparison.Ordinal) ? " · NVIDIA " : " · Windows ") + alias[^2..];
+        var multipleBatteries = CounterRows.Count(row => row.Observation.Kind == PerformanceCounterKind.BatteryVoltage) > 1;
 
         foreach (var row in CounterRows)
         {
             var counter = row.Observation;
-            if (counter.Measurement.Quality == MeasurementQuality.Synthetic && IsPrivatePreview) { continue; }
+            if (counter.Measurement.Quality == MeasurementQuality.Synthetic && IsPrivatePreview ||
+                counter.Kind is PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite) { continue; }
             var group = counter.Alias.StartsWith("dxcore-gpu-", StringComparison.Ordinal) || counter.Alias.StartsWith("nvml-gpu-", StringComparison.Ordinal)
                 ? GpuGroup(counter.Alias)
-                : PerformanceCounterReading.IsBatterySensor(counter.Kind) ? $"Pin · Thiết bị {counter.Alias[^2..]}"
-                : counter.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature ? "Vùng nhiệt · ACPI"
+                : PerformanceCounterReading.IsBatterySensor(counter.Kind) ? "Pin và nguồn"
+                : counter.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature ? board
                 : counter.Kind == PerformanceCounterKind.LogicalProcessorUtilization ? "CPU · Từng luồng"
                 : counter.Alias.StartsWith("cpu-", StringComparison.Ordinal) ? "CPU"
                 : counter.Alias.StartsWith("dimm-", StringComparison.Ordinal) ? "RAM"
-                : PerformanceCounterReading.IsPhysicalDiskRate(counter.Kind) ? $"Ổ vật lý · Đĩa {int.Parse(counter.Alias.AsSpan(10), CultureInfo.InvariantCulture)} · I/O"
+                : PerformanceCounterReading.IsPhysicalDiskRate(counter.Kind) ? DiskGroup(uint.Parse(counter.Alias.AsSpan(10), CultureInfo.InvariantCulture))
                 : counter.Alias.StartsWith("disk-", StringComparison.Ordinal) ? "I/O ổ vật lý"
                 : "Bộ đếm thiết bị khác";
             var label = counter.Kind switch
             {
+                PerformanceCounterKind.AcpiThermalZoneTemperature => $"ACPI · {counter.Alias[5..]}",
                 PerformanceCounterKind.NvidiaUtilization => "Tải nhân GPU",
                 PerformanceCounterKind.NvidiaMemoryActivity => "Hoạt động đọc/ghi bộ nhớ GPU",
                 PerformanceCounterKind.NvidiaMemoryTemperature => "Nhiệt bộ nhớ GPU",
@@ -234,7 +265,8 @@ public sealed partial class MainViewModel
                 _ => row.Name,
             };
             AddRow(groups, group, PerformanceCounterReading.IsBatterySensor(counter.Kind)
-                ? new(label, row.ValueText, row.Unit, "—", "—", "—", counter.Measurement.Source, row.StatusText, counter.Measurement.TimestampUtc)
+                ? new(multipleBatteries ? $"Pin {int.Parse(counter.Alias.AsSpan(^2), CultureInfo.InvariantCulture) + 1} · {label}" : label,
+                    row.ValueText, row.Unit, "—", "—", "—", counter.Measurement.Source, row.StatusText, counter.Measurement.TimestampUtc)
                 : ProjectSensor(label, row.ValueText, row.Unit, row.StatusText,
                     counter.Measurement, counter.Alias, stats, counter.Measurement.Source));
         }
@@ -322,12 +354,12 @@ public sealed partial class MainViewModel
             }
         }
 
-        if (_storageHealth?.WindowsDisks is { } disks)
+        if (_storageHealth is { WindowsDisks: { } currentDisks } healthSnapshot)
         {
-            var measuredAt = _storageHealth.Observations[0].Measurement.TimestampUtc;
-            foreach (var disk in disks.OrderBy(item => item.Number))
+            var measuredAt = healthSnapshot.Observations[0].Measurement.TimestampUtc;
+            foreach (var disk in currentDisks.OrderBy(item => item.Number))
             {
-                var group = $"Ổ vật lý · Đĩa {disk.Number} · lúc mở phiên";
+                var group = DiskGroup(disk.Number);
                 var health = disk.HealthStatus switch { 0 => "Tốt", 1 => "Cảnh báo", 2 => "Không tốt", _ => "N/A" };
                 var bus = disk.BusType switch { 1 => "SCSI", 3 => "ATA", 7 => "USB", 8 => "RAID", 10 => "SAS", 11 => "SATA", 17 => "NVMe", _ => "N/A" };
                 var source = "Windows MSFT_Disk";
@@ -339,14 +371,11 @@ public sealed partial class MainViewModel
 
         foreach (var card in StorageHealthCards)
         {
-            AddRow(groups, _storageHealth?.IsWindowsVolume == true ? "Ổ vật lý chứa Windows · khi mở phiên" : "NVMe · khi mở phiên",
+            var group = windowsDisk is { } number ? DiskGroup(number)
+                : _storageHealth?.IsWindowsVolume == true ? "Ổ vật lý chứa Windows" : "NVMe";
+            AddRow(groups, group,
                 ProjectSensor(card.Title, card.ValueText, card.Unit, card.StatusText, card.Observation?.Measurement,
                     card.Observation?.DeviceAlias, stats, card.Capability.Api));
-        }
-
-        if (!StorageHealthCards.Any(card => card.Unit == "°C"))
-        {
-            AddRow(groups, "Ổ vật lý · sức khỏe", UnsupportedSensor("Nhiệt độ ổ vật lý", "°C"));
         }
 
         if (_spdTemperatures.Count == 0 && !CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature))
@@ -378,12 +407,10 @@ public sealed partial class MainViewModel
         foreach (var (name, rows) in groups.OrderBy(group => group.Key switch
         {
             _ when group.Key.StartsWith("Bo mạch chủ", StringComparison.Ordinal) => 0,
-            "Chipset · PCH" or "Vùng nhiệt · ACPI" => 7,
             "CPU" => 1,
             "CPU · Từng nhân" or "CPU · Từng luồng" => 2,
             "RAM" => 3,
             "Pin và nguồn" => 6,
-            _ when group.Key.StartsWith("Pin · ", StringComparison.Ordinal) => 6,
             _ when group.Key.StartsWith("Ổ ", StringComparison.Ordinal) ||
                 group.Key.StartsWith("I/O ", StringComparison.Ordinal) ||
                 group.Key.StartsWith("NVMe ", StringComparison.Ordinal) => 5,

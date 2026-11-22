@@ -179,7 +179,8 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                         "decoder-v1", cap, sequence, started, completed, _timestampFrequency, null, 0,
                         new(cap.MetricId, null, cap.Unit, utc, NvmeHealthDecoder.ProviderId, MeasurementQuality.Unavailable, result.Reason))).ToArray());
                 health = new(_sessionId, Id, sequence, reader.SourceQuality, projected,
-                    projected.Any(item => item.Measurement.Value is not null) ? disk : null, disks);
+                    projected.Any(item => item.Measurement.Value is not null) ? disk : null, disks,
+                    diskNumber is <= 999 ? diskNumber : null);
             }
             cancellationToken.ThrowIfCancellationRequested();
             if (health is null && VolumeHealthReader is { } volumeHealth)
