@@ -2,7 +2,7 @@
 
 Windows x64 · C#14 / .NET10LTS · WPF/MVVM · modular monolith · offline-first.
 
-Nexalyt hướng đến Observe → Diagnose → Recommend → Apply khi người dùng cho phép → Verify. Giữ đủ [chín nhóm chức năng](docs/PRODUCT-MODULES.md) và [roadmap Phase00–06](docs/ROADMAP.md). Hiện đang phát triển Phase01; chưa phải bản thương mại hoặc Phase01 đã nghiệm thu. Trạng thái duy nhất: [PROJECT_STATUS](PROJECT_STATUS.md); bằng chứng chi tiết: [kế hoạch Phase01](docs/plans/phase-01-trusted-monitor.md).
+Nexalyt hướng đến Observe → Diagnose → Recommend → Apply khi người dùng cho phép → Verify. Giữ đủ [chín nhóm chức năng](docs/PRODUCT-MODULES.md) và [roadmap Phase00–06](docs/ROADMAP.md). Phase 01 đã chốt làm nền ở mức Conditional Complete. Phase 02 mở cho Gaming Performance Lab ngoại tuyến. Các điều kiện phát hành vẫn mở. Trạng thái duy nhất: [PROJECT_STATUS](PROJECT_STATUS.md); bằng chứng chi tiết: [kế hoạch Phase01](docs/plans/phase-01-trusted-monitor.md).
 
 ## Chức năng hiện có
 

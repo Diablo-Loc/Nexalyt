@@ -1,6 +1,6 @@
 # Roadmap Nexalyt — Phase 00–06
 
-Owner strategy2026-11-02,operation clarified2026-11-03: retain all9 modules/Phase00–06/architecture, deliver Phase01 by usable outcomes. Development Lab/Private Beta/Commercial Release levels follow QUALITY-GATES.md; servicing status alone is not a development veto. Windows10/11 x64 capability/fallback compatibility is a goal, not an untested support claim. HR12 recording is Open/off MVP's critical path; M03 compatibility stays Open. No Phase02 transition inferred.
+Owner strategy2026-11-02,operation clarified2026-11-03: retain all9 modules/Phase00–06/architecture, deliver Phase01 by usable outcomes. Development Lab/Private Beta/Commercial Release levels follow QUALITY-GATES.md; servicing status alone is not a development veto. Windows10/11 x64 capability/fallback compatibility is a goal, not an untested support claim. HR12 recording is Open/off MVP's critical path; M03 compatibility stays Open. The Phase 01 development baseline was frozen on 2026-11-22. Phase 02 is open for offline development under the owner handoff.
 
 | Phase01 outcome | Definition of Done |
 | --- | --- |
@@ -11,7 +11,7 @@ Owner strategy2026-11-02,operation clarified2026-11-03: retain all9 modules/Phas
 
 Phase01 Done requires Hardware Monitor acceptance with implemented/tested/unproven capabilities explicit. Initial unverified targets: idle CPU<1%, basic monitoring~1–2% or lower, total process RAM roughly<350MiB if feasible. Future equivalent-condition MSI Afterburner+RTSS comparisons include CPU/RAM/power/FPS/frametime; not authorized to run now.
 
-Canonical roadmap follows the Official Project Handover. Owner granted Conditional PASS of00/cf87a32 and explicitly authorized01 on2026-10-21; see ADR0010 and Phase01 plan.01A is calculations/inactive shell;01B adds observations and compile-only fake-tested Windows adapter (ADR0011), not live monitoring/system actions. M03/native/lab/release gates remain;02 not authorized. ADR0008 preserves official sequence, stack and modules.
+Canonical roadmap follows the Official Project Handover. Owner granted Conditional PASS of00/cf87a32 and explicitly authorized01 on2026-10-21; see ADR0010 and Phase01 plan.01A is calculations/inactive shell;01B adds observations and compile-only fake-tested Windows adapter (ADR0011), not live monitoring/system actions. M03/native/lab/release gates remain. The Phase 02 authorization below applies to offline development. ADR0008 preserves official sequence, stack and modules.
 
 | Phase | Phạm vi | Điều kiện kết thúc | Chưa được tự làm |
 | --- | --- | --- | --- |
@@ -26,3 +26,12 @@ Canonical roadmap follows the Official Project Handover. Owner granted Condition
 API/AI assessment is a possible extension **after 06**, requiring a new ADR, consent, redaction, secret handling, offline fallback and evaluation dataset. No API scaffold is activated now.
 
 OS-changing actions thuộc kế hoạch 04–05, chỉ được cân nhắc khi từng action qua gates và được phê duyệt riêng. Phase00 chỉ thiết kế/hợp đồng/mô phỏng, không implementation writer. Restore points không bảo đảm rollback mọi hành động; các hành động cấm trong SAFETY.md không được mở bằng config hay bởi REA. History & Recovery là năng lực xuyên 01–06, không chỉ một màn hình ở cuối dự án.
+
+## Phase 02 — Gaming Performance Lab delivery
+
+1. **Offline import and frame metrics.** Read a user-selected trace against a supported, versioned PresentMon schema. Reject malformed, oversized or ambiguous data. Define frame semantics, loss and excluded samples. Verify FPS, frame times, 1% low and stutter on golden inputs.
+2. **Session analysis.** Add a Gaming Lab page for import, frame-time charts and repeatable comparisons. Preserve capture metadata and flag unequal conditions or insufficient evidence. Use the existing UI and measurement foundations.
+3. **Bounded live capture.** Enable explicit Start/Stop only after source/license, permissions, event loss and cleanup review. Validate overhead with and without Nexalyt before accepting real gaming measurements. Preserve OS, driver and anti-cheat boundaries.
+4. **Qualification and handoff.** Verify repeatability, coverage on the declared Windows/hardware scope, timing accuracy, drop counts and cleanup. Deliver a local candidate for owner acceptance.
+
+Continue Phase 03 Diagnostics, Phase 04 Safe Maintenance, Phase 05 Evidence-Based Optimization and Phase 06 Compatibility/Hardening/Release in order. Phase 01 compatibility, endurance, resource and storage findings carry into the appropriate qualification work without reopening the frozen baseline.
