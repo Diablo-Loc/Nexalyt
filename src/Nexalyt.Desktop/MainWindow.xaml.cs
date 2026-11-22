@@ -291,7 +291,7 @@ public partial class MainWindow : Window
     private async void OnReadAcerSensors(object sender, RoutedEventArgs e)
     {
         AcerReadButton.IsEnabled = false;
-        AcerReadStatus.Text = "Đang chờ xác nhận và đọc ba kênh Acer…";
+        AcerReadStatus.Text = "Đang chờ xác nhận và đọc Acer, PCH…";
         _viewModel.SetAcerSnapshot(null);
         var token = _windowLifetime.Token;
         try

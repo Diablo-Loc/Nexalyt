@@ -21,8 +21,9 @@ internal static class AcerSensorSnapshot
     };
 
     internal sealed record Row(string Kind, string? Status, int? Value);
-    internal sealed record Reply(string Status, Row[] Rows);
-    internal sealed record Snapshot(DateTimeOffset Captured, int? ExternalTemperature, int? CpuFan, int? GpuFan);
+    internal sealed record Reply(string Status, Row[] Rows, string? PchStatus = null, uint[]? PchRaw = null);
+    internal sealed record Snapshot(DateTimeOffset Captured, int? ExternalTemperature, int? CpuFan, int? GpuFan,
+        int? PchTemperature, string PchStatus);
 
     internal static Snapshot Read(CancellationToken token)
     {
@@ -43,7 +44,10 @@ internal static class AcerSensorSnapshot
         var channel = "Nexalyt-Acer-" + Guid.NewGuid().ToString("N");
         using var pipe = new NamedPipeServerStream(channel, PipeDirection.In, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var pchRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "pch"));
+        var pchPath = Convert.ToBase64String(Encoding.Unicode.GetBytes(pchRoot));
         var payload = ReadOnlyCommand.Replace("__SID__", sid, StringComparison.Ordinal)
+            .Replace("__PCH_PATH__", pchPath, StringComparison.Ordinal)
             .Replace("__CHANNEL__", channel, StringComparison.Ordinal);
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(payload));
         var start = new ProcessStartInfo(exe)
@@ -104,8 +108,14 @@ internal static class AcerSensorSnapshot
             reply.Rows[0] is not { Kind: "Capabilities", Status: null, Value: >= 0 and <= 65535 })
         { throw new IOException("AcerReplyRejected"); }
         var mask = reply.Rows[0].Value!.Value;
+        var pchTemperature = reply.PchStatus == "Read" ? DecodePch(reply.PchRaw) : null;
+        var pchStatus = pchTemperature.HasValue ? "Measured" : reply.PchStatus switch
+        {
+            "Missing" or "Unverified" or "Unavailable" => reply.PchStatus,
+            _ => "Invalid",
+        };
         return new(DateTimeOffset.UtcNow, Read(1, "ExternalTemperature2", 3, 1, 150), Read(2, "CpuFan", 2, 0, 50_000),
-            Read(3, "GpuFan", 6, 0, 50_000));
+            Read(3, "GpuFan", 6, 0, 50_000), pchTemperature, pchStatus);
 
         int? Read(int index, string kind, int id, int min, int max)
         {
@@ -118,6 +128,21 @@ internal static class AcerSensorSnapshot
             }
             throw new IOException("AcerReadingRejected");
         }
+    }
+
+    private static int? DecodePch(uint[]? samples)
+    {
+        if (samples is not { Length: 3 }) { return null; }
+        int latest = 0;
+        foreach (var raw in samples)
+        {
+            if (raw == uint.MaxValue || (raw & 0x200) == 0) { return null; }
+            var value = (int)(raw & 0x1FF);
+            if (value >= 0x100) { value -= 0x200; }
+            if (value is < -10 or > 127) { return null; }
+            latest = value;
+        }
+        return latest;
     }
 
     private const string ReadOnlyCommand = """
@@ -179,6 +204,48 @@ internal static class AcerSensorSnapshot
             [pscustomobject]@{Kind=`$entry.Name;Status=`$(if (`$ok) {'Measured'} else {'Invalid'});Value=`$(if (`$ok) {`$n} else {`$null})}
         }
         } finally {if (`$matches) {`$matches.Dispose()}; `$search.Dispose()}
+        function Hold-Pinned([string]`$path, [string]`$digest, [int]`$limit) {
+            for (`$part=`$path; `$part; `$part=[IO.Path]::GetDirectoryName(`$part)) {
+                if (([IO.File]::GetAttributes(`$part) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {throw 'Reparse point'}
+            }
+            `$handle=[IO.File]::Open(`$path,'Open','Read','Read')
+            `$sha=[Security.Cryptography.SHA256]::Create()
+            try {
+                if (`$handle.Length -lt 1 -or `$handle.Length -gt `$limit -or
+                    [BitConverter]::ToString(`$sha.ComputeHash(`$handle)).Replace('-','') -cne `$digest) {throw 'Pinned file mismatch'}
+                `$handle.Position=0
+                `$handle
+            } catch {`$handle.Dispose(); throw} finally {`$sha.Dispose()}
+        }
+        function Read-Pch {
+            `$root=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('__PCH_PATH__'))
+            `$assembly=Join-Path `$root 'PchTrial.dll'
+            `$module=Join-Path `$root 'IntelPCHThermal.bin'
+            if (-not [IO.File]::Exists(`$assembly) -or -not [IO.File]::Exists(`$module)) {return @{PchStatus='Missing';PchRaw=`$null}}
+            `$driverRoot='C:\Windows\System32\DriverStore\FileRepository\pawnio.inf_amd64_a72a2f969b8b7496'
+            `$held=[Collections.Generic.List[IO.FileStream]]::new()
+            try {
+                `$held.Add((Hold-Pinned `$assembly '41B90981B985E35A4B1A7D1CBFBB0642B072305CBD814F5F3139E4229CA946E9' 5120))
+                `$held.Add((Hold-Pinned `$module '478500AE78AEBEF3AE7A0B5FE4848D2D5737E8F7C5D51200C284A61C21D7865D' 13380))
+                `$held.Add((Hold-Pinned (Join-Path `$driverRoot 'PawnIO.sys') 'FCA6E7D58B0CF38DBB913A2B9E532F48629145D395F454B16A9F58E97B8D3940' 4MB))
+                `$held.Add((Hold-Pinned (Join-Path `$driverRoot 'PawnIO.cat') 'A37D46840280EFEC92063D3A21014C803939E599B4C0DA4A4D063B79EECA9446' 1MB))
+                `$held.Add((Hold-Pinned 'C:\Program Files\PawnIO\PawnIOLib.dll' 'D71F62627D66983BB9F5B1C269F27BCD8C1B8A46E794377A6330F84C198F4443' 1MB))
+                `$svc=Get-CimInstance Win32_SystemDriver -Filter "Name='PawnIO'" -OperationTimeoutSec 2
+                if (`$svc.State -ne 'Running' -or `$svc.PathName -ine (Join-Path `$driverRoot 'PawnIO.sys')) {return @{PchStatus='Unavailable';PchRaw=`$null}}
+                `$devices=@(Get-PnpDevice -PresentOnly -Class System | Where-Object InstanceId -Like 'PCI\VEN_8086&DEV_7A0C&SUBSYS_170F1025&REV_11*' | Select-Object -First 2)
+                if (`$devices.Count -ne 1 -or (Get-PnpDeviceProperty -InstanceId `$devices[0].InstanceId -KeyName DEVPKEY_Device_LocationPaths).Data -notcontains 'PCIROOT(0)#PCI(1F00)') {
+                    return @{PchStatus='Unverified';PchRaw=`$null}
+                }
+                [void][Reflection.Assembly]::Load([IO.File]::ReadAllBytes(`$assembly))
+                `$response=[PchTrial]::Read([IO.File]::ReadAllBytes(`$module))
+                if (`$response -cnotmatch '^Identity=8086:7A0C@00:1F\.0;Route=2;Raw=0x([0-9A-F]{8});Raw=0x([0-9A-F]{8});Raw=0x([0-9A-F]{8});Close=0x00000000`$') {
+                    return @{PchStatus='Unavailable';PchRaw=`$null}
+                }
+                @{PchStatus='Read';PchRaw=@([Convert]::ToUInt32(`$Matches[1],16),[Convert]::ToUInt32(`$Matches[2],16),[Convert]::ToUInt32(`$Matches[3],16))}
+            } catch { @{PchStatus='Unverified';PchRaw=`$null} }
+            finally {foreach (`$handle in `$held) {`$handle.Dispose()}}
+        }
+        Read-Pch
         "@
         $client=[IO.Pipes.NamedPipeClientStream]::new('.','__CHANNEL__',[IO.Pipes.PipeDirection]::Out)
         $client.Connect(1500)
@@ -192,8 +259,10 @@ internal static class AcerSensorSnapshot
             [Environment]::Exit(22)
         }
         try {
-            $result=@($ps.EndInvoke($pending) | Select-Object Kind,Status,Value)
-            $writer.WriteLine(([ordered]@{Status='Complete';Rows=$result} | ConvertTo-Json -Compress -Depth 3))
+            $result=@($ps.EndInvoke($pending))
+            $pch=$result[-1]
+            $rows=@($result | Select-Object -First 4 Kind,Status,Value)
+            $writer.WriteLine(([ordered]@{Status='Complete';Rows=$rows;PchStatus=$pch.PchStatus;PchRaw=$pch.PchRaw} | ConvertTo-Json -Compress -Depth 3))
         } catch {
             $writer.WriteLine('{"Status":"Failed","Rows":[]}')
             exit 1

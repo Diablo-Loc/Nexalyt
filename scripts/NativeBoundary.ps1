@@ -13,7 +13,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/AcerSensorSnapshot.cs') {
         $canonicalAcer = $Content.Replace("`r`n","`n")
         $acerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalAcer)))
-        if ($acerHash -cne '6CC6548D985C8B83B619C9659CFAD45849D17F870B8DCF63B75C3EC8E9D2952D') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
+        if ($acerHash -cne '9AF859715E435B6CABEA8C73FF494DE3D674853A48E1F75DE8BE608F227ACF38') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
         return
     }
     # Fixed local read-only inventory: cached firmware (including type-2 board labels) only. No sensor or writer authority.

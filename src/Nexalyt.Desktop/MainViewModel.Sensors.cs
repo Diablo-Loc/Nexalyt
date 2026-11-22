@@ -180,8 +180,17 @@ public sealed partial class MainViewModel
         {
             AddRow(groups, board, UnsupportedSensor("Tốc độ quạt", "RPM"));
         }
-        AddRow(groups, board, new("PCH · Nhiệt độ chipset", "N/A", "°C", "—", "—", "—",
-            "Chưa có nguồn PCH xác minh", "Vị trí cảm biến ACPI do firmware công bố chưa được xác nhận là chipset.", null));
+        var pchStatus = _acerSensors?.PchStatus switch
+        {
+            "Measured" => $"Đo tại {_acerSensors.Captured.ToLocalTime():HH:mm:ss}",
+            "Missing" => "Chưa có bộ đọc PCH đã xác minh trong gói.",
+            "Unverified" => "Chưa xác minh được phần cứng hoặc các tệp đọc PCH.",
+            "Unavailable" => "PawnIO hoặc cảm biến PCH chưa trả được dữ liệu.",
+            "Invalid" => "PCH không trả đủ mẫu hợp lệ.",
+            _ => "Bấm Đọc cảm biến Acer và PCH để lấy số đo.",
+        };
+        AddRow(groups, board, new("PCH · Nhiệt độ chipset", _acerSensors?.PchTemperature is { } pch ? Format(pch) : "N/A",
+            "°C", "—", "—", "—", "Intel HM770 DTS · PawnIO", pchStatus, _acerSensors?.Captured));
         if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature))
         {
             AddRow(groups, board, new("ACPI · Nhiệt độ vùng do firmware báo", "N/A", "°C", "—", "—", "—",
