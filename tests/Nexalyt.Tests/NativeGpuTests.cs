@@ -234,12 +234,50 @@ public sealed class NativeGpuTests
         Assert.IsNull(WindowsBatteryReader.Wear(null, 70_501));
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task HardwareMonitorKeepsOneCardPerDiskAndRetainsCardReader(bool multipleDisks)
+    {
+        WindowsDiskStatus[] disks = multipleDisks
+            ? [new(4, 17, 0, 512_000_000_000, "NVMe"), new(9, 17, 0, 512_000_000_000, "NVMe"), new(12, 1, 0, 64_000_000_000, "PCIE Card Reader")]
+            : [new(4, 17, 0, 512_000_000_000, "NVMe")];
+        var profile = CollectorProfile.Parse(CollectorProfile.IntegratedOverviewName, @"C:\");
+        await using var model = new MainViewModel(new SuppliedDashboardSource(disks: disks, catalog: profile.Capabilities),
+            enableMonitoring: true, extendedSessions: true, privatePreview: true, previewProfile: profile);
+        model.ConfirmPowerNotificationsReady();
+        var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.MonitoringSamples) && model.MonitoringSamples > 0)
+            { accepted.TrySetResult(); }
+        };
+        var monitoring = model.StartMonitoringAsync();
+        await Task.WhenAny(monitoring, accepted.Task).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsTrue(model.MonitoringSamples > 0, model.Status);
+        model.FlushCounterPresentation();
+        model.SetSensorPageVisible(true);
+
+        var cards = model.SensorGroups.Where(group => group.Name.Contains(" · Đĩa ", StringComparison.Ordinal)).ToArray();
+        Assert.HasCount(disks.Length, cards);
+        foreach (var disk in disks)
+        {
+            var type = disk.Number == 12 ? "Đầu đọc thẻ" : "Ổ vật lý";
+            var card = cards.Single(item => item.Name == $"{type} · Đĩa {disk.Number} · {disk.Model}");
+            Assert.IsTrue(card.Rows.Any(row => row.Name == "Dung lượng"));
+            Assert.IsTrue(card.Rows.Any(row => row.Name == "Tốc độ đọc"));
+            Assert.AreEqual(disk.Number == 4, card.Rows.Any(row => row.Unit == "°C"));
+        }
+    }
+
     private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false, int dimmCount = 0,
-        bool firstGpuUnavailable = false, bool intelOnly = false, bool includeIntelLuid = false) : IObservationProvider, IPerformanceCounterSnapshotProvider
+        bool firstGpuUnavailable = false, bool intelOnly = false, bool includeIntelLuid = false,
+        WindowsDiskStatus[]? disks = null, IReadOnlyList<MetricCapability>? catalog = null) : IObservationProvider, IPerformanceCounterSnapshotProvider, IStorageHealthSnapshotProvider
     {
         public string Id => "fixture/gpu";
-        public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("cpu.utilization", "%", "fixture", "fixture")];
+        public IReadOnlyList<MetricCapability> Capabilities { get; } = catalog ?? [new("cpu.utilization", "%", "fixture", "fixture")];
         public PerformanceCounterSnapshot? PerformanceCounters { get; private set; }
+        public StorageHealthSnapshot? StorageHealth { get; private set; }
 
         public ValueTask<IReadOnlyList<MetricObservation>> ReadAsync(CancellationToken cancellationToken)
         {
@@ -249,7 +287,7 @@ public sealed class NativeGpuTests
             var frequency = TimeProvider.System.TimestampFrequency;
             var session = Guid.NewGuid();
             var cap = Capabilities[0];
-            var quality = dimmCount > 0 ? MeasurementQuality.Measured : MeasurementQuality.Synthetic;
+            var quality = dimmCount > 0 || disks is not null ? MeasurementQuality.Measured : MeasurementQuality.Synthetic;
             var frame = new MetricObservation(session, "fixture", "1", cap, 0, tick, tick, frequency, null, 0,
                 new(cap.MetricId, 20, cap.Unit, utc, Id, quality));
             PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double? value, string? name = null, ulong? adapterLuid = null)
@@ -291,8 +329,22 @@ public sealed class NativeGpuTests
                 readings.Add(new(PerformanceCounterKind.ExternalDimmTemperature, "dimm-01",
                     new(metric, null, unit, utc, source, MeasurementQuality.Unavailable, "ExternalSensorNotReported")));
             }
+            if (disks is not null)
+            {
+                foreach (var disk in disks)
+                {
+                    readings.Add(Reading(PerformanceCounterKind.PhysicalDiskRead, FormattableString.Invariant($"disk-rate-{disk.Number:D3}"), 0));
+                }
+                var observations = NvmeHealthDecoder.Project(default, session, StorageHealthSnapshot.MappedNvmeAlias, 0,
+                    tick, tick, frequency, utc, MeasurementQuality.Measured);
+                StorageHealth = new(session, Id, 0, MeasurementQuality.Measured, observations,
+                    windowsDisks: disks, windowsVolumeDiskNumber: 4);
+            }
             PerformanceCounters = new(session, Id, 0, tick, tick, frequency, utc, quality, readings);
-            return ValueTask.FromResult<IReadOnlyList<MetricObservation>>([frame]);
+            var frames = Capabilities.Select(capability => capability == cap ? frame
+                : new MetricObservation(session, "fixture", "1", capability, 0, tick, tick, frequency, null, 0,
+                    new(capability.MetricId, null, capability.Unit, utc, Id, MeasurementQuality.Unavailable, "FixtureUnavailable"))).ToArray();
+            return ValueTask.FromResult<IReadOnlyList<MetricObservation>>(frames);
         }
     }
 

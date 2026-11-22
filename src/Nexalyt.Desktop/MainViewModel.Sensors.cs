@@ -175,9 +175,17 @@ public sealed partial class MainViewModel
         var windowsDisk = _storageHealth?.WindowsVolumeDiskNumber;
         string DiskGroup(uint number)
         {
-            var model = disks?.FirstOrDefault(disk => disk.Number == number)?.Model;
+            var disk = disks?.FirstOrDefault(item => item.Number == number);
+            var model = disk?.Model;
             if (model is null && number == windowsDisk) { model = _storageHealth?.WindowsPhysicalDisk?.Model; }
-            var title = $"Ổ vật lý · Đĩa {number}";
+            var type = disk?.BusType switch
+            {
+                12 => "Thẻ SD",
+                13 => "Thẻ MMC",
+                _ when model?.Contains("Card Reader", StringComparison.OrdinalIgnoreCase) == true => "Đầu đọc thẻ",
+                _ => "Ổ vật lý",
+            };
+            var title = $"{type} · Đĩa {number}";
             return model is null ? title : $"{title} · {model}";
         }
 
@@ -237,9 +245,6 @@ public sealed partial class MainViewModel
         foreach (var row in CounterRows)
         {
             var counter = row.Observation;
-            if (PerformanceCounterReading.IsPhysicalDiskRate(counter.Kind) &&
-                uint.TryParse(counter.Alias.AsSpan(10), NumberStyles.None, CultureInfo.InvariantCulture, out var diskIndex) &&
-                disks?.Any(disk => disk.Number == diskIndex && IsCardReader(disk)) == true) { continue; }
             if (counter.Measurement.Quality == MeasurementQuality.Synthetic && IsPrivatePreview ||
                 counter.Kind is PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite) { continue; }
             var group = counter.Alias.StartsWith("dxcore-gpu-", StringComparison.Ordinal) || counter.Alias.StartsWith("nvml-gpu-", StringComparison.Ordinal)
@@ -362,10 +367,13 @@ public sealed partial class MainViewModel
             var measuredAt = healthSnapshot.Observations[0].Measurement.TimestampUtc;
             foreach (var disk in currentDisks.OrderBy(item => item.Number))
             {
-                if (IsCardReader(disk)) { continue; }
                 var group = DiskGroup(disk.Number);
                 var health = disk.HealthStatus switch { 0 => "Tốt", 1 => "Cảnh báo", 2 => "Không tốt", _ => "N/A" };
-                var bus = disk.BusType switch { 1 => "SCSI", 3 => "ATA", 7 => "USB", 8 => "RAID", 10 => "SAS", 11 => "SATA", 17 => "NVMe", _ => "N/A" };
+                var bus = disk.BusType switch
+                {
+                    1 => "SCSI", 3 => "ATA", 7 => "USB", 8 => "RAID", 10 => "SAS", 11 => "SATA",
+                    12 => "SD", 13 => "MMC", 17 => "NVMe", _ => "N/A",
+                };
                 var source = "Windows MSFT_Disk";
                 AddRow(groups, group, new("Trạng thái ổ theo Windows", health, "", "—", "—", "—", source,
                     disk.HealthStatus.HasValue ? "Trạng thái Windows lúc mở phiên" : "Windows chưa báo trạng thái", measuredAt));
@@ -429,7 +437,9 @@ public sealed partial class MainViewModel
             "Pin và nguồn" => 6,
             _ when group.Key.StartsWith("Ổ ", StringComparison.Ordinal) ||
                 group.Key.StartsWith("I/O ", StringComparison.Ordinal) ||
-                group.Key.StartsWith("NVMe ", StringComparison.Ordinal) => 5,
+                group.Key.StartsWith("NVMe", StringComparison.Ordinal) ||
+                group.Key.StartsWith("Thẻ ", StringComparison.Ordinal) ||
+                group.Key.StartsWith("Đầu đọc thẻ", StringComparison.Ordinal) => 5,
             "Bộ đếm thiết bị khác" => 8,
             _ => 4,
         }))
@@ -446,8 +456,6 @@ public sealed partial class MainViewModel
         }
     }
 
-    private static bool IsCardReader(WindowsDiskStatus disk) => disk.BusType is 12 or 13 ||
-        disk.Model?.Contains("Card Reader", StringComparison.OrdinalIgnoreCase) == true;
 
     private static SensorDisplayRow UnsupportedSensor(string name, string unit) =>
         new(name, "N/A", unit, "—", "—", "—", "Chưa có nguồn được xác minh",
