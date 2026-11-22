@@ -449,6 +449,44 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPowerHint)));
     }
 
+    internal GamingHardwareSummary ReadGamingHardwareWindow(long startedAt, long endedAt)
+    {
+        if (_time.TimestampFrequency != System.Diagnostics.Stopwatch.Frequency || _historySnapshot is not { } history)
+        { return new(0, null, null, null); }
+
+        var samples = 0;
+        var cpus = 0;
+        var rams = 0;
+        var gpus = 0;
+        var cpu = 0d;
+        var ram = 0d;
+        var gpu = 0d;
+        foreach (var frame in history.Frames)
+        {
+            if (frame.CaptureStarted < startedAt || frame.CaptureCompleted > endedAt) { continue; }
+            samples++;
+            foreach (var observation in frame.Observations)
+            {
+                if (observation.Measurement is not { Quality: MeasurementQuality.Measured, Unit: "%", Value: { } value }) { continue; }
+                if (observation.Capability.MetricId == "cpu.utilization") { cpu += value; cpus++; }
+                if (observation.Capability.MetricId == "memory.physical.used.percent") { ram += value; rams++; }
+            }
+            if (frame.Sources?.Counters is { } counters)
+            {
+                PerformanceCounterReading? candidate = null;
+                foreach (var reading in counters.Readings)
+                {
+                    if (reading.Kind != PerformanceCounterKind.NvidiaUtilization) { continue; }
+                    if (candidate is not null) { candidate = null; break; }
+                    candidate = reading;
+                }
+                if (candidate?.Measurement is { Quality: MeasurementQuality.Measured, Unit: "%", Value: { } value })
+                { gpu += value; gpus++; }
+            }
+        }
+        return new(samples, cpus > 0 ? cpu / cpus : null, rams > 0 ? ram / rams : null, gpus > 0 ? gpu / gpus : null);
+    }
+
     private MetricCard? FindOverviewCard(string id)
     {
         foreach (var card in _cards)

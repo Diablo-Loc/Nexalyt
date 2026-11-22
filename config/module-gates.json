@@ -4,7 +4,7 @@
   "modules": [
     { "id": "system-overview", "state": "planned", "humanReview": "pending" },
     { "id": "hardware-monitor", "state": "typed-inactive-dashboard-volatile-history-compile-only-adapter", "humanReview": "pending" },
-    { "id": "gaming-benchmark", "state": "planned", "humanReview": "pending" },
+    { "id": "gaming-benchmark", "state": "bounded-presentmon-import-and-standard-token-capture", "humanReview": "pending" },
     { "id": "diagnostics", "state": "planned", "humanReview": "pending" },
     { "id": "safe-cleaner", "state": "planned", "humanReview": "pending" },
     { "id": "app-startup", "state": "planned", "humanReview": "pending" },

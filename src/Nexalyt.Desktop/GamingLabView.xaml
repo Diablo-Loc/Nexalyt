@@ -1,0 +1,80 @@
+<UserControl x:Class="Nexalyt.Desktop.GamingLabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Nexalyt.Desktop">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="16">
+      <TextBlock Text="Gaming Lab" Style="{DynamicResource Nexalyt.PageTitle}" />
+      <TextBlock Text="{Binding CaptureAvailability}" Style="{DynamicResource Nexalyt.PageSubtitle}" />
+      <GroupBox Header="Thu khung hình" Style="{DynamicResource Nexalyt.Panel}" Margin="0,10,0,12">
+        <StackPanel>
+          <WrapPanel Margin="0,0,0,7">
+            <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Label" Width="240"
+                      IsEnabled="{Binding CanOperate}" AutomationProperties.Name="Tiến trình game" Margin="0,0,8,6" />
+            <Button Content="_Tìm game" Click="RefreshTargets" IsEnabled="{Binding CanOperate}" Margin="0,0,8,6" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button Content="_Bắt đầu" Click="StartCapture" IsEnabled="{Binding CanStart}" Margin="0,0,8,6" Style="{DynamicResource Nexalyt.PrimaryButton}" />
+            <Button Content="_Dừng" Click="StopCapture" IsEnabled="{Binding CanStop}" Margin="0,0,8,6" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button Content="_Nhập trace…" Click="ImportTrace" IsEnabled="{Binding CanOperate}" Margin="0,0,0,6" Style="{DynamicResource Nexalyt.ActionButton}" />
+          </WrapPanel>
+          <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox Header="Phiên và luồng khung hình" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
+        <StackPanel>
+          <WrapPanel>
+            <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding Session}" DisplayMemberPath="Label" Width="255"
+                      AutomationProperties.Name="Phiên đang xem" Margin="0,0,8,6" />
+            <ComboBox ItemsSource="{Binding Session.Streams}" SelectedItem="{Binding Stream}" DisplayMemberPath="Label" Width="330"
+                      AutomationProperties.Name="Luồng đang xem" Margin="0,0,8,6" />
+          </WrapPanel>
+          <UniformGrid Columns="4" Margin="0,6,0,9">
+            <StackPanel Margin="0,0,5,0">
+              <TextBlock Text="FPS ứng dụng" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Stream.Fps, TargetNullValue=N/A, FallbackValue=N/A}" FontSize="25" FontWeight="SemiBold" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+            </StackPanel>
+            <StackPanel Margin="0,0,5,0">
+              <TextBlock Text="1% Low" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+              <TextBlock Text="{Binding Stream.OnePercentLow, TargetNullValue=N/A, FallbackValue=N/A}" FontSize="25" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel Margin="0,0,5,0">
+              <TextBlock Text="Frametime p99" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Stream.P99, TargetNullValue=N/A, FallbackValue=N/A}" FontSize="25" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Text="Đột biến nghi vấn" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Stream.Stutters, TargetNullValue=N/A, FallbackValue=N/A}" FontSize="25" FontWeight="SemiBold" />
+            </StackPanel>
+          </UniformGrid>
+          <TextBlock Text="{Binding Stream.Details}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Session.Quality}" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+          <TextBlock Text="{Binding Session.Hardware.Text}" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox Header="Frametime · mili giây" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
+        <StackPanel>
+          <local:GamingFrameChart Series="{Binding Stream.Stream}" ReferenceSeries="{Binding OtherStream.Stream}"
+                                  Height="245" ClipToBounds="True"
+                                  AutomationProperties.Name="Biểu đồ frametime theo thứ tự khung hình" />
+          <TextBlock Text="Xanh: phiên đang xem · Tím: phiên đối chiếu · Trục ngang: vị trí tương đối trong từng luồng"
+                     TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox Header="Đối chiếu phiên" Style="{DynamicResource Nexalyt.Panel}">
+        <StackPanel>
+          <WrapPanel>
+            <ComboBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding Comparison}" DisplayMemberPath="Label" Width="255"
+                      AutomationProperties.Name="Phiên đối chiếu" Margin="0,0,8,6" />
+            <ComboBox ItemsSource="{Binding Comparison.Streams}" SelectedItem="{Binding OtherStream}" DisplayMemberPath="Label" Width="330"
+                      AutomationProperties.Name="Luồng đối chiếu" Margin="0,0,8,6" />
+          </WrapPanel>
+          <TextBlock Text="{Binding ComparisonSummary}" TextWrapping="Wrap" />
+          <TextBlock Text="1% Low là nghịch đảo trung bình của 1% khoảng chậm nhất, cần ≥1.000 mẫu. Đột biến: trên 50 ms và trên 3 lần trung vị của 30 khoảng hợp lệ trước đó."
+                     Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        </StackPanel>
+      </GroupBox>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

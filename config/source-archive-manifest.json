@@ -223,6 +223,12 @@
     "tests/Nexalyt.Tests/RecordingTransportTests.cs",
     "src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs",
     "src/Nexalyt.Modules.Telemetry/CardEnvironmentReader.cs",
-    "tests/Nexalyt.Tests/NativeGpuTests.cs"
+    "tests/Nexalyt.Tests/NativeGpuTests.cs",
+    "src/Nexalyt.Modules.Telemetry/GamingTraceReader.cs",
+    "src/Nexalyt.Desktop/GamingCapture.cs",
+    "src/Nexalyt.Desktop/GamingLabView.xaml",
+    "src/Nexalyt.Desktop/GamingLabView.xaml.cs",
+    "src/Nexalyt.Desktop/GamingLabViewModel.cs",
+    "tests/Nexalyt.Tests/GamingTraceTests.cs"
   ]
 }

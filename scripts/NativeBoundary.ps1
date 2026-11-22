@@ -37,7 +37,20 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs' -and $Content -match '\bCardEnvironmentReader\b') {
         throw "Card environment sensor activation outside the owned worker: $RelativePath"
     }
-    if ($Content -match 'HttpClient|LibreHardwareMonitor|PresentMon|ManagementObject') {
+    # Phase 02 signed, fixed-version console. Only reads one selected PID through bounded stdout.
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingCapture.cs') {
+        $gamingSourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
+        if ($gamingSourceHash -cne '4DC3664ABFD29F8CDBF34BAB65451BA49E799AF76E1BD6B24B04BF9C0924899E') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
+        return
+    }
+    $gamingDataSource = $RelativePath -cin @(
+        'src/Nexalyt.Modules.Telemetry/GamingTraceReader.cs',
+        'src/Nexalyt.Desktop/GamingLabView.xaml.cs',
+        'src/Nexalyt.Desktop/GamingLabViewModel.cs'
+    )
+    if ($Content -match 'HttpClient|LibreHardwareMonitor|ManagementObject' -or
+        (!$gamingDataSource -and $Content -match 'PresentMon') -or
+        ($gamingDataSource -and $Content -match '\bProcess\s*\.\s*Start\s*\(|\bProcessStartInfo\b')) {
         throw "Forbidden system/dependency access: $RelativePath"
     }
     # Owner15Nov call_93219df9:expanded CODE/FIXTURE storage boundary only;not actual activation authority.

@@ -15,6 +15,7 @@ namespace Nexalyt.Desktop;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private GamingLabView? _gamingLabPage;
     private readonly WindowChrome _windowChrome;
     private WindowState? _fullScreenRestoreState;
     private Button? _systemInformationEntryButton;
@@ -255,6 +256,7 @@ public partial class MainWindow : Window
                 return; // No first read without power lifecycle protection.
             }
             _viewModel.ConfirmPowerNotificationsReady();
+            _gamingLabPage?.EnableCapture();
         }
         _freshnessTimer.Start();
         if (_viewModel.IsPrivatePreview)
@@ -350,6 +352,13 @@ public partial class MainWindow : Window
             if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
             _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
             _viewModel.SetLiveTrendVisible(LiveTab.IsSelected);
+            if (GamingTab.IsSelected && _gamingLabPage is null)
+            {
+                _gamingLabPage = new GamingLabView();
+                _gamingLabPage.Connect(_viewModel.ReadGamingHardwareWindow);
+                if (_powerSubscribed) { _gamingLabPage.EnableCapture(); }
+                GamingTab.Content = _gamingLabPage;
+            }
         }
     }
 
@@ -1102,6 +1111,7 @@ public partial class MainWindow : Window
         {
             _freshnessTimer.Stop();
             await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
+            _gamingLabPage?.StopForPowerTransition();
             var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
             _acerStop?.Cancel();
             try { await _viewModel.StopForPowerTransitionAsync(); }
@@ -1131,6 +1141,7 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        var gamingStop = _gamingLabPage?.StopForCloseAsync() ?? Task.CompletedTask;
         DetachPowerEvents();
         _freshnessTimer.Stop();
         _acerStop?.Cancel();
@@ -1155,6 +1166,7 @@ public partial class MainWindow : Window
             return;
         }
         await cpuStop;
+        await gamingStop;
         var acerExited = await StopAcerSnapshotAsync();
         if (!acerExited)
         {

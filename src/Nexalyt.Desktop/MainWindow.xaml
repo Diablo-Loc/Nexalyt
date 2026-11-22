@@ -1149,9 +1149,9 @@
           </ScrollViewer>
           </DockPanel>
         </TabItem>
-        <TabItem x:Name="GamingTab" Header="_Gaming Lab" Content="Gaming Lab"
+        <TabItem x:Name="GamingTab" Header="_Gaming Lab"
                  Tag="{StaticResource Nexalyt.IconGaming}" Style="{DynamicResource Nexalyt.NavigationTab}"
-                 AutomationProperties.ItemStatus="Coming soon" ContentTemplate="{StaticResource Nexalyt.ComingSoonPage}" />
+                 AutomationProperties.Name="Gaming Lab" />
         <TabItem x:Name="RecommendationsTab" Header="Chẩn đoán &amp; Đề _xuất" Content="Diagnostics &amp; Recommendations"
                  Tag="{StaticResource Nexalyt.IconPulse}" Style="{DynamicResource Nexalyt.NavigationTab}"
                  AutomationProperties.ItemStatus="Coming soon" ContentTemplate="{StaticResource Nexalyt.ComingSoonPage}" />

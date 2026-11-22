@@ -1,6 +1,6 @@
 #requires -Version 7.2
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$Product, [string]$GpuReview)
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$Product, [string]$GpuReview, [string]$GamingSourceDirectory)
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $root = Get-NexalytRoot
 $target = Assert-NexalytWritePath -Root $root -Path ([IO.Path]::GetFullPath($OutputDirectory, $root))
@@ -116,6 +116,30 @@ try {
             if ($null -ne $reader.ReadLine()) { throw 'Unexpected GPU resource entry.' }
         } finally { $reader.Dispose() }
     }
+    if ($GamingSourceDirectory) {
+        if (!$Product) { throw 'Gaming Lab live capture requires a product package.' }
+        $gamingSource = Assert-NexalytWritePath -Root $root -Path ([IO.Path]::GetFullPath($GamingSourceDirectory, $root))
+        $gamingFiles = @(
+            @{ Source = 'PresentMon-2.6.0-x64.exe'; Name = 'PresentMon-2.6.0-x64.exe'; SHA256 = 'B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF' },
+            @{ Source = 'license.txt'; Name = 'LICENSE.txt'; SHA256 = '4C949341B1893C8C6AD82F7FB4EEDF622CD1FD9C22A9AF8F19B2DAC19D1947B6' },
+            @{ Source = 'third-party.txt'; Name = 'THIRD_PARTY.txt'; SHA256 = 'E039937F1A2FC2EB8F24A25B4229551A5A8056026D2DA878507E20269EB56267' }
+        )
+        foreach ($asset in $gamingFiles) {
+            $path = Assert-NexalytWritePath -Root $root -Path (Join-Path $gamingSource $asset.Source)
+            if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Gaming asset is linked.' }
+            $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+            $held.Add($stream)
+            $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)); $stream.Position = 0
+            if ($digest -cne $asset.SHA256) { throw 'Gaming asset differs from the reviewed release.' }
+            if ($asset.Name -like '*.exe') {
+                $signature = Get-AuthenticodeSignature -LiteralPath $path
+                if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -cne 'BF07AF4995EFFDB3CAA3466D6AB616136A1762CC') {
+                    throw 'Gaming console signature is untrusted.'
+                }
+            }
+            $entries.Add([pscustomobject]@{ RelativePath = 'ui/gaming/' + $asset.Name; Bytes = $stream.Length; SHA256 = $digest; Stream = $stream })
+        }
+    }
     [void][IO.Directory]::CreateDirectory($target)
     foreach ($entry in $entries) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $entry.RelativePath)
@@ -192,10 +216,14 @@ Advanced CPU uses the separately provisioned helper and asks for Windows UAC.
 The helper and PawnIO are external to this portable package.
 '@
     }
+    if ($GamingSourceDirectory) {
+        $guide = $guide.Replace('lists all fourteen artifact digests.', 'lists all seventeen artifact digests.')
+        $guide += [Environment]::NewLine + 'Gaming Lab includes Intel PresentMon 2.6.0 and its notices in ui/gaming. Windows must already allow the current account to start a performance trace. Import and capture sessions are held in RAM.'
+    }
     foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = "Nexalyt $version" + [Environment]::NewLine + $guide })) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)
         $stream = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
         try { $bytes = [Text.UTF8Encoding]::new($false).GetBytes($item.Text + "`n"); $stream.Write($bytes) } finally { $stream.Dispose() }
     }
-    Write-Output "Nexalyt package verified:14 artifacts,source $revision. $activation"
+    Write-Output "Nexalyt package verified:$($entries.Count) artifacts,source $revision. $activation"
 } finally { foreach ($stream in $held) { $stream.Dispose() } }

@@ -146,6 +146,24 @@ public sealed class DevelopmentLab : IDisposable
         return hashes.Count == 3 ? hashes : throw new InvalidDataException("ProductGpuCatalogIncomplete");
     }
 
+    internal static FileStream OpenGamingCaptureBinary(string ui, string binary, string expectedHash, long expectedLength)
+    {
+        var root = Path.GetDirectoryName(ui) ?? throw new InvalidDataException("LabDeploymentLayoutInvalid");
+        if (Path.GetFileName(ui) != "ui" || new DriveInfo(Path.GetPathRoot(root)!).DriveType != DriveType.Fixed)
+        { throw new InvalidDataException("Gaming Lab yêu cầu bản triển khai riêng trên ổ cố định."); }
+
+        CheckPath(binary, root, GetStandardUser());
+        var lease = File.Open(binary, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (lease.Length != expectedLength ||
+                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(lease), Convert.FromHexString(expectedHash)))
+            { throw new InvalidDataException("Trình thu khung hình không khớp bản đã kiểm tra."); }
+            return lease;
+        }
+        catch { lease.Dispose(); throw; }
+    }
+
     private static SecurityIdentifier GetStandardUser()
     {
         using var identity = WindowsIdentity.GetCurrent();
