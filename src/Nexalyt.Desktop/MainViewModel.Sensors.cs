@@ -86,6 +86,8 @@ public sealed partial class MainViewModel
     private IReadOnlyList<OverviewDimmReading>? _presentedSpd;
     private IReadOnlyList<MetricObservation>? _presentedIntelGpu;
     private readonly Dictionary<(string Metric, string Device, string Source), SensorStatistics> _sensorStatistics = [];
+    private const int MaximumAdvancedStatistics = 64;
+    private readonly Dictionary<(string Source, string Device, string Name), (SensorStatistics Values, DateTimeOffset? Timestamp)> _advancedStatistics = [];
     private bool _sensorPageVisible;
 
     public IReadOnlyList<SensorDisplayGroup> SensorGroups { get; private set; } = [];
@@ -103,6 +105,7 @@ public sealed partial class MainViewModel
         _presentedSpd = null;
         _presentedIntelGpu = null;
         _sensorStatistics.Clear();
+        _advancedStatistics.Clear();
         if (visible) { RefreshSensorPage(); }
         else
         {
@@ -128,6 +131,8 @@ public sealed partial class MainViewModel
         _presentedSensorCounters = _counterSnapshot;
         _presentedSensorCpu = OverviewCpu;
         _presentedSensorStorage = _storageHealth;
+        var newAdvancedCpu = !ReferenceEquals(_presentedAdvancedCpu, advancedCpu);
+        var newSpd = !ReferenceEquals(_presentedSpd, _spdTemperatures);
         _presentedAdvancedCpu = advancedCpu;
         _presentedSpd = _spdTemperatures;
         _presentedIntelGpu = _intelUhdReadings;
@@ -207,6 +212,7 @@ public sealed partial class MainViewModel
             var label = counter.Kind switch
             {
                 PerformanceCounterKind.NvidiaUtilization => "Tải nhân GPU",
+                PerformanceCounterKind.NvidiaMemoryActivity => "Hoạt động đọc/ghi bộ nhớ GPU",
                 PerformanceCounterKind.NvidiaTemperature => "Nhiệt nhân GPU",
                 PerformanceCounterKind.NvidiaPower => "Công suất GPU",
                 PerformanceCounterKind.NvidiaCoreClock => "Xung nhân GPU",
@@ -247,24 +253,24 @@ public sealed partial class MainViewModel
 
         if (advancedCpu is { } cpu)
         {
-            AddRow(groups, "CPU", CurrentSensor("Nhiệt CPU package", cpu.PackageC, "°C", "Intel DTS"));
-            AddRow(groups, "CPU", CurrentSensor("Công suất CPU package", cpu.PackageW, "W", "Intel RAPL"));
-            AddRow(groups, "CPU", CurrentSensor("Xung hiệu dụng trung bình", CpuEffectiveMhz, "MHz", "Intel APERF/MPERF"));
+            AddRow(groups, "CPU", AdvancedSensor("Nhiệt CPU package", cpu.PackageC, "°C", "Intel DTS", newAdvancedCpu));
+            AddRow(groups, "CPU", AdvancedSensor("Công suất CPU package", cpu.PackageW, "W", "Intel RAPL", newAdvancedCpu));
+            AddRow(groups, "CPU", AdvancedSensor("Xung hiệu dụng trung bình", CpuEffectiveMhz, "MHz", "Intel APERF/MPERF", newAdvancedCpu));
             for (var i = 0; i < cpu.Cores.Length; i++)
             {
                 var core = cpu.Cores[i];
-                AddRow(groups, "CPU · Từng nhân", CurrentSensor($"Nhiệt nhân {i + 1} ({core.Group}:{core.FirstLogical})", core.C, "°C", "Intel DTS"));
+                AddRow(groups, "CPU · Từng nhân", AdvancedSensor($"Nhiệt nhân {i + 1} ({core.Group}:{core.FirstLogical})", core.C, "°C", "Intel DTS", newAdvancedCpu));
             }
             foreach (var logical in cpu.Logical)
             {
-                AddRow(groups, "CPU · Từng luồng", CurrentSensor($"Xung hiệu dụng {logical.Group}:{logical.Index}", logical.EffectiveMHz, "MHz", "Intel APERF/MPERF"));
+                AddRow(groups, "CPU · Từng luồng", AdvancedSensor($"Xung hiệu dụng {logical.Group}:{logical.Index}", logical.EffectiveMHz, "MHz", "Intel APERF/MPERF", newAdvancedCpu));
             }
         }
 
         foreach (var dimm in _spdTemperatures)
         {
-            AddRow(groups, "RAM", new($"Nhiệt module {dimm.Alias}", dimm.ValueText, "°C", "—", "—", "—",
-                "DDR5 SPD", "Đo trực tiếp · chưa xác minh khe vật lý", null));
+            var row = AdvancedSensor($"Nhiệt module {dimm.Alias}", dimm.Celsius, "°C", "DDR5 SPD", newSpd);
+            AddRow(groups, "RAM", row with { Status = "Đo trực tiếp · chưa xác minh khe vật lý" });
         }
 
         // Match the IGCL device to exactly one Windows adapter before displaying any values.
@@ -286,8 +292,8 @@ public sealed partial class MainViewModel
                 };
                 if (name is null) { continue; }
                 var measurement = observation.Measurement;
-                var row = CurrentSensor(name, measurement.Quality == MeasurementQuality.Measured ? measurement.Value : null,
-                    measurement.Unit, measurement.Source);
+                var row = AdvancedSensor(name, measurement.Quality == MeasurementQuality.Measured ? measurement.Value : null,
+                    measurement.Unit, measurement.Source, true, alias, measurement.TimestampUtc);
                 if (measurement.Reason == "IntelTelemetryUnsupported") { row = row with { Status = "Driver không hỗ trợ" }; }
                 AddRow(groups, GpuGroup(adapter.Observation.Alias), row with { Timestamp = measurement.TimestampUtc });
             }
@@ -362,9 +368,24 @@ public sealed partial class MainViewModel
         new(name, "N/A", unit, "—", "—", "—", "Chưa có nguồn được xác minh",
             "Chỉ số chưa khả dụng qua nguồn hiện tại", null);
 
-    private static SensorDisplayRow CurrentSensor(string name, double? value, string unit, string source) =>
-        new(name, value is { } number ? Format(number) : "N/A", unit, "—", "—", "—", source,
-            value.HasValue ? "Đo trực tiếp" : "Chưa có mẫu hợp lệ", null);
+    private SensorDisplayRow AdvancedSensor(string name, double? value, string unit, string source,
+        bool newSample, string device = "", DateTimeOffset? timestamp = null)
+    {
+        var key = (source, device, name);
+        var hasStats = _advancedStatistics.TryGetValue(key, out var entry);
+        var valid = value is { } number && double.IsFinite(number);
+        if (newSample && valid && (hasStats || _advancedStatistics.Count < MaximumAdvancedStatistics) &&
+            (timestamp is null || entry.Timestamp is null || timestamp > entry.Timestamp))
+        {
+            entry.Values.Add(value!.Value, MeasurementQuality.Measured);
+            entry.Timestamp = timestamp;
+            _advancedStatistics[key] = entry;
+            hasStats = true;
+        }
+        return new(name, valid ? Format(value!.Value) : "N/A", unit, hasStats ? Format(entry.Values.Minimum) : "—",
+            hasStats ? Format(entry.Values.Maximum) : "—", hasStats ? Format(entry.Values.Average) : "—",
+            source, valid ? "Đo trực tiếp" : "Chưa có mẫu hợp lệ", timestamp);
+    }
 
     private static void AddRow(Dictionary<string, List<SensorDisplayRow>> groups, string group, SensorDisplayRow row)
     {

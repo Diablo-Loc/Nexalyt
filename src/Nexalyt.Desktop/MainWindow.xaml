@@ -995,6 +995,32 @@
         </TabItem>
         <TabItem x:Name="HardwareTab" Header="Hard_ware Monitor" Tag="{StaticResource Nexalyt.IconHardware}"
                  Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Hardware Monitor">
+          <DockPanel LastChildFill="True">
+            <StackPanel DockPanel.Dock="Top">
+              <DockPanel LastChildFill="True" Margin="0,0,0,12">
+                <Border DockPanel.Dock="Right" VerticalAlignment="Top" Background="{DynamicResource Nexalyt.ControlBrush}"
+                        BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,6">
+                  <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                      <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                          <Setter Property="Fill" Value="{DynamicResource Nexalyt.MutedBrush}" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding LiveIndicator}" Value="Live">
+                              <Setter Property="Fill" Value="{DynamicResource Nexalyt.PositiveBrush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Text="{Binding LiveIndicator}" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Text="Hardware Monitor" Style="{StaticResource Nexalyt.PageTitle}" Margin="0,0,10,0" />
+              </DockPanel>
+              <TextBlock Text="Số đo theo thiết bị. Min, Max và Trung bình dùng mẫu hợp lệ. Cảm biến Intel và DDR5 nâng cao tính từ lúc mở trang, các bộ đếm còn lại dùng lịch sử Live."
+                         Style="{StaticResource Nexalyt.PageSubtitle}" />
+            </StackPanel>
           <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly" Background="{DynamicResource Nexalyt.SurfaceBrush}">
             <ScrollViewer.Resources>
               <Style TargetType="ScrollBar">
@@ -1032,29 +1058,6 @@
               </Style>
             </ScrollViewer.Resources>
             <StackPanel>
-              <DockPanel LastChildFill="True" Margin="0,0,0,12">
-                <Border DockPanel.Dock="Right" VerticalAlignment="Top" Background="{DynamicResource Nexalyt.ControlBrush}"
-                        BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,6">
-                  <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
-                      <Ellipse.Style>
-                        <Style TargetType="Ellipse">
-                          <Setter Property="Fill" Value="{DynamicResource Nexalyt.MutedBrush}" />
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding LiveIndicator}" Value="Live">
-                              <Setter Property="Fill" Value="{DynamicResource Nexalyt.PositiveBrush}" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </Ellipse.Style>
-                    </Ellipse>
-                    <TextBlock Text="{Binding LiveIndicator}" FontWeight="SemiBold" />
-                  </StackPanel>
-                </Border>
-                <TextBlock Text="Hardware Monitor" Style="{StaticResource Nexalyt.PageTitle}" Margin="0,0,10,0" />
-              </DockPanel>
-              <TextBlock Text="Số đo theo thiết bị. Min, Max và Trung bình tính từ mẫu hợp lệ trong lịch sử Live. Rê chuột lên dòng để xem nguồn và giờ đo."
-                         Style="{StaticResource Nexalyt.PageSubtitle}" />
               <TextBlock Text="Chưa có số đo. Các nhóm sẽ hiện khi Live có dữ liệu từ thiết bị."
                          Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12">
                 <TextBlock.Style>
@@ -1144,6 +1147,7 @@
               </ItemsControl>
           </StackPanel>
           </ScrollViewer>
+          </DockPanel>
         </TabItem>
         <TabItem x:Name="GamingTab" Header="_Gaming Lab" Content="Gaming Lab"
                  Tag="{StaticResource Nexalyt.IconGaming}" Style="{DynamicResource Nexalyt.NavigationTab}"

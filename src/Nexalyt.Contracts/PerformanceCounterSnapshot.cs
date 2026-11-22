@@ -19,7 +19,8 @@ public enum PerformanceCounterKind
     WindowsGpuDedicatedCapacity, WindowsGpuSharedMaximum, WindowsGpuIntegratedRole,
     NvidiaMemoryTotal, NvidiaMemoryUsed, NvidiaTemperature, NvidiaCoreClock, NvidiaMemoryClock, NvidiaPower, NvidiaUtilization, WindowsGpuSharedResident, WindowsGpuEngineLoad, WindowsCpuReportedClock,
     WindowsGpuPowerState, ExternalCpuPackageTemperature, ExternalCpuPackagePower, ExternalDimmTemperature,
-    OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes, LogicalProcessorUtilization, WindowsPdhReportedFrequency, WindowsPdhProcessorPerformance
+    OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes, LogicalProcessorUtilization, WindowsPdhReportedFrequency, WindowsPdhProcessorPerformance,
+    NvidiaMemoryActivity
 }
 
 public sealed class PerformanceCounterReading
@@ -43,6 +44,7 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.NvidiaMemoryClock => ("gpu.nvidia.clock.memory", "MHz", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.NvidiaPower => ("gpu.nvidia.power", "W", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.NvidiaUtilization => ("gpu.nvidia.utilization", "%", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaMemoryActivity => ("gpu.nvidia.memory.activity", "%", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.WindowsGpuSharedResident => ("gpu.windows.memory.shared.resident", "B", "Windows.DXCore/v1"),
         PerformanceCounterKind.WindowsGpuEngineLoad => ("gpu.windows.engine.peak", "%", "Windows.DXCore/v1"),
         PerformanceCounterKind.WindowsCpuReportedClock => ("cpu.windows.reported.clock", "MHz", "Windows.PowerInfo/v1"),
@@ -61,7 +63,8 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.WindowsPdhProcessorPerformance => ("cpu.windows.pdh.performance.maximum", "% nominal", "Windows.PDH/v1"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
-    public static bool IsNvidia(PerformanceCounterKind kind) => kind is >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization;
+    public static bool IsNvidia(PerformanceCounterKind kind) => kind is
+        >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization or PerformanceCounterKind.NvidiaMemoryActivity;
     public static bool IsNativeGpu(PerformanceCounterKind kind) => IsNvidia(kind) ||
         kind is PerformanceCounterKind.WindowsGpuDedicatedCapacity or PerformanceCounterKind.WindowsGpuSharedMaximum or
             PerformanceCounterKind.WindowsGpuIntegratedRole or PerformanceCounterKind.WindowsGpuSharedResident or PerformanceCounterKind.WindowsGpuEngineLoad or PerformanceCounterKind.WindowsGpuPowerState;

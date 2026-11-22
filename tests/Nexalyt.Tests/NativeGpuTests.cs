@@ -151,7 +151,7 @@ public sealed class NativeGpuTests
     }
 
     [TestMethod]
-    public async Task HardwareMonitorDisplaysExistingAdvancedSensorsWithoutInventingHistory()
+    public async Task HardwareMonitorAggregatesAdvancedSensorsWithoutCountingRepeatedRefreshes()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource(includeIntelLuid: true));
         await model.LoadAsync(default);
@@ -182,12 +182,27 @@ public sealed class NativeGpuTests
         Assert.AreEqual("56 °C", temperature.Reading.CurrentWithUnit);
         Assert.IsTrue(model.SensorGroups.Any(group => group.Name == "Chipset · PCH"));
         Assert.IsTrue(model.SensorGroups.Any(group => group.Name == "Vùng nhiệt · ACPI"));
-        Assert.AreEqual("—", package.Average);
+        Assert.AreEqual("55", package.Average);
+        Assert.AreEqual(55.5, double.Parse(temperature.Reading.Average, System.Globalization.CultureInfo.CurrentCulture));
+        model.PresentSpdTemperatures([new(0x50, 47)]);
+        model.RefreshSensorPage();
+        Assert.AreEqual(55.5, double.Parse(temperature.Reading.Average, System.Globalization.CultureInfo.CurrentCulture));
+        Assert.AreEqual("46", model.SensorGroups.Single(group => group.Name == "RAM").Rows.Single(row => row.Name == "Nhiệt module SPD 0x50").Average);
         Assert.AreEqual("51", model.SensorGroups.Single(group => group.Name == "CPU · Từng nhân").Rows.Single().Current);
         Assert.IsTrue(model.SensorGroups.Single(group => group.Name == "RAM").Rows.Any(row => row.Name == "Nhiệt module SPD 0x50"));
 
+        var nvidia = model.SensorGroups.Single(group => group.Rows.Any(row => row.Name == "Hoạt động đọc/ghi bộ nhớ GPU"));
+        var memory = nvidia.Rows.Single(row => row.Name == "Hoạt động đọc/ghi bộ nhớ GPU");
+        Assert.AreEqual("19", memory.Current);
+        Assert.AreEqual("%", memory.Unit);
+
         var intelGpu = model.SensorGroups.Single(group => group.Name.StartsWith("Intel Fixture", StringComparison.Ordinal));
-        Assert.AreEqual("650", intelGpu.Rows.Single(row => row.Name == "Xung nhân GPU").Current);
+        var gpuClock = intelGpu.Rows.Single(row => row.Name == "Xung nhân GPU");
+        Assert.AreEqual("650", gpuClock.Current);
+        Assert.AreEqual("650", gpuClock.Average);
+        model.SetSensorPageVisible(false);
+        model.SetSensorPageVisible(true);
+        Assert.AreEqual("56", model.SensorGroups.Single(group => group.Name == "CPU").Rows.Single(row => row.Name == "Nhiệt CPU package").Average);
 
         model.PresentIntelCpu(null);
         model.PresentSpdTemperatures(null);
@@ -224,6 +239,7 @@ public sealed class NativeGpuTests
 
             List<PerformanceCounterReading> readings = [
                 Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", firstGpuUnavailable ? null : 0, "NVIDIA Fixture"),
+                Reading(PerformanceCounterKind.NvidiaMemoryActivity, "nvml-gpu-00", 19),
                 Reading(PerformanceCounterKind.NvidiaMemoryUsed, "nvml-gpu-00", 2L << 30),
                 Reading(PerformanceCounterKind.NvidiaMemoryTotal, "nvml-gpu-00", 8L << 30),
                 Reading(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 42),
@@ -300,7 +316,7 @@ public sealed class NativeGpuTests
     public void OversizedOrDuplicateApiResultFailsClosedWithoutNativeInvocation()
     {
         var item = new GpuScalar(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 40);
-        using var oversized = new NativeGpuReader(new SuppliedApi(Enumerable.Repeat(item, 124).ToArray()), TimeProvider.System, MeasurementQuality.Synthetic);
+        using var oversized = new NativeGpuReader(new SuppliedApi(Enumerable.Repeat(item, 132).ToArray()), TimeProvider.System, MeasurementQuality.Synthetic);
         Assert.ThrowsExactly<InvalidDataException>(() => oversized.Capture(Guid.NewGuid(), "fixture", 0, default));
         using var duplicate = new NativeGpuReader(new SuppliedApi([item, item]), TimeProvider.System, MeasurementQuality.Synthetic);
         Assert.ThrowsExactly<ArgumentException>(() => duplicate.Capture(Guid.NewGuid(), "fixture", 0, default));

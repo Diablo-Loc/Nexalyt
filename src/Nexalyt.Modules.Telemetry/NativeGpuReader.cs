@@ -40,7 +40,7 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
                 { _retired = true; }
             }
             token.ThrowIfCancellationRequested();
-            if (scalars.Count > 123) { throw new InvalidDataException("GpuReadingLimit"); }
+            if (scalars.Count > 131) { throw new InvalidDataException("GpuReadingLimit"); }
             var end = time.GetTimestamp(); var utc = time.GetUtcNow();
             if (start < 0 || end < start || time.TimestampFrequency <= 0) { throw new InvalidDataException("GpuClockInvalid"); }
             var readings = new List<PerformanceCounterReading>(scalars.Count);
@@ -98,7 +98,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
     {
         ObjectDisposedException.ThrowIf(_disposed, this); token.ThrowIfCancellationRequested();
         Initialize(token);
-        var result = new List<GpuScalar>(_adapters.Count * (cardSensors ? 5 : 3) + _nvidia.Count * 7 + (cardSensors ? 1 : 0));
+        var result = new List<GpuScalar>(_adapters.Count * (cardSensors ? 5 : 3) + _nvidia.Count * NvidiaKinds.Length + (cardSensors ? 1 : 0));
         if (_processorInfo is { } processorInfo)
         {
             Add(result, PerformanceCounterKind.WindowsCpuReportedClock, "cpu-clock-00", ReadProcessorClock(processorInfo));
@@ -157,6 +157,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             }
             status = nvmlDeviceGetUtilizationRates(device, out var utilization);
             Add(result, PerformanceCounterKind.NvidiaUtilization, alias, status == 0 ? utilization.Gpu : null, Reason(status), name);
+            Add(result, PerformanceCounterKind.NvidiaMemoryActivity, alias, status == 0 ? utilization.Memory : null, Reason(status));
         }
         if (_environment is not null) { result.AddRange(_environment.ReadThermals(token)); }
         token.ThrowIfCancellationRequested(); return result.AsReadOnly();
@@ -169,7 +170,8 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
     private static readonly PerformanceCounterKind[] NvidiaKinds =
     [
         PerformanceCounterKind.NvidiaMemoryTotal, PerformanceCounterKind.NvidiaMemoryUsed, PerformanceCounterKind.NvidiaTemperature,
-        PerformanceCounterKind.NvidiaCoreClock, PerformanceCounterKind.NvidiaMemoryClock, PerformanceCounterKind.NvidiaPower, PerformanceCounterKind.NvidiaUtilization
+        PerformanceCounterKind.NvidiaCoreClock, PerformanceCounterKind.NvidiaMemoryClock, PerformanceCounterKind.NvidiaPower, PerformanceCounterKind.NvidiaUtilization,
+        PerformanceCounterKind.NvidiaMemoryActivity
     ];
     private static void Add(List<GpuScalar> result, PerformanceCounterKind kind, string alias, double? value, string? reason = null, string? adapterName = null) =>
         result.Add(new(kind, alias, value, reason ?? (value is null ? "GpuSensorUnsupported" : null), adapterName));

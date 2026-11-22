@@ -122,6 +122,7 @@ public sealed class PerformanceCounterRow
             PerformanceCounterKind.NvidiaMemoryClock => "memory clock",
             PerformanceCounterKind.NvidiaPower => "power",
             PerformanceCounterKind.NvidiaUtilization => "utilization",
+            PerformanceCounterKind.NvidiaMemoryActivity => "memory read/write activity",
             _ => throw new ArgumentOutOfRangeException(nameof(reading)),
         };
         Name = (reading.AdapterName ?? (windows ? "Windows GPU " : "NVIDIA device ") + index.ToString(CultureInfo.InvariantCulture)) + " — " + label;

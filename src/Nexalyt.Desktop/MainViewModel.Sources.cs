@@ -92,7 +92,10 @@ public sealed partial class MainViewModel
     public string OverviewCpuPower => IntelCpu?.PackageW is { } watts
         ? $"{FormatMetricNumber(watts)} W"
         : FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
-    public sealed record OverviewDimmReading(string Alias, string ValueText, string SourceHint);
+    public sealed record OverviewDimmReading(string Alias, string ValueText, string SourceHint)
+    {
+        internal double Celsius { get; init; }
+    }
     private ReadOnlyCollection<OverviewDimmReading> _spdTemperatures = ReadOnlyCollection<OverviewDimmReading>.Empty;
     public IReadOnlyList<OverviewDimmReading> OverviewDimmTemperatures => _spdTemperatures.Count != 0 ? _spdTemperatures :
         Array.AsReadOnly(CounterRows
@@ -109,7 +112,10 @@ public sealed partial class MainViewModel
             .Select(sensor => new OverviewDimmReading(
                 FormattableString.Invariant($"SPD 0x{sensor.Address:X2}"),
                 FormattableString.Invariant($"{sensor.Celsius:0.##}"),
-                "PawnIO · Cảm biến DDR5 SPD · Chưa xác minh khe vật lý.")).ToArray());
+                "PawnIO · Cảm biến DDR5 SPD · Chưa xác minh khe vật lý.")
+            {
+                Celsius = sensor.Celsius,
+            }).ToArray());
         PropertyChanged?.Invoke(this, new(nameof(OverviewDimmTemperatures)));
     }
 
