@@ -709,6 +709,53 @@ public sealed class PdhReaderTests
         Assert.IsNull(readings.Single(item => item.Alias == "acpi-_TZ.TZ02").Measurement.Value);
     }
 
+    [TestMethod]
+    public void PhysicalDiskCountersKeepSeparateDiskNumbersAndRejectDuplicateIdentity()
+    {
+        var clock = new Clock();
+        using var reader = new OverviewPdhReader(new PhysicalDiskApi(), clock);
+        var session = Guid.NewGuid();
+        reader.Capture(session, "fixture", 0, null, default);
+        clock.Advance(1);
+        var readings = reader.Capture(session, "fixture", 1, null, default).Readings;
+        Assert.HasCount(3, readings);
+        Assert.IsTrue(readings.All(item => item.Kind == PerformanceCounterKind.PhysicalDiskRead));
+        Assert.AreEqual(0d, readings.Single(item => item.Alias == "disk-rate-000").Measurement.Value);
+        Assert.IsNull(readings.Single(item => item.Alias == "disk-rate-001").Measurement.Value);
+        Assert.AreEqual(786_432d, readings.Single(item => item.Alias == "disk-rate-002").Measurement.Value);
+    }
+
+    private sealed class PhysicalDiskApi : FakeApi, IPdhArrayApi
+    {
+        public override uint AddEnglish(nint query, string path, out nint counter)
+        {
+            counter = path == @"\PhysicalDisk(*)\Disk Read Bytes/sec" ? 1 : 0;
+            return counter == 0 ? 1u : 0;
+        }
+
+        public uint ReadArray(nint counter, byte[] buffer, ref uint bytes, out uint count, out ulong baseAddress)
+        {
+            baseAddress = 0x100000;
+            count = 5;
+            bytes = 240;
+            Write(0, "0 C:", 0);
+            Write(1, "1 D:", 512);
+            Write(2, "1 E:", 768);
+            Write(3, "2", 786_432);
+            Write(4, "_Total", 787_712);
+            return 0;
+
+            void Write(int index, string name, double value)
+            {
+                var offset = 120 + index * 24;
+                var row = buffer.AsSpan(index * 24, 24);
+                BinaryPrimitives.WriteUInt64LittleEndian(row, 0x100000ul + (uint)offset);
+                BinaryPrimitives.WriteDoubleLittleEndian(row[16..], value);
+                Encoding.Unicode.GetBytes(name + "\0", buffer.AsSpan(offset));
+            }
+        }
+    }
+
     private sealed class ThermalApi : FakeApi, IPdhArrayApi
     {
         public override uint AddEnglish(nint query, string path, out nint counter)

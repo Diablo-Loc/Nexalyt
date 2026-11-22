@@ -21,7 +21,8 @@ public enum PerformanceCounterKind
     WindowsGpuPowerState, ExternalCpuPackageTemperature, ExternalCpuPackagePower, ExternalDimmTemperature,
     OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes, LogicalProcessorUtilization, WindowsPdhReportedFrequency, WindowsPdhProcessorPerformance,
     NvidiaMemoryActivity, AcpiThermalZoneTemperature, NvidiaMemoryTemperature, NvidiaFanRpm,
-    BatteryVoltage, BatteryDesignCapacity, BatteryFullCapacity, BatteryWear
+    BatteryVoltage, BatteryDesignCapacity, BatteryFullCapacity, BatteryWear,
+    PhysicalDiskRead, PhysicalDiskWrite
 }
 
 public sealed class PerformanceCounterReading
@@ -63,6 +64,8 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.OverviewProcessGpu => ("gpu.process.peak", "%", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewDiskRead => ("storage.total.read.rate", "B/s", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewDiskWrite => ("storage.total.write.rate", "B/s", "Windows.PDH/v1"),
+        PerformanceCounterKind.PhysicalDiskRead => ("storage.device.read.rate", "B/s", "Windows.PDH/v1"),
+        PerformanceCounterKind.PhysicalDiskWrite => ("storage.device.write.rate", "B/s", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewAdapterGpuLoad => ("gpu.pdh.engine.peak", "%", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewAdapterSharedBytes => ("gpu.pdh.memory.shared.usage", "B", "Windows.PDH/v1"),
         PerformanceCounterKind.OverviewAdapterDedicatedBytes => ("gpu.pdh.memory.dedicated.usage", "B", "Windows.PDH/v1"),
@@ -85,7 +88,9 @@ public sealed class PerformanceCounterReading
     public static bool IsOverviewPdh(PerformanceCounterKind kind) =>
         IsCpuClockProbe(kind) || kind == PerformanceCounterKind.LogicalProcessorUtilization || IsOverviewGpuPdh(kind) ||
         kind is PerformanceCounterKind.OverviewProcessGpu or PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite or
-            PerformanceCounterKind.AcpiThermalZoneTemperature;
+            PerformanceCounterKind.AcpiThermalZoneTemperature || IsPhysicalDiskRate(kind);
+    public static bool IsPhysicalDiskRate(PerformanceCounterKind kind) =>
+        kind is PerformanceCounterKind.PhysicalDiskRead or PerformanceCounterKind.PhysicalDiskWrite;
     public static bool IsCpuClockProbe(PerformanceCounterKind kind) =>
         kind is PerformanceCounterKind.WindowsPdhReportedFrequency or PerformanceCounterKind.WindowsPdhProcessorPerformance;
 
@@ -145,6 +150,9 @@ public sealed class PerformanceCounterReading
                 alias.AsSpan(5).IndexOfAnyExcept(HexChars) < 0,
             PerformanceCounterKind.AcpiThermalZoneTemperature => alias.StartsWith("acpi-", StringComparison.Ordinal) && IsAcpiZonePath(alias.AsSpan(5)),
             PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite => alias == "disk-total",
+            PerformanceCounterKind.PhysicalDiskRead or PerformanceCounterKind.PhysicalDiskWrite => alias.Length == 13 &&
+                alias.StartsWith("disk-rate-", StringComparison.Ordinal) &&
+                int.TryParse(alias.AsSpan(10), NumberStyles.None, CultureInfo.InvariantCulture, out _),
             PerformanceCounterKind.LogicalProcessorUtilization => TryLogicalProcessorAlias(alias, out _, out _),
             PerformanceCounterKind.WindowsPdhReportedFrequency or PerformanceCounterKind.WindowsPdhProcessorPerformance => alias == "cpu-pdh-maximum",
             _ => alias.Length == prefix.Length + digits && alias.StartsWith(prefix, StringComparison.Ordinal) &&

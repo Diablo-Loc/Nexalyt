@@ -216,13 +216,14 @@ public sealed partial class MainViewModel
                 : counter.Kind == PerformanceCounterKind.LogicalProcessorUtilization ? "CPU · Từng luồng"
                 : counter.Alias.StartsWith("cpu-", StringComparison.Ordinal) ? "CPU"
                 : counter.Alias.StartsWith("dimm-", StringComparison.Ordinal) ? "RAM"
+                : PerformanceCounterReading.IsPhysicalDiskRate(counter.Kind) ? $"Ổ vật lý · Đĩa {int.Parse(counter.Alias.AsSpan(10), CultureInfo.InvariantCulture)} · I/O"
                 : counter.Alias.StartsWith("disk-", StringComparison.Ordinal) ? "I/O ổ vật lý"
                 : "Bộ đếm thiết bị khác";
             var label = counter.Kind switch
             {
                 PerformanceCounterKind.NvidiaUtilization => "Tải nhân GPU",
                 PerformanceCounterKind.NvidiaMemoryActivity => "Hoạt động đọc/ghi bộ nhớ GPU",
-                PerformanceCounterKind.NvidiaMemoryTemperature => "Nhiệt bộ nhớ GPU · cao nhất",
+                PerformanceCounterKind.NvidiaMemoryTemperature => "Nhiệt bộ nhớ GPU",
                 PerformanceCounterKind.NvidiaFanRpm => "Quạt GPU · RPM cao nhất do driver báo",
                 PerformanceCounterKind.NvidiaTemperature => "Nhiệt nhân GPU",
                 PerformanceCounterKind.NvidiaPower => "Công suất GPU",
@@ -318,6 +319,21 @@ public sealed partial class MainViewModel
                     measurement.Unit, measurement.Source, true, alias, measurement.TimestampUtc);
                 if (measurement.Reason == "IntelTelemetryUnsupported") { row = row with { Status = "Driver không hỗ trợ" }; }
                 AddRow(groups, GpuGroup(adapter.Observation.Alias), row with { Timestamp = measurement.TimestampUtc });
+            }
+        }
+
+        if (_storageHealth?.WindowsDisks is { } disks)
+        {
+            var measuredAt = _storageHealth.Observations[0].Measurement.TimestampUtc;
+            foreach (var disk in disks.OrderBy(item => item.Number))
+            {
+                var group = $"Ổ vật lý · Đĩa {disk.Number} · lúc mở phiên";
+                var health = disk.HealthStatus switch { 0 => "Tốt", 1 => "Cảnh báo", 2 => "Không tốt", _ => "N/A" };
+                var bus = disk.BusType switch { 1 => "SCSI", 3 => "ATA", 7 => "USB", 8 => "RAID", 10 => "SAS", 11 => "SATA", 17 => "NVMe", _ => "N/A" };
+                var source = "Windows MSFT_Disk";
+                AddRow(groups, group, new("Trạng thái ổ theo Windows", health, "", "—", "—", "—", source,
+                    disk.HealthStatus.HasValue ? "Trạng thái Windows lúc mở phiên" : "Windows chưa báo trạng thái", measuredAt));
+                AddRow(groups, group, new("Dung lượng", Format(disk.CapacityBytes / 1073741824d), "GiB", "—", "—", "—", source, bus, measuredAt));
             }
         }
 

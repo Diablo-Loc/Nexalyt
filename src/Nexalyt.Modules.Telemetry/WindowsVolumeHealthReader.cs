@@ -19,11 +19,13 @@ internal sealed class WindowsVolumeHealthReader
     }
 
     internal (uint? State, string? Reason, WindowsPhysicalDiskDetails? Disk) Read(CancellationToken token)
-        => Read(token, out _);
+        => Read(token, out _, out _);
 
-    internal (uint? State, string? Reason, WindowsPhysicalDiskDetails? Disk) Read(CancellationToken token, out uint? diskNumber)
+    internal (uint? State, string? Reason, WindowsPhysicalDiskDetails? Disk) Read(CancellationToken token, out uint? diskNumber,
+        out IReadOnlyList<WindowsDiskStatus>? disks, bool includeDiskList = false)
     {
         diskNumber = null;
+        disks = null;
         token.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows()) { return (null, "WindowsStorageSourceUnavailable", null); }
         object? locator = null, services = null;
@@ -57,6 +59,7 @@ internal sealed class WindowsVolumeHealthReader
                 return (Unsigned((object?)data.Number), Unsigned((object?)data.BusType), Unsigned((object?)data.HealthStatus),
                     model, ReadCapacity(size));
             }, token);
+            if (includeDiskList) { disks = ReadDiskList(services, token); }
             var (state, reason) = Classify(number, disk?.Number, disk?.Bus, disk?.Health);
             if (disk?.Number == number) { diskNumber = number; }
             return (state, reason, disk is { } mapped && mapped.Number == number &&
@@ -71,6 +74,38 @@ internal sealed class WindowsVolumeHealthReader
         catch (Exception error) when (error is COMException or RuntimeBinderException or InvalidCastException)
         { return (null, "WindowsStorageSourceUnavailable", null); }
         finally { Release(services); Release(locator); }
+    }
+
+    private static List<WindowsDiskStatus>? ReadDiskList(object services, CancellationToken token)
+    {
+        object? results = null;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            results = ((dynamic)services).ExecQuery("SELECT Number,BusType,HealthStatus,Size FROM MSFT_Disk", "WQL", 0);
+            var disks = new List<WindowsDiskStatus>(StorageHealthSnapshot.MaximumWindowsDisks);
+            foreach (object row in (IEnumerable)results!)
+            {
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (disks.Count == StorageHealthSnapshot.MaximumWindowsDisks) { return null; }
+                    dynamic data = row;
+                    var number = Unsigned((object?)data.Number);
+                    var bus = Unsigned((object?)data.BusType);
+                    var status = Unsigned((object?)data.HealthStatus);
+                    var capacity = ReadCapacity((object?)data.Size);
+                    if (number is not { } disk || disk > 999 || bus is not (<= 255) || capacity is not (> 0) ||
+                        disks.Any(item => item.Number == disk)) { return null; }
+                    disks.Add(new(disk, bus.Value, status is <= 2 ? status : null, capacity.Value));
+                }
+                finally { Release(row); }
+            }
+            return disks.Count == 0 ? null : disks;
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or COMException or RuntimeBinderException or InvalidCastException)
+        { return null; }
+        finally { Release(results); }
     }
 
     internal static (uint? State, string? Reason) Classify(uint expectedNumber, uint? diskNumber, uint? bus, uint? health)

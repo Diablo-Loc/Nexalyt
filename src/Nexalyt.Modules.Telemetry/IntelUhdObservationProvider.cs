@@ -18,7 +18,9 @@ internal sealed class IntelUhdObservationProvider : IObservationProvider, IDispo
     private readonly Guid _session = Guid.NewGuid();
     private readonly byte[] _telemetry = new byte[1024];
     private readonly FileStream? _loader;
-    private nint _api, _adapter;
+    private nint _api, _adapter, _temperatureSensor;
+    private bool _temperatureEnumerated;
+    private string _temperatureSourceStatus = "IntelTelemetryUnsupported";
     private readonly ulong _luid;
     private (double Time, double Joules, long Tick)? _previous;
     private long _sequence;
@@ -117,6 +119,7 @@ internal sealed class IntelUhdObservationProvider : IObservationProvider, IDispo
                 else { _previous = null; if (time is null) { powerReason = timeReason; } }
             }
             else { _previous = null; clockReason = powerReason = tempReason = "IntelTelemetryReadFailed"; }
+            if (temp is null) { temp = ReadDeviceTemperature(token, out tempReason); }
         }
         token.ThrowIfCancellationRequested();
         var end = _time.GetTimestamp();
@@ -134,6 +137,62 @@ internal sealed class IntelUhdObservationProvider : IObservationProvider, IDispo
                     value is not null ? MeasurementQuality.Measured : MeasurementQuality.Unavailable, value is null ? reason : null));
         }
     }
+
+    private double? ReadDeviceTemperature(CancellationToken token, out string reason)
+    {
+        reason = _temperatureSourceStatus;
+        try
+        {
+            if (!_temperatureEnumerated)
+            {
+                _temperatureEnumerated = true;
+                uint count = 0;
+                var status = ctlEnumTemperatureSensors(_adapter, ref count, null);
+                if (status != 0) { reason = _temperatureSourceStatus = "IntelTelemetryReadFailed"; return null; }
+                if (count is 0 or > 4) { return null; }
+                var sensors = new nint[count];
+                if (ctlEnumTemperatureSensors(_adapter, ref count, sensors) != 0 || count > sensors.Length)
+                { reason = _temperatureSourceStatus = "IntelTelemetryReadFailed"; return null; }
+                foreach (var sensor in sensors.Take((int)count))
+                {
+                    token.ThrowIfCancellationRequested();
+                    var properties = new TemperatureProperties { Size = 24 };
+                    if (sensor == 0 || ctlTemperatureGetProperties(sensor, ref properties) != 0 ||
+                        properties.Type != 1) { continue; } // Intel's GPU-only temperature.
+                    if (_temperatureSensor != 0) { _temperatureSensor = 0; return null; }
+                    _temperatureSensor = sensor;
+                }
+            }
+            if (_temperatureSensor == 0) { return null; }
+            if (ctlTemperatureGetState(_temperatureSensor, out var temperature) != 0)
+            { reason = "IntelTelemetryReadFailed"; return null; }
+            if (temperature is > 0 and <= 150) { return temperature; }
+            reason = "IntelTelemetryValueInvalid";
+            return null;
+        }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TemperatureProperties
+    {
+        public uint Size;
+        public byte Version;
+        public uint Type;
+        public double Maximum;
+    }
+
+    [DllImport("ControlLib.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint ctlEnumTemperatureSensors(nint adapter, ref uint count, [Out] nint[]? sensors);
+
+    [DllImport("ControlLib.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint ctlTemperatureGetProperties(nint sensor, ref TemperatureProperties properties);
+
+    [DllImport("ControlLib.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint ctlTemperatureGetState(nint sensor, out double temperature);
 
     private double? ReadItem(int offset, uint unit, double limit, out string reason)
     {

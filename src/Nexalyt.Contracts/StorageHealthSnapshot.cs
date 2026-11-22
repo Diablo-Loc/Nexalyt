@@ -8,11 +8,13 @@ public interface IStorageHealthSnapshotProvider
 }
 
 public sealed record WindowsPhysicalDiskDetails(string Model, ulong CapacityBytes, uint BusType);
+public sealed record WindowsDiskStatus(uint Number, uint BusType, uint? HealthStatus, ulong CapacityBytes);
 
 // One startup capture, not Live/history samples or stable physical-device identity.
 public sealed class StorageHealthSnapshot
 {
     public const int MaximumSerializedBytes = 8192;
+    public const int MaximumWindowsDisks = 8;
     private static readonly System.Collections.ObjectModel.ReadOnlyCollection<MetricCapability> Catalog = Array.AsReadOnly<MetricCapability>([
         new("storage.nvme.temperature", "°C", "NVMe SMART/Health log 0x02", "reported-controller-composite"),
         new("storage.nvme.spare.available", "%", "NVMe SMART/Health log 0x02", "controller-spare-capacity"),
@@ -39,7 +41,8 @@ public sealed class StorageHealthSnapshot
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsWindowsVolume => Observations[0].ProviderId == WindowsProviderId;
     public StorageHealthSnapshot(Guid sessionId, string providerId, long sequence, MeasurementQuality sourceQuality,
-        IReadOnlyList<MetricObservation> observations, WindowsPhysicalDiskDetails? windowsPhysicalDisk = null)
+        IReadOnlyList<MetricObservation> observations, WindowsPhysicalDiskDetails? windowsPhysicalDisk = null,
+        IReadOnlyList<WindowsDiskStatus>? windowsDisks = null)
     {
         ArgumentNullException.ThrowIfNull(observations);
         var windows = observations.Count == WindowsCatalog.Count && observations[0]?.ProviderId == WindowsProviderId;
@@ -75,7 +78,20 @@ public sealed class StorageHealthSnapshot
             !disk.Model.All(character => char.IsAsciiLetterOrDigit(character) || character is ' ' or '-' or '_' or '.' or '(' or ')')))
         { throw new ArgumentException("WindowsPhysicalDiskDetailsInvalid", nameof(windowsPhysicalDisk)); }
         WindowsPhysicalDisk = windowsPhysicalDisk;
+        if (windowsDisks is not null)
+        {
+            if (alias != MappedNvmeAlias || sourceQuality != MeasurementQuality.Measured ||
+                windowsDisks.Count is < 1 or > MaximumWindowsDisks ||
+                windowsDisks.Any(item => item is null || item.Number > 999 || item.BusType > 255 ||
+                    item.HealthStatus is > 2 || item.CapacityBytes == 0) ||
+                windowsDisks.Select(item => item.Number).Distinct().Count() != windowsDisks.Count)
+            { throw new ArgumentException("WindowsDiskListInvalid", nameof(windowsDisks)); }
+            WindowsDisks = Array.AsReadOnly(windowsDisks.ToArray());
+        }
     }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WindowsDiskStatus>? WindowsDisks { get; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public WindowsPhysicalDiskDetails? WindowsPhysicalDisk { get; }
     public int SchemaVersion { get; } = 1;

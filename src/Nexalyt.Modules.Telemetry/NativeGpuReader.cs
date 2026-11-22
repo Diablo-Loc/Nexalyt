@@ -230,6 +230,48 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
 
     private static GpuScalar ReadMemoryTemperature(nint device, string alias)
     {
+        var thermal = ReadMemoryThermalSensor(device, alias);
+        if (thermal.Value is not null) { return thermal; }
+        try
+        {
+            var field = new NvFieldValue { FieldId = 82 }; // NVML_FI_DEV_MEMORY_TEMP
+            var status = nvmlDeviceGetFieldValues(device, 1, ref field);
+            if (status != 0 || field.Status != 0) { return thermal with { Reason = Reason(status != 0 ? status : field.Status) }; }
+            var now = DateTimeOffset.UtcNow;
+            var nowMicroseconds = (now.Ticks - DateTimeOffset.UnixEpoch.Ticks) / 10;
+            if (field.FieldId != 82 || field.Timestamp < nowMicroseconds - 2_000_000 || field.Timestamp > nowMicroseconds)
+            { return thermal with { Reason = "GpuSensorUnavailable" }; }
+            var temp = field.ValueType switch
+            {
+                0 => BitConverter.Int64BitsToDouble((long)field.Value),
+                1 or 2 => (uint)field.Value,
+                3 => field.Value,
+                4 => (long)field.Value,
+                5 => (int)field.Value,
+                _ => double.NaN,
+            };
+            return temp is > 0 and <= 150
+                ? thermal with { Value = temp, Reason = null, TimestampUtc = DateTimeOffset.UnixEpoch.AddTicks(field.Timestamp * 10) }
+                : thermal with { Reason = "GpuValueInvalid" };
+        }
+        catch (EntryPointNotFoundException) { return thermal; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NvFieldValue
+    {
+        public uint FieldId, ScopeId;
+        public long Timestamp, Latency;
+        public uint ValueType, Status;
+        public ulong Value;
+    }
+
+    [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint nvmlDeviceGetFieldValues(nint device, int count, ref NvFieldValue field);
+
+    private static GpuScalar ReadMemoryThermalSensor(nint device, string alias)
+    {
         const PerformanceCounterKind kind = PerformanceCounterKind.NvidiaMemoryTemperature;
         try
         {

@@ -163,9 +163,10 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                 var started = _time.GetTimestamp();
                 uint? diskNumber = null;
                 WindowsPhysicalDiskDetails? disk = null;
+                IReadOnlyList<WindowsDiskStatus>? disks = null;
                 if (reader.MapsWindowsVolume && VolumeHealthReader is { } mappedVolume)
                 {
-                    disk = mappedVolume.Read(cancellationToken, out diskNumber).Disk;
+                    disk = mappedVolume.Read(cancellationToken, out diskNumber, out disks, includeDiskList: reader.SourceQuality == MeasurementQuality.Measured).Disk;
                 }
                 var result = reader.ReadOnce(cancellationToken, diskNumber, disk);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -177,7 +178,8 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                     : Array.AsReadOnly(StorageHealthSnapshot.Capabilities.Select(cap => new MetricObservation(_sessionId, reader.Alias,
                         "decoder-v1", cap, sequence, started, completed, _timestampFrequency, null, 0,
                         new(cap.MetricId, null, cap.Unit, utc, NvmeHealthDecoder.ProviderId, MeasurementQuality.Unavailable, result.Reason))).ToArray());
-                health = new(_sessionId, Id, sequence, reader.SourceQuality, projected, projected.Any(item => item.Measurement.Value is not null) ? disk : null);
+                health = new(_sessionId, Id, sequence, reader.SourceQuality, projected,
+                    projected.Any(item => item.Measurement.Value is not null) ? disk : null, disks);
             }
             cancellationToken.ThrowIfCancellationRequested();
             if (health is null && VolumeHealthReader is { } volumeHealth)

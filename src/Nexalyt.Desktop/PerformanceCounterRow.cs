@@ -104,15 +104,24 @@ public sealed class PerformanceCounterRow
             return;
         }
         if (PerformanceCounterReading.IsNativeGpu(reading.Kind)) { ProjectGpu(reading); return; }
-        if (reading.Kind is PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite)
+        if (PerformanceCounterReading.IsPhysicalDiskRate(reading.Kind) ||
+            reading.Kind is PerformanceCounterKind.OverviewDiskRead or PerformanceCounterKind.OverviewDiskWrite)
         {
-            Name = reading.Kind == PerformanceCounterKind.OverviewDiskRead ? "Tổng đọc các ổ vật lý" : "Tổng ghi các ổ vật lý";
+            Name = reading.Kind switch
+            {
+                PerformanceCounterKind.PhysicalDiskRead => "Tốc độ đọc",
+                PerformanceCounterKind.PhysicalDiskWrite => "Tốc độ ghi",
+                PerformanceCounterKind.OverviewDiskRead => "Tổng đọc các ổ vật lý",
+                _ => "Tổng ghi các ổ vật lý",
+            };
             Unit = "MiB/s";
             var rate = reading.Measurement.Value / 1048576d;
             ValueText = rate is null ? "N/A" : rate is > 0 and < .01 ? "< 0.01" : rate.Value.ToString("0.##", CultureInfo.InvariantCulture);
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
-            Scope = "Tổng tốc độ qua bộ đếm Windows PhysicalDisk. Không ánh xạ vào một phân vùng.";
+            Scope = PerformanceCounterReading.IsPhysicalDiskRate(reading.Kind)
+                ? "Windows PDH PhysicalDisk · số ổ do Windows báo trong phiên. Chưa ghép với SMART."
+                : "Tổng tốc độ qua bộ đếm Windows PhysicalDisk. Không ánh xạ vào một phân vùng.";
             return;
         }
         var gpu = reading.Kind == PerformanceCounterKind.GpuEngineInstance;

@@ -56,7 +56,7 @@ function Assert-NexalytNativeSource {
     $volumeHealthPath = 'src/Nexalyt.Modules.Telemetry/WindowsVolumeHealthReader.cs'
     if ($RelativePath -ceq $volumeHealthPath) {
         $volumeHealthHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10), [string][char]10))))
-        if ($volumeHealthHash -cne '4BA8FB755A0A20F4A0E7281C6512C1318F7217BD73B77BAF9792F4ED528C8DF7') { throw 'Windows volume health source drift: review local queries and exact hash.' }
+        if ($volumeHealthHash -cne '924FAED608EE7447DC3427028EDCD26B9904EFFCCA404B61B578E137D58B4CC8') { throw 'Windows volume health source drift: review local queries and exact hash.' }
     } elseif ($RelativePath -notin @('src/Nexalyt.CollectorHost/Program.cs','src/Nexalyt.Modules.Telemetry/WindowsObservationProvider.cs') -and
         $Content -match '\bWindowsVolumeHealthReader\b') {
         throw "Windows volume health activation outside the owned worker: $RelativePath"
@@ -98,7 +98,7 @@ function Assert-NexalytNativeSource {
     $intelBoundary = 'src/Nexalyt.Modules.Telemetry/IntelUhdObservationProvider.cs'
     if ($RelativePath -ceq $intelBoundary) {
         $intelHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($intelHash -cne '4E9FF352BF6D2220B7CDB83C3A3463310C4040B7DB372D5DCFE8F04BFE44FE23') { throw 'Intel UHD boundary source drift: review read-only ABI, bounds and exact hash.' }
+        if ($intelHash -cne '6FE54F78C8BD06D0881D6CA2F5A577F246756CFE80AF633C99EB5AF51A6C5E46') { throw 'Intel UHD boundary source drift: review read-only ABI, bounds and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bIntelUhdObservationProvider\b') { throw "Intel UHD activation outside reviewed host: $RelativePath" }
@@ -115,7 +115,7 @@ function Assert-NexalytNativeSource {
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne '766CE8E41B904290E697AC1533DC5F7F82BA577BEC624D402A4721CABFC41654') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne 'D366CAF5A11C53ACA183466243C8C65D5695AB63F3B891F56EE7D72B5C17E0BA') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }
