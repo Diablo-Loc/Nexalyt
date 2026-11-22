@@ -113,6 +113,7 @@
     "src/Nexalyt.Desktop/MetricCard.cs",
     "src/Nexalyt.Desktop/RamRecordingSession.cs",
     "src/Nexalyt.Desktop/MetricDial.cs",
+    "src/Nexalyt.Desktop/LiveChartPreferences.cs",
     "src/Nexalyt.Desktop/LivePerformanceChart.cs",
     "src/Nexalyt.Desktop/LivePerformanceTrend.cs",
     "src/Nexalyt.Desktop/MetricHistoryChart.cs",

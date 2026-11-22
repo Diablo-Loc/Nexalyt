@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
@@ -17,6 +18,28 @@ public sealed class LivePerformanceTrendTests
     private static readonly DateTimeOffset Epoch = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
     private static readonly MetricCapability Cpu = new("cpu.utilization", "%", "Fixture", "cpu");
     private static readonly MetricCapability Ram = new("memory.physical.used.percent", "%", "Fixture", "ram");
+
+    [TestMethod]
+    public void ChartPreferencesSurviveReloadAndIgnoreInvalidData()
+    {
+        var directory = Directory.CreateTempSubdirectory("Nexalyt-chart-preferences-");
+        var path = Path.Combine(directory.FullName, "live-chart-v1.dat");
+        try
+        {
+            Assert.AreEqual((byte)15, LiveChartPreferences.Read(directory.FullName));
+            LiveChartPreferences.Write(directory.FullName, 0b1010);
+            Assert.AreEqual((byte)10, LiveChartPreferences.Read(directory.FullName));
+            LiveChartPreferences.Write(directory.FullName, 0);
+            Assert.AreEqual((byte)0, LiveChartPreferences.Read(directory.FullName));
+            File.WriteAllText(path, "invalid");
+            Assert.AreEqual((byte)15, LiveChartPreferences.Read(directory.FullName));
+        }
+        finally
+        {
+            File.Delete(path);
+            directory.Delete();
+        }
+    }
 
     [TestMethod]
     public void SustainedSamplesStayBoundedAndRangeSelectionDoesNotMutateHistory()

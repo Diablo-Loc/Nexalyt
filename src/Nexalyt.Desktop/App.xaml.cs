@@ -33,7 +33,9 @@ public partial class App : Application
         var useNvidiaSensors = product && (args is ["--nvidia-sensors"] || integrated && args.Contains("--nvidia-sensors"));
         var useCpuClockProbe = product && (args is ["--cpu-clock-probe"] || integrated && args.Contains("--cpu-clock-probe"));
         var privatePreview = args.Length == 0 || integrated || useNvidiaSensors || useCpuClockProbe;
-        if (softwareRendering && (integrated || !product && args.Length == 0))
+        // The ordinary dashboard's hardware renderer crossed the private-memory guard
+        // on the qualified hybrid laptop. Keep the explicit modes available for comparisons.
+        if (defaultProductLaunch || softwareRendering && (integrated || !product && args.Length == 0))
         {
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         }
@@ -78,6 +80,7 @@ public partial class App : Application
             recordingStore: lab is { RecordingRoot: { } recordingRoot } ? new RecordingStore(lab.Deployment, recordingRoot) : null,
             continuousMonitoring: continuousMonitoring);
         if (startupFailure is { } failure) { model.SetPreviewStartupFailure(failure); }
+        if (product) { LiveChartPreferences.Attach(model.LiveTrend); }
         var window = new MainWindow(model, developmentLab: lab is not null)
         {
             WriteOverviewEvidence = evidence && integrated && lab is not null,
