@@ -161,12 +161,6 @@ public partial class MainWindow : Window
     private void OnCloseWindow(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
 
-    private void OnShowSystemStatus(object sender, RoutedEventArgs e)
-    {
-        LiveTab.IsSelected = true;
-        MonitorStatusDetails.IsExpanded = true;
-    }
-
     private void OnShowAbout(object sender, RoutedEventArgs e) => AboutTab.IsSelected = true;
     private void OnShowAdvancedDetails(object sender, RoutedEventArgs e) => DetailsTab.IsSelected = true;
 

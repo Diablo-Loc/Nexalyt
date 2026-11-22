@@ -5,7 +5,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="{Binding Title}" Width="1560" Height="880" MinWidth="560" MinHeight="420" WindowStyle="SingleBorderWindow" KeyDown="OnWindowKeyDown"
         WindowStartupLocation="CenterScreen"
-        UseLayoutRounding="True" FocusManager.FocusedElement="{Binding ElementName=RefreshButton}"
+        UseLayoutRounding="True" FocusManager.FocusedElement="{Binding ElementName=DashboardTabs}"
         Style="{DynamicResource Nexalyt.Dashboard}">
   <shell:WindowChrome.WindowChrome>
     <shell:WindowChrome CaptionHeight="53" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
@@ -183,7 +183,7 @@
                 <Style.Triggers><DataTrigger Binding="{Binding NarrowLayout, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
               </Style>
             </StackPanel.Style>
-          <Button Click="OnShowSystemStatus" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Cảnh báo và trạng thái" AutomationProperties.Name="Cảnh báo và trạng thái">
+          <Button Click="OnShowAdvancedDetails" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Trạng thái phiên giám sát" AutomationProperties.Name="Mở trạng thái phiên giám sát">
             <Path Width="17" Height="17" Data="M 1,14 H 15 L 13,11 V 7 A 5,5 0 0 0 3,7 V 11 Z M 6,16 Q 8,19 10,16" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
                   StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" />
           </Button>
@@ -688,54 +688,6 @@
                 <TextBlock Text="{Binding OverviewPowerStatus}" ToolTip="{Binding OverviewPowerStatus}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </DockPanel>
-              <Expander x:Name="MonitorStatusDetails" Header="Chi tiết giám sát">
-                <Expander.Style>
-                  <Style TargetType="Expander" BasedOn="{StaticResource Nexalyt.AdvancedDetails}">
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding IsPrivatePreview}" Value="False"><Setter Property="IsExpanded" Value="True" /></DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Expander.Style>
-                <StackPanel x:Name="RefreshPanel">
-                  <TextBlock Text="{Binding Status}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,5" TextWrapping="Wrap"
-                             AutomationProperties.LiveSetting="Polite" />
-                  <TextBlock TextWrapping="Wrap" Margin="0,0,0,5" AutomationProperties.LiveSetting="Polite">
-                    <TextBlock.Style>
-                      <Style TargetType="TextBlock">
-                        <Setter Property="FontSize" Value="11" />
-                        <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
-                        <Setter Property="Text" Value="{Binding RefreshGuidance}" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding IsUnactivatedPreview}" Value="True">
-                            <Setter Property="Text" Value="Bản xem giao diện chưa có phiên giám sát đang chạy." />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </TextBlock.Style>
-                  </TextBlock>
-                  <WrapPanel Margin="0,0,0,16">
-                    <WrapPanel.Style>
-                      <Style TargetType="WrapPanel">
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding IsPrivatePreview}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </WrapPanel.Style>
-                    <Button x:Name="StartMonitoringButton" Content="_Start Monitoring" Click="OnStartMonitoring" IsEnabled="{Binding CanStartMonitoring}"
-                            AutomationProperties.Name="Start bounded CPU and RAM monitoring" Style="{DynamicResource Nexalyt.ActionButton}" />
-
-                    <Button x:Name="RefreshButton" Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
-                            AutomationProperties.Name="Refresh inactive observations" Style="{DynamicResource Nexalyt.ActionButton}" />
-                    <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
-                            AutomationProperties.Name="Cancel current refresh" Style="{DynamicResource Nexalyt.ActionButton}" />
-                  </WrapPanel>
-                  <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
-                    <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
-                  </Expander>
-                </StackPanel>
-              </Expander>
             </StackPanel>
           </GroupBox>
           </Grid>
@@ -1519,6 +1471,47 @@
           <StackPanel>
       <TextBlock Text="Advanced details" Style="{StaticResource Nexalyt.PageTitle}" />
       <TextBlock Text="Inspect collector status, safety limits and session diagnostics." Style="{StaticResource Nexalyt.PageSubtitle}" />
+      <GroupBox Header="Trạng thái phiên giám sát" Margin="0,0,0,12">
+        <StackPanel x:Name="RefreshPanel">
+          <TextBlock Text="{Binding Status}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,5" TextWrapping="Wrap"
+                     AutomationProperties.LiveSetting="Polite" />
+          <TextBlock TextWrapping="Wrap" Margin="0,0,0,5" AutomationProperties.LiveSetting="Polite">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
+                <Setter Property="Text" Value="{Binding RefreshGuidance}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsUnactivatedPreview}" Value="True">
+                    <Setter Property="Text" Value="Bản xem giao diện chưa có phiên giám sát đang chạy." />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <WrapPanel Margin="0,0,0,16">
+            <WrapPanel.Style>
+              <Style TargetType="WrapPanel">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsPrivatePreview}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </WrapPanel.Style>
+            <Button x:Name="StartMonitoringButton" Content="_Start Monitoring" Click="OnStartMonitoring" IsEnabled="{Binding CanStartMonitoring}"
+                    AutomationProperties.Name="Start bounded CPU and RAM monitoring" Style="{DynamicResource Nexalyt.ActionButton}" />
+
+            <Button x:Name="RefreshButton" Content="_Refresh" Click="OnRefresh" IsEnabled="{Binding CanRefresh}"
+                    AutomationProperties.Name="Refresh inactive observations" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <Button Content="_Cancel refresh" Click="OnCancel" IsEnabled="{Binding CanCancel}"
+                    AutomationProperties.Name="Cancel current refresh" Style="{DynamicResource Nexalyt.ActionButton}" />
+          </WrapPanel>
+          <Expander Header="Advanced Details — monitor" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <TextBlock Text="{Binding ReadingSummary}" TextWrapping="Wrap" />
+          </Expander>
+        </StackPanel>
+      </GroupBox>
       <Expander Header="Collector and diagnostics" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
         <StackPanel>
           <TextBlock Text="{Binding CollectorLifecycleStatus}" TextWrapping="Wrap" Margin="0,0,0,4" />

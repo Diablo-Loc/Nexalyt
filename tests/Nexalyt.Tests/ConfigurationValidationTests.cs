@@ -340,7 +340,10 @@ public sealed partial class ConfigurationValidationTests
         { Assert.IsNotNull(theme.Descendants().Single(element => element.Attribute(xaml + "Key")?.Value == "Nexalyt." + key + "Brush")); }
         Assert.IsFalse(theme.Descendants().Any(element => element.Name.LocalName is "Storyboard" or "DropShadowEffect" or "BlurEffect"));
         Assert.AreEqual("True", document.Root.Attribute("UseLayoutRounding")!.Value);
-        Assert.AreEqual("{Binding ElementName=RefreshButton}", document.Root.Attribute("FocusManager.FocusedElement")!.Value);
+        Assert.AreEqual("{Binding ElementName=DashboardTabs}", document.Root.Attribute("FocusManager.FocusedElement")!.Value);
+        var monitoringDetails = document.Descendants().Single(element => element.Attribute(xaml + "Name")?.Value == "RefreshPanel");
+        Assert.IsTrue(monitoringDetails.Ancestors().Any(element => element.Attribute(xaml + "Name")?.Value == "DetailsTab"));
+        Assert.IsFalse(document.Descendants().Any(element => element.Attribute(xaml + "Name")?.Value == "MonitorStatusDetails"));
         foreach (var grid in document.Descendants().Where(element => element.Name.LocalName == "DataGrid"))
         { Assert.AreEqual("Once", grid.Attribute("KeyboardNavigation.TabNavigation")!.Value); }
         var manifest = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/app.manifest"));
