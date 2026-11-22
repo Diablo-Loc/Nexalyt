@@ -264,8 +264,10 @@ public sealed partial class MainViewModel
                 PerformanceCounterKind.NvidiaUtilization => "Tải nhân GPU",
                 PerformanceCounterKind.NvidiaMemoryActivity => "Hoạt động đọc/ghi bộ nhớ GPU",
                 PerformanceCounterKind.NvidiaMemoryTemperature => "Nhiệt bộ nhớ GPU",
+                PerformanceCounterKind.NvidiaMemoryJunctionTemperature => "Nhiệt VRAM · Junction",
+                PerformanceCounterKind.NvidiaHotspotTemperature => "Nhiệt điểm nóng GPU",
                 PerformanceCounterKind.NvidiaFanRpm => "Quạt GPU · RPM cao nhất do driver báo",
-                PerformanceCounterKind.NvidiaTemperature => "Nhiệt nhân GPU",
+                PerformanceCounterKind.NvidiaTemperature or PerformanceCounterKind.NvidiaNvapiCoreTemperature => "Nhiệt nhân GPU",
                 PerformanceCounterKind.NvidiaPower => "Công suất GPU",
                 PerformanceCounterKind.NvidiaCoreClock => "Xung nhân GPU",
                 PerformanceCounterKind.NvidiaMemoryClock => "Xung bộ nhớ GPU",
@@ -293,9 +295,13 @@ public sealed partial class MainViewModel
         foreach (var nvidia in CounterRows.Where(row => row.Observation.Kind == PerformanceCounterKind.NvidiaUtilization))
         {
             var group = GpuGroup(nvidia.Observation.Alias);
-            AddRow(groups, group, UnsupportedSensor("Nhiệt điểm nóng GPU", "°C"));
             if (!CounterRows.Any(row => row.Observation.Alias == nvidia.Observation.Alias &&
-                row.Observation.Kind == PerformanceCounterKind.NvidiaMemoryTemperature))
+                row.Observation.Kind == PerformanceCounterKind.NvidiaHotspotTemperature))
+            {
+                AddRow(groups, group, UnsupportedSensor("Nhiệt điểm nóng GPU", "°C"));
+            }
+            if (!CounterRows.Any(row => row.Observation.Alias == nvidia.Observation.Alias &&
+                row.Observation.Kind is PerformanceCounterKind.NvidiaMemoryTemperature or PerformanceCounterKind.NvidiaMemoryJunctionTemperature))
             {
                 AddRow(groups, group, UnsupportedSensor("Nhiệt bộ nhớ GPU", "°C"));
             }

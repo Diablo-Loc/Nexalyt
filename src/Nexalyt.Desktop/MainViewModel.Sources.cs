@@ -299,15 +299,18 @@ public sealed partial class MainViewModel
         "GpuValueInvalid" => "Giá trị nguồn trả về không hợp lệ.",
         "GpuPowerReferenceUnavailable" => "Không đọc được giới hạn của nguồn để kiểm tra số đo công suất.",
         "GpuSensorUnsupported" => "Driver không cung cấp chỉ số này qua nguồn đang dùng.",
-        null when GpuValue(kind).HasValue => "Nguồn NVIDIA NVML · số đo của GPU đang chọn.",
+        null when FindOverviewGpuCounter(kind) is { Observation.Measurement.Value: not null } row => $"Nguồn {row.Observation.Measurement.Source} · số đo của GPU đang chọn.",
         _ when _counterError == "CounterSourceExpired" => "Số đo trước đã hết hạn.",
         _ when LiveIndicator != "Live" => "Chưa có mẫu Live.",
         _ when !SelectedOverviewGpu.UsesNvml => "Nguồn Windows của adapter này chưa cung cấp cảm biến. NVML chỉ đọc adapter NVIDIA đã xác minh khi được bật.",
         _ => "Nguồn NVIDIA chưa trả mẫu hợp lệ.",
     };
-    public string OverviewGpuThermalHint => IntelUhdHint("temperature") ?? GpuSensorHint(PerformanceCounterKind.NvidiaTemperature);
+    private PerformanceCounterKind OverviewNvidiaTemperatureKind =>
+        GpuValue(PerformanceCounterKind.NvidiaNvapiCoreTemperature).HasValue
+            ? PerformanceCounterKind.NvidiaNvapiCoreTemperature : PerformanceCounterKind.NvidiaTemperature;
+    public string OverviewGpuThermalHint => IntelUhdHint("temperature") ?? GpuSensorHint(OverviewNvidiaTemperatureKind);
     public string OverviewGpuPowerHint => IntelUhdHint("power") ?? GpuSensorHint(PerformanceCounterKind.NvidiaPower);
-    public string OverviewGpuTemperature => IntelUhdText("temperature") ?? FormatGpuValue(PerformanceCounterKind.NvidiaTemperature, "°C");
+    public string OverviewGpuTemperature => IntelUhdText("temperature") ?? FormatGpuValue(OverviewNvidiaTemperatureKind, "°C");
     public string OverviewGpuPower => IntelUhdText("power") ?? FormatGpuValue(PerformanceCounterKind.NvidiaPower, "W");
     public string OverviewGpuClock => IntelUhdText("clock") ?? FormatGpuValue(PerformanceCounterKind.NvidiaCoreClock, "MHz");
     public string OverviewGpuClockHint => IntelUhdHint("clock") ?? $"Xung nhân · {OverviewGpuClock}\nXung bộ nhớ · {FormatGpuValue(PerformanceCounterKind.NvidiaMemoryClock, "MHz")}\n{GpuSensorHint(PerformanceCounterKind.NvidiaCoreClock)}";

@@ -538,6 +538,36 @@ public sealed class NativeGpuTests
         Assert.AreEqual("GpuSensorAccessDenied", WindowsNativeGpuApi.PowerReading(alias, 4, 0, 140_000).Reason);
     }
 
+    [TestMethod]
+    public void ExtendedNvidiaThermalsDecodeFixedPointAndKeepTheirSource()
+    {
+        Assert.AreEqual<double?>(49.40625, WindowsNativeGpuApi.DecodeNvidiaExtendedTemperature(12648));
+        Assert.AreEqual<double?>(62, WindowsNativeGpuApi.DecodeNvidiaExtendedTemperature(15872));
+        Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaExtendedTemperature(0));
+        Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaExtendedTemperature(-1));
+        Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaExtendedTemperature(150 * 256 + 1));
+
+        var coreSample = new int[17];
+        coreSample[1] = 1;
+        coreSample[5] = 42;
+        coreSample[6] = 1;
+        Assert.AreEqual<int?>(42, WindowsNativeGpuApi.DecodeNvidiaCoreTemperature(coreSample));
+        coreSample[1] = 2;
+        coreSample[10] = 45;
+        coreSample[11] = 1;
+        Assert.IsNull(WindowsNativeGpuApi.DecodeNvidiaCoreTemperature(coreSample));
+
+        var rows = new SuppliedApi([
+            new(PerformanceCounterKind.NvidiaHotspotTemperature, "nvml-gpu-00", 49.40625),
+            new(PerformanceCounterKind.NvidiaMemoryJunctionTemperature, "nvml-gpu-00", 62)]);
+        using var reader = new NativeGpuReader(rows, TimeProvider.System, MeasurementQuality.Measured);
+        var capture = reader.Capture(Guid.NewGuid(), "windows-system/v1", 1, CancellationToken.None);
+        Assert.HasCount(2, capture.Readings);
+        Assert.AreEqual("gpu.nvidia.hotspot.temperature", capture.Readings[0].Measurement.MetricId);
+        Assert.AreEqual("gpu.nvidia.memory.junction.temperature", capture.Readings[1].Measurement.MetricId);
+        Assert.IsTrue(capture.Readings.All(row => row.Measurement.Source == "NVIDIA.NVAPI/v1" && row.Alias == "nvml-gpu-00"));
+    }
+
     private sealed class SuppliedApi(IReadOnlyList<GpuScalar> values) : INativeGpuApi
     {
         internal int Reads, Disposals;

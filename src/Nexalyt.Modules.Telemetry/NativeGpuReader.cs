@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Text;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
@@ -96,6 +97,8 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         internal long? PreviousTick { get; set; }
     }
     private bool _opened, _nvmlOpened, _disposed;
+    private NvidiaExtendedThermals? _nvidiaThermals;
+    private bool _nvidiaThermalCleanupFailed;
     private GpuScalar[]? _battery;
     private long _batteryTick;
 
@@ -151,7 +154,9 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             Add(result, PerformanceCounterKind.NvidiaMemoryUsed, alias,
                 status == 0 && memory.Used <= memory.Total ? memory.Used : null, status == 0 && memory.Used > memory.Total ? "GpuValueInvalid" : Reason(status));
             status = nvmlDeviceGetTemperature(device, 0, out var temperature);
-            result.Add(TemperatureReading(alias, status, temperature));
+            var coreTemperature = TemperatureReading(alias, status, temperature);
+            result.Add(coreTemperature.Value is null && _nvidiaThermals?.TryReadCore(alias) is { } coreFallback
+                ? coreFallback : coreTemperature);
             status = nvmlDeviceGetClockInfo(device, 0, out var core);
             Add(result, PerformanceCounterKind.NvidiaCoreClock, alias, status == 0 ? core : null, Reason(status));
             status = nvmlDeviceGetClockInfo(device, 2, out var clock);
@@ -170,7 +175,16 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             Add(result, PerformanceCounterKind.NvidiaMemoryActivity, alias, status == 0 ? utilization.Memory : null, Reason(status));
             if (mapOverviewAdapters)
             {
-                result.Add(ReadMemoryTemperature(device, alias));
+                if (_nvidiaThermals is { } thermals)
+                {
+                    var (hotspot, junction) = thermals.Read(alias);
+                    result.Add(hotspot);
+                    result.Add(junction.Value.HasValue ? junction : ReadMemoryTemperature(device, alias));
+                }
+                else
+                {
+                    result.Add(ReadMemoryTemperature(device, alias));
+                }
                 result.Add(ReadFanMaximum(device, alias, token));
             }
         }
@@ -450,6 +464,10 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                 var maximumPower = status == 0 && device != 0 ? ReadMaximumPower(device) : null;
                 var name = cardSensors && status == 0 && device != 0 ? ReadNvidiaName(device) : null;
                 _nvidia.Add((status == 0 ? device : 0, "nvml-gpu-" + index.ToString("D2", CultureInfo.InvariantCulture), Reason(status), maximumPower, name));
+                if (mapOverviewAdapters && count == 1 && status == 0 && device != 0)
+                {
+                    _nvidiaThermals = NvidiaExtendedThermals.TryOpen(device, token, out _nvidiaThermalCleanupFailed);
+                }
             }
         }
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { }
@@ -595,11 +613,16 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
     {
         if (_disposed) { return; }
         _disposed = true;
-        var failed = false;
+        var failed = _nvidiaThermalCleanupFailed;
+        if (_nvidiaThermals is { } thermals)
+        {
+            failed |= !thermals.Close();
+            _nvidiaThermals = null;
+        }
         if (_nvmlOpened)
         {
             _nvmlOpened = false;
-            try { failed = nvmlShutdown() != 0; }
+            try { failed |= nvmlShutdown() != 0; }
             catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { failed = true; }
         }
         foreach (var (adapter, _, _, _, _) in _adapters) { try { Marshal.FinalReleaseComObject(adapter); } catch (COMException) { failed = true; } }
@@ -609,6 +632,177 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         if (_factory is not null) { try { Marshal.FinalReleaseComObject(_factory); } catch (COMException) { failed = true; } _factory = null; }
         if (failed) { throw new IOException("GpuCleanupUnconfirmed"); }
     }
+    internal static double? DecodeNvidiaExtendedTemperature(int raw) =>
+        raw is > 0 and <= 150 * 256 ? raw / 256d : null;
+
+    internal static int? DecodeNvidiaCoreTemperature(ReadOnlySpan<int> sample)
+    {
+        if (sample.Length != 17 || sample[1] is < 1 or > 3) { return null; }
+        int? value = null;
+        for (var index = 0; index < sample[1]; index++)
+        {
+            var offset = 2 + 5 * index;
+            if (sample[offset + 4] != 1) { continue; }
+            var current = sample[offset + 3];
+            if (value.HasValue || current is <= 0 or > 150) { return null; }
+            value = current;
+        }
+        return value;
+    }
+
+    // The private thermal layout is qualified only for this board and exact driver DLL.
+    // Both libraries must independently enumerate one device and agree on the PCI identity.
+    private sealed class NvidiaExtendedThermals
+    {
+        private readonly FileStream _lease;
+        private readonly nint _gpu;
+        private readonly ReadThermals _read;
+        private readonly ReadCoreThermal? _readCore;
+        private readonly Control _unload;
+
+        private NvidiaExtendedThermals(FileStream lease, nint gpu, ReadThermals read, ReadCoreThermal? readCore, Control unload)
+        {
+            _lease = lease;
+            _gpu = gpu;
+            _read = read;
+            _readCore = readCore;
+            _unload = unload;
+        }
+
+        private const uint QualifiedDevice = 0x28E010DE;
+        private const uint QualifiedSubsystem = 0x170F1025;
+        private const string QualifiedDigest = "24B2BD04AD44855A92F541B42970EEB345ECB9BB9A542C8201FAA3E165A0403A";
+        private readonly int[] _sample = new int[42];
+        private readonly int[] _coreSample = new int[17];
+
+        internal static NvidiaExtendedThermals? TryOpen(nint nvmlDevice, CancellationToken token, out bool cleanupFailed)
+        {
+            FileStream? held = null;
+            Control? shutdown = null;
+            var initialized = false;
+            cleanupFailed = false;
+            try
+            {
+                var path = Path.Combine(Environment.SystemDirectory, "nvapi64.dll");
+                CollectorDeployment.RejectReparsePath(path);
+                held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (held.Length is < 1 or > 64 * 1024 * 1024 ||
+                    !CryptographicOperations.FixedTimeEquals(SHA256.HashData(held), Convert.FromHexString(QualifiedDigest)))
+                { return null; }
+
+                token.ThrowIfCancellationRequested();
+                if (nvmlDeviceGetPciInfo_v3(nvmlDevice, out var nvml) != 0 ||
+                    nvml.Domain != 0 || nvml.DeviceId != QualifiedDevice || nvml.SubsystemId != QualifiedSubsystem)
+                { return null; }
+
+                var init = Resolve<Control>(0x0150E828);
+                shutdown = Resolve<Control>(0xD22BDD7E);
+                var enumerate = Resolve<EnumerateGpu>(0xE5AC921F);
+                var pci = Resolve<ReadPci>(0x2DDFB66E);
+                var bus = Resolve<ReadPciPosition>(0x1BE0B8E5);
+                var slot = Resolve<ReadPciPosition>(0x2A0A350F);
+                var thermal = Resolve<ReadThermals>(0x65FE3AAD);
+                if (init is null || shutdown is null || enumerate is null || pci is null ||
+                    bus is null || slot is null || thermal is null || init() != 0)
+                { return null; }
+                initialized = true;
+                var handles = new nint[64];
+                if (enumerate(handles, out var count) != 0 || count != 1 || handles[0] == 0 ||
+                    pci(handles[0], out var device, out var subsystem, out var revision, out _) != 0 ||
+                    device != nvml.DeviceId || subsystem != nvml.SubsystemId || revision != 0xA1 ||
+                    bus(handles[0], out var nvapiBus) != 0 || nvapiBus != nvml.Bus ||
+                    slot(handles[0], out var nvapiSlot) != 0 || nvapiSlot != nvml.Device)
+                { return null; }
+
+                token.ThrowIfCancellationRequested();
+                var reader = new NvidiaExtendedThermals(held, handles[0], thermal, Resolve<ReadCoreThermal>(0xE3640A56), shutdown);
+                held = null;
+                initialized = false;
+                return reader;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+            { return null; }
+            finally
+            {
+                try
+                {
+                    if (initialized) { cleanupFailed = shutdown!() != 0; }
+                }
+                finally { held?.Dispose(); }
+            }
+        }
+
+        internal GpuScalar? TryReadCore(string alias)
+        {
+            if (_readCore is null) { return null; }
+            Array.Clear(_coreSample);
+            _coreSample[0] = 68 | (2 << 16);
+            if (_readCore(_gpu, 15, _coreSample) != 0) { return null; }
+            var temperature = DecodeNvidiaCoreTemperature(_coreSample);
+            return temperature is { } value ? new(PerformanceCounterKind.NvidiaNvapiCoreTemperature, alias, value) : null;
+        }
+
+        internal (GpuScalar Hotspot, GpuScalar Junction) Read(string alias)
+        {
+            Array.Clear(_sample);
+            _sample[0] = 168 | (2 << 16);
+            _sample[1] = 0x82;
+            var status = _read(_gpu, _sample);
+            return (Reading(PerformanceCounterKind.NvidiaHotspotTemperature, 11),
+                Reading(PerformanceCounterKind.NvidiaMemoryJunctionTemperature, 17));
+
+            GpuScalar Reading(PerformanceCounterKind kind, int channel)
+            {
+                var value = status == 0 ? DecodeNvidiaExtendedTemperature(_sample[channel]) : null;
+                return new(kind, alias, value, value is not null ? null :
+                    status == 0 ? "GpuValueInvalid" : status == -104 ? "GpuSensorUnsupported" : "GpuSensorUnavailable");
+            }
+        }
+
+        internal bool Close()
+        {
+            try { return _unload() == 0; }
+            finally { _lease.Dispose(); }
+        }
+
+        private static T? Resolve<T>(uint id) where T : Delegate
+        {
+            var address = nvapi_QueryInterface(id);
+            return address == 0 ? null : Marshal.GetDelegateForFunctionPointer<T>(address);
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int Control();
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int EnumerateGpu([Out, MarshalAs(UnmanagedType.LPArray, SizeConst = 64)] nint[] handles, out int count);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int ReadPci(nint gpu, out uint device, out uint subsystem, out uint revision, out uint externalDevice);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int ReadPciPosition(nint gpu, out uint value);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int ReadThermals(nint gpu, [In, Out, MarshalAs(UnmanagedType.LPArray, SizeConst = 42)] int[] buffer);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int ReadCoreThermal(nint gpu, int target, [In, Out, MarshalAs(UnmanagedType.LPArray, SizeConst = 17)] int[] buffer);
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 68)]
+    private struct NvPciInfo
+    {
+        [FieldOffset(16)] public uint Domain;
+        [FieldOffset(20)] public uint Bus;
+        [FieldOffset(24)] public uint Device;
+        [FieldOffset(28)] public uint DeviceId;
+        [FieldOffset(32)] public uint SubsystemId;
+    }
+
+    [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint nvmlDeviceGetPciInfo_v3(nint device, out NvPciInfo pci);
+    [DllImport("nvapi64.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint nvapi_QueryInterface(uint id);
+
     [StructLayout(LayoutKind.Sequential)] private struct NvMemory { public ulong Total, Free, Used; }
     [StructLayout(LayoutKind.Sequential)] private struct NvUtil { public uint Gpu, Memory; }
     [DllImport("dxcore.dll", ExactSpelling = true)]

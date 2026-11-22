@@ -8,7 +8,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeBoundaryTests
 {
-    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhGetFormattedCounterArrayW", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "NtSetInformationFile", "DXCoreCreateAdapterFactory", "nvmlInitWithFlags", "nvmlShutdown", "nvmlDeviceGetCount_v2", "nvmlDeviceGetHandleByIndex_v2", "nvmlDeviceGetMemoryInfo", "nvmlDeviceGetTemperature", "nvmlDeviceGetClockInfo", "nvmlDeviceGetPowerUsage", "nvmlDeviceGetPowerManagementLimitConstraints", "nvmlDeviceGetUtilizationRates", "nvmlDeviceGetName", "CallNtPowerInformation", "DisplayConfigGetDeviceInfo", "CM_Get_Device_Interface_PropertyW", "CM_Locate_DevNodeW", "CM_Get_DevNode_PropertyW", "ctlInit", "ctlEnumerateDevices", "ctlGetDeviceProperties", "ctlPowerTelemetryGet", "ctlClose", "ctlEnumTemperatureSensors", "ctlTemperatureGetProperties", "ctlTemperatureGetState", "nvmlDeviceGetFieldValues", "nvmlDeviceGetThermalSettings", "nvmlDeviceGetNumFans", "nvmlDeviceGetFanSpeedRPM", "SetupDiGetClassDevsW", "SetupDiEnumDeviceInterfaces", "SetupDiGetDeviceInterfaceDetailW", "SetupDiDestroyDeviceInfoList", "CreateFileW", "DeviceIoControl"];
+    private static readonly string[] ImportNames = ["GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetActiveProcessorGroupCount", "EnumDisplayDevicesW", "PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhGetCounterInfoW", "PdhExpandWildCardPathW", "PdhAddCounterW", "PdhRemoveCounter", "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhGetFormattedCounterArrayW", "PdhCloseQuery", "CreateFileW", "DeviceIoControl", "CreateFileW", "NtCreateFile", "GetFileInformationByHandleEx", "GetKernelObjectSecurity", "NtSetInformationFile", "DXCoreCreateAdapterFactory", "nvmlInitWithFlags", "nvmlShutdown", "nvmlDeviceGetCount_v2", "nvmlDeviceGetHandleByIndex_v2", "nvmlDeviceGetMemoryInfo", "nvmlDeviceGetTemperature", "nvmlDeviceGetClockInfo", "nvmlDeviceGetPowerUsage", "nvmlDeviceGetPowerManagementLimitConstraints", "nvmlDeviceGetUtilizationRates", "nvmlDeviceGetName", "CallNtPowerInformation", "DisplayConfigGetDeviceInfo", "CM_Get_Device_Interface_PropertyW", "CM_Locate_DevNodeW", "CM_Get_DevNode_PropertyW", "ctlInit", "ctlEnumerateDevices", "ctlGetDeviceProperties", "ctlPowerTelemetryGet", "ctlClose", "ctlEnumTemperatureSensors", "ctlTemperatureGetProperties", "ctlTemperatureGetState", "nvmlDeviceGetFieldValues", "nvmlDeviceGetThermalSettings", "nvmlDeviceGetNumFans", "nvmlDeviceGetFanSpeedRPM", "nvmlDeviceGetPciInfo_v3", "nvapi_QueryInterface", "SetupDiGetClassDevsW", "SetupDiEnumDeviceInterfaces", "SetupDiGetDeviceInterfaceDetailW", "SetupDiDestroyDeviceInfoList", "CreateFileW", "DeviceIoControl"];
     private static readonly string[] ReaderNames = ["ReadCpu", "ReadPhysicalMemory", "ReadBattery"];
     private static Type Boundary => typeof(InactiveMeasurementProvider).Assembly.GetType(
         "Nexalyt.Modules.Telemetry.WindowsSystemReader", throwOnError: true)!;
@@ -73,11 +73,12 @@ public sealed class NativeBoundaryTests
             {
                 var dx = method.Name == "DXCoreCreateAdapterFactory";
                 var cpu = method.Name == "CallNtPowerInformation";
+                var nvapi = method.Name == "nvapi_QueryInterface";
                 Assert.IsTrue(method.IsPrivate && method.IsStatic);
-                Assert.AreEqual(dx ? "dxcore.dll" : cpu ? "powrprof.dll" : "nvml.dll", import!.Value);
+                Assert.AreEqual(dx ? "dxcore.dll" : cpu ? "powrprof.dll" : nvapi ? "nvapi64.dll" : "nvml.dll", import!.Value);
                 Assert.IsTrue(import.ExactSpelling); Assert.IsFalse(import.SetLastError);
                 Assert.AreEqual(method.Name, import.EntryPoint);
-                Assert.AreEqual(dx || cpu ? typeof(int) : typeof(uint), method.ReturnType);
+                Assert.AreEqual(dx || cpu ? typeof(int) : nvapi ? typeof(nint) : typeof(uint), method.ReturnType);
                 Assert.AreEqual(dx || cpu ? CallingConvention.Winapi : CallingConvention.Cdecl, import.CallingConvention);
                 Assert.AreEqual(DllImportSearchPath.System32, method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>()!.Paths);
                 continue;

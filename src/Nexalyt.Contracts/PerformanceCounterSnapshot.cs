@@ -22,7 +22,7 @@ public enum PerformanceCounterKind
     OverviewProcessGpu, OverviewDiskRead, OverviewDiskWrite, OverviewAdapterGpuLoad, OverviewAdapterSharedBytes, OverviewAdapterDedicatedBytes, LogicalProcessorUtilization, WindowsPdhReportedFrequency, WindowsPdhProcessorPerformance,
     NvidiaMemoryActivity, AcpiThermalZoneTemperature, NvidiaMemoryTemperature, NvidiaFanRpm,
     BatteryVoltage, BatteryDesignCapacity, BatteryFullCapacity, BatteryWear,
-    PhysicalDiskRead, PhysicalDiskWrite
+    PhysicalDiskRead, PhysicalDiskWrite, NvidiaHotspotTemperature, NvidiaMemoryJunctionTemperature, NvidiaNvapiCoreTemperature
 }
 
 public sealed class PerformanceCounterReading
@@ -49,6 +49,9 @@ public sealed class PerformanceCounterReading
         PerformanceCounterKind.NvidiaMemoryActivity => ("gpu.nvidia.memory.activity", "%", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.AcpiThermalZoneTemperature => ("thermal.acpi.zone.temperature", "°C", "Windows.PDH/v1"),
         PerformanceCounterKind.NvidiaMemoryTemperature => ("gpu.nvidia.memory.temperature", "°C", "NVIDIA.NVML/v1"),
+        PerformanceCounterKind.NvidiaNvapiCoreTemperature => ("gpu.nvidia.nvapi.core.temperature", "°C", "NVIDIA.NVAPI/v1"),
+        PerformanceCounterKind.NvidiaHotspotTemperature => ("gpu.nvidia.hotspot.temperature", "°C", "NVIDIA.NVAPI/v1"),
+        PerformanceCounterKind.NvidiaMemoryJunctionTemperature => ("gpu.nvidia.memory.junction.temperature", "°C", "NVIDIA.NVAPI/v1"),
         PerformanceCounterKind.NvidiaFanRpm => ("gpu.nvidia.fan.rpm.maximum", "RPM", "NVIDIA.NVML/v1"),
         PerformanceCounterKind.BatteryVoltage => ("battery.voltage", "V", "Windows.BatteryClass/v1"),
         PerformanceCounterKind.BatteryDesignCapacity => ("battery.capacity.design", "mWh", "Windows.BatteryClass/v1"),
@@ -76,7 +79,8 @@ public sealed class PerformanceCounterReading
     };
     public static bool IsNvidia(PerformanceCounterKind kind) => kind is
         >= PerformanceCounterKind.NvidiaMemoryTotal and <= PerformanceCounterKind.NvidiaUtilization or
-        PerformanceCounterKind.NvidiaMemoryActivity or PerformanceCounterKind.NvidiaMemoryTemperature or PerformanceCounterKind.NvidiaFanRpm;
+        PerformanceCounterKind.NvidiaMemoryActivity or PerformanceCounterKind.NvidiaMemoryTemperature or PerformanceCounterKind.NvidiaFanRpm or
+        PerformanceCounterKind.NvidiaHotspotTemperature or PerformanceCounterKind.NvidiaMemoryJunctionTemperature or PerformanceCounterKind.NvidiaNvapiCoreTemperature;
     public static bool IsBatterySensor(PerformanceCounterKind kind) =>
         kind is >= PerformanceCounterKind.BatteryVoltage and <= PerformanceCounterKind.BatteryWear;
     public static bool IsNativeGpu(PerformanceCounterKind kind) => IsNvidia(kind) ||
