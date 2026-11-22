@@ -85,14 +85,22 @@ public partial class App : Application
         {
             WriteOverviewEvidence = evidence && integrated && lab is not null,
             IntelUhdDeployment = lab?.IntelUhdDeployment,
-            EnableIntelCpu = useIntelCpu && lab is not null,
-            EnableDimm = useDimm && integrated && lab is not null,
+            EnableIntelCpu = useIntelCpu && lab is not null && SupportsIntelCpu(overview.ProcessorModel),
+            EnableDimm = useDimm && integrated && lab is not null && SupportsAcerDimm(overview.Baseboard),
         };
         MainWindow = window;
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }
         if (lab is { AutomatedTrial: true }) { await window.RunDevelopmentTrialAsync(); }
     }
+
+    // The installed elevated helpers are qualified for these targets. Missing inventory must
+    // leave standard monitoring active and must not trigger a speculative UAC prompt.
+    internal static bool SupportsIntelCpu(string? model) =>
+        model?.Contains("i5-13500HX", StringComparison.OrdinalIgnoreCase) == true;
+
+    internal static bool SupportsAcerDimm(string? board) =>
+        board?.Contains("Compass_RTX", StringComparison.OrdinalIgnoreCase) == true;
 
     internal static string[] ResolveStartupArgs(string[] args, bool product) =>
         product && args.Length == 0

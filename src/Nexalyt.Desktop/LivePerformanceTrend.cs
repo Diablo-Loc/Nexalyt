@@ -44,6 +44,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
     private string? _diskAlias;
     private int _minutes = 1;
     private int _startIndex;
+    private bool _presentationActive = true;
     private int _cpuIndex = -1, _ramIndex = -1;
     private bool _cpu = true, _ram = true, _gpu = true, _disk = true;
     private readonly TrendStatistics[] _stats = new TrendStatistics[SeriesCount];
@@ -267,6 +268,13 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
         InvalidatePlot();
     }
 
+    internal void SetPresentationActive(bool active)
+    {
+        if (_presentationActive == active) { return; }
+        _presentationActive = active;
+        if (active) { UpdateWindow(); }
+    }
+
     private void UpdateWindow()
     {
         _startIndex = 0;
@@ -278,6 +286,8 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
                 _startIndex++;
             }
         }
+
+        if (!_presentationActive) { return; }
 
         Array.Clear(_stats);
         for (var i = 0; i < Count; i++)

@@ -1549,6 +1549,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             $"{(synthetic ? "Supplied test samples" : "Historical measured samples")}: Min {minimum:G6} | Max {maximum:G6} | Avg (sample mean) {mean:G6} {unit} | {count}/{readings.Count} numeric. Not time-weighted or Live.");
     }
 
+    internal void SetLiveTrendVisible(bool visible) => LiveTrend.SetPresentationActive(visible);
+
     private void NotifyHistory()
     {
         LiveTrend.SetSnapshot(_historySnapshot);

@@ -595,16 +595,16 @@
               </Grid>
               <ItemsControl ItemsSource="{Binding ProcessResources}" AutomationProperties.Name="Tối đa năm nhóm tên tiến trình theo RAM cư trú">
                 <ItemsControl.ItemTemplate>
-                  <DataTemplate DataType="{x:Type local:ProcessResourceRow}">
+                  <DataTemplate DataType="{x:Type local:ProcessResourceDisplay}">
                     <Border Padding="0,3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Nexalyt.BorderBrush}">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="58" /><ColumnDefinition Width="94" /><ColumnDefinition Width="49" /></Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" />
-                        <TextBlock Grid.Column="1" Text="{Binding CpuDisplay}" HorizontalAlignment="Right"
-                                   Foreground="{DynamicResource Nexalyt.AccentBrush}" ToolTip="{Binding CpuHint}" />
-                        <TextBlock Grid.Column="2" Text="{Binding WorkingSetDisplay}" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
-                        <TextBlock Grid.Column="3" Text="{Binding GpuDisplay}" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.MutedBrush}"
-                                   ToolTip="{Binding GpuHint}" />
+                        <TextBlock Text="{Binding Reading.DisplayName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Reading.DisplayName}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Reading.CpuDisplay}" HorizontalAlignment="Right"
+                                   Foreground="{DynamicResource Nexalyt.AccentBrush}" ToolTip="{Binding Reading.CpuHint}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Reading.WorkingSetDisplay}" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                        <TextBlock Grid.Column="3" Text="{Binding Reading.GpuDisplay}" HorizontalAlignment="Right" Foreground="{DynamicResource Nexalyt.MutedBrush}"
+                                   ToolTip="{Binding Reading.GpuHint}" />
                       </Grid>
                     </Border>
                   </DataTemplate>
@@ -1021,7 +1021,7 @@
               <TextBlock Text="Số đo theo thiết bị. Min, Max và Trung bình dùng mẫu hợp lệ. Cảm biến Intel và DDR5 nâng cao tính từ lúc mở trang, các bộ đếm còn lại dùng lịch sử Live."
                          Style="{StaticResource Nexalyt.PageSubtitle}" />
               <StackPanel Margin="0,8,0,0">
-                <Button x:Name="AcerReadButton" Content="Đọc cảm biến Acer và PCH" HorizontalAlignment="Left" Click="OnReadAcerSensors"
+                <Button x:Name="AcerReadButton" Content="_Đọc cảm biến Acer và PCH" AutomationProperties.Name="Đọc cảm biến Acer và PCH" HorizontalAlignment="Left" Click="OnReadAcerSensors"
                         Style="{DynamicResource Nexalyt.ActionButton}" ToolTip="Một lần đọc trên Acer PHN16-71. Windows yêu cầu quyền quản trị cho helper." />
                 <TextBlock x:Name="AcerReadStatus" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite" Margin="0,4,0,0" />

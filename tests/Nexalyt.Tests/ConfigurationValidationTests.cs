@@ -261,7 +261,7 @@ public sealed partial class ConfigurationValidationTests
                         "{x:Type local:GpuAdapterCard}" => typeof(GpuAdapterCard),
                         "{x:Type local:GpuDescriptionGroup}" => typeof(GpuDescriptionGroup),
                         "{x:Type local:PerformanceCounterRow}" => typeof(PerformanceCounterRow),
-                        "{x:Type local:ProcessResourceRow}" => typeof(ProcessResourceRow),
+                        "{x:Type local:ProcessResourceDisplay}" => typeof(ProcessResourceDisplay),
                         "{x:Type local:SensorDisplayGroup}" => typeof(SensorDisplayGroup),
                         "{x:Type local:SensorCategoryDisplay}" => typeof(SensorCategoryDisplay),
                         "{x:Type local:SensorRowDisplay}" => typeof(SensorRowDisplay),
@@ -401,6 +401,12 @@ public sealed partial class ConfigurationValidationTests
     [TestMethod]
     public void ProductOverviewAcceptsExplicitIntelAndNvidiaOptionsTogether()
     {
+        Assert.IsTrue(App.SupportsIntelCpu("13th Gen Intel(R) Core(TM) i5-13500HX"));
+        Assert.IsTrue(App.SupportsAcerDimm("Acer Compass_RTX"));
+        Assert.IsFalse(App.SupportsIntelCpu("AMD Ryzen 7"));
+        Assert.IsFalse(App.SupportsAcerDimm("Unknown DDR5 board"));
+        Assert.IsFalse(App.SupportsIntelCpu(null));
+        Assert.IsFalse(App.SupportsAcerDimm(null));
         Assert.HasCount(0, App.ResolveStartupArgs([], product: false));
         var startup = App.ResolveStartupArgs([], product: true);
         Assert.AreEqual("--dimm-sensors", startup[^1]);

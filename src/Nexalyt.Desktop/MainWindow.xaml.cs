@@ -148,6 +148,7 @@ public partial class MainWindow : Window
         DashboardTabs.SelectionChanged += OnDashboardTabChanged;
         if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
         _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
+        _viewModel.SetLiveTrendVisible(LiveTab.IsSelected);
         Loaded += OnLoaded;
         Closing += OnClosing;
         Closed += OnClosed;
@@ -373,6 +374,7 @@ public partial class MainWindow : Window
         {
             if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
             _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
+            _viewModel.SetLiveTrendVisible(LiveTab.IsSelected);
         }
     }
 

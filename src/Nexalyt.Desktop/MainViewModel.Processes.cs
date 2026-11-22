@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -29,6 +30,20 @@ public sealed record ProcessResourceRow(string Name, int ProcessCount, long Work
         (WorkingSetBytes / 1048576d).ToString("N1", CultureInfo.CurrentCulture) + " MiB";
 }
 
+public sealed class ProcessResourceDisplay(ProcessResourceRow initial) : INotifyPropertyChanged
+{
+    private static readonly PropertyChangedEventArgs ReadingChanged = new(nameof(Reading));
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public ProcessResourceRow Reading { get; private set; } = initial;
+
+    internal void Update(ProcessResourceRow reading)
+    {
+        if (Reading == reading) { return; }
+        Reading = reading;
+        PropertyChanged?.Invoke(this, ReadingChanged);
+    }
+}
+
 public sealed partial class MainViewModel
 {
     private const int MaximumProcessReads = 1024;
@@ -46,7 +61,8 @@ public sealed partial class MainViewModel
     internal readonly record struct ProcessCpuSample(string Name, long StartedUtcTicks, long ObservedAt, long CpuTicks);
     private sealed record ProcessSnapshot(ProcessGroup[] Groups, Dictionary<int, ProcessCpuSample> Cpu);
 
-    public IReadOnlyList<ProcessResourceRow> ProcessResources { get; private set; } = [];
+    private readonly ObservableCollection<ProcessResourceDisplay> _processResources = [];
+    public IReadOnlyList<ProcessResourceDisplay> ProcessResources => _processResources;
     public string ProcessResourcesStatus { get; private set; } = ProcessIdleStatus;
 
     internal async Task UpdateProcessResourcesAsync(bool active, CancellationToken cancellationToken)
@@ -96,10 +112,14 @@ public sealed partial class MainViewModel
         return percentage <= 100 ? percentage : null;
     }
 
-    private void PublishProcessResources(IReadOnlyList<ProcessResourceRow> rows, string status)
+    private void PublishProcessResources(ProcessResourceRow[] rows, string status)
     {
-        ProcessResources = rows;
-        PropertyChanged?.Invoke(this, new(nameof(ProcessResources)));
+        while (_processResources.Count > rows.Length) { _processResources.RemoveAt(_processResources.Count - 1); }
+        for (var i = 0; i < rows.Length; i++)
+        {
+            if (i < _processResources.Count) { _processResources[i].Update(rows[i]); }
+            else { _processResources.Add(new(rows[i])); }
+        }
         if (ProcessResourcesStatus == status) { return; }
         ProcessResourcesStatus = status;
         PropertyChanged?.Invoke(this, new(nameof(ProcessResourcesStatus)));
