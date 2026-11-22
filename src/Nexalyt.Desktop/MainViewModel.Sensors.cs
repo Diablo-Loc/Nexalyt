@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Net.NetworkInformation;
 using Nexalyt.Contracts;
 using Nexalyt.Domain;
 using Nexalyt.Modules.Telemetry;
@@ -23,22 +22,54 @@ public sealed record SensorDisplayRow(string Name, string Current, string Unit, 
         "B" or "MiB" or "GiB" or "mWh" => "Bộ nhớ và dung lượng",
         _ => "Thông tin",
     };
+    public string CurrentWithUnit => Current == "N/A" || Unit.Length == 0 ? Current : $"{Current} {Unit}";
     public string Details => Timestamp is { } utc
         ? $"{Status} · {Source} · {utc.UtcDateTime:HH:mm:ss.fff} UTC"
         : $"{Status} · {Source}";
 }
 
+public sealed class SensorRowDisplay(SensorDisplayRow reading) : INotifyPropertyChanged
+{
+    public SensorDisplayRow Reading { get; private set; } = reading;
+    internal void Update(SensorDisplayRow reading)
+    {
+        if (Reading == reading) { return; }
+        Reading = reading;
+        PropertyChanged?.Invoke(this, new(nameof(Reading)));
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed record SensorCategoryDisplay(string Name, IReadOnlyList<SensorRowDisplay> Readings);
+
 public sealed class SensorDisplayGroup(string name) : INotifyPropertyChanged
 {
     public string Name { get; } = name;
     public IReadOnlyList<SensorDisplayRow> Rows { get; private set; } = [];
+    public IReadOnlyList<SensorCategoryDisplay> Categories { get; private set; } = [];
     public bool Expanded { get; set; }
 
     internal void ReplaceRows(List<SensorDisplayRow> rows)
     {
         if (Rows.SequenceEqual(rows)) { return; }
         Rows = rows.AsReadOnly();
-        PropertyChanged?.Invoke(this, new(nameof(Rows)));
+        var groups = rows.GroupBy(row => row.Category).ToArray();
+        if (groups.Length == Categories.Count && groups.Select((group, index) =>
+            group.Key == Categories[index].Name && group.Select(row => (row.Name, row.Unit))
+                .SequenceEqual(Categories[index].Readings.Select(row => (row.Reading.Name, row.Reading.Unit)))).All(equal => equal))
+        {
+            for (var index = 0; index < groups.Length; index++)
+            {
+                var rowIndex = 0;
+                foreach (var row in groups[index]) { Categories[index].Readings[rowIndex++].Update(row); }
+            }
+            return;
+        }
+
+        Categories = groups.Select(group => new SensorCategoryDisplay(group.Key,
+            Array.AsReadOnly(group.Select(row => new SensorRowDisplay(row)).ToArray()))).ToArray();
+        PropertyChanged?.Invoke(this, new(nameof(Categories)));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -117,26 +148,14 @@ public sealed partial class MainViewModel
         AddRow(groups, board, UnsupportedSensor("Nhiệt độ bo mạch", "°C"));
         AddRow(groups, board, UnsupportedSensor("Điện áp bo mạch", "V"));
         AddRow(groups, board, UnsupportedSensor("Tốc độ quạt", "RPM"));
-        AddRow(groups, "CPU", UnsupportedSensor("Điện áp CPU", "V"));
-
-        var networks = Overview.NetworkAdapters;
-        for (var index = 0; index < networks.Count; index++)
+        AddRow(groups, "Chipset · PCH", UnsupportedSensor("Nhiệt độ chipset", "°C"));
+        AddRow(groups, "Vùng nhiệt · ACPI", UnsupportedSensor("Nhiệt độ vùng do firmware báo", "°C"));
+        if (Overview.MemorySpeedMtPerSecond is { } memorySpeed)
         {
-            var network = networks[index];
-            var group = $"Mạng {index + 1} · {network.Name}";
-            const string source = "Windows · khi mở app";
-            var link = network.Status switch
-            {
-                OperationalStatus.Up => "Đang kết nối",
-                OperationalStatus.Down or OperationalStatus.LowerLayerDown => "Mất liên kết",
-                OperationalStatus.Dormant => "Chờ kết nối",
-                _ => "Chưa xác định",
-            };
-            AddRow(groups, group, new("Loại giao diện", network.Type, "", "—", "—", "—", source, "Ảnh chụp khi mở app", Overview.CapturedAtUtc));
-            AddRow(groups, group, new("Liên kết", link, "", "—", "—", "—", source, "Ảnh chụp khi mở app", Overview.CapturedAtUtc));
-            AddRow(groups, group, new("Tốc độ liên kết", network.SpeedMbps is { } speed ? Format(speed) : "N/A",
-                "Mb/s", "—", "—", "—", source, "Tốc độ liên kết tại lúc mở app", Overview.CapturedAtUtc));
+            AddRow(groups, "RAM", new("Tốc độ cấu hình", Format(memorySpeed), "MT/s", "—", "—", "—",
+                "Windows SMBIOS", "Thông tin cấu hình khi mở ứng dụng", Overview.CapturedAtUtc));
         }
+        AddRow(groups, "CPU", UnsupportedSensor("Điện áp CPU", "V"));
 
         foreach (var card in Cards)
         {
@@ -146,7 +165,21 @@ public sealed partial class MainViewModel
                 : metric.StartsWith("storage.", StringComparison.Ordinal) ? "Ổ logic Windows"
                 : "Pin và nguồn";
             var observation = card.Observation;
-            AddRow(groups, group, ProjectSensor(card.Title, card.ValueText, card.Unit, card.StatusText,
+            var label = metric switch
+            {
+                "cpu.utilization" => "Tải toàn CPU",
+                "memory.physical.used.percent" => "Tải RAM vật lý",
+                "memory.physical.total" => "Tổng RAM vật lý",
+                "memory.physical.used" => "RAM vật lý đã dùng",
+                "memory.physical.available" => "RAM vật lý còn khả dụng",
+                "storage.volume.capacity" => "Dung lượng ổ Windows",
+                "storage.volume.available" => "Dung lượng còn trống",
+                "battery.remaining" => "Mức pin còn lại",
+                "battery.charging" => "Trạng thái sạc",
+                "power.ac" => "Nguồn AC",
+                _ => card.Title,
+            };
+            AddRow(groups, group, ProjectSensor(label, card.ValueText, card.Unit == "bool" ? "" : card.Unit, card.StatusText,
                 observation?.Measurement, observation?.DeviceAlias, stats, card.Capability.Api));
         }
 
@@ -171,8 +204,29 @@ public sealed partial class MainViewModel
                 : counter.Alias.StartsWith("dimm-", StringComparison.Ordinal) ? "RAM"
                 : counter.Alias.StartsWith("disk-", StringComparison.Ordinal) ? "I/O ổ vật lý"
                 : "Bộ đếm thiết bị khác";
-            AddRow(groups, group, ProjectSensor(row.Name, row.ValueText, row.Unit, row.StatusText,
+            var label = counter.Kind switch
+            {
+                PerformanceCounterKind.NvidiaUtilization => "Tải nhân GPU",
+                PerformanceCounterKind.NvidiaTemperature => "Nhiệt nhân GPU",
+                PerformanceCounterKind.NvidiaPower => "Công suất GPU",
+                PerformanceCounterKind.NvidiaCoreClock => "Xung nhân GPU",
+                PerformanceCounterKind.NvidiaMemoryClock => "Xung bộ nhớ GPU",
+                PerformanceCounterKind.NvidiaMemoryUsed => "VRAM đã dùng",
+                PerformanceCounterKind.NvidiaMemoryTotal => "Tổng VRAM",
+                _ => row.Name,
+            };
+            AddRow(groups, group, ProjectSensor(label, row.ValueText, row.Unit, row.StatusText,
                 counter.Measurement, counter.Alias, stats, counter.Measurement.Source));
+        }
+
+        if (gpuNames.Count == 0 && !CounterRows.Any(row => row.Observation.Kind is
+            PerformanceCounterKind.NvidiaUtilization or PerformanceCounterKind.WindowsGpuIntegratedRole))
+        {
+            foreach (var gpuName in Overview.DisplayAdapterNames)
+            {
+                AddRow(groups, $"GPU · {gpuName}", UnsupportedSensor("Tải GPU", "%"));
+                AddRow(groups, $"GPU · {gpuName}", UnsupportedSensor("Nhiệt nhân GPU", "°C"));
+            }
         }
 
         foreach (var nvidia in CounterRows.Where(row => row.Observation.Kind == PerformanceCounterKind.NvidiaUtilization))
@@ -251,7 +305,12 @@ public sealed partial class MainViewModel
             AddRow(groups, "Ổ vật lý · sức khỏe", UnsupportedSensor("Nhiệt độ ổ vật lý", "°C"));
         }
 
-        if (PreviewProfile?.IncludesWindowsVolumeHealth == true)
+        if (_spdTemperatures.Count == 0 && !CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature))
+        {
+            AddRow(groups, "RAM", UnsupportedSensor("Nhiệt độ từng module", "°C"));
+        }
+
+        if (PreviewProfile?.IncludesWindowsVolumeHealth == true || PreviewProfile?.IsIntegratedOverview == true)
         {
             if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.LogicalProcessorUtilization))
             {
@@ -268,21 +327,18 @@ public sealed partial class MainViewModel
                 AddRow(groups, "CPU", new("Nhiệt CPU package", "N/A", "°C", "—", "—", "—", "Chưa có nguồn", OverviewCpuThermalHint, null));
                 AddRow(groups, "CPU", new("Công suất CPU package", "N/A", "W", "—", "—", "—", "Chưa có nguồn", OverviewCpuThermalHint, null));
             }
-            if (!PreviewProfile.IncludesEnvironmentSensors && _spdTemperatures.Count == 0)
-            {
-                AddRow(groups, "RAM", new("Nhiệt theo DIMM", "N/A", "°C", "—", "—", "—", "Chưa có nguồn", OverviewDimmTemperatureHint, null));
-            }
+
         }
 
         var next = new List<SensorDisplayGroup>(groups.Count);
         foreach (var (name, rows) in groups.OrderBy(group => group.Key switch
         {
             _ when group.Key.StartsWith("Bo mạch chủ", StringComparison.Ordinal) => 0,
+            "Chipset · PCH" or "Vùng nhiệt · ACPI" => 7,
             "CPU" => 1,
             "CPU · Từng nhân" or "CPU · Từng luồng" => 2,
             "RAM" => 3,
             "Pin và nguồn" => 6,
-            _ when group.Key.StartsWith("Mạng ", StringComparison.Ordinal) => 7,
             _ when group.Key.StartsWith("Ổ ", StringComparison.Ordinal) ||
                 group.Key.StartsWith("I/O ", StringComparison.Ordinal) ||
                 group.Key.StartsWith("NVMe ", StringComparison.Ordinal) => 5,

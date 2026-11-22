@@ -9,12 +9,12 @@ function Assert-NexalytNativeSource {
         if ($cpuHash -cne '776EF4A8BD1C71B5FAF08B4EFDFB715EEDD81378222808CF8982AF4A2D2A8A8C') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
         return
     }
-    # Fixed local read-only inventory: cached firmware (including type-2 board labels) and managed Windows link metadata. No sensor or writer authority.
+    # Fixed local read-only inventory: cached firmware (including type-2 board labels) only. No sensor or writer authority.
     $inventoryBoundary = 'src/Nexalyt.Desktop/WindowsOverviewInventory.cs'
     if ($RelativePath -ceq $inventoryBoundary) {
         $inventoryCanonical = $Content.Replace([string][char]13 + [char]10, [string][char]10)
         $inventoryHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($inventoryCanonical)))
-        if ($inventoryHash -cne 'C41C7D14796EA60284D0241C62A29D735762E09BC137D3E190F58E961278D78A') {
+        if ($inventoryHash -cne 'D796E014AF21B1B0D24B80C8BB02B0511C16093878A4E8A0AA00567207C27135') {
             throw 'System inventory source drift: review local read-only fields, bounds and exact hash.'
         }
     } elseif ($Content -match '\bRegistry(Key|Hive|View|ValueOptions)\b|Microsoft\.Win32\.Registry|\bRegistry\.(LocalMachine|CurrentUser|SetValue|GetValue)') {

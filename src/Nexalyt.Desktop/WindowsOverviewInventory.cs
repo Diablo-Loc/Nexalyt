@@ -1,8 +1,6 @@
 using System.Buffers.Binary;
-using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
-using System.Net.NetworkInformation;
 using System.Security;
 using System.Text;
 using Microsoft.Win32;
@@ -13,8 +11,6 @@ namespace Nexalyt.Desktop;
 internal sealed record WindowsOverviewInventory(string? Windows, string? CpuModel, WindowsOverviewInventory.FirmwareFields Firmware,
     IReadOnlyList<string> Adapters, WindowsOverviewInventory.VolumeFields? SystemVolume)
 {
-    internal IReadOnlyList<NetworkFields> NetworkAdapters { get; init; } = [];
-
     private const string VersionKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
     private const string VideoKey = @"HARDWARE\DEVICEMAP\VIDEO";
     private const string VideoPrefix = @"\Registry\Machine\System\CurrentControlSet\Control\Video\";
@@ -49,33 +45,7 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
         return new(ReadMachineKey(VersionKey, key => FormatWindowsLabel(ReadText(key, "ProductName"),
                        ReadText(key, "InstallationType"), ReadText(key, "DisplayVersion"), Environment.OSVersion.Version.Build,
                        key.GetValue("UBR") is int revision && revision >= 0 ? revision : null)),
-            cpu, firmware, adapters.AsReadOnly(), BestEffort(ReadSystemVolume))
-        {
-            NetworkAdapters = ReadNetworkAdapters(),
-        };
-    }
-
-    private static ReadOnlyCollection<NetworkFields> ReadNetworkAdapters()
-    {
-        try
-        {
-            var result = new List<NetworkFields>(8);
-            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                var type = adapter.NetworkInterfaceType;
-                if (type is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or
-                    NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.FastEthernetT or NetworkInterfaceType.FastEthernetFx) ||
-                    CleanText(adapter.Description) is not { } name) { continue; }
-
-                var status = adapter.OperationalStatus;
-                var speed = status == OperationalStatus.Up ? adapter.Speed : 0;
-                result.Add(new(name, type == NetworkInterfaceType.Wireless80211 ? "Wi-Fi" : "Ethernet", status,
-                    speed is > 0 and < long.MaxValue ? speed / 1_000_000d : null));
-                if (result.Count == 16) { break; }
-            }
-            return result.AsReadOnly();
-        }
-        catch (NetworkInformationException) { return ReadOnlyCollection<NetworkFields>.Empty; }
+            cpu, firmware, adapters.AsReadOnly(), BestEffort(ReadSystemVolume));
     }
 
     private static VolumeFields? ReadSystemVolume()
@@ -313,5 +283,4 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
     internal sealed record VolumeFields(string Name, long TotalBytes, string? FreeCapacity, string? FileSystem);
     internal sealed record FirmwareFields(int? Cores, int? Threads, long? Bytes, string? MemoryType, uint? Speed,
         ushort? BootClockMHz = null, int MemoryDeviceCount = 0, string? Baseboard = null);
-    internal sealed record NetworkFields(string Name, string Type, OperationalStatus Status, double? SpeedMbps);
 }

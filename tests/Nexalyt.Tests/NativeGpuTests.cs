@@ -173,6 +173,15 @@ public sealed class NativeGpuTests
         var package = cpu.Rows.Single(row => row.Name == "Nhiệt CPU package");
         Assert.AreEqual("55", package.Current);
         Assert.AreEqual("Intel DTS", package.Source);
+        var categories = cpu.Categories;
+        var temperature = categories.Single(category => category.Name == "Nhiệt độ").Readings.Single();
+        model.PresentIntelCpu(new(1, 56, 18.5, [new(0, 0, 51)], [new(0, 0, 720)], 0, 1));
+        model.RefreshSensorPage();
+        Assert.AreSame(categories, cpu.Categories);
+        Assert.AreSame(temperature, cpu.Categories.Single(category => category.Name == "Nhiệt độ").Readings.Single());
+        Assert.AreEqual("56 °C", temperature.Reading.CurrentWithUnit);
+        Assert.IsTrue(model.SensorGroups.Any(group => group.Name == "Chipset · PCH"));
+        Assert.IsTrue(model.SensorGroups.Any(group => group.Name == "Vùng nhiệt · ACPI"));
         Assert.AreEqual("—", package.Average);
         Assert.AreEqual("51", model.SensorGroups.Single(group => group.Name == "CPU · Từng nhân").Rows.Single().Current);
         Assert.IsTrue(model.SensorGroups.Single(group => group.Name == "RAM").Rows.Any(row => row.Name == "Nhiệt module SPD 0x50"));

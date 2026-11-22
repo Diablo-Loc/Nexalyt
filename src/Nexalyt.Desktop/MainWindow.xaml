@@ -995,22 +995,42 @@
         </TabItem>
         <TabItem x:Name="HardwareTab" Header="Hard_ware Monitor" Tag="{StaticResource Nexalyt.IconHardware}"
                  Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Hardware Monitor">
-          <TabItem.Resources>
-            <Style x:Key="HardwareCurrentValue" TargetType="TextBlock">
-              <Setter Property="FontWeight" Value="SemiBold" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding Unit}" Value="°C"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.TemperatureBrush}" /></DataTrigger>
-                <DataTrigger Binding="{Binding Unit}" Value="V"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.StorageAccentBrush}" /></DataTrigger>
-                <DataTrigger Binding="{Binding Unit}" Value="W"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.StorageAccentBrush}" /></DataTrigger>
-                <DataTrigger Binding="{Binding Unit}" Value="RPM"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.VioletBrush}" /></DataTrigger>
-                <DataTrigger Binding="{Binding Unit}" Value="MHz"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.CyanBrush}" /></DataTrigger>
-                <DataTrigger Binding="{Binding Unit}" Value="Mb/s"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.CyanBrush}" /></DataTrigger>
-                <DataTrigger Binding="{Binding Unit}" Value="%"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.PositiveBrush}" /></DataTrigger>
-                <DataTrigger Binding="{Binding Current}" Value="N/A"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" /></DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </TabItem.Resources>
-          <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto">
+          <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly" Background="{DynamicResource Nexalyt.SurfaceBrush}">
+            <ScrollViewer.Resources>
+              <Style TargetType="ScrollBar">
+                <Setter Property="Width" Value="10" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                      <Border Background="{DynamicResource Nexalyt.SurfaceBrush}" CornerRadius="5">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                          <Track.DecreaseRepeatButton>
+                            <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0" />
+                          </Track.DecreaseRepeatButton>
+                          <Track.Thumb>
+                            <Thumb Margin="2,0" MinHeight="24">
+                              <Thumb.Template>
+                                <ControlTemplate TargetType="Thumb">
+                                  <Border x:Name="Grip" CornerRadius="4" Background="{DynamicResource Nexalyt.BorderBrush}" />
+                                  <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                      <Setter TargetName="Grip" Property="Background" Value="{DynamicResource Nexalyt.AccentBrush}" />
+                                    </Trigger>
+                                  </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                              </Thumb.Template>
+                            </Thumb>
+                          </Track.Thumb>
+                          <Track.IncreaseRepeatButton>
+                            <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0" />
+                          </Track.IncreaseRepeatButton>
+                        </Track>
+                      </Border>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </ScrollViewer.Resources>
             <StackPanel>
               <DockPanel LastChildFill="True" Margin="0,0,0,12">
                 <Border DockPanel.Dock="Right" VerticalAlignment="Top" Background="{DynamicResource Nexalyt.ControlBrush}"
@@ -1057,51 +1077,66 @@
                                 Style="{DynamicResource Nexalyt.AdvancedDetails}">
                         <Expander.HeaderTemplate>
                           <DataTemplate>
-                            <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
                           </DataTemplate>
                         </Expander.HeaderTemplate>
-                        <Grid>
-                          <Grid.Resources>
-                            <CollectionViewSource x:Key="HardwareCategories" Source="{Binding Rows}">
-                              <CollectionViewSource.GroupDescriptions>
-                                <PropertyGroupDescription PropertyName="Category" />
-                              </CollectionViewSource.GroupDescriptions>
-                            </CollectionViewSource>
-                          </Grid.Resources>
-                        <DataGrid x:Name="SensorGrid" ItemsSource="{Binding Source={StaticResource HardwareCategories}}" Style="{StaticResource Nexalyt.Table}"
-                                  AutoGenerateColumns="False" MaxHeight="340" Margin="0,7,0,0"
-                                  EnableColumnVirtualization="True" EnableRowVirtualization="True"
-                                  VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizingWhenGrouping="True" ScrollViewer.CanContentScroll="True"
-                                  IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
-                                  ClipboardCopyMode="None" SelectionUnit="FullRow" SelectionMode="Single"
-                                  HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="{Binding Name}">
-                          <DataGrid.GroupStyle>
-                            <GroupStyle>
-                              <GroupStyle.HeaderTemplate>
-                                <DataTemplate>
-                                  <Border Background="{DynamicResource Nexalyt.ControlBrush}" Padding="8,5" Margin="0,3,0,0">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Nexalyt.TextBrush}" />
-                                  </Border>
-                                </DataTemplate>
-                              </GroupStyle.HeaderTemplate>
-                            </GroupStyle>
-                          </DataGrid.GroupStyle>
-                          <DataGrid.RowStyle>
-                            <Style TargetType="DataGridRow">
-                              <Setter Property="ToolTip" Value="{Binding Details}" />
-                              <Setter Property="AutomationProperties.HelpText" Value="{Binding Details}" />
-                            </Style>
-                          </DataGrid.RowStyle>
-                          <DataGrid.Columns>
-                            <DataGridTextColumn Header="Cảm biến" Binding="{Binding Name}" Width="3*" MinWidth="142" />
-                            <DataGridTextColumn Header="Hiện tại" Binding="{Binding Current}" Width="*" MinWidth="72" ElementStyle="{StaticResource HardwareCurrentValue}" />
-                            <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="68" />
-                            <DataGridTextColumn Header="Min" Binding="{Binding Minimum}" Width="*" MinWidth="55" />
-                            <DataGridTextColumn Header="Max" Binding="{Binding Maximum}" Width="*" MinWidth="55" />
-                            <DataGridTextColumn Header="Trung bình" Binding="{Binding Average}" Width="*" MinWidth="84" />
-                          </DataGrid.Columns>
-                        </DataGrid>
-                        </Grid>
+                        <StackPanel Margin="0,8,0,0">
+                          <Border Background="{DynamicResource Nexalyt.ControlBrush}" CornerRadius="6" Padding="9,7">
+                            <Grid Typography.NumeralAlignment="Tabular">
+                              <Grid.ColumnDefinitions><ColumnDefinition Width="4*" /><ColumnDefinition Width="1.25*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                              <TextBlock Text="Cảm biến" FontWeight="SemiBold" />
+                              <TextBlock Grid.Column="1" Text="Hiện tại" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                              <TextBlock Grid.Column="2" Text="Min" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                              <TextBlock Grid.Column="3" Text="Max" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                              <TextBlock Grid.Column="4" Text="TB" HorizontalAlignment="Right" FontWeight="SemiBold" ToolTip="Trung bình" />
+                            </Grid>
+                          </Border>
+                          <ItemsControl ItemsSource="{Binding Categories}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate DataType="{x:Type local:SensorCategoryDisplay}">
+                                <StackPanel>
+                                  <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Nexalyt.CyanBrush}"
+                                             AutomationProperties.HeadingLevel="Level3" FontWeight="SemiBold" Margin="9,10,0,4" />
+                                  <ItemsControl ItemsSource="{Binding Readings}">
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate DataType="{x:Type local:SensorRowDisplay}">
+                                        <Border BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="0,0,0,1"
+                                                Padding="9,6" TextElement.FontSize="13" Background="Transparent" ToolTip="{Binding Reading.Details}"
+                                                AutomationProperties.HelpText="{Binding Reading.Details}">
+                                          <Grid Typography.NumeralAlignment="Tabular">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="4*" /><ColumnDefinition Width="1.25*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Reading.Name}" TextWrapping="Wrap" Margin="0,0,8,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Reading.CurrentWithUnit}" TextAlignment="Right"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap">
+                                              <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                  <Setter Property="FontWeight" Value="SemiBold" />
+                                                  <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Reading.Unit}" Value="°C"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.TemperatureBrush}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Reading.Unit}" Value="V"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.StorageAccentBrush}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Reading.Unit}" Value="W"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.StorageAccentBrush}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Reading.Unit}" Value="RPM"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.VioletBrush}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Reading.Unit}" Value="MHz"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.CyanBrush}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Reading.Unit}" Value="MT/s"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.CyanBrush}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Reading.Unit}" Value="%"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.PositiveBrush}" /></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Reading.Current}" Value="N/A"><Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" /></DataTrigger>
+                                                  </Style.Triggers>
+                                                </Style>
+                                              </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Grid.Column="2" Text="{Binding Reading.Minimum}" TextAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Text="{Binding Reading.Maximum}" TextAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="4" Text="{Binding Reading.Average}" TextAlignment="Right" VerticalAlignment="Center" />
+                                          </Grid>
+                                        </Border>
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                </StackPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
                       </Expander>
                     </Border>
                   </DataTemplate>

@@ -14,7 +14,6 @@ public sealed class SystemOverview
         WindowsSummary = inventory?.Windows is { } windows && entries[1].Value != "N/A"
             ? $"{windows} · {entries[1].Value.ToLowerInvariant()}" : inventory?.Windows ?? FormatWindows(entries[0].Value, entries[1].Value);
         Baseboard = inventory?.Firmware.Baseboard;
-        NetworkAdapters = inventory?.NetworkAdapters ?? [];
         CpuInventory = inventory?.Cpu;
         GpuInventory = inventory?.Gpu;
         GpuInventoryDetails = inventory?.GpuDetails;
@@ -37,7 +36,6 @@ public sealed class SystemOverview
     public IReadOnlyList<SystemOverviewEntry> PlatformEntries { get; }
     public string WindowsSummary { get; }
     internal string? Baseboard { get; }
-    internal IReadOnlyList<WindowsOverviewInventory.NetworkFields> NetworkAdapters { get; }
     public string? CpuInventory { get; }
     public string? GpuInventory { get; }
     public string? GpuInventoryDetails { get; }

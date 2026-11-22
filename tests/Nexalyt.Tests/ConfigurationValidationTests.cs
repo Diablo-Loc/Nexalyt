@@ -235,12 +235,7 @@ public sealed partial class ConfigurationValidationTests
                 XNamespace names = "http://schemas.microsoft.com/winfx/2006/xaml";
                 var counterGrid = element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid" &&
                     parent.Attribute(names + "Name")?.Value is "PerformanceCounterGrid" or "HistoryCounterGrid");
-                var sensorGrid = (element.Name.LocalName == "DataGridTextColumn" ||
-                    element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")) &&
-                    element.Ancestors().Any(parent =>
-                        parent.Name.LocalName == "DataGrid" && parent.Attribute(names + "Name")?.Value == "SensorGrid");
-                var sensorValueStyle = element.Ancestors().Any(parent => parent.Attribute(names + "Key")?.Value == "HardwareCurrentValue");
-                var type = sensorGrid || sensorValueStyle ? typeof(SensorDisplayRow) : counterGrid && (element.Name.LocalName == "DataGridTextColumn" ||
+                var type = counterGrid && (element.Name.LocalName == "DataGridTextColumn" ||
                     element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")) ? typeof(PerformanceCounterRow)
                     : element.Name.LocalName == "DataGridTextColumn" || element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")
                     ? typeof(Nexalyt.Contracts.MetricObservation)
@@ -268,6 +263,8 @@ public sealed partial class ConfigurationValidationTests
                         "{x:Type local:PerformanceCounterRow}" => typeof(PerformanceCounterRow),
                         "{x:Type local:ProcessResourceRow}" => typeof(ProcessResourceRow),
                         "{x:Type local:SensorDisplayGroup}" => typeof(SensorDisplayGroup),
+                        "{x:Type local:SensorCategoryDisplay}" => typeof(SensorCategoryDisplay),
+                        "{x:Type local:SensorRowDisplay}" => typeof(SensorRowDisplay),
                         null when ownerTemplate?.Parent?.Name.LocalName == "DataGrid.RowDetailsTemplate" => typeof(Nexalyt.Contracts.MetricObservation),
                         null when ownerTemplate is null => typeof(MainViewModel),
                         _ => throw new InvalidDataException("Unexpected untyped template"),
