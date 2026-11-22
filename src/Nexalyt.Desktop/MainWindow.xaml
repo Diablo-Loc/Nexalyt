@@ -993,38 +993,85 @@
           </Viewbox>
           </Grid>
         </TabItem>
-        <TabItem x:Name="HardwareTab" Header="Hard_ware Monitor" Tag="{StaticResource Nexalyt.IconHardware}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="GPU and storage sources">
+        <TabItem x:Name="HardwareTab" Header="Hard_ware Monitor" Tag="{StaticResource Nexalyt.IconHardware}"
+                 Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Hardware Monitor">
           <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Auto">
-          <StackPanel>
-      <TextBlock Text="Hardware Monitor" Style="{StaticResource Nexalyt.PageTitle}" />
-      <TextBlock Text="Graphics, disk activity and storage health by source." Style="{StaticResource Nexalyt.PageSubtitle}" />
-      <TextBlock Text="Min / Max / Trung bình dùng các số đo hợp lệ còn trong lịch sử Live. UTC là thời điểm nguồn ghi nhận."
-                 TextWrapping="Wrap" Margin="0,0,0,10" />
-      <ItemsControl ItemsSource="{Binding SensorGroups}" AutomationProperties.Name="Cảm biến phần cứng theo thiết bị">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate DataType="{x:Type local:SensorDisplayGroup}">
-            <Expander Header="{Binding Name}" IsExpanded="{Binding Expanded, Mode=TwoWay}" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,0,0,8">
-              <DataGrid x:Name="SensorGrid" ItemsSource="{Binding Rows}" Style="{StaticResource Nexalyt.Table}" AutoGenerateColumns="False"
-                        MaxHeight="310" EnableColumnVirtualization="True" EnableRowVirtualization="True"
-                        VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
-                        IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" ClipboardCopyMode="None"
-                        KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="{Binding Name}">
-                <DataGrid.Columns>
-                  <DataGridTextColumn Header="Cảm biến" Binding="{Binding Name}" />
-                  <DataGridTextColumn Header="Hiện tại" Binding="{Binding Current}" />
-                  <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" />
-                  <DataGridTextColumn Header="Min" Binding="{Binding Minimum}" />
-                  <DataGridTextColumn Header="Max" Binding="{Binding Maximum}" />
-                  <DataGridTextColumn Header="TB" Binding="{Binding Average}" />
-                  <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status}" />
-                  <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" />
-                  <DataGridTextColumn Header="UTC" Binding="{Binding Timestamp, StringFormat={}{0:HH:mm:ss.fff}}" />
-                </DataGrid.Columns>
-              </DataGrid>
-            </Expander>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+            <StackPanel>
+              <DockPanel LastChildFill="True" Margin="0,0,0,12">
+                <Border DockPanel.Dock="Right" VerticalAlignment="Top" Background="{DynamicResource Nexalyt.ControlBrush}"
+                        BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,6">
+                  <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                      <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                          <Setter Property="Fill" Value="{DynamicResource Nexalyt.MutedBrush}" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding LiveIndicator}" Value="Live">
+                              <Setter Property="Fill" Value="{DynamicResource Nexalyt.PositiveBrush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Text="{Binding LiveIndicator}" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Text="Hardware Monitor" Style="{StaticResource Nexalyt.PageTitle}" Margin="0,0,10,0" />
+              </DockPanel>
+              <TextBlock Text="Số đo theo thiết bị. Min, Max và Trung bình tính từ mẫu hợp lệ trong lịch sử Live. Rê chuột lên dòng để xem nguồn và giờ đo."
+                         Style="{StaticResource Nexalyt.PageSubtitle}" />
+              <TextBlock Text="Chưa có số đo. Các nhóm sẽ hiện khi Live có dữ liệu từ thiết bị."
+                         Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding SensorGroups.Count}" Value="0">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+              <ItemsControl ItemsSource="{Binding SensorGroups}" AutomationProperties.Name="Cảm biến phần cứng theo thiết bị">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="{x:Type local:SensorDisplayGroup}">
+                    <Border Background="{DynamicResource Nexalyt.PanelBrush}" BorderBrush="{DynamicResource Nexalyt.BorderBrush}"
+                            BorderThickness="1" CornerRadius="10" Padding="10,7,10,9" Margin="0,0,0,8">
+                      <Expander Header="{Binding Name}" IsExpanded="{Binding Expanded, Mode=TwoWay}"
+                                Style="{DynamicResource Nexalyt.AdvancedDetails}">
+                        <Expander.HeaderTemplate>
+                          <DataTemplate>
+                            <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          </DataTemplate>
+                        </Expander.HeaderTemplate>
+                        <DataGrid x:Name="SensorGrid" ItemsSource="{Binding Rows}" Style="{StaticResource Nexalyt.Table}"
+                                  AutoGenerateColumns="False" MaxHeight="340" Margin="0,7,0,0"
+                                  EnableColumnVirtualization="True" EnableRowVirtualization="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True"
+                                  IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                                  ClipboardCopyMode="None" SelectionUnit="FullRow" SelectionMode="Single"
+                                  HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="{Binding Name}">
+                          <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                              <Setter Property="ToolTip" Value="{Binding Details}" />
+                              <Setter Property="AutomationProperties.HelpText" Value="{Binding Details}" />
+                            </Style>
+                          </DataGrid.RowStyle>
+                          <DataGrid.Columns>
+                            <DataGridTextColumn Header="Cảm biến" Binding="{Binding Name}" Width="3*" MinWidth="142" />
+                            <DataGridTextColumn Header="Hiện tại" Binding="{Binding Current}" Width="*" MinWidth="72" FontWeight="SemiBold" />
+                            <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="68" />
+                            <DataGridTextColumn Header="Min" Binding="{Binding Minimum}" Width="*" MinWidth="55" />
+                            <DataGridTextColumn Header="Max" Binding="{Binding Maximum}" Width="*" MinWidth="55" />
+                            <DataGridTextColumn Header="Trung bình" Binding="{Binding Average}" Width="*" MinWidth="84" />
+                          </DataGrid.Columns>
+                        </DataGrid>
+                      </Expander>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
       <Expander Header="Dữ liệu gốc và chẩn đoán" Margin="0,0,0,8">
         <Expander.Style>
           <Style TargetType="Expander" BasedOn="{StaticResource Nexalyt.AdvancedDetails}">

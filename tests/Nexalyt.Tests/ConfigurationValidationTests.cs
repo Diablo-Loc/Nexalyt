@@ -234,8 +234,10 @@ public sealed partial class ConfigurationValidationTests
                 XNamespace names = "http://schemas.microsoft.com/winfx/2006/xaml";
                 var counterGrid = element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid" &&
                     parent.Attribute(names + "Name")?.Value is "PerformanceCounterGrid" or "HistoryCounterGrid");
-                var sensorGrid = element.Name.LocalName == "DataGridTextColumn" && element.Ancestors().Any(parent =>
-                    parent.Name.LocalName == "DataGrid" && parent.Attribute(names + "Name")?.Value == "SensorGrid");
+                var sensorGrid = (element.Name.LocalName == "DataGridTextColumn" ||
+                    element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")) &&
+                    element.Ancestors().Any(parent =>
+                        parent.Name.LocalName == "DataGrid" && parent.Attribute(names + "Name")?.Value == "SensorGrid");
                 var type = sensorGrid ? typeof(SensorDisplayRow) : counterGrid && (element.Name.LocalName == "DataGridTextColumn" ||
                     element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")) ? typeof(PerformanceCounterRow)
                     : element.Name.LocalName == "DataGridTextColumn" || element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")

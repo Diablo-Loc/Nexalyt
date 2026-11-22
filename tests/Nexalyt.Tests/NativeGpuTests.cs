@@ -150,8 +150,46 @@ public sealed class NativeGpuTests
         Assert.HasCount(0, model.OverviewDimmTemperatures);
     }
 
+    [TestMethod]
+    public async Task HardwareMonitorDisplaysExistingAdvancedSensorsWithoutInventingHistory()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(includeIntelLuid: true));
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+        model.SetSensorPageVisible(true);
+
+        model.PresentIntelCpu(new(0, 55, 18.5, [new(0, 0, 51)], [new(0, 0, 720)], 0, 1));
+        model.PresentSpdTemperatures([new(0x50, 45)]);
+        var timestamp = TimeProvider.System.GetTimestamp();
+        var utc = TimeProvider.System.GetUtcNow();
+        var clock = CollectorProfile.IntelUhd.Capabilities[0];
+        MetricObservation GpuClock(string alias, double mhz) => new(Guid.NewGuid(), alias, CollectorProfile.IntelUhdProviderId,
+            clock, 0, timestamp, timestamp, TimeProvider.System.TimestampFrequency, null, 0,
+            new(clock.MetricId, mhz, clock.Unit, utc, CollectorProfile.IntelUhdProviderId, MeasurementQuality.Measured));
+        model.PresentIntelUhd([GpuClock("intel-igpu-0000000000000042", 650), GpuClock("intel-igpu-0000000000000057", 900)]);
+        model.RefreshSensorPage();
+
+        var cpu = model.SensorGroups.Single(group => group.Name == "CPU");
+        var package = cpu.Rows.Single(row => row.Name == "Nhiệt CPU package");
+        Assert.AreEqual("55", package.Current);
+        Assert.AreEqual("Intel DTS", package.Source);
+        Assert.AreEqual("—", package.Average);
+        Assert.AreEqual("51", model.SensorGroups.Single(group => group.Name == "CPU · Từng nhân").Rows.Single().Current);
+        Assert.IsTrue(model.SensorGroups.Single(group => group.Name == "RAM").Rows.Any(row => row.Name == "Nhiệt module SPD 0x50"));
+
+        var intelGpu = model.SensorGroups.Single(group => group.Name.StartsWith("Intel Fixture", StringComparison.Ordinal));
+        Assert.AreEqual("650", intelGpu.Rows.Single(row => row.Name == "Xung nhân GPU").Current);
+
+        model.PresentIntelCpu(null);
+        model.PresentSpdTemperatures(null);
+        model.PresentIntelUhd(null);
+        model.RefreshSensorPage();
+        Assert.IsFalse(model.SensorGroups.Any(group => group.Name == "CPU · Từng nhân"));
+        Assert.IsFalse(model.SensorGroups.SelectMany(group => group.Rows).Any(row => row.Name == "Nhiệt module SPD 0x50"));
+    }
+
     private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false, int dimmCount = 0,
-        bool firstGpuUnavailable = false, bool intelOnly = false) : IObservationProvider, IPerformanceCounterSnapshotProvider
+        bool firstGpuUnavailable = false, bool intelOnly = false, bool includeIntelLuid = false) : IObservationProvider, IPerformanceCounterSnapshotProvider
     {
         public string Id => "fixture/gpu";
         public IReadOnlyList<MetricCapability> Capabilities { get; } = [new("cpu.utilization", "%", "fixture", "fixture")];
@@ -168,11 +206,11 @@ public sealed class NativeGpuTests
             var quality = dimmCount > 0 ? MeasurementQuality.Measured : MeasurementQuality.Synthetic;
             var frame = new MetricObservation(session, "fixture", "1", cap, 0, tick, tick, frequency, null, 0,
                 new(cap.MetricId, 20, cap.Unit, utc, Id, quality));
-            PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double? value, string? name = null)
+            PerformanceCounterReading Reading(PerformanceCounterKind kind, string alias, double? value, string? name = null, ulong? adapterLuid = null)
             {
                 var (metric, unit, source) = PerformanceCounterReading.Specification(kind);
                 return new(kind, alias, new(metric, value, unit, utc, source, value.HasValue ? quality : MeasurementQuality.Unavailable,
-                    value.HasValue ? null : "GpuSensorUnsupported"), name);
+                    value.HasValue ? null : "GpuSensorUnsupported"), name, adapterLuid);
             }
 
             List<PerformanceCounterReading> readings = [
@@ -181,7 +219,7 @@ public sealed class NativeGpuTests
                 Reading(PerformanceCounterKind.NvidiaMemoryTotal, "nvml-gpu-00", 8L << 30),
                 Reading(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 42),
                 Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 61, duplicateNvidiaName ? "NVIDIA Fixture" : null),
-                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1, "Intel Fixture"),
+                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1, "Intel Fixture", includeIntelLuid ? 0x42UL : null),
                 Reading(PerformanceCounterKind.WindowsGpuEngineLoad, "dxcore-gpu-00", 12),
                 Reading(PerformanceCounterKind.WindowsGpuSharedResident, "dxcore-gpu-00", 512L << 20),
                 Reading(PerformanceCounterKind.WindowsCpuReportedClock, "cpu-clock-00", 3400),
