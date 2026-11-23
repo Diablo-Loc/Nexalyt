@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO;
+using Nexalyt.Desktop;
 using Nexalyt.Modules.Telemetry.Gaming;
 
 namespace Nexalyt.Tests;
@@ -70,6 +72,31 @@ public sealed class GamingTraceTests
         Assert.AreEqual(2u, result.OverflowedPresents);
         Assert.IsTrue(result.UnlocatedLoss);
         Assert.IsTrue(result.Streams[0].Frames.All(frame => frame.GapBefore));
+    }
+
+    [TestMethod]
+    public void DiagnosisAlignsOnlyNearbySamplesAndDoesNotSendSessionIdentity()
+    {
+        var start = Stopwatch.Frequency * 2;
+        var spike = new GameFrame(start + Stopwatch.Frequency, 120, false);
+        var frames = Enumerable.Range(0, 31).Select(index =>
+            index < 30 ? new GameFrame(start + index, 10, index == 0) : spike).ToArray();
+        var series = new GameFrameSeries("private-game.exe", 7, 1, frames, 0, 0, 0, 0);
+        var stream = new GamingStreamView(series, series.Calculate(), false);
+        var trace = new GamingTrace([series], 32, 0, 0, 0, false);
+        var hardware = new GamingHardwareSummary(2, 55, 50, 98)
+        {
+            Timeline = [new(0.9, 55, 50, 98, 73, 42, 65, 35), new(4, 55, 50, 90, null, null, null, null)],
+        };
+        var session = new GamingSessionView(series.Application, "Live ETW", trace, [stream], hardware, DateTimeOffset.Now)
+        { CaptureStart = start };
+
+        Assert.AreEqual(98d, GamingDiagnosis.Spikes(session, stream).Single().Sample!.Gpu!.Value);
+        StringAssert.Contains(GamingDiagnosis.Describe(session, stream), "≥95%");
+        Assert.IsFalse(GamingDiagnosis.Evidence(session, stream).Contains(series.Application, StringComparison.Ordinal));
+        Assert.HasCount(0, GamingDiagnosis.Spikes(session with { Trace = trace with { EventsLost = 1 } }, stream));
+        Assert.IsNull(GamingDiagnosis.Spikes(session with { Hardware = hardware with { Timeline = hardware.Timeline.Skip(1).ToArray() } }, stream)
+            .Single().Sample);
     }
 
     public TestContext TestContext { get; set; } = null!;

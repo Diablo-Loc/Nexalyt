@@ -63,6 +63,7 @@ public sealed partial class MainViewModel
 
     private readonly ObservableCollection<ProcessResourceDisplay> _processResources = [];
     public IReadOnlyList<ProcessResourceDisplay> ProcessResources => _processResources;
+    internal event Action<long, ProcessResourceRow[]>? ProcessResourcesSampled;
     public string ProcessResourcesStatus { get; private set; } = ProcessIdleStatus;
 
     internal async Task UpdateProcessResourcesAsync(bool active, CancellationToken cancellationToken)
@@ -90,6 +91,7 @@ public sealed partial class MainViewModel
             var rows = SummarizeProcessResources(current.Groups, _previousProcesses, current.Cpu, Environment.ProcessorCount,
                 _counterSnapshot is { } snapshot && _time.GetUtcNow() - snapshot.TimestampUtc <= _displayMaximumAge ? snapshot : null);
             _previousProcesses = current.Cpu;
+            ProcessResourcesSampled?.Invoke(Stopwatch.GetTimestamp(), rows);
             PublishProcessResources(rows, rows.Length == 0 ? "N/A · Không có tiến trình đọc được." : ProcessSourceStatus);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }

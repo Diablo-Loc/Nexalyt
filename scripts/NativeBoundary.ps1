@@ -40,7 +40,7 @@ function Assert-NexalytNativeSource {
     # Phase 02 signed, fixed-version console. Only reads one selected PID through bounded stdout.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingCapture.cs') {
         $gamingSourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($gamingSourceHash -cne '4DC3664ABFD29F8CDBF34BAB65451BA49E799AF76E1BD6B24B04BF9C0924899E') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
+        if ($gamingSourceHash -cne 'FDDA793AA11F049EA1B17D7113F0809FFD6690CAC5B3E494600EC25B0BDD42F4') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
         return
     }
     $gamingDataSource = $RelativePath -cin @(
@@ -48,7 +48,13 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/GamingLabView.xaml.cs',
         'src/Nexalyt.Desktop/GamingLabViewModel.cs'
     )
-    if ($Content -match 'HttpClient|LibreHardwareMonitor|ManagementObject' -or
+    # Optional Gaming Lab query: exact reviewed fixed Google endpoint, explicit send, no disk or game process access.
+    $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
+    if ($gamingGeminiSource) {
+        $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
+        if ($geminiHash -cne '366DFC92D831FA1E9B99762B2A0AD25C37508FBC2114709885F0BDEDFFCDD9D1') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+    }
+    if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and $Content -match 'PresentMon') -or
         ($gamingDataSource -and $Content -match '\bProcess\s*\.\s*Start\s*\(|\bProcessStartInfo\b')) {
         throw "Forbidden system/dependency access: $RelativePath"

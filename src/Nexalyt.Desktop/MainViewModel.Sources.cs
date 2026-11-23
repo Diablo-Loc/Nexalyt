@@ -54,6 +54,7 @@ public sealed partial class MainViewModel
     public string? OverviewCpuRelativePerformance => FindCardSensor(PerformanceCounterKind.WindowsPdhProcessorPerformance)?.Observation.Measurement.Value is { } value
         ? $"Hiệu năng tương đối · {FormatMetricNumber(value)}% danh định"
         : PreviewProfile.IncludesCpuClockProbe ? "Hiệu năng tương đối · N/A" : null;
+    internal event Action<long, double?, double?>? IntelCpuSampled;
     private IntelCpuLiveSession.Frame? _intelCpu;
     private long _intelCpuReceived;
     private IntelCpuLiveSession.Frame? IntelCpu => _intelCpu is not null &&
@@ -64,6 +65,8 @@ public sealed partial class MainViewModel
         if (frame is null && _intelCpu is null) { return; }
         _intelCpu = frame;
         _intelCpuReceived = _time.GetTimestamp();
+        if (frame is not null && _time.TimestampFrequency == System.Diagnostics.Stopwatch.Frequency)
+        { IntelCpuSampled?.Invoke(_intelCpuReceived, frame.PackageC, frame.PackageW); }
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuThermalHint)));
@@ -454,6 +457,20 @@ public sealed partial class MainViewModel
         if (_time.TimestampFrequency != System.Diagnostics.Stopwatch.Frequency || _historySnapshot is not { } history)
         { return new(0, null, null, null); }
 
+        var points = new List<GamingHardwarePoint>();
+        string? nvidiaAlias = null;
+        var ambiguousNvidia = false;
+        foreach (var frame in history.Frames)
+        {
+            if (frame.CaptureStarted < startedAt || frame.CaptureCompleted > endedAt || frame.Sources?.Counters is not { } counters) { continue; }
+            foreach (var reading in counters.Readings)
+            {
+                if (!PerformanceCounterReading.IsNvidia(reading.Kind)) { continue; }
+                nvidiaAlias ??= reading.Alias;
+                ambiguousNvidia |= nvidiaAlias != reading.Alias;
+            }
+        }
+
         var samples = 0;
         var cpus = 0;
         var rams = 0;
@@ -465,26 +482,37 @@ public sealed partial class MainViewModel
         {
             if (frame.CaptureStarted < startedAt || frame.CaptureCompleted > endedAt) { continue; }
             samples++;
+            double? cpuNow = null, ramNow = null, gpuNow = null, cpuTemperature = null, cpuPower = null, gpuTemperature = null, gpuPower = null;
             foreach (var observation in frame.Observations)
             {
                 if (observation.Measurement is not { Quality: MeasurementQuality.Measured, Unit: "%", Value: { } value }) { continue; }
-                if (observation.Capability.MetricId == "cpu.utilization") { cpu += value; cpus++; }
-                if (observation.Capability.MetricId == "memory.physical.used.percent") { ram += value; rams++; }
+                if (observation.Capability.MetricId == "cpu.utilization") { cpu += value; cpus++; cpuNow = value; }
+                if (observation.Capability.MetricId == "memory.physical.used.percent") { ram += value; rams++; ramNow = value; }
             }
             if (frame.Sources?.Counters is { } counters)
             {
-                PerformanceCounterReading? candidate = null;
                 foreach (var reading in counters.Readings)
                 {
-                    if (reading.Kind != PerformanceCounterKind.NvidiaUtilization) { continue; }
-                    if (candidate is not null) { candidate = null; break; }
-                    candidate = reading;
+                    if (reading.Measurement is not { Quality: MeasurementQuality.Measured, Value: { } value }) { continue; }
+                    if (!ambiguousNvidia && reading.Alias == nvidiaAlias)
+                    {
+                        switch (reading.Kind)
+                        {
+                            case PerformanceCounterKind.NvidiaUtilization: gpuNow = value; break;
+                            case PerformanceCounterKind.NvidiaTemperature: gpuTemperature = value; break;
+                            case PerformanceCounterKind.NvidiaPower: gpuPower = value; break;
+                        }
+                    }
+                    if (reading.Kind == PerformanceCounterKind.ExternalCpuPackageTemperature) { cpuTemperature = value; }
+                    if (reading.Kind == PerformanceCounterKind.ExternalCpuPackagePower) { cpuPower = value; }
                 }
-                if (candidate?.Measurement is { Quality: MeasurementQuality.Measured, Unit: "%", Value: { } value })
-                { gpu += value; gpus++; }
             }
+            if (gpuNow is { } load) { gpu += load; gpus++; }
+            points.Add(new(System.Diagnostics.Stopwatch.GetElapsedTime(startedAt, frame.CaptureCompleted).TotalSeconds,
+                cpuNow, ramNow, gpuNow, cpuTemperature, cpuPower, gpuTemperature, gpuPower));
         }
-        return new(samples, cpus > 0 ? cpu / cpus : null, rams > 0 ? ram / rams : null, gpus > 0 ? gpu / gpus : null);
+        return new(samples, cpus > 0 ? cpu / cpus : null, rams > 0 ? ram / rams : null, gpus > 0 ? gpu / gpus : null)
+        { Timeline = points.AsReadOnly() };
     }
 
     private MetricCard? FindOverviewCard(string id)

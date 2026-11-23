@@ -1,7 +1,13 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 using Nexalyt.Modules.Telemetry.Gaming;
@@ -11,18 +17,87 @@ namespace Nexalyt.Desktop;
 public partial class GamingLabView : UserControl
 {
     private GamingLabViewModel? _model;
+    private MainViewModel? _sources;
+    private GamingGemini? _gemini;
+    private CancellationTokenSource? _questionLifetime;
+    private string? _lastQuestion, _lastAnswer;
+    internal bool IsCapturing => _model?.IsCapturing == true;
 
     public GamingLabView() => InitializeComponent();
 
-    internal void Connect(Func<long, long, GamingHardwareSummary> hardware)
+    internal void Connect(MainViewModel sources)
     {
-        _model = new(hardware);
+        _sources = sources;
+        _model = new(sources.ReadGamingHardwareWindow);
+        sources.ProcessResourcesSampled += _model.ObserveProcesses;
+        sources.IntelCpuSampled += _model.ObserveIntelCpu;
+        _model.PropertyChanged += SelectionChanged;
         DataContext = _model;
     }
 
-    internal Task StopForCloseAsync() => _model?.CloseAsync() ?? Task.CompletedTask;
+    internal Task StopForCloseAsync()
+    {
+        if (_sources is not null && _model is not null)
+        {
+            _sources.ProcessResourcesSampled -= _model.ObserveProcesses;
+            _sources.IntelCpuSampled -= _model.ObserveIntelCpu;
+        }
+        _questionLifetime?.Cancel();
+        _gemini?.Dispose();
+        GeminiKey.Clear();
+        return _model?.CloseAsync() ?? Task.CompletedTask;
+    }
+
     internal void EnableCapture() => _model?.EnableCapture();
-    internal void StopForPowerTransition() => _model?.Stop();
+    internal void StopForPowerTransition() => _model?.Stop("Đã dừng do máy chuyển trạng thái nguồn.");
+
+    private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(GamingLabViewModel.Stream)) { return; }
+        _questionLifetime?.Cancel();
+        _lastQuestion = _lastAnswer = null;
+        GeminiAnswer.Text = string.Empty;
+    }
+
+    private async void AskGemini(object sender, RoutedEventArgs args)
+    {
+        if (_questionLifetime is not null || _model is not { Session: { } session, Stream: { Metrics: not null } stream }) { return; }
+        var question = GeminiQuestion.Text.Trim();
+        using var cancellation = new CancellationTokenSource();
+        _questionLifetime = cancellation;
+        GeminiSend.IsEnabled = false;
+        GeminiAnswer.Text = "Đang chờ Gemini…";
+        try
+        {
+            _gemini ??= new();
+            var reply = await _gemini.AskAsync(GeminiModel.Text.Trim(), GeminiKey.Password,
+                GamingDiagnosis.Evidence(session, stream), question, _lastQuestion, _lastAnswer, cancellation.Token);
+            if (!cancellation.IsCancellationRequested)
+            {
+                _lastQuestion = question;
+                _lastAnswer = reply;
+                GeminiAnswer.Text = reply;
+                GeminiQuestion.Clear();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (!cancellation.IsCancellationRequested) { GeminiAnswer.Text = "Gemini quá thời gian chờ."; }
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidDataException)
+        {
+            if (!cancellation.IsCancellationRequested) { GeminiAnswer.Text = error.Message; }
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidOperationException)
+        {
+            if (!cancellation.IsCancellationRequested) { GeminiAnswer.Text = "Không đọc được phản hồi Gemini. Kiểm tra kết nối rồi gửi lại."; }
+        }
+        finally
+        {
+            _questionLifetime = null;
+            GeminiSend.IsEnabled = true;
+        }
+    }
     private async void RefreshTargets(object sender, RoutedEventArgs args)
     { if (_model is { } model) { await model.RefreshTargetsAsync(); } }
 
@@ -53,8 +128,37 @@ public sealed class GamingFrameChart : FrameworkElement
     public static readonly DependencyProperty ReferenceSeriesProperty = DependencyProperty.Register(nameof(ReferenceSeries), typeof(GameFrameSeries),
         typeof(GamingFrameChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty CaptureStartProperty = DependencyProperty.Register(nameof(CaptureStart), typeof(long?),
+        typeof(GamingFrameChart), new PropertyMetadata(null));
+
+    private GameFrameSeries? _hoverSeries;
+    private int _hoverIndex = -1;
+
+    public long? CaptureStart { get => (long?)GetValue(CaptureStartProperty); set => SetValue(CaptureStartProperty, value); }
     public GameFrameSeries? Series { get => (GameFrameSeries?)GetValue(SeriesProperty); set => SetValue(SeriesProperty, value); }
     public GameFrameSeries? ReferenceSeries { get => (GameFrameSeries?)GetValue(ReferenceSeriesProperty); set => SetValue(ReferenceSeriesProperty, value); }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        var pointer = e.GetPosition(this);
+        if (Series?.Frames is not { Length: > 0 } frames || ActualWidth < 120 ||
+            pointer.X < 58 || pointer.X > ActualWidth - 12 || pointer.Y < 11 || pointer.Y > ActualHeight - 26)
+        {
+            ToolTip = null;
+            _hoverIndex = -1;
+            return;
+        }
+        var fraction = (pointer.X - 58) / (ActualWidth - 70);
+        var index = Math.Min(frames.Length - 1, (int)(fraction * frames.Length));
+        if (index == _hoverIndex && ReferenceEquals(_hoverSeries, Series)) { return; }
+        _hoverSeries = Series;
+        _hoverIndex = index;
+        var frame = frames[index];
+        var time = CaptureStart is { } start && frame.Qpc >= start
+            ? $" · {Stopwatch.GetElapsedTime(start, frame.Qpc).TotalSeconds:0.000} s" : string.Empty;
+        ToolTip = $"Khoảng #{index + 1:N0}{time} · {frame.Milliseconds:0.##} ms";
+    }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
 

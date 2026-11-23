@@ -18,7 +18,7 @@ internal static class GamingCapture
     internal const string FileName = "PresentMon-2.6.0-x64.exe";
     internal const string Sha256 = "B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF";
     private const string Version = "2.6.0";
-    private const int CaptureSeconds = 120;
+    internal const int MaximumCaptureSeconds = 120;
     private const int ErrorTextLimit = 4096;
 
     internal static bool Installed => File.Exists(Path.Combine(AppContext.BaseDirectory, "gaming", FileName));
@@ -46,8 +46,10 @@ internal static class GamingCapture
         finally { foreach (var process in processes) { process.Dispose(); } }
     }
 
-    internal static async Task<GamingCaptureResult> RunAsync(GamingTarget target, Task stop)
+    internal static async Task<GamingCaptureResult> RunAsync(GamingTarget target, int captureSeconds, Task stop)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(captureSeconds);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(captureSeconds, MaximumCaptureSeconds);
         using var targetProcess = Process.GetProcessById(target.ProcessId);
         using var current = Process.GetCurrentProcess();
         _ = targetProcess.SafeHandle;
@@ -63,12 +65,12 @@ internal static class GamingCapture
         var start = StartInfo(binary, output: true, "--process_id", target.ProcessId.ToString(CultureInfo.InvariantCulture),
             "--session_name", session, "--output_stdout", "--no_console_stats", "--no_track_input", "--no_track_gpu",
             "--track_frame_type", "--qpc_time", "--track_etw_status", "--v2_metrics", "--terminate_on_proc_exit",
-            "--timed", CaptureSeconds.ToString(CultureInfo.InvariantCulture), "--terminate_after_timed");
+            "--timed", captureSeconds.ToString(CultureInfo.InvariantCulture), "--terminate_after_timed");
         if (stop.IsCompleted) { throw new OperationCanceledException(); }
         using var process = Process.Start(start) ?? throw new IOException("Không thể mở trình thu khung hình.");
         _ = process.SafeHandle;
         var startedAt = Stopwatch.GetTimestamp();
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(CaptureSeconds + 8));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(captureSeconds + 8));
         var header = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var read = GamingTraceReader.ReadAsync(process.StandardOutput, target.ProcessId, () => header.TrySetResult(), deadline.Token);
         var stderr = ReadErrorAsync(process.StandardError, deadline.Token);

@@ -5,7 +5,12 @@ namespace Nexalyt.Modules.Telemetry.Gaming;
 public readonly record struct GameFrame(long Qpc, double Milliseconds, bool GapBefore);
 
 public sealed record GameFrameMetrics(double AverageFps, double P99Milliseconds, double? OnePercentLow,
-    int StutterCandidates, int Intervals, double DurationSeconds);
+    int StutterCandidates, int Intervals, double DurationSeconds)
+{
+    public double MedianMilliseconds { get; init; }
+    public double P95Milliseconds { get; init; }
+    public IReadOnlyList<GameFrame> FirstSpikes { get; init; } = [];
+}
 
 public sealed record GameFrameSeries(string Application, int ProcessId, ulong SwapChain,
     GameFrame[] Frames, int Generated, int FrameTypeUnknown, int NotDisplayed, int Excluded)
@@ -21,6 +26,7 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
         var count = 0;
         var position = 0;
         var stutters = 0;
+        var firstSpikes = new List<GameFrame>();
         var sum = 0d;
         for (var index = 0; index < Frames.Length; index++)
         {
@@ -33,7 +39,11 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
             {
                 window.CopyTo(scratch);
                 scratch.Sort();
-                if (ms > 3 * (scratch[14] + scratch[15]) / 2) { stutters++; }
+                if (ms > 3 * (scratch[14] + scratch[15]) / 2)
+                {
+                    stutters++;
+                    if (firstSpikes.Count < 20) { firstSpikes.Add(frame); }
+                }
             }
             window[position] = ms;
             position = (position + 1) % window.Length;
@@ -45,7 +55,12 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
         var tail = 0d;
         for (var i = sorted.Length - slow; i < sorted.Length; i++) { tail += sorted[i]; }
         return new(1000d * sorted.Length / sum, sorted[(int)Math.Ceiling(sorted.Length * .99) - 1],
-            sorted.Length >= 1000 ? 1000d * slow / tail : null, stutters, sorted.Length, sum / 1000);
+            sorted.Length >= 1000 ? 1000d * slow / tail : null, stutters, sorted.Length, sum / 1000)
+        {
+            MedianMilliseconds = (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2,
+            P95Milliseconds = sorted[(int)Math.Ceiling(sorted.Length * .95) - 1],
+            FirstSpikes = firstSpikes.AsReadOnly(),
+        };
     }
 }
 

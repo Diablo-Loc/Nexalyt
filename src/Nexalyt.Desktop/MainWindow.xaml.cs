@@ -355,7 +355,7 @@ public partial class MainWindow : Window
             if (GamingTab.IsSelected && _gamingLabPage is null)
             {
                 _gamingLabPage = new GamingLabView();
-                _gamingLabPage.Connect(_viewModel.ReadGamingHardwareWindow);
+                _gamingLabPage.Connect(_viewModel);
                 if (_powerSubscribed) { _gamingLabPage.EnableCapture(); }
                 GamingTab.Content = _gamingLabPage;
             }
@@ -830,7 +830,8 @@ public partial class MainWindow : Window
         if (_productProcessReadings && !_closing)
         {
             await _viewModel.UpdateProcessResourcesAsync(
-                LiveTab.IsSelected && !_viewModel.IsMinimized && _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5),
+                ((LiveTab.IsSelected && !_viewModel.IsMinimized) || _gamingLabPage?.IsCapturing == true) &&
+                    _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5),
                 _windowLifetime.Token);
         }
     }

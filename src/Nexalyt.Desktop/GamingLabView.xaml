@@ -2,9 +2,43 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Nexalyt.Desktop" Foreground="{DynamicResource Nexalyt.TextBrush}">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Margin="16">
-      <TextBlock Text="Gaming Lab" Style="{DynamicResource Nexalyt.PageTitle}" />
+  <UserControl.Resources>
+    <Style TargetType="TabItem">
+      <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TabItem">
+            <Border x:Name="TabFill" CornerRadius="6" Padding="12,7" Margin="0,0,6,4" Background="{DynamicResource Nexalyt.ControlBrush}">
+              <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="TabFill" Property="Background" Value="{DynamicResource Nexalyt.PanelBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource Nexalyt.CyanBrush}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="TabFill" Property="BorderThickness" Value="1" />
+                <Setter TargetName="TabFill" Property="BorderBrush" Value="{DynamicResource Nexalyt.CyanBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="GamingField" TargetType="Control">
+      <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource Nexalyt.ControlBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Nexalyt.BorderBrush}" />
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="Margin" Value="0,0,8,8" />
+    </Style>
+  </UserControl.Resources>
+  <DockPanel Margin="16">
+    <TextBlock DockPanel.Dock="Top" Text="Gaming Lab" Style="{DynamicResource Nexalyt.PageTitle}" Margin="0,0,0,10" />
+    <TabControl AutomationProperties.Name="Gaming Lab sections" Background="Transparent" BorderThickness="0">
+      <TabItem Header="_Benchmark &amp; Analysis">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,8,0,0">
       <TextBlock Text="{Binding CaptureAvailability}" Style="{DynamicResource Nexalyt.PageSubtitle}" />
       <GroupBox Header="Thu khung hình" Style="{DynamicResource Nexalyt.Panel}" Margin="0,10,0,12">
         <StackPanel>
@@ -12,6 +46,13 @@
             <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Label" Width="240"
                       IsEnabled="{Binding CanOperate}" AutomationProperties.Name="Tiến trình game" Margin="0,0,8,6" />
             <Button Content="_Tìm game" Click="RefreshTargets" IsEnabled="{Binding CanOperate}" Margin="0,0,8,6" Style="{DynamicResource Nexalyt.ActionButton}" />
+            <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding CaptureDurations}" SelectedItem="{Binding CaptureDuration}"
+                      AutomationProperties.Name="Thời lượng benchmark" ToolTip="Tự dừng sau số giây đã chọn" Width="92"
+                      IsEnabled="{Binding CanOperate}" Margin="0,0,8,6">
+              <ComboBox.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding StringFormat={}{0} giây}" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
             <Button Content="_Bắt đầu" Click="StartCapture" IsEnabled="{Binding CanStart}" Margin="0,0,8,6" Style="{DynamicResource Nexalyt.PrimaryButton}" />
             <Button Content="_Dừng" Click="StopCapture" IsEnabled="{Binding CanStop}" Margin="0,0,8,6" Style="{DynamicResource Nexalyt.ActionButton}" />
             <Button Content="_Nhập trace…" Click="ImportTrace" IsEnabled="{Binding CanOperate}" Margin="0,0,0,6" Style="{DynamicResource Nexalyt.ActionButton}" />
@@ -50,6 +91,7 @@
               <TextBlock Text="{Binding Stream.Stutters, TargetNullValue=N/A, FallbackValue=N/A}" FontSize="25" FontWeight="SemiBold" />
             </StackPanel>
           </UniformGrid>
+          <TextBlock Text="{Binding Stream.Percentiles}" Margin="0,0,0,5" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
           <TextBlock Text="{Binding Stream.Details}" TextWrapping="Wrap" />
           <TextBlock Text="{Binding Session.Quality}" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
           <TextBlock Text="{Binding Session.Hardware.Text}" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
@@ -59,6 +101,7 @@
       <GroupBox Header="Frametime · mili giây" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
         <StackPanel>
           <local:GamingFrameChart Series="{Binding Stream.Stream}" ReferenceSeries="{Binding OtherStream.Stream}"
+                                  CaptureStart="{Binding Session.CaptureStart}"
                                   Height="245" ClipToBounds="True"
                                   AutomationProperties.Name="Biểu đồ frametime theo thứ tự khung hình" />
           <TextBlock Text="Xanh: phiên đang xem · Tím: phiên đối chiếu · Trục ngang: vị trí tương đối trong từng luồng"
@@ -79,6 +122,89 @@
                      Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         </StackPanel>
       </GroupBox>
-    </StackPanel>
-  </ScrollViewer>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="_Diagnosis &amp; AI Assistant" Foreground="{DynamicResource Nexalyt.TextBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,8,0,0">
+            <GroupBox Header="Chẩn đoán trên máy" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="{Binding Session.Label}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                <TextBlock Text="{Binding Diagnosis}" TextWrapping="Wrap" Margin="0,5,0,8" />
+                <ItemsControl ItemsSource="{Binding Spikes}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Margin="0,0,0,6">
+                        <WrapPanel>
+                          <TextBlock Text="{Binding Position}" Margin="0,0,12,0" />
+                          <TextBlock Text="{Binding Frametime}" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding NearbyHardware}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding SystemEvents}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+              </StackPanel>
+            </GroupBox>
+            <GroupBox Header="Dữ liệu hệ thống cùng phiên" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="{Binding Session.Hardware.Text, FallbackValue='Chưa có phiên.'}" TextWrapping="Wrap" />
+                <TextBlock Text="Thời gian tính từ lúc mở bộ thu. CPU/RAM là số đo toàn hệ thống. GPU chỉ hiện khi xác định duy nhất một nguồn NVIDIA."
+                           TextWrapping="Wrap" Margin="0,4,0,8" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+                <Expander Header="Tải, nhiệt độ và công suất theo thời gian" Foreground="{DynamicResource Nexalyt.TextBrush}">
+                  <ListBox ItemsSource="{Binding Session.Hardware.Timeline}" Height="176"
+                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                           Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="4,3">
+                          <TextBlock Text="{Binding Time, StringFormat={}{0} s}" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                          <TextBlock Text="{Binding Load}" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Thermals}" />
+                          <TextBlock Text="{Binding Power}" />
+                          <TextBlock Text="{Binding Source}" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Expander>
+                <Expander Header="Nhóm tiến trình theo RAM cư trú" Margin="0,8,0,0" Foreground="{DynamicResource Nexalyt.TextBrush}">
+                  <StackPanel>
+                    <TextBlock Text="Dùng mẫu Process Monitor hiện có khi Live. Danh sách có thể chứa cả game. Một nhóm xuất hiện tại thời điểm đó chưa đủ để kết luận gây giật."
+                               TextWrapping="Wrap" Margin="0,0,0,5" />
+                    <ListBox ItemsSource="{Binding Session.Processes}" DisplayMemberPath="Display" Height="140"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}" />
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+            </GroupBox>
+            <GroupBox Header="Gemini · tùy chọn" Style="{DynamicResource Nexalyt.Panel}">
+              <StackPanel>
+                <TextBlock Text="Khi bấm Gửi, Nexalyt gửi số liệu tổng hợp, câu hỏi và lượt trao đổi gần nhất tới Google. API key giữ trong phiên làm việc. Nội dung AI chỉ để tham khảo. Google có thể áp dụng hạn mức hoặc tính phí theo tài khoản."
+                           TextWrapping="Wrap" Margin="0,0,0,8" />
+                <WrapPanel>
+                  <PasswordBox x:Name="GeminiKey" Style="{StaticResource GamingField}" Width="228" MaxLength="256"
+                               ToolTip="Gemini API key" AutomationProperties.Name="Gemini API key" />
+                  <TextBox x:Name="GeminiModel" Style="{StaticResource GamingField}" Width="185" MaxLength="64"
+                           Text="gemini-3.6-flash" AutomationProperties.Name="Gemini model" />
+                </WrapPanel>
+                <TextBox x:Name="GeminiQuestion" Style="{StaticResource GamingField}" MaxLength="1500" MinHeight="48"
+                         TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                         ToolTip="Đặt câu hỏi về phiên đang chọn" AutomationProperties.Name="Câu hỏi cho Gemini" />
+                <StackPanel IsEnabled="{Binding HasEvidence}">
+                  <Button x:Name="GeminiSend" Content="_Gửi tới Gemini" Click="AskGemini" HorizontalAlignment="Left"
+                          Style="{DynamicResource Nexalyt.ActionButton}" />
+                </StackPanel>
+                <TextBlock x:Name="GeminiAnswer" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+              </StackPanel>
+            </GroupBox>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
 </UserControl>
