@@ -392,13 +392,26 @@ internal static class GamingDiagnosis
     }
 }
 
+internal sealed class GeminiIncompleteException(string message, string partialText) : IOException(message)
+{
+    internal string PartialText { get; } = partialText;
+}
+
 internal sealed class GamingGemini : IDisposable
 {
     internal const int MaxQuestion = 1500;
     private const int MaxResponseBytes = 32 * 1024;
     private static readonly string[] NonChatModelNames = ["image", "tts", "audio", "embedding", "robotics", "computer-use", "live-"];
-    private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-    { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient _http;
+    private readonly TimeSpan _answerTimeout;
+    internal GamingGemini() : this(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10) }, TimeSpan.FromSeconds(60)) { }
+    // Injected transport is for deterministic offline failure tests; production still has one fixed Google host.
+    internal GamingGemini(HttpMessageHandler handler, TimeSpan answerTimeout)
+    {
+        if (answerTimeout <= TimeSpan.Zero || answerTimeout > TimeSpan.FromSeconds(60)) { throw new ArgumentOutOfRangeException(nameof(answerTimeout)); }
+        _http = new(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        _answerTimeout = answerTimeout;
+    }
 
     internal static bool IsModelId(string model) => model.Length is >= 8 and <= 64 &&
         model.StartsWith("gemini-", StringComparison.Ordinal) && char.IsAsciiLetterOrDigit(model[^1]) &&
@@ -427,7 +440,7 @@ internal sealed class GamingGemini : IDisposable
             var url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100" + (next is null ? "" : "&pageToken=" + Uri.EscapeDataString(next));
             using var request = new HttpRequestMessage(HttpMethod.Get, url); request.Headers.Add("x-goog-api-key", key);
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode) { throw new InvalidDataException(ApiError(response.StatusCode)); }
+            if (!response.IsSuccessStatusCode) { throw new InvalidDataException(ResponseError(response)); }
             using var data = new MemoryStream();
             using var input = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
             var buffer = new byte[4096]; int read;
@@ -468,10 +481,21 @@ internal sealed class GamingGemini : IDisposable
     {
         System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden => "Google từ chối key hoặc quyền truy cập. Kiểm tra key/quyền trong Settings.",
         System.Net.HttpStatusCode.TooManyRequests => "Gemini đã chạm quota hoặc giới hạn tốc độ. Chờ rồi thử lại, hoặc kiểm tra hạn mức tài khoản.",
+        System.Net.HttpStatusCode.RequestTimeout or System.Net.HttpStatusCode.GatewayTimeout => "Google hết thời gian xử lý. Câu hỏi được giữ lại; chờ một lúc rồi gửi lại.",
+        System.Net.HttpStatusCode.ServiceUnavailable or System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.InternalServerError => "Gemini đang bận hoặc tạm lỗi dịch vụ. Câu hỏi được giữ lại; hãy đợi rồi gửi lại.",
+        System.Net.HttpStatusCode.PaymentRequired => "Tài khoản API chưa đủ số dư hoặc điều kiện thanh toán. Kiểm tra tài khoản Google; không cần đổi key nếu key vẫn hợp lệ.",
         System.Net.HttpStatusCode.NotFound => "Model không khả dụng cho key/API hiện tại. Tải lại danh sách và chọn model khác.",
         System.Net.HttpStatusCode.BadRequest => "Google không chấp nhận yêu cầu hoặc model này không phù hợp với chat văn bản. Chọn model khác trong danh sách.",
         _ => $"Gemini chưa trả lời (HTTP {(int)code}). Hãy thử lại sau; kết quả Local không bị ảnh hưởng."
     };
+    private static string ResponseError(HttpResponseMessage response)
+    {
+        var message = ApiError(response.StatusCode);
+        var retry = response.Headers.RetryAfter;
+        var seconds = retry?.Delta?.TotalSeconds ?? (retry?.Date - DateTimeOffset.UtcNow)?.TotalSeconds;
+        return seconds is > 0 and <= 3600 ? message + $" Google đề nghị chờ khoảng {Math.Ceiling(seconds.Value):0} giây trước khi thử lại." : message;
+    }
+
     internal async Task<string> AskAsync(string model, string key, string evidence, string question, string? previousQuestion,
         string? previousAnswer, CancellationToken cancellationToken)
     {
@@ -483,7 +507,7 @@ internal sealed class GamingGemini : IDisposable
         if (question.Length is < 1 or > MaxQuestion) { throw new ArgumentException("Nhập câu hỏi tối đa 1.500 ký tự."); }
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        deadline.CancelAfter(_answerTimeout);
         using var request = new HttpRequestMessage(HttpMethod.Post,
             $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
         request.Headers.Add("x-goog-api-key", key);
@@ -507,7 +531,7 @@ internal sealed class GamingGemini : IDisposable
                 : new { maxOutputTokens = 1024 },
         });
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode) { throw new InvalidDataException(ApiError(response.StatusCode)); }
+        if (!response.IsSuccessStatusCode) { throw new InvalidDataException(ResponseError(response)); }
 
         using var data = new MemoryStream();
         using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
@@ -526,24 +550,37 @@ internal sealed class GamingGemini : IDisposable
 
     internal static string ReadAnswer(JsonElement response)
     {
+        if (response.ValueKind != JsonValueKind.Object) { throw new InvalidDataException("Phản hồi Gemini sai định dạng. Câu hỏi vẫn được giữ lại."); }
+        if (response.TryGetProperty("promptFeedback", out var feedback) && feedback.ValueKind == JsonValueKind.Object &&
+            feedback.TryGetProperty("blockReason", out var blocked) && blocked.ValueKind == JsonValueKind.String &&
+            blocked.GetString() is not (null or "" or "BLOCK_REASON_UNSPECIFIED"))
+        { throw new InvalidDataException("Google đã chặn câu hỏi theo chính sách nội dung. Hãy diễn đạt lại; không tự gửi lại."); }
         if (response.TryGetProperty("candidates", out var candidates) && candidates.ValueKind == JsonValueKind.Array &&
             candidates.GetArrayLength() > 0 && candidates[0].ValueKind == JsonValueKind.Object)
         {
             var candidate = candidates[0];
-            if (candidate.TryGetProperty("finishReason", out var finish) && finish.ValueKind == JsonValueKind.String &&
-                finish.GetString() is "MAX_TOKENS" or "CONTINUATION")
-            { throw new InvalidDataException("Gemini dừng trước khi trả lời xong. Hãy hỏi ngắn hơn hoặc chọn model Flash-Lite."); }
-            if (!candidate.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Object ||
-                !content.TryGetProperty("parts", out var parts) || parts.ValueKind != JsonValueKind.Array)
-            { throw new InvalidDataException("Gemini không trả về nội dung có thể hiển thị."); }
-            var result = string.Join("\n", parts.EnumerateArray()
-                .Where(part => part.ValueKind == JsonValueKind.Object &&
-                    (!part.TryGetProperty("thought", out var thought) || thought.ValueKind != JsonValueKind.True))
-                .Select(part => part.TryGetProperty("text", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null)
-                .OfType<string>()).Trim();
-            if (result.Length > 0) { return result[..Math.Min(result.Length, 4000)]; }
+            var reason = candidate.TryGetProperty("finishReason", out var finish) && finish.ValueKind == JsonValueKind.String ? finish.GetString() : null;
+            if (reason is "SAFETY" or "RECITATION" or "BLOCKLIST" or "PROHIBITED_CONTENT" or "SPII" or "IMAGE_SAFETY")
+            { throw new InvalidDataException("Google dừng phản hồi theo chính sách nội dung. Không hiển thị phần bị chặn; bạn có thể diễn đạt lại câu hỏi."); }
+            var result = "";
+            if (candidate.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Object &&
+                content.TryGetProperty("parts", out var parts) && parts.ValueKind == JsonValueKind.Array)
+            {
+                result = string.Join("\n", parts.EnumerateArray()
+                    .Where(part => part.ValueKind == JsonValueKind.Object &&
+                        (!part.TryGetProperty("thought", out var thought) || thought.ValueKind != JsonValueKind.True))
+                    .Select(part => part.TryGetProperty("text", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null)
+                    .OfType<string>()).Trim();
+            }
+            if (reason is "MAX_TOKENS" or "CONTINUATION")
+            { throw new GeminiIncompleteException("Gemini đã hết giới hạn tạo câu trả lời của lượt này (khác với hết quota tài khoản). Phần nhận được chưa đầy đủ. Hãy hỏi ngắn hơn hoặc chọn model khác; ứng dụng không tự tăng token hay tự gửi tiếp.", result[..Math.Min(result.Length, 4000)]); }
+            if (reason != "STOP")
+            { throw new InvalidDataException("Gemini chưa xác nhận câu trả lời kết thúc bình thường. Hãy thử câu hỏi ngắn hơn; không dùng phần trả lời chưa xác nhận làm bằng chứng."); }
+            if (result.Length > 4000)
+            { throw new GeminiIncompleteException("Phản hồi vượt giới hạn hiển thị 4.000 ký tự; đây là phần đầu, chưa phải toàn bộ câu trả lời. Hãy hỏi ngắn hơn.", result[..4000]); }
+            if (result.Length > 0) { return result; }
         }
-        throw new InvalidDataException("Gemini không trả về nội dung có thể hiển thị.");
+        throw new InvalidDataException("Gemini không trả về nội dung có thể hiển thị. Câu hỏi vẫn được giữ lại; hãy thử hỏi ngắn hơn.");
     }
 
     public void Dispose() => _http.Dispose();

@@ -8,6 +8,67 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class GamingTraceTests
 {
+    private sealed class GeminiTransport(Func<System.Net.Http.HttpRequestMessage, CancellationToken, Task<System.Net.Http.HttpResponseMessage>> send) : System.Net.Http.HttpMessageHandler
+    {
+        internal int Requests { get; private set; }
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
+        { Requests++; return send(request, cancellationToken); }
+    }
+
+    [TestMethod]
+    public async Task GeminiHttpFailuresAreBoundedAndNeverAutomaticallyResent()
+    {
+        foreach (var code in new[] { 400, 401, 403, 404, 408, 429, 500, 503, 504 })
+        {
+            using var transport = new GeminiTransport((request, _) =>
+            {
+                Assert.AreEqual("generativelanguage.googleapis.com", request.RequestUri!.Host);
+                var response = new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)code);
+                response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(7));
+                return Task.FromResult(response);
+            });
+            using var client = new GamingGemini(transport, TimeSpan.FromSeconds(1));
+            var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => client.AskAsync("gemini-test", "fixture-key", "evidence", "question", null, null, CancellationToken.None));
+            StringAssert.Contains(error.Message, "7 giây");
+            Assert.AreEqual(1, transport.Requests);
+        }
+    }
+
+    [TestMethod]
+    public async Task GeminiTimeoutCancellationAndDisconnectReleaseTheRequestWithoutRetry()
+    {
+        using var waiting = new GeminiTransport(async (_, token) =>
+        { await Task.Delay(Timeout.InfiniteTimeSpan, token); return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK); });
+        using var timed = new GamingGemini(waiting, TimeSpan.FromMilliseconds(30));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => timed.AskAsync("gemini-test", "fixture-key", "evidence", "question", null, null, CancellationToken.None));
+        Assert.AreEqual(1, waiting.Requests);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(30));
+        using var canceledTransport = new GeminiTransport(async (_, token) =>
+        { await Task.Delay(Timeout.InfiniteTimeSpan, token); return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK); });
+        using var canceled = new GamingGemini(canceledTransport, TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => canceled.AskAsync("gemini-test", "fixture-key", "evidence", "question", null, null, cancellation.Token));
+        Assert.AreEqual(1, canceledTransport.Requests);
+        using var disconnected = new GeminiTransport((_, _) => throw new System.Net.Http.HttpRequestException("fixture disconnect"));
+        using var offline = new GamingGemini(disconnected, TimeSpan.FromSeconds(1));
+        await Assert.ThrowsExactlyAsync<System.Net.Http.HttpRequestException>(() => offline.AskAsync("gemini-test", "fixture-key", "evidence", "question", null, null, CancellationToken.None));
+        Assert.AreEqual(1, disconnected.Requests);
+    }
+
+    [TestMethod]
+    public void GeminiRejectsBlockedMalformedEmptyAndUnconfirmedAnswers()
+    {
+        foreach (var text in new[] { "[]", "{}", "{\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}",
+            "{\"candidates\":[{\"finishReason\":\"SAFETY\",\"content\":{\"parts\":[{\"text\":\"blocked text\"}]}}]}",
+            "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"not finished\"}]}}]}" })
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(text);
+            Assert.ThrowsExactly<InvalidDataException>(() => GamingGemini.ReadAnswer(json.RootElement));
+        }
+        using var longAnswer = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new
+        { candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = new string('a', 4001) } } } } } }));
+        Assert.AreEqual(4000, Assert.ThrowsExactly<GeminiIncompleteException>(() => GamingGemini.ReadAnswer(longAnswer.RootElement)).PartialText.Length);
+    }
+
     [TestMethod]
     public void GeminiCatalogKeepsOnlyChatGenerationModelsAndExplainsApiFailures()
     {
@@ -339,7 +400,9 @@ public sealed class GamingTraceTests
         using var stopped = System.Text.Json.JsonDocument.Parse("""
             {"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"Intro only"}]}}]}
             """);
-        Assert.ThrowsExactly<InvalidDataException>(() => GamingGemini.ReadAnswer(stopped.RootElement));
+        var partial = Assert.ThrowsExactly<GeminiIncompleteException>(() => GamingGemini.ReadAnswer(stopped.RootElement));
+        Assert.AreEqual("Intro only", partial.PartialText);
+        StringAssert.Contains(partial.Message, "khác với hết quota");
         using var complete = System.Text.Json.JsonDocument.Parse("""
             {"candidates":[{"finishReason":"STOP","content":{"parts":[{"thought":true,"text":"Internal"},{"text":"Answer"}]}}]}
             """);

@@ -32,6 +32,8 @@ public partial class GamingLabView : UserControl
         internal System.Collections.ObjectModel.ObservableCollection<ChatEntry> Messages { get; } = [];
         internal string? LastQuestion { get; set; }
         internal string? LastAnswer { get; set; }
+        internal string Draft { get; set; } = "";
+        internal string? RetryQuestion { get; set; }
     }
     private readonly Dictionary<GamingStreamView, Conversation> _conversations = new(ReferenceEqualityComparer.Instance);
     private Conversation _conversation = new();
@@ -117,6 +119,7 @@ public partial class GamingLabView : UserControl
 
     private void SelectConversation()
     {
+        _conversation.Draft = GeminiQuestion.Text;
         if (_model?.AnalysisStream is { } stream)
         {
             if (!_conversations.TryGetValue(stream, out var conversation))
@@ -127,6 +130,7 @@ public partial class GamingLabView : UserControl
             _conversation = conversation;
         }
         else { _conversation = new(); }
+        GeminiQuestion.Text = _conversation.Draft;
         ChatMessages.ItemsSource = _conversation.Messages;
         ChatWelcome.Visibility = _conversation.Messages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         GeminiAnswer.Text = _model?.HasEvidence == true ? "Đang dùng bằng chứng của khoảng phân tích đã chọn." : "Chọn phiên ở Tab 1 để trò chuyện.";
@@ -160,6 +164,7 @@ public partial class GamingLabView : UserControl
 
     private void UseGeminiSuggestion(object sender, RoutedEventArgs args)
     {
+        if (_questionLifetime is not null) { return; }
         if (sender is Button { Tag: string question }) { GeminiQuestion.Text = question; if (!EnsureGeminiKey()) { return; } GeminiQuestion.Focus(); GeminiQuestion.CaretIndex = question.Length; }
     }
 
@@ -184,39 +189,55 @@ public partial class GamingLabView : UserControl
         _questionLifetime = cancellation;
         GeminiSend.IsEnabled = false;
         GeminiCancel.Visibility = Visibility.Visible;
-        GeminiAnswer.Text = "Gemini đang phân tích bằng chứng…";
-        AddChat(conversation, new("BẠN", question, true));
-        GeminiQuestion.Clear();
+        GeminiAnswer.Text = "Gemini đang phân tích… tối đa 60 giây. Bạn có thể bấm Dừng.";
+        GeminiQuestion.IsReadOnly = true;
+        GeminiModel.IsEnabled = false;
+        conversation.Draft = question;
+        if (conversation.RetryQuestion != question) { AddChat(conversation, new("BẠN", question, true)); }
+        conversation.RetryQuestion = question;
         try
         {
             _gemini ??= new();
             var reply = await _gemini.AskAsync(selectedModel, GeminiPreferences.Key,
                 GamingDiagnosis.Evidence(session, stream), question, conversation.LastQuestion, conversation.LastAnswer, cancellation.Token);
-            if (!cancellation.IsCancellationRequested)
+            cancellation.Token.ThrowIfCancellationRequested();
             {
                 conversation.LastQuestion = question;
                 conversation.LastAnswer = reply;
+                conversation.RetryQuestion = null;
+                conversation.Draft = "";
+                if (ReferenceEquals(conversation, _conversation)) { GeminiQuestion.Clear(); }
                 AddChat(conversation, new("GEMINI · " + selectedModel, reply));
                 if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = "Phản hồi AI cần được đối chiếu; không tự thực thi thay đổi."; }
             }
         }
         catch (OperationCanceledException)
         {
-            if (ReferenceEquals(conversation, _conversation))
-            { GeminiAnswer.Text = cancellation.IsCancellationRequested ? "Đã dừng trả lời. Bạn có thể gửi câu hỏi khác." : "Gemini quá thời gian chờ. Bạn có thể gửi lại."; }
+            var message = cancellation.IsCancellationRequested ? "Đã dừng chờ phản hồi. Câu hỏi được giữ lại. Google có thể đã xử lý yêu cầu; Nexalyt không tự gửi lại."
+                : "Gemini quá thời gian chờ 60 giây. Câu hỏi được giữ lại; kiểm tra mạng hoặc đợi dịch vụ ổn định rồi bấm Gửi. Google có thể đã xử lý lượt này.";
+            AddChat(conversation, new("TRẠNG THÁI", message));
+            if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = message; }
+        }
+        catch (GeminiIncompleteException error)
+        {
+            if (error.PartialText.Length > 0) { AddChat(conversation, new("GEMINI · CHƯA ĐẦY ĐỦ", error.PartialText)); }
+            AddChat(conversation, new("TRẠNG THÁI", error.Message));
+            if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = "Câu trả lời chưa đầy đủ · câu hỏi vẫn còn để chỉnh hoặc gửi lại."; }
         }
         catch (Exception error) when (error is ArgumentException or InvalidDataException or HttpRequestException or IOException or JsonException or InvalidOperationException)
         {
-            if (ReferenceEquals(conversation, _conversation))
-            {
-                var message = error is ArgumentException or InvalidDataException ? error.Message : "Không đọc được phản hồi. Kiểm tra kết nối rồi gửi lại.";
-                AddChat(conversation, new("TRẠNG THÁI", message));
-                GeminiAnswer.Text = "Chưa có câu trả lời; kết quả Local vẫn dùng được.";
-            }
+            var message = error is ArgumentException or InvalidDataException ? error.Message
+                : error is HttpRequestException ? "Không kết nối được Google hoặc kết nối bị ngắt. Kiểm tra mạng, VPN/proxy nếu có rồi thử lại; Nexalyt không tự gửi trùng."
+                : "Phản hồi bị lỗi hoặc không đọc được. Hãy đợi rồi gửi lại; Local vẫn hoạt động.";
+            AddChat(conversation, new("TRẠNG THÁI", message));
+            if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = "Chưa có câu trả lời · câu hỏi được giữ lại · Local vẫn dùng được."; }
         }
         finally
         {
             _questionLifetime = null;
+            if (ReferenceEquals(conversation, _conversation) && conversation.RetryQuestion is not null) { GeminiQuestion.Text = conversation.Draft; }
+            GeminiQuestion.IsReadOnly = false;
+            GeminiModel.IsEnabled = GeminiPreferences.HasKey;
             GeminiSend.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(GamingLabViewModel.HasEvidence)));
             GeminiCancel.Visibility = Visibility.Collapsed;
         }
@@ -233,7 +254,7 @@ public partial class GamingLabView : UserControl
             GeminiModel.ItemsSource = GeminiPreferences.Models.Count > 0 ? GeminiPreferences.Models :
                 new[] { new GeminiModelOption(GeminiPreferences.Model, GeminiPreferences.HasKey ? GeminiPreferences.Model + " · tải model ở Settings" : "Chọn model") };
             GeminiModel.SelectedValue = GeminiPreferences.Model;
-            GeminiModel.IsEnabled = GeminiPreferences.HasKey;
+            GeminiModel.IsEnabled = GeminiPreferences.HasKey && _questionLifetime is null;
             if (GeminiPreferences.HasKey && GeminiAnswer.Text.StartsWith("Thêm API key ở Settings", StringComparison.Ordinal))
             { GeminiAnswer.Text = "Đã lưu key · chọn model và Gửi khi bạn muốn phân tích."; }
         }
