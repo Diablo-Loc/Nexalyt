@@ -1,0 +1,112 @@
+using System.Diagnostics;
+using System.IO;
+using Nexalyt.Desktop;
+using Nexalyt.Modules.Telemetry.Gaming;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class GamingBenchmarkArchiveTests
+{
+    private static GamingBenchmarkFile Snapshot()
+    {
+        var frames = Enumerable.Range(0, 1200).Select(i => new GameFrame(100000 + i * Stopwatch.Frequency / 60, i == 750 ? 125 : 16.667, false)).ToArray();
+        var stream = new GameFrameSeries("game.exe", 42, 99, frames, 0, 0, 0, 0);
+        var trace = new GamingTrace([stream], 1201, 0, 0, null, false) { HasPreStopEtwSnapshot = true };
+        return new(1, Stopwatch.Frequency, "game.exe", "Live ETW", DateTimeOffset.UtcNow, 100000, 20.2, "Stop",
+            trace, [new(2, 30, 45, 78, 67, 20, 60, 40) { GpuSource = "NVML · test adapter", RamUsed = 7.2, RamTotal = 16 }],
+            [new(2, [new("background", 1, 123456, 2, 1)])]);
+    }
+
+    [TestMethod]
+    public async Task RoundTripKeepsMetricsSensorsProcessesAndUnknownLoss()
+    {
+        var snapshot = Snapshot();
+        using var bytes = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(bytes, snapshot);
+        var loaded = await GamingBenchmarkArchive.ReadAsync(bytes);
+        var session = loaded.ToSession("saved.nxbench");
+        var expected = snapshot.Trace.Streams[0].Calculate()!;
+        var measured = session.Streams[0].Metrics!;
+        Assert.AreEqual(expected.AverageFps, measured.AverageFps);
+        Assert.AreEqual(expected.OnePercentLow, measured.OnePercentLow);
+        Assert.AreEqual(expected.P99Milliseconds, measured.P99Milliseconds);
+        Assert.AreEqual(expected.StutterCandidates, measured.StutterCandidates);
+        CollectionAssert.AreEqual(snapshot.Trace.Streams[0].Frames, session.Trace.Streams[0].Frames);
+        Assert.AreEqual(snapshot.Hardware[0], session.Hardware.Timeline[0]);
+        Assert.AreEqual(snapshot.Processes[0].Rows[0], session.Processes[0].Rows[0]);
+        Assert.IsNull(session.Trace.OverflowedPresents);
+        Assert.IsTrue(session.Trace.HasPreStopEtwSnapshot);
+        Assert.AreEqual(snapshot.CaptureStart, session.CaptureStart);
+        Assert.AreEqual(snapshot.DurationSeconds, session.DurationSeconds);
+    }
+
+    [TestMethod]
+    public async Task ChangedAndTruncatedFilesAreRejected()
+    {
+        using var original = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(original, Snapshot());
+        var data = original.ToArray();
+        data[^10] ^= 1;
+        using var changed = new MemoryStream(data);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GamingBenchmarkArchive.ReadAsync(changed));
+        using var truncated = new MemoryStream(data[..^8]);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GamingBenchmarkArchive.ReadAsync(truncated));
+    }
+
+    [TestMethod]
+    public async Task UnknownSchemaAndNonFiniteSensorTimesAreRejectedBeforeWriting()
+    {
+        using var bytes = new MemoryStream();
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GamingBenchmarkArchive.WriteAsync(bytes, Snapshot() with { Schema = 2 }));
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GamingBenchmarkArchive.WriteAsync(bytes, Snapshot() with { Hardware = [new(double.NaN, null, null, null, null, null, null, null)] }));
+        Assert.AreEqual(0, bytes.Length);
+    }
+
+    [TestMethod]
+    public async Task FileSaveReopenAndDuplicateNamePreserveOriginal()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "Nexalyt-Benchmark-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "session.nxbench");
+        var model = new GamingLabViewModel { Session = Snapshot().ToSession("capture") };
+        await model.SaveSessionAsync(path);
+        Assert.IsTrue(File.Exists(path), model.Status);
+        var original = await File.ReadAllBytesAsync(path);
+        await model.SaveSessionAsync(path);
+        CollectionAssert.AreEqual(original, await File.ReadAllBytesAsync(path));
+        var reopened = new GamingLabViewModel();
+        await reopened.ImportAsync(path);
+        Assert.IsNotNull(reopened.Session, reopened.Status);
+        Assert.AreEqual(model.Session.Streams[0].Metrics?.AverageFps, reopened.Session.Streams[0].Metrics?.AverageFps);
+        Assert.AreEqual(1, reopened.Session.Hardware.Count);
+        Assert.AreEqual(path, reopened.Session.SavedPath);
+        File.Delete(path);
+        Directory.Delete(directory);
+    }
+
+    [TestMethod]
+    public void LongManualSensorSnapshotsStayBoundedAndSpanTheSession()
+    {
+        var samples = new List<int>();
+        var stride = 1;
+        for (var second = 0; second < 86400; second++)
+        {
+            if (second % stride != 0) { continue; }
+            GamingLabViewModel.CompactSamples(samples, 3602, ref stride);
+            samples.Add(second);
+            Assert.IsLessThanOrEqualTo(3602, samples.Count);
+        }
+        Assert.AreEqual(0, samples[0]);
+        Assert.IsGreaterThan(86000, samples[^1]);
+        Assert.IsGreaterThan(1, stride);
+    }
+
+    [TestMethod]
+    public void ManualDurationIsExplicitAndRetainsBoundedSensorSamples()
+    {
+        Assert.IsTrue(GamingCapture.IsValidDuration(0));
+        var model = new GamingLabViewModel { CaptureDuration = 0 };
+        Assert.AreEqual("Dừng thủ công", model.DurationLabel);
+    }
+}

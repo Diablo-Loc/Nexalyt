@@ -280,9 +280,10 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
         IReadOnlyDictionary<ulong, string>? adapterAliases, CancellationToken token)
     {
         var adapterEngines = adapterAliases is { Count: > 0 } ? new Dictionary<(ulong Luid, int Engine), double?>() : null;
+        var processAdapters = new Dictionary<int, HashSet<ulong>?>();
         var bytes = (uint)_buffer.Length;
         if (_gpu == 0 || api.ReadArray(_gpu, _buffer, ref bytes, out var count, out var address) != 0 ||
-            bytes > _buffer.Length || !TryReadGpuPeaks(_buffer.AsSpan(0, (int)bytes), count, address, out var peaks, adapterEngines)) { return false; }
+            bytes > _buffer.Length || !TryReadGpuPeaks(_buffer.AsSpan(0, (int)bytes), count, address, out var peaks, adapterEngines, processAdapters)) { return false; }
 
         if (adapterEngines is not null && adapterAliases is not null)
         {
@@ -305,7 +306,12 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                 if (born.Ticks <= priorUtc.UtcTicks)
                 {
                     var alias = PerformanceCounterReading.ProcessGpuAlias(session, pid, born.Ticks);
-                    values.Add(Reading(PerformanceCounterKind.OverviewProcessGpu, alias, value, utc));
+                    var mapped = value > 0 && processAdapters.TryGetValue(pid, out var luids) && luids is { Count: > 0 } && adapterAliases is not null
+                        ? luids.Select(key => adapterAliases.GetValueOrDefault(key)).ToArray() : null;
+                    if (mapped?.Any(alias => string.IsNullOrEmpty(alias)) == true) { mapped = null; }
+                    var spec = PerformanceCounterReading.Specification(PerformanceCounterKind.OverviewProcessGpu);
+                    values.Add(new(PerformanceCounterKind.OverviewProcessGpu, alias,
+                        new(spec.Metric, value, spec.Unit, utc, spec.Source, MeasurementQuality.Measured), processAdapterAliases: mapped!));
                 }
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
@@ -317,9 +323,10 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
     }
 
     // PDH_FMT_COUNTERVALUE_ITEM_W on x64; the returned pointer is used only as a checked buffer offset.
-    internal static bool TryReadGpuPeaks(ReadOnlySpan<byte> buffer, uint count, ulong address, out Dictionary<int, double?> peaks, Dictionary<(ulong Luid, int Engine), double?>? adapterEngines = null)
+    internal static bool TryReadGpuPeaks(ReadOnlySpan<byte> buffer, uint count, ulong address, out Dictionary<int, double?> peaks, Dictionary<(ulong Luid, int Engine), double?>? adapterEngines = null, Dictionary<int, HashSet<ulong>?>? processAdapters = null)
     {
         peaks = [];
+        var renderingAdapters = processAdapters is null ? null : new Dictionary<int, HashSet<ulong>?>();
         if (count > MaximumEngines || count > (uint)(buffer.Length / EngineItemBytes)) { return false; }
         var seenEngines = adapterEngines is null ? null : new HashSet<(ulong Luid, int Engine, int Pid)>();
         var tableLength = (int)count * EngineItemBytes;
@@ -347,6 +354,22 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                 }
             }
             if (pid == 0) { continue; }
+            if (renderingAdapters is not null && name.EndsWith("_engtype_3D", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!valid) { renderingAdapters[pid] = null; }
+                else if (value > 0 && TryReadAdapter(name[(separator + 5)..], out var renderLuid, out _))
+                {
+                    AddActiveAdapter(renderingAdapters, pid, renderLuid);
+                }
+            }
+            if (processAdapters is not null)
+            {
+                if (!valid) { processAdapters[pid] = null; }
+                else if (value > 0 && TryReadAdapter(name[(separator + 5)..], out var activeLuid, out _))
+                {
+                    AddActiveAdapter(processAdapters, pid, activeLuid);
+                }
+            }
             if (peaks.TryGetValue(pid, out var previous))
             {
                 peaks[pid] = valid && previous is { } peak ? Math.Max(peak, value) : null;
@@ -357,9 +380,20 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                 peaks.Add(pid, valid ? value : null);
             }
         }
+        // On hybrid laptops a copy engine may run on the display adapter. Prefer unambiguous active 3D engines;
+        // otherwise retain the unique-active-engine result. Never select by utilization rank or product name.
+        if (renderingAdapters is not null && processAdapters is not null)
+        { foreach (var (pid, luid) in renderingAdapters) { processAdapters[pid] = luid; } }
         return true;
     }
 
+    private static void AddActiveAdapter(Dictionary<int, HashSet<ulong>?> mapping, int pid, ulong luid)
+    {
+        if (!mapping.TryGetValue(pid, out var adapters)) { mapping[pid] = adapters = []; }
+        if (adapters is null) { return; }
+        adapters.Add(luid);
+        if (adapters.Count > 8) { mapping[pid] = null; }
+    }
     internal static double? ReadAdapterEnginePeak(IReadOnlyDictionary<(ulong Luid, int Engine), double?> engines, ulong luid)
     {
         double? peak = null;

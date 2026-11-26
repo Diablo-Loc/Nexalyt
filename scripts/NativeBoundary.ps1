@@ -40,13 +40,13 @@ function Assert-NexalytNativeSource {
     # Benchmark UAC relay: fixed executable, bounded input, authenticated local pipes and owned process cleanup.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingEtwRelay.cpp') {
         $relayHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
-        if ($relayHash -cne '6A2A0BB8F574EA4F8DB4AABB63CAAEF1DB2578B7AF6F27053B0AF11766136557') { throw 'Gaming relay source drift: review launch, trust and cleanup.' }
+        if ($relayHash -cne 'FDCB43E4406B0C14E95DCC63E19ACA7E322FC0BD9A6CEF6FAC1B9DABB047CE44') { throw 'Gaming relay source drift: review launch, trust and cleanup.' }
         return
     }
     # Phase 02 signed, fixed-version console. Only reads one selected PID through bounded stdout.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingCapture.cs') {
         $gamingSourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($gamingSourceHash -cne '27C37262657C28EA410BED1BE94DA3F37BEE4597DEC902432D0F97689B53C871') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
+        if ($gamingSourceHash -cne '1F5F389C74FFEECA25D8501A9E2B93D5119AED8E20D437D85048C6D244320DBA') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
         return
     }
     $gamingDataSource = $RelativePath -cin @(
@@ -58,7 +58,7 @@ function Assert-NexalytNativeSource {
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($geminiHash -cne '67179AB52F51EAEE728973AB4E887C5CD5B6914B0F9BC05B2B693124A1E43140') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        if ($geminiHash -cne '08B5CB0B404FACD55D38704A93A0BBC5C2E3E6C41E4C9291FFAC09B07934E756') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

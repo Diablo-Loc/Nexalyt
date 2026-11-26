@@ -8,6 +8,33 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class GamingTraceTests
 {
+    [TestMethod]
+    public void HybridGameMappingSurvivesTheWorkerWireAndRequiresTheSelectedProcessIdentity()
+    {
+        var frame = RecordingArchiveTests.Frame(1, 25);
+        var owner = frame.Observations[0];
+        var target = new GamingTarget("Game", 42, 123456);
+        var process = Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(owner.SessionId, target.ProcessId, target.StartTicks);
+        Nexalyt.Contracts.PerformanceCounterReading Row(Nexalyt.Contracts.PerformanceCounterKind kind, string alias, double value,
+            string? name = null, string[]? adapters = null)
+        {
+            var spec = Nexalyt.Contracts.PerformanceCounterReading.Specification(kind);
+            return new(kind, alias, new(spec.Metric, value, spec.Unit, owner.Measurement.TimestampUtc, spec.Source,
+                Nexalyt.Domain.MeasurementQuality.Measured), name, processAdapterAliases: adapters);
+        }
+        var snapshot = new Nexalyt.Contracts.PerformanceCounterSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence,
+            owner.CaptureStarted, owner.CaptureCompleted, owner.TimestampFrequency, owner.Measurement.TimestampUtc,
+            Nexalyt.Domain.MeasurementQuality.Measured,
+            [Row(Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu, process, 40, adapters: ["dxcore-gpu-00", "dxcore-gpu-01"]),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1, "Intel UHD Graphics"),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0, "NVIDIA RTX")]);
+        var wire = System.Text.Json.JsonSerializer.Serialize(snapshot);
+        var restored = System.Text.Json.JsonSerializer.Deserialize<Nexalyt.Contracts.PerformanceCounterSnapshot>(wire)!;
+        Assert.AreEqual("Intel UHD Graphics + NVIDIA RTX", GamingLabViewModel.ResolveGameGpu(restored, frame, target));
+        Assert.IsNull(GamingLabViewModel.ResolveGameGpu(restored, frame, target with { StartTicks = target.StartTicks + 1 }));
+        Assert.AreEqual(40, restored.Readings[0].Measurement.Value, "Adapter attribution must not sum utilization.");
+    }
+
     private const string Header = "Application,ProcessID,SwapChainAddress,CPUStartQPC,FrameTime,FrameType,DisplayedTime,EtwEventsLost";
 
     [TestMethod]
@@ -110,6 +137,21 @@ public sealed class GamingTraceTests
         Assert.HasCount(1, result.Streams.Single(series => series.SwapChain == 11).Frames);
         Assert.AreEqual(1000d / 15, main.Calculate()!.AverageFps, 0.0001);
         Assert.IsNull(main.Calculate()!.OnePercentLow);
+    }
+
+    [TestMethod]
+    public async Task ParsesOfficialEtwStatusWithoutCountingItAsAFrame()
+    {
+        const string status = "[ETW Status] BufferFillPct=0.1% BuffersInUse=2 TotalBuffers=8 EventsLost=0 BuffersLost=0, OverflowedPresents=0";
+        var trace = await GamingTraceReader.ReadAsync(new StringReader(status + "\n" + Header + "\n" +
+            "game.exe,42,0x1," + status + "\n" + "100,16.6,Application,16.6,0\n" + status + "\n" +
+            "game.exe,42,0x1,200,16.6,Application,16.6,0\n"), 42, null, CancellationToken.None);
+        Assert.AreEqual(2, trace.Rows);
+        Assert.AreEqual(0u, trace.EventsLost);
+        Assert.AreEqual(0u, trace.BuffersLost);
+        Assert.AreEqual(0u, trace.OverflowedPresents);
+        var lost = await GamingTraceReader.ReadAsync(new StringReader(Header + "\n" + status.Replace("OverflowedPresents=0", "OverflowedPresents=3") + "\n"), 42, null, CancellationToken.None);
+        Assert.AreEqual(3u, lost.OverflowedPresents);
     }
 
     [TestMethod]

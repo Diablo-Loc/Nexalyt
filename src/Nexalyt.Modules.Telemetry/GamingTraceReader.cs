@@ -57,16 +57,18 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
                 {
                     Qpc = (long)Math.Round(sample.Seconds * System.Diagnostics.Stopwatch.Frequency),
                 };
-                                var timing = sample.WasStutter
-                    ? Summary?.TimedSpikes.FirstOrDefault(spike => spike.Frame == sample.Frame).Timing ?? default
-                    : default;
+                var timing = sample.WasStutter
+    ? Summary?.TimedSpikes.FirstOrDefault(spike => spike.Frame == sample.Frame).Timing ?? default
+    : default;
                 range.Add(frame, sample.WasStutter, timing);
             }
             var selected = range.Build(Application, ProcessId, SwapChain, 0, 0, 0, 0);
             return selected.IntervalCount == 0 ? null : selected with
             {
-                Frames = [], TimelineContinuityUnknown = TimelineContinuityUnknown,
-                                AnalysisStartSeconds = start, AnalysisEndSeconds = end,
+                Frames = [],
+                TimelineContinuityUnknown = TimelineContinuityUnknown,
+                AnalysisStartSeconds = start,
+                AnalysisEndSeconds = end,
                 TimingTimeline = Timeline.Where(point => point.StartSeconds >= start && point.EndSeconds <= end).ToArray(),
             };
         }
@@ -82,11 +84,15 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
             (spike.Seconds < buckets[^1].EndSeconds || buckets[^1] == Timeline[^1] && spike.Seconds == buckets[^1].EndSeconds)).ToArray() ?? [];
         return new(Application, ProcessId, SwapChain, [], 0, 0, 0, 0)
         {
-            Timeline = buckets, TimelineContinuityUnknown = TimelineContinuityUnknown,
-            AnalysisStartSeconds = buckets[0].StartSeconds, AnalysisEndSeconds = buckets[^1].EndSeconds,
+            Timeline = buckets,
+            TimelineContinuityUnknown = TimelineContinuityUnknown,
+            AnalysisStartSeconds = buckets[0].StartSeconds,
+            AnalysisEndSeconds = buckets[^1].EndSeconds,
             Summary = new(count * 1000d / sum, 0, null, buckets.Sum(point => point.Stutters), count, sum / 1000)
             {
-                HasPercentiles = false, TimedSpikes = spikes, FirstSpikes = spikes.Select(spike => spike.Frame).ToArray(),
+                HasPercentiles = false,
+                TimedSpikes = spikes,
+                FirstSpikes = spikes.Select(spike => spike.Frame).ToArray(),
             },
         };
     }
@@ -160,14 +166,43 @@ public static class GamingTraceReader
     public static async Task<GamingTrace> ReadAsync(TextReader source, int? selectedPid, Action? onHeader, CancellationToken token, long? captureStart = null)
     {
         var rowsReader = new BoundedLines(source);
-        var header = await rowsReader.ReadAsync(token).ConfigureAwait(false);
-        if (header is null) { return new([], 0, null, null, null, false); }
+        var streams = new Dictionary<(int Pid, ulong Swap), StreamBuilder>();
+        uint? eventsLost = null, buffersLost = null, overflow = null;
+        // The status timer and CSV writer share stdout. A status print can precede the header
+        // or split a CSV line between CRT writes. Remove only the exact supported status format,
+        // and preserve/rejoin every CSV character rather than silently dropping a frame.
+        async ValueTask<ReadOnlyMemory<char>?> NextCsvLine()
+        {
+            string? prefix = null;
+            while (await rowsReader.ReadAsync(token).ConfigureAwait(false) is { } physical)
+            {
+                if (physical.Span.Trim().SequenceEqual("Started recording.") || physical.Span.Trim().SequenceEqual("Stopped recording.")) { continue; }
+                var at = physical.Span.IndexOf("[ETW Status] ", StringComparison.Ordinal);
+                if (at >= 0)
+                {
+                    var status = ReadEtwStatus(physical.Span[at..]);
+                    if (Increased(eventsLost, status.Events) || Increased(buffersLost, status.Buffers) || Increased(overflow, status.Overflow))
+                    { foreach (var builder in streams.Values) { builder.MarkGap(); } }
+                    eventsLost = Maximum(eventsLost, status.Events);
+                    buffersLost = Maximum(buffersLost, status.Buffers);
+                    overflow = Maximum(overflow, status.Overflow);
+                    if (at > 0) { prefix = (prefix ?? "") + physical[..at].ToString(); }
+                    if (prefix?.Length > MaximumLine) { throw new InvalidDataException("CSV row exceeds 4 KiB."); }
+                    continue;
+                }
+                if (prefix is null) { return physical; }
+                if (prefix.Length + physical.Length > MaximumLine) { throw new InvalidDataException("CSV row exceeds 4 KiB."); }
+                return (prefix + physical.ToString()).AsMemory();
+            }
+            if (!string.IsNullOrWhiteSpace(prefix)) { throw new InvalidDataException("Incomplete CSV row at capture end."); }
+            return null;
+        }
+        var header = await NextCsvLine().ConfigureAwait(false);
+        if (header is null) { return new([], 0, eventsLost, buffersLost, overflow, false); }
         var schema = Schema.Parse(header.Value.Span.TrimStart('\uFEFF'));
         onHeader?.Invoke();
-        var streams = new Dictionary<(int Pid, ulong Swap), StreamBuilder>();
         int rows = 0, rangeFramesRemaining = RangeFrameBudget;
-        uint? eventsLost = null, buffersLost = null, overflow = null;
-        while (await rowsReader.ReadAsync(token).ConfigureAwait(false) is { } line)
+        while (await NextCsvLine().ConfigureAwait(false) is { } line)
         {
             if (line.Span.IsWhiteSpace()) { continue; }
             ParseRow(line.Span, schema, selectedPid, streams, captureStart, ref rangeFramesRemaining, ref eventsLost, ref buffersLost, ref overflow);
@@ -184,11 +219,12 @@ public static class GamingTraceReader
         ref int rangeFramesRemaining, ref uint? eventsLost, ref uint? buffersLost, ref uint? overflow)
     {
         Span<Range> fields = stackalloc Range[MaximumColumns];
-        if (Split(line, fields) != schema.Fields ||
+        var actualColumns = Split(line, fields);
+        if (actualColumns != schema.Fields ||
             !int.TryParse(Cell(line, fields, schema.Pid), NumberStyles.None, CultureInfo.InvariantCulture, out var pid) ||
             pid <= 0 || selectedPid is { } selected && pid != selected)
         {
-            throw new InvalidDataException("Unexpected benchmark process or CSV row.");
+            throw new InvalidDataException($"Unexpected benchmark process or CSV row ({actualColumns}/{schema.Fields} columns; status={line.StartsWith("[", StringComparison.Ordinal)}).");
         }
         var swap = Cell(line, fields, schema.Swap);
         if (!swap.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ||
@@ -227,6 +263,22 @@ public static class GamingTraceReader
         var timing = new GamingFrameTiming(ReadTiming(line, fields, schema.CpuBusy), ReadTiming(line, fields, schema.CpuWait),
             ReadTiming(line, fields, schema.GpuBusy), ReadTiming(line, fields, schema.GpuWait));
         stream.Add(frameType, display, interval, ticks, discontinuity, timing, ref rangeFramesRemaining);
+    }
+
+    private static (uint Events, uint Buffers, uint Overflow) ReadEtwStatus(ReadOnlySpan<char> line)
+    {
+        static uint Counter(ReadOnlySpan<char> text, string key)
+        {
+            var start = text.IndexOf(key, StringComparison.Ordinal);
+            if (start < 0) { throw new InvalidDataException("Invalid ETW status line."); }
+            start += key.Length;
+            var end = start;
+            while (end < text.Length && char.IsAsciiDigit(text[end])) { end++; }
+            if (!uint.TryParse(text[start..end], NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+            { throw new InvalidDataException("Invalid ETW status counter."); }
+            return count;
+        }
+        return (Counter(line, "EventsLost="), Counter(line, "BuffersLost="), Counter(line, "OverflowedPresents="));
     }
 
     private static double? ReadTiming(ReadOnlySpan<char> line, Span<Range> fields, int index) =>
@@ -523,8 +575,11 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
             var bucket = _timeline[i];
             if (bucket.Count == 0) { empty = true; continue; }
             points.Add(new(i * _period, Math.Min((i + 1) * _period, _seconds), bucket.Count,
-                bucket.Sum / bucket.Count, bucket.Min, bucket.Max, empty || bucket.Gap) {
-                Stutters = bucket.Stutters, PacingPairs = bucket.Pairs, UnevenPairs = bucket.Uneven,
+                bucket.Sum / bucket.Count, bucket.Min, bucket.Max, empty || bucket.Gap)
+            {
+                Stutters = bucket.Stutters,
+                PacingPairs = bucket.Pairs,
+                UnevenPairs = bucket.Uneven,
                 Timing = new(bucket.CpuBusy.Mean, bucket.CpuWait.Mean, bucket.GpuBusy.Mean, bucket.GpuWait.Mean),
             });
             empty = false;

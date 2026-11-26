@@ -136,7 +136,7 @@ public sealed class PerformanceCounterReading
         return "proc-" + Convert.ToHexString(digest[..12]);
     }
 
-    public PerformanceCounterReading(PerformanceCounterKind kind, string alias, Measurement measurement, string? adapterName = null, ulong? adapterLuid = null)
+    public PerformanceCounterReading(PerformanceCounterKind kind, string alias, Measurement measurement, string? adapterName = null, ulong? adapterLuid = null, IReadOnlyList<string>? processAdapterAliases = null)
     {
         ArgumentNullException.ThrowIfNull(measurement); ArgumentNullException.ThrowIfNull(alias);
         var (metric, unit, source) = Specification(kind);
@@ -189,7 +189,13 @@ public sealed class PerformanceCounterReading
         if (adapterLuid is not null && (adapterLuid == 0 || kind != PerformanceCounterKind.WindowsGpuIntegratedRole ||
             measurement.Value != 1))
         { throw new ArgumentException("InvalidIntegratedAdapterLuid", nameof(adapterLuid)); }
+        if (processAdapterAliases is not null && (kind != PerformanceCounterKind.OverviewProcessGpu || measurement.Value is not > 0 ||
+            processAdapterAliases.Count is < 1 or > 8 || processAdapterAliases.Distinct(StringComparer.Ordinal).Count() != processAdapterAliases.Count ||
+            processAdapterAliases.Any(a => a is null || a.Length != 13 || !a.StartsWith("dxcore-gpu-", StringComparison.Ordinal) ||
+                !int.TryParse(a.AsSpan(11), NumberStyles.None, CultureInfo.InvariantCulture, out var index) || index is < 0 or > 7)))
+        { throw new ArgumentException("InvalidProcessGpuAdapter", nameof(processAdapterAliases)); }
         Kind = kind; Alias = alias; Measurement = measurement; AdapterName = adapterName; AdapterLuid = adapterLuid;
+        ProcessAdapterAliases = processAdapterAliases is null ? null : Array.AsReadOnly(processAdapterAliases.ToArray());
     }
     public PerformanceCounterKind Kind { get; }
     public string Alias { get; }
@@ -198,6 +204,9 @@ public sealed class PerformanceCounterReading
     public string? AdapterName { get; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ulong? AdapterLuid { get; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ProcessAdapterAliases { get; }
 
     public static bool IsAdapterNameSafe(string name) => name.Length is > 0 and <= 96 &&
         !string.IsNullOrWhiteSpace(name) && !name.Any(c => char.IsControl(c) || char.IsSurrogate(c) ||

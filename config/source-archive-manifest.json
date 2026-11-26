@@ -229,8 +229,10 @@
     "src/Nexalyt.Desktop/GamingLabView.xaml",
     "src/Nexalyt.Desktop/GamingLabView.xaml.cs",
     "src/Nexalyt.Desktop/GamingLabViewModel.cs",
+    "src/Nexalyt.Desktop/GamingBenchmarkArchive.cs",
     "src/Nexalyt.Desktop/GamingDiagnosis.cs",
     "src/Nexalyt.Desktop/GamingEtwRelay.cpp",
-    "tests/Nexalyt.Tests/GamingTraceTests.cs"
+    "tests/Nexalyt.Tests/GamingTraceTests.cs",
+    "tests/Nexalyt.Tests/GamingBenchmarkArchiveTests.cs"
   ]
 }

@@ -11,6 +11,7 @@ namespace Nexalyt.Desktop;
 public sealed record GamingHardwarePoint(double Seconds, double? Cpu, double? Ram, double? Gpu,
     double? CpuTemperature, double? CpuPower, double? GpuTemperature, double? GpuPower)
 {
+    public string? GameGpuName { get; init; }
     public double? RamUsed { get; init; }
     public double? RamTotal { get; init; }
     public double? VramUsed { get; init; }

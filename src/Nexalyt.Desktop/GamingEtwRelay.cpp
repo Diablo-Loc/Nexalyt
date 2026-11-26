@@ -232,8 +232,8 @@ int wmain(int argc, wchar_t* argv[]) {
     if (argc != 7 || !NonceValid(argv[1])) return 2;
     unsigned long long parentPid = 0, parentTime = 0, targetPid = 0, targetTime = 0, seconds = 0;
     if (!ParseNumber(argv[2], parentPid) || !ParseNumber(argv[3], parentTime) || !ParseNumber(argv[4], targetPid) ||
-        !ParseNumber(argv[5], targetTime) || !ParseNumber(argv[6], seconds) ||
-        seconds < 10 || seconds > 3600 || parentPid > MAXDWORD || targetPid > MAXDWORD || parentPid == targetPid) return 2;
+        !ParseNumber(argv[5], targetTime) || (!ParseNumber(argv[6], seconds) && wcscmp(argv[6], L"0") != 0) ||
+        (seconds != 0 && (seconds < 10 || seconds > 3600)) || parentPid > MAXDWORD || targetPid > MAXDWORD || parentPid == targetPid) return 2;
 
     PWSTR programFiles = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, KF_FLAG_DONT_VERIFY, nullptr, &programFiles))) return 3;
@@ -289,7 +289,7 @@ int wmain(int argc, wchar_t* argv[]) {
     const std::wstring session = L"Nexalyt-Gaming-" + nonce;
     PROCESS_INFORMATION capture{};
     const std::wstring arguments = L"--process_id " + std::to_wstring(targetPid) + L" --session_name " + session +
-        L" --output_stdout --no_console_stats --no_track_input --no_track_gpu --track_frame_type --qpc_time"
+        L" --output_stdout --no_console_stats --no_track_input --no_track_gpu --track_frame_type --track_etw_status --qpc_time"
         L" --v2_metrics --terminate_on_proc_exit";
     if (!Start(executable, arguments, zero.get(), childOutput.get(), childError.get(), capture)) return 7;
     Handle child(capture.hProcess), thread(capture.hThread);
@@ -301,7 +301,7 @@ int wmain(int argc, wchar_t* argv[]) {
         DWORD available = 0;
         if (wait != WAIT_TIMEOUT || WaitForSingleObject(parent.get(), 0) != WAIT_TIMEOUT ||
             !PeekNamedPipe(control.get(), nullptr, 0, nullptr, &available, nullptr) || available != 0 ||
-            GetTickCount64() - started >= seconds * 1000) break;
+            (seconds != 0 && GetTickCount64() - started >= seconds * 1000)) break;
     }
 
     EVENT_TRACE_PROPERTIES beforeStop{};

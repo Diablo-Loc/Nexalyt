@@ -22,7 +22,15 @@ public sealed class PdhReaderTests
         WriteItem(1, 180, "pid_120_luid_0x0_0x14_phys_0_eng_1", 1, 52);
         WriteItem(2, 264, "pid_345_luid_0x0_0x12_phys_0_eng_0", 0, 0);
         WriteItem(3, 348, "pid_999_luid_0x0_0x12_phys_0_eng_0", 2, 11);
-        Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 4, address, out var values));
+        var adapters = new Dictionary<int, HashSet<ulong>?>();
+        Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 4, address, out var values, processAdapters: adapters));
+        CollectionAssert.AreEquivalent(new ulong[] { 0x12, 0x14 }, adapters[120]!.ToArray());
+        Assert.IsFalse(adapters.ContainsKey(345), "Zero utilization does not identify the active adapter.");
+        Assert.IsNull(adapters[999]);
+        WriteItem(1, 180, "pid_120_luid_0x0_0x12_phys_0_eng_1", 1, 52);
+        adapters.Clear();
+        Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 4, address, out _, processAdapters: adapters));
+        CollectionAssert.AreEqual(new ulong[] { 0x12 }, adapters[120]!.ToArray());
         Assert.AreEqual(52d, values[120]);
         Assert.AreEqual(0d, values[345]);
         Assert.IsNull(values[999]);
@@ -39,6 +47,29 @@ public sealed class PdhReaderTests
             Encoding.Unicode.GetBytes(name + "\0", buffer.AsSpan(offset));
         }
     }
+    [TestMethod]
+    public void HybridRenderingMappingDoesNotConfuseTheDisplayCopyEngine()
+    {
+        const ulong address = 0x100000;
+        var buffer = new byte[768];
+        void Item(int index, int offset, string name)
+        {
+            var item = buffer.AsSpan(index * 24, 24);
+            BinaryPrimitives.WriteUInt64LittleEndian(item, address + (uint)offset);
+            BinaryPrimitives.WriteDoubleLittleEndian(item[16..], 20);
+            Encoding.Unicode.GetBytes(name + "\0", buffer.AsSpan(offset));
+        }
+        Item(0, 64, "pid_42_luid_0x00000000_0x00000012_phys_0_eng_0_engtype_3d");
+        Item(1, 256, "pid_42_luid_0x0_0x14_phys_0_eng_1_engtype_Copy");
+        var mapping = new Dictionary<int, HashSet<ulong>?>();
+        Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 2, address, out _, processAdapters: mapping));
+        CollectionAssert.AreEqual(new ulong[] { 0x12 }, mapping[42]!.ToArray());
+        Item(1, 256, "pid_42_luid_0x0_0x14_phys_0_eng_1_engtype_3D");
+        mapping.Clear();
+        Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 2, address, out _, processAdapters: mapping));
+        CollectionAssert.AreEquivalent(new ulong[] { 0x12, 0x14 }, mapping[42]!.ToArray());
+    }
+
     [TestMethod]
     [DataRow("0,17", true, 0, 17, false)]
     [DataRow("1,3", true, 1, 3, false)]

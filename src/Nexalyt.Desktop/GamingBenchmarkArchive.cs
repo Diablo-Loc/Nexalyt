@@ -1,0 +1,151 @@
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Nexalyt.Modules.Telemetry.Gaming;
+
+namespace Nexalyt.Desktop;
+
+// User-selected, immutable benchmark export; not the continuous recording writer.
+internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string Name, string Source,
+    DateTimeOffset At, long? CaptureStart, double DurationSeconds, string? EndEvent,
+    GamingTrace Trace, GamingHardwarePoint[] Hardware, GamingProcessPoint[] Processes)
+{
+    internal static GamingBenchmarkFile From(GamingSessionView session) => new(1, Stopwatch.Frequency,
+        session.Name, session.Source, session.At, session.CaptureStart, session.DurationSeconds,
+        session.EndEvent, session.Trace, session.Hardware.Timeline.ToArray(), session.Processes.ToArray());
+
+    internal GamingSessionView ToSession(string filename)
+    {
+        Validate();
+        var hardware = new GamingHardwareSummary(Hardware.Length, Hardware.Average(p => p.Cpu),
+            Hardware.Average(p => p.Ram), Hardware.Average(p => p.Gpu))
+        { Timeline = Hardware };
+        var streams = Trace.Streams.Where(s => s.IntervalCount > 0)
+            .Select(s => new GamingStreamView(s, s.Calculate(), Trace.UnlocatedLoss)).ToArray();
+        return new(Name, Source, Trace, streams, hardware, At)
+        {
+            CaptureStart = CaptureStart,
+            DurationSeconds = DurationSeconds,
+            EndEvent = EndEvent,
+            Processes = Processes,
+            ImportName = filename
+        };
+    }
+
+    internal void Validate()
+    {
+        static bool Positive(double n) => double.IsFinite(n) && n > 0;
+        static bool Time(double n) => double.IsFinite(n) && n >= 0;
+        if (Schema != 1 || QpcFrequency != Stopwatch.Frequency || string.IsNullOrWhiteSpace(Name) || Name.Length > 512 ||
+            Source is null || Source.Length > 256 || EndEvent?.Length > 4096 || !Time(DurationSeconds) ||
+            Trace?.Streams is not { Length: > 0 and <= 32 } || Hardware is null || Hardware.Length > 3602 ||
+            Processes is null || Processes.Length > 1802)
+        { throw new InvalidDataException("Phiên benchmark không hợp lệ hoặc dùng phiên bản/đồng hồ chưa hỗ trợ."); }
+        long ranges = 0;
+        foreach (var stream in Trace.Streams)
+        {
+            if (stream is null || stream.Application is null || stream.Application.Length > 512 ||
+                stream.Frames is null || stream.Frames.Length > 4096 || stream.Timeline is null || stream.Timeline.Length > 512 ||
+                stream.RangeFrames is null || (ranges += stream.RangeFrames.Count) > 131072 ||
+                stream.Histogram is null || stream.Histogram.Length > 4096 || stream.Histogram.Any(n => n < 0) ||
+                stream.IntervalCount < 0 || stream.Frames.Any(f => !Positive(f.Milliseconds)) ||
+                stream.RangeFrames.Any(f => !Time(f.Seconds) || !Positive(f.Frame.Milliseconds)) ||
+                stream.Timeline.Any(p => !Time(p.StartSeconds) || !Time(p.EndSeconds) || p.EndSeconds < p.StartSeconds ||
+                    p.Intervals <= 0 || !Positive(p.MeanMilliseconds) || !Positive(p.MinimumMilliseconds) ||
+                    !Positive(p.MaximumMilliseconds) || p.MinimumMilliseconds > p.MeanMilliseconds || p.MeanMilliseconds > p.MaximumMilliseconds) ||
+                stream.Summary is { } m && (!Positive(m.AverageFps) || !Time(m.DurationSeconds) || m.Intervals < 1 ||
+                    m.HasPercentiles && (!Positive(m.P99Milliseconds) || !Time(m.P95Milliseconds) || !Time(m.MedianMilliseconds)) ||
+                    m.OnePercentLow is { } low && !Positive(low) || m.TimedSpikes is null || m.TimedSpikes.Count > 20 ||
+                    m.FirstSpikes is null || m.FirstSpikes.Count > 20))
+            { throw new InvalidDataException("Dữ liệu khung hình trong phiên không hợp lệ."); }
+        }
+        if (!Trace.Streams.Any(s => s.IntervalCount > 0) || Hardware.Any(p => p is null || !Time(p.Seconds) || p.GameGpuName is not null && (p.GameGpuName.Length > 789 || p.GameGpuName.Split(" + ", StringSplitOptions.None) is not { Length: >= 1 and <= 8 } names || names.Any(name => !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(name)))) ||
+            Processes.Any(p => p is null || !Time(p.Seconds) || p.Rows is null || p.Rows.Count > 256 ||
+                p.Rows.Any(r => r is null || r.Name is null || r.Name.Length > 512 || r.WorkingSetBytes < 0)))
+        { throw new InvalidDataException("Dữ liệu cảm biến/tiến trình trong phiên không hợp lệ."); }
+    }
+}
+
+internal static class GamingBenchmarkArchive
+{
+    internal const long MaximumBytes = 64L * 1024 * 1024;
+    private static readonly byte[] Magic = Encoding.ASCII.GetBytes("NEXALYT-BENCH/1\n");
+    private static readonly JsonSerializerOptions Options = CreateOptions();
+    private static JsonSerializerOptions CreateOptions()
+    {
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            for (var i = info.Properties.Count - 1; i >= 0; i--)
+            { if (info.Properties[i].Set is null) { info.Properties.RemoveAt(i); } }
+        });
+        return new() { TypeInfoResolver = resolver, MaxDepth = 24 };
+    }
+
+    internal static async Task WriteAsync(Stream destination, GamingBenchmarkFile snapshot, CancellationToken token = default)
+    {
+        snapshot.Validate();
+        if (!destination.CanSeek) { throw new InvalidDataException("Tệp đích không hỗ trợ xác minh."); }
+        await destination.WriteAsync(Magic, token);
+        await destination.WriteAsync(new byte[32], token);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using (var payload = new PayloadWriter(destination, hash))
+        { await JsonSerializer.SerializeAsync(payload, snapshot, Options, token); }
+        var end = destination.Position;
+        destination.Position = Magic.Length;
+        await destination.WriteAsync(hash.GetHashAndReset(), token);
+        destination.Position = end;
+        await destination.FlushAsync(token);
+    }
+
+    internal static async Task<GamingBenchmarkFile> ReadAsync(Stream source, CancellationToken token = default)
+    {
+        if (!source.CanSeek || source.Length > MaximumBytes || source.Length <= Magic.Length + 32)
+        { throw new InvalidDataException("Tệp phiên rỗng, chưa hoàn tất hoặc vượt 64 MiB."); }
+        source.Position = 0;
+        var header = new byte[Magic.Length];
+        await source.ReadExactlyAsync(header, token);
+        if (!header.AsSpan().SequenceEqual(Magic)) { throw new InvalidDataException("Định dạng phiên không được hỗ trợ."); }
+        var expected = new byte[32];
+        await source.ReadExactlyAsync(expected, token);
+        var actual = await SHA256.HashDataAsync(source, token);
+        if (!CryptographicOperations.FixedTimeEquals(expected, actual))
+        { throw new InvalidDataException("Tệp phiên bị thiếu hoặc đã thay đổi. Bản gốc không bị sửa."); }
+        source.Position = Magic.Length + 32;
+        try
+        {
+            var result = await JsonSerializer.DeserializeAsync<GamingBenchmarkFile>(source, Options, token)
+                ?? throw new InvalidDataException("Phiên không có dữ liệu.");
+            result.Validate();
+            return result;
+        }
+        catch (JsonException) { throw new InvalidDataException("Không đọc được nội dung phiên benchmark."); }
+    }
+
+    private sealed class PayloadWriter(Stream target, IncrementalHash hash) : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => target.Length;
+        public override long Position { get => target.Position; set => throw new NotSupportedException(); }
+        public override void Flush() => target.Flush();
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (target.Position + buffer.Length > MaximumBytes) { throw new InvalidDataException("Phiên vượt giới hạn tệp 64 MiB; kết quả vẫn giữ trong RAM."); }
+            target.Write(buffer); hash.AppendData(buffer);
+        }
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (target.Position + buffer.Length > MaximumBytes) { throw new InvalidDataException("Phiên vượt giới hạn tệp 64 MiB; kết quả vẫn giữ trong RAM."); }
+            await target.WriteAsync(buffer, cancellationToken); hash.AppendData(buffer.Span);
+        }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+}

@@ -19,8 +19,10 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
     public string GpuSource => Timeline.FirstOrDefault(point => point.GpuSource is not null)?.GpuSource ?? "Chưa có nguồn";
     public string GpuClock => Mean(point => point.GpuClockMhz, "MHz");
     private string Clock() => Timeline.Any(point => point.CpuEffectiveMhz.HasValue)
-        ? $"{Mean(point => point.CpuEffectiveMhz,"MHz")} hiệu dụng"
-        : $"{Mean(point => point.CpuReportedMhz,"MHz")} Windows";
+        ? $"{Mean(point => point.CpuEffectiveMhz, "MHz")} hiệu dụng"
+        : $"{Mean(point => point.CpuReportedMhz, "MHz")} Windows";
+    public string CpuSessionReadings => $"{CpuThermal} · {CpuPower} · {Mean(Timeline.Any(point => point.CpuEffectiveMhz.HasValue) ? point => point.CpuEffectiveMhz : point => point.CpuReportedMhz, "MHz")}";
+    public string GpuSessionReadings => $"{GpuThermal} · {GpuPower} · {GpuClock}";
     public string CpuPower => Mean(point => point.CpuPower, "W");
     public string GpuPower => Mean(point => point.GpuPower, "W");
     public string RamCapacity => Capacity(point => point.RamUsed, point => point.RamTotal);
@@ -68,8 +70,10 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
 {
     public IReadOnlyList<GamingProcessPoint> Processes { get; init; } = [];
     public long? CaptureStart { get; init; }
+    public double DurationSeconds { get; init; }
     public string? EndEvent { get; init; }
     public string? ImportName { get; init; }
+    public string? SavedPath { get; set; }
     public string? AnalysisRange { get; init; }
     public string DisplayName => ImportName ?? Name;
     public string Label => $"{At:HH:mm:ss} · {DisplayName} · {Source}";
@@ -98,7 +102,27 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private readonly List<(long Timestamp, double? Temperature, double? Power, double? Clock)> _intelSamples = [];
     private readonly List<(long Started, long Completed, GamingHardwarePoint Point, string? Alias, bool Ambiguous)> _hardwareSamples = [];
     private long _lastHardwareSample, _lastIntelSample;
+    private int _hardwareStride = 1, _intelStride = 1, _processStride = 1;
+    private long _lastProcessSample;
     private string? _stopEvent;
+    private long? _captureStarted;
+    public bool CanSaveSession => CanOperate && Session is not null;
+    public string SessionStorage => Session?.SavedPath is { } path ? "Đã lưu · " + Path.GetFileName(path) : "Lưu tạm trong RAM · mất khi đóng Nexalyt";
+    public string GameGpuDetails { get; private set; } = "Chưa có mẫu ánh xạ GPU của game.";
+    public string GameGpuLabel
+    {
+        get
+        {
+            var points = IsCapturing ? _hardwareSamples.Select(s => s.Point) : AnalysisSession?.Hardware.Timeline ?? [];
+            var names = points.Select(p => p.GameGpuName).OfType<string>().Distinct(StringComparer.Ordinal).Take(8).ToArray();
+            return names.Length == 0 ? "Chưa có ánh xạ hoạt động GPU" : string.Join(" / ", names);
+        }
+    }
+    public string ComparisonCaption => Comparison is null ? "Chưa chọn phiên đối chiếu" : "so với phiên đối chiếu";
+    public string CaptureTime => IsCapturing && CaptureDuration == 0 && _captureStarted is { } manual ? $"Đang thu {Stopwatch.GetElapsedTime(manual):hh\\:mm\\:ss} · dừng thủ công" : IsCapturing ? _captureStarted is { } started
+        ? $"Đang thu {Stopwatch.GetElapsedTime(started):hh\\:mm\\:ss} / {TimeSpan.FromSeconds(CaptureDuration):hh\\:mm\\:ss}" : "Đang chuẩn bị…"
+        : Session is { DurationSeconds: > 0 } session ? $"Đã thu {TimeSpan.FromSeconds(session.DurationSeconds):hh\\:mm\\:ss}" : "Chưa bắt đầu";
+    internal void UpdateCaptureTime() => Notify(nameof(CaptureTime));
     private GamingTraceFile? _selectedTrace;
     public IReadOnlyList<GamingTraceFile> FolderTraces { get; private set; } = [];
     public string? TraceFolderName { get; private set; }
@@ -122,7 +146,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         }
     }
 
-    public string DurationLabel => CaptureDuration % 60 == 0 ? $"{CaptureDuration / 60} phút"
+    public string DurationLabel => CaptureDuration == 0 ? "Dừng thủ công" : CaptureDuration % 60 == 0 ? $"{CaptureDuration / 60} phút"
         : CaptureDuration < 60 ? $"{CaptureDuration} giây" : $"{CaptureDuration / 60} phút {CaptureDuration % 60} giây";
 
     private GamingStreamView? _selectedRange;
@@ -154,7 +178,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             AnalysisRange = $"{start:0.##}–{end:0.##} giây" +
                 (metrics is { HasPercentiles: false } ? " · Theo cụm thời gian" : ""),
             Hardware = new(points.Length, points.Average(point => point.Cpu), points.Average(point => point.Ram),
-                points.Average(point => point.Gpu)) { Timeline = points },
+                points.Average(point => point.Gpu))
+            { Timeline = points },
             Processes = session.Processes.Where(sample => sample.Seconds >= start && sample.Seconds <= end).ToArray(),
         };
         NotifyAnalysis();
@@ -173,7 +198,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         foreach (var property in new[] { nameof(AnalysisSession), nameof(AnalysisStream), nameof(AnalysisLabel), nameof(CanChooseAnalysisRange),
             nameof(Diagnosis), nameof(ResourceScope), nameof(HasEvidence), nameof(Spikes), nameof(FeaturedSpikes), nameof(ChartSpikes), nameof(SpikeStatus),
             nameof(FrameCoverage), nameof(QualityLevel), nameof(FeaturedProcesses), nameof(ProcessSampleLabel), nameof(ComparisonSummary),
-            nameof(ComparisonRows), nameof(ChartReference) })
+            nameof(ComparisonRows), nameof(ChartReference), nameof(ResourceComparison), nameof(ResourceLegend), nameof(GameGpuLabel) })
         { Notify(property); }
     }
 
@@ -187,6 +212,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public string SessionButtonLabel => Session is { } session ? $"{session.DisplayName} · {session.At:HH:mm:ss}" : "Chọn, so sánh hoặc nhập trace";
     public bool HasSession => Session is not null;
     internal bool IsCapturing => _captureStop is not null;
+    public GamingHardwareSummary? ResourceComparison => ChartReference is not null ? Comparison?.Hardware : null;
+    public string ResourceLegend => ResourceComparison is null ? "Trung bình các mẫu hợp lệ" : "━━ Đang xem     ┄┄ Đối chiếu";
     public string ResourceScope => AnalysisSession is { } session ? $"{AnalysisLabel} · {session.Hardware.Count} mẫu · trung bình" : "Chưa có phiên";
     public string Diagnosis => GamingDiagnosis.Describe(AnalysisSession, AnalysisStream);
     public bool HasEvidence => AnalysisSession is not null && AnalysisStream?.Metrics is not null;
@@ -270,7 +297,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public bool CanStop => _captureStop is { Task.IsCompleted: false };
     public string Status => _status;
     public string CaptureAvailability => _captureInstalled
-        ? "Thu tối đa 60 phút. Kết quả phiên được giữ trong RAM."
+        ? "Chọn thời lượng hoặc dừng thủ công. Kết thúc phiên có thể lưu đầy đủ để mở lại."
         : "Bản EXE này chưa kèm bộ thu. Vẫn có thể nhập trace.";
 
     public GamingTarget? Target
@@ -289,7 +316,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             if (ReferenceEquals(_comparison, value)) { Comparison = null; }
             Notify();
             Stream = ChooseStream(value);
-            Notify(nameof(HasSession));
+            Notify(nameof(GameGpuLabel)); Notify(nameof(HasSession)); Notify(nameof(CanSaveSession)); Notify(nameof(SessionStorage));
+            UpdateCaptureTime();
             Notify(nameof(SessionButtonLabel));
             NotifySessionChoices();
             Notify(nameof(Diagnosis)); Notify(nameof(ResourceScope));
@@ -297,7 +325,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Notify(nameof(Spikes)); Notify(nameof(FeaturedSpikes)); Notify(nameof(ChartSpikes)); Notify(nameof(SpikeStatus)); Notify(nameof(FrameCoverage)); Notify(nameof(QualityLevel));
             Notify(nameof(SystemEvents));
             Notify(nameof(FeaturedProcesses)); Notify(nameof(ProcessSampleLabel)); Notify(nameof(QualityLevel));
-            Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference));
+            Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference)); Notify(nameof(ResourceComparison)); Notify(nameof(ResourceLegend));
         }
     }
 
@@ -314,7 +342,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Notify(nameof(Diagnosis)); Notify(nameof(ResourceScope));
             Notify(nameof(HasEvidence));
             Notify(nameof(Spikes)); Notify(nameof(FeaturedSpikes)); Notify(nameof(ChartSpikes)); Notify(nameof(SpikeStatus)); Notify(nameof(FrameCoverage)); Notify(nameof(QualityLevel));
-            Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference));
+            Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference)); Notify(nameof(ResourceComparison)); Notify(nameof(ResourceLegend));
         }
     }
 
@@ -325,12 +353,12 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             if (ReferenceEquals(_comparison, value) || value is not null && ReferenceEquals(Session, value)) { return; }
             _comparison = value;
-            Notify();
+            Notify(); Notify(nameof(ComparisonCaption));
             OtherStream = ChooseStream(value, Stream?.Stream.Application);
             Notify(nameof(HasComparison));
             Notify(nameof(ComparisonButtonLabel));
             NotifyFrameChoices();
-            Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference));
+            Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference)); Notify(nameof(ResourceComparison)); Notify(nameof(ResourceLegend));
         }
     }
 
@@ -342,7 +370,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             if (ReferenceEquals(_otherStream, value)) { return; }
             _otherStream = value;
             Notify();
-            Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference));
+            Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference)); Notify(nameof(ResourceComparison)); Notify(nameof(ResourceLegend));
         }
     }
 
@@ -384,10 +412,12 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         });
     }
 
+    private string? _lastBenchmarkFolder;
     internal string BenchmarkFolder()
     {
-        var documents = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents");
-        if (!documents.StartsWith(@"C:\", StringComparison.OrdinalIgnoreCase)) { return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments); }
+        if (_lastBenchmarkFolder is { } previous && Directory.Exists(previous)) { return previous; }
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (string.IsNullOrWhiteSpace(documents)) { documents = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents"); }
         try
         {
             RequireLocalDirectory(documents);
@@ -398,6 +428,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 Directory.CreateDirectory(entry);
                 RequireLocalDirectory(entry);
             }
+            _lastBenchmarkFolder = folder;
             return folder;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -422,7 +453,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                     AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System,
                     IgnoreInaccessible = false
                 };
-                return Directory.EnumerateFiles(folder, "*.csv", options).Take(501)
+                return Directory.EnumerateFiles(folder, "*", options).Where(file => Path.GetExtension(file).Equals(".csv", StringComparison.OrdinalIgnoreCase) || Path.GetExtension(file).Equals(".nxbench", StringComparison.OrdinalIgnoreCase)).Take(501)
                     .OrderBy(file => Path.GetFileName(file), StringComparer.CurrentCultureIgnoreCase)
                     .Select(file => new GamingTraceFile(Path.GetFileName(file), file)).ToArray();
             });
@@ -433,9 +464,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Notify(nameof(FolderTraces));
             Notify(nameof(HasFolderTraces));
             SelectedTrace = FolderTraces.Count == 1 ? FolderTraces[0] : null;
-            SetStatus(traces.Length == 0 ? "Thư mục này không có tệp CSV."
+            SetStatus(traces.Length == 0 ? "Thư mục này không có tệp phiên / CSV."
                 : traces.Length > 500 ? "Hiện tối đa 500 tệp. Với tệp khác, dùng Nhập từng tệp."
-                : $"{traces.Length:N0} tệp CSV · chọn tệp để mở.");
+                : $"{traces.Length:N0} tệp phiên / CSV · chọn tệp để mở.");
         });
     }
 
@@ -465,17 +496,55 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 var root = Path.GetPathRoot(fullPath);
                 if (root is not { Length: 3 } || new DriveInfo(root).DriveType != DriveType.Fixed ||
                     (File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
-                { throw new InvalidDataException("Chỉ nhập tệp CSV trên ổ cố định cục bộ."); }
+                { throw new InvalidDataException("Chỉ nhập tệp phiên / CSV trên ổ cố định cục bộ."); }
                 RequireLocalDirectory(Path.GetDirectoryName(fullPath)!);
                 using var file = File.Open(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
                 if (File.GetAttributes(file.SafeFileHandle).HasFlag(FileAttributes.ReparsePoint)) { throw new InvalidDataException("Trace phải là tệp cục bộ."); }
                 if (file.Length > GamingTraceReader.MaximumImportBytes)
                 { throw new InvalidDataException("Tệp trace lớn hơn giới hạn nhập 8 GiB."); }
+                if (Path.GetExtension(fullPath).Equals(".nxbench", StringComparison.OrdinalIgnoreCase))
+                {
+                    var archive = await GamingBenchmarkArchive.ReadAsync(file, cancellation.Token).ConfigureAwait(false);
+                    return archive.ToSession(Path.GetFileName(fullPath)) with { SavedPath = fullPath };
+                }
                 using var reader = new StreamReader(file);
                 var trace = await GamingTraceReader.ReadAsync(reader, null, null, cancellation.Token).ConfigureAwait(false);
                 return BuildSession(trace, "Trace nhập", new(0, null, null, null)) with { ImportName = Path.GetFileName(fullPath) };
             }, cancellation.Token);
             Publish(session);
+        });
+    }
+
+    internal Task SaveSessionAsync(string path)
+    {
+        if (!CanSaveSession || Session is not { } session) { return Task.CompletedTask; }
+        return BeginAsync(async () =>
+        {
+            SetStatus("Đang lưu và xác minh phiên…");
+            var destination = Path.GetFullPath(path);
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await Task.Run(async () =>
+            {
+                var parent = Path.GetDirectoryName(destination)!;
+                RequireLocalDirectory(parent);
+                if (!Path.GetExtension(destination).Equals(".nxbench", StringComparison.OrdinalIgnoreCase))
+                { throw new InvalidDataException("Chọn đuôi .nxbench để lưu đầy đủ phiên."); }
+                if (File.Exists(destination)) { throw new InvalidDataException("Tệp đã tồn tại. Hãy chọn tên mới; Nexalyt không ghi đè."); }
+                var partial = destination + "." + Guid.NewGuid().ToString("N") + ".partial";
+                using (var file = new FileStream(partial, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.Asynchronous))
+                {
+                    await GamingBenchmarkArchive.WriteAsync(file, GamingBenchmarkFile.From(session), cancellation.Token).ConfigureAwait(false);
+                    file.Flush(flushToDisk: true);
+                    await GamingBenchmarkArchive.ReadAsync(file, cancellation.Token).ConfigureAwait(false);
+                }
+                cancellation.Token.ThrowIfCancellationRequested();
+                RequireLocalDirectory(parent);
+                File.Move(partial, destination, overwrite: false);
+            });
+            session.SavedPath = destination;
+            _lastBenchmarkFolder = Path.GetDirectoryName(destination);
+            Notify(nameof(SessionStorage));
+            SetStatus("Đã lưu và xác minh · " + Path.GetFileName(destination));
         });
     }
 
@@ -487,14 +556,19 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         _hardwareSamples.Clear();
         _lastIntelSample = _lastHardwareSample = 0;
         _stopEvent = null;
+        _hardwareStride = _intelStride = _processStride = 1;
+        _lastProcessSample = 0;
+        Notify(nameof(GameGpuLabel));
+        _captureStarted = null;
         var duration = CaptureDuration;
         _captureStop = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var signal = _captureStop.Task;
         Notify(nameof(CanStop));
+        var started = new Progress<long>(timestamp => { _captureStarted = timestamp; UpdateCaptureTime(); });
         return BeginAsync(async () =>
         {
             SetStatus("Đang bắt đầu thu khung hình cho " + target.Name + "…");
-            var captured = await Task.Run(() => GamingCapture.RunAsync(target, duration, signal, elevated));
+            var captured = await Task.Run(() => GamingCapture.RunAsync(target, duration, signal, elevated, started));
             SetPermissionMissing(false);
             var hardware = ReadHardware(captured.StartedAt, captured.EndedAt);
             if (_intelSamples.Count > 0 && hardware.Timeline.Count > 0)
@@ -527,8 +601,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 Publish(session with
                 {
                     CaptureStart = captured.StartedAt,
+                    DurationSeconds = Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds,
                     Processes = Array.AsReadOnly(processPoints),
-                    EndEvent = $"{Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds:0.0} s · " + (_stopEvent ?? captured.Status),
+                    EndEvent = $"{Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds:0.0} s · " + (_stopEvent ?? captured.Status) + (_hardwareStride > 1 ? $" · Cảm biến được lấy mẫu thưa, khoảng {_hardwareStride} s; thống kê frame vẫn dùng toàn bộ khoảng nhận được." : ""),
                 });
             }
             SetStatus(captured.Status);
@@ -537,21 +612,53 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
 
     internal void ObserveIntelCpu(long timestamp, double? temperature, double? power, double? clock)
     {
-        // Retain at most one measurement per second for the bounded 60-minute window.
-        if (!IsCapturing || _intelSamples.Count >= GamingCapture.MaximumCaptureSeconds + 2 ||
-            timestamp - _lastIntelSample < Stopwatch.Frequency) { return; }
+        // Fixed snapshot budget; manual long runs progressively reduce the retained sensor cadence.
+        if (!IsCapturing || timestamp - _lastIntelSample < Stopwatch.Frequency * (long)_intelStride) { return; }
+        CompactSamples(_intelSamples, GamingCapture.MaximumCaptureSeconds + 2, ref _intelStride);
         _lastIntelSample = timestamp;
         _intelSamples.Add((timestamp, temperature, power, clock));
     }
 
     internal void ObserveHardware(Nexalyt.Modules.Telemetry.HistoryFrame frame,
-        IReadOnlyList<Nexalyt.Contracts.MetricObservation> intelUhd)
+        IReadOnlyList<Nexalyt.Contracts.MetricObservation> intelUhd, Nexalyt.Contracts.PerformanceCounterSnapshot? counters = null)
     {
-        if (!IsCapturing || _hardwareSamples.Count >= GamingCapture.MaximumCaptureSeconds + 2 ||
-            frame.CaptureCompleted - _lastHardwareSample < Stopwatch.Frequency) { return; }
+        if (!IsCapturing || frame.CaptureCompleted - _lastHardwareSample < Stopwatch.Frequency * (long)_hardwareStride) { return; }
+        CompactSamples(_hardwareSamples, GamingCapture.MaximumCaptureSeconds + 2, ref _hardwareStride);
         var (point, alias, ambiguous) = MainViewModel.ProjectGamingHardware(frame, intelUhd);
+        point = point with { GameGpuName = ResolveGameGpu(counters, frame, Target) };
+        var processAlias = counters is not null && Target is { } target
+            ? Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(counters.SessionId, target.ProcessId, target.StartTicks) : null;
+        var processRow = counters?.Readings.FirstOrDefault(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu && r.Alias == processAlias);
+        GameGpuDetails = point.GameGpuName ?? (counters is null ? "Chưa có mẫu bộ đếm GPU." :
+            counters.SessionId != frame.Observations[0].SessionId || counters.Sequence != frame.Observations[0].Sequence ? "Mẫu GPU chưa đồng bộ với cảm biến." :
+            processRow is null ? "Chưa có bộ đếm GPU khớp định danh tiến trình đã chọn." :
+            processRow.Measurement.Value is not > 0 ? "Chưa có hoạt động GPU hợp lệ của tiến trình đã chọn." :
+            processRow.ProcessAdapterAliases is null ? "Bộ đếm tiến trình có tải nhưng chưa xác định duy nhất adapter render." :
+            "Đã ánh xạ bộ đếm tới " + string.Join(", ", processRow.ProcessAdapterAliases!) + "; chưa có tên adapter DXCore hợp lệ.");
+        Notify(nameof(GameGpuDetails));
         _lastHardwareSample = frame.CaptureCompleted;
         _hardwareSamples.Add((frame.CaptureStarted, frame.CaptureCompleted, point, alias, ambiguous));
+        Notify(nameof(GameGpuLabel));
+    }
+
+    internal static string? ResolveGameGpu(Nexalyt.Contracts.PerformanceCounterSnapshot? counters,
+        Nexalyt.Modules.Telemetry.HistoryFrame frame, GamingTarget? target)
+    {
+        if (target is null || counters is null || counters.SessionId != frame.Observations[0].SessionId ||
+            counters.Sequence != frame.Observations[0].Sequence) { return null; }
+        var process = Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(counters.SessionId, target.ProcessId, target.StartTicks);
+        var matches = counters.Readings.Where(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu &&
+            r.Alias == process && r.Measurement is { Quality: Nexalyt.Domain.MeasurementQuality.Measured, Value: > 0 } && r.ProcessAdapterAliases is not null).ToArray();
+        if (matches is not [var reading]) { return null; }
+        var names = new List<string>();
+        foreach (var alias in reading.ProcessAdapterAliases!)
+        {
+            var adapters = counters.Readings.Where(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole &&
+                r.Alias == alias && r.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured && r.AdapterName is not null).ToArray();
+            if (adapters is not [var adapter]) { return null; }
+            names.Add(adapter.AdapterName!);
+        }
+        return string.Join(" + ", names.Order(StringComparer.Ordinal));
     }
 
     private GamingHardwareSummary ReadHardware(long startedAt, long endedAt)
@@ -571,8 +678,20 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
 
     internal void ObserveProcesses(long timestamp, ProcessResourceRow[] rows)
     {
-        if (IsCapturing && _processSamples.Count < MaximumProcessSamples && rows.Length > 0)
-        { _processSamples.Add((timestamp, rows)); }
+        if (!IsCapturing || rows.Length == 0 || timestamp - _lastProcessSample < Stopwatch.Frequency * 2L * _processStride) { return; }
+        CompactSamples(_processSamples, MaximumProcessSamples, ref _processStride);
+        _lastProcessSample = timestamp;
+        _processSamples.Add((timestamp, rows));
+    }
+
+    // Decimate retained sensor snapshots for manual long runs; frame statistics still consume every frame.
+    internal static void CompactSamples<T>(List<T> samples, int capacity, ref int stride)
+    {
+        if (samples.Count < capacity) { return; }
+        var kept = 0;
+        for (var i = 0; i < samples.Count; i += 2) { samples[kept++] = samples[i]; }
+        samples.RemoveRange(kept, samples.Count - kept);
+        stride = checked(stride * 2);
     }
 
     internal void Stop(string reason = "Đã yêu cầu dừng.")
@@ -596,7 +715,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private Task BeginAsync(Func<Task> run)
     {
         _pending = true;
-        Notify(nameof(CanOperate)); Notify(nameof(CanOpenSelectedTrace)); Notify(nameof(CanChooseAnalysisRange));
+        Notify(nameof(CanOperate)); Notify(nameof(CanSaveSession)); Notify(nameof(CanOpenSelectedTrace)); Notify(nameof(CanChooseAnalysisRange));
         Notify(nameof(CanStart)); Notify(nameof(CanTryWithPermission));
         return _work = RunAsync(run);
     }
@@ -646,7 +765,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             _intelSamples.Clear();
             _hardwareSamples.Clear();
             _pending = false;
-            Notify(nameof(CanOperate)); Notify(nameof(CanOpenSelectedTrace)); Notify(nameof(CanChooseAnalysisRange));
+            Notify(nameof(GameGpuLabel));
+            UpdateCaptureTime();
+            Notify(nameof(CanOperate)); Notify(nameof(CanSaveSession)); Notify(nameof(CanOpenSelectedTrace)); Notify(nameof(CanChooseAnalysisRange));
             Notify(nameof(CanStart)); Notify(nameof(CanTryWithPermission));
             Notify(nameof(CanStop));
         }
@@ -673,7 +794,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Sessions.RemoveAt(Sessions.Count - 1);
         }
         NotifySessionChoices();
-        SetStatus("Đã mở phiên · lưu tạm trong RAM.");
+        SetStatus(session.SavedPath is null ? "Đã mở phiên · lưu tạm trong RAM." : "Đã mở phiên đã lưu · " + Path.GetFileName(session.SavedPath));
     }
 
     private static GamingStreamView? ChooseStream(GamingSessionView? session, string? application = null, bool matchingOnly = false)

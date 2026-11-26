@@ -27,10 +27,10 @@ internal static class GamingCapture
     internal const int MinimumCaptureSeconds = 10;
     internal const int MaximumCaptureSeconds = 3600;
 
-    internal static bool IsValidDuration(int seconds) => seconds is >= MinimumCaptureSeconds and <= MaximumCaptureSeconds;
+    internal static bool IsValidDuration(int seconds) => seconds == 0 || seconds is >= MinimumCaptureSeconds and <= MaximumCaptureSeconds;
     private const int ErrorTextLimit = 4096;
     private const string RelayFile = "Nexalyt.GamingEtwRelay.exe";
-    private const string RelayHash = "7F2ED28A6B3B2C7F0658BE8F7748ACB0195371BD276AAA4E072FFD8FDA888CC7";
+    private const string RelayHash = "2AE7580653688F01B23A3339A43B138FFB0ACC15C8463AD0E12437073C5EF169";
     private static readonly string ProtectedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nexalyt");
     private static readonly string InstalledUi = Path.Combine(ProtectedRoot, "ui");
 
@@ -63,9 +63,9 @@ internal static class GamingCapture
         finally { foreach (var process in processes) { process.Dispose(); } }
     }
 
-    internal static async Task<GamingCaptureResult> RunAsync(GamingTarget target, int captureSeconds, Task stop, bool elevated = false)
+    internal static async Task<GamingCaptureResult> RunAsync(GamingTarget target, int captureSeconds, Task stop, bool elevated = false, IProgress<long>? started = null)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(captureSeconds, MinimumCaptureSeconds);
+        if (captureSeconds != 0) { ArgumentOutOfRangeException.ThrowIfLessThan(captureSeconds, MinimumCaptureSeconds); }
         ArgumentOutOfRangeException.ThrowIfGreaterThan(captureSeconds, MaximumCaptureSeconds);
         using var targetProcess = Process.GetProcessById(target.ProcessId);
         using var current = Process.GetCurrentProcess();
@@ -76,7 +76,7 @@ internal static class GamingCapture
         { throw new InvalidOperationException("Tiến trình đã thay đổi. Làm mới danh sách và chọn lại."); }
         if (stop.IsCompleted) { throw new OperationCanceledException(); }
 
-        if (elevated) { return await RunElevatedAsync(target, captureSeconds, stop, current).ConfigureAwait(false); }
+        if (elevated) { return await RunElevatedAsync(target, captureSeconds, stop, current, started).ConfigureAwait(false); }
 
         var ui = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         var binary = Path.Combine(ui, "gaming", FileName);
@@ -84,13 +84,14 @@ internal static class GamingCapture
         var session = "Nexalyt-Gaming-" + Guid.NewGuid().ToString("N");
         var start = StartInfo(binary, output: true, "--process_id", target.ProcessId.ToString(CultureInfo.InvariantCulture),
             "--session_name", session, "--output_stdout", "--no_console_stats", "--no_track_input", "--no_track_gpu",
-            "--track_frame_type", "--qpc_time", "--v2_metrics", "--terminate_on_proc_exit",
-            "--timed", captureSeconds.ToString(CultureInfo.InvariantCulture), "--terminate_after_timed");
+            "--track_frame_type", "--track_etw_status", "--qpc_time", "--v2_metrics", "--terminate_on_proc_exit");
+        if (captureSeconds > 0) { start.ArgumentList.Add("--timed"); start.ArgumentList.Add(captureSeconds.ToString(CultureInfo.InvariantCulture)); start.ArgumentList.Add("--terminate_after_timed"); }
         if (stop.IsCompleted) { throw new OperationCanceledException(); }
         using var process = Process.Start(start) ?? throw new IOException("Không thể mở trình thu khung hình.");
         _ = process.SafeHandle;
         var startedAt = Stopwatch.GetTimestamp();
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(captureSeconds + 8));
+        started?.Report(startedAt);
+        using var deadline = new CancellationTokenSource(captureSeconds == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(captureSeconds + 8));
         var header = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var read = GamingTraceReader.ReadAsync(process.StandardOutput, target.ProcessId, () => header.TrySetResult(),
             deadline.Token, startedAt);
@@ -136,7 +137,7 @@ internal static class GamingCapture
         error.Contains("failed to start trace session: access denied.", StringComparison.OrdinalIgnoreCase) ||
         error.Contains("requires either administrative privileges", StringComparison.OrdinalIgnoreCase);
 
-    private static async Task<GamingCaptureResult> RunElevatedAsync(GamingTarget target, int seconds, Task stop, Process parent)
+    private static async Task<GamingCaptureResult> RunElevatedAsync(GamingTarget target, int seconds, Task stop, Process parent, IProgress<long>? captureStarted)
     {
         if (!ElevatedRelayInstalled) { throw new IOException("Trình thu có quyền cao chưa được cài ở thư mục bảo vệ."); }
         var directory = Path.Combine(InstalledUi, "gaming");
@@ -180,7 +181,8 @@ internal static class GamingCapture
             if (stop.IsCompleted) { throw new OperationCanceledException(); }
 
             var started = Stopwatch.GetTimestamp();
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(seconds + 18));
+            captureStarted?.Report(started);
+            using var deadline = new CancellationTokenSource(seconds == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(seconds + 18));
             await control.WriteAsync(new byte[] { (byte)'G' }, deadline.Token).ConfigureAwait(false);
             using var frameReader = new StreamReader(frames, leaveOpen: true);
             using var statusReader = new StreamReader(status, leaveOpen: true);
@@ -188,7 +190,7 @@ internal static class GamingCapture
             var stderr = ReadErrorAsync(statusReader, deadline.Token);
             var first = await Task.WhenAny(exit, read, stop).ConfigureAwait(false);
             if (first != exit && !helper.HasExited) { control.Dispose(); }
-            await exit.WaitAsync(deadline.Token).ConfigureAwait(false);
+            await exit.WaitAsync(TimeSpan.FromSeconds(12), deadline.Token).ConfigureAwait(false);
             var trace = await read.ConfigureAwait(false);
             var error = await stderr.ConfigureAwait(false);
             if (helper.ExitCode == 21) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
@@ -358,8 +360,11 @@ internal static class GamingCapture
         }
         return trace with
         {
-            EventsLost = events, BuffersLost = buffers, OverflowedPresents = overflow,
-            HasPreStopEtwSnapshot = preStopEvents.HasValue, UnlocatedLoss = trace.UnlocatedLoss || unlocated,
+            EventsLost = events,
+            BuffersLost = buffers,
+            OverflowedPresents = overflow,
+            HasPreStopEtwSnapshot = preStopEvents.HasValue,
+            UnlocatedLoss = trace.UnlocatedLoss || unlocated,
         };
     }
 

@@ -18,7 +18,7 @@
   <Target Name="EmbedNexalytProductCollector" BeforeTargets="AssignTargetPaths"
           Condition="'$(NexalytProductBuild)' == 'true'">
     <PropertyGroup>
-      <_NexalytCollectorDir>$(MSBuildProjectDirectory)/../Nexalyt.CollectorHost/bin/Release/net10.0-windows</_NexalytCollectorDir>
+      <_NexalytCollectorDir Condition="'$(_NexalytCollectorDir)' == ''">$(MSBuildProjectDirectory)/../Nexalyt.CollectorHost/bin/Release/net10.0-windows</_NexalytCollectorDir>
       <_NexalytCollectorCatalog>$(IntermediateOutputPath)Nexalyt.ProductCollector.sha256</_NexalytCollectorCatalog>
     </PropertyGroup>
     <Error Condition="'$(Configuration)' != 'Release'" Text="The product collector catalog requires Release." />

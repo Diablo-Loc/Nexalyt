@@ -452,6 +452,8 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuPowerHint)));
     }
 
+    internal PerformanceCounterSnapshot? GamingCounters => _counterSnapshot;
+
     internal event Action<HistoryFrame, IReadOnlyList<MetricObservation>>? GamingHardwareSampled;
 
     internal static (GamingHardwarePoint Point, string? Alias, bool Ambiguous) ProjectGamingHardware(HistoryFrame frame,

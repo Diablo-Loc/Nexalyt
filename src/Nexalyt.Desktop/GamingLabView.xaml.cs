@@ -18,30 +18,41 @@ namespace Nexalyt.Desktop;
 public partial class GamingLabView : UserControl
 {
     private GamingLabViewModel? _model;
+    private bool _closing;
     private MainViewModel? _sources;
     private GamingGemini? _gemini;
     private CancellationTokenSource? _questionLifetime;
     private string? _lastQuestion, _lastAnswer;
     internal bool IsCapturing => _model?.IsCapturing == true;
 
-    public GamingLabView() => InitializeComponent();
+    private readonly System.Windows.Threading.DispatcherTimer _captureTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    public GamingLabView()
+    {
+        InitializeComponent();
+        _captureTimer.Tick += (_, _) => _model?.UpdateCaptureTime();
+        Unloaded += (_, _) => _captureTimer.Stop();
+    }
 
     internal void Connect(MainViewModel sources)
     {
         _sources = sources;
         _model = new();
-        sources.GamingHardwareSampled += _model.ObserveHardware;
+        sources.GamingHardwareSampled += ObserveGamingHardware;
         sources.ProcessResourcesSampled += _model.ObserveProcesses;
         sources.IntelCpuSampled += _model.ObserveIntelCpu;
         _model.PropertyChanged += SelectionChanged;
         DataContext = _model;
     }
 
+    private void ObserveGamingHardware(Nexalyt.Modules.Telemetry.HistoryFrame frame, IReadOnlyList<Nexalyt.Contracts.MetricObservation> intel)
+        => _model?.ObserveHardware(frame, intel, _sources?.GamingCounters);
+
     internal Task StopForCloseAsync()
     {
+        _closing = true;
         if (_sources is not null && _model is not null)
         {
-            _sources.GamingHardwareSampled -= _model.ObserveHardware;
+            _sources.GamingHardwareSampled -= ObserveGamingHardware;
             _sources.ProcessResourcesSampled -= _model.ObserveProcesses;
             _sources.IntelCpuSampled -= _model.ObserveIntelCpu;
         }
@@ -175,13 +186,13 @@ public partial class GamingLabView : UserControl
 
     private void OnViewSession(object sender, SelectionChangedEventArgs args)
     {
-        if (_model is { } model && sender is ComboBox { SelectedItem: GamingSessionView session })
+        if (_model is { } model && sender is ComboBox { SelectedItem: GamingSessionView session } selector && (selector.IsDropDownOpen || selector.IsKeyboardFocusWithin))
         { model.Session = session; }
     }
 
     private void OnCompareSession(object sender, SelectionChangedEventArgs args)
     {
-        if (_model is { } model && sender is ComboBox { SelectedItem: GamingSessionView session })
+        if (_model is { } model && sender is ComboBox { SelectedItem: GamingSessionView session } selector && (selector.IsDropDownOpen || selector.IsKeyboardFocusWithin))
         { model.Comparison = session; }
     }
 
@@ -193,8 +204,8 @@ public partial class GamingLabView : UserControl
         if (_model is not { CanOperate: true } model) { return; }
         var dialog = new OpenFileDialog
         {
-            Title = "Mở tệp trace CSV",
-            Filter = "CSV PresentMon (*.csv)|*.csv",
+            Title = "Mở phiên benchmark hoặc trace",
+            Filter = "Phiên Nexalyt / CSV (*.nxbench;*.csv)|*.nxbench;*.csv|Phiên Nexalyt (*.nxbench)|*.nxbench|CSV PresentMon (*.csv)|*.csv",
             CheckFileExists = true,
             InitialDirectory = model.BenchmarkFolder()
         };
@@ -209,7 +220,7 @@ public partial class GamingLabView : UserControl
     private async void ChooseTraceFolder(object sender, RoutedEventArgs args)
     {
         if (_model is not { CanOperate: true } model) { return; }
-        var picker = new OpenFolderDialog { Title = "Chọn thư mục chứa trace CSV", InitialDirectory = model.BenchmarkFolder() };
+        var picker = new OpenFolderDialog { Title = "Chọn thư mục chứa phiên benchmark hoặc CSV", InitialDirectory = model.BenchmarkFolder() };
         if (picker.ShowDialog(Window.GetWindow(this)) != true) { return; }
         await model.LoadTraceFolderAsync(picker.FolderName);
         if (IsVisible) { TraceTools.SetCurrentValue(ToggleButton.IsCheckedProperty, true); }
@@ -271,6 +282,8 @@ public partial class GamingLabView : UserControl
     {
         if (_startingBenchmark || _model is not { CanStart: true } model) { return; }
         _startingBenchmark = true;
+        var previousSession = model.Session;
+        _captureTimer.Start();
         try
         {
             if (!model.CanTryWithPermission) { await model.StartAsync(); }
@@ -282,7 +295,42 @@ public partial class GamingLabView : UserControl
                 if (consent == MessageBoxResult.Yes) { await model.StartAsync(elevated: true); }
             }
         }
-        finally { _startingBenchmark = false; }
+        finally { _captureTimer.Stop(); _model?.UpdateCaptureTime(); _startingBenchmark = false; }
+        if (!_closing && !ReferenceEquals(previousSession, model.Session) && model.Session is { Source: "Live ETW" })
+        {
+            var save = MessageBox.Show(Window.GetWindow(this),
+                "Phiên benchmark đã kết thúc. Bạn có muốn lưu để mở lại và so sánh sau này? Chọn Không để giữ tạm trong RAM.",
+                "Lưu phiên benchmark", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
+            if (save == MessageBoxResult.Yes) { await SaveCurrentSessionAsync(); }
+        }
+    }
+
+    private async void SaveSession(object sender, RoutedEventArgs args) => await SaveCurrentSessionAsync();
+
+    private async Task SaveCurrentSessionAsync()
+    {
+        if (_model is not { CanSaveSession: true, Session: { } session } model) { return; }
+        var name = string.Concat(session.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var dialog = new SaveFileDialog
+        {
+            Title = "Lưu phiên benchmark",
+            Filter = "Phiên benchmark Nexalyt (*.nxbench)|*.nxbench",
+            DefaultExt = ".nxbench",
+            AddExtension = true,
+            OverwritePrompt = true,
+            InitialDirectory = model.BenchmarkFolder(),
+            FileName = $"{name}_{session.At:yyyyMMdd_HHmmss}.nxbench"
+        };
+        dialog.FileOk += (_, e) =>
+        {
+            if (!File.Exists(dialog.FileName)) { return; }
+            e.Cancel = true;
+            MessageBox.Show(Window.GetWindow(this), "Tên tệp đã tồn tại. Chọn tên mới để giữ nguyên phiên cũ.", "Chọn tên khác", MessageBoxButton.OK, MessageBoxImage.Information);
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
+        await model.SaveSessionAsync(dialog.FileName);
+        if (session.SavedPath != Path.GetFullPath(dialog.FileName))
+        { MessageBox.Show(Window.GetWindow(this), model.Status + "\nPhiên vẫn giữ trong RAM. Bạn có thể bấm Lưu phiên để thử lại.", "Chưa lưu được phiên", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private void StopCapture(object sender, RoutedEventArgs args) => _model?.Stop();
@@ -294,11 +342,11 @@ public partial class GamingLabView : UserControl
         else { await StartBenchmarkAsync(); }
     }
 
-    private void ShowFrametime(object sender, RoutedEventArgs e) { if (TimelineChart is { } chart) { chart.SetFps(false); } }
-    private void ShowFps(object sender, RoutedEventArgs e) => TimelineChart.SetFps(true);
+    private void ShowFrametime(object sender, RoutedEventArgs e) { if (TimelineChart is { } chart) { chart.SetFps(false); TimelineTitle.Text = "Frametime theo thời gian"; } }
+    private void ShowFps(object sender, RoutedEventArgs e) { TimelineChart.SetFps(true); TimelineTitle.Text = "FPS theo thời gian"; }
     private void ZoomIn(object sender, RoutedEventArgs e) => TimelineChart.Zoom(2);
     private void ZoomOut(object sender, RoutedEventArgs e) => TimelineChart.Zoom(.5);
-    private void ResetZoom(object sender, RoutedEventArgs e) => TimelineChart.Zoom(0);
+    private void ResetZoom(object sender, RoutedEventArgs e) { _model?.ClearAnalysisRange(); TimelineChart.Zoom(0); }
 }
 
 public sealed class GamingFrameChart : FrameworkElement
@@ -310,6 +358,15 @@ public sealed class GamingFrameChart : FrameworkElement
     public static readonly DependencyProperty SpikesProperty = Register(nameof(Spikes), typeof(IReadOnlyList<GameFrame>), null, InvalidateChart);
     public static readonly DependencyProperty IsDistributionProperty = Register(nameof(IsDistribution), typeof(bool), false, Reset);
 
+    public static readonly DependencyProperty CaptureDurationProperty = Register(nameof(CaptureDuration), typeof(double), 0d, InvalidateChart);
+    public double CaptureDuration { get => (double)GetValue(CaptureDurationProperty); set => SetValue(CaptureDurationProperty, value); }
+    private string _hoverText = "";
+    private GameFrameSeries? _hoverReference;
+    private long? _hoverReferenceStart;
+    private GameFrame[] _referenceHoverFrames = [];
+    private double[] _referenceHoverTimes = [];
+
+    private static readonly Brush HoverBackground = MakePen("#091322", 1).Brush;
     private static readonly Pen GridPen = MakePen("#263752", 1);
     private static readonly Pen CurrentPen = MakePen("#19E5FF", 1.4);
     private static readonly Pen ReferencePen = MakePen("#AB82FF", 1);
@@ -350,19 +407,31 @@ public sealed class GamingFrameChart : FrameworkElement
     private static void Reset(DependencyObject sender, DependencyPropertyChangedEventArgs _) =>
         ((GamingFrameChart)sender).Rebuild();
 
-    private static void InvalidateChart(DependencyObject sender, DependencyPropertyChangedEventArgs _) =>
-        ((GamingFrameChart)sender)._chart = null;
+    private static void InvalidateChart(DependencyObject sender, DependencyPropertyChangedEventArgs _)
+    {
+        var chart = (GamingFrameChart)sender;
+        chart._chart = null;
+        chart._hover = -1;
+        chart._hoverReference = null;
+        chart._referenceHoverFrames = [];
+        chart._referenceHoverTimes = [];
+    }
 
     private void Rebuild()
     {
         _hover = -1;
         ToolTip = null;
+        if (IsMouseCaptured) { ReleaseMouseCapture(); }
+        Cursor = Cursors.Arrow;
         _zoom = 1;
         _center = .5;
         _chart = null;
         Array.Clear(_bins);
         _times = [];
         _displayFrames = [];
+        _hoverReference = null;
+        _referenceHoverFrames = [];
+        _referenceHoverTimes = [];
         if (Series is not { IntervalCount: > 0 } series) { return; }
         if (IsDistribution)
         {
@@ -401,18 +470,81 @@ public sealed class GamingFrameChart : FrameworkElement
         InvalidateVisual();
     }
 
-    internal void Zoom(double factor)
+    private Point? _panOrigin;
+    private double _panStartCenter;
+    private MouseButton _panButton;
+
+    internal void Zoom(double factor) => ZoomAt(factor, .5);
+
+    private void ZoomAt(double factor, double position)
     {
-        if (_hover >= 0 && _times.Length > 0) { _center = Math.Clamp((_times[_hover] - AxisStart) / Duration, 0, 1); }
+        if (_times.Length == 0 || IsDistribution) { return; }
+        if (IsMouseCaptured) { ReleaseMouseCapture(); }
+        var (start, end) = Window;
+        var anchor = (start + position * (end - start) - AxisStart) / Duration;
         _zoom = factor == 0 ? 1 : Math.Clamp(_zoom * factor, 1, 16);
+        var half = .5 / _zoom;
+        _center = factor == 0 ? .5 : Math.Clamp(anchor + (.5 - position) / _zoom, half, 1 - half);
+        RefreshViewport();
+    }
+
+    private void RefreshViewport()
+    {
         _chart = null;
         _hover = -1;
+        Cursor = _zoom > 1 ? Cursors.Hand : Cursors.Arrow;
         InvalidateVisual();
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        var plot = Plot;
+        var position = e.GetPosition(this);
+        if (_times.Length == 0 || IsDistribution || _panOrigin.HasValue || !plot.Contains(position) || e.Delta == 0) { return; }
+        ZoomAt(e.Delta > 0 ? 1.5 : 1 / 1.5, (position.X - plot.Left) / plot.Width);
+        e.Handled = true;
+    }
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (IsDistribution || !Plot.Contains(e.GetPosition(this)) || _times.Length == 0) { return; }
+        if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2)
+        {
+            Zoom(0);
+            e.Handled = true;
+            return;
+        }
+        if (_zoom <= 1 || e.ChangedButton is not (MouseButton.Left or MouseButton.Middle)) { return; }
+        var (start, end) = Window;
+        _panStartCenter = ((start + end) / 2 - AxisStart) / Duration;
+        if (!CaptureMouse()) { return; }
+        _panButton = e.ChangedButton;
+        _panOrigin = e.GetPosition(this);
+        Cursor = Cursors.ScrollWE;
+        ClearHover();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (!_panOrigin.HasValue || e.ChangedButton != _panButton) { return; }
+        ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _panOrigin = null;
+        Cursor = _zoom > 1 ? Cursors.Hand : Cursors.Arrow;
     }
 
     private double AxisStart => Series?.AnalysisStartSeconds ?? 0;
     private double Duration => _times.Length == 0 ? 60 :
-        Math.Max(.01, (Series?.AnalysisEndSeconds ?? Math.Max(1, _times[^1])) - AxisStart);
+        Math.Max(.01, (Series?.AnalysisEndSeconds ?? Math.Max(ReferenceSeries?.Timeline.LastOrDefault().EndSeconds ?? 0, Math.Max(CaptureDuration, Math.Max(1, _times[^1] + _displayFrames[^1].Milliseconds / 1000)))) - AxisStart);
     private (double Start, double End) Window
     {
         get
@@ -431,6 +563,16 @@ public sealed class GamingFrameChart : FrameworkElement
         base.OnMouseMove(e);
         var plot = Plot;
         var point = e.GetPosition(this);
+        if (_panOrigin is { } origin)
+        {
+            var half = .5 / _zoom;
+            _center = Math.Clamp(_panStartCenter - (point.X - origin.X) / Math.Max(1, plot.Width) / _zoom, half, 1 - half);
+            _chart = null;
+            _hover = -1;
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
         if (_times.Length == 0 || !plot.Contains(point)) { ClearHover(); return; }
         var (start, end) = Window;
         var time = start + (end - start) * (point.X - plot.Left) / plot.Width;
@@ -443,16 +585,48 @@ public sealed class GamingFrameChart : FrameworkElement
         if (index == _hover) { return; }
         _hover = index;
         var frame = _displayFrames[index];
-        ToolTip = Series is { Frames.Length: 0 } reduced
+        _hoverText = Series is { Frames.Length: 0 } reduced
             ? BucketTooltip(reduced.Timeline[index])
-            : $"{_times[index]:0.000} s · {frame.Milliseconds:0.##} ms · {1000 / frame.Milliseconds:0.#} FPS";
+            : $"{_times[index]:0.000} s\nĐang xem · {MetricText(frame.Milliseconds)}";
+        if (ReferenceSeries is { } reference)
+        {
+            var selectedTime = _times[index];
+            var bucket = reference.Timeline.FirstOrDefault(item => item.StartSeconds <= selectedTime && item.EndSeconds >= selectedTime);
+            if (bucket.Intervals > 0)
+            {
+                if (reference.Frames.Length > 0)
+                {
+                    if (!ReferenceEquals(_hoverReference, reference) || _hoverReferenceStart != ReferenceCaptureStart)
+                    {
+                        _hoverReference = reference;
+                        _hoverReferenceStart = ReferenceCaptureStart;
+                        (_referenceHoverFrames, _referenceHoverTimes) = DisplaySeries(reference, ReferenceCaptureStart);
+                    }
+                    var at = Array.BinarySearch(_referenceHoverTimes, selectedTime);
+                    if (at < 0)
+                    {
+                        at = Math.Min(_referenceHoverTimes.Length - 1, ~at);
+                        if (at > 0 && selectedTime - _referenceHoverTimes[at - 1] < _referenceHoverTimes[at] - selectedTime) { at--; }
+                    }
+                    _hoverText += $"\nĐối chiếu · {MetricText(_referenceHoverFrames[at].Milliseconds)} · {_referenceHoverTimes[at]:0.000} s";
+                }
+                else { _hoverText += $"\nĐối chiếu · TB {MetricText(bucket.MeanMilliseconds)} · {bucket.StartSeconds:0.###}–{bucket.EndSeconds:0.###} s"; }
+            }
+            else { _hoverText += "\nĐối chiếu N/A tại mốc này"; }
+        }
+        if (frame.GapBefore) { _hoverText += "\nCó khoảng gián đoạn dữ liệu trước mốc này."; }
         InvalidateVisual();
     }
 
-    private static string BucketTooltip(GamingTimelinePoint bucket) =>
-        $"{bucket.StartSeconds:0.#}–{bucket.EndSeconds:0.#} s · {bucket.Intervals:N0} mốc\n" +
-        $"TB {1000 / bucket.MeanMilliseconds:0.#} FPS · {bucket.MeanMilliseconds:0.##} ms\n" +
-        $"Min {bucket.MinimumMilliseconds:0.##} ms · Max {bucket.MaximumMilliseconds:0.##} ms";
+    private string MetricText(double milliseconds) => _fps
+        ? $"FPS {1000 / milliseconds:0.#}"
+        : $"Frametime {milliseconds:0.##} ms";
+
+    private string BucketTooltip(GamingTimelinePoint bucket) =>
+        $"{bucket.StartSeconds:0.###}–{bucket.EndSeconds:0.###} s · {bucket.Intervals:N0} khung\n" +
+        (_fps
+            ? $"FPS TB {1000 / bucket.MeanMilliseconds:0.#}\nMin {1000 / bucket.MaximumMilliseconds:0.#} · Max {1000 / bucket.MinimumMilliseconds:0.#}"
+            : $"Frametime TB {bucket.MeanMilliseconds:0.##} ms\nMin {bucket.MinimumMilliseconds:0.##} · Max {bucket.MaximumMilliseconds:0.##} ms");
 
     protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); ClearHover(); }
 
@@ -487,7 +661,31 @@ public sealed class GamingFrameChart : FrameworkElement
         if (x < plot.Left || x > plot.Right || _scale <= 0) { return; }
         var y = plot.Bottom - plot.Height * ChartValue(_displayFrames[_hover]) / _scale;
         drawingContext.DrawLine(MarkerPen, new(x, plot.Top), new(x, plot.Bottom));
-        drawingContext.DrawEllipse(CurrentPen.Brush, MarkerPen, new(x, y), 4, 4);
+        drawingContext.DrawEllipse(CurrentPen.Brush, MarkerPen, new(x, Math.Clamp(y, plot.Top, plot.Bottom)), 4, 4);
+        var details = Format(_hoverText, Muted);
+        var firstLine = _hoverText.IndexOf('\n');
+        var comparison = _hoverText.IndexOf("\nĐối chiếu", StringComparison.Ordinal);
+        var gap = _hoverText.IndexOf("\nCó khoảng gián đoạn", StringComparison.Ordinal);
+        var currentEnd = comparison >= 0 ? comparison : gap >= 0 ? gap : _hoverText.Length;
+        if (firstLine >= 0 && currentEnd > firstLine + 1)
+        {
+            details.SetForegroundBrush(CurrentPen.Brush, firstLine + 1, currentEnd - firstLine - 1);
+            details.SetFontWeight(FontWeights.SemiBold, firstLine + 1, currentEnd - firstLine - 1);
+        }
+        if (comparison >= 0)
+        {
+            var referenceEnd = gap >= 0 ? gap : _hoverText.Length;
+            details.SetForegroundBrush(ReferencePen.Brush, comparison + 1, referenceEnd - comparison - 1);
+            details.SetFontWeight(FontWeights.SemiBold, comparison + 1, referenceEnd - comparison - 1);
+        }
+        if (gap >= 0) { details.SetForegroundBrush(MarkerPen.Brush, gap + 1, _hoverText.Length - gap - 1); }
+        details.MaxTextWidth = Math.Min(360, Math.Max(80, plot.Width - 20));
+        var width = details.Width + 18;
+        var height = details.Height + 14;
+        var left = Math.Clamp(x + 12, plot.Left, Math.Max(plot.Left, plot.Right - width));
+        var top = Math.Clamp(plot.Top + 5, 0, Math.Max(0, ActualHeight - height));
+        drawingContext.DrawRoundedRectangle(HoverBackground, GridPen, new Rect(left, top, width, height), 6, 6);
+        drawingContext.DrawText(details, new(left + 9, top + 7));
     }
 
     private void DrawChart(DrawingContext drawingContext)
@@ -684,6 +882,15 @@ public sealed class GamingSensorTrend : FrameworkElement
     public static readonly DependencyProperty PointsProperty = DependencyProperty.Register(nameof(Points),
         typeof(IReadOnlyList<GamingHardwarePoint>), typeof(GamingSensorTrend),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty ReferencePointsProperty = DependencyProperty.Register(nameof(ReferencePoints),
+        typeof(IReadOnlyList<GamingHardwarePoint>), typeof(GamingSensorTrend),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public IReadOnlyList<GamingHardwarePoint>? ReferencePoints
+    {
+        get => (IReadOnlyList<GamingHardwarePoint>?)GetValue(ReferencePointsProperty);
+        set => SetValue(ReferencePointsProperty, value);
+    }
+
     public static readonly DependencyProperty ChannelProperty = DependencyProperty.Register(nameof(Channel),
         typeof(GamingSensorChannel), typeof(GamingSensorTrend),
         new FrameworkPropertyMetadata(GamingSensorChannel.Cpu, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -722,7 +929,8 @@ public sealed class GamingSensorTrend : FrameworkElement
         base.OnRender(drawingContext);
         if (Points is not { Count: > 0 } samples || ActualWidth < 3 || ActualHeight < 3) { return; }
         var start = samples[0].Seconds;
-        var duration = Math.Max(.001, samples[^1].Seconds - start);
+        var duration = Math.Max(.001, Math.Max(samples[^1].Seconds - start,
+            ReferencePoints is { Count: > 0 } reference ? reference[^1].Seconds - reference[0].Seconds : 0));
         Draw(drawingContext, samples, new Pen(Line, 1.5), start, duration, Channel switch
         {
             GamingSensorChannel.Cpu => point => point.Cpu,
@@ -730,6 +938,19 @@ public sealed class GamingSensorTrend : FrameworkElement
             GamingSensorChannel.Ram => point => point.Ram,
             _ => point => point.CpuTemperature,
         });
+        if (ReferencePoints is { Count: > 0 } other)
+        {
+            var dashed = new Pen(Line, 1.3) { DashStyle = DashStyles.Dash };
+            Draw(drawingContext, other, dashed, other[0].Seconds, duration, Channel switch
+            {
+                GamingSensorChannel.Cpu => point => point.Cpu,
+                GamingSensorChannel.Gpu => point => point.Gpu,
+                GamingSensorChannel.Ram => point => point.Ram,
+                _ => point => point.CpuTemperature,
+            });
+            if (Channel == GamingSensorChannel.Temperature)
+            { Draw(drawingContext, other, new Pen(Brushes.Plum, 1.3) { DashStyle = DashStyles.Dash }, other[0].Seconds, duration, point => point.GpuTemperature); }
+        }
         if (Channel == GamingSensorChannel.Temperature)
         { Draw(drawingContext, samples, new Pen(Brushes.Plum, 1.2), start, duration, point => point.GpuTemperature); }
     }
