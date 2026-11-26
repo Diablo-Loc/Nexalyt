@@ -1650,7 +1650,8 @@
               <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                   <TextBlock Text="Settings" Style="{StaticResource Nexalyt.PageTitle}" />
-                  <TextBlock Text="Preferences apply to this window and reset when you close Nexalyt." Style="{StaticResource Nexalyt.PageSubtitle}" />
+                  <TextBlock Text="Cấu hình Nexalyt và kết nối trợ lý AI. Key Gemini được lưu có bảo vệ trên máy này." Style="{StaticResource Nexalyt.PageSubtitle}" />
+                  <local:GeminiSettingsView />
                   <GroupBox Header="Appearance" Margin="0,0,0,12">
                     <StackPanel>
                       <CheckBox Content="Use compact top navigation" IsChecked="{Binding PreferTopNavigation, Mode=TwoWay}"

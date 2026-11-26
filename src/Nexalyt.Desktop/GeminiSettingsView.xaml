@@ -1,0 +1,16 @@
+<UserControl x:Class="Nexalyt.Desktop.GeminiSettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Loaded="OnLoaded" Unloaded="OnUnloaded">
+  <Border Background="#FF101E33" BorderBrush="#FF33456B" BorderThickness="1" CornerRadius="12" Padding="22" Margin="0,0,0,16">
+    <StackPanel>
+      <DockPanel><Button DockPanel.Dock="Right" Content="Quay lại Gaming Lab →" Click="BackToGaming" Style="{DynamicResource Nexalyt.ActionButton}" /><StackPanel><TextBlock Text="Gemini AI Assistant" FontSize="21" FontWeight="SemiBold" Foreground="#FFE8EFFF" /><TextBlock Text="Trợ lý tùy chọn cho dữ liệu benchmark của bạn" FontSize="13" Foreground="#FF9EB6D6" Margin="0,6,0,0" /></StackPanel></DockPanel>
+      <TextBlock x:Name="KeyStatus" Foreground="#FF7EDFC5" Margin="0,20,0,8" TextWrapping="Wrap" />
+      <TextBlock Text="API key" Foreground="#FFD6E4F9" FontWeight="SemiBold" />
+      <PasswordBox x:Name="KeyInput" MaxLength="256" Padding="12,10" Margin="0,8,0,10" Background="#FF0B1627" Foreground="#FFE7EEFA" BorderBrush="#FF354C70" AutomationProperties.Name="Gemini API key trong Settings" />
+      <TextBlock Text="Key được mã hóa bằng Windows DPAPI cho tài khoản hiện tại, lưu cục bộ ngoài thư mục mã nguồn. Không đưa vào Git, benchmark, ảnh chẩn đoán hoặc log. Để trống để giữ key đã lưu." Foreground="#FF9CB2D1" FontSize="13" LineHeight="21" TextWrapping="Wrap" />
+      <WrapPanel Margin="0,16,0,10"><Button x:Name="SaveKeyButton" Content="Lưu &amp; kết nối" Click="SaveKey" Padding="14,8" Margin="0,0,10,0" Style="{DynamicResource Nexalyt.ActionButton}" /><Button x:Name="LoadModelsButton" Content="Tải lại danh sách model" Click="LoadModels" Padding="14,8" Style="{DynamicResource Nexalyt.ActionButton}" /></WrapPanel>
+      <TextBlock x:Name="SettingsStatus" Foreground="#FFABD0EE" TextWrapping="Wrap" LineHeight="21" />
+      <Border Height="1" Background="#FF293B58" Margin="0,18,0,14" />
+      <TextBlock Text="Quyền riêng tư &amp; phạm vi trợ lý" FontSize="15" FontWeight="SemiBold" Foreground="#FFD9E7F9" />
+      <TextBlock Text="Chỉ khi bạn gửi câu hỏi, Nexalyt gửi tóm tắt benchmark, câu hỏi và lượt trao đổi gần nhất tới Google. Nút Kết nối chỉ gửi key để lấy danh mục model; không gửi benchmark. Model chọn ngay trong khung chat. Quyền truy cập, hạn mức và phí phụ thuộc tài khoản Google; danh sách model không bảo đảm mọi yêu cầu sẽ thành công." FontSize="13" Foreground="#FF9DB3D1" TextWrapping="Wrap" LineHeight="21" Margin="0,8,0,0" />
+    </StackPanel>
+  </Border>
+</UserControl>

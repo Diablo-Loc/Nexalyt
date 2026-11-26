@@ -22,13 +22,26 @@ public partial class GamingLabView : UserControl
     private MainViewModel? _sources;
     private GamingGemini? _gemini;
     private CancellationTokenSource? _questionLifetime;
-    private string? _lastQuestion, _lastAnswer;
+    private sealed record ChatEntry(string Role, string Text, bool IsUser = false)
+    {
+        public string DisplayText => IsUser ? Text : System.Text.RegularExpressions.Regex.Replace(
+            Text.Replace("**", "", StringComparison.Ordinal), @"(?m)^\s*[*-]\s+", "• ");
+    }
+    private sealed class Conversation
+    {
+        internal System.Collections.ObjectModel.ObservableCollection<ChatEntry> Messages { get; } = [];
+        internal string? LastQuestion { get; set; }
+        internal string? LastAnswer { get; set; }
+    }
+    private readonly Dictionary<GamingStreamView, Conversation> _conversations = new(ReferenceEqualityComparer.Instance);
+    private Conversation _conversation = new();
     internal bool IsCapturing => _model?.IsCapturing == true;
 
     private readonly System.Windows.Threading.DispatcherTimer _captureTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     public GamingLabView()
     {
         InitializeComponent();
+        ChatMessages.ItemsSource = _conversation.Messages;
         _captureTimer.Tick += (_, _) => _model?.UpdateCaptureTime();
         Unloaded += (_, _) => _captureTimer.Stop();
     }
@@ -42,6 +55,8 @@ public partial class GamingLabView : UserControl
         sources.IntelCpuSampled += _model.ObserveIntelCpu;
         _model.PropertyChanged += SelectionChanged;
         DataContext = _model;
+        GeminiPreferences.Changed += RefreshGeminiConnection;
+        RefreshGeminiConnection();
     }
 
     private void ObserveGamingHardware(Nexalyt.Modules.Telemetry.HistoryFrame frame, IReadOnlyList<Nexalyt.Contracts.MetricObservation> intel)
@@ -58,11 +73,12 @@ public partial class GamingLabView : UserControl
         }
         _questionLifetime?.Cancel();
         _gemini?.Dispose();
-        GeminiKey.Clear();
+        GeminiPreferences.Changed -= RefreshGeminiConnection;
         return _model?.CloseAsync() ?? Task.CompletedTask;
     }
 
     internal void EnableCapture() => _model?.EnableCapture();
+    internal void ShowDiagnosis() => DiagnosisTab.IsSelected = true;
     internal void StopForPowerTransition() => _model?.Stop("Đã dừng do máy chuyển trạng thái nguồn.");
 
     private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
@@ -71,8 +87,7 @@ public partial class GamingLabView : UserControl
         AnalysisError.Text = string.Empty;
         if (_model is { AnalysisSession.AnalysisRange: null }) { SetAnalysisFields(); }
         _questionLifetime?.Cancel();
-        _lastQuestion = _lastAnswer = null;
-        GeminiAnswer.Text = string.Empty;
+        SelectConversation();
     }
 
     private void SetAnalysisFields()
@@ -100,44 +115,146 @@ public partial class GamingLabView : UserControl
 
     private void ResetAnalysisRange(object sender, RoutedEventArgs args) => _model?.ClearAnalysisRange();
 
+    private void SelectConversation()
+    {
+        if (_model?.AnalysisStream is { } stream)
+        {
+            if (!_conversations.TryGetValue(stream, out var conversation))
+            {
+                if (_conversations.Count >= 4) { _conversations.Remove(_conversations.Keys.First()); }
+                _conversations.Add(stream, conversation = new());
+            }
+            _conversation = conversation;
+        }
+        else { _conversation = new(); }
+        ChatMessages.ItemsSource = _conversation.Messages;
+        ChatWelcome.Visibility = _conversation.Messages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        GeminiAnswer.Text = _model?.HasEvidence == true ? "Đang dùng bằng chứng của khoảng phân tích đã chọn." : "Chọn phiên ở Tab 1 để trò chuyện.";
+    }
+
+    private void AddChat(Conversation conversation, ChatEntry message)
+    {
+        // Four scope-local conversations, 24 messages each, <=4,000 characters per message. Never persisted automatically.
+        while (conversation.Messages.Count >= 24) { conversation.Messages.RemoveAt(0); }
+        conversation.Messages.Add(message);
+        if (ReferenceEquals(conversation, _conversation))
+        {
+            ChatWelcome.Visibility = Visibility.Collapsed;
+            ChatMessages.ScrollIntoView(message);
+        }
+    }
+
+    private void DiagnosisSpikeChanged(object sender, SelectionChangedEventArgs args)
+    {
+        // WPF may clear selection after the derived ItemsSource is replaced on a range/session change.
+        if (sender is ListBox { SelectedIndex: < 0, Items.Count: > 0 } list)
+        { list.SelectedIndex = 0; }
+    }
+
+    private void NewGeminiConversation(object sender, RoutedEventArgs args)
+    {
+        _questionLifetime?.Cancel();
+        if (_model?.AnalysisStream is { } stream) { _conversations.Remove(stream); }
+        SelectConversation();
+    }
+
+    private void UseGeminiSuggestion(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { Tag: string question }) { GeminiQuestion.Text = question; if (!EnsureGeminiKey()) { return; } GeminiQuestion.Focus(); GeminiQuestion.CaretIndex = question.Length; }
+    }
+
+    private void GeminiQuestionKeyDown(object sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
+        { args.Handled = true; AskGemini(sender, args); }
+    }
+
+    private void CancelGemini(object sender, RoutedEventArgs args) => _questionLifetime?.Cancel();
+
     private async void AskGemini(object sender, RoutedEventArgs args)
     {
         if (_questionLifetime is not null || _model is not { AnalysisSession: { } session, AnalysisStream: { Metrics: not null } stream }) { return; }
         var question = GeminiQuestion.Text.Trim();
+        if (question.Length is < 1 or > 1500) { GeminiAnswer.Text = "Nhập câu hỏi về hiệu năng, tối đa 1.500 ký tự."; GeminiQuestion.Focus(); return; }
+        if (!EnsureGeminiKey()) { return; }
+        var selectedModel = (GeminiModel.SelectedItem as GeminiModelOption)?.Id ?? GeminiPreferences.Model;
+        if (!GamingGemini.IsModelId(selectedModel)) { GeminiAnswer.Text = "Chọn model chat hợp lệ, hoặc tải lại danh sách trong Settings."; return; }
         using var cancellation = new CancellationTokenSource();
+        var conversation = _conversation;
         _questionLifetime = cancellation;
         GeminiSend.IsEnabled = false;
-        GeminiAnswer.Text = "Đang chờ Gemini…";
+        GeminiCancel.Visibility = Visibility.Visible;
+        GeminiAnswer.Text = "Gemini đang phân tích bằng chứng…";
+        AddChat(conversation, new("BẠN", question, true));
+        GeminiQuestion.Clear();
         try
         {
             _gemini ??= new();
-            var reply = await _gemini.AskAsync(GeminiModel.Text.Trim(), GeminiKey.Password,
-                GamingDiagnosis.Evidence(session, stream), question, _lastQuestion, _lastAnswer, cancellation.Token);
+            var reply = await _gemini.AskAsync(selectedModel, GeminiPreferences.Key,
+                GamingDiagnosis.Evidence(session, stream), question, conversation.LastQuestion, conversation.LastAnswer, cancellation.Token);
             if (!cancellation.IsCancellationRequested)
             {
-                _lastQuestion = question;
-                _lastAnswer = reply;
-                GeminiAnswer.Text = reply;
-                GeminiQuestion.Clear();
+                conversation.LastQuestion = question;
+                conversation.LastAnswer = reply;
+                AddChat(conversation, new("GEMINI · " + selectedModel, reply));
+                if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = "Phản hồi AI cần được đối chiếu; không tự thực thi thay đổi."; }
             }
         }
         catch (OperationCanceledException)
         {
-            if (!cancellation.IsCancellationRequested) { GeminiAnswer.Text = "Gemini quá thời gian chờ."; }
+            if (ReferenceEquals(conversation, _conversation))
+            { GeminiAnswer.Text = cancellation.IsCancellationRequested ? "Đã dừng trả lời. Bạn có thể gửi câu hỏi khác." : "Gemini quá thời gian chờ. Bạn có thể gửi lại."; }
         }
-        catch (Exception error) when (error is ArgumentException or InvalidDataException)
+        catch (Exception error) when (error is ArgumentException or InvalidDataException or HttpRequestException or IOException or JsonException or InvalidOperationException)
         {
-            if (!cancellation.IsCancellationRequested) { GeminiAnswer.Text = error.Message; }
-        }
-        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidOperationException)
-        {
-            if (!cancellation.IsCancellationRequested) { GeminiAnswer.Text = "Không đọc được phản hồi Gemini. Kiểm tra kết nối rồi gửi lại."; }
+            if (ReferenceEquals(conversation, _conversation))
+            {
+                var message = error is ArgumentException or InvalidDataException ? error.Message : "Không đọc được phản hồi. Kiểm tra kết nối rồi gửi lại.";
+                AddChat(conversation, new("TRẠNG THÁI", message));
+                GeminiAnswer.Text = "Chưa có câu trả lời; kết quả Local vẫn dùng được.";
+            }
         }
         finally
         {
             _questionLifetime = null;
-            GeminiSend.IsEnabled = true;
+            GeminiSend.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(GamingLabViewModel.HasEvidence)));
+            GeminiCancel.Visibility = Visibility.Collapsed;
         }
+    }
+    private bool _updatingGeminiModels;
+    private void RefreshGeminiConnection()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshGeminiConnection); return; }
+        _updatingGeminiModels = true;
+        try
+        {
+            GeminiConnection.Content = GeminiPreferences.HasKey ? (GeminiPreferences.ModelsVerified ? "● Đã tải danh mục · Settings" : "● Đã lưu key · Settings") : "○ Kết nối trong Settings";
+            GeminiConnection.Foreground = new SolidColorBrush(GeminiPreferences.HasKey ? Color.FromRgb(99, 221, 183) : Color.FromRgb(162, 178, 207));
+            GeminiModel.ItemsSource = GeminiPreferences.Models.Count > 0 ? GeminiPreferences.Models :
+                new[] { new GeminiModelOption(GeminiPreferences.Model, GeminiPreferences.HasKey ? GeminiPreferences.Model + " · tải model ở Settings" : "Chọn model") };
+            GeminiModel.SelectedValue = GeminiPreferences.Model;
+            GeminiModel.IsEnabled = GeminiPreferences.HasKey;
+            if (GeminiPreferences.HasKey && GeminiAnswer.Text.StartsWith("Thêm API key ở Settings", StringComparison.Ordinal))
+            { GeminiAnswer.Text = "Đã lưu key · chọn model và Gửi khi bạn muốn phân tích."; }
+        }
+        finally { _updatingGeminiModels = false; }
+    }
+    private bool EnsureGeminiKey()
+    {
+        if (GeminiPreferences.HasKey) { return true; }
+        GeminiAnswer.Text = "Thêm API key ở Settings để dùng Gemini; nội dung đang nhập được giữ lại.";
+        OpenGeminiSettings(this, new RoutedEventArgs()); return false;
+    }
+    private void OpenGeminiSettings(object sender, RoutedEventArgs args)
+    { if (Window.GetWindow(this) is MainWindow main) { main.OpenGeminiSettings(); } }
+    private void ChatFocus(object sender, KeyboardFocusChangedEventArgs args)
+    { if (!GeminiPreferences.HasKey) { args.Handled = true; EnsureGeminiKey(); } }
+    private void ChooseGeminiModel(object sender, SelectionChangedEventArgs args)
+    {
+        if (_updatingGeminiModels || GeminiModel.SelectedItem is not GeminiModelOption model || !GeminiPreferences.HasKey) { return; }
+        try { GeminiPreferences.Save(GeminiPreferences.Key, model.Id); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        { GeminiAnswer.Text = "Model đã chọn dùng cho lượt gửi này; chưa lưu được lựa chọn trên máy."; }
     }
     private bool _loadedTargets;
 

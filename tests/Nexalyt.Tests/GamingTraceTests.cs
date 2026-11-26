@@ -9,6 +9,46 @@ namespace Nexalyt.Tests;
 public sealed class GamingTraceTests
 {
     [TestMethod]
+    public void GeminiCatalogKeepsOnlyChatGenerationModelsAndExplainsApiFailures()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse("""
+            {"models":[
+              {"name":"models/gemini-chat-fixture","displayName":"Chat fixture","supportedGenerationMethods":["generateContent"]},
+              {"name":"models/gemini-image-fixture","supportedGenerationMethods":["generateContent"]},
+              {"name":"models/gemini-embed-fixture","supportedGenerationMethods":["embedContent"]},
+              {"name":"models/gemini-tts-fixture","supportedGenerationMethods":["generateContent"]}]}
+            """);
+        var models = GamingGemini.ParseModels(document.RootElement);
+        Assert.HasCount(1, models);
+        Assert.AreEqual("gemini-chat-fixture", models[0].Id);
+        StringAssert.Contains(GamingGemini.ApiError(System.Net.HttpStatusCode.TooManyRequests), "quota");
+        StringAssert.Contains(GamingGemini.ApiError(System.Net.HttpStatusCode.NotFound), "không khả dụng");
+    }
+
+    [TestMethod]
+    public void GeminiSettingsRoundTripUsesProtectedBytesAndRejectsCorruption()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "Nexalyt-key-test-" + Guid.NewGuid().ToString("N"));
+        const string fixtureKey = "Nexalyt_fixture_not_a_real_key";
+        var path = Path.Combine(root, "gemini-v1.bin");
+        try
+        {
+            GeminiPreferences.Write(root, new(fixtureKey, "gemini-chat-fixture"));
+            var encrypted = File.ReadAllBytes(path);
+            Assert.IsFalse(System.Text.Encoding.UTF8.GetString(encrypted).Contains(fixtureKey, StringComparison.Ordinal));
+            Assert.AreEqual(fixtureKey, GeminiPreferences.Read(root)!.Key);
+            encrypted[^1] ^= 1;
+            File.WriteAllBytes(path, encrypted);
+            Assert.IsNull(GeminiPreferences.Read(root));
+        }
+        finally
+        {
+            if (File.Exists(path)) { File.Delete(path); }
+            if (Directory.Exists(root)) { Directory.Delete(root); }
+        }
+    }
+
+    [TestMethod]
     public void HybridGameMappingSurvivesTheWorkerWireAndRequiresTheSelectedProcessIdentity()
     {
         var frame = RecordingArchiveTests.Frame(1, 25);
@@ -207,7 +247,11 @@ public sealed class GamingTraceTests
         { CaptureStart = start };
 
         Assert.AreEqual(98d, GamingDiagnosis.Spikes(session, stream).Single().Sample!.Gpu!.Value);
+        StringAssert.Contains(GamingDiagnosis.Evidence(session, stream), "timeline_buckets_with_cpu_timing=");
+        StringAssert.Contains(GamingDiagnosis.Evidence(session with { Hardware = hardware with { Timeline = [] } }, stream), "ĐÃ CÓ spike nhưng KHÔNG CÓ mẫu phần cứng");
         StringAssert.Contains(GamingDiagnosis.Describe(session, stream), "≥95%");
+        StringAssert.Contains(GamingDiagnosis.Recommendations(session, stream), "giảm một mức độ phân giải");
+        StringAssert.Contains(GamingDiagnosis.Recommendations(session, stream), "tương quan");
         Assert.IsFalse(GamingDiagnosis.Evidence(session, stream).Contains(series.Application, StringComparison.Ordinal));
         Assert.HasCount(0, GamingDiagnosis.Spikes(session with { Trace = trace with { EventsLost = 1 } }, stream));
         Assert.IsNull(GamingDiagnosis.Spikes(session with { Hardware = hardware with { Timeline = hardware.Timeline.Skip(1).ToArray() } }, stream)
@@ -316,9 +360,15 @@ public sealed class GamingTraceTests
         var busy = GamingDiagnosis.Interpret(2061.22, new(2060.60, .62, null, null), within);
         StringAssert.Contains(busy, "CPU Busy");
         StringAssert.Contains(busy, "Chưa biết luồng nào");
+        StringAssert.Contains(busy, "100%");
+        StringAssert.Contains(busy, "chưa chứng minh CPU yếu");
+        StringAssert.Contains(GamingDiagnosis.VerifySpike(2061.22, new(2060.60, .62, null, null), within), "So lượt đầu");
         var wait = GamingDiagnosis.Interpret(101.87, new(27.75, 74.11, null, null), io);
         StringAssert.Contains(wait, "CPU Wait");
         StringAssert.Contains(wait, "Chưa biết game đợi gì");
+        StringAssert.Contains(wait, "không có nghĩa CPU đang quá tải");
+        StringAssert.Contains(wait, "chưa chứng minh game đang đợi ổ đĩa");
+        StringAssert.Contains(GamingDiagnosis.VerifySpike(101.87, new(27.75, 74.11, null, null), io), "giới hạn FPS/VSync");
         StringAssert.Contains(GamingDiagnosis.Interpret(101.87, new(99, 74, null, null), io), "Chưa đủ dữ liệu");
     }
 

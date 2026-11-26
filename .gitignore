@@ -17,3 +17,7 @@ TestResults/
 .env
 .env.*
 !*.example
+
+# Account-bound local Gemini credentials never belong in source control.
+gemini-v1.bin
+gemini-*.pending

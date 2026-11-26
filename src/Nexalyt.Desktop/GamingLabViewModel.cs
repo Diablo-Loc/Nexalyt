@@ -216,6 +216,42 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public string ResourceLegend => ResourceComparison is null ? "Trung bình các mẫu hợp lệ" : "━━ Đang xem     ┄┄ Đối chiếu";
     public string ResourceScope => AnalysisSession is { } session ? $"{AnalysisLabel} · {session.Hardware.Count} mẫu · trung bình" : "Chưa có phiên";
     public string Diagnosis => GamingDiagnosis.Describe(AnalysisSession, AnalysisStream);
+    public string DiagnosticTitle => !HasEvidence ? "Chọn phiên để bắt đầu" : AnalysisSession!.Trace.HasKnownLoss || AnalysisSession.Trace.LimitReached
+        ? "Dữ liệu cần được kiểm tra lại" : AnalysisStream!.Metrics!.StutterCandidates > 0
+        ? $"Ghi nhận {AnalysisStream.Metrics.StutterCandidates:N0} khung hình chậm bất thường"
+        : GamingDiagnosis.Patterns(AnalysisStream.Stream).Count > 0 ? "Có biến động trong nhịp khung hình" : "Chưa phát hiện bất thường theo tiêu chí hiện tại";
+    public string DiagnosticConfidence => !HasEvidence ? "Local hoạt động độc lập với Gemini; không gửi dữ liệu ra ngoài."
+        : "Hiện tượng dựa trên số đo · nguyên nhân là giả thuyết cần kiểm chứng, không phải kết luận chắc chắn.";
+    public string DiagnosticMissing
+    {
+        get
+        {
+            if (AnalysisSession is not { } session || AnalysisStream?.Metrics is null) { return "Chưa có dữ liệu benchmark. Mở một phiên đã lưu hoặc thu phiên mới ở Tab 1."; }
+            var missing = new List<string>();
+            var points = session.Hardware.Timeline;
+            if (points.Count == 0) { missing.Add("Chưa có mẫu cảm biến đồng bộ."); }
+            else
+            {
+                if (!points.Any(p => p.CpuTemperature.HasValue)) { missing.Add("Thiếu nhiệt độ CPU."); }
+                if (!points.Any(p => p.CpuPower.HasValue)) { missing.Add("Thiếu công suất CPU."); }
+                if (!points.Any(p => p.Gpu.HasValue)) { missing.Add("Thiếu tải GPU."); }
+                if (!points.Any(p => p.GpuTemperature.HasValue)) { missing.Add("Thiếu nhiệt độ GPU."); }
+            }
+            if (session.Processes.Count == 0) { missing.Add("Chưa có mẫu tiến trình nền."); }
+            if (session.Trace.EventsLost is null || session.Trace.BuffersLost is null || session.Trace.OverflowedPresents is null)
+            { missing.Add("Chưa đủ bộ đếm mất sự kiện."); }
+            return string.Join("\n", missing.Count == 0 ? ["Các nhóm bằng chứng chính có số đo. Mẫu cảm biến có nhịp thưa hơn frame; tương quan không chứng minh nguyên nhân."] : missing);
+        }
+    }
+    public string DiagnosticSpikeStatus => Spikes.Count == 0 ? SpikeStatus : $"{Spikes.Count} mốc giữ lại / {AnalysisStream?.Metrics?.StutterCandidates:N0} phát hiện";
+    public string DiagnosticFirstStep => !HasEvidence ? "Mở một phiên hoặc đo một lượt chơi ở tab Benchmark & Analysis. Bạn không cần kết nối AI."
+        : AnalysisSession!.Trace.HasKnownLoss || AnalysisSession.Trace.LimitReached ? "Lượt đo thiếu dữ liệu. Hãy đo lại cùng cảnh trước khi so sánh hoặc thay đổi cài đặt."
+        : Spikes is { Count: > 0 } spikes ? spikes[0].FirstStep
+        : GamingDiagnosis.Patterns(AnalysisStream!.Stream).Count > 0 ? "Nhịp hình ảnh có biến động. Chơi lại đúng cảnh hai lần với cùng cài đặt; chọn đoạn gameplay tương đương để so. Nếu hình ảnh đều hơn và ít đoạn giảm tốc kéo dài hơn qua hai lượt, thay đổi mới có dấu hiệu hữu ích."
+        : "Chưa cần sửa cài đặt: khoảng đang xem chưa cho thấy hiện tượng giật theo tiêu chí hiện tại.\nNếu bạn vẫn thấy khựng, đo lại đúng cảnh đó và nhớ thời điểm. So hai lượt ở cùng cảnh, cài đặt và thời lượng; kiểm tra hình ảnh có đều hơn và số mốc chậm có giảm không.";
+    public string DiagnosticNextSteps => GamingDiagnosis.Recommendations(AnalysisSession, AnalysisStream);
+    public string DiagnosticEmptyExplanation => !HasEvidence ? "Mở một phiên đã lưu hoặc đo một lượt chơi ở tab đầu tiên. Chẩn đoán trên máy không cần Gemini."
+        : "Trong đoạn đang xem, chưa ghi nhận khung hình chậm bất thường theo tiêu chí hiện tại. Điều này không bảo đảm mọi cảnh đều mượt. Nếu bạn vẫn thấy khựng, hãy đo lại đúng đoạn xảy ra và chọn khoảng thời gian đó để xem.";
     public bool HasEvidence => AnalysisSession is not null && AnalysisStream?.Metrics is not null;
     public IReadOnlyList<GamingSpike> Spikes => GamingDiagnosis.Spikes(AnalysisSession, AnalysisStream);
     public IReadOnlyList<GameFrame>? ChartSpikes => Session?.Trace is { HasKnownLoss: false, LimitReached: false }
@@ -828,5 +864,13 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     }
 
     private void SetStatus(string status) { _status = status; Notify(nameof(Status)); }
-    private void Notify([CallerMemberName] string? property = null) => PropertyChanged?.Invoke(this, new(property));
+    private void Notify([CallerMemberName] string? property = null)
+    {
+        PropertyChanged?.Invoke(this, new(property));
+        if (property == nameof(Diagnosis))
+        {
+            foreach (var derived in new[] { nameof(DiagnosticTitle), nameof(DiagnosticConfidence), nameof(DiagnosticMissing), nameof(DiagnosticNextSteps), nameof(DiagnosticFirstStep), nameof(DiagnosticEmptyExplanation), nameof(DiagnosticSpikeStatus) })
+            { PropertyChanged?.Invoke(this, new(derived)); }
+        }
+    }
 }

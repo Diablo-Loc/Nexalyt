@@ -367,6 +367,12 @@ public partial class MainWindow : Window
         }
     }
 
+    internal void OpenGeminiSettings() => SettingsTab.IsSelected = true;
+    internal void OpenGamingDiagnosis()
+    {
+        GamingTab.IsSelected = true;
+        _gamingLabPage?.ShowDiagnosis();
+    }
     private void ShowHistory()
     {
         HistoryTab.IsSelected = true;

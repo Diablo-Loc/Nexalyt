@@ -608,105 +608,78 @@
       </TabItem>
       <TabItem x:Name="DiagnosisTab" AutomationProperties.Name="Diagnosis &amp; AI Assistant"><TabItem.Header><StackPanel Orientation="Horizontal"><Path Width="21" Height="21" Data="{StaticResource LabIconSpark}" Stroke="#FFC9B6FF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,13,0" VerticalAlignment="Center" /><TextBlock Text="Diagnosis &amp; AI Assistant" FontSize="15" VerticalAlignment="Center" /></StackPanel></TabItem.Header>
 
-        <Grid Margin="0,8,0,0">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="0,0,5,0">
-            <GroupBox Header="Chẩn đoán trên máy" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
-              <StackPanel>
-                <TextBlock Text="{Binding AnalysisSession.Label}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
-                <WrapPanel IsEnabled="{Binding CanChooseAnalysisRange}" Margin="0,6,0,4">
-                  <TextBlock Text="Từ giây" VerticalAlignment="Center" />
-                  <TextBox x:Name="AnalysisFrom" Text="0" Width="60" MaxLength="12" Style="{StaticResource GamingField}" Margin="5,0,12,0" AutomationProperties.Name="Giây bắt đầu phân tích" />
-                  <TextBlock Text="Đến giây" VerticalAlignment="Center" />
-                  <TextBox x:Name="AnalysisTo" Width="64" MaxLength="12" Style="{StaticResource GamingField}" Margin="5,0,8,0" AutomationProperties.Name="Giây kết thúc phân tích" />
-                  <Button Content="Phân tích đoạn" Click="ApplyAnalysisRange" Style="{StaticResource LabTool}" Margin="0,0,5,0" />
-                  <Button Content="Toàn phiên" Click="ResetAnalysisRange" Style="{StaticResource LabTool}" />
-                </WrapPanel>
-                <TextBlock Text="{Binding AnalysisLabel}" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
-                <TextBlock x:Name="AnalysisError" Foreground="#FFFFAAAE" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding Diagnosis}" TextWrapping="Wrap" Margin="0,5,0,8" />
-                <ItemsControl ItemsSource="{Binding Spikes}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Border Style="{StaticResource LabPanel}" Padding="10,8" Margin="0,0,0,6">
-                      <StackPanel>
-                        <WrapPanel>
-                          <TextBlock Text="{Binding Position}" Margin="0,0,12,0" FontWeight="SemiBold" />
-                          <TextBlock Text="{Binding Frametime}" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
-                        </WrapPanel>
-                        <TextBlock Text="{Binding Interpretation}" TextWrapping="Wrap" Margin="0,4,0,3" />
-                        <TextBlock Text="{Binding NearbyHardware}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-                      </StackPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Text="{Binding SystemEvents}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-              </StackPanel>
-            </GroupBox>
-            <GroupBox Header="Dữ liệu hệ thống cùng phiên" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
-              <StackPanel>
-                <TextBlock Text="{Binding AnalysisSession.Hardware.Text, FallbackValue='Chưa có phiên.'}" TextWrapping="Wrap" />
-                <TextBlock Text="Thời gian tính từ lúc mở bộ thu. CPU/RAM là số đo toàn hệ thống. GPU toàn hệ thống lấy từ NVML hoặc DXCore theo một adapter nhất quán. Chưa gắn với tiến trình game."
-                           TextWrapping="Wrap" Margin="0,4,0,8" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-                <Expander Header="Tải, nhiệt độ và công suất theo thời gian" Foreground="{DynamicResource Nexalyt.TextBrush}">
-                  <ListBox ItemsSource="{Binding AnalysisSession.Hardware.Timeline}" Height="176"
-                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                           Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}">
-                    <ListBox.ItemTemplate>
-                      <DataTemplate>
-                        <StackPanel Margin="4,3">
-                          <TextBlock Text="{Binding Time, StringFormat={}{0} s}" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
-                          <TextBlock Text="{Binding Load}" TextWrapping="Wrap" />
-                          <TextBlock Text="{Binding Thermals}" />
-                          <TextBlock Text="{Binding Power}" />
-                          <TextBlock Text="{Binding Clocks}" />
-                          <TextBlock Text="{Binding MemoryAndIo}" />
-                          <TextBlock Text="{Binding Source}" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </ListBox.ItemTemplate>
-                  </ListBox>
-                </Expander>
-                <Expander Header="Nhóm tiến trình theo RAM cư trú" Margin="0,8,0,0" Foreground="{DynamicResource Nexalyt.TextBrush}">
-                  <StackPanel>
-                    <TextBlock Text="Dùng mẫu Process Monitor hiện có khi Live. Danh sách có thể chứa cả game. Một nhóm xuất hiện tại thời điểm đó chưa đủ để kết luận gây giật."
-                               TextWrapping="Wrap" Margin="0,0,0,5" />
-                    <ListBox ItemsSource="{Binding AnalysisSession.Processes}" DisplayMemberPath="Display" Height="140"
-                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                             Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}" />
-                  </StackPanel>
-                </Expander>
-              </StackPanel>
-            </GroupBox>
-          </StackPanel>
-          </ScrollViewer>
-          <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <GroupBox Header="Gemini · tùy chọn" Style="{DynamicResource Nexalyt.Panel}" VerticalAlignment="Top">
-              <StackPanel>
-                <TextBlock Text="Khi bấm Gửi, Nexalyt gửi số liệu tổng hợp, câu hỏi và lượt trao đổi gần nhất tới Google. API key giữ trong phiên làm việc. Nội dung AI chỉ để tham khảo. Google có thể áp dụng hạn mức hoặc tính phí theo tài khoản."
-                           TextWrapping="Wrap" Margin="0,0,0,8" />
-                <TextBlock Text="API key" Style="{StaticResource LabMuted}" />
-                <PasswordBox x:Name="GeminiKey" Style="{StaticResource GamingField}" MaxLength="256" Margin="0,4,0,8"
-                             AutomationProperties.Name="Gemini API key" />
-                <TextBlock Text="Model" Style="{StaticResource LabMuted}" />
-                <TextBox x:Name="GeminiModel" Style="{StaticResource GamingField}" MaxLength="64" Margin="0,4,0,8"
-                         Text="gemini-3.5-flash-lite" AutomationProperties.Name="Gemini model" />
-                <TextBlock Text="Câu hỏi về đoạn đang xem" Style="{StaticResource LabMuted}" />
-                <TextBox x:Name="GeminiQuestion" Style="{StaticResource GamingField}" MaxLength="1500" MinHeight="48"
-                         TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                         ToolTip="Đặt câu hỏi về phiên đang chọn" AutomationProperties.Name="Câu hỏi cho Gemini" />
-                <StackPanel IsEnabled="{Binding HasEvidence}">
-                  <Button x:Name="GeminiSend" Content="_Gửi tới Gemini" Click="AskGemini" HorizontalAlignment="Left"
-                          Style="{DynamicResource Nexalyt.ActionButton}" />
+        <Viewbox Stretch="Uniform" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="0,10,0,0">
+          <Grid Width="1396" Height="769" TextOptions.TextFormattingMode="Display">
+            <Grid.Resources>
+              <Style TargetType="ScrollBar"><Setter Property="Width" Value="12" /><Setter Property="Background" Value="Transparent" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Grid Width="12" Background="Transparent"><Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical"><Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False" /></Track.DecreaseRepeatButton><Track.Thumb><Thumb Margin="3,1"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Background="#FF456286" /></ControlTemplate></Thumb.Template></Thumb></Track.Thumb><Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False" /></Track.IncreaseRepeatButton></Track></Grid></ControlTemplate></Setter.Value></Setter></Style>
+            </Grid.Resources>
+            <Grid.RowDefinitions><RowDefinition Height="72" /><RowDefinition Height="12" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="805" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Border Grid.ColumnSpan="3" Style="{StaticResource LabPanel}" Padding="16,10">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center"><TextBlock Text="PHÂN TÍCH PHIÊN BENCHMARK" FontSize="11" FontWeight="SemiBold" Foreground="#FF8FADCF" /><TextBlock Text="{Binding AnalysisSession.Label, TargetNullValue='Chọn một phiên trong Benchmark &amp; Analysis', FallbackValue='Chọn một phiên trong Benchmark &amp; Analysis'}" FontSize="15" FontWeight="SemiBold" Margin="0,5,12,0" TextTrimming="CharacterEllipsis" /></StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanChooseAnalysisRange}">
+                    <TextBlock Text="Khoảng phân tích" Style="{StaticResource LabMuted}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBox x:Name="AnalysisFrom" Text="0" Width="66" MaxLength="12" Style="{StaticResource GamingField}" Margin="0" AutomationProperties.Name="Giây bắt đầu phân tích" /><TextBlock Text=" → " VerticalAlignment="Center" Foreground="#FF7E94B3" />
+                    <TextBox x:Name="AnalysisTo" Width="66" MaxLength="12" Style="{StaticResource GamingField}" Margin="0" AutomationProperties.Name="Giây kết thúc phân tích" /><TextBlock Text="s" Margin="6,0,8,0" VerticalAlignment="Center" Style="{StaticResource LabMuted}" />
+                    <Button Content="Áp dụng" Click="ApplyAnalysisRange" Style="{StaticResource LabCompact}" Margin="0,0,6,0" /><Button Content="Toàn phiên" Click="ResetAnalysisRange" Style="{StaticResource LabCompact}" />
+                  </StackPanel><TextBlock x:Name="AnalysisError" Foreground="#FFFFA2AC" FontSize="11" TextWrapping="Wrap" MaxWidth="510" />
                 </StackPanel>
-                <TextBlock x:Name="GeminiAnswer" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
-              </StackPanel>
-            </GroupBox>
-          </ScrollViewer>
-        </Grid>
+              </Grid>
+            </Border>
+            <Grid Grid.Row="2"><Grid.RowDefinitions><RowDefinition Height="176" /><RowDefinition Height="12" /><RowDefinition Height="*" /><RowDefinition Height="12" /><RowDefinition Height="212" /></Grid.RowDefinitions>
+              <Border Style="{StaticResource LabPanel}" Padding="18,14">
+                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                  <DockPanel><Border DockPanel.Dock="Right" Background="#FF103A35" CornerRadius="5" Padding="9,4"><TextBlock Text="LOCAL · KHÔNG CẦN API" Foreground="#FF63DDB7" FontSize="10" FontWeight="SemiBold" /></Border><StackPanel Orientation="Horizontal"><Path Width="21" Height="21" Data="{StaticResource LabIconShield}" Stroke="#FF53D8C8" StrokeThickness="1.5" Stretch="Uniform" Margin="0,0,9,0" /><TextBlock Text="Chẩn đoán từ dữ liệu" FontSize="17" FontWeight="SemiBold" /></StackPanel></DockPanel>
+                  <TextBlock Grid.Row="1" Text="{Binding DiagnosticTitle}" FontSize="21" FontWeight="SemiBold" Margin="0,12,0,7" />
+                  <StackPanel Grid.Row="2"><TextBlock Text="{Binding DiagnosticConfidence}" FontSize="13" Foreground="#FF9DB7D8" /><Grid Margin="0,13,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><StackPanel><TextBlock Text="KHUNG HÌNH" FontSize="10" Foreground="#FF8096B5" /><TextBlock Text="{Binding FrameCoverage}" FontSize="13" Margin="0,4,0,0" Foreground="#FF59D7F4" /></StackPanel><StackPanel Grid.Column="1"><TextBlock Text="ĐỒNG BỘ CẢM BIẾN" FontSize="10" Foreground="#FF8096B5" /><TextBlock Text="{Binding ResourceScope}" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" /></StackPanel><StackPanel Grid.Column="2"><TextBlock Text="CHẤT LƯỢNG NGUỒN" FontSize="10" Foreground="#FF8096B5" /><TextBlock Text="{Binding QualityLevel}" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding AnalysisSession.Quality}" /></StackPanel></Grid></StackPanel>
+                </Grid>
+              </Border>
+              <Border Grid.Row="2" Style="{StaticResource LabPanel}" Padding="14">
+                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="10" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                  <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding DiagnosticSpikeStatus}" Style="{StaticResource LabMuted}" /><TextBlock Text="Những lúc hình ảnh bị khựng" Style="{StaticResource LabHeading}" /></DockPanel>
+                  <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="182" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <ListBox x:Name="DiagnosisSpikes" ItemsSource="{Binding Spikes}" SelectedIndex="0" SelectionChanged="DiagnosisSpikeChanged" Background="#FF0C182A" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Các mốc bất thường trong phiên">
+                      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="10,9" /><Setter Property="Margin" Value="0,0,0,4" /><Setter Property="Foreground" Value="#FFD5E4F7" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Selection" Background="Transparent" BorderThickness="2,0,0,0" BorderBrush="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}"><ContentPresenter /></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Selection" Property="Background" Value="#FF28315B" /><Setter TargetName="Selection" Property="BorderBrush" Value="#FFA17AFF" /></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Selection" Property="Background" Value="#FF1B2C47" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+                      <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Position}" FontWeight="SemiBold" FontSize="14" /><TextBlock Text="{Binding Frametime}" Foreground="#FFFFC46C" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel DataContext="{Binding SelectedItem, ElementName=DiagnosisSpikes}" Margin="0,0,5,0">
+                      <TextBlock Text="ĐIỀU GÌ ĐÃ XẢY RA?" FontSize="11" FontWeight="SemiBold" Foreground="#FFAB8DEB" />
+                      <Border Background="#FF1D2946" BorderBrush="#FF54417A" BorderThickness="2,0,0,0" CornerRadius="5" Padding="12,10" Margin="0,7,0,12"><TextBlock Text="{Binding Summary, TargetNullValue='Chọn một mốc bên trái để xem giải thích.'}" TextWrapping="Wrap" FontSize="14" LineHeight="22" Foreground="#FFE5DEFA" /></Border>
+                      <TextBlock Text="NÊN THỬ GÌ TRƯỚC?" FontSize="11" FontWeight="SemiBold" Foreground="#FF67DFB8" Margin="0,0,0,7" /><TextBlock Text="{Binding FirstStep}" TextWrapping="Wrap" FontSize="14" LineHeight="22" Foreground="#FFCEE5DE" Margin="0,0,0,12" />
+                      <TextBlock Text="ĐIỀU CÒN CHƯA RÕ" FontSize="11" FontWeight="SemiBold" Foreground="#FFFFC46C" Margin="0,0,0,7" /><TextBlock Text="{Binding Missing}" TextWrapping="Wrap" FontSize="13" LineHeight="21" Foreground="#FFB9C8DE" Margin="0,0,0,12" />
+                      <Expander Header="Xem bằng chứng / Chi tiết kỹ thuật" Foreground="#FF79C7F4" FontSize="13"><StackPanel Margin="0,9,0,0"><TextBlock Text="{Binding Interpretation}" FontSize="13" LineHeight="21" TextWrapping="Wrap" /><TextBlock Text="{Binding NearbyHardware}" FontSize="13" LineHeight="21" Foreground="#FFB3C6E1" TextWrapping="Wrap" Margin="0,10,0,0" /><TextBlock Text="{Binding Verification}" FontSize="13" LineHeight="21" TextWrapping="Wrap" Margin="0,10,0,0" /><TextBlock Text="Tương quan theo thời gian không chứng minh quan hệ nhân quả." FontSize="12" Foreground="#FF91A9C9" TextWrapping="Wrap" Margin="0,10,0,0" /></StackPanel></Expander>
+                    </StackPanel></ScrollViewer>
+                    <Border Grid.ColumnSpan="3" Background="#FF0D1B2D" CornerRadius="7"><Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Items.Count, ElementName=DiagnosisSpikes}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Border.Style><StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="540" Margin="24"><Path Width="29" Height="29" Data="{StaticResource LabIconWave}" Stroke="#FF6397C4" StrokeThickness="1.5" Stretch="Uniform" HorizontalAlignment="Center" /><TextBlock Text="{Binding DiagnosticSpikeStatus}" FontSize="15" FontWeight="SemiBold" TextAlignment="Center" Margin="0,12,0,8" /><TextBlock Text="{Binding DiagnosticEmptyExplanation}" FontSize="14" LineHeight="23" Foreground="#FFAFC4DF" TextWrapping="Wrap" TextAlignment="Center" /></StackPanel></Border>
+                  </Grid>
+                </Grid>
+              </Border>
+              <Grid Grid.Row="4"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Border Style="{StaticResource LabPanel}" Padding="14"><DockPanel><StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,9"><TextBlock Text="i" Foreground="#FFFFC46C" FontWeight="Bold" Margin="0,0,8,0" /><TextBlock Text="Dữ liệu &amp; giới hạn" Style="{StaticResource LabHeading}" /></StackPanel><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel><TextBlock Text="{Binding DiagnosticMissing}" Foreground="#FFBFD0E7" FontSize="14" LineHeight="23" TextWrapping="Wrap" /><Expander Header="Kết quả Local đầy đủ" Foreground="#FF79C7F4" FontSize="13" Margin="0,8,0,0"><TextBlock Text="{Binding Diagnosis}" Foreground="#FFBCD0E8" FontSize="12" TextWrapping="Wrap" /></Expander><Expander Header="Nguồn cảm biến &amp; sự kiện" Foreground="#FF79C7F4" FontSize="13" Margin="0,6,0,0"><StackPanel><TextBlock Text="{Binding AnalysisSession.Hardware.Text}" TextWrapping="Wrap" FontSize="12" /><TextBlock Text="{Binding SystemEvents}" TextWrapping="Wrap" FontSize="12" Margin="0,7,0,0" /><TextBlock Text="Tải CPU/RAM là toàn hệ thống. Cảm biến GPU giữ định danh nguồn, không tự coi là thời gian xử lý của game." Foreground="#FF829AB9" TextWrapping="Wrap" FontSize="11" Margin="0,7,0,0" /></StackPanel></Expander></StackPanel></ScrollViewer></DockPanel></Border>
+                <Border Grid.Column="2" Style="{StaticResource LabPanel}" Padding="14"><DockPanel><StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,9"><TextBlock Text="↗" Foreground="#FF6BDFBD" FontWeight="SemiBold" Margin="0,0,8,0" /><TextBlock Text="Bước tiếp theo cho bạn" Style="{StaticResource LabHeading}" /></StackPanel><ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock Text="{Binding DiagnosticFirstStep}" FontSize="14" LineHeight="23" Foreground="#FFB6CBE5" TextWrapping="Wrap" /></ScrollViewer></DockPanel></Border>
+              </Grid>
+            </Grid>
+            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource LabPanel}" Padding="16,14" BorderBrush="#FF3A416D">
+              <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="96" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Content="＋ Hội thoại mới" Click="NewGeminiConversation" Style="{StaticResource LabCompact}" Margin="0" FontSize="12" Padding="10,7" ToolTip="Bắt đầu lại hội thoại của khoảng phân tích này; không xóa phiên benchmark." /><StackPanel Orientation="Horizontal"><Path Width="21" Height="21" Data="{StaticResource LabIconSpark}" Stroke="#FFBB9DFF" StrokeThickness="1.5" Stretch="Uniform" Margin="0,0,8,0" /><StackPanel><TextBlock Text="Trợ lý phân tích" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="Gemini · tùy chọn" Style="{StaticResource LabMuted}" Margin="0,3,0,0" /></StackPanel></StackPanel></DockPanel>
+                <DockPanel Grid.Row="1" Margin="0,0,0,10"><TextBlock DockPanel.Dock="Right" Text="Local luôn hoạt động" Foreground="#FF819CBB" FontSize="11" VerticalAlignment="Center" /><Button x:Name="GeminiConnection" Click="OpenGeminiSettings" Style="{StaticResource LabCompact}" Padding="8,5" Margin="0" FontSize="12" Content="○ Kết nối trong Settings" HorizontalAlignment="Left" Background="#FF14283B" BorderBrush="#FF2B415C" ToolTip="API key được quản lý trong Settings; benchmark chỉ gửi khi bạn bấm Gửi." /></DockPanel>
+                <TextBlock Grid.Row="2" Text="Chỉ phân tích benchmark và hiệu năng. Khi Gửi, Google nhận số liệu tổng hợp, câu hỏi và lượt trao đổi gần nhất; có thể áp dụng phí/quota API." FontSize="11" LineHeight="16" Foreground="#FF899FBE" TextWrapping="Wrap" Margin="0,0,0,10" />
+                <WrapPanel Grid.Row="3" Margin="-3,0,0,7"><Button Content="Giải thích kết quả" Tag="Giải thích kết quả phiên này: hiện tượng nào đã đo được, nguyên nhân nào chỉ là giả thuyết?" Click="UseGeminiSuggestion" Style="{StaticResource LabChoice}" FontSize="11" MinHeight="27" /><Button Content="Vì sao game giật?" Tag="Đối chiếu các mốc bất thường với bằng chứng hệ thống. Nêu rõ dữ liệu thiếu và không quy lỗi khi chưa đủ căn cứ." Click="UseGeminiSuggestion" Style="{StaticResource LabChoice}" FontSize="11" MinHeight="27" /><Button Content="Nên thử gì?" Tag="Đề xuất một phép thử an toàn, có thể lặp lại để xác minh và cải thiện hiệu năng từ dữ liệu hiện có." Click="UseGeminiSuggestion" Style="{StaticResource LabChoice}" FontSize="11" MinHeight="27" /></WrapPanel>
+                <Grid Grid.Row="4"><ListBox x:Name="ChatMessages" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Lịch sử trao đổi Gemini"><ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="Focusable" Value="False" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle><ListBox.ItemTemplate><DataTemplate><Border CornerRadius="9" Padding="12,10" Margin="0,0,4,10"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FF15263D" /><Setter Property="BorderBrush" Value="#FF263B59" /><Setter Property="BorderThickness" Value="1" /><Style.Triggers><DataTrigger Binding="{Binding IsUser}" Value="True"><Setter Property="Background" Value="#FF29274B" /><Setter Property="BorderBrush" Value="#FF48406D" /><Setter Property="Margin" Value="30,0,4,10" /></DataTrigger></Style.Triggers></Style></Border.Style><StackPanel><TextBlock Text="{Binding Role}" Foreground="#FF9EAED4" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding DisplayText, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="#FFE2EBFA" FontSize="14" TextWrapping="Wrap" Padding="0" IsReadOnlyCaretVisible="True" /></StackPanel></Border></DataTemplate></ListBox.ItemTemplate></ListBox>
+                  <StackPanel x:Name="ChatWelcome" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360" Margin="20"><Path Width="35" Height="35" Data="{StaticResource LabIconSpark}" Stroke="#FF9B86DA" StrokeThickness="1.3" Stretch="Uniform" /><TextBlock Text="Cùng đọc hiểu phiên benchmark" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" Margin="0,16,0,9" /><TextBlock Text="Chọn câu hỏi gợi ý hoặc đặt câu hỏi bên dưới. Trợ lý dùng bằng chứng của phiên đang xem, không tự điều chỉnh máy." FontSize="13" LineHeight="20" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FF91A9CA" /></StackPanel>
+                </Grid>
+                <TextBlock Grid.Row="5" x:Name="GeminiAnswer" Text="Sẵn sàng · chọn phiên để trò chuyện" Foreground="#FF8DA7CD" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,7" AutomationProperties.LiveSetting="Polite" />
+                <Border Grid.Row="6" Background="#FF0B1729" BorderBrush="#FF35486A" BorderThickness="1" CornerRadius="11" Padding="10,8"><Grid><Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <Grid Grid.ColumnSpan="2" Margin="0,0,0,7"><TextBox x:Name="GeminiQuestion" Background="Transparent" BorderThickness="0" Foreground="#FFE2EBFA" FontSize="14" MaxLength="1500" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Padding="2" PreviewKeyDown="GeminiQuestionKeyDown" PreviewGotKeyboardFocus="ChatFocus" ToolTip="Câu hỏi về phiên đang xem · Ctrl+Enter để gửi" AutomationProperties.Name="Câu hỏi cho Gemini" /><TextBlock Text="Hỏi về phiên benchmark này…" Foreground="#FF6984A5" FontSize="13" Margin="3,3" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=GeminiQuestion}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+                  <ComboBox Grid.Row="1" x:Name="GeminiModel" Style="{DynamicResource Nexalyt.MetricSelector}" SelectedValuePath="Id" SelectionChanged="ChooseGeminiModel" Height="29" MinHeight="29" MaxWidth="270" HorizontalAlignment="Left" FontSize="12" Margin="0" AutomationProperties.Name="Chọn model Gemini cho chat" ToolTip="Model chat từ danh mục Google; key được quản lý ở Settings."><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" ToolTip="{Binding Id}" TextTrimming="CharacterEllipsis" MaxWidth="225" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+                  <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="GeminiCancel" Content="Dừng" Click="CancelGemini" Style="{StaticResource LabCompact}" Visibility="Collapsed" Margin="6,0" Padding="9,4" /><Button x:Name="GeminiSend" Content="Gửi ↑" Click="AskGemini" Style="{StaticResource LabCompact}" Background="#FF6236C9" BorderBrush="#FF8155E8" IsEnabled="{Binding HasEvidence}" Margin="8,0,0,0" Padding="14,5" ToolTip="Gửi câu hỏi và bằng chứng tổng hợp tới Google" /></StackPanel>
+                </Grid></Border>
+                <TextBlock Grid.Row="7" Text="Ctrl+Enter để gửi · lịch sử chỉ trong RAM, mất khi đóng app" FontSize="10" Foreground="#FF748CAB" Margin="0,7,0,0" />
+              </Grid>
+            </Border>
+          </Grid>
+        </Viewbox>
       </TabItem>
     </TabControl>
   </DockPanel>
