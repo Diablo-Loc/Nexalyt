@@ -495,6 +495,7 @@ public sealed class GamingFrameChart : FrameworkElement
     public static readonly DependencyProperty ReferenceCaptureStartProperty = Register(nameof(ReferenceCaptureStart), typeof(long?), null, InvalidateChart);
     public static readonly DependencyProperty CaptureStartProperty = Register(nameof(CaptureStart), typeof(long?), null, Reset);
     public static readonly DependencyProperty SpikesProperty = Register(nameof(Spikes), typeof(IReadOnlyList<GameFrame>), null, InvalidateChart);
+    public static readonly DependencyProperty IncludeAllSpikeMarkersProperty = Register(nameof(IncludeAllSpikeMarkers), typeof(bool), true, InvalidateChart);
     public static readonly DependencyProperty IsDistributionProperty = Register(nameof(IsDistribution), typeof(bool), false, Reset);
 
     public static readonly DependencyProperty CaptureDurationProperty = Register(nameof(CaptureDuration), typeof(double), 0d, InvalidateChart);
@@ -530,6 +531,7 @@ public sealed class GamingFrameChart : FrameworkElement
     public long? ReferenceCaptureStart { get => (long?)GetValue(ReferenceCaptureStartProperty); set => SetValue(ReferenceCaptureStartProperty, value); }
     public long? CaptureStart { get => (long?)GetValue(CaptureStartProperty); set => SetValue(CaptureStartProperty, value); }
     public IReadOnlyList<GameFrame>? Spikes { get => (IReadOnlyList<GameFrame>?)GetValue(SpikesProperty); set => SetValue(SpikesProperty, value); }
+    public bool IncludeAllSpikeMarkers { get => (bool)GetValue(IncludeAllSpikeMarkersProperty); set => SetValue(IncludeAllSpikeMarkersProperty, value); }
     public bool IsDistribution { get => (bool)GetValue(IsDistributionProperty); set => SetValue(IsDistributionProperty, value); }
 
     private static DependencyProperty Register(string name, Type type, object? value = null, PropertyChangedCallback? changed = null) =>
@@ -932,6 +934,7 @@ public sealed class GamingFrameChart : FrameworkElement
             foreach (var spike in summary.TimedSpikes)
             {
                 marker++;
+                if (!IncludeAllSpikeMarkers && !Spikes.Contains(spike.Frame)) { continue; }
                 if (spike.Seconds < start || spike.Seconds > end) { continue; }
                 var position = new Point(X(spike.Seconds), Y(spike.Frame));
                 drawingContext.DrawEllipse(MarkerPen.Brush, null, position, 3, 3);

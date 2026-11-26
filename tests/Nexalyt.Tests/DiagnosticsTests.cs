@@ -8,6 +8,19 @@ namespace Nexalyt.Tests;
 public sealed class DiagnosticsTests
 {
     [TestMethod]
+    public async Task PresentationDoesNotInventHealthOrSessionMeasurements()
+    {
+        var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var presentation = new DiagnosticsViewModel(source, () => (null, null));
+        presentation.AnalyzeSystem();
+        Assert.AreEqual("Chưa đủ dữ liệu", presentation.SystemAssessment);
+        Assert.AreEqual("—", presentation.GameSpikeValue);
+        Assert.IsNull(presentation.GameSeries);
+        Assert.AreEqual(0, presentation.SelectedGameFrames.Count);
+        await source.DisposeAsync();
+    }
+
+    [TestMethod]
     public void AccessibleFindingNameDoesNotRepeatTechnicalEvidence()
     {
         var evidence = new string('x', 16000);
