@@ -35,3 +35,11 @@ OS-changing actions thuộc kế hoạch 04–05, chỉ được cân nhắc khi
 4. **Qualification and handoff.** Verify repeatability, coverage on the declared Windows/hardware scope, timing accuracy, drop counts and cleanup. Deliver a local candidate for owner acceptance.
 
 Continue Phase 03 Diagnostics, Phase 04 Safe Maintenance, Phase 05 Evidence-Based Optimization and Phase 06 Compatibility/Hardening/Release in order. Phase 01 compatibility, endurance, resource and storage findings carry into the appropriate qualification work without reopening the frozen baseline.
+
+## Gaming Lab v1 handoff — 2026-11-26
+
+Gaming Lab now supports real PresentMon capture, an optional consented UAC relay, bounded in-memory analysis up to 60 minutes, selected time ranges, session comparisons, shared hardware/process context, local evidence-based diagnosis and optional Gemini explanations. Timed elevated capture obtains ETW loss counters before teardown. An unavailable snapshot stays unknown.
+
+The owner deferred tagging and closure while Diagnosis UI is refined. After that UI acceptance, Gaming Lab v1 may be recorded as Conditional Complete with long-session, high-FPS, hardware/Windows matrix, exact overhead and remaining data-quality limitations carried forward. Phase 03 remains the next planned phase and has not started. Its scope is System Diagnostics & Evidence Engine.
+
+For owner long-session validation, run a 15-minute session first, then 30/60 minutes under comparable game settings. Keep Task Manager open and record Nexalyt UI/collector/relay/PresentMon private memory and working set at 5-minute intervals, with CPU usage and game FPS. A successful run ends on time or by Stop, yields usable charts/metrics, and releases capture processes within the cleanup window. Increasing memory at every interval, frozen UI, game regressions, incomplete cleanup, positive loss counters or unexplained missing samples require investigation. Unknown loss is recorded as unverified. Preserve full-session metrics when selecting gameplay/loading ranges. Sessions currently remain in RAM, so inspect results before closing Nexalyt.

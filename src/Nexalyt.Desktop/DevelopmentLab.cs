@@ -274,6 +274,9 @@ public sealed class DevelopmentLab : IDisposable
 
     private static void CheckPath(string path, string root, SecurityIdentifier user, bool privateData = false)
     {
+        // Program Files deployments may inherit TrustedInstaller access from Windows.
+        var installedProduct = !privateData && root.Equals(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nexalyt"), StringComparison.OrdinalIgnoreCase);
         for (var current = path; current is not null; current = Path.GetDirectoryName(current))
         {
             var isDirectory = Directory.Exists(current);
@@ -282,7 +285,7 @@ public sealed class DevelopmentLab : IDisposable
             FileSystemSecurity acl = isDirectory ? new DirectoryInfo(current).GetAccessControl() : new FileInfo(current).GetAccessControl();
             var withinRoot = current.Equals(root, StringComparison.OrdinalIgnoreCase) ||
                 current.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-            if (acl.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !Trusted(owner, user, withinRoot))
+            if (acl.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !Trusted(owner, user, installedProduct || !withinRoot))
             {
                 throw new InvalidDataException("LabUntrustedOwner");
             }
@@ -295,7 +298,7 @@ public sealed class DevelopmentLab : IDisposable
                 if (rule.AccessControlType != AccessControlType.Allow || (rule.PropagationFlags & PropagationFlags.InheritOnly) != 0 ||
                     (rule.FileSystemRights & forbidden) == 0) { continue; }
                 var sid = (SecurityIdentifier)rule.IdentityReference;
-                if (!Trusted(sid, user, withinRoot))
+                if (!Trusted(sid, user, installedProduct || !withinRoot))
                 {
                     throw new InvalidDataException("LabUntrustedWriterAcl");
                 }
@@ -303,9 +306,9 @@ public sealed class DevelopmentLab : IDisposable
         }
     }
 
-    private static bool Trusted(SecurityIdentifier sid, SecurityIdentifier user, bool privatePath) =>
+    private static bool Trusted(SecurityIdentifier sid, SecurityIdentifier user, bool trustInstaller) =>
         sid == user || sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) ||
-        (!privatePath && sid.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"); // OS TrustedInstaller ancestor, not arbitrary users.
+        (trustInstaller && sid.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
 
     public void Dispose()
     {

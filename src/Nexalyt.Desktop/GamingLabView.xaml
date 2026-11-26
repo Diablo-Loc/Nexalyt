@@ -8,13 +8,14 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TabItem">
-            <Border x:Name="TabFill" CornerRadius="6" Padding="12,7" Margin="0,0,6,4" Background="{DynamicResource Nexalyt.ControlBrush}">
+            <Border x:Name="TabFill" CornerRadius="8" Padding="20,6" Margin="8,0,2,0" MinHeight="36" BorderBrush="#FF3D527B" BorderThickness="1">
+              <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FF1C2B50" Offset="0" /><GradientStop Color="#FF14213B" Offset="1" /></LinearGradientBrush></Border.Background>
               <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsSelected" Value="True">
-                <Setter TargetName="TabFill" Property="Background" Value="{DynamicResource Nexalyt.PanelBrush}" />
-                <Setter Property="Foreground" Value="{DynamicResource Nexalyt.CyanBrush}" />
+                <Setter TargetName="TabFill" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FF073A60" Offset="0" /><GradientStop Color="#FF082D52" Offset=".62" /><GradientStop Color="#FF006C94" Offset="1" /></LinearGradientBrush></Setter.Value></Setter><Setter TargetName="TabFill" Property="BorderBrush" Value="#FF04C8F2" />
+                <Setter Property="Foreground" Value="#FFF4FAFF" /><Setter Property="FontWeight" Value="SemiBold" />
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="TabFill" Property="BorderThickness" Value="1" />
@@ -32,116 +33,607 @@
       <Setter Property="Padding" Value="8,5" />
       <Setter Property="Margin" Value="0,0,8,8" />
     </Style>
+    <Style x:Key="LabPanel" TargetType="Border"><Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FF12213A" Offset="0" /><GradientStop Color="#FF0A172A" Offset="1" /></LinearGradientBrush></Setter.Value></Setter><Setter Property="BorderBrush" Value="#FF233A60" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="12" /></Style>
+    <Style x:Key="LabMini" TargetType="Border" BasedOn="{StaticResource LabPanel}"><Setter Property="Padding" Value="12,4" /><Setter Property="Background" Value="#FF14233C" /></Style>
+    <Style x:Key="LabHeading" TargetType="TextBlock"><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#FFF0F5FF" /></Style>
+    <Style x:Key="LabCaption" TargetType="TextBlock"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="#FFD9E5F6" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style x:Key="LabMuted" TargetType="TextBlock"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="#FFA9B9D1" /></Style>
+    <Style x:Key="LabValue" TargetType="TextBlock"><Setter Property="FontSize" Value="21" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#FFF4F7FF" /></Style>
+
+    <Geometry x:Key="LabIconPad">M2,12 L4,5 Q5,3 8,3 H16 Q19,3 20,5 L22,12 Q23,17 20,18 Q18,19 15,15 H9 Q5,20 3,18 Q1,17 2,12 M6,7 V12 M3.5,9.5 H8.5 M16,8 H16.1 M19,11 H19.1</Geometry>
+    <Geometry x:Key="LabIconBars">M2,18 V14 H5 V18 Z M8,18 V10 H11 V18 Z M14,18 V3 H17 V18 Z M20,18 V7 H23 V18 Z</Geometry>
+    <Geometry x:Key="LabIconSpark">M9,1 Q9,7 16,8 Q9,9 9,15 Q9,9 2,8 Q9,7 9,1 M18,9 Q18,13 22,14 Q18,15 18,19 Q18,15 14,14 Q18,13 18,9</Geometry>
+    <Geometry x:Key="LabIconDial">M3,16 A9,9 0 1 1 21,16 M12,13 L17,7 M5,10 L7,11 M12,4 V6 M19,10 L21,9</Geometry>
+    <Geometry x:Key="LabIconLayers">M1,7 L12,2 L23,7 L12,12 Z M1,12 L12,17 L23,12 M1,17 L12,22 L23,17</Geometry>
+    <Geometry x:Key="LabIconWave">M1,12 H5 L7,7 L10,18 L13,3 L16,20 L19,11 H23</Geometry>
+    <Geometry x:Key="LabIconList">M7,5 H22 M7,11 H22 M7,17 H22 M2,5 H3 M2,11 H3 M2,17 H3</Geometry>
+    <Geometry x:Key="LabIconScreen">M2,3 H22 V16 H2 Z M12,16 V21 M7,21 H17</Geometry>
+    <Geometry x:Key="LabIconShield">M12,1 L22,5 V11 Q21,19 12,23 Q3,19 2,11 V5 Z M8,12 L11,15 L17,8</Geometry>
+    <Geometry x:Key="LabIconChip">M5,5 H19 V19 H5 Z M9,9 H15 V15 H9 Z M9,2 V5 M15,2 V5 M9,19 V22 M15,19 V22 M2,9 H5 M2,15 H5 M19,9 H22 M19,15 H22</Geometry>
+    <Geometry x:Key="LabIconDisk">M2,7 C2,1 22,1 22,7 C22,13 2,13 2,7 V17 C2,23 22,23 22,17 V7 M2,12 C2,18 22,18 22,12</Geometry>
+    <Geometry x:Key="LabIconThermo">M10,4 A2,2 0 0 1 14,4 V15 A4,4 0 1 1 10,15 Z M12,8 V18</Geometry>
+    <Geometry x:Key="LabIconClock">M12,3 A9,9 0 1 1 11.99,3 M12,7 V12 L16,14</Geometry>
+    <Style x:Key="LabTool" TargetType="Button">
+      <Setter Property="Foreground" Value="#FFE4EFFF" /><Setter Property="Background" Value="#FF172741" />
+      <Setter Property="BorderBrush" Value="#FF30476A" /><Setter Property="BorderThickness" Value="1" />
+      <Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="7,2" /><Setter Property="MinHeight" Value="24" /><Setter Property="Margin" Value="3,0,0,0" />
+    </Style>
+    <Style x:Key="LabDelta" TargetType="TextBlock" BasedOn="{StaticResource LabCaption}">
+      <Setter Property="Foreground" Value="#FFA9B9D1" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Direction}" Value="1"><Setter Property="Foreground" Value="#FF86F18A" /><Setter Property="Background" Value="#FF10392B" /></DataTrigger>
+        <DataTrigger Binding="{Binding Direction}" Value="-1"><Setter Property="Foreground" Value="#FFFFA2AC" /><Setter Property="Background" Value="#FF482538" /></DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="LabChartMode" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#FFB9CBE6" /><Setter Property="Margin" Value="0" /><Setter Property="Padding" Value="10,3" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="Frame" CornerRadius="6" BorderThickness="1" BorderBrush="#FF2A3E60" Background="#FF101E35" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#FF568DFF" /><Setter TargetName="Frame" Property="Background" Value="#FF1B315A" /><Setter Property="Foreground" Value="White" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#FF84DFFF" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="LabLaunch" TargetType="Button">
+      <Setter Property="Foreground" Value="White" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Height" Value="42" />
+      <Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF256AEA" Offset="0" /><GradientStop Color="#FF4827F3" Offset=".38" /><GradientStop Color="#FF850BE3" Offset="1" /></LinearGradientBrush></Setter.Value></Setter>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Surface" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="#FF7994FF" BorderThickness="1">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#FFC0E9FF" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="White" /></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".75" /></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".55" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+
+    <BooleanToVisibilityConverter x:Key="LabVisibility" />
+    <Style x:Key="LabEmptySession" TargetType="Border">
+      <Setter Property="Visibility" Value="Visible" />
+      <Style.Triggers><DataTrigger Binding="{Binding HasSession}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+    </Style>
+    <Style x:Key="LabNoComparison" TargetType="TextBlock" BasedOn="{StaticResource LabMuted}">
+      <Style.Triggers><DataTrigger Binding="{Binding HasOtherSessions}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+    </Style>
+    <Style x:Key="LabComparisonHint" TargetType="TextBlock" BasedOn="{StaticResource LabMuted}">
+      <Setter Property="Visibility" Value="Collapsed" />
+      <Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding HasOtherSessions}" Value="True" /><Condition Binding="{Binding HasComparison}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers>
+    </Style>
+    <Style x:Key="LabSurfaceToggle" TargetType="ToggleButton">
+      <Setter Property="Background" Value="#FF172D48" /><Setter Property="Foreground" Value="#FFF0F6FF" />
+      <Setter Property="BorderBrush" Value="#FF3A608C" /><Setter Property="Padding" Value="10,4" />
+      <Setter Property="Height" Value="58" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+        <Border x:Name="Surface" CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="1" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#FF213D60" /></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#FF5BCBFF" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#FF83DCFF" /></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".5" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="LabCompact" TargetType="Button">
+      <Setter Property="Background" Value="#FF192C47" /><Setter Property="Foreground" Value="#FFE4EEFF" />
+      <Setter Property="BorderBrush" Value="#FF38577A" /><Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Surface" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#FF71C9FF" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#FF8FDCFF" /></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".42" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="LabChoice" TargetType="Button" BasedOn="{StaticResource LabCompact}">
+      <Setter Property="MinHeight" Value="35" /><Setter Property="Margin" Value="3" /><Setter Property="Padding" Value="8,4" />
+      <Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
   </UserControl.Resources>
-  <DockPanel Margin="16">
-    <TextBlock DockPanel.Dock="Top" Text="Gaming Lab" Style="{DynamicResource Nexalyt.PageTitle}" Margin="0,0,0,10" />
-    <TabControl AutomationProperties.Name="Gaming Lab sections" Background="Transparent" BorderThickness="0">
-      <TabItem Header="_Benchmark &amp; Analysis">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="0,8,0,0">
-      <TextBlock Text="{Binding CaptureAvailability}" Style="{DynamicResource Nexalyt.PageSubtitle}" />
-      <GroupBox Header="Thu khung hình" Style="{DynamicResource Nexalyt.Panel}" Margin="0,10,0,12">
-        <StackPanel>
-          <WrapPanel Margin="0,0,0,7">
-            <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Label" Width="240"
-                      IsEnabled="{Binding CanOperate}" AutomationProperties.Name="Tiến trình game" Margin="0,0,8,6" />
-            <Button Content="_Tìm game" Click="RefreshTargets" IsEnabled="{Binding CanOperate}" Margin="0,0,8,6" Style="{DynamicResource Nexalyt.ActionButton}" />
-            <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding CaptureDurations}" SelectedItem="{Binding CaptureDuration}"
-                      AutomationProperties.Name="Thời lượng benchmark" ToolTip="Tự dừng sau số giây đã chọn" Width="92"
-                      IsEnabled="{Binding CanOperate}" Margin="0,0,8,6">
-              <ComboBox.ItemTemplate>
-                <DataTemplate><TextBlock Text="{Binding StringFormat={}{0} giây}" /></DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-            <Button Content="_Bắt đầu" Click="StartCapture" IsEnabled="{Binding CanStart}" Margin="0,0,8,6" Style="{DynamicResource Nexalyt.PrimaryButton}" />
-            <Button Content="_Dừng" Click="StopCapture" IsEnabled="{Binding CanStop}" Margin="0,0,8,6" Style="{DynamicResource Nexalyt.ActionButton}" />
-            <Button Content="_Nhập trace…" Click="ImportTrace" IsEnabled="{Binding CanOperate}" Margin="0,0,0,6" Style="{DynamicResource Nexalyt.ActionButton}" />
-          </WrapPanel>
-          <TextBox x:Name="TracePath" AutomationProperties.Name="Đường dẫn trace CSV"
-                   IsEnabled="{Binding CanOperate}" MaxLength="2048" Padding="8,5" Margin="0,0,0,8"
-                   Background="{DynamicResource Nexalyt.ControlBrush}" BorderBrush="{DynamicResource Nexalyt.BorderBrush}"
-                   Foreground="{DynamicResource Nexalyt.TextBrush}" ToolTip="Dán đường dẫn CSV rồi bấm Nhập trace. Để trống để chọn tệp." />
-          <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-        </StackPanel>
-      </GroupBox>
 
-      <GroupBox Header="Phiên và luồng khung hình" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
-        <StackPanel>
-          <WrapPanel>
-            <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding Sessions}" SelectedItem="{Binding Session}" DisplayMemberPath="Label" Width="255"
-                      AutomationProperties.Name="Phiên đang xem" Margin="0,0,8,6" />
-            <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding Session.Streams}" SelectedItem="{Binding Stream}" DisplayMemberPath="Label" Width="330"
-                      AutomationProperties.Name="Luồng đang xem" Margin="0,0,8,6" />
-          </WrapPanel>
-          <UniformGrid Columns="4" Margin="0,6,0,9">
-            <StackPanel Margin="0,0,5,0">
-              <TextBlock Text="FPS ứng dụng" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding Stream.Fps, TargetNullValue=N/A, FallbackValue=N/A}" FontSize="25" FontWeight="SemiBold" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
-            </StackPanel>
-            <StackPanel Margin="0,0,5,0">
-              <TextBlock Text="1% Low" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-              <TextBlock Text="{Binding Stream.OnePercentLow, TargetNullValue=N/A, FallbackValue=N/A}" FontSize="25" FontWeight="SemiBold" />
-            </StackPanel>
-            <StackPanel Margin="0,0,5,0">
-              <TextBlock Text="Frametime p99" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding Stream.P99, TargetNullValue=N/A, FallbackValue=N/A}" FontSize="25" FontWeight="SemiBold" />
-            </StackPanel>
-            <StackPanel>
-              <TextBlock Text="Đột biến nghi vấn" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding Stream.Stutters, TargetNullValue=N/A, FallbackValue=N/A}" FontSize="25" FontWeight="SemiBold" />
-            </StackPanel>
-          </UniformGrid>
-          <TextBlock Text="{Binding Stream.Percentiles}" Margin="0,0,0,5" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
-          <TextBlock Text="{Binding Stream.Details}" TextWrapping="Wrap" />
-          <TextBlock Text="{Binding Session.Quality}" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-          <TextBlock Text="{Binding Session.Hardware.Text}" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-        </StackPanel>
-      </GroupBox>
+  <DockPanel Margin="0" LastChildFill="True">
+    <Grid DockPanel.Dock="Top" Margin="12,0,0,8" Height="37">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+      <Path Width="34" Height="34" Data="{StaticResource LabIconPad}" Stroke="#FF92A4FF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,14,0" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="1" Text="Gaming Lab" FontSize="27" FontWeight="Bold" Foreground="#FFF5F7FF" VerticalAlignment="Center" />
+      <Border Grid.Column="2" Background="#FF3E547A" Width="1" Height="20" Margin="23,0,20,0" />
+      <TextBlock Grid.Column="3" Text="Đo hiệu năng game, độ ổn định frametime và phân tích nguyên nhân có thể gây giảm FPS."
+                 FontSize="14" Foreground="#FFBCCAE3" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+    </Grid>
+    <TabControl x:Name="LabTabs" AutomationProperties.Name="Gaming Lab" Background="Transparent" BorderThickness="0" Padding="0">
+      <TabItem AutomationProperties.Name="Benchmark &amp; Analysis"><TabItem.Header><StackPanel Orientation="Horizontal"><Path Width="21" Height="21" Data="{StaticResource LabIconBars}" Stroke="#FF24E9FF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,13,0" VerticalAlignment="Center" /><TextBlock Text="Benchmark &amp; Analysis" FontSize="15" VerticalAlignment="Center" /></StackPanel></TabItem.Header>
+        <Viewbox Stretch="Uniform" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="0,10,0,0">
+          <Grid Width="1396" Height="769" TextOptions.TextFormattingMode="Display">
+            <Grid.RowDefinitions><RowDefinition Height="76" /><RowDefinition Height="14" /><RowDefinition Height="88" /><RowDefinition Height="13" /><RowDefinition Height="221" /><RowDefinition Height="9" /><RowDefinition Height="129" /><RowDefinition Height="10" /><RowDefinition Height="209" /></Grid.RowDefinitions>
+            <Border Style="{StaticResource LabPanel}" Padding="14,7">
 
-      <GroupBox Header="Frametime · mili giây" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
-        <StackPanel>
-          <local:GamingFrameChart Series="{Binding Stream.Stream}" ReferenceSeries="{Binding OtherStream.Stream}"
-                                  CaptureStart="{Binding Session.CaptureStart}"
-                                  Height="245" ClipToBounds="True"
-                                  AutomationProperties.Name="Biểu đồ frametime theo thứ tự khung hình" />
-          <TextBlock Text="Xanh: phiên đang xem · Tím: phiên đối chiếu · Trục ngang: vị trí tương đối trong từng luồng"
-                     TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-        </StackPanel>
-      </GroupBox>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="1.30*" /><ColumnDefinition Width="1" />
+                  <ColumnDefinition Width="1.33*" /><ColumnDefinition Width="1" />
+                  <ColumnDefinition Width=".83*" /><ColumnDefinition Width="1" />
+                  <ColumnDefinition Width="1.06*" /><ColumnDefinition Width=".49*" />
+                  <ColumnDefinition Width="1" /><ColumnDefinition Width="1.17*" />
+                </Grid.ColumnDefinitions>
+                <Grid Margin="2,0,12,0" VerticalAlignment="Center">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="31" /></Grid.ColumnDefinitions>
+                  <TextBlock Grid.ColumnSpan="2" Margin="0,0,0,38" Text="Game đang chạy" Style="{StaticResource LabHeading}" />
+                  <ComboBox x:Name="GameTargetSelector" Margin="0,22,0,0" Style="{DynamicResource Nexalyt.MetricSelector}"
+                            ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Label"
+                            IsEnabled="{Binding CanOperate}" DropDownOpened="OnTargetsOpened" MinHeight="32"
+                            AutomationProperties.Name="Chọn game hoặc tiến trình" ToolTip="Mở game trước, sau đó chọn ở đây." />
+                  <Button Grid.Column="1" Content="↻" Margin="4,22,0,0" FontSize="15" Click="RefreshTargets"
+                          Style="{StaticResource LabCompact}" IsEnabled="{Binding CanOperate}" ToolTip="Làm mới danh sách game"
+                          AutomationProperties.Name="Làm mới danh sách game" />
+                </Grid>
 
-      <GroupBox Header="Đối chiếu phiên" Style="{DynamicResource Nexalyt.Panel}">
-        <StackPanel>
-          <WrapPanel>
-            <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding Sessions}" SelectedItem="{Binding Comparison}" DisplayMemberPath="Label" Width="255"
-                      AutomationProperties.Name="Phiên đối chiếu" Margin="0,0,8,6" />
-            <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding Comparison.Streams}" SelectedItem="{Binding OtherStream}" DisplayMemberPath="Label" Width="330"
-                      AutomationProperties.Name="Luồng đối chiếu" Margin="0,0,8,6" />
-          </WrapPanel>
-          <TextBlock Text="{Binding ComparisonSummary}" TextWrapping="Wrap" />
-          <TextBlock Text="1% Low là nghịch đảo trung bình của 1% khoảng chậm nhất, cần ≥1.000 mẫu. Đột biến: trên 50 ms và trên 3 lần trung vị của 30 khoảng hợp lệ trước đó."
-                     Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-        </StackPanel>
-      </GroupBox>
-          </StackPanel>
-        </ScrollViewer>
+                <Border Grid.Column="1" Width="1" Height="40" Background="#FF344C70" VerticalAlignment="Center" />
+
+                <Grid Grid.Column="2" Margin="14,0" VerticalAlignment="Center">
+                  <ToggleButton x:Name="TraceTools" Style="{StaticResource LabSurfaceToggle}" AutomationProperties.Name="Quản lý phiên benchmark"
+                                ToolTip="Chọn phiên đang xem, so sánh hai phiên hoặc nhập trace CSV có sẵn.">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="31" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+                      <Path Data="{StaticResource LabIconList}" Stroke="#FF70D8FF" StrokeThickness="1.6" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Quản lý phiên benchmark" Style="{StaticResource LabHeading}" />
+                        <TextBlock Text="{Binding SessionButtonLabel}" ToolTip="{Binding SessionButtonLabel}" Foreground="#FFB5C9E3" FontSize="12" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding ComparisonButtonLabel}" ToolTip="{Binding ComparisonButtonLabel}" Foreground="#FF96D9FF"
+                                   FontSize="12" Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <Path Grid.Column="2" Data="M1,2 L5,6 L9,2" Stroke="#FF9EBDDF" StrokeThickness="1.5" VerticalAlignment="Center" />
+                    </Grid>
+                  </ToggleButton>
+                  <Popup x:Name="SessionPopup" PlacementTarget="{Binding ElementName=TraceTools}" Placement="Bottom" VerticalOffset="7"
+                         StaysOpen="False" AllowsTransparency="True" Opened="OnSessionPopupOpened"
+                         IsOpen="{Binding IsChecked, ElementName=TraceTools, Mode=TwoWay}">
+                    <Border Style="{StaticResource LabPanel}" Width="378" BorderBrush="#FF395C88" Padding="16"
+                            DataContext="{Binding DataContext, ElementName=TraceTools}" PreviewKeyDown="OnPopupKeyDown"
+                            KeyboardNavigation.TabNavigation="Cycle">
+                      <StackPanel>
+                        <DockPanel Margin="0,0,0,7">
+                          <Button x:Name="CloseSessionButton" DockPanel.Dock="Right" Content="×" Click="CloseSessions" Width="29" Height="28"
+                                  Style="{StaticResource LabCompact}" AutomationProperties.Name="Đóng quản lý phiên" />
+                          <TextBlock Text="Quản lý phiên benchmark" FontSize="17" FontWeight="SemiBold"
+                                     Foreground="#FFF1F6FF" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Text="Các phiên trong RAM sẽ mất khi đóng Nexalyt." Style="{StaticResource LabMuted}" Margin="0,0,0,12" />
+                        <Border Background="#FF152841" BorderBrush="#FF263E60" BorderThickness="1" CornerRadius="8" Padding="10" Style="{StaticResource LabEmptySession}">
+                          <StackPanel>
+                            <TextBlock Text="Chưa có phiên benchmark" Style="{StaticResource LabHeading}" />
+                            <TextBlock Text="Bắt đầu một lượt đo hoặc mở tệp CSV đã ghi." Style="{StaticResource LabMuted}" Margin="0,4,0,0" />
+                          </StackPanel>
+                        </Border>
+                        <StackPanel Visibility="{Binding HasSession, Converter={StaticResource LabVisibility}}">
+                          <TextBlock Text="Phiên đang xem" Style="{StaticResource LabHeading}" Margin="0,0,0,5" />
+                          <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding Sessions}"
+                                    SelectedItem="{Binding Session, Mode=OneWay}" SelectionChanged="OnViewSession" DisplayMemberPath="Label"
+                                    AutomationProperties.Name="Phiên benchmark đang xem" />
+                          <DockPanel Margin="0,12,0,5">
+                            <Button DockPanel.Dock="Right" Content="Bỏ so sánh" Style="{StaticResource LabCompact}" Click="ClearComparison"
+                                    Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}" Padding="7,2" />
+                            <TextBlock Text="So sánh với phiên khác" Style="{StaticResource LabHeading}" VerticalAlignment="Center" />
+                          </DockPanel>
+                          <TextBlock Text="Cần thêm một phiên để so sánh." Style="{StaticResource LabNoComparison}" />
+                          <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding OtherSessions}"
+                                    SelectedItem="{Binding Comparison, Mode=OneWay}" SelectionChanged="OnCompareSession" DisplayMemberPath="Label"
+                                    Visibility="{Binding HasOtherSessions, Converter={StaticResource LabVisibility}}"
+                                    AutomationProperties.Name="Chọn phiên để so sánh" />
+                          <TextBlock Text="Chọn phiên đối chiếu ở ô trên. Cùng game và điều kiện đo sẽ dễ so sánh hơn."
+                                     Style="{StaticResource LabComparisonHint}" Margin="0,5,0,0" TextWrapping="Wrap" />
+                          <Expander x:Name="FrameOptions" Header="Luồng khung hình · nâng cao" Foreground="#FFADC5E4" Margin="0,10,0,0"
+                                    Visibility="{Binding HasFrameChoices, Converter={StaticResource LabVisibility}}">
+                            <StackPanel Margin="2,5,0,0">
+                              <StackPanel Visibility="{Binding HasCurrentFrameChoices, Converter={StaticResource LabVisibility}}">
+                                <TextBlock Text="Luồng phiên đang xem" Style="{StaticResource LabCaption}" Margin="0,0,0,3" />
+                                <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding Session.Streams}" SelectedItem="{Binding Stream}"
+                                          DisplayMemberPath="Label" AutomationProperties.Name="Luồng phiên đang xem" />
+                              </StackPanel>
+                              <StackPanel Visibility="{Binding HasComparisonFrameChoices, Converter={StaticResource LabVisibility}}" Margin="0,5,0,0">
+                                <TextBlock Text="Luồng phiên đối chiếu" Style="{StaticResource LabCaption}" Margin="0,0,0,3" />
+                                <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding Comparison.Streams}" SelectedItem="{Binding OtherStream}"
+                                          DisplayMemberPath="Label" AutomationProperties.Name="Luồng phiên đối chiếu" />
+                              </StackPanel>
+                            </StackPanel>
+                          </Expander>
+                        </StackPanel>
+                        <Border Height="1" Background="#FF2A4265" Margin="0,13,0,10" />
+                        <StackPanel Visibility="{Binding HasFolderTraces, Converter={StaticResource LabVisibility}}" Margin="0,0,0,8">
+                          <TextBlock Text="{Binding TraceFolderName, StringFormat=CSV trong {0}}" Style="{StaticResource LabCaption}" TextTrimming="CharacterEllipsis" />
+                          <DockPanel Margin="0,5,0,0">
+                            <Button DockPanel.Dock="Right" Content="Mở tệp" Click="OpenSelectedTrace" IsEnabled="{Binding CanOpenSelectedTrace}"
+                                    Style="{StaticResource LabChoice}" Margin="7,0,0,0" />
+                            <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding FolderTraces}"
+                                      SelectedItem="{Binding SelectedTrace}" DisplayMemberPath="Name" MaxDropDownHeight="180"
+                                      IsEnabled="{Binding CanOperate}" AutomationProperties.Name="Chọn CSV trong thư mục" />
+                          </DockPanel>
+                        </StackPanel>
+                        <UniformGrid Columns="2">
+                          <Button Content="Chọn thư mục…" Click="ChooseTraceFolder" IsEnabled="{Binding CanOperate}" Style="{StaticResource LabChoice}" Margin="0,0,4,0" />
+                          <Button x:Name="ImportSessionButton" Content="Nhập từng tệp…" Click="ImportTrace" IsEnabled="{Binding CanOperate}"
+                                Style="{StaticResource LabChoice}" Margin="4,0,0,0" HorizontalAlignment="Stretch" />
+                        </UniformGrid>
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   AutomationProperties.LiveSetting="Polite" />
+                      </StackPanel>
+                    </Border>
+                  </Popup>
+                </Grid>
+
+                <Border Grid.Column="3" Width="1" Height="40" Background="#FF344C70" VerticalAlignment="Center" />
+
+                <Grid Grid.Column="4" Margin="14,0" VerticalAlignment="Center">
+                  <ToggleButton x:Name="DurationToggle" Style="{StaticResource LabSurfaceToggle}" IsEnabled="{Binding CanOperate}"
+                                AutomationProperties.Name="Thời lượng benchmark">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="23" /><ColumnDefinition Width="*" /><ColumnDefinition Width="11" /></Grid.ColumnDefinitions>
+                      <Path Data="{StaticResource LabIconClock}" Stroke="#FFCBB7FF" StrokeThickness="1.5" Width="17" Height="17" Stretch="Uniform" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Text="Thời lượng" Style="{StaticResource LabHeading}" />
+                        <TextBlock Text="{Binding DurationLabel}" Foreground="#FFF3F7FF" FontWeight="SemiBold" FontSize="13" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <Path Grid.Column="2" Data="M1,2 L5,6 L9,2" Stroke="#FF9EBDDF" StrokeThickness="1.5" VerticalAlignment="Center" />
+                    </Grid>
+                  </ToggleButton>
+                  <Popup x:Name="DurationPopup" PlacementTarget="{Binding ElementName=DurationToggle}" Placement="Bottom" VerticalOffset="7"
+                         StaysOpen="False" AllowsTransparency="True" Opened="OnDurationPopupOpened"
+                         IsOpen="{Binding IsChecked, ElementName=DurationToggle, Mode=TwoWay}">
+                    <Border Style="{StaticResource LabPanel}" Width="300" Padding="14" BorderBrush="#FF395C88"
+                            DataContext="{Binding DataContext, ElementName=DurationToggle}" PreviewKeyDown="OnPopupKeyDown" KeyboardNavigation.TabNavigation="Cycle">
+                      <StackPanel>
+                        <TextBlock Text="Thời lượng benchmark" Style="{StaticResource LabHeading}" Margin="0,0,0,8" />
+                        <UniformGrid x:Name="DurationOptions" Columns="3">
+                            <Button Content="30 giây" Tag="30" Click="ChooseDuration">
+                              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource LabChoice}"><Style.Triggers><DataTrigger Binding="{Binding CaptureDuration}" Value="30"><Setter Property="Background" Value="#FF274E83" /><Setter Property="BorderBrush" Value="#FF4B9DFF" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                            </Button>
+                            <Button Content="1 phút" Tag="60" Click="ChooseDuration">
+                              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource LabChoice}"><Style.Triggers><DataTrigger Binding="{Binding CaptureDuration}" Value="60"><Setter Property="Background" Value="#FF274E83" /><Setter Property="BorderBrush" Value="#FF4B9DFF" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                            </Button>
+                            <Button Content="2 phút" Tag="120" Click="ChooseDuration">
+                              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource LabChoice}"><Style.Triggers><DataTrigger Binding="{Binding CaptureDuration}" Value="120"><Setter Property="Background" Value="#FF274E83" /><Setter Property="BorderBrush" Value="#FF4B9DFF" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                            </Button>
+                            <Button Content="3 phút" Tag="180" Click="ChooseDuration">
+                              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource LabChoice}"><Style.Triggers><DataTrigger Binding="{Binding CaptureDuration}" Value="180"><Setter Property="Background" Value="#FF274E83" /><Setter Property="BorderBrush" Value="#FF4B9DFF" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                            </Button>
+                            <Button Content="5 phút" Tag="300" Click="ChooseDuration">
+                              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource LabChoice}"><Style.Triggers><DataTrigger Binding="{Binding CaptureDuration}" Value="300"><Setter Property="Background" Value="#FF274E83" /><Setter Property="BorderBrush" Value="#FF4B9DFF" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                            </Button>
+                            <Button Content="15 phút" Tag="900" Click="ChooseDuration">
+                              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource LabChoice}"><Style.Triggers><DataTrigger Binding="{Binding CaptureDuration}" Value="900"><Setter Property="Background" Value="#FF274E83" /><Setter Property="BorderBrush" Value="#FF4B9DFF" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                            </Button>
+                            <Button Content="30 phút" Tag="1800" Click="ChooseDuration">
+                              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource LabChoice}"><Style.Triggers><DataTrigger Binding="{Binding CaptureDuration}" Value="1800"><Setter Property="Background" Value="#FF274E83" /><Setter Property="BorderBrush" Value="#FF4B9DFF" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                            </Button>
+                            <Button Content="60 phút" Tag="3600" Click="ChooseDuration">
+                              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource LabChoice}"><Style.Triggers><DataTrigger Binding="{Binding CaptureDuration}" Value="3600"><Setter Property="Background" Value="#FF274E83" /><Setter Property="BorderBrush" Value="#FF4B9DFF" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                            </Button>
+                        </UniformGrid>
+                        <Button Content="Tùy chỉnh…" Click="ShowCustomDuration" Style="{StaticResource LabChoice}" />
+                        <StackPanel x:Name="CustomDurationPanel" Visibility="Collapsed" Margin="3,7,3,0">
+                          <TextBlock Text="Thời lượng tùy chỉnh · 10–3.600 giây" Style="{StaticResource LabCaption}" />
+                          <DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Content="Áp dụng" Click="ApplyCustomDuration" Style="{StaticResource LabChoice}" Margin="6,0,0,0" />
+                            <TextBox x:Name="CustomDurationInput" MaxLength="4" Style="{StaticResource GamingField}" Margin="0"
+                                     AutomationProperties.Name="Thời lượng tùy chỉnh tính bằng giây" KeyDown="OnCustomDurationKeyDown" />
+                          </DockPanel>
+                          <TextBlock x:Name="DurationError" Text="Nhập số nguyên từ 10 đến 3600." Foreground="#FFFFAAAE" FontSize="12"
+                                     Visibility="Collapsed" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </Popup>
+                </Grid>
+
+                <Border Grid.Column="5" Width="1" Height="40" Background="#FF344C70" VerticalAlignment="Center" />
+                <Button Grid.Column="6" Style="{StaticResource LabLaunch}" Click="StartCapture" IsEnabled="{Binding CanStart}"
+                        Margin="14,0,6,0" VerticalAlignment="Center" ToolTip="{Binding CaptureAvailability}">
+                  <StackPanel Orientation="Horizontal"><Path Data="M2,1 L15,8 L2,15 Z" Stroke="White" Stretch="Uniform" StrokeThickness="1.8" Width="17" Height="17" Margin="0,0,8,0" /><TextBlock Text="Bắt đầu benchmark" Style="{StaticResource LabHeading}" /></StackPanel>
+                </Button>
+                <Button Grid.Column="7" Content="□  Dừng" Click="StopCapture" IsEnabled="{Binding CanStop}"
+                        Style="{StaticResource LabCompact}" Margin="5,0,13,0" Height="38" VerticalAlignment="Center" ToolTip="Dừng benchmark · F9" />
+                <Border Grid.Column="8" Width="1" Height="40" Background="#FF344C70" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="9" Margin="13,0,0,0" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" ToolTip="Chỉ hiển thị GPU khi xác định được adapter của game.">
+                    <Path Data="{StaticResource LabIconChip}" Stroke="#FF74C9F4" StrokeThickness="1.5" Width="15" Height="15" Stretch="Uniform" Margin="0,0,6,0" />
+                    <TextBlock Text="GPU của game" Style="{StaticResource LabHeading}" />
+                    <TextBlock Text=" · Chưa xác định" Style="{StaticResource LabMuted}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Button Content="Cấp quyền thu…" Click="StartWithPermission" Style="{StaticResource LabCompact}"
+                          Visibility="{Binding CanTryWithPermission, Converter={StaticResource LabVisibility}}" Margin="0,3,0,0" Height="23"
+                          ToolTip="Chỉ cấp quyền cho bộ thu của phiên đã chọn" />
+                  <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" Style="{StaticResource LabMuted}" Margin="0,3,0,0"
+                             TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+              </Grid>
+            </Border>
+            <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width=".95*" /></Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource LabPanel}" BorderBrush="#FF00C9F3" Padding="23,11,14,10">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF005277" Offset="0" /><GradientStop Color="#FF0A2038" Offset=".38" /><GradientStop Color="#FF07172C" Offset="1" /></LinearGradientBrush></Border.Background>
+                  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="62" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Path Width="38" Height="38" Data="{StaticResource LabIconDial}" Stroke="#FF32E8FF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,18,0" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock  Text="FPS trung bình" Style="{StaticResource LabHeading}" />
+                      <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="37"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding AnalysisStream.Fps, TargetNullValue='N/A', FallbackValue='N/A'}" FontSize="30" FontWeight="Bold" Foreground="#FF32E8FF" /><TextBlock Text="FPS" Foreground="#FFE8F0FF" FontSize="20" Margin="5,0,0,4" VerticalAlignment="Bottom" /></StackPanel></Viewbox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="2,0,0,1">
+                      <TextBlock DataContext="{Binding ComparisonRows[0]}" Text="{Binding Delta}" Style="{StaticResource LabDelta}" HorizontalAlignment="Right" />
+                      <TextBlock HorizontalAlignment="Right" Text="so với lượt trước" Style="{StaticResource LabMuted}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource LabPanel}" BorderBrush="#FF249CF6" Padding="23,11,14,10">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF153F8C" Offset="0" /><GradientStop Color="#FF0C2C53" Offset=".38" /><GradientStop Color="#FF0A1D38" Offset="1" /></LinearGradientBrush></Border.Background>
+                  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="62" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Path Width="38" Height="38" Data="{StaticResource LabIconBars}" Stroke="#FFC1B7FF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,18,0" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock  Text="1% Low" ToolTip="1000 chia cho trung bình thời gian của ceil(1% số khung) khung chậm nhất. Ký hiệu ≈ là xấp xỉ." Style="{StaticResource LabHeading}" />
+                      <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="37"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding AnalysisStream.OnePercentLow, TargetNullValue='N/A', FallbackValue='N/A'}" FontSize="30" FontWeight="Bold" Foreground="#FFF4F7FF" /><TextBlock Text="FPS" Foreground="#FFE8F0FF" FontSize="20" Margin="5,0,0,4" VerticalAlignment="Bottom" /></StackPanel></Viewbox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="2,0,0,1">
+                      <TextBlock DataContext="{Binding ComparisonRows[1]}" Text="{Binding Delta}" Style="{StaticResource LabDelta}" HorizontalAlignment="Right" />
+                      <TextBlock HorizontalAlignment="Right" Text="so với lượt trước" Style="{StaticResource LabMuted}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Grid.Column="4" Style="{StaticResource LabPanel}" BorderBrush="#FFAC56FF" Padding="23,11,14,10">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF6226B0" Offset="0" /><GradientStop Color="#FF251A59" Offset=".38" /><GradientStop Color="#FF0E2B4E" Offset="1" /></LinearGradientBrush></Border.Background>
+                  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="62" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Path Width="38" Height="38" Data="{StaticResource LabIconLayers}" Stroke="#FFE78AFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,18,0" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock  Text="P99 Frametime" ToolTip="Phân vị 99 của thời gian khung hình. Ký hiệu ≈ là xấp xỉ." Style="{StaticResource LabHeading}" />
+                      <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="37"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding AnalysisStream.P99, TargetNullValue='N/A', FallbackValue='N/A'}" FontSize="30" FontWeight="Bold" Foreground="#FFF4F7FF" /><TextBlock Text="ms" Foreground="#FFE8F0FF" FontSize="20" Margin="5,0,0,4" VerticalAlignment="Bottom" /></StackPanel></Viewbox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="2,0,0,1">
+                      <TextBlock DataContext="{Binding ComparisonRows[2]}" Text="{Binding Delta}" Style="{StaticResource LabDelta}" HorizontalAlignment="Right" />
+                      <TextBlock HorizontalAlignment="Right" Text="so với lượt trước" Style="{StaticResource LabMuted}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Border Grid.Column="6" Style="{StaticResource LabPanel}" BorderBrush="#FFB55BAF" Padding="23,11,14,10">
+                  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF72375D" Offset="0" /><GradientStop Color="#FF371C49" Offset=".38" /><GradientStop Color="#FF231635" Offset="1" /></LinearGradientBrush></Border.Background>
+                  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="62" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Path Width="38" Height="38" Data="{StaticResource LabIconWave}" Stroke="#FFFFD65B" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,18,0" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock  Text="Stutter" Style="{StaticResource LabHeading}" />
+                      <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="37"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding AnalysisStream.Stutters, TargetNullValue='N/A', FallbackValue='N/A'}" FontSize="30" FontWeight="Bold" Foreground="#FFF4F7FF" /><TextBlock Text="lần" Foreground="#FFE8F0FF" FontSize="20" Margin="5,0,0,4" VerticalAlignment="Bottom" /></StackPanel></Viewbox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="2,0,0,1">
+                      <TextBlock DataContext="{Binding ComparisonRows[3]}" Text="{Binding Delta}" Style="{StaticResource LabDelta}" HorizontalAlignment="Right" />
+                      <TextBlock HorizontalAlignment="Right" Text="so với lượt trước" Style="{StaticResource LabMuted}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+            </Grid>
+            <Grid Grid.Row="4"><Grid.ColumnDefinitions><ColumnDefinition Width="3.02*" /><ColumnDefinition Width="10" /><ColumnDefinition Width=".97*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="1.01*" /></Grid.ColumnDefinitions>
+              <Border Style="{StaticResource LabPanel}" Padding="14,8,12,3">
+                <Grid><Grid.RowDefinitions><RowDefinition Height="27" /><RowDefinition Height="19" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                  <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                      <RadioButton Content="Frametime (ms)" GroupName="BenchmarkChartMode" Style="{StaticResource LabChartMode}" IsChecked="True" Click="ShowFrametime" />
+                      <RadioButton Content="FPS" GroupName="BenchmarkChartMode" Style="{StaticResource LabChartMode}" Click="ShowFps" />
+                      <StackPanel Orientation="Horizontal" Margin="12,0,0,0"><Button Content="⊕" Click="ZoomIn" ToolTip="Phóng to biểu đồ" AutomationProperties.Name="Phóng to biểu đồ" Style="{StaticResource LabTool}" /><Button Content="⊖" Click="ZoomOut" ToolTip="Thu nhỏ biểu đồ" AutomationProperties.Name="Thu nhỏ biểu đồ" Style="{StaticResource LabTool}" /><Button Content="⛶" Click="ResetZoom" ToolTip="Xem toàn bộ biểu đồ" AutomationProperties.Name="Xem toàn bộ biểu đồ" Style="{StaticResource LabTool}" /></StackPanel>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconWave}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="Frametime theo thời gian" Style="{StaticResource LabHeading}" /></StackPanel>
+                  </DockPanel>
+                                    <DockPanel Grid.Row="1" Margin="39,0,0,0">
+                    <Button DockPanel.Dock="Right" Content="{Binding AnalysisLabel}" Click="OpenAnalysisRange" IsEnabled="{Binding CanChooseAnalysisRange}"
+                            ToolTip="Chọn khoảng phân tích trong Diagnosis" Style="{StaticResource LabTool}" />
+                    <TextBlock Text="{Binding AnalysisStream.Percentiles}" Style="{StaticResource LabMuted}" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                  <local:GamingFrameChart x:Name="TimelineChart" Grid.Row="2" Series="{Binding AnalysisStream.Stream}" CaptureStart="{Binding Session.CaptureStart}"
+                                          Spikes="{Binding ChartSpikes}" ReferenceSeries="{Binding ChartReference}" ReferenceCaptureStart="{Binding Comparison.CaptureStart}" AutomationProperties.Name="Biểu đồ frametime theo thời gian" />
+                </Grid>
+              </Border>
+              <Border Grid.Column="2" Style="{StaticResource LabPanel}" Padding="12,9">
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconList}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="Sự kiện stutter đáng ngờ" Style="{StaticResource LabHeading}" /></StackPanel>
+                  <TextBlock Margin="0,7,0,4" TextTrimming="CharacterEllipsis" Text="{Binding SpikeStatus, TargetNullValue='Chưa có dữ liệu', FallbackValue='Chưa có dữ liệu'}" Style="{StaticResource LabMuted}" />
+                  <ItemsControl ItemsSource="{Binding FeaturedSpikes}" AlternationCount="4">
+                    <ItemsControl.ItemTemplate><DataTemplate>
+                      <Border CornerRadius="5" Padding="7,0" Height="28" Margin="0,1" ToolTip="{Binding NearbyHardware}">
+                        <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FF14223B" /><Style.Triggers>
+                          <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ContentPresenter}, Path=(ItemsControl.AlternationIndex)}" Value="0"><Setter Property="Background" Value="#FF2D1A6B" /></DataTrigger>
+                        </Style.Triggers></Style></Border.Style>
+                        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="17" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                          <Ellipse Width="10" Height="10" Fill="#FFFFCE49" HorizontalAlignment="Left" />
+                          <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Position}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding Frametime}" Style="{StaticResource LabCaption}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="4" Style="{StaticResource LabPanel}" Padding="12,9,11,5">
+                <DockPanel LastChildFill="True"><StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconList}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="Phân bố Frametime" Style="{StaticResource LabHeading}" /></StackPanel>
+                  <local:GamingFrameChart IsDistribution="True" Series="{Binding AnalysisStream.Stream}" AutomationProperties.Name="Phân bố frametime" />
+                </DockPanel>
+              </Border>
+            </Grid>
+            <Border Grid.Row="6" Style="{StaticResource LabPanel}" Padding="14,6,8,8">
+              <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconScreen}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="Tài nguyên hệ thống trong phiên" Style="{StaticResource LabHeading}" /></StackPanel>
+                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="1.04*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource LabMini}">
+                      <Grid><Grid.RowDefinitions><RowDefinition Height="20" /><RowDefinition Height="*" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="82" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" Grid.ColumnSpan="3"><Path Width="18" Height="18" Data="{StaticResource LabIconChip}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock  Text="CPU" Style="{StaticResource LabHeading}" /></StackPanel>
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center"><TextBlock  Text="{Binding AnalysisSession.Hardware.CpuLoad, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabValue}" /><TextBlock  Text="Tải trung bình" Style="{StaticResource LabMuted}" /></StackPanel>
+                        <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="7,4,10,3" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Cpu" Line="#FF39ACFF" IsHitTestVisible="False" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Grid.Row="1" Opacity=".96">
+                          <TextBlock ToolTip="Nhiệt độ trung bình" Text="{Binding AnalysisSession.Hardware.CpuThermal, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Margin="0,3,0,0" ToolTip="Công suất trung bình" Text="{Binding AnalysisSession.Hardware.CpuPower, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock ToolTip="Xung CPU trung bình" Text="{Binding AnalysisSession.Hardware.CpuClock}" Style="{StaticResource LabCaption}" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource LabMini}">
+                      <Grid><Grid.RowDefinitions><RowDefinition Height="20" /><RowDefinition Height="*" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="82" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" Grid.ColumnSpan="3"><Path Width="18" Height="18" Data="{StaticResource LabIconScreen}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock  Text="GPU" Style="{StaticResource LabHeading}" /></StackPanel>
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center"><TextBlock  Text="{Binding AnalysisSession.Hardware.GpuLoad, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabValue}" /><TextBlock  Text="{Binding AnalysisSession.Hardware.GpuSource}" ToolTip="Số đo GPU toàn hệ thống" Style="{StaticResource LabMuted}" /></StackPanel>
+                        <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="7,4,10,3" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Gpu" Line="#FFB873FF" IsHitTestVisible="False" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Grid.Row="1" Opacity=".96">
+                          <TextBlock ToolTip="Nhiệt độ trung bình" Text="{Binding AnalysisSession.Hardware.GpuThermal, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Margin="0,3,0,0" ToolTip="Công suất trung bình" Text="{Binding AnalysisSession.Hardware.GpuPower, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock ToolTip="Xung GPU trung bình" Text="{Binding AnalysisSession.Hardware.GpuClock}" Style="{StaticResource LabCaption}" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                    <Border Grid.Column="4" Style="{StaticResource LabMini}">
+                      <Grid><Grid.RowDefinitions><RowDefinition Height="20" /><RowDefinition Height="*" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="133" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" Grid.ColumnSpan="3"><Path Width="18" Height="18" Data="{StaticResource LabIconDisk}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock  Text="RAM / VRAM" Style="{StaticResource LabHeading}" /></StackPanel>
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center"><TextBlock  Text="{Binding AnalysisSession.Hardware.RamCapacity, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabValue}" /><TextBlock  Text="RAM dùng / tổng" Style="{StaticResource LabMuted}" /></StackPanel>
+                        <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="7,4,10,3" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Ram" Line="#FF69DE65" IsHitTestVisible="False" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Grid.Row="1" Opacity=".96">
+                          <TextBlock ToolTip="VRAM dùng / tổng" Text="{Binding AnalysisSession.Hardware.VramCapacity, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                    <Border Grid.Column="6" Style="{StaticResource LabMini}">
+                      <Grid><Grid.RowDefinitions><RowDefinition Height="20" /><RowDefinition Height="*" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="82" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" Grid.ColumnSpan="3"><Path Width="18" Height="18" Data="{StaticResource LabIconThermo}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock  Text="Nhiệt độ" Style="{StaticResource LabHeading}" /></StackPanel>
+
+                        <local:GamingSensorTrend Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="3" Margin="4,24,4,19" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Temperature" Line="#FFFFBB38" IsHitTestVisible="False" />
+                        <StackPanel Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Center" Orientation="Horizontal" VerticalAlignment="Bottom" Grid.Row="1" Opacity=".96">
+                          <TextBlock ToolTip="Nhiệt CPU trung bình" Text="{Binding AnalysisSession.Hardware.CpuThermal, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Margin="26,0,0,0" ToolTip="Nhiệt GPU trung bình" Text="{Binding AnalysisSession.Hardware.GpuThermal, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                </Grid>
+              </DockPanel>
+            </Border>
+            <Grid Grid.Row="8"><Grid.ColumnDefinitions><ColumnDefinition Width="1.86*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="1.34*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="1*" /></Grid.ColumnDefinitions>
+              <Border Style="{StaticResource LabPanel}" Padding="10,7">
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconList}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="Tiến trình nền đáng chú ý" Style="{StaticResource LabHeading}" /></StackPanel>
+                  <Border Background="#FF16253F" CornerRadius="6" Margin="0,7,0,2" Height="26" Padding="8,0">
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="35" /><ColumnDefinition Width="2*" /><ColumnDefinition Width=".70*" /><ColumnDefinition Width=".80*" /><ColumnDefinition Width="1.95*" /></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="#" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Tiến trình" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="2" VerticalAlignment="Center" Text="CPU" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="3" VerticalAlignment="Center" Text="RAM" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="4" VerticalAlignment="Center" Text="Ghi chú" Style="{StaticResource LabCaption}" />
+                    </Grid>
+                  </Border>
+                  <ItemsControl ItemsSource="{Binding FeaturedProcesses}" AlternationCount="5">
+                    <ItemsControl.ItemTemplate><DataTemplate>
+                      <Border BorderBrush="#FF213551" BorderThickness="0,0,0,1" Padding="8,0" Height="24">
+                        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="35" /><ColumnDefinition Width="2*" /><ColumnDefinition Width=".70*" /><ColumnDefinition Width=".80*" /><ColumnDefinition Width="1.95*" /></Grid.ColumnDefinitions>
+                          <Path Data="{StaticResource LabIconScreen}" Stroke="#FF8DABDE" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Left" />
+                          <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" Text="{Binding DisplayName}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding CpuDisplay}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{Binding WorkingSetDisplay}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Grid.Column="4" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Mẫu Process Monitor" Style="{StaticResource LabMuted}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Margin="8,7,0,0" Text="{Binding ProcessSampleLabel, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabMuted}" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="2" Style="{StaticResource LabPanel}" Padding="10,7">
+                <StackPanel ToolTip="{Binding ComparisonSummary}">
+                  <StackPanel Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconBars}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="So sánh phiên" Style="{StaticResource LabHeading}" /></StackPanel>
+                  <Border Background="#FF16253F" CornerRadius="6" Margin="0,7,0,2" Height="33" Padding="8,0">
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.1*" /><ColumnDefinition Width=".90*" /><ColumnDefinition Width=".85*" /><ColumnDefinition Width="1.30*" /></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Chỉ số" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Lượt hiện tại" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Lượt trước" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Chênh lệch" Style="{StaticResource LabCaption}" />
+                    </Grid>
+                  </Border>
+                  <ItemsControl ItemsSource="{Binding ComparisonRows}">
+                    <ItemsControl.ItemTemplate><DataTemplate>
+                      <Border BorderBrush="#FF213551" BorderThickness="0,0,0,1" Padding="8,0" Height="25">
+                        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.1*" /><ColumnDefinition Width=".90*" /><ColumnDefinition Width=".85*" /><ColumnDefinition Width="1.30*" /></Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Label}" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Current}" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Previous}" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Delta}" Style="{StaticResource LabDelta}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="4" Style="{StaticResource LabPanel}" Padding="12,7">
+                <StackPanel><StackPanel Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconShield}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="Dữ liệu &amp; độ tin cậy" Style="{StaticResource LabHeading}" /></StackPanel>
+                  <StackPanel Margin="0,7,0,0">
+                      <Grid Height="25" ToolTip="Khoảng khung hợp lệ của đúng luồng đang xem."><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Border Width="14" Height="14" Background="#FF173858" CornerRadius="7" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="i" Foreground="#FF9BCFFF" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Grid.Column="1" Margin="2,0,6,0" VerticalAlignment="Center" Text="Ghi nhận khung hình:" Style="{StaticResource LabCaption}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding FrameCoverage, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabMuted}" />
+                      </Grid>
+                      <Grid Height="25" ToolTip="Số mẫu hệ thống trùng cửa sổ thu. 0 nghĩa là không có mẫu đồng bộ."><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Border Width="14" Height="14" Background="#FF173858" CornerRadius="7" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="i" Foreground="#FF9BCFFF" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Grid.Column="1" Margin="2,0,6,0" VerticalAlignment="Center" Text="Đồng bộ cảm biến:" Style="{StaticResource LabCaption}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding AnalysisSession.Hardware.Count, TargetNullValue='Chưa có phiên', FallbackValue='Chưa có phiên'}" Style="{StaticResource LabMuted}" />
+                      </Grid>
+                      <Grid Height="25" ToolTip="Nguồn GPU toàn hệ thống không xác định adapter mà tiến trình đang sử dụng."><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Border Width="14" Height="14" Background="#FF173858" CornerRadius="7" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="i" Foreground="#FF9BCFFF" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Grid.Column="1" Margin="2,0,6,0" VerticalAlignment="Center" Text="GPU adapter:" Style="{StaticResource LabCaption}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Chưa có ánh xạ theo game" Style="{StaticResource LabMuted}" />
+                      </Grid>
+                      <Grid Height="25" ToolTip="Live ETW dùng PresentMon. Trace nhập là CSV PresentMon."><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Border Width="14" Height="14" Background="#FF173858" CornerRadius="7" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="i" Foreground="#FF9BCFFF" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Grid.Column="1" Margin="2,0,6,0" VerticalAlignment="Center" Text="Phương pháp:" Style="{StaticResource LabCaption}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Session.Source, TargetNullValue='Chưa có phiên', FallbackValue='Chưa có phiên'}" Style="{StaticResource LabMuted}" />
+                      </Grid>
+                      <Grid Height="25" ToolTip="Bộ đếm thiếu được giữ ở trạng thái chưa xác định."><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Border Width="14" Height="14" Background="#FF173858" CornerRadius="7" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="i" Foreground="#FF9BCFFF" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Grid.Column="1" Margin="2,0,6,0" VerticalAlignment="Center" Text="Mất sự kiện:" Style="{StaticResource LabCaption}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Session.Quality}" Text="{Binding Session.LossLabel, TargetNullValue='Chưa có phiên', FallbackValue='Chưa có phiên'}" Style="{StaticResource LabMuted}" />
+                      </Grid>
+                      <Grid Height="25" ToolTip="Chất lượng dữ liệu của luồng, không phải kết luận về nguyên nhân stutter."><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Border Width="14" Height="14" Background="#FF173858" CornerRadius="7" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="i" Foreground="#FF9BCFFF" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        <TextBlock Grid.Column="1" Margin="2,0,6,0" VerticalAlignment="Center" Text="Độ tin cậy:" Style="{StaticResource LabCaption}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding QualityLevel}" Text="{Binding QualityLevel, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabMuted}" />
+                      </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Grid>
+        </Viewbox>
       </TabItem>
-      <TabItem Header="_Diagnosis &amp; AI Assistant" Foreground="{DynamicResource Nexalyt.TextBrush}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="0,8,0,0">
+      <TabItem x:Name="DiagnosisTab" AutomationProperties.Name="Diagnosis &amp; AI Assistant"><TabItem.Header><StackPanel Orientation="Horizontal"><Path Width="21" Height="21" Data="{StaticResource LabIconSpark}" Stroke="#FFC9B6FF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,13,0" VerticalAlignment="Center" /><TextBlock Text="Diagnosis &amp; AI Assistant" FontSize="15" VerticalAlignment="Center" /></StackPanel></TabItem.Header>
+
+        <Grid Margin="0,8,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,5,0">
             <GroupBox Header="Chẩn đoán trên máy" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
               <StackPanel>
-                <TextBlock Text="{Binding Session.Label}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                <TextBlock Text="{Binding AnalysisSession.Label}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                <WrapPanel IsEnabled="{Binding CanChooseAnalysisRange}" Margin="0,6,0,4">
+                  <TextBlock Text="Từ giây" VerticalAlignment="Center" />
+                  <TextBox x:Name="AnalysisFrom" Text="0" Width="60" MaxLength="12" Style="{StaticResource GamingField}" Margin="5,0,12,0" AutomationProperties.Name="Giây bắt đầu phân tích" />
+                  <TextBlock Text="Đến giây" VerticalAlignment="Center" />
+                  <TextBox x:Name="AnalysisTo" Width="64" MaxLength="12" Style="{StaticResource GamingField}" Margin="5,0,8,0" AutomationProperties.Name="Giây kết thúc phân tích" />
+                  <Button Content="Phân tích đoạn" Click="ApplyAnalysisRange" Style="{StaticResource LabTool}" Margin="0,0,5,0" />
+                  <Button Content="Toàn phiên" Click="ResetAnalysisRange" Style="{StaticResource LabTool}" />
+                </WrapPanel>
+                <TextBlock Text="{Binding AnalysisLabel}" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
+                <TextBlock x:Name="AnalysisError" Foreground="#FFFFAAAE" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Diagnosis}" TextWrapping="Wrap" Margin="0,5,0,8" />
                 <ItemsControl ItemsSource="{Binding Spikes}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <StackPanel Margin="0,0,0,6">
+                      <Border Style="{StaticResource LabPanel}" Padding="10,8" Margin="0,0,0,6">
+                      <StackPanel>
                         <WrapPanel>
-                          <TextBlock Text="{Binding Position}" Margin="0,0,12,0" />
+                          <TextBlock Text="{Binding Position}" Margin="0,0,12,0" FontWeight="SemiBold" />
                           <TextBlock Text="{Binding Frametime}" Foreground="{DynamicResource Nexalyt.CyanBrush}" />
                         </WrapPanel>
+                        <TextBlock Text="{Binding Interpretation}" TextWrapping="Wrap" Margin="0,4,0,3" />
                         <TextBlock Text="{Binding NearbyHardware}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
                       </StackPanel>
+                      </Border>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -150,11 +642,11 @@
             </GroupBox>
             <GroupBox Header="Dữ liệu hệ thống cùng phiên" Style="{DynamicResource Nexalyt.Panel}" Margin="0,0,0,12">
               <StackPanel>
-                <TextBlock Text="{Binding Session.Hardware.Text, FallbackValue='Chưa có phiên.'}" TextWrapping="Wrap" />
-                <TextBlock Text="Thời gian tính từ lúc mở bộ thu. CPU/RAM là số đo toàn hệ thống. GPU chỉ hiện khi xác định duy nhất một nguồn NVIDIA."
+                <TextBlock Text="{Binding AnalysisSession.Hardware.Text, FallbackValue='Chưa có phiên.'}" TextWrapping="Wrap" />
+                <TextBlock Text="Thời gian tính từ lúc mở bộ thu. CPU/RAM là số đo toàn hệ thống. GPU toàn hệ thống lấy từ NVML hoặc DXCore theo một adapter nhất quán. Chưa gắn với tiến trình game."
                            TextWrapping="Wrap" Margin="0,4,0,8" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
                 <Expander Header="Tải, nhiệt độ và công suất theo thời gian" Foreground="{DynamicResource Nexalyt.TextBrush}">
-                  <ListBox ItemsSource="{Binding Session.Hardware.Timeline}" Height="176"
+                  <ListBox ItemsSource="{Binding AnalysisSession.Hardware.Timeline}" Height="176"
                            VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                            Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}">
@@ -165,6 +657,8 @@
                           <TextBlock Text="{Binding Load}" TextWrapping="Wrap" />
                           <TextBlock Text="{Binding Thermals}" />
                           <TextBlock Text="{Binding Power}" />
+                          <TextBlock Text="{Binding Clocks}" />
+                          <TextBlock Text="{Binding MemoryAndIo}" />
                           <TextBlock Text="{Binding Source}" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
                         </StackPanel>
                       </DataTemplate>
@@ -175,23 +669,27 @@
                   <StackPanel>
                     <TextBlock Text="Dùng mẫu Process Monitor hiện có khi Live. Danh sách có thể chứa cả game. Một nhóm xuất hiện tại thời điểm đó chưa đủ để kết luận gây giật."
                                TextWrapping="Wrap" Margin="0,0,0,5" />
-                    <ListBox ItemsSource="{Binding Session.Processes}" DisplayMemberPath="Display" Height="140"
+                    <ListBox ItemsSource="{Binding AnalysisSession.Processes}" DisplayMemberPath="Display" Height="140"
                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                              Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}" />
                   </StackPanel>
                 </Expander>
               </StackPanel>
             </GroupBox>
-            <GroupBox Header="Gemini · tùy chọn" Style="{DynamicResource Nexalyt.Panel}">
+          </StackPanel>
+          </ScrollViewer>
+          <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <GroupBox Header="Gemini · tùy chọn" Style="{DynamicResource Nexalyt.Panel}" VerticalAlignment="Top">
               <StackPanel>
                 <TextBlock Text="Khi bấm Gửi, Nexalyt gửi số liệu tổng hợp, câu hỏi và lượt trao đổi gần nhất tới Google. API key giữ trong phiên làm việc. Nội dung AI chỉ để tham khảo. Google có thể áp dụng hạn mức hoặc tính phí theo tài khoản."
                            TextWrapping="Wrap" Margin="0,0,0,8" />
-                <WrapPanel>
-                  <PasswordBox x:Name="GeminiKey" Style="{StaticResource GamingField}" Width="228" MaxLength="256"
-                               ToolTip="Gemini API key" AutomationProperties.Name="Gemini API key" />
-                  <TextBox x:Name="GeminiModel" Style="{StaticResource GamingField}" Width="185" MaxLength="64"
-                           Text="gemini-3.6-flash" AutomationProperties.Name="Gemini model" />
-                </WrapPanel>
+                <TextBlock Text="API key" Style="{StaticResource LabMuted}" />
+                <PasswordBox x:Name="GeminiKey" Style="{StaticResource GamingField}" MaxLength="256" Margin="0,4,0,8"
+                             AutomationProperties.Name="Gemini API key" />
+                <TextBlock Text="Model" Style="{StaticResource LabMuted}" />
+                <TextBox x:Name="GeminiModel" Style="{StaticResource GamingField}" MaxLength="64" Margin="0,4,0,8"
+                         Text="gemini-3.5-flash-lite" AutomationProperties.Name="Gemini model" />
+                <TextBlock Text="Câu hỏi về đoạn đang xem" Style="{StaticResource LabMuted}" />
                 <TextBox x:Name="GeminiQuestion" Style="{StaticResource GamingField}" MaxLength="1500" MinHeight="48"
                          TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
                          ToolTip="Đặt câu hỏi về phiên đang chọn" AutomationProperties.Name="Câu hỏi cho Gemini" />
@@ -202,8 +700,8 @@
                 <TextBlock x:Name="GeminiAnswer" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
             </GroupBox>
-          </StackPanel>
-        </ScrollViewer>
+          </ScrollViewer>
+        </Grid>
       </TabItem>
     </TabControl>
   </DockPanel>

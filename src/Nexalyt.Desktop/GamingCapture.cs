@@ -2,6 +2,10 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using Nexalyt.Modules.Telemetry.Gaming;
 
 namespace Nexalyt.Desktop;
@@ -13,13 +17,26 @@ internal sealed record GamingTarget(string Name, int ProcessId, long StartTicks)
 
 internal sealed record GamingCaptureResult(GamingTrace Trace, long StartedAt, long EndedAt, string Status);
 
+internal sealed class GamingCapturePermissionException() : UnauthorizedAccessException("Windows chưa cấp quyền thu khung hình.");
+
 internal static class GamingCapture
 {
     internal const string FileName = "PresentMon-2.6.0-x64.exe";
     internal const string Sha256 = "B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF";
     private const string Version = "2.6.0";
-    internal const int MaximumCaptureSeconds = 120;
+    internal const int MinimumCaptureSeconds = 10;
+    internal const int MaximumCaptureSeconds = 3600;
+
+    internal static bool IsValidDuration(int seconds) => seconds is >= MinimumCaptureSeconds and <= MaximumCaptureSeconds;
     private const int ErrorTextLimit = 4096;
+    private const string RelayFile = "Nexalyt.GamingEtwRelay.exe";
+    private const string RelayHash = "7F2ED28A6B3B2C7F0658BE8F7748ACB0195371BD276AAA4E072FFD8FDA888CC7";
+    private static readonly string ProtectedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nexalyt");
+    private static readonly string InstalledUi = Path.Combine(ProtectedRoot, "ui");
+
+    internal static bool ElevatedRelayInstalled =>
+        string.Equals(Environment.ProcessPath, Path.Combine(InstalledUi, "Nexalyt.exe"), StringComparison.OrdinalIgnoreCase) &&
+        File.Exists(Path.Combine(InstalledUi, "gaming", RelayFile));
 
     internal static bool Installed => File.Exists(Path.Combine(AppContext.BaseDirectory, "gaming", FileName));
 
@@ -46,17 +63,20 @@ internal static class GamingCapture
         finally { foreach (var process in processes) { process.Dispose(); } }
     }
 
-    internal static async Task<GamingCaptureResult> RunAsync(GamingTarget target, int captureSeconds, Task stop)
+    internal static async Task<GamingCaptureResult> RunAsync(GamingTarget target, int captureSeconds, Task stop, bool elevated = false)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(captureSeconds);
+        ArgumentOutOfRangeException.ThrowIfLessThan(captureSeconds, MinimumCaptureSeconds);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(captureSeconds, MaximumCaptureSeconds);
         using var targetProcess = Process.GetProcessById(target.ProcessId);
         using var current = Process.GetCurrentProcess();
-        _ = targetProcess.SafeHandle;
+        // SafeHandle requests broad access. A game can expose its identity while denying that access.
+        // The elevated relay independently validates and holds a query-only handle.
         if (targetProcess.HasExited || targetProcess.SessionId != current.SessionId ||
             targetProcess.StartTime.ToUniversalTime().Ticks != target.StartTicks)
         { throw new InvalidOperationException("Tiến trình đã thay đổi. Làm mới danh sách và chọn lại."); }
         if (stop.IsCompleted) { throw new OperationCanceledException(); }
+
+        if (elevated) { return await RunElevatedAsync(target, captureSeconds, stop, current).ConfigureAwait(false); }
 
         var ui = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         var binary = Path.Combine(ui, "gaming", FileName);
@@ -64,7 +84,7 @@ internal static class GamingCapture
         var session = "Nexalyt-Gaming-" + Guid.NewGuid().ToString("N");
         var start = StartInfo(binary, output: true, "--process_id", target.ProcessId.ToString(CultureInfo.InvariantCulture),
             "--session_name", session, "--output_stdout", "--no_console_stats", "--no_track_input", "--no_track_gpu",
-            "--track_frame_type", "--qpc_time", "--track_etw_status", "--v2_metrics", "--terminate_on_proc_exit",
+            "--track_frame_type", "--qpc_time", "--v2_metrics", "--terminate_on_proc_exit",
             "--timed", captureSeconds.ToString(CultureInfo.InvariantCulture), "--terminate_after_timed");
         if (stop.IsCompleted) { throw new OperationCanceledException(); }
         using var process = Process.Start(start) ?? throw new IOException("Không thể mở trình thu khung hình.");
@@ -72,35 +92,37 @@ internal static class GamingCapture
         var startedAt = Stopwatch.GetTimestamp();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(captureSeconds + 8));
         var header = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var read = GamingTraceReader.ReadAsync(process.StandardOutput, target.ProcessId, () => header.TrySetResult(), deadline.Token);
+        var read = GamingTraceReader.ReadAsync(process.StandardOutput, target.ProcessId, () => header.TrySetResult(),
+            deadline.Token, startedAt);
         var stderr = ReadErrorAsync(process.StandardError, deadline.Token);
         var exit = process.WaitForExitAsync(deadline.Token);
         var stopped = false;
         var cleanupConfirmed = true;
+        var stopAttempted = false;
         try
         {
             var first = await Task.WhenAny(exit, read, stop).ConfigureAwait(false);
             if (!process.HasExited && first != exit)
             {
                 stopped = first == stop;
+                stopAttempted = true;
                 cleanupConfirmed = await StopAsync(binary, session, process, header.Task).ConfigureAwait(false);
             }
+            if (!cleanupConfirmed) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
             await exit.ConfigureAwait(false);
             var trace = await read.ConfigureAwait(false);
             var error = await stderr.ConfigureAwait(false);
-            if (!cleanupConfirmed) { throw new IOException("Chưa xác nhận phiên ETW đã đóng. Hãy kiểm tra trước khi thu lại."); }
-            if (error.Contains("failed to start trace session: access denied.", StringComparison.OrdinalIgnoreCase))
-            { throw new UnauthorizedAccessException("Windows từ chối phiên ETW. Cần quyền ghi phiên hiệu năng do quản trị viên cấp."); }
+            if (PermissionDenied(error)) { throw new GamingCapturePermissionException(); }
             if (process.ExitCode != 0)
             { throw new IOException($"Trình thu khung hình kết thúc với mã {process.ExitCode}."); }
-            var state = trace.LimitReached ? "Đã chạm giới hạn 120.000 dòng." :
+            var state =
                 trace.Rows == 0 ? "Chưa nhận khung hình. Kiểm tra game đang chạy và được Windows theo dõi." :
                 stopped ? "Đã dừng thu." : "Đã kết thúc thu.";
             return new(ApplyFinalLoss(trace, error), startedAt, Stopwatch.GetTimestamp(), $"{state} Intel PresentMon {Version}.");
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            if (!process.HasExited) { await StopAsync(binary, session, process, header.Task).ConfigureAwait(false); }
+            if (!stopAttempted && !process.HasExited) { await StopAsync(binary, session, process, header.Task).ConfigureAwait(false); }
             throw new IOException("Phiên thu quá thời hạn. Việc dọn phiên ETW cần được xác nhận.");
         }
         finally
@@ -109,6 +131,135 @@ internal static class GamingCapture
             await DrainAsync(read, stderr, exit).ConfigureAwait(false);
         }
     }
+
+    private static bool PermissionDenied(string error) =>
+        error.Contains("failed to start trace session: access denied.", StringComparison.OrdinalIgnoreCase) ||
+        error.Contains("requires either administrative privileges", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<GamingCaptureResult> RunElevatedAsync(GamingTarget target, int seconds, Task stop, Process parent)
+    {
+        if (!ElevatedRelayInstalled) { throw new IOException("Trình thu có quyền cao chưa được cài ở thư mục bảo vệ."); }
+        var directory = Path.Combine(InstalledUi, "gaming");
+        var relayPath = Path.Combine(directory, RelayFile);
+        var binaryPath = Path.Combine(directory, FileName);
+        using var relayFile = OpenProtectedBinary(relayPath, RelayHash, null);
+        using var binaryFile = OpenProtectedBinary(binaryPath, Sha256, 980320);
+        using var identity = WindowsIdentity.GetCurrent();
+        if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator) || identity.User is not { } owner)
+        { throw new IOException("Mở Nexalyt bằng quyền thường để dùng trợ giúp thu khung hình."); }
+
+        var nonce = Guid.NewGuid().ToString("N");
+        var channel = "Nexalyt-Gaming-" + nonce;
+        using var frames = OpenChannel(channel + "-frames", PipeDirection.In, owner);
+        using var status = OpenChannel(channel + "-status", PipeDirection.In, owner);
+        using var control = OpenChannel(channel + "-control", PipeDirection.Out, owner);
+        var launch = new ProcessStartInfo(relayPath)
+        {
+            UseShellExecute = true,
+            Verb = "runas",
+            WorkingDirectory = directory,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            Arguments = FormattableString.Invariant($"{nonce} {parent.Id} {parent.StartTime.ToFileTimeUtc()} {target.ProcessId} {new DateTime(target.StartTicks, DateTimeKind.Utc).ToFileTimeUtc()} {seconds}"),
+        };
+        if (stop.IsCompleted) { throw new OperationCanceledException(); }
+        using var helper = Process.Start(launch) ?? throw new IOException("Không mở được trợ giúp thu khung hình.");
+        var exit = helper.WaitForExitAsync();
+        GamingCaptureResult? result = null;
+        Exception? failure = null;
+        try
+        {
+            using var setup = new CancellationTokenSource(TimeSpan.FromSeconds(7));
+            var connect = Task.WhenAll(frames.WaitForConnectionAsync(setup.Token), status.WaitForConnectionAsync(setup.Token),
+                control.WaitForConnectionAsync(setup.Token));
+            if (await Task.WhenAny(exit, connect).ConfigureAwait(false) == exit)
+            { await setup.CancelAsync().ConfigureAwait(false); throw new IOException("Trợ giúp thu khung hình đã thoát trước khi kết nối."); }
+            await connect.ConfigureAwait(false);
+            if (!IntelCpuLiveSession.IsOwnedPipePeer(frames, helper.Id) || !IntelCpuLiveSession.IsOwnedPipePeer(status, helper.Id) ||
+                !IntelCpuLiveSession.IsOwnedPipePeer(control, helper.Id))
+            { throw new IOException("Không xác minh được kết nối của trợ giúp thu khung hình."); }
+            if (stop.IsCompleted) { throw new OperationCanceledException(); }
+
+            var started = Stopwatch.GetTimestamp();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(seconds + 18));
+            await control.WriteAsync(new byte[] { (byte)'G' }, deadline.Token).ConfigureAwait(false);
+            using var frameReader = new StreamReader(frames, leaveOpen: true);
+            using var statusReader = new StreamReader(status, leaveOpen: true);
+            var read = GamingTraceReader.ReadAsync(frameReader, target.ProcessId, null, deadline.Token, started);
+            var stderr = ReadErrorAsync(statusReader, deadline.Token);
+            var first = await Task.WhenAny(exit, read, stop).ConfigureAwait(false);
+            if (first != exit && !helper.HasExited) { control.Dispose(); }
+            await exit.WaitAsync(deadline.Token).ConfigureAwait(false);
+            var trace = await read.ConfigureAwait(false);
+            var error = await stderr.ConfigureAwait(false);
+            if (helper.ExitCode == 21) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
+            if (PermissionDenied(error)) { throw new GamingCapturePermissionException(); }
+            if (helper.ExitCode != 0) { throw new IOException($"Trình thu khung hình kết thúc với mã {helper.ExitCode}."); }
+            result = new(ApplyFinalLoss(trace, error, fromRelay: true), started, Stopwatch.GetTimestamp(),
+                trace.Rows == 0 ? "Chưa nhận được khung hình từ game."
+                : first == stop ? "Đã dừng thu khung hình." : "Đã kết thúc thu khung hình.");
+        }
+        catch (OperationCanceledException) when (!stop.IsCompleted)
+        { failure = new IOException("Phiên thu quá thời hạn. Việc dọn phiên thu cần được xác nhận."); }
+        catch (Exception error)
+        {
+            failure = error;
+        }
+        finally { control.Dispose(); }
+        if (!helper.HasExited)
+        {
+            try { await exit.WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false); }
+            catch (TimeoutException) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
+        }
+        if (helper.ExitCode == 21) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
+        if (failure is not null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); }
+        return result!;
+    }
+
+    private static NamedPipeServerStream OpenChannel(string name, PipeDirection direction, SecurityIdentifier owner)
+    {
+        var security = new PipeSecurity();
+        security.SetAccessRuleProtection(true, false);
+        security.AddAccessRule(new PipeAccessRule(owner, PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
+        return NamedPipeServerStreamAcl.Create(name, direction, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 65536, 65536, security);
+    }
+
+    private static FileStream OpenProtectedBinary(string path, string hash, int? expectedLength)
+    {
+        for (var current = path; current is not null; current = Path.GetDirectoryName(current))
+        {
+            var directory = Directory.Exists(current);
+            if (File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
+            { throw new IOException("Đường dẫn trợ giúp thu không hợp lệ."); }
+            var security = directory ? (FileSystemSecurity)new DirectoryInfo(current).GetAccessControl() : new FileInfo(current).GetAccessControl();
+            var isPackage = string.Equals(current, ProtectedRoot, StringComparison.OrdinalIgnoreCase) ||
+                current.StartsWith(ProtectedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            var changes = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
+                FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+            if (isPackage) { changes |= FileSystemRights.Write; }
+            if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !InstallationAuthority(owner) ||
+                security.GetAccessRules(true, true, typeof(SecurityIdentifier)).OfType<FileSystemAccessRule>().Any(rule =>
+                    rule.AccessControlType == AccessControlType.Allow && !rule.PropagationFlags.HasFlag(PropagationFlags.InheritOnly) &&
+                    (rule.FileSystemRights & changes) != 0 && !InstallationAuthority((SecurityIdentifier)rule.IdentityReference)))
+            { throw new IOException("Thư mục cài đặt cho phép tài khoản thường thay đổi bộ thu."); }
+        }
+
+        var handle = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (handle.Length is < 1 or > 4 * 1024 * 1024 || expectedLength.HasValue && handle.Length != expectedLength ||
+                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(handle), Convert.FromHexString(hash)))
+            { throw new IOException("Trợ giúp hoặc bộ thu khung hình không khớp bản đã kiểm tra."); }
+            return handle;
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
+    private static bool InstallationAuthority(SecurityIdentifier sid) =>
+        sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) ||
+        sid.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"; // TrustedInstaller
 
     private static async Task<bool> StopAsync(string binary, string session, Process owner, Task header)
     {
@@ -143,7 +294,8 @@ internal static class GamingCapture
         }
         catch (TimeoutException)
         {
-            if (!owner.HasExited) { owner.Kill(); }
+            try { if (!owner.HasExited) { owner.Kill(); } }
+            catch (Exception error) when (error is Win32Exception or InvalidOperationException) { return false; }
             try { await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
             catch (TimeoutException) { }
             return false;
@@ -169,21 +321,46 @@ internal static class GamingCapture
         return info;
     }
 
-    internal static GamingTrace ApplyFinalLoss(GamingTrace trace, string diagnostic)
+    internal static GamingTrace ApplyFinalLoss(GamingTrace trace, string diagnostic, bool fromRelay = false)
     {
-        var events = FinalCount(diagnostic, " ETW events were lost.") ?? trace.EventsLost;
-        var buffers = FinalCount(diagnostic, " ETW buffers were lost.") ?? trace.BuffersLost;
-        var overflow = FinalCount(diagnostic, " overflowed present events detected.") ?? trace.OverflowedPresents;
+        uint? preStopEvents = null, preStopBuffers = null;
+        if (fromRelay)
+        {
+            const string marker = "NEXALYT_ETW_PRESTOP ";
+            foreach (var line in diagnostic.Split('\n'))
+            {
+                if (!line.StartsWith(marker, StringComparison.Ordinal)) { continue; }
+                var counts = line.AsSpan(marker.Length).TrimEnd('\r');
+                var separator = counts.IndexOf(' ');
+                if (separator > 0 &&
+                    uint.TryParse(counts[..separator], NumberStyles.None, CultureInfo.InvariantCulture, out var eventsLost) &&
+                    uint.TryParse(counts[(separator + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var buffersLost))
+                {
+                    preStopEvents = eventsLost;
+                    preStopBuffers = buffersLost;
+                }
+            }
+        }
+        static uint? Merge(uint? a, uint? b) => a is { } first && b is { } second ? Math.Max(first, second) : a ?? b;
+        var events = Merge(Merge(trace.EventsLost, preStopEvents), FinalCount(diagnostic, " ETW events were lost."));
+        var buffers = Merge(Merge(trace.BuffersLost, preStopBuffers), FinalCount(diagnostic, " ETW buffers were lost."));
+        var overflow = Merge(trace.OverflowedPresents, FinalCount(diagnostic, " overflowed present events detected."));
         var unlocated = events > (trace.EventsLost ?? 0) || buffers > (trace.BuffersLost ?? 0) || overflow > (trace.OverflowedPresents ?? 0);
         if (unlocated)
         {
             // No timestamp identifies the missing intervals. Show points without joining them or counting stutter across them.
-            foreach (var series in trace.Streams)
+            for (var stream = 0; stream < trace.Streams.Length; stream++)
             {
+                var series = trace.Streams[stream];
+                trace.Streams[stream] = series with { TimelineContinuityUnknown = true };
                 for (var i = 0; i < series.Frames.Length; i++) { series.Frames[i] = series.Frames[i] with { GapBefore = true }; }
             }
         }
-        return trace with { EventsLost = events, BuffersLost = buffers, OverflowedPresents = overflow, UnlocatedLoss = unlocated };
+        return trace with
+        {
+            EventsLost = events, BuffersLost = buffers, OverflowedPresents = overflow,
+            HasPreStopEtwSnapshot = preStopEvents.HasValue, UnlocatedLoss = trace.UnlocatedLoss || unlocated,
+        };
     }
 
     private static uint? FinalCount(string diagnostic, string suffix)

@@ -194,10 +194,15 @@ public partial class MainWindow : Window
         else { SystemCommands.MaximizeWindow(this); }
     }
 
-    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    private async void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.None) { return; }
-        if (e.Key == Key.F11)
+        if (e.Key == Key.F9 && GamingTab.IsSelected && _gamingLabPage is { } gaming)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) { await gaming.ToggleBenchmarkAsync(); }
+        }
+        else if (e.Key == Key.F11)
         {
             e.Handled = true;
             if (e.IsRepeat) { return; }

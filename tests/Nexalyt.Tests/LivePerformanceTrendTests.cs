@@ -272,7 +272,21 @@ public sealed class LivePerformanceTrendTests
         chart.DrawPlot(context);
     }
 
-    private static HistoryFrame Frame(long ticks, long sequence, double? cpu, double? ram, bool addCounters = false, long discarded = 0, bool includeDiskTotal = false)
+    [TestMethod]
+    public void GamingProjectionSelectsUniqueWindowsDiscreteAdapterAndRejectsAmbiguousNvml()
+    {
+        var windows = MainViewModel.ProjectGamingHardware(Frame(25, 1, 12, 40, addCounters: true, includeNvml: false));
+        Assert.AreEqual("dxcore-gpu-01", windows.Alias);
+        Assert.AreEqual(42d, windows.Point.Gpu);
+        Assert.AreEqual("Windows · DXCore", windows.Point.GpuSource);
+        Assert.IsNull(windows.Point.GpuTemperature);
+
+        var mixed = MainViewModel.ProjectGamingHardware(Frame(25, 1, 12, 40, addCounters: true));
+        Assert.IsTrue(mixed.Ambiguous);
+        Assert.IsNull(mixed.Point.Gpu);
+    }
+
+    private static HistoryFrame Frame(long ticks, long sequence, double? cpu, double? ram, bool addCounters = false, long discarded = 0, bool includeDiskTotal = false, bool includeNvml = true)
     {
         MetricObservation Observation(MetricCapability metric, double? value) =>
             new(Session, "system", "fixture", metric, sequence, ticks, ticks + 3, 1000, null, discarded,
@@ -290,7 +304,11 @@ public sealed class LivePerformanceTrendTests
         var counters = new PerformanceCounterSnapshot(Session, "fixture", sequence, ticks, ticks + 4, 1000, Epoch.AddMilliseconds(ticks + 4),
             MeasurementQuality.Measured,
             [
-                Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 28), Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 71),
+                .. includeNvml ? new[]
+                {
+                    Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 28),
+                    Counter(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 71),
+                } : [],
                 Counter(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-00", 3_000_000), Counter(PerformanceCounterKind.DiskWriteBytesPerSecond, "disk-00", 0),
                 Counter(PerformanceCounterKind.DiskReadBytesPerSecond, "disk-01", 50_000_000),
                 .. includeDiskTotal ? new[]

@@ -11,6 +11,79 @@ public sealed class GamingTraceTests
     private const string Header = "Application,ProcessID,SwapChainAddress,CPUStartQPC,FrameTime,FrameType,DisplayedTime,EtwEventsLost";
 
     [TestMethod]
+    [DataRow(9, false)]
+    [DataRow(10, true)]
+    [DataRow(180, true)]
+    [DataRow(300, true)]
+    [DataRow(301, true)]
+    [DataRow(3600, true)]
+    [DataRow(3601, false)]
+    public void CaptureDurationUsesTheSameBoundsAsCustomInput(int seconds, bool valid) =>
+        Assert.AreEqual(valid, GamingCapture.IsValidDuration(seconds));
+
+    [TestMethod]
+    public async Task StreamingCaptureConsumesEveryFrameBeyondTheOldLimitAndKeepsTheLargestSpikes()
+    {
+        const int rows = 160_001;
+        var csv = new System.Text.StringBuilder(Header).Append('\n');
+        for (var row = 1; row <= rows; row++)
+        {
+            csv.Append(System.Globalization.CultureInfo.InvariantCulture,
+                $"Game.exe,7,0xA,{row},{(row == rows - 10 ? 95 : 1)},Application,1,0\n");
+        }
+        using var reader = new StringReader(csv.ToString());
+        var result = await GamingTraceReader.ReadAsync(reader, 7, null, TestContext.CancellationToken);
+        var series = result.Streams.Single();
+        var metrics = series.Calculate()!;
+        Assert.AreEqual(rows, result.Rows);
+        Assert.AreEqual(rows - 1, metrics.Intervals);
+        Assert.AreEqual(1000d * (rows - 1) / (rows - 1 + 94), metrics.AverageFps, .00001);
+        Assert.AreEqual(1, metrics.StutterCandidates);
+        Assert.AreEqual(95, metrics.TimedSpikes.Single().Frame.Milliseconds);
+        Assert.AreEqual(rows - 1, series.Histogram.Sum());
+        Assert.AreEqual(rows - 1, series.Timeline.Sum(point => point.Intervals));
+        Assert.IsTrue(series.Timeline.Length <= 512);
+        Assert.IsEmpty(series.Frames);
+        Assert.IsTrue(metrics.PercentilesAreApproximate);
+        var early = series.SelectRange(10, 12, null)!;
+        Assert.IsTrue(early.Summary!.HasPercentiles);
+        Assert.AreEqual(1000d, early.Summary.AverageFps, .00001);
+        Assert.AreEqual(10d, early.AnalysisStartSeconds);
+        var late = series.SelectRange(159.5, 160.2, null)!;
+        Assert.IsFalse(late.Summary!.HasPercentiles);
+        Assert.AreEqual(1, late.Summary.StutterCandidates);
+        Assert.AreEqual(95d, late.Summary.TimedSpikes.Single().Frame.Milliseconds);
+        Assert.AreEqual(rows - 1, series.IntervalCount);
+    }
+
+    [TestMethod]
+    public void TimelineRetainsEntireHourAndShowsLateSpikesAtHighFrameRates()
+    {
+        const int perSecond = 2000;
+        const int seconds = 3600;
+        var start = Stopwatch.Frequency;
+        var input = new GamingStreamAccumulator(start);
+        for (var second = 0; second < seconds; second++)
+        {
+            for (var index = 0; index < perSecond; index++)
+            {
+                var tick = start + second * Stopwatch.Frequency + index * (Stopwatch.Frequency / perSecond);
+                input.Add(new(tick, second == seconds - 1 && index == 10 ? 200 : .5, false));
+            }
+        }
+
+        var series = input.Build("test", 7, 1, 0, 0, 0, 0);
+        var metrics = series.Calculate()!;
+        Assert.AreEqual(perSecond * seconds, metrics.Intervals);
+        Assert.AreEqual(metrics.Intervals, series.Timeline.Sum(point => point.Intervals));
+        Assert.IsTrue(series.Timeline.Length <= 512);
+        Assert.AreEqual(0, series.Timeline[0].StartSeconds);
+        Assert.IsTrue(series.Timeline[^1].EndSeconds >= 3599);
+        Assert.AreEqual(.5, metrics.P99Milliseconds, .00001);
+        Assert.IsTrue(metrics.TimedSpikes.Single().Seconds >= 3599);
+    }
+
+    [TestMethod]
     public async Task ValidatesStreamIdentityAndDoesNotBridgeObservedLossOrUnknownFrames()
     {
         using var trace = new StringReader(string.Join('\n', Header,
@@ -47,7 +120,7 @@ public sealed class GamingTraceTests
         Assert.AreEqual(1000d * 1000 / 10235, stats.AverageFps, 0.0001);
         Assert.AreEqual(10d, stats.P99Milliseconds);
         Assert.AreEqual(10_000d / 335, stats.OnePercentLow!.Value, 0.0001);
-        Assert.AreEqual(1, stats.StutterCandidates);
+        Assert.AreEqual(10, stats.StutterCandidates);
     }
 
     [TestMethod]
@@ -97,6 +170,130 @@ public sealed class GamingTraceTests
         Assert.HasCount(0, GamingDiagnosis.Spikes(session with { Trace = trace with { EventsLost = 1 } }, stream));
         Assert.IsNull(GamingDiagnosis.Spikes(session with { Hardware = hardware with { Timeline = hardware.Timeline.Skip(1).ToArray() } }, stream)
             .Single().Sample);
+    }
+
+    [TestMethod]
+    public void ApproximateTailMatchesExactTailWithinItsCutoffBucketWithCombatSizedOutliers()
+    {
+        double[] spikes = [248.2, 131.32, 575.53, 155.66, 201.73, 123.99, 3248.32,
+            104.95, 989.9, 56.45, 100.19, 122.62, 53.22];
+        const int count = 13_771;
+        var input = new GamingStreamAccumulator(null);
+        var frames = Enumerable.Range(0, count).Select(i =>
+            new GameFrame(i, i < 13_600 ? 16.6 : i < count - spikes.Length
+                ? 23.01 + .23 * ((i - 13_600) / 157d) : spikes[i - (count - spikes.Length)], i == 0)).ToArray();
+        foreach (var frame in frames) { input.Add(frame); }
+        var approximate = input.Build("Game.exe", 1, 1, 0, 0, 0, 0).Calculate()!;
+        var exact = new GameFrameSeries("Game.exe", 1, 1, frames, 0, 0, 0, 0).Calculate()!;
+        Assert.AreEqual(exact.AverageFps, approximate.AverageFps, 0.00001);
+        Assert.AreEqual(exact.P99Milliseconds, approximate.P99Milliseconds, 0.25);
+        Assert.AreEqual(exact.StutterCandidates, approximate.StutterCandidates);
+        var meanSlowError = 1000d / exact.OnePercentLow!.Value - 1000d / approximate.OnePercentLow!.Value;
+        Assert.IsTrue(meanSlowError >= 0 && meanSlowError <= .25);
+    }
+
+    [TestMethod]
+    public void RelayStopSnapshotKeepsUnknownOverflowAndNeverMasksPositiveWarnings()
+    {
+        var trace = new GamingTrace([], 0, null, null, null, false);
+        const string snapshot = "NEXALYT_ETW_PRESTOP 0 0\n";
+        var missing = GamingCapture.ApplyFinalLoss(trace, snapshot);
+        Assert.IsNull(missing.EventsLost);
+        var unavailable = GamingCapture.ApplyFinalLoss(trace, "", fromRelay: true);
+        Assert.IsFalse(unavailable.HasPreStopEtwSnapshot);
+        Assert.IsNull(unavailable.EventsLost);
+        Assert.IsNull(unavailable.BuffersLost);
+        var invalid = GamingCapture.ApplyFinalLoss(trace, "NEXALYT_ETW_PRESTOP invalid 0\n", fromRelay: true);
+        Assert.IsFalse(invalid.HasPreStopEtwSnapshot);
+        Assert.IsNull(invalid.EventsLost);
+        var beforeStop = GamingCapture.ApplyFinalLoss(trace, snapshot, fromRelay: true);
+        Assert.IsTrue(beforeStop.HasPreStopEtwSnapshot);
+        Assert.AreEqual(0u, beforeStop.EventsLost);
+        Assert.AreEqual(0u, beforeStop.BuffersLost);
+        Assert.IsNull(beforeStop.OverflowedPresents);
+        var warning = GamingCapture.ApplyFinalLoss(trace, snapshot + "warning: 9 ETW events were lost.\n", fromRelay: true);
+        Assert.AreEqual(9u, warning.EventsLost);
+        Assert.IsTrue(warning.UnlocatedLoss);
+    }
+
+    [TestMethod]
+    public void GeminiAcceptsDocumentedModelIdsAndAuthKeys()
+    {
+        Assert.IsTrue(GamingGemini.IsModelId("gemini-3.6-flash"));
+        Assert.IsTrue(GamingGemini.IsModelId("gemini-3-flash-preview"));
+        Assert.IsFalse(GamingGemini.IsModelId("gemini-../models"));
+        Assert.IsFalse(GamingGemini.IsModelId("gemini-a?key=anything"));
+        Assert.IsFalse(GamingGemini.IsModelId("gemini-a:generateContent"));
+        Assert.IsTrue(GamingGemini.IsApiKey("AQ.test-value_123"));
+        Assert.IsTrue(GamingGemini.IsApiKey("AIzaTest-value_123"));
+        Assert.IsFalse(GamingGemini.IsApiKey("AQ."));
+        Assert.IsFalse(GamingGemini.IsApiKey("AQ.test" + "\r\n" + "Header: injection"));
+    }
+
+    [TestMethod]
+    public void GeminiDoesNotPresentAStoppedPartialReplyAsComplete()
+    {
+        using var stopped = System.Text.Json.JsonDocument.Parse("""
+            {"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"Intro only"}]}}]}
+            """);
+        Assert.ThrowsExactly<InvalidDataException>(() => GamingGemini.ReadAnswer(stopped.RootElement));
+        using var complete = System.Text.Json.JsonDocument.Parse("""
+            {"candidates":[{"finishReason":"STOP","content":{"parts":[{"thought":true,"text":"Internal"},{"text":"Answer"}]}}]}
+            """);
+        Assert.AreEqual("Answer", GamingGemini.ReadAnswer(complete.RootElement));
+    }
+
+    [TestMethod]
+    public void DiagnosisMatchesTheFrameWindowAndKeepsCausationUnconfirmed()
+    {
+        var before = new GamingHardwarePoint(7.95, 3, 43, 4, null, null, 63, 10.3);
+        var within = before with { Seconds = 8.9 };
+        var io = before with { Seconds = 10.3, DiskReadBytesPerSecond = 53_900_000 };
+        var sample = GamingDiagnosis.ClosestSample([before, within, io], point => point.Seconds, 8, 10.061);
+        Assert.AreSame(within, sample.Sample);
+        Assert.AreEqual(0d, sample.Distance);
+        Assert.IsNull(GamingDiagnosis.ClosestSample([before], point => point.Seconds, 10, 10.102).Sample);
+
+        var busy = GamingDiagnosis.Interpret(2061.22, new(2060.60, .62, null, null), within);
+        StringAssert.Contains(busy, "CPU Busy");
+        StringAssert.Contains(busy, "Chưa biết luồng nào");
+        var wait = GamingDiagnosis.Interpret(101.87, new(27.75, 74.11, null, null), io);
+        StringAssert.Contains(wait, "CPU Wait");
+        StringAssert.Contains(wait, "Chưa biết game đợi gì");
+        StringAssert.Contains(GamingDiagnosis.Interpret(101.87, new(99, 74, null, null), io), "Chưa đủ dữ liệu");
+    }
+
+    [TestMethod]
+    public async Task RelativeSpikeBelowFiftyMillisPreservesRealTimingInSelectedRange()
+    {
+        const string timingHeader = ",CPUBusy,CPUWait,GPUBusy,GPUWait";
+        var csv = Header + timingHeader + "\n" + string.Join('\n', Enumerable.Range(1, 36).Select(i =>
+            $"Game.exe,7,0xA,{i},{(i == 34 ? 28 : 8)},Application,1,0,7,0,NA,NaN"));
+        using var reader = new StringReader(csv);
+        var series = (await GamingTraceReader.ReadAsync(reader, 7, null, TestContext.CancellationToken)).Streams.Single();
+        var spike = series.Summary!.TimedSpikes.Single();
+        Assert.AreEqual(28d, spike.Frame.Milliseconds);
+        Assert.AreEqual(7d, spike.Timing.CpuBusy);
+        Assert.AreEqual(0d, spike.Timing.CpuWait);
+        Assert.IsNull(spike.Timing.GpuBusy);
+        Assert.IsNull(spike.Timing.GpuWait);
+        Assert.AreEqual(1, series.SelectRange(.25, .29, null)!.Summary!.StutterCandidates);
+    }
+
+    [TestMethod]
+    public void GamingDiagnosisDistinguishesPacingFromAContinuousDropAndRespectsGaps()
+    {
+        var timeline = Enumerable.Range(0, 9).Select(i =>
+            new GamingTimelinePoint(i, i + 1, 40, i < 3 ? 16 : 24, 12, 30, i == 6)
+            { PacingPairs = 39, UnevenPairs = i >= 7 ? 20 : 0 }).ToArray();
+        var stream = new GameFrameSeries("Game.exe", 7, 1, [], 0, 0, 0, 0) { Timeline = timeline };
+        var results = GamingDiagnosis.Patterns(stream);
+        var drop = results.Single(result => result.Kind == GamingPatternKind.SustainedDrop);
+        Assert.AreEqual(3d, drop.Start);
+        Assert.AreEqual(6d, drop.End);
+        var pacing = results.Single(result => result.Kind == GamingPatternKind.Pacing);
+        Assert.AreEqual(7d, pacing.Start);
+        Assert.AreEqual(9d, pacing.End);
     }
 
     public TestContext TestContext { get; set; } = null!;

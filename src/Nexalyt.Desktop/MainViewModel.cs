@@ -917,6 +917,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             if (outcome == HistoryResult.Accepted && result.Frame is { } accepted)
             {
                 var first = accepted.Observations[0];
+                if (first.TimestampFrequency == System.Diagnostics.Stopwatch.Frequency) { GamingHardwareSampled?.Invoke(accepted, _intelUhdReadings); }
                 outcome = _history.TryGetSnapshot(first.SessionId, accepted.CaptureCompleted, first.TimestampFrequency,
                     out var snapshot, CancellationToken.None);
                 if (outcome == HistoryResult.Accepted) { _historySnapshot = snapshot; }

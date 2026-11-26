@@ -5,7 +5,7 @@ param()
 . (Join-Path $PSScriptRoot 'NativeBoundary.ps1')
 $root = Get-NexalytRoot
 $files = @(Get-NexalytSourceFiles -Root $root)
-$textExtensions = @('.md','.cs','.csproj','.props','.json','.slnx','.xml','.config','.toml','.ps1','.yml','.yaml','.xaml','.manifest','.editorconfig','.gitattributes','.gitignore')
+$textExtensions = @('.md','.cs','.cpp','.csproj','.props','.json','.slnx','.xml','.config','.toml','.ps1','.yml','.yaml','.xaml','.manifest','.editorconfig','.gitattributes','.gitignore')
 $legacyPattern = 'Laptop' + '\s*Health' + '\s*Lab'
 foreach ($file in $files) {
     if ($file.Name -match $legacyPattern) { throw "Legacy brand path: $($file.FullName)" }
@@ -15,6 +15,9 @@ foreach ($file in $files) {
     if ($content -match '(?m)[\t ]+$') { throw "Trailing whitespace: $($file.FullName)" }
     # NuGet owns lock-file serialization and does not add a final newline.
     if ($file.Name -ne 'packages.lock.json' -and $content.Length -gt 0 -and -not $content.EndsWith("`n")) { throw "Missing final newline: $($file.FullName)" }
+    if ($file.Extension -eq '.cpp') {
+        Assert-NexalytNativeSource -RelativePath ([IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/')) -Content $content
+    }
     if ($file.Extension -eq '.json') { $null = $content | ConvertFrom-Json -ErrorAction Stop }
     if ($file.Extension -in @('.csproj','.props','.slnx','.xaml','.manifest') -or $file.Name -eq 'NuGet.Config') { $null = [xml]$content }
     if ($file.Extension -eq '.ps1') {

@@ -124,6 +124,10 @@ try {
             @{ Source = 'license.txt'; Name = 'LICENSE.txt'; SHA256 = '4C949341B1893C8C6AD82F7FB4EEDF622CD1FD9C22A9AF8F19B2DAC19D1947B6' },
             @{ Source = 'third-party.txt'; Name = 'THIRD_PARTY.txt'; SHA256 = 'E039937F1A2FC2EB8F24A25B4229551A5A8056026D2DA878507E20269EB56267' }
         )
+        if (Test-Path -LiteralPath (Join-Path $gamingSource 'Nexalyt.GamingEtwRelay.exe') -PathType Leaf) {
+            $gamingFiles += @{ Source = 'Nexalyt.GamingEtwRelay.exe'; Name = 'Nexalyt.GamingEtwRelay.exe';
+                SHA256 = '7F2ED28A6B3B2C7F0658BE8F7748ACB0195371BD276AAA4E072FFD8FDA888CC7' }
+        }
         foreach ($asset in $gamingFiles) {
             $path = Assert-NexalytWritePath -Root $root -Path (Join-Path $gamingSource $asset.Source)
             if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Gaming asset is linked.' }
@@ -131,7 +135,7 @@ try {
             $held.Add($stream)
             $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)); $stream.Position = 0
             if ($digest -cne $asset.SHA256) { throw 'Gaming asset differs from the reviewed release.' }
-            if ($asset.Name -like '*.exe') {
+            if ($asset.Name -ceq 'PresentMon-2.6.0-x64.exe') {
                 $signature = Get-AuthenticodeSignature -LiteralPath $path
                 if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -cne 'BF07AF4995EFFDB3CAA3466D6AB616136A1762CC') {
                     throw 'Gaming console signature is untrusted.'
@@ -217,8 +221,11 @@ The helper and PawnIO are external to this portable package.
 '@
     }
     if ($GamingSourceDirectory) {
-        $guide = $guide.Replace('lists all fourteen artifact digests.', 'lists all seventeen artifact digests.')
-        $guide += [Environment]::NewLine + 'Gaming Lab includes Intel PresentMon 2.6.0 and its notices in ui/gaming. Windows must already allow the current account to start a performance trace. Import and capture sessions are held in RAM.'
+        $guide = $guide.Replace('lists all fourteen artifact digests.', "lists all $($entries.Count) artifact digests.")
+        $guide += [Environment]::NewLine + 'Gaming Lab includes Intel PresentMon 2.6.0 and its notices in ui/gaming. The normal account must have permission to start a performance trace. Capture accepts 10–3600 seconds and retains bounded results in RAM.'
+        if ($gamingFiles.Name -contains 'Nexalyt.GamingEtwRelay.exe') {
+            $guide += [Environment]::NewLine + 'Optional UAC requires the package protected under Program Files\Nexalyt. The portable copy never elevates. Install only through a trusted deployment.'
+        }
     }
     foreach ($item in @(@{ Name = 'package-review.json'; Text = $review }, @{ Name = 'README.txt'; Text = "Nexalyt $version" + [Environment]::NewLine + $guide })) {
         $destination = Assert-NexalytWritePath -Root $root -Path (Join-Path $target $item.Name)
