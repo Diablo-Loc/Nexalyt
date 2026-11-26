@@ -1,7 +1,7 @@
 # Nexalyt — current progress
 
 
-**Current milestone — 2026-11-26:** Phase 03 — Diagnostics v1 **Conditional Complete**, scoped to the two delivered read-only system/game investigation flows. This is a conditional development handoff, not full roadmap coverage, a 100% diagnosis guarantee, Private Beta PASS or Commercial Release. Phase 01/02 milestones remain unchanged. Final scope, runtime results and unresolved conditions are recorded in the final entry below.
+**Current milestone — 2026-11-26:** Phase 03 — Diagnostics v1 **Conditional Complete**, with owner-accepted final chat UI and the two delivered read-only system/game investigation flows. Phase 04 — Safe System Maintenance is prepared as the next development phase. This is a conditional development handoff, not full roadmap coverage, a 100% diagnosis guarantee, Private Beta PASS or Commercial Release. Phase 01/02 milestones remain unchanged. Final scope, runtime results and unresolved conditions are recorded in the final entry below.
 
 Updated 2026-11-26 (Asia/Saigon). Phase 00 remains Conditional PASS. Phase 01 remains Conditional Complete. Phase 02 — Gaming Lab v1 is closed as Conditional Complete after owner UI acceptance and the focused Release review below. This is not 100% qualification, Private Beta PASS or Commercial Release. Phase 03 — System Diagnostics & Evidence Engine is Conditional Complete on feature/phase-03-diagnostics; Phase 02 closure remains unchanged. The nine product groups and Phase 00–06 roadmap remain intact. Dated entries below preserve historical evidence.
 
@@ -686,3 +686,13 @@ UI refinements include compact fully rounded tabs, categorical status gauge, exp
 Evidence and installed-DLL hashes: artifacts/phase03-diagnostics-assistant-final-20261126. Existing Phase 02/03 tags stay fixed. No push, Phase 04 implementation or Windows modification. Full DPI/monitor compatibility, long sessions, intermittent prior collector/guard findings, hardware limits, HR12/M03/G03 and release conditions stay open. A paused UI snapshot around 96 MiB private / 187 MiB working set is a single UI observation, not a new combined Live performance pass.
 
 Next: Phase 04 — Safe Maintenance, beginning with user-visible inspection and proposed actions; explicit consent before Apply and a verification outcome. Do not automatically apply AI suggestions.
+
+## Owner acceptance of final chat polish / Phase 04 preparation — 2026-11-26
+
+The owner accepted the compact chat UI and requested committing the remaining polish and closing Phase 03 as Conditional Complete. Final polish changes only the Diagnostics chat presentation: compact header/context, privacy/evidence under the information button, larger readable conversation area, unified composer/model/send layout, and quiet idle/success states while retaining actionable error/busy messages. No chat, capture or sensor capability was removed.
+
+Verification for this exact polish: Release product build succeeded with zero warnings/errors; 18 focused Diagnostics/Gemini tests passed, repository/source preflight passed. The prior integrated assistant revision passed 1,031 full regression tests and real-key system/game checks. These are separate verification scopes. Installed final UI hashes and focused result: artifacts/phase03-chat-polish-20261126. Owner visual acceptance completes this UI review.
+
+Phase 03 is closed conditionally for the v1 scope. Existing phase tags remain fixed; this acceptance is recorded by a new commit, with no push. All previously documented qualification limits remain, including long sessions/platform coverage, occasional collector/guard findings and Phase 01 release conditions. No new 100% accuracy, Private Beta or commercial claim.
+
+Prepared Phase 04 order: begin with bounded, read-only inspection and understandable proposed maintenance actions; then App/Startup inventory, Windows health inspection and action history/recovery integration. Reuse the existing WPF shell, evidence, consent and verification patterns. Before any delete/uninstall/startup/repair operation, define the exact supported target, preview impact, obtain explicit action consent and verify the outcome; only promise reversal where the action actually supports it. No automatic AI actions, arbitrary commands, broad deletion or Windows/security changes are authorized by this preparation. No Phase 04 runtime change has been made.

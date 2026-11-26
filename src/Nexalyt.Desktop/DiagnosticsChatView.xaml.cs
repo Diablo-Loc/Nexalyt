@@ -57,7 +57,7 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
     {
         Question.Text = Current.Draft; Messages.ItemsSource = Current.Messages;
         Welcome.Visibility = Current.Messages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Status.Text = _request is null ? "Enter để gửi · Shift+Enter xuống dòng · tối đa 1.500 ký tự" : "Đang chờ phản hồi cho yêu cầu đã gửi. Có thể bấm Dừng.";
+        Status.Text = _request is null ? "" : "Đang trả lời… Bạn có thể bấm Dừng.";
     }
     private void FitPanel()
     {
@@ -82,7 +82,9 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
         _refreshingModels = true;
         try
         {
-            Connection.Content = GeminiPreferences.HasKey ? "● Key đã lưu · Settings" : "○ Thêm API key trong Settings";
+            Connection.ToolTip = GeminiPreferences.HasKey ? "Gemini đã có key · Mở Settings" : "Chưa có key · Mở Settings để kết nối";
+            System.Windows.Automation.AutomationProperties.SetName(Connection, GeminiPreferences.HasKey ? "Cài đặt Gemini · Key đã lưu" : "Kết nối Gemini trong Settings");
+            Connection.Foreground = GeminiPreferences.HasKey ? System.Windows.Media.Brushes.MediumAquamarine : System.Windows.Media.Brushes.LightSlateGray;
             Models.ItemsSource = GeminiPreferences.Models.Count > 0 ? GeminiPreferences.Models :
                 new[] { new GeminiModelOption(GeminiPreferences.Model, GeminiPreferences.HasKey ? GeminiPreferences.Model + " · chưa tải danh mục" : "Chưa kết nối") };
             Models.SelectedValue = GeminiPreferences.Model;
@@ -117,7 +119,7 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
         {
             _client ??= new(); var models = await _client.ListModelsAsync(key, request.Token);
             if (!_disposed && key == GeminiPreferences.Key && !request.IsCancellationRequested)
-            { GeminiPreferences.SetModels(models); Models.SelectedIndex = Math.Max(0, models.ToList().FindIndex(m => m.Id == GeminiPreferences.Model)); Status.Text = "Đã tải model hỗ trợ chat. Chọn model cạnh nút Gửi."; }
+            { GeminiPreferences.SetModels(models); Models.SelectedIndex = Math.Max(0, models.ToList().FindIndex(m => m.Id == GeminiPreferences.Model)); Status.Text = ""; }
         }
         catch (OperationCanceledException) { if (!_disposed) { Status.Text = "Đã dừng hoặc hết thời gian tải model. Có thể thử lại."; } }
         catch (Exception error) when (error is ArgumentException or InvalidDataException or HttpRequestException or IOException or JsonException or InvalidOperationException)
@@ -148,7 +150,7 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
             if (_disposed) { return; }
             conversation.LastQuestion = question; conversation.LastAnswer = answer; conversation.LastEvidence = context.Evidence; conversation.Draft = ""; conversation.RetryQuestion = null; conversation.RetryEvidence = null;
             conversation.Add(new("GEMINI · " + context.Title, answer));
-            if (ReferenceEquals(conversation, Current)) { Question.Clear(); Status.Text = "Đối chiếu câu trả lời với bằng chứng; Nexalyt không tự thực hiện thay đổi."; }
+            if (ReferenceEquals(conversation, Current)) { Question.Clear(); Status.Text = ""; }
         }
         catch (OperationCanceledException)
         { if (!_disposed) { conversation.Add(new("TRẠNG THÁI", "Đã dừng hoặc quá 60 giây. Câu hỏi được giữ lại. Google có thể đã xử lý yêu cầu; Nexalyt không tự gửi lại.")); } }
