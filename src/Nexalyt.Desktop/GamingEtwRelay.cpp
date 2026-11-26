@@ -290,7 +290,7 @@ int wmain(int argc, wchar_t* argv[]) {
     PROCESS_INFORMATION capture{};
     const std::wstring arguments = L"--process_id " + std::to_wstring(targetPid) + L" --session_name " + session +
         L" --output_stdout --no_console_stats --no_track_input --no_track_gpu --track_frame_type --track_etw_status --qpc_time"
-        L" --v2_metrics --terminate_on_proc_exit";
+        L" --set_circular_buffer_size 4096 --v2_metrics --terminate_on_proc_exit";
     if (!Start(executable, arguments, zero.get(), childOutput.get(), childError.get(), capture)) return 7;
     Handle child(capture.hProcess), thread(capture.hThread);
     // Own the duration deadline so ETW is queried before PresentMon tears down its session.

@@ -13,9 +13,12 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
     DateTimeOffset At, long? CaptureStart, double DurationSeconds, string? EndEvent,
     GamingTrace Trace, GamingHardwarePoint[] Hardware, GamingProcessPoint[] Processes)
 {
-    internal static GamingBenchmarkFile From(GamingSessionView session) => new(1, Stopwatch.Frequency,
+    public DateTimeOffset? CaptureStartUtc { get; init; }
+    public double? ClockUncertaintySeconds { get; init; }
+    internal static GamingBenchmarkFile From(GamingSessionView session) => new(2, Stopwatch.Frequency,
         session.Name, session.Source, session.At, session.CaptureStart, session.DurationSeconds,
-        session.EndEvent, session.Trace, session.Hardware.Timeline.ToArray(), session.Processes.ToArray());
+        session.EndEvent, session.Trace, session.Hardware.Timeline.ToArray(), session.Processes.ToArray())
+    { CaptureStartUtc = session.CaptureStartUtc, ClockUncertaintySeconds = session.ClockUncertaintySeconds };
 
     internal GamingSessionView ToSession(string filename)
     {
@@ -28,6 +31,8 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
         return new(Name, Source, Trace, streams, hardware, At)
         {
             CaptureStart = CaptureStart,
+            CaptureStartUtc = Schema >= 2 ? CaptureStartUtc : null,
+            ClockUncertaintySeconds = Schema >= 2 ? ClockUncertaintySeconds : null,
             DurationSeconds = DurationSeconds,
             EndEvent = EndEvent,
             Processes = Processes,
@@ -39,7 +44,11 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
     {
         static bool Positive(double n) => double.IsFinite(n) && n > 0;
         static bool Time(double n) => double.IsFinite(n) && n >= 0;
-        if (Schema != 1 || QpcFrequency != Stopwatch.Frequency || string.IsNullOrWhiteSpace(Name) || Name.Length > 512 ||
+        if (CaptureStartUtc.HasValue != ClockUncertaintySeconds.HasValue ||
+            ClockUncertaintySeconds is { } uncertainty && (!double.IsFinite(uncertainty) || uncertainty < 0 || uncertainty > 2) ||
+            CaptureStartUtc.HasValue && (Schema < 2 || CaptureStart is null || DurationSeconds > (DateTimeOffset.MaxValue - CaptureStartUtc.Value).TotalSeconds))
+        { throw new InvalidDataException("Mốc UTC của phiên chưa hợp lệ; không đối chiếu sự kiện Windows."); }
+        if (Schema is not (1 or 2) || QpcFrequency != Stopwatch.Frequency || string.IsNullOrWhiteSpace(Name) || Name.Length > 512 ||
             Source is null || Source.Length > 256 || EndEvent?.Length > 4096 || !Time(DurationSeconds) ||
             Trace?.Streams is not { Length: > 0 and <= 32 } || Hardware is null || Hardware.Length > 3602 ||
             Processes is null || Processes.Length > 1802)

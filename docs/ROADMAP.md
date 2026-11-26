@@ -18,7 +18,7 @@ Canonical roadmap follows the Official Project Handover. Owner granted Condition
 | 00 — Foundation & Safety Architecture | Requirements/9-group traceability, architecture/ADR, HAL/Measurement/Evidence/Safe Action designs, contracts and fake tests, repo/CI/packaging | G00, findings closure/evidence, owner acceptance; supported-platform evidence vẫn bắt buộc | Collector, OS writer, driver/service install, Phase01 |
 | 01 — Trusted Hardware Monitor | System Overview; CPU/GPU/RAM/VRAM/SSD sensors theo capability; source/device/time/unit/validity; bounded history/recording | G01–G04 theo adapter, exact dependency/license/native review, authorized Windows11 lab, no synthetic in production | Unsupported probing, tự cài driver, security bypass, benchmark/repair |
 | 02 — Gaming Performance Lab | FPS/frametime/1% low/stutter, sessions, comparisons, Local Diagnosis and optional Gemini | Gaming Lab v1 Conditional Complete (2026-11-26); long-run/game/Windows/hybrid/HAGS and overhead qualification remain open | Tự đổi driver hoặc chạy stress/benchmark trên host chưa được phép |
-| 03 — System Diagnostics & Evidence Engine | Event Logs/BSOD/Windows errors, bottlenecks, system/update/storage assessment, evidence/rule IDs | Independent validation/counterexamples, redaction, Insufficient Evidence khi thiếu, correlation khác causation | Tự repair, suy nguyên nhân khi không đủ evidence |
+| 03 — System Diagnostics & Evidence Engine | Event Logs/BSOD/Windows errors, bottlenecks, system/update/storage assessment, evidence/rule IDs | Diagnostics v1 Conditional Complete (2026-11-26): hai luồng chỉ đọc hệ thống/benchmark. Điều tra dump/driver/mạng sâu và validation rộng vẫn mở; giữ Insufficient Evidence và correlation khác causation | Tự repair, suy nguyên nhân khi không đủ evidence |
 | 04 — Safe System Maintenance | Safe Cleaner; App & Startup Manager; Windows Health & Repair; History & Recovery; gated executor sau review | Scan-first, explicit per-action consent, allowlist, pre/post checks, app/target scope, isolated failure/recovery tests và human approval | Broad deletion, arbitrary shell, unapproved uninstall/repair/startup/service/security changes |
 | 05 — Evidence-Based Optimization | CPU/GPU/RAM/SSD advisory/controlled optimization, Gaming Profiles, services analysis, before/after measurements | Evidence vượt nhiễu, narrow approved actions, deny-by-default executor, audit journal/rollback khi khả thi, G01–G05 | Auto tuning by default, unproven tweaks, security disabling, OC/undervolt |
 | 06 — Compatibility, Hardening & Release | Accessibility/localization, endurance/overhead, hardware/OS matrix, SBOM/licenses, signing/distribution/recovery/support | G06 human approval đúng commit/artifact, no unresolved critical/high, real release evidence | Tự publish/install/update hoặc biến CI xanh thành quyền phát hành |
@@ -48,3 +48,26 @@ For owner long-session validation, run a 15-minute session first, then 30/60 min
 ### Phase 03 next outcome
 
 Start with a read-only, evidence-first Diagnostics screen: connect the existing sensor/benchmark context with specifically approved Windows event/error sources, show what happened, confidence, missing data and a safe verification step. Preserve correlation versus causation and privacy/redaction. Event Log/BSOD/driver access must be scoped before new native or privileged execution. No automatic repairs, driver updates or Windows changes; consented Apply belongs to later safety-gated phases.
+
+
+## Phase 03 initial implementation — 2026-11-26
+
+Active on feature/phase-03-diagnostics; Phase 02 tag/baseline retained. The first Release increment has two Diagnostics tabs, a shared evidence/action/verification presentation, analysis of existing fresh CPU/RAM/storage readings, and .nxbench/current Gaming Lab investigation using the same validated data and rules. Windows System/Application metadata adapter is code-complete for a bounded, manually initiated read, awaiting the separately requested real-source check. No source/privilege or repair boundary is bypassed. Deep crash/driver/network work and validated event/game timestamp correlation remain future increments within Phase 03, not claimed complete.
+
+
+### Phase 03 event evidence increment — 2026-11-26
+
+Limited System/Application metadata reads are now verified on the current laptop. Findings group crash/restart/application evidence, recurrence and temporal context with safe actions. Schema 2 .nxbench can retain an optional checked UTC anchor; old archives still open without inferred wall-clock mapping. Real new-capture clock verification, selected source-specific crash details, diagnostic accuracy/resource coverage and the observed Live read deadline failure remain open. No driver/Windows changes or Phase 03 closure.
+
+
+Phase 03 update (2026-11-26): bounded selected app/module/error fields and application-specific frequency are working on real Windows logs. A real Honkai capture retained its checked UTC mapping through save/reopen and produced explicit no-match Windows context around spikes. No positive naturally occurring Windows-error/spike association was observed. Live CPU guard stopped concurrent sensors; earlier isolated RequestExchange timeout remains unresolved. Phase 03 is not closed; no Phase 02 tag change or push.
+
+
+Phase 03 v1 readiness (2026-11-26): both scoped Diagnostics flows were checked on the final Release, including a reopened real game session with 56 sensor / 25 process snapshots and explicit ETW-overflow quality limits. A Conditional Complete handoff may be proposed for owner review; status has not been changed to accepted/closed. Sporadic monitoring CPU guard stops and the earlier collector timeout remain recorded, not claimed fixed. No new collector or diagnostic feature group; Phase 02 milestone unchanged.
+
+
+## Phase 03 — Diagnostics v1 Conditional Complete · 2026-11-26
+
+The owner-authorized conditional v1 development handoff includes the two working read-only system/game investigation flows. Findings expose issue, selected evidence, qualified suspicion, a safe action and a verification step. Real Event Logs and real benchmark contexts have been checked; missing/old/partial data is explicit. The final short Honkai run retained 56 sensor and 22 process snapshots with no reported ETW/present overflow after the official fixed-buffer mitigation. Prior loss remains flagged; no general completeness/accuracy guarantee is implied.
+
+Conditions carried forward: sporadic monitoring guard/collector timeout root cause, long-run/game/hardware/serviced-Windows validation, optional sensor coverage and positive real event/spike association. Deep BSOD/driver/network and other original diagnostic scope remains future work; it is not silently removed or counted complete. Phase 01/02 tags remain unchanged. Phase 04 — Safe Maintenance is the next roadmap discussion, with explicit consent before Apply; no Phase 04 implementation or Windows change is part of this milestone. No push.

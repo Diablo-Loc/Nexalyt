@@ -2,6 +2,14 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
+    # Phase 03 fixed local metadata reader; this source pin does not grant runtime permission.
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs') {
+        $eventHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
+        if ($eventHash -cne 'BEDD2623B0FE3ACC36A48629329D619CAF9793AA6100CD29D68B450C15D372A1') { throw 'Windows diagnostics source drift: review channels, fields, bounds and cancellation.' }
+        return
+    } elseif ($Content -match '\bEventLogReader\b|\bEventLogQuery\b|System\.Diagnostics\.Eventing\.Reader') {
+        throw "Windows event access outside reviewed diagnostic source: $RelativePath"
+    }
     # Optional CPU helper. One-way local pipe and exact launched process identity.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/IntelCpuLiveSession.cs') {
         $canonicalCpu = $Content.Replace(([string][char]13 + [char]10),[string][char]10)
@@ -40,13 +48,13 @@ function Assert-NexalytNativeSource {
     # Benchmark UAC relay: fixed executable, bounded input, authenticated local pipes and owned process cleanup.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingEtwRelay.cpp') {
         $relayHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
-        if ($relayHash -cne 'FDCB43E4406B0C14E95DCC63E19ACA7E322FC0BD9A6CEF6FAC1B9DABB047CE44') { throw 'Gaming relay source drift: review launch, trust and cleanup.' }
+        if ($relayHash -cne 'C8734C065A50B901F1ED548DCF307066B21AA3305DBAD869DC79AB425BE23CD8') { throw 'Gaming relay source drift: review launch, trust and cleanup.' }
         return
     }
     # Phase 02 signed, fixed-version console. Only reads one selected PID through bounded stdout.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingCapture.cs') {
         $gamingSourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($gamingSourceHash -cne '1F5F389C74FFEECA25D8501A9E2B93D5119AED8E20D437D85048C6D244320DBA') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
+        if ($gamingSourceHash -cne 'EAA831F3B30289194E74BB94D5D03F9C2F945D36D18BE71D832458B9B91F079D') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
         return
     }
     $gamingDataSource = $RelativePath -cin @(

@@ -30,7 +30,7 @@ internal static class GamingCapture
     internal static bool IsValidDuration(int seconds) => seconds == 0 || seconds is >= MinimumCaptureSeconds and <= MaximumCaptureSeconds;
     private const int ErrorTextLimit = 4096;
     private const string RelayFile = "Nexalyt.GamingEtwRelay.exe";
-    private const string RelayHash = "2AE7580653688F01B23A3339A43B138FFB0ACC15C8463AD0E12437073C5EF169";
+    private const string RelayHash = "0B76F884A599D2043F5EFB20BC7134827265FB776590FAD38AEF42C7B79A71C9";
     private static readonly string ProtectedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nexalyt");
     private static readonly string InstalledUi = Path.Combine(ProtectedRoot, "ui");
 
@@ -84,7 +84,7 @@ internal static class GamingCapture
         var session = "Nexalyt-Gaming-" + Guid.NewGuid().ToString("N");
         var start = StartInfo(binary, output: true, "--process_id", target.ProcessId.ToString(CultureInfo.InvariantCulture),
             "--session_name", session, "--output_stdout", "--no_console_stats", "--no_track_input", "--no_track_gpu",
-            "--track_frame_type", "--track_etw_status", "--qpc_time", "--v2_metrics", "--terminate_on_proc_exit");
+            "--set_circular_buffer_size", "4096", "--track_frame_type", "--track_etw_status", "--qpc_time", "--v2_metrics", "--terminate_on_proc_exit");
         if (captureSeconds > 0) { start.ArgumentList.Add("--timed"); start.ArgumentList.Add(captureSeconds.ToString(CultureInfo.InvariantCulture)); start.ArgumentList.Add("--terminate_after_timed"); }
         if (stop.IsCompleted) { throw new OperationCanceledException(); }
         using var process = Process.Start(start) ?? throw new IOException("Không thể mở trình thu khung hình.");

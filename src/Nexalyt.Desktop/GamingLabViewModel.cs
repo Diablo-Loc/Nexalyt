@@ -70,6 +70,8 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
 {
     public IReadOnlyList<GamingProcessPoint> Processes { get; init; } = [];
     public long? CaptureStart { get; init; }
+    public DateTimeOffset? CaptureStartUtc { get; init; }
+    public double? ClockUncertaintySeconds { get; init; }
     public double DurationSeconds { get; init; }
     public string? EndEvent { get; init; }
     public string? ImportName { get; init; }
@@ -82,7 +84,7 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
         : Trace.EventsLost is not null && Trace.BuffersLost is not null && Trace.OverflowedPresents is not null ? "Không báo mất" : "Thiếu bộ đếm";
     public string Quality => Trace.LimitReached ? "Một phần dữ liệu: chạm giới hạn dòng."
         : Trace.HasKnownLoss || Trace.HasPreStopEtwSnapshot
-            ? $"ETW {(Trace.HasPreStopEtwSnapshot ? "kiểm tra trước Stop: " : "")}{LossCount(Trace.EventsLost)} sự kiện mất, {LossCount(Trace.BuffersLost)} buffer mất, {LossCount(Trace.OverflowedPresents)} present tràn."
+            ? $"ETW {(Trace.HasPreStopEtwSnapshot ? "kiểm tra trước Stop: " : "")}{LossCount(Trace.EventsLost)} sự kiện mất, {LossCount(Trace.BuffersLost)} buffer mất. PresentMon: {LossCount(Trace.OverflowedPresents)} present tràn trong toàn phiên thu (kể cả DWM); chưa xác định số frame game bị ảnh hưởng."
         : Trace.EventsLost is not null && Trace.BuffersLost is not null && Trace.OverflowedPresents is not null
             ? "Các mẫu không báo mất sự kiện ETW."
             : "Nguồn này không cung cấp đủ bộ đếm mất sự kiện ETW.";
@@ -600,12 +602,20 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         _captureStop = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var signal = _captureStop.Task;
         Notify(nameof(CanStop));
-        var started = new Progress<long>(timestamp => { _captureStarted = timestamp; UpdateCaptureTime(); });
+        (long Qpc, DateTimeOffset Utc, double Error)? clock = null;
+        var started = new Progress<long>(timestamp =>
+        {
+            var before = Stopwatch.GetTimestamp(); var utc = DateTimeOffset.UtcNow; var after = Stopwatch.GetTimestamp();
+            clock = (before + (after - before) / 2, utc, .25 + Stopwatch.GetElapsedTime(before, after).TotalSeconds / 2);
+            _captureStarted = timestamp; UpdateCaptureTime();
+        });
         return BeginAsync(async () =>
         {
             SetStatus("Đang bắt đầu thu khung hình cho " + target.Name + "…");
             var captured = await Task.Run(() => GamingCapture.RunAsync(target, duration, signal, elevated, started));
             SetPermissionMissing(false);
+            var endClockQpc = Stopwatch.GetTimestamp(); var endClockUtc = DateTimeOffset.UtcNow;
+            var mappedClock = MapCaptureClock(captured.StartedAt, clock, endClockQpc, endClockUtc);
             var hardware = ReadHardware(captured.StartedAt, captured.EndedAt);
             if (_intelSamples.Count > 0 && hardware.Timeline.Count > 0)
             {
@@ -637,6 +647,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 Publish(session with
                 {
                     CaptureStart = captured.StartedAt,
+                    CaptureStartUtc = mappedClock.Utc,
+                    ClockUncertaintySeconds = mappedClock.Error,
                     DurationSeconds = Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds,
                     Processes = Array.AsReadOnly(processPoints),
                     EndEvent = $"{Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds:0.0} s · " + (_stopEvent ?? captured.Status) + (_hardwareStride > 1 ? $" · Cảm biến được lấy mẫu thưa, khoảng {_hardwareStride} s; thống kê frame vẫn dùng toàn bộ khoảng nhận được." : ""),
@@ -807,6 +819,19 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Notify(nameof(CanStart)); Notify(nameof(CanTryWithPermission));
             Notify(nameof(CanStop));
         }
+    }
+
+    internal static (DateTimeOffset? Utc, double? Error) MapCaptureClock(long captureStart,
+        (long Qpc, DateTimeOffset Utc, double Error)? clock, long endQpc, DateTimeOffset endUtc)
+    {
+        if (clock is not { } anchor || captureStart < 0 || anchor.Qpc < captureStart || endQpc < anchor.Qpc ||
+            !double.IsFinite(anchor.Error) || anchor.Error is < 0 or > 1) { return (null, null); }
+        var delay = Stopwatch.GetElapsedTime(captureStart, anchor.Qpc).TotalSeconds;
+        if (delay > .5 || 1 + anchor.Error + delay > 2 || delay > (anchor.Utc - DateTimeOffset.MinValue).TotalSeconds) { return (null, null); }
+        var elapsed = Stopwatch.GetElapsedTime(anchor.Qpc, endQpc).TotalSeconds;
+        if (elapsed > (DateTimeOffset.MaxValue - anchor.Utc).TotalSeconds || Math.Abs((endUtc - anchor.Utc.AddSeconds(elapsed)).TotalSeconds) > 1)
+        { return (null, null); }
+        return (anchor.Utc.AddSeconds(-delay), 1 + anchor.Error + delay);
     }
 
     private static GamingSessionView BuildSession(GamingTrace trace, string source, GamingHardwareSummary hardware)

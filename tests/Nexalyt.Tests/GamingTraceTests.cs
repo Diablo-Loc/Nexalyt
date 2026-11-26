@@ -16,6 +16,21 @@ public sealed class GamingTraceTests
     }
 
     [TestMethod]
+    public void PresentMonOverflowIsNotClearedByZeroKernelLossCounters()
+    {
+        var trace = new GamingTrace([], 0, null, null, null, false);
+        var result = GamingCapture.ApplyFinalLoss(trace, "NEXALYT_ETW_PRESTOP 0 0\nwarning: 282 overflowed present events detected.\n", fromRelay: true);
+        Assert.AreEqual(0u, result.EventsLost);
+        Assert.AreEqual(0u, result.BuffersLost);
+        Assert.AreEqual(282u, result.OverflowedPresents);
+        Assert.IsTrue(result.HasKnownLoss);
+        Assert.IsTrue(result.UnlocatedLoss);
+        var session = new GamingSessionView("fixture", "test", result, [], new(0, null, null, null), DateTimeOffset.UtcNow);
+        StringAssert.Contains(session.Quality, "toàn phiên thu");
+        StringAssert.Contains(session.Quality, "chưa xác định số frame game");
+    }
+
+    [TestMethod]
     public async Task GeminiHttpFailuresAreBoundedAndNeverAutomaticallyResent()
     {
         foreach (var code in new[] { 400, 401, 403, 404, 408, 429, 500, 503, 504 })

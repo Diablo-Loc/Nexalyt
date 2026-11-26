@@ -16,6 +16,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private GamingLabView? _gamingLabPage;
+    private DiagnosticsView? _diagnosticsPage;
     private readonly WindowChrome _windowChrome;
     private WindowState? _fullScreenRestoreState;
     private Button? _systemInformationEntryButton;
@@ -357,6 +358,11 @@ public partial class MainWindow : Window
             if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
             _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
             _viewModel.SetLiveTrendVisible(LiveTab.IsSelected);
+            if (RecommendationsTab.IsSelected && _diagnosticsPage is null)
+            {
+                _diagnosticsPage = new DiagnosticsView(_viewModel, () => _gamingLabPage?.DiagnosticContext ?? (null, null));
+                RecommendationsTab.Content = _diagnosticsPage;
+            }
             if (GamingTab.IsSelected && _gamingLabPage is null)
             {
                 _gamingLabPage = new GamingLabView();
@@ -1153,6 +1159,7 @@ public partial class MainWindow : Window
         }
 
         _closing = true;
+        _diagnosticsPage?.Dispose();
         var gamingStop = _gamingLabPage?.StopForCloseAsync() ?? Task.CompletedTask;
         DetachPowerEvents();
         _freshnessTimer.Stop();

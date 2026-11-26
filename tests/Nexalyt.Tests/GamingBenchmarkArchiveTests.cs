@@ -19,6 +19,34 @@ public sealed class GamingBenchmarkArchiveTests
     }
 
     [TestMethod]
+    public void CaptureClockRejectsMissingLateOrJumpedWallClockAnchors()
+    {
+        var utc = DateTimeOffset.UtcNow;
+        var start = Stopwatch.Frequency;
+        var clock = (Qpc: start, Utc: utc, Error: .25);
+        var mapped = GamingLabViewModel.MapCaptureClock(start, clock, start + 10 * Stopwatch.Frequency, utc.AddSeconds(10));
+        Assert.AreEqual(utc, mapped.Utc); Assert.AreEqual(1.25, mapped.Error);
+        Assert.IsNull(GamingLabViewModel.MapCaptureClock(start, null, start, utc).Utc);
+        Assert.IsNull(GamingLabViewModel.MapCaptureClock(start, clock, start + 10 * Stopwatch.Frequency, utc.AddSeconds(15)).Utc);
+        Assert.IsNull(GamingLabViewModel.MapCaptureClock(start, (start + Stopwatch.Frequency, utc, .25), start + 2 * Stopwatch.Frequency, utc.AddSeconds(1)).Utc);
+    }
+
+    [TestMethod]
+    public async Task VersionTwoKeepsOptionalClockAndLegacyArchivesHaveNoInferredClock()
+    {
+        var snapshot = Snapshot();
+        Assert.IsNull(snapshot.ToSession("legacy").CaptureStartUtc);
+        var upgraded = snapshot with { Schema = 2, CaptureStartUtc = DateTimeOffset.UtcNow.AddSeconds(-20), ClockUncertaintySeconds = 1.25 };
+        using var bytes = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(bytes, upgraded);
+        var reopened = (await GamingBenchmarkArchive.ReadAsync(bytes)).ToSession("new");
+        Assert.AreEqual(upgraded.CaptureStartUtc, reopened.CaptureStartUtc);
+        Assert.AreEqual(1.25, reopened.ClockUncertaintySeconds);
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { CaptureStartUtc = DateTimeOffset.UtcNow, ClockUncertaintySeconds = 1 }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (upgraded with { ClockUncertaintySeconds = double.NaN }).Validate());
+    }
+
+    [TestMethod]
     public async Task RoundTripKeepsMetricsSensorsProcessesAndUnknownLoss()
     {
         var snapshot = Snapshot();
@@ -58,7 +86,7 @@ public sealed class GamingBenchmarkArchiveTests
     public async Task UnknownSchemaAndNonFiniteSensorTimesAreRejectedBeforeWriting()
     {
         using var bytes = new MemoryStream();
-        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GamingBenchmarkArchive.WriteAsync(bytes, Snapshot() with { Schema = 2 }));
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GamingBenchmarkArchive.WriteAsync(bytes, Snapshot() with { Schema = 99 }));
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GamingBenchmarkArchive.WriteAsync(bytes, Snapshot() with { Hardware = [new(double.NaN, null, null, null, null, null, null, null)] }));
         Assert.AreEqual(0, bytes.Length);
     }

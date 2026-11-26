@@ -37,6 +37,7 @@ public partial class GamingLabView : UserControl
     }
     private readonly Dictionary<GamingStreamView, Conversation> _conversations = new(ReferenceEqualityComparer.Instance);
     private Conversation _conversation = new();
+    internal (GamingSessionView? Session, GamingStreamView? Stream) DiagnosticContext => (_model?.AnalysisSession, _model?.AnalysisStream);
     internal bool IsCapturing => _model?.IsCapturing == true;
 
     private readonly System.Windows.Threading.DispatcherTimer _captureTimer = new() { Interval = TimeSpan.FromSeconds(1) };
