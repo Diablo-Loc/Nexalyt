@@ -3,6 +3,20 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:Nexalyt.Desktop">
  <UserControl.Resources>
+  <Style TargetType="{x:Type ScrollBar}">
+   <Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="10"/><Setter Property="Background" Value="#0A1725"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type ScrollBar}">
+    <Border Background="{TemplateBinding Background}" CornerRadius="5" Margin="1,0">
+     <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical"
+      Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}"
+      Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+      <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb MinHeight="24"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="Handle" Background="#3B586F" CornerRadius="4" Margin="1,0"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Handle" Property="Background" Value="#5B8BA6"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="Handle" Property="Background" Value="#48C8DD"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+     </Track>
+    </Border>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <SolidColorBrush x:Key="Ink" Color="#EDF4FF"/><SolidColorBrush x:Key="Muted" Color="#AFC2DA"/>
   <LinearGradientBrush x:Key="PanelFill" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#12243A"/><GradientStop Color="#0A1524" Offset="1"/></LinearGradientBrush>
   <Style x:Key="Panel" TargetType="Border"><Setter Property="Background" Value="{StaticResource PanelFill}"/><Setter Property="BorderBrush" Value="#29455E"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="16"/></Style>
@@ -13,10 +27,31 @@
    <Setter Property="Background" Value="#17314A"/><Setter Property="Foreground" Value="#DFEEFF"/><Setter Property="BorderBrush" Value="#335675"/><Setter Property="Padding" Value="12,8"/><Setter Property="Margin" Value="0,0,8,0"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#4CDCEC"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#C5A4FF"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value=".45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style TargetType="TabItem"><Setter Property="Margin" Value="0,0,12,0"/><Setter Property="Padding" Value="18,11"/><Setter Property="Foreground" Value="#B9D5EE"/><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="B" Background="#14273E" BorderBrush="#294962" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter ContentSource="Header"/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="#08445A"/><Setter TargetName="B" Property="BorderBrush" Value="#22E0F1"/><Setter Property="Foreground" Value="#79F4FF"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderThickness" Value="2"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  <Style TargetType="TabItem">
+   <Setter Property="Margin" Value="0,0,10,0"/><Setter Property="Padding" Value="14,0"/>
+   <Setter Property="Height" Value="36"/><Setter Property="Foreground" Value="#B8CADF"/>
+   <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="VerticalContentAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+    <Grid SnapsToDevicePixels="True">
+     <Border x:Name="Frame" CornerRadius="7" BorderBrush="#29445E" BorderThickness="1">
+      <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#182D44"/><GradientStop Color="#102034" Offset="1"/></LinearGradientBrush></Border.Background>
+     </Border>
+     <Border x:Name="InnerRim" CornerRadius="6" BorderBrush="#204A657D" BorderThickness="1" Margin="1" IsHitTestVisible="False"/>
+     <ContentPresenter ContentSource="Header" Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsSelected" Value="True">
+      <Setter Property="Foreground" Value="#63F4FF"/><Setter TargetName="Frame" Property="BorderBrush" Value="#15D8F1"/>
+      <Setter TargetName="Frame" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#10586D"/><GradientStop Color="#073044" Offset=".55"/><GradientStop Color="#0A4356" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+      <Setter TargetName="InnerRim" Property="BorderBrush" Value="#3948E8FA"/>
+     </Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="InnerRim" Property="BorderBrush" Value="#6681D8EB"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="InnerRim" Property="BorderBrush" Value="#D2BCFF"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style TargetType="ListBoxItem"><Setter Property="AutomationProperties.Name" Value="{Binding Title}"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="12"/><Setter Property="Margin" Value="0,0,0,8"/>
+  <Style TargetType="ListBoxItem"><Setter Property="AutomationProperties.Name" Value="{Binding Title}"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="10,9"/><Setter Property="Margin" Value="0,0,4,6"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="B" Background="#11283E" BorderBrush="#263F58" BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="#0C374B"/><Setter TargetName="B" Property="BorderBrush" Value="#2EE4EF"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#6C9EC5"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderThickness" Value="2"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="#E1EFFF"/><Setter Property="Background" Value="#14283F"/><Setter Property="Padding" Value="10,7"/></Style>
@@ -27,7 +62,7 @@
   <Style x:Key="Evidence" TargetType="Expander"><Setter Property="Foreground" Value="#DCEEFF"/><Setter Property="FontSize" Value="15"/><Setter Property="Margin" Value="0,12,0,0"/><Setter Property="MaxHeight" Value="220"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander"><Border Style="{StaticResource Panel}" Padding="14,10"><DockPanel><ToggleButton x:Name="HeaderSite" DockPanel.Dock="Top" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Foreground="#DEEEFF" HorizontalContentAlignment="Stretch"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" Padding="2,4"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="26"/></Grid.ColumnDefinitions><ContentPresenter Content="{TemplateBinding Content}"/><TextBlock Grid.Column="1" Text="⌄" FontSize="20" Foreground="#B4D5EF"/></Grid></Border></ControlTemplate></ToggleButton.Template><ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/></ToggleButton><ScrollViewer x:Name="Details" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,12,0,0"><ContentPresenter/></ScrollViewer></DockPanel></Border><ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Details" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
-  <DataTemplate x:Key="FindingRow"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition/></Grid.ColumnDefinitions><TextBlock Text="&#xE9CE;" Style="{StaticResource Icon}" Foreground="#7DC9FF" FontSize="20" VerticalAlignment="Top" Margin="0,3,8,0"/><StackPanel Grid.Column="1"><TextBlock Text="{Binding Title}" Style="{StaticResource Heading}" FontSize="14"/><TextBlock Text="{Binding Badge}" Style="{StaticResource Body}" FontSize="12" Foreground="#7CDACF" Margin="0,5,0,0"/></StackPanel></Grid></DataTemplate>
+  <DataTemplate x:Key="FindingRow"><Grid ToolTip="{Binding Badge}"><Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition/></Grid.ColumnDefinitions><TextBlock Text="&#xE9CE;" Style="{StaticResource Icon}" Foreground="#7DC9FF" FontSize="18" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource Heading}" FontSize="13" LineHeight="19" VerticalAlignment="Center"/></Grid></DataTemplate>
   <DataTemplate x:Key="Actions"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
    <StackPanel><TextBlock Text="Nên thử gì trước?" Style="{StaticResource Heading}" Foreground="#50E5C0" Margin="0,0,0,6"/><TextBlock Text="{Binding FirstStep}" Style="{StaticResource Body}" Foreground="#D7EAE7"/></StackPanel>
    <StackPanel Grid.Column="2"><TextBlock Text="Cách kiểm chứng" Style="{StaticResource Heading}" Foreground="#83CFFF" Margin="0,0,0,6"/><TextBlock Text="{Binding Verify}" Style="{StaticResource Body}"/></StackPanel></Grid></DataTemplate>
@@ -49,33 +84,61 @@
  </UserControl.Resources>
  <Grid Margin="3,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
   <WrapPanel Margin="0,0,0,16" VerticalAlignment="Center"><TextBlock Text="&#xE95E;" Style="{StaticResource Icon}" Foreground="#9BC9FF" FontSize="30"/><TextBlock Text="Diagnostics" Foreground="#F0F6FF" FontSize="29" FontWeight="SemiBold" Margin="0,0,20,0"/><TextBlock Text="Hiểu vấn đề · xem bằng chứng · thử an toàn · kiểm chứng lại" Style="{StaticResource Body}" VerticalAlignment="Center" Foreground="#BCD3E9"/></WrapPanel>
-  <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
-   <TabItem><TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"/><TextBlock Text="Chẩn đoán toàn hệ thống" VerticalAlignment="Center"/></StackPanel></TabItem.Header>
-    <Grid Margin="0,16,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <Border Style="{StaticResource Panel}" BorderBrush="{Binding SystemAccent}" Padding="16,12">
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="170"/><ColumnDefinition/><ColumnDefinition Width="280"/></Grid.ColumnDefinitions>
-       <Grid Width="150" Height="112" ToolTip="Kim biểu thị nhóm trạng thái, không phải điểm sức khỏe hoặc tỷ lệ máy đã kiểm tra." AutomationProperties.Name="{Binding SystemAssessment}">
-        <Path Data="M 17,80 A 58,58 0 1 1 133,80" Stroke="#2B4054" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-        <Path Data="M 17,80 A 58,58 0 0 1 75,22" Stroke="#39BCD4" StrokeThickness="9" Opacity=".65"/>
-        <Path Data="M 75,22 A 58,58 0 0 1 133,80" Stroke="#FFB451" StrokeThickness="9" Opacity=".65"/>
-        <Path Data="M 75,80 L 75,38" Stroke="{Binding SystemAccent}" StrokeThickness="3" StrokeEndLineCap="Round"><Path.RenderTransform><RotateTransform Angle="{Binding GaugeAngle}" CenterX="75" CenterY="80"/></Path.RenderTransform></Path>
-        <Ellipse Width="11" Height="11" Fill="{Binding SystemAccent}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,74,0,0"/>
-        <TextBlock Text="PHẠM VI CÓ GIỚI HẠN" Foreground="#AFC5DD" FontSize="9" HorizontalAlignment="Center" VerticalAlignment="Bottom"/>
+  <TabControl x:Name="DiagnosticsTabs" SelectionChanged="DiagnosticsTabChanged" Grid.Row="1" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+   <TabControl.Template><ControlTemplate TargetType="TabControl"><Grid KeyboardNavigation.TabNavigation="Local">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <WrapPanel IsItemsHost="True" KeyboardNavigation.TabIndex="0" Margin="0,1,0,1"/>
+    <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1" ContentSource="SelectedContent" Margin="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+   </Grid></ControlTemplate></TabControl.Template>
+   <TabItem><TabItem.Header><StackPanel Orientation="Horizontal"><Viewbox Width="19" Height="19" Margin="0,0,8,0"><Path Width="24" Height="24" Data="M3,4 L21,4 21,16 3,16 Z M12,16 L12,21 M7,21 L17,21" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Viewbox><TextBlock Text="Chẩn đoán toàn hệ thống" VerticalAlignment="Center"/></StackPanel></TabItem.Header>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Padding="0,0,8,0" Margin="0,12,0,0" CanContentScroll="False"><Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Mode=OneWay}"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Border Style="{StaticResource Panel}" BorderBrush="{Binding SystemAccent}" Padding="20,16">
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition/><ColumnDefinition Width="270"/></Grid.ColumnDefinitions>
+       <Grid Width="200" Height="154" Margin="0,0,20,0" ToolTip="{Binding SystemAssessmentMethod}" AutomationProperties.Name="{Binding SystemAssessment}">
+        <Ellipse Width="140" Height="140" VerticalAlignment="Top" Margin="0,9,0,0" Stroke="#172C40" StrokeThickness="1"/>
+        <Path Data="M 22,103 A 78,78 0 0 1 43,52" Stroke="#43DEB2" StrokeThickness="10" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        <Path Data="M 48,47 A 78,78 0 0 1 96,27" Stroke="#F3CB64" StrokeThickness="10" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        <Path Data="M 104,27 A 78,78 0 0 1 152,47" Stroke="#FF9D58" StrokeThickness="10" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        <Path Data="M 157,52 A 78,78 0 0 1 178,103" Stroke="#FF7684" StrokeThickness="10" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        <Path Data="M 32,103 L38,103 M52,54 L57,59 M100,37 L100,44 M148,54 L143,59 M168,103 L162,103" Stroke="#879FB7" StrokeThickness="1.5"/>
+        <TextBlock Text="ĐÁNH GIÁ" FontSize="9" FontWeight="SemiBold" Foreground="#819AB3" HorizontalAlignment="Center" Margin="0,64,0,0" VerticalAlignment="Top"/>
+        <Path Data="M 100,105 L100,47" Stroke="{Binding SystemAccent}" StrokeThickness="3" StrokeEndLineCap="Round" Opacity="{Binding GaugeNeedleOpacity}"><Path.RenderTransform><RotateTransform Angle="{Binding GaugeAngle}" CenterX="100" CenterY="105"/></Path.RenderTransform></Path>
+        <Ellipse Width="17" Height="17" Fill="#0D1C2C" Stroke="{Binding SystemAccent}" StrokeThickness="2" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,96.5,0,0"/>
+        <Ellipse Width="5" Height="5" Fill="{Binding SystemAccent}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,102.5,0,0"/>
+        <TextBlock Text="Không phải điểm sức khỏe" Foreground="#8FA6BD" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
        </Grid>
-       <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="2,0,20,0"><TextBlock Text="Tóm tắt tình trạng hệ thống" Style="{StaticResource Body}"/><TextBlock Text="{Binding SystemAssessment}" FontSize="27" FontWeight="SemiBold" Foreground="{Binding SystemAccent}" TextWrapping="Wrap" Margin="0,3,0,5"/><TextBlock Text="{Binding SystemAssessmentNote}" Style="{StaticResource Body}"/></StackPanel>
-       <Border Grid.Column="2" BorderBrush="#395164" BorderThickness="1,0,0,0" Padding="18,0,0,0"><StackPanel VerticalAlignment="Center"><TextBlock Text="Phạm vi bằng chứng" Style="{StaticResource Heading}"/><TextBlock Text="{Binding SystemCoverage}" Style="{StaticResource Body}" FontSize="12" MaxHeight="68" TextTrimming="CharacterEllipsis" Margin="0,6,0,0" ToolTip="{Binding SystemCoverage}"/></StackPanel></Border>
+       <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,24,0" ToolTip="{Binding SystemAssessmentMethod}">
+        <TextBlock Text="Tóm tắt tình trạng hệ thống" Style="{StaticResource Body}" Foreground="#ABC2D8"/>
+        <TextBlock Text="{Binding SystemAssessment}" FontSize="27" FontWeight="SemiBold" Foreground="{Binding SystemAccent}" TextWrapping="Wrap" Margin="0,4,0,7"/>
+        <TextBlock Text="{Binding SystemAssessmentNote}" Style="{StaticResource Body}"/>
+        <WrapPanel Margin="0,14,0,0">
+         <TextBlock Text="● Ổn định" Foreground="#43DEB2" FontSize="11" Margin="0,0,14,4"/>
+         <TextBlock Text="● Chú ý" Foreground="#F3CB64" FontSize="11" Margin="0,0,14,4"/>
+         <TextBlock Text="● Ưu tiên" Foreground="#FF9D58" FontSize="11" Margin="0,0,14,4"/>
+         <TextBlock Text="● Nghiêm trọng" Foreground="#FF7684" FontSize="11" Margin="0,0,0,4"/>
+        </WrapPanel>
+       </StackPanel>
+       <Border Grid.Column="2" BorderBrush="#294359" BorderThickness="1,0,0,0" Padding="22,0,0,0">
+        <StackPanel VerticalAlignment="Center" ToolTip="{Binding SystemCoverageExplanation}">
+         <TextBlock Text="Độ đầy đủ dữ liệu" Style="{StaticResource Heading}" FontSize="14"/>
+         <DockPanel Margin="0,5,0,7"><TextBlock Text="{Binding SystemCoveragePercentText}" FontSize="31" FontWeight="SemiBold" Foreground="#70DFEF"/><TextBlock Text="{Binding SystemCoverageCount}" Foreground="#A9BFD4" FontSize="11" VerticalAlignment="Bottom" Margin="10,0,0,7" TextWrapping="Wrap"/></DockPanel>
+         <ProgressBar Value="{Binding SystemCoveragePercent, Mode=OneWay}" Maximum="100" Height="5" Foreground="#43CBDD" Background="#20374A" BorderThickness="0"/>
+         <TextBlock Text="CPU · RAM · dung lượng · nhật ký" Style="{StaticResource Body}" FontSize="11" Margin="0,8,0,0"/>
+         <TextBlock Text="Trong phạm vi kiểm tra hiện có" Style="{StaticResource Body}" Foreground="#809CB7" FontSize="11"/>
+        </StackPanel>
+       </Border>
       </Grid>
      </Border>
      <DockPanel Grid.Row="1" Margin="0,10,0,12"><WrapPanel DockPanel.Dock="Right"><Button Content="Phân tích số đo" Click="AnalyzeSystem" Style="{StaticResource Action}"/><Button Content="Đọc nhật ký · 7 ngày" Click="ReadEvents" IsEnabled="{Binding CanRead}" Style="{StaticResource Action}" Margin="0"/></WrapPanel><TextBlock Text="{Binding SystemStatus}" Style="{StaticResource Body}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/></DockPanel>
-     <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <Border Style="{StaticResource Panel}" Padding="12"><DockPanel><StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,2,0,14"><TextBlock Text="&#xE8FD;" Style="{StaticResource Icon}" Foreground="#C4A0FF"/><StackPanel><TextBlock Text="Vấn đề &amp; giới hạn" Style="{StaticResource Heading}"/><TextBlock Text="{Binding SystemFindingCount}" Style="{StaticResource Body}" FontSize="12"/></StackPanel></StackPanel><ListBox ItemsSource="{Binding SystemFindings}" SelectedItem="{Binding SystemSelection, Mode=TwoWay}" ItemTemplate="{StaticResource FindingRow}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Chọn vấn đề hệ thống"/></DockPanel></Border>
+     <Grid Grid.Row="2" MinHeight="320"><Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Panel}" Padding="12"><DockPanel><StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,2,0,14"><TextBlock Text="&#xE8FD;" Style="{StaticResource Icon}" Foreground="#C4A0FF"/><StackPanel><TextBlock Text="Vấn đề &amp; giới hạn" Style="{StaticResource Heading}"/><TextBlock Text="{Binding SystemFindingCount}" Style="{StaticResource Body}" FontSize="12"/></StackPanel></StackPanel><ListBox ItemsSource="{Binding SystemFindings}" SelectedItem="{Binding SystemSelection, Mode=TwoWay}" ItemTemplate="{StaticResource FindingRow}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Chọn vấn đề hệ thống"/></DockPanel></Border>
       <Border Grid.Column="2" Style="{StaticResource Panel}"><ContentControl Content="{Binding SystemSelection}" ContentTemplate="{StaticResource SystemDetail}"/></Border>
      </Grid>
      <Expander Grid.Row="3" Style="{StaticResource Evidence}" Header="Bằng chứng &amp; chi tiết kỹ thuật"><StackPanel><TextBlock Text="{Binding EventStatus}" Style="{StaticResource Body}" Foreground="#98B9D8" Margin="0,0,0,10"/><ContentControl Content="{Binding SystemSelection}" ContentTemplate="{StaticResource Technical}"/></StackPanel></Expander>
-    </Grid>
+    </Grid></ScrollViewer>
    </TabItem>
-   <TabItem><TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"/><TextBlock Text="Điều tra hiệu năng game" VerticalAlignment="Center"/></StackPanel></TabItem.Header>
-    <Grid Margin="0,16,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="1.1*"/><RowDefinition Height="12"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <TabItem><TabItem.Header><StackPanel Orientation="Horizontal"><Viewbox Width="21" Height="19" Margin="0,0,8,0"><Path Width="26" Height="24" Data="M8,6 C5,6 4,8 3,12 L1.5,18 C1,21 3.5,22 5.5,20 L9,16 L17,16 20.5,20 C22.5,22 25,21 24.5,18 L23,12 C22,8 21,6 18,6 Z M6,10 L6,14 M4,12 L8,12 M18,10 L18,10.2 M21,13 L21,13.2" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Viewbox><TextBlock Text="Điều tra hiệu năng game" VerticalAlignment="Center"/></StackPanel></TabItem.Header>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Padding="0,0,8,0" Margin="0,12,0,0" CanContentScroll="False"><Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Mode=OneWay}"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="1.1*" MinHeight="205"/><RowDefinition Height="12"/><RowDefinition MinHeight="130"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <Border Style="{StaticResource Panel}" Padding="12,10"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel Margin="0,0,14,0"><TextBlock Text="Phiên đang xem" Style="{StaticResource Body}" FontSize="12" Margin="0,0,0,5"/><Button Click="OpenArchive" IsEnabled="{Binding CanRead}" Style="{StaticResource Action}" HorizontalContentAlignment="Left" AutomationProperties.Name="Chọn phiên benchmark từ tệp"><TextBlock Text="{Binding GameName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding GameName}" MaxWidth="360"/></Button></StackPanel>
       <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="{Binding GameFrameCount}" Style="{StaticResource Heading}"/><WrapPanel Margin="0,5,0,0"><TextBlock Text="{Binding GameSensorCount}" Style="{StaticResource Body}" FontSize="12" Foreground="#BFA2F7" Margin="0,0,16,0"/><TextBlock Text="{Binding GameProcessCount}" Style="{StaticResource Body}" FontSize="12"/></WrapPanel></StackPanel>
@@ -84,7 +147,7 @@
      <Border Grid.Row="2" Style="{StaticResource Panel}" BorderBrush="#7148AC" Padding="14"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/><ColumnDefinition Width="1.15*"/></Grid.ColumnDefinitions>
       <Border CornerRadius="10" BorderBrush="#A369E7" BorderThickness="1" Padding="12" Margin="0,0,18,0"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#382354"/><GradientStop Color="#17233B" Offset="1"/></LinearGradientBrush></Border.Background><StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding GameSpikeValue}" FontSize="31" FontWeight="SemiBold" Foreground="#E2C6FF" HorizontalAlignment="Center"/><TextBlock Text="{Binding GameSpikePosition}" Style="{StaticResource Heading}" FontSize="15" HorizontalAlignment="Center" Margin="0,9,0,0"/></StackPanel></Border>
       <StackPanel Grid.Column="1" Margin="0,0,18,0" VerticalAlignment="Center"><TextBlock Text="Sự kiện đang xem" Style="{StaticResource Body}" FontSize="12" Foreground="#9EBAD4" Margin="0,0,0,6"/><ComboBox ItemsSource="{Binding GameFindings}" SelectedItem="{Binding GameSelection, Mode=TwoWay}" Style="{StaticResource Choice}" AutomationProperties.Name="Chọn spike hoặc nhận định trong phiên" Margin="0,0,0,10"/><TextBlock Text="{Binding GameSelection.Summary, TargetNullValue='Chọn một phiên để xem game gặp hiện tượng gì và bằng chứng tương ứng.'}" Style="{StaticResource Body}" MaxHeight="88" TextTrimming="CharacterEllipsis" ToolTip="{Binding GameSelection.Summary}"/></StackPanel>
-      <Border Grid.Column="2" BorderBrush="#29465E" BorderThickness="1" CornerRadius="9" Padding="8"><DockPanel><TextBlock Text="Frametime · ms" Style="{StaticResource Body}" Foreground="#A7DDF3" FontSize="12" DockPanel.Dock="Top"/><local:GamingFrameChart Series="{Binding GameSeries}" CaptureStart="{Binding GameCaptureStart}" CaptureDuration="{Binding GameDuration}" Spikes="{Binding SelectedGameFrames}" IncludeAllSpikeMarkers="False" MinHeight="75" AutomationProperties.Name="Bối cảnh frametime từ phiên thật"/></DockPanel></Border>
+      <Border Grid.Column="2" BorderBrush="#29465E" BorderThickness="1" CornerRadius="9" Padding="8"><DockPanel><TextBlock Text="Frametime · ms" Style="{StaticResource Body}" Foreground="#A7DDF3" FontSize="12" DockPanel.Dock="Top"/><local:GamingFrameChart Series="{Binding GameSeries}" CaptureStart="{Binding GameCaptureStart}" CaptureDuration="{Binding GameDuration}" Spikes="{Binding SelectedGameFrames}" IncludeAllSpikeMarkers="False" MinHeight="125" AutomationProperties.Name="Bối cảnh frametime từ phiên thật"/></DockPanel></Border>
      </Grid></Border>
      <Border Grid.Row="4" Style="{StaticResource Panel}" Padding="14"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <StackPanel Margin="0,0,18,0"><TextBlock Text="Thời điểm" Style="{StaticResource Heading}" Foreground="#A9D6F4"/><TextBlock Text="{Binding GameSpikePosition}" Style="{StaticResource Body}" Margin="0,8,0,0"/><TextBlock Text="{Binding GameSelection.Badge}" Style="{StaticResource Body}" FontSize="12" Foreground="#A8C1DA" Margin="0,8,0,0"/></StackPanel>
@@ -93,8 +156,9 @@
      </Grid></Border>
      <Border Grid.Row="5" Background="#10352F" BorderBrush="#226D60" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,12,0,0" MaxHeight="170"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><TextBlock Text="{Binding GameQualityNote}" Style="{StaticResource Body}" FontSize="12" Foreground="#ECC579" Margin="0,0,0,10"/><ContentControl Content="{Binding GameSelection}" ContentTemplate="{StaticResource Actions}"/></StackPanel></ScrollViewer></Border>
      <Expander Grid.Row="6" Style="{StaticResource Evidence}" Header="Bằng chứng, nguồn đo &amp; giới hạn"><StackPanel><TextBlock Text="{Binding GameStatus}" Style="{StaticResource Body}" Foreground="#96B8D8" Margin="0,0,0,10"/><TextBlock Text="{Binding GameSelection.Summary}" Style="{StaticResource Body}" Margin="0,0,0,10"/><ContentControl Content="{Binding GameSelection}" ContentTemplate="{StaticResource Technical}"/></StackPanel></Expander>
-    </Grid>
+    </Grid></ScrollViewer>
    </TabItem>
   </TabControl>
+  <local:DiagnosticsChatView x:Name="Assistant" Grid.RowSpan="2" Panel.ZIndex="50"/>
  </Grid>
 </UserControl>

@@ -8,6 +8,38 @@ namespace Nexalyt.Tests;
 public sealed class DiagnosticsTests
 {
     [TestMethod]
+    public void AssistantHistoryIsBoundedAndSeparateFromDiagnosis()
+    {
+        var conversation = new DiagnosticsConversation();
+        for (var i = 0; i < 100; i++) { conversation.Add(new("fixture", new string('x', 1500))); }
+        Assert.IsTrue(conversation.Messages.Count <= 24);
+        Assert.IsTrue(conversation.Messages.Sum(m => m.Text.Length) <= 24000);
+        var otherTab = new DiagnosticsConversation();
+        Assert.AreEqual(0, otherTab.Messages.Count);
+        var message = new DiagnosticsChatMessage("GEMINI", "* **Bằng chứng:** 2 mẫu");
+        Assert.AreEqual("GEMINI", message.ToString());
+        Assert.AreEqual("• Bằng chứng: 2 mẫu", message.DisplayText);
+    }
+
+    [TestMethod]
+    public async Task AssistantContextKeepsUnavailableEvidenceExplicitWithoutInventingGame()
+    {
+        var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(source, () => (null, null));
+        model.AnalyzeSystem();
+        var system = model.ChatContext(true);
+        Assert.IsTrue(system.System);
+        using var json = System.Text.Json.JsonDocument.Parse(system.Evidence);
+        Assert.AreEqual("Chưa đủ dữ liệu", json.RootElement.GetProperty("status").GetString());
+        var game = model.ChatContext(false);
+        Assert.IsFalse(game.System);
+        using var gameJson = System.Text.Json.JsonDocument.Parse(game.Evidence);
+        Assert.AreEqual(System.Text.Json.JsonValueKind.Null, gameJson.RootElement.GetProperty("benchmark").ValueKind);
+        Assert.IsTrue(system.Evidence.Length < 12000);
+        await source.DisposeAsync();
+    }
+
+    [TestMethod]
     public async Task PresentationDoesNotInventHealthOrSessionMeasurements()
     {
         var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
@@ -90,7 +122,25 @@ public sealed class DiagnosticsTests
             {
                 var model = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
                 using var view = new DiagnosticsView(model, () => (null, null));
-                view.Measure(new System.Windows.Size(1200, 760));
+                var size = new System.Windows.Size(1200, 760);
+                view.Measure(size);
+                view.Arrange(new System.Windows.Rect(size));
+                view.UpdateLayout();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { },
+                    System.Windows.Threading.DispatcherPriority.ContextIdle);
+                var pending = new Stack<System.Windows.DependencyObject>();
+                pending.Push(view);
+                System.Windows.Controls.ProgressBar? coverage = null;
+                while (pending.TryPop(out var node))
+                {
+                    if (node is System.Windows.Controls.ProgressBar bar) { coverage = bar; break; }
+                    for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                    { pending.Push(System.Windows.Media.VisualTreeHelper.GetChild(node, i)); }
+                }
+                Assert.IsNotNull(coverage, "Coverage control must be realized, not just parse as XAML.");
+                Assert.AreEqual(System.Windows.Data.BindingMode.OneWay,
+                    System.Windows.Data.BindingOperations.GetBinding(coverage, System.Windows.Controls.Primitives.RangeBase.ValueProperty)?.Mode);
+                Assert.AreEqual(0d, coverage.Value);
                 model.DisposeAsync().AsTask().GetAwaiter().GetResult();
             }
             catch (Exception failure) { error = failure; }

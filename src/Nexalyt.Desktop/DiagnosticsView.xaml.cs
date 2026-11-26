@@ -9,9 +9,15 @@ public partial class DiagnosticsView : UserControl, IDisposable
     private readonly DiagnosticsViewModel _model;
     internal DiagnosticsView(MainViewModel sources, Func<(GamingSessionView? Session, GamingStreamView? Stream)> currentGame)
     {
-        InitializeComponent(); _model = new(sources, currentGame); DataContext = _model; _model.AnalyzeSystem();
+        InitializeComponent(); _model = new(sources, currentGame); DataContext = _model; _model.PropertyChanged += ModelChanged; _model.AnalyzeSystem(); RefreshAssistant();
     }
-    public void Dispose() { _model.Dispose(); GC.SuppressFinalize(this); }
+    public void Dispose() { _model.PropertyChanged -= ModelChanged; Assistant.Dispose(); _model.Dispose(); GC.SuppressFinalize(this); }
+    private void ModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    { if (args.PropertyName is nameof(DiagnosticsViewModel.SystemSelection) or nameof(DiagnosticsViewModel.GameSelection) or nameof(DiagnosticsViewModel.SystemStatus) or nameof(DiagnosticsViewModel.GameStatus)) { RefreshAssistant(); } }
+    private void RefreshAssistant()
+    { if (_model is not null && Assistant is not null) { Assistant.SetContext(_model.ChatContext(DiagnosticsTabs.SelectedIndex == 0)); } }
+    private void DiagnosticsTabChanged(object sender, SelectionChangedEventArgs args)
+    { if (ReferenceEquals(args.Source, DiagnosticsTabs)) { RefreshAssistant(); } }
     private void AnalyzeSystem(object sender, RoutedEventArgs args) => _model.AnalyzeSystem();
     private async void ReadEvents(object sender, RoutedEventArgs args) => await _model.ReadEventsAsync();
     private void UseGaming(object sender, RoutedEventArgs args) => _model.UseCurrentGame();

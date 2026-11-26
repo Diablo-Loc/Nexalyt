@@ -38,7 +38,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
         SystemFindings = findings;
         SystemSelection = SystemFindings[0];
         SystemStatus = $"Đánh giá lúc {DateTime.Now:HH:mm:ss} · {SystemFindings.Count} kết quả/giới hạn · chỉ dùng số đo hợp lệ còn mới và phần nhật ký đã đọc";
-        Changed(nameof(SystemFindings)); Changed(nameof(SystemStatus)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(SystemCoverage)); Changed(nameof(SystemFindingCount)); Changed(nameof(GaugeAngle));
+        Changed(nameof(SystemFindings)); Changed(nameof(SystemStatus)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(SystemCoverage)); Changed(nameof(SystemFindingCount)); Changed(nameof(GaugeAngle)); Changed(nameof(GaugeNeedleOpacity)); Changed(nameof(SystemCoveragePercent)); Changed(nameof(SystemCoveragePercentText)); Changed(nameof(SystemCoverageCount)); Changed(nameof(SystemCoverageExplanation)); Changed(nameof(SystemAssessmentMethod));
     }
 
     internal async Task ReadEventsAsync()
@@ -90,19 +90,57 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
         GameStatus = $"{_game.DisplayName} · {_game.AnalysisRange ?? "Toàn phiên"} · {_stream.Metrics?.Intervals:N0} khoảng khung · {_game.Hardware.Count} mẫu cảm biến · {_game.Processes.Count} mẫu tiến trình. " + (_game.CaptureStartUtc is null ? "Phiên cũ chưa có mốc UTC đã kiểm tra." : "Có ánh xạ UTC cho đối chiếu sự kiện.") + " Ưu tiên tối đa 8 mốc; toàn bộ biểu đồ ở Gaming Lab.";
         Changed(nameof(GameFindings)); Changed(nameof(GameStatus)); NotifyGamePresentation();
     }
-    // Presentation only: categorical evidence status, never a health score or inferred cause.
+    // Presentation only. Coverage is four supported input groups, never a machine health score.
     private bool HasSystemIssue => SystemFindings.Any(f => f.Rule.StartsWith("WIN-", StringComparison.Ordinal) ||
         f.Rule is "SYS-CPU-01" or "SYS-RAM-01" or "SYS-SPACE-01");
-    private bool HasCurrentMeasurements => sources.Cards.Any(c => c.Observation is { } observation &&
-        c.Quality == Nexalyt.Domain.MeasurementQuality.Measured &&
-        DateTimeOffset.UtcNow - observation.Measurement.TimestampUtc is var age && age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(15));
-    public string SystemAssessment => _busy ? "Đang đọc bằng chứng" : HasSystemIssue ? "Cần chú ý" :
-        _events is { MissingChannel: false, Truncated: false } && HasCurrentMeasurements ? "Ổn định trong phạm vi đã đọc" : "Chưa đủ dữ liệu";
-    public string SystemAssessmentNote => _busy ? "Chỉ đọc dữ liệu · không thay đổi máy." : HasSystemIssue
-        ? "Có dấu hiệu đã được ghi nhận. Chọn một mục để xem nên thử gì; nguyên nhân chưa được xác nhận."
-        : "Không có dấu hiệu trong dữ liệu hiện có không đồng nghĩa toàn bộ máy đã được kiểm tra.";
-    public string SystemAccent => HasSystemIssue ? "#FFB451" : "#53D6EB";
-    public double GaugeAngle => HasSystemIssue ? 30 : -45;
+    private bool HasFreshMetric(string id) => sources.Cards.Any(c => c.Capability.MetricId == id &&
+        c.Quality == Nexalyt.Domain.MeasurementQuality.Measured && c.NumericValue is not null &&
+        c.Observation is { } observation && DateTimeOffset.UtcNow - observation.Measurement.TimestampUtc is var age &&
+        age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(15));
+    private int ReadyGroups => (HasFreshMetric("cpu.utilization") ? 1 : 0) +
+        (HasFreshMetric("memory.physical.used.percent") ? 1 : 0) +
+        (HasFreshMetric("storage.volume.capacity") && HasFreshMetric("storage.volume.available") ? 1 : 0) +
+        (_events is { MissingChannel: false, Truncated: false } ? 1 : 0);
+    private bool RecentEvent(Func<WindowsDiagnosticEvent, bool> predicate) => _events?.Events.Any(e =>
+        e.At <= DateTimeOffset.UtcNow && e.At >= DateTimeOffset.UtcNow.AddHours(-24) && predicate(e)) == true;
+    private int AssessmentLevel => RecentEvent(e => e.Provider == "Microsoft-Windows-WER-SystemErrorReporting" && e.Id == 1001) ? 3 :
+        RecentEvent(e => WindowsDiagnosticEvents.Category(e) is "hardware" or "storage" or "display") ? 2 :
+        HasSystemIssue ? 1 : ReadyGroups == 4 ? 0 : -1;
+    public string SystemAssessment => _busy ? "Đang đọc bằng chứng" : AssessmentLevel switch
+    {
+        3 => "Đã ghi nhận lỗi nghiêm trọng",
+        2 => "Ưu tiên kiểm tra",
+        1 => "Cần chú ý",
+        0 => "Ổn định trong phạm vi đã đọc",
+        _ => "Chưa đủ dữ liệu"
+    };
+    public string SystemAssessmentNote => _busy ? "Chỉ đọc dữ liệu · không thay đổi máy." : AssessmentLevel switch
+    {
+        3 => "Windows có báo cáo crash hệ thống trong 24 giờ qua. Chưa xác định nguyên nhân hoặc lỗi còn đang xảy ra.",
+        2 => "Có sự kiện phần cứng, lưu trữ hoặc phục hồi hiển thị trong 24 giờ qua. Xem bằng chứng trước khi xử lý.",
+        1 => "Có dấu hiệu cần xem lại. Sự kiện lịch sử không chứng minh máy đang lỗi hoặc xác định được thủ phạm.",
+        _ => "Chỉ đánh giá phần dữ liệu đã đọc; không có dấu hiệu không đồng nghĩa toàn bộ máy đã được kiểm tra."
+    };
+    public string SystemAccent => _busy ? "#52DDEB" : AssessmentLevel switch
+    {
+        3 => "#FF7684",
+        2 => "#FF9D58",
+        1 => "#F3CB64",
+        0 => "#43DEB2",
+        _ => "#A8BBD0"
+    };
+    public double GaugeAngle => AssessmentLevel switch { 3 => 66, 2 => 22, 1 => -22, 0 => -66, _ => -82 };
+    public double GaugeNeedleOpacity => AssessmentLevel < 0 || _busy ? .35 : 1;
+    public int SystemCoveragePercent => ReadyGroups * 25;
+    public string SystemCoveragePercentText => $"{SystemCoveragePercent}%";
+    public string SystemCoverageCount => $"{ReadyGroups}/4 nhóm có đủ dữ liệu";
+    public string SystemCoverageExplanation => SystemCoverageCount + ". Tỷ lệ nhóm đầu vào sẵn sàng, không phải điểm sức khỏe. Mỗi nhóm chiếm 25%: " +
+        "tải CPU, RAM, dung lượng ổ Windows (số đo hợp lệ trong 15 giây) và nhật ký System + Application " +
+        "(đọc đủ phần truy vấn giới hạn 7 ngày, không thiếu kênh hoặc bị cắt). Nguồn thiếu/cũ không được tính. " +
+        "100% chỉ là đủ bốn nhóm này, không phải đã kiểm tra toàn bộ phần cứng/Windows.";
+    public string SystemAssessmentMethod => SystemAssessment + ". Mức đánh giá: ổn định khi đủ 4 nhóm và chưa có dấu hiệu theo quy tắc hiện có; " +
+        "cần chú ý khi có dấu hiệu hoặc sự kiện lịch sử; ưu tiên kiểm tra khi có sự kiện phần cứng/lưu trữ/hiển thị trong 24 giờ; " +
+        "lỗi nghiêm trọng đã ghi nhận khi Windows báo crash hệ thống (WER 1001) trong 24 giờ. Chưa xác định nguyên nhân.";
     public string SystemCoverage => _events is null ? "Nhật ký chưa đọc · chỉ dùng số đo còn mới khi có."
         : _events.Coverage;
     public string SystemFindingCount => $"{SystemFindings.Count} mục cần xem";
@@ -134,7 +172,34 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
             nameof(SelectedGameFrames), nameof(GameSpikeValue), nameof(GameSpikePosition), nameof(GameMissingBrief) }) { Changed(name); }
     }
 
-    private void SetBusy(bool busy) { _busy = busy; Changed(nameof(CanRead)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); }
+    internal DiagnosticsChatContext ChatContext(bool system)
+    {
+        static string Short(string? value, int max) => value is null ? "" : value.Length <= max ? value : value[..max] + " [rút gọn]";
+        var selected = system ? SystemSelection : GameSelection;
+        var projection = new
+        {
+            scope = system ? "Chẩn đoán toàn hệ thống, chỉ đọc" : "Điều tra phiên benchmark, chỉ đọc",
+            status = system ? SystemAssessment : GameQualityNote,
+            coverage = system ? SystemCoverage : $"{GameFrameCount}; {GameSensorCount}; {GameProcessCount}",
+            selected = selected is null ? null : new
+            {
+                selected.Rule,
+                selected.Title,
+                selected.Summary,
+                evidence = system ? Short(selected.Evidence, 3000) : "Dữ liệu số đã lược định danh ở benchmark bên dưới.",
+                selected.Suspected,
+                selected.FirstStep,
+                selected.Verify,
+                missing = system ? selected.Missing : GameMissingBrief,
+                selected.Confidence
+            },
+            benchmark = !system && _game is { } game && _stream is { Metrics: not null } stream
+                ? Short(GamingDiagnosis.Evidence(game, stream), 6500) : null
+        };
+        return new(system, (system ? "Hệ thống · " : "Game · ") + (selected?.Title ?? "Chưa có phiên"),
+            System.Text.Json.JsonSerializer.Serialize(projection));
+    }
+    private void SetBusy(bool busy) { _busy = busy; Changed(nameof(CanRead)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(GaugeNeedleOpacity)); }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     public void Dispose() { _lifetime.Cancel(); _ = _importer?.CloseAsync(); _lifetime.Dispose(); }
 }

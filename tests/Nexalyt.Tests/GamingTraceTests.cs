@@ -8,6 +8,30 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class GamingTraceTests
 {
+    [TestMethod]
+    public async Task DiagnosticsAssistantReusesFixedTransportWithExplicitSystemScope()
+    {
+        foreach (var system in new[] { false, true })
+        {
+            using var transport = new GeminiTransport(async (request, token) =>
+            {
+                Assert.AreEqual("generativelanguage.googleapis.com", request.RequestUri!.Host);
+                var body = await request.Content!.ReadAsStringAsync(token);
+                using var json = System.Text.Json.JsonDocument.Parse(body);
+                var instruction = json.RootElement.GetProperty("systemInstruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+                StringAssert.Contains(instruction, system ? "trợ lý Diagnostics" : "benchmark game");
+                StringAssert.Contains(instruction, "fixture selected evidence");
+                Assert.IsFalse(body.Contains("fixture-secret-key", StringComparison.Ordinal));
+                return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                { Content = new System.Net.Http.StringContent("{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"text\":\"fixture answer\"}]}}]}") };
+            });
+            using var client = new GamingGemini(transport, TimeSpan.FromSeconds(1));
+            var answer = await client.AskAsync("gemini-test", "fixture-secret-key", "fixture selected evidence", "question", null, null, CancellationToken.None, system);
+            Assert.AreEqual("fixture answer", answer);
+            Assert.AreEqual(1, transport.Requests);
+        }
+    }
+
     private sealed class GeminiTransport(Func<System.Net.Http.HttpRequestMessage, CancellationToken, Task<System.Net.Http.HttpResponseMessage>> send) : System.Net.Http.HttpMessageHandler
     {
         internal int Requests { get; private set; }

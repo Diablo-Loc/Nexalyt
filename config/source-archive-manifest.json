@@ -231,6 +231,8 @@
     "src/Nexalyt.Desktop/GamingLabViewModel.cs",
     "src/Nexalyt.Desktop/GamingBenchmarkArchive.cs",
     "src/Nexalyt.Desktop/DiagnosticsAnalysis.cs",
+    "src/Nexalyt.Desktop/DiagnosticsChatView.xaml",
+    "src/Nexalyt.Desktop/DiagnosticsChatView.xaml.cs",
     "src/Nexalyt.Desktop/DiagnosticsViewModel.cs",
     "src/Nexalyt.Desktop/DiagnosticsView.xaml",
     "src/Nexalyt.Desktop/DiagnosticsView.xaml.cs",

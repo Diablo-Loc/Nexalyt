@@ -62,11 +62,11 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/GamingLabView.xaml.cs',
         'src/Nexalyt.Desktop/GamingLabViewModel.cs'
     )
-    # Optional Gaming Lab query: exact reviewed fixed Google endpoint, explicit send, no disk or game process access.
+    # Optional Gaming Lab/Diagnostics query: fixed Google endpoint, explicit send, bounded selected evidence; no disk or process access.
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($geminiHash -cne '906F2C4262703409F08754CDAA44286BFDFAA39442C16AFE3940D2DB6B2A002A') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        if ($geminiHash -cne '05E60E8D013AC02983559FF2E3C831CFCA4C363F4B61C490BD15052B93C75A9E') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or
