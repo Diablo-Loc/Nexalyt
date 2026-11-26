@@ -25,8 +25,24 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
     public string GpuPower => Mean(point => point.GpuPower, "W");
     public string RamCapacity => Capacity(point => point.RamUsed, point => point.RamTotal);
     public string VramCapacity => Capacity(point => point.VramUsed, point => point.VramTotal);
-    private string Capacity(Func<GamingHardwarePoint, double?> used, Func<GamingHardwarePoint, double?> total) =>
-        $"{Mean(used, "")} / {Mean(total, "GiB")}";
+    private string Capacity(Func<GamingHardwarePoint, double?> used, Func<GamingHardwarePoint, double?> total)
+    {
+        var pairs = Timeline.Where(point => used(point).HasValue && total(point) is > 0).ToArray();
+        return pairs.Length == 0 ? "N/A" : $"{pairs.Select(used).Average():0.#} / {pairs.Select(total).Average():0.#} GiB";
+    }
+    public string CpuDetails => Statistics("CPU toàn hệ thống", point => point.Cpu, "%") + "\n" +
+        Statistics("Nhiệt CPU", point => point.CpuTemperature, "°C") + "\n" + Statistics("Công suất CPU", point => point.CpuPower, "W");
+    public string GpuDetails => GpuSource + "\n" + Statistics("GPU toàn hệ thống", point => point.Gpu, "%") + "\n" +
+        Statistics("Nhiệt GPU", point => point.GpuTemperature, "°C") + "\n" + Statistics("Công suất GPU", point => point.GpuPower, "W") +
+        "\nChưa ánh xạ adapter với tiến trình game.";
+    public string RamDetails => Statistics("RAM đã dùng", point => point.RamUsed, "GiB") + "\n" +
+        Statistics("VRAM đã dùng của GPU được chọn", point => point.VramUsed, "GiB");
+    private string Statistics(string label, Func<GamingHardwarePoint, double?> select, string unit)
+    {
+        var values = Timeline.Select(select).OfType<double>().ToArray();
+        return values.Length == 0 ? $"{label} · N/A — phiên không có mẫu hợp lệ." :
+            $"{label} · {values.Length}/{Count} mẫu · Min {values.Min():0.#} / TB {values.Average():0.#} / Max {values.Max():0.#} {unit}";
+    }
     private string Mean(Func<GamingHardwarePoint, double?> select, string unit) =>
         Timeline.Select(select).Average() is { } mean ? $"{mean:0.#} {unit}".TrimEnd() : "N/A";
     private static string Percent(double? value) => value is { } percent ? $"{percent:0.#}%" : "N/A";
@@ -155,7 +171,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private void NotifyAnalysis()
     {
         foreach (var property in new[] { nameof(AnalysisSession), nameof(AnalysisStream), nameof(AnalysisLabel), nameof(CanChooseAnalysisRange),
-            nameof(Diagnosis), nameof(HasEvidence), nameof(Spikes), nameof(FeaturedSpikes), nameof(ChartSpikes), nameof(SpikeStatus),
+            nameof(Diagnosis), nameof(ResourceScope), nameof(HasEvidence), nameof(Spikes), nameof(FeaturedSpikes), nameof(ChartSpikes), nameof(SpikeStatus),
             nameof(FrameCoverage), nameof(QualityLevel), nameof(FeaturedProcesses), nameof(ProcessSampleLabel), nameof(ComparisonSummary),
             nameof(ComparisonRows), nameof(ChartReference) })
         { Notify(property); }
@@ -171,6 +187,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public string SessionButtonLabel => Session is { } session ? $"{session.DisplayName} · {session.At:HH:mm:ss}" : "Chọn, so sánh hoặc nhập trace";
     public bool HasSession => Session is not null;
     internal bool IsCapturing => _captureStop is not null;
+    public string ResourceScope => AnalysisSession is { } session ? $"{AnalysisLabel} · {session.Hardware.Count} mẫu · trung bình" : "Chưa có phiên";
     public string Diagnosis => GamingDiagnosis.Describe(AnalysisSession, AnalysisStream);
     public bool HasEvidence => AnalysisSession is not null && AnalysisStream?.Metrics is not null;
     public IReadOnlyList<GamingSpike> Spikes => GamingDiagnosis.Spikes(AnalysisSession, AnalysisStream);
@@ -275,7 +292,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Notify(nameof(HasSession));
             Notify(nameof(SessionButtonLabel));
             NotifySessionChoices();
-            Notify(nameof(Diagnosis));
+            Notify(nameof(Diagnosis)); Notify(nameof(ResourceScope));
             Notify(nameof(HasEvidence));
             Notify(nameof(Spikes)); Notify(nameof(FeaturedSpikes)); Notify(nameof(ChartSpikes)); Notify(nameof(SpikeStatus)); Notify(nameof(FrameCoverage)); Notify(nameof(QualityLevel));
             Notify(nameof(SystemEvents));
@@ -294,7 +311,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             ClearAnalysisRange();
             Notify();
             if (Comparison is not null) { OtherStream = ChooseStream(Comparison, value?.Stream.Application); }
-            Notify(nameof(Diagnosis));
+            Notify(nameof(Diagnosis)); Notify(nameof(ResourceScope));
             Notify(nameof(HasEvidence));
             Notify(nameof(Spikes)); Notify(nameof(FeaturedSpikes)); Notify(nameof(ChartSpikes)); Notify(nameof(SpikeStatus)); Notify(nameof(FrameCoverage)); Notify(nameof(QualityLevel));
             Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference));
@@ -592,7 +609,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             SetPermissionMissing(true);
             SetStatus(GamingCapture.ElevatedRelayInstalled
-                ? "Windows chưa cấp quyền thu. Bạn có thể chọn Cấp quyền thu."
+                ? "Windows cần quyền thu. Bấm Bắt đầu benchmark để yêu cầu quyền cho phiên này."
                 : "Windows chưa cấp quyền thu. Cần bản cài có trợ giúp cấp quyền hoặc tài khoản đã được cấp quyền thu.");
         }
         catch (UnauthorizedAccessException error)

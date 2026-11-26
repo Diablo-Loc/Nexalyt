@@ -217,6 +217,23 @@ public sealed class GamingTraceTests
     }
 
     [TestMethod]
+    public void GamingResourceCapacityUsesOnlyPairedValidSamples()
+    {
+        var point = new GamingHardwarePoint(1, 20, 50, 40, null, null, 70, 45);
+        var summary = new GamingHardwareSummary(3, 20, 50, 40)
+        {
+            Timeline = [
+                point with { RamUsed = 8, RamTotal = 16 },
+                point with { Seconds = 2, RamUsed = 24 },
+                point with { Seconds = 3, RamTotal = 32 },
+            ],
+        };
+        Assert.AreEqual("8 / 16 GiB", summary.RamCapacity);
+        Assert.AreEqual("N/A", summary.VramCapacity);
+        StringAssert.Contains(summary.GpuDetails, "3/3");
+    }
+
+    [TestMethod]
     public void GeminiAcceptsDocumentedModelIdsAndAuthKeys()
     {
         Assert.IsTrue(GamingGemini.IsModelId("gemini-3.6-flash"));

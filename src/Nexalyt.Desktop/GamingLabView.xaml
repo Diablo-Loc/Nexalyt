@@ -352,9 +352,6 @@
                     <TextBlock Text="GPU của game" Style="{StaticResource LabHeading}" />
                     <TextBlock Text=" · Chưa xác định" Style="{StaticResource LabMuted}" VerticalAlignment="Center" />
                   </StackPanel>
-                  <Button Content="Cấp quyền thu…" Click="StartWithPermission" Style="{StaticResource LabCompact}"
-                          Visibility="{Binding CanTryWithPermission, Converter={StaticResource LabVisibility}}" Margin="0,3,0,0" Height="23"
-                          ToolTip="Chỉ cấp quyền cho bộ thu của phiên đã chọn" />
                   <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" Style="{StaticResource LabMuted}" Margin="0,3,0,0"
                              TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
@@ -466,39 +463,39 @@
             </Grid>
             <Border Grid.Row="6" Style="{StaticResource LabPanel}" Padding="14,6,8,8">
               <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconScreen}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="Tài nguyên hệ thống trong phiên" Style="{StaticResource LabHeading}" /></StackPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconScreen}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="Tài nguyên hệ thống trong phiên" Style="{StaticResource LabHeading}" /><TextBlock Text="{Binding ResourceScope}" Style="{StaticResource LabMuted}" Margin="14,0,0,0" VerticalAlignment="Center" ToolTip="Trung bình các mẫu hợp lệ trong khoảng phân tích đang chọn. Các biểu đồ dùng chung dữ liệu Sensor Engine." /></StackPanel>
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="1.04*" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Style="{StaticResource LabMini}">
+                    <Border Grid.Column="0" Style="{StaticResource LabMini}" ToolTip="{Binding AnalysisSession.Hardware.CpuDetails}">
                       <Grid><Grid.RowDefinitions><RowDefinition Height="20" /><RowDefinition Height="*" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="82" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" Grid.ColumnSpan="3"><Path Width="18" Height="18" Data="{StaticResource LabIconChip}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock  Text="CPU" Style="{StaticResource LabHeading}" /></StackPanel>
                         <StackPanel Grid.Row="1" VerticalAlignment="Center"><TextBlock  Text="{Binding AnalysisSession.Hardware.CpuLoad, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabValue}" /><TextBlock  Text="Tải trung bình" Style="{StaticResource LabMuted}" /></StackPanel>
-                        <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="7,4,10,3" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Cpu" Line="#FF39ACFF" IsHitTestVisible="False" />
+                        <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="7,4,10,3" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Cpu" Line="#FF39ACFF" ToolTipService.InitialShowDelay="0" />
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Grid.Row="1" Opacity=".96">
-                          <TextBlock ToolTip="Nhiệt độ trung bình" Text="{Binding AnalysisSession.Hardware.CpuThermal, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
-                          <TextBlock Margin="0,3,0,0" ToolTip="Công suất trung bình" Text="{Binding AnalysisSession.Hardware.CpuPower, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Foreground="#FFFFBB38" ToolTip="Nhiệt CPU trung bình" Text="{Binding AnalysisSession.Hardware.CpuThermal, StringFormat={}Nhiệt {0}, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Margin="0,3,0,0" ToolTip="Công suất CPU trung bình" Text="{Binding AnalysisSession.Hardware.CpuPower, StringFormat={}Công suất {0}, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
                           <TextBlock ToolTip="Xung CPU trung bình" Text="{Binding AnalysisSession.Hardware.CpuClock}" Style="{StaticResource LabCaption}" />
                         </StackPanel>
                       </Grid>
                     </Border>
-                    <Border Grid.Column="2" Style="{StaticResource LabMini}">
+                    <Border Grid.Column="2" Style="{StaticResource LabMini}" ToolTip="{Binding AnalysisSession.Hardware.GpuDetails}">
                       <Grid><Grid.RowDefinitions><RowDefinition Height="20" /><RowDefinition Height="*" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="82" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" Grid.ColumnSpan="3"><Path Width="18" Height="18" Data="{StaticResource LabIconScreen}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock  Text="GPU" Style="{StaticResource LabHeading}" /></StackPanel>
                         <StackPanel Grid.Row="1" VerticalAlignment="Center"><TextBlock  Text="{Binding AnalysisSession.Hardware.GpuLoad, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabValue}" /><TextBlock  Text="{Binding AnalysisSession.Hardware.GpuSource}" ToolTip="Số đo GPU toàn hệ thống" Style="{StaticResource LabMuted}" /></StackPanel>
-                        <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="7,4,10,3" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Gpu" Line="#FFB873FF" IsHitTestVisible="False" />
+                        <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="7,4,10,3" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Gpu" Line="#FFB873FF" ToolTipService.InitialShowDelay="0" />
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Grid.Row="1" Opacity=".96">
-                          <TextBlock ToolTip="Nhiệt độ trung bình" Text="{Binding AnalysisSession.Hardware.GpuThermal, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
-                          <TextBlock Margin="0,3,0,0" ToolTip="Công suất trung bình" Text="{Binding AnalysisSession.Hardware.GpuPower, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Foreground="#FFDDA0DD" ToolTip="Nhiệt GPU trung bình" Text="{Binding AnalysisSession.Hardware.GpuThermal, StringFormat={}Nhiệt {0}, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Margin="0,3,0,0" ToolTip="Công suất GPU trung bình" Text="{Binding AnalysisSession.Hardware.GpuPower, StringFormat={}Công suất {0}, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
                           <TextBlock ToolTip="Xung GPU trung bình" Text="{Binding AnalysisSession.Hardware.GpuClock}" Style="{StaticResource LabCaption}" />
                         </StackPanel>
                       </Grid>
                     </Border>
-                    <Border Grid.Column="4" Style="{StaticResource LabMini}">
+                    <Border Grid.Column="4" Style="{StaticResource LabMini}" ToolTip="{Binding AnalysisSession.Hardware.RamDetails}">
                       <Grid><Grid.RowDefinitions><RowDefinition Height="20" /><RowDefinition Height="*" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="133" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" Grid.ColumnSpan="3"><Path Width="18" Height="18" Data="{StaticResource LabIconDisk}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock  Text="RAM / VRAM" Style="{StaticResource LabHeading}" /></StackPanel>
-                        <StackPanel Grid.Row="1" VerticalAlignment="Center"><TextBlock  Text="{Binding AnalysisSession.Hardware.RamCapacity, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabValue}" /><TextBlock  Text="RAM dùng / tổng" Style="{StaticResource LabMuted}" /></StackPanel>
-                        <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="7,4,10,3" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Ram" Line="#FF69DE65" IsHitTestVisible="False" />
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center"><TextBlock  Text="{Binding AnalysisSession.Hardware.RamCapacity, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabValue}" /><TextBlock  Text="{Binding AnalysisSession.Hardware.RamLoad, StringFormat={}RAM · {0} đã dùng}" Style="{StaticResource LabMuted}" /></StackPanel>
+                        <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="7,4,10,3" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Ram" Line="#FF69DE65" ToolTipService.InitialShowDelay="0" />
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Grid.Row="1" Opacity=".96">
-                          <TextBlock ToolTip="VRAM dùng / tổng" Text="{Binding AnalysisSession.Hardware.VramCapacity, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock ToolTip="VRAM dùng / tổng" Text="{Binding AnalysisSession.Hardware.VramCapacity, StringFormat={}VRAM {0}, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
 
                         </StackPanel>
                       </Grid>
@@ -507,10 +504,10 @@
                       <Grid><Grid.RowDefinitions><RowDefinition Height="20" /><RowDefinition Height="*" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="82" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" Grid.ColumnSpan="3"><Path Width="18" Height="18" Data="{StaticResource LabIconThermo}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock  Text="Nhiệt độ" Style="{StaticResource LabHeading}" /></StackPanel>
 
-                        <local:GamingSensorTrend Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="3" Margin="4,24,4,19" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Temperature" Line="#FFFFBB38" IsHitTestVisible="False" />
+                        <local:GamingSensorTrend Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="3" Margin="4,24,4,19" Points="{Binding AnalysisSession.Hardware.Timeline}" Channel="Temperature" Line="#FFFFBB38" ToolTipService.InitialShowDelay="0" />
                         <StackPanel Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Center" Orientation="Horizontal" VerticalAlignment="Bottom" Grid.Row="1" Opacity=".96">
-                          <TextBlock ToolTip="Nhiệt CPU trung bình" Text="{Binding AnalysisSession.Hardware.CpuThermal, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
-                          <TextBlock Margin="26,0,0,0" ToolTip="Nhiệt GPU trung bình" Text="{Binding AnalysisSession.Hardware.GpuThermal, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Foreground="#FFFFBB38" ToolTip="Nhiệt CPU trung bình" Text="{Binding AnalysisSession.Hardware.CpuThermal, StringFormat={}CPU {0}, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
+                          <TextBlock Margin="26,0,0,0" Foreground="#FFDDA0DD" ToolTip="Nhiệt GPU trung bình" Text="{Binding AnalysisSession.Hardware.GpuThermal, StringFormat={}GPU {0}, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabCaption}" />
                         </StackPanel>
                       </Grid>
                     </Border>

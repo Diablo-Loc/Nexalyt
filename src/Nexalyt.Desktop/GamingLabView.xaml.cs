@@ -263,16 +263,26 @@ public partial class GamingLabView : UserControl
         DurationToggle.Focus();
     }
 
-    private async void StartCapture(object sender, RoutedEventArgs args)
-    { if (_model is { } model) { await model.StartAsync(); } }
+    private bool _startingBenchmark;
 
-    private async void StartWithPermission(object sender, RoutedEventArgs args)
+    private async void StartCapture(object sender, RoutedEventArgs args) => await StartBenchmarkAsync();
+
+    private async Task StartBenchmarkAsync()
     {
-        if (_model is not { CanTryWithPermission: true, Target: { } target } model) { return; }
-        var consent = MessageBox.Show(Window.GetWindow(this),
-            $"Cho phép trợ giúp của Nexalyt thu khung hình cho {target.Name} trong {model.DurationLabel}?",
-            "Cấp quyền thu benchmark", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-        if (consent == MessageBoxResult.Yes) { await model.StartAsync(elevated: true); }
+        if (_startingBenchmark || _model is not { CanStart: true } model) { return; }
+        _startingBenchmark = true;
+        try
+        {
+            if (!model.CanTryWithPermission) { await model.StartAsync(); }
+            if (model.CanTryWithPermission && model.Target is { } target)
+            {
+                var consent = MessageBox.Show(Window.GetWindow(this),
+                    $"Windows cần quyền bổ sung để thu khung hình cho {target.Name} trong {model.DurationLabel}. Tiếp tục để Windows hỏi xác nhận? Chỉ bộ thu được cấp quyền, Nexalyt vẫn chạy quyền thường.",
+                    "Cấp quyền thu benchmark", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                if (consent == MessageBoxResult.Yes) { await model.StartAsync(elevated: true); }
+            }
+        }
+        finally { _startingBenchmark = false; }
     }
 
     private void StopCapture(object sender, RoutedEventArgs args) => _model?.Stop();
@@ -281,7 +291,7 @@ public partial class GamingLabView : UserControl
     {
         if (LabTabs.SelectedIndex != 0) { return; }
         if (_model is { CanStop: true } active) { active.Stop(); }
-        else if (_model is { CanStart: true } ready) { await ready.StartAsync(); }
+        else { await StartBenchmarkAsync(); }
     }
 
     private void ShowFrametime(object sender, RoutedEventArgs e) { if (TimelineChart is { } chart) { chart.SetFps(false); } }
@@ -684,6 +694,29 @@ public sealed class GamingSensorTrend : FrameworkElement
     public GamingSensorChannel Channel { get => (GamingSensorChannel)GetValue(ChannelProperty); set => SetValue(ChannelProperty, value); }
     public Brush Line { get => (Brush)GetValue(LineProperty); set => SetValue(LineProperty, value); }
 
+    private GamingHardwarePoint? _hoverSample;
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (Points is not { Count: > 0 } points || ActualWidth <= 0) { return; }
+        var start = points[0].Seconds;
+        var end = points[^1].Seconds;
+        var time = start + Math.Clamp(e.GetPosition(this).X / ActualWidth, 0, 1) * (end - start);
+        var nearest = points.MinBy(point => Math.Abs(point.Seconds - time));
+        if (ReferenceEquals(nearest, _hoverSample)) { return; }
+        _hoverSample = nearest;
+        ToolTip = nearest is null ? null :
+            $"{nearest.Time} s\n{nearest.Load}\n{nearest.Thermals}\n{nearest.Power}\n{nearest.Clocks}\n{nearest.MemoryAndIo}";
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _hoverSample = null;
+        ToolTip = null;
+    }
+
     protected override void OnRender(DrawingContext drawingContext)
     {
         base.OnRender(drawingContext);
@@ -706,14 +739,17 @@ public sealed class GamingSensorTrend : FrameworkElement
     {
         var scale = Math.Max(100, samples.Select(select).Max() ?? 100);
         Point? prior = null;
+        double? priorSeconds = null;
         foreach (var sample in samples)
         {
-            if (select(sample) is not { } value) { prior = null; continue; }
+            if (select(sample) is not { } value) { prior = null; priorSeconds = null; continue; }
+            if (priorSeconds is { } previousTime && sample.Seconds - previousTime > 3) { prior = null; }
             var point = new Point(1 + (ActualWidth - 2) * (sample.Seconds - start) / duration,
                 1 + (ActualHeight - 2) * (1 - Math.Clamp(value / scale, 0, 1)));
             if (prior is { } previous) { drawingContext.DrawLine(pen, previous, point); }
             else { drawingContext.DrawEllipse(pen.Brush, null, point, 1.5, 1.5); }
             prior = point;
+            priorSeconds = sample.Seconds;
         }
     }
 }
