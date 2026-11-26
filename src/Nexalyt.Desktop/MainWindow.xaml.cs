@@ -17,6 +17,10 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private GamingLabView? _gamingLabPage;
     private DiagnosticsView? _diagnosticsPage;
+    private MaintenanceView? _maintenancePage;
+    private readonly MaintenanceViewModel _maintenance = new();
+    public System.Collections.IEnumerable MaintenanceHistory => _maintenance.History;
+    public object MaintenanceState => _maintenance;
     private readonly WindowChrome _windowChrome;
     private WindowState? _fullScreenRestoreState;
     private Button? _systemInformationEntryButton;
@@ -358,6 +362,12 @@ public partial class MainWindow : Window
             if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
             _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
             _viewModel.SetLiveTrendVisible(LiveTab.IsSelected);
+            if (OptimizationTab.IsSelected && _maintenancePage is null)
+            {
+                _maintenancePage = new MaintenanceView(_maintenance);
+                OptimizationTab.Content = _maintenancePage;
+                if (IsLoaded) { _ = _maintenance.LoadHistoryAsync(); }
+            }
             if (RecommendationsTab.IsSelected && _diagnosticsPage is null)
             {
                 _diagnosticsPage = new DiagnosticsView(_viewModel, () => _gamingLabPage?.DiagnosticContext ?? (null, null));
@@ -372,6 +382,15 @@ public partial class MainWindow : Window
             }
         }
     }
+
+    internal void OpenSystemDiagnostics() => RecommendationsTab.IsSelected = true;
+    internal void OpenMaintenanceHistory()
+    {
+        ShowHistory();
+        _ = _maintenance.LoadHistoryAsync();
+        Dispatcher.BeginInvoke(() => MaintenanceHistorySection.BringIntoView());
+    }
+    private void OpenMaintenanceFromHistory(object sender, RoutedEventArgs args) => OptimizationTab.IsSelected = true;
 
     internal void OpenGeminiSettings() => SettingsTab.IsSelected = true;
     internal void OpenGamingDiagnosis()
@@ -1160,6 +1179,7 @@ public partial class MainWindow : Window
 
         _closing = true;
         _diagnosticsPage?.Dispose();
+        var maintenanceStop = _maintenance.StopForCloseAsync();
         var gamingStop = _gamingLabPage?.StopForCloseAsync() ?? Task.CompletedTask;
         DetachPowerEvents();
         _freshnessTimer.Stop();
@@ -1168,6 +1188,7 @@ public partial class MainWindow : Window
         // Close/publication fence must precede guard cancellation; keep ownership while both drain.
         try
         {
+            await maintenanceStop;
             var stop = _viewModel.StopAsync();
             if (_intelUhdWorker is { } optional)
             {
@@ -1202,6 +1223,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _maintenance.Dispose();
         if (_themeSubscribed) { SystemParameters.StaticPropertyChanged -= OnThemeParameterChanged; _themeSubscribed = false; }
         _viewModel.RecordDiagnostic(DiagnosticEvent.WindowClosed);
         _viewModel.ClearGuardFailure();

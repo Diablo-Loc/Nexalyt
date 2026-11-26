@@ -235,7 +235,10 @@ public sealed partial class ConfigurationValidationTests
                 XNamespace names = "http://schemas.microsoft.com/winfx/2006/xaml";
                 var counterGrid = element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid" &&
                     parent.Attribute(names + "Name")?.Value is "PerformanceCounterGrid" or "HistoryCounterGrid");
-                var type = counterGrid && (element.Name.LocalName == "DataGridTextColumn" ||
+                var maintenanceGrid = element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid" &&
+                    parent.Attribute(names + "Name")?.Value == "MaintenanceHistoryGrid");
+                var type = maintenanceGrid && element.Name.LocalName == "DataGridTextColumn" ? typeof(MaintenanceHistoryEntry)
+                    : counterGrid && (element.Name.LocalName == "DataGridTextColumn" ||
                     element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")) ? typeof(PerformanceCounterRow)
                     : element.Name.LocalName == "DataGridTextColumn" || element.Ancestors().Any(parent => parent.Name.LocalName == "DataGrid.RowStyle")
                     ? typeof(Nexalyt.Contracts.MetricObservation)

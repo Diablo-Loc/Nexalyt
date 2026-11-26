@@ -1,0 +1,169 @@
+using System.Buffers.Binary;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
+
+namespace Nexalyt.Desktop;
+
+// Fixed-source maintenance only. No pathname Delete/recursive deletion, elevation or control-register access.
+internal sealed class CleanerFileAccess : IDisposable
+{
+    internal sealed record Facts(ulong Volume, ulong Low, ulong High, long Length, long Allocation,
+        long Written, long Changed, uint Attributes, uint Links, bool Directory, bool Pending);
+    private readonly List<SafeFileHandle> _parents = [];
+    private readonly SecurityIdentifier _user;
+    private readonly bool _journalOnly;
+    internal string Path { get; }
+    internal string Identity { get; }
+    internal SafeFileHandle Root => _parents[^1];
+    internal CleanerFileAccess(string path, bool journalOnly = false)
+    {
+        _journalOnly = journalOnly;
+        using var identity = WindowsIdentity.GetCurrent();
+        _user = identity.User ?? throw new IOException("AccountUnavailable");
+        if (identity.IsSystem || identity.IsAnonymous || identity.ImpersonationLevel != TokenImpersonationLevel.None ||
+            new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) { throw new IOException("NormalAccountRequired"); }
+        Path = System.IO.Path.GetFullPath(path);
+        if (Path.Length > 2048 || Path.Length < 3 || !char.IsAsciiLetter(Path[0]) || Path[1..3] != ":\\") { throw new IOException("LocalPathRequired"); }
+        var drive = new DriveInfo(Path[..3]);
+        if (!drive.IsReady || drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS") { throw new IOException("LocalNtfsRequired"); }
+        try
+        {
+            var volume = CreateFileW(Path[..3], 0x1200A0, 3, 0, 3, 0x02200000, 0);
+            if (volume.IsInvalid) { volume.Dispose(); throw new IOException("VolumeOpenFailed"); }
+            _parents.Add(volume); ValidateDirectory(volume);
+            foreach (var part in Path[3..].TrimEnd('\\').Split('\\', StringSplitOptions.RemoveEmptyEntries))
+            { var child = Open(Root, part, 0x1200A0, 3, 1, true, _journalOnly ? 0x40u : 0x1040u); _parents.Add(child); ValidateDirectory(child); }
+            Identity = string.Join("/", _parents.Select(h => { var f = Query(h); return $"{f.Volume:X16}:{f.Low:X16}:{f.High:X16}"; }));
+        }
+        catch { Dispose(); throw; }
+    }
+    internal SafeFileHandle File(string name, bool create = false)
+    {
+        if (!_journalOnly || name.Length != 40 || !name.EndsWith(".nxmaint", StringComparison.Ordinal) || !Guid.TryParseExact(name[..32], "N", out _)) { throw new IOException("JournalLeafRequired"); }
+        // Owner-approved journal-only compatibility: no DELETE access, CreateNew only,
+        // FILE_OPEN_REPARSE_POINT and mandatory tag/identity/ACL checks on the held handle.
+        var file = Open(Root, name, create ? 0x120196u : 0x120081u, create ? 0u : 7u, create ? 2u : 1u, false, 0x40);
+        try
+        {
+            Validate(file, true); var facts = Query(file);
+            if (facts.Directory || facts.Links != 1 || facts.Pending || (facts.Attributes & ~0x21A0u) != 0 || create && facts.Length != 0) { throw new IOException("JournalFileRejected"); }
+            return file;
+        }
+        catch { file.Dispose(); throw; }
+    }
+    internal LeafLease Leaf(string relative, bool delete)
+    {
+        if (_journalOnly) { throw new IOException("JournalCannotOpenCleanupTarget"); }
+        var parts = relative.Split('\\');
+        if (parts.Length is < 1 or > 5 || parts.Any(p => !Component(p))) { throw new IOException("InvalidRelativeTarget"); }
+        var held = new List<SafeFileHandle>(); var parent = Root;
+        try
+        {
+            foreach (var part in parts[..^1]) { var dir = Open(parent, part, 0x1200A0, 3, 1, true); held.Add(dir); ValidateDirectory(dir); parent = dir; }
+            var file = Open(parent, parts[^1], delete ? 0x130080u : 0x120080u, delete ? 0u : 7u, 1, false);
+            held.Add(file); Validate(file, true); return new(file, parent, parts[^1], held);
+        }
+        catch { foreach (var h in held.AsEnumerable().Reverse()) { h.Dispose(); } throw; }
+    }
+    internal sealed class LeafLease(SafeFileHandle file, SafeFileHandle parent, string name, List<SafeFileHandle> held) : IDisposable
+    {
+        internal SafeFileHandle Handle => file;
+        internal bool Absent()
+        {
+            try { using var probe = Open(parent, name, 0x120080, 7, 1, false); return false; }
+            catch (CleanerOpenException error) when (error.Status is 0xC0000034 or 0xC000003A) { return true; }
+        }
+        internal void CloseFile() => file.Dispose();
+        public void Dispose() { foreach (var h in held.AsEnumerable().Reverse()) { h.Dispose(); } }
+    }
+    internal void ValidatePrivateRoot() => Validate(Root, true);
+    internal SafeFileHandle Lock()
+    {
+        if (!_journalOnly) { throw new IOException("JournalOnlyLock"); }
+        var file = Open(Root, ".lock", 0x120080, 0, 3, false, 0x40);
+        try { Validate(file, true); var facts = Query(file); if (facts.Directory || facts.Links != 1 || facts.Length != 0 || facts.Pending || (facts.Attributes & 0x401604) != 0) { throw new IOException("JournalLockRejected"); } return file; }
+        catch { file.Dispose(); throw; }
+    }
+    private static void ValidateDirectory(SafeFileHandle handle)
+    {
+        var facts = Query(handle);
+        if (!facts.Directory || facts.Pending || (facts.Attributes & 0x401400) != 0) { throw new IOException("DirectoryRejected"); }
+        // Every ancestor is held without FILE_SHARE_DELETE. A broader ancestor ACL is not
+        // inherited trust: the leaf (and journal root) must pass its own restrictive ACL check.
+    }
+    private void Validate(SafeFileHandle handle, bool privateRoot)
+    {
+        _ = GetKernelObjectSecurity(handle, 5, null, 0, out var needed);
+        if (Marshal.GetLastPInvokeError() != 122 || needed is < 20 or > 16384) { throw new IOException("SecurityUnavailable"); }
+        var bytes = new byte[needed];
+        if (GetKernelObjectSecurity(handle, 5, bytes, needed, out var actual) == 0 || actual != needed) { throw new IOException("SecurityUnavailable"); }
+        var sd = new RawSecurityDescriptor(bytes, 0);
+        bool Trusted(SecurityIdentifier sid) => sid.Equals(_user) || sid.Value is "S-1-5-18" or "S-1-5-32-544" ||
+            !privateRoot && sid.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+        if (sd.Owner is null || !Trusted(sd.Owner) || sd.DiscretionaryAcl is null || (sd.ControlFlags & ControlFlags.DiscretionaryAclPresent) == 0) { throw new IOException("UntrustedSecurity"); }
+        foreach (var entry in sd.DiscretionaryAcl)
+        {
+            if (entry is not CommonAce ace || ace.IsCallback) { throw new IOException("UntrustedSecurity"); }
+            if ((ace.AceFlags & AceFlags.InheritOnly) != 0) { continue; }
+            var writes = privateRoot ? 0xF00D011Fu : 0x500D0040u;
+            if (ace.AceQualifier == AceQualifier.AccessAllowed && (unchecked((uint)ace.AccessMask) & writes) != 0 && !Trusted(ace.SecurityIdentifier)) { throw new IOException("UntrustedWriter"); }
+        }
+    }
+    internal static bool Component(string part) => part.Length is > 0 and <= 255 && part is not "." and not ".." &&
+        part[^1] is not '.' and not ' ' && !part.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c));
+    internal static Facts Query(SafeFileHandle file)
+    {
+        static byte[] Read(SafeFileHandle h, int kind, int length)
+        { var bytes = new byte[length]; if (GetFileInformationByHandleEx(h, kind, bytes, (uint)length) == 0) { throw new IOException("MetadataUnavailable"); } return bytes; }
+        var id = Read(file, 18, 24); var standard = Read(file, 1, 24); var basic = Read(file, 0, 40); var tag = Read(file, 9, 8);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(tag.AsSpan(4)) != 0) { throw new IOException("ReparseRejected"); }
+        return new(BinaryPrimitives.ReadUInt64LittleEndian(id), BinaryPrimitives.ReadUInt64LittleEndian(id.AsSpan(8)), BinaryPrimitives.ReadUInt64LittleEndian(id.AsSpan(16)),
+            BinaryPrimitives.ReadInt64LittleEndian(standard.AsSpan(8)), BinaryPrimitives.ReadInt64LittleEndian(standard),
+            BinaryPrimitives.ReadInt64LittleEndian(basic.AsSpan(16)), BinaryPrimitives.ReadInt64LittleEndian(basic.AsSpan(24)),
+            BinaryPrimitives.ReadUInt32LittleEndian(tag), BinaryPrimitives.ReadUInt32LittleEndian(standard.AsSpan(16)), standard[21] != 0, standard[20] != 0);
+    }
+    internal static void DeleteHeld(SafeFileHandle file)
+    {
+        var status = NtSetInformationFile(file, out var io, [1], 1, 13);
+        if (status != 0 || io.Status != 0) { throw new IOException("DeleteRejected"); }
+    }
+    private sealed class CleanerOpenException(uint status) : IOException("TargetUnavailable") { internal uint Status => status; }
+    private static SafeFileHandle Open(SafeFileHandle root, string name, uint access, uint share, uint disposition, bool directory, uint objectFlags = 0x1040)
+    {
+        if (!Component(name)) { throw new IOException("InvalidComponent"); }
+        var buffer = Marshal.StringToHGlobalUni(name); var unicodePointer = Marshal.AllocHGlobal(Marshal.SizeOf<UnicodeString>()); var pinned = false;
+        try
+        {
+            root.DangerousAddRef(ref pinned);
+            var unicode = new UnicodeString { Length = checked((ushort)(name.Length * 2)), MaximumLength = checked((ushort)((name.Length + 1) * 2)), Buffer = buffer };
+            Marshal.StructureToPtr(unicode, unicodePointer, false);
+            var attributes = new ObjectAttributes { Length = (uint)Marshal.SizeOf<ObjectAttributes>(), RootDirectory = root.DangerousGetHandle(), ObjectName = unicodePointer, Attributes = objectFlags };
+            var status = NtCreateFile(out var file, access, ref attributes, out var io, 0, 0x80, share, disposition, directory ? 0x200021u : 0x200060u, 0, 0);
+            if (status != 0 || io.Status != 0 || file.IsInvalid) { file.Dispose(); throw new CleanerOpenException(unchecked((uint)(status != 0 ? status : io.Status))); }
+            return file;
+        }
+        finally { if (pinned) { root.DangerousRelease(); } Marshal.FreeHGlobal(unicodePointer); Marshal.FreeHGlobal(buffer); }
+    }
+    public void Dispose() { foreach (var parent in _parents.AsEnumerable().Reverse()) { parent.Dispose(); } _parents.Clear(); }
+    [StructLayout(LayoutKind.Sequential)] private struct UnicodeString { internal ushort Length; internal ushort MaximumLength; internal nint Buffer; }
+    [StructLayout(LayoutKind.Sequential)] private struct ObjectAttributes { internal uint Length; internal nint RootDirectory; internal nint ObjectName; internal uint Attributes; internal nint SecurityDescriptor; internal nint SecurityQualityOfService; }
+    [StructLayout(LayoutKind.Sequential)] private struct IoStatusBlock { internal int Status; internal nuint Information; }
+    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, nint securityAttributes, uint creation, uint flags, nint template);
+    [DllImport("ntdll.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NtCreateFile(out SafeFileHandle handle, uint access, ref ObjectAttributes attributes, out IoStatusBlock status, nint allocationSize, uint fileAttributes, uint share, uint disposition, uint options, nint extendedAttributes, uint extendedAttributesLength);
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int GetFileInformationByHandleEx(SafeFileHandle file, int informationClass, [Out] byte[] information, uint bytes);
+    [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int GetKernelObjectSecurity(SafeFileHandle handle, uint information, [Out] byte[]? securityDescriptor, uint bytes, out uint needed);
+    [DllImport("ntdll.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NtSetInformationFile(SafeFileHandle file, out IoStatusBlock status, [In] byte[] information, uint bytes, int informationClass);
+}

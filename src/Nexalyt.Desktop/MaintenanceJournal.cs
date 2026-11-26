@@ -1,0 +1,115 @@
+using System.IO;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
+
+namespace Nexalyt.Desktop;
+
+// One append-only, account-protected file per consented operation. No key or arbitrary executable/command is stored.
+internal sealed class MaintenanceJournal : IDisposable
+{
+    internal static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nexalyt.Maintenance");
+    private static readonly byte[] Entropy = "Nexalyt.Maintenance.Journal/v1"u8.ToArray();
+    internal sealed record Entry(int Version, long Sequence, string Previous, Guid Operation, DateTimeOffset At, long Tick,
+        string Action, string State, string Evidence, string Fingerprint);
+    private readonly CleanerFileAccess _root;
+    private readonly SafeFileHandle _lock;
+    private readonly FileStream _file;
+    private readonly Guid _operation;
+    private readonly string _action;
+    private readonly string _fingerprint;
+    private string _previous = "";
+    private long _sequence;
+    private bool _failed;
+    internal MaintenanceJournal(string directory, Guid operation, string action, string fingerprint)
+    {
+        if (operation == Guid.Empty || action.Length > 80 || fingerprint.Length != 64) { throw new IOException("JournalPlanInvalid"); }
+        var parentPath = Path.GetDirectoryName(directory) ?? throw new IOException("JournalParentInvalid");
+        using var parent = new CleanerFileAccess(parentPath, journalOnly: true);
+        if (!Directory.Exists(directory))
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var security = new DirectorySecurity(); security.SetAccessRuleProtection(true, false); security.SetOwner(identity.User!);
+            foreach (var sid in new[] { identity.User!, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null) })
+            { security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow)); }
+            new DirectoryInfo(directory).Create(security);
+        }
+        _root = new CleanerFileAccess(directory, journalOnly: true);
+        try
+        {
+            _root.ValidatePrivateRoot(); _lock = _root.Lock();
+            long bytes = 0; var count = 0;
+            foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+            {
+                if (++count >= 1000) { throw new IOException("JournalQuotaReached"); }
+                var info = new FileInfo(path); if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Offline)) != 0) { throw new IOException("JournalEntryRejected"); }
+                bytes = checked(bytes + info.Length); if (bytes > 31 * 1024 * 1024) { throw new IOException("JournalQuotaReached"); }
+            }
+            var handle = _root.File(operation.ToString("N") + ".nxmaint", create: true);
+            try { _file = new FileStream(handle, FileAccess.Write, 4096, false); }
+            catch { handle.Dispose(); throw; }
+        }
+        catch { _lock?.Dispose(); _root.Dispose(); throw; }
+        _operation = operation; _action = action; _fingerprint = fingerprint;
+    }
+    internal void Append(string state, string evidence)
+    {
+        if (_failed || state.Length > 80 || evidence.Length > 3000 || _sequence >= 128 || _file.Length > 1024 * 1024) { throw new IOException("JournalEntryLimit"); }
+        var plain = JsonSerializer.SerializeToUtf8Bytes(new Entry(1, _sequence + 1, _previous, _operation, DateTimeOffset.UtcNow,
+            System.Diagnostics.Stopwatch.GetTimestamp(), _action, state, evidence, _fingerprint));
+        byte[] encrypted;
+        try { encrypted = ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser); }
+        catch { _failed = true; throw; }
+        finally { CryptographicOperations.ZeroMemory(plain); }
+        var line = Encoding.ASCII.GetBytes(Convert.ToBase64String(encrypted) + "\n");
+        try { _file.Write(line); _file.Flush(true); } // Must finish before any effect; never retry an uncertain append.
+        catch { _failed = true; throw; }
+        _sequence++; _previous = Convert.ToHexString(SHA256.HashData(encrypted));
+    }
+    internal static IReadOnlyList<MaintenanceHistoryEntry> Read(string directory)
+    {
+        if (!Directory.Exists(directory)) { return []; }
+        using var root = new CleanerFileAccess(directory, journalOnly: true); root.ValidatePrivateRoot();
+        var rows = new List<MaintenanceHistoryEntry>(); var files = 0; long total = 0;
+        foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+        {
+            if (++files > 1000) { rows.Add(new(DateTimeOffset.UtcNow, "Lịch sử bảo trì", "Chỉ đọc một phần", "Đạt giới hạn 1.000 mục; chưa tải toàn bộ hồ sơ.")); break; }
+            var name = Path.GetFileName(path); if (name == ".lock") { continue; }
+            if (name.Length != 40 || !name.EndsWith(".nxmaint", StringComparison.Ordinal) || !Guid.TryParseExact(name[..32], "N", out var operation))
+            { rows.Add(new(DateTimeOffset.UtcNow, "Lịch sử bảo trì", "Mục không hợp lệ", "Giữ nguyên mục ngoài định dạng; không tự sửa hoặc xóa.")); continue; }
+            Entry? last = null; var incomplete = false;
+            try
+            {
+                using var handle = root.File(name); var facts = CleanerFileAccess.Query(handle);
+                if (facts.Directory || facts.Links != 1 || facts.Pending || (facts.Attributes & 0x401604) != 0 || facts.Length is <= 0 or > 1024 * 1024) { throw new IOException("JournalFileRejected"); }
+                total = checked(total + facts.Length); if (total > 32 * 1024 * 1024) { throw new IOException("JournalReadQuota"); }
+                using var stream = new FileStream(handle, FileAccess.Read); var bytes = new byte[(int)facts.Length]; stream.ReadExactly(bytes);
+                var text = Encoding.ASCII.GetString(bytes); incomplete = !text.EndsWith('\n');
+                var previous = ""; long sequence = 0;
+                foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (line.Length > 16384 || sequence >= 128) { throw new IOException("JournalRecordLimit"); }
+                    var encrypted = Convert.FromBase64String(line); var plain = ProtectedData.Unprotect(encrypted, Entropy, DataProtectionScope.CurrentUser);
+                    Entry entry;
+                    try { entry = JsonSerializer.Deserialize<Entry>(plain) ?? throw new IOException("JournalRecordInvalid"); }
+                    finally { CryptographicOperations.ZeroMemory(plain); }
+                    if (entry.Previous is null || entry.Fingerprint is null || entry.Action is null || entry.State is null || entry.Evidence is null ||
+                        entry.Version != 1 || entry.Operation != operation || entry.Sequence != ++sequence || entry.Previous != previous || entry.Fingerprint.Length != 64 ||
+                        entry.Action.Length > 80 || entry.State.Length > 80 || entry.Evidence.Length > 3000 || last is not null && (entry.Fingerprint != last.Fingerprint || entry.Action != last.Action)) { throw new IOException("JournalChainInvalid"); }
+                    previous = Convert.ToHexString(SHA256.HashData(encrypted)); last = entry;
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException or ArgumentException)
+            { incomplete = true; }
+            var final = !incomplete && last?.State is "Completed" or "Partial" or "Cancelled" or "Failed";
+            rows.Add(new(last?.At ?? DateTimeOffset.UtcNow, last?.Action ?? "Bảo trì Windows",
+                final ? last!.State : "Cần kiểm tra · chưa xác nhận hoàn tất",
+                final ? last!.Evidence : "Nhật ký bị gián đoạn/không xác minh được; tác động có thể đã xảy ra. Không tự chạy lại và không có Undo. " + (last?.Evidence ?? "")));
+        }
+        return rows.OrderByDescending(r => r.At).Take(100).ToArray();
+    }
+    public void Dispose() { _file.Dispose(); _lock.Dispose(); _root.Dispose(); }
+}

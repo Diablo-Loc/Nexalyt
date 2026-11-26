@@ -83,3 +83,18 @@ Diagnostics v1 stays Conditional Complete with the existing unresolved qualifica
 Final compact Diagnostics chat UI accepted by the owner; Phase 03 v1 remains Conditional Complete with existing conditions carried forward and phase tags unchanged. Final polish is committed separately from the integrated assistant baseline. No push.
 
 Prepare Phase 04 in this order: bounded read-only maintenance inspection and proposed actions; App & Startup inventory; Windows Health inspection; shared History & Recovery. Every modifying action must have a narrow supported target and impact preview, explicit consent, and a measurable verification result. Recovery is action-specific, never a blanket rollback promise. Start with useful inspection/results in the existing shell, without new collectors or automatic remediation. This entry prepares the handoff; no Phase 04 implementation or Windows change is included.
+
+## Phase 04 started — 2026-11-26
+
+Active branch: feature/phase-04-safe-maintenance. The first usable increment is guided maintenance: bounded read-only account Temp metadata, optional inspection of existing NVIDIA DXCache/GLCache roots, available space, a source-aware recommendation, confirmation before opening fixed official Windows tools, and honest post-measurement/history. Windows Refresh uses this shared snapshot and flow.
+
+The five product groups are preserved: Windows Refresh, System Cleanup, Apps & Startup, Windows Repair, and Phase05 Advanced Optimization. In this first increment, actual deletion/Recycle Bin selection, application management and startup changes are handled in the user-controlled Windows UI; NVIDIA cache direct deletion and SFC/DISM/network repair execution inside Nexalyt are not enabled. The app does not claim these direct executors are implemented.
+
+History reuses History & Recording with a bounded RAM section. It distinguishes inspection, dispatch, measurement, failure and unverified external effects. Durable action journaling and honest recovery must precede direct mutating operations. No automatic admin, driver, service/Update/Defender changes, reset or reboot. No Phase04 closure, push or tag changes.
+
+Reference review: the two owner-supplied BAT files were read, never executed or embedded. Broad recursive Temp/Update/Installer deletion, essential-service stop/start, blanket network/policy resets, suppressed errors with unconditional success, and reboot sequences were excluded. The official Windows URI documentation and Storage guidance informed navigation only; no external code or new paid dependency was reused:
+- https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings
+- https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/free-up-drive-space-in-windows
+
+### Safe Cleaner increment — 2026-11-27
+Selected Temp preview/confirmation/deletion, optional NVIDIA cache, protected persistent maintenance journal and optional Shell Recycle Bin are implemented. A 32 MiB synthetic deletion/default-store reopen and ordinary-account WPF history are verified; real nonempty-bin/shader deletion and broader compatibility remain open. Normal Windows launch is qualified; constrained contexts fail closed. Phase 04 remains In Progress; repair/startup and other tasks follow, Phase 05 tuning stays deferred. Existing phase tags are preserved; no push.

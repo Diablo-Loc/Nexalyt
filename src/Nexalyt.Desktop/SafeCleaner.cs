@@ -1,0 +1,128 @@
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Nexalyt.Desktop;
+
+internal sealed record CleanerTarget(string Group, string Name, string RootIdentity, CleanerFileAccess.Facts Facts);
+internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnlyList<string> skipped, bool shader)
+{
+    internal Guid Id { get; } = Guid.NewGuid();
+    internal DateTimeOffset At { get; } = DateTimeOffset.UtcNow;
+    internal IReadOnlyList<CleanerTarget> Targets { get; } = Array.AsReadOnly(targets.ToArray());
+    internal IReadOnlyList<string> Skipped { get; } = Array.AsReadOnly(skipped.ToArray());
+    internal bool Shader { get; } = shader;
+    internal int Used;
+    internal string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        $"Cleaner/v1|{Id:N}|{At:O}|{Shader}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
+    internal string Preview => $"{Targets.Count} tệp · {MaintenanceInspection.Size(Targets.Sum(t => t.Facts.Length))} nội dung\n" +
+        $"{Skipped.Count} mục không đủ điều kiện, sẽ bỏ qua.\n\n" + string.Join('\n', Targets.Select(t => $"• {t.Group} · {t.Name} · {MaintenanceInspection.Size(t.Facts.Length)}")) +
+        "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo. Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
+        (Shader ? "\nĐóng game và ứng dụng 3D trước. Shader sẽ cần biên dịch lại, có thể gây khựng tạm thời." : "\nChỉ nhận .tmp/.temp/.cache không đổi ít nhất 7 ngày. Tuổi tệp không bảo đảm ứng dụng không cần nó; chỉ xác nhận mục bạn nhận biết.");
+}
+internal sealed record CleanerResult(int Deleted, int Skipped, int Failed, long LogicalBytes, long AllocatedBytes, long? FreeDelta,
+    bool JournalVerified, string State, string Details)
+{
+    internal string Summary => $"Đã xóa {Deleted} tệp ({MaintenanceInspection.Size(LogicalBytes)} nội dung; {MaintenanceInspection.Size(AllocatedBytes)} allocation của các tệp đã xác nhận mất). " +
+        $"Bỏ qua {Skipped}; lỗi/chưa xác minh {Failed}. " + (FreeDelta is { } delta ? $"Dung lượng trống toàn ổ đổi {(delta > 0 ? "+" : "")}{MaintenanceInspection.Size(delta)}; có thể gồm ứng dụng khác. " : "Không đo được biến động dung lượng toàn ổ. ") +
+        "Không có Undo. " + (!JournalVerified ? "Nhật ký chưa hoàn tất; cần kiểm tra, không tự chạy lại." : "Nhật ký đã ghi bền vững.");
+}
+internal static class SafeCleaner
+{
+    internal static string Root(string group) => group switch
+    {
+        "Temp tài khoản" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp"),
+        "NVIDIA DXCache" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NVIDIA", "DXCache"),
+        "NVIDIA GLCache" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NVIDIA", "GLCache"),
+        _ => throw new IOException("SourceNotAllowed")
+    };
+    internal static string Eligibility(string group, string name, DateTimeOffset modified, DateTimeOffset now)
+    {
+        if (name.Split('\\').Any(p => !CleanerFileAccess.Component(p)) || name.Length > 1500 || name.Contains("Nexalyt", StringComparison.OrdinalIgnoreCase)) { return "Đường dẫn/tệp được bảo vệ"; }
+        var extension = Path.GetExtension(name);
+        if (group == "Temp tài khoản")
+        {
+            if (extension is not (".tmp" or ".temp" or ".cache")) { return "Ngoài loại tệp Temp hỗ trợ"; }
+            if (modified > now.AddDays(-7)) { return "Mới thay đổi dưới 7 ngày"; }
+        }
+        else if (group is "NVIDIA DXCache" or "NVIDIA GLCache")
+        {
+            if (extension is not (".bin" or ".toc" or ".cache")) { return "Ngoài loại shader cache hỗ trợ"; }
+            if (modified > now.AddDays(-1)) { return "Cache mới thay đổi dưới 24 giờ"; }
+        }
+        else { return "Nguồn không được phép"; }
+        return "Có thể xem trước · chưa xác nhận an toàn để xóa";
+    }
+    internal static CleanerPlan Preview(IEnumerable<MaintenanceFile> selected, bool shader)
+    {
+        var rows = selected.Take(41).ToArray();
+        if (rows.Length is 0 or > 40) { throw new IOException("Chọn từ 1 đến 40 mục để xem trước."); }
+        var targets = new List<CleanerTarget>(); var skipped = new List<string>(); var now = DateTimeOffset.UtcNow;
+        foreach (var row in rows.DistinctBy(r => (r.Group, r.Name)))
+        {
+            if ((row.Group != "Temp tài khoản") != shader) { skipped.Add(row.Name + ": thuộc tùy chọn khác"); continue; }
+            try
+            {
+                using var root = new CleanerFileAccess(Root(row.Group)); using var file = root.Leaf(row.Name, false);
+                var facts = CleanerFileAccess.Query(file.Handle); var reason = Eligibility(row.Group, row.Name, DateTimeOffset.FromFileTime(facts.Written), now);
+                if (!reason.StartsWith("Có thể", StringComparison.Ordinal) || !Regular(facts) || facts.Length != row.Bytes || facts.Written != row.LastWriteUtc.ToFileTime())
+                { skipped.Add(row.Name + ": " + (reason.StartsWith("Có thể", StringComparison.Ordinal) ? "tệp đổi hoặc thuộc tính không an toàn" : reason)); continue; }
+                targets.Add(new(row.Group, row.Name, root.Identity, facts));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+            { skipped.Add(row.Name + ": không đọc được hoặc không đủ điều kiện an toàn"); }
+        }
+        return new(targets, skipped, shader);
+    }
+    internal static bool Regular(CleanerFileAccess.Facts facts) => !facts.Directory && !facts.Pending && facts.Links == 1 &&
+        facts.Length >= 0 && facts.Allocation >= facts.Length && (facts.Attributes & ~0x21A0u) == 0;
+    internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token)
+    {
+        if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.Targets.Count is 0 or > 40)
+        { throw new IOException("Bản xem trước hết hạn/đã dùng hoặc không có mục hợp lệ. Hãy kiểm tra lại."); }
+        var deleted = 0; var skipped = plan.Skipped.Count; var failed = 0; long logical = 0, allocated = 0; var details = new List<string>();
+        var timer = Stopwatch.StartNew(); var volume = Path.GetPathRoot(Root(plan.Targets[0].Group))!;
+        long? before = Free(volume); var journalVerified = false;
+        using var journal = new MaintenanceJournal(journalRoot, plan.Id, plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint);
+        journal.Append("Authorized", $"Đã xác nhận đúng plan {plan.Id:N}; {plan.Targets.Count} mục; không có Undo.");
+        journal.Append("Started", "Đã bắt đầu. Mọi mục được mở lại độc quyền và đối chiếu trước tác động.");
+        var cancelled = false; var processed = 0;
+        foreach (var target in plan.Targets)
+        {
+            if (token.IsCancellationRequested || timer.Elapsed > TimeSpan.FromSeconds(30)) { skipped += plan.Targets.Count - processed; cancelled = true; break; }
+            processed++; var attempted = false; var confirmed = false;
+            try
+            {
+                using var root = new CleanerFileAccess(Root(target.Group)); using var file = root.Leaf(target.Name, true);
+                var current = CleanerFileAccess.Query(file.Handle);
+                if (root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow).StartsWith("Có thể", StringComparison.Ordinal))
+                { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); journal.Append("Skipped", details[^1]); continue; }
+                token.ThrowIfCancellationRequested();
+                journal.Append("FileIntent", target.Group + " · " + target.Name);
+                attempted = true; CleanerFileAccess.DeleteHeld(file.Handle); file.CloseFile();
+                if (!file.Absent()) { throw new IOException("RemovalNotVerified"); }
+                deleted++; logical = checked(logical + current.Length); allocated = checked(allocated + current.Allocation); confirmed = true;
+                journal.Append("FileDeleted", $"{target.Group} · {target.Name} · {current.Length} bytes · allocation {current.Allocation}");
+            }
+            catch (OperationCanceledException) { skipped++; cancelled = true; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or CryptographicException)
+            {
+                if (confirmed) { details.Add(target.Name + ": đã xác nhận xóa nhưng nhật ký lỗi; dừng tác vụ"); }
+                else if (attempted) { failed++; details.Add(target.Name + ": lỗi hoặc tác động chưa xác minh; không thử lại"); }
+                else { skipped++; details.Add(target.Name + ": đang dùng/không đọc được/không an toàn; giữ nguyên"); }
+                try { journal.Append(attempted ? "FileUncertain" : "Skipped", details[^1]); }
+                catch (Exception journalError) when (journalError is IOException or UnauthorizedAccessException or CryptographicException)
+                { return new(deleted, skipped + plan.Targets.Count - processed, failed, logical, allocated, Difference(before, Free(volume)), false, "RecoveryRequired", string.Join('\n', details)); }
+                if (attempted) { skipped += plan.Targets.Count - processed; break; }
+            }
+        }
+        var state = failed > 0 ? "RecoveryRequired" : cancelled ? "Cancelled" : skipped > 0 ? "Partial" : "Completed";
+        var provisional = new CleanerResult(deleted, skipped, failed, logical, allocated, Difference(before, Free(volume)), true, state, string.Join('\n', details));
+        try { journal.Append(state, provisional.Summary); journalVerified = true; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { state = "RecoveryRequired"; }
+        return provisional with { JournalVerified = journalVerified, State = state };
+    }
+    private static long? Free(string volume) { try { return MaintenanceInspection.Space(volume).Available; } catch (IOException) { return null; } }
+    private static long? Difference(long? before, long? after) => before is { } b && after is { } a ? a - b : null;
+}

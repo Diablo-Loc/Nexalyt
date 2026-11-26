@@ -244,6 +244,17 @@
     "src/Nexalyt.Desktop/GamingEtwRelay.cpp",
     "tests/Nexalyt.Tests/DiagnosticsTests.cs",
     "tests/Nexalyt.Tests/GamingTraceTests.cs",
-    "tests/Nexalyt.Tests/GamingBenchmarkArchiveTests.cs"
+    "tests/Nexalyt.Tests/GamingBenchmarkArchiveTests.cs",
+    "src/Nexalyt.Desktop/CleanerFileAccess.cs",
+    "src/Nexalyt.Desktop/MaintenanceInspection.cs",
+    "src/Nexalyt.Desktop/MaintenanceJournal.cs",
+    "src/Nexalyt.Desktop/MaintenanceView.xaml",
+    "src/Nexalyt.Desktop/MaintenanceView.xaml.cs",
+    "src/Nexalyt.Desktop/MaintenanceViewModel.cs",
+    "src/Nexalyt.Desktop/RecycleBinAccess.cs",
+    "src/Nexalyt.Desktop/SafeCleaner.cs",
+    "src/Nexalyt.Desktop/WindowsMaintenanceTools.cs",
+    "tests/Nexalyt.Tests/MaintenanceTests.cs",
+    "tests/Nexalyt.Tests/SafeCleanerTests.cs"
   ]
 }

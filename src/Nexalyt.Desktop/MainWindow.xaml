@@ -1155,14 +1155,29 @@
         <TabItem x:Name="RecommendationsTab" Header="Chẩn đoán &amp; Đề _xuất"
                  Tag="{StaticResource Nexalyt.IconPulse}" Style="{DynamicResource Nexalyt.NavigationTab}"
                  AutomationProperties.Name="Diagnostics" />
-        <TabItem x:Name="OptimizationTab" Header="Dọn dẹp &amp; Tối ư_u" Content="Cleanup &amp; Optimization"
+        <TabItem x:Name="OptimizationTab" Header="Dọn dẹp &amp; Tối ư_u"
                  Tag="{StaticResource Nexalyt.IconCleanup}" Style="{DynamicResource Nexalyt.NavigationTab}"
-                 AutomationProperties.ItemStatus="Coming soon" ContentTemplate="{StaticResource Nexalyt.ComingSoonPage}" />
+                 AutomationProperties.Name="Safe System Maintenance" />
         <TabItem x:Name="HistoryTab" Header="_Lịch sử &amp; Ghi lại" Tag="{StaticResource Nexalyt.IconNavRecord}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="History and RAM recording">
           <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto">
           <StackPanel>
       <TextBlock Text="History &amp; recording" Style="{StaticResource Nexalyt.PageTitle}" />
       <TextBlock Text="Review recent readings or a captured session." Style="{StaticResource Nexalyt.PageSubtitle}" />
+      <GroupBox x:Name="MaintenanceHistorySection" Header="Bảo trì Windows" Margin="0,0,0,12">
+       <StackPanel>
+        <TextBlock Text="Thao tác dọn trực tiếp có nhật ký lưu bền, bảo vệ theo tài khoản Windows. Quét/mở công cụ chỉ giữ trong RAM. Xóa vĩnh viễn không có Undo; mục bị gián đoạn được đánh dấu cần kiểm tra." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="0,0,0,10"/>
+        <TextBlock Text="{Binding MaintenanceState.JournalStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#76D3DF" Margin="0,0,0,8" TextWrapping="Wrap"/>
+        <Button Content="Mở Dọn dẹp &amp; Tối ưu →" Click="OpenMaintenanceFromHistory" AutomationProperties.Name="Mở Dọn dẹp và Tối ưu" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+        <DataGrid x:Name="MaintenanceHistoryGrid" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" KeyboardNavigation.TabNavigation="Once" ClipboardCopyMode="None" ItemsSource="{Binding MaintenanceHistory, RelativeSource={RelativeSource AncestorType=Window}}" Style="{DynamicResource Nexalyt.Table}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MaxHeight="260" MinHeight="75">
+         <DataGrid.Columns>
+          <DataGridTextColumn Header="Thời điểm" Binding="{Binding Time}" Width="125"/>
+          <DataGridTextColumn Header="Thao tác" Binding="{Binding Action}" Width="190"/>
+          <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="200"/>
+          <DataGridTextColumn Header="Bằng chứng / giới hạn" Binding="{Binding Evidence}" Width="*" MinWidth="250"/>
+         </DataGrid.Columns>
+        </DataGrid>
+       </StackPanel>
+      </GroupBox>
       <GroupBox Header="Recording" Margin="0,0,0,12">
         <StackPanel>
         <StackPanel>

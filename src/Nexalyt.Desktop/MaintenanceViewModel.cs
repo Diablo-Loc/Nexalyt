@@ -1,0 +1,190 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.CompilerServices;
+
+namespace Nexalyt.Desktop;
+
+internal sealed record MaintenanceHistoryEntry(DateTimeOffset At, string Action, string State, string Evidence)
+{
+    public string Time => At.ToLocalTime().ToString("dd/MM HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture);
+}
+internal sealed class MaintenanceViewModel : INotifyPropertyChanged, IDisposable
+{
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _busy;
+    private bool _selectionConsumed;
+    private bool _journalAvailable = true;
+    private Task? _active;
+    private readonly List<MaintenanceHistoryEntry> _transient = [];
+    private CancellationTokenSource? _scan;
+    private (string Volume, long Before)? _pendingStorage;
+    internal MaintenanceSnapshot? Snapshot { get; private set; }
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public ObservableCollection<MaintenanceHistoryEntry> History { get; } = [];
+    public IReadOnlyList<MaintenanceFile> Files => Snapshot?.Largest ?? [];
+    public bool IncludeNvidia { get; set; }
+    public bool CanScan => !_busy && !_lifetime.IsCancellationRequested;
+    public bool CanPreview => CanScan && _journalAvailable && !_selectionConsumed && Snapshot is not null;
+    public IReadOnlyList<string> RecycleDrives { get; private set; } = [];
+    private string _recycleDrive = Path.GetPathRoot(Environment.SystemDirectory)!;
+    public string RecycleDrive { get => _recycleDrive; set { if (value == _recycleDrive) { return; } _recycleDrive = value; Recycle = null; Changed(nameof(RecycleDrive)); Changed(nameof(RecycleStatus)); Changed(nameof(CanEmptyRecycle)); } }
+    internal RecycleSnapshot? Recycle { get; private set; }
+    public string RecycleStatus => Recycle is { } s ? $"{s.Drive} · {s.Items:N0} mục · {MaintenanceInspection.Size(s.Bytes)} · {s.At.ToLocalTime():HH:mm:ss}" : "Chưa kiểm tra Recycle Bin của ổ đã chọn.";
+    public bool CanEmptyRecycle => CanScan && _journalAvailable && Recycle is { Items: > 0 };
+    public bool CanCancel => _busy;
+    internal void CancelScan() => _scan?.Cancel();
+    public bool CanOpenStorage => CanScan && Snapshot is not null && DateTimeOffset.UtcNow - Snapshot.At < TimeSpan.FromMinutes(10) && _pendingStorage is null;
+    public bool CanVerify => !_busy && _pendingStorage is not null;
+    public string Status { get; private set; } = "Kiểm tra chỉ đọc trước. Chỉ dọn các tệp được chọn sau khi bạn xem trước và xác nhận.";
+    public string CleanupDetails { get; private set; } = "Chưa thực hiện dọn trực tiếp. Không có Undo cho xóa vĩnh viễn.";
+    public string JournalStatus { get; private set; } = "Thao tác dọn trực tiếp có nhật ký lưu bền, bảo vệ theo tài khoản Windows. Các lần quét/mở công cụ chỉ giữ trong RAM.";
+    public string FreeSpace => Snapshot is { } s ? MaintenanceInspection.Size(s.Available) : "—";
+    public string Footprint => Snapshot is { } s ? MaintenanceInspection.Size(s.Groups.Sum(g => g.Bytes)) : "—";
+    public string Older => Snapshot is { } s ? MaintenanceInspection.Size(s.Groups.Sum(g => g.OlderBytes)) : "—";
+    public string Coverage => Snapshot is { } s ? $"{s.At.ToLocalTime():HH:mm:ss} · {s.Groups.Sum(g => g.Files):N0} tệp quan sát · " + (s.Partial ? "Kết quả một phần" : "Trong giới hạn kiểm kê") : "Chưa kiểm tra";
+    public string SourceDetails => Snapshot is { } s ? string.Join("\n", s.Groups.Select(g => $"{g.Group}: {g.Files:N0} tệp · {MaintenanceInspection.Size(g.Bytes)} · bỏ qua {g.Skipped:N0}. {g.State}")) : "Không đọc nội dung tệp; không quét Downloads, game hoặc toàn bộ ổ đĩa.";
+    public string Recommendation => Snapshot is not { } s ? "Kiểm tra trước để xem có cần bảo trì dung lượng hay không." :
+        s.Available < s.Capacity * .1 ? "Ổ Windows còn dưới 10% dung lượng khả dụng. Ưu tiên xem Temporary files trong Windows; giữ tệp cá nhân chưa xác định." :
+        s.Groups.Any(g => g.OlderBytes > 0) ? "Có tệp tạm cũ trong phạm vi đã đọc. Có thể xem xét trong Windows, nhưng tuổi tệp không chứng minh có thể xóa an toàn." :
+        "Chưa thấy lý do cần dọn từ các mục đã kiểm tra. Không cần dọn chỉ để kỳ vọng FPS hoặc tốc độ tăng.";
+    internal async Task ScanAsync()
+    {
+        if (_busy || _lifetime.IsCancellationRequested) { return; }
+        using var scan = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = scan;
+        SetBusy(true); Status = "Đang kiểm kê metadata · tối đa 5.000 mục/nguồn, 4 tầng · không xóa tệp."; Changed(nameof(Status));
+        try
+        {
+            var work = MaintenanceInspection.ScanAsync(IncludeNvidia, scan.Token); _active = work;
+            var result = await work;
+            if (scan.IsCancellationRequested) { Status = "Đã dừng kiểm tra; không thay đổi tệp."; return; }
+            Snapshot = result; _selectionConsumed = false; Status = "Đã kiểm tra. Chọn tệp rồi xem trước; mục không đủ điều kiện sẽ được bỏ qua.";
+            Add("Kiểm tra dung lượng / Temp", result.Partial ? "Đọc một phần" : "Đã kiểm kê", $"{result.Groups.Sum(g => g.Files)} tệp; {MaintenanceInspection.Size(result.Groups.Sum(g => g.Bytes))} quan sát. Không có tệp bị xóa.");
+        }
+        catch (OperationCanceledException) { Status = "Đã dừng kiểm tra; không có tác vụ xóa hay sửa nào chạy."; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { Status = "Chưa kiểm tra được nguồn. Không nâng quyền hoặc thay đổi Windows."; Add("Kiểm tra", "Không hoàn tất", Status); }
+        finally { _active = null; _scan = null; SetBusy(false); Notify(); }
+    }
+    internal void SelectEligible()
+    { if (!CanPreview) { return; } foreach (var file in Files) { file.Selected = file.Eligibility.StartsWith("Có thể", StringComparison.Ordinal); } }
+    internal async Task<CleanerPlan?> PreviewAsync(bool shader)
+    {
+        if (!CanPreview) { return null; }
+        var selected = Files.Where(f => f.Selected).ToArray();
+        if (selected.Length == 0) { Status = "Chọn ít nhất một tệp trong danh sách để xem trước."; Notify(); return null; }
+        SetBusy(true);
+        try { var work = Task.Run(() => SafeCleaner.Preview(selected, shader)); _active = work; return await work; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { Status = "Không lập được bản xem trước. Kiểm tra lại phạm vi; không có tệp nào bị xóa."; return null; }
+        finally { _active = null; SetBusy(false); Notify(); }
+    }
+    internal async Task ExecuteAsync(CleanerPlan plan)
+    {
+        if (_busy || _lifetime.IsCancellationRequested || plan.Targets.Count == 0) { return; }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; _selectionConsumed = true;
+        SetBusy(true); Status = "Đang dọn đúng mục đã xác nhận · đang dùng/đổi/không an toàn sẽ bỏ qua."; Notify();
+        try
+        {
+            var work = Task.Run(() => SafeCleaner.Execute(plan, MaintenanceJournal.DefaultRoot, stop.Token)); _active = work;
+            var result = await work; Status = $"{result.State}: đã xóa {result.Deleted} tệp / {MaintenanceInspection.Size(result.LogicalBytes)}; bỏ qua {result.Skipped}, lỗi/chưa xác minh {result.Failed}. Xem kết quả bên dưới.";
+            CleanupDetails = result.Summary + "\n\n" + result.Details;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
+        { Status = "Dọn không hoàn tất hoặc nhật ký chưa xác minh. Đã dừng, không tự nâng quyền/thử lại. Kiểm tra Lịch sử trước khi dọn tiếp."; CleanupDetails = Status; }
+        finally { _active = null; _scan = null; SetBusy(false); Notify(); }
+        await LoadHistoryAsync();
+    }
+    internal async Task LoadHistoryAsync()
+    {
+        try
+        {
+            if (RecycleDrives.Count == 0)
+            { RecycleDrives = await Task.Run(() => DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed).Take(26).Select(d => d.Name).ToArray()); Changed(nameof(RecycleDrives)); }
+            var entries = await Task.Run(() => MaintenanceJournal.Read(MaintenanceJournal.DefaultRoot));
+            _journalAvailable = true; History.Clear(); foreach (var row in entries.Concat(_transient).OrderByDescending(r => r.At).Take(100)) { History.Add(row); }
+            JournalStatus = "Nhật ký dọn trực tiếp lưu bền và bảo vệ theo tài khoản Windows; hiển thị tối đa 100 thao tác gần nhất. Không có Undo cho xóa vĩnh viễn.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+        { _journalAvailable = false; JournalStatus = "Nhật ký không đọc/xác minh được hoặc quyền ghi chưa an toàn. Đã khóa dọn trực tiếp; không tự sửa quyền. Vẫn có thể quét và dùng công cụ Windows."; }
+        Changed(nameof(JournalStatus)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle));
+    }
+    internal async Task QueryRecycleAsync()
+    {
+        if (_busy) { return; }
+        SetBusy(true); var drive = RecycleDrive;
+        try { var work = Task.Run(() => RecycleBinAccess.Query(drive)); _active = work; Recycle = await work; Status = "Đã đọc Recycle Bin; chưa có mục nào bị xóa."; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        { Recycle = null; Status = "Không đọc được Recycle Bin của ổ đã chọn; không báo số 0 thay cho lỗi."; }
+        finally { _active = null; SetBusy(false); Changed(nameof(RecycleStatus)); Changed(nameof(CanEmptyRecycle)); Notify(); }
+    }
+    internal async Task EmptyRecycleAsync(RecycleSnapshot selected, nint owner)
+    {
+        if (_busy || _lifetime.IsCancellationRequested || selected != Recycle) { return; }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; SetBusy(true);
+        Status = "Đang chờ Windows xác nhận/dọn Recycle Bin. Có thể chọn Hủy trong hộp thoại Windows."; Notify();
+        try
+        {
+            var work = RecycleBinAccess.EmptyAsync(selected, owner, stop.Token); _active = work; var result = await work;
+            Status = result.State + ": " + result.Evidence; CleanupDetails = Status;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
+        { Status = "Recycle Bin chưa hoàn tất/xác minh; giữ cảnh báo trong Lịch sử, không tự thử lại hoặc nâng quyền."; CleanupDetails = Status; }
+        finally { _active = null; _scan = null; Recycle = null; SetBusy(false); Changed(nameof(RecycleStatus)); Changed(nameof(CanEmptyRecycle)); Notify(); }
+        await LoadHistoryAsync();
+    }
+    internal async Task StopForCloseAsync()
+    {
+        _lifetime.Cancel();
+        if (_active is { } work)
+        {
+            try { await work.WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (TimeoutException) { Status = "Đang chờ thao tác tệp kết thúc an toàn; chưa đóng app. Hãy chờ rồi đóng lại."; Notify(); throw new IOException("MaintenanceCleanupPending"); }
+            catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { }
+        }
+    }
+    internal void OpenTool(MaintenanceTool tool)
+    {
+        if (_busy || _lifetime.IsCancellationRequested) { return; }
+        try
+        {
+            if (tool == MaintenanceTool.Storage && !CanOpenStorage) { Status = "Kiểm tra lại trước, hoặc xác minh lượt Windows đang chờ."; Changed(nameof(Status)); return; }
+            var before = tool == MaintenanceTool.Storage ? MaintenanceInspection.Space(Snapshot!.Volume).Available : (long?)null;
+            WindowsMaintenanceTools.Open(tool);
+            if (before is { } bytes) { _pendingStorage = (Snapshot!.Volume, bytes); }
+            Status = "Đã gửi yêu cầu mở Windows. Bạn xem và xác nhận tại đó; Nexalyt chưa xác minh có thao tác bảo trì nào hoàn tất.";
+            Add(ToolName(tool), "Đã yêu cầu mở", "Chưa xác nhận nội dung Windows đã thực hiện. Không có Undo trong Nexalyt.");
+        }
+        catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or UnauthorizedAccessException)
+        { Status = "Không mở được công cụ Windows. Chưa xác nhận có thay đổi nào; không tự nâng quyền hoặc thử lại."; Add(ToolName(tool), "Không mở được", Status); }
+        Notify();
+    }
+    internal static string ToolName(MaintenanceTool tool) => tool switch
+    {
+        MaintenanceTool.Storage => "Dọn dung lượng trong Windows",
+        MaintenanceTool.Applications => "Ứng dụng trong Windows",
+        MaintenanceTool.Startup => "Startup trong Windows",
+        MaintenanceTool.Troubleshooting => "Khắc phục sự cố Windows",
+        _ => "Không hỗ trợ"
+    };
+    internal void VerifyStorage()
+    {
+        if (_pendingStorage is not { } pending || _busy) { return; }
+        try
+        {
+            var after = MaintenanceInspection.Space(pending.Volume).Available; var delta = after - pending.Before;
+            Status = $"Dung lượng khả dụng: {MaintenanceInspection.Size(pending.Before)} → {MaintenanceInspection.Size(after)} (chênh {(delta > 0 ? "+" : "")}{MaintenanceInspection.Size(delta)}). Đây là biến động toàn ổ; không chứng minh tất cả do dọn dẹp. Nexalyt chưa xác minh các tệp Windows đã xử lý.";
+            Add("Đo lại sau công cụ Windows", "Đã đo · tác vụ ngoài chưa xác minh", Status); _pendingStorage = null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { Status = "Không đo lại được dung lượng. Giữ lượt đang chờ; không báo bảo trì thành công."; }
+        Notify();
+    }
+    private void Add(string action, string state, string evidence)
+    { var row = new MaintenanceHistoryEntry(DateTimeOffset.UtcNow, action, state, evidence); _transient.Insert(0, row); while (_transient.Count > 50) { _transient.RemoveAt(_transient.Count - 1); } History.Insert(0, row); while (History.Count > 100) { History.RemoveAt(History.Count - 1); } }
+    private void SetBusy(bool value) { _busy = value; Changed(nameof(CanScan)); Changed(nameof(CanCancel)); Changed(nameof(CanOpenStorage)); Changed(nameof(CanVerify)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); }
+    private void Notify()
+    { foreach (var name in new[] { nameof(Files), nameof(Status), nameof(CleanupDetails), nameof(FreeSpace), nameof(Footprint), nameof(Older), nameof(Coverage), nameof(SourceDetails), nameof(Recommendation), nameof(CanOpenStorage), nameof(CanVerify), nameof(CanPreview) }) { Changed(name); } }
+    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
+    public void Dispose() { _lifetime.Cancel(); _lifetime.Dispose(); }
+}

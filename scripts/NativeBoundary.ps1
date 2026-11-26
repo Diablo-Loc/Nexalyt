@@ -2,6 +2,25 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
+    # Owner Phase04 direct, selected cleaner scope; seven System32 imports, no elevation or command execution.
+    $cleanerPins = @{
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'DBE82E2C6C7C4B4C7E7890B5D20AFA8B8E60DC95A295C2A9714059A2B7F61889'
+        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '300F93D4B6520A185555C99F971D355CF8D8F76D44CACD79AA4D0C01ECD0D821'
+        'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '6E000225571EAFD1A56C61F30212987203365CC1DA23365E26AD932A542299F9'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '12F8089EE9DCAB9D941D0F2E668E0AFAAA3F9FBBF789C7A15CFD558070A498B2'
+    }
+    if ($cleanerPins.ContainsKey($RelativePath)) {
+        $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)
+        $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical)))
+        if ($digest -cne $cleanerPins[$RelativePath]) { throw 'Maintenance executor drift: review fixed scopes, held handles, consent, journal and cleanup.' }
+        return
+    }
+    # Phase04 owner scope: fixed Settings navigation only, no cleanup/repair/privilege executor.
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsMaintenanceTools.cs') {
+        $navigationHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10), [string][char]10))))
+        if ($navigationHash -cne '573C90486C6ED62D8373AC7395B939B987CBE00517A0AAFD3A943415E21659D3') { throw 'Maintenance navigation drift: review fixed URI allowlist, consent and no elevation.' }
+        return
+    }
     # Phase 03 fixed local metadata reader; this source pin does not grant runtime permission.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs') {
         $eventHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))

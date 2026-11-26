@@ -31,3 +31,23 @@ Rollback chỉ SupportedWithPreconditions khi có evidence về backup/restore A
 ## Phase00 verification và giới hạn
 
 Contracts validate IDs/enums/hash/alias và bind fingerprint; simulation tests cover empty allowlist, authority/expiry/plan/artifact/snapshot mismatch, dry-run no effect, pre-check denial, journal-before-effect failure, effect/post-check failure, explicit conditional rollback. Không chứng minh native action safety, durable storage, IPC authentication hoặc power-loss recovery. G01/G03/G04 và human approval vẫn bắt buộc trước implementation/activation 04–05.
+
+## Phase 04 initial navigation and inspection scope — 2026-11-26
+
+The owner authorized starting Phase 04. The first increment adds bounded metadata inspection and four typed, fixed Windows Settings navigation targets (Storage, Installed Apps, Startup Apps, Troubleshoot). This is not an implementation of a filesystem/system mutating executor. There is no shell text, arbitrary URI/path, RunAs request, cleanup command, registry write or automatic OS configuration change.
+
+The view shows the source scope and limitations and requires confirmation before opening a tool. Windows owns any subsequent action and its own confirmation. Nexalyt records only request dispatch and optional before/after available-space measurements; it cannot certify which files an external tool removed, prove attribution of free-space changes, or promise Undo. This navigation/measurement history is bounded RAM data in the existing History page, not a durable repair journal.
+
+All durable-journal, handle/identity/reparse/hardlink/race, target validation, consent and recovery requirements above continue to apply before introducing direct cleanup, uninstall, startup modification or repair. No HR12 condition is waived. Windows Refresh reuses the same inspection snapshot and guided cleanup flow, without a second scanner/executor.
+
+## Phase 04 selected maintenance executor — 2026-11-27
+
+The owner authorizes previewed selected account-Temp cleanup, optional NVIDIA DXCache/GLCache, durable maintenance history and optional Recycle Bin. No blanket cleanup, privilege or OS tuning authority is inferred. The current implementation uses immutable in-process plans, unique one-use IDs/fingerprints and a five-minute consent window; only the owner's modal confirmation dispatches deletion. A serialized journal record or AI response cannot authorize an action.
+
+File cleanup is fixed-source and normal-account NTFS only, with held handle-relative ancestors/leaves, no-follow/type/tag/file-ID/metadata/security checks and exclusive DELETE-without-write-data leaf access. Existing recording/native-sensor boundaries remain unchanged. Nonselected/changed/in-use/untrusted/unsupported files are retained. Counts distinguish confirmed absent names/logical bytes/allocation from noisy volume available-space deltas. Permanent deletion is not undoable.
+
+The journal is DPAPI CurrentUser, per-operation CreateNew/append/Flush(true), sequence/previous-record hash, bounded and cross-process serialized. Failure before effect denies deletion; uncertain effects or a poisoned journal stop the batch and retain review-required state. It does not certify immunity to same-account/Admin compromise, rollback or power-loss endurance. Recovery is inspection, not automatic retry.
+
+Separately approved journal-only compatibility uses case-insensitive one-component opens with FILE_OPEN_REPARSE_POINT and rejects reparse tags/attributes before proceeding. It never requests DELETE and cannot open cleanup leaves. Cleanup continues using OBJ_DONT_REPARSE. The approved readonly probe and owner approval preceded this change; the rejected global weakening was not applied. A constrained launch can be rejected by the strict security checks while ordinary Windows launch works; do not fix this by silently broadening trusted writers/ACLs or elevating the app.
+
+Recycle Bin uses SHQueryRecycleBinW/SHEmptyRecycleBinW on one explicitly selected fixed drive for the current Windows user, retains the Windows confirmation and journals before the call. Its scope is the whole selected-drive bin at Windows confirmation time; changing counters invalidate the initial preview and no per-file or exact physical-reclamation claim is made. Real nonempty-bin deletion is not yet qualified. Official references: https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntcreatefile and https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shemptyrecyclebinw .
