@@ -85,12 +85,14 @@ internal static class Program
         }
         var session = Guid.NewGuid();
         long sequence = 0;
+        var slowClose = false;
         try
         {
             while (true)
             {
                 var request = await CollectorProtocol.ReadRequestAsync(input, CancellationToken.None);
                 var mode = request.ProviderId["fixture/".Length..];
+                slowClose = mode == "slow-close";
                 if (IntelCpuAdvancedSensors.IsFixtureSource(request.ProviderId))
                 {
                     var provider = new IntelAdvancedFixture(request.ProviderId);
@@ -170,7 +172,7 @@ internal static class Program
                 if (mode == "late") { await Task.Delay(Timeout.Infinite); }
             }
         }
-        catch (EndOfStreamException) { return 0; }
+        catch (EndOfStreamException) { if (slowClose) { await Task.Delay(900); } return 0; }
     }
 
     private sealed class IntelAdvancedFixture(string id) : IObservationProvider

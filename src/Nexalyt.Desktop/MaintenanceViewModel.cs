@@ -33,7 +33,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     public string RecycleStatus => Recycle is { } s ? $"{s.Drive} · {s.Items:N0} mục · {MaintenanceInspection.Size(s.Bytes)} · {s.At.ToLocalTime():HH:mm:ss}" : "Chưa kiểm tra Recycle Bin của ổ đã chọn.";
     public bool CanEmptyRecycle => CanScan && _journalAvailable && Recycle is { Items: > 0 };
     public bool CanCancel => _busy && !RepairActive;
-    internal void CancelScan() { if (!RepairActive) { _scan?.Cancel(); Changed(nameof(CanAutoCancel)); } }
+    internal void CancelScan() { if (!RepairActive) { _scan?.Cancel(); Changed(nameof(CanAutoCancel)); Changed(nameof(CanProfileCancel)); } }
     public bool CanOpenStorage => CanScan && Snapshot is not null && DateTimeOffset.UtcNow - Snapshot.At < TimeSpan.FromMinutes(10) && _pendingStorage is null;
     public bool CanVerify => !_busy && _pendingStorage is not null;
     public string Status { get; private set; } = "Kiểm tra chỉ đọc trước. Chỉ dọn các tệp được chọn sau khi bạn xem trước và xác nhận.";

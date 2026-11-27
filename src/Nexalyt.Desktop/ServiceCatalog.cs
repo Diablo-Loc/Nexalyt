@@ -26,10 +26,16 @@ internal sealed record ServiceItem(string Name, string Display, string Binary, s
 internal sealed record ServiceReceipt(int Version, ServiceItem Before, uint After, DateTimeOffset At)
 {
     public string Operation { get; init; } = "Configure";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProfileName { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProfileRun { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int ProfileStep { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string Label => Operation != "Configure" ? $"{Before.Display} · {(Operation == "Start" ? "Khởi động" : "Dừng")} · {At.ToLocalTime():dd/MM HH:mm:ss}" : $"{Before.Display} · {ServiceCatalog.Mode(Before.Start)} → {ServiceCatalog.Mode(After)} · {At.ToLocalTime():dd/MM HH:mm:ss}";
 }
-// Local SCM only. ChangeServiceConfig changes start type alone; no stop/start/delete/driver/security operation.
+// Local SCM only: selected start type or confirmed Start/Stop. No create/delete/driver/security operation.
 internal static class ServiceCatalog
 {
     internal const string Marker = "NXSERVICE1:";
@@ -47,6 +53,9 @@ internal static class ServiceCatalog
     internal static bool ValidName(string name) => name.Length is > 0 and <= 256 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
     internal static void Validate(ServiceReceipt receipt)
     {
+        if ((receipt.ProfileName is not null || receipt.ProfileRun is not null) &&
+            (!ServiceProfilePlans.Known(receipt.ProfileName ?? "") || !Guid.TryParseExact(receipt.ProfileRun, "N", out var run) || run == Guid.Empty || receipt.ProfileStep is < 0 or > 11)) { throw new IOException("ServiceProfileReceiptRejected"); }
+        if (receipt.ProfileRun is null && receipt.ProfileStep != 0) { throw new IOException("ServiceProfileReceiptRejected"); }
         var runtime = receipt.Operation is "Start" or "Stop";
         if (receipt.Version != 1 || !ValidName(receipt.Before.Name) || !receipt.Before.CanChange || receipt.Operation is not ("Configure" or "Start" or "Stop") || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10) || (Marker + JsonSerializer.Serialize(receipt)).Length > 2800 ||
             (!runtime && (receipt.After is < 2 or > 4 || receipt.After == receipt.Before.Start)) ||

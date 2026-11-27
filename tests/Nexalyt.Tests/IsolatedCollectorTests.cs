@@ -22,6 +22,17 @@ public sealed class IsolatedCollectorTests
             [Capability], timeout ?? TimeSpan.FromSeconds(3));
 
     [TestMethod]
+    public async Task ResponsiveShutdownLongerThanOldGraceExitsNormallyWithinExistingCleanupBudget()
+    {
+        await using var provider = Create("slow-close", TimeSpan.FromSeconds(2));
+        await provider.ReadAsync(CancellationToken.None);
+        var watch = Stopwatch.StartNew(); await provider.StopAsync();
+        Assert.AreEqual(0, provider.LastExitCode, "A responsive 900 ms shutdown must not be killed at 500 ms.");
+        Assert.IsFalse(provider.CleanupPending); Assert.IsTrue(provider.IsRetired);
+        Assert.IsTrue(watch.Elapsed >= TimeSpan.FromMilliseconds(800) && watch.Elapsed < TimeSpan.FromSeconds(5));
+    }
+
+    [TestMethod]
     public async Task FiveMetricPowerFixtureSharesOneOwnedWorkerAndPreservesHistoryAndCleanup()
     {
         await using var provider = new IsolatedObservationProvider(Fixture,

@@ -114,6 +114,54 @@ internal static class ServiceMaintenanceHelper
         }
     }
     private static void Require(MaintenanceHistoryEntry result) { if (result.State != "Completed") { throw new IOException(result.State + ": " + result.Evidence); } }
+    internal static async Task ProfileTrialAsync(string text)
+    {
+        if (!Guid.TryParseExact(text, "N", out var id)) { throw new IOException("OwnedTrialIdRequired"); }
+        var aName = "NXSCTrial_" + id.ToString("N") + "A"; var bName = "NXSCTrial_" + id.ToString("N") + "B";
+        using var scm = ServiceCatalog.OpenManager(); using var a = ServiceCatalog.Open(scm, aName, false); using var b = ServiceCatalog.Open(scm, bName, false);
+        var beforeA = ServiceCatalog.Query(a, aName); var beforeB = ServiceCatalog.Query(b, bName);
+        if (beforeA.State != 1 || beforeB.State != 1 || beforeA.Start != 3 || beforeB.Start != 3 || beforeA.Display != "Nexalyt owned runtime trial A" || beforeB.Display != "Nexalyt owned runtime trial B" || beforeA.Publisher != "Nexalyt Owned Validation" || beforeB.Publisher != beforeA.Publisher || beforeB.Dependencies != aName || beforeB.Triggers != 1) { throw new IOException("OwnedProfileTrialMismatch"); }
+        foreach (var profile in new[] { "Cân bằng", "Gaming" }) { if (ServiceProfilePlans.Load(MaintenanceJournal.DefaultRoot, profile).Entries.Length != 0) { throw new IOException("PreserveExistingProfile"); } }
+        var watch = Stopwatch.StartNew(); var events = new List<string>(); var state = "Unverified"; ServiceReceipt? balanced = null, startedA = null, startedB = null;
+        using var model = new MaintenanceViewModel();
+        try
+        {
+            await model.ReadServicesAsync(); model.ServiceSelected = model.Services.Single(s => s.Name == aName); model.ServiceMode = new("Vô hiệu hóa", 4); model.ProfileOperation = "Kiểu khởi động";
+            model.AddProfileService(); await model.SaveServiceProfileAsync();
+            var plan = await model.PreviewServiceProfileAsync() ?? throw new IOException(model.ProfileStatus); balanced = plan.Receipts.Single();
+            await model.RunServiceProfileAsync(plan, false); if (ServiceCatalog.Query(a, aName).Start != 4) { throw new IOException("BalancedApplyNotVerified"); }
+            // Reload through a fresh model to prove persisted profile and recovery lookup survive a new page instance.
+            using (var reopened = new MaintenanceViewModel()) { await reopened.ReadServicesAsync(); if (reopened.ServicePlanRows.Single().Name != aName || !reopened.CanProfileRestore) { throw new IOException("ProfileReloadFailed"); } await reopened.RunServiceProfileAsync(null, true); }
+            if (ServiceCatalog.Query(a, aName).Start != 3) { throw new IOException("BalancedRecoveryFailed"); } balanced = null; events.Add("Balanced profile saved, applied, reloaded in fresh ViewModel, restored original Manual through production UI flow");
+            startedA = new(1, ServiceCatalog.Query(a, aName), 4, DateTimeOffset.UtcNow) { Operation = "Start" }; Require(await RunAsync(startedA, false));
+            startedB = new(1, ServiceCatalog.Query(b, bName), 4, DateTimeOffset.UtcNow) { Operation = "Start" }; Require(await RunAsync(startedB, false));
+            await model.ReadServicesAsync(); model.ServiceProfile = "Gaming"; await model.LoadServiceProfileAsync(); model.ProfileOperation = "Dừng tạm";
+            foreach (var name in new[] { aName, bName }) { model.ServiceSelected = model.Services.Single(s => s.Name == name); model.AddProfileService(); }
+            await model.SaveServiceProfileAsync(); var gaming = await model.PreviewServiceProfileAsync() ?? throw new IOException(model.ProfileStatus);
+            if (gaming.Receipts.Length != 2 || gaming.Receipts[0].Before.Name != bName) { throw new IOException("ProfileDependencyOrderFailed"); }
+            await model.RunServiceProfileAsync(gaming, false); if (ServiceCatalog.Query(a, aName).State != 1 || ServiceCatalog.Query(b, bName).State != 1) { throw new IOException("GamingStopFailed"); }
+            await model.RunServiceProfileAsync(null, true); if (ServiceCatalog.Query(a, aName).State != 4 || ServiceCatalog.Query(b, bName).State != 4) { throw new IOException("GamingRecoveryFailed"); }
+            events.Add("Gaming profile ordered B/A Stop and restored A/B Start, only explicitly selected owned services; trigger unchanged"); state = "Completed";
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { state = "RecoveryRequired"; events.Add(e.GetType().Name + ": " + e.Message); }
+        finally
+        {
+            foreach (var r in new[] { startedB, startedA, balanced }.Where(r => r is not null))
+            {
+                try { using var handle = ServiceCatalog.Open(scm, r!.Before.Name, false); var now = ServiceCatalog.Query(handle, r.Before.Name); if (now.State != r.Before.State || now.Start != r.Before.Start) { Require(await RunAsync(r, true)); } }
+                catch (Exception e) when (e is not OutOfMemoryException) { state = "RecoveryRequired"; events.Add("Owned compensation unverified: " + e.GetType().Name); }
+            }
+            foreach (var profile in new[] { "Cân bằng", "Gaming" })
+            {
+                try { var current = ServiceProfilePlans.Load(MaintenanceJournal.DefaultRoot, profile); if (current.Entries.All(e => e.Name == aName || e.Name == bName)) { ServiceProfilePlans.Save(MaintenanceJournal.DefaultRoot, profile, []); } else { state = "RecoveryRequired"; events.Add("Concurrent profile edit preserved; no settings overwrite"); } }
+                catch (Exception e) when (e is not OutOfMemoryException) { state = "RecoveryRequired"; events.Add("Profile settings cleanup unverified: " + e.GetType().Name); }
+            }
+            var afterA = ServiceCatalog.Query(a, aName); var afterB = ServiceCatalog.Query(b, bName);
+            var all = state == "Completed" && afterA.State == 1 && afterB.State == 1 && afterA.Start == 3 && afterB.Start == 3 && afterA.Fingerprint == beforeA.Fingerprint && afterB.Fingerprint == beforeB.Fingerprint;
+            using var report = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-ProfileTrial-" + id.ToString("N") + "-" + Guid.NewGuid().ToString("N") + ".json"), FileMode.CreateNew, FileAccess.Write);
+            JsonSerializer.Serialize(report, new { AllConfirmed = all, State = state, ElapsedMs = watch.ElapsedMilliseconds, Events = events, AState = afterA.State, BState = afterB.State, TriggerUnchanged = beforeB.TriggerDefinition == afterB.TriggerDefinition, SourceDllSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Nexalyt.dll")))) });
+        }
+    }
     internal static async Task<int> HelperAsync(string[] args)
     {
         if (args is not ["--service-maintenance-helper", var nonce, var pidText, var ticksText] || !Guid.TryParseExact(nonce, "N", out var id) || !int.TryParse(pidText, out var pid) || !long.TryParse(ticksText, out var ticks)) { return 2; }

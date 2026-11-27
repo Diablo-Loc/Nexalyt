@@ -7,6 +7,41 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class ServicesAutorunsTests
 {
+    [TestMethod]
+    public void ProfilesOrderOnlySelectedStopsAndRejectChangedOrUnselectedDependents()
+    {
+        var a = Owned with { Name = "OwnedA", State = 4, Controls = 1, Dependents = "OwnedB" };
+        var b = Owned with { Name = "OwnedB", State = 4, Controls = 1, Dependencies = "OwnedA" };
+        var config = new ServiceProfileSettings(1, 1, "Gaming", [new(a.Name, a.Fingerprint, "Stop", 3), new(b.Name, b.Fingerprint, "Stop", 3)]);
+        var preview = ServiceProfilePlans.Build(config, [a, b]);
+        Assert.AreEqual(2, preview.Receipts.Length); Assert.AreEqual("OwnedB", preview.Receipts[0].Before.Name); Assert.AreEqual("OwnedA", preview.Receipts[1].Before.Name);
+        Assert.AreEqual(preview.Receipts[0].ProfileRun, preview.Receipts[1].ProfileRun); Assert.AreEqual(1, preview.Receipts[1].ProfileStep);
+        Assert.Throws<IOException>(() => ServiceProfilePlans.Build(config with { Entries = [config.Entries[0]] }, [a, b]));
+        Assert.Throws<IOException>(() => ServiceProfilePlans.Build(config, [a, b with { Binary = @"C:\Changed\other.exe" }]));
+        Assert.Throws<IOException>(() => ServiceProfilePlans.Validate(config with { Entries = [config.Entries[0], config.Entries[0]] }));
+        var unchanged = new ServiceProfileSettings(1, 1, "Cân bằng", [new(a.Name, a.Fingerprint, "Configure", a.Start)]);
+        Assert.AreEqual(0, ServiceProfilePlans.Build(unchanged, [a]).Receipts.Length);
+    }
+    [TestMethod]
+    public void SavedProfilesAreIndependentAndReloadedFromProtectedJournal()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "NXC-Fixture-ProfileTest-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var owned = Owned; var row = new ServiceProfileEntry(owned.Name, owned.Fingerprint, "Configure", 4);
+            Assert.AreEqual(0, ServiceProfilePlans.Load(root, "Cân bằng").Entries.Length);
+            var saved = ServiceProfilePlans.Save(root, "Cân bằng", [row]);
+            Assert.AreEqual(saved.Sequence, ServiceProfilePlans.Load(root, "Cân bằng").Sequence);
+            Assert.AreEqual(row, ServiceProfilePlans.Load(root, "Cân bằng").Entries.Single());
+            Assert.AreEqual(0, ServiceProfilePlans.Load(root, "Gaming").Entries.Length);
+            var preview = ServiceProfilePlans.Build(saved, [owned]); var r = preview.Receipts.Single();
+            var history = new[] { new MaintenanceHistoryEntry(DateTimeOffset.UtcNow, ServiceCatalog.ApplyAction, "Completed", ServiceMaintenanceHelper.Evidence(r)) };
+            Assert.AreEqual("Cân bằng", ServiceCatalog.Pending(history).Single().ProfileName);
+            var cleared = ServiceProfilePlans.Save(root, "Cân bằng", []); Assert.IsTrue(cleared.Sequence > saved.Sequence);
+            Assert.AreEqual(0, ServiceProfilePlans.Load(root, "Cân bằng").Entries.Length);
+        }
+        finally { if (Directory.Exists(root)) { SafeCleanerTests.RemoveFixture(root); } }
+    }
     private static ServiceItem Owned => new("NXSCTrial_" + Guid.NewGuid().ToString("N"), "Owned trial", @"C:\OwnedTrial\TrialService.exe", "LocalSystem", 16, 3, 1, "", "", "", 1, false, 0, 0, "Owned validation");
     [TestMethod]
     public void PolicyAllowsVerifiedDependencyAndTriggerMetadataButProtectsSystemServices()

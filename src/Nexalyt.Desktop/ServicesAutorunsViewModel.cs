@@ -12,8 +12,8 @@ internal sealed partial class MaintenanceViewModel
     private ServiceItem? _serviceSelected;
     private AutorunItem? _autorunSelected;
     public IReadOnlyList<string> ServiceProfiles { get; } = ["Cân bằng", "Gaming", "Expert"];
-    public string ServiceProfile { get => _serviceProfile; set { if (_busy || _serviceProfile == value) { return; } _serviceProfile = value; Changed(); ServiceNotify(); } }
-    public string ServiceProfileNote => ServiceProfile == "Expert" ? "Expert: chọn đúng một dịch vụ đủ điều kiện và kiểu khởi động. Không tự bật/tắt theo profile." : ServiceProfile == "Gaming" ? "Gaming: xem nguồn khởi động nền và cân nhắc theo nhu cầu; không có danh sách tắt dịch vụ hay cam kết tăng FPS. Chuyển Expert để chọn thay đổi." : "Cân bằng: ưu tiên giữ cấu hình hiện tại. Không coi dịch vụ đang chạy là dư thừa. Chuyển Expert khi cần chỉnh từng mục.";
+    public string ServiceProfile { get => _serviceProfile; set { if (_busy || _serviceProfile == value || !ServiceProfiles.Contains(value)) { return; } _serviceProfile = value; _servicePlan = null; _profileDirty = false; ProfileOperation = value == "Gaming" ? "Dừng tạm" : "Kiểu khởi động"; Changed(); ServiceNotify(); } }
+    public string ServiceProfileNote => ServiceProfile == "Expert" ? "Expert: thao tác riêng từng dịch vụ sau xem trước và UAC." : ServiceProfile == "Gaming" ? "Gaming: lưu những dịch vụ ứng dụng bạn chọn để dừng tạm hoặc đổi kiểu khởi động. Không tự tắt dịch vụ Windows; không cam kết FPS." : "Cân bằng: lưu cấu hình khởi động do bạn chọn. Mặc định giữ nguyên mọi dịch vụ; khôi phục chỉ các thay đổi Nexalyt đã ghi.";
     public IReadOnlyList<ServiceModeChoice> ServiceModes { get; } = [new("Tự động", 2), new("Thủ công", 3), new("Vô hiệu hóa", 4)];
     public ServiceModeChoice ServiceMode { get; set; } = new("Thủ công", 3);
     public string ServiceSearch { get => _serviceSearch; set { _serviceSearch = value; Changed(); Changed(nameof(Services)); } }
@@ -39,6 +39,7 @@ internal sealed partial class MaintenanceViewModel
     private void ServiceNotify()
     {
         foreach (var name in new[] { nameof(ServiceStatus), nameof(AutorunStatus), nameof(ServiceSelected), nameof(AutorunSelected), nameof(ServiceDetails), nameof(AutorunDetails), nameof(ServiceProfileNote), nameof(CanServiceChange), nameof(CanServiceStart), nameof(CanServiceStop), nameof(CanServiceRestore), nameof(CanAutorunChange), nameof(CanAutorunRestore), nameof(ServiceRecoveries), nameof(ServiceRecovery) }) { Changed(name); }
+        ProfileNotify();
     }
     internal async Task ReadServicesAsync()
     {
@@ -52,6 +53,7 @@ internal sealed partial class MaintenanceViewModel
         try { _serviceRecoveries = await Task.Run(() => ServiceCatalog.Pending(MaintenanceJournal.ReadRecords(MaintenanceJournal.DefaultRoot, ServiceCatalog.ApplyAction).Concat(MaintenanceJournal.ReadRecords(MaintenanceJournal.DefaultRoot, ServiceCatalog.RestoreAction)).ToArray())); ServiceRecovery = _serviceRecoveries.Count > 0 ? _serviceRecoveries[0] : null; }
         catch (Exception e) when (e is IOException or CryptographicException or UnauthorizedAccessException) { _serviceRecoveries = []; ServiceRecovery = null; }
         ServiceNotify();
+        await LoadServiceProfileAsync();
     }
     internal ServiceReceipt? PreviewService(string operation = "Configure")
     {

@@ -285,6 +285,8 @@
     "tests/Nexalyt.Tests/UninstallFileRecoveryTests.cs",
     "src/Nexalyt.Desktop/AdvancedAutoruns.cs",
     "src/Nexalyt.Desktop/ServiceCatalog.cs",
+    "src/Nexalyt.Desktop/ServiceProfiles.cs",
+    "src/Nexalyt.Desktop/ServiceProfilesViewModel.cs",
     "src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs",
     "src/Nexalyt.Desktop/ServicesAutorunsViewModel.cs",
     "src/Nexalyt.Desktop/ServicesAutorunsView.xaml",

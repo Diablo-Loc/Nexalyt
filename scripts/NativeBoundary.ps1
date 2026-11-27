@@ -7,10 +7,10 @@ function Assert-NexalytNativeSource {
     $servicePins = @{
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'B0C93E415C1012145D855DD0829A9ED584A0849BA26A2886617C20E92C285374'
         'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'CDFD1E8269E32DDA97902D3D76E6FEDB32468750C71C38F84292F82F782F1724'
-        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '132856B188D90331348E5F72539B0BF1E3E25D85827E2D6502C7A9403F36CF24'
-        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = 'BB1C91F683C2184BC6ED7BFFA217B8EE4E6E39ECA43F9FD725462238AC28985C'
+        'src/Nexalyt.Desktop/ServiceCatalog.cs' = 'F631FEE6D61E00BB190F5BABD94C73CC8BFB079227690C0B9C2D405203CDB479'
+        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '21BD7723E1CD6BF33BB5893AD47F28CB393F1EE1E7DF38EBB339A5491228DEC2'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
-        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '5358E8B5E3FDE66BDC844B1F99EA5773BDF3EFDF047E0FBB3808A9554F11B349'
+        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '45CC33D65EB401F89D99B6ADEA22092061CA6DEFA8F9484195D9009CBDFDF5AC'
     }
     if ($servicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -162,7 +162,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '8DE5B38F26DD9FDC15D0AB917C797A4AB9DDD127EA375FF679732FD118343D40') {
+        if ($processHash -cne '2123B4B81D4773A4E8055EA6731D33F76C56E17A3FDE4627C31C2564AA9C0847') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {

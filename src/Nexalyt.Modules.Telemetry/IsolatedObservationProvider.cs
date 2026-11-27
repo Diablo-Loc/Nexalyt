@@ -422,7 +422,14 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             if (graceful && !process.WaitForExit(0))
             {
                 process.StandardInput.Close();
-                _ = process.WaitForExit(500);
+                // Provider disposal has the worker's read deadline; do not kill a healthy
+                // shutdown at 500 ms while that existing deadline is still in force.
+                // This grace is part of, never additional to, the same five-second cleanup budget.
+                var available = CleanupTimeout - Stopwatch.GetElapsedTime(cleanupStarted) - TimeSpan.FromSeconds(1);
+                var disposalGrace = _readTimeout + TimeSpan.FromMilliseconds(250);
+                if (disposalGrace > TimeSpan.FromMilliseconds(2500)) { disposalGrace = TimeSpan.FromMilliseconds(2500); }
+                var grace = available < disposalGrace ? available : disposalGrace;
+                if (grace > TimeSpan.Zero) { _ = process.WaitForExit(grace); }
             }
 
             if (!process.WaitForExit(0))

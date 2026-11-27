@@ -9,6 +9,20 @@ public partial class ServicesAutorunsView : UserControl
     internal ServicesAutorunsView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; }
     private async void ReadServices(object sender, RoutedEventArgs e) => await _model.ReadServicesAsync();
     private async void ReadAutoruns(object sender, RoutedEventArgs e) => await _model.ReadAutorunsAsync();
+    private async void ProfileChanged(object sender, SelectionChangedEventArgs e) { if (_model is not null && _model.CanManage) { await _model.LoadServiceProfileAsync(); } }
+    private void AddProfile(object sender, RoutedEventArgs e) => _model.AddProfileService();
+    private void RemoveProfile(object sender, RoutedEventArgs e) => _model.RemoveProfileService();
+    private async void SaveProfile(object sender, RoutedEventArgs e) => await _model.SaveServiceProfileAsync();
+    private void CancelProfile(object sender, RoutedEventArgs e) { if (_model.CanProfileCancel) { _model.CancelScan(); } }
+    private async void ApplyProfile(object sender, RoutedEventArgs e)
+    {
+        var plan = await _model.PreviewServiceProfileAsync(); if (plan is null || plan.Receipts.Length == 0) { return; }
+        if (Confirm(plan.Profile + "\n\n" + plan.Summary + "\n\nChỉ thực hiện các mục trên, UAC riêng từng thao tác. Dừng tạm có thể ngắt chức năng ứng dụng; trigger có thể chạy lại. Hủy dừng trước mục tiếp theo. Thao tác đã làm được lưu để khôi phục; không hoàn tác công việc dịch vụ đã thực hiện.", "Xem trước profile")) { await _model.RunServiceProfileAsync(plan, false); }
+    }
+    private async void RestoreProfile(object sender, RoutedEventArgs e)
+    {
+        if (_model.CanProfileRestore && Confirm("Khôi phục lượt " + _model.ServiceProfile + " gần nhất, theo thứ tự ngược:\n\n" + _model.ProfileRecoveryPreview + "\n\nChỉ ghi khi định danh/cấu hình còn khớp. Có thể Start lại dịch vụ đã dừng; UAC riêng từng mục. Không khôi phục công việc dịch vụ đã thực hiện.", "Xem trước khôi phục profile")) { await _model.RunServiceProfileAsync(null, true); }
+    }
     private bool Confirm(string text, string title) => MessageBox.Show(Window.GetWindow(this), text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     private async void PreviewService(object sender, RoutedEventArgs e)
     {
