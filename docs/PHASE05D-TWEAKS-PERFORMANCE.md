@@ -118,3 +118,42 @@ timer/BCD/kernel tweaks, driver changes and forced memory cleaning are not impor
 Existing Cleaner, Repair and Services tools are reused rather than duplicated.
 No external optimizer was installed/executed, no dependency was redistributed and
 no new paid SDK or royalty was introduced.
+
+## Background Apps and effect verification preparation — 2026-11-27
+
+Read admission now differs from write admission. InspectCore may read the binary
+value/absence despite a writer-admission failure, but returns an empty identity:
+it cannot form a valid write or recovery receipt. ChangeCore still uses strict
+ReadCore and unchanged owner/writer checks. No SID was admitted, no Registry rights
+were added and no ACL was changed. The new Readable property is ignored in JSON,
+retaining the existing receipt evidence representation.
+
+The installed Release now shows 16 readable preferences and 15 preview-admitted
+preferences on this laptop. Background Apps accurately shows absence of the global
+flag, the readonly write block and the reason. A contextual button opens only the
+existing Windows Installed Apps page. Its instructions explain the supported
+per-app path and that changes made outside Nexalyt are not automatically journaled
+or undoable by Nexalyt. Microsoft documents the supported per-app controls here:
+[Windows background apps](https://support.microsoft.com/en-us/windows/privacy/windows-background-apps-and-your-privacy).
+No Windows Settings changes were made during this review.
+
+A collapsed verification-preparation section reads existing sources and produces a
+specific proposal without applying, saving an authorization, changing a profile or
+creating a second execution engine. On the real EXE it proposed Transparency 1→0
+and active Balanced CPU maximum AC 100→99%, with DC 100% and minimum AC 5% held.
+Every actual trial must be separately approved; originals must be freshly checked
+and journaled before any effect. The preparation snapshot is not execution consent
+or a substitute backup. It distinguishes stored configuration from effective UX/
+power-policy behavior, and calls out possible same-plan reactivation as a separate
+part of the future approved scope. Nothing was applied in this turn.
+
+Evidence: artifacts/phase05d-background-20261127/ includes original screenshots,
+UI text and VERIFICATION_PLAN.md. Installed UI DLL SHA-256:
+8514DF6AF72B8EE91E5FCAC9095C81BA087CF6B0B51E1F2EAE288E6EE1BF0A5F.
+Focused checks passed 20 tests; one optional owned-plan trial was skipped without
+explicit setup. The new owned-key check proves visible readonly values/absence
+cannot authorize apply or recovery and preserves the test value; no ACL change is
+used even in that fixture. The real short EXE review performed reads/preparation
+only. Independent readback retained missing GlobalUserDisabled, Transparency 1 and
+active Balanced. UI/collector/powercfg all exited. Effect verification remains
+pending owner approval; 05D is not closed.

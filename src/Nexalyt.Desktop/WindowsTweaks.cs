@@ -10,10 +10,14 @@ namespace Nexalyt.Desktop;
 internal sealed record WindowsTweak(string Id, string Name, string Group, string Key, string ValueName, string Impact, string SettingsUri, string Risk = "Thấp", string Source = "https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-common");
 internal sealed record TweakState(bool Exists, int? Value, string Identity, string Status)
 {
+    [System.Text.Json.Serialization.JsonIgnore] public bool Readable => !Exists || Value is 0 or 1;
     public bool Supported => Identity.Length == 64 && (!Exists || Value is 0 or 1);
     public string Display => Exists ? Value is 0 ? "Tắt (0)" : Value is 1 ? "Bật (1)" : Status : "Chưa đặt · Windows quyết định";
 }
-internal sealed record TweakRow(WindowsTweak Definition, TweakState State);
+internal sealed record TweakRow(WindowsTweak Definition, TweakState State)
+{
+    public string Access => State.Supported ? "Có thể xem trước" : State.Readable ? "Chỉ đọc · khóa ghi" : "Chưa đủ dữ liệu";
+}
 internal sealed record TweakReceipt(int Version, string Id, TweakState Before, int After, DateTimeOffset At)
 {
     [System.Text.Json.Serialization.JsonIgnore] public string Label => WindowsTweaks.Definition(Id).Name + " · " + At.ToLocalTime().ToString("dd/MM HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture);
@@ -57,9 +61,28 @@ internal static class WindowsTweaks
             if (ace.AceQualifier == AceQualifier.AccessAllowed && (ace.AccessMask & (int)(RegistryRights.SetValue | RegistryRights.CreateSubKey | RegistryRights.Delete | RegistryRights.ChangePermissions | RegistryRights.TakeOwnership)) != 0 && !Trusted(ace.SecurityIdentifier)) { throw new IOException("TweakKeyUntrustedWriter"); }
         }
         var identity = StartupManager.Hash(key.Name + "|" + acl.GetSecurityDescriptorSddlForm(AccessControlSections.Owner | AccessControlSections.Access));
+        return ReadValue(key, name, identity, "Đã đọc Registry; hiệu ứng thực tế cần kiểm tra trong Windows");
+    }
+    private static TweakState ReadValue(RegistryKey key, string name, string identity, string status)
+    {
         var exists = key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase);
         var supported = exists && key.GetValueKind(name) == RegistryValueKind.DWord && key.GetValue(name) is int value && value is 0 or 1;
-        return new(exists, supported ? (int)key.GetValue(name)! : null, identity, exists && !supported ? "Kiểu/giá trị ngoài phạm vi · chỉ đọc" : "Đã đọc Registry; hiệu ứng thực tế cần kiểm tra trong Windows");
+        return new(exists, supported ? (int)key.GetValue(name)! : null, identity, exists && !supported ? "Kiểu/giá trị ngoài phạm vi · chỉ đọc. " + status : status);
+    }
+    internal static TweakState ReadWithoutWriteAdmission(RegistryKey key, string name, string reason) => ReadValue(key, name, "", reason);
+    internal static TweakState InspectCore(RegistryKey key, string name)
+    {
+        try { return ReadCore(key, name); }
+        catch (IOException e) when (e.Message is "TweakKeyUntrustedWriter" or "TweakKeyOwnerUnverified" or "TweakAclUnsupported")
+        {
+            var reason = e.Message switch
+            {
+                "TweakKeyUntrustedWriter" => "Đã đọc giá trị; khóa ghi vì ACL cho nhóm/tài khoản khác quyền sửa. Không sửa ACL hoặc nâng quyền để vượt chặn.",
+                "TweakKeyOwnerUnverified" => "Đã đọc giá trị; chủ sở hữu chưa được bộ ghi xác minh. Chỉ đọc.",
+                _ => "Đã đọc giá trị; kiểu ACL chưa được bộ ghi hỗ trợ. Chỉ đọc."
+            };
+            return ReadWithoutWriteAdmission(key, name, reason);
+        }
     }
     private static RegistryKey Open(string id, bool write)
     {
@@ -73,7 +96,7 @@ internal static class WindowsTweaks
         var rows = new List<TweakRow>();
         foreach (var definition in Catalog)
         {
-            try { using var key = Open(definition.Id, false); rows.Add(new(definition, ReadCore(key, definition.ValueName))); }
+            try { using var key = Open(definition.Id, false); rows.Add(new(definition, InspectCore(key, definition.ValueName))); }
             catch (IOException e) when (e.Message == "TweakKeyMissing_OpenWindowsSettings") { rows.Add(new(definition, new(true, null, "", "Khóa chưa tồn tại trên máy này · chỉ đọc, không tự tạo."))); }
             catch (IOException e) when (e.Message == "Windows11RequiredForThisTweak") { rows.Add(new(definition, new(true, null, "", "Tùy chọn này cần Windows 11 · không áp dụng."))); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { rows.Add(new(definition, new(true, null, "", "Không xác minh được quyền/chủ sở hữu hoặc dữ liệu · giữ chỉ đọc, không tự nâng quyền."))); }

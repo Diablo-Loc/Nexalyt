@@ -30,6 +30,8 @@ internal sealed partial class MaintenanceViewModel
     public string TweakDetails => TweakSelected is { } row ? "Mức rủi ro: " + row.Definition.Risk + ". " + row.Definition.Impact + "\nNguồn: HKCU\\" + row.Definition.Key + " · " + row.Definition.ValueName + "\nTham chiếu: " + row.Definition.Source + "\n" + row.State.Status + "\nGiá trị Registry không chứng minh hiệu ứng đã được Windows áp dụng; policy hoặc ứng dụng khác có thể ghi đè. Khôi phục giữ đúng cấu hình gốc, kể cả khi ban đầu chưa có giá trị; không phục hồi dữ liệu lịch sử mà Windows có thể đã xóa." : "Chọn tùy chọn để xem tác động và cách kiểm chứng. Không thay Defender, Windows Update hoặc service.";
     public bool CanTweakApply => CanManage && _journalAvailable && TweakSelected?.State.Supported == true;
     public bool CanTweakRestore => CanManage && _journalAvailable && TweakRecovery is not null;
+    public bool CanOpenBackgroundSettings => CanManage && TweakSelected?.Definition.Id == "background-apps";
+    public string TuningVerificationDetails { get; private set; } = "Chưa chuẩn bị. Chỉ đọc trạng thái và lập phạm vi để duyệt; không áp dụng hoặc tự lưu quyền thay đổi.";
     public IReadOnlyList<PowerPlanRow> PowerPlans { get; private set; } = [];
     private PowerPlanRow? _powerPlan;
     public PowerPlanRow? PowerPlan { get => _powerPlan; set { if (_busy || Equals(_powerPlan, value)) { return; } _powerPlan = value; TuningNotify(); } }
@@ -49,12 +51,12 @@ internal sealed partial class MaintenanceViewModel
     private static bool TuningError(Exception e) => e is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.Security.SecurityException or System.ComponentModel.Win32Exception or ArgumentException;
     private void TuningNotify()
     {
-        foreach (var name in new[] { nameof(TweakRows), nameof(TweakStatus), nameof(TweakDetails), nameof(TweakSelected), nameof(TweakRecoveries), nameof(TweakRecovery), nameof(CanTweakApply), nameof(CanTweakRestore), nameof(PowerPlans), nameof(PowerPlan), nameof(PowerStatus), nameof(PowerCurrent), nameof(PowerRecoveries), nameof(PowerRecovery), nameof(CanPowerPreview), nameof(CanPowerInspect), nameof(CanPowerRestore) }) { Changed(name); }
+        foreach (var name in new[] { nameof(TweakRows), nameof(TweakStatus), nameof(TweakDetails), nameof(TweakSelected), nameof(TweakRecoveries), nameof(TweakRecovery), nameof(CanTweakApply), nameof(CanTweakRestore), nameof(CanOpenBackgroundSettings), nameof(TuningVerificationDetails), nameof(PowerPlans), nameof(PowerPlan), nameof(PowerStatus), nameof(PowerCurrent), nameof(PowerRecoveries), nameof(PowerRecovery), nameof(CanPowerPreview), nameof(CanPowerInspect), nameof(CanPowerRestore) }) { Changed(name); }
     }
     internal async Task ReadTweaksAsync()
     {
         if (!CanManage) { return; } SetBusy(true);
-        try { var work = Task.Run(() => WindowsTweaks.Read()); _active = work; SetTweakRows(await work); TweakStatus = $"{TweakRows.Count} tùy chọn · {TweakRows.Count(r => !r.State.Supported)} nguồn chỉ đọc/chưa xác minh. Không có thay đổi."; }
+        try { var work = Task.Run(() => WindowsTweaks.Read()); _active = work; SetTweakRows(await work); TweakStatus = $"{TweakRows.Count} tùy chọn · {TweakRows.Count(r => r.State.Readable)} đọc được · {TweakRows.Count(r => r.State.Supported)} đủ điều kiện xem trước. Chưa thay đổi cấu hình."; }
         catch (Exception e) when (TuningError(e)) { TweakStatus = "Chưa đọc đủ cấu hình; giữ nguyên Windows."; }
         finally { _active = null; SetBusy(false); }
         await LoadHistoryAsync();
@@ -67,6 +69,40 @@ internal sealed partial class MaintenanceViewModel
         if (!CanTweakApply || TweakSelected is not { } row) { return null; }
         var receipt = new TweakReceipt(1, row.Definition.Id, row.State, TweakTarget, DateTimeOffset.UtcNow);
         try { WindowsTweaks.Validate(receipt); return receipt; } catch (IOException) { TweakStatus = "Giá trị đã đúng hoặc chưa được hỗ trợ; không có thay đổi."; TuningNotify(); return null; }
+    }
+    internal async Task PrepareTuningVerificationAsync()
+    {
+        if (!CanManage) { return; } SetBusy(true);
+        try
+        {
+            var work = Task.Run(async () =>
+            {
+                var visual = WindowsTweaks.Read().Single(r => r.Definition.Id == "transparency");
+                var active = await PowerPlanTools.Active(); var plans = await PowerPlanTools.List();
+                var plan = plans.Single(p => p.Id == active);
+                var maximum = await PowerPlanTools.ReadSetting(active, "cpu-max-ac");
+                var minimum = await PowerPlanTools.ReadSetting(active, "cpu-min-ac");
+                if (await PowerPlanTools.Active() != active) { throw new IOException("PowerPlanChangedDuringPreparation"); }
+                return VerificationPreview(visual, plan, maximum, minimum, DateTimeOffset.UtcNow);
+            });
+            _active = work; TuningVerificationDetails = await work;
+        }
+        catch (Exception e) when (TuningError(e)) { TuningVerificationDetails = "Chưa chuẩn bị đủ nguồn; không có thay đổi. Đọc lại cấu hình và Power Plan trước khi duyệt một lượt thử."; }
+        finally { _active = null; SetBusy(false); }
+    }
+    internal static string VerificationPreview(TweakRow visual, PowerPlanRow plan, PowerSettingState maximum, PowerSettingState minimum, DateTimeOffset at)
+    {
+        var next = maximum.Ac == 100 ? 99u : 100u;
+        var powerAllowed = maximum.Ac is >= 1 and <= 100 && minimum.Ac <= next && minimum.Ac <= maximum.Ac;
+        var preference = visual.State.Supported ? "1. Hiệu ứng trong suốt: " + visual.State.Display + " → " + (visual.State.Value == 1 ? "Tắt (0)" : "Bật (1)") + ". Khôi phục: " + visual.State.Display + "." : "1. Không đề nghị đổi hiệu ứng: nguồn chưa đủ điều kiện ghi.";
+        var power = powerAllowed ? "2. CPU tối đa AC: " + maximum.Ac + "% → " + next + "%. Khôi phục AC " + maximum.Ac + "%; DC giữ " + maximum.Dc + "% và CPU tối thiểu giữ " + minimum.Ac + "%." : "2. Không đề nghị đổi CPU: khoảng min/max chưa phù hợp, không tự đổi thêm thông số.";
+        return "CHƯA THỰC HIỆN · đọc lúc " + at.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture) + "\n" +
+            preference + "\n" + power + "\nGói nguồn: " + plan.Label + "\n\n" +
+            "Mỗi mục cần duyệt riêng. Trước khi ghi: đọc lại, kiểm tra xung đột và lưu gốc trong nhật ký có bảo vệ; bản chuẩn bị này không thay thế bước đó. Không tự tạo quyền tự động.\n" +
+            "Thử từng mục 30–60 giây rồi khôi phục ngay. Chỉ thử AC khi đang cắm điện; không đổi gói, DC, Boost, service hay ACL.\n" +
+            "Hiệu lực giao diện: quan sát bề mặt Windows có hỗ trợ; nếu cần đăng nhập lại thì báo chưa xác minh, không tự đăng xuất.\n" +
+            "Hiệu lực CPU: đối chiếu xung/nhiệt/công suất hiện có dưới cùng tác vụ; đọc lại powercfg chỉ chứng minh cấu hình lưu. Có thể cần kích hoạt lại cùng gói để áp dụng; bước đó cần nằm trong phạm vi duyệt, chưa tự thực hiện. Không stress hoặc hứa tăng FPS.\n" +
+            "Nếu không có thay đổi quan sát được, ghi Chưa xác minh và vẫn khôi phục. Nếu trạng thái gốc đã đổi bên ngoài, dừng thay vì ghi đè. Background Apps không nằm trong lượt thử này.";
     }
     internal async Task ChangeTweakAsync(TweakReceipt receipt, bool restore)
     {

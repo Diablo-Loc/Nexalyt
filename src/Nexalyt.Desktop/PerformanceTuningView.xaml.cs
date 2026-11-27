@@ -11,6 +11,14 @@ public partial class PerformanceTuningView : UserControl
     private async void ReadTweaks(object sender, RoutedEventArgs e) => await _model.ReadTweaksAsync();
     private async void ReadPower(object sender, RoutedEventArgs e) => await _model.ReadPowerAsync();
     private async void InspectPower(object sender, RoutedEventArgs e) => await _model.InspectPowerAsync();
+    private async void PrepareVerification(object sender, RoutedEventArgs e) => await _model.PrepareTuningVerificationAsync();
+    private void OpenBackgroundSettings(object sender, RoutedEventArgs e)
+    {
+        if (!_model.CanOpenBackgroundSettings) { return; }
+        try { WindowsMaintenanceTools.Open(MaintenanceTool.Applications); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        { MessageBox.Show(Window.GetWindow(this), "Chưa mở được Windows Settings. Bạn có thể mở Cài đặt → Ứng dụng → Ứng dụng đã cài. Nexalyt chưa đổi cấu hình.", "Ứng dụng nền", MessageBoxButton.OK, MessageBoxImage.Information); }
+    }
     private async void ApplyTweak(object sender, RoutedEventArgs e)
     {
         var receipt = _model.PreviewTweak(); if (receipt is null) { return; }

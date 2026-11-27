@@ -9,6 +9,28 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class PerformanceTuningTests
 {
+    [TestMethod]
+    public void ReadOnlyValueRemainsVisibleButCannotAuthorizeWriteOrRecovery()
+    {
+        var path = @"Software\Nexalyt.Tests\Tuning-" + Guid.NewGuid().ToString("N");
+        using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        try
+        {
+            using var key = root.CreateSubKey(path, true); var definition = WindowsTweaks.Definition("background-apps");
+            var missing = WindowsTweaks.ReadWithoutWriteAdmission(key, definition.ValueName, "Fixture write denied");
+            Assert.IsTrue(missing.Readable); Assert.IsFalse(missing.Exists); Assert.IsFalse(missing.Supported);
+            key.SetValue(definition.ValueName, 0, RegistryValueKind.DWord);
+            var state = WindowsTweaks.ReadWithoutWriteAdmission(key, definition.ValueName, "Fixture write denied");
+            Assert.AreEqual(0, state.Value); Assert.IsTrue(state.Readable); Assert.IsFalse(state.Supported);
+            var receipt = new TweakReceipt(1, definition.Id, state, 1, DateTimeOffset.UtcNow);
+            Assert.Throws<IOException>(() => WindowsTweaks.ChangeCore(key, definition.ValueName, receipt, false));
+            Assert.Throws<IOException>(() => WindowsTweaks.ChangeCore(key, definition.ValueName, receipt, true));
+            Assert.AreEqual(0, key.GetValue(definition.ValueName));
+            using var model = new MaintenanceViewModel(); model.SetTweakRows([new(definition, state)]); model.TweakSelected = model.VisibleTweakRows[0];
+            Assert.IsFalse(model.CanTweakApply); Assert.IsNull(model.PreviewTweak()); Assert.IsTrue(model.CanOpenBackgroundSettings);
+        }
+        finally { if (path.StartsWith(@"Software\Nexalyt.Tests\Tuning-", StringComparison.Ordinal)) { root.DeleteSubKeyTree(path, false); } }
+    }
     [STATestMethod]
     public void SelectingAndFilteringTwowayBoundRowsDoesNotRecreateItemsOrLoop()
     {

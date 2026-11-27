@@ -6,11 +6,12 @@ function Assert-NexalytNativeSource {
     # fixed protected System32 powercfg only, bounded output/lifetime, no shell/UAC/driver or security change.
     # Trial changes only an explicitly supplied owned inactive plan and fresh HKCU fixture; never the active plan.
     # Expanded fixed catalog and /qh inspection; trial role requires consent and exact owned inactive clone, creates fresh GUID HKCU keys only.
+    # Read-only inspection may expose values when write admission fails; write/restore still use strict ReadCore and no ACL change.
     $tuningPins = @{
         'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'
-        'src/Nexalyt.Desktop/WindowsTweaks.cs' = 'A4B60144968DF79B13FFCBFB67FD378AB22225D70DCAC39BBBEFBFAA7A7F5808'
+        'src/Nexalyt.Desktop/WindowsTweaks.cs' = 'D33881656BB622117AD24F3C242EBF6965EF7441CB391F69ACFA7342581B1FDA'
         'src/Nexalyt.Desktop/PowerPlanTools.cs' = '96BA8F57824E661228D5C92954B733E2C060E404A7B0EA75222BDAFB577843F6'
-        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '946F160F7109CF0EF16221EA78D81827C3691A37F36FB33FDF72100BB5B06F1A'
+        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = 'E2CCDDFABAF1662F235957A066E021DC8B28C6EAB4EE3D517106EFA0E25DC5FF'
     }
     if ($tuningPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
