@@ -19,15 +19,23 @@ internal sealed partial class MaintenanceViewModel
         set { if (_busy || ReferenceEquals(_uninstallSelected, value)) { return; } _uninstallSelected = value; UninstallNotify(); }
     }
     public string UninstallStatus { get; private set; } = "Chọn ứng dụng → ghi nhận trước gỡ → gỡ trong Windows → kiểm tra phần dư. Không tự chạy hoặc gỡ ứng dụng.";
-    public string UninstallScope => _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; hết hạn sau 30 phút/đóng app. Mẫu: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp; giữ tối đa 200 tệp lớn, 10.000 mục/3 giây. Không quét toàn bộ AppData/Registry, không sao lưu dữ liệu ứng dụng." : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
+    public string UninstallScope => _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; hết hạn sau 30 phút/đóng app. Mẫu: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp; giữ tối đa 200 tệp lớn, 10.000 mục/3 giây. Không quét toàn bộ AppData/Registry, không sao lưu dữ liệu ứng dụng.\nNguồn Registry giới hạn / thiếu quyền (tối đa 32 ví dụ):\n{string.Join('\n', b.Registrations.Where(r => r.DeepKey.Length == 0).Select(r => r.Key).Take(32))}" : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
     public string UninstallSelectedDetails => UninstallSelected is { } a ? $"{a.Name} · {a.Version}\n{a.Publisher} · {a.Source}\nInstallLocation: {(a.InstallLocation.Length == 0 ? "chưa cung cấp" : a.InstallLocation)}" : "Chọn ứng dụng để xem nguồn cài đặt.";
     public IReadOnlyList<StorageEntry> UninstallFiles => _uninstallReview?.Files ?? [];
     public IReadOnlyList<StorageEntry> UninstallFolders => _uninstallReview?.After?.Directories ?? [];
     public IReadOnlyList<RegistryResidue> UninstallRegistry => _uninstallReview?.Registrations ?? [];
     public bool CanUninstallRegistry => CanManage && _journalAvailable && UninstallRegistry.Any(r => r.Eligible);
     public bool CanRestoreUninstallRegistry => CanManage && _journalAvailable && UninstallRegistryRestore is not null;
-    public RegistryUndo? UninstallRegistryRestore => Nexalyt.Desktop.UninstallRegistry.RestoreReceipt(History.ToArray());
-    public string UninstallEvidence => _uninstallReview is { } r ? $"{r.Summary}\n{(r.After is null ? "Thư mục không còn quan sát được hoặc không có nguồn hợp lệ; không báo là đã sạch." : $"{r.After.FileCount:N0} tệp / {MaintenanceInspection.Size(r.After.Bytes)} logic quan sát · bỏ qua {r.After.Skipped:N0} · {(r.After.Partial ? "một phần" : "hết phạm vi")}\n{string.Join('\n', r.After.Gaps)}")}\nApp Paths chỉ kiểm tra khóa có executable khớp chính xác DisplayIcon. Không quét/xóa Registry tùy ý; chỉ hỗ trợ giá trị App Paths HKCU có bằng chứng và bản khôi phục. Không dùng dung lượng quan sát làm dung lượng thu hồi." : "Chưa kiểm tra sau gỡ. Kết quả của trình gỡ bên ngoài chưa được xác minh.";
+    public RegistryUndo? UninstallRegistryRestore
+    {
+        get
+        {
+            var deep = DeepRegistry.Recovery(History.ToArray());
+            return deep is null ? Nexalyt.Desktop.UninstallRegistry.RestoreReceipt(History.ToArray()) : new RegistryUndo(deep.Hive + " · " + deep.KeyPath + " · " + deep.ValueName, deep.View, deep.Value, deep.Kind, deep.Before, deep.After) { Deep = deep };
+        }
+    }
+    public string UninstallRegistryCoverage => _uninstallBaseline is { } b ? $"Registry trước gỡ: {b.Registrations.Count(r => r.DeepKey.Length > 0):N0} giá trị tham chiếu · {b.Registrations.Count(r => r.DeepKey.Length == 0):N0} ghi nhận giới hạn/thiếu quyền. HKCU/HKLM 32/64-bit trong phạm vi hỗ trợ; không phải toàn bộ Registry. Xem từng mục bên dưới." : "Chưa ghi nhận nguồn Registry trước gỡ.";
+    public string UninstallEvidence => _uninstallReview is { } r ? $"{r.Summary}\n{(r.After is null ? "Thư mục không còn quan sát được hoặc không có nguồn hợp lệ; không báo là đã sạch." : $"{r.After.FileCount:N0} tệp / {MaintenanceInspection.Size(r.After.Bytes)} logic quan sát · bỏ qua {r.After.Skipped:N0} · {(r.After.Partial ? "một phần" : "hết phạm vi")}\n{string.Join('\n', r.After.Gaps)}")}\nRegistry: HKCU/HKLM 32/64-bit · App Paths và nhánh ứng dụng Software được hỗ trợ. {UninstallRegistryCoverage} Đối chiếu trực tiếp InstallLocation, không xóa theo tên gần giống. Mục báo giới hạn/thiếu quyền giữ trạng thái chưa xác minh. Không dùng dung lượng quan sát làm dung lượng thu hồi." : "Chưa kiểm tra sau gỡ. Kết quả của trình gỡ bên ngoài chưa được xác minh.";
     public bool CanUninstallPrepare => CanManage && UninstallSelected is { RealEntry: true };
     public bool CanUninstallOpen => CanManage && _journalAvailable && _uninstallBaseline is not null;
     public bool CanUninstallReview => CanManage && _uninstallBaseline is not null;
@@ -35,11 +43,12 @@ internal sealed partial class MaintenanceViewModel
     public bool CanUninstallCancel => _uninstallScanning && _scan is { IsCancellationRequested: false };
     private void UninstallNotify()
     {
-        foreach (var name in new[] { nameof(UninstallStatus), nameof(UninstallScope), nameof(UninstallSelectedDetails), nameof(UninstallFiles), nameof(UninstallFolders), nameof(UninstallRegistry), nameof(UninstallEvidence), nameof(CanUninstallPrepare), nameof(CanUninstallOpen), nameof(CanUninstallReview), nameof(CanUninstallDelete), nameof(CanUninstallCancel), nameof(CanUninstallRegistry), nameof(CanRestoreUninstallRegistry) }) { Changed(name); }
+        foreach (var name in new[] { nameof(UninstallStatus), nameof(UninstallScope), nameof(UninstallSelectedDetails), nameof(UninstallFiles), nameof(UninstallFolders), nameof(UninstallRegistry), nameof(UninstallEvidence), nameof(UninstallRegistryCoverage), nameof(CanUninstallPrepare), nameof(CanUninstallOpen), nameof(CanUninstallReview), nameof(CanUninstallDelete), nameof(CanUninstallCancel), nameof(CanUninstallRegistry), nameof(CanRestoreUninstallRegistry) }) { Changed(name); }
     }
     internal async Task ReadUninstallAppsAsync()
     {
-        if (!CanManage) { return; } SetBusy(true);
+        if (!CanManage) { return; }
+        SetBusy(true);
         try
         {
             var work = Task.Run(() => StartupManager.Applications(true)); _active = work; _uninstallApps = await work; _uninstallSelected = null;
@@ -88,7 +97,8 @@ internal sealed partial class MaintenanceViewModel
     }
     internal async Task OpenUninstallSettingsAsync()
     {
-        if (!CanUninstallOpen) { return; } SetBusy(true);
+        if (!CanUninstallOpen) { return; }
+        SetBusy(true);
         try
         {
             var work = Task.Run(() => RecordUninstall("ExternalUnverified", "Người dùng yêu cầu mở Installed Apps; chưa xác minh gỡ ứng dụng.")); _active = work; await work;
@@ -134,7 +144,7 @@ internal sealed partial class MaintenanceViewModel
     internal RegistryResidue? SelectedUninstallRegistry()
     {
         var rows = UninstallRegistry.Where(r => r.Selected && r.Eligible).Take(2).ToArray();
-        if (!CanUninstallRegistry || rows.Length != 1) { UninstallStatus = "Chọn đúng một đăng ký HKCU đủ bằng chứng để xem trước; không có dọn Registry hàng loạt."; UninstallNotify(); return null; }
+        if (!CanUninstallRegistry || rows.Length != 1) { UninstallStatus = "Chọn đúng một giá trị Registry đủ bằng chứng để xem trước; không có dọn Registry hàng loạt."; UninstallNotify(); return null; }
         return rows[0];
     }
     internal async Task ChangeUninstallRegistryAsync(RegistryResidue? selected, RegistryUndo? restore)
@@ -143,16 +153,35 @@ internal sealed partial class MaintenanceViewModel
         var baseline = _uninstallBaseline; SetBusy(true);
         try
         {
-            var work = Task.Run(() =>
+            Task<MaintenanceHistoryEntry> work;
+            if (restore?.Deep is { } recovery)
+            { work = RegistryMaintenanceHelper.RunAsync(recovery, true); }
+            else if (selected?.Registration.DeepKey is { Length: > 0 } && baseline is not null)
             {
-                if (restore is not null) { return Nexalyt.Desktop.UninstallRegistry.Restore(restore); }
-                if (baseline is null || !selected!.Eligible || !UninstallRegistry.Contains(selected)) { throw new IOException("RegistrySelectionChanged"); }
-                var apps = StartupManager.Applications(true);
-                if (!UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - baseline.At > TimeSpan.FromMinutes(30)) { throw new IOException("RegistryEvidenceChanged"); }
-                return Nexalyt.Desktop.UninstallRegistry.Apply(selected.Registration);
-            }); _active = work; var result = await work; UninstallStatus = result.Evidence.Split("NXAPPREG1:", StringSplitOptions.None)[0];
+                var prepare = Task.Run(() =>
+                {
+                    var apps = StartupManager.Applications(true);
+                    if (!selected.Eligible || !UninstallRegistry.Contains(selected) || !UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - baseline.At > TimeSpan.FromMinutes(30)) { throw new IOException("RegistryEvidenceChanged"); }
+                    return DeepRegistry.Prepare(selected.Registration, baseline);
+                }); _active = prepare; var receipt = await prepare;
+                _lifetime.Token.ThrowIfCancellationRequested();
+                UninstallStatus = receipt.RequiresElevation ? "Chờ UAC · chỉ thay đổi đúng giá trị đã xác nhận, có bản khôi phục…" : "Đang kiểm tra và ghi bản khôi phục…"; Changed(nameof(UninstallStatus));
+                work = RegistryMaintenanceHelper.RunAsync(receipt, false);
+            }
+            else
+            {
+                work = Task.Run(() =>
+                {
+                    if (restore is not null) { return Nexalyt.Desktop.UninstallRegistry.Restore(restore); }
+                    if (baseline is null || !selected!.Eligible || !UninstallRegistry.Contains(selected)) { throw new IOException("RegistrySelectionChanged"); }
+                    var apps = StartupManager.Applications(true);
+                    if (!UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - baseline.At > TimeSpan.FromMinutes(30)) { throw new IOException("RegistryEvidenceChanged"); }
+                    return Nexalyt.Desktop.UninstallRegistry.Apply(selected.Registration);
+                });
+            }
+            _active = work; var result = await work; UninstallStatus = result.Evidence.Split("NXAPPREG1:", StringSplitOptions.None)[0];
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or CryptographicException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or CryptographicException or OperationCanceledException)
         { UninstallStatus = "Registry chưa hoàn tất/xác minh; đã dừng, không tự thử lại. Xem lịch sử; khôi phục chỉ khi trạng thái còn khớp."; }
         finally { _active = null; _uninstallReview = null; SetBusy(false); UninstallNotify(); }
         await LoadHistoryAsync(); UninstallNotify();

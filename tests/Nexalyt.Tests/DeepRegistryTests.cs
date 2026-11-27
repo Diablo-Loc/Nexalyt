@@ -1,0 +1,119 @@
+using System.IO;
+using System.Security.AccessControl;
+using Microsoft.Win32;
+using Nexalyt.Desktop;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class DeepRegistryTests
+{
+    [TestMethod]
+    public void PolicyRejectsSharedSystemBranchesAndUnrelatedPaths()
+    {
+        Assert.IsTrue(DeepRegistry.AllowedKey(@"Software\OwnedVendor\OwnedApp\Settings"));
+        Assert.IsTrue(DeepRegistry.AllowedKey(@"Software\GitForWindows"));
+        Assert.IsTrue(DeepRegistry.AllowedKey(UninstallRegistry.AppPaths + @"\owned.exe"));
+        foreach (var path in new[] { @"SYSTEM\CurrentControlSet\Services\App", @"Software\Microsoft\Windows\CurrentVersion\Run", @"Software\Classes\CLSID\App", @"Software\Policies\App", @"Software\Vendor\Shared", @"Software\Wow6432Node\Vendor", @"Software\Vendor\..\App" }) { Assert.IsFalse(DeepRegistry.AllowedKey(path), path); }
+        Assert.AreEqual(@"C:\Apps\Owned\data", DeepRegistry.CorrelatedPath(@"C:\Apps\Owned\data", @"C:\Apps\Owned"));
+        foreach (var path in new[] { @"C:\Apps\Other", @"C:\Apps\OwnedBackup", @"C:\Apps\Owned\..\Other", @"%LOCALAPPDATA%\Owned", @"\\server\Owned", @"C:\PROGRA~1\Owned" }) { Assert.IsNull(DeepRegistry.CorrelatedPath(path, @"C:\Apps\Owned")); }
+    }
+    [TestMethod]
+    public async Task ExistingReferencedPathCannotBecomeARegistryResidueJustBecauseRegistrationDisappeared()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var file = Path.Combine(root, "owned.dat"); File.WriteAllText(file, "control");
+            var app = new InstalledApplication("Owned fixture", "1", "Fixture", "Supplied") { EntryId = "owned", InstallLocation = root };
+            var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            var target = new AppRegistration("Owned reference", file, RegistryHive.CurrentUser, RegistryView.Registry64, "", new string('A', 64))
+            { DeepKey = @"Software\OwnedVendor\OwnedApp", ValueName = "InstallFile", RawValue = file };
+            Assert.IsFalse(DeepRegistry.Eligible(target, target, before, true, true));
+            var directoryTarget = target with { Executable = root, RawValue = root };
+            Assert.IsFalse(DeepRegistry.Eligible(directoryTarget, directoryTarget, before, true, true));
+            File.Delete(file); // Only this test's exact freshly created file.
+            Assert.IsTrue(DeepRegistry.Eligible(target, target, before, true, true));
+            Assert.IsFalse(DeepRegistry.Eligible(target, target, before, false, true));
+            Assert.IsFalse(DeepRegistry.Eligible(target, target, before, true, false));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public void SelectedNamedValueRoundTripsAndRefusesConcurrentChanges()
+    {
+        var files = SafeCleanerTests.CreateFixture(); var path = @"Software\Nexalyt.Tests\DeepRegistry\" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+            using var key = root.CreateSubKey(path); key.SetValue("InstallDir", files, RegistryValueKind.String); key.SetValue("Keep", "untouched", RegistryValueKind.String);
+            var app = new InstalledApplication("Owned fixture", "1", "Fixture", "Supplied") { EntryId = "owned", InstallLocation = files };
+            var receipt = new DeepRegistryReceipt(2, RegistryHive.LocalMachine, RegistryView.Registry64, @"Software\OwnedVendor\OwnedApp", "InstallDir", files, RegistryValueKind.String, DeepRegistry.FingerprintWithout(key), DeepRegistry.FingerprintWithout(key, "InstallDir"), app, files, DateTimeOffset.UtcNow);
+            DeepRegistry.ChangeCore(key, receipt, false); Assert.IsNull(key.GetValue("InstallDir")); Assert.AreEqual("untouched", key.GetValue("Keep"));
+            DeepRegistry.ChangeCore(key, receipt, true); Assert.AreEqual(files, key.GetValue("InstallDir")); Assert.AreEqual("untouched", key.GetValue("Keep"));
+            Assert.ThrowsExactly<IOException>(() => DeepRegistry.ChangeCore(key, receipt, true));
+            key.SetValue("Keep", "changed"); Assert.ThrowsExactly<IOException>(() => DeepRegistry.ChangeCore(key, receipt, false)); Assert.AreEqual(files, key.GetValue("InstallDir"));
+            Assert.ThrowsExactly<IOException>(() => DeepRegistry.ChangeCore(key, receipt with { KeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run" }, false));
+        }
+        finally
+        {
+            Assert.IsTrue(path.StartsWith(@"Software\Nexalyt.Tests\DeepRegistry\", StringComparison.Ordinal)); Assert.IsTrue(Guid.TryParseExact(path.Split('\\')[^1], "N", out _));
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); root.DeleteSubKeyTree(path, false); SafeCleanerTests.RemoveFixture(files);
+        }
+    }
+    [TestMethod]
+    public async Task ProtocolRejectsOversizedTruncatedAndCancelledFrames()
+    {
+        using var stream = new MemoryStream(); using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await RegistryMaintenanceHelper.WriteAsync(stream, "owned", stop.Token); stream.Position = 0; Assert.AreEqual("owned", await RegistryMaintenanceHelper.ReadAsync(stream, stop.Token));
+        using var invalid = new MemoryStream(BitConverter.GetBytes(20000)); await Assert.ThrowsExactlyAsync<IOException>(() => RegistryMaintenanceHelper.ReadAsync(invalid, stop.Token));
+        using var truncated = new MemoryStream(BitConverter.GetBytes(10)); await Assert.ThrowsExactlyAsync<EndOfStreamException>(() => RegistryMaintenanceHelper.ReadAsync(truncated, stop.Token));
+        await Assert.ThrowsExactlyAsync<IOException>(() => RegistryMaintenanceHelper.WriteAsync(stream, new string('a', 20000), stop.Token));
+    }
+    [TestMethod]
+    public void CreatorOwnerIsNotConfusedWithWorldWritableRegistryPermissions()
+    {
+        RegistryMaintenanceHelper.AssertProtectedDescriptor(new RawSecurityDescriptor("O:SYG:BAD:(A;CI;KA;;;CO)(A;CI;KA;;;SY)(A;CI;KA;;;BA)(A;CI;KR;;;BU)"));
+        Assert.ThrowsExactly<IOException>(() => RegistryMaintenanceHelper.AssertProtectedDescriptor(new RawSecurityDescriptor("O:SYG:BAD:(A;CI;KA;;;WD)")));
+        Assert.ThrowsExactly<IOException>(() => RegistryMaintenanceHelper.AssertProtectedDescriptor(new RawSecurityDescriptor("O:BUG:BAD:(A;CI;KA;;;CO)")));
+        Assert.ThrowsExactly<IOException>(() => RegistryMaintenanceHelper.AssertProtectedDescriptor(new RawSecurityDescriptor("O:SYG:BAD:(A;CI;KW;;;BU)")));
+    }
+    [TestMethod]
+    public void ReadOnlyAndExplicitValueWriteModesAreEnforced()
+    {
+        var parent = @"Software\NXOwnedRegistryTest" + Guid.NewGuid().ToString("N"); var path = parent + @"\App";
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+            using (var setup = root.CreateSubKey(path)) { setup.SetValue("Owned", "before"); }
+            using (var read = DeepRegistry.Open(RegistryHive.CurrentUser, RegistryView.Registry64, path, false))
+            { Assert.ThrowsExactly<UnauthorizedAccessException>(() => read.SetValue("Owned", "not allowed")); }
+            using var key = DeepRegistry.Open(RegistryHive.CurrentUser, RegistryView.Registry64, path, true);
+            key.SetValue("Owned", "after"); Assert.AreEqual("after", key.GetValue("Owned"));
+            key.DeleteValue("Owned", true); Assert.IsNull(key.GetValue("Owned"));
+            Assert.AreEqual(0, key.SubKeyCount, "Production value operations must leave the key structure untouched.");
+        }
+        finally
+        {
+            Assert.IsTrue(parent.StartsWith(@"Software\NXOwnedRegistryTest", StringComparison.Ordinal)); Assert.IsTrue(Guid.TryParseExact(parent[@"Software\NXOwnedRegistryTest".Length..], "N", out _));
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); root.DeleteSubKeyTree(parent, false);
+        }
+    }
+    [TestMethod]
+    public void OversizedLeafRemainsReadonlyAndCannotProduceADeletionFingerprint()
+    {
+        var path = @"Software\Nexalyt.Tests\DeepRegistry\" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); using var key = root.CreateSubKey(path);
+            for (var index = 0; index < 65; index++) { key.SetValue("Owned" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), "control"); }
+            Assert.ThrowsExactly<IOException>(() => DeepRegistry.FingerprintWithout(key)); Assert.ThrowsExactly<IOException>(() => DeepRegistry.ForeignPath(key, @"C:\Apps\Owned"));
+            Assert.AreEqual(65, key.ValueCount);
+        }
+        finally
+        {
+            Assert.IsTrue(path.StartsWith(@"Software\Nexalyt.Tests\DeepRegistry\", StringComparison.Ordinal)); Assert.IsTrue(Guid.TryParseExact(path.Split('\\')[^1], "N", out _));
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); root.DeleteSubKeyTree(path, false);
+        }
+    }
+}

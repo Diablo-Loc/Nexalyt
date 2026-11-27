@@ -4,10 +4,12 @@ function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
     # Phase04 owner-approved fixed DISM/SFC helper and account StartupApproved metadata only.
     # No arbitrary command, Run deletion, machine-wide writes, automatic repair or privilege inheritance.
-    # Phase05B reviewed scope: read-only Uninstall/App Paths evidence; explicit HKCU App Paths default-value deletion/restore only, journal before effect. No UninstallString, arbitrary command, HKLM write or key-tree deletion.
+    # Phase05B owner extension: bounded HKCU/HKLM evidence, one selected value, normal UI + authenticated UAC helper, durable backup before COMMIT, state-matched recovery. No real-app key/tree deletion, command execution or security changes. Trial cleanup removes only its own generated HKLM GUID leaf.
     $repairStartupPins = @{
-        'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'A5B9904903AFF9489EAFBFE936CCE4D91CFD9F98F62DB322BDF45A231A9E8586'
-        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'B1F00B5C32918B870BA1C41FAEE10A5B3C9ED3679895A29E872E0E15C0E92900'
+        'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '0EEB91B55C8DD3F580860C3019612AEE76827B6310F39883C5E8A02A4EC90074'
+        'src/Nexalyt.Desktop/DeepRegistry.cs' = '46A4E3F7239DE2B406987CF80FF641F253779B66718A93AC6B02FB1FD082CC45'
+        'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
+        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '9B973F51264D3B50DDD1F4D2D5FE32A7B71B53E4FA8C48045524B6EFEDD04B39'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = '7EAE7DA3F32FE96BFB7F2225AC850B9EEBAAC494D528594E2A9C77C4B0B9AE71'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'E4DF610340F92FA31D69B4D1F3FDEB6D0DB3593AB6D902BB338DA0DDEA57F136'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '128644C7FA7688ADC53808903A8929F5066055C726CF67E8E3B7C7E5FFC1E11D'

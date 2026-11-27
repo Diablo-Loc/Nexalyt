@@ -24,11 +24,12 @@ public partial class UninstallerView : UserControl
     private async void PreviewRegistry(object sender, RoutedEventArgs e)
     {
         var row = _model.SelectedUninstallRegistry(); if (row is null) { return; }
-        var message = row.Key + "\nGiá trị: (Default)\nExecutable: " + row.Registration.Executable + "\n\n" + row.Reason + "\n\nChỉ xóa giá trị mặc định, không xóa khóa hoặc giá trị khác. Lưu bản khôi phục bảo vệ theo tài khoản trước khi đổi. Khôi phục chỉ khi trạng thái còn khớp; không bảo đảm Undo trình gỡ ứng dụng.";
+        var message = row.Key + "\nGiá trị: " + (row.Registration.ValueName.Length == 0 ? "(Default)" : row.Registration.ValueName) + "\nĐường dẫn liên quan: " + row.Registration.Executable + "\n\n" + row.Reason + "\n\nĐóng ứng dụng và chờ trình gỡ kết thúc trước khi tiếp tục. Chỉ xóa đúng giá trị đã chọn, không xóa khóa hoặc giá trị khác. HKLM cần bạn xác nhận UAC riêng. Lưu bản khôi phục bảo vệ theo tài khoản trước khi đổi. Khôi phục chỉ khi trạng thái còn khớp; không bảo đảm Undo trình gỡ ứng dụng.";
         if (MessageBox.Show(Window.GetWindow(this), message, "Xem trước dọn đăng ký ứng dụng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) { await _model.ChangeUninstallRegistryAsync(row, null); }
     }
     private async void RestoreRegistry(object sender, RoutedEventArgs e)
     {
         var receipt = _model.UninstallRegistryRestore; if (receipt is null) { return; }
-        if (MessageBox.Show(Window.GetWindow(this), receipt.Name + " · " + receipt.View + "\n\nKhôi phục đúng giá trị App Paths đã lưu: " + receipt.Value + "\nChỉ thực hiện khi khóa còn nguyên và giá trị mặc định chưa được tạo lại. Không ghi đè dữ liệu mới.", "Khôi phục đăng ký đã dọn", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) { await _model.ChangeUninstallRegistryAsync(null, receipt); }
-    }}
+        if (MessageBox.Show(Window.GetWindow(this), receipt.Name + " · " + receipt.View + "\n\nKhôi phục đúng giá trị Registry đã lưu: " + receipt.Value + "\nChỉ thực hiện khi khóa còn nguyên và giá trị đã dọn chưa được tạo lại. Không ghi đè dữ liệu mới.", "Khôi phục đăng ký đã dọn", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) { await _model.ChangeUninstallRegistryAsync(null, receipt); }
+    }
+}

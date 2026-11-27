@@ -121,3 +121,5 @@ Owner authorized **05A Deep Storage → 05B Advanced Uninstaller → 05C Service
 
 
 05B now includes an evidence-led Uninstaller increment within the advanced sidebar item: pre/post official-uninstall workflow, selected-file cleanup through SafeCleaner and narrowly scoped backed-up HKCU App Paths default-value cleanup/conditional restore. See [05B scope and evidence](PHASE05B-UNINSTALLER.md). This is not broad Registry ownership detection or Phase 05 closure; 05C–05E remain unimplemented.
+
+05B extension (2026-11-27): evidence-led HKCU/HKLM 32/64-bit selected-value cleanup and conditional recovery through an authenticated optional UAC helper are implemented. Real owned-HKLM delete/restore and installed-app readonly review have evidence; broad app residue coverage and real vendor uninstall/cleanup remain open. Source gaps are disclosed separately. 05B remains In Progress; no closure/tag or push. See PHASE05B-UNINSTALLER.md for the latest delivered scope and verification limits.

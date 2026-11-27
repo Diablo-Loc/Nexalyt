@@ -1,4 +1,4 @@
-<UserControl x:Class="Nexalyt.Desktop.UninstallerView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl x:Class="Nexalyt.Desktop.UninstallerView" Foreground="#B7CBDF" FontWeight="Normal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
   <Border Style="{DynamicResource DeepCard}"><StackPanel>
    <DockPanel><Button DockPanel.Dock="Right" Content="Đọc danh sách" Click="ReadApps" IsEnabled="{Binding CanManage}" Style="{DynamicResource Action}"/><TextBlock Text="Gỡ ứng dụng &amp; đối chiếu phần dư" FontSize="21" FontWeight="SemiBold" Foreground="#EEF5FF"/></DockPanel>
@@ -19,7 +19,7 @@
    </DataGrid></Expander>
    <Expander Header="Thư mục · chỉ xem, không xóa đệ quy" Foreground="#D6EBFA" Margin="0,10,0,0"><DataGrid ItemsSource="{Binding UninstallFolders}" Style="{DynamicResource Nexalyt.Table}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" Height="160"><DataGrid.Columns><DataGridTextColumn Header="Thư mục" Binding="{Binding Path}" Width="*"/><DataGridTextColumn Header="Logic đã đọc" Binding="{Binding Size}" Width="120"/></DataGrid.Columns></DataGrid></Expander>
    <Expander Header="Registry · chọn lọc, có bản khôi phục" Foreground="#D6EBFA" Margin="0,10,0,0"><StackPanel>
-    <TextBlock Text="Chỉ hỗ trợ giá trị mặc định của App Paths HKCU khớp executable đã ghi nhận và hiện không còn. Giữ nguyên khóa, giá trị khác và HKLM; không phải Registry Cleaner toàn hệ thống." Margin="0,7,0,7"/>
+    <TextBlock Text="HKCU / HKLM · Registry 32/64-bit. Chỉ chọn giá trị đã ghi nhận trước gỡ, không đổi và liên kết trực tiếp với InstallLocation. HKLM xin UAC riêng; có bản khôi phục trước khi đổi. Không xóa cây Registry hay thành phần dùng chung." Margin="0,7,0,7"/>
     <ItemsControl ItemsSource="{Binding UninstallRegistry}"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,5"><CheckBox Content="{Binding Key}" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding Eligible}" Foreground="#DCEBFA"/><TextBlock Text="{Binding Reason}" Margin="22,2,0,0"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
     <WrapPanel Margin="0,8,0,0"><Button Content="Xem trước Registry đã chọn…" Click="PreviewRegistry" IsEnabled="{Binding CanUninstallRegistry}" Style="{DynamicResource Action}"/><Button Content="Khôi phục đăng ký gần nhất…" Click="RestoreRegistry" IsEnabled="{Binding CanRestoreUninstallRegistry}" Style="{DynamicResource Action}"/></WrapPanel>
    </StackPanel></Expander>  </StackPanel></Border>

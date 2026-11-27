@@ -15,7 +15,7 @@ public sealed class UninstallerTests
         try
         {
             var file = Path.Combine(root, "owned.dat"); File.WriteAllBytes(file, [1, 2, 3]);
-            var app = App(root); var before = await UninstallAnalysis.PrepareAsync(app, [app], CancellationToken.None);
+            var app = App(root); var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
             var installed = await UninstallAnalysis.ReviewCoreAsync(true, before, [app], CancellationToken.None);
             Assert.IsFalse(installed.RegistrationMissing); Assert.IsFalse(installed.Files.Single().CanSelect); Assert.IsTrue(File.Exists(file));
             var removed = await UninstallAnalysis.ReviewCoreAsync(true, before, [], CancellationToken.None);
@@ -34,7 +34,7 @@ public sealed class UninstallerTests
         try
         {
             File.WriteAllBytes(Path.Combine(root, "owned.dat"), [3]); var app = App(root);
-            var before = await UninstallAnalysis.PrepareAsync(app, [app], CancellationToken.None);
+            var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
             var overlap = App(Path.Combine(root, "shared"), "other");
             Assert.IsFalse(UninstallAnalysis.Exclusive(app, [overlap]));
             var shared = await UninstallAnalysis.ReviewCoreAsync(true, before, [overlap], CancellationToken.None); Assert.IsFalse(shared.Files.Single().CanSelect);
@@ -43,7 +43,7 @@ public sealed class UninstallerTests
             Assert.IsFalse(partial.RegistrationMissing); Assert.IsFalse(partial.CoverageComplete); Assert.IsFalse(partial.Files.Single().CanSelect);
             await Assert.ThrowsExactlyAsync<IOException>(() => UninstallAnalysis.ReviewCoreAsync(true, before with { At = DateTimeOffset.UtcNow.AddMinutes(-31) }, [], CancellationToken.None));
             using var stop = new CancellationTokenSource(); stop.Cancel();
-            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => UninstallAnalysis.PrepareAsync(app, [app], stop.Token));
+            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => UninstallAnalysis.PrepareCoreAsync([], app, [app], stop.Token));
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
@@ -71,7 +71,8 @@ public sealed class UninstallerTests
                 Assert.AreEqual(0, model.UninstallApps.Count); Assert.IsFalse(model.CanUninstallDelete); Assert.IsFalse(model.CanUninstallOpen);
             }
             catch (Exception error) { failure = error; }
-        }) { IsBackground = true }; thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        })
+        { IsBackground = true }; thread.SetApartmentState(ApartmentState.STA); thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(5))); Assert.IsNull(failure, failure?.ToString());
     }
     [TestMethod]
@@ -105,7 +106,8 @@ public sealed class UninstallerTests
             using var account = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); account.DeleteSubKeyTree(keyPath, false);
             SafeCleanerTests.RemoveFixture(root);
         }
-    }    [TestMethod]
+    }
+    [TestMethod]
     public void SelectionAndBusyNotificationsDoNotReplaceTheBoundApplicationList()
     {
         using var model = new MaintenanceViewModel(); var notifications = new List<string?>();
@@ -113,4 +115,19 @@ public sealed class UninstallerTests
         var selected = App(@"C:\Apps\OwnedTrial"); model.UninstallSelected = selected;
         Assert.AreSame(selected, model.UninstallSelected); Assert.IsFalse(notifications.Contains(nameof(model.UninstallApps)));
         var count = notifications.Count; model.UninstallSelected = selected; Assert.AreEqual(count, notifications.Count);
-    }}
+    }
+    [TestMethod]
+    public async Task RegistryCoverageGapsAreNotPresentedAsApplicationResidues()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var app = App(root); var gap = new AppRegistration("Source depth limit · not a residue", "");
+            var before = await UninstallAnalysis.PrepareCoreAsync([gap], app, [app], CancellationToken.None);
+            var after = await UninstallAnalysis.ReviewCoreAsync(true, before, [], CancellationToken.None);
+            Assert.AreEqual(1, before.Registrations.Count); Assert.AreEqual(0, after.Registrations.Count);
+            Assert.AreEqual("Source depth limit · not a residue", before.Registrations[0].Key);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+}

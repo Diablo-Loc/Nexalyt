@@ -15,7 +15,8 @@ internal sealed class RegistryResidue(AppRegistration registration, bool eligibl
     public string Reason { get; } = reason;
     public bool Selected { get => _selected; set { var selected = value && Eligible; if (_selected == selected) { return; } _selected = selected; PropertyChanged?.Invoke(this, new(nameof(Selected))); } }
 }
-internal sealed record RegistryUndo(string Name, RegistryView View, string Value, RegistryValueKind Kind, string Before, string After);
+internal sealed record RegistryUndo(string Name, RegistryView View, string Value, RegistryValueKind Kind, string Before, string After)
+{ public DeepRegistryReceipt? Deep { get; init; } }
 // Fixed HKCU App Paths default-value maintenance only. No key/subtree deletion, HKLM writes or arbitrary value target.
 internal static class UninstallRegistry
 {

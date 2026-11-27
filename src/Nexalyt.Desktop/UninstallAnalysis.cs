@@ -3,7 +3,13 @@ using Microsoft.Win32;
 
 namespace Nexalyt.Desktop;
 
-internal sealed record AppRegistration(string Key, string Executable, RegistryHive Hive = RegistryHive.CurrentUser, RegistryView View = RegistryView.Registry64, string Name = "", string Fingerprint = "");
+internal sealed record AppRegistration(string Key, string Executable, RegistryHive Hive = RegistryHive.CurrentUser, RegistryView View = RegistryView.Registry64, string Name = "", string Fingerprint = "")
+{
+    public string DeepKey { get; init; } = "";
+    public string ValueName { get; init; } = "";
+    public string RawValue { get; init; } = "";
+    public RegistryValueKind ValueKind { get; init; } = RegistryValueKind.String;
+}
 internal sealed record UninstallBaseline(InstalledApplication App, DateTimeOffset At, StorageScanResult? Before,
     IReadOnlyList<AppRegistration> Registrations, string ScopeNote);
 internal sealed record UninstallReview(bool RegistrationMissing, bool CoverageComplete, bool ExclusiveScope,
@@ -26,7 +32,8 @@ internal static class UninstallAnalysis
             return key is null; // Missing DisplayName/hidden inventory is never treated as a missing key.
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
-    }    internal static string? InstallRoot(InstalledApplication app)
+    }
+    internal static string? InstallRoot(InstalledApplication app)
     {
         try
         {
@@ -61,33 +68,36 @@ internal static class UninstallAnalysis
         var matches = new List<AppRegistration>(); var executable = IconExecutable(app.DisplayIcon); if (executable is null) { return matches; }
         foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
         {
-        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-        {
-            try
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
-                using var root = RegistryKey.OpenBaseKey(hive, view); using var paths = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths", false);
-                if (paths is null) { continue; }
-                var names = paths.GetSubKeyNames(); if (names.Length > 256) { matches.Add(new($"{hive} · {view} · App Paths vượt giới hạn", "")); }
-                foreach (var name in names.Take(256))
+                try
                 {
-                    using var item = paths.OpenSubKey(name, false);
-                    if (item?.GetValue("", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string target && IconExecutable(target) is { } path && path.Equals(executable, StringComparison.OrdinalIgnoreCase))
-                    { matches.Add(new($"{hive} · {view} · App Paths\\{name}", path, hive, view, name, UninstallRegistry.Fingerprint(item))); }
+                    using var root = RegistryKey.OpenBaseKey(hive, view); using var paths = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths", false);
+                    if (paths is null) { continue; }
+                    var names = paths.GetSubKeyNames(); if (names.Length > 256) { matches.Add(new($"{hive} · {view} · App Paths vượt giới hạn", "")); }
+                    foreach (var name in names.Take(256))
+                    {
+                        using var item = paths.OpenSubKey(name, false);
+                        if (item?.GetValue("", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string target && IconExecutable(target) is { } path && path.Equals(executable, StringComparison.OrdinalIgnoreCase))
+                        { matches.Add(new($"{hive} · {view} · App Paths\\{name}", path, hive, view, name, UninstallRegistry.Fingerprint(item))); }
+                    }
                 }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+                { matches.Add(new($"{hive} · {view} · App Paths chưa đọc đủ", "")); }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
-            { matches.Add(new($"{hive} · {view} · App Paths chưa đọc đủ", "")); }
-        }
         }
         return matches;
     }
-    internal static async Task<UninstallBaseline> PrepareAsync(InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token)
+    internal static Task<UninstallBaseline> PrepareAsync(InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token) =>
+        PrepareCoreAsync(DeepRegistry.Discover(app, token), app, inventory, token);
+    // Supplied registry evidence keeps owned fixtures independent from host application inventory.
+    internal static async Task<UninstallBaseline> PrepareCoreAsync(IReadOnlyList<AppRegistration> registrations, InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token)
     {
         if (!app.RealEntry || !inventory.Any(a => SameEntry(a, app))) { throw new IOException("ApplicationChanged"); }
         var root = InstallRoot(app); StorageScanResult? before = null;
         if (root is not null && Directory.Exists(root)) { before = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(3), null, token, 10000).ConfigureAwait(false); }
         token.ThrowIfCancellationRequested();
-        return new(app, DateTimeOffset.UtcNow, before, ReadRegistrations(app), root is null ? "Thiếu InstallLocation hợp lệ; không đoán thư mục từ tên/nhà phát hành." : Exclusive(app, inventory) ? "Nguồn: InstallLocation; chưa thấy ứng dụng khác đăng ký thư mục chồng lặp. Không chứng minh quyền sở hữu mọi tệp." : "Phạm vi chồng lặp/kiểm kê thiếu; chỉ xem, không cho dọn từ luồng này.");
+        return new(app, DateTimeOffset.UtcNow, before, registrations, root is null ? "Thiếu InstallLocation hợp lệ; không đoán thư mục từ tên/nhà phát hành." : Exclusive(app, inventory) ? "Nguồn: InstallLocation; chưa thấy ứng dụng khác đăng ký thư mục chồng lặp. Không chứng minh quyền sở hữu mọi tệp." : "Phạm vi chồng lặp/kiểm kê thiếu; chỉ xem, không cho dọn từ luồng này.");
     }
     internal static Task<UninstallReview> ReviewAsync(UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token) =>
         ReviewCoreAsync(ConfirmedAbsent(baseline.App, apps), baseline, apps, token);
@@ -106,14 +116,14 @@ internal static class UninstallAnalysis
             var reason = !missing ? "Ứng dụng còn đăng ký hoặc chưa đọc đủ nguồn; không dọn." : !exclusive ? "Nguồn thiếu/chồng lặp với ứng dụng khác; chỉ xem." : !same ? "Mới xuất hiện/đã đổi/ngoài mẫu trước gỡ; chưa đủ bằng chứng." : "Đã quan sát trước gỡ tại InstallLocation; không đổi kích thước/thời gian. Có thể là dữ liệu cá nhân, chỉ xóa sau xác nhận.";
             return new StorageEntry(f.Path, false, f.Bytes, f.Modified, new(removable ? "Review" : "Protected", removable ? reason : reason + " " + f.Reason, removable));
         }).ToArray() ?? [];
-        var live = ReadRegistrations(app);
-        var registrationRows = baseline.Registrations.Select(r =>
+        var live = !baseline.Registrations.Any(r => r.DeepKey.Length > 0 || r.Executable.Length > 0) ? Array.Empty<AppRegistration>() : DeepRegistry.Discover(app, token);
+        var registrationRows = baseline.Registrations.Where(r => r.DeepKey.Length > 0 || r.Executable.Length > 0).Select(r =>
         {
             var current = live.FirstOrDefault(n => n.Key == r.Key && n.Executable == r.Executable && n.Fingerprint == r.Fingerprint);
             var observed = baseline.Before?.Files.Any(f => f.Path.Equals(r.Executable, StringComparison.OrdinalIgnoreCase)) == true;
-            var eligible = missing && exclusive && observed && current is not null && r.Hive == RegistryHive.CurrentUser && UninstallRegistry.ValidName(r.Name) && UninstallRegistry.MissingExecutable(r.Executable);
-            return new RegistryResidue(r, eligible, eligible ? "HKCU App Paths còn trỏ tới executable đã ghi nhận nhưng hiện không còn. Chỉ dọn giá trị mặc định, lưu khôi phục." : "Chỉ xem: chưa đủ bằng chứng, executable còn tồn tại/không đọc được, khóa đã đổi hoặc nguồn HKLM. Không xóa khóa/cây Registry.");
-        }).ToArray();        var status = !Complete(apps) ? "Kiểm kê ứng dụng chưa đầy đủ; chưa xác minh gỡ." : missing ? "Không còn mục đăng ký cũ trong các nguồn đã đọc; chưa chứng minh đã gỡ sạch." : "Ứng dụng vẫn còn mục đăng ký; có thể chưa gỡ, đã hủy hoặc đăng ký còn sót. Không tự xóa Registry.";
+            var eligible = r.DeepKey.Length > 0 ? DeepRegistry.Eligible(r, current, baseline, missing, exclusive) : missing && exclusive && observed && current is not null && r.Hive == RegistryHive.CurrentUser && UninstallRegistry.ValidName(r.Name) && UninstallRegistry.MissingExecutable(r.Executable);
+            return new RegistryResidue(r, eligible, eligible ? "Giá trị khớp đường dẫn cài đặt đã ghi nhận; khóa/giá trị không đổi, ứng dụng không còn đăng ký. Chỉ dọn đúng giá trị; có bản khôi phục. HKLM cần UAC." : "Chỉ xem: chưa đủ bằng chứng, executable còn tồn tại/không đọc được, khóa đã đổi hoặc phạm vi dùng chung/hệ thống. Không xóa khóa/cây Registry.");
+        }).ToArray(); var status = !Complete(apps) ? "Kiểm kê ứng dụng chưa đầy đủ; chưa xác minh gỡ." : missing ? "Không còn mục đăng ký cũ trong các nguồn đã đọc; chưa chứng minh đã gỡ sạch." : "Ứng dụng vẫn còn mục đăng ký; có thể chưa gỡ, đã hủy hoặc đăng ký còn sót. Không tự xóa Registry.";
         return new(missing, Complete(apps), exclusive, after, candidates, registrationRows,
             status + $" {candidates.Length} tệp trong mẫu lớn nhất; thư mục chỉ xem; Registry có phạm vi chọn riêng. Không có tệp bị xóa.");
     }

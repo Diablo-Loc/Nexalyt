@@ -277,6 +277,9 @@
     "src/Nexalyt.Desktop/UninstallerView.xaml",
     "src/Nexalyt.Desktop/UninstallerView.xaml.cs",
     "tests/Nexalyt.Tests/UninstallerTests.cs",
-    "docs/PHASE05B-UNINSTALLER.md"
+    "docs/PHASE05B-UNINSTALLER.md",
+    "src/Nexalyt.Desktop/DeepRegistry.cs",
+    "src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs",
+    "tests/Nexalyt.Tests/DeepRegistryTests.cs"
   ]
 }
