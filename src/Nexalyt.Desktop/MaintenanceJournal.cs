@@ -71,7 +71,8 @@ internal sealed class MaintenanceJournal : IDisposable
     }
     internal static IReadOnlyList<MaintenanceHistoryEntry> Read(string directory) => ReadCore(directory, null);
     internal static IReadOnlyList<MaintenanceHistoryEntry> ReadAction(string directory, string action) => ReadCore(directory, action);
-    private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action)
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadRecords(string directory, string action) => ReadCore(directory, action, true);
+    private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action, bool records = false)
     {
         if (!Directory.Exists(directory)) { return []; }
         using var root = new CleanerFileAccess(directory, journalOnly: true); root.ValidatePrivateRoot();
@@ -82,7 +83,7 @@ internal sealed class MaintenanceJournal : IDisposable
             var name = Path.GetFileName(path); if (name == ".lock") { continue; }
             if (name.Length != 40 || !name.EndsWith(".nxmaint", StringComparison.Ordinal) || !Guid.TryParseExact(name[..32], "N", out var operation))
             { rows.Add(new(DateTimeOffset.UtcNow, "Lịch sử bảo trì", "Mục không hợp lệ", "Giữ nguyên mục ngoài định dạng; không tự sửa hoặc xóa.")); continue; }
-            Entry? last = null; var incomplete = false;
+            Entry? last = null; var incomplete = false; var verified = new List<Entry>();
             try
             {
                 using var handle = root.File(name); var facts = CleanerFileAccess.Query(handle);
@@ -101,11 +102,12 @@ internal sealed class MaintenanceJournal : IDisposable
                     if (entry.Previous is null || entry.Fingerprint is null || entry.Action is null || entry.State is null || entry.Evidence is null ||
                         entry.Version != 1 || entry.Operation != operation || entry.Sequence != ++sequence || entry.Previous != previous || entry.Fingerprint.Length != 64 ||
                         entry.Action.Length > 80 || entry.State.Length > 80 || entry.Evidence.Length > 3000 || last is not null && (entry.Fingerprint != last.Fingerprint || entry.Action != last.Action)) { throw new IOException("JournalChainInvalid"); }
-                    previous = Convert.ToHexString(SHA256.HashData(encrypted)); last = entry;
+                    previous = Convert.ToHexString(SHA256.HashData(encrypted)); last = entry; if (records && entry.Action == action) { verified.Add(entry); }
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException or ArgumentException)
             { incomplete = true; }
+            if (records) { rows.AddRange(verified.Select(e => new MaintenanceHistoryEntry(e.At, e.Action, e.State, e.Evidence))); continue; }
             var final = !incomplete && last?.State is "Completed" or "Partial" or "Cancelled" or "Failed" or "Skipped";
             rows.Add(new(last?.At ?? DateTimeOffset.UtcNow, last?.Action ?? "Bảo trì Windows",
                 final ? last!.State : "Cần kiểm tra · chưa xác nhận hoàn tất",

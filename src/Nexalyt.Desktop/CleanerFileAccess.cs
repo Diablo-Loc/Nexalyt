@@ -54,7 +54,7 @@ internal sealed class CleanerFileAccess : IDisposable
         }
         catch { file.Dispose(); throw; }
     }
-    internal LeafLease Leaf(string relative, bool delete)
+    internal LeafLease Leaf(string relative, bool delete, bool readData = false)
     {
         if (_journalOnly) { throw new IOException("JournalCannotOpenCleanupTarget"); }
         var parts = relative.Split('\\');
@@ -63,10 +63,29 @@ internal sealed class CleanerFileAccess : IDisposable
         try
         {
             foreach (var part in parts[..^1]) { var dir = Open(parent, part, 0x1200A0, 3, 1, true); held.Add(dir); ValidateDirectory(dir); parent = dir; }
-            var file = Open(parent, parts[^1], delete ? 0x130080u : 0x120080u, delete ? 0u : 7u, 1, false);
+            var file = Open(parent, parts[^1], (delete ? 0x130080u : 0x120080u) | (readData ? 1u : 0u), delete ? 0u : 7u, 1, false);
             held.Add(file); Validate(file, true); return new(file, parent, parts[^1], held);
         }
         catch { foreach (var h in held.AsEnumerable().Reverse()) { h.Dispose(); } throw; }
+    }
+    // Recovery uses held-relative CreateNew only; no overwrite/pathname fallback or directory creation.
+    internal SafeFileHandle RecoveryFile(string name, bool create)
+    {
+        if (!Component(name) || _journalOnly && (name.Length != 40 || !name.EndsWith(".nxmaint", StringComparison.Ordinal) || !Guid.TryParseExact(name[..32], "N", out _))) { throw new IOException("RecoveryLeafRejected"); }
+        var file = Open(Root, name, create ? 0x12019Fu : 0x120081u, 0, create ? 2u : 1u, false, _journalOnly ? 0x40u : 0x1040u);
+        try
+        {
+            Validate(file, true); var facts = Query(file);
+            if (!SafeCleaner.Regular(facts) || create && facts.Length != 0) { throw new IOException("RecoveryFileRejected"); }
+            return file;
+        }
+        catch { file.Dispose(); throw; }
+    }
+    internal static void RequireDefaultStream(SafeFileHandle file)
+    {
+        var data = new byte[65536];
+        if (GetFileInformationByHandleEx(file, 7, data, (uint)data.Length) == 0 || BinaryPrimitives.ReadUInt32LittleEndian(data) != 0 || BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4)) != 14 || System.Text.Encoding.Unicode.GetString(data, 24, 14) != "::$DATA")
+        { throw new IOException("NamedOrUnknownStreamsPreserved"); }
     }
     internal sealed class LeafLease(SafeFileHandle file, SafeFileHandle parent, string name, List<SafeFileHandle> held) : IDisposable
     {

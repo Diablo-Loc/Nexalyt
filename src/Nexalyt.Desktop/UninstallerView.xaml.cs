@@ -21,6 +21,11 @@ public partial class UninstallerView : UserControl
         var plan = await _model.PreviewUninstallAsync();
         if (plan is { Targets.Count: > 0 } && _confirm(plan)) { await _model.ExecuteUninstallCleanupAsync(plan); }
     }
+    private async void RestoreFile(object sender, RoutedEventArgs e)
+    {
+        var receipt = _model.UninstallFileBackup; if (receipt is null) { return; }
+        if (MessageBox.Show(Window.GetWindow(this), receipt.Label + "\n\nKhôi phục từ bản sao được bảo vệ theo tài khoản. Chỉ tạo mới ở đúng thư mục gốc còn khớp; không ghi đè tệp hiện có. Không khôi phục ứng dụng đã gỡ.", "Xem trước khôi phục tệp", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) { await _model.RestoreUninstallFileAsync(receipt); }
+    }
     private async void PreviewRegistry(object sender, RoutedEventArgs e)
     {
         var row = _model.SelectedUninstallRegistry(); if (row is null) { return; }

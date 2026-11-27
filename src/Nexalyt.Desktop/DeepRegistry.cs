@@ -9,7 +9,10 @@ namespace Nexalyt.Desktop;
 internal sealed record DeepRegistryReceipt(int Version, RegistryHive Hive, RegistryView View, string KeyPath,
     string ValueName, string Value, RegistryValueKind Kind, string Before, string After, InstalledApplication App,
     string InstallRoot, DateTimeOffset At)
-{ public bool RequiresElevation => Hive == RegistryHive.LocalMachine; }
+{
+    public bool RequiresElevation => Hive == RegistryHive.LocalMachine;
+    public string Label => $"{App.Name} · {Hive} · {ValueName} · {At.ToLocalTime():dd/MM HH:mm:ss}";
+}
 // Value-level evidence, not a delete-by-name registry cleaner. No subtree/COM/service/installer mutation.
 internal static class DeepRegistry
 {
@@ -169,15 +172,23 @@ internal static class DeepRegistry
         key.Flush();
         if (FingerprintWithout(key) != (restore ? receipt.Before : receipt.After)) { throw new IOException("RegistryPostCheckFailed"); }
     }
-    internal static DeepRegistryReceipt? Recovery(IReadOnlyList<MaintenanceHistoryEntry> history)
+    internal static DeepRegistryReceipt? Recovery(IReadOnlyList<MaintenanceHistoryEntry> history) => Recoveries(history) is { Count: > 0 } rows ? rows[0] : null;
+    internal static IReadOnlyList<DeepRegistryReceipt> Recoveries(IReadOnlyList<MaintenanceHistoryEntry> history)
     {
+        var restored = history.Where(h => h.Action == "Ứng dụng · khôi phục Registry nâng cao" && h.State == "Completed")
+            .Select(h => h.Evidence).ToHashSet(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal); var result = new List<DeepRegistryReceipt>();
         foreach (var item in history.OrderByDescending(x => x.At))
         {
-            if (item.Action != "Ứng dụng · Registry nâng cao") { continue; }
+            if (item.Action != "Ứng dụng · Registry nâng cao" || restored.Contains(item.Evidence) || !seen.Add(item.Evidence)) { continue; }
             var offset = item.Evidence.IndexOf(Marker, StringComparison.Ordinal); if (offset < 0) { continue; }
-            try { var receipt = JsonSerializer.Deserialize<DeepRegistryReceipt>(item.Evidence[(offset + Marker.Length)..]); if (receipt is not null) { ValidateReceipt(receipt); return receipt; } }
+            try
+            {
+                var receipt = JsonSerializer.Deserialize<DeepRegistryReceipt>(item.Evidence[(offset + Marker.Length)..]);
+                if (receipt is not null) { ValidateReceipt(receipt); result.Add(receipt); }
+            }
             catch (Exception error) when (error is JsonException or IOException or ArgumentException) { }
         }
-        return null;
+        return result;
     }
 }

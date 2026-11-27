@@ -7,7 +7,7 @@ function Assert-NexalytNativeSource {
     # Phase05B owner extension: bounded HKCU/HKLM evidence, one selected value, normal UI + authenticated UAC helper, durable backup before COMMIT, state-matched recovery. No real-app key/tree deletion, command execution or security changes. Trial cleanup removes only its own generated HKLM GUID leaf.
     $repairStartupPins = @{
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '0EEB91B55C8DD3F580860C3019612AEE76827B6310F39883C5E8A02A4EC90074'
-        'src/Nexalyt.Desktop/DeepRegistry.cs' = '46A4E3F7239DE2B406987CF80FF641F253779B66718A93AC6B02FB1FD082CC45'
+        'src/Nexalyt.Desktop/DeepRegistry.cs' = '0135432F6FC849C558DE38D2ECFEB7E11932734C9406644CC3015902C0BF62DB'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '9B973F51264D3B50DDD1F4D2D5FE32A7B71B53E4FA8C48045524B6EFEDD04B39'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = '7EAE7DA3F32FE96BFB7F2225AC850B9EEBAAC494D528594E2A9C77C4B0B9AE71'
@@ -21,12 +21,14 @@ function Assert-NexalytNativeSource {
         return
     }
     # Phase05A owner scope: selected Deep Storage file preview reuses held-handle Cleaner; all native bindings unchanged. Phase04 defaults/automatic grant unchanged; no folder deletion or elevation.
+    # Owner-approved 05B: encrypted selected-file backup before held deletion; CreateNew restore, no overwrites, ADS/size/state guards. Existing imports only.
     $cleanerPins = @{
+        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'BBAB86B10A909984DB5A283CE05A54374239692A06C414AEA110686114CD79AE'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '0193BDBF4451C6E5A0792C3A38EBA1A2BB0E42E0ECFBD240383A9C5ECE28847E'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'DBE82E2C6C7C4B4C7E7890B5D20AFA8B8E60DC95A295C2A9714059A2B7F61889'
-        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'E7D6A939A8EDA4C23B2F72D5F7B4503808E90AE792B896A25E04B48D656C0437'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
+        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'C0FD762D70E2C58921A33F36EFF5C44B34437F0A07E3F0B44B17C0C77E3F92C0'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'E7A807C5EBB095F53D1D28D72C0AD64F2A5A5E195A6F100B9A5E0A5A2BB0BF00'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '90CC421B049AB50C7B5BFF7AA552C717DBCC46034C22E85381D79F206DFA21B4'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

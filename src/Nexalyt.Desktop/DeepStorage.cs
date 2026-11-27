@@ -62,7 +62,7 @@ internal static class DeepStorage
             System.IO.Path.GetExtension(full).ToLowerInvariant() is ".sys" or ".dll" or ".exe" or ".msi" or ".vhd" or ".vhdx" or ".nxbench" or ".nxmaint")
         { return new("Protected", "Hệ thống/ứng dụng, dữ liệu Nexalyt hoặc thuộc tính cần bảo vệ; không dọn trực tiếp.", false); }
         if (directory) { return new("Review", "Dung lượng thư mục gồm các mục con đã đọc; không xóa đệ quy. Xem bảng tệp trước khi quyết định.", false); }
-        var localTemp = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetTempPath()) + System.IO.Path.DirectorySeparatorChar;
+        var localTemp = System.IO.Path.TrimEndingDirectorySeparator(SafeCleaner.Root("Temp tài khoản")) + System.IO.Path.DirectorySeparatorChar;
         var extension = System.IO.Path.GetExtension(full).ToLowerInvariant();
         if (full.StartsWith(localTemp, StringComparison.OrdinalIgnoreCase) && extension is ".tmp" or ".temp" or ".cache")
         {

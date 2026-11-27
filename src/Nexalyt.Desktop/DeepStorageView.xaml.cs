@@ -36,13 +36,13 @@ public partial class DeepStorageView : UserControl
     internal bool ConfirmCleanup(CleanerPlan plan)
     {
         var owner = Window.GetWindow(this);
-        var dialog = new Window { Owner = owner, Title = "Xem trước Deep Storage · xóa vĩnh viễn", Width = Math.Min(800, owner.ActualWidth * .9), Height = Math.Min(640, owner.ActualHeight * .85), WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = System.Windows.Media.Brushes.MidnightBlue };
+        var dialog = new Window { Owner = owner, Title = plan.RecoverFiles ? "Xem trước dọn phần dư · có bản sao" : "Xem trước Deep Storage · xóa vĩnh viễn", Width = Math.Min(800, owner.ActualWidth * .9), Height = Math.Min(640, owner.ActualHeight * .85), WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = System.Windows.Media.Brushes.MidnightBlue };
         var grid = new Grid { Margin = new Thickness(20) }; grid.RowDefinitions.Add(new() { Height = GridLength.Auto }); grid.RowDefinitions.Add(new()); grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        var heading = new TextBlock { Text = "Có thể là dữ liệu cá nhân — đọc đúng từng tệp trước khi xác nhận", Foreground = System.Windows.Media.Brushes.White, FontSize = 18, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14) }; grid.Children.Add(heading);
+        var heading = new TextBlock { Text = plan.RecoverFiles ? "Lưu bản sao đã kiểm chứng trước khi dọn tệp đã chọn" : "Có thể là dữ liệu cá nhân — đọc đúng từng tệp trước khi xác nhận", Foreground = System.Windows.Media.Brushes.White, FontSize = 18, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14) }; grid.Children.Add(heading);
         var text = new TextBox { Text = plan.Preview + (plan.Skipped.Count > 0 ? "\n\nBỏ qua:\n" + string.Join('\n', plan.Skipped) : ""), IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Foreground = System.Windows.Media.Brushes.LightSteelBlue, Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0) }; Grid.SetRow(text, 1); grid.Children.Add(text);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
         var cancel = new Button { Content = "Hủy", IsCancel = true, IsDefault = true, Style = (Style)FindResource("Action") };
-        var execute = new Button { Content = "Xác nhận xóa vĩnh viễn", IsEnabled = plan.Targets.Count > 0, Style = (Style)FindResource("Action") };
+        var execute = new Button { Content = plan.RecoverFiles ? "Sao lưu & dọn tệp" : "Xác nhận xóa vĩnh viễn", IsEnabled = plan.Targets.Count > 0, Style = (Style)FindResource("Action") };
         execute.Click += (_, _) => dialog.DialogResult = true; buttons.Children.Add(cancel); buttons.Children.Add(execute); Grid.SetRow(buttons, 2); grid.Children.Add(buttons); dialog.Content = grid;
         return dialog.ShowDialog() == true;
     }

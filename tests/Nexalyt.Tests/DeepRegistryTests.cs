@@ -9,6 +9,21 @@ namespace Nexalyt.Tests;
 public sealed class DeepRegistryTests
 {
     [TestMethod]
+    public void RecoveryOffersAllPendingValuesAndExcludesOnlyVerifiedRestores()
+    {
+        var path = Path.Combine(SafeCleaner.Root("Temp tài khoản"), "NXU-Owned-" + Guid.NewGuid().ToString("N"));
+        var app = new InstalledApplication("Owned recovery", "1", "Fixture", "Supplied") { InstallLocation = path };
+        var a = new DeepRegistryReceipt(2, RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\OwnedVendor\App", "A", path, RegistryValueKind.String, new string('A', 64), new string('B', 64), app, path, DateTimeOffset.UtcNow);
+        var b = a with { Hive = RegistryHive.LocalMachine, ValueName = "B" };
+        var now = DateTimeOffset.UtcNow;
+        MaintenanceHistoryEntry Delete(DeepRegistryReceipt r) => new(now, "Ứng dụng · Registry nâng cao", "Completed", RegistryMaintenanceHelper.Evidence(r));
+        Assert.AreEqual(2, DeepRegistry.Recoveries([Delete(a), Delete(b), Delete(a)]).Count);
+        var restored = new MaintenanceHistoryEntry(now.AddSeconds(1), "Ứng dụng · khôi phục Registry nâng cao", "Completed", RegistryMaintenanceHelper.Evidence(a));
+        var pending = DeepRegistry.Recoveries([Delete(a), Delete(b), restored]);
+        Assert.AreEqual(1, pending.Count); Assert.AreEqual(b, pending[0]);
+        Assert.AreEqual(2, DeepRegistry.Recoveries([Delete(a), Delete(b), restored with { State = "RecoveryRequired" }]).Count);
+    }
+    [TestMethod]
     public void PolicyRejectsSharedSystemBranchesAndUnrelatedPaths()
     {
         Assert.IsTrue(DeepRegistry.AllowedKey(@"Software\OwnedVendor\OwnedApp\Settings"));

@@ -6,30 +6,32 @@ using System.Text;
 namespace Nexalyt.Desktop;
 
 internal sealed record CleanerTarget(string Group, string Name, string RootIdentity, CleanerFileAccess.Facts Facts);
-internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnlyList<string> skipped, bool shader, string authority = "SelectedPreview")
+internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnlyList<string> skipped, bool shader, string authority = "SelectedPreview", bool recoverFiles = false)
 {
     internal Guid Id { get; } = Guid.NewGuid();
     internal DateTimeOffset At { get; } = DateTimeOffset.UtcNow;
     internal IReadOnlyList<CleanerTarget> Targets { get; } = Array.AsReadOnly(targets.ToArray());
     internal IReadOnlyList<string> Skipped { get; } = Array.AsReadOnly(skipped.ToArray());
     internal bool Shader { get; } = shader;
+    internal bool RecoverFiles { get; } = recoverFiles;
     internal bool Deep => Targets.Any(t => DeepStorage.IsGroup(t.Group));
     internal string Authority { get; } = authority;
     internal int Used;
     internal string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-        $"Cleaner/v1|{Id:N}|{At:O}|{Shader}|{Authority}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
+        $"Cleaner/v1|{Id:N}|{At:O}|{Shader}|{Authority}|{RecoverFiles}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
     internal string Preview => $"{Targets.Count} tệp · {MaintenanceInspection.Size(Targets.Sum(t => t.Facts.Length))} nội dung\n" +
         $"{Skipped.Count} mục không đủ điều kiện, sẽ bỏ qua.\n\n" + string.Join('\n', Targets.Select(t => $"• {t.Group} · {t.Name} · {MaintenanceInspection.Size(t.Facts.Length)}")) +
-        "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo. Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
+        (RecoverFiles ? "\n\nLưu bản sao mã hóa theo tài khoản trước khi xóa. Tối đa 8 MiB/tệp, 64 MiB/lượt; không lưu/xác minh được thì giữ nguyên tệp. Khôi phục chỉ khi thư mục gốc còn khớp và tên tệp chưa được tạo lại; không khôi phục ứng dụng đã gỡ." : "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo.") + " Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
         (Deep ? "\nDeep Storage: đây có thể là dữ liệu cá nhân; Recommended/Safe chỉ là phân loại ứng viên, không phải bảo đảm có thể xóa." : "") +
         (Shader ? "\nĐóng game và ứng dụng 3D trước. Shader sẽ cần biên dịch lại, có thể gây khựng tạm thời." : Deep ? "\nChỉ xóa đúng các tệp trong bản xem trước; không xóa thư mục hoặc Protected. Xác nhận này không cấp quyền dọn tự động." : "\nChỉ nhận .tmp/.temp/.cache không đổi ít nhất 7 ngày. Tuổi tệp không bảo đảm ứng dụng không cần nó; chỉ xác nhận mục bạn nhận biết.");
 }
 internal sealed record CleanerResult(int Deleted, int Skipped, int Failed, long LogicalBytes, long AllocatedBytes, long? FreeDelta,
     bool JournalVerified, string State, string Details)
 {
+    internal bool Recoverable { get; init; }
     internal string Summary => $"Đã xóa {Deleted} tệp ({MaintenanceInspection.Size(LogicalBytes)} nội dung; {MaintenanceInspection.Size(AllocatedBytes)} allocation của các tệp đã xác nhận mất). " +
         $"Bỏ qua {Skipped}; lỗi/chưa xác minh {Failed}. " + (FreeDelta is { } delta ? $"Dung lượng trống toàn ổ đổi {(delta > 0 ? "+" : "")}{MaintenanceInspection.Size(delta)}; có thể gồm ứng dụng khác. " : "Không đo được biến động dung lượng toàn ổ. ") +
-        "Không có Undo. " + (!JournalVerified ? "Nhật ký chưa hoàn tất; cần kiểm tra, không tự chạy lại." : "Nhật ký đã ghi bền vững.");
+        (Recoverable ? "Chỉ các tệp đã lưu bản sao xác minh có khôi phục có điều kiện. " : "Không có Undo. ") + (!JournalVerified ? "Nhật ký chưa hoàn tất; cần kiểm tra, không tự chạy lại." : "Nhật ký đã ghi bền vững.");
 }
 internal static class SafeCleaner
 {
@@ -102,23 +104,24 @@ internal static class SafeCleaner
     internal static bool Regular(CleanerFileAccess.Facts facts) => !facts.Directory && !facts.Pending && facts.Links == 1 &&
         facts.Length >= 0 && facts.Allocation >= facts.Length && (facts.Attributes & ~0x21A0u) == 0;
     internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token) => ExecuteCore(plan, journalRoot, Root, token);
-    internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token)
+    internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null)
     {
         if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.Targets.Count is 0 or > 40)
         { throw new IOException("Bản xem trước hết hạn/đã dùng hoặc không có mục hợp lệ. Hãy kiểm tra lại."); }
         if (plan.Authority != "SelectedPreview" && !AutoMaintenance.ValidAuthority(plan.Authority)) { throw new IOException("CleanerAuthorityUnknown"); }
         if (plan.Authority != "SelectedPreview" && (plan.Shader || plan.Targets.Sum(target => target.Facts.Length) > AutoMaintenance.MaximumBytes || plan.Targets.Any(target => !AutoMaintenance.Candidate(target.Group, target.Name, target.Facts.Length, DateTimeOffset.FromFileTime(target.Facts.Written), DateTimeOffset.UtcNow)))) { throw new IOException("AutoScopeExceeded"); }
+        if (plan.RecoverFiles && (!plan.Deep || plan.Authority != "SelectedPreview" || plan.Targets.Any(t => t.Facts.Length > UninstallFileRecovery.MaximumFileBytes) || plan.Targets.Sum(t => t.Facts.Length) > UninstallFileRecovery.MaximumPlanBytes)) { throw new IOException("RecoveryScopeOrBudgetRejected"); }
         var deleted = 0; var skipped = plan.Skipped.Count; var failed = 0; long logical = 0, allocated = 0; var details = new List<string>();
         var timer = Stopwatch.StartNew(); var volume = Path.GetPathRoot(resolveRoot(plan.Targets[0].Group))!;
         var singleVolume = plan.Targets.Select(t => Path.GetPathRoot(resolveRoot(t.Group))).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1;
         long? before = singleVolume ? Free(volume) : null; var journalVerified = false;
-        using var journal = new MaintenanceJournal(journalRoot, plan.Id, plan.Deep ? "Dọn tệp Deep Storage đã chọn" : plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint);
+        using var journal = new MaintenanceJournal(journalRoot, plan.Id, plan.RecoverFiles ? UninstallFileRecovery.Action : plan.Deep ? "Dọn tệp Deep Storage đã chọn" : plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint);
         if (plan.Authority != "SelectedPreview" && !AutoMaintenance.AuthorityCurrent(plan.Authority, journalRoot))
         {
             journal.Append("Cancelled", "Quyền tự động đã thay đổi; không có tác động. Không dùng quyền đã thu hồi.");
             return new(0, plan.Targets.Count, 0, 0, 0, 0, true, "Cancelled", "Quyền tự động đã thay đổi; không xóa tệp.");
         }
-        journal.Append("Authorized", $"Plan {plan.Id:N}; {plan.Targets.Count} mục; authority={plan.Authority}; không có Undo.");
+        journal.Append("Authorized", $"Plan {plan.Id:N}; {plan.Targets.Count} mục; authority={plan.Authority}; bản sao tệp={plan.RecoverFiles}.");
         journal.Append("Started", "Đã bắt đầu. Mọi mục được mở lại độc quyền và đối chiếu trước tác động.");
         var cancelled = false; var processed = 0;
         foreach (var target in plan.Targets)
@@ -127,11 +130,12 @@ internal static class SafeCleaner
             processed++; var attempted = false; var confirmed = false;
             try
             {
-                using var root = new CleanerFileAccess(resolveRoot(target.Group)); using var file = root.Leaf(target.Name, true);
+                using var root = new CleanerFileAccess(resolveRoot(target.Group)); using var file = root.Leaf(target.Name, true, plan.RecoverFiles);
                 var current = CleanerFileAccess.Query(file.Handle);
                 if (plan.Authority != "SelectedPreview" && !AutoMaintenance.Candidate(target.Group, target.Name, current.Length, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow) || root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow).StartsWith("Có thể", StringComparison.Ordinal))
                 { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); journal.Append("Skipped", details[^1]); continue; }
                 token.ThrowIfCancellationRequested();
+                if (plan.RecoverFiles) { UninstallFileRecovery.Capture(target, file.Handle, token, store: recoveryStore, ledger: journalRoot, journal: journal); }
                 journal.Append("FileIntent", target.Group + " · " + target.Name);
                 attempted = true; CleanerFileAccess.DeleteHeld(file.Handle); file.CloseFile();
                 if (!file.Absent()) { throw new IOException("RemovalNotVerified"); }
@@ -151,7 +155,7 @@ internal static class SafeCleaner
             }
         }
         var state = failed > 0 ? "RecoveryRequired" : cancelled ? "Cancelled" : skipped > 0 ? "Partial" : "Completed";
-        var provisional = new CleanerResult(deleted, skipped, failed, logical, allocated, Difference(before, Free(volume)), true, state, string.Join('\n', details));
+        var provisional = new CleanerResult(deleted, skipped, failed, logical, allocated, Difference(before, Free(volume)), true, state, string.Join('\n', details)) { Recoverable = plan.RecoverFiles };
         try { journal.Append(state, provisional.Summary); journalVerified = true; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { state = "RecoveryRequired"; }
         return provisional with { JournalVerified = journalVerified, State = state };

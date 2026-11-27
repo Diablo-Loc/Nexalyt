@@ -280,6 +280,8 @@
     "docs/PHASE05B-UNINSTALLER.md",
     "src/Nexalyt.Desktop/DeepRegistry.cs",
     "src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs",
-    "tests/Nexalyt.Tests/DeepRegistryTests.cs"
+    "tests/Nexalyt.Tests/DeepRegistryTests.cs",
+    "src/Nexalyt.Desktop/UninstallFileRecovery.cs",
+    "tests/Nexalyt.Tests/UninstallFileRecoveryTests.cs"
   ]
 }
