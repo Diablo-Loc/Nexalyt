@@ -31,6 +31,20 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        if (e.Args.Length > 0 && e.Args[0] == "--service-maintenance-helper")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await ServiceMaintenanceHelper.HelperAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args is ["--service-maintenance-trial", var serviceTrialId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await ServiceMaintenanceHelper.TrialAsync(serviceTrialId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;
         var defaultProductLaunch = product && e.Args.Length == 0;

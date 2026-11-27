@@ -30,6 +30,7 @@
   </StackPanel></ScrollViewer>
  </TabItem>
  <TabItem x:Name="UninstallerTab" Header="Gỡ ứng dụng chuyên sâu"><ContentControl x:Name="UninstallerHost"/></TabItem>
+ <TabItem x:Name="ServicesTab" Header="Services &amp; Autoruns"><ContentControl x:Name="ServicesHost"/></TabItem>
  </TabControl>
  </Grid>
 </UserControl>

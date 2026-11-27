@@ -58,6 +58,7 @@ public sealed class UninstallerTests
         Assert.AreEqual(@"C:\Apps\Example\app.exe", UninstallAnalysis.IconExecutable("\"C:\\Apps\\Example\\app.exe\",0"));
     }
     [TestMethod]
+    [DoNotParallelize]
     public void UninstallerPageCanRealizeWithoutReadingRegistryOrUninstalling()
     {
         Exception? failure = null;

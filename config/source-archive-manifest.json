@@ -282,6 +282,14 @@
     "src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs",
     "tests/Nexalyt.Tests/DeepRegistryTests.cs",
     "src/Nexalyt.Desktop/UninstallFileRecovery.cs",
-    "tests/Nexalyt.Tests/UninstallFileRecoveryTests.cs"
+    "tests/Nexalyt.Tests/UninstallFileRecoveryTests.cs",
+    "src/Nexalyt.Desktop/AdvancedAutoruns.cs",
+    "src/Nexalyt.Desktop/ServiceCatalog.cs",
+    "src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs",
+    "src/Nexalyt.Desktop/ServicesAutorunsViewModel.cs",
+    "src/Nexalyt.Desktop/ServicesAutorunsView.xaml",
+    "src/Nexalyt.Desktop/ServicesAutorunsView.xaml.cs",
+    "tests/Nexalyt.Tests/ServicesAutorunsTests.cs",
+    "docs/PHASE05C-SERVICES-AUTORUNS.md"
   ]
 }

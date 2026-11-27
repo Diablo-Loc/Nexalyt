@@ -233,5 +233,5 @@ internal static class RegistryMaintenanceHelper
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
+    internal static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
 }

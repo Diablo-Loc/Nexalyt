@@ -2,11 +2,25 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
+    # Owner Phase05C: local SCM read + one confirmed stopped independent third-party service start-type change.
+    # Eight System32 advapi32 imports; no start/stop/create/delete/security/driver operation. Existing UAC/framing/history reused.
+    $servicePins = @{
+        'src/Nexalyt.Desktop/ServiceCatalog.cs' = 'AE973A0FBE39EE38273121538B7ABDF6603B356993BC0B872D01DA82B9862A6E'
+        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '403E7B572A858CCB07A12EE1DD419C15DA19119E9DE028F517F762C3B06DC213'
+        'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
+        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '355840FEE73019A3EA2B3CF22A956722357C23565A7EAB6EE1D3764EC05F5FDA'
+    }
+    if ($servicePins.ContainsKey($RelativePath)) {
+        $canonical = $Content.Replace("`r`n", "`n")
+        $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical)))
+        if ($digest -cne $servicePins[$RelativePath]) { throw 'Services/autoruns scope drift: review local SCM, bounded buffers, unchanged config, protected targets, consent, UAC, durable receipt and exit/readback.' }
+        return
+    }
     # Phase04 owner-approved fixed DISM/SFC helper and account StartupApproved metadata only.
     # No arbitrary command, Run deletion, machine-wide writes, automatic repair or privilege inheritance.
     # Phase05B owner extension: bounded HKCU/HKLM evidence, one selected value, normal UI + authenticated UAC helper, durable backup before COMMIT, state-matched recovery. No real-app key/tree deletion, command execution or security changes. Trial cleanup removes only its own generated HKLM GUID leaf.
     $repairStartupPins = @{
-        'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '0EEB91B55C8DD3F580860C3019612AEE76827B6310F39883C5E8A02A4EC90074'
+        'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '752D1FB635FE0DB8FC266D7189F1C2FF0BB9EE5CC93D617843B99D2B299B2851'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '9B973F51264D3B50DDD1F4D2D5FE32A7B71B53E4FA8C48045524B6EFEDD04B39'
