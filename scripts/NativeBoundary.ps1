@@ -2,6 +2,20 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
+    # Phase05D owner scope: three fixed HKCU preferences, durable pre-write receipt and exact restore;
+    # fixed protected System32 powercfg only, bounded output/lifetime, no shell/UAC/driver or security change.
+    # Trial changes only an explicitly supplied owned inactive plan and fresh HKCU fixture; never the active plan.
+    $tuningPins = @{
+        'src/Nexalyt.Desktop/WindowsTweaks.cs' = 'A5BA2EF0983012EC98CCA13676A905AFA46D984C6D9FF04A85D55B88F3F97D9C'
+        'src/Nexalyt.Desktop/PowerPlanTools.cs' = 'EDB03061DAC09B24A26C318CDCC5F586F88179353977719EFF2BD40D312FED67'
+        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '57715811BDC2F8918FEF2C21754E06C6925608DF1E8ACCDD6CBA1622E63798A9'
+    }
+    if ($tuningPins.ContainsKey($RelativePath)) {
+        $canonical = $Content.Replace("`r`n", "`n")
+        $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical)))
+        if ($digest -cne $tuningPins[$RelativePath]) { throw 'Tuning scope drift: review fixed targets, consent, saved original, conflict checks, bounded owned process and readback.' }
+        return
+    }
     # Owner Phase05C: bounded local SCM, confirmed third-party start type and Start/Stop with dependency checks and exact recovery.
     # Ten System32 advapi32 imports; no service create/delete/security or driver operation. Existing UAC/framing/history reused.
     $servicePins = @{

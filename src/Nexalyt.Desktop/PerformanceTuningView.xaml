@@ -1,0 +1,53 @@
+<UserControl x:Class="Nexalyt.Desktop.PerformanceTuningView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#BDD2E5" FontSize="14">
+ <TabControl Background="Transparent" BorderThickness="0">
+  <TabItem Header="Windows Tweaks"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+   <Border Style="{DynamicResource DeepCard}"><StackPanel>
+    <DockPanel><Button DockPanel.Dock="Right" Content="Đọc cấu hình" Click="ReadTweaks" Style="{DynamicResource Action}" IsEnabled="{Binding CanManage}"/><TextBlock Text="Windows Tweaks" FontSize="22" FontWeight="SemiBold" Foreground="#EEF5FF"/></DockPanel>
+    <TextBlock Text="Chọn đúng nhu cầu · xem tác động · lưu trạng thái gốc · kiểm chứng sau thay đổi" Margin="0,6,0,14"/>
+    <DataGrid ItemsSource="{Binding TweakRows}" SelectedItem="{Binding TweakSelected,Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource Nexalyt.Table}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" Height="200" AutomationProperties.Name="Tùy chọn Windows được hỗ trợ"><DataGrid.Columns><DataGridTextColumn Header="Tùy chọn" Binding="{Binding Definition.Name}" Width="2*"/><DataGridTextColumn Header="Nhóm" Binding="{Binding Definition.Group}" Width="140"/><DataGridTextColumn Header="Giá trị lưu (HKCU)" Binding="{Binding State.Display}" Width="2*"/></DataGrid.Columns></DataGrid>
+    <TextBlock Text="{Binding TweakStatus}" Foreground="#7AE1EA" Margin="0,10,0,0" TextWrapping="Wrap"/>
+   </StackPanel></Border>
+   <Border Style="{DynamicResource DeepCard}" Margin="0,12,0,0"><StackPanel>
+    <TextBlock Text="Tác động &amp; kiểm chứng" FontSize="18" FontWeight="SemiBold" Foreground="#EEF5FF"/>
+    <TextBlock Text="{Binding TweakDetails}" Margin="0,10,0,12" TextWrapping="Wrap"/>
+    <WrapPanel><ComboBox ItemsSource="{Binding TweakTargets}" SelectedIndex="{Binding TweakTarget,Mode=TwoWay}" Width="150" IsEnabled="{Binding CanTweakApply}" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="0,0,12,8" AutomationProperties.Name="Giá trị đề nghị"/><Button Content="Xem trước thay đổi…" Click="ApplyTweak" IsEnabled="{Binding CanTweakApply}" Style="{DynamicResource Action}"/></WrapPanel>
+    <TextBlock Text="{Binding JournalStatus}" Foreground="#D8C394" TextWrapping="Wrap" Margin="0,8,0,8"/><Expander Header="Khôi phục thao tác đã lưu" Foreground="#D6EAF7"><StackPanel Margin="0,8,0,0"><ComboBox ItemsSource="{Binding TweakRecoveries}" SelectedItem="{Binding TweakRecovery,Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" AutomationProperties.Name="Bản khôi phục Windows Tweaks"/><Button Content="Xem trước khôi phục…" Click="RestoreTweak" IsEnabled="{Binding CanTweakRestore}" Style="{DynamicResource Action}" HorizontalAlignment="Left" Margin="0,8,0,0"/></StackPanel></Expander>
+   </StackPanel></Border>
+  </StackPanel></ScrollViewer></TabItem>
+  <TabItem Header="Power Plan"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+   <Border Style="{DynamicResource DeepCard}"><StackPanel>
+    <DockPanel><Button DockPanel.Dock="Right" Content="Đọc Power Plan" Click="ReadPower" Style="{DynamicResource Action}" IsEnabled="{Binding CanManage}"/><TextBlock Text="Power Plan của Windows" FontSize="22" FontWeight="SemiBold" Foreground="#EEF5FF"/></DockPanel>
+    <TextBlock Text="Đang dùng" Margin="0,10,0,4"/><TextBlock Text="{Binding PowerCurrent}" Foreground="#7AE1EA" TextWrapping="Wrap"/>
+    <TextBlock Text="Không mặc định High Performance. Thay gói hoặc giới hạn CPU có thể đổi nhiệt độ, độ ồn, pin và tốc độ; cần benchmark cùng cảnh trước/sau." Margin="0,10,0,14" TextWrapping="Wrap"/>
+    <ComboBox ItemsSource="{Binding PowerPlans}" SelectedItem="{Binding PowerPlan,Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" AutomationProperties.Name="Power Plan được chọn"/>
+    <WrapPanel Margin="0,12,0,0"><ComboBox ItemsSource="{Binding PowerOperations}" SelectedIndex="{Binding PowerOperation,Mode=TwoWay}" Width="250" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" Margin="0,0,12,8" AutomationProperties.Name="Thao tác Power Plan"/><Button Content="Xem trước &amp; xác nhận…" Click="ApplyPower" Style="{DynamicResource Action}" IsEnabled="{Binding CanPowerPreview}"/></WrapPanel>
+    <TextBlock Text="{Binding PowerStatus}" Foreground="#7AE1EA" Margin="0,8,0,0" TextWrapping="Wrap"/>
+   </StackPanel></Border>
+   <Border Style="{DynamicResource DeepCard}" Margin="0,12,0,0"><StackPanel>
+    <TextBlock Text="Thông số nâng cao · AC (cắm điện)" FontSize="18" FontWeight="SemiBold" Foreground="#EEF5FF"/>
+    <TextBlock Text="CPU: 1–100%. Màn hình: 0–7.200 giây, 0 nghĩa là không tự tắt. DC (pin) giữ nguyên. Đây là cấu hình được lưu, không phải xung CPU tức thời; Windows/OEM có thể áp dụng thêm giới hạn." Margin="0,8,0,12" TextWrapping="Wrap"/>
+    <ComboBox ItemsSource="{Binding PowerSettings}" SelectedItem="{Binding PowerSetting,Mode=TwoWay}" DisplayMemberPath="Name" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" AutomationProperties.Name="Thông số nguồn được hỗ trợ"/>
+    <WrapPanel Margin="0,10,0,8"><TextBlock Text="Giá trị mới" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBox Text="{Binding PowerTarget,UpdateSourceTrigger=PropertyChanged}" Width="120" Padding="8,5" Background="#132B42" Foreground="#EEF5FF" IsEnabled="{Binding CanManage}" AutomationProperties.Name="Giá trị nguồn mới"/><Button Content="Đọc giá trị AC / DC" Click="InspectPower" IsEnabled="{Binding CanPowerInspect}" Style="{DynamicResource Action}" Margin="12,0,0,0"/></WrapPanel>
+    <TextBlock Text="{Binding JournalStatus}" Foreground="#D8C394" TextWrapping="Wrap" Margin="0,8,0,8"/><Expander Header="Khôi phục Power Plan đã thay đổi" Foreground="#D6EAF7"><StackPanel Margin="0,8,0,0"><ComboBox ItemsSource="{Binding PowerRecoveries}" SelectedItem="{Binding PowerRecovery,Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}"/><Button Content="Xem trước khôi phục…" Click="RestorePower" IsEnabled="{Binding CanPowerRestore}" Style="{DynamicResource Action}" HorizontalAlignment="Left" Margin="0,8,0,0"/></StackPanel></Expander>
+   </StackPanel></Border>
+  </StackPanel></ScrollViewer></TabItem>
+  <TabItem Header="RAM · CPU · GPU"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+   <Border Style="{DynamicResource DeepCard}"><StackPanel>
+    <TextBlock Text="Đo trước, thay đổi có căn cứ" FontSize="22" FontWeight="SemiBold" Foreground="#EEF5FF"/>
+    <TextBlock Text="Dùng Sensor Engine và Gaming Lab hiện có. Không thêm collector, ép xung, sửa driver hoặc xả cache RAM để làm đẹp số liệu." Margin="0,8,0,16" TextWrapping="Wrap"/>
+    <TextBlock Text="{Binding DataContext.LiveIndicator,RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#7AE1EA"/>
+    <TextBlock Text="{Binding DataContext.OverviewCpuSummary,RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0"/>
+    <TextBlock Text="{Binding DataContext.OverviewCpuClock,RelativeSource={RelativeSource AncestorType=Window},StringFormat='CPU · {0}'}"/>
+    <TextBlock Text="{Binding DataContext.OverviewCpuTemperature,RelativeSource={RelativeSource AncestorType=Window},StringFormat='Nhiệt CPU · {0}'}"/>
+    <TextBlock Text="{Binding DataContext.OverviewCpuPower,RelativeSource={RelativeSource AncestorType=Window},StringFormat='Công suất CPU · {0}'}"/>
+    <TextBlock Text="{Binding DataContext.OverviewRamAvailable,RelativeSource={RelativeSource AncestorType=Window}}"/>
+    <TextBlock Text="{Binding DataContext.OverviewGpuStatus,RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+    <TextBlock Text="{Binding DataContext.OverviewGpuClock,RelativeSource={RelativeSource AncestorType=Window},StringFormat='Xung GPU · {0}'}"/>
+    <TextBlock Text="{Binding DataContext.OverviewGpuTemperature,RelativeSource={RelativeSource AncestorType=Window},StringFormat='Nhiệt GPU · {0}'}"/>
+    <TextBlock Text="{Binding DataContext.OverviewGpuPower,RelativeSource={RelativeSource AncestorType=Window},StringFormat='Công suất GPU · {0}'}"/>
+    <TextBlock Text="Số đo không có nguồn giữ N/A. Trước/sau phải giữ cùng game, cảnh, thiết lập và thời lượng; so sánh frametime, 1% Low, stutter, nhiệt độ và công suất. RAM trống nhiều hơn không tự chứng minh máy nhanh hơn." Margin="0,14,0,14" TextWrapping="Wrap"/>
+    <WrapPanel><Button Content="Mở Hardware Monitor" Click="OpenHardware" Style="{DynamicResource Action}"/><Button Content="Đo / so sánh trong Gaming Lab" Click="OpenGaming" Style="{DynamicResource Action}"/></WrapPanel>
+   </StackPanel></Border>
+  </StackPanel></ScrollViewer></TabItem>
+ </TabControl>
+</UserControl>

@@ -1,0 +1,153 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Nexalyt.Desktop;
+
+internal sealed record PowerPlanRow(Guid Id, string Name) { public string Label => Name + " · " + Id.ToString("D"); }
+internal sealed record PowerSetting(string Id, string Name, Guid Subgroup, Guid Setting, uint Minimum, uint Maximum, string Unit);
+internal sealed record PowerSettingState(string Fingerprint, uint Ac, uint Dc);
+internal sealed record PowerReceipt(int Version, string Operation, Guid Plan, Guid BeforeActive, string BeforePlanHash, string TargetHash, string SettingId, PowerSettingState? Before, uint After, DateTimeOffset At, bool InactiveOnly = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public string Label => Operation == "Switch" ? "Power Plan → " + Plan : PowerPlanTools.Setting(SettingId).Name + " · " + Plan;
+}
+// Fixed System32 powercfg commands, no shell, arbitrary executable, UAC, policy, driver or reboot.
+internal static class PowerPlanTools
+{
+    internal const string Action = "Power Plan · áp dụng", RestoreAction = "Power Plan · khôi phục";
+    private const string Marker = "NXPOWER1:";
+    private const string GuidPattern = @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static Process? _unconfirmed;
+    internal static readonly PowerSetting[] Settings = [
+        new("cpu-max-ac", "Trạng thái bộ xử lý tối đa khi cắm điện", Guid.Parse("54533251-82be-4824-96c1-47b60b740d00"), Guid.Parse("bc5038f7-23e0-4960-96da-33abaf5935ec"), 1, 100, "%"),
+        new("display-ac", "Tắt màn hình khi cắm điện", Guid.Parse("7516b95f-f776-4464-8c53-06167f40cc99"), Guid.Parse("3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e"), 0, 7200, "giây · 0 = không tự tắt")
+    ];
+    internal static PowerSetting Setting(string id) => Settings.SingleOrDefault(s => s.Id == id) ?? throw new IOException("PowerSettingOutsideCatalog");
+    private static async Task<string> Drain(StreamReader reader)
+    {
+        var text = new StringBuilder(); var buffer = new char[1024];
+        while (await reader.ReadAsync(buffer) is var size && size > 0) { if (text.Length + size > 131072) { throw new IOException("PowerOutputLimit"); } text.Append(buffer, 0, size); }
+        return text.ToString();
+    }
+    private static async Task<string> Run(params string[] arguments)
+    {
+        await Gate.WaitAsync(); Process? process = null; Task<string>? outputTask = null, errorTask = null;
+        try
+        {
+            if (_unconfirmed is not null) { throw new IOException("PowerToolCleanupUnconfirmed_RestartRequired"); }
+            var path = Path.Combine(Environment.SystemDirectory, "powercfg.exe"); WindowsRepair.ProtectedPath(path, false);
+            using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { throw new IOException("PowerToolReparseRejected"); }
+            var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in arguments) { start.ArgumentList.Add(arg); }
+            process = Process.Start(start) ?? throw new IOException("PowerToolStartFailed");
+            var output = outputTask = Drain(process.StandardOutput); var error = errorTask = Drain(process.StandardError);
+            var exited = await Task.Run(() => process.WaitForExit(10000));
+            if (!exited) { throw new IOException("PowerToolTimedOut"); }
+            await Task.WhenAll(output, error).WaitAsync(TimeSpan.FromSeconds(2));
+            if (process.ExitCode != 0) { throw new IOException("Windows từ chối Power Plan; mã " + process.ExitCode.ToString(CultureInfo.InvariantCulture) + ". Không tự nâng quyền."); }
+            return await output;
+        }
+        finally
+        {
+            try
+            {
+                if (process is not null)
+                {
+                    if (!process.WaitForExit(0)) { try { process.Kill(entireProcessTree: false); } catch (InvalidOperationException) when (process.WaitForExit(0)) { } }
+                    if (!process.WaitForExit(2000)) { _unconfirmed = process; }
+                    else
+                    {
+                        var drains = Task.WhenAll(outputTask ?? Task.FromResult(""), errorTask ?? Task.FromResult(""));
+                        try { await drains.WaitAsync(TimeSpan.FromSeconds(2)); } catch (Exception e) when (drains.IsCompleted && e is not OutOfMemoryException) { }
+                        process.StandardOutput.Dispose(); process.StandardError.Dispose(); process.Dispose();
+                    }
+                }
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or TimeoutException) { _unconfirmed = process; }
+            finally { Gate.Release(); }
+        }
+    }
+    internal static Guid ParseActive(string text)
+    { var ids = Regex.Matches(text, GuidPattern).Select(m => Guid.Parse(m.Value)).Distinct().ToArray(); return ids.Length == 1 ? ids[0] : throw new IOException("PowerActiveUnverified"); }
+    internal static IReadOnlyList<PowerPlanRow> ParseList(string text)
+    {
+        var rows = new List<PowerPlanRow>();
+        foreach (var line in text.Split('\n'))
+        {
+            var match = Regex.Match(line, GuidPattern); if (!match.Success) { continue; }
+            var name = line[(match.Index + match.Length)..].Trim().TrimEnd('*').Trim().Trim('(', ')');
+            if (rows.Count >= 32 || name.Length > 150 || name.Any(char.IsControl) || rows.Any(p => p.Id == Guid.Parse(match.Value))) { throw new IOException("PowerListUnverified"); }
+            rows.Add(new(Guid.Parse(match.Value), name));
+        }
+        return rows.Count > 0 ? rows : throw new IOException("PowerListUnavailable");
+    }
+    internal static Task<Guid> Active() => ActiveCore();
+    private static async Task<Guid> ActiveCore() => ParseActive(await Run("/getactivescheme"));
+    internal static async Task<IReadOnlyList<PowerPlanRow>> List() => ParseList(await Run("/list"));
+    private static Task<string> Query(Guid plan, Guid? subgroup = null) => plan == Guid.Empty ? throw new IOException("PowerGuidRejected") : subgroup is { } group ? Run("/query", plan.ToString("D"), group.ToString("D")) : Run("/query", plan.ToString("D"));
+    internal static PowerSettingState ParseSetting(string text, PowerSetting setting)
+    {
+        var index = text.IndexOf(setting.Setting.ToString("D"), StringComparison.OrdinalIgnoreCase); if (index < 0) { throw new IOException("PowerSettingNotExposed"); }
+        var section = text[(index + 36)..]; var next = Regex.Match(section, GuidPattern); if (next.Success) { section = section[..next.Index]; }
+        var values = Regex.Matches(section, @"0x[0-9a-fA-F]{8}"); if (values.Count < 2) { throw new IOException("PowerSettingValuesUnverified"); }
+        var ac = values[^2]; var dc = values[^1]; var fingerprint = section.Remove(ac.Index, ac.Length).Insert(ac.Index, "<AC>").Replace("\r\n", "\n");
+        return new(StartupManager.Hash(fingerprint), uint.Parse(ac.Value.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture), uint.Parse(dc.Value.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+    }
+    internal static async Task<PowerSettingState> ReadSetting(Guid plan, string setting) => ParseSetting(await Query(plan, Setting(setting).Subgroup), Setting(setting));
+    internal static async Task<PowerReceipt> Preview(Guid plan, string operation, string setting, uint value, bool inactiveOnly = false)
+    {
+        WindowsTweaks.NormalAccount(); var active = await Active();
+        if (operation == "Switch") { if (plan == active) { throw new IOException("Gói này đang được dùng; không cần đổi."); } return new(1, operation, plan, active, StartupManager.Hash(await Query(active)), StartupManager.Hash(await Query(plan)), "", null, 0, DateTimeOffset.UtcNow); }
+        if (operation != "Setting") { throw new IOException("PowerOperationRejected"); }
+        var definition = Setting(setting); var before = await ReadSetting(plan, setting);
+        var receipt = new PowerReceipt(1, operation, plan, active, "", "", setting, before, value, DateTimeOffset.UtcNow, inactiveOnly); Validate(receipt);
+        if (value == before.Ac || inactiveOnly && plan == active || before.Ac < definition.Minimum || before.Ac > definition.Maximum) { throw new IOException("PowerValueUnchangedOrUnsupported"); }
+        return receipt;
+    }
+    internal static void Validate(PowerReceipt receipt)
+    {
+        if (receipt.Version != 1 || receipt.Plan == Guid.Empty || receipt.BeforeActive == Guid.Empty || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10)) { throw new IOException("PowerReceiptRejected"); }
+        if (receipt.Operation == "Switch") { if (receipt.BeforePlanHash.Length != 64 || receipt.TargetHash.Length != 64 || receipt.Plan == receipt.BeforeActive || receipt.InactiveOnly) { throw new IOException("PowerSwitchRejected"); } }
+        else if (receipt.Operation == "Setting") { var s = Setting(receipt.SettingId); if (receipt.Before is null || receipt.Before.Fingerprint.Length != 64 || receipt.After < s.Minimum || receipt.After > s.Maximum || receipt.After == receipt.Before.Ac) { throw new IOException("PowerValueRejected"); } }
+        else { throw new IOException("PowerOperationRejected"); }
+    }
+    internal static async Task<MaintenanceHistoryEntry> Change(PowerReceipt receipt, bool restore, string? ledger = null)
+    {
+        WindowsTweaks.NormalAccount(); Validate(receipt); if (!restore && DateTimeOffset.UtcNow - receipt.At > TimeSpan.FromMinutes(5)) { throw new IOException("PowerPreviewExpired"); }
+        var evidence = Marker + JsonSerializer.Serialize(receipt);
+        using var journal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), restore ? RestoreAction : Action, StartupManager.Hash(evidence));
+        var active = await Active();
+        if (receipt.Operation == "Switch")
+        {
+            if (active != (restore ? receipt.Plan : receipt.BeforeActive) || StartupManager.Hash(await Query(receipt.BeforeActive)) != receipt.BeforePlanHash || StartupManager.Hash(await Query(receipt.Plan)) != receipt.TargetHash) { throw new IOException("PowerPlanChanged"); }
+        }
+        else
+        {
+            var current = await ReadSetting(receipt.Plan, receipt.SettingId);
+            if (active != receipt.BeforeActive || receipt.InactiveOnly && active == receipt.Plan || current.Fingerprint != receipt.Before!.Fingerprint || current.Ac != (restore ? receipt.After : receipt.Before.Ac) || current.Dc != receipt.Before.Dc) { throw new IOException("PowerSettingChanged"); }
+        }
+        journal.Append("Authorized", evidence); journal.Append("Started", evidence);
+        try
+        {
+            if (receipt.Operation == "Switch") { await Run("/setactive", (restore ? receipt.BeforeActive : receipt.Plan).ToString("D")); if (await Active() != (restore ? receipt.BeforeActive : receipt.Plan)) { throw new IOException("PowerSwitchReadbackUnverified"); } }
+            else
+            {
+                var s = Setting(receipt.SettingId); await Run("/setacvalueindex", receipt.Plan.ToString("D"), s.Subgroup.ToString("D"), s.Setting.ToString("D"), (restore ? receipt.Before!.Ac : receipt.After).ToString(CultureInfo.InvariantCulture));
+                var after = await ReadSetting(receipt.Plan, receipt.SettingId);
+                if (after.Ac != (restore ? receipt.Before!.Ac : receipt.After) || after.Dc != receipt.Before!.Dc || after.Fingerprint != receipt.Before.Fingerprint || await Active() != receipt.BeforeActive) { throw new IOException("PowerReadbackUnverified"); }
+            }
+            journal.Append("Completed", evidence); return new(DateTimeOffset.UtcNow, restore ? RestoreAction : Action, "Completed", "Cấu hình đã đọc lại khớp; tác động hiệu năng chưa đo. " + receipt.Label);
+        }
+        catch { journal.Append("RecoveryRequired", evidence); throw; }
+    }
+    internal static IReadOnlyList<PowerReceipt> Pending(string root)
+    {
+        var restored = MaintenanceJournal.ReadRecords(root, RestoreAction).Where(r => r.State == "Completed").Select(r => r.Evidence).ToHashSet(StringComparer.Ordinal);
+        return MaintenanceJournal.ReadRecords(root, Action).Where(r => r.State is "Started" or "Completed" or "RecoveryRequired" && r.Evidence.StartsWith(Marker, StringComparison.Ordinal) && !restored.Contains(r.Evidence)).Select(r => r.Evidence).Distinct(StringComparer.Ordinal).Select(e => JsonSerializer.Deserialize<PowerReceipt>(e[Marker.Length..]) ?? throw new IOException("PowerHistoryInvalid")).Where(r => { Validate(r); return true; }).ToArray();
+    }
+}

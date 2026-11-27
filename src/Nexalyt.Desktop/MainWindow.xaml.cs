@@ -391,6 +391,8 @@ public partial class MainWindow : Window
     }
 
     internal void OpenSystemDiagnostics() => RecommendationsTab.IsSelected = true;
+    internal void OpenHardwareMonitor() => HardwareTab.IsSelected = true;
+    internal void OpenGamingBenchmark() => GamingTab.IsSelected = true;
     internal void OpenMaintenanceHistory()
     {
         ShowHistory();

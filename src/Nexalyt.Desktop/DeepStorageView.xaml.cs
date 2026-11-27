@@ -9,9 +9,11 @@ public partial class DeepStorageView : UserControl
     private readonly MaintenanceViewModel _model;
     private UninstallerView? _uninstaller;
     private ServicesAutorunsView? _services;
+    private PerformanceTuningView? _tuning;
     private void ToolChanged(object sender, SelectionChangedEventArgs args)
     {
         if (_model is not null && ServicesTab is { IsSelected: true } && _services is null) { _services = new ServicesAutorunsView(_model); ServicesHost.Content = _services; }
+        if (_model is not null && TuningTab is { IsSelected: true } && _tuning is null) { _tuning = new PerformanceTuningView(_model); TuningHost.Content = _tuning; }
         if (_model is null || UninstallerTab is null || !UninstallerTab.IsSelected || _uninstaller is not null) { return; }
         _uninstaller = new UninstallerView(_model, ConfirmCleanup); UninstallerHost.Content = _uninstaller;
     }
