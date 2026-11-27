@@ -69,7 +69,9 @@ internal sealed class MaintenanceJournal : IDisposable
         catch { _failed = true; throw; }
         _sequence++; _previous = Convert.ToHexString(SHA256.HashData(encrypted));
     }
-    internal static IReadOnlyList<MaintenanceHistoryEntry> Read(string directory)
+    internal static IReadOnlyList<MaintenanceHistoryEntry> Read(string directory) => ReadCore(directory, null);
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadAction(string directory, string action) => ReadCore(directory, action);
+    private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action)
     {
         if (!Directory.Exists(directory)) { return []; }
         using var root = new CleanerFileAccess(directory, journalOnly: true); root.ValidatePrivateRoot();
@@ -104,12 +106,13 @@ internal sealed class MaintenanceJournal : IDisposable
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException or ArgumentException)
             { incomplete = true; }
-            var final = !incomplete && last?.State is "Completed" or "Partial" or "Cancelled" or "Failed";
+            var final = !incomplete && last?.State is "Completed" or "Partial" or "Cancelled" or "Failed" or "Skipped";
             rows.Add(new(last?.At ?? DateTimeOffset.UtcNow, last?.Action ?? "Bảo trì Windows",
                 final ? last!.State : "Cần kiểm tra · chưa xác nhận hoàn tất",
                 final ? last!.Evidence : "Nhật ký bị gián đoạn/không xác minh được; tác động có thể đã xảy ra. Không tự chạy lại và không có Undo. " + (last?.Evidence ?? "")));
         }
-        return rows.OrderByDescending(r => r.At).Take(100).ToArray();
+        return rows.Where(row => action is null || row.Action == action)
+            .Select(row => action is null && row.Action == AutoMaintenance.ProfileAction && row.State == "Completed" ? row with { Evidence = AutoMaintenance.ProfileDescription(row.Evidence) } : row).OrderByDescending(r => r.At).Take(action is null ? 100 : 1000).ToArray();
     }
     public void Dispose() { _file.Dispose(); _lock.Dispose(); _root.Dispose(); }
 }

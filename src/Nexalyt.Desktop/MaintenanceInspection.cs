@@ -35,7 +35,9 @@ internal static class MaintenanceInspection
         if (capacity <= 0 || available < 0 || available > capacity) { throw new IOException("Số đo dung lượng không hợp lệ."); }
         return (capacity, available);
     }
-    internal static Task<MaintenanceSnapshot> ScanAsync(bool includeNvidia, CancellationToken token) => Task.Run(() =>
+    internal static Task<MaintenanceSnapshot> ScanAsync(bool includeNvidia, CancellationToken token) => ScanCoreAsync(includeNvidia, false, token);
+    internal static Task<MaintenanceSnapshot> ScanAutoAsync(CancellationToken token) => ScanCoreAsync(false, true, token);
+    private static Task<MaintenanceSnapshot> ScanCoreAsync(bool includeNvidia, bool automatic, CancellationToken token) => Task.Run(() =>
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (!Path.IsPathFullyQualified(local)) { throw new IOException("Chưa xác định được thư mục tài khoản."); }
@@ -49,12 +51,12 @@ internal static class MaintenanceInspection
             roots.Add(("NVIDIA GLCache", Path.Combine(local, "NVIDIA", "GLCache")));
         }
         foreach (var root in roots)
-        { token.ThrowIfCancellationRequested(); groups.Add(Inspect(root.Name, root.Path, now, files, token, () => clock.Elapsed > TimeSpan.FromSeconds(12))); }
+        { token.ThrowIfCancellationRequested(); groups.Add(Inspect(root.Name, root.Path, now, files, token, () => clock.Elapsed > TimeSpan.FromSeconds(12), automatic ? file => AutoMaintenance.Candidate(file.Group, file.Name, file.Bytes, file.LastWriteUtc, now) : null)); }
         return new MaintenanceSnapshot(now, volume, space.Capacity, space.Available, groups, files.OrderByDescending(f => f.Bytes).Take(40).ToArray());
     }, token);
 
     internal static MaintenanceFootprint Inspect(string group, string root, DateTimeOffset now, List<MaintenanceFile> largest,
-        CancellationToken token, Func<bool>? expired = null)
+        CancellationToken token, Func<bool>? expired = null, Func<MaintenanceFile, bool>? collect = null)
     {
         var files = 0; var skipped = 0; var older = 0; long bytes = 0, olderBytes = 0; var entries = 0; var directories = 0; var partial = false;
         try
@@ -88,7 +90,8 @@ internal static class MaintenanceInspection
                             var at = new DateTimeOffset(DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
                             files++; bytes = checked(bytes + length);
                             if (at <= now.AddDays(-7)) { older++; olderBytes = checked(olderBytes + length); }
-                            largest.Add(new(group, Path.GetRelativePath(root, path), length, at));
+                            var row = new MaintenanceFile(group, Path.GetRelativePath(root, path), length, at);
+                            if (collect?.Invoke(row) != false) { largest.Add(row); }
                             if (largest.Count > 80) { var sorted = largest.OrderByDescending(f => f.Bytes).Take(40).ToArray(); largest.Clear(); largest.AddRange(sorted); }
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)

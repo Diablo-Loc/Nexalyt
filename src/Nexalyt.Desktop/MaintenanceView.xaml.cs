@@ -6,7 +6,11 @@ namespace Nexalyt.Desktop;
 public partial class MaintenanceView : UserControl
 {
     private readonly MaintenanceViewModel _model;
-    internal MaintenanceView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; }
+    internal MaintenanceView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += LoadAutoScope; }
+    private async void LoadAutoScope(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is not null) { await _model.LoadAutoScopeAsync(); } }
+    private async void SaveAutoScope(object sender, RoutedEventArgs args) => await _model.SaveAutoScopeAsync();
+    private async void StartAuto(object sender, RoutedEventArgs args) => await _model.StartAutoAsync();
+    private void CancelAuto(object sender, RoutedEventArgs args) => _model.CancelScan();
     private async void Scan(object sender, RoutedEventArgs args) => await _model.ScanAsync();
     private void CancelScan(object sender, RoutedEventArgs args) => _model.CancelScan();
     private void Verify(object sender, RoutedEventArgs args) => _model.VerifyStorage();

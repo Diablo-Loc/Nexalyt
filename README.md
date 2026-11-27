@@ -60,3 +60,11 @@ Mở Nexalyt quyền thường → Dọn dẹp & Tối ưu → Kiểm tra → ch
 Trong **Sửa chữa Windows**, chọn kiểm tra nhanh DISM trước → Tiếp tục → đọc xác nhận → tự xác nhận UAC. Chỉ chọn ScanHealth/SFC kiểm tra khi cần quét sâu. RestoreHealth/SFC sửa chữa có thay đổi hệ thống, không có Undo và không tự chạy. Giữ app/nguồn điện ổn định; Nexalyt không cưỡng bức dừng servicing. Xem kết quả gốc và Lịch sử; không coi exit 0 hoặc không có cảnh báo là máy hoàn toàn khỏe.
 
 Trong **Ứng dụng & Khởi động**, bấm Tải danh sách, chọn mục rồi bật/tắt hoặc khôi phục khi nút khả dụng. Chỉ trạng thái HKCU đã nhận diện được quản lý trực tiếp; mục hệ thống/bảo mật/nguồn khác giữ nguyên và dùng Windows Settings. Khôi phục cần lịch sử và trạng thái hiện tại khớp. Danh sách ứng dụng Win32 chỉ để xem; gỡ cài đặt được mở trong Windows. Chưa kiểm chứng hành vi sau đăng nhập lại trên mọi bản Windows. Xem PROJECT_STATUS.md cho bằng chứng và giới hạn của bản này.
+
+### Một nút Làm mới Windows
+
+Vào **Dọn dẹp & Tối ưu → Làm mới Windows**. Mặc định chỉ kiểm tra. Trong **Phạm vi tự động**, đọc điều kiện rồi lưu lựa chọn một lần; lần sau bấm **Bắt đầu làm mới** và xem các bước/kết quả ngay trên trang, không cần đi qua từng tab hay xác nhận từng tệp trong phạm vi đã lưu.
+
+Nếu cho phép dọn Temp: chỉ .tmp/.temp ngay trong Temp tài khoản, không đổi ít nhất 30 ngày; tối đa 40 tệp / 256 MiB mỗi lượt. Tệp cũ vẫn có thể cần cho ứng dụng. Xóa vĩnh viễn không có Undo. **Dừng an toàn** dừng công việc tiếp theo, không khôi phục phần đã làm. Có thể bỏ quyền rồi **Lưu phạm vi** để trở về chỉ kiểm tra. Cấu hình/lịch sử được bảo vệ theo tài khoản Windows.
+
+Recycle Bin, cache NVIDIA, sửa Windows và startup không chạy trong cấu hình tự động này; dùng công cụ riêng khi cần. Phần nguồn không đọc đủ, mục bị bỏ qua và lỗi lịch sử đều được báo rõ. Dọn dung lượng không bảo đảm FPS hay tốc độ tăng.

@@ -17,10 +17,11 @@ function Assert-NexalytNativeSource {
     }
     # Owner Phase04 direct, selected cleaner scope; seven System32 imports, no elevation or command execution.
     $cleanerPins = @{
+        'src/Nexalyt.Desktop/AutoMaintenance.cs' = '0193BDBF4451C6E5A0792C3A38EBA1A2BB0E42E0ECFBD240383A9C5ECE28847E'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'DBE82E2C6C7C4B4C7E7890B5D20AFA8B8E60DC95A295C2A9714059A2B7F61889'
-        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '300F93D4B6520A185555C99F971D355CF8D8F76D44CACD79AA4D0C01ECD0D821'
+        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'E7D6A939A8EDA4C23B2F72D5F7B4503808E90AE792B896A25E04B48D656C0437'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '9791CEF67D9CE92E3DB62FD9678FE8D498C1ADE455BDC175748FBFC214AB0C74'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '6EB650723C96CB34A65CC7F3F9C12FC7A2EBEE1D43E21D29213010CB9973210C'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

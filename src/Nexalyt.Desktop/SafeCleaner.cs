@@ -6,16 +6,17 @@ using System.Text;
 namespace Nexalyt.Desktop;
 
 internal sealed record CleanerTarget(string Group, string Name, string RootIdentity, CleanerFileAccess.Facts Facts);
-internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnlyList<string> skipped, bool shader)
+internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnlyList<string> skipped, bool shader, string authority = "SelectedPreview")
 {
     internal Guid Id { get; } = Guid.NewGuid();
     internal DateTimeOffset At { get; } = DateTimeOffset.UtcNow;
     internal IReadOnlyList<CleanerTarget> Targets { get; } = Array.AsReadOnly(targets.ToArray());
     internal IReadOnlyList<string> Skipped { get; } = Array.AsReadOnly(skipped.ToArray());
     internal bool Shader { get; } = shader;
+    internal string Authority { get; } = authority;
     internal int Used;
     internal string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-        $"Cleaner/v1|{Id:N}|{At:O}|{Shader}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
+        $"Cleaner/v1|{Id:N}|{At:O}|{Shader}|{Authority}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
     internal string Preview => $"{Targets.Count} tệp · {MaintenanceInspection.Size(Targets.Sum(t => t.Facts.Length))} nội dung\n" +
         $"{Skipped.Count} mục không đủ điều kiện, sẽ bỏ qua.\n\n" + string.Join('\n', Targets.Select(t => $"• {t.Group} · {t.Name} · {MaintenanceInspection.Size(t.Facts.Length)}")) +
         "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo. Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
@@ -96,11 +97,18 @@ internal static class SafeCleaner
     {
         if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.Targets.Count is 0 or > 40)
         { throw new IOException("Bản xem trước hết hạn/đã dùng hoặc không có mục hợp lệ. Hãy kiểm tra lại."); }
+        if (plan.Authority != "SelectedPreview" && !AutoMaintenance.ValidAuthority(plan.Authority)) { throw new IOException("CleanerAuthorityUnknown"); }
+        if (plan.Authority != "SelectedPreview" && (plan.Shader || plan.Targets.Sum(target => target.Facts.Length) > AutoMaintenance.MaximumBytes || plan.Targets.Any(target => !AutoMaintenance.Candidate(target.Group, target.Name, target.Facts.Length, DateTimeOffset.FromFileTime(target.Facts.Written), DateTimeOffset.UtcNow)))) { throw new IOException("AutoScopeExceeded"); }
         var deleted = 0; var skipped = plan.Skipped.Count; var failed = 0; long logical = 0, allocated = 0; var details = new List<string>();
         var timer = Stopwatch.StartNew(); var volume = Path.GetPathRoot(resolveRoot(plan.Targets[0].Group))!;
         long? before = Free(volume); var journalVerified = false;
         using var journal = new MaintenanceJournal(journalRoot, plan.Id, plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint);
-        journal.Append("Authorized", $"Đã xác nhận đúng plan {plan.Id:N}; {plan.Targets.Count} mục; không có Undo.");
+        if (plan.Authority != "SelectedPreview" && !AutoMaintenance.AuthorityCurrent(plan.Authority, journalRoot))
+        {
+            journal.Append("Cancelled", "Quyền tự động đã thay đổi; không có tác động. Không dùng quyền đã thu hồi.");
+            return new(0, plan.Targets.Count, 0, 0, 0, 0, true, "Cancelled", "Quyền tự động đã thay đổi; không xóa tệp.");
+        }
+        journal.Append("Authorized", $"Plan {plan.Id:N}; {plan.Targets.Count} mục; authority={plan.Authority}; không có Undo.");
         journal.Append("Started", "Đã bắt đầu. Mọi mục được mở lại độc quyền và đối chiếu trước tác động.");
         var cancelled = false; var processed = 0;
         foreach (var target in plan.Targets)
@@ -111,7 +119,7 @@ internal static class SafeCleaner
             {
                 using var root = new CleanerFileAccess(resolveRoot(target.Group)); using var file = root.Leaf(target.Name, true);
                 var current = CleanerFileAccess.Query(file.Handle);
-                if (root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow).StartsWith("Có thể", StringComparison.Ordinal))
+                if (plan.Authority != "SelectedPreview" && !AutoMaintenance.Candidate(target.Group, target.Name, current.Length, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow) || root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow).StartsWith("Có thể", StringComparison.Ordinal))
                 { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); journal.Append("Skipped", details[^1]); continue; }
                 token.ThrowIfCancellationRequested();
                 journal.Append("FileIntent", target.Group + " · " + target.Name);
