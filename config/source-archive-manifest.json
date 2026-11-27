@@ -290,6 +290,9 @@
     "src/Nexalyt.Desktop/ServicesAutorunsView.xaml",
     "src/Nexalyt.Desktop/ServicesAutorunsView.xaml.cs",
     "tests/Nexalyt.Tests/ServicesAutorunsTests.cs",
-    "docs/PHASE05C-SERVICES-AUTORUNS.md"
+    "docs/PHASE05C-SERVICES-AUTORUNS.md",
+    "src/Nexalyt.Desktop/ScheduledTasks.cs",
+    "src/Nexalyt.Desktop/ScheduledTasksViewModel.cs",
+    "tests/Nexalyt.Tests/ScheduledTasksTests.cs"
   ]
 }

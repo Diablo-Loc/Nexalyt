@@ -18,9 +18,27 @@ public partial class ServicesAutorunsView : UserControl
     private async void RestoreService(object sender, RoutedEventArgs e)
     {
         var receipt = _model.ServiceRecovery; if (receipt is null) { return; }
-        if (Confirm(receipt.Label + "\n\nKhôi phục về " + ServiceCatalog.Mode(receipt.Before.Start) + ". Chỉ ghi khi cấu hình và định danh còn khớp; không ghi đè chỉnh sửa mới. Cần UAC, không tự chạy dịch vụ.", "Xem trước khôi phục dịch vụ")) { await _model.ChangeServiceAsync(receipt, true); }
+        if (Confirm(receipt.Label + "\n\nKhôi phục về " + ServiceCatalog.Mode(receipt.Before.Start) + ". Chỉ ghi khi cấu hình và định danh còn khớp; không ghi đè chỉnh sửa mới. Cần UAC. Với Start/Stop, khôi phục yêu cầu dịch vụ trở về trạng thái trước đó; không hoàn tác công việc đã chạy.", "Xem trước khôi phục dịch vụ")) { await _model.ChangeServiceAsync(receipt, true); }
     }
     private async void ToggleAutorun(object sender, RoutedEventArgs e) { if (_model.CanAutorunChange && Confirm(_model.AutorunDetails + "\n\nĐổi trạng thái bật/tắt HKCU đã nhận diện. Giữ nguyên Run command và lưu bản gốc trước khi ghi.", "Xem trước Autoruns")) { await _model.ChangeAutorunAsync(false); } }
     private async void RestoreAutorun(object sender, RoutedEventArgs e) { if (_model.CanAutorunRestore && Confirm(_model.AutorunDetails + "\n\nKhôi phục trạng thái được lưu, chỉ khi trạng thái hiện tại còn khớp.", "Khôi phục Autoruns")) { await _model.ChangeAutorunAsync(true); } }
     private void OpenStartup(object sender, RoutedEventArgs e) => _model.OpenTool(MaintenanceTool.Startup);
+    private async void StartService(object sender, RoutedEventArgs e) => await ControlService("Start");
+    private async void StopService(object sender, RoutedEventArgs e) => await ControlService("Stop");
+    private async Task ControlService(string operation)
+    {
+        var r = _model.PreviewService(operation); if (r is null) { return; }
+        if (Confirm(r.Label + "\n\n" + _model.ServiceDetails + "\n\nStart sẽ chạy mã dịch vụ theo tài khoản Windows đã cấu hình. Stop chỉ gửi yêu cầu dừng, không kill tiến trình. Phải xử lý phụ thuộc trước; không tác động dây chuyền. Trigger/ứng dụng có thể chạy lại dịch vụ. Khôi phục trạng thái không hoàn tác công việc đã thực hiện.", "Xem trước " + operation)) { await _model.ChangeServiceAsync(r, false); }
+    }
+    private async void ReadTasks(object sender, RoutedEventArgs e) => await _model.ReadTasksAsync();
+    private async void ToggleTask(object sender, RoutedEventArgs e)
+    {
+        var r = _model.PreviewTask(); if (r is null) { return; }
+        if (Confirm(_model.ScheduledDetails + "\n\n" + (r.Before ? "Tắt" : "Bật") + " tác vụ này? Giữ nguyên action/trigger/tài khoản; lưu trạng thái trước khi đổi. Không tự chạy tác vụ.", "Xem trước Scheduled Task")) { await _model.ChangeTaskAsync(r, false); }
+    }
+    private async void RestoreTask(object sender, RoutedEventArgs e)
+    {
+        var r = _model.TaskRecovery; if (r is null) { return; }
+        if (Confirm(r.Label + "\n\nKhôi phục trạng thái bật/tắt nếu định nghĩa còn khớp. Không hoàn tác công việc đã chạy, không ghi đè thay đổi mới.", "Khôi phục Scheduled Task")) { await _model.ChangeTaskAsync(r, true); }
+    }
 }

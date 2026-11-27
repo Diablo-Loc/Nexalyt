@@ -10,6 +10,8 @@ namespace Nexalyt.Desktop;
 
 internal sealed record ServiceItem(string Name, string Display, string Binary, string Account, uint Type, uint Start, uint Error, string Group, string Dependencies, string Dependents, uint State, bool Delayed, uint Triggers, uint Protection, string Publisher, string Limit = "")
 {
+    public uint Controls { get; init; }
+    public string TriggerDefinition { get; init; } = "";
     [System.Text.Json.Serialization.JsonIgnore]
     public string Mode => ServiceCatalog.Mode(Start) + (Delayed ? " · trễ" : Triggers > 0 ? " · theo trigger" : "");
     [System.Text.Json.Serialization.JsonIgnore]
@@ -19,12 +21,13 @@ internal sealed record ServiceItem(string Name, string Display, string Binary, s
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanChange => Policy.Length == 0;
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Fingerprint => StartupManager.Hash(JsonSerializer.Serialize(this with { Start = 0, State = 0 }));
+    public string Fingerprint => StartupManager.Hash(JsonSerializer.Serialize(this with { Start = 0, State = 0, Controls = 0 }));
 }
 internal sealed record ServiceReceipt(int Version, ServiceItem Before, uint After, DateTimeOffset At)
 {
+    public string Operation { get; init; } = "Configure";
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Label => $"{Before.Display} · {ServiceCatalog.Mode(Before.Start)} → {ServiceCatalog.Mode(After)} · {At.ToLocalTime():dd/MM HH:mm:ss}";
+    public string Label => Operation != "Configure" ? $"{Before.Display} · {(Operation == "Start" ? "Khởi động" : "Dừng")} · {At.ToLocalTime():dd/MM HH:mm:ss}" : $"{Before.Display} · {ServiceCatalog.Mode(Before.Start)} → {ServiceCatalog.Mode(After)} · {At.ToLocalTime():dd/MM HH:mm:ss}";
 }
 // Local SCM only. ChangeServiceConfig changes start type alone; no stop/start/delete/driver/security operation.
 internal static class ServiceCatalog
@@ -36,29 +39,41 @@ internal static class ServiceCatalog
     internal static string Block(ServiceItem item)
     {
         if (item.Limit.Length > 0) { return item.Limit; }
-        if (item.Type != 0x10 || item.Start is < 2 or > 4 || item.Error > 1 || item.State != 1) { return "Chỉ xem: loại hệ thống/dùng chung hoặc dịch vụ chưa dừng. Không tự dừng tiến trình."; }
-        if (item.Protection != 0 || item.Delayed || item.Triggers != 0 || item.Group.Length > 0 || item.Dependencies.Length > 0 || item.Dependents.Length > 0) { return "Chỉ xem: có phụ thuộc, trigger, nhóm, bảo vệ hoặc khởi động trễ; chưa có kế hoạch khôi phục đầy đủ."; }
+        if (item.Type != 0x10 || item.Start is < 2 or > 4 || item.Error > 1 || item.State is not (1 or 4)) { return "Chỉ xem: loại hệ thống/dùng chung hoặc dịch vụ chưa dừng. Không tự dừng tiến trình."; }
+        if (item.Protection != 0 || item.Delayed || item.Group.Length > 0 || item.Dependencies.Split("; ", StringSplitOptions.RemoveEmptyEntries).Any(d => d.StartsWith('+')) || item.Triggers > 0 && item.TriggerDefinition.Length != 64) { return "Chỉ xem: nhóm phụ thuộc, bảo vệ, khởi động trễ hoặc chưa đọc đủ định nghĩa trigger."; }
         if (StartupManager.Protected(item.Name, item.Binary, item.Publisher)) { return "Chỉ xem: Windows/bảo mật hoặc chưa xác minh nhà phát hành và đường dẫn."; }
         return "";
     }
     internal static bool ValidName(string name) => name.Length is > 0 and <= 256 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
     internal static void Validate(ServiceReceipt receipt)
     {
-        if (receipt.Version != 1 || !ValidName(receipt.Before.Name) || !receipt.Before.CanChange || receipt.After is < 2 or > 4 || receipt.After == receipt.Before.Start || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10) || (Marker + JsonSerializer.Serialize(receipt)).Length > 2800) { throw new IOException("ServiceReceiptRejected"); }
+        var runtime = receipt.Operation is "Start" or "Stop";
+        if (receipt.Version != 1 || !ValidName(receipt.Before.Name) || !receipt.Before.CanChange || receipt.Operation is not ("Configure" or "Start" or "Stop") || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10) || (Marker + JsonSerializer.Serialize(receipt)).Length > 2800 ||
+            (!runtime && (receipt.After is < 2 or > 4 || receipt.After == receipt.Before.Start)) ||
+            (receipt.Operation == "Start" && (receipt.Before.State != 1 || receipt.Before.Start == 4 || receipt.After != 4)) ||
+            (receipt.Operation == "Stop" && (receipt.Before.State != 4 || (receipt.Before.Controls & 1) == 0 || receipt.After != 1))) { throw new IOException("ServiceReceiptRejected"); }
     }
     internal static void Match(ServiceItem current, ServiceReceipt receipt, bool restore)
     {
         Validate(receipt);
-        if (current.Name != receipt.Before.Name || current.Fingerprint != receipt.Before.Fingerprint || current.Start != (restore ? receipt.After : receipt.Before.Start) || !current.CanChange) { throw new IOException("ServiceStateChanged"); }
+        var expected = receipt.Operation == "Configure" ? (restore ? receipt.After : receipt.Before.Start) : receipt.Before.Start;
+        var state = receipt.Operation == "Configure" ? receipt.Before.State : restore ? receipt.After : receipt.Before.State;
+        if (current.Name != receipt.Before.Name || current.Fingerprint != receipt.Before.Fingerprint || current.Start != expected || current.State != state || !current.CanChange) { throw new IOException("ServiceStateChanged"); }
         if (!restore && DateTimeOffset.UtcNow - receipt.At > TimeSpan.FromMinutes(5)) { throw new IOException("ServicePreviewExpired"); }
+    }
+    internal static string ReceiptKey(string evidence)
+    {
+        if (!evidence.StartsWith(Marker, StringComparison.Ordinal)) { return ""; }
+        try { var r = JsonSerializer.Deserialize<ServiceReceipt>(evidence[Marker.Length..]); if (r is null) { return ""; } Validate(r); return StartupManager.Hash(JsonSerializer.Serialize(r)); }
+        catch (Exception e) when (e is IOException or JsonException or ArgumentException) { return ""; }
     }
     internal static IReadOnlyList<ServiceReceipt> Pending(IReadOnlyList<MaintenanceHistoryEntry> history)
     {
-        var done = history.Where(h => h.Action == RestoreAction && h.State == "Completed").Select(h => h.Evidence).ToHashSet(StringComparer.Ordinal);
+        var done = history.Where(h => h.Action == RestoreAction && h.State == "Completed").Select(h => ReceiptKey(h.Evidence)).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal); var result = new List<ServiceReceipt>();
         foreach (var h in history.OrderByDescending(h => h.At))
         {
-            if (h.Action != ApplyAction || h.State is not ("Started" or "Completed" or "RecoveryRequired") || !h.Evidence.StartsWith(Marker, StringComparison.Ordinal) || done.Contains(h.Evidence) || !seen.Add(h.Evidence)) { continue; }
+            if (h.Action != ApplyAction || h.State is not ("Started" or "Completed" or "RecoveryRequired") || !h.Evidence.StartsWith(Marker, StringComparison.Ordinal) || done.Contains(ReceiptKey(h.Evidence)) || !seen.Add(h.Evidence)) { continue; }
             try { var r = JsonSerializer.Deserialize<ServiceReceipt>(h.Evidence[Marker.Length..]); if (r is not null) { Validate(r); result.Add(r); } }
             catch (Exception e) when (e is IOException or JsonException or ArgumentException) { }
         }
@@ -95,10 +110,10 @@ internal static class ServiceCatalog
         var handle = OpenSCManagerW(null, null, 1); if (handle.IsInvalid) { var code = Marshal.GetLastPInvokeError(); handle.Dispose(); throw new Win32Exception(code); }
         return handle;
     }
-    internal static ScHandle Open(ScHandle scm, string name, bool write)
+    internal static ScHandle Open(ScHandle scm, string name, bool write, string operation = "Configure")
     {
         if (!ValidName(name)) { throw new IOException("ServiceNameRejected"); }
-        var handle = OpenServiceW(scm, name, 1u | 4u | 8u | (write ? 2u : 0u));
+        var handle = OpenServiceW(scm, name, 1u | 4u | 8u | (write ? operation == "Configure" ? 2u : operation == "Start" ? 16u : operation == "Stop" ? 32u : throw new IOException("ServiceOperationRejected") : 0u));
         if (handle.IsInvalid) { var code = Marshal.GetLastPInvokeError(); handle.Dispose(); throw new Win32Exception(code); }
         return handle;
     }
@@ -120,10 +135,47 @@ internal static class ServiceCatalog
         }
         throw new IOException("ServiceStringNotTerminated");
     }
-    private static byte[] Option(ScHandle service, uint level)
+    private static uint Option(ScHandle service, uint level)
     {
-        var data = new byte[8192]; if (!QueryServiceConfig2W(service, level, data, data.Length, out var needed) || needed > data.Length) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
-        return data;
+        var buffer = Marshal.AllocHGlobal(8192);
+        try { if (!QueryServiceConfig2W(service, level, buffer, 8192, out var needed) || needed > 8192) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } return unchecked((uint)Marshal.ReadInt32(buffer)); }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+    internal static void Range(nint buffer, int bytes, nint pointer, long length)
+    {
+        var offset = (long)pointer - (long)buffer;
+        if (length < 0 || offset < 0 || offset > bytes || length > bytes - offset) { throw new IOException("ServiceTriggerPointerRejected"); }
+    }
+    internal static string TriggerHash(nint buffer, int bytes, uint count)
+    {
+        if (count == 0) { return ""; }
+        if (count > 32) { throw new IOException("ServiceTriggerLimit"); }
+        Range(buffer, bytes, buffer, IntPtr.Size * 3);
+        var pointer = Marshal.ReadIntPtr(buffer, IntPtr.Size == 8 ? 8 : 4); var stride = IntPtr.Size == 8 ? 32 : 20;
+        Range(buffer, bytes, pointer, count * stride);
+        using var data = new MemoryStream(); using var writer = new BinaryWriter(data);
+        for (var i = 0; i < count; i++)
+        {
+            var item = pointer + i * stride; writer.Write(Marshal.ReadInt32(item)); writer.Write(Marshal.ReadInt32(item, 4));
+            var subtype = Marshal.ReadIntPtr(item, 8); Range(buffer, bytes, subtype, 16); var guid = new byte[16]; Marshal.Copy(subtype, guid, 0, 16); writer.Write(guid);
+            var items = Marshal.ReadInt32(item, IntPtr.Size == 8 ? 16 : 12); if (items is < 0 or > 32) { throw new IOException("ServiceTriggerDataLimit"); }
+            writer.Write(items); var values = Marshal.ReadIntPtr(item, IntPtr.Size == 8 ? 24 : 16); var valueStride = IntPtr.Size == 8 ? 16 : 12;
+            if (items > 0) { Range(buffer, bytes, values, items * valueStride); }
+            for (var j = 0; j < items; j++)
+            {
+                var value = values + j * valueStride; var length = Marshal.ReadInt32(value, 4); if (length is < 0 or > 4096) { throw new IOException("ServiceTriggerDataLimit"); }
+                writer.Write(Marshal.ReadInt32(value)); writer.Write(length); var content = new byte[length];
+                if (length > 0) { var source = Marshal.ReadIntPtr(value, 8); Range(buffer, bytes, source, length); Marshal.Copy(source, content, 0, length); }
+                writer.Write(content);
+            }
+        }
+        writer.Flush(); return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data.ToArray()));
+    }
+    private static string Triggers(ScHandle service, out uint count)
+    {
+        var buffer = Marshal.AllocHGlobal(8192);
+        try { if (!QueryServiceConfig2W(service, 8, buffer, 8192, out var needed) || needed > 8192) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } count = unchecked((uint)Marshal.ReadInt32(buffer)); return TriggerHash(buffer, 8192, count); }
+        finally { Marshal.FreeHGlobal(buffer); }
     }
     internal static ServiceItem Query(ScHandle handle, string name)
     {
@@ -143,24 +195,64 @@ internal static class ServiceCatalog
                 dependentNames = string.Join("; ", names);
             }
             finally { Marshal.FreeHGlobal(dependents); }
-            return new(name, Text(buffer, 8192, c.Display), binary, Text(buffer, 8192, c.Account), c.Type, c.Start, c.Error, Text(buffer, 8192, c.Group), Text(buffer, 8192, c.Dependencies, true), dependentNames, BitConverter.ToUInt32(status, 4), BitConverter.ToUInt32(Option(handle, 3)) != 0, BitConverter.ToUInt32(Option(handle, 8)), BitConverter.ToUInt32(Option(handle, 12)), publisher);
+            var triggerHash = Triggers(handle, out var triggerCount);
+            return new(name, Text(buffer, 8192, c.Display), binary, Text(buffer, 8192, c.Account), c.Type, c.Start, c.Error, Text(buffer, 8192, c.Group), Text(buffer, 8192, c.Dependencies, true), dependentNames, BitConverter.ToUInt32(status, 4), Option(handle, 3) != 0, triggerCount, Option(handle, 12), publisher) { Controls = BitConverter.ToUInt32(status, 8), TriggerDefinition = triggerHash };
         }
         finally { Marshal.FreeHGlobal(buffer); }
     }
     internal static void Apply(ScHandle handle, ServiceReceipt receipt, bool restore)
     {
         Match(Query(handle, receipt.Before.Name), receipt, restore);
-        var start = restore ? receipt.Before.Start : receipt.After;
-        if (!ChangeServiceConfigW(handle, uint.MaxValue, start, uint.MaxValue, null, null, 0, null, null, null, null)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
-        var after = Query(handle, receipt.Before.Name);
-        if (after.Fingerprint != receipt.Before.Fingerprint || after.Start != start || after.State != 1) { throw new IOException("ServiceReadbackMismatch"); }
+        var target = restore ? receipt.Operation == "Configure" ? receipt.Before.Start : receipt.Before.State : receipt.After;
+        if (receipt.Operation == "Configure")
+        {
+            if (!ChangeServiceConfigW(handle, uint.MaxValue, target, uint.MaxValue, null, null, 0, null, null, null, null)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
+        }
+        else
+        {
+            CheckControlPrerequisites(handle, receipt.Before.Name, target);
+            if (target == 4) { if (!StartServiceW(handle, 0, 0)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } }
+            else { if (!ControlService(handle, 1, new byte[28])) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } }
+            var watch = Stopwatch.StartNew();
+            while (Query(handle, receipt.Before.Name).State != target) { if (watch.Elapsed > TimeSpan.FromSeconds(20)) { throw new IOException("ServiceTransitionNotVerified"); } Thread.Sleep(100); }
+        }
+        VerifyResult(Query(handle, receipt.Before.Name), receipt, restore);
+    }
+    internal static void VerifyResult(ServiceItem after, ServiceReceipt receipt, bool restore)
+    {
+        var start = receipt.Operation == "Configure" ? restore ? receipt.Before.Start : receipt.After : receipt.Before.Start;
+        var state = receipt.Operation == "Configure" ? receipt.Before.State : restore ? receipt.Before.State : receipt.After;
+        if (after.Fingerprint != receipt.Before.Fingerprint || after.Start != start || after.State != state) { throw new IOException("ServiceReadbackMismatch"); }
+    }
+    internal static string EffectiveOperation(ServiceReceipt r, bool restore) => r.Operation == "Configure" ? "Configure" : (restore ? r.Before.State : r.After) == 4 ? "Start" : "Stop";
+    internal static void CheckControlPrerequisites(ScHandle handle, string name, uint target)
+    {
+        var current = Query(handle, name);
+        var names = (target == 4 ? current.Dependencies : current.Dependents).Split("; ", StringSplitOptions.RemoveEmptyEntries);
+        if (names.Length > 64) { throw new IOException("ServiceDependencyLimit"); }
+        using var scm = OpenManager();
+        foreach (var dependency in names)
+        {
+            using var other = Open(scm, dependency, false); var state = Query(other, dependency).State;
+            if (target == 4 && state != 4) { throw new IOException("Cần khởi động trước dịch vụ phụ thuộc: " + dependency + ". Không tự khởi động dây chuyền."); }
+            if (target == 1 && state != 1) { throw new IOException("Cần dừng trước dịch vụ đang phụ thuộc: " + dependency + ". Không tự dừng dây chuyền."); }
+        }
+        if (target == 1 && (current.Controls & 1) == 0) { throw new IOException("Dịch vụ không nhận yêu cầu dừng; không cưỡng bức."); }
+        if (target == 4)
+        {
+            var executable = StartupManager.Executable(current.Binary) ?? throw new IOException("ServiceExecutableUnresolved");
+            if (executable.Contains(' ') && !current.Binary.TrimStart().StartsWith('"')) { throw new IOException("ServiceUnquotedPathRejected"); }
+            for (var part = executable; part is not null; part = Path.GetDirectoryName(part)) { if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) { throw new IOException("ServiceExecutableReparseRejected"); } if (part.Length > 3) { WindowsRepair.ProtectedPath(part, Directory.Exists(part)); } }
+        }
     }
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)] private static extern ScHandle OpenSCManagerW(string? machine, string? database, uint access);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)] private static extern ScHandle OpenServiceW(ScHandle scm, string name, uint access);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool CloseServiceHandle(nint handle);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool QueryServiceConfigW(ScHandle service, nint buffer, int bytes, out int needed);
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool QueryServiceConfig2W(ScHandle service, uint level, [Out] byte[] buffer, int bytes, out int needed);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool QueryServiceConfig2W(ScHandle service, uint level, nint buffer, int bytes, out int needed);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool QueryServiceStatusEx(ScHandle service, int level, [Out] byte[] buffer, int bytes, out int needed);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool EnumDependentServicesW(ScHandle service, uint state, nint buffer, int bytes, out int needed, out uint count);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool ChangeServiceConfigW(ScHandle service, uint type, uint start, uint error, string? binary, string? group, nint tag, string? dependencies, string? account, string? password, string? display);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool StartServiceW(ScHandle service, uint count, nint args);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool ControlService(ScHandle service, uint control, [Out] byte[] status);
 }

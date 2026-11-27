@@ -9,10 +9,10 @@ public sealed class ServicesAutorunsTests
 {
     private static ServiceItem Owned => new("NXSCTrial_" + Guid.NewGuid().ToString("N"), "Owned trial", @"C:\OwnedTrial\TrialService.exe", "LocalSystem", 16, 3, 1, "", "", "", 1, false, 0, 0, "Owned validation");
     [TestMethod]
-    public void PolicyProtectsRunningSharedTriggeredDependentAndSystemServices()
+    public void PolicyAllowsVerifiedDependencyAndTriggerMetadataButProtectsSystemServices()
     {
-        var s = Owned; Assert.IsTrue(s.CanChange);
-        foreach (var blocked in new[] { s with { State = 4 }, s with { Type = 1 }, s with { Type = 32 }, s with { Start = 0 }, s with { Publisher = "Microsoft Corporation" }, s with { Dependencies = "RpcSs" }, s with { Dependents = "OtherApp" }, s with { Triggers = 1 }, s with { Protection = 1 }, s with { Delayed = true }, s with { Publisher = "Chưa xác định" }, s with { Name = "VendorSecurityService" }, s with { Error = 3 } }) { Assert.IsFalse(blocked.CanChange, blocked.ToString()); }
+        var s = Owned; Assert.IsTrue(s.CanChange); Assert.IsTrue((s with { Dependencies = "OwnDependency", Dependents = "OwnDependent", State = 4 }).CanChange); Assert.IsTrue((s with { Triggers = 1, TriggerDefinition = new string('A', 64) }).CanChange);
+        foreach (var blocked in new[] { s with { Type = 1 }, s with { Type = 32 }, s with { Start = 0 }, s with { Publisher = "Microsoft Corporation" }, s with { Triggers = 1 }, s with { Protection = 1 }, s with { Delayed = true }, s with { Publisher = "Chưa xác định" }, s with { Name = "VendorSecurityService" }, s with { Error = 3 } }) { Assert.IsFalse(blocked.CanChange, blocked.ToString()); }
     }
     [TestMethod]
     public void OriginalConfigurationIsRequiredForApplyAndExactPostStateForRestore()
@@ -71,5 +71,34 @@ public sealed class ServicesAutorunsTests
         var item = Owned; model.ServiceSelected = item;
         Assert.AreSame(item, model.ServiceSelected); Assert.IsFalse(names.Contains(nameof(model.Services))); Assert.IsFalse(names.Contains(nameof(model.Autoruns)));
         var count = names.Count; model.ServiceSelected = item; Assert.AreEqual(count, names.Count);
+    }
+    [TestMethod]
+    public void StartStopReceiptsRequireExactRuntimeStateAndPreserveConfiguration()
+    {
+        var s = Owned; var r = new ServiceReceipt(1, s, 4, DateTimeOffset.UtcNow) { Operation = "Start" };
+        ServiceCatalog.Match(s, r, false); var running = s with { State = 4, Controls = 1 };
+        ServiceCatalog.VerifyResult(running, r, false); ServiceCatalog.Match(running, r, true); ServiceCatalog.VerifyResult(s, r, true);
+        Assert.AreEqual("Stop", ServiceCatalog.EffectiveOperation(r, true));
+        Assert.Throws<IOException>(() => ServiceCatalog.Match(s, r, true));
+        Assert.Throws<IOException>(() => ServiceCatalog.VerifyResult(running with { Triggers = 1, TriggerDefinition = new string('A', 64) }, r, false));
+        Assert.Throws<IOException>(() => ServiceCatalog.Validate(r with { Before = s with { Start = 4 } }));
+        var stop = new ServiceReceipt(1, running, 1, DateTimeOffset.UtcNow) { Operation = "Stop" };
+        ServiceCatalog.Validate(stop); Assert.Throws<IOException>(() => ServiceCatalog.Validate(stop with { Before = running with { Controls = 0 } }));
+    }
+    [TestMethod]
+    public void TriggerFingerprintIsPositionIndependentAndIncludesSubtypeAndData()
+    {
+        var buffer = Marshal.AllocHGlobal(256);
+        try
+        {
+            for (var i = 0; i < 256; i++) { Marshal.WriteByte(buffer, i, 0); }
+            Marshal.WriteIntPtr(buffer, 8, buffer + 32); Marshal.WriteInt32(buffer, 32, 20); Marshal.WriteInt32(buffer, 36, 1); Marshal.WriteIntPtr(buffer, 40, buffer + 96);
+            Marshal.Copy(Guid.NewGuid().ToByteArray(), 0, buffer + 96, 16);
+            var first = ServiceCatalog.TriggerHash(buffer, 256, 1); Assert.AreEqual(64, first.Length);
+            Marshal.WriteByte(buffer, 96, (byte)(Marshal.ReadByte(buffer, 96) ^ 1)); Assert.AreNotEqual(first, ServiceCatalog.TriggerHash(buffer, 256, 1));
+            Marshal.WriteIntPtr(buffer, 40, buffer + 250); Assert.Throws<IOException>(() => ServiceCatalog.TriggerHash(buffer, 256, 1));
+            Assert.Throws<IOException>(() => ServiceCatalog.TriggerHash(buffer, 256, 33));
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
     }
 }

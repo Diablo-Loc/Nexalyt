@@ -33,6 +33,7 @@ internal static class ServiceMaintenanceHelper
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("ServiceHelperPeerMismatch"); }
             await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Request(receipt, restore, identity.User!.Value)), stop.Token);
             var prepared = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token));
+            if (prepared is { Kind: "Error" }) { await child.WaitForExitAsync(stop.Token); journal.Append("Rejected", evidence); return new(DateTimeOffset.UtcNow, "Services", "Rejected", prepared.Digest); }
             if (prepared is not { Kind: "Prepared" } || prepared.Digest != digest) { throw new IOException("ServiceHelperRejectedPreview"); }
             journal.Append("Started", evidence); await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", stop.Token);
             var reply = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token));
@@ -40,9 +41,9 @@ internal static class ServiceMaintenanceHelper
             if (reply is not { Kind: "Completed" } || reply.Digest != digest || child.ExitCode != 0) { throw new IOException("ServiceHelperNotVerified"); }
             using var scm = ServiceCatalog.OpenManager(); using var service = ServiceCatalog.Open(scm, receipt.Before.Name, false);
             var after = ServiceCatalog.Query(service, receipt.Before.Name);
-            if (after.Fingerprint != receipt.Before.Fingerprint || after.Start != (restore ? receipt.Before.Start : receipt.After) || after.State != 1) { throw new IOException("ServiceUiReadbackMismatch"); }
+            ServiceCatalog.VerifyResult(after, receipt, restore);
             journal.Append("Completed", evidence);
-            return new(DateTimeOffset.UtcNow, restore ? ServiceCatalog.RestoreAction : ServiceCatalog.ApplyAction, "Completed", "Đã " + (restore ? "khôi phục" : "đổi") + " kiểu khởi động và đọc lại khớp; helper đã thoát. Không chạy/dừng dịch vụ. " + receipt.Label);
+            return new(DateTimeOffset.UtcNow, restore ? ServiceCatalog.RestoreAction : ServiceCatalog.ApplyAction, "Completed", "Đã " + (restore ? "khôi phục" : "đổi") + " thao tác đã chọn và đọc lại khớp; helper đã thoát. Không cưỡng bức/dừng dây chuyền. " + receipt.Label);
         }
         catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223)
         { journal.Append("Cancelled", evidence); return new(DateTimeOffset.UtcNow, "Services", "Cancelled", "Bạn đã hủy UAC; chưa đổi cấu hình dịch vụ."); }
@@ -76,6 +77,43 @@ internal static class ServiceMaintenanceHelper
             JsonSerializer.Serialize(output, new { State = state, Service = before.Name, BeforeStart = before.Start, DisabledStart = changed, RestoredStart = restored, Status = after.State, SameConfiguration = before.Fingerprint == after.Fingerprint, HelperExitRequiredForCompleted = true, ElapsedMs = watch.ElapsedMilliseconds, Details = result });
         }
     }
+    internal static async Task AdvancedTrialAsync(string text)
+    {
+        if (!Guid.TryParseExact(text, "N", out var id)) { throw new IOException("OwnedTrialIdRequired"); }
+        var aName = "NXSCTrial_" + id.ToString("N") + "A"; var bName = "NXSCTrial_" + id.ToString("N") + "B";
+        using var scm = ServiceCatalog.OpenManager(); using var a = ServiceCatalog.Open(scm, aName, false); using var b = ServiceCatalog.Open(scm, bName, false);
+        var aBefore = ServiceCatalog.Query(a, aName); var bBefore = ServiceCatalog.Query(b, bName);
+        if (aBefore.State != 1 || bBefore.State != 1 || aBefore.Start != 3 || bBefore.Start != 3 || aBefore.Publisher != "Nexalyt Owned Validation" || bBefore.Publisher != aBefore.Publisher || bBefore.Dependencies != aName || bBefore.Triggers != 1 || bBefore.TriggerDefinition.Length != 64 || aBefore.Display != "Nexalyt owned runtime trial A" || bBefore.Display != "Nexalyt owned runtime trial B") { throw new IOException("OwnedRuntimeTrialMismatch"); }
+        var events = new List<string>(); var watch = Stopwatch.StartNew(); var state = "Unverified"; ServiceReceipt? startedA = null, startedB = null;
+        try
+        {
+            var config = new ServiceReceipt(1, bBefore, 4, DateTimeOffset.UtcNow);
+            Require(await RunAsync(config, false)); Require(await RunAsync(config, true)); events.Add("Trigger/dependency configuration preserved through Disabled/Manual roundtrip");
+            try { ServiceCatalog.CheckControlPrerequisites(b, bName, 4); throw new IOException("MissingDependencyWasNotBlocked"); } catch (IOException e) when (e.Message.StartsWith("Cần khởi động", StringComparison.Ordinal)) { events.Add("Start blocked while owned dependency stopped"); }
+            startedA = new(1, ServiceCatalog.Query(a, aName), 4, DateTimeOffset.UtcNow) { Operation = "Start" }; Require(await RunAsync(startedA, false));
+            startedB = new(1, ServiceCatalog.Query(b, bName), 4, DateTimeOffset.UtcNow) { Operation = "Start" }; Require(await RunAsync(startedB, false)); events.Add("Both owned services reached Running");
+            try { ServiceCatalog.CheckControlPrerequisites(a, aName, 1); throw new IOException("ActiveDependentWasNotBlocked"); } catch (IOException e) when (e.Message.StartsWith("Cần dừng", StringComparison.Ordinal)) { events.Add("Stop blocked while owned dependent running"); }
+            Require(await RunAsync(startedB, true)); startedB = null; Require(await RunAsync(startedA, true)); startedA = null; events.Add("Reverse restoration reached Stopped without process kill");
+            var tasks = ScheduledTasks.Read(CancellationToken.None); var taskPath = @"\NexalytTrials\" + id.ToString("N") + @"\OwnedTask";
+            var task = tasks.Single(t => t.Path == taskPath); if (!task.CanToggle || task.Actions != Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nexalyt", "trials", id.ToString("N"), "NXSCServiceFixture.exe") || task.TriggerSummary != "Chỉ theo yêu cầu · không có trigger trong định nghĩa") { throw new IOException("OwnedTaskNotEligible"); }
+            if (!task.Enabled) { Require(ScheduledTasks.Change(new TaskReceipt(1, task.Path, true, task.Definition, DateTimeOffset.UtcNow), true)); events.Add("Recovered disabled owned task from prior interrupted trial"); task = ScheduledTasks.Read(CancellationToken.None).Single(t => t.Path == taskPath); }
+            var receipt = new TaskReceipt(1, task.Path, task.Enabled, task.Definition, DateTimeOffset.UtcNow);
+            Require(ScheduledTasks.Change(receipt, false)); Require(ScheduledTasks.Change(receipt, true)); events.Add("Owned scheduled task disabled/restored, definition unchanged; no task Run call");
+            state = "Completed";
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { events.Add(e.GetType().Name + ": " + e.Message); state = "RecoveryRequired"; }
+        finally
+        {
+            // Only compensate the two explicitly started owned trial items; respect refusal/failure, never kill.
+            if (startedB is not null) { try { Require(await RunAsync(startedB, true)); } catch (Exception e) when (e is not OutOfMemoryException) { events.Add("Owned B recovery pending: " + e.GetType().Name); } }
+            if (startedA is not null) { try { Require(await RunAsync(startedA, true)); } catch (Exception e) when (e is not OutOfMemoryException) { events.Add("Owned A recovery pending: " + e.GetType().Name); } }
+            var afterA = ServiceCatalog.Query(a, aName); var afterB = ServiceCatalog.Query(b, bName);
+            var all = state == "Completed" && afterA.State == 1 && afterB.State == 1 && afterA.Start == 3 && afterB.Start == 3 && afterA.Fingerprint == aBefore.Fingerprint && afterB.Fingerprint == bBefore.Fingerprint;
+            using var report = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-AdvancedServiceTrial-" + id.ToString("N") + "-" + Guid.NewGuid().ToString("N") + ".json"), FileMode.CreateNew, FileAccess.Write);
+            JsonSerializer.Serialize(report, new { AllConfirmed = all, State = state, A = aName, B = bName, AState = afterA.State, BState = afterB.State, SameConfigurationA = afterA.Fingerprint == aBefore.Fingerprint, SameConfigurationB = afterB.Fingerprint == bBefore.Fingerprint, TriggerDefinitionUnchanged = afterB.TriggerDefinition == bBefore.TriggerDefinition, ElapsedMs = watch.ElapsedMilliseconds, Events = events, SourceDllSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Nexalyt.dll")))) });
+        }
+    }
+    private static void Require(MaintenanceHistoryEntry result) { if (result.State != "Completed") { throw new IOException(result.State + ": " + result.Evidence); } }
     internal static async Task<int> HelperAsync(string[] args)
     {
         if (args is not ["--service-maintenance-helper", var nonce, var pidText, var ticksText] || !Guid.TryParseExact(nonce, "N", out var id) || !int.TryParse(pidText, out var pid) || !long.TryParse(ticksText, out var ticks)) { return 2; }
@@ -92,8 +130,9 @@ internal static class ServiceMaintenanceHelper
             if (request.User != identity.User?.Value) { throw new IOException("ServiceAccountMismatch"); }
             var receipt = request.Receipt; ServiceCatalog.Validate(receipt);
             RegistryMaintenanceHelper.ProtectedMachinePath(@"SYSTEM\CurrentControlSet\Services\" + receipt.Before.Name);
-            using var scm = ServiceCatalog.OpenManager(); using var service = ServiceCatalog.Open(scm, receipt.Before.Name, true);
+            using var scm = ServiceCatalog.OpenManager(); using var service = ServiceCatalog.Open(scm, receipt.Before.Name, true, ServiceCatalog.EffectiveOperation(receipt, request.Restore));
             ServiceCatalog.Match(ServiceCatalog.Query(service, receipt.Before.Name), receipt, request.Restore);
+            if (receipt.Operation != "Configure") { ServiceCatalog.CheckControlPrerequisites(service, receipt.Before.Name, (request.Restore ? receipt.Before.State : receipt.After)); }
             var digest = StartupManager.Hash(Evidence(receipt)); await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Reply("Prepared", digest)), stop.Token);
             if (await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token) != "COMMIT") { return 6; }
             parent.Refresh(); if (parent.HasExited) { return 6; }
@@ -102,6 +141,6 @@ internal static class ServiceMaintenanceHelper
             await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Reply("Completed", digest)), stop.Token); return 0;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
-        { try { await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Reply("Error", "ServiceOperationRejected")), stop.Token); } catch (Exception send) when (send is IOException or OperationCanceledException) { } return 7; }
+        { try { await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Reply("Error", e is IOException ? e.Message[..Math.Min(800, e.Message.Length)] : e is System.ComponentModel.Win32Exception win32 ? "Windows error " + win32.NativeErrorCode.ToString(System.Globalization.CultureInfo.InvariantCulture) : "ServiceOperationRejected")), stop.Token); } catch (Exception send) when (send is IOException or OperationCanceledException) { } return 7; }
     }
 }

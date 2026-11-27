@@ -23,19 +23,22 @@ internal sealed partial class MaintenanceViewModel
     public ServiceItem? ServiceSelected { get => _serviceSelected; set { if (_busy || _serviceSelected == value) { return; } _serviceSelected = value; Changed(); ServiceNotify(); } }
     public AutorunItem? AutorunSelected { get => _autorunSelected; set { if (_busy || _autorunSelected == value) { return; } _autorunSelected = value; Changed(); ServiceNotify(); } }
     public string ServiceStatus { get; private set; } = "Chưa kiểm kê. Chỉ đọc khi tải danh sách; không chạy/dừng dịch vụ.";
-    public string AutorunStatus { get; private set; } = "Run, RunOnce 32/64-bit và thư mục Startup. Chưa bao phủ Scheduled Tasks, Winlogon hoặc driver.";
-    public string ServiceDetails => ServiceSelected is not { } s ? "Chọn một dịch vụ để xem nguồn và tác động." : $"{s.Display} ({s.Name})\n{s.Status} · {s.Mode}\nNhà phát hành (metadata tệp): {s.Publisher}\nTệp/lệnh SCM: {s.Binary}\nTài khoản: {s.Account}\nCần dịch vụ: {(s.Dependencies.Length == 0 ? "không ghi nhận" : s.Dependencies)}\nDịch vụ phụ thuộc: {(s.Dependents.Length == 0 ? "không ghi nhận" : s.Dependents)}\n{(s.CanChange ? "Có thể đổi kiểu khởi động qua UAC. Vô hiệu hóa có thể làm tính năng ứng dụng không tự hoạt động; không có bằng chứng tăng FPS. Chỉ tác động lần khởi chạy sau, không dừng dịch vụ." : s.Policy)}";
+    public string AutorunStatus { get; private set; } = "Run, RunOnce 32/64-bit và thư mục Startup; Scheduled Tasks có vùng quản lý riêng bên cạnh. Winlogon/driver chỉ quản lý trong Windows.";
+    public string ServiceDetails => ServiceSelected is not { } s ? "Chọn một dịch vụ để xem nguồn và tác động." : $"{s.Display} ({s.Name})\n{s.Status} · {s.Mode}\nNhà phát hành (metadata tệp): {s.Publisher}\nTệp/lệnh SCM: {s.Binary}\nTài khoản: {s.Account}\nTrigger: {s.Triggers} · chỉ đọc, giữ nguyên định nghĩa\nCần dịch vụ: {(s.Dependencies.Length == 0 ? "không ghi nhận" : s.Dependencies)}\nDịch vụ phụ thuộc: {(s.Dependents.Length == 0 ? "không ghi nhận" : s.Dependents)}\n{(s.CanChange ? "Có thể đổi kiểu khởi động qua UAC. Vô hiệu hóa có thể làm tính năng ứng dụng không tự hoạt động; không có bằng chứng tăng FPS. Đổi kiểu khởi động áp dụng lần sau. Start/Stop có xác nhận riêng; không dừng dây chuyền. Trigger có thể tự chạy lại sau Stop." : s.Policy)}";
     public string AutorunDetails => AutorunSelected is not { } s ? "Chọn mục để xem lệnh và phạm vi hỗ trợ." : $"{s.Name}\n{s.Source} · {s.State}\nNhà phát hành: {s.Publisher}\nLệnh/đường dẫn: {s.Command}\n{s.Note}\nKhông chạy lệnh này và không xóa entry/shortcut. Bật/tắt có hiệu lực lần đăng nhập sau.";
     public bool CanServiceChange => CanManage && _journalAvailable && ServiceProfile == "Expert" && ServiceSelected is { CanChange: true };
+    public bool CanServiceStart => CanServiceChange && ServiceSelected is { State: 1, Start: not 4 };
+    public bool CanServiceStop => CanServiceChange && ServiceSelected is { State: 4 } s && (s.Controls & 1) != 0;
     public bool CanAutorunChange => CanManage && _journalAvailable && AutorunSelected?.Supported is { CanToggle: true };
     public bool CanAutorunRestore => CanAutorunChange && StartupManager.FindRestore(AutorunSelected!.Supported!, History.ToArray()) is not null;
     private IReadOnlyList<ServiceReceipt> _serviceRecoveries = [];
     public IReadOnlyList<ServiceReceipt> ServiceRecoveries => _serviceRecoveries;
-    public ServiceReceipt? ServiceRecovery { get; set; }
+    private ServiceReceipt? _serviceRecovery;
+    public ServiceReceipt? ServiceRecovery { get => _serviceRecovery; set { _serviceRecovery = value; Changed(); Changed(nameof(CanServiceRestore)); } }
     public bool CanServiceRestore => CanManage && _journalAvailable && ServiceRecovery is not null;
     private void ServiceNotify()
     {
-        foreach (var name in new[] { nameof(ServiceStatus), nameof(AutorunStatus), nameof(ServiceSelected), nameof(AutorunSelected), nameof(ServiceDetails), nameof(AutorunDetails), nameof(ServiceProfileNote), nameof(CanServiceChange), nameof(CanServiceRestore), nameof(CanAutorunChange), nameof(CanAutorunRestore), nameof(ServiceRecoveries), nameof(ServiceRecovery) }) { Changed(name); }
+        foreach (var name in new[] { nameof(ServiceStatus), nameof(AutorunStatus), nameof(ServiceSelected), nameof(AutorunSelected), nameof(ServiceDetails), nameof(AutorunDetails), nameof(ServiceProfileNote), nameof(CanServiceChange), nameof(CanServiceStart), nameof(CanServiceStop), nameof(CanServiceRestore), nameof(CanAutorunChange), nameof(CanAutorunRestore), nameof(ServiceRecoveries), nameof(ServiceRecovery) }) { Changed(name); }
     }
     internal async Task ReadServicesAsync()
     {
@@ -50,10 +53,10 @@ internal sealed partial class MaintenanceViewModel
         catch (Exception e) when (e is IOException or CryptographicException or UnauthorizedAccessException) { _serviceRecoveries = []; ServiceRecovery = null; }
         ServiceNotify();
     }
-    internal ServiceReceipt? PreviewService()
+    internal ServiceReceipt? PreviewService(string operation = "Configure")
     {
         if (!CanServiceChange || ServiceSelected is not { } selected) { return null; }
-        var receipt = new ServiceReceipt(1, selected, ServiceMode.Value, DateTimeOffset.UtcNow);
+        var receipt = new ServiceReceipt(1, selected, operation == "Start" ? 4u : operation == "Stop" ? 1u : ServiceMode.Value, DateTimeOffset.UtcNow) { Operation = operation };
         try { ServiceCatalog.Validate(receipt); return receipt; }
         catch (IOException) { ServiceStatus = "Kiểu khởi động đang chọn không đổi/ngoài phạm vi hoặc bằng chứng quá lớn. Không có tác động."; ServiceNotify(); return null; }
     }

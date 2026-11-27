@@ -2,13 +2,15 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
-    # Owner Phase05C: local SCM read + one confirmed stopped independent third-party service start-type change.
-    # Eight System32 advapi32 imports; no start/stop/create/delete/security/driver operation. Existing UAC/framing/history reused.
+    # Owner Phase05C: bounded local SCM, confirmed third-party start type and Start/Stop with dependency checks and exact recovery.
+    # Ten System32 advapi32 imports; no service create/delete/security or driver operation. Existing UAC/framing/history reused.
     $servicePins = @{
-        'src/Nexalyt.Desktop/ServiceCatalog.cs' = 'AE973A0FBE39EE38273121538B7ABDF6603B356993BC0B872D01DA82B9862A6E'
-        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '403E7B572A858CCB07A12EE1DD419C15DA19119E9DE028F517F762C3B06DC213'
+        'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'B0C93E415C1012145D855DD0829A9ED584A0849BA26A2886617C20E92C285374'
+        'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'CDFD1E8269E32DDA97902D3D76E6FEDB32468750C71C38F84292F82F782F1724'
+        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '132856B188D90331348E5F72539B0BF1E3E25D85827E2D6502C7A9403F36CF24'
+        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = 'BB1C91F683C2184BC6ED7BFFA217B8EE4E6E39ECA43F9FD725462238AC28985C'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
-        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '355840FEE73019A3EA2B3CF22A956722357C23565A7EAB6EE1D3764EC05F5FDA'
+        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '5358E8B5E3FDE66BDC844B1F99EA5773BDF3EFDF047E0FBB3808A9554F11B349'
     }
     if ($servicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -24,7 +26,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '9B973F51264D3B50DDD1F4D2D5FE32A7B71B53E4FA8C48045524B6EFEDD04B39'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = '7EAE7DA3F32FE96BFB7F2225AC850B9EEBAAC494D528594E2A9C77C4B0B9AE71'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = '93189F31A9B473EA02D26E1793B052C002831FA04ABA4742BEC2FDFC687FE452'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'E4DF610340F92FA31D69B4D1F3FDEB6D0DB3593AB6D902BB338DA0DDEA57F136'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '128644C7FA7688ADC53808903A8929F5066055C726CF67E8E3B7C7E5FFC1E11D'
     }

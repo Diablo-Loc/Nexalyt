@@ -121,7 +121,7 @@ internal static class WindowsRepair
         for (var part = exe; part is not null; part = Path.GetDirectoryName(part))
         { if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) { throw new IOException("Repair package có đường dẫn chuyển hướng."); } }
     }
-    private static void ProtectedPath(string path, bool directory)
+    internal static void ProtectedPath(string path, bool directory)
     {
         var security = directory ? (FileSystemSecurity)new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl();
         var descriptor = new RawSecurityDescriptor(security.GetSecurityDescriptorBinaryForm(), 0);
