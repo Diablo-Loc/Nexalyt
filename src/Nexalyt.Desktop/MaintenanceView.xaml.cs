@@ -7,6 +7,61 @@ public partial class MaintenanceView : UserControl
 {
     private readonly MaintenanceViewModel _model;
     internal MaintenanceView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += LoadAutoScope; }
+    // View-only adaptation: stack the consent card on narrow windows, keep steps readable.
+    private void RefreshLayoutChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (RefreshTop is null || RefreshScope is null || RefreshHero is null) { return; }
+        var narrow = RefreshLayout.ActualWidth < 850;
+        Grid.SetColumn(RefreshScope, narrow ? 0 : 1);
+        Grid.SetRow(RefreshScope, narrow ? 1 : 0);
+        Grid.SetColumnSpan(RefreshHero, narrow ? 2 : 1);
+        Grid.SetColumnSpan(RefreshScope, narrow ? 2 : 1);
+        RefreshHero.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
+        RefreshArtwork.Visibility = RefreshLayout.ActualWidth < 560 ? Visibility.Collapsed : Visibility.Visible;
+        RefreshArtwork.Width = RefreshLayout.ActualWidth < 1120 ? 110 : 154;
+        if (FindStepsPanel(RefreshLayout) is { } steps) { steps.Columns = RefreshLayout.ActualWidth < 560 ? 1 : narrow ? 2 : 4; }
+    }
+    private void CleanerLayoutChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (CleanerBody is null || CleanerOptions is null || CleanerFilePanel is null) { return; }
+        var narrow = CleanerLayout.ActualWidth < 900;
+        Grid.SetColumn(CleanerOptions, narrow ? 0 : 1);
+        Grid.SetRow(CleanerOptions, narrow ? 1 : 0);
+        Grid.SetColumnSpan(CleanerFilePanel, narrow ? 2 : 1);
+        Grid.SetColumnSpan(CleanerOptions, narrow ? 2 : 1);
+        CleanerFilePanel.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
+        CleanerMetrics.Columns = CleanerLayout.ActualWidth < 540 ? 1 : 3;
+    }
+    private void AppsLayoutChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (AppsBody is null || StartupPanel is null || InstalledAppsPanel is null) { return; }
+        var narrow = AppsLayout.ActualWidth < 950;
+        Grid.SetColumn(InstalledAppsPanel, narrow ? 0 : 1);
+        Grid.SetRow(InstalledAppsPanel, narrow ? 1 : 0);
+        Grid.SetColumnSpan(StartupPanel, narrow ? 2 : 1);
+        Grid.SetColumnSpan(InstalledAppsPanel, narrow ? 2 : 1);
+        StartupPanel.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
+    }
+    private void RepairLayoutChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (RepairBody is null || RepairChoicePanel is null || RepairOutputPanel is null) { return; }
+        var narrow = RepairLayout.ActualWidth < 880;
+        Grid.SetColumn(RepairOutputPanel, narrow ? 0 : 1);
+        Grid.SetRow(RepairOutputPanel, narrow ? 1 : 0);
+        Grid.SetColumnSpan(RepairChoicePanel, narrow ? 2 : 1);
+        Grid.SetColumnSpan(RepairOutputPanel, narrow ? 2 : 1);
+        RepairChoicePanel.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
+    }
+    private static System.Windows.Controls.Primitives.UniformGrid? FindStepsPanel(DependencyObject parent)
+    {
+        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, index);
+            if (child is System.Windows.Controls.Primitives.UniformGrid grid) { return grid; }
+            if (FindStepsPanel(child) is { } found) { return found; }
+        }
+        return null;
+    }
     private async void LoadAutoScope(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is not null) { await _model.LoadAutoScopeAsync(); } }
     private async void SaveAutoScope(object sender, RoutedEventArgs args) => await _model.SaveAutoScopeAsync();
     private async void StartAuto(object sender, RoutedEventArgs args) => await _model.StartAutoAsync();
