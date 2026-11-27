@@ -10,6 +10,13 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--performance-tuning-trial", var tuningTrialId, var tuningPlanId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await PerformanceTuningTrial.RunAsync(tuningTrialId, tuningPlanId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { MessageBox.Show("Lượt thử đã dừng; không tự đổi quyền hoặc chạy lại. " + error.GetType().Name, "Nexalyt · kiểm chứng 05D"); Shutdown(7); }
+            return;
+        }
         if (e.Args.Length > 0 && e.Args[0] == "--windows-repair-helper")
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

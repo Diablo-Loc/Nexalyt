@@ -24,7 +24,11 @@ internal static class PowerPlanTools
     private static Process? _unconfirmed;
     internal static readonly PowerSetting[] Settings = [
         new("cpu-max-ac", "Trạng thái bộ xử lý tối đa khi cắm điện", Guid.Parse("54533251-82be-4824-96c1-47b60b740d00"), Guid.Parse("bc5038f7-23e0-4960-96da-33abaf5935ec"), 1, 100, "%"),
-        new("display-ac", "Tắt màn hình khi cắm điện", Guid.Parse("7516b95f-f776-4464-8c53-06167f40cc99"), Guid.Parse("3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e"), 0, 7200, "giây · 0 = không tự tắt")
+        new("display-ac", "Tắt màn hình khi cắm điện", Guid.Parse("7516b95f-f776-4464-8c53-06167f40cc99"), Guid.Parse("3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e"), 0, 7200, "giây · 0 = không tự tắt"),
+        new("cpu-min-ac", "Trạng thái bộ xử lý tối thiểu khi cắm điện", Guid.Parse("54533251-82be-4824-96c1-47b60b740d00"), Guid.Parse("893dee8e-2bef-41e0-89c6-b55d0929964c"), 0, 100, "% · tăng có thể tăng điện/nhiệt; không được vượt mức tối đa"),
+        new("cpu-boost-ac", "Expert · chính sách CPU Boost khi cắm điện", Guid.Parse("54533251-82be-4824-96c1-47b60b740d00"), Guid.Parse("be337238-0d82-4146-a960-4f3749d470c7"), 0, 6, "0 tắt · 1 bật · 2 aggressive · 3 efficient enabled · 4 efficient aggressive · 5 aggressive at guaranteed · 6 efficient aggressive at guaranteed; phụ thuộc CPU/OEM, có thể tăng nhiệt/giảm tốc độ"),
+        new("sleep-ac", "Ngủ sau khi cắm điện và không hoạt động", Guid.Parse("238c9fa8-0aad-41ed-83f4-97be242c8f20"), Guid.Parse("29f6c1db-86da-48c5-9fdb-f2b67b1f44da"), 0, 14400, "giây · 0 = không tự ngủ; ảnh hưởng tác vụ dài, không thay hibernate"),
+        new("usb-suspend-ac", "Expert · USB selective suspend khi cắm điện", Guid.Parse("2a737441-1930-4402-8d77-b2bebba308a3"), Guid.Parse("48e6b7a6-50f5-4782-a5d4-53bb8f07e226"), 0, 1, "0 tắt · 1 bật; mặc định nên giữ cấu hình Windows, chỉ đổi để điều tra thiết bị USB; có thể tăng điện năng khi tắt")
     ];
     internal static PowerSetting Setting(string id) => Settings.SingleOrDefault(s => s.Id == id) ?? throw new IOException("PowerSettingOutsideCatalog");
     private static async Task<string> Drain(StreamReader reader)
@@ -89,7 +93,13 @@ internal static class PowerPlanTools
     internal static Task<Guid> Active() => ActiveCore();
     private static async Task<Guid> ActiveCore() => ParseActive(await Run("/getactivescheme"));
     internal static async Task<IReadOnlyList<PowerPlanRow>> List() => ParseList(await Run("/list"));
-    private static Task<string> Query(Guid plan, Guid? subgroup = null) => plan == Guid.Empty ? throw new IOException("PowerGuidRejected") : subgroup is { } group ? Run("/query", plan.ToString("D"), group.ToString("D")) : Run("/query", plan.ToString("D"));
+    private static Task<string> Query(Guid plan, Guid? subgroup = null) => plan == Guid.Empty ? throw new IOException("PowerGuidRejected") : subgroup is { } group ? Run("/qh", plan.ToString("D"), group.ToString("D")) : Run("/query", plan.ToString("D"));
+    private static async Task CheckCpuRange(Guid plan, string setting, uint value)
+    {
+        if (setting is not ("cpu-min-ac" or "cpu-max-ac")) { return; }
+        var other = await ReadSetting(plan, setting == "cpu-min-ac" ? "cpu-max-ac" : "cpu-min-ac");
+        if (setting == "cpu-min-ac" ? value > other.Ac : value < other.Ac) { throw new IOException("Mức CPU tối thiểu không được vượt mức tối đa; đọc lại cả hai thông số."); }
+    }
     internal static PowerSettingState ParseSetting(string text, PowerSetting setting)
     {
         var index = text.IndexOf(setting.Setting.ToString("D"), StringComparison.OrdinalIgnoreCase); if (index < 0) { throw new IOException("PowerSettingNotExposed"); }
@@ -107,7 +117,7 @@ internal static class PowerPlanTools
         var definition = Setting(setting); var before = await ReadSetting(plan, setting);
         var receipt = new PowerReceipt(1, operation, plan, active, "", "", setting, before, value, DateTimeOffset.UtcNow, inactiveOnly); Validate(receipt);
         if (value == before.Ac || inactiveOnly && plan == active || before.Ac < definition.Minimum || before.Ac > definition.Maximum) { throw new IOException("PowerValueUnchangedOrUnsupported"); }
-        return receipt;
+        await CheckCpuRange(plan, setting, value); return receipt;
     }
     internal static void Validate(PowerReceipt receipt)
     {
@@ -137,7 +147,9 @@ internal static class PowerPlanTools
             if (receipt.Operation == "Switch") { await Run("/setactive", (restore ? receipt.BeforeActive : receipt.Plan).ToString("D")); if (await Active() != (restore ? receipt.BeforeActive : receipt.Plan)) { throw new IOException("PowerSwitchReadbackUnverified"); } }
             else
             {
-                var s = Setting(receipt.SettingId); await Run("/setacvalueindex", receipt.Plan.ToString("D"), s.Subgroup.ToString("D"), s.Setting.ToString("D"), (restore ? receipt.Before!.Ac : receipt.After).ToString(CultureInfo.InvariantCulture));
+                var s = Setting(receipt.SettingId); var target = restore ? receipt.Before!.Ac : receipt.After;
+                await CheckCpuRange(receipt.Plan, receipt.SettingId, target);
+                await Run("/setacvalueindex", receipt.Plan.ToString("D"), s.Subgroup.ToString("D"), s.Setting.ToString("D"), target.ToString(CultureInfo.InvariantCulture));
                 var after = await ReadSetting(receipt.Plan, receipt.SettingId);
                 if (after.Ac != (restore ? receipt.Before!.Ac : receipt.After) || after.Dc != receipt.Before!.Dc || after.Fingerprint != receipt.Before.Fingerprint || await Active() != receipt.BeforeActive) { throw new IOException("PowerReadbackUnverified"); }
             }

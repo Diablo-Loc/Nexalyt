@@ -2,13 +2,15 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
-    # Phase05D owner scope: three fixed HKCU preferences, durable pre-write receipt and exact restore;
+    # Phase05D owner scope: fixed HKCU preference catalog, durable pre-write receipt and exact restore;
     # fixed protected System32 powercfg only, bounded output/lifetime, no shell/UAC/driver or security change.
     # Trial changes only an explicitly supplied owned inactive plan and fresh HKCU fixture; never the active plan.
+    # Expanded fixed catalog and /qh inspection; trial role requires consent and exact owned inactive clone, creates fresh GUID HKCU keys only.
     $tuningPins = @{
-        'src/Nexalyt.Desktop/WindowsTweaks.cs' = 'A5BA2EF0983012EC98CCA13676A905AFA46D984C6D9FF04A85D55B88F3F97D9C'
-        'src/Nexalyt.Desktop/PowerPlanTools.cs' = 'EDB03061DAC09B24A26C318CDCC5F586F88179353977719EFF2BD40D312FED67'
-        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '57715811BDC2F8918FEF2C21754E06C6925608DF1E8ACCDD6CBA1622E63798A9'
+        'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'
+        'src/Nexalyt.Desktop/WindowsTweaks.cs' = 'A4B60144968DF79B13FFCBFB67FD378AB22225D70DCAC39BBBEFBFAA7A7F5808'
+        'src/Nexalyt.Desktop/PowerPlanTools.cs' = '96BA8F57824E661228D5C92954B733E2C060E404A7B0EA75222BDAFB577843F6'
+        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '946F160F7109CF0EF16221EA78D81827C3691A37F36FB33FDF72100BB5B06F1A'
     }
     if ($tuningPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")

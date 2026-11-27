@@ -1,12 +1,58 @@
 using System.IO;
 using Microsoft.Win32;
 using Nexalyt.Desktop;
+using System.Windows.Controls;
+using System.Windows.Data;
 
 namespace Nexalyt.Tests;
 
 [TestClass]
 public sealed class PerformanceTuningTests
 {
+    [STATestMethod]
+    public void SelectingAndFilteringTwowayBoundRowsDoesNotRecreateItemsOrLoop()
+    {
+        using var model = new MaintenanceViewModel();
+        var rows = WindowsTweaks.Catalog.Select(d => new TweakRow(d, new TweakState(true, 0, new string('A', 64), "Fixture only"))).ToArray();
+        model.SetTweakRows(rows);
+        var grid = new DataGrid { DataContext = model, AutoGenerateColumns = false };
+        grid.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(nameof(model.VisibleTweakRows)));
+        grid.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding(nameof(model.TweakSelected)) { Mode = BindingMode.TwoWay });
+        var items = grid.ItemsSource; var changes = 0;
+        model.PropertyChanged += (_, _) => { if (++changes > 200) { throw new InvalidOperationException("Binding notification loop"); } };
+        grid.SelectedItem = rows[0]; Assert.AreEqual(rows[0], model.TweakSelected); Assert.AreSame(items, grid.ItemsSource);
+        model.PowerPlan = new(Guid.NewGuid(), "Fixture"); Assert.AreEqual(rows[0], grid.SelectedItem); Assert.AreSame(items, grid.ItemsSource);
+        model.TweakFilter = "no-such-preference"; Assert.AreEqual(0, grid.Items.Count); Assert.IsNull(model.TweakSelected);
+        model.TweakFilter = "EnableTransparency"; Assert.AreEqual(1, grid.Items.Count);
+        grid.SelectedItem = rows.Single(r => r.Definition.Id == "transparency"); Assert.AreEqual("transparency", model.TweakSelected?.Definition.Id);
+    }
+    [TestMethod]
+    public void ExpandedPreferencesRestorePresentValuesAndPreserveControl()
+    {
+        var id = Guid.NewGuid().ToString("N"); var path = @"Software\Nexalyt.Tests\Tuning-" + id;
+        var ledger = Path.Combine(Path.GetTempPath(), "NXC-Fixture-Tuning-" + id);
+        using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        try
+        {
+            using var key = root.CreateSubKey(path, true); key.SetValue("Control", "untouched", RegistryValueKind.String);
+            foreach (var definition in WindowsTweaks.Catalog)
+            {
+                key.SetValue(definition.ValueName, 1, RegistryValueKind.DWord);
+                var before = WindowsTweaks.ReadCore(key, definition.ValueName);
+                var receipt = new TweakReceipt(1, definition.Id, before, 0, DateTimeOffset.UtcNow);
+                Assert.AreEqual("Completed", WindowsTweaks.Change(receipt, false, ledger, key).State);
+                Assert.AreEqual("Completed", WindowsTweaks.Change(receipt, true, ledger, key).State);
+                Assert.AreEqual(before, WindowsTweaks.ReadCore(key, definition.ValueName));
+                Assert.AreEqual("untouched", key.GetValue("Control"));
+            }
+            Assert.AreEqual(0, WindowsTweaks.Pending(ledger).Count);
+        }
+        finally
+        {
+            if (path.StartsWith(@"Software\Nexalyt.Tests\Tuning-", StringComparison.Ordinal)) { root.DeleteSubKeyTree(path, false); }
+            if (Directory.Exists(ledger)) { SafeCleanerTests.RemoveFixture(ledger); }
+        }
+    }
     [TestMethod]
     public async Task ExplicitOwnedInactivePlanRoundtrip()
     {
