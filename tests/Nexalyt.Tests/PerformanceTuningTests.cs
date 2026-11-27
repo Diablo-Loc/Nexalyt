@@ -142,6 +142,9 @@ public sealed class PerformanceTuningTests
         var after = PowerPlanTools.ParseSetting(text.Replace("AC 0x00000064", "AC 0x00000063", StringComparison.Ordinal), setting);
         Assert.AreEqual(99u, after.Ac); Assert.AreEqual(before.Fingerprint, after.Fingerprint);
         Assert.AreNotEqual(before.Fingerprint, PowerPlanTools.ParseSetting(text.Replace("DC 0x00000032", "DC 0x00000031", StringComparison.Ordinal), setting).Fingerprint);
+        Assert.AreEqual(PowerPlanTools.VerificationSignature(text, setting), PowerPlanTools.VerificationSignature(text.Replace("AC 0x00000064", "AC 0x00000063", StringComparison.Ordinal), setting));
+        Assert.AreNotEqual(PowerPlanTools.VerificationSignature(text, setting), PowerPlanTools.VerificationSignature(text.Replace("DC 0x00000032", "DC 0x00000031", StringComparison.Ordinal), setting));
+        Assert.AreNotEqual(PowerPlanTools.VerificationSignature(text, setting), PowerPlanTools.VerificationSignature(text + "\nUnrelated setting changed", setting));
         Assert.Throws<IOException>(() => PowerPlanTools.ParseSetting("No matching source", setting));
         var guid = Guid.NewGuid(); Assert.AreEqual(guid, PowerPlanTools.ParseActive("Gói: " + guid));
         Assert.Throws<IOException>(() => PowerPlanTools.ParseActive(guid + " " + Guid.NewGuid()));

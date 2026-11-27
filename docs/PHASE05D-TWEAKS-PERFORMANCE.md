@@ -157,3 +157,53 @@ used even in that fixture. The real short EXE review performed reads/preparation
 only. Independent readback retained missing GlobalUserDisabled, Transparency 1 and
 active Balanced. UI/collector/powercfg all exited. Effect verification remains
 pending owner approval; 05D is not closed.
+
+## Owner-approved real preference and active-plan trials — 2026-11-27
+
+The owner approved two separate reversible trials on the Explorer-launched normal
+Release EXE. Each used the production preview, confirmation, durable original
+receipt, apply/readback and recovery flow. No additional trial remains authorized.
+
+- Transparency: actual DWORD 1 -> 0 -> 1. Journal Completed timestamps in
+  Asia/Saigon were 23:33:44 and 23:34:41 (about 57 seconds). Independent reads
+  confirmed both changed and restored values. Start was observed over the same
+  background, but no clear visual difference was established. No Explorer restart,
+  logout or additional preference-broadcast API was used. This qualifies stored
+  preference/recovery, not its visible effect on this Windows build.
+- Balanced CPU maximum AC: 100 -> 99 -> 100 percent, with explicit same-plan
+  reactivation selected for apply and restore. Journal Completed timestamps were
+  23:36:14 and 23:37:15 (about 61 seconds). ReactivatedSamePlan entries precede
+  both completions. Independent powercfg readback confirmed AC 99 and DC 100
+  during the trial. Final complete /qh output exactly matched its baseline;
+  active Balanced GUID, DC, CPU minimum, Boost and other queried settings were
+  retained. This does not prove an effective clock, power, temperature or FPS
+  change: no controlled workload or sufficient comparable CPU sensor samples
+  were captured. No performance improvement is claimed.
+
+The optional same-plan reactivation defaults off, is explicit in both confirmation
+paths and is restricted to the already-active plan. A full /qh signature masks
+only the selected AC value; unrelated queried changes block the operation. It
+uses the existing fixed System32 powercfg runner and journal, without a new API,
+helper, driver, ACL change or general-purpose command path. Legacy receipts omit
+this optional flag and retain their serialization when false.
+
+Final independent readback at 23:37:38 confirmed Transparency 1, unchanged
+Personalize ACL, unchanged active plan and an exact whole-plan query match.
+Nexalyt, collector and powercfg were no longer running after normal close.
+The interaction exceeded the proposed three-minute combined window: first apply
+Completed to final restore Completed spanned about 3m31s, including the gap between
+trials. UI handling also exceeded the earlier five-minute session target. The
+values were restored and no trial was repeated; timing is not recorded as passed.
+
+Release build passed with zero warnings/errors. Focused checks passed five tests;
+one optional owned inactive-plan test was skipped without setup. Signature tests
+retain DC/unrelated settings while masking only the selected AC field. Repository
+and source-boundary checks passed. Evidence is local under
+artifacts/phase05d-effects-20261127/ (snapshots, production journal audit, logs and
+final UI screenshot). Installed UI DLL SHA-256:
+1C1C5EA470635FC8650BF7873CC3755EEFE7B10848C73AE4DAA720BF219EAA3B.
+Telemetry/collector were not replaced. Background Apps and its ACL remain untouched.
+
+05D remains In Progress: actual configuration/recovery is verified for these two
+items, while effective UX/performance behavior, other preferences and broader
+hardware/Windows qualification remain open. No Phase 05 tag or push.

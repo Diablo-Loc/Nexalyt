@@ -10,7 +10,8 @@ namespace Nexalyt.Desktop;
 internal sealed record PowerPlanRow(Guid Id, string Name) { public string Label => Name + " · " + Id.ToString("D"); }
 internal sealed record PowerSetting(string Id, string Name, Guid Subgroup, Guid Setting, uint Minimum, uint Maximum, string Unit);
 internal sealed record PowerSettingState(string Fingerprint, uint Ac, uint Dc);
-internal sealed record PowerReceipt(int Version, string Operation, Guid Plan, Guid BeforeActive, string BeforePlanHash, string TargetHash, string SettingId, PowerSettingState? Before, uint After, DateTimeOffset At, bool InactiveOnly = false)
+internal sealed record PowerReceipt(int Version, string Operation, Guid Plan, Guid BeforeActive, string BeforePlanHash, string TargetHash, string SettingId, PowerSettingState? Before, uint After, DateTimeOffset At, bool InactiveOnly = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Reactivate = false)
 {
     [System.Text.Json.Serialization.JsonIgnore] public string Label => Operation == "Switch" ? "Power Plan → " + Plan : PowerPlanTools.Setting(SettingId).Name + " · " + Plan;
 }
@@ -109,19 +110,29 @@ internal static class PowerPlanTools
         return new(StartupManager.Hash(fingerprint), uint.Parse(ac.Value.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture), uint.Parse(dc.Value.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
     }
     internal static async Task<PowerSettingState> ReadSetting(Guid plan, string setting) => ParseSetting(await Query(plan, Setting(setting).Subgroup), Setting(setting));
-    internal static async Task<PowerReceipt> Preview(Guid plan, string operation, string setting, uint value, bool inactiveOnly = false)
+    internal static string VerificationSignature(string text, PowerSetting setting)
+    {
+        var index = text.IndexOf(setting.Setting.ToString("D"), StringComparison.OrdinalIgnoreCase); if (index < 0) { throw new IOException("PowerSettingNotExposed"); }
+        var start = index + 36; var section = text[start..]; var next = Regex.Match(section, GuidPattern); if (next.Success) { section = section[..next.Index]; }
+        var values = Regex.Matches(section, @"0x[0-9a-fA-F]{8}"); if (values.Count < 2) { throw new IOException("PowerSettingValuesUnverified"); }
+        var ac = values[^2]; return StartupManager.Hash(text.Remove(start + ac.Index, ac.Length).Insert(start + ac.Index, "<AC>").Replace("\r\n", "\n"));
+    }
+    private static async Task<string> WholePlanSignature(Guid plan, string setting) => VerificationSignature(await Run("/qh", plan.ToString("D")), Setting(setting));
+    internal static async Task<PowerReceipt> Preview(Guid plan, string operation, string setting, uint value, bool inactiveOnly = false, bool reactivate = false)
     {
         WindowsTweaks.NormalAccount(); var active = await Active();
+        if (reactivate && operation != "Setting") { throw new IOException("Chỉ kích hoạt lại cùng gói khi sửa thông số của gói đang dùng."); }
         if (operation == "Switch") { if (plan == active) { throw new IOException("Gói này đang được dùng; không cần đổi."); } return new(1, operation, plan, active, StartupManager.Hash(await Query(active)), StartupManager.Hash(await Query(plan)), "", null, 0, DateTimeOffset.UtcNow); }
         if (operation != "Setting") { throw new IOException("PowerOperationRejected"); }
         var definition = Setting(setting); var before = await ReadSetting(plan, setting);
-        var receipt = new PowerReceipt(1, operation, plan, active, "", "", setting, before, value, DateTimeOffset.UtcNow, inactiveOnly); Validate(receipt);
+        var receipt = new PowerReceipt(1, operation, plan, active, reactivate ? await WholePlanSignature(plan, setting) : "", "", setting, before, value, DateTimeOffset.UtcNow, inactiveOnly, reactivate); Validate(receipt);
         if (value == before.Ac || inactiveOnly && plan == active || before.Ac < definition.Minimum || before.Ac > definition.Maximum) { throw new IOException("PowerValueUnchangedOrUnsupported"); }
         await CheckCpuRange(plan, setting, value); return receipt;
     }
     internal static void Validate(PowerReceipt receipt)
     {
         if (receipt.Version != 1 || receipt.Plan == Guid.Empty || receipt.BeforeActive == Guid.Empty || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10)) { throw new IOException("PowerReceiptRejected"); }
+        if (receipt.Reactivate && (receipt.Operation != "Setting" || receipt.InactiveOnly || receipt.Plan != receipt.BeforeActive || receipt.BeforePlanHash.Length != 64)) { throw new IOException("SameActivePlanRequiredForReactivation"); }
         if (receipt.Operation == "Switch") { if (receipt.BeforePlanHash.Length != 64 || receipt.TargetHash.Length != 64 || receipt.Plan == receipt.BeforeActive || receipt.InactiveOnly) { throw new IOException("PowerSwitchRejected"); } }
         else if (receipt.Operation == "Setting") { var s = Setting(receipt.SettingId); if (receipt.Before is null || receipt.Before.Fingerprint.Length != 64 || receipt.After < s.Minimum || receipt.After > s.Maximum || receipt.After == receipt.Before.Ac) { throw new IOException("PowerValueRejected"); } }
         else { throw new IOException("PowerOperationRejected"); }
@@ -140,6 +151,7 @@ internal static class PowerPlanTools
         {
             var current = await ReadSetting(receipt.Plan, receipt.SettingId);
             if (active != receipt.BeforeActive || receipt.InactiveOnly && active == receipt.Plan || current.Fingerprint != receipt.Before!.Fingerprint || current.Ac != (restore ? receipt.After : receipt.Before.Ac) || current.Dc != receipt.Before.Dc) { throw new IOException("PowerSettingChanged"); }
+            if (receipt.Reactivate && await WholePlanSignature(receipt.Plan, receipt.SettingId) != receipt.BeforePlanHash) { throw new IOException("OtherPowerSettingsChanged"); }
         }
         journal.Append("Authorized", evidence); journal.Append("Started", evidence);
         try
@@ -150,8 +162,14 @@ internal static class PowerPlanTools
                 var s = Setting(receipt.SettingId); var target = restore ? receipt.Before!.Ac : receipt.After;
                 await CheckCpuRange(receipt.Plan, receipt.SettingId, target);
                 await Run("/setacvalueindex", receipt.Plan.ToString("D"), s.Subgroup.ToString("D"), s.Setting.ToString("D"), target.ToString(CultureInfo.InvariantCulture));
+                if (receipt.Reactivate)
+                {
+                    if (await Active() != receipt.Plan || await WholePlanSignature(receipt.Plan, receipt.SettingId) != receipt.BeforePlanHash) { throw new IOException("PowerPlanChangedBeforeReactivation"); }
+                    await Run("/setactive", receipt.Plan.ToString("D")); journal.Append("ReactivatedSamePlan", evidence);
+                }
                 var after = await ReadSetting(receipt.Plan, receipt.SettingId);
                 if (after.Ac != (restore ? receipt.Before!.Ac : receipt.After) || after.Dc != receipt.Before!.Dc || after.Fingerprint != receipt.Before.Fingerprint || await Active() != receipt.BeforeActive) { throw new IOException("PowerReadbackUnverified"); }
+                if (receipt.Reactivate && await WholePlanSignature(receipt.Plan, receipt.SettingId) != receipt.BeforePlanHash) { throw new IOException("OtherPowerSettingsChangedAfterReactivation"); }
             }
             journal.Append("Completed", evidence); return new(DateTimeOffset.UtcNow, restore ? RestoreAction : Action, "Completed", "Cấu hình đã đọc lại khớp; tác động hiệu năng chưa đo. " + receipt.Label);
         }

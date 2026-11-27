@@ -31,7 +31,7 @@
     <TextBlock Text="Không mặc định High Performance. Thay gói hoặc giới hạn CPU có thể đổi nhiệt độ, độ ồn, pin và tốc độ; cần benchmark cùng cảnh trước/sau." Margin="0,10,0,14" TextWrapping="Wrap"/>
     <ComboBox ItemsSource="{Binding PowerPlans}" SelectedItem="{Binding PowerPlan,Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" AutomationProperties.Name="Power Plan được chọn"/>
     <WrapPanel Margin="0,12,0,0"><ComboBox ItemsSource="{Binding PowerOperations}" SelectedIndex="{Binding PowerOperation,Mode=TwoWay}" Width="250" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" Margin="0,0,12,8" AutomationProperties.Name="Thao tác Power Plan"/><Button Content="Xem trước &amp; xác nhận…" Click="ApplyPower" Style="{DynamicResource Action}" IsEnabled="{Binding CanPowerPreview}"/></WrapPanel>
-    <TextBlock Text="{Binding PowerStatus}" Foreground="#7AE1EA" Margin="0,8,0,0" TextWrapping="Wrap"/>
+    <CheckBox Content="Kích hoạt lại đúng cùng gói đang dùng sau áp dụng và khôi phục" IsChecked="{Binding PowerReactivate,Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#D6EAF7" Margin="0,8,0,0"/><TextBlock Text="{Binding PowerStatus}" Foreground="#7AE1EA" Margin="0,8,0,0" TextWrapping="Wrap"/>
    </StackPanel></Border>
    <Border Style="{DynamicResource DeepCard}" Margin="0,12,0,0"><StackPanel>
     <TextBlock Text="Thông số nâng cao · AC (cắm điện)" FontSize="18" FontWeight="SemiBold" Foreground="#EEF5FF"/>

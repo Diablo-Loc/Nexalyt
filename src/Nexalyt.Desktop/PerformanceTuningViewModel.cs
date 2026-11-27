@@ -39,6 +39,7 @@ internal sealed partial class MaintenanceViewModel
     public PowerSetting PowerSetting { get; set; } = PowerPlanTools.Settings[0];
     public IReadOnlyList<string> PowerOperations { get; } = ["Dùng gói này", "Sửa thông số khi cắm điện"];
     public int PowerOperation { get; set; }
+    public bool PowerReactivate { get; set; }
     public string PowerTarget { get; set; } = "100";
     public string PowerStatus { get; private set; } = "Chưa đọc Power Plan. Không tự tạo gói High Performance hoặc thay gói đang dùng.";
     public string PowerCurrent { get; private set; } = "Chưa xác định";
@@ -136,8 +137,8 @@ internal sealed partial class MaintenanceViewModel
         if (!CanPowerPreview || PowerPlan is not { } plan) { return null; }
         uint value = 0;
         if (PowerOperation != 0 && !uint.TryParse(PowerTarget, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out value)) { PowerStatus = "Nhập số nguyên theo đơn vị của thông số đã chọn."; TuningNotify(); return null; }
-        var operation = PowerOperation; var setting = PowerSetting; SetBusy(true);
-        try { var work = Task.Run(() => PowerPlanTools.Preview(plan.Id, operation == 0 ? "Switch" : "Setting", setting.Id, value)); _active = work; return await work; }
+        var operation = PowerOperation; var setting = PowerSetting; var reactivate = PowerReactivate; SetBusy(true);
+        try { var work = Task.Run(() => PowerPlanTools.Preview(plan.Id, operation == 0 ? "Switch" : "Setting", setting.Id, value, reactivate: reactivate)); _active = work; return await work; }
         catch (Exception e) when (TuningError(e)) { PowerStatus = e is IOException ? e.Message : "Chưa kiểm tra được Power Plan; không áp dụng."; return null; }
         finally { _active = null; SetBusy(false); TuningNotify(); }
     }
