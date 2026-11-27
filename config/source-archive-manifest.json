@@ -270,6 +270,13 @@
     "src/Nexalyt.Desktop/DeepStorageView.xaml",
     "src/Nexalyt.Desktop/DeepStorageView.xaml.cs",
     "src/Nexalyt.Desktop/DeepStorageViewModel.cs",
-    "tests/Nexalyt.Tests/DeepStorageTests.cs"
+    "tests/Nexalyt.Tests/DeepStorageTests.cs",
+    "src/Nexalyt.Desktop/UninstallAnalysis.cs",
+    "src/Nexalyt.Desktop/UninstallRegistry.cs",
+    "src/Nexalyt.Desktop/UninstallerViewModel.cs",
+    "src/Nexalyt.Desktop/UninstallerView.xaml",
+    "src/Nexalyt.Desktop/UninstallerView.xaml.cs",
+    "tests/Nexalyt.Tests/UninstallerTests.cs",
+    "docs/PHASE05B-UNINSTALLER.md"
   ]
 }

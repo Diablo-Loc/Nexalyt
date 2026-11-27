@@ -7,6 +7,12 @@ namespace Nexalyt.Desktop;
 public partial class DeepStorageView : UserControl
 {
     private readonly MaintenanceViewModel _model;
+    private UninstallerView? _uninstaller;
+    private void ToolChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (_model is null || UninstallerTab is null || !UninstallerTab.IsSelected || _uninstaller is not null) { return; }
+        _uninstaller = new UninstallerView(_model, ConfirmCleanup); UninstallerHost.Content = _uninstaller;
+    }
     internal DeepStorageView(MaintenanceViewModel model)
     {
         InitializeComponent(); _model = model; DataContext = model;
@@ -25,6 +31,10 @@ public partial class DeepStorageView : UserControl
     private async void PreviewDeep(object sender, RoutedEventArgs args)
     {
         var plan = await _model.PreviewDeepAsync(); if (plan is null) { return; }
+        if (ConfirmCleanup(plan)) { await _model.ExecuteDeepAsync(plan); }
+    }
+    internal bool ConfirmCleanup(CleanerPlan plan)
+    {
         var owner = Window.GetWindow(this);
         var dialog = new Window { Owner = owner, Title = "Xem trước Deep Storage · xóa vĩnh viễn", Width = Math.Min(800, owner.ActualWidth * .9), Height = Math.Min(640, owner.ActualHeight * .85), WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = System.Windows.Media.Brushes.MidnightBlue };
         var grid = new Grid { Margin = new Thickness(20) }; grid.RowDefinitions.Add(new() { Height = GridLength.Auto }); grid.RowDefinitions.Add(new()); grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -34,6 +44,6 @@ public partial class DeepStorageView : UserControl
         var cancel = new Button { Content = "Hủy", IsCancel = true, IsDefault = true, Style = (Style)FindResource("Action") };
         var execute = new Button { Content = "Xác nhận xóa vĩnh viễn", IsEnabled = plan.Targets.Count > 0, Style = (Style)FindResource("Action") };
         execute.Click += (_, _) => dialog.DialogResult = true; buttons.Children.Add(cancel); buttons.Children.Add(execute); Grid.SetRow(buttons, 2); grid.Children.Add(buttons); dialog.Content = grid;
-        if (dialog.ShowDialog() == true) { await _model.ExecuteDeepAsync(plan); }
+        return dialog.ShowDialog() == true;
     }
 }

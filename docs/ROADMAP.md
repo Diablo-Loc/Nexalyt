@@ -118,3 +118,6 @@ Owner-approved four-page polish and focused final Release review are complete. S
 ## Phase 05 execution order and UI placement — 2026-11-27
 
 Owner authorized **05A Deep Storage → 05B Advanced Uninstaller → 05C Services & Autoruns → 05D Tweaks & Performance → 05E Smart Optimize & Final Review**. Owner then explicitly chose a separate main navigation item **Tối ưu chuyên sâu**, next to Maintenance, for the new tool UI. Preserve the approved Phase 04 five-tab layout and task backends. Shared History and the existing Refresh/Auto Maintenance pipeline remain authoritative; no second optimizer/cleaner/history engine. The first implemented increment is [05A Deep Storage](PHASE05A-DEEP-STORAGE.md). Phase 05 is In Progress, not Conditional Complete; other groups remain future work, no new tag or push.
+
+
+05B now includes an evidence-led Uninstaller increment within the advanced sidebar item: pre/post official-uninstall workflow, selected-file cleanup through SafeCleaner and narrowly scoped backed-up HKCU App Paths default-value cleanup/conditional restore. See [05B scope and evidence](PHASE05B-UNINSTALLER.md). This is not broad Registry ownership detection or Phase 05 closure; 05C–05E remain unimplemented.

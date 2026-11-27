@@ -4,9 +4,12 @@ function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
     # Phase04 owner-approved fixed DISM/SFC helper and account StartupApproved metadata only.
     # No arbitrary command, Run deletion, machine-wide writes, automatic repair or privilege inheritance.
+    # Phase05B reviewed scope: read-only Uninstall/App Paths evidence; explicit HKCU App Paths default-value deletion/restore only, journal before effect. No UninstallString, arbitrary command, HKLM write or key-tree deletion.
     $repairStartupPins = @{
+        'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'A5B9904903AFF9489EAFBFE936CCE4D91CFD9F98F62DB322BDF45A231A9E8586'
+        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'B1F00B5C32918B870BA1C41FAEE10A5B3C9ED3679895A29E872E0E15C0E92900'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = '7EAE7DA3F32FE96BFB7F2225AC850B9EEBAAC494D528594E2A9C77C4B0B9AE71'
-        'src/Nexalyt.Desktop/StartupManager.cs' = '03B4D5680FAD82149E30C64F2B54421179109204E1350705BD4C748D85FC29E1'
+        'src/Nexalyt.Desktop/StartupManager.cs' = 'E4DF610340F92FA31D69B4D1F3FDEB6D0DB3593AB6D902BB338DA0DDEA57F136'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '128644C7FA7688ADC53808903A8929F5066055C726CF67E8E3B7C7E5FFC1E11D'
     }
     if ($repairStartupPins.ContainsKey($RelativePath)) {

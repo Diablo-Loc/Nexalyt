@@ -11,7 +11,13 @@ internal sealed record StartupItem(string Name, string Source, string Command, s
 {
     public string Action => State == "Đang bật" ? "Tắt mục đã chọn…" : "Bật mục đã chọn…";
 }
-internal sealed record InstalledApplication(string Name, string Version, string Publisher, string Source);
+internal sealed record InstalledApplication(string Name, string Version, string Publisher, string Source)
+{
+    public string EntryId { get; init; } = "";
+    public string InstallLocation { get; init; } = "";
+    public string DisplayIcon { get; init; } = "";
+    public bool RealEntry => EntryId.Length > 0;
+}
 internal sealed record StartupReceipt(string Name, string CommandHash, string Before, string After);
 // Only the current user's existing, recognized StartupApproved state may change. Run commands are never written, deleted or executed.
 internal static class StartupManager
@@ -139,7 +145,7 @@ internal static class StartupManager
         }
         return null;
     }
-    internal static IReadOnlyList<InstalledApplication> Applications()
+    internal static IReadOnlyList<InstalledApplication> Applications(bool preserveSources = false)
     {
         var rows = new List<InstalledApplication>();
         foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
@@ -150,15 +156,16 @@ internal static class StartupManager
             {
                 using var root = RegistryKey.OpenBaseKey(hive, view); using var uninstall = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
                 if (uninstall is null) { continue; }
-                foreach (var name in uninstall.GetSubKeyNames().Take(512))
+                var names = uninstall.GetSubKeyNames(); if (names.Length > 512 && preserveSources) { rows.Add(new("Nguồn vượt 512 mục · kiểm kê một phần", "—", "—", hive + " · " + view)); }
+                foreach (var name in names.Take(512))
                 {
                     using var item = uninstall.OpenSubKey(name); if (item?.GetValue("DisplayName") is not string display || display.Length > 512) { continue; }
-                    rows.Add(new(display, item.GetValue("DisplayVersion") as string ?? "—", item.GetValue("Publisher") as string ?? "Chưa xác định", hive + " · " + view));
+                    rows.Add(new(display, item.GetValue("DisplayVersion") as string ?? "—", item.GetValue("Publisher") as string ?? "Chưa xác định", hive + " · " + view) { EntryId = hive + "|" + view + "|" + name, InstallLocation = item.GetValue("InstallLocation", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "", DisplayIcon = item.GetValue("DisplayIcon", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "" });
                 }
             }
             catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException) { rows.Add(new("Nguồn ứng dụng chưa đọc được", "—", "—", hive + " · " + view)); }
         }
         }
-        return rows.DistinctBy(row => (row.Name, row.Version, row.Publisher)).OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        return (preserveSources ? rows : rows.DistinctBy(row => (row.Name, row.Version, row.Publisher))).OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
 }

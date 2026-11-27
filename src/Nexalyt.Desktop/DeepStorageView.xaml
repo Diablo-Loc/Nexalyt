@@ -8,8 +8,9 @@
  </UserControl.Resources>
  <Grid Margin="4"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
   <DockPanel Margin="0,0,0,14"><Button Content="Lịch sử bảo trì →" Click="ShowHistory" Style="{StaticResource Action}" DockPanel.Dock="Right"/><StackPanel><TextBlock Text="Tối ưu chuyên sâu" FontSize="28" FontWeight="SemiBold" Foreground="#EEF5FF"/><TextBlock Text="Hiểu dữ liệu · chọn đúng tác vụ · kiểm chứng tác động" Margin="0,5,0,0"/></StackPanel></DockPanel>
-  <WrapPanel Grid.Row="1" Margin="0,0,0,12"><Border Background="#0B4355" BorderBrush="#39CBE0" BorderThickness="1" CornerRadius="7" Padding="14,9" Margin="0,0,8,5"><TextBlock Text="Deep Storage" Foreground="#77EAF4" FontWeight="SemiBold"/></Border><TextBlock Text="Các công cụ nâng cao khác sẽ được bổ sung theo phạm vi được duyệt." VerticalAlignment="Center" FontSize="12"/></WrapPanel>
-  <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+  <TabControl Grid.Row="1" Grid.RowSpan="2" SelectionChanged="ToolChanged" Background="Transparent" BorderThickness="0">
+   <TabControl.Resources><Style TargetType="TabItem"><Setter Property="Foreground" Value="#BED5EA"/><Setter Property="FontSize" Value="14"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="Frame" Background="#152B41" BorderBrush="#2C4A64" BorderThickness="1" CornerRadius="7" Margin="0,0,10,12" Padding="16,10"><ContentPresenter ContentSource="Header"/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Frame" Property="Background" Value="#0B4355"/><Setter TargetName="Frame" Property="BorderBrush" Value="#39CBE0"/><Setter Property="Foreground" Value="#7BEAF2"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></TabControl.Resources>
+   <TabItem Header="Deep Storage" IsSelected="True">  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
    <Border Style="{StaticResource DeepCard}"><StackPanel>
     <TextBlock Text="Phân tích dung lượng ổ đĩa" Style="{StaticResource Title}"/>
     <TextBlock Text="Quét metadata trên các nguồn bạn chọn. Không tự xóa tệp, không coi thư mục lớn là rác." Margin="0,5,0,12"/>
@@ -27,5 +28,8 @@
    </StackPanel></Border>
    <Border Style="{StaticResource DeepCard}" Margin="0,12,0,0"><Expander Header="Nguồn dữ liệu, vùng bỏ qua &amp; ý nghĩa phân loại" Foreground="#B9D6EF"><StackPanel Margin="0,10,0,0"><TextBlock Text="Recommended / Safe chỉ là ứng viên có căn cứ ở Temp, không phải bảo đảm xóa an toàn. Review có thể là dữ liệu cá nhân hoặc game; cần xác nhận rõ. Protected không được dọn qua công cụ này."/><TextBlock Text="{Binding DeepDetails}" Margin="0,10,0,0"/><TextBlock Text="{Binding JournalStatus}" Foreground="#D8C394" Margin="0,10,0,0"/></StackPanel></Expander></Border>
   </StackPanel></ScrollViewer>
+ </TabItem>
+ <TabItem x:Name="UninstallerTab" Header="Gỡ ứng dụng chuyên sâu"><ContentControl x:Name="UninstallerHost"/></TabItem>
+ </TabControl>
  </Grid>
 </UserControl>
