@@ -14,8 +14,10 @@ internal sealed record FileRecoveryReceipt(int Version, Guid Id, string Group, s
 // Adjunct protected payload store; the existing MaintenanceJournal remains the only action/history ledger.
 internal static class UninstallFileRecovery
 {
-    internal const long MaximumFileBytes = 8 * 1024 * 1024;
-    internal const long MaximumPlanBytes = 64 * 1024 * 1024;
+    internal const long MaximumFileBytes = 4L * 1024 * 1024 * 1024;
+    internal const long MaximumPlanBytes = MaximumFileBytes; // Disk quota, not an in-memory payload budget.
+    private const int ChunkBytes = 1024 * 1024;
+    private const long FreeReserve = 256L * 1024 * 1024;
     internal const string Action = "Ứng dụng · bản khôi phục tệp";
     private const string RestoreAction = "Ứng dụng · khôi phục tệp";
     private const string Marker = "NXAPPFILE1:";
@@ -25,7 +27,7 @@ internal static class UninstallFileRecovery
     private static string Evidence(FileRecoveryReceipt r) => Marker + JsonSerializer.Serialize(r);
     private static void Validate(FileRecoveryReceipt r)
     {
-        if (r.Version != 1 || r.Id == Guid.Empty || !DeepStorage.IsGroup(r.Group) || !CleanerFileAccess.Component(r.Name) || r.Bytes is < 0 or > MaximumFileBytes || r.Sha256.Length != 64 || !r.Sha256.All(char.IsAsciiHexDigit) || r.ParentIdentity.Length is 0 or > 1800 || Evidence(r).Length > 2800 || !DeepStorage.Classify(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), false, 0, DateTimeOffset.FromFileTime(r.Written), DateTimeOffset.UtcNow).CanRemove)
+        if (r.Version is not (1 or 2) || r.Id == Guid.Empty || !DeepStorage.IsGroup(r.Group) || !CleanerFileAccess.Component(r.Name) || r.Bytes is < 0 or > MaximumFileBytes || r.Sha256.Length != 64 || !r.Sha256.All(char.IsAsciiHexDigit) || r.ParentIdentity.Length is 0 or > 1800 || Evidence(r).Length > 2800 || !DeepStorage.Classify(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), false, 0, DateTimeOffset.FromFileTime(r.Written), DateTimeOffset.UtcNow).CanRemove)
         { throw new IOException("FileRecoveryReceiptRejected"); }
     }
     private static CleanerFileAccess OpenStore(string directory)
@@ -46,36 +48,81 @@ internal static class UninstallFileRecovery
         token.ThrowIfCancellationRequested(); var current = CleanerFileAccess.Query(source);
         if (!DeepStorage.IsGroup(target.Group) || current != target.Facts || !SafeCleaner.Regular(current) || current.Length > MaximumFileBytes) { throw new IOException("FileBackupTargetChangedOrTooLarge"); }
         CleanerFileAccess.RequireDefaultStream(source);
-        var content = new byte[checked((int)current.Length)];
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[ChunkBytes];
         try
         {
-            var offset = 0;
-            while (offset < content.Length) { token.ThrowIfCancellationRequested(); var count = RandomAccess.Read(source, content.AsSpan(offset), offset); if (count == 0) { throw new EndOfStreamException(); } offset += count; }
+            long offset = 0;
+            while (offset < current.Length)
+            {
+                token.ThrowIfCancellationRequested(); var count = RandomAccess.Read(source, buffer.AsSpan(0, (int)Math.Min(buffer.Length, current.Length - offset)), offset);
+                if (count == 0) { throw new EndOfStreamException(); }
+                hash.AppendData(buffer, 0, count); offset += count;
+            }
             if (CleanerFileAccess.Query(source) != current) { throw new IOException("FileChangedDuringBackup"); }
-            var receipt = new FileRecoveryReceipt(1, Guid.NewGuid(), target.Group, target.Name, target.RootIdentity, current.Length, current.Written, Convert.ToHexString(SHA256.HashData(content))); Validate(receipt);
+            var receipt = new FileRecoveryReceipt(2, Guid.NewGuid(), target.Group, target.Name, target.RootIdentity, current.Length, current.Written, Convert.ToHexString(hash.GetHashAndReset())); Validate(receipt);
             using var root = OpenStore(store ?? DefaultRoot); using var heldLock = root.Lock();
             long total = 0; var entries = 0;
+            var required = checked(current.Length + (current.Length / ChunkBytes + 1) * 4096 + 4096);
             foreach (var path in Directory.EnumerateFileSystemEntries(root.Path))
             {
                 if (++entries > 200) { throw new IOException("FileBackupQuotaReached"); }
                 var info = new FileInfo(path); if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) { throw new IOException("FileBackupStoreRejected"); }
-                total = checked(total + info.Length); if (total + content.Length * 2 + 32768 > 256 * 1024 * 1024) { throw new IOException("FileBackupQuotaReached"); }
+                total = checked(total + info.Length);
             }
-            var plain = JsonSerializer.SerializeToUtf8Bytes(new Payload(receipt, content)); byte[] encrypted;
-            try { encrypted = ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser); } finally { CryptographicOperations.ZeroMemory(plain); }
+            if (required > MaximumPlanBytes - total || new DriveInfo(Path.GetPathRoot(root.Path)!).AvailableFreeSpace < required + FreeReserve) { throw new IOException("FileBackupQuotaOrFreeSpace"); }
             using (var handle = root.RecoveryFile(receipt.Id.ToString("N") + ".nxmaint", true))
-            using (var file = new FileStream(handle, FileAccess.ReadWrite)) { file.Write(encrypted); file.Flush(true); }
-            var loaded = Read(root, receipt);
-            CryptographicOperations.ZeroMemory(loaded.Content);
+            using (var file = new FileStream(handle, FileAccess.ReadWrite))
+            using (var writer = new BinaryWriter(file, System.Text.Encoding.UTF8, true))
+            {
+                writer.Write(0x3246584E); offset = 0; long index = 0;
+                while (offset < current.Length)
+                {
+                    token.ThrowIfCancellationRequested(); var size = (int)Math.Min(buffer.Length, current.Length - offset);
+                    var used = 0; while (used < size) { var count = RandomAccess.Read(source, buffer.AsSpan(used, size - used), offset + used); if (count == 0) { throw new EndOfStreamException(); } used += count; }
+                    var plain = buffer.AsSpan(0, size).ToArray();
+                    try { var encrypted = ProtectedData.Protect(plain, ChunkEntropy(receipt, index++), DataProtectionScope.CurrentUser); writer.Write(encrypted.Length); writer.Write(encrypted); }
+                    finally { CryptographicOperations.ZeroMemory(plain); }
+                    offset += size;
+                }
+                writer.Flush(); file.Flush(true);
+            }
+            if (CleanerFileAccess.Query(source) != current) { throw new IOException("FileChangedDuringBackup"); }
+            using (var verify = root.RecoveryFile(receipt.Id.ToString("N") + ".nxmaint", false))
+            using (var file = new FileStream(verify, FileAccess.Read)) { ReadChunks(file, receipt, null, token); }
             if (journal is null) { using var ownJournal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), Action, StartupManager.Hash(Evidence(receipt))); ownJournal.Append("Completed", Evidence(receipt)); }
-            else { journal.Append("BackupVerified", Evidence(receipt)); } // Means backup verified, not that the source was deleted.
+            else { journal.Append("BackupVerified", Evidence(receipt)); }
             token.ThrowIfCancellationRequested(); return receipt;
         }
-        finally { CryptographicOperations.ZeroMemory(content); }
+        finally { CryptographicOperations.ZeroMemory(buffer); }
+    }
+    private static byte[] ChunkEntropy(FileRecoveryReceipt receipt, long index) =>
+        SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("Nexalyt.FileRecovery/v2|" + receipt.Id.ToString("N") + "|" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + receipt.Sha256));
+    // Authentication binds each block to its receipt and position. Verify before any destination is created.
+    private static void ReadChunks(Stream file, FileRecoveryReceipt receipt, Stream? output, CancellationToken token)
+    {
+        file.Position = 0; using var reader = new BinaryReader(file, System.Text.Encoding.UTF8, true);
+        if (reader.ReadInt32() != 0x3246584E) { throw new IOException("FileBackupFormatRejected"); }
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); long offset = 0; long index = 0;
+        while (offset < receipt.Bytes)
+        {
+            token.ThrowIfCancellationRequested(); var length = reader.ReadInt32();
+            if (length is <= 0 or > ChunkBytes + 4096) { throw new IOException("FileBackupChunkRejected"); }
+            var encrypted = reader.ReadBytes(length); if (encrypted.Length != length) { throw new EndOfStreamException(); }
+            var plain = ProtectedData.Unprotect(encrypted, ChunkEntropy(receipt, index++), DataProtectionScope.CurrentUser);
+            try
+            {
+                if (plain.Length != Math.Min(ChunkBytes, receipt.Bytes - offset)) { throw new IOException("FileBackupChunkSizeRejected"); }
+                hash.AppendData(plain); output?.Write(plain); offset += plain.Length;
+            }
+            finally { CryptographicOperations.ZeroMemory(plain); }
+        }
+        if (file.Position != file.Length || Convert.ToHexString(hash.GetHashAndReset()) != receipt.Sha256) { throw new IOException("FileBackupHashMismatch"); }
     }
     private static Payload Read(CleanerFileAccess root, FileRecoveryReceipt receipt)
     {
-        Validate(receipt); using var handle = root.RecoveryFile(receipt.Id.ToString("N") + ".nxmaint", false);
+        Validate(receipt); if (receipt.Version != 1 || receipt.Bytes > 8 * 1024 * 1024) { throw new IOException("LegacyBackupSizeRejected"); }
+        using var handle = root.RecoveryFile(receipt.Id.ToString("N") + ".nxmaint", false);
         var facts = CleanerFileAccess.Query(handle); if (facts.Length is <= 0 or > 16 * 1024 * 1024) { throw new IOException("FileBackupSizeRejected"); }
         using var file = new FileStream(handle, FileAccess.Read); var encrypted = new byte[(int)facts.Length]; file.ReadExactly(encrypted);
         var plain = ProtectedData.Unprotect(encrypted, Entropy, DataProtectionScope.CurrentUser);
@@ -87,26 +134,35 @@ internal static class UninstallFileRecovery
         }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
-    internal static void Restore(FileRecoveryReceipt receipt, string? store = null, string? ledger = null)
+    internal static void Restore(FileRecoveryReceipt receipt, string? store = null, string? ledger = null, CancellationToken token = default)
     {
-        Validate(receipt); using var backups = OpenStore(store ?? DefaultRoot); var payload = Read(backups, receipt);
+        Validate(receipt); using var backups = OpenStore(store ?? DefaultRoot); using var heldLock = backups.Lock();
+        Payload? legacy = null;
+        using var backupHandle = receipt.Version == 2 ? backups.RecoveryFile(receipt.Id.ToString("N") + ".nxmaint", false) : null;
+        using var input = backupHandle is null ? null : new FileStream(backupHandle, FileAccess.Read);
         try
         {
+            // Keep the verified backup exclusively open through the second streaming pass.
+            if (input is not null) { ReadChunks(input, receipt, null, token); } else { legacy = Read(backups, receipt); }
+            token.ThrowIfCancellationRequested();
             using var root = new CleanerFileAccess(DeepStorage.ResolveRoot(receipt.Group));
             if (root.Identity != receipt.ParentIdentity) { throw new IOException("FileRestoreParentChanged"); }
+            if (new DriveInfo(Path.GetPathRoot(root.Path)!).AvailableFreeSpace < receipt.Bytes + FreeReserve) { throw new IOException("FileRestoreFreeSpace"); }
             using var journal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), RestoreAction, StartupManager.Hash(Evidence(receipt)));
             journal.Append("Authorized", Evidence(receipt)); journal.Append("Started", Evidence(receipt));
             try
             {
-                using var handle = root.RecoveryFile(receipt.Name, true); // Atomic CreateNew: never overwrite an existing/recreated name.
-                using var file = new FileStream(handle, FileAccess.ReadWrite); file.Write(payload.Content); file.Flush(true); file.Position = 0;
+                using var handle = root.RecoveryFile(receipt.Name, true);
+                using var file = new FileStream(handle, FileAccess.ReadWrite);
+                if (input is not null) { ReadChunks(input, receipt, file, token); } else { file.Write(legacy!.Content); }
+                file.Flush(true); file.Position = 0;
                 if (Convert.ToHexString(SHA256.HashData(file)) != receipt.Sha256) { throw new IOException("FileRestoreReadbackFailed"); }
                 File.SetLastWriteTimeUtc(handle, DateTime.FromFileTimeUtc(receipt.Written)); file.Flush(true);
                 journal.Append("Completed", Evidence(receipt));
             }
-            catch { journal.Append("RecoveryRequired", Evidence(receipt)); throw; } // Preserve any partial/new file, never erase or retry it.
+            catch { journal.Append("RecoveryRequired", Evidence(receipt)); throw; }
         }
-        finally { CryptographicOperations.ZeroMemory(payload.Content); }
+        finally { if (legacy is not null) { CryptographicOperations.ZeroMemory(legacy.Content); } }
     }
     internal static IReadOnlyList<FileRecoveryReceipt> Pending(IReadOnlyList<MaintenanceHistoryEntry> backups, IReadOnlyList<MaintenanceHistoryEntry> restores)
     {

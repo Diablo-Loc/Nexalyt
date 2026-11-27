@@ -24,10 +24,11 @@ internal sealed partial class MaintenanceViewModel
     internal async Task RestoreUninstallFileAsync(FileRecoveryReceipt receipt)
     {
         if (!CanRestoreUninstallFile || !_uninstallFileBackups.Contains(receipt)) { return; }
-        SetBusy(true);
-        try { var work = Task.Run(() => UninstallFileRecovery.Restore(receipt)); _active = work; await work; UninstallStatus = "Đã khôi phục nội dung và thời gian tệp, đọc lại hash khớp. Không khôi phục ứng dụng đã gỡ."; }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; _uninstallScanning = true; SetBusy(true); UninstallNotify();
+        try { var work = Task.Run(() => UninstallFileRecovery.Restore(receipt, token: stop.Token)); _active = work; await work; UninstallStatus = "Đã khôi phục nội dung và thời gian tệp, đọc lại hash khớp. Không khôi phục ứng dụng đã gỡ."; }
+        catch (OperationCanceledException) { UninstallStatus = "Đã dừng khôi phục; nếu đã tạo tệp một phần, giữ nguyên để kiểm tra. Bản sao mã hóa còn nguyên; không tự ghi đè hoặc chạy lại."; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { UninstallStatus = "Không khôi phục/hoặc chưa xác minh: tệp có thể đã tồn tại, thư mục đổi hoặc bản sao lỗi. Không ghi đè; giữ bản sao và xem Lịch sử."; }
-        finally { _active = null; SetBusy(false); }
+        finally { _active = null; _scan = null; _uninstallScanning = false; SetBusy(false); }
         await LoadHistoryAsync(); await RefreshFileBackupsAsync(); UninstallNotify();
     }
     public string UninstallSearch { get => _uninstallSearch; set { _uninstallSearch = value; Changed(); Changed(nameof(UninstallApps)); } }
@@ -181,7 +182,7 @@ internal sealed partial class MaintenanceViewModel
         var baseline = _uninstallBaseline; SetBusy(true);
         try
         {
-            Task<MaintenanceHistoryEntry> work;
+            Task<MaintenanceHistoryEntry> work; DeepRegistryReceipt? transition = restore?.Deep;
             if (restore?.Deep is { } recovery)
             { work = RegistryMaintenanceHelper.RunAsync(recovery, true); }
             else if (selected?.Registration.DeepKey is { Length: > 0 } && baseline is not null)
@@ -191,7 +192,7 @@ internal sealed partial class MaintenanceViewModel
                     var apps = StartupManager.Applications(true);
                     if (!selected.Eligible || !UninstallRegistry.Contains(selected) || !UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - baseline.At > TimeSpan.FromMinutes(30)) { throw new IOException("RegistryEvidenceChanged"); }
                     return DeepRegistry.Prepare(selected.Registration, baseline);
-                }); _active = prepare; var receipt = await prepare;
+                }); _active = prepare; var receipt = await prepare; transition = receipt;
                 _lifetime.Token.ThrowIfCancellationRequested();
                 UninstallStatus = receipt.RequiresElevation ? "Chờ UAC · chỉ thay đổi đúng giá trị đã xác nhận, có bản khôi phục…" : "Đang kiểm tra và ghi bản khôi phục…"; Changed(nameof(UninstallStatus));
                 work = RegistryMaintenanceHelper.RunAsync(receipt, false);
@@ -207,10 +208,11 @@ internal sealed partial class MaintenanceViewModel
                     return Nexalyt.Desktop.UninstallRegistry.Apply(selected.Registration);
                 });
             }
-            _active = work; var result = await work; UninstallStatus = result.Evidence.Split("NXAPPREG1:", StringSplitOptions.None)[0];
+            _active = work; var result = await work; if (result.State == "Completed" && transition is not null && baseline is not null) { _uninstallBaseline = await Task.Run(() => DeepRegistry.Advance(baseline, transition, restore is not null)); }
+            UninstallStatus = result.Evidence.Split("NXAPPREG1:", StringSplitOptions.None)[0];
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or CryptographicException or OperationCanceledException)
-        { UninstallStatus = "Registry chưa hoàn tất/xác minh; đã dừng, không tự thử lại. Xem lịch sử; khôi phục chỉ khi trạng thái còn khớp."; }
+        { UninstallStatus = "Registry chưa hoàn tất/xác minh; đã dừng, không tự thử lại. Nếu đã dọn nhiều giá trị cùng khóa, khôi phục bản mới nhất trước. Khóa có thay đổi khác sẽ được giữ nguyên; xem Lịch sử."; }
         finally { _active = null; _uninstallReview = null; SetBusy(false); UninstallNotify(); }
         await LoadHistoryAsync(); UninstallNotify();
     }

@@ -21,7 +21,7 @@ internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnl
         $"Cleaner/v1|{Id:N}|{At:O}|{Shader}|{Authority}|{RecoverFiles}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
     internal string Preview => $"{Targets.Count} tệp · {MaintenanceInspection.Size(Targets.Sum(t => t.Facts.Length))} nội dung\n" +
         $"{Skipped.Count} mục không đủ điều kiện, sẽ bỏ qua.\n\n" + string.Join('\n', Targets.Select(t => $"• {t.Group} · {t.Name} · {MaintenanceInspection.Size(t.Facts.Length)}")) +
-        (RecoverFiles ? "\n\nLưu bản sao mã hóa theo tài khoản trước khi xóa. Tối đa 8 MiB/tệp, 64 MiB/lượt; không lưu/xác minh được thì giữ nguyên tệp. Khôi phục chỉ khi thư mục gốc còn khớp và tên tệp chưa được tạo lại; không khôi phục ứng dụng đã gỡ." : "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo.") + " Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
+        (RecoverFiles ? "\n\nLưu bản sao mã hóa theo tài khoản trước khi xóa. Sao lưu từng khối, kho tối đa 4 GiB và giữ trống 256 MiB; không lưu/xác minh được thì giữ nguyên tệp. Khôi phục chỉ khi thư mục gốc còn khớp và tên tệp chưa được tạo lại; không khôi phục ứng dụng đã gỡ." : "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo.") + " Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
         (Deep ? "\nDeep Storage: đây có thể là dữ liệu cá nhân; Recommended/Safe chỉ là phân loại ứng viên, không phải bảo đảm có thể xóa." : "") +
         (Shader ? "\nĐóng game và ứng dụng 3D trước. Shader sẽ cần biên dịch lại, có thể gây khựng tạm thời." : Deep ? "\nChỉ xóa đúng các tệp trong bản xem trước; không xóa thư mục hoặc Protected. Xác nhận này không cấp quyền dọn tự động." : "\nChỉ nhận .tmp/.temp/.cache không đổi ít nhất 7 ngày. Tuổi tệp không bảo đảm ứng dụng không cần nó; chỉ xác nhận mục bạn nhận biết.");
 }
@@ -123,6 +123,7 @@ internal static class SafeCleaner
         }
         journal.Append("Authorized", $"Plan {plan.Id:N}; {plan.Targets.Count} mục; authority={plan.Authority}; bản sao tệp={plan.RecoverFiles}.");
         journal.Append("Started", "Đã bắt đầu. Mọi mục được mở lại độc quyền và đối chiếu trước tác động.");
+        using var backupStop = CancellationTokenSource.CreateLinkedTokenSource(token); if (plan.RecoverFiles) { backupStop.CancelAfter(TimeSpan.FromSeconds(30)); }
         var cancelled = false; var processed = 0;
         foreach (var target in plan.Targets)
         {
@@ -135,7 +136,7 @@ internal static class SafeCleaner
                 if (plan.Authority != "SelectedPreview" && !AutoMaintenance.Candidate(target.Group, target.Name, current.Length, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow) || root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow).StartsWith("Có thể", StringComparison.Ordinal))
                 { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); journal.Append("Skipped", details[^1]); continue; }
                 token.ThrowIfCancellationRequested();
-                if (plan.RecoverFiles) { UninstallFileRecovery.Capture(target, file.Handle, token, store: recoveryStore, ledger: journalRoot, journal: journal); }
+                if (plan.RecoverFiles) { UninstallFileRecovery.Capture(target, file.Handle, backupStop.Token, store: recoveryStore, ledger: journalRoot, journal: journal); }
                 journal.Append("FileIntent", target.Group + " · " + target.Name);
                 attempted = true; CleanerFileAccess.DeleteHeld(file.Handle); file.CloseFile();
                 if (!file.Absent()) { throw new IOException("RemovalNotVerified"); }

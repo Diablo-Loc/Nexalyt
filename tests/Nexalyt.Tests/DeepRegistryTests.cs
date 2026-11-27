@@ -131,4 +131,32 @@ public sealed class DeepRegistryTests
             using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); root.DeleteSubKeyTree(path, false);
         }
     }
+    [TestMethod]
+    public void MultipleValuesAdvanceOnlyVerifiedTransitionsAndRestoreInReverseOrder()
+    {
+        var files = SafeCleanerTests.CreateFixture(); var path = @"Software\NXOwnedRegistryTest" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); using var key = root.CreateSubKey(path);
+            key.SetValue("A", Path.Combine(files, "a.exe")); key.SetValue("B", Path.Combine(files, "b.exe")); key.SetValue("Keep", "control");
+            var app = new InstalledApplication("Owned", "1", "Fixture", "Supplied") { EntryId = "owned", InstallLocation = files };
+            var fp = DeepRegistry.FingerprintWithout(key);
+            AppRegistration Row(string name) => new(name, Path.Combine(files, name.ToLowerInvariant() + ".exe"), RegistryHive.CurrentUser, RegistryView.Registry64, "", fp) { DeepKey = path, ValueName = name, RawValue = Path.Combine(files, name.ToLowerInvariant() + ".exe") };
+            var baseline = new UninstallBaseline(app, DateTimeOffset.UtcNow, null, new[] { Row("A"), Row("B") }, "Owned");
+            var a = DeepRegistry.Prepare(baseline.Registrations[0], baseline); DeepRegistry.ChangeCore(key, a, false);
+            baseline = DeepRegistry.Advance(baseline, a, false);
+            var b = DeepRegistry.Prepare(baseline.Registrations[1], baseline); DeepRegistry.ChangeCore(key, b, false);
+            Assert.Throws<IOException>(() => DeepRegistry.ChangeCore(key, a, true)); // Older receipt cannot overwrite a later transition.
+            DeepRegistry.ChangeCore(key, b, true); DeepRegistry.ChangeCore(key, a, true);
+            Assert.AreEqual(fp, DeepRegistry.FingerprintWithout(key)); Assert.AreEqual("control", key.GetValue("Keep"));
+            DeepRegistry.ChangeCore(key, a, false); key.SetValue("Keep", "changed");
+            Assert.AreEqual(fp, DeepRegistry.Advance(baseline with { Registrations = new[] { Row("B") } }, a, false).Registrations[0].Fingerprint);
+            Assert.Throws<IOException>(() => DeepRegistry.Prepare(Row("B"), baseline)); Assert.AreEqual(Path.Combine(files, "b.exe"), key.GetValue("B"));
+        }
+        finally
+        {
+            Assert.IsTrue(Guid.TryParseExact(path[@"Software\NXOwnedRegistryTest".Length..], "N", out _));
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); root.DeleteSubKeyTree(path, false); SafeCleanerTests.RemoveFixture(files);
+        }
+    }
 }

@@ -172,6 +172,23 @@ internal static class DeepRegistry
         key.Flush();
         if (FingerprintWithout(key) != (restore ? receipt.Before : receipt.After)) { throw new IOException("RegistryPostCheckFailed"); }
     }
+    // Advance only an already observed leaf along our verified transition. Never adopt arbitrary current state.
+    internal static UninstallBaseline Advance(UninstallBaseline baseline, DeepRegistryReceipt receipt, bool restore)
+    {
+        if (!UninstallAnalysis.SameEntry(baseline.App, receipt.App)) { return baseline; }
+        ValidateReceipt(receipt);
+        var expected = restore ? receipt.Before : receipt.After;
+        var previous = restore ? receipt.After : receipt.Before;
+        var rows = baseline.Registrations.Select(row =>
+        {
+            if (row.Hive != receipt.Hive || !row.DeepKey.Equals(receipt.KeyPath, StringComparison.OrdinalIgnoreCase) || row.Fingerprint != previous) { return row; }
+            using var key = Open(row.Hive, row.View, row.DeepKey, false);
+            // CU registry views may alias. Check each view independently instead of guessing a physical mapping.
+            if (FingerprintWithout(key) != expected) { return row; }
+            return row with { Fingerprint = expected };
+        }).ToArray();
+        return baseline with { Registrations = rows };
+    }
     internal static DeepRegistryReceipt? Recovery(IReadOnlyList<MaintenanceHistoryEntry> history) => Recoveries(history) is { Count: > 0 } rows ? rows[0] : null;
     internal static IReadOnlyList<DeepRegistryReceipt> Recoveries(IReadOnlyList<MaintenanceHistoryEntry> history)
     {
