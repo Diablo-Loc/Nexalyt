@@ -9,7 +9,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class SafeCleanerTests
 {
-    private static string CreateFixture()
+    internal static string CreateFixture()
     {
         var root = Path.Combine(SafeCleaner.Root("Temp tài khoản"), "NXC-Fixture-" + Guid.NewGuid().ToString("N"));
         using var identity = WindowsIdentity.GetCurrent();
@@ -18,13 +18,13 @@ public sealed class SafeCleanerTests
         { security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow)); }
         new DirectoryInfo(root).Create(security); return root;
     }
-    private static MaintenanceFile Row(string root, string name, int size = 8192)
+    internal static MaintenanceFile Row(string root, string name, int size = 8192)
     {
         var path = Path.Combine(root, name); File.WriteAllBytes(path, Enumerable.Repeat((byte)71, size).ToArray()); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-10));
         var info = new FileInfo(path);
         return new("Temp tài khoản", Path.GetRelativePath(SafeCleaner.Root("Temp tài khoản"), path), info.Length, new DateTimeOffset(info.LastWriteTimeUtc));
     }
-    private static void RemoveFixture(string root)
+    internal static void RemoveFixture(string root)
     {
         var resolved = Path.GetFullPath(root); var expected = Path.GetFullPath(SafeCleaner.Root("Temp tài khoản")) + Path.DirectorySeparatorChar;
         Assert.IsTrue(resolved.StartsWith(expected, StringComparison.OrdinalIgnoreCase)); Assert.IsTrue(Path.GetFileName(resolved).StartsWith("NXC-Fixture-", StringComparison.Ordinal));

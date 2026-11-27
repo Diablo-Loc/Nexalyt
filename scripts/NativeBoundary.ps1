@@ -6,8 +6,8 @@ function Assert-NexalytNativeSource {
     $cleanerPins = @{
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'DBE82E2C6C7C4B4C7E7890B5D20AFA8B8E60DC95A295C2A9714059A2B7F61889'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '300F93D4B6520A185555C99F971D355CF8D8F76D44CACD79AA4D0C01ECD0D821'
-        'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '6E000225571EAFD1A56C61F30212987203365CC1DA23365E26AD932A542299F9'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '12F8089EE9DCAB9D941D0F2E668E0AFAAA3F9FBBF789C7A15CFD558070A498B2'
+        'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '9791CEF67D9CE92E3DB62FD9678FE8D498C1ADE455BDC175748FBFC214AB0C74'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

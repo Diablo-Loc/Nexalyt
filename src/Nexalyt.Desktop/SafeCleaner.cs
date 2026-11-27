@@ -40,7 +40,7 @@ internal static class SafeCleaner
     internal static string Eligibility(string group, string name, DateTimeOffset modified, DateTimeOffset now)
     {
         if (name.Split('\\').Any(p => !CleanerFileAccess.Component(p)) || name.Length > 1500 || name.Contains("Nexalyt", StringComparison.OrdinalIgnoreCase)) { return "Đường dẫn/tệp được bảo vệ"; }
-        var extension = Path.GetExtension(name);
+        var extension = Path.GetExtension(name).ToLowerInvariant();
         if (group == "Temp tài khoản")
         {
             if (extension is not (".tmp" or ".temp" or ".cache")) { return "Ngoài loại tệp Temp hỗ trợ"; }
@@ -48,13 +48,27 @@ internal static class SafeCleaner
         }
         else if (group is "NVIDIA DXCache" or "NVIDIA GLCache")
         {
-            if (extension is not (".bin" or ".toc" or ".cache")) { return "Ngoài loại shader cache hỗ trợ"; }
+            if (!KnownShaderPath(group, name)) { return "Chưa xác định là cấu trúc cache driver hỗ trợ · giữ nguyên"; }
             if (modified > now.AddDays(-1)) { return "Cache mới thay đổi dưới 24 giờ"; }
         }
         else { return "Nguồn không được phép"; }
         return "Có thể xem trước · chưa xác nhận an toàn để xóa";
     }
-    internal static CleanerPlan Preview(IEnumerable<MaintenanceFile> selected, bool shader)
+    internal static bool KnownShaderPath(string group, string name)
+    {
+        static bool Hex(string value, int length) => value.Length == length && value.All(char.IsAsciiHexDigit);
+        var parts = name.Split('\\'); var extension = Path.GetExtension(parts[^1]).ToLowerInvariant(); var stem = Path.GetFileNameWithoutExtension(parts[^1]);
+        // Supported driver layouts were matched against bounded, read-only inspection. No arbitrary subfolders/game cache.
+        return group switch
+        {
+            "NVIDIA DXCache" => parts.Length == 1 && Hex(stem, 16) && extension is ".nvph" or ".bin" or ".toc",
+            "NVIDIA GLCache" => parts.Length == 3 && Hex(parts[0], 32) && Hex(parts[1], 16) && Hex(stem, 16) && extension is ".bin" or ".toc",
+            _ => false
+        };
+    }
+    internal static CleanerPlan Preview(IEnumerable<MaintenanceFile> selected, bool shader) => PreviewCore(selected, shader, Root);
+    // The UI always uses the fixed-root wrapper. A test can supply owned fixture roots without touching vendor directories.
+    internal static CleanerPlan PreviewCore(IEnumerable<MaintenanceFile> selected, bool shader, Func<string, string> resolveRoot)
     {
         var rows = selected.Take(41).ToArray();
         if (rows.Length is 0 or > 40) { throw new IOException("Chọn từ 1 đến 40 mục để xem trước."); }
@@ -64,7 +78,7 @@ internal static class SafeCleaner
             if ((row.Group != "Temp tài khoản") != shader) { skipped.Add(row.Name + ": thuộc tùy chọn khác"); continue; }
             try
             {
-                using var root = new CleanerFileAccess(Root(row.Group)); using var file = root.Leaf(row.Name, false);
+                using var root = new CleanerFileAccess(resolveRoot(row.Group)); using var file = root.Leaf(row.Name, false);
                 var facts = CleanerFileAccess.Query(file.Handle); var reason = Eligibility(row.Group, row.Name, DateTimeOffset.FromFileTime(facts.Written), now);
                 if (!reason.StartsWith("Có thể", StringComparison.Ordinal) || !Regular(facts) || facts.Length != row.Bytes || facts.Written != row.LastWriteUtc.ToFileTime())
                 { skipped.Add(row.Name + ": " + (reason.StartsWith("Có thể", StringComparison.Ordinal) ? "tệp đổi hoặc thuộc tính không an toàn" : reason)); continue; }
@@ -77,12 +91,13 @@ internal static class SafeCleaner
     }
     internal static bool Regular(CleanerFileAccess.Facts facts) => !facts.Directory && !facts.Pending && facts.Links == 1 &&
         facts.Length >= 0 && facts.Allocation >= facts.Length && (facts.Attributes & ~0x21A0u) == 0;
-    internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token)
+    internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token) => ExecuteCore(plan, journalRoot, Root, token);
+    internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token)
     {
         if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.Targets.Count is 0 or > 40)
         { throw new IOException("Bản xem trước hết hạn/đã dùng hoặc không có mục hợp lệ. Hãy kiểm tra lại."); }
         var deleted = 0; var skipped = plan.Skipped.Count; var failed = 0; long logical = 0, allocated = 0; var details = new List<string>();
-        var timer = Stopwatch.StartNew(); var volume = Path.GetPathRoot(Root(plan.Targets[0].Group))!;
+        var timer = Stopwatch.StartNew(); var volume = Path.GetPathRoot(resolveRoot(plan.Targets[0].Group))!;
         long? before = Free(volume); var journalVerified = false;
         using var journal = new MaintenanceJournal(journalRoot, plan.Id, plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint);
         journal.Append("Authorized", $"Đã xác nhận đúng plan {plan.Id:N}; {plan.Targets.Count} mục; không có Undo.");
@@ -94,7 +109,7 @@ internal static class SafeCleaner
             processed++; var attempted = false; var confirmed = false;
             try
             {
-                using var root = new CleanerFileAccess(Root(target.Group)); using var file = root.Leaf(target.Name, true);
+                using var root = new CleanerFileAccess(resolveRoot(target.Group)); using var file = root.Leaf(target.Name, true);
                 var current = CleanerFileAccess.Query(file.Handle);
                 if (root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow).StartsWith("Có thể", StringComparison.Ordinal))
                 { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); journal.Append("Skipped", details[^1]); continue; }
