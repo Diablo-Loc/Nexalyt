@@ -15,13 +15,13 @@ function Assert-NexalytNativeSource {
         if ($digest -cne $repairStartupPins[$RelativePath]) { throw 'Repair/startup scope drift: review fixed tools, normal UI, UAC, protected deployment, journal and reversible selected state.' }
         return
     }
-    # Owner Phase04 direct, selected cleaner scope; seven System32 imports, no elevation or command execution.
+    # Phase05A owner scope: selected Deep Storage file preview reuses held-handle Cleaner; all native bindings unchanged. Phase04 defaults/automatic grant unchanged; no folder deletion or elevation.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '0193BDBF4451C6E5A0792C3A38EBA1A2BB0E42E0ECFBD240383A9C5ECE28847E'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'DBE82E2C6C7C4B4C7E7890B5D20AFA8B8E60DC95A295C2A9714059A2B7F61889'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'E7D6A939A8EDA4C23B2F72D5F7B4503808E90AE792B896A25E04B48D656C0437'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '6EB650723C96CB34A65CC7F3F9C12FC7A2EBEE1D43E21D29213010CB9973210C'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'E7A807C5EBB095F53D1D28D72C0AD64F2A5A5E195A6F100B9A5E0A5A2BB0BF00'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

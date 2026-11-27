@@ -1158,6 +1158,7 @@
         <TabItem x:Name="OptimizationTab" Header="Dọn dẹp &amp; Tối ư_u"
                  Tag="{StaticResource Nexalyt.IconCleanup}" Style="{DynamicResource Nexalyt.NavigationTab}"
                  AutomationProperties.Name="Safe System Maintenance" />
+        <TabItem x:Name="ExpertOptimizationTab" Header="Tối ưu chuyên _sâu" Tag="{StaticResource Nexalyt.IconNavGear}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Advanced Optimization" />
         <TabItem x:Name="HistoryTab" Header="_Lịch sử &amp; Ghi lại" Tag="{StaticResource Nexalyt.IconNavRecord}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="History and RAM recording">
           <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto">
           <StackPanel>

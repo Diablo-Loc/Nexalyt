@@ -199,7 +199,7 @@ public sealed class DashboardHistoryTests
         };
         try
         {
-            Assert.HasCount(11, tabs.Items); Assert.AreSame(live, tabs.SelectedItem);
+            Assert.HasCount(12, tabs.Items); Assert.AreSame(live, tabs.SelectedItem);
 
             var run = model.StartMonitoringAsync();
             var deadline = Stopwatch.StartNew();

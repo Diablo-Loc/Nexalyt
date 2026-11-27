@@ -1,0 +1,110 @@
+using System.IO;
+using System.Security.Cryptography;
+using Nexalyt.Desktop;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class DeepStorageTests
+{
+    [TestMethod]
+    public void DeepPageInitializesWithoutWindowResourcesOrStartingAScan()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var model = new MaintenanceViewModel(); var view = new DeepStorageView(model);
+                var size = new System.Windows.Size(1200, 760); view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
+                Assert.IsFalse(model.DeepRunning); Assert.AreEqual(0, model.DeepRows.Count); Assert.IsNull(model.Snapshot);
+            }
+            catch (Exception failure) { error = failure; }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(5))); Assert.IsNull(error, error?.ToString());
+    }
+    [TestMethod]
+    public async Task StreamingRanksAndDirectoryTotalsAreBoundedAndDoNotChangeFiles()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var child = Directory.CreateDirectory(Path.Combine(root, "data")).FullName; long total = 0;
+            for (var i = 1; i <= 250; i++) { File.WriteAllBytes(Path.Combine(child, i + ".dat"), new byte[i]); total += i; }
+            var keep = Path.Combine(child, "250.dat"); var digest = SHA256.HashData(File.ReadAllBytes(keep));
+            var result = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(3), null, CancellationToken.None);
+            Assert.IsFalse(result.Partial); Assert.AreEqual(250L, result.FileCount); Assert.AreEqual(total, result.Bytes);
+            Assert.AreEqual(200, result.Files.Count); Assert.AreEqual(250L, result.Files[0].Bytes); Assert.AreEqual(51L, result.Files[^1].Bytes);
+            Assert.AreEqual(total, result.Directories.Single(d => d.Path == child).Bytes);
+            CollectionAssert.AreEqual(digest, SHA256.HashData(File.ReadAllBytes(keep)));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public async Task CancellationLimitsMissingAndOverlappingRootsRemainExplicit()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            File.WriteAllBytes(Path.Combine(root, "one.dat"), [1]); File.WriteAllBytes(Path.Combine(root, "two.dat"), [2]);
+            using var stop = new CancellationTokenSource(); stop.Cancel();
+            var cancelled = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(2), null, stop.Token);
+            Assert.IsTrue(cancelled.Cancelled); Assert.IsTrue(cancelled.Partial); Assert.AreEqual(0L, cancelled.FileCount);
+            var bounded = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(2), null, CancellationToken.None, 1);
+            Assert.IsTrue(bounded.Partial); Assert.AreEqual(1L, bounded.Entries); StringAssert.Contains(bounded.Limit, "giới hạn");
+            var missing = await DeepStorage.ScanAsync([Path.Combine(root, "missing")], TimeSpan.FromSeconds(2), null, CancellationToken.None);
+            Assert.IsTrue(missing.Partial); Assert.AreEqual(1L, missing.Skipped);
+            await Assert.ThrowsExactlyAsync<IOException>(() => DeepStorage.ScanAsync([root, Path.Combine(root, "nested")], TimeSpan.FromSeconds(2), null, CancellationToken.None));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public void ClassificationDoesNotEquateSizeWithTrashOrAllowProtectedTargets()
+    {
+        var now = DateTimeOffset.UtcNow; var drive = Path.GetPathRoot(Environment.SystemDirectory)!;
+        Assert.AreEqual("Protected", DeepStorage.Classify(Path.Combine(drive, "Windows", "data.bin"), false, 0, now, now).Category);
+        Assert.IsFalse(DeepStorage.Classify(Path.Combine(drive, "data.bin"), false, FileAttributes.ReparsePoint, now, now).CanRemove);
+        Assert.IsFalse(DeepStorage.Classify(Path.Combine(drive, "data"), true, 0, now, now).CanRemove);
+        Assert.AreEqual("Review", DeepStorage.Classify(Path.Combine(drive, "personal", "photo.jpg"), false, 0, now, now).Category);
+        var old = Path.Combine(SafeCleaner.Root("Temp tài khoản"), "selected.tmp");
+        Assert.AreEqual("Recommended", DeepStorage.Classify(old, false, 0, now.AddDays(-31), now).Category);
+        Assert.AreEqual("Safe", DeepStorage.Classify(old, false, 0, now.AddDays(-8), now).Category);
+    }
+    [TestMethod]
+    public void DeepSelectedFilesReuseHeldHandleCleanerAndProtectedHistory()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var selected = Path.Combine(root, "known.dat"); var keep = Path.Combine(root, "keep.dat");
+            File.WriteAllBytes(selected, new byte[32768]); File.WriteAllBytes(keep, [3, 5, 7]); var digest = SHA256.HashData(File.ReadAllBytes(keep));
+            var info = new FileInfo(selected); var row = new MaintenanceFile(DeepStorage.Group(root), info.Name, info.Length, new DateTimeOffset(info.LastWriteTimeUtc));
+            var plan = SafeCleaner.Preview([row], false); Assert.IsTrue(plan.Deep); Assert.AreEqual(1, plan.Targets.Count); Assert.IsTrue(File.Exists(selected));
+            Assert.IsFalse(plan.Preview.Contains("Chỉ nhận .tmp/.temp/.cache", StringComparison.Ordinal));
+            var ledger = Path.Combine(root, "ledger"); var result = SafeCleaner.Execute(plan, ledger, CancellationToken.None);
+            Assert.AreEqual(1, result.Deleted); Assert.AreEqual(32768L, result.LogicalBytes); Assert.IsTrue(result.JournalVerified);
+            Assert.IsFalse(File.Exists(selected)); CollectionAssert.AreEqual(digest, SHA256.HashData(File.ReadAllBytes(keep)));
+            StringAssert.Contains(MaintenanceJournal.Read(ledger).Single().Action, "Deep Storage");
+            Assert.ThrowsExactly<IOException>(() => SafeCleaner.Execute(plan, ledger, CancellationToken.None));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public void ChangedAndProtectedDeepFilesAreNeverDeleted()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var selected = Path.Combine(root, "known.dat"); File.WriteAllBytes(selected, [1, 2]); var info = new FileInfo(selected);
+            var row = new MaintenanceFile(DeepStorage.Group(root), info.Name, info.Length, new DateTimeOffset(info.LastWriteTimeUtc));
+            var plan = SafeCleaner.Preview([row], false); Assert.AreEqual(1, plan.Targets.Count); File.AppendAllText(selected, "changed");
+            var result = SafeCleaner.Execute(plan, Path.Combine(root, "ledger"), CancellationToken.None); Assert.AreEqual(0, result.Deleted); Assert.IsTrue(File.Exists(selected));
+            var protectedRoot = Directory.CreateDirectory(Path.Combine(root, "Windows")).FullName; var protectedFile = Path.Combine(protectedRoot, "important.dat"); File.WriteAllBytes(protectedFile, [4]);
+            var protectedInfo = new FileInfo(protectedFile);
+            var rejected = SafeCleaner.Preview([new(DeepStorage.Group(protectedRoot), protectedInfo.Name, protectedInfo.Length, new DateTimeOffset(protectedInfo.LastWriteTimeUtc))], false);
+            Assert.AreEqual(0, rejected.Targets.Count); Assert.IsTrue(File.Exists(protectedFile));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+}

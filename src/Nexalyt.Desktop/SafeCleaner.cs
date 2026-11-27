@@ -13,6 +13,7 @@ internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnl
     internal IReadOnlyList<CleanerTarget> Targets { get; } = Array.AsReadOnly(targets.ToArray());
     internal IReadOnlyList<string> Skipped { get; } = Array.AsReadOnly(skipped.ToArray());
     internal bool Shader { get; } = shader;
+    internal bool Deep => Targets.Any(t => DeepStorage.IsGroup(t.Group));
     internal string Authority { get; } = authority;
     internal int Used;
     internal string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
@@ -20,7 +21,8 @@ internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnl
     internal string Preview => $"{Targets.Count} tệp · {MaintenanceInspection.Size(Targets.Sum(t => t.Facts.Length))} nội dung\n" +
         $"{Skipped.Count} mục không đủ điều kiện, sẽ bỏ qua.\n\n" + string.Join('\n', Targets.Select(t => $"• {t.Group} · {t.Name} · {MaintenanceInspection.Size(t.Facts.Length)}")) +
         "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo. Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
-        (Shader ? "\nĐóng game và ứng dụng 3D trước. Shader sẽ cần biên dịch lại, có thể gây khựng tạm thời." : "\nChỉ nhận .tmp/.temp/.cache không đổi ít nhất 7 ngày. Tuổi tệp không bảo đảm ứng dụng không cần nó; chỉ xác nhận mục bạn nhận biết.");
+        (Deep ? "\nDeep Storage: đây có thể là dữ liệu cá nhân; Recommended/Safe chỉ là phân loại ứng viên, không phải bảo đảm có thể xóa." : "") +
+        (Shader ? "\nĐóng game và ứng dụng 3D trước. Shader sẽ cần biên dịch lại, có thể gây khựng tạm thời." : Deep ? "\nChỉ xóa đúng các tệp trong bản xem trước; không xóa thư mục hoặc Protected. Xác nhận này không cấp quyền dọn tự động." : "\nChỉ nhận .tmp/.temp/.cache không đổi ít nhất 7 ngày. Tuổi tệp không bảo đảm ứng dụng không cần nó; chỉ xác nhận mục bạn nhận biết.");
 }
 internal sealed record CleanerResult(int Deleted, int Skipped, int Failed, long LogicalBytes, long AllocatedBytes, long? FreeDelta,
     bool JournalVerified, string State, string Details)
@@ -36,11 +38,18 @@ internal static class SafeCleaner
         "Temp tài khoản" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp"),
         "NVIDIA DXCache" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NVIDIA", "DXCache"),
         "NVIDIA GLCache" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NVIDIA", "GLCache"),
+        _ when DeepStorage.IsGroup(group) => DeepStorage.ResolveRoot(group),
         _ => throw new IOException("SourceNotAllowed")
     };
     internal static string Eligibility(string group, string name, DateTimeOffset modified, DateTimeOffset now)
     {
         if (name.Split('\\').Any(p => !CleanerFileAccess.Component(p)) || name.Length > 1500 || name.Contains("Nexalyt", StringComparison.OrdinalIgnoreCase)) { return "Đường dẫn/tệp được bảo vệ"; }
+        if (DeepStorage.IsGroup(group))
+        {
+            if (!CleanerFileAccess.Component(name)) { return "Chỉ hỗ trợ tệp đơn đã chọn"; }
+            var assessment = DeepStorage.Classify(Path.Combine(DeepStorage.ResolveRoot(group), name), false, 0, modified, now);
+            return assessment.CanRemove ? "Có thể xem trước · " + assessment.Category : assessment.Reason;
+        }
         var extension = Path.GetExtension(name).ToLowerInvariant();
         if (group == "Temp tài khoản")
         {
@@ -76,7 +85,7 @@ internal static class SafeCleaner
         var targets = new List<CleanerTarget>(); var skipped = new List<string>(); var now = DateTimeOffset.UtcNow;
         foreach (var row in rows.DistinctBy(r => (r.Group, r.Name)))
         {
-            if ((row.Group != "Temp tài khoản") != shader) { skipped.Add(row.Name + ": thuộc tùy chọn khác"); continue; }
+            if ((row.Group != "Temp tài khoản" && !DeepStorage.IsGroup(row.Group)) != shader) { skipped.Add(row.Name + ": thuộc tùy chọn khác"); continue; }
             try
             {
                 using var root = new CleanerFileAccess(resolveRoot(row.Group)); using var file = root.Leaf(row.Name, false);
@@ -101,8 +110,9 @@ internal static class SafeCleaner
         if (plan.Authority != "SelectedPreview" && (plan.Shader || plan.Targets.Sum(target => target.Facts.Length) > AutoMaintenance.MaximumBytes || plan.Targets.Any(target => !AutoMaintenance.Candidate(target.Group, target.Name, target.Facts.Length, DateTimeOffset.FromFileTime(target.Facts.Written), DateTimeOffset.UtcNow)))) { throw new IOException("AutoScopeExceeded"); }
         var deleted = 0; var skipped = plan.Skipped.Count; var failed = 0; long logical = 0, allocated = 0; var details = new List<string>();
         var timer = Stopwatch.StartNew(); var volume = Path.GetPathRoot(resolveRoot(plan.Targets[0].Group))!;
-        long? before = Free(volume); var journalVerified = false;
-        using var journal = new MaintenanceJournal(journalRoot, plan.Id, plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint);
+        var singleVolume = plan.Targets.Select(t => Path.GetPathRoot(resolveRoot(t.Group))).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1;
+        long? before = singleVolume ? Free(volume) : null; var journalVerified = false;
+        using var journal = new MaintenanceJournal(journalRoot, plan.Id, plan.Deep ? "Dọn tệp Deep Storage đã chọn" : plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint);
         if (plan.Authority != "SelectedPreview" && !AutoMaintenance.AuthorityCurrent(plan.Authority, journalRoot))
         {
             journal.Append("Cancelled", "Quyền tự động đã thay đổi; không có tác động. Không dùng quyền đã thu hồi.");

@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private GamingLabView? _gamingLabPage;
     private DiagnosticsView? _diagnosticsPage;
     private MaintenanceView? _maintenancePage;
+    private DeepStorageView? _deepStoragePage;
     private readonly MaintenanceViewModel _maintenance = new();
     public System.Collections.IEnumerable MaintenanceHistory => _maintenance.History;
     public object MaintenanceState => _maintenance;
@@ -366,6 +367,12 @@ public partial class MainWindow : Window
             {
                 _maintenancePage = new MaintenanceView(_maintenance);
                 OptimizationTab.Content = _maintenancePage;
+                if (IsLoaded) { _ = _maintenance.LoadHistoryAsync(); }
+            }
+            if (ExpertOptimizationTab.IsSelected && _deepStoragePage is null)
+            {
+                _deepStoragePage = new DeepStorageView(_maintenance);
+                ExpertOptimizationTab.Content = _deepStoragePage;
                 if (IsLoaded) { _ = _maintenance.LoadHistoryAsync(); }
             }
             if (RecommendationsTab.IsSelected && _diagnosticsPage is null)

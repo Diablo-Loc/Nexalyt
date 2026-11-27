@@ -1,0 +1,163 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+
+namespace Nexalyt.Desktop;
+
+internal sealed record StorageAssessment(string Category, string Reason, bool CanRemove);
+internal sealed class StorageEntry(string path, bool directory, long bytes, DateTimeOffset modified, StorageAssessment assessment, bool partial = false) : INotifyPropertyChanged
+{
+    private bool _selected;
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public string Path { get; } = path;
+    public bool Directory { get; } = directory;
+    public long Bytes { get; } = bytes;
+    public DateTimeOffset Modified { get; } = modified;
+    public string Size => MaintenanceInspection.Size(Bytes);
+    public string Category => Assessment.Category;
+    public string Reason => Assessment.Reason + (Partial ? " Tổng thư mục chưa đầy đủ." : "");
+    internal StorageAssessment Assessment { get; } = assessment;
+    public bool Partial { get; } = partial;
+    public bool CanSelect => !Directory && Assessment.CanRemove;
+    public bool Selected { get => _selected; set { var selected = value && CanSelect; if (_selected == selected) { return; } _selected = selected; PropertyChanged?.Invoke(this, new(nameof(Selected))); } }
+}
+internal sealed class StorageDriveChoice(string root, string label)
+{
+    public string Root { get; } = root;
+    public string Label { get; } = label;
+    public bool Selected { get; set; }
+}
+internal sealed record StorageBudget(string Name, int Minutes);
+internal sealed record StorageScanProgress(long Entries, long Files, long Bytes, long Skipped, TimeSpan Elapsed);
+internal sealed record StorageScanResult(DateTimeOffset At, IReadOnlyList<string> Roots, IReadOnlyList<StorageEntry> Files,
+    IReadOnlyList<StorageEntry> Directories, long Entries, long FileCount, long Bytes, long Skipped, bool Partial,
+    bool Cancelled, string Limit, TimeSpan Elapsed, IReadOnlyList<string> Gaps);
+
+// Managed, metadata-only traversal. No content reads, UAC, links, driver or new native import.
+internal static class DeepStorage
+{
+    internal const int TopLimit = 200;
+    internal const long EntryLimit = 10_000_000;
+    private const string GroupPrefix = "Deep Storage · ";
+    internal static bool IsGroup(string group) => group.StartsWith(GroupPrefix, StringComparison.Ordinal);
+    internal static string Group(string parent) => GroupPrefix + System.IO.Path.GetFullPath(parent);
+    internal static string ResolveRoot(string group)
+    {
+        if (!IsGroup(group)) { throw new IOException("DeepStorageGroupRequired"); }
+        var root = System.IO.Path.GetFullPath(group[GroupPrefix.Length..]);
+        if (root.Length > 1500 || !System.IO.Path.IsPathFullyQualified(root) || root.Length < 3 || !char.IsAsciiLetter(root[0]) || root[1..3] != ":\\") { throw new IOException("LocalRootRequired"); }
+        if (root.Split('\\').Any(part => part.Contains('~', StringComparison.Ordinal))) { throw new IOException("AmbiguousShortPathRejected"); }
+        return root;
+    }
+    internal static StorageAssessment Classify(string path, bool directory, FileAttributes attributes, DateTimeOffset modified, DateTimeOffset now)
+    {
+        var full = System.IO.Path.GetFullPath(path);
+        var parts = full.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        var protectedNames = new[] { "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$Recycle.Bin", "System Volume Information", "Recovery", "$Windows.~BT", "$Windows.~WS", ".git", ".ssh", ".aws", ".codex" };
+        var knownProtected = new[] { Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) };
+        if (knownProtected.Where(p => !string.IsNullOrWhiteSpace(p)).Any(p => (full.TrimEnd('\\') + "\\").StartsWith(p.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) || parts.Any(p => p.Contains('~', StringComparison.Ordinal)))
+        { return new("Protected", "Phạm vi Windows/ứng dụng hoặc đường dẫn alias chưa rõ; không dọn trực tiếp.", false); }
+        if ((attributes & (FileAttributes.System | FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Encrypted | FileAttributes.ReadOnly)) != 0 ||
+            parts.Any(p => protectedNames.Contains(p, StringComparer.OrdinalIgnoreCase) || p.Contains("Nexalyt", StringComparison.OrdinalIgnoreCase)) ||
+            System.IO.Path.GetExtension(full).ToLowerInvariant() is ".sys" or ".dll" or ".exe" or ".msi" or ".vhd" or ".vhdx" or ".nxbench" or ".nxmaint")
+        { return new("Protected", "Hệ thống/ứng dụng, dữ liệu Nexalyt hoặc thuộc tính cần bảo vệ; không dọn trực tiếp.", false); }
+        if (directory) { return new("Review", "Dung lượng thư mục gồm các mục con đã đọc; không xóa đệ quy. Xem bảng tệp trước khi quyết định.", false); }
+        var localTemp = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetTempPath()) + System.IO.Path.DirectorySeparatorChar;
+        var extension = System.IO.Path.GetExtension(full).ToLowerInvariant();
+        if (full.StartsWith(localTemp, StringComparison.OrdinalIgnoreCase) && extension is ".tmp" or ".temp" or ".cache")
+        {
+            if (modified <= now.AddDays(-30)) { return new("Recommended", "Tệp tạm từ 30 ngày trong Temp tài khoản; vẫn cần bạn nhận diện, xem trước và xác nhận.", true); }
+            if (modified <= now.AddDays(-7)) { return new("Safe", "Khớp phạm vi tệp tạm cũ được hỗ trợ; đây là ứng viên, không bảo đảm ứng dụng không cần.", true); }
+        }
+        return new("Review", "Chưa có bằng chứng là rác; có thể là dữ liệu cá nhân/game. Chỉ chọn nếu bạn nhận biết và chấp nhận xóa vĩnh viễn.", true);
+    }
+    private sealed class Frame(string path, IEnumerator<FileSystemInfo> items, int depth) : IDisposable
+    {
+        internal string Path { get; } = path;
+        internal IEnumerator<FileSystemInfo> Items { get; } = items;
+        internal int Depth { get; } = depth;
+        internal long Bytes;
+        internal bool Partial;
+        public void Dispose() => Items.Dispose();
+    }
+    internal static Task<StorageScanResult> ScanAsync(IReadOnlyList<string> roots, TimeSpan budget, IProgress<StorageScanProgress>? progress,
+        CancellationToken token, long entryLimit = EntryLimit) => Task.Run(async () =>
+    {
+        if (roots.Count is < 1 or > 26 || budget < TimeSpan.FromMilliseconds(1) || budget > TimeSpan.FromMinutes(30) || entryLimit is < 1 or > EntryLimit) { throw new IOException("InvalidScanScope"); }
+        var scope = roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        for (var i = 0; i < scope.Length; i++)
+        {
+            if (!System.IO.Path.IsPathFullyQualified(scope[i]) || scope[i].Length > 1500 || scope[i].StartsWith("\\\\", StringComparison.Ordinal)) { throw new IOException("LocalScanScopeRequired"); }
+            for (var ancestor = new DirectoryInfo(scope[i]); ancestor is not null; ancestor = ancestor.Parent)
+            {
+                if (ancestor.Exists && (ancestor.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) { throw new IOException("LinkedOrOfflineScanRoot"); }
+            }
+            if (scope.Where((_, index) => index != i).Any(other => (scope[i].TrimEnd('\\') + "\\").StartsWith(other.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))) { throw new IOException("OverlappingScanRoots"); }
+        }
+        var clock = Stopwatch.StartNew(); var nextProgress = TimeSpan.Zero;
+        long entries = 0, files = 0, bytes = 0, skipped = 0; var partial = false; var cancelled = false; var limit = "";
+        var gaps = new List<string>(); var topFiles = new PriorityQueue<StorageEntry, long>(); var topDirectories = new PriorityQueue<StorageEntry, long>();
+        static void Rank(PriorityQueue<StorageEntry, long> queue, StorageEntry entry) { queue.Enqueue(entry, entry.Bytes); if (queue.Count > TopLimit) { queue.Dequeue(); } }
+        void Gap(string path, string reason) { skipped++; partial = true; if (gaps.Count < 32) { gaps.Add(path + " · " + reason); } }
+        foreach (var root in scope)
+        {
+            var stack = new Stack<Frame>();
+            void Enter(string path, int depth)
+            {
+                var info = new DirectoryInfo(path);
+                if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) { throw new IOException("LinkOrOfflineDirectory"); }
+                stack.Push(new(path, info.EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = false, IgnoreInaccessible = false, AttributesToSkip = 0, ReturnSpecialDirectories = false, BufferSize = 16384 }).GetEnumerator(), depth));
+            }
+            void Finish()
+            {
+                var frame = stack.Pop(); frame.Dispose();
+                if (topDirectories.Count < TopLimit || topDirectories.TryPeek(out _, out var smallest) && frame.Bytes > smallest)
+                {
+                    var assessment = Classify(frame.Path, true, FileAttributes.Directory, DateTimeOffset.MinValue, DateTimeOffset.UtcNow);
+                    Rank(topDirectories, new(frame.Path, true, frame.Bytes, DateTimeOffset.MinValue, assessment, frame.Partial));
+                }
+                if (stack.TryPeek(out var parent)) { parent.Bytes = checked(parent.Bytes + frame.Bytes); parent.Partial |= frame.Partial; }
+            }
+            try
+            {
+                try { Enter(root, 0); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Gap(root, "Không truy cập được hoặc là liên kết/offline"); continue; }
+                while (stack.TryPeek(out var frame))
+                {
+                    if (token.IsCancellationRequested || entries >= entryLimit || clock.Elapsed >= budget)
+                    { cancelled = token.IsCancellationRequested; partial = true; limit = cancelled ? "Đã hủy theo yêu cầu" : entries >= entryLimit ? "Đạt giới hạn mục" : "Đạt thời gian đã chọn"; foreach (var open in stack) { open.Partial = true; } break; }
+                    FileSystemInfo? item;
+                    try { if (!frame.Items.MoveNext()) { Finish(); continue; } item = frame.Items.Current; }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Gap(frame.Path, "Không đọc hết thư mục"); frame.Partial = true; Finish(); continue; }
+                    entries++;
+                    try
+                    {
+                        var attributes = item.Attributes;
+                        if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device)) != 0 || item.FullName.Length > 1500)
+                        { Gap(item.FullName, "Liên kết, offline hoặc đường dẫn ngoài giới hạn"); frame.Partial = true; continue; }
+                        if ((attributes & FileAttributes.Directory) != 0)
+                        {
+                            if (frame.Depth >= 128) { Gap(item.FullName, "Đạt độ sâu 128"); frame.Partial = true; continue; }
+                            Enter(item.FullName, frame.Depth + 1);
+                        }
+                        else if (item is FileInfo file)
+                        {
+                            var length = file.Length; if (length < 0) { throw new IOException("InvalidLength"); }
+                            var modified = new DateTimeOffset(file.LastWriteTimeUtc); files++; bytes = checked(bytes + length); frame.Bytes = checked(frame.Bytes + length);
+                            if (topFiles.Count < TopLimit || topFiles.TryPeek(out _, out var smallest) && length > smallest) { Rank(topFiles, new(file.FullName, false, length, modified, Classify(file.FullName, false, attributes, modified, DateTimeOffset.UtcNow))); }
+                        }
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                    { Gap(item.FullName, "Không truy cập được hoặc đã thay đổi"); frame.Partial = true; }
+                    if (clock.Elapsed >= nextProgress) { progress?.Report(new(entries, files, bytes, skipped, clock.Elapsed)); nextProgress = clock.Elapsed + TimeSpan.FromMilliseconds(500); }
+                    if ((entries & 255) == 0) { await Task.Delay(1, CancellationToken.None).ConfigureAwait(false); }
+                }
+                while (stack.Count > 0) { Finish(); }
+            }
+            finally { while (stack.TryPop(out var remaining)) { remaining.Dispose(); } }
+            if (cancelled || limit.Length > 0) { break; }
+        }
+        return new StorageScanResult(DateTimeOffset.UtcNow, scope, topFiles.UnorderedItems.Select(x => x.Element).OrderByDescending(x => x.Bytes).ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToArray(),
+            topDirectories.UnorderedItems.Select(x => x.Element).OrderByDescending(x => x.Bytes).ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToArray(), entries, files, bytes, skipped, partial, cancelled, limit, clock.Elapsed, gaps);
+    }, CancellationToken.None);
+}

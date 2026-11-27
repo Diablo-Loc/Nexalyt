@@ -264,6 +264,12 @@
     "tests/Nexalyt.Tests/RepairStartupTests.cs",
     "src/Nexalyt.Desktop/AutoMaintenance.cs",
     "src/Nexalyt.Desktop/AutoMaintenanceViewModel.cs",
-    "tests/Nexalyt.Tests/AutoMaintenanceTests.cs"
+    "tests/Nexalyt.Tests/AutoMaintenanceTests.cs",
+    "docs/PHASE05A-DEEP-STORAGE.md",
+    "src/Nexalyt.Desktop/DeepStorage.cs",
+    "src/Nexalyt.Desktop/DeepStorageView.xaml",
+    "src/Nexalyt.Desktop/DeepStorageView.xaml.cs",
+    "src/Nexalyt.Desktop/DeepStorageViewModel.cs",
+    "tests/Nexalyt.Tests/DeepStorageTests.cs"
   ]
 }
