@@ -10,6 +10,13 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Length > 0 && e.Args[0] == "--windows-repair-helper")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await WindowsRepair.HelperAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;
         var defaultProductLaunch = product && e.Args.Length == 0;

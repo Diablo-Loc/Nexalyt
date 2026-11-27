@@ -65,6 +65,25 @@ public partial class MaintenanceView : UserControl
         execute.Click += (_, _) => dialog.DialogResult = true; buttons.Children.Add(cancel); buttons.Children.Add(execute); Grid.SetRow(buttons, 2); grid.Children.Add(buttons); dialog.Content = grid;
         if (dialog.ShowDialog() == true) { await _model.ExecuteAsync(plan); }
     }
+    private async void ReadApps(object sender, RoutedEventArgs args) => await _model.ReadAppsAsync();
+    private async void ChangeStartup(object sender, RoutedEventArgs args) => await ConfirmStartupAsync(false);
+    private async void RestoreStartup(object sender, RoutedEventArgs args) => await ConfirmStartupAsync(true);
+    private async Task ConfirmStartupAsync(bool restore)
+    {
+        if (!_model.CanChangeStartup || _model.SelectedStartup is not { } row) { return; }
+        var text = $"{(restore ? "Khôi phục trạng thái trước" : row.Action)}\n\n{row.Name}\n{row.Publisher}\n{row.Source}\n\nChỉ đổi trạng thái khởi động, áp dụng lần đăng nhập sau. Không tắt ứng dụng đang chạy hoặc xóa lệnh. Không tiếp tục nếu đây là ứng dụng bảo mật hoặc thành phần máy cần. Nhật ký giữ trạng thái gốc để khôi phục khi còn khớp.";
+        if (MessageBox.Show(Window.GetWindow(this), text, "Xác nhận Startup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+        { await _model.ChangeStartupAsync(restore); }
+    }
+    private async void RunRepair(object sender, RoutedEventArgs args)
+    {
+        var choice = _model.SelectedRepair;
+        if (MessageBox.Show(Window.GetWindow(this), choice.Name + "\n\n" + choice.Description +
+            "\n\nWindows yêu cầu UAC cho helper riêng; Nexalyt vẫn quyền thường. Không tắt cưỡng bức DISM/SFC sau khi bắt đầu. Chỉ chạy đúng thao tác này, không reset mạng/Update hay tự khởi động lại.\n\nTiếp tục?",
+            choice.Changes ? "Xác nhận sửa chữa Windows · có thay đổi hệ thống" : "Xác nhận kiểm tra Windows · không yêu cầu sửa",
+            MessageBoxButton.YesNo, choice.Changes ? MessageBoxImage.Warning : MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes)
+        { await _model.RepairAsync(choice); }
+    }
     private void Confirm(MaintenanceTool tool)
     {
         if (MessageBox.Show(Window.GetWindow(this), "Nexalyt chỉ mở trang công cụ Windows này. Bạn sẽ xem và xác nhận mọi thao tác trong Windows.\n\nKhông tự xóa, sửa, gỡ ứng dụng hoặc thay đổi startup. Nexalyt không có Undo cho thao tác bạn thực hiện bên ngoài.\n\nTiếp tục mở?",

@@ -2,6 +2,19 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
+    # Phase04 owner-approved fixed DISM/SFC helper and account StartupApproved metadata only.
+    # No arbitrary command, Run deletion, machine-wide writes, automatic repair or privilege inheritance.
+    $repairStartupPins = @{
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = '7EAE7DA3F32FE96BFB7F2225AC850B9EEBAAC494D528594E2A9C77C4B0B9AE71'
+        'src/Nexalyt.Desktop/StartupManager.cs' = '03B4D5680FAD82149E30C64F2B54421179109204E1350705BD4C748D85FC29E1'
+        'tests/Nexalyt.Tests/RepairStartupTests.cs' = '128644C7FA7688ADC53808903A8929F5066055C726CF67E8E3B7C7E5FFC1E11D'
+    }
+    if ($repairStartupPins.ContainsKey($RelativePath)) {
+        $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)
+        $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical)))
+        if ($digest -cne $repairStartupPins[$RelativePath]) { throw 'Repair/startup scope drift: review fixed tools, normal UI, UAC, protected deployment, journal and reversible selected state.' }
+        return
+    }
     # Owner Phase04 direct, selected cleaner scope; seven System32 imports, no elevation or command execution.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'DBE82E2C6C7C4B4C7E7890B5D20AFA8B8E60DC95A295C2A9714059A2B7F61889'

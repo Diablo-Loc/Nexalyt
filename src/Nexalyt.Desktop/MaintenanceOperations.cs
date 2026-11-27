@@ -1,0 +1,67 @@
+using System.ComponentModel;
+using System.IO;
+
+namespace Nexalyt.Desktop;
+
+internal sealed partial class MaintenanceViewModel
+{
+    public IReadOnlyList<RepairChoice> RepairChoices { get; } = WindowsRepair.Choices;
+    private RepairChoice _selectedRepair = WindowsRepair.Choices[0];
+    public RepairChoice SelectedRepair { get => _selectedRepair; set { if (RepairActive || !RepairChoices.Contains(value)) { return; } _selectedRepair = value; Changed(); } }
+    public bool RepairActive { get; private set; }
+    public bool CanManage => CanScan;
+    public string RepairStatus { get; private set; } = "Chọn kiểm tra trước. Mọi thao tác đều cần xác nhận; Windows có thể yêu cầu UAC.";
+    public string RepairOutput { get; private set; } = "Chưa chạy công cụ Windows.";
+    public IReadOnlyList<StartupItem> StartupItems { get; private set; } = [];
+    public IReadOnlyList<InstalledApplication> InstalledApplications { get; private set; } = [];
+    private StartupItem? _selectedStartup;
+    public StartupItem? SelectedStartup { get => _selectedStartup; set { _selectedStartup = value; Changed(); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(StartupAction)); Changed(nameof(StartupDetails)); } }
+    public string StartupAction => SelectedStartup?.Action ?? "Bật / tắt mục đã chọn…";
+    public string StartupDetails => SelectedStartup is { } row ? $"{row.Source}\n{row.Command}\nNhà phát hành theo thông tin tệp: {row.Publisher}. Không phải xác minh chữ ký số." : "Chọn một mục để xem nguồn và lệnh khởi động. Không chạy lệnh này khi kiểm kê.";
+    public bool CanChangeStartup => CanManage && _journalAvailable && SelectedStartup is { CanToggle: true };
+    public bool CanRestoreStartup => CanChangeStartup && StartupManager.FindRestore(SelectedStartup!, History.ToArray()) is not null;
+    public string AppsStatus { get; private set; } = "Chưa đọc danh sách. Không tự gỡ ứng dụng hoặc đổi mục khởi động.";
+    internal async Task ReadAppsAsync()
+    {
+        if (!CanManage) { return; } SetBusy(true);
+        try
+        {
+            var work = Task.Run(() => (StartupManager.Read(), StartupManager.Applications())); _active = work;
+            var result = await work; StartupItems = result.Item1; InstalledApplications = result.Item2; SelectedStartup = null;
+            AppsStatus = $"{StartupItems.Count} mục startup · {InstalledApplications.Count} ứng dụng Win32. Không gồm mọi task/service/ứng dụng Store. Mục không rõ trạng thái hoặc hệ thống/bảo mật chỉ xem và quản lý trong Windows.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { AppsStatus = "Không đọc đủ danh sách; không coi nguồn bị chặn là danh sách rỗng."; }
+        finally { _active = null; SetBusy(false); Changed(nameof(StartupItems)); Changed(nameof(InstalledApplications)); Changed(nameof(AppsStatus)); }
+    }
+    internal async Task ChangeStartupAsync(bool restore)
+    {
+        if (!CanChangeStartup || SelectedStartup is not { } row) { return; }
+        SetBusy(true);
+        try
+        {
+            var work = Task.Run(() => StartupManager.Change(row, restore)); _active = work; var result = await work; AppsStatus = result.Evidence.Split('\n')[0];
+            StartupItems = await Task.Run(StartupManager.Read); SelectedStartup = StartupItems.FirstOrDefault(item => item.Name == row.Name && item.Source == row.Source);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
+        { AppsStatus = "Chưa xác minh thay đổi startup. Đã dừng; xem lịch sử và tải lại trước khi thử tiếp. " + error.Message; }
+        finally { _active = null; SetBusy(false); Changed(nameof(StartupItems)); Changed(nameof(AppsStatus)); }
+        await LoadHistoryAsync(); Changed(nameof(CanRestoreStartup));
+    }
+    internal async Task RepairAsync(RepairChoice choice)
+    {
+        if (!CanManage) { return; }
+        RepairActive = true; SetBusy(true); RepairStatus = "Đang chuẩn bị " + choice.Name;
+        RepairOutput = "Không cưỡng bức dừng DISM/SFC khi đã bắt đầu. Giữ Nexalyt mở và nguồn điện ổn định."; Changed(nameof(RepairStatus)); Changed(nameof(RepairOutput));
+        var progress = new Progress<string>(text => { RepairOutput = text; RepairStatus = "Đang chạy " + choice.Name + " · chờ công cụ Windows kết thúc an toàn"; Changed(nameof(RepairOutput)); Changed(nameof(RepairStatus)); });
+        try
+        {
+            var work = Task.Run(() => WindowsRepair.RunAsync(choice.Task, progress)); _active = work; var result = await work;
+            RepairOutput = result.Output; RepairStatus = result.State + " · " + result.Summary + (result.Restart ? " Windows yêu cầu khởi động lại; hãy lưu công việc rồi tự khởi động lại." : " Không tự khởi động lại máy.");
+        }
+        catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        { RepairStatus = "Chưa hoàn tất/xác minh Repair. Không tự thử lại. " + error.Message; }
+        finally { _active = null; RepairActive = false; SetBusy(false); Changed(nameof(RepairStatus)); Changed(nameof(RepairOutput)); }
+        await LoadHistoryAsync();
+    }
+}

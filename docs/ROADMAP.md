@@ -98,3 +98,9 @@ Reference review: the two owner-supplied BAT files were read, never executed or 
 
 ### Safe Cleaner increment — 2026-11-27
 Selected Temp preview/confirmation/deletion, optional NVIDIA cache, protected persistent maintenance journal and optional Shell Recycle Bin are implemented. A 32 MiB synthetic deletion/default-store reopen and ordinary-account WPF history are verified; real nonempty-bin/shader deletion and broader compatibility remain open. Normal Windows launch is qualified; constrained contexts fail closed. Phase 04 remains In Progress; repair/startup and other tasks follow, Phase 05 tuning stays deferred. Existing phase tags are preserved; no push.
+
+## Phase 04 repair/startup increment and shared automation direction — 2026-11-27
+
+Windows Repair now has explicit CheckHealth/ScanHealth/RestoreHealth and SFC verify/repair choices with separate UAC helper, truthful result interpretation and the existing durable journal. App/Startup Manager has bounded read-only inventory and selected recognized HKCU startup-state changes with exact-state restoration. Actual execution qualification and limitations are tracked in PROJECT_STATUS; no Phase 04 closure is implied.
+
+Windows Refresh remains the single main entry for the future one-button Auto Maintenance flow. Phase 04 will reuse existing inspection/Cleaner/Repair/Startup operations and one common progress/result screen; saved user policy must never silently authorize Bin/cache/repair/startup changes outside its scope. Phase 05 extends this same entry and action set into Smart Optimize (RAM/tweaks/services/power), not a second orchestration engine or new tab/sidebar. No automatic tasks, saved automatic profile, new framework, service/tweak or Phase 05 execution is introduced by this repair/startup increment.

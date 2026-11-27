@@ -256,6 +256,10 @@
     "src/Nexalyt.Desktop/WindowsMaintenanceTools.cs",
     "tests/Nexalyt.Tests/MaintenanceTests.cs",
     "tests/Nexalyt.Tests/SafeCleanerTests.cs",
-    "tests/Nexalyt.Tests/MaintenanceOptionsTests.cs"
+    "tests/Nexalyt.Tests/MaintenanceOptionsTests.cs",
+    "src/Nexalyt.Desktop/WindowsRepair.cs",
+    "src/Nexalyt.Desktop/StartupManager.cs",
+    "src/Nexalyt.Desktop/MaintenanceOperations.cs",
+    "tests/Nexalyt.Tests/RepairStartupTests.cs"
   ]
 }

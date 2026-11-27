@@ -1,0 +1,164 @@
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace Nexalyt.Desktop;
+
+internal sealed record StartupItem(string Name, string Source, string Command, string Publisher, string State, string? Approval, bool CanToggle)
+{
+    public string Action => State == "Đang bật" ? "Tắt mục đã chọn…" : "Bật mục đã chọn…";
+}
+internal sealed record InstalledApplication(string Name, string Version, string Publisher, string Source);
+internal sealed record StartupReceipt(string Name, string CommandHash, string Before, string After);
+// Only the current user's existing, recognized StartupApproved state may change. Run commands are never written, deleted or executed.
+internal static class StartupManager
+{
+    internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    internal const string ApprovalKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    private const string Marker = "NXSTARTUP1:";
+    internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    internal static string? Executable(string command)
+    {
+        var expanded = Environment.ExpandEnvironmentVariables(command).Trim(); string path;
+        if (expanded.StartsWith('"')) { var end = expanded.IndexOf('"', 1); if (end < 2) { return null; } path = expanded[1..end]; }
+        else { var end = expanded.IndexOf(".exe", StringComparison.OrdinalIgnoreCase); if (end < 0) { return null; } path = expanded[..(end + 4)]; }
+        return Path.IsPathFullyQualified(path) && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !path.StartsWith(@"\\", StringComparison.Ordinal) ? path : null;
+    }
+    internal static string Publisher(string command)
+    {
+        try { return Executable(command) is { } path && File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).CompanyName ?? "Chưa xác định" : "Chưa xác định"; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { return "Chưa xác định"; }
+    }
+    internal static bool Recognized(byte[]? state) => state is { Length: 12 } && state[0] is 2 or 3 && state.AsSpan(1, 3).SequenceEqual(new byte[3]);
+    internal static bool Protected(string name, string command, string publisher)
+    {
+        var text = name + " " + command + " " + publisher;
+        string[] protectedWords = ["microsoft", "windows", "defender", "security", "antivirus", "antimalware", "kaspersky", "eset", "bitdefender", "avast", "avg", "norton", "mcafee", "crowdstrike", "sentinel", "sophos", "malwarebytes", "trend micro", "fortinet"];
+        return publisher is "" or "Chưa xác định" || protectedWords.Any(word => text.Contains(word, StringComparison.OrdinalIgnoreCase)) ||
+            Executable(command) is not { } exe || exe.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+    internal static IReadOnlyList<StartupItem> Read()
+    {
+        var rows = new List<StartupItem>();
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        {
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, view); using var run = root.OpenSubKey(RunKey); using var approval = view == RegistryView.Registry64 ? root.OpenSubKey(ApprovalKey) : null;
+                if (run is null) { continue; }
+                foreach (var name in run.GetValueNames().Take(256))
+                {
+                    if (run.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string command || command.Length > 4096) { continue; }
+                    if (rows.Any(row => row.Name == name && row.Command == command && row.Source.StartsWith(hive.ToString(), StringComparison.Ordinal))) { continue; }
+                    var bytes = approval?.GetValue(name) as byte[]; var known = Recognized(bytes) && approval!.GetValueKind(name) == RegistryValueKind.Binary; var publisher = Publisher(command);
+                    var source = $"{hive} · Run · {(view == RegistryView.Registry64 ? 64 : 32)}-bit";
+                    var toggle = hive == RegistryHive.CurrentUser && view == RegistryView.Registry64 && known && !Protected(name, command, publisher);
+                    rows.Add(new(name, source, command, publisher, known ? bytes![0] == 2 ? "Đang bật" : "Đang tắt" : "Windows quản lý · chưa xác minh trạng thái", known ? Convert.ToBase64String(bytes!) : null, toggle));
+                }
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            { rows.Add(new("Không đọc được nguồn", hive + " · " + view, "", "—", "Thiếu quyền / nguồn không khả dụng", null, false)); }
+        }
+        }
+        foreach (var folder in new[] { Environment.SpecialFolder.Startup, Environment.SpecialFolder.CommonStartup })
+        {
+            try
+            {
+                var path = Environment.GetFolderPath(folder);
+                if (Directory.Exists(path))
+                {
+                foreach (var file in Directory.EnumerateFiles(path).Take(256))
+                { if (Path.GetFileName(file).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) { continue; } rows.Add(new(Path.GetFileName(file), folder.ToString(), file, "Chưa xác định", "Quản lý trong Windows", null, false)); }
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { rows.Add(new("Không đọc được thư mục Startup", folder.ToString(), "", "—", "Thiếu quyền / chưa đọc", null, false)); }
+        }
+        return rows.OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+    internal static MaintenanceHistoryEntry Change(StartupItem selected, bool restore)
+    {
+        if (!selected.CanToggle || selected.Approval is null) { throw new IOException("Chỉ hỗ trợ mục HKCU Run có trạng thái đã nhận diện; mục hệ thống/bảo mật/không rõ nhà phát hành giữ nguyên."); }
+        if (Publisher(selected.Command) != selected.Publisher || Protected(selected.Name, selected.Command, selected.Publisher)) { throw new IOException("StartupPublisherChangedOrProtected"); }
+        using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        return ChangeCore(root, RunKey, ApprovalKey, selected, restore, MaintenanceJournal.DefaultRoot);
+    }
+    // Tests supply a newly created isolated registry namespace. The UI has no configurable registry path.
+    internal static MaintenanceHistoryEntry ChangeCore(RegistryKey root, string runPath, string approvalPath, StartupItem selected, bool restore, string journalRoot)
+    {
+        if (!selected.CanToggle || selected.Name.Length is 0 or > 255 || selected.Approval is null || Protected(selected.Name, selected.Command, selected.Publisher)) { throw new IOException("StartupTargetProtected"); }
+        using var run = root.OpenSubKey(runPath, false) ?? throw new IOException("StartupSourceMissing");
+        using var approval = root.OpenSubKey(approvalPath, true) ?? throw new IOException("StartupStateMissing");
+        var command = run.GetValue(selected.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+        var before = approval.GetValue(selected.Name) as byte[];
+        if (command != selected.Command || approval.GetValueKind(selected.Name) != RegistryValueKind.Binary || !Recognized(before) || Convert.ToBase64String(before!) != selected.Approval) { throw new IOException("Startup đã đổi; tải lại trước khi xác nhận."); }
+        byte[] after;
+        if (restore)
+        {
+            var receipt = FindRestore(selected, MaintenanceJournal.Read(journalRoot)) ?? throw new IOException("Không có trạng thái gốc khớp mục hiện tại để khôi phục.");
+            after = Convert.FromBase64String(receipt.Before);
+        }
+        else
+        {
+            after = (byte[])before!.Clone(); after[0] = before[0] == 2 ? (byte)3 : (byte)2;
+            Array.Clear(after, 4, 8);
+            if (after[0] == 3) { BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(after, 4); }
+        }
+        if (!Recognized(after) || before!.SequenceEqual(after)) { throw new IOException("Startup không cần thay đổi."); }
+        var id = Guid.NewGuid(); var receiptText = Marker + JsonSerializer.Serialize(new StartupReceipt(selected.Name, Hash(command!), Convert.ToBase64String(before!), Convert.ToBase64String(after)));
+        using var journal = new MaintenanceJournal(journalRoot, id, "Startup · " + (restore ? "Khôi phục" : after[0] == 2 ? "Bật" : "Tắt"), Hash(receiptText + id));
+        journal.Append("Authorized", "Giữ nguyên Run command; chỉ đổi trạng thái đã xác nhận. " + receiptText);
+        journal.Append("Started", receiptText);
+        // Recheck both values immediately before the single fixed REG_BINARY write; no delete/create key or Run mutation.
+        if (run.GetValue(selected.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string != command || approval.GetValue(selected.Name) is not byte[] check || !check.SequenceEqual(before)) { throw new IOException("StartupChangedBeforeWrite"); }
+        try
+        {
+            approval.SetValue(selected.Name, after, RegistryValueKind.Binary); approval.Flush();
+            if (approval.GetValueKind(selected.Name) != RegistryValueKind.Binary || approval.GetValue(selected.Name) is not byte[] observed || !observed.SequenceEqual(after) || run.GetValue(selected.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string != command) { throw new IOException("StartupPostCheckFailed"); }
+            var evidence = $"{selected.Name}: đã {(restore ? "khôi phục đúng trạng thái trước" : after[0] == 2 ? "bật" : "tắt")} và đọc lại REG_BINARY. Áp dụng lần đăng nhập sau; không tắt tiến trình đang chạy.\n" + receiptText;
+            journal.Append("Completed", evidence); return new(DateTimeOffset.UtcNow, "Startup", "Completed", evidence);
+        }
+        catch
+        { journal.Append("RecoveryRequired", "Có thể đã đổi trạng thái startup; giữ trạng thái gốc, không tự thử lại. " + receiptText); throw; }
+    }
+    internal static StartupReceipt? FindRestore(StartupItem selected, IReadOnlyList<MaintenanceHistoryEntry> history)
+    {
+        foreach (var entry in history.OrderByDescending(row => row.At))
+        {
+            var offset = entry.Evidence.IndexOf(Marker, StringComparison.Ordinal); if (offset < 0 || entry.State != "Completed") { continue; }
+            try
+            {
+                var receipt = JsonSerializer.Deserialize<StartupReceipt>(entry.Evidence[(offset + Marker.Length)..]);
+                if (receipt is not null && receipt.Name == selected.Name && receipt.CommandHash == Hash(selected.Command) && receipt.After == selected.Approval && Recognized(Convert.FromBase64String(receipt.Before))) { return receipt; }
+            }
+            catch (Exception error) when (error is JsonException or FormatException) { }
+        }
+        return null;
+    }
+    internal static IReadOnlyList<InstalledApplication> Applications()
+    {
+        var rows = new List<InstalledApplication>();
+        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        {
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, view); using var uninstall = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
+                if (uninstall is null) { continue; }
+                foreach (var name in uninstall.GetSubKeyNames().Take(512))
+                {
+                    using var item = uninstall.OpenSubKey(name); if (item?.GetValue("DisplayName") is not string display || display.Length > 512) { continue; }
+                    rows.Add(new(display, item.GetValue("DisplayVersion") as string ?? "—", item.GetValue("Publisher") as string ?? "Chưa xác định", hive + " · " + view));
+                }
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException) { rows.Add(new("Nguồn ứng dụng chưa đọc được", "—", "—", hive + " · " + view)); }
+        }
+        }
+        return rows.DistinctBy(row => (row.Name, row.Version, row.Publisher)).OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
+}
