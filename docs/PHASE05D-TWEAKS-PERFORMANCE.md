@@ -1,7 +1,7 @@
 # Phase 05D — Tweaks & Performance
 
-Updated 2026-11-27. Supported library and executable recovery workflow delivered;
-05D remains In Progress, not an unrestricted tweak suite or Phase 05 closure.
+Updated 2026-11-28. 05D v1 is Conditional Complete within the supported library,
+preview, consent, apply/readback and conditional recovery scope; Phase 05 stays open.
 
 ## Functional scope
 
@@ -281,3 +281,29 @@ PDH samples, journal audit and screenshots/actual accessibility text. No private
 contents were read or sent. 05D remains In Progress: Explorer behavior qualifies on
 this laptop, CPU policy has observed counter response with inconclusive task effect,
 and broader preference/hardware/performance qualification stays open. No tag/push.
+
+## Owner-authorized conditional closure — 2026-11-28
+
+One final review of the retained controller, raw measurements and production
+journals found no demonstrated apply/recovery defect. Every phase used a separate
+Task.Run without actual-core/thread residency records; PDH was aggregate CPU data.
+The observation does not establish whether scheduling/core placement, concurrent
+load or runtime compilation caused A2 drift. The runtime configuration did not
+freeze tiered compilation; this is a potential confounder, not a proven root cause.
+No new benchmark, system change, affinity change or sensor activation was performed
+for this final review. Failed workload attribution is retained as a measurement
+limit rather than treated as a Windows restoration failure.
+
+With owner agreement, 05D v1 is Conditional Complete: the fixed supported catalog,
+preview/consent, trusted history, original-state storage, conflict-checked writes,
+Power Plan activation and conditional recovery work within the documented scope.
+Actual Explorer behavior and exact actual Power Plan recovery have finite evidence.
+Observed CPU clock response is not reliable proof of workload/FPS/power improvement;
+that is not a requirement for the functional Power Plan editor. Other hardware,
+Windows/OEM builds and broader preference effects remain unqualified. Background
+Apps remains read-only where the writer guard rejects it. RAM/CPU/GPU inspection
+adds no forced memory purge or unsupported hardware tuning.
+
+Historical In Progress entries above retain their date-specific context. Carry
+these limits into 05E; do not reopen CPU research merely to force matching scores.
+No Phase 05 closure/tag/push. Phase 01–04 tags remain unchanged.

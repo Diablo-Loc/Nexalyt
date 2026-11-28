@@ -131,3 +131,7 @@ Owner authorized **05A Deep Storage → 05B Advanced Uninstaller → 05C Service
 05B v1 is now Conditional Complete within its supported evidence-led file/value scope. Streaming recovery and same-leaf Registry continuation are implemented and owned-data verified; broad vendor/Store/shared-component and resource/endurance qualification remain explicit. See PHASE05B-UNINSTALLER.md for exact current Release evidence and disk/recovery policy. Phase 05 remains In Progress. Next authorized sequence is 05C Services & Autoruns; it is not started by this closure. No new tag/push; preserve Phase 01–04.
 
 05C has started with local SCM inspection, confirmed selected startup-type changes/recovery through an isolated UAC helper, and expanded RunOnce/Run/Startup inventory using existing HKCU toggle/recovery. A real fresh owned stopped service roundtrip is verified; exact scope, remaining UI/coverage/complex-service work and release evidence are in [05C delivery](PHASE05C-SERVICES-AUTORUNS.md). 05C/Phase 05 remain In Progress, no tag/push. No service auto-disable profile or Phase 05D/05E work is inferred.
+
+## 05D v1 conditional closure — 2026-11-28
+
+Owner accepts supported-scope Tweaks/Power Plan functionality as Conditional Complete. Exact actual apply/recovery is verified; aggregate clock response does not prove workload/FPS improvement and A2 drift remains an attribution limit. No further CPU trial is required for editor functionality. Preserve these limits and Phase 01–04 tags. Continue 05E on the existing Refresh/Auto Maintenance flow; no Phase 05 tag/push.
