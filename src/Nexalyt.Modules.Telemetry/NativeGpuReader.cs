@@ -130,7 +130,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             Add(result, PerformanceCounterKind.WindowsGpuSharedMaximum, alias, shared is null ? null : BinaryPrimitives.ReadUInt64LittleEndian(shared));
             var role = hardware is [1] && integrated is [0 or 1] ? (byte?)integrated[0] : null;
             result.Add(new(PerformanceCounterKind.WindowsGpuIntegratedRole, alias, role,
-                role is null ? "GpuSensorUnsupported" : null, name, role == 1 ? IntelLuid(alias) : null));
+                role is null ? "GpuSensorUnsupported" : null, name, role.HasValue ? AdapterLuid(alias) : null));
             if (reads is not null && role == 1) { ReadIntegrated(adapter, alias, reads, result, token); }
             if (_environment is not null)
             {
@@ -152,6 +152,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                 }
                 continue;
             }
+            var firstScalar = result.Count;
             var status = nvmlDeviceGetMemoryInfo(device, out var memory);
             Add(result, PerformanceCounterKind.NvidiaMemoryTotal, alias, status == 0 ? memory.Total : null, Reason(status));
             Add(result, PerformanceCounterKind.NvidiaMemoryUsed, alias,
@@ -190,6 +191,13 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                     result.Add(ReadMemoryTemperature(device, alias));
                 }
                 result.Add(ReadFanMaximum(device, alias, token));
+            }
+            // PCI-qualified NVAPI handle -> OS LUID -> currently valid DXCore adapter, never a name join.
+            var sourceLuid = _nvidia.Count == 1 ? _nvidiaThermals?.ReadAdapterLuid() : null;
+            if (sourceLuid is { } identity && _overviewAdapterAliases.TryGetValue(identity, out var dxAlias) &&
+                !string.IsNullOrEmpty(dxAlias) && _adapters.Count(a => a.Alias == dxAlias && a.Adapter.IsValid()) == 1)
+            {
+                for (var i = firstScalar; i < result.Count; i++) { result[i] = result[i] with { AdapterLuid = identity }; }
             }
         }
         ReadStage?.Invoke(WorkerReadStage.EnvironmentThermals);
@@ -451,6 +459,12 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         }
     }
 
+    private ulong? AdapterLuid(string alias)
+    {
+        var matches = _overviewAdapterAliases.Where(p => p.Key != 0 && p.Value == alias).Select(p => p.Key).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
+
     private ulong? IntelLuid(string alias) => _intelLuids.TryGetValue(alias, out var key) &&
         _overviewAdapterAliases.GetValueOrDefault(key) == alias ? key : null;
 
@@ -661,6 +675,16 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
 
     // The private thermal layout is qualified only for this board and exact driver DLL.
     // Both libraries must independently enumerate one device and agree on the PCI identity.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct LogicalGpuData
+    {
+        internal uint Version;
+        internal nint OsAdapterId;
+        internal uint PhysicalCount;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)] internal nint[] Handles;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)] internal uint[] Reserved;
+    }
+
     private sealed class NvidiaExtendedThermals
     {
         private readonly FileStream _lease;
@@ -669,6 +693,8 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         private readonly ReadCoreThermal? _readCore;
         private readonly Control _unload;
         private readonly ReadVoltageRail? _readVoltage;
+        private LogicalFromPhysical? _logical;
+        private ReadLogicalInfo? _logicalInfo;
 
         private NvidiaExtendedThermals(FileStream lease, nint gpu, ReadThermals read, ReadCoreThermal? readCore, ReadVoltageRail? readVoltage, Control unload)
         {
@@ -728,7 +754,8 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
 
                 token.ThrowIfCancellationRequested();
                 var reader = new NvidiaExtendedThermals(held, handles[0], thermal, Resolve<ReadCoreThermal>(0xE3640A56),
-                    Resolve<ReadVoltageRail>(0x465F9BCF), shutdown);
+                    Resolve<ReadVoltageRail>(0x465F9BCF), shutdown)
+                { _logical = Resolve<LogicalFromPhysical>(0xADD604D1), _logicalInfo = Resolve<ReadLogicalInfo>(0x842B066E) };
                 held = null;
                 initialized = false;
                 return reader;
@@ -786,6 +813,23 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             }
         }
 
+        // NVIDIA NV_LOGICAL_GPU_DATA_V1: x64 default alignment, reserved words zero.
+        internal ulong? ReadAdapterLuid()
+        {
+            if (IntPtr.Size != 8 || _logical is null || _logicalInfo is null || _logical(_gpu, out var logical) != 0 || logical == 0) { return null; }
+            var luid = Marshal.AllocHGlobal(8);
+            try
+            {
+                Marshal.WriteInt64(luid, 0);
+                var data = new LogicalGpuData { Version = (uint)Marshal.SizeOf<LogicalGpuData>() | 0x10000, OsAdapterId = luid,
+                    Handles = new nint[64], Reserved = new uint[8] };
+                if (_logicalInfo(logical, ref data) != 0 || data.OsAdapterId != luid || data.PhysicalCount != 1 || data.Handles[0] != _gpu) { return null; }
+                var identity = unchecked((ulong)Marshal.ReadInt64(luid));
+                return identity == 0 ? null : identity;
+            }
+            finally { Marshal.FreeHGlobal(luid); }
+        }
+
         internal bool Close()
         {
             try { return _unload() == 0; }
@@ -800,6 +844,10 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int Control();
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int LogicalFromPhysical(nint physical, out nint logical);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int ReadLogicalInfo(nint logical, ref LogicalGpuData data);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int EnumerateGpu([Out, MarshalAs(UnmanagedType.LPArray, SizeConst = 64)] nint[] handles, out int count);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

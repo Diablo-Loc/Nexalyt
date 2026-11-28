@@ -767,7 +767,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     {
         if (!IsCapturing || frame.CaptureCompleted - _lastHardwareSample < Stopwatch.Frequency * (long)_hardwareStride) { return; }
         CompactSamples(_hardwareSamples, GamingCapture.MaximumCaptureSeconds + 2, ref _hardwareStride);
-        var (point, alias, ambiguous) = MainViewModel.ProjectGamingHardware(frame, intelUhd);
+        var (point, _, _) = MainViewModel.ProjectGamingHardware(frame, intelUhd);
         point = AttributeGameGpu(point, counters, frame, Target);
         var processAlias = counters is not null && Target is { } target
             ? Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(counters.SessionId, target.ProcessId, target.StartTicks) : null;
@@ -780,7 +780,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             "Đã ánh xạ bộ đếm tới " + string.Join(", ", processRow.ProcessAdapterAliases!) + "; chưa có tên adapter DXCore hợp lệ.");
         Notify(nameof(GameGpuDetails));
         _lastHardwareSample = frame.CaptureCompleted;
-        _hardwareSamples.Add((frame.CaptureStarted, frame.CaptureCompleted, point, alias, ambiguous));
+        _hardwareSamples.Add((frame.CaptureStarted, frame.CaptureCompleted, point, point.GpuAdapterKey, false));
         Notify(nameof(GameGpuLabel));
     }
 

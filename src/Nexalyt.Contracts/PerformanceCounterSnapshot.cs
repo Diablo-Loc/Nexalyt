@@ -186,8 +186,11 @@ public sealed class PerformanceCounterReading
         if (adapterName is not null && (kind is not (PerformanceCounterKind.WindowsGpuIntegratedRole or PerformanceCounterKind.NvidiaUtilization) ||
             !IsAdapterNameSafe(adapterName)))
         { throw new ArgumentException("InvalidCounterAdapterName", nameof(adapterName)); }
-        if (adapterLuid is not null && (adapterLuid == 0 || kind != PerformanceCounterKind.WindowsGpuIntegratedRole ||
-            measurement.Value != 1))
+        if (adapterLuid is not null && (adapterLuid == 0 || !(kind == PerformanceCounterKind.WindowsGpuIntegratedRole && measurement.Value is 0 or 1 ||
+                kind is PerformanceCounterKind.NvidiaUtilization or PerformanceCounterKind.NvidiaMemoryTotal or PerformanceCounterKind.NvidiaMemoryUsed or
+                    PerformanceCounterKind.NvidiaTemperature or PerformanceCounterKind.NvidiaCoreClock or PerformanceCounterKind.NvidiaMemoryClock or
+                    PerformanceCounterKind.NvidiaPower or PerformanceCounterKind.NvidiaMemoryActivity or PerformanceCounterKind.NvidiaHotspotTemperature or
+                    PerformanceCounterKind.NvidiaMemoryJunctionTemperature or PerformanceCounterKind.NvidiaMemoryTemperature or PerformanceCounterKind.NvidiaFanRpm or PerformanceCounterKind.NvidiaCoreVoltage)))
         { throw new ArgumentException("InvalidIntegratedAdapterLuid", nameof(adapterLuid)); }
         if (processAdapterAliases is not null && (kind != PerformanceCounterKind.OverviewProcessGpu || measurement.Value is not > 0 ||
             processAdapterAliases.Count is < 1 or > 8 || processAdapterAliases.Distinct(StringComparer.Ordinal).Count() != processAdapterAliases.Count ||

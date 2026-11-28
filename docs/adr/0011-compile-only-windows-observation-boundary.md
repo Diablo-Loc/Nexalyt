@@ -1,5 +1,11 @@
 # ADR0011 - Compile-only Windows observation boundary
 
+## Session-local NVIDIA adapter identity — 2026-11-28
+
+Owner Phase 01 depth scope authorizes source identity without a new collector or source topology. The existing exact-digest NVAPI lease and exact single physical PCI-qualified NVIDIA handle are retained. Two read-only QueryInterface functions (GetLogicalGPUFromPhysicalGPU 0xADD604D1, GPU_GetLogicalGpuInfo 0x842B066E) obtain the OS LUID. NV_LOGICAL_GPU_DATA_V1 is x64 sequential size568: version0, caller-owned 8-byte LUID pointer8, physical count16, 64 handles24, eight zero reserved uints536. Reject missing functions/status, null/changed output pointer, zero LUID, linked/multiple physical handles, mismatched physical handle, ambiguous/missing/removed DXCore adapter. No name or enumeration-order join. Requery per existing sensor read; no cache across worker sessions. Current digest/PCI qualification is deliberately not widened. Pure ABI and wire/foreign-adapter fixtures do not qualify a new driver/GPU.
+
+Sources: [NVIDIA logical GPU data and API](https://docs.nvidia.com/nvapi/nvapi_8h_source.html), [official interface identifiers](https://github.com/NVIDIA/nvapi/blob/main/nvapi_interface.h), [Microsoft instance LUID](https://learn.microsoft.com/en-us/windows/win32/api/dxcore_interface/ne-dxcore_interface-dxcoreadapterproperty). Independently authored interop declarations only; no vendor implementation copied. Existing native import count, file holds/unload and cancellation cleanup unchanged.
+
 ## Sensor composition and measured quality — 2026-11-20
 
 The explicit sensor profile holds and verifies installed System32 DXCore/NVML libraries, with GPU wake consent. It combines the product's existing PDH disk rates, Windows display inventory and a device-scoped NVMe health snapshot with source-local DXCore/NVML readings. DXCore reports adapter type, dedicated capacity and maximum shared system memory. NVML reports framebuffer total/used, temperature, clocks, power and utilization, with no cross-API identity mapping or sleep inference. See [Microsoft DXCore properties](https://learn.microsoft.com/en-us/windows/win32/api/dxcore_interface/ne-dxcore_interface-dxcoreadapterproperty) and [NVIDIA device queries](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html).

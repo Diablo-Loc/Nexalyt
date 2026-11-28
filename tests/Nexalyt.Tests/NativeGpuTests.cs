@@ -14,6 +14,16 @@ public sealed class NativeGpuTests
     private static readonly string[] DimmTemperatures = ["39", "40", "41", "42"];
 
     [TestMethod]
+    public void NvLogicalGpuAbiRetainsReservedWordsAndPointerAlignment()
+    {
+        Assert.AreEqual(8, IntPtr.Size);
+        Assert.AreEqual(568, Marshal.SizeOf<WindowsNativeGpuApi.LogicalGpuData>());
+        Assert.AreEqual((nint)8, Marshal.OffsetOf<WindowsNativeGpuApi.LogicalGpuData>("OsAdapterId"));
+        Assert.AreEqual((nint)24, Marshal.OffsetOf<WindowsNativeGpuApi.LogicalGpuData>("Handles"));
+        Assert.AreEqual((nint)536, Marshal.OffsetOf<WindowsNativeGpuApi.LogicalGpuData>("Reserved"));
+    }
+
+    [TestMethod]
     public async Task IntelReceiptTimeIsNotRestampedAfterDispatcherDelay()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource());
