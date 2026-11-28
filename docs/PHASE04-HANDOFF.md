@@ -36,3 +36,66 @@ Cleaner/Repair/Startup/history and Windows Refresh/Smart Optimize rather than
 creating duplicate tools. Initial follow-up is read-only/owned-fixture gap review;
 real cleanup/repair/system changes still need scoped consent. Current roadmap:
 [ROADMAP](ROADMAP.md); Phase05 checkpoint: [handoff](PHASE05-HANDOFF.md).
+
+## Maintenance depth increment — 2026-11-28 (In Progress)
+
+Owner returned from the frozen Phase05 v1 tag to improve actual Cleaner, Repair
+and Startup/App workflows. The Phase04 and Phase05 v1 tags remain unchanged;
+this increment does not re-close either phase or start another optimizer engine.
+Windows Refresh / Auto Maintenance is explicitly deferred: its XAML section was
+compared byte-for-byte after line-ending normalization and remains unchanged;
+no Auto Maintenance scope/profile/executor was changed. The obsolete disabled
+Phase05 tab was removed from Maintenance only; four functional tabs remain.
+
+- Cleaner adds an explicit manual **Temp mở rộng** action, reusing DeepStorage's
+  existing traversal and SafeCleaner's existing held-handle preview/execution.
+  Fixed account Temp root only, old .tmp/.temp/.cache files from7days, nested
+  directories admitted without a new recursive deleter. Read budget5,000entries/
+  12seconds, largest200 retained by the shared reader, at most40 candidates shown.
+  Old-file bytes refer only to that retained sample; gaps/sampling are Partial.
+  Nothing auto-selected/deleted; existing identity/ACL/link/attribute/time checks,
+  explicit preview/confirmation, single-use plan and durable history stay intact.
+  No Auto Maintenance, NVIDIA, Bin, Downloads or arbitrary folder authority added.
+  Existing Deep Storage is also reachable directly for broader manual analysis.
+- Startup/App page now opens the existing Services/Autoruns startup section and
+  Advanced Uninstaller, preserving their current checks, confirmation and recovery.
+  It does not execute uninstall, services, tasks or startup writes on navigation.
+  Real review found and fixed programmatic sidebar selection and unrelated drive
+  loading competing with the destination inventory; drives now load only when the
+  storage tool is active, including later navigation back to that tool.
+- Repair result interpretation now checks tool/task-specific evidence: cross-tool
+  clean phrases cannot report success; missing source0x800f081f, pending repair,
+  SFC unable-to-perform and repairable/nonrepairable store states have explicit
+  next-step guidance. Reported repairs remain Partial pending a new check and
+  symptom verification. Unknown/localized output stays Unverified; raw output and
+  actual exit/restart state stay available. UI adds one bounded guidance block.
+- Repair UAC helper now validates installed parent image, PID/start/session and
+  pipe server PID using the existing reviewed import before reading a fixed task.
+  Old unauthenticated helper arguments are rejected. Fixed DISM/SFC allowlist,
+  per-task confirmation, no forced servicing kill and no automatic repair/restart
+  are retained. No new native import, package or collector.
+
+Qualification: product Release builds zero warnings/errors;29focused tests passed
+on the final build. An owned seven-level Temp fixture was scanned without changes,
+then exactly one selected32KiB old cache was deleted by the real shared executor;
+recent temp and control content stayed intact, durable history verified. Outside-
+Temp scope rejected. Repair used supplied output only, including cross-task/source/
+SFC failure cases and rejected legacy helper args. No DISM/SFC was run on Windows.
+
+Actual Release UI: only four Maintenance tabs, Temp expanded read-only observation
+3,472files/1.34GiB logical, three retained old candidates31.11MiB, Partial disclosed,
+none selected/deleted. Final navigation showed seven startup items immediately in
+existing Autoruns with correct sidebar selection and303Win32 registrations in the
+existing Uninstaller. Repair opened idle with guidance and original controls.
+Tool-context journal refusal remained enforced; it was not bypassed for deletion.
+Normal Close was used; unrelated Windows/user data/configuration stayed untouched.
+
+Final installed DLL SHA-256:
+863357890A9C5C5CF23E49436E6660CFBA36A6754F41513B2C0B5B2A827D8E6F.
+Evidence: artifacts/phase04-depth-20261128 (related-final.trx and install receipts).
+Limits: full supported Windows/locale servicing matrix, actual refreshed Repair
+helper handshake/CheckHealth/UAC, real repair efficacy and real-data deletion have
+NOT been qualified by these fixtures/read-only UI checks. Next useful check is
+one separately scoped CheckHealth-only run through the authenticated helper; real
+repair or deletion still needs explicit consent. Broader cache/source and app
+coverage needs evidence, not expanded automatic grants. Refresh stays deferred.

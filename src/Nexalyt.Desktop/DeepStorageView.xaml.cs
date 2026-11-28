@@ -36,17 +36,19 @@ public partial class DeepStorageView : UserControl
         ExpertTools.SelectedIndex = index;
         ExpertToolTitle.Text = new[] { "Phân tích ổ đĩa (Deep Storage)", "Gỡ ứng dụng chuyên sâu", "Dịch vụ & Khởi động", "Cấu hình & Hiệu năng" }[index];
     }
-    private void ToolChanged(object sender, SelectionChangedEventArgs args)
+    internal void ShowAutoruns() { ShowTool(2); _services?.ShowAutoruns(); }
+    private async void ToolChanged(object sender, SelectionChangedEventArgs args)
     {
         if (_model is not null && ServicesTab is { IsSelected: true } && _services is null) { _services = new ServicesAutorunsView(_model); ServicesHost.Content = _services; }
         if (_model is not null && TuningTab is { IsSelected: true } && _tuning is null) { _tuning = new PerformanceTuningView(_model); TuningHost.Content = _tuning; }
+        if (_model is not null && IsLoaded && ExpertTools.SelectedIndex == 0 && _model.DeepDrives.Count == 0) { await _model.LoadDeepDrivesAsync(); }
         if (_model is null || UninstallerTab is null || !UninstallerTab.IsSelected || _uninstaller is not null) { return; }
         _uninstaller = new UninstallerView(_model, ConfirmCleanup); UninstallerHost.Content = _uninstaller;
     }
     internal DeepStorageView(MaintenanceViewModel model)
     {
         InitializeComponent(); _model = model; DataContext = model;
-        Loaded += async (_, _) => { _model.PropertyChanged -= StorageModelChanged; _model.PropertyChanged += StorageModelChanged; RefreshStoragePresentation(); if (Window.GetWindow(this) is not null && _model.DeepDrives.Count == 0) { await _model.LoadDeepDrivesAsync(); } };
+        Loaded += async (_, _) => { _model.PropertyChanged -= StorageModelChanged; _model.PropertyChanged += StorageModelChanged; RefreshStoragePresentation(); if (Window.GetWindow(this) is not null && ExpertTools.SelectedIndex == 0 && _model.DeepDrives.Count == 0) { await _model.LoadDeepDrivesAsync(); } };
         Unloaded += (_, _) => { _model.PropertyChanged -= StorageModelChanged; foreach (var row in _storageRows) { row.PropertyChanged -= StorageFileChanged; } _storageRows = []; };
     }
     // Bounded presentation of the existing retained scan result; no extra traversal or collector.

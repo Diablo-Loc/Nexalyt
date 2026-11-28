@@ -48,14 +48,14 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
         s.Available < s.Capacity * .1 ? "Ổ Windows còn dưới 10% dung lượng khả dụng. Ưu tiên xem Temporary files trong Windows; giữ tệp cá nhân chưa xác định." :
         s.Groups.Any(g => g.OlderBytes > 0) ? "Có tệp tạm cũ trong phạm vi đã đọc. Có thể xem xét trong Windows, nhưng tuổi tệp không chứng minh có thể xóa an toàn." :
         "Chưa thấy lý do cần dọn từ các mục đã kiểm tra. Không cần dọn chỉ để kỳ vọng FPS hoặc tốc độ tăng.";
-    internal async Task ScanAsync()
+    internal async Task ScanAsync(bool expandedTemp = false)
     {
         if (_busy || _lifetime.IsCancellationRequested) { return; }
         using var scan = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = scan;
-        SetBusy(true); Status = "Đang kiểm kê metadata · tối đa 5.000 mục/nguồn, 4 tầng · không xóa tệp."; Changed(nameof(Status));
+        SetBusy(true); Status = expandedTemp ? "Đang đọc Temp mở rộng bằng Deep Storage · tối đa 5.000 mục/12 giây · không xóa tệp." : "Đang kiểm kê metadata · tối đa 5.000 mục/nguồn, 4 tầng · không xóa tệp."; Changed(nameof(Status));
         try
         {
-            var work = MaintenanceInspection.ScanAsync(IncludeNvidia, scan.Token); _active = work;
+            var work = expandedTemp ? MaintenanceInspection.ScanExpandedTempAsync(scan.Token) : MaintenanceInspection.ScanAsync(IncludeNvidia, scan.Token); _active = work;
             var result = await work;
             if (scan.IsCancellationRequested) { Status = "Đã dừng kiểm tra; không thay đổi tệp."; return; }
             Snapshot = result; _selectionConsumed = false; Status = "Đã kiểm tra. Chọn tệp rồi xem trước; mục không đủ điều kiện sẽ được bỏ qua.";

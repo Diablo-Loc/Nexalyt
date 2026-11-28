@@ -8,6 +8,21 @@ namespace Nexalyt.Tests;
 public sealed class RepairStartupTests
 {
     [TestMethod]
+    public async Task RepairUsesTaskSpecificEvidenceAndActionableNextStepWithoutExecutingWindowsTools()
+    {
+        var source = WindowsRepair.Interpret(WindowsRepairTask.RestoreHealth, unchecked((int)0x800f081f), "The source files could not be found. 0x800f081f");
+        Assert.AreEqual("Failed", source.State); StringAssert.Contains(source.NextStep, "nguồn Windows");
+        var check = WindowsRepair.Interpret(WindowsRepairTask.CheckHealth, 0, "No component store corruption detected.");
+        StringAssert.Contains(check.NextStep, "ScanHealth");
+        Assert.AreEqual("Unverified", WindowsRepair.Interpret(WindowsRepairTask.CheckHealth, 0, "Windows Resource Protection did not find any integrity violations.").State);
+        Assert.AreEqual("Unverified", WindowsRepair.Interpret(WindowsRepairTask.VerifyFiles, 0, "No component store corruption detected.").State);
+        var blocked = WindowsRepair.Interpret(WindowsRepairTask.VerifyFiles, 0, "Windows Resource Protection could not perform the requested operation.");
+        Assert.AreEqual("Failed", blocked.State); StringAssert.Contains(blocked.NextStep, "CBS.log");
+        var repaired = WindowsRepair.Interpret(WindowsRepairTask.RepairFiles, 0, "Windows Resource Protection found corrupt files and successfully repaired them.");
+        Assert.AreEqual("Partial", repaired.State); StringAssert.Contains(repaired.NextStep, "kiểm tra");
+        Assert.AreEqual(2, await WindowsRepair.HelperAsync(["--windows-repair-helper", Guid.NewGuid().ToString("N")]));
+    }
+    [TestMethod]
     public void FixedRepairCommandsAndConservativeResults()
     {
         Assert.AreEqual(5, WindowsRepair.Choices.Length);

@@ -1088,3 +1088,24 @@ Next active direction: return to Phase04 depth, preserving approved UI and share
 Cleaner/Repair/Startup/history/automation. Start by reviewing useful remaining
 maintenance gaps with read-only/owned-fixture checks; no real destructive/repair/
 system changes are authorized merely by closing Phase05. No Phase06 work starts.
+
+## Phase04 maintenance depth resumed — 2026-11-28
+
+In Progress beyond the frozen Phase04/05 v1 tags. Removed the obsolete disabled
+Phase05 Maintenance tab (four remain); approved Refresh section/automation untouched.
+Manual expanded Temp reuses DeepStorage traversal and SafeCleaner selected-file
+execution, old supported Temp types only, explicit preview/confirmation and bounded
+sample/Partial disclosure. Startup/App routes to existing Autoruns/Uninstaller,
+with lazy-loading/sidebar fixes. Repair now has task-specific result/next-step
+interpretation and parent/PID/session/pipe-server authenticated fixed-task helper.
+No new native import/collector/second engine. UI changes are local controls only.
+
+Release build clean,29focused tests pass; real owned-fixture32KiB deletion with
+controls/history verified. Actual UI read-only expanded Temp and shared navigation
+worked; no existing file/app/startup/service/configuration or Windows servicing
+was changed. Real updated Repair helper/UAC and repair efficacy remain unqualified;
+CheckHealth-only qualification is next, subject to the separately explained scope.
+Refresh deepening remains deferred by owner. See docs/PHASE04-HANDOFF.md and
+artifacts/phase04-depth-20261128. Final installed DLL hash
+863357890A9C5C5CF23E49436E6660CFBA36A6754F41513B2C0B5B2A827D8E6F.
+No new tag/push; existing tags must remain byte-identical.

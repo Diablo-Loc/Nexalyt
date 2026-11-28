@@ -7,6 +7,7 @@ public partial class ServicesAutorunsView : UserControl
 {
     private readonly MaintenanceViewModel _model;
     private readonly HashSet<int> _loadedSections = [];
+    internal void ShowAutoruns() => ServiceSections.SelectedIndex = 1;
     private async Task LoadSectionAsync()
     {
         if (_model is null || !IsLoaded || !_model.CanManage) { return; }

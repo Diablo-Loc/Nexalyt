@@ -7,6 +7,30 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class MaintenanceTests
 {
+    [TestMethod]
+    public async Task ExpandedTempReusesDeepScannerAndHeldCleanerOnlyForSelectedOldNestedTemp()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var nested = root; for (var i = 0; i < 7; i++) { nested = Directory.CreateDirectory(Path.Combine(nested, "level" + i)).FullName; }
+            var selected = Path.Combine(nested, "old.cache"); var recent = Path.Combine(nested, "recent.tmp"); var control = Path.Combine(nested, "keep.txt");
+            File.WriteAllBytes(selected, new byte[32768]); File.SetLastWriteTimeUtc(selected, DateTime.UtcNow.AddDays(-10));
+            File.WriteAllBytes(recent, [1, 2]); File.WriteAllBytes(control, [3, 4]); File.SetLastWriteTimeUtc(control, DateTime.UtcNow.AddDays(-10));
+            var digest = SHA256.HashData(File.ReadAllBytes(control));
+            var snapshot = await MaintenanceInspection.ExpandedTempCoreAsync(root, CancellationToken.None);
+            Assert.AreEqual(3, snapshot.Groups.Single().Files); Assert.AreEqual(1, snapshot.Largest.Count);
+            Assert.IsFalse(snapshot.Largest[0].Selected); Assert.IsTrue(File.Exists(selected));
+            Assert.AreEqual("old.cache", snapshot.Largest[0].Name); Assert.IsTrue(DeepStorage.IsGroup(snapshot.Largest[0].Group));
+            var plan = SafeCleaner.Preview(snapshot.Largest, false); Assert.AreEqual(1, plan.Targets.Count);
+            var result = SafeCleaner.Execute(plan, ledger, CancellationToken.None);
+            Assert.AreEqual(1, result.Deleted); Assert.AreEqual(32768L, result.LogicalBytes); Assert.IsTrue(result.JournalVerified);
+            Assert.IsFalse(File.Exists(selected)); Assert.IsTrue(File.Exists(recent)); CollectionAssert.AreEqual(digest, SHA256.HashData(File.ReadAllBytes(control)));
+            Assert.AreEqual("Completed", MaintenanceJournal.Read(ledger).Single().State);
+            await Assert.ThrowsAsync<IOException>(() => MaintenanceInspection.ExpandedTempCoreAsync(Path.GetPathRoot(Environment.SystemDirectory)!, CancellationToken.None));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
     private static readonly string[] ToolUris = ["ms-settings:storagesense", "ms-settings:appsfeatures", "ms-settings:startupapps", "ms-settings:troubleshoot", "ms-settings:display-advancedgraphics"];
     [TestMethod]
     public void InspectionReadsRealMetadataWithoutChangingFiles()
@@ -52,6 +76,11 @@ public sealed class MaintenanceTests
             try
             {
                 using var model = new MaintenanceViewModel(); var view = new MaintenanceView(model);
+                var sections = (System.Windows.Controls.TabControl)view.FindName("Sections");
+                Assert.AreEqual(4, sections.Items.Count);
+                Assert.IsFalse(sections.Items.Cast<System.Windows.Controls.TabItem>().Any(tab => tab.Header.ToString()!.Contains("Phase 05", StringComparison.Ordinal)));
+                var autoruns = new ServicesAutorunsView(model); autoruns.ShowAutoruns();
+                Assert.AreEqual(1, ((System.Windows.Controls.TabControl)autoruns.FindName("ServiceSections")).SelectedIndex);
                 var size = new System.Windows.Size(1200, 760); view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
                 Assert.AreEqual(0, model.History.Count); Assert.IsNull(model.Snapshot);

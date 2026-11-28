@@ -402,6 +402,14 @@ public partial class MainWindow : Window
         _deepStoragePage?.ShowTool(index);
     }
     internal void OpenSystemDiagnostics() => RecommendationsTab.IsSelected = true;
+    internal void OpenExpertTool(int index, bool autoruns = false)
+    {
+        if (!_maintenance.CanManage || index is < 0 or > 3) { return; }
+        _expertToolIndex = index; ExpertOptimizationTab.IsSelected = true;
+        if (ExpertOptimizationTab.Template.FindName("ExpertTool" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), ExpertOptimizationTab) is RadioButton selected) { selected.IsChecked = true; }
+        _deepStoragePage?.ShowTool(index);
+        if (autoruns && index == 2) { _deepStoragePage?.ShowAutoruns(); }
+    }
     internal void OpenHardwareMonitor() => HardwareTab.IsSelected = true;
     internal void OpenAutoMaintenance()
     {
