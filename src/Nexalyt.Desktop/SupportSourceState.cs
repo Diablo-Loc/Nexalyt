@@ -23,7 +23,8 @@ internal static class SupportSourceState
     {
         var safe = code is "Ready" or "Partial" or "PermissionDenied" or "DeploymentMissing" or "IntegrityRejected" or "Timeout" or "Failed" or "Stopped" ? code : "Failed";
         var previous = Current;
-        Volatile.Write(ref _current, previous with { Sensors = safe, SensorReadings = frame?.Sensors.Count(s => s.Value is not null), Elevated = frame?.Elevated });
+        Volatile.Write(ref _current, previous with { Sensors = safe, SensorReadings = frame?.Sensors.Count(s => s.Value is not null), Elevated = frame?.Elevated,
+            SensorFailure = frame is not null ? null : previous.SensorFailure });
     }
     internal static string SensorFailure(Exception error)
     {

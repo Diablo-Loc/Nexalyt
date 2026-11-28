@@ -12,6 +12,7 @@ public sealed partial class MainViewModel
     {
         _portableSensors = frame;
         PortableSensorStatus = status ?? (frame is null ? "Cảm biến phần cứng đã dừng."
+            : frame.Status == "Partial" ? "Cảm biến phần cứng · dữ liệu một phần · chỉ đọc"
             : frame.Elevated ? "Cảm biến phần cứng · quyền nâng cao · chỉ đọc"
             : "Cảm biến cơ bản · bật quyền nâng cao để đọc nhiệt CPU và bo mạch khi được hỗ trợ.");
         _presentedPortableSensors = null;
@@ -25,8 +26,10 @@ public sealed partial class MainViewModel
         s.Device.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Device.StartsWith("/amdcpu/", StringComparison.Ordinal)) ?? [];
     private double? PortableCpuTemperature => CpuPackageValue(PortableCpuValues, "Temperature");
     private double? PortableCpuPower => CpuPackageValue(PortableCpuValues, "Power");
-    private double? PortableCpuClock => PortableCpuValues.Where(s => s.Kind == "Clock" && s.Value is not null &&
-        (s.Name.StartsWith("CPU Core", StringComparison.Ordinal) || s.Name.StartsWith("Core #", StringComparison.Ordinal)) &&
+    private double? PortableCpuClock => CpuCoreClock(PortableCpuValues);
+    internal static double? CpuCoreClock(IEnumerable<PortableSensorValue> source) => source.Where(s => s.Kind == "Clock" && s.Value is not null &&
+        (s.Name.StartsWith("CPU Core", StringComparison.Ordinal) || s.Name.StartsWith("Core #", StringComparison.Ordinal) ||
+         s.Name.StartsWith("P-Core #", StringComparison.Ordinal) || s.Name.StartsWith("E-Core #", StringComparison.Ordinal)) &&
         !s.Name.Contains("Effective", StringComparison.OrdinalIgnoreCase))
         .Select(s => s.Value).DefaultIfEmpty().Max();
 

@@ -66,6 +66,15 @@ public sealed class PortableSensorTests
     }
 
     [TestMethod]
+    public void HybridCoreClockDoesNotSubstituteBusOrEffectiveFrequency()
+    {
+        var sensor = new PortableSensorValue("/intelcpu/0", "Owned hybrid fixture", "Clock", "P-Core #1", "p1", 4480);
+        Assert.AreEqual(4480d, MainViewModel.CpuCoreClock([sensor, sensor with { Name = "E-Core #1", Value = 3480 },
+            sensor with { Name = "Bus Speed", Value = 10000 }, sensor with { Name = "CPU Core Effective", Value = 9000 }]));
+        Assert.IsNull(MainViewModel.CpuCoreClock([sensor with { Value = null }]));
+    }
+
+    [TestMethod]
     public void SupportDiagnosticsKeepOnlyFixedStateCodesAndNoSensitiveFailureMessages()
     {
         SupportSourceState.StartupFailure("C:\\private\\account\\secret-key");

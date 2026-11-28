@@ -10,16 +10,39 @@ The rc.2 correction is described in [ADR0016](adr/0016-portable-product-sensors.
 Actual full installed sensor/permissions/cleanup/report checks must be recorded before
 new readiness language. Broad multi-machine support is not established by fixtures.
 
+### rc.2 installed correction — 29/11/2026
+
+Source8396470/candidate05 installs all518 verified payload files and preserves account
+preferences; driver task was explicitly deselected and no restart was requested.
+The ordinary EXE automatically started the isolated helper. Actual support export
+records176 non-null sensor readings, Elevated=true and Partial, with basic Live active.
+Home displayed CPU70°C/31.8W in an observed sample; these are changing source readings,
+not temperature accuracy certification. The earlier duplicate-ID rejection is fixed
+without relaxing the receiver. Pause removed current sensor values and both collector
+and sensor helper exited; no process-name kill was used. Original failed candidates,
+the transient diagnostic UI delta and installer rollback remain evidence, not passes.
+
+The actual report0753cb82e6fc4aa9b769fa7fc87e2e4b was exported and verified as ZIP;
+metadata contains source states rather than raw paths/accounts/keys. Windows accepted
+the mailto request and displayed its app chooser. There is no configured email client
+or actual delivery receipt: users must choose their mail app, attach the ZIP and send.
+No email was sent by this trial. Artifact root: artifacts/phase07-portable-sensors-20261128.
+
+Follow-up fixes label Partial explicitly, include Intel hybrid P-Core/E-Core clock
+names and clear a prior sensor error when a new valid frame arrives.33 affected tests
+pass,0 skipped after the original79-test sensor/Diagnostics suite. These follow-ups
+require the next complete installer; candidate05 is retained as intermediate proof.
+
 Phase06 accepted at9a172c0; closure3b4f348 tagged phase06-product-experience-v1-conditional-complete. Phase07 is active, no product release tag or public upload.
 
 ## Distribution
 
-Windows11 x64, pinned private Microsoft runtime10.0.15. Run the setup EXE, grant Windows installer consent, then launch the normal shortcut as a standard user. Upgrade by running the newer setup after closing the app. Inno keeps the stable application identity; uninstall removes only installed files, retains all account-local data and exports. No broad purge, force-stop, reboot, driver or system optimization is performed. Downgrade is blocked. Existing experimental hardware renderer remains unqualified; normal software rendering and Economy presentation are retained.
+Windows11 x64, pinned private Microsoft runtime10.0.15. Run the setup EXE, grant Windows installer consent, then launch the normal shortcut as a standard user. The disclosed optional sensor component prepares official PawnIO; ordinary app launch automatically requests elevation only for its isolated read-only sensor helper. Declining leaves basic monitoring available. Upgrade by running newer setup after closing the app. Inno keeps the stable application identity; uninstall removes only installed files, retains all account-local data, exports and the shared sensor driver. No broad purge, force-stop, reboot or system optimization is performed. Downgrade is blocked. Existing experimental hardware renderer remains unqualified; normal software rendering and Economy presentation are retained.
 
 ## Build and publish later
 
 1. Change product Version/FileVersion/InformationalVersion together in Directory.Build.props; update release notes. Keep phase tags separate.
-2. Build/test and commit reviewed source. Keep the Git tree clean. Run scripts/package-release.ps1 -OutputDirectory artifacts/release-UNIQUE. The script publishes both apphosts with AppRelative runtime search, verifies the seven-file worker catalog, bundles the selected Microsoft runtime and reviewed Gaming helper, and compiles Inno Setup. Source and credentials are excluded. The toolchain/runtime must be installed explicitly; the script does not install them. Optional GpuCatalog must be a reviewed build input, not a downloaded/mutable feed.
+2. Build/test and commit reviewed source. Keep the Git tree clean. Run scripts/package-release.ps1 -OutputDirectory artifacts/release-UNIQUE -GamingSourceDirectory PATH-TO-REVIEWED-GAMING-PAYLOAD -PawnIOInstaller PATH-TO-OFFICIAL-2.2.0-INSTALLER. The script publishes app/worker/sensor apphosts with AppRelative runtime search, verifies complete helper catalogs, bundles the selected Microsoft runtime, reviewed Gaming helper, unchanged official signed PawnIO installer and notices, and compiles Inno Setup. Source and credentials are excluded. Toolchain/runtime/build inputs must be obtained explicitly; the script does not install them. Windows/NVIDIA system DLLs are verified on the target computer, never copied or pinned to the developer machine.
 3. Verify the resulting setup, package-manifest and SHA256SUMS; keep the old installer for recovery. A successful setup is not proof of every Windows servicing/driver feature.
 4. Only with owner approval, create a release in https://github.com/Diablo-Loc/Nexalyt-Releases using a product tag such as v1.0.0. Upload ONLY setup EXE, SHA256SUMS and release notes. Do not add that repository as a remote to this source checkout, push this history, or upload source archives, artifacts folders, logs, credentials or user recordings. RC tags use v1.0.0-rc.1 and must be marked prerelease.
 5. The v1 in-app check queries only the latest stable product release; drafts, phase tags, malformed responses and foreign pages are rejected. It never downloads/executes installers. RC discovery is manual on the official releases page. Upgrade uses the official setup after closing all app tasks. No guaranteed automatic rollback or email-receipt service is claimed.
