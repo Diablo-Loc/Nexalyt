@@ -21,7 +21,7 @@ internal static class IntelCpuLiveSession
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
     };
 
-    internal sealed record Frame(long Sample, double? PackageC, double? PackageW, Core[] Cores, Logical[] Logical, long CpuMs, long PrivateBytes);
+    internal sealed record Frame(long Sample, double? PackageC, double? PackageW, Core[] Cores, Logical[] Logical, long CpuMs, long PrivateBytes) { [System.Text.Json.Serialization.JsonIgnore] public long? ReceivedAtQpc { get; init; } }
     internal sealed record Core(int Group, int FirstLogical, double? C);
     internal sealed record Logical(int Group, int Index, double? EffectiveMHz);
 
@@ -140,7 +140,9 @@ internal static class IntelCpuLiveSession
                     { throw new IOException("CpuHelperFrameMissing"); }
                 }
                 if (count == 0) { continue; } // A helper heartbeat is not an observation.
+                var receivedAt = Stopwatch.GetTimestamp();
                 var sample = JsonSerializer.Deserialize<T>(frame.AsSpan(0, count), Format) ?? throw new IOException("HelperFrameMissing");
+                if (sample is Frame cpuFrame) { sample = (T)(object)(cpuFrame with { ReceivedAtQpc = receivedAt }); }
                 validate(sample, sequence);
                 token.ThrowIfCancellationRequested();
                 await publish(sample).ConfigureAwait(false);

@@ -82,8 +82,11 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
                 !Optional(p.VramUsed) || !Optional(p.VramTotal) || !Optional(p.CpuEffectiveMhz) || !Optional(p.CpuReportedMhz) ||
                 !Optional(p.GpuClockMhz) || !Optional(p.DiskReadBytesPerSecond) || !Optional(p.DiskWriteBytesPerSecond) ||
                 p.GameGpuName is not null && (p.GameGpuName.Length > 789 || p.GameGpuName.Split(" + ", StringSplitOptions.None) is not { Length: >= 1 and <= 8 } names || names.Any(name => !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(name)))) ||
-            Processes.Any(p => p is null || !Time(p.Seconds) || p.Rows is null || p.Rows.Count > 256 ||
+            Processes.Any(p => p is null || !Time(p.Seconds) || p.Rows is null || p.Rows.Count > 256 || p.CoverageNote is null || p.CoverageNote.Length > 512 ||
+                p.ReadStartSeconds is { } readStart && (!Time(readStart) || readStart > p.Seconds) ||
                 p.Rows.Any(r => r is null || r.Name is null || r.Name.Length > 512 || r.WorkingSetBytes < 0 ||
+                    r.EvidenceNote is null || r.EvidenceNote.Length > 512 ||
+                    r.CpuWindowStartQpc.HasValue != r.CpuWindowEndQpc.HasValue || r.CpuWindowStartQpc is < 0 || r.CpuWindowEndQpc < r.CpuWindowStartQpc || r.GpuSampleQpc is < 0 ||
                     r.ProcessCount < 1 || r.CpuSampleCount < 0 || r.CpuSampleCount > r.ProcessCount || !Optional(r.CpuPercent, 100) || !Optional(r.GpuPercent, 100))))
         { throw new InvalidDataException("Dữ liệu cảm biến/tiến trình trong phiên không hợp lệ."); }
     }

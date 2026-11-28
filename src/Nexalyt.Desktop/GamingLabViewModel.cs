@@ -103,7 +103,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
 {
     private const int RetainedSessions = 4;
     private const int MaximumProcessSamples = GamingCapture.MaximumCaptureSeconds / 2 + 2;
-    private readonly List<(long Timestamp, ProcessResourceRow[] Rows)> _processSamples = [];
+    private readonly List<ProcessResourceSnapshot> _processSamples = [];
     private readonly List<(long Timestamp, double? Temperature, double? Power, double? Clock)> _intelSamples = [];
     private readonly List<(long Started, long Completed, GamingHardwarePoint Point, string? Alias, bool Ambiguous)> _hardwareSamples = [];
     private long _lastHardwareSample, _lastIntelSample;
@@ -736,8 +736,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             if (captured.Trace.Streams.Any(stream => stream.IntervalCount > 0))
             {
                 var session = await Task.Run(() => BuildSession(captured.Trace, "Live ETW", hardware));
-                var processPoints = _processSamples.Where(sample => sample.Timestamp >= captured.StartedAt && sample.Timestamp <= captured.EndedAt)
-                    .Select(sample => new GamingProcessPoint(Stopwatch.GetElapsedTime(captured.StartedAt, sample.Timestamp).TotalSeconds, sample.Rows))
+                var processPoints = _processSamples.Where(sample => sample.StartedAt >= captured.StartedAt && sample.CompletedAt <= captured.EndedAt)
+                    .Select(sample => new GamingProcessPoint(Stopwatch.GetElapsedTime(captured.StartedAt, sample.CompletedAt).TotalSeconds, sample.Rows) { ReadStartSeconds = Stopwatch.GetElapsedTime(captured.StartedAt, sample.StartedAt).TotalSeconds, CoverageNote = $"{sample.Inspected}/{sample.Enumerated} tiến trình; {sample.CpuReads} lượt CPU; {sample.UnavailableReads} không đọc được; " + (sample.Limited ? "phạm vi một phần" : "trong phạm vi") })
                     .ToArray();
                 Publish(session with
                 {
@@ -849,12 +849,14 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         { Timeline = points };
     }
 
-    internal void ObserveProcesses(long timestamp, ProcessResourceRow[] rows)
+    internal void ObserveProcesses(ProcessResourceSnapshot sample)
     {
+        var timestamp = sample.CompletedAt; var rows = sample.Rows;
+        if (sample.Target is { } requested && (Target?.ProcessId != requested.ProcessId || Target?.StartTicks != requested.StartTicks)) { return; }
         if (!IsCapturing || rows.Length == 0 || timestamp - _lastProcessSample < Stopwatch.Frequency * 2L * _processStride) { return; }
         CompactSamples(_processSamples, MaximumProcessSamples, ref _processStride);
         _lastProcessSample = timestamp;
-        _processSamples.Add((timestamp, rows));
+        _processSamples.Add(sample);
     }
 
     // Decimate retained sensor snapshots for manual long runs; frame statistics still consume every frame.

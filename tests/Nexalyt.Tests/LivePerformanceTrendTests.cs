@@ -20,6 +20,34 @@ public sealed class LivePerformanceTrendTests
     private static readonly MetricCapability Ram = new("memory.physical.used.percent", "%", "Fixture", "ram");
 
     [TestMethod]
+    public void ProcessSelectionPrioritizesLowMemoryGameAndRotatesWithinBudget()
+    {
+        var candidates = Enumerable.Range(1, 400).Select(i => (i, i == 400 ? "game" : "background")).ToArray();
+        var first = MainViewModel.SelectProcessCpuIds(candidates, new HashSet<string>(), 400, 0);
+        var next = MainViewModel.SelectProcessCpuIds(candidates, new HashSet<string>(), 400, 128);
+        Assert.AreEqual(400, first[0]); Assert.AreEqual(400, next[0]);
+        Assert.HasCount(128, first); Assert.HasCount(128, next);
+        Assert.IsTrue(next.Except(first).Any());
+    }
+
+    [TestMethod]
+    public void ExactGameEvidenceRetainsSourceWindowAndRejectsReusedPid()
+    {
+        var target = new GamingTarget("game", 400, 9);
+        var previous = new Dictionary<int, MainViewModel.ProcessCpuSample> { [400] = new("game", 9, Stopwatch.Frequency, 0) };
+        var current = new MainViewModel.ProcessSnapshot(2 * Stopwatch.Frequency, 3 * Stopwatch.Frequency, [],
+            new() { [400] = new("game", 9, 3 * Stopwatch.Frequency, TimeSpan.TicksPerSecond) }, [400], 400, 400, 128, 1, true, 1024);
+        var game = MainViewModel.BuildProcessEvidence([], previous, current, 8, target, null).Single();
+        Assert.IsTrue(game.IsGameTarget); Assert.AreEqual(6.25, game.CpuPercent);
+        Assert.AreEqual(Stopwatch.Frequency, game.CpuWindowStartQpc);
+        var unavailable = MainViewModel.BuildProcessEvidence([], previous, current, 8, target with { StartTicks = 10 }, null).Single();
+        Assert.IsNull(unavailable.CpuPercent); Assert.AreEqual("N/A", unavailable.WorkingSetDisplay);
+        var retained = MainViewModel.MergeProcessBaselines(previous, current with { Cpu = [] });
+        Assert.IsTrue(retained.ContainsKey(400));
+        Assert.HasCount(0, MainViewModel.MergeProcessBaselines(previous, current with { Cpu = [], PresentIds = [] }));
+    }
+
+    [TestMethod]
     public void ChartPreferencesSurviveReloadAndIgnoreInvalidData()
     {
         var directory = Directory.CreateTempSubdirectory("Nexalyt-chart-preferences-");

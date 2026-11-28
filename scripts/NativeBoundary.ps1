@@ -98,7 +98,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/IntelCpuLiveSession.cs') {
         $canonicalCpu = $Content.Replace(([string][char]13 + [char]10),[string][char]10)
         $cpuHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalCpu)))
-        if ($cpuHash -cne '82BEB4BE2CC2B32E86BDC3D7A5DD2A9E8A3DC2A7A23BB45003DF985E7DE76FDE') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
+        if ($cpuHash -cne '4D84F2D98F6118E3BA8D1F717B2FB30A1A7F62ED04F1BBFCC22653897F9048A1') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
         return
     }
     # Owner-approved fixed, one-shot Acer read with explicit UAC and owned local pipe.
@@ -151,7 +151,7 @@ function Assert-NexalytNativeSource {
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
         # 28Nov: local adapter qualification and bounded event windows only; HTTP endpoint, consent, limits and redaction unchanged.
-        if ($geminiHash -cne '8BF4B644441E44D102C7268973B1EDE2619CC8A3740221CACB37B0A9AE9BCB84') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        if ($geminiHash -cne '30F8C4931BFB0DBA47DC8B430D3F8813AB29467172B4F5A0EC2075A32A126562') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

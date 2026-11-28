@@ -520,9 +520,9 @@ public sealed class GamingTraceTests
         var series = new GameFrameSeries("game.exe", 7, 1, [], 0, 0, 0, 0) { Timeline = timeline };
         var stream = new GamingStreamView(series, new(60, 20, 45, 0, 900, 15), false);
         var processes = Enumerable.Range(0, 15).Select(i => new GamingProcessPoint(i,
-            [new("background-fixture", 1, 123, i is >= 5 and <= 9 ? 30 : 1, 1)])).ToArray();
+            [new("background-fixture", 1, 123, i is >= 5 and <= 9 ? 30 : 1, 1) { CpuWindowStartQpc = Math.Max(0, i - 1) * Stopwatch.Frequency, CpuWindowEndQpc = i * Stopwatch.Frequency }])).ToArray();
         var session = new GamingSessionView("game", "fixture", new([series], 900, 0, 0, 0, false), [stream],
-            new(points.Length, 20, 45, 99) { Timeline = points }, DateTimeOffset.UtcNow) { DurationSeconds = 15, Processes = processes };
+            new(points.Length, 20, 45, 99) { Timeline = points }, DateTimeOffset.UtcNow) { DurationSeconds = 15, Processes = processes, CaptureStart = 0 };
         var context = GamingDiagnosis.Context(session, stream, 5, 9);
         Assert.IsTrue(context.HasLead);
         StringAssert.Contains(context.Suspicion, "20 điểm phần trăm");

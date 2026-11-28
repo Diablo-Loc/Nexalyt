@@ -922,7 +922,7 @@ public partial class MainWindow : Window
             await _viewModel.UpdateProcessResourcesAsync(
                 ((LiveTab.IsSelected && !_viewModel.IsMinimized) || _gamingLabPage?.IsCapturing == true) &&
                     _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5),
-                _windowLifetime.Token);
+                _windowLifetime.Token, _gamingLabPage?.CaptureTarget);
         }
     }
 

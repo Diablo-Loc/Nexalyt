@@ -44,6 +44,7 @@ public partial class GamingLabView : UserControl
         if (_model?.UseDiagnosticSession(session, stream, analysis) != true) { return false; }
         LabTabs.SelectedIndex = 0; TimelineChart.Zoom(0); return true;
     }
+    internal GamingTarget? CaptureTarget => _model?.IsCapturing == true ? _model.Target : null;
     internal bool IsCapturing => _model?.IsCapturing == true;
 
     private readonly System.Windows.Threading.DispatcherTimer _captureTimer = new() { Interval = TimeSpan.FromSeconds(1) };

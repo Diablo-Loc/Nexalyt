@@ -30,7 +30,7 @@ public sealed record GamingHardwarePoint(double Seconds, double? Cpu, double? Ra
         $"I/O toàn hệ thống đọc {Format(DiskReadBytesPerSecond / 1_000_000, "MB/s")}, ghi {Format(DiskWriteBytesPerSecond / 1_000_000, "MB/s")}";
     public string? GpuSource { get; init; }
     public string Clocks => $"CPU báo {Format(CpuReportedMhz, "MHz")} · CPU hiệu dụng {Format(CpuEffectiveMhz, "MHz")} · GPU {Format(GpuClockMhz, "MHz")}";
-    public string Source => IntelOffset is { } offset ? $"Intel Advanced · mẫu CPU cách {offset:0.0} s" : "";
+    public string Source => IntelOffset is { } offset ? $"Intel Advanced · giờ nhận pipe cách {offset:0.0} s (chưa có giờ đo gốc)" : "";
     public string Time => Seconds.ToString("0.0", CultureInfo.CurrentCulture);
     public string Load => $"CPU {Format(Cpu, "%")} · RAM {Format(Ram, "%")} · GPU {Format(Gpu, "%")}";
     public string Thermals => $"CPU {Format(CpuTemperature, "°C")} · GPU {Format(GpuTemperature, "°C")}";
@@ -40,7 +40,9 @@ public sealed record GamingHardwarePoint(double Seconds, double? Cpu, double? Ra
 
 internal sealed record GamingProcessPoint(double Seconds, IReadOnlyList<ProcessResourceRow> Rows)
 {
-    public string Display => $"{Seconds:0.0} s · " + string.Join(" · ", Rows.Select(row => $"{row.DisplayName}: CPU {row.CpuDisplay}, RAM {row.WorkingSetDisplay}, GPU {row.GpuDisplay}"));
+    public double? ReadStartSeconds { get; init; }
+    public string CoverageNote { get; init; } = "Chưa có metadata thời gian/phạm vi của lượt đọc.";
+    public string Display => $"{Seconds:0.0} s · {CoverageNote} · " + string.Join(" · ", Rows.Select(row => $"{row.DisplayName}: CPU {row.CpuDisplay}, RAM {row.WorkingSetDisplay}, GPU {row.GpuDisplay}"));
 }
 
 internal sealed record GamingSpike(string Position, string Frametime, string NearbyHardware, GamingHardwarePoint? Sample = null, string Interpretation = "")
@@ -128,10 +130,12 @@ internal static class GamingDiagnosis
             priorProcesses.Zip(priorProcesses.Skip(1)).All(pair => pair.Second.Seconds - pair.First.Seconds is > 0 and <= 3) &&
             activeProcesses.Zip(activeProcesses.Skip(1)).All(pair => pair.Second.Seconds - pair.First.Seconds is > 0 and <= 3))
         {
-            static IEnumerable<ProcessResourceRow> Valid(GamingProcessPoint p) => p.Rows.Where(r => r.CpuPercent.HasValue && r.CpuSampleCount == r.ProcessCount);
-            var prior = priorProcesses.SelectMany(Valid).GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            IEnumerable<ProcessResourceRow> Valid(GamingProcessPoint p, double from, double to) => p.Rows.Where(r => r.CpuPercent.HasValue && r.CpuSampleCount == r.ProcessCount &&
+                session.CaptureStart is { } origin && r.CpuWindowStartQpc is { } a && r.CpuWindowEndQpc is { } b &&
+                Stopwatch.GetElapsedTime(origin, a).TotalSeconds >= from && Stopwatch.GetElapsedTime(origin, b).TotalSeconds <= to);
+            var prior = priorProcesses.SelectMany(p => Valid(p, Math.Max(lower, start - 5), start)).Where(r => !r.IsGameTarget).GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.Count() >= 2).ToDictionary(g => g.Key, g => g.Average(r => r.CpuPercent)!.Value, StringComparer.OrdinalIgnoreCase);
-            var raised = activeProcesses.SelectMany(Valid).GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            var raised = activeProcesses.SelectMany(p => Valid(p, start, end)).Where(r => !r.IsGameTarget).GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.Count() >= 2 && prior.TryGetValue(g.Key, out var cpu) && g.Average(r => r.CpuPercent) - cpu >= 10)
                 .OrderByDescending(g => g.Average(r => r.CpuPercent)).Take(2).Select(g => g.Key).ToArray();
             if (raised.Length > 0) { text += "\nNhóm tiến trình tăng CPU so trước: " + string.Join(", ", raised) + ". Nhóm theo tên, không chứng minh cùng PID hay thủ phạm."; }

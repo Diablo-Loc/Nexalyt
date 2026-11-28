@@ -65,9 +65,13 @@ public sealed partial class MainViewModel
     internal void PresentIntelCpu(IntelCpuLiveSession.Frame? frame)
     {
         if (frame is null && _intelCpu is null) { return; }
+        var now = _time.GetTimestamp();
+        var received = frame?.ReceivedAtQpc;
+        if (received.HasValue && (_time.TimestampFrequency != System.Diagnostics.Stopwatch.Frequency || received > now ||
+            _time.GetElapsedTime(received.Value, now) > TimeSpan.FromSeconds(3))) { frame = null; }
         _intelCpu = frame;
-        _intelCpuReceived = _time.GetTimestamp();
-        if (frame is not null && _time.TimestampFrequency == System.Diagnostics.Stopwatch.Frequency)
+        _intelCpuReceived = received ?? now;
+        if (frame?.ReceivedAtQpc is not null && _time.TimestampFrequency == System.Diagnostics.Stopwatch.Frequency)
         { IntelCpuSampled?.Invoke(_intelCpuReceived, frame.PackageC, frame.PackageW, CpuEffectiveMhz); }
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuTemperature)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuPower)));

@@ -1,5 +1,9 @@
 # Nexalyt — current progress
 
+## Phase 01 depth — process coverage and source time · 28/11/2026
+
+Implemented on the existing Live path: exact game PID/start-time priority independent of RAM rank, bounded rotating CPU reads (128), retained compatible baselines, explicit unavailable/partial coverage, source read windows and CPU interval metadata. Overview still shows five RAM groups; Gaming retains up to 18 relevant rows. Intel frames are stamped at validated local-pipe receipt before dispatch, not at UI delivery; this is explicitly not native acquisition time. Late frames are expired, not restamped. Existing Intel topology/helper binaries and capture arguments unchanged. Legacy archives remain readable; unknown process windows cannot establish timed CPU trends. Release build: 0 warnings/errors; 124 focused tests passed, 0 skipped. Initial restricted-context DPAPI failure retained in artifacts/phase01-depth-20261128, rerun in normal account context passed. Phase 01 remains pending owner handoff; no tag/push.
+
 ## Gaming Lab depth — three-part delivery · 28/11/2026
 
 Delivered on the approved UI/capture baseline, with no new collector, dependency,

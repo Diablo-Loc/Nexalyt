@@ -14,6 +14,19 @@ public sealed class NativeGpuTests
     private static readonly string[] DimmTemperatures = ["39", "40", "41", "42"];
 
     [TestMethod]
+    public async Task IntelReceiptTimeIsNotRestampedAfterDispatcherDelay()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        var published = 0;
+        model.IntelCpuSampled += (_, _, _, _) => published++;
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        model.PresentIntelCpu(new(0, 55, 18, [], [], 0, 1) { ReceivedAtQpc = now - 4 * System.Diagnostics.Stopwatch.Frequency });
+        Assert.IsNull(model.DiagnosticCpuTemperature); Assert.AreEqual(0, published);
+        model.PresentIntelCpu(new(1, 55, 18, [], [], 0, 1) { ReceivedAtQpc = System.Diagnostics.Stopwatch.GetTimestamp() });
+        Assert.AreEqual(55, model.DiagnosticCpuTemperature); Assert.AreEqual(1, published);
+    }
+
+    [TestMethod]
     public void ActualReaderProjectsBoundedSuppliedValuesAndDoesNotInventSleepOrCapacity()
     {
         var api = new SuppliedApi([
