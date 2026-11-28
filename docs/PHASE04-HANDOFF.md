@@ -99,3 +99,36 @@ NOT been qualified by these fixtures/read-only UI checks. Next useful check is
 one separately scoped CheckHealth-only run through the authenticated helper; real
 repair or deletion still needs explicit consent. Broader cache/source and app
 coverage needs evidence, not expanded automatic grants. Refresh stays deferred.
+
+## CheckHealth helper qualification and Cleaner/Startup review — 2026-11-28
+
+Owner explicitly authorized CheckHealth only. Installed Release DLL remains
+863357890A9C5C5CF23E49436E6660CFBA36A6754F41513B2C0B5B2A827D8E6F.
+Opened the installed EXE through Explorer, selected CheckHealth, accepted the
+in-app scope, and the separate UAC helper connected and executed the fixed
+System32 DISM /Online /Cleanup-Image /CheckHealth /English task. No ScanHealth,
+RestoreHealth, SFC or additional repair was requested. Journal operation
+c7846abb86ac47848cbe69c325907a40 records Authorized -> Started -> Completed,
+exit0, Restart=False and the original output: No component store corruption
+detected. DISM version10.0.22621.2792, image10.0.22631.6199. Product History read
+the saved result. Parent receives Completed only after helper exit0; independent
+process inventory found only the main Nexalyt UI and no DISM/helper process.
+This qualifies this installed helper happy path, not every UAC/fault/Windows case.
+CheckHealth reads a cached corruption state; it does not certify overall health.
+
+Actual Cleaner extended-Temp read-only review:3,469files,1.31GiB observed,
+31.11MiB retained old candidates, Partial disclosed; none selected or deleted.
+Startup/App read7startup entries and354Win32 registrations, retaining read-only
+restrictions for unsupported/protected sources. Shared Autoruns navigation loaded
+7entries and selected the correct sidebar/subsection without an unrelated scan.
+29related tests pass with no failures/skips (checkhealth-cleaner-startup.trx):
+the shared executor deleted only one new32KiB old nested cache fixture, preserved
+recent/control files and verified history; isolated synthetic Registry startup
+approval disable/restore preserved exact original bytes and Run command and
+rejected stale command/unsupported kind/failed journal. No existing startup/app,
+service/task, Windows configuration or real user file was changed by these checks.
+
+No code change or new build was needed: qualification used the previously built,
+installed Release. Windows Refresh remains untouched. Actual repair efficacy,
+UAC refusal/disconnect/timeout and broader Windows/locale/source compatibility
+remain open. Existing Phase01–05 tags retained; no new tag/push or phase closure.

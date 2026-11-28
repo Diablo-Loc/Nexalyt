@@ -1,7 +1,7 @@
 # Nexalyt — current progress
 
 
-**Current milestone — 2026-11-28:** Phase 05 remains In Progress on `feature/phase-05-advanced-optimization`, with the consolidated Advanced Optimization UI/UX polish implemented and awaiting owner review. 05A/05B retain their supported deliveries; 05C and 05D v1 are Conditional Complete. 05D exact Power Plan apply/recovery is verified; workload improvement is unproven and no longer a functional blocker. 05E Smart Optimize v1 extends the existing Refresh flow with saved task-specific profiles, original-state task executors, separate Power Plan/service confirmation, cancellation, truthful partial/unverified results and before/after observations. Release UI read-only execution observed 1605 files, changed/deleted nothing and saved a Partial result; owned-data integration verified original recovery. The installed DLL matches the tested Release hash; no real configuration was changed in 05E qualification. See docs/PHASE05E-SMART-OPTIMIZE.md for evidence, source/deployment distinctions and backlog. Phase 05 UI polish now has responsive workspaces, scoped theme, structured Expert details and existing Smart Optimize navigation; Release build passed. No Computer Use or functional testing was run for the polish at owner request. Next: owner UI approval, then short integrated review. No Phase 05 tag or push; Phase 01–04 tags preserved.
+**Current milestone — 2026-11-28:** Phase 01–05 v1 tags remain Conditional Complete within their documented scopes. Active work is Phase 04 maintenance depth on `feature/phase-04-maintenance-depth`: shared expanded Temp cleanup, Repair evidence/helper authentication and shared Startup/App navigation. The installed Release has now completed an owner-authorized CheckHealth-only run through the authenticated helper, with exit 0 and durable history. Cleaner/Startup related owned-fixture tests pass. Real repairs, existing-data deletion and broader platform qualification remain unverified; Windows Refresh deepening stays deferred. No new tag or push. Dated entries below preserve historical evidence.
 
 Updated 2026-11-26 (Asia/Saigon). Phase 00 remains Conditional PASS. Phase 01 remains Conditional Complete. Phase 02 — Gaming Lab v1 is closed as Conditional Complete after owner UI acceptance and the focused Release review below. This is not 100% qualification, Private Beta PASS or Commercial Release. Phase 03 — System Diagnostics & Evidence Engine is Conditional Complete on feature/phase-03-diagnostics; Phase 02 closure remains unchanged. The nine product groups and Phase 00–06 roadmap remain intact. Dated entries below preserve historical evidence.
 
@@ -1109,3 +1109,14 @@ Refresh deepening remains deferred by owner. See docs/PHASE04-HANDOFF.md and
 artifacts/phase04-depth-20261128. Final installed DLL hash
 863357890A9C5C5CF23E49436E6660CFBA36A6754F41513B2C0B5B2A827D8E6F.
 No new tag/push; existing tags must remain byte-identical.
+
+## Phase04 CheckHealth qualification — 2026-11-28
+
+Installed authenticated helper completed the explicitly authorized CheckHealth-only
+run: DISM exit0, no recorded component-store corruption, Restart=False, saved
+Completed history; helper/DISM exited normally. This is not an overall health
+certificate or repair qualification. Cleaner read-only3,469files/1.31GiB Partial
+with nothing selected/deleted; Startup7entries/354Win32 registrations and shared
+Autoruns navigation verified.29related owned-fixture tests passed. No code change
+or rebuild needed; Refresh deferred, existing tags preserved, no push. Details in
+docs/PHASE04-HANDOFF.md and artifacts/phase04-depth-20261128.
