@@ -60,8 +60,13 @@ internal static class Program
                     var normalized = PortableSensorProtocol.Normalize(sensors, out var normalizationPartial);
                     partial |= normalizationPartial;
                     self.Refresh();
+                    var memoryStatus = !elevated ? "PermissionRequired" : sensors.Any(s => s.Device.StartsWith("/memory/dimm/", StringComparison.Ordinal) &&
+                        s.Kind == "Temperature" && s.Id.EndsWith("/temperature/0", StringComparison.Ordinal) && s.Value is >= 0 and <= 125)
+                        ? "ReadingsAvailable" : sequence < 15 ? "Starting"
+                        : sensors.Any(s => s.Device.StartsWith("/memory/dimm/", StringComparison.Ordinal)) ? "ModulesWithoutTemperature"
+                        : RAMSPDToolkit.I2CSMBus.SMBusManager.RegisteredSMBuses.Count == 0 ? "BusUnavailable" : "NoModulesDetected";
                     var frame = new PortableSensorFrame(sequence++, Stopwatch.GetTimestamp(), (long)self.TotalProcessorTime.TotalMilliseconds,
-                        self.PrivateMemorySize64, elevated, partial ? "Partial" : "Ready", normalized);
+                        self.PrivateMemorySize64, elevated, partial ? "Partial" : "Ready", normalized) { MemoryStatus = memoryStatus };
                     if (frame.PrivateBytes > 192 * 1024 * 1024) { return 5; }
                     var json = JsonSerializer.Serialize(frame, PortableSensorProtocol.Json);
                     while (Encoding.UTF8.GetByteCount(json) > PortableSensorProtocol.MaximumBytes && frame.Sensors.Length > 0)

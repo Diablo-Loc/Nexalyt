@@ -379,7 +379,7 @@
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
                       </ScrollViewer>
-                      <DockPanel Margin="0,2" VerticalAlignment="Top" ToolTip="{x:Static local:MainViewModel.OverviewDimmTemperatureHint}">
+                      <DockPanel Margin="0,2" VerticalAlignment="Top" ToolTip="{Binding OverviewDimmTemperatureHint}">
                         <DockPanel.Style>
                           <Style TargetType="DockPanel">
                             <Style.Triggers>

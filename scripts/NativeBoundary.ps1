@@ -7,12 +7,12 @@ function Assert-NexalytNativeSource {
     # exact official interactive driver installer only after explicit user confirmation.
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
     $portablePins = @{
-        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = 'F92C5DB58935E8DF02C34522814315010D34CA515B9677D6C54B11A5040BBC61'
-        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'F678D35D87E89F8EC2AAFE31247023D078CB2C7B64DD269C12284DF1ABF54680'
-        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '08E51BEA35F76D506206F7017724DDB77043DBC80C9CF5B246161F48314B79D0'
+        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '51BE59994A704C3D22ED916F89E455EFED60CADF9A7A57700C3B3384D2526DE2'
+        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'F2E30D46B220537EFE4FD1BA2985192B1FC67D9758C5B3FC952F783681871D9C'
+        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'B5E77BC11E07EF6542B0048877F972BC975F7F632DA8C0A58CDB1417976A2C5A'
         'src/Nexalyt.Desktop/PortableSensorSession.cs' = '22BEE74FAA92D31AF606222DCB2BC99C5DA8766A272B23418342C4158045E88B'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
-        'src/Nexalyt.SensorHost/Program.cs' = 'E2D2B0672B65D57104D296AB43EAB517895C3B97ABDE37C62F14E4DAE823FE87'
+        'src/Nexalyt.SensorHost/Program.cs' = '792465BE956BDD8597189BDDC62C85E1248D8283F1BD11B7688BCFF62B18A181'
     }
     if ($portablePins.ContainsKey($RelativePath)) {
         $canonicalPortable = $Content.Replace("`r`n", "`n")
@@ -220,7 +220,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne 'BDDCD86010A814DE15C7B09CC0E101B081B98798558D8AB2A738B1B4AF5B0409') {
+        if ($processHash -cne 'DD506392D48C92EDEE98F4CE95D0AF053E40BCF3DCE9DE850D821CB7DDABC694') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -244,7 +244,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne '67739AF6613A6EFA4D6440E36F1511E903986E15BDBAA4C2EBDED9A24BB86A84') {
+        if ($hostHash -cne '28317AD37C985E8F2723DAC1D035B9A8CA49EB9EE456B3F3951D35E99E6531BD') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
@@ -269,7 +269,7 @@ function Assert-NexalytNativeSource {
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne '9C16CD814D1DDE6DD05CDA2C58B0D0E480ADBE758FD55310DEF43D7B46A78C03') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne '467D416D4C02EA79AE34C720FA939926B66C62B1543F66A2973E2494DD7FC4A5') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }

@@ -32,6 +32,32 @@ public sealed class PortableSensorTests
         signed["arbitrary.dll"] = new('E', 64);
         Assert.IsNull(SystemSensorLibraries.Admit(held, signed));
         Assert.IsNull(SystemSensorLibraries.Admit(held, null));
+        held["nvapi64.dll"] = new('F', 64); signed = new(held);
+        Assert.AreEqual(4, SystemSensorLibraries.Admit(held, signed)?.Count);
+        signed["nvapi64.dll"] = new('E', 64);
+        Assert.IsNull(SystemSensorLibraries.Admit(held, signed), "A signed different file is not the held source.");
+    }
+
+    [TestMethod]
+    public void DimmProjectionRejectsThresholdsAmbiguousModulesAndInvalidValues()
+    {
+        var sensor = new PortableSensorValue("/memory/dimm/3", "Owned DIMM fixture", "Temperature", "DIMM #3", "canonical", 43.25)
+            { RawId = "/memory/dimm/3/temperature/0" };
+        var readings = MainViewModel.DimmTemperatures([sensor, sensor with { Name = "High limit", RawId = "/memory/dimm/3/temperature/3", Value = 100 },
+            sensor with { Device = "/memory/dimm/4", Value = 126 }]);
+        Assert.HasCount(1, readings); Assert.AreEqual(43.25d, readings[0].Celsius);
+        StringAssert.Contains(readings[0].SourceHint, "Chưa xác minh khe vật lý");
+        Assert.IsEmpty(MainViewModel.DimmTemperatures([sensor, sensor with { Value = 50 }]));
+        Assert.IsEmpty(MainViewModel.DimmTemperatures([sensor with { Value = null }]));
+    }
+
+    [TestMethod]
+    public void NvidiaMappingUsesFullSupportedPciIdentityRatherThanProductOrIndex()
+    {
+        Assert.IsTrue(Nexalyt.Modules.Telemetry.WindowsNativeGpuApi.SameNvidiaPci(0, 7, 1, 0x999910DE, 0xABCD1028, 7, 1, 0x999910DE, 0xABCD1028));
+        Assert.IsFalse(Nexalyt.Modules.Telemetry.WindowsNativeGpuApi.SameNvidiaPci(0, 7, 1, 0x999910DE, 0xABCD1028, 8, 1, 0x999910DE, 0xABCD1028));
+        Assert.IsFalse(Nexalyt.Modules.Telemetry.WindowsNativeGpuApi.SameNvidiaPci(1, 7, 1, 0x999910DE, 0xABCD1028, 7, 1, 0x999910DE, 0xABCD1028));
+        Assert.IsFalse(Nexalyt.Modules.Telemetry.WindowsNativeGpuApi.SameNvidiaPci(0, 7, 1, 0x999910DE, 0xABCD1028, 7, 1, 0x999910DE, 0xABCD1025));
     }
 
     [TestMethod]
@@ -47,6 +73,7 @@ public sealed class PortableSensorTests
         Assert.IsFalse(PortableSensorProtocol.IsValid(frame with { Sensors = [sensor with { Value = 151 }] }, 0, 0, 0, 200));
         Assert.IsFalse(PortableSensorProtocol.IsValid(frame with { PrivateBytes = 193 * 1024 * 1024 }, 0, 0, 0, 200));
         Assert.IsTrue(PortableSensorProtocol.IsValid(frame with { Sensors = [sensor with { Value = null }], Status = "Partial" }, 0, 0, 0, 200));
+        Assert.IsFalse(PortableSensorProtocol.IsValid(frame with { MemoryStatus = "C:\\private\\raw-error" }, 0, 0, 0, 200));
     }
 
     [TestMethod]

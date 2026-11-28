@@ -110,7 +110,8 @@ public sealed partial class MainViewModel
         internal double Celsius { get; init; }
     }
     private ReadOnlyCollection<OverviewDimmReading> _spdTemperatures = ReadOnlyCollection<OverviewDimmReading>.Empty;
-    public IReadOnlyList<OverviewDimmReading> OverviewDimmTemperatures => _spdTemperatures.Count != 0 ? _spdTemperatures :
+    public IReadOnlyList<OverviewDimmReading> OverviewDimmTemperatures => PortableDimmTemperatures is { Length: > 0 } portable ? Array.AsReadOnly(portable)
+        : _spdTemperatures.Count != 0 ? _spdTemperatures :
         Array.AsReadOnly(CounterRows
             .Where(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature &&
                 row.Observation.Measurement is { Quality: MeasurementQuality.Measured, Value: not null })
@@ -132,8 +133,15 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewDimmTemperatures)));
     }
 
-    public static string OverviewDimmTemperatureHint =>
-        "Chưa có số đo nhiệt độ theo module RAM từ nguồn hiện tại.";
+    public string OverviewDimmTemperatureHint => PortableSensors?.MemoryStatus switch
+    {
+        "Starting" => "Đang nhận diện cảm biến nhiệt theo module RAM.",
+        "BusUnavailable" => "Nguồn hiện tại chưa truy cập được bus RAM; chưa xác định có cảm biến nhiệt hay không.",
+        "NoModulesDetected" => "Đã nhận diện bus, nhưng nguồn hiện tại chưa đọc được module RAM.",
+        "ModulesWithoutTemperature" => "Đã nhận diện module RAM nhưng chưa có số đo nhiệt hợp lệ.",
+        "PermissionRequired" => "Cảm biến nhiệt RAM cần quyền đọc phần cứng nâng cao.",
+        _ => "Chưa có số đo nhiệt độ theo module RAM từ nguồn hiện tại.",
+    };
 
     public string OverviewCpuThermalHint => PortableSensors is not null ? PortableSensorStatus : IntelCpu is { } frame
         ? "Nhiệt CPU Package và từng nhân · Intel DTS" + Environment.NewLine +

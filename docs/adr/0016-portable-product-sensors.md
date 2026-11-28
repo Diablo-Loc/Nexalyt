@@ -125,3 +125,35 @@ Diagnostics rather than labelling every CPU temperature Intel DTS.
 AMD fixtures, stale/invalid data, Diagnostics and support privacy. This is not installed
 sensor success: candidate04 and its diagnostic delta remain failed evidence. The corrected
 full installer must be verified separately; no driver was installed/upgraded by these trials.
+
+## GPU/RAM portability follow-up29Nov2026
+
+The owner requests completing missing GPU/RAM sources. Add only fixed System32 nvapi64.dll
+to the existing signature/held-byte admission (NVIDIA direct or valid Microsoft WHQL with
+NVIDIA company metadata), then propagate its exact run digest through the cleared owned
+worker environment. CollectorDeployment holds and verifies it for the worker lifetime;
+the reader independently verifies matching bytes before resolving the existing imports.
+No new P/Invoke or DLL search directory, mutable sidecar or machine-specific digest for
+the public portable path. Collector library allowlist grows from5 to6 exact fixed names.
+
+Public NvAPI_GPU_GetThermalSettings V2 reuses the existing68-byte/3-sensor layout and
+finite range/target validation. Match NVML/NVAPI by domain0 plus exact PCI bus/slot,
+packed device/vendor and subsystem; reject zero/ambiguous/mismatched handles, never join
+by name/index. Each admitted NVIDIA adapter keeps its own paired initialize/unload
+reference and LUID; domains not represented by NVAPI's existing binding remain excluded.
+Private hotspot/voltage layouts remain restricted to the historical qualified hardware
+and digest; the general path never widens undocumented calls to other boards.
+
+RAM already uses LHM's bundled RAMSPDToolkit/PawnIO detection. Reuse its actual DIMM
+temperature channel0 in the existing Home module-temperature list, excluding SPD thermal
+limits/resolution and ambiguous modules. Fixed memory state codes distinguish startup,
+bus unavailable, bus-without-module, module-without-temperature and valid readings.
+They disclose inability to read, not absence of a physical sensor. No additional raw
+SMBus scan, EEPROM write, WMI collector, port probing or machine-specific fallback is
+introduced. Per-module timing/thermal behavior remains dependent on the upstream source;
+fixture projection is not physical DIMM qualification. Fixed states may be included in
+the already optional reviewed support metadata, without bus addresses or serials.
+
+References: [NVIDIA public API header](https://github.com/NVIDIA/nvapi/blob/main/nvapi.h),
+[frozen LHM memory implementation](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/3d331e3370efb858411f19511373eff65a218701/LibreHardwareMonitorLib/Hardware/Memory),
+[frozen toolkit bus detection](https://github.com/Blacktempel/RAMSPDToolkit/blob/3b47b960e0830fef344624ad5e389675d5f0a1ce/RAMSPDToolkit/I2CSMBus/SMBusManager.cs).

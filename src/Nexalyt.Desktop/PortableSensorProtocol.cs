@@ -6,7 +6,10 @@ internal sealed record PortableSensorValue(string Device, string Hardware, strin
 {
     public string? RawId { get; init; }
 }
-internal sealed record PortableSensorFrame(long Sequence, long SourceQpc, long CpuMs, long PrivateBytes, bool Elevated, string Status, PortableSensorValue[] Sensors);
+internal sealed record PortableSensorFrame(long Sequence, long SourceQpc, long CpuMs, long PrivateBytes, bool Elevated, string Status, PortableSensorValue[] Sensors)
+{
+    public string? MemoryStatus { get; init; }
+}
 internal static class PortableSensorProtocol
 {
     internal const int MaximumBytes = 96 * 1024;
@@ -66,6 +69,7 @@ internal static class PortableSensorProtocol
     internal static bool IsValid(PortableSensorFrame frame, long sequence, long previousQpc, long previousCpuMs, long now) =>
         frame.Sequence == sequence && frame.SourceQpc > previousQpc && frame.SourceQpc <= now && frame.CpuMs >= previousCpuMs &&
         frame.PrivateBytes is > 0 and <= 192 * 1024 * 1024 && frame.Status is "Ready" or "Partial" &&
+        frame.MemoryStatus is null or "Starting" or "ReadingsAvailable" or "ModulesWithoutTemperature" or "NoModulesDetected" or "BusUnavailable" or "PermissionRequired" &&
         frame.Sensors is { Length: <= 256 } && frame.Sensors.All(s =>
             s is not null && s.Device is { Length: > 0 and <= 100 } && s.Hardware is { Length: > 0 and <= 160 } &&
             s.Name is { Length: > 0 and <= 100 } && s.Id is { Length: > 0 and <= 200 } &&

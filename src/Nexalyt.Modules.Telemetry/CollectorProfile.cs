@@ -36,6 +36,7 @@ public sealed class CollectorProfile
     public const string CardsStorageName = "hardware-cards-storage-v1";
     public const string FullCardsName = "hardware-cards-full-preview-v1";
     internal const string NvidiaEnvironmentVariable = "NEXALYT_COLLECTOR_NVIDIA";
+    internal const string NvapiHashEnvironmentVariable = "NEXALYT_COLLECTOR_NVAPI_SHA256";
     public const string NvmeSlotEnvironmentVariable = "NEXALYT_COLLECTOR_NVME_SLOT";
     public const string ProfileEnvironmentVariable = "NEXALYT_COLLECTOR_PROFILE";
     public const string VolumeEnvironmentVariable = "NEXALYT_COLLECTOR_VOLUME";

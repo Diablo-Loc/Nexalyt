@@ -76,7 +76,8 @@ internal static class Program
 
     private static NativeGpuReader CreateGpu(bool cardSensors = false, bool environmentSensors = false, bool mapOverviewAdapters = false)
     {
-        var api = new WindowsNativeGpuApi(ParseNvidia(), cardSensors, environmentSensors, mapOverviewAdapters) { ReadStage = CollectorWorker.ReportReadStage };
+        var api = new WindowsNativeGpuApi(ParseNvidia(), cardSensors, environmentSensors, mapOverviewAdapters,
+            Environment.GetEnvironmentVariable(CollectorProfile.NvapiHashEnvironmentVariable)) { ReadStage = CollectorWorker.ReportReadStage };
         try
         {
             api.Initialize(CancellationToken.None);

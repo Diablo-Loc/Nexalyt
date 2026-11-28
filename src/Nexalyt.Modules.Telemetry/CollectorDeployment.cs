@@ -13,6 +13,7 @@ public sealed class CollectorDeployment
     internal bool HasCardSensorLibraries => _sensorFiles.Any(file => file.Key == "powrprof.dll");
     internal bool HasEnvironmentSensorLibraries => _sensorFiles.Any(file => file.Key == "cfgmgr32.dll");
     internal bool EnablesNvidia => _sensorFiles.Any(file => file.Key == "nvml.dll");
+    internal string? NvapiHash => _sensorFiles.FirstOrDefault(file => file.Key == "nvapi64.dll").Value is { } bytes ? Convert.ToHexString(bytes) : null;
     public string Executable { get; }
     internal string ExecutableHash => Convert.ToHexString(_files[0].Value);
 
@@ -27,9 +28,9 @@ public sealed class CollectorDeployment
         {
             throw new ArgumentException("CompleteDeploymentRequired", nameof(reviewedHashes));
         }
-        if (sensorLibraries is not null && (sensorLibraries.Count is < 1 or > 5 ||
+        if (sensorLibraries is not null && (sensorLibraries.Count is < 1 or > 6 ||
             !sensorLibraries.ContainsKey("dxcore.dll") || sensorLibraries.ContainsKey("cfgmgr32.dll") != sensorLibraries.ContainsKey("user32.dll") ||
-            sensorLibraries.Keys.Any(name => name is not ("dxcore.dll" or "nvml.dll" or "powrprof.dll" or "cfgmgr32.dll" or "user32.dll"))))
+            sensorLibraries.Keys.Any(name => name is not ("dxcore.dll" or "nvml.dll" or "nvapi64.dll" or "powrprof.dll" or "cfgmgr32.dll" or "user32.dll"))))
         { throw new ArgumentException("SensorLibraryAllowlistRequired", nameof(sensorLibraries)); }
         _sensorFiles = sensorLibraries is null ? [] : sensorLibraries.Select(file =>
             new KeyValuePair<string, byte[]>(file.Key, file.Value is { Length: 64 } ? Convert.FromHexString(file.Value) :

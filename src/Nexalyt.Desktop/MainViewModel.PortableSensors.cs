@@ -16,7 +16,7 @@ public sealed partial class MainViewModel
             : frame.Elevated ? "Cảm biến phần cứng · quyền nâng cao · chỉ đọc"
             : "Cảm biến cơ bản · bật quyền nâng cao để đọc nhiệt CPU và bo mạch khi được hỗ trợ.");
         _presentedPortableSensors = null;
-        foreach (var name in new[] { nameof(PortableSensorStatus), nameof(OverviewCpuTemperature), nameof(OverviewCpuPower), nameof(OverviewCpuThermalHint), nameof(OverviewCpuClock), nameof(OverviewCpuClockKind), nameof(OverviewCpuClockHint) })
+        foreach (var name in new[] { nameof(PortableSensorStatus), nameof(OverviewCpuTemperature), nameof(OverviewCpuPower), nameof(OverviewCpuThermalHint), nameof(OverviewCpuClock), nameof(OverviewCpuClockKind), nameof(OverviewCpuClockHint), nameof(OverviewDimmTemperatures), nameof(OverviewDimmTemperatureHint) })
         { PropertyChanged?.Invoke(this, new(name)); }
         if (frame is not null)
         { IntelCpuSampled?.Invoke(frame.SourceQpc, PortableCpuTemperature, PortableCpuPower, null); }
@@ -26,6 +26,13 @@ public sealed partial class MainViewModel
         s.Device.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Device.StartsWith("/amdcpu/", StringComparison.Ordinal)) ?? [];
     private double? PortableCpuTemperature => CpuPackageValue(PortableCpuValues, "Temperature");
     private double? PortableCpuPower => CpuPackageValue(PortableCpuValues, "Power");
+    private OverviewDimmReading[] PortableDimmTemperatures => DimmTemperatures(PortableSensors?.Sensors ?? []);
+    internal static OverviewDimmReading[] DimmTemperatures(IEnumerable<PortableSensorValue> sensors) => sensors
+        .Where(s => s.Device.StartsWith("/memory/dimm/", StringComparison.Ordinal) && s.Kind == "Temperature" &&
+            (s.RawId ?? s.Id).EndsWith("/temperature/0", StringComparison.Ordinal) && s.Value is >= 0 and <= 125)
+        .GroupBy(s => s.Device, StringComparer.Ordinal).Where(g => g.Count() == 1).OrderBy(g => g.Key, StringComparer.Ordinal).Take(8)
+        .Select(g => new OverviewDimmReading(g.Single().Name, FormatMetricNumber(g.Single().Value!.Value),
+            "LibreHardwareMonitor · nhiệt module RAM · " + g.Key + " · Chưa xác minh khe vật lý.") { Celsius = g.Single().Value!.Value }).ToArray();
     private double? PortableCpuClock => CpuCoreClock(PortableCpuValues);
     internal static double? CpuCoreClock(IEnumerable<PortableSensorValue> source) => source.Where(s => s.Kind == "Clock" && s.Value is not null &&
         (s.Name.StartsWith("CPU Core", StringComparison.Ordinal) || s.Name.StartsWith("Core #", StringComparison.Ordinal) ||

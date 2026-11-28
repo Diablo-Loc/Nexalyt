@@ -188,7 +188,11 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 {
                     start.Environment[CollectorProfile.ProfileEnvironmentVariable] = profile.Name;
                     if (profile.IncludesNativeGpu)
-                    { start.Environment[CollectorProfile.NvidiaEnvironmentVariable] = _deployment!.EnablesNvidia ? "1" : "0"; }
+                    {
+                        start.Environment[CollectorProfile.NvidiaEnvironmentVariable] = _deployment!.EnablesNvidia ? "1" : "0";
+                        if (_deployment.EnablesNvidia && _deployment.NvapiHash is { } nvapiHash)
+                        { start.Environment[CollectorProfile.NvapiHashEnvironmentVariable] = nvapiHash; }
+                    }
                     if (profile.NvmeSlot is { } slot) { start.Environment[CollectorProfile.NvmeSlotEnvironmentVariable] = slot.ToString(System.Globalization.CultureInfo.InvariantCulture); }
                     if (profile.VolumeRoot is { } root) { start.Environment[CollectorProfile.VolumeEnvironmentVariable] = root; }
                 }

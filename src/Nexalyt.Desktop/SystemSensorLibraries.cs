@@ -13,12 +13,12 @@ internal static class SystemSensorLibraries
     private const string Script = """
         $ErrorActionPreference='Stop'
         $result=@{}
-        foreach($name in @('dxcore.dll','powrprof.dll','nvml.dll')) {
+        foreach($name in @('dxcore.dll','powrprof.dll','nvml.dll','nvapi64.dll')) {
           $path=Join-Path ([Environment]::SystemDirectory) $name
           try {
             $signature=Get-AuthenticodeSignature -LiteralPath $path
             $publisher=$signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)
-            $vendor=if($name -eq 'nvml.dll') {
+            $vendor=if($name -in @('nvml.dll','nvapi64.dll')) {
               $company=[Diagnostics.FileVersionInfo]::GetVersionInfo($path).CompanyName
               $publisher -ceq 'NVIDIA Corporation' -or ($publisher -ceq 'Microsoft Windows Hardware Compatibility Publisher' -and $company -ceq 'NVIDIA Corporation')
             } else { $publisher -cin @('Microsoft Windows','Microsoft Corporation','Microsoft Windows Publisher') }
@@ -36,7 +36,7 @@ internal static class SystemSensorLibraries
         var before = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
-            foreach (var name in new[] { "dxcore.dll", "powrprof.dll", "nvml.dll" })
+            foreach (var name in new[] { "dxcore.dll", "powrprof.dll", "nvml.dll", "nvapi64.dll" })
             {
                 var path = Path.Combine(Environment.SystemDirectory, name);
                 if (!File.Exists(path)) { continue; }
@@ -78,7 +78,7 @@ internal static class SystemSensorLibraries
 
     internal static Dictionary<string, string>? Admit(IReadOnlyDictionary<string, string> held, IReadOnlyDictionary<string, string>? signed)
     {
-        if (signed is null || signed.Keys.Any(name => name is not ("dxcore.dll" or "powrprof.dll" or "nvml.dll"))) { return null; }
+        if (signed is null || signed.Keys.Any(name => name is not ("dxcore.dll" or "powrprof.dll" or "nvml.dll" or "nvapi64.dll"))) { return null; }
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, hash) in signed)
         {
