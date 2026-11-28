@@ -8,6 +8,20 @@ namespace Nexalyt.Tests;
 public sealed class RepairStartupTests
 {
     [TestMethod]
+    public void RepairFailuresOverrideGenericSuccessAndAppHandoffRequiresExactRegistration()
+    {
+        foreach (var code in new[] { "0x80070005", "0x800f0902", "0x800f0906", "0x800f0954", "0x800f0831" })
+        {
+            var result = WindowsRepair.Interpret(WindowsRepairTask.CheckHealth, 0, "No component store corruption detected. " + code);
+            Assert.AreEqual("Failed", result.State); Assert.IsTrue(result.NextStep.Length > 30);
+        }
+        var a = new InstalledApplication("Same name", "1", "Vendor", "HKCU") { EntryId = "CurrentUser|Registry64|A" };
+        var b = a with { Source = "HKLM", EntryId = "LocalMachine|Registry64|A" };
+        Assert.AreSame(b, MaintenanceViewModel.MatchUninstallEntry([a, b], b.EntryId));
+        Assert.IsNull(MaintenanceViewModel.MatchUninstallEntry([a, b], "gone"));
+        Assert.IsNull(MaintenanceViewModel.MatchUninstallEntry([new("Not an app", "", "", "")], ""));
+    }
+    [TestMethod]
     public async Task RepairUsesTaskSpecificEvidenceAndActionableNextStepWithoutExecutingWindowsTools()
     {
         var source = WindowsRepair.Interpret(WindowsRepairTask.RestoreHealth, unchecked((int)0x800f081f), "The source files could not be found. 0x800f081f");

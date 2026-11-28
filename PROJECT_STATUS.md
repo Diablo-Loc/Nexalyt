@@ -1120,3 +1120,18 @@ with nothing selected/deleted; Startup7entries/354Win32 registrations and shared
 Autoruns navigation verified.29related owned-fixture tests passed. No code change
 or rebuild needed; Refresh deferred, existing tags preserved, no push. Details in
 docs/PHASE04-HANDOFF.md and artifacts/phase04-depth-20261128.
+
+## Phase04 remaining functional gaps fixed — 2026-11-28
+
+Expanded manual Temp now filters supported old candidates before shared top200
+retention while preserving full observed totals; unrelated large files no longer
+hide a small eligible file. Apps navigation carries exact hive/view/EntryId to the
+existing Uninstaller, without starting uninstall or residue work. Repair classifies
+common access/busy/source/package failures with specific conservative next steps.
+UI layout, Auto/Refresh, default Phase05 scans and fixed helper commands unchanged.
+Product Release zero warnings/errors;45related owned-fixture/supplied-output tests
+pass, source preflight311files passes. Installed DLL69F9875E5AC4586514F55D0234FE33C56BA56569B51C18FDEA371453561CA2FA;
+real Explorer-launched app selection handoff verified read-only. No real data or
+Windows configuration changed and no servicing run this increment. Existing scope/
+platform/failure/recovery limits remain; details in docs/PHASE04-HANDOFF.md.
+Refresh deferred; no new phase close/tag/push.

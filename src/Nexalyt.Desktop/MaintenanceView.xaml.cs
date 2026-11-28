@@ -76,7 +76,12 @@ public partial class MaintenanceView : UserControl
     private async void Scan(object sender, RoutedEventArgs args) => await _model.ScanAsync();
     private async void ScanExpandedTemp(object sender, RoutedEventArgs args) => await _model.ScanAsync(true);
     private void OpenDeepStorage(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(0); } }
-    private void OpenAdvancedApps(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(1); } }
+    private void OpenAdvancedApps(object sender, RoutedEventArgs args)
+    {
+        if (!_model.CanManage || Window.GetWindow(this) is not MainWindow main) { return; }
+        _model.RequestUninstallSelection(_model.SelectedInstalledApplication);
+        main.OpenExpertTool(1);
+    }
     private void OpenAdvancedStartup(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(2, true); } }
     private void CancelScan(object sender, RoutedEventArgs args) => _model.CancelScan();
     private void Verify(object sender, RoutedEventArgs args) => _model.VerifyStorage();

@@ -8,6 +8,22 @@ namespace Nexalyt.Tests;
 public sealed class MaintenanceTests
 {
     [TestMethod]
+    public async Task ExpandedTempRetainsEligibleSmallFileDespiteMoreThanTwoHundredUnrelatedFiles()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var old = Path.Combine(root, "small.cache"); File.WriteAllBytes(old, []); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-10));
+            for (var index = 0; index < 201; index++) { File.WriteAllBytes(Path.Combine(root, $"control-{index}.bin"), [42]); }
+            var snapshot = await MaintenanceInspection.ExpandedTempCoreAsync(root, CancellationToken.None);
+            Assert.AreEqual(202, snapshot.Groups.Single().Files); Assert.AreEqual(201L, snapshot.Groups.Single().Bytes);
+            Assert.AreEqual(1, snapshot.Largest.Count); Assert.AreEqual("small.cache", snapshot.Largest.Single().Name);
+            Assert.IsFalse(snapshot.Largest.Single().Selected); Assert.AreEqual(202, Directory.GetFiles(root).Length);
+            Assert.IsTrue(File.Exists(old));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
     public async Task ExpandedTempReusesDeepScannerAndHeldCleanerOnlyForSelectedOldNestedTemp()
     {
         var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();

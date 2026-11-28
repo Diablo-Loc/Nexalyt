@@ -41,6 +41,14 @@ internal static class WindowsRepair
         var restart = code is 3010 or 1641 || output.Contains("restart is required", StringComparison.OrdinalIgnoreCase) || output.Contains("reboot is required", StringComparison.OrdinalIgnoreCase);
         bool Has(string text) => output.Contains(text, StringComparison.OrdinalIgnoreCase);
         RepairResult Result(string state, string summary, string next) => new(state, summary, code, restart, output) { NextStep = next };
+        if (code == 740 || code == 5 || Has("Error: 740") || Has("0x80070005"))
+        { return Result("Failed", "Windows từ chối quyền truy cập; chưa hoàn tất tác vụ.", "Xem output và xác nhận đúng UAC cho helper. Không đổi ACL, tắt bảo mật hoặc tự nâng quyền toàn bộ Nexalyt để vượt lỗi."); }
+        if (code == 1618 || Has("0x800f0902") || Has("another servicing") || Has("another installation is already in progress"))
+        { return Result("Failed", "Windows đang bận một tác vụ cài đặt hoặc bảo trì khác.", "Đợi tác vụ Windows hiện tại hoàn tất rồi chủ động kiểm tra lại. Không dừng cưỡng bức servicing hay reset Windows Update."); }
+        if (Has("0x800f0906") || Has("0x800f0954"))
+        { return Result("Failed", "Windows chưa lấy được nguồn sửa chữa cần thiết.", "Đối chiếu kết nối và chính sách nguồn sửa trong môi trường của bạn; quản trị viên có thể cần cung cấp nguồn phù hợp. Không tự đổi proxy, chính sách Windows Update hoặc chạy sửa lại."); }
+        if (Has("0x800f0831"))
+        { return Result("Failed", "Windows báo thiếu hoặc hỏng gói thành phần liên quan.", "Giữ mã lỗi và CBS.log/DISM.log để đối chiếu gói thiếu với hướng dẫn Microsoft; chưa đủ căn cứ chọn nguồn sửa hay xóa gói thủ công."); }
         if (Has("0x800f081f") || Has("The source files could not be found"))
         { return Result("Failed", "Windows chưa tìm được nguồn tệp để sửa; chưa khắc phục lỗi.", "Cần nguồn Windows phù hợp phiên bản/build hoặc quản trị viên hỗ trợ. Giữ output; không tự reset Windows Update hoặc thử nguồn không rõ."); }
         if (Has("repair pending") || Has("restart your computer to complete the repair"))

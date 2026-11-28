@@ -51,9 +51,9 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'DE01A120BF997E010FEB9A72FDCE55CF501DD7D8FAD7D05AFA3ACAF2F474522B'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = '0C12E5E77078A3B35164919308DE375A1EAA2FF8A374643E26B40E816DA51086'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = '11D368EBC2CEA10197C9F3FFC25C43B839E1CD9FE081E326489B92CA62366F91'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'E4DF610340F92FA31D69B4D1F3FDEB6D0DB3593AB6D902BB338DA0DDEA57F136'
-        'tests/Nexalyt.Tests/RepairStartupTests.cs' = '128644C7FA7688ADC53808903A8929F5066055C726CF67E8E3B7C7E5FFC1E11D'
+        'tests/Nexalyt.Tests/RepairStartupTests.cs' = 'B89A5F54A7E825B3D2BBE2C2537CF7AB35EC4980F5B9644758CEF9B92D5296FF'
     }
     if ($repairStartupPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

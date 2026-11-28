@@ -43,15 +43,16 @@ internal static class MaintenanceInspection
         var temp = Path.GetFullPath(SafeCleaner.Root("Temp tài khoản")).TrimEnd('\\');
         root = Path.GetFullPath(root).TrimEnd('\\');
         if (!root.Equals(temp, StringComparison.OrdinalIgnoreCase) && !root.StartsWith(temp + "\\", StringComparison.OrdinalIgnoreCase)) { throw new IOException("ExpandedTempScopeRejected"); }
-        var result = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(12), null, token, MaximumEntries);
-        token.ThrowIfCancellationRequested();
         var now = DateTimeOffset.UtcNow;
+        var result = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(12), null, token, MaximumEntries,
+            (path, modified) => modified <= now.AddDays(-7) && Path.GetExtension(path).ToLowerInvariant() is ".tmp" or ".temp" or ".cache");
+        token.ThrowIfCancellationRequested();
         var candidates = result.Files.Where(file => file.CanSelect && file.Modified <= now.AddDays(-7) &&
             Path.GetExtension(file.Path).ToLowerInvariant() is ".tmp" or ".temp" or ".cache").ToArray();
         var rows = candidates.Take(40).Select(file => new MaintenanceFile(DeepStorage.Group(Path.GetDirectoryName(file.Path)!), Path.GetFileName(file.Path), file.Bytes, file.Modified)).ToArray();
         var volume = Path.GetPathRoot(Environment.SystemDirectory)!; var space = Space(volume);
         var sampled = result.FileCount > result.Files.Count;
-        var scope = "Dùng chung Deep Storage · tối đa 5.000 mục/12 giây; chỉ tệp .tmp/.temp/.cache từ 7 ngày trong Temp tài khoản. Bảng giữ tối đa 40 ứng viên trong mẫu 200 tệp lớn; dung lượng tệp cũ chỉ thuộc mẫu này. Không gồm NVIDIA/game/Downloads; không xóa thư mục. " + result.Limit;
+        var scope = "Dùng chung Deep Storage · tối đa 5.000 mục/12 giây; chỉ tệp .tmp/.temp/.cache từ 7 ngày trong Temp tài khoản. Bảng giữ tối đa 40 ứng viên trong mẫu 200 tệp Temp cũ lớn nhất; dung lượng tệp cũ chỉ thuộc mẫu này, tổng quan sát gồm mọi loại tệp đã đọc. Không gồm NVIDIA/game/Downloads; không xóa thư mục. " + result.Limit;
         return new(now, volume, space.Capacity, space.Available,
             [new("Temp mở rộng", checked((int)result.FileCount), result.Bytes, candidates.Length, candidates.Sum(file => file.Bytes), checked((int)result.Skipped), result.Partial || result.Cancelled || sampled, scope)], rows);
     }

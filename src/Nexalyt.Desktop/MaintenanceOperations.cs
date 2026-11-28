@@ -15,6 +15,7 @@ internal sealed partial class MaintenanceViewModel
     public string RepairNextStep { get; private set; } = "Bắt đầu bằng CheckHealth; đây chỉ là trạng thái hỏng đã được Windows ghi nhận.";
     public IReadOnlyList<StartupItem> StartupItems { get; private set; } = [];
     public IReadOnlyList<InstalledApplication> InstalledApplications { get; private set; } = [];
+    public InstalledApplication? SelectedInstalledApplication { get; set; }
     private StartupItem? _selectedStartup;
     public StartupItem? SelectedStartup { get => _selectedStartup; set { _selectedStartup = value; Changed(); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(StartupAction)); Changed(nameof(StartupDetails)); } }
     public string StartupAction => SelectedStartup?.Action ?? "Bật / tắt mục đã chọn…";
@@ -28,7 +29,7 @@ internal sealed partial class MaintenanceViewModel
         try
         {
             var work = Task.Run(() => (StartupManager.Read(), StartupManager.Applications())); _active = work;
-            var result = await work; StartupItems = result.Item1; InstalledApplications = result.Item2; SelectedStartup = null;
+            var result = await work; StartupItems = result.Item1; InstalledApplications = result.Item2; SelectedStartup = null; SelectedInstalledApplication = null; Changed(nameof(SelectedInstalledApplication));
             AppsStatus = $"{StartupItems.Count} mục startup · {InstalledApplications.Count} ứng dụng Win32. Không gồm mọi task/service/ứng dụng Store. Mục không rõ trạng thái hoặc hệ thống/bảo mật chỉ xem và quản lý trong Windows.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)

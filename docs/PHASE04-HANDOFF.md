@@ -132,3 +132,58 @@ No code change or new build was needed: qualification used the previously built,
 installed Release. Windows Refresh remains untouched. Actual repair efficacy,
 UAC refusal/disconnect/timeout and broader Windows/locale/source compatibility
 remain open. Existing Phase01–05 tags retained; no new tag/push or phase closure.
+
+## Focused maintenance gaps — 2026-11-28
+
+Owner requested remaining functional gaps without a new engine or UI redesign;
+Refresh stays deferred. Shared DeepStorage now accepts an optional retained-file
+predicate: all observed file/byte/directory totals remain unchanged; default
+Phase05 traversal/ranking is unchanged. Manual expanded Temp retains old supported
+Temp candidates before top200 ranking, so hundreds of larger unrelated files no
+longer hide a small eligible cache. Existing bounds, classification, top40 display,
+Partial/sample disclosure and held-file SafeCleaner execution remain unchanged.
+No extra root, automatic deletion, native import or deletion mechanism added.
+
+Maintenance Apps passes the selected Win32 EntryId to the existing Uninstaller.
+Selection is exact per hive/view/registration, never a display-name match. Search
+is cleared for that navigation, lazy read applies the requested selection, and a
+missing match is reported instead of selecting another app. Navigation does not
+create a baseline, launch uninstall, scan residues or change startup. All existing
+consent/recovery logic remains in Phase05 components. Layout/style stays intact;
+only the existing app table receives SelectedItem binding.
+
+Repair now classifies common access/elevation, servicing-busy, source-download/
+policy and missing component-package failures with bounded next-step guidance.
+Known errors override clean/generic success text, even with exit0. It never resets
+Update/network/ACL/security or automatically retries/repairs. Fixed commands,
+separate confirmation/UAC, original output and recovery limitations unchanged.
+Only result interpretation changed; the helper protocol is unchanged from the
+previous real CheckHealth-qualified source. New error cases use supplied output,
+not induced real Windows corruption or servicing changes.
+
+Product Release build: zero warnings/errors.45focused tests passed, no skips,
+including DeepStorage/SafeCleaner/Uninstaller/file recovery/Startup/AutoMaintenance
+regressions. New owned fixture:201unrelated files plus one small old cache;
+all202counted, all201bytes observed and the small cache retained unselected.
+Exact duplicate-name app-registration matching and missing targets verified.
+Existing owned32KiB cleanup and isolated Registry startup exact restore rechecked.
+Source preflight311files and diff whitespace check pass. Prerequisite check passes;
+not a full release/platform certification. No full-suite claim for this increment.
+
+Installed DLL SHA256:
+69F9875E5AC4586514F55D0234FE33C56BA56569B51C18FDEA371453561CA2FA.
+Update checked prior/source/installed hashes, saved a backup, and used user UAC.
+Actual Release opened through Explorer: Maintenance read7startup entries and354
+Win32 registrations; selecting an application and opening shared Uninstaller
+preserved its exact registration and displayed its details. No uninstall/baseline/
+residue operation was invoked. Shared Uninstaller displayed301real registrations
+in its supported source inventory; this is not a coverage-equivalent count of the
+Maintenance display. No real file deletion/startup/service/config change or Windows
+servicing was performed in this increment. Evidence:depth-gaps.trx and
+install-gaps-result.txt in artifacts/phase04-depth-20261128.
+
+Remaining limits: bounded scans, unsupported app/autorun types and source access,
+real repair efficacy, UAC failure/timeout/disconnect and platform/locale coverage.
+No arbitrary cache cleanup, recursive deletion or blanket Revo/Undo/repair claim.
+These limits do not authorize real-data/configuration tests. Refresh unchanged;
+Phase01–05 tags preserved, no new phase closure/tag or push.

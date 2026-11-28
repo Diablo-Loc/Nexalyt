@@ -11,6 +11,28 @@ internal sealed partial class MaintenanceViewModel
     private UninstallReview? _uninstallReview;
     private string _uninstallSearch = "";
     private bool _uninstallScanning;
+    private string? _requestedUninstallEntry;
+    // Navigation context only: never prepare, launch an uninstall or select residues automatically.
+    internal void RequestUninstallSelection(InstalledApplication? app)
+    {
+        if (!CanManage) { return; }
+        _requestedUninstallEntry = app is { RealEntry: true } ? app.EntryId : null;
+        if (_requestedUninstallEntry is not null)
+        {
+            UninstallSearch = ""; ApplyRequestedUninstallSelection();
+            if (_uninstallSelected is not null) { _requestedUninstallEntry = null; }
+        }
+    }
+    internal static InstalledApplication? MatchUninstallEntry(IEnumerable<InstalledApplication> apps, string entryId) =>
+        apps.FirstOrDefault(app => app.RealEntry && string.Equals(app.EntryId, entryId, StringComparison.Ordinal));
+    private void ApplyRequestedUninstallSelection()
+    {
+        if (_requestedUninstallEntry is null) { return; }
+        _uninstallSelected = MatchUninstallEntry(_uninstallApps, _requestedUninstallEntry);
+        if (_uninstallSelected is null && _uninstallApps.Count > 0)
+        { UninstallStatus = "Ứng dụng đã chọn không còn khớp nguồn đăng ký vừa đọc. Tải lại danh sách; không tự chọn ứng dụng trùng tên hoặc bắt đầu gỡ."; }
+        Changed(nameof(UninstallSelected)); UninstallNotify();
+    }
     private IReadOnlyList<FileRecoveryReceipt> _uninstallFileBackups = [];
     public IReadOnlyList<FileRecoveryReceipt> UninstallFileBackups => _uninstallFileBackups;
     public FileRecoveryReceipt? UninstallFileBackup { get; set; }
@@ -90,7 +112,7 @@ internal sealed partial class MaintenanceViewModel
             UninstallStatus = resumeNote + (resumed ? "Đã tiếp tục bản ghi trước gỡ: " + _uninstallBaseline!.App.Name + ". Đối chiếu lại trước khi dọn. " : "") + $"{_uninstallApps.Count(a => a.RealEntry):N0} mục Win32 theo nguồn đăng ký · {(UninstallAnalysis.Complete(_uninstallApps) ? "đã đọc các nguồn hỗ trợ" : "kiểm kê một phần")}. Không gồm mọi ứng dụng Store/portable; không tự gỡ.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { UninstallStatus = "Không đọc đủ ứng dụng; không coi lỗi là danh sách rỗng."; }
-        finally { _active = null; SetBusy(false); Changed(nameof(UninstallApps)); Changed(nameof(UninstallSelected)); await RefreshFileBackupsAsync(); UninstallNotify(); }
+        finally { _active = null; SetBusy(false); ApplyRequestedUninstallSelection(); _requestedUninstallEntry = null; Changed(nameof(UninstallApps)); Changed(nameof(UninstallSelected)); await RefreshFileBackupsAsync(); UninstallNotify(); }
     }
     internal async Task PrepareUninstallAsync()
     {
