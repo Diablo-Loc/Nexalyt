@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$DotNetRoot = 'C:\Program Files\dotnet',
     [string]$GamingSourceDirectory = 'C:\Program Files\Nexalyt\ui\gaming',
-    [string]$GpuCatalog,
+    [Parameter(Mandatory)][string]$PawnIOInstaller,
     [string]$Compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
     [switch]$OwnedTrial
 )
@@ -37,11 +37,22 @@ function Copy-RegularFile([string]$Source, [string]$Destination) {
 # Publish apphosts that search ONLY ../runtime. The worker directory remains the exact
 # seven-file catalog; no shared global runtime dependency or new native source is needed.
 Invoke-NexalytEnvironment {
+    Invoke-NexalytDotnet -Arguments @('publish','src/Nexalyt.SensorHost/Nexalyt.SensorHost.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-p:DebugType=None','-o',(Join-Path $publish 'sensors'))
     Invoke-NexalytDotnet -Arguments @('publish','src/Nexalyt.CollectorHost/Nexalyt.CollectorHost.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-o',(Join-Path $publish 'collector'))
-    $uiArgs = @('publish','src/Nexalyt.Desktop/Nexalyt.Desktop.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-p:NexalytProductBuild=true',('-p:_NexalytCollectorDir=' + (Join-Path $publish 'collector')), '-o',(Join-Path $publish 'ui'))
-    if ($GpuCatalog) { $uiArgs += '-p:NexalytProductGpuCatalog=' + [IO.Path]::GetFullPath($GpuCatalog, $root) }
+    $uiArgs = @('publish','src/Nexalyt.Desktop/Nexalyt.Desktop.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-p:NexalytProductBuild=true',('-p:NexalytSensorDirectory=' + (Join-Path $publish 'sensors')),('-p:_NexalytCollectorDir=' + (Join-Path $publish 'collector')), '-o',(Join-Path $publish 'ui'))
     Invoke-NexalytDotnet -Arguments $uiArgs
 }
+$sensorFiles = @(Get-ChildItem -LiteralPath (Join-Path $publish 'sensors') -File)
+if ($sensorFiles.Count -gt 32 -or (Get-ChildItem -LiteralPath (Join-Path $publish 'sensors') -Directory)) { throw 'Unexpected sensor payload layout.' }
+foreach ($file in $sensorFiles) {
+    if ($file.Extension -notin @('.dll','.exe','.json') -or $file.Length -gt 16MB) { throw 'Unexpected sensor payload input.' }
+    Copy-RegularFile $file.FullName (Join-Path $payload ('sensors/' + $file.Name))
+}
+$pawn = [IO.Path]::GetFullPath($PawnIOInstaller, $root)
+$pawnSignature = Get-AuthenticodeSignature -LiteralPath $pawn
+if ((Get-FileHash -LiteralPath $pawn).Hash -cne '1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032' -or
+    $pawnSignature.Status -ne 'Valid' -or $pawnSignature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) -cne 'namazso.eu') { throw 'Official PawnIO installer verification failed.' }
+Copy-RegularFile $pawn (Join-Path $payload 'prerequisites/PawnIO_setup.exe')
 $core = @('Nexalyt.Domain.dll','Nexalyt.Contracts.dll','Nexalyt.Modules.Telemetry.dll')
 foreach ($role in @('ui','collector')) {
     $stem = if ($role -eq 'ui') { 'Nexalyt' } else { 'Nexalyt.CollectorHost' }
@@ -84,7 +95,7 @@ foreach ($name in $gaming.Keys) {
     if ((Get-FileHash -LiteralPath $source).Hash -cne $gaming[$name]) { throw "Unreviewed capture input: $name" }
     Copy-RegularFile $source (Join-Path $payload "ui/gaming/$name")
 }
-foreach ($name in @('THIRD-PARTY-NOTICES.md','installer/TERMS.txt','installer/INSTALL-NOTES.txt')) { Copy-RegularFile (Join-Path $root $name) (Join-Path $payload ('notices/' + [IO.Path]::GetFileName($name))) }
+foreach ($name in @('THIRD-PARTY-NOTICES.md','installer/TERMS.txt','installer/INSTALL-NOTES.txt','installer/SENSOR-NOTICES.md')) { Copy-RegularFile (Join-Path $root $name) (Join-Path $payload ('notices/' + [IO.Path]::GetFileName($name))) }
 $entries = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName | ForEach-Object {
     [ordered]@{ Path = [IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); Bytes=$_.Length; SHA256=(Get-FileHash -LiteralPath $_.FullName).Hash }
 })

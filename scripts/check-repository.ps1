@@ -47,6 +47,7 @@ $allowed = @{
     'Nexalyt.Contracts' = @('Nexalyt.Domain')
     'Nexalyt.Modules.Telemetry' = @('Nexalyt.Contracts')
     'Nexalyt.CollectorHost' = @('Nexalyt.Modules.Telemetry')
+    'Nexalyt.SensorHost' = @()
     'Nexalyt.Desktop' = @('Nexalyt.Contracts','Nexalyt.Domain','Nexalyt.Modules.Telemetry')
 }
 foreach ($project in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -Filter '*.csproj') {
@@ -62,7 +63,10 @@ foreach ($project in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse
     $expectedRefs = ($allowed[$project.BaseName] | Sort-Object) -join ';'
     $actualRefs = ($refs | Sort-Object) -join ';'
     if ($expectedRefs -cne $actualRefs) { throw "Project references violate architecture: $($project.Name)" }
-    if ($xml.SelectNodes('//PackageReference').Count -gt 0) { throw 'Phase 00 application source has no third-party packages.' }
+    $packages = @($xml.SelectNodes('//PackageReference'))
+    if ($project.BaseName -eq 'Nexalyt.SensorHost') {
+        if ($packages.Count -ne 1 -or $packages[0].Include -cne 'LibreHardwareMonitorLib') { throw 'Only the reviewed portable sensor library is permitted in SensorHost.' }
+    } elseif ($packages.Count -gt 0) { throw 'No third-party package is admitted in ordinary application modules.' }
 }
 foreach ($source in $files | Where-Object { $_.Extension -eq '.cs' -and $_.FullName.StartsWith((Join-Path $root 'src')) }) {
     $content = [IO.File]::ReadAllText($source.FullName)

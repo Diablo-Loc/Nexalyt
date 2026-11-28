@@ -55,6 +55,10 @@ not integrated; its public README/license were used only to compare scope.
 
 ## Phase07 binary distribution
 
+### rc.2 portable-sensor correction
+
+The rc.1 distribution is held: its optional sensor deployment did not provide portable CPU/thermal coverage. rc.2 adds an isolated Nexalyt.SensorHost with unmodified LibreHardwareMonitorLib0.9.6 and locked dependencies; exact terms and corresponding upstream-source links are in [sensor notices](installer/SENSOR-NOTICES.md), also installed under notices/. The official signed PawnIO2.2.0 installer is included unchanged for explicit user-controlled installation; it is never installed automatically or removed as a shared driver. This supersedes the rc.1 "no sensor component redistributed" description below. No library/driver is copied from the owner's existing installation.
+
 The installer bundles Microsoft .NET runtime10.0.15 (NETCore + WindowsDesktop + host/fxr), including the actual Microsoft LICENSE.txt and ThirdPartyNotices.txt under runtime/. The SDK, test packages, ASP.NET runtime and machine Windows/NVIDIA DLLs are not shipped. Runtime security patches require a rebuilt Nexalyt installer; the private runtime is not serviced by a machine-wide .NET update.
 
 PresentMon2.6.0 x64 is shipped unchanged with its exact LICENSE.txt and THIRD_PARTY.txt under ui/gaming/. SHA256 B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF. The Nexalyt ETW relay is the existing reviewed application helper. No LHM/PawnIO driver, IntelMSR/Smbus module or external optimization script is redistributed by this RC; qualified optional sensors require their separately reviewed pre-existing prerequisites. No driver is installed or removed.

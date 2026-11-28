@@ -6,6 +6,7 @@
     <AssemblyName>Nexalyt</AssemblyName>
     <RootNamespace>Nexalyt.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/Nexalyt.ico</ApplicationIcon>
     <RuntimeFrameworkVersion>10.0.15</RuntimeFrameworkVersion>
     <RollForward>Disable</RollForward>
   </PropertyGroup>
@@ -17,6 +18,16 @@
   </ItemGroup>
   <ItemGroup><EmbeddedResource Include="Localization.json" LogicalName="Nexalyt.Localization.json"/></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Distribution.json" LogicalName="Nexalyt.Distribution.json"/></ItemGroup>
+  <ItemGroup><Resource Include="Assets/Nexalyt.ico" /></ItemGroup>
+  <Target Name="EmbedNexalytProductSensors" BeforeTargets="AssignTargetPaths"
+          Condition="'$(NexalytProductBuild)' == 'true'">
+    <Error Condition="'$(NexalytSensorDirectory)' == ''" Text="Product builds require the complete portable sensor helper." />
+    <PropertyGroup><_SensorCatalog>$(IntermediateOutputPath)Nexalyt.ProductSensors.sha256</_SensorCatalog></PropertyGroup>
+    <ItemGroup><_SensorFile Include="$(NexalytSensorDirectory)/*" /></ItemGroup>
+    <GetFileHash Files="@(_SensorFile)" Algorithm="SHA256"><Output TaskParameter="Items" ItemName="_SensorDigest" /></GetFileHash>
+    <WriteLinesToFile File="$(_SensorCatalog)" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(_SensorDigest->'%(Filename)%(Extension)|%(FileHash)')" />
+    <ItemGroup><EmbeddedResource Include="$(_SensorCatalog)" LogicalName="Nexalyt.ProductSensors.sha256" /></ItemGroup>
+  </Target>
   <Target Name="EmbedNexalytProductCollector" BeforeTargets="AssignTargetPaths"
           Condition="'$(NexalytProductBuild)' == 'true'">
     <PropertyGroup>
@@ -35,8 +46,6 @@
                       Lines="@(_NexalytCollectorDigest->'%(Filename)%(Extension)|%(FileHash)')" />
     <ItemGroup>
       <EmbeddedResource Include="$(_NexalytCollectorCatalog)" LogicalName="Nexalyt.ProductCollector.sha256" />
-      <EmbeddedResource Include="$(NexalytProductGpuCatalog)" LogicalName="Nexalyt.ProductGpu.sha256"
-                        Condition="'$(NexalytProductGpuCatalog)' != ''" />
     </ItemGroup>
   </Target>
 </Project>

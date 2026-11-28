@@ -343,6 +343,21 @@
     "installer/Nexalyt.iss",
     "installer/TERMS.txt",
     "installer/INSTALL-NOTES.txt",
-    "docs/PHASE07-RELEASE.md"
+    "docs/PHASE07-RELEASE.md",
+    "docs/adr/0016-portable-product-sensors.md",
+    "installer/SENSOR-NOTICES.md",
+    "scripts/build-brand-icon.ps1",
+    "src/Nexalyt.Desktop/Assets/Nexalyt.ico",
+    "src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs",
+    "src/Nexalyt.Desktop/MainWindow.PortableSensors.cs",
+    "src/Nexalyt.Desktop/PortableSensorProtocol.cs",
+    "src/Nexalyt.Desktop/PortableSensorSession.cs",
+    "src/Nexalyt.Desktop/SensorPrerequisite.cs",
+    "src/Nexalyt.Desktop/SupportSourceState.cs",
+    "src/Nexalyt.Desktop/SystemSensorLibraries.cs",
+    "src/Nexalyt.SensorHost/Nexalyt.SensorHost.csproj",
+    "src/Nexalyt.SensorHost/packages.lock.json",
+    "src/Nexalyt.SensorHost/Program.cs",
+    "tests/Nexalyt.Tests/PortableSensorTests.cs"
   ]
 }

@@ -41,13 +41,15 @@ public sealed partial class MainViewModel
         threads.All(thread => thread.EffectiveMHz.HasValue)
         ? threads.Average(thread => thread.EffectiveMHz!.Value)
         : null;
-    public string OverviewCpuClock => (CpuEffectiveMhz ?? CpuPdhMhz ?? CpuReportedMhz) is { } mhz
+    public string OverviewCpuClock => (CpuEffectiveMhz ?? PortableCpuClock ?? CpuPdhMhz ?? CpuReportedMhz) is { } mhz
         ? FormattableString.Invariant($"{mhz / 1000d:0.###} GHz") : "N/A";
     public string OverviewCpuClockKind => CpuEffectiveMhz is not null ? "Hiệu dụng TB"
+        : PortableCpuClock is not null ? "Xung nhân cao nhất"
         : CpuPdhMhz is not null ? "Xung báo qua PDH"
         : CpuReportedMhz is not null ? "Xung Windows báo" : "Chưa có nguồn";
     public string OverviewCpuClockHint => CpuEffectiveMhz is not null
         ? "Xung hiệu dụng trung bình của toàn CPU theo thời gian trôi qua, tính cả lúc nghỉ."
+        : PortableCpuClock is not null ? "Xung nhân cao nhất do nguồn cảm biến báo. Không phải xung hiệu dụng hay mức tăng hiệu năng."
         : CpuPdhMhz is not null || CpuReportedMhz is not null
             ? "Xung cao nhất Windows báo trong mẫu hiện tại. Đây không phải xung hiệu dụng."
             : "Chưa có nguồn xung CPU trong mẫu hiện tại.";
@@ -60,7 +62,7 @@ public sealed partial class MainViewModel
     private IntelCpuLiveSession.Frame? IntelCpu => _intelCpu is not null &&
         _time.GetElapsedTime(_intelCpuReceived) <= TimeSpan.FromSeconds(3) ? _intelCpu : null;
     // Reuse the already validated, freshness-gated sample; this getter never starts a helper.
-    internal double? DiagnosticCpuTemperature => IntelCpu?.PackageC;
+    internal double? DiagnosticCpuTemperature => PortableCpuTemperature ?? IntelCpu?.PackageC;
 
     internal void PresentIntelCpu(IntelCpuLiveSession.Frame? frame)
     {
@@ -96,10 +98,10 @@ public sealed partial class MainViewModel
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuClockHint)));
     }
 
-    public string OverviewCpuTemperature => IntelCpu?.PackageC is { } degrees
+    public string OverviewCpuTemperature => (PortableCpuTemperature ?? IntelCpu?.PackageC) is { } degrees
         ? $"{FormatMetricNumber(degrees)} °C"
         : FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackageTemperature));
-    public string OverviewCpuPower => IntelCpu?.PackageW is { } watts
+    public string OverviewCpuPower => (PortableCpuPower ?? IntelCpu?.PackageW) is { } watts
         ? $"{FormatMetricNumber(watts)} W"
         : FormatCardSensor(FindCardSensor(PerformanceCounterKind.ExternalCpuPackagePower));
     public sealed record OverviewDimmReading(string Alias, string ValueText, string SourceHint)
@@ -132,7 +134,7 @@ public sealed partial class MainViewModel
     public static string OverviewDimmTemperatureHint =>
         "Chưa có số đo nhiệt độ theo module RAM từ nguồn hiện tại.";
 
-    public string OverviewCpuThermalHint => IntelCpu is { } frame
+    public string OverviewCpuThermalHint => PortableSensors is not null ? PortableSensorStatus : IntelCpu is { } frame
         ? "Nhiệt CPU Package và từng nhân · Intel DTS" + Environment.NewLine +
             string.Join(Environment.NewLine, frame.Cores.Select((core, index) =>
                 $"Nhân {index + 1} (luồng {core.Group}:{core.FirstLogical}) · " +

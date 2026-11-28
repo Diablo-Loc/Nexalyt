@@ -79,19 +79,8 @@ public sealed class DevelopmentLab : IDisposable
             var collector = Path.Combine(root, "collector");
             CheckPath(collector, root, user);
             lab.VerifyFiles(collector, "Nexalyt.CollectorHost", hashes, root, user);
-            var libraries = useCpuClockProbe && !integratedOverview ? null : ReadProductGpuCatalog();
-            if (libraries is not null)
-            {
-                if (!MatchesProductGpuLibrary("dxcore.dll", libraries["dxcore.dll"], root, user) ||
-                    !MatchesProductGpuLibrary("powrprof.dll", libraries["powrprof.dll"], root, user))
-                {
-                    libraries = null;
-                }
-                else if (!useNvidiaSensors || !MatchesProductGpuLibrary("nvml.dll", libraries["nvml.dll"], root, user))
-                {
-                    libraries.Remove("nvml.dll");
-                }
-            }
+            var libraries = useCpuClockProbe && !integratedOverview ? null : SystemSensorLibraries.Read(root, user);
+            if (!useNvidiaSensors) { libraries?.Remove("nvml.dll"); }
             lab.Deployment = new(Path.Combine(collector, "Nexalyt.CollectorHost.exe"), hashes, libraries);
             if (useIntelUhd) { lab.IntelUhdDeployment = new(lab.Deployment.Executable, hashes); }
             if (integratedOverview && !allowStandardFallback && (libraries is null || useNvidiaSensors && !libraries.ContainsKey("nvml.dll")))
@@ -107,43 +96,6 @@ public sealed class DevelopmentLab : IDisposable
             return lab;
         }
         catch { lab.Dispose(); throw; }
-    }
-
-    private static bool MatchesProductGpuLibrary(string name, string hash, string root, SecurityIdentifier user)
-    {
-        try
-        {
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), name);
-            CheckPath(path, root, user);
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            return file.Length is >= 1 and <= 64 * 1024 * 1024 &&
-                CryptographicOperations.FixedTimeEquals(SHA256.HashData(file), Convert.FromHexString(hash));
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or InvalidDataException)
-        {
-            // The fixed Windows-only Overview still runs. The unchecked optional libraries are not given to the worker.
-            return false;
-        }
-    }
-
-    private static Dictionary<string, string>? ReadProductGpuCatalog()
-    {
-        using var catalog = typeof(DevelopmentLab).Assembly.GetManifestResourceStream(ProductGpuCatalog);
-        if (catalog is null) { return null; }
-
-        using var reader = new StreamReader(catalog);
-        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
-        while (reader.ReadLine() is { } line)
-        {
-            var split = line.IndexOf('|');
-            if (split <= 0 || line.Length - split != 65 ||
-                line[..split] is not ("dxcore.dll" or "powrprof.dll" or "nvml.dll") ||
-                !hashes.TryAdd(line[..split], line[(split + 1)..]))
-            {
-                throw new InvalidDataException("ProductGpuCatalogInvalid");
-            }
-        }
-        return hashes.Count == 3 ? hashes : throw new InvalidDataException("ProductGpuCatalogIncomplete");
     }
 
     internal static FileStream OpenGamingCaptureBinary(string ui, string binary, string expectedHash, long expectedLength)
@@ -272,7 +224,7 @@ public sealed class DevelopmentLab : IDisposable
         }
     }
 
-    private static void CheckPath(string path, string root, SecurityIdentifier user, bool privateData = false)
+    internal static void CheckPath(string path, string root, SecurityIdentifier user, bool privateData = false)
     {
         // Program Files deployments may inherit TrustedInstaller access from Windows.
         var installedProduct = !privateData && root.Equals(Path.Combine(

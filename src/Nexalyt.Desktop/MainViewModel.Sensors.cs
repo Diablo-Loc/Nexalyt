@@ -88,7 +88,7 @@ public sealed partial class MainViewModel
     private IReadOnlyList<OverviewDimmReading>? _presentedSpd;
     private IReadOnlyList<MetricObservation>? _presentedIntelGpu;
     private readonly Dictionary<(string Metric, string Device, string Source), SensorStatistics> _sensorStatistics = [];
-    private const int MaximumAdvancedStatistics = 64;
+    private const int MaximumAdvancedStatistics = 320;
     private readonly Dictionary<(string Source, string Device, string Name), (SensorStatistics Values, DateTimeOffset? Timestamp)> _advancedStatistics = [];
     private bool _sensorPageVisible;
 
@@ -136,7 +136,7 @@ public sealed partial class MainViewModel
         if (!historyChanged && _presentedSensorState == State && ReferenceEquals(_presentedSensorCounters, _counterSnapshot) &&
             ReferenceEquals(_presentedSensorCpu, OverviewCpu) && ReferenceEquals(_presentedSensorStorage, _storageHealth) &&
             ReferenceEquals(_presentedAdvancedCpu, advancedCpu) && ReferenceEquals(_presentedSpd, _spdTemperatures) &&
-            ReferenceEquals(_presentedIntelGpu, _intelUhdReadings))
+            ReferenceEquals(_presentedIntelGpu, _intelUhdReadings) && ReferenceEquals(_presentedPortableSensors, PortableSensors))
         { return; }
 
         // Reuse the existing rolling frames. Optional helper refreshes do not rescan unchanged history.
@@ -482,6 +482,7 @@ public sealed partial class MainViewModel
 
         }
 
+        AddPortableSensorRows(groups);
         var next = new List<SensorDisplayGroup>(groups.Count);
         foreach (var (name, rows) in groups.OrderBy(group => group.Key switch
         {

@@ -1,6 +1,6 @@
 Nexalyt 1.0 Release Candidate — Windows x64
 
-The installer includes the pinned .NET runtime, UI, isolated worker and reviewed Gaming capture helper. No machine-wide .NET installation or internet connection is needed to run the installed application. No sensor driver, Windows tweak or servicing operation is installed/run by Setup.
+The installer includes the pinned .NET runtime, UI, isolated Windows worker, portable sensor helper and reviewed Gaming capture helper. No machine-wide .NET installation or internet connection is needed to run the installed application. The official PawnIO sensor-driver installer is included but is never run automatically. Hardware Monitor > Sensor component opens it only after your confirmation and UAC. CPU/motherboard sensors can require this component and the separate elevated sensor helper; the main app remains a normal-user process. Unsupported/unreported sensors remain unavailable. Setup does not apply Windows tweaks or servicing.
 
 Close Nexalyt normally before installing/upgrading/uninstalling. Setup never force-stops a benchmark, maintenance operation or Windows servicing task. Administrator consent is used to install into Program Files; launch the app normally, not as Administrator.
 

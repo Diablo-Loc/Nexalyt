@@ -14,6 +14,7 @@ function Assert-NexalytArchiveRelativePath {
     }
     $allowed = @('.md','.cs','.csproj','.props','.json','.slnx','.config','.toml','.ps1','.yml','.yaml','.xaml','.xml','.manifest')
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingEtwRelay.cpp') { return }
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/Assets/Nexalyt.ico') { return }
     # Phase07 installer source only; never add arbitrary scripts/binaries or user documents.
     if ($RelativePath -cin @('installer/Nexalyt.iss','installer/TERMS.txt','installer/INSTALL-NOTES.txt')) { return }
     if ($extension -notin $allowed -and $name -notin @('.editorconfig','.gitattributes','.gitignore')) {
@@ -51,7 +52,7 @@ function Get-NexalytArchiveSnapshot {
         [byte[]]$bytes = [IO.File]::ReadAllBytes($path)
         $total += $bytes.Length
         if ($total -gt 16MB) { throw 'Source snapshot exceeds total size limit.' }
-        $content = $utf8.GetString($bytes)
+        $content = if ($relative -ceq 'src/Nexalyt.Desktop/Assets/Nexalyt.ico') { '' } else { $utf8.GetString($bytes) }
         if ($content -match '-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----' -or
             $content -match 'gh[pousr]_[A-Za-z0-9]{36,}' -or $content -match 'AKIA[A-Z0-9]{16}' -or
             $content -match '(?im)(?:password|api[_-]?key|client[_-]?secret|access[_-]?token)\s*[:=]\s*["'']?[A-Za-z0-9+/=_-]{12,}') {

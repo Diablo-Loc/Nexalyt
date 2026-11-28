@@ -62,7 +62,7 @@ internal static class SupportReport
             Version = ReleaseDistribution.CurrentVersion,
             Language = AppPreferences.Current.Language,
             PerformanceProfile = AppPreferences.Current.Performance,
-            Environment = diagnostics ? new { OS = System.Environment.OSVersion.VersionString, Runtime = RuntimeInformation.FrameworkDescription, Architecture = RuntimeInformation.ProcessArchitecture.ToString() } : null,
+            Environment = diagnostics ? new { OS = System.Environment.OSVersion.VersionString, Runtime = RuntimeInformation.FrameworkDescription, Architecture = RuntimeInformation.ProcessArchitecture.ToString(), Sources = SupportSourceState.Current } : null,
             Events = diagnostics ? SupportSession.Current?.Events : null,
             Attachments = attachments.Select(a => new { File = a.Alias, Bytes = a.Bytes.Length, SHA256 = Convert.ToHexString(SHA256.HashData(a.Bytes)), ImageRequiresVisualReview = Path.GetExtension(a.Alias) is ".png" or ".jpg" or ".jpeg" }),
             Privacy = "Manual export only. Automatic metadata excludes API keys, raw exception, process list, account name and source paths. User-selected original images may contain private information and require visual review.",

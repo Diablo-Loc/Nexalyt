@@ -41,6 +41,7 @@ OutputBaseFilename=Nexalyt-{#ProductVersion}-win-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\src\Nexalyt.Desktop\Assets\Nexalyt.ico
 UninstallDisplayIcon={app}\ui\Nexalyt.exe
 UninstallFilesDir={app}\uninstall
 AppMutex=Global\Nexalyt.Install.Active

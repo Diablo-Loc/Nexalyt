@@ -495,6 +495,9 @@ public partial class MainWindow : Window
         if (!_viewModel.CanResumePreview || _developmentTrialTask?.IsCompleted == false) { return; }
         _developmentTrialTask = null;
         _trialStopRequested = false;
+        await StopPortableSensorsAsync();
+        if (_portableSensorExitUnconfirmed || _closing) { return; }
+        _portableSensorTask = null;
         if (EnableIntelCpu && !_intelCpuExitUnconfirmed)
         {
             await StopIntelCpuAsync();
@@ -517,7 +520,7 @@ public partial class MainWindow : Window
             "Benchmark đang chạy. Dừng Live sẽ làm thiếu cảm biến và tiến trình trong phần còn lại; thu khung hình vẫn tiếp tục. Bạn muốn dừng Live?",
             "Dừng Live khi đang benchmark", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
         if (ReferenceEquals(sender, PauseLiveButton)) { _viewModel.MarkOperatorPause(); }
-        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
+        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
         _acerStop?.Cancel();
         _trialStopRequested = true;
         try
@@ -619,7 +622,7 @@ public partial class MainWindow : Window
                 ? new(sample.CpuTime.TotalMilliseconds, sample.WorkingSetBytes, sample.PrivateBytes, sample.Handles) : null,
                 ui.DispatchReadyTimestamp is { } ready ? TimeProvider.System.GetElapsedTime(ready).TotalMilliseconds : null,
                 storage is { } fileWorker ? new(fileWorker.CpuTime.TotalMilliseconds, fileWorker.WorkingSetBytes, fileWorker.PrivateBytes, fileWorker.Handles) : null,
-                cpu is null ? null : new(cpu.CpuMs, 0, cpu.PrivateBytes, 0),
+                _portableSensorResource is { } portable ? new(portable.CpuMs, 0, portable.PrivateBytes, 0) : cpu is null ? null : new(cpu.CpuMs, 0, cpu.PrivateBytes, 0),
                 gpu is { } helper ? new(helper.CpuTime.TotalMilliseconds, helper.WorkingSetBytes, helper.PrivateBytes, helper.Handles) : null,
                 dimm is null ? null : new(dimm.CpuMs, 0, dimm.PrivateBytes, 0));
             if (budget.Points.Count > 0 && budget.Points[^1] != lastPoint) { _viewModel.RecordDiagnosticResources(budget.Points[^1]); }
@@ -907,6 +910,7 @@ public partial class MainWindow : Window
     private async void OnFreshnessTick(object? sender, EventArgs e)
     {
         RefreshActivity();
+        SupportSourceState.UpdateLive(_viewModel.LiveIndicator);
         _viewModel.UpdateRecordingClock();
         _viewModel.ExpireDiagnostics();
         var presentNow = PresentNow();
@@ -917,6 +921,7 @@ public partial class MainWindow : Window
         _viewModel.FlushCounterPresentation();
         if (presentNow) { _viewModel.RefreshSensorPage(); }
         TickIntelCpu();
+        TickPortableSensors();
         TickDimm();
         TickAcerSnapshot();
         await TickIntelUhdAsync();
@@ -1209,7 +1214,7 @@ public partial class MainWindow : Window
             _freshnessTimer.Stop();
             await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
             _gamingLabPage?.StopForPowerTransition();
-            var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
+            var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
             _acerStop?.Cancel();
             try { await _viewModel.StopForPowerTransitionAsync(); }
             catch (System.IO.IOException) { /* StopAsync leaves explicit cleanup-unconfirmed state. */ }
@@ -1232,6 +1237,7 @@ public partial class MainWindow : Window
         }
 
         e.Cancel = true;
+        if (_sensorInstallerRunning) { return; }
         if (_closing)
         {
             return;
@@ -1245,7 +1251,7 @@ public partial class MainWindow : Window
         DetachPowerEvents();
         _freshnessTimer.Stop();
         _acerStop?.Cancel();
-        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
+        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
         // Close/publication fence must precede guard cancellation; keep ownership while both drain.
         try
         {
@@ -1269,6 +1275,7 @@ public partial class MainWindow : Window
         }
         await cpuStop;
         await gamingStop;
+        if (_portableSensorExitUnconfirmed) { _closing = false; return; }
         var acerExited = await StopAcerSnapshotAsync();
         if (!acerExited)
         {

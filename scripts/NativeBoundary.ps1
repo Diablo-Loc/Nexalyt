@@ -2,6 +2,23 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
+    # ADR0016 owner-authorized portable sensors: fixed protected signature checker;
+    # catalogued isolated helper, mutual peer pipe, bounded source-time frames/cleanup;
+    # exact official interactive driver installer only after explicit user confirmation.
+    # The ViewModel below is pure presentation/selection; its library name is source attribution only.
+    $portablePins = @{
+        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = '82CF121DDEE96B16F960BE2B66C74EAFEEB91FEF6F294465559031C8AA2C9B5A'
+        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '9451203F0A08D22C3C66C27DAC7BD8F3C31A350D06CBE2F07DC00F864C24C14E'
+        'src/Nexalyt.Desktop/PortableSensorSession.cs' = '200285CA15972319ADF3636F922833BCC1CDD8FF9FEE112F4FDD30C1CB8D1798'
+        'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '722872367817F3A3A8712D2A339741289DBAB0DA8386ED7581BDF99B6AA8A314'
+        'src/Nexalyt.SensorHost/Program.cs' = '1FD902E75C3BB38D8E4051AA2E3544ABC0C50BF66CC739C5094730F5FC8CFE6D'
+    }
+    if ($portablePins.ContainsKey($RelativePath)) {
+        $canonicalPortable = $Content.Replace("`r`n", "`n")
+        $portableHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalPortable)))
+        if ($portableHash -cne $portablePins[$RelativePath]) { throw 'Portable sensor boundary drift: review ADR0016, deployment, peers, bounds, privilege and cleanup.' }
+        return
+    }
     # Phase07 owner-approved manual release lookup: fixed GitHub API, no credentials/private upload,
     # eight-second whole-response deadline, 256KiB bound, stable product tags and exact official page.
     # Only validated public browser/mail routes; never download/execute an update or send mail.

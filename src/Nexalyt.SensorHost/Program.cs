@@ -1,0 +1,91 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using LibreHardwareMonitor.Hardware;
+using Microsoft.Win32.SafeHandles;
+using Nexalyt.Desktop;
+
+namespace Nexalyt.SensorHost;
+
+internal static class Program
+{
+    private static async Task<int> Main(string[] args)
+    {
+        if (args is not [var pipeName, var parentText] || !pipeName.StartsWith("Nexalyt-Sensors-", StringComparison.Ordinal) ||
+            !Guid.TryParseExact(pipeName[16..], "N", out _) || !int.TryParse(parentText, CultureInfo.InvariantCulture, out var parentId) || parentId <= 0)
+        { return 2; }
+        try
+        {
+            // Process-local loader hardening: no current-directory/PATH DLL probing in this host.
+            if (!SetDefaultDllDirectories(0x00000200 | 0x00000800)) { return 3; }
+            using var parent = Process.GetProcessById(parentId);
+            var expected = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "ui", "Nexalyt.exe"));
+            if (!string.Equals(parent.MainModule?.FileName, expected, StringComparison.OrdinalIgnoreCase)) { return 3; }
+            using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await pipe.ConnectAsync(5000).ConfigureAwait(false);
+            if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server) || server != (uint)parentId) { return 3; }
+            using var output = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true };
+            using var identity = WindowsIdentity.GetCurrent();
+            var elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+            // No controller, storage, network or PSU polling; those belong to existing bounded sources.
+            // Only explicitly elevated runs may open motherboard/SMBus access through installed PawnIO.
+            var computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true, IsMotherboardEnabled = elevated };
+            try
+            {
+                computer.Open();
+                using var self = Process.GetCurrentProcess();
+                long sequence = 0;
+                while (!parent.HasExited && pipe.IsConnected)
+                {
+                    var sensors = new List<PortableSensorValue>(256);
+                    var partial = false;
+                    foreach (var hardware in computer.Hardware)
+                    {
+                        try { Collect(hardware, hardware.Identifier.ToString(), sensors); }
+                        catch (Exception error) when (error is not OutOfMemoryException) { partial = true; }
+                    }
+                    partial |= sensors.Count >= 256;
+                    self.Refresh();
+                    var frame = new PortableSensorFrame(sequence++, Stopwatch.GetTimestamp(), (long)self.TotalProcessorTime.TotalMilliseconds,
+                        self.PrivateMemorySize64, elevated, partial ? "Partial" : "Ready", sensors.ToArray());
+                    if (frame.PrivateBytes > 192 * 1024 * 1024) { return 5; }
+                    var json = JsonSerializer.Serialize(frame, PortableSensorProtocol.Json);
+                    if (Encoding.UTF8.GetByteCount(json) > PortableSensorProtocol.MaximumBytes) { return 5; }
+                    await output.WriteLineAsync(json).ConfigureAwait(false);
+                    await Task.Delay(1000).ConfigureAwait(false);
+                }
+            }
+            finally { computer.Close(); }
+            return 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
+            ArgumentException or System.ComponentModel.Win32Exception or System.Security.SecurityException)
+        { return 4; }
+    }
+
+    private static void Collect(IHardware hardware, string device, List<PortableSensorValue> result)
+    {
+        hardware.Update();
+        foreach (var sensor in hardware.Sensors)
+        {
+            if (result.Count == 256) { break; }
+            var kind = sensor.SensorType.ToString();
+            if (kind is not ("Temperature" or "Clock" or "Power" or "Voltage" or "Fan" or "Load")) { continue; }
+            var value = sensor.Value is { } number && float.IsFinite(number) ? (double?)number : null;
+            result.Add(new(device, hardware.Name, kind, sensor.Name, sensor.Identifier.ToString(), value));
+        }
+        foreach (var child in hardware.SubHardware) { Collect(child, device, result); }
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint serverProcessId);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetDefaultDllDirectories(uint directoryFlags);
+}

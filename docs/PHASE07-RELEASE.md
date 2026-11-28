@@ -1,5 +1,15 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## Distribution hold — 29/11/2026
+
+The owner reports absent sensor coverage on another computer and missing app icon.
+rc.1 is withdrawn from release consideration: laboratory-specific GPU DLL hashes
+and omitted advanced sensor prerequisites make the earlier basic-mode Live evidence
+insufficient. Preserve its historical receipts; do not publish it as a complete RC.
+The rc.2 correction is described in [ADR0016](adr/0016-portable-product-sensors.md).
+Actual full installed sensor/permissions/cleanup/report checks must be recorded before
+new readiness language. Broad multi-machine support is not established by fixtures.
+
 Phase06 accepted at9a172c0; closure3b4f348 tagged phase06-product-experience-v1-conditional-complete. Phase07 is active, no product release tag or public upload.
 
 ## Distribution

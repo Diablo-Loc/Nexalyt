@@ -1,0 +1,28 @@
+namespace Nexalyt.Desktop;
+
+// No paths, usernames, serials, raw exceptions, process IDs or credentials.
+// Included only when the user selects diagnostic metadata and reviews the package.
+internal sealed record SupportSources(string Live, string Sensors, int? SensorReadings, bool? Elevated, string? DeploymentFailure = null);
+internal static class SupportSourceState
+{
+    private static SupportSources _current = new("NotStarted", "NotStarted", null, null);
+    internal static SupportSources Current => Volatile.Read(ref _current);
+    internal static void StartupFailure(string code)
+    {
+        var allowed = code is "DeploymentMissing" or "DeploymentAccessDenied" or "UntrustedWriterPermissions" or "UntrustedDeploymentOwner" or
+            "DeploymentLinkRejected" or "DeploymentIntegrityMismatch" or "UnsupportedLaunchContext" or "DeploymentLayoutInvalid" or "DeploymentManifestInvalid";
+        Volatile.Write(ref _current, Current with { DeploymentFailure = allowed ? code : "DeploymentVerificationFailed" });
+    }
+    internal static void UpdateLive(string status)
+    {
+        var safe = status switch { "Live" => "Live", "Đang khởi động" => "Starting", "Giám sát bị gián đoạn" => "Interrupted", "Đã tạm dừng" => "Paused", _ => "Unavailable" };
+        var previous = Current;
+        Volatile.Write(ref _current, previous with { Live = safe });
+    }
+    internal static void UpdateSensors(string code, PortableSensorFrame? frame = null)
+    {
+        var safe = code is "Ready" or "Partial" or "PermissionDenied" or "DeploymentMissing" or "IntegrityRejected" or "Timeout" or "Failed" or "Stopped" ? code : "Failed";
+        var previous = Current;
+        Volatile.Write(ref _current, previous with { Sensors = safe, SensorReadings = frame?.Sensors.Count(s => s.Value is not null), Elevated = frame?.Elevated });
+    }
+}

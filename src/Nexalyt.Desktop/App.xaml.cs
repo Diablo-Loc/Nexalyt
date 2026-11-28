@@ -104,7 +104,7 @@ public partial class App : Application
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;
         var defaultProductLaunch = product && e.Args.Length == 0;
-        var startupArgs = ResolveStartupArgs(e.Args, product);
+        var startupArgs = defaultProductLaunch ? ["--overview-live", "--nvidia-sensors"] : ResolveStartupArgs(e.Args, product);
         var softwareRendering = (product && e.Args is ["--overview-live", "--software-render", ..]) ||
             !product && e.Args is ["--software-render"];
         var launchArgs = softwareRendering
@@ -152,6 +152,7 @@ public partial class App : Application
             }
             // Ordinary launch stays explicit N/A if deployment is untrusted. Never fall back to in-process native calls.
             startupFailure = DevelopmentLab.DescribeStartupFailure(error);
+            SupportSourceState.StartupFailure(startupFailure.Value.Code);
         }
         SystemOverview overview;
         try
@@ -174,11 +175,12 @@ public partial class App : Application
         if (product) { LiveChartPreferences.Attach(model.LiveTrend); }
         var window = new MainWindow(model, developmentLab: lab is not null)
         {
+            EnablePortableSensors = defaultProductLaunch && lab is not null,
             WriteOverviewEvidence = evidence && integrated && lab is not null,
             IntelUhdDeployment = lab?.IntelUhdDeployment,
             EnableIntelCpu = useIntelCpu && lab is not null && SupportsIntelCpu(overview.ProcessorModel),
             EnableDimm = useDimm && integrated && lab is not null && SupportsAcerDimm(overview.Baseboard),
-            EnableAcerSnapshot = defaultProductLaunch && integrated && lab is not null && SupportsAcerDimm(overview.Baseboard),
+            EnableAcerSnapshot = false,
         };
         window.EnableProductExperience();
         MainWindow = window;

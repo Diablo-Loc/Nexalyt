@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Nexalyt.SensorHost/Nexalyt.SensorHost.csproj" />
     <Project Path="src/Nexalyt.Domain/Nexalyt.Domain.csproj" />
     <Project Path="src/Nexalyt.Contracts/Nexalyt.Contracts.csproj" />
     <Project Path="src/Nexalyt.Modules.Telemetry/Nexalyt.Modules.Telemetry.csproj" />
