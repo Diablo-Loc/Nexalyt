@@ -1,5 +1,11 @@
 # Roadmap Nexalyt — Phase 00–07
 
+## Phase 07 — local Release Candidate · 28/11/2026
+
+Phase06 is owner-accepted and closed by3b4f348/tag phase06-product-experience-v1-conditional-complete. Phase07 now provides a free1.0.0-rc.1 installer with private runtime, safe upgrade/uninstall retaining user data, official stable-release lookup/download page and reviewed ZIP/manual support email. Final owner header correction is included in source0ca7561 and artifacts/phase07-rc1-review; actual main install matches501 hashes and opens Live normally. Owned install/upgrade/downgrade/busy/uninstall/fresh install, support export and independent existing trace KPIs have bounded evidence. See [handoff](PHASE07-RELEASE.md) for limits and release steps.
+
+Next: owner review of exact installer, clean supported-Windows11 pilot and approval before publishing distribution files only. Unsigned reputation, optional sensors and unqualified broad hardware/DPI/endurance are disclosed. No new feature group, product tag, public release, source remote or push. Historical roadmap entries below do not override this current handoff.
+
 ## Phase 06 — đã bàn giao triển khai · 28/11/2026
 
 Đã hoàn thiện 06A liên thông, 06B Settings/ngôn ngữ/chế độ tiết kiệm, 06C ghi–xuất–mở số liệu hệ thống và 06D báo lỗi cục bộ có xem trước. Release sạch;244 kiểm thử liên quan pass/0skip, EXE thật ghi–mở23mẫu, xuất ZIP thử và chuyển phiên Honkai từ Diagnostics sang Gaming Lab, Pause/Close sạch. Không chạy tác vụ dọn/sửa hay đổi Windows để kiểm chứng.
