@@ -59,7 +59,7 @@ internal sealed record GamingEventEvidence(string Text, string Suspicion, string
 internal static class GamingDiagnosis
 {
     internal static GamingHardwarePoint? QualifiedGpu(GamingHardwarePoint? point) => point is null || point.GpuIdentityVerified ? point : point with
-    { Gpu = null, GpuTemperature = null, GpuPower = null, GpuClockMhz = null, VramUsed = null, VramTotal = null };
+    { Gpu = null, GpuTemperature = null, GpuPower = null, GpuClockMhz = null, VramUsed = null, VramTotal = null, GpuSource = null };
 
     internal static GamingEventEvidence Context(GamingSessionView session, GamingStreamView stream, double start, double end)
     {

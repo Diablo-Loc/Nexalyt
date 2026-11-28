@@ -204,7 +204,7 @@
                     <Border Style="{StaticResource LabPanel}" Width="378" BorderBrush="#FF395C88" Padding="16"
                             DataContext="{Binding DataContext, ElementName=TraceTools}" PreviewKeyDown="OnPopupKeyDown"
                             KeyboardNavigation.TabNavigation="Cycle">
-                      <StackPanel>
+                      <ScrollViewer MaxHeight="620" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
                         <DockPanel Margin="0,0,0,7">
                           <Button x:Name="CloseSessionButton" DockPanel.Dock="Right" Content="×" Click="CloseSessions" Width="29" Height="28"
                                   Style="{StaticResource LabCompact}" AutomationProperties.Name="Đóng quản lý phiên" />
@@ -238,6 +238,17 @@
                                     AutomationProperties.Name="Chọn phiên để so sánh" />
                           <TextBlock Text="Chọn phiên đối chiếu ở ô trên. Cùng game và điều kiện đo sẽ dễ so sánh hơn."
                                      Style="{StaticResource LabComparisonHint}" Margin="0,5,0,0" TextWrapping="Wrap" />
+                          <Expander Header="Hai khoảng gameplay &amp; điều kiện đo" Foreground="#FFADC5E4" Margin="0,10,0,0"
+                                    Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}">
+                            <StackPanel Margin="2,6,0,0" IsEnabled="{Binding CanOperate}">
+                              <WrapPanel><TextBlock Text="Đang xem" Width="85" VerticalAlignment="Center" Style="{StaticResource LabCaption}" /><TextBox x:Name="CompareCurrentFrom" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Bắt đầu gameplay đang xem" /><TextBlock Text=" → " VerticalAlignment="Center" /><TextBox x:Name="CompareCurrentTo" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Kết thúc gameplay đang xem" /><TextBlock Text=" giây" VerticalAlignment="Center" /></WrapPanel>
+                              <WrapPanel Margin="0,5,0,0"><TextBlock Text="Đối chiếu" Width="85" VerticalAlignment="Center" Style="{StaticResource LabCaption}" /><TextBox x:Name="CompareReferenceFrom" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Bắt đầu gameplay đối chiếu" /><TextBlock Text=" → " VerticalAlignment="Center" /><TextBox x:Name="CompareReferenceTo" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Kết thúc gameplay đối chiếu" /><TextBlock Text=" giây" VerticalAlignment="Center" /></WrapPanel>
+                              <WrapPanel Margin="0,6,0,0"><Button Content="Áp dụng hai khoảng" Click="ApplyComparisonScopes" Style="{StaticResource LabCompact}" /><Button Content="Hai phiên đầy đủ" Click="ResetComparisonScopes" Style="{StaticResource LabCompact}" Margin="6,0,0,0" /></WrapPanel>
+                              <CheckBox Content="Tôi đã giữ cùng cảnh, thiết lập và điều kiện đo" IsChecked="{Binding ComparisonConditionsConfirmed}" Margin="0,9,0,6" Foreground="#FFAFC4DF" />
+                              <TextBlock x:Name="ComparisonError" Foreground="#FFFFA2AC" TextWrapping="Wrap" FontSize="12" />
+                              <TextBlock Text="{Binding ComparisonSummary}" Foreground="#FFAFC4DF" TextWrapping="Wrap" FontSize="12" LineHeight="18" />
+                            </StackPanel>
+                          </Expander>
                           <Expander x:Name="FrameOptions" Header="Luồng khung hình · nâng cao" Foreground="#FFADC5E4" Margin="0,10,0,0"
                                     Visibility="{Binding HasFrameChoices, Converter={StaticResource LabVisibility}}">
                             <StackPanel Margin="2,5,0,0">
@@ -272,7 +283,7 @@
                         </UniformGrid>
                         <TextBlock Text="{Binding Status}" Style="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,8,0,0"
                                    AutomationProperties.LiveSetting="Polite" />
-                      </StackPanel>
+                      </StackPanel></ScrollViewer>
                     </Border>
                   </Popup>
                 </Grid>
@@ -429,7 +440,7 @@
                     <TextBlock Text="{Binding AnalysisStream.Percentiles}" Style="{StaticResource LabMuted}" TextTrimming="CharacterEllipsis" />
                   </DockPanel>
                   <local:GamingFrameChart x:Name="TimelineChart" Grid.Row="2" Series="{Binding AnalysisStream.Stream}" CaptureStart="{Binding Session.CaptureStart}" CaptureDuration="{Binding AnalysisSession.DurationSeconds}"
-                                          Spikes="{Binding ChartSpikes}" ReferenceSeries="{Binding ChartReference}" ReferenceCaptureStart="{Binding Comparison.CaptureStart}" ToolTipService.IsEnabled="False" AutomationProperties.HelpText="Cuộn chuột để zoom tại con trỏ. Giữ chuột trái hoặc chuột giữa và kéo ngang để di chuyển khi đã zoom. Nhấp đúp để xem toàn bộ khung hiện tại." AutomationProperties.Name="Biểu đồ frametime theo thời gian" />
+                                          Spikes="{Binding ChartSpikes}" ReferenceSeries="{Binding ChartReference}" ReferenceCaptureStart="{Binding Comparison.CaptureStart}" ReferenceOffsetSeconds="{Binding ComparisonTimeOffset}" ToolTipService.IsEnabled="False" AutomationProperties.HelpText="Cuộn chuột để zoom tại con trỏ. Giữ chuột trái hoặc chuột giữa và kéo ngang để di chuyển khi đã zoom. Nhấp đúp để xem toàn bộ khung hiện tại." AutomationProperties.Name="Biểu đồ frametime theo thời gian" />
                 </Grid>
               </Border>
               <Border Grid.Column="2" Style="{StaticResource LabPanel}" Padding="12,9">
@@ -478,7 +489,7 @@
                         <TextBlock Text="{Binding AnalysisSession.Hardware.CpuLoad, FallbackValue='N/A'}" Foreground="#FF39ACFF" FontSize="20" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding ResourceComparison.CpuLoad, StringFormat={}So sánh {0}, FallbackValue='', TargetNullValue=''}" Style="{StaticResource LabMuted}" />
                       </StackPanel>
-                      <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="9,2,0,2" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" Channel="Cpu" Line="#FF39ACFF" ToolTipService.InitialShowDelay="0" />
+                      <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="9,2,0,2" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" StartSeconds="{Binding AnalysisPlotStart}" EndSeconds="{Binding AnalysisPlotEnd}" ReferenceStartSeconds="{Binding ComparisonPlotStart}" ReferenceEndSeconds="{Binding ComparisonPlotEnd}" Channel="Cpu" Line="#FF39ACFF" ToolTipService.InitialShowDelay="0" />
                       <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding AnalysisSession.Hardware.CpuSessionReadings, FallbackValue='N/A'}" Style="{StaticResource LabMuted}" TextTrimming="CharacterEllipsis" />
                     </Grid>
                   </Border>
@@ -491,7 +502,7 @@
                         <TextBlock Text="{Binding AnalysisSession.Hardware.GpuLoad, FallbackValue='N/A'}" Foreground="#FFB873FF" FontSize="20" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding ResourceComparison.GpuLoad, StringFormat={}So sánh {0}, FallbackValue='', TargetNullValue=''}" Style="{StaticResource LabMuted}" />
                       </StackPanel>
-                      <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="9,2,0,2" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" Channel="Gpu" Line="#FFB873FF" ToolTipService.InitialShowDelay="0" />
+                      <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="9,2,0,2" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" StartSeconds="{Binding AnalysisPlotStart}" EndSeconds="{Binding AnalysisPlotEnd}" ReferenceStartSeconds="{Binding ComparisonPlotStart}" ReferenceEndSeconds="{Binding ComparisonPlotEnd}" Channel="Gpu" Line="#FFB873FF" ToolTipService.InitialShowDelay="0" />
                       <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding AnalysisSession.Hardware.GpuSessionReadings, FallbackValue='N/A'}" Style="{StaticResource LabMuted}" TextTrimming="CharacterEllipsis" />
                     </Grid>
                   </Border>
@@ -504,7 +515,7 @@
                         <TextBlock Text="{Binding AnalysisSession.Hardware.RamCapacity, FallbackValue='N/A'}" Foreground="#FF69DE65" FontSize="20" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding ResourceComparison.RamCapacity, StringFormat={}So sánh {0}, FallbackValue='', TargetNullValue=''}" Style="{StaticResource LabMuted}" />
                       </StackPanel>
-                      <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="9,2,0,2" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" Channel="Ram" Line="#FF69DE65" ToolTipService.InitialShowDelay="0" />
+                      <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="9,2,0,2" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" StartSeconds="{Binding AnalysisPlotStart}" EndSeconds="{Binding AnalysisPlotEnd}" ReferenceStartSeconds="{Binding ComparisonPlotStart}" ReferenceEndSeconds="{Binding ComparisonPlotEnd}" Channel="Ram" Line="#FF69DE65" ToolTipService.InitialShowDelay="0" />
                       <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding AnalysisSession.Hardware.VramCapacity, StringFormat={}VRAM {0}, FallbackValue='N/A'}" Style="{StaticResource LabMuted}" TextTrimming="CharacterEllipsis" />
                     </Grid>
                   </Border>
@@ -512,7 +523,7 @@
                     <Grid>
                       <Grid.RowDefinitions><RowDefinition Height="20" /><RowDefinition Height="*" /><RowDefinition Height="18" /></Grid.RowDefinitions>
                       <StackPanel Orientation="Horizontal"><Path Width="15" Height="15" Data="{StaticResource LabIconThermo}" Stroke="#FFFFBB38" StrokeThickness="1.5" Stretch="Uniform" Margin="0,0,7,0" /><TextBlock Text="Nhiệt độ" Style="{StaticResource LabHeading}" /></StackPanel>
-                      <local:GamingSensorTrend Grid.Row="1" Margin="0,3,0,3" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" Channel="Temperature" Line="#FFFFBB38" ToolTipService.InitialShowDelay="0" />
+                      <local:GamingSensorTrend Grid.Row="1" Margin="0,3,0,3" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" StartSeconds="{Binding AnalysisPlotStart}" EndSeconds="{Binding AnalysisPlotEnd}" ReferenceStartSeconds="{Binding ComparisonPlotStart}" ReferenceEndSeconds="{Binding ComparisonPlotEnd}" Channel="Temperature" Line="#FFFFBB38" ToolTipService.InitialShowDelay="0" />
                       <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding AnalysisSession.Hardware.CpuThermal, StringFormat={}CPU {0}, FallbackValue='CPU N/A'}" Foreground="#FFFFBB38" Style="{StaticResource LabCaption}" />
                         <TextBlock Grid.Column="1" Text="{Binding AnalysisSession.Hardware.GpuThermal, StringFormat={}GPU {0}, FallbackValue='GPU N/A'}" Foreground="#FFDDA0DD" Style="{StaticResource LabCaption}" HorizontalAlignment="Right" />
@@ -550,6 +561,7 @@
               <Border Grid.Column="2" Style="{StaticResource LabPanel}" Padding="10,7">
                 <StackPanel ToolTip="{Binding ComparisonSummary}">
                   <StackPanel Orientation="Horizontal"><Path Width="18" Height="18" Data="{StaticResource LabIconBars}" Stroke="#FFC8AEFF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,9,0" VerticalAlignment="Center" /><TextBlock Text="So sánh phiên" Style="{StaticResource LabHeading}" /></StackPanel>
+                  <TextBlock Text="{Binding ComparisonAssessment}" TextTrimming="CharacterEllipsis" Style="{StaticResource LabMuted}" Margin="0,3,0,0" ToolTip="{Binding ComparisonSummary}" />
                   <Border Background="#FF16253F" CornerRadius="6" Margin="0,7,0,2" Height="33" Padding="8,0">
                     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.1*" /><ColumnDefinition Width=".90*" /><ColumnDefinition Width=".85*" /><ColumnDefinition Width="1.30*" /></Grid.ColumnDefinitions>
                       <TextBlock Grid.Column="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Chỉ số" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Đang xem" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Đối chiếu" ToolTip="{Binding ComparisonButtonLabel}" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Chênh lệch" Style="{StaticResource LabCaption}" />

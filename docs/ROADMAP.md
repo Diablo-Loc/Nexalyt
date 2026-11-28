@@ -2,6 +2,14 @@
 
 ## Hướng hiện tại — 28/11/2026
 
+Gaming Lab đã hoàn thành ba ưu tiên chiều sâu trên nền capture/UI đã duyệt:
+xác minh nguồn GPU, bối cảnh trước–trong–sau bất thường và đối chiếu hai khoảng
+gameplay độc lập có cảnh báo điều kiện/chất lượng. Release sạch,77kiểm thử liên
+quan pass và EXE mở lại phiên Honkai thật; không capture mới, không tuyên bố tăng
+FPS hoặc phủ mọi nguyên nhân. Xem mục Gaming Lab mới nhất trong PROJECT_STATUS.
+Đề xuất giữ Conditional Complete trong phạm vi v1 và bàn giao về rà Phase01;
+không tự mở thêm nguồn, không đổi tag hoặc push. Các hướng bên dưới là lịch sử.
+
 Rà Phase 03 đã chuyển thành nâng cấp chạy thật: nhóm crash theo app/module/mã,
 đối chiếu nhật ký phân biệt tên game/ứng dụng khác/hệ thống chưa định danh thiết bị,
 hướng kiểm chứng theo từng spike, tận dụng nhiệt/sức khỏe ổ đã thu và chuyển phiên

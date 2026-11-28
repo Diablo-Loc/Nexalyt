@@ -1,5 +1,78 @@
 # Nexalyt — current progress
 
+## Gaming Lab depth — three-part delivery · 28/11/2026
+
+Delivered on the approved UI/capture baseline, with no new collector, dependency,
+PresentMon argument, automatic Windows action or phase-tag change:
+
+- Same-snapshot process/start identity and adapter join gates GPU evidence. Windows
+  per-adapter load/memory is selected by that identity; cross-source thermal/power/
+  clock needs matching LUID, never a display name or unique NVIDIA guess. Unknown
+  or multiple adapters stay unavailable. Old archives retain original stored GPU
+  evidence, including on re-export, while the qualified view/inference excludes
+  unverified GPU fields. GPU Busy/Wait stays missing when absent; sensor load is
+  never substituted. NVML without a proven adapter join is deliberately not used
+  as game-GPU thermal/power evidence. Existing raw monitoring sources are unchanged.
+- Local spike evidence now separates bounded before/inside/after windows with
+  original timestamps/counts and existing CPU/GPU/RAM/VRAM/thermal/power/clock/I/O/
+  process context. No interpolation into millisecond spikes. Sparse/gapped data
+  cannot establish a trend. Repeated observations support qualified leads, not
+  thread/device/thermal/paging/SSD culprit claims. Pacing and sustained FPS-drop
+  episodes reuse the existing Local list with their own evidence/action/retest.
+- Two independent gameplay selections reuse the current range backend; controls
+  sit in the existing session popup's expander. Both selections apply atomically,
+  reset independently or together, and preserve full source sessions. Charts align
+  range starts and show original reference times; sensor gaps are not shifted away.
+  Both min/max envelopes preserve reference peaks. Missing tail quantiles show N/A,
+  never zero. Positive loss suppresses comparison; unknown loss/conditions, small
+  samples, duration mismatch (>10%, a disclosed comparison heuristic) and approximate
+  statistics remain visible. A same-scene checkbox is only the user's declaration,
+  not measured scene identity. Deltas are descriptive, without effectiveness colors;
+  one pair never establishes a repeatable gain.
+
+Verification: product Release0warnings/errors; final77focused tests pass/0skip
+(Diagnostics, trace/archive, shared history and native-boundary tests), preflight
+311source files and diff checks pass. Earlier part1/part2 tests58/61pass. The first
+render regression fixture lacked an interval count and failed; the original TRX
+is retained, the fixture was corrected without lowering the peak assertion, and
+all64Gaming/Diagnostics cases then passed before the final77-case run. No full-suite,
+long-run, capture-overhead or universal source qualification is claimed.
+
+Actual Release EXE: opened historical Honkai194201 (3508intervals,58.58FPS,
+P9922.8ms,425.28ms spike/CPU Busy424.47ms; no sensors) and201353
+(3619intervals,60.36FPS,P9921.09ms,56sensor/22process samples,no spike).
+5–25s versus10–30s yielded1207/1190intervals and60.36/59.14FPS;
+unknown equivalent conditions remained explicit; reset restored full metrics.
+This first workspace UI check exposed the reference min/max-envelope defect,
+which was fixed and independently render-tested. Final installed DLL hash:
+EF213BB66844EECDAE66DAD6DF7261255F652C4DF351D26CDCA609BCD4AE4B9C.
+The guarded one-DLL update has a backup/hash receipt. Windows PowerShell produced
+no receipt/change; the existing PowerShell7 updater completed/exit0. The installed
+EXE at48569499… reopened201353 with original KPIs, missing/unverified GPU status and qualified
+no-spike guidance. Live reached8s, was Paused before archive review, retired=True,
+cleanup pending=False,exit0; normal Close left no app/collector/capture processes.
+A last UI-only correction synchronizes Diagnosis range inputs with the chosen
+comparison and prevents a conditions checkbox from resetting draft inputs. Final
+77-case final-reviewed.trx passes; the new hash is installed with a separate
+backup/receipt. That last field-sync revision was not separately reopened.
+No new game capture, maintenance, Windows configuration change or Gemini Send.
+
+Limits: adapter unknown means unavailable, not unsupported/idle; old files cannot
+retroactively gain source identity. Same-name processes are groups, not confirmed
+same PID. Five-second context and simple thresholds are disclosed heuristics, not
+causal proofs. At most20detailed spikes/three pacing/three drop episodes are kept;
+long-range buckets may omit percentiles and reduce time resolution. Game scenes,
+settings, GPU timing, throttling/paging and repeated gains cannot be invented.
+Owner15–60min/high-FPS endurance, multi-game/hardware/Windows qualification and
+precise capture FPS impact remain open. Existing hidden WPF history-grid backlog
+is separate from the passed focused suite. No fresh real-key Gemini request.
+
+Result: all three requested depth functions are delivered in the supported v1
+scope; recommend retaining Gaming Lab Conditional Complete and returning to the
+Phase01 gap review after owner handoff. Existing Phase01–05 tags stay frozen;
+no push. Details/receipts:artifacts/phase02-depth-20261128.
+
+
 ## Gaming Lab depth — part 2 · 28/11/2026
 
 Local Diagnosis now separates five-second before/after windows from the actual

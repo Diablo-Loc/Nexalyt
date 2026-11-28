@@ -71,6 +71,7 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
     GamingHardwareSummary Hardware, DateTimeOffset At)
 {
     public IReadOnlyList<GamingProcessPoint> Processes { get; init; } = [];
+    internal IReadOnlyList<GamingHardwarePoint>? RecordedHardware { get; init; }
     public long? CaptureStart { get; init; }
     public DateTimeOffset? CaptureStartUtc { get; init; }
     public double? ClockUncertaintySeconds { get; init; }
@@ -161,39 +162,94 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public double AnalysisDuration => Stream?.Stream.Timeline.LastOrDefault().EndSeconds ?? 0;
     public string AnalysisLabel => _rangeSession?.AnalysisRange ?? "Toàn phiên";
 
+    private GamingStreamView? _comparisonRange;
+    private GamingSessionView? _comparisonRangeSession;
+    private bool _comparisonConditionsConfirmed;
+    public GamingStreamView? ComparisonAnalysisStream => _comparisonRange ?? OtherStream;
+    public GamingSessionView? ComparisonAnalysisSession => _comparisonRangeSession ?? Comparison;
+    public double ComparisonDuration => OtherStream?.Stream.Timeline.LastOrDefault().EndSeconds ?? 0;
+    public bool CanChooseComparisonRange => CanOperate && ComparisonDuration > 0;
+    public string ComparisonRangeLabel => ComparisonAnalysisSession?.AnalysisRange ?? "Toàn phiên";
+    public bool ComparisonConditionsConfirmed
+    {
+        get => _comparisonConditionsConfirmed;
+        set
+        {
+            if (!CanOperate) { return; }
+            _comparisonConditionsConfirmed = value;
+            Notify(); Notify(nameof(ComparisonAssessment)); Notify(nameof(ComparisonSummary));
+        }
+    }
+    public double ComparisonTimeOffset => (AnalysisStream?.Stream.AnalysisStartSeconds ?? 0) - (ComparisonAnalysisStream?.Stream.AnalysisStartSeconds ?? 0);
+    public double AnalysisPlotStart => AnalysisStream?.Stream.AnalysisStartSeconds ?? 0;
+    public double AnalysisPlotEnd => AnalysisStream?.Stream.AnalysisEndSeconds ?? AnalysisDuration;
+    public double ComparisonPlotStart => ComparisonAnalysisStream?.Stream.AnalysisStartSeconds ?? 0;
+    public double ComparisonPlotEnd => ComparisonAnalysisStream?.Stream.AnalysisEndSeconds ?? ComparisonDuration;
+
+    private static (GamingSessionView Session, GamingStreamView Stream)? SelectRange(GamingSessionView session, GamingStreamView stream, double start, double end)
+    {
+        if (!double.IsFinite(start) || !double.IsFinite(end) || start < 0 || end <= start ||
+            end > Math.Ceiling(stream.Stream.Timeline.LastOrDefault().EndSeconds * 100) / 100 ||
+            stream.Stream.SelectRange(start, end, session.CaptureStart) is not { } selected) { return null; }
+        var metrics = selected.Calculate();
+        if (metrics is { HasPercentiles: false }) { start = selected.AnalysisStartSeconds!.Value; end = selected.AnalysisEndSeconds!.Value; }
+        var points = session.Hardware.Timeline.Where(p => p.Seconds >= start && p.Seconds <= end).ToArray();
+        return (session with
+        {
+            AnalysisRange = $"{start:0.##}–{end:0.##} giây" + (metrics is { HasPercentiles: false } ? " · Theo cụm thời gian; không có phân vị" : ""),
+            Hardware = new(points.Length, points.Average(p => p.Cpu), points.Average(p => p.Ram), points.Average(p => p.Gpu)) { Timeline = points },
+            Processes = session.Processes.Where(p => p.Seconds >= start && p.Seconds <= end).ToArray(),
+        }, new(selected, metrics, stream.UnlocatedLoss));
+    }
+
     internal string? SetAnalysisRange(double start, double end)
     {
-        if (!CanChooseAnalysisRange || Session is not { } session || Stream is not { } stream ||
-            !double.IsFinite(start) || !double.IsFinite(end) || start < 0 || end <= start || end > Math.Ceiling(AnalysisDuration * 100) / 100)
-        { return $"Nhập khoảng từ 0 đến {AnalysisDuration:0.##} giây, với mốc cuối lớn hơn mốc đầu."; }
-        if (stream.Stream.SelectRange(start, end, session.CaptureStart) is not { } selected)
-        { return "Khoảng này không có khung hợp lệ."; }
+        if (!CanChooseAnalysisRange || Session is not { } session || Stream is not { } stream || SelectRange(session, stream, start, end) is not { } range)
+        { return $"Chọn khoảng có khung hợp lệ từ 0 đến {AnalysisDuration:0.##} giây."; }
+        (_rangeSession, _selectedRange) = range;
+        _comparisonConditionsConfirmed = false;
+        NotifyAnalysis(); return null;
+    }
 
-        var metrics = selected.Calculate();
-        if (metrics is { HasPercentiles: false })
-        {
-            start = selected.Timeline[0].StartSeconds;
-            end = selected.Timeline[^1].EndSeconds;
-        }
-        var points = session.Hardware.Timeline.Where(point => point.Seconds >= start && point.Seconds <= end).ToArray();
-        _selectedRange = new(selected, metrics, stream.UnlocatedLoss);
-        _rangeSession = session with
-        {
-            AnalysisRange = $"{start:0.##}–{end:0.##} giây" +
-                (metrics is { HasPercentiles: false } ? " · Theo cụm thời gian" : ""),
-            Hardware = new(points.Length, points.Average(point => point.Cpu), points.Average(point => point.Ram),
-                points.Average(point => point.Gpu))
-            { Timeline = points },
-            Processes = session.Processes.Where(sample => sample.Seconds >= start && sample.Seconds <= end).ToArray(),
-        };
-        NotifyAnalysis();
-        return null;
+    internal string? SetComparisonRange(double start, double end)
+    {
+        if (!CanChooseComparisonRange || Comparison is not { } session || OtherStream is not { } stream || SelectRange(session, stream, start, end) is not { } range)
+        { return $"Chọn khoảng đối chiếu có khung hợp lệ từ 0 đến {ComparisonDuration:0.##} giây."; }
+        (_comparisonRangeSession, _comparisonRange) = range;
+        _comparisonConditionsConfirmed = false;
+        NotifyComparison(); return null;
+    }
+
+    internal string? SetComparisonScopes(double start, double end, double otherStart, double otherEnd)
+    {
+        if (!CanChooseAnalysisRange || !CanChooseComparisonRange || Session is not { } session || Stream is not { } stream ||
+            Comparison is not { } other || OtherStream is not { } otherStream ||
+            SelectRange(session, stream, start, end) is not { } range || SelectRange(other, otherStream, otherStart, otherEnd) is not { } reference)
+        { return "Hai khoảng phải có dữ liệu hợp lệ trong đúng thời lượng của từng phiên."; }
+        (_rangeSession, _selectedRange) = range;
+        (_comparisonRangeSession, _comparisonRange) = reference;
+        _comparisonConditionsConfirmed = false; NotifyAnalysis(); return null;
+    }
+
+    internal void ClearComparisonRange()
+    {
+        _comparisonRangeSession = null; _comparisonRange = null;
+        _comparisonConditionsConfirmed = false; NotifyComparison();
+    }
+
+    private void NotifyComparison()
+    {
+        foreach (var name in new[] { nameof(ComparisonAnalysisStream), nameof(ComparisonAnalysisSession), nameof(ComparisonRangeLabel),
+            nameof(ComparisonDuration), nameof(CanChooseComparisonRange), nameof(ComparisonConditionsConfirmed), nameof(ComparisonTimeOffset),
+            nameof(ComparisonSummary), nameof(ComparisonRows), nameof(ChartReference), nameof(ResourceComparison), nameof(ResourceLegend), nameof(ComparisonAssessment),
+            nameof(AnalysisPlotStart), nameof(AnalysisPlotEnd), nameof(ComparisonPlotStart), nameof(ComparisonPlotEnd) }) { Notify(name); }
     }
 
     internal void ClearAnalysisRange()
     {
         _selectedRange = null;
         _rangeSession = null;
+        _comparisonConditionsConfirmed = false;
         NotifyAnalysis();
     }
 
@@ -216,6 +272,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
 
     private void NotifyAnalysis()
     {
+        NotifyComparison();
         foreach (var property in new[] { nameof(AnalysisSession), nameof(AnalysisStream), nameof(AnalysisLabel), nameof(CanChooseAnalysisRange),
             nameof(Diagnosis), nameof(ResourceScope), nameof(HasEvidence), nameof(Spikes), nameof(FeaturedSpikes), nameof(ChartSpikes), nameof(SpikeStatus),
             nameof(FrameCoverage), nameof(QualityLevel), nameof(FeaturedProcesses), nameof(ProcessSampleLabel), nameof(ComparisonSummary),
@@ -233,7 +290,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public string SessionButtonLabel => Session is { } session ? $"{session.DisplayName} · {session.At:HH:mm:ss}" : "Chọn, so sánh hoặc nhập trace";
     public bool HasSession => Session is not null;
     internal bool IsCapturing => _captureStop is not null;
-    public GamingHardwareSummary? ResourceComparison => ChartReference is not null ? Comparison?.Hardware : null;
+    public GamingHardwareSummary? ResourceComparison => ChartReference is not null ? ComparisonAnalysisSession?.Hardware : null;
     public string ResourceLegend => ResourceComparison is null ? "Trung bình các mẫu hợp lệ" : "━━ Đang xem     ┄┄ Đối chiếu";
     public string ResourceScope => AnalysisSession is { } session ? $"{AnalysisLabel} · {session.Hardware.Count} mẫu · trung bình" : "Chưa có phiên";
     public string Diagnosis => GamingDiagnosis.Describe(AnalysisSession, AnalysisStream);
@@ -282,7 +339,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         ? AnalysisStream?.Metrics?.FirstSpikes : null;
     public string SpikeStatus => ChartSpikes is not { } spikes ? "Chưa đủ dữ liệu để đánh giá"
         : AnalysisStream?.Metrics is not { Intervals: >= 31 } ? "Cần ít nhất 31 khoảng hợp lệ"
-        : spikes.Count == 0 ? (AnalysisStream?.Metrics?.StutterCandidates > 0 ? "Có đột biến · thiếu mốc chi tiết" : "Không có đột biến vượt ngưỡng") : $"Hiện {Math.Min(4, spikes.Count)} mốc lớn nhất · so với nhịp gần đó";
+        : spikes.Count == 0 ? (AnalysisStream?.Metrics?.StutterCandidates > 0 ? "Có đột biến · thiếu mốc chi tiết" : AnalysisStream is { } active && GamingDiagnosis.Patterns(active.Stream).Count > 0 ? "Không spike rời · có đoạn nhịp hình ảnh bất thường" : "Không có đột biến vượt ngưỡng") : $"Hiện {Math.Min(4, spikes.Count)} mốc lớn nhất · so với nhịp gần đó";
     public IReadOnlyList<GamingSpike> FeaturedSpikes => Spikes.Take(4).ToArray();
     private GamingProcessPoint? LatestProcessSample => AnalysisSession?.Processes is { Count: > 0 } samples ? samples[^1] : null;
     public IReadOnlyList<ProcessResourceRow> FeaturedProcesses => LatestProcessSample?.Rows.Take(5).ToArray() ?? [];
@@ -293,29 +350,30 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public string QualityLevel => Session is not { } session || AnalysisStream?.Metrics is not { } metrics ? "Chưa có dữ liệu"
         : session.Trace.HasKnownLoss || session.Trace.LimitReached || metrics.Intervals < 31 ? "Hạn chế"
         : session.Trace.EventsLost is null || session.Trace.BuffersLost is null || session.Trace.OverflowedPresents is null
-            ? "Chưa đủ dữ liệu về mất sự kiện" : "Đủ dữ liệu để đối chiếu";
-    private bool ComparableStreams => _selectedRange is null && !ReferenceEquals(Session, Comparison) && Stream is { Metrics: not null } current &&
-        OtherStream is { Metrics: not null } previous &&
+            ? "Chưa đủ dữ liệu về mất sự kiện" : "Frame không báo mất · cảm biến xem riêng";
+    private bool ComparableStreams => !ReferenceEquals(Session, Comparison) && AnalysisStream is { Metrics: not null } current &&
+        ComparisonAnalysisStream is { Metrics: not null } previous &&
         string.Equals(current.Stream.Application, previous.Stream.Application, StringComparison.OrdinalIgnoreCase) &&
         Session?.Trace is { HasKnownLoss: false, LimitReached: false } &&
-        Comparison?.Trace is { HasKnownLoss: false, LimitReached: false };
+        Comparison?.Trace is { HasKnownLoss: false, LimitReached: false } &&
+        !current.UnlocatedLoss && !previous.UnlocatedLoss && !current.Stream.TimelineContinuityUnknown && !previous.Stream.TimelineContinuityUnknown;
 
     public GameFrameSeries? ChartReference => ComparableStreams && Session?.CaptureStart.HasValue == Comparison?.CaptureStart.HasValue
-        ? OtherStream?.Stream : null;
+        ? ComparisonAnalysisStream?.Stream : null;
 
     public GamingComparisonRow[] ComparisonRows
     {
         get
         {
             var current = AnalysisStream;
-            var previous = OtherStream;
+            var previous = ComparisonAnalysisStream;
             var comparable = ComparableStreams;
             var approximate = current?.Metrics?.PercentilesAreApproximate == true || previous?.Metrics?.PercentilesAreApproximate == true;
             return
             [
                 Compare("FPS trung bình", current?.Metrics?.AverageFps, previous?.Metrics?.AverageFps, "FPS", true, comparable),
                 Compare("1% Low", current?.Metrics?.OnePercentLow, previous?.Metrics?.OnePercentLow, "FPS", true, comparable, approximate),
-                Compare("P99 Frametime", current?.Metrics is { HasPercentiles: true } stats ? stats.P99Milliseconds : null, previous?.Metrics?.P99Milliseconds, "ms", false, comparable, approximate),
+                Compare("P99 Frametime", current?.Metrics is { HasPercentiles: true } stats ? stats.P99Milliseconds : null, previous?.Metrics is { HasPercentiles: true } priorStats ? priorStats.P99Milliseconds : null, "ms", false, comparable, approximate),
                 Compare("Stutter", StutterCount(current), StutterCount(previous), "lần", false, comparable),
             ];
         }
@@ -332,7 +390,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         return new(label, current is { } left ? $"{prefix}{left:0.##} {unit}" : "N/A",
             previous is { } right ? $"{prefix}{right:0.##} {unit}" : "N/A",
             change is { } delta ? $"{prefix}{delta:+0.##;-0.##;0} {unit}{percent}" : "—",
-            change switch { null or 0 => 0, > 0 => higherIsBetter ? 1 : -1, _ => higherIsBetter ? -1 : 1 });
+            0);
     }
 
     public string SystemEvents => Session?.EndEvent ?? "Phiên này không có sự kiện vòng đời. Nhật ký Windows chưa được thu.";
@@ -413,6 +471,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             if (ReferenceEquals(_comparison, value) || value is not null && ReferenceEquals(Session, value)) { return; }
             _comparison = value;
+            ClearComparisonRange();
             Notify(); Notify(nameof(ComparisonCaption));
             OtherStream = ChooseStream(value, Stream?.Stream.Application);
             Notify(nameof(HasComparison));
@@ -429,34 +488,45 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             if (ReferenceEquals(_otherStream, value)) { return; }
             _otherStream = value;
+            ClearComparisonRange();
             Notify();
             Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference)); Notify(nameof(ResourceComparison)); Notify(nameof(ResourceLegend));
         }
     }
 
+    public string ComparisonAssessment
+    {
+        get
+        {
+            if (!HasComparison) { return "Chọn phiên đối chiếu."; }
+            if (!ComparableStreams) { return "Chưa đủ dữ liệu cùng game để đánh giá."; }
+            if (!LossKnown(Session!) || !LossKnown(Comparison!)) { return "Thiếu bộ đếm mất dữ liệu; chỉ xem chênh lệch."; }
+            if (!ComparisonConditionsConfirmed) { return "Chưa xác nhận cùng cảnh và điều kiện đo."; }
+            var left = AnalysisStream!.Metrics!; var right = ComparisonAnalysisStream!.Metrics!;
+            if (left.Intervals < 1000 || right.Intervals < 1000) { return "Mẫu ít; chưa đủ đánh giá phần đuôi frametime."; }
+            if (Math.Max(left.DurationSeconds, right.DurationSeconds) > 1.1 * Math.Min(left.DurationSeconds, right.DurationSeconds))
+            { return "Thời lượng hợp lệ lệch trên 10%; chọn hai đoạn tương đương."; }
+            return "Cặp đo có thể đối chiếu; chưa chứng minh cải thiện lặp lại được.";
+        }
+    }
+    private static bool LossKnown(GamingSessionView session) => session.Trace is { EventsLost: 0, BuffersLost: 0, OverflowedPresents: 0 };
     public string ComparisonSummary
     {
         get
         {
-            if (_selectedRange is not null) { return "Đang phân tích một đoạn. Chọn Toàn phiên để so sánh hai lượt."; }
-            if (Stream?.Metrics is not { } left || OtherStream?.Metrics is not { } right ||
-                ReferenceEquals(Session, Comparison))
+            if (AnalysisStream?.Metrics is not { } left || ComparisonAnalysisStream?.Metrics is not { } right || ReferenceEquals(Session, Comparison))
             { return "Chọn hai phiên khác nhau để đối chiếu."; }
-
-            if (!string.Equals(Stream.Stream.Application, OtherStream.Stream.Application, StringComparison.OrdinalIgnoreCase))
-            { return "Hai luồng thuộc ứng dụng khác nhau. Chọn cùng game để đối chiếu."; }
-            var approximation = left.PercentilesAreApproximate || right.PercentilesAreApproximate ? " · ≈ phân vị/1% Low xấp xỉ" : "";
-            var warning = Session?.Trace.HasKnownLoss == true || Comparison?.Trace.HasKnownLoss == true ||
-                Session?.Trace.LimitReached == true || Comparison?.Trace.LimitReached == true
-                ? " · Có phiên thiếu dữ liệu; không đánh giá cải thiện." :
-                Session?.Trace.EventsLost is null || Session.Trace.BuffersLost is null || Session.Trace.OverflowedPresents is null ||
-                Comparison?.Trace.EventsLost is null || Comparison.Trace.BuffersLost is null || Comparison.Trace.OverflowedPresents is null
-                    ? " · Chưa đủ bộ đếm mất dữ liệu; đối chiếu chưa được xác minh." : string.Empty;
-            var low = left.OnePercentLow is { } a && right.OnePercentLow is { } b
-                ? $" · 1% Low {a - b:+0.##;-0.##;0} FPS" : " · 1% Low chưa đủ mẫu";
-            return $"Phiên đang xem − phiên đối chiếu: {left.AverageFps - right.AverageFps:+0.##;-0.##;0} FPS" + low + " · " +
-                $"{left.P99Milliseconds - right.P99Milliseconds:+0.##;-0.##;0} ms p99{warning}{approximation}. " +
-                "Giữ cùng cảnh, cấu hình và thời lượng để đánh giá.";
+            var scope = $"Đang xem {AnalysisLabel} ({left.Intervals:N0} khoảng) · đối chiếu {ComparisonRangeLabel} ({right.Intervals:N0} khoảng). ";
+            if (!string.Equals(AnalysisStream.Stream.Application, ComparisonAnalysisStream.Stream.Application, StringComparison.OrdinalIgnoreCase))
+            { return scope + "Khác ứng dụng; không đánh giá cải thiện."; }
+            if (Session!.Trace.HasKnownLoss || Comparison!.Trace.HasKnownLoss || Session.Trace.LimitReached || Comparison.Trace.LimitReached)
+            { return scope + "Có phiên thiếu dữ liệu; không đánh giá cải thiện." + ((left.PercentilesAreApproximate || right.PercentilesAreApproximate) ? " Phân vị xấp xỉ." : ""); }
+            var approximate = left.PercentilesAreApproximate || right.PercentilesAreApproximate ? " Phân vị/1% Low xấp xỉ." : "";
+            var quantiles = left.HasPercentiles && right.HasPercentiles ? $" P99 chênh {left.P99Milliseconds - right.P99Milliseconds:+0.##;-0.##;0} ms." : " Không có phân vị trong ít nhất một khoảng; không suy P99/1% Low.";
+            return scope + ComparisonAssessment + $" FPS chênh {left.AverageFps - right.AverageFps:+0.##;-0.##;0}." + quantiles + approximate +
+                $" Spike/phút {left.StutterCandidates * 60 / left.DurationSeconds:0.##} so với {right.StutterCandidates * 60 / right.DurationSeconds:0.##}." +
+                (ChartReference is null ? " Đồ thị không ghép hai loại mốc thời gian khác nhau." : " Đồ thị căn theo đầu hai khoảng, không tự khớp cảnh.") +
+                " Cài đặt/cảnh do người dùng xác nhận, không được đo tự động. Một cặp KPI chưa chứng minh tăng tốc; lặp cùng thao tác, chỉ thay một yếu tố.";
         }
     }
 
@@ -818,7 +888,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private Task BeginAsync(Func<Task> run)
     {
         _pending = true;
-        Notify(nameof(CanOperate)); Notify(nameof(CanSaveSession)); Notify(nameof(CanOpenSelectedTrace)); Notify(nameof(CanChooseAnalysisRange));
+        Notify(nameof(CanOperate)); Notify(nameof(CanSaveSession)); Notify(nameof(CanOpenSelectedTrace)); Notify(nameof(CanChooseAnalysisRange)); Notify(nameof(CanChooseComparisonRange));
         Notify(nameof(CanStart)); Notify(nameof(CanTryWithPermission));
         return _work = RunAsync(run);
     }

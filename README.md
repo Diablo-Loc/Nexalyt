@@ -21,6 +21,8 @@ Diagnostics Local phân biệt các nhóm crash theo ứng dụng/module/mã và
 Phase 04 — Safe System Maintenance v1 đã chốt **Conditional Complete**; **Làm mới Windows v1** được chủ sản phẩm chốt bổ sung ngày 28/11/2026. Dọn dẹp, Repair, Startup và luồng một nút dùng chung các tác vụ/lịch sử đã có; xem trước và xác nhận đúng phạm vi trước khi thay đổi. Nhật ký bền vững bảo vệ theo tài khoản; xóa vĩnh viễn và Windows Repair không có cam kết Undo. Đã kiểm tra Windows và restart thật, không giả định đã sửa corruption hoặc tăng hiệu năng. Xem [phạm vi, bằng chứng và giới hạn Phase 04](docs/PHASE04-HANDOFF.md).
 
 Phase 05 v1 — Tối ưu chuyên sâu đã chốt **Conditional Complete** ngày 28/11/2026 trong phạm vi được hỗ trợ, gồm Deep Storage, Advanced Uninstaller, Services & Autoruns, Tweaks/Power/GPU và Smart Optimize. Xem [bàn giao Phase 05](docs/PHASE05-HANDOFF.md). Phase 03 đã được nâng chiều sâu trên nguồn hiện có; giữ UI và các tag, công bố giới hạn điều tra sâu, chưa bắt đầu Phase 06.
+Gaming Lab đã nâng chiều sâu Local Diagnosis bằng bối cảnh trước–trong–sau spike/pacing/FPS giảm kéo dài. Trong **Quản lý phiên benchmark**, chọn phiên đối chiếu và mở **Hai khoảng gameplay & điều kiện đo** để chọn riêng hai đoạn; xem cảnh báo trước khi diễn giải chênh lệch. GPU chưa xác minh cùng adapter không được ghép với game; thiếu GPU Busy/Wait giữ nguyên N/A. File cũ giữ bằng chứng gốc, không tự được nâng độ tin cậy. Một cặp KPI không chứng minh tăng hiệu năng.
+
 ## Setup và chạy trên Windows
 
 Đọc [SETUP-WINDOWS](docs/SETUP-WINDOWS.md), [SAFETY](docs/SAFETY.md), [QUALITY-GATES](docs/QUALITY-GATES.md) và [AGENTS](AGENTS.md). Dùng SDK được pin trong global.json, PowerShell7 và tài khoản thường; không cài/update Windows hoặc công cụ tự động.

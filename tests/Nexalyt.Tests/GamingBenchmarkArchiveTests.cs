@@ -28,6 +28,7 @@ public sealed class GamingBenchmarkArchiveTests
         var loaded = await GamingBenchmarkArchive.ReadAsync(bytes);
         Assert.AreEqual(78d, loaded.Hardware[0].Gpu, "Raw stored evidence is preserved on disk.");
         Assert.IsNull(loaded.ToSession("legacy").Hardware.Timeline[0].Gpu, "Unknown attribution is not silently upgraded.");
+        Assert.AreEqual(78d, GamingBenchmarkFile.From(loaded.ToSession("legacy")).Hardware[0].Gpu, "Re-export preserves original source evidence, not just its qualified view.");
         var series = original.Trace.Streams[0];
         var approximate = series with { Summary = series.Calculate()! with { PercentilesAreApproximate = true } };
         var loss = (original with { Trace = original.Trace with { Streams = [approximate], EventsLost = 5 } }).ToSession("loss");
@@ -46,6 +47,72 @@ public sealed class GamingBenchmarkArchiveTests
         Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Hardware = [point, point] }).Validate());
         Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Hardware = [null!] }).Validate());
         Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Processes = [snapshot.Processes[0], snapshot.Processes[0]] }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Processes = [new(2, [new("fixture", 1, 12, 150, 1)])] }).Validate());
+    }
+
+    [TestMethod]
+    public async Task TwoGameplayRangesRemainIndependentAndDoNotClaimPerformanceImprovement()
+    {
+        const string header = "Application,ProcessID,SwapChainAddress,CPUStartQPC,FrameTime,FrameType,DisplayedTime,EtwEventsLost\n";
+        var start = Stopwatch.Frequency;
+        using var reader = new StringReader(header + string.Join('\n', Enumerable.Range(1, 2401).Select(i =>
+            $"game.exe,42,0xA,{start + i * Stopwatch.Frequency / 60},16.667,Application,1,0")));
+        var trace = (await GamingTraceReader.ReadAsync(reader, 42, null, TestContext.CancellationToken, start)) with
+        { EventsLost = 0, BuffersLost = 0, OverflowedPresents = 0 };
+        var series = trace.Streams[0]; var stream = new GamingStreamView(series, series.Calculate(), false);
+        var points = Enumerable.Range(0, 40).Select(i => new GamingHardwarePoint(i, i, 45, null, null, null, null, null)).ToArray();
+        var session = new GamingSessionView("game.exe", "fixture", trace, [stream], new(points.Length, 20, 45, null) { Timeline = points }, DateTimeOffset.UtcNow)
+        { CaptureStart = start, DurationSeconds = 40 };
+        var reference = session with { Name = "reference" };
+        var model = new GamingLabViewModel { Session = session, Comparison = reference };
+        Assert.IsNull(model.SetComparisonScopes(5, 25, 10, 30));
+        Assert.AreEqual(5d, model.AnalysisStream!.Stream.AnalysisStartSeconds);
+        Assert.AreEqual(10d, model.ComparisonAnalysisStream!.Stream.AnalysisStartSeconds);
+        Assert.AreEqual(-5d, model.ComparisonTimeOffset);
+        Assert.AreEqual(10d, model.ResourceComparison!.Timeline[0].Seconds);
+        Assert.AreSame(session, model.Session); Assert.AreSame(reference, model.Comparison);
+        StringAssert.Contains(model.ComparisonAssessment, "Chưa xác nhận");
+        var rangeNotifications = 0;
+        model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(GamingLabViewModel.ComparisonAnalysisStream)) { rangeNotifications++; } };
+        model.ComparisonConditionsConfirmed = true;
+        Assert.AreEqual(0, rangeNotifications, "Confirming conditions must not reset draft range inputs through a fake scope-change notification.");
+        StringAssert.Contains(model.ComparisonAssessment, "chưa chứng minh");
+        Assert.IsTrue(model.ComparisonRows.All(row => row.Direction == 0));
+        var selection = model.AnalysisStream;
+        Assert.IsNotNull(model.SetComparisonScopes(1, 5, 80, 90));
+        Assert.AreSame(selection, model.AnalysisStream, "Invalid reference must not partially apply the current range.");
+        Assert.IsNull(model.SetComparisonRange(10, 35));
+        Assert.IsFalse(model.ComparisonConditionsConfirmed);
+        model.ComparisonConditionsConfirmed = true;
+        StringAssert.Contains(model.ComparisonAssessment, "Thời lượng");
+        model.ClearAnalysisRange(); Assert.AreSame(stream, model.AnalysisStream);
+        Assert.AreEqual(10d, model.ComparisonAnalysisStream.Stream.AnalysisStartSeconds);
+        model.ClearComparisonRange(); Assert.AreSame(stream, model.ComparisonAnalysisStream);
+        model.Comparison = reference with { Trace = trace with { OverflowedPresents = null } };
+        StringAssert.Contains(model.ComparisonAssessment, "Thiếu bộ đếm");
+        model.Comparison = reference with { Trace = trace with { EventsLost = 2 } };
+        Assert.IsNull(model.ChartReference); Assert.IsTrue(model.ComparisonRows.All(row => row.Delta == "—"));
+        await model.CloseAsync(); Assert.IsNotNull(model.SetComparisonRange(1, 3));
+    }
+
+    [TestMethod]
+    public async Task LateRangesKeepMissingPercentilesInsteadOfComparingZeroP99()
+    {
+        const string header = "Application,ProcessID,SwapChainAddress,CPUStartQPC,FrameTime,FrameType,DisplayedTime,EtwEventsLost\n";
+        using var reader = new StringReader(header + string.Join('\n', Enumerable.Range(1, 140001).Select(i =>
+            $"game.exe,42,0xA,{i},0.5,Application,1,0")));
+        var trace = (await GamingTraceReader.ReadAsync(reader, 42, null, TestContext.CancellationToken)) with
+        { EventsLost = 0, BuffersLost = 0, OverflowedPresents = 0 };
+        var series = trace.Streams[0]; var stream = new GamingStreamView(series, series.Calculate(), false);
+        var session = new GamingSessionView("game.exe", "fixture", trace, [stream], new(0, null, null, null), DateTimeOffset.UtcNow);
+        var model = new GamingLabViewModel { Session = session, Comparison = session with { Name = "reference" } };
+        Assert.IsNull(model.SetComparisonScopes(66, 69, 10, 13));
+        Assert.IsFalse(model.AnalysisStream!.Metrics!.HasPercentiles);
+        Assert.AreEqual("N/A", model.ComparisonRows[2].Current);
+        Assert.AreEqual("—", model.ComparisonRows[2].Delta);
+        StringAssert.Contains(model.ComparisonSummary, "Không có phân vị");
+        Assert.IsGreaterThan(0d, model.AnalysisStream.Metrics.AverageFps);
+        await model.CloseAsync();
     }
 
     [TestMethod]
@@ -167,4 +234,6 @@ public sealed class GamingBenchmarkArchiveTests
         var model = new GamingLabViewModel { CaptureDuration = 0 };
         Assert.AreEqual("Dừng thủ công", model.DurationLabel);
     }
+
+    public TestContext TestContext { get; set; } = null!;
 }

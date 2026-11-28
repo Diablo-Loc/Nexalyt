@@ -17,7 +17,7 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
     public double? ClockUncertaintySeconds { get; init; }
     internal static GamingBenchmarkFile From(GamingSessionView session) => new(2, Stopwatch.Frequency,
         session.Name, session.Source, session.At, session.CaptureStart, session.DurationSeconds,
-        session.EndEvent, session.Trace, session.Hardware.Timeline.ToArray(), session.Processes.ToArray())
+        session.EndEvent, session.Trace, (session.RecordedHardware ?? session.Hardware.Timeline).ToArray(), session.Processes.ToArray())
     { CaptureStartUtc = session.CaptureStartUtc, ClockUncertaintySeconds = session.ClockUncertaintySeconds };
 
     internal GamingSessionView ToSession(string filename)
@@ -37,6 +37,7 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             DurationSeconds = DurationSeconds,
             EndEvent = EndEvent,
             Processes = Processes,
+            RecordedHardware = Hardware,
             ImportName = filename
         };
     }
@@ -82,7 +83,8 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
                 !Optional(p.GpuClockMhz) || !Optional(p.DiskReadBytesPerSecond) || !Optional(p.DiskWriteBytesPerSecond) ||
                 p.GameGpuName is not null && (p.GameGpuName.Length > 789 || p.GameGpuName.Split(" + ", StringSplitOptions.None) is not { Length: >= 1 and <= 8 } names || names.Any(name => !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(name)))) ||
             Processes.Any(p => p is null || !Time(p.Seconds) || p.Rows is null || p.Rows.Count > 256 ||
-                p.Rows.Any(r => r is null || r.Name is null || r.Name.Length > 512 || r.WorkingSetBytes < 0)))
+                p.Rows.Any(r => r is null || r.Name is null || r.Name.Length > 512 || r.WorkingSetBytes < 0 ||
+                    r.ProcessCount < 1 || r.CpuSampleCount < 0 || r.CpuSampleCount > r.ProcessCount || !Optional(r.CpuPercent, 100) || !Optional(r.GpuPercent, 100))))
         { throw new InvalidDataException("Dữ liệu cảm biến/tiến trình trong phiên không hợp lệ."); }
     }
 }

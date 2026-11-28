@@ -92,18 +92,19 @@ public partial class GamingLabView : UserControl
 
     private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(GamingLabViewModel.ComparisonAnalysisStream) or nameof(GamingLabViewModel.AnalysisStream)) { SetComparisonFields(); }
         if (args.PropertyName != nameof(GamingLabViewModel.AnalysisStream)) { return; }
         AnalysisError.Text = string.Empty;
-        if (_model is { AnalysisSession.AnalysisRange: null }) { SetAnalysisFields(); }
+        SetAnalysisFields();
         _questionLifetime?.Cancel();
         SelectConversation();
     }
 
     private void SetAnalysisFields()
     {
-        AnalysisFrom.Text = "0";
+        AnalysisFrom.Text = (_model?.AnalysisPlotStart ?? 0).ToString("0.##", CultureInfo.CurrentCulture);
         AnalysisTo.Text = _model is { AnalysisDuration: > 0 } model
-            ? (Math.Ceiling(model.AnalysisDuration * 100) / 100).ToString("0.##", CultureInfo.CurrentCulture) : "";
+            ? (Math.Ceiling(model.AnalysisPlotEnd * 100) / 100).ToString("0.##", CultureInfo.CurrentCulture) : "";
     }
 
     private void OpenAnalysisRange(object sender, RoutedEventArgs args)
@@ -123,6 +124,30 @@ public partial class GamingLabView : UserControl
     }
 
     private void ResetAnalysisRange(object sender, RoutedEventArgs args) => _model?.ClearAnalysisRange();
+
+    private void SetComparisonFields()
+    {
+        if (_model is not { } model) { return; }
+        static string Number(double n) => (Math.Ceiling(n * 100) / 100).ToString("0.##", CultureInfo.CurrentCulture);
+        CompareCurrentFrom.Text = Number(model.AnalysisStream?.Stream.AnalysisStartSeconds ?? 0);
+        CompareCurrentTo.Text = Number(model.AnalysisStream?.Stream.AnalysisEndSeconds ?? model.AnalysisDuration);
+        CompareReferenceFrom.Text = Number(model.ComparisonAnalysisStream?.Stream.AnalysisStartSeconds ?? 0);
+        CompareReferenceTo.Text = Number(model.ComparisonAnalysisStream?.Stream.AnalysisEndSeconds ?? model.ComparisonDuration);
+        ComparisonError.Text = "";
+    }
+
+    private void ApplyComparisonScopes(object sender, RoutedEventArgs args)
+    {
+        static bool Parse(string text, out double number) => double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out number) ||
+            double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out number);
+        var error = Parse(CompareCurrentFrom.Text, out var start) && Parse(CompareCurrentTo.Text, out var end) &&
+            Parse(CompareReferenceFrom.Text, out var otherStart) && Parse(CompareReferenceTo.Text, out var otherEnd)
+            ? _model?.SetComparisonScopes(start, end, otherStart, otherEnd) : "Nhập bốn mốc thời gian bằng giây.";
+        ComparisonError.Text = error ?? "";
+    }
+
+    private void ResetComparisonScopes(object sender, RoutedEventArgs args)
+    { _model?.ClearAnalysisRange(); _model?.ClearComparisonRange(); SetComparisonFields(); }
 
     private void SelectConversation()
     {
@@ -299,6 +324,7 @@ public partial class GamingLabView : UserControl
 
     private void OnSessionPopupOpened(object? sender, EventArgs args)
     {
+        SetComparisonFields();
         FrameOptions.IsExpanded = false;
         ImportSessionButton.Focus();
     }
@@ -498,6 +524,7 @@ public sealed class GamingFrameChart : FrameworkElement
 {
     public static readonly DependencyProperty SeriesProperty = Register(nameof(Series), typeof(GameFrameSeries), null, Reset);
     public static readonly DependencyProperty ReferenceSeriesProperty = Register(nameof(ReferenceSeries), typeof(GameFrameSeries), null, InvalidateChart);
+    public static readonly DependencyProperty ReferenceOffsetSecondsProperty = Register(nameof(ReferenceOffsetSeconds), typeof(double), 0d, InvalidateChart);
     public static readonly DependencyProperty ReferenceCaptureStartProperty = Register(nameof(ReferenceCaptureStart), typeof(long?), null, InvalidateChart);
     public static readonly DependencyProperty CaptureStartProperty = Register(nameof(CaptureStart), typeof(long?), null, Reset);
     public static readonly DependencyProperty SpikesProperty = Register(nameof(Spikes), typeof(IReadOnlyList<GameFrame>), null, InvalidateChart);
@@ -534,6 +561,7 @@ public sealed class GamingFrameChart : FrameworkElement
 
     public GameFrameSeries? Series { get => (GameFrameSeries?)GetValue(SeriesProperty); set => SetValue(SeriesProperty, value); }
     public GameFrameSeries? ReferenceSeries { get => (GameFrameSeries?)GetValue(ReferenceSeriesProperty); set => SetValue(ReferenceSeriesProperty, value); }
+    public double ReferenceOffsetSeconds { get => (double)GetValue(ReferenceOffsetSecondsProperty); set => SetValue(ReferenceOffsetSecondsProperty, value); }
     public long? ReferenceCaptureStart { get => (long?)GetValue(ReferenceCaptureStartProperty); set => SetValue(ReferenceCaptureStartProperty, value); }
     public long? CaptureStart { get => (long?)GetValue(CaptureStartProperty); set => SetValue(CaptureStartProperty, value); }
     public IReadOnlyList<GameFrame>? Spikes { get => (IReadOnlyList<GameFrame>?)GetValue(SpikesProperty); set => SetValue(SpikesProperty, value); }
@@ -691,7 +719,8 @@ public sealed class GamingFrameChart : FrameworkElement
 
     private double AxisStart => Series?.AnalysisStartSeconds ?? 0;
     private double Duration => _times.Length == 0 ? 60 :
-        Math.Max(.01, (Series?.AnalysisEndSeconds ?? Math.Max(ReferenceSeries?.Timeline.LastOrDefault().EndSeconds ?? 0, Math.Max(CaptureDuration, Math.Max(1, _times[^1] + _displayFrames[^1].Milliseconds / 1000)))) - AxisStart);
+        Math.Max(.01, Math.Max(Series?.AnalysisEndSeconds ?? Math.Max(CaptureDuration, Math.Max(1, _times[^1] + _displayFrames[^1].Milliseconds / 1000)),
+            (ReferenceSeries?.AnalysisEndSeconds ?? ReferenceSeries?.Timeline.LastOrDefault().EndSeconds ?? AxisStart) + ReferenceOffsetSeconds) - AxisStart);
     private (double Start, double End) Window
     {
         get
@@ -737,7 +766,7 @@ public sealed class GamingFrameChart : FrameworkElement
             : $"{_times[index]:0.000} s\nĐang xem · {MetricText(frame.Milliseconds)}";
         if (ReferenceSeries is { } reference)
         {
-            var selectedTime = _times[index];
+            var selectedTime = _times[index] - ReferenceOffsetSeconds;
             var bucket = reference.Timeline.FirstOrDefault(item => item.StartSeconds <= selectedTime && item.EndSeconds >= selectedTime);
             if (bucket.Intervals > 0)
             {
@@ -755,9 +784,9 @@ public sealed class GamingFrameChart : FrameworkElement
                         at = Math.Min(_referenceHoverTimes.Length - 1, ~at);
                         if (at > 0 && selectedTime - _referenceHoverTimes[at - 1] < _referenceHoverTimes[at] - selectedTime) { at--; }
                     }
-                    _hoverText += $"\nĐối chiếu · {MetricText(_referenceHoverFrames[at].Milliseconds)} · {_referenceHoverTimes[at]:0.000} s";
+                    _hoverText += $"\nĐối chiếu · {MetricText(_referenceHoverFrames[at].Milliseconds)} · {_referenceHoverTimes[at]:0.000} s gốc";
                 }
-                else { _hoverText += $"\nĐối chiếu · TB {MetricText(bucket.MeanMilliseconds)} · {bucket.StartSeconds:0.###}–{bucket.EndSeconds:0.###} s"; }
+                else { _hoverText += $"\nĐối chiếu · TB {MetricText(bucket.MeanMilliseconds)} · {bucket.StartSeconds:0.###}–{bucket.EndSeconds:0.###} s gốc\nMin {MetricText(bucket.MinimumMilliseconds)} · Max {MetricText(bucket.MaximumMilliseconds)}"; }
             }
             else { _hoverText += "\nĐối chiếu N/A tại mốc này"; }
         }
@@ -864,6 +893,12 @@ public sealed class GamingFrameChart : FrameworkElement
             if (bucket.EndSeconds < start || bucket.StartSeconds > end) { continue; }
             max = Math.Max(max, _fps ? 1000 / bucket.MinimumMilliseconds : bucket.MaximumMilliseconds);
         }
+        var referenceEnvelopes = ReferenceSeries is { Frames.Length: 0 } reducedReference ? reducedReference.Timeline : [];
+        foreach (var bucket in referenceEnvelopes)
+        {
+            if (bucket.EndSeconds + ReferenceOffsetSeconds < start || bucket.StartSeconds + ReferenceOffsetSeconds > end) { continue; }
+            max = Math.Max(max, _fps ? 1000 / bucket.MinimumMilliseconds : bucket.MaximumMilliseconds);
+        }
         var scale = _scale = AxisMaximum(max, _fps ? 120 : 64);
         DrawGrid(drawingContext, plot, scale, false);
         for (var tick = 0; tick <= 6; tick++)
@@ -892,13 +927,23 @@ public sealed class GamingFrameChart : FrameworkElement
             for (var i = 0; i < reference.Length; i++)
             {
                 var frame = reference[i];
-                var elapsed = referenceTimes[i];
+                var elapsed = referenceTimes[i] + ReferenceOffsetSeconds;
                 if (frame.GapBefore) { lastReference = null; }
                 if (elapsed > end) { break; }
                 if (elapsed < start || i % stride != 0) { continue; }
                 var next = new Point(X(elapsed), Y(frame));
                 if (lastReference is { } old) { drawingContext.DrawLine(ReferencePen, old, next); }
                 lastReference = next;
+            }
+        }
+        if (ReferenceSeries?.TimelineContinuityUnknown != true)
+        {
+            foreach (var bucket in referenceEnvelopes)
+            {
+                if (bucket.EndSeconds + ReferenceOffsetSeconds < start || bucket.StartSeconds + ReferenceOffsetSeconds > end) { continue; }
+                var x = X(bucket.EndSeconds + ReferenceOffsetSeconds);
+                drawingContext.DrawLine(ReferencePen, new(x, Y(new(0, bucket.MinimumMilliseconds, false))),
+                    new(x, Y(new(0, bucket.MaximumMilliseconds, false))));
             }
         }
         if (Series?.TimelineContinuityUnknown != true)
@@ -1027,6 +1072,18 @@ public enum GamingSensorChannel { Cpu, Gpu, Ram, Temperature }
 
 public sealed class GamingSensorTrend : FrameworkElement
 {
+    public static readonly DependencyProperty StartSecondsProperty = DependencyProperty.Register(nameof(StartSeconds), typeof(double), typeof(GamingSensorTrend), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty EndSecondsProperty = DependencyProperty.Register(nameof(EndSeconds), typeof(double), typeof(GamingSensorTrend), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty ReferenceStartSecondsProperty = DependencyProperty.Register(nameof(ReferenceStartSeconds), typeof(double), typeof(GamingSensorTrend), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty ReferenceEndSecondsProperty = DependencyProperty.Register(nameof(ReferenceEndSeconds), typeof(double), typeof(GamingSensorTrend), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    public double StartSeconds { get => (double)GetValue(StartSecondsProperty); set => SetValue(StartSecondsProperty, value); }
+    public double EndSeconds { get => (double)GetValue(EndSecondsProperty); set => SetValue(EndSecondsProperty, value); }
+    public double ReferenceStartSeconds { get => (double)GetValue(ReferenceStartSecondsProperty); set => SetValue(ReferenceStartSecondsProperty, value); }
+    public double ReferenceEndSeconds { get => (double)GetValue(ReferenceEndSecondsProperty); set => SetValue(ReferenceEndSecondsProperty, value); }
+    private double Start => EndSeconds > StartSeconds ? StartSeconds : Points is { Count: > 0 } p ? p[0].Seconds : 0;
+    private double ReferenceStart => ReferenceEndSeconds > ReferenceStartSeconds ? ReferenceStartSeconds : ReferencePoints is { Count: > 0 } p ? p[0].Seconds : 0;
+    private double Span => Math.Max(.001, Math.Max((EndSeconds > StartSeconds ? EndSeconds : Points is { Count: > 0 } p ? p[^1].Seconds : Start) - Start,
+        (ReferenceEndSeconds > ReferenceStartSeconds ? ReferenceEndSeconds : ReferencePoints is { Count: > 0 } r ? r[^1].Seconds : ReferenceStart) - ReferenceStart));
     public static readonly DependencyProperty PointsProperty = DependencyProperty.Register(nameof(Points),
         typeof(IReadOnlyList<GamingHardwarePoint>), typeof(GamingSensorTrend),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -1055,14 +1112,25 @@ public sealed class GamingSensorTrend : FrameworkElement
     {
         base.OnMouseMove(e);
         if (Points is not { Count: > 0 } points || ActualWidth <= 0) { return; }
-        var start = points[0].Seconds;
-        var end = points[^1].Seconds;
-        var time = start + Math.Clamp(e.GetPosition(this).X / ActualWidth, 0, 1) * (end - start);
+        var time = Start + Math.Clamp(e.GetPosition(this).X / ActualWidth, 0, 1) * Span;
         var nearest = points.MinBy(point => Math.Abs(point.Seconds - time));
-        if (ReferenceEquals(nearest, _hoverSample)) { return; }
         _hoverSample = nearest;
-        ToolTip = nearest is null ? null :
-            $"{nearest.Time} s\n{nearest.Load}\n{nearest.Thermals}\n{nearest.Power}\n{nearest.Clocks}\n{nearest.MemoryAndIo}";
+        static string N(double? value, string unit) => value.HasValue ? $"{value:0.#}{unit}" : "N/A";
+        string Reading(GamingHardwarePoint? point, double target) => point is null || Math.Abs(point.Seconds - target) > 2 ? "N/A tại mốc này" :
+            $"{point.Time} s gốc · " + (Channel switch
+            {
+                GamingSensorChannel.Cpu => $"CPU {N(point.Cpu, "%")} · {N(point.CpuTemperature, "°C")} · {N(point.CpuPower, "W")}",
+                GamingSensorChannel.Gpu => $"GPU {N(point.Gpu, "%")} · {N(point.GpuTemperature, "°C")} · {N(point.GpuPower, "W")} · {point.GpuIdentityNote}",
+                GamingSensorChannel.Ram => $"RAM {N(point.Ram, "%")} · {N(point.RamUsed, "GiB")}/{N(point.RamTotal, "GiB")}",
+                _ => $"CPU {N(point.CpuTemperature, "°C")} · GPU {N(point.GpuTemperature, "°C")}",
+            });
+        var text = "Đang xem · " + Reading(EndSeconds > StartSeconds && time > EndSeconds ? null : nearest, time);
+        if (ReferencePoints is { Count: > 0 } other)
+        {
+            var referenceTime = time - Start + ReferenceStart;
+            text += "\nĐối chiếu · " + Reading(ReferenceEndSeconds > ReferenceStartSeconds && referenceTime > ReferenceEndSeconds ? null : other.MinBy(p => Math.Abs(p.Seconds - referenceTime)), referenceTime);
+        }
+        ToolTip = text;
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -1076,9 +1144,8 @@ public sealed class GamingSensorTrend : FrameworkElement
     {
         base.OnRender(drawingContext);
         if (Points is not { Count: > 0 } samples || ActualWidth < 3 || ActualHeight < 3) { return; }
-        var start = samples[0].Seconds;
-        var duration = Math.Max(.001, Math.Max(samples[^1].Seconds - start,
-            ReferencePoints is { Count: > 0 } reference ? reference[^1].Seconds - reference[0].Seconds : 0));
+        var start = Start;
+        var duration = Span;
         Draw(drawingContext, samples, new Pen(Line, 1.5), start, duration, Channel switch
         {
             GamingSensorChannel.Cpu => point => point.Cpu,
@@ -1089,7 +1156,7 @@ public sealed class GamingSensorTrend : FrameworkElement
         if (ReferencePoints is { Count: > 0 } other)
         {
             var dashed = new Pen(Line, 1.3) { DashStyle = DashStyles.Dash };
-            Draw(drawingContext, other, dashed, other[0].Seconds, duration, Channel switch
+            Draw(drawingContext, other, dashed, ReferenceStart, duration, Channel switch
             {
                 GamingSensorChannel.Cpu => point => point.Cpu,
                 GamingSensorChannel.Gpu => point => point.Gpu,
@@ -1097,7 +1164,7 @@ public sealed class GamingSensorTrend : FrameworkElement
                 _ => point => point.CpuTemperature,
             });
             if (Channel == GamingSensorChannel.Temperature)
-            { Draw(drawingContext, other, new Pen(Brushes.Plum, 1.3) { DashStyle = DashStyles.Dash }, other[0].Seconds, duration, point => point.GpuTemperature); }
+            { Draw(drawingContext, other, new Pen(Brushes.Plum, 1.3) { DashStyle = DashStyles.Dash }, ReferenceStart, duration, point => point.GpuTemperature); }
         }
         if (Channel == GamingSensorChannel.Temperature)
         { Draw(drawingContext, samples, new Pen(Brushes.Plum, 1.2), start, duration, point => point.GpuTemperature); }
@@ -1106,7 +1173,8 @@ public sealed class GamingSensorTrend : FrameworkElement
     private void Draw(DrawingContext drawingContext, IReadOnlyList<GamingHardwarePoint> samples, Pen pen, double start,
         double duration, Func<GamingHardwarePoint, double?> select)
     {
-        var scale = Math.Max(100, samples.Select(select).Max() ?? 100);
+        var scale = Channel == GamingSensorChannel.Temperature
+            ? Math.Max(100, (Points ?? []).Concat(ReferencePoints ?? []).SelectMany(p => new[] { p.CpuTemperature, p.GpuTemperature }).Max() ?? 100) : 100;
         Point? prior = null;
         double? priorSeconds = null;
         foreach (var sample in samples)

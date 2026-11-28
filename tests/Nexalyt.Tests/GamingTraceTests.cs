@@ -558,6 +558,41 @@ public sealed class GamingTraceTests
     }
 
     [TestMethod]
+    public void RangeComparisonRenderPreservesTheReferencePeak()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var current = new GameFrameSeries("game", 1, 1, [], 0, 0, 0, 0)
+                { AnalysisStartSeconds = 5, AnalysisEndSeconds = 25, Summary = new(62.5, 20, null, 0, 120, 1.92),
+                    Timeline = [new(5, 6, 60, 16, 10, 20, false), new(24, 25, 60, 16, 10, 20, false)] };
+                var reference = current with
+                { AnalysisStartSeconds = 10, AnalysisEndSeconds = 30, Timeline = [new(10, 11, 60, 16, 10, 20, false), new(29, 30, 60, 16, 10, 425, false)] };
+                var chart = new GamingFrameChart { Series = current, ReferenceSeries = reference, ReferenceOffsetSeconds = -5 };
+                var size = new System.Windows.Size(600, 240); chart.Measure(size); chart.Arrange(new System.Windows.Rect(size));
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(600, 240, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                bitmap.Render(chart);
+                var drawings = new Stack<System.Windows.Media.Drawing>();
+                drawings.Push(System.Windows.Media.VisualTreeHelper.GetDrawing(chart)!);
+                var referencePeak = false;
+                while (drawings.TryPop(out var drawing))
+                {
+                    if (drawing is System.Windows.Media.DrawingGroup group) { foreach (var child in group.Children) { drawings.Push(child); } }
+                    if (drawing is System.Windows.Media.GeometryDrawing { Geometry: System.Windows.Media.LineGeometry line, Pen.Brush: System.Windows.Media.SolidColorBrush brush } &&
+                        brush.Color == System.Windows.Media.Color.FromRgb(0xAB, 0x82, 0xFF) && Math.Abs(line.StartPoint.X - line.EndPoint.X) < .01 &&
+                        Math.Abs(line.StartPoint.Y - line.EndPoint.Y) > 150) { referencePeak = true; }
+                }
+                Assert.IsTrue(referencePeak, "A reduced reference must render the 425 ms peak, not just the 16 ms bucket mean.");
+            }
+            catch (Exception exception) { error = exception; }
+        });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(10))); Assert.IsNull(error, error?.ToString());
+    }
+
+    [TestMethod]
     public void GamingDiagnosisDistinguishesPacingFromAContinuousDropAndRespectsGaps()
     {
         var timeline = Enumerable.Range(0, 9).Select(i =>

@@ -2,6 +2,12 @@
 
 ## Hướng hiện tại · 28/11/2026
 
+Đã hoàn thành ba phần Gaming Lab đã duyệt: bằng chứng GPU đúng adapter, bối cảnh
+bất thường và so hai khoảng gameplay. Release sạch/77kiểm thử liên quan pass,
+đã mở archive Honkai trên EXE thật và cập nhật DLL cài sẵn có hash/backup. Xem
+PROJECT_STATUS cho phạm vi thực tế, giới hạn và bàn giao về Phase01. Không đổi
+capture, collector, tag cũ hoặc push; các mục triển khai trước dưới đây là lịch sử.
+
 Chủ sản phẩm đã duyệt **Làm mới Windows v1 — Conditional Complete** sau bản sửa
 Live `bcea04c`. Phạm vi, bằng chứng và giới hạn ở [bàn giao Phase 04](PHASE04-HANDOFF.md);
 quyết định và bước tiếp theo ở [PROJECT_STATUS](../PROJECT_STATUS.md) và
