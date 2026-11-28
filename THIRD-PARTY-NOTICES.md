@@ -52,3 +52,11 @@ typed writers and recovery; it does not bundle or execute WinUtil scripts.
 Copyright (c) 2022 CT Tech Group LLC. The full MIT notice is retained in
 [docs/SOURCES.md](docs/SOURCES.md). optimizerDuck GPLv3 implementation code was
 not integrated; its public README/license were used only to compare scope.
+
+## Phase07 binary distribution
+
+The installer bundles Microsoft .NET runtime10.0.15 (NETCore + WindowsDesktop + host/fxr), including the actual Microsoft LICENSE.txt and ThirdPartyNotices.txt under runtime/. The SDK, test packages, ASP.NET runtime and machine Windows/NVIDIA DLLs are not shipped. Runtime security patches require a rebuilt Nexalyt installer; the private runtime is not serviced by a machine-wide .NET update.
+
+PresentMon2.6.0 x64 is shipped unchanged with its exact LICENSE.txt and THIRD_PARTY.txt under ui/gaming/. SHA256 B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF. The Nexalyt ETW relay is the existing reviewed application helper. No LHM/PawnIO driver, IntelMSR/Smbus module or external optimization script is redistributed by this RC; qualified optional sensors require their separately reviewed pre-existing prerequisites. No driver is installed or removed.
+
+Installer compiled with the existing official Inno Setup6, Jordan Russell / Martijn Laan, https://jrsoftware.org/. Inno permits commercial and free distribution under its bundled license. No Inno implementation source was copied or modified. The installer retains its upstream notices.

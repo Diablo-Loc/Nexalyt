@@ -16,6 +16,7 @@
     <ProjectReference Include="../Nexalyt.Modules.Telemetry/Nexalyt.Modules.Telemetry.csproj" />
   </ItemGroup>
   <ItemGroup><EmbeddedResource Include="Localization.json" LogicalName="Nexalyt.Localization.json"/></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Distribution.json" LogicalName="Nexalyt.Distribution.json"/></ItemGroup>
   <Target Name="EmbedNexalytProductCollector" BeforeTargets="AssignTargetPaths"
           Condition="'$(NexalytProductBuild)' == 'true'">
     <PropertyGroup>

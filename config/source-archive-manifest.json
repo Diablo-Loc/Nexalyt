@@ -333,6 +333,16 @@
     "src/Nexalyt.Desktop/ProductMessage.cs",
     "src/Nexalyt.Desktop/Themes/ProductExperience.xaml",
     "docs/PHASE06-PRODUCT-EXPERIENCE.md",
-    "src/Nexalyt.Desktop/Themes/ProductAppearance.xaml"
+    "src/Nexalyt.Desktop/Themes/ProductAppearance.xaml",
+    "src/Nexalyt.Desktop/ReleaseDistribution.cs",
+    "src/Nexalyt.Desktop/Distribution.json",
+    "src/Nexalyt.Desktop/DistributionView.xaml",
+    "src/Nexalyt.Desktop/DistributionView.xaml.cs",
+    "tests/Nexalyt.Tests/ReleaseDistributionTests.cs",
+    "scripts/package-release.ps1",
+    "installer/Nexalyt.iss",
+    "installer/TERMS.txt",
+    "installer/INSTALL-NOTES.txt",
+    "docs/PHASE07-RELEASE.md"
   ]
 }

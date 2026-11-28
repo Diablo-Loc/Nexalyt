@@ -10,6 +10,9 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Setup/uninstall detect a live UI or authenticated servicing helper; never force-close it.
+        var installLease = new Mutex(false, @"Global\Nexalyt.Install.Active");
+        Exit += (_, _) => installLease.Dispose();
         if (e.Args is ["--real-gpu-hklm-effect-trial", var effectId, var effectProbe])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

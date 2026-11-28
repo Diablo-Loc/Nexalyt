@@ -9,16 +9,18 @@ public partial class SupportView : UserControl
 {
     private readonly ObservableCollection<SupportAttachment> _files = [];
     private SupportPackage? _preview;
+    private bool _exported;
     public SupportView()
     {
         InitializeComponent(); Attachments.ItemsSource = _files;
+        SupportContact.Text = ReleaseDistribution.Contact.Publisher + " · " + ReleaseDistribution.Contact.Email;
         PreviousState.Visibility = SupportSession.Current?.PreviousInterrupted == true || SupportSession.Current?.Available != true ? Visibility.Visible : Visibility.Collapsed;
         PreviousState.Text = UiText.Translate(SupportSession.Current?.PreviousInterrupted == true
             ? "Phiên trước không ghi nhận đóng bình thường. Có thể do lỗi, mất điện hoặc bị kết thúc; chưa xác định nguyên nhân. Không tự chạy lại dọn hay sửa Windows."
             : SupportSession.Current?.Available == true ? "Nhật ký tối thiểu được lưu cục bộ. Chỉ xuất khi bạn chủ động chọn." : "Nhật ký cục bộ chưa khả dụng; bạn vẫn có thể mô tả và xuất phản hồi.");
     }
     private void Changed(object sender, RoutedEventArgs args)
-    { _preview = null; if (ExportButton is not null) { ExportButton.IsEnabled = false; ReportPreview.Text = ""; PackagePreviewPanel.Visibility = Visibility.Collapsed; } }
+    { _preview = null; _exported = false; if (ExportButton is not null) { ExportButton.IsEnabled = false; EmailButton.IsEnabled = false; ReportPreview.Text = ""; PackagePreviewPanel.Visibility = Visibility.Collapsed; } }
     private void AddAttachment(object sender, RoutedEventArgs args)
     {
         var dialog = new OpenFileDialog { Title = UiText.Translate("Chọn ảnh hoặc log"), Multiselect = true, Filter = "Images and UTF-8 logs|*.png;*.jpg;*.jpeg;*.txt;*.log" };
@@ -79,9 +81,16 @@ public partial class SupportView : UserControl
             FileName = "Nexalyt-report-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture), OverwritePrompt = true };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
         ExportButton.IsEnabled = false;
-        try { await Task.Run(() => SupportReport.ExportNew(dialog.FileName, reviewed)); Status.Text = UiText.Translate("Đã xuất và xác minh gói báo cáo. Bạn có thể gửi tệp này thủ công; ứng dụng chưa gửi lên mạng."); }
+        try { await Task.Run(() => SupportReport.ExportNew(dialog.FileName, reviewed)); _exported = ReferenceEquals(_preview, reviewed); EmailButton.IsEnabled = _exported && ReleaseDistribution.Contact.HasEmail; Status.Text = UiText.Translate("Đã xuất và xác minh gói báo cáo. Mở email hỗ trợ, tự đính kèm ZIP vừa lưu và kiểm tra trước khi gửi. Nexalyt chưa gửi dữ liệu."); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         { Status.Text = UiText.Translate("Chưa xuất được báo cáo. Chọn tên tệp mới và kiểm tra quyền ghi; không ghi đè hoặc tự xóa tệp."); }
         finally { ExportButton.IsEnabled = ReferenceEquals(_preview, reviewed); }
+    }
+    private void OpenEmail(object sender, RoutedEventArgs args)
+    {
+        if (!_exported || ReleaseDistribution.Contact.Mail is not { } mail) { return; }
+        try { ReleaseDistribution.Open(mail); Status.Text = UiText.Translate("Đã yêu cầu Windows mở email. Hãy đính kèm gói ZIP vừa xuất và tự bấm Gửi; Nexalyt không xác nhận email đã được nhận."); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        { Status.Text = UiText.Translate("Windows chưa mở được ứng dụng email. Bạn có thể tự gửi gói ZIP tới: ") + ReleaseDistribution.Contact.Email; }
     }
 }

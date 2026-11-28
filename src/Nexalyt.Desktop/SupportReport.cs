@@ -58,8 +58,8 @@ internal static class SupportReport
         { throw new ArgumentException("SupportReportInvalid"); }
         var manifest = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            Schema = 1, Kind = kind, Description = Redact(description), CreatedUtc = DateTimeOffset.UtcNow,
-            Version = typeof(SupportReport).Assembly.GetName().Version?.ToString(),
+            Schema = 1, ReportId = Guid.NewGuid().ToString("N"), Kind = kind, Description = Redact(description), CreatedUtc = DateTimeOffset.UtcNow,
+            Version = ReleaseDistribution.CurrentVersion,
             Language = AppPreferences.Current.Language,
             PerformanceProfile = AppPreferences.Current.Performance,
             Environment = diagnostics ? new { OS = System.Environment.OSVersion.VersionString, Runtime = RuntimeInformation.FrameworkDescription, Architecture = RuntimeInformation.ProcessArchitecture.ToString() } : null,

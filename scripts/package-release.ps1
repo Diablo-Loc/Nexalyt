@@ -1,0 +1,101 @@
+#requires -Version 7.2
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [string]$DotNetRoot = 'C:\Program Files\dotnet',
+    [string]$GamingSourceDirectory = 'C:\Program Files\Nexalyt\ui\gaming',
+    [string]$GpuCatalog,
+    [string]$Compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+    [switch]$OwnedTrial
+)
+. (Join-Path $PSScriptRoot 'Common.ps1')
+$root = Get-NexalytRoot
+$output = Assert-NexalytWritePath -Root $root -Path ([IO.Path]::GetFullPath($OutputDirectory, $root))
+if (!$output.StartsWith((Join-Path $root 'artifacts') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $output)) { throw 'New artifact directory required; nothing is overwritten.' }
+$revision = & git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Source revision unavailable.' }
+if (!$OwnedTrial -and (& git -C $root status --porcelain)) { throw 'Checkpoint source before building the distributable candidate; working tree must be clean.' }
+[xml]$props = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
+$version = [string]$props.Project.PropertyGroup.InformationalVersion
+$fileVersion = [string]$props.Project.PropertyGroup.FileVersion
+if ($version -notmatch '^1\.\d+\.\d+(-rc\.\d+)?$') { throw 'Explicit product version required.' }
+if (!(Test-Path -LiteralPath $Compiler -PathType Leaf)) { throw 'Install the official Inno Setup compiler separately; packaging never installs tooling.' }
+$runtimeVersion = '10.0.15'
+$payload = Join-Path $output 'payload'
+$publish = Join-Path $output 'publish'
+[void][IO.Directory]::CreateDirectory($payload)
+function Copy-RegularFile([string]$Source, [string]$Destination) {
+    $item = Get-Item -LiteralPath $Source -ErrorAction Stop
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "Linked or invalid packaging input: $Source" }
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Destination))
+    $inputFile = [IO.File]::Open($Source, 'Open', 'Read', 'Read')
+    try {
+        $targetFile = [IO.File]::Open($Destination, 'CreateNew', 'Write', 'None')
+        try { $inputFile.CopyTo($targetFile); $targetFile.Flush($true) } finally { $targetFile.Dispose() }
+    } finally { $inputFile.Dispose() }
+}
+# Publish apphosts that search ONLY ../runtime. The worker directory remains the exact
+# seven-file catalog; no shared global runtime dependency or new native source is needed.
+Invoke-NexalytEnvironment {
+    Invoke-NexalytDotnet -Arguments @('publish','src/Nexalyt.CollectorHost/Nexalyt.CollectorHost.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-o',(Join-Path $publish 'collector'))
+    $uiArgs = @('publish','src/Nexalyt.Desktop/Nexalyt.Desktop.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-p:NexalytProductBuild=true',('-p:_NexalytCollectorDir=' + (Join-Path $publish 'collector')), '-o',(Join-Path $publish 'ui'))
+    if ($GpuCatalog) { $uiArgs += '-p:NexalytProductGpuCatalog=' + [IO.Path]::GetFullPath($GpuCatalog, $root) }
+    Invoke-NexalytDotnet -Arguments $uiArgs
+}
+$core = @('Nexalyt.Domain.dll','Nexalyt.Contracts.dll','Nexalyt.Modules.Telemetry.dll')
+foreach ($role in @('ui','collector')) {
+    $stem = if ($role -eq 'ui') { 'Nexalyt' } else { 'Nexalyt.CollectorHost' }
+    foreach ($name in (@('.exe','.dll','.deps.json','.runtimeconfig.json') | ForEach-Object { $stem + $_ }) + $core) {
+        Copy-RegularFile (Join-Path $publish "$role/$name") (Join-Path $payload "$role/$name")
+    }
+    $runtime = Get-Content (Join-Path $payload "$role/$stem.runtimeconfig.json") -Raw | ConvertFrom-Json
+    if ($runtime.runtimeOptions.rollForward -ne 'Disable') { throw 'Pinned runtime policy changed.' }
+}
+$desktopAssembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $payload 'ui/Nexalyt.dll')))
+$catalog = [IO.StreamReader]::new($desktopAssembly.GetManifestResourceStream('Nexalyt.ProductCollector.sha256'))
+try {
+    $catalogCount = 0
+    while ($null -ne ($line = $catalog.ReadLine())) {
+        $pair = $line.Split('|'); if ($pair.Count -ne 2 -or $pair[0] -notmatch '^Nexalyt[.A-Za-z]+$' -or (Get-FileHash (Join-Path $payload ('collector/' + $pair[0]))).Hash -cne $pair[1]) { throw 'Published collector/catalog mismatch.' }
+        $catalogCount++
+    }
+    if ($catalogCount -ne 7) { throw 'Incomplete published collector catalog.' }
+} finally { $catalog.Dispose() }
+# Ship one private shared runtime, copied from the explicitly selected Microsoft installation.
+# SDK, ASP.NET, test tooling, user config and OS/NVIDIA DLLs are not included.
+foreach ($file in @('dotnet.exe','LICENSE.txt','ThirdPartyNotices.txt')) { Copy-RegularFile (Join-Path $DotNetRoot $file) (Join-Path $payload "runtime/$file") }
+foreach ($role in @("host/fxr/$runtimeVersion", "shared/Microsoft.NETCore.App/$runtimeVersion", "shared/Microsoft.WindowsDesktop.App/$runtimeVersion")) {
+    $source = Join-Path $DotNetRoot $role
+    if ((Get-Item -LiteralPath $source).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked runtime source rejected.' }
+    foreach ($directory in Get-ChildItem -LiteralPath $source -Directory -Recurse) { if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked runtime directory rejected.' } }
+    foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) { Copy-RegularFile $file.FullName (Join-Path $payload ("runtime/$role/" + [IO.Path]::GetRelativePath($source, $file.FullName))) }
+}
+foreach ($native in @('dotnet.exe',"host/fxr/$runtimeVersion/hostfxr.dll","shared/Microsoft.NETCore.App/$runtimeVersion/coreclr.dll")) {
+    if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $payload "runtime/$native")).Status -ne 'Valid') { throw 'Microsoft runtime signature verification failed.' }
+}
+$gaming = @{
+    'PresentMon-2.6.0-x64.exe' = 'B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF'
+    'Nexalyt.GamingEtwRelay.exe' = '0B76F884A599D2043F5EFB20BC7134827265FB776590FAD38AEF42C7B79A71C9'
+    'LICENSE.txt' = '4C949341B1893C8C6AD82F7FB4EEDF622CD1FD9C22A9AF8F19B2DAC19D1947B6'
+    'THIRD_PARTY.txt' = 'E039937F1A2FC2EB8F24A25B4229551A5A8056026D2DA878507E20269EB56267'
+}
+foreach ($name in $gaming.Keys) {
+    $source = Join-Path $GamingSourceDirectory $name
+    if ((Get-FileHash -LiteralPath $source).Hash -cne $gaming[$name]) { throw "Unreviewed capture input: $name" }
+    Copy-RegularFile $source (Join-Path $payload "ui/gaming/$name")
+}
+foreach ($name in @('THIRD-PARTY-NOTICES.md','installer/TERMS.txt','installer/INSTALL-NOTES.txt')) { Copy-RegularFile (Join-Path $root $name) (Join-Path $payload ('notices/' + [IO.Path]::GetFileName($name))) }
+$entries = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName | ForEach-Object {
+    [ordered]@{ Path = [IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); Bytes=$_.Length; SHA256=(Get-FileHash -LiteralPath $_.FullName).Hash }
+})
+foreach ($entry in $entries) { if ($entry.Path -match '(?i)\.(pdb|cs|cpp|pfx|key|nxlrec|nxbench|bak)$|(^|/)\.git|testhost') { throw 'Nonproduct input in binary payload.' } }
+$contact = Get-Content (Join-Path $root 'src/Nexalyt.Desktop/Distribution.json') -Raw | ConvertFrom-Json
+$manifest = [ordered]@{ Schema=1; Version=$version; SourceCommit=$revision; DirtySource=[bool](& git -C $root status --porcelain); Runtime=$runtimeVersion; Unsigned=$true; OwnedTrial=[bool]$OwnedTrial; Publisher=$contact.Publisher; ReleaseRepository=$contact.Repository; Files=$entries }
+[IO.File]::WriteAllText((Join-Path $payload 'package-manifest.json'), ($manifest | ConvertTo-Json -Depth 8) + "`n")
+$compilerArgs = @('/Qp',"/DPayload=$payload",('/DOutput=' + (Join-Path $output 'installer')),"/DProductVersion=$version","/DFileVersion=$fileVersion")
+if ($OwnedTrial) { $compilerArgs += '/DOwnedTrial' }
+& $Compiler @compilerArgs (Join-Path $root 'installer/Nexalyt.iss')
+if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
+$setup = Join-Path $output "installer/Nexalyt-$version-win-x64-setup.exe"
+[IO.File]::WriteAllText((Join-Path $output 'SHA256SUMS.txt'), ((Get-FileHash -LiteralPath $setup).Hash + '  ' + [IO.Path]::GetFileName($setup) + "`n"))
+Write-Output "Created unsigned local RC: $setup"

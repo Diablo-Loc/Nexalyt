@@ -14,6 +14,8 @@ function Assert-NexalytArchiveRelativePath {
     }
     $allowed = @('.md','.cs','.csproj','.props','.json','.slnx','.config','.toml','.ps1','.yml','.yaml','.xaml','.xml','.manifest')
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingEtwRelay.cpp') { return }
+    # Phase07 installer source only; never add arbitrary scripts/binaries or user documents.
+    if ($RelativePath -cin @('installer/Nexalyt.iss','installer/TERMS.txt','installer/INSTALL-NOTES.txt')) { return }
     if ($extension -notin $allowed -and $name -notin @('.editorconfig','.gitattributes','.gitignore')) {
         throw "File type needs explicit source-policy review: $RelativePath"
     }

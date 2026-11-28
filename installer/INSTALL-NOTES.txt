@@ -1,0 +1,19 @@
+Nexalyt 1.0 Release Candidate — Windows x64
+
+The installer includes the pinned .NET runtime, UI, isolated worker and reviewed Gaming capture helper. No machine-wide .NET installation or internet connection is needed to run the installed application. No sensor driver, Windows tweak or servicing operation is installed/run by Setup.
+
+Close Nexalyt normally before installing/upgrading/uninstalling. Setup never force-stops a benchmark, maintenance operation or Windows servicing task. Administrator consent is used to install into Program Files; launch the app normally, not as Administrator.
+
+Upgrade: run the newer official installer. It keeps the same app identity and existing account-local settings, journals and recordings. Keep the previous installer if you need to reinstall after a failed upgrade. Do not install an older version over a newer data format.
+
+Uninstall: Windows Settings > Apps > Nexalyt > Uninstall. Account-local data and exported files are kept. There is intentionally no broad automatic data-removal option.
+
+Supported release target: Microsoft-supported Windows 11 x64 releases. The current developer machine also provides limited Windows 11 23H2 compatibility evidence; it does not establish vendor support for that OS. Other hardware, long-game sessions, multi-user, ARM64 and all DPI/accessibility configurations are not universally qualified.
+
+The normal product uses software rendering due to a known memory-guard stop on the experimental hardware-render path of the qualified laptop. Economy mode reduces presentation work without altering sample timestamps or benchmark calculations. Guard thresholds remain unchanged.
+
+Optional CPU/DIMM sensor modules require separately reviewed driver/module prerequisites and qualified hardware. They are not installed by this RC; unavailable measurements stay N/A. No driver is downloaded, installed, started or removed by Setup.
+
+Updates: About > Check for updates, then open the official download page and run the newer installer after closing Nexalyt. If the developer has not yet configured/published a distribution channel, this is disclosed instead of reporting that the app is up-to-date.
+
+Support: Support & Feedback > describe > review > export ZIP > open support email. Attach the ZIP yourself. Nexalyt cannot confirm email delivery. Contact: Nguyễn Đăk Lộc, ndakloc@gmail.com.
