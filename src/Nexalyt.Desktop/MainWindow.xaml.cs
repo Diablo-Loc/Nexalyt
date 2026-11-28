@@ -1015,8 +1015,11 @@ public partial class MainWindow : Window
             {
                 if (_closing || token.IsCancellationRequested || _viewModel.LiveIndicator != "Live") { return; }
                 _dimmResource = frame;
-                _dimmReceivedAt = _labTime.GetTimestamp();
-                _viewModel.PresentSpdTemperatures(frame.Sensors);
+                _dimmReceivedAt = frame.ReceivedAtQpc ?? _labTime.GetTimestamp();
+                var now = _labTime.GetTimestamp();
+                var fresh = frame.ReceivedAtQpc.HasValue && _labTime.TimestampFrequency == System.Diagnostics.Stopwatch.Frequency &&
+                    _dimmReceivedAt >= 0 && _dimmReceivedAt <= now && _labTime.GetElapsedTime(_dimmReceivedAt, now) <= TimeSpan.FromSeconds(8);
+                _viewModel.PresentSpdTemperatures(fresh ? frame.Sensors : null);
             }).Task, _viewModel.ContinuousMonitoring, token), token);
         }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or

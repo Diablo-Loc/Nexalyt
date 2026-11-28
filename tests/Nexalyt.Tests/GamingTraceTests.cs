@@ -539,6 +539,9 @@ public sealed class GamingTraceTests
         StringAssert.Contains(context.Suspicion, "20 điểm phần trăm");
         Assert.IsFalse(context.Suspicion.Contains("Tải cùng adapter", StringComparison.Ordinal));
         StringAssert.Contains(context.Text, "background-fixture");
+        var unknownWindows = session with { Processes = processes.Select(p => p with { Rows = p.Rows.Select(r => r with { CpuWindowStartQpc = null, CpuWindowEndQpc = null }).ToArray() }).ToArray() };
+        Assert.IsFalse(GamingDiagnosis.Context(unknownWindows, stream, 5, 9).Text.Contains("background-fixture", StringComparison.Ordinal),
+            "Legacy process samples without source CPU windows cannot establish a timed CPU rise.");
         StringAssert.Contains(context.Text, "CPU giảm lại");
         StringAssert.Contains(context.Missing, "Không có GPU Busy/Wait");
         var tiny = GamingDiagnosis.Context(session, stream, 5.1, 5.2);

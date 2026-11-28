@@ -20,6 +20,25 @@ public sealed class LivePerformanceTrendTests
     private static readonly MetricCapability Ram = new("memory.physical.used.percent", "%", "Fixture", "ram");
 
     [TestMethod]
+    public void OwnedProcessReadUsesSourceWindowAndExactIdentityWithoutChanges()
+    {
+        using var own = Process.GetCurrentProcess();
+        var target = new GamingTarget(own.ProcessName, own.Id, own.StartTime.ToUniversalTime().Ticks);
+        var before = Stopwatch.GetTimestamp();
+        var first = MainViewModel.ReadProcessResources(target, 0, CancellationToken.None);
+        var second = MainViewModel.ReadProcessResources(target, 128, CancellationToken.None);
+        Assert.IsTrue(first.StartedAt >= before && second.CompletedAt <= Stopwatch.GetTimestamp());
+        Assert.IsTrue(first.CompletedAt >= first.StartedAt && second.StartedAt >= first.CompletedAt);
+        Assert.AreEqual(target.StartTicks, second.Cpu[target.ProcessId].StartedUtcTicks);
+        Assert.IsTrue(second.CpuReads <= 128);
+        var game = MainViewModel.BuildProcessEvidence([], first.Cpu, second, Environment.ProcessorCount, target, null).Single();
+        Assert.IsTrue(game.IsGameTarget && game.WorkingSetAvailable);
+        Assert.IsNotNull(game.CpuPercent);
+        Assert.AreEqual(first.Cpu[target.ProcessId].ObservedAt, game.CpuWindowStartQpc);
+        Assert.AreEqual(second.Cpu[target.ProcessId].ObservedAt, game.CpuWindowEndQpc);
+    }
+
+    [TestMethod]
     public void ProcessSelectionPrioritizesLowMemoryGameAndRotatesWithinBudget()
     {
         var candidates = Enumerable.Range(1, 400).Select(i => (i, i == 400 ? "game" : "background")).ToArray();

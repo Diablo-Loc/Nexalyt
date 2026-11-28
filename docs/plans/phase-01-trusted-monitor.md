@@ -1,5 +1,10 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Current owner depth delivery — 2026-11-28
+
+Implemented the four latest owner-reviewed priorities without changing old milestones: exact game PID/birth priority within128 CPU reads, rotating bounded background coverage and retained baselines; source read windows and pipe-receipt timing (explicitly not native Intel/DIMM acquisition); PCI/logical OS LUID/DXCore qualified GPU mapping; adjacent resource CPU intervals with partial coverage/lower bounds and unchanged guard thresholds.242 focused tests pass; actual Explorer Release Live/Pause/Close normal, worker exit0. Full latest receipts/limits/readiness are in PROJECT_STATUS and artifacts/phase01-depth-20261128. No automatic Phase01 closure/tag or push. The older plan below remains historical evidence, not a renewed acceptance checklist.
+
+
 2026-11-20 sensor follow-through. The November 16 run exposed the PDH warm-up provenance rejection. The corrected sensor profile reached Live, displayed NVMe health and GPU/disk fields, recorded and replayed 19 RAM samples, and stopped its worker and UI normally. Device-reported zero temperatures and a 590.006 W power outlier are addressed by per-field validation. Current source, qualification and remaining gates are in [PROJECT_STATUS](../../PROJECT_STATUS.md). Find receipts in artifacts/hardware-recording-closeout-20261116-01.
 
 ## Actual integrated source-rich delivery — 16Nov2026

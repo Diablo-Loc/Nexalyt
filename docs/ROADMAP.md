@@ -1,5 +1,10 @@
 # Roadmap Nexalyt — Phase 00–06
 
+## Phase 01 — chờ chủ sản phẩm nhận bàn giao · 28/11/2026
+
+Bốn ưu tiên độ đúng đã triển khai trên UI/capture hiện có: tiến trình game ngoài topRAM, timestamp nguồn và cửa sổCPU, GPU cùng adapter và guard ghép đúng cặpCPU.242 kiểm thử liên quan pass, Release sạch, Live/Pause/Close thật bình thường. Không còn blocker phát hiện trong phạm vi lượt này; đề xuất giữ mức Conditional Complete v1 sau khi chủ sản phẩm duyệt bàn giao. Chưa đổi/tạo tag hoặc push. Phiên game15–60phút, phần cứng/driver khác, sleep/resume/endurance, nguồn cảm biến không khả dụng và giờ đo gốc Intel còn là giới hạn cần ghi nhận; không mở nghiên cứu hay collector mới chỉ để tuyên bố bao phủ mọi máy.
+
+
 ## Hướng hiện tại — 28/11/2026
 
 Gaming Lab đã hoàn thành ba ưu tiên chiều sâu trên nền capture/UI đã duyệt:

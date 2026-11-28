@@ -25,7 +25,7 @@ internal static class IntelCpuLiveSession
     internal sealed record Core(int Group, int FirstLogical, double? C);
     internal sealed record Logical(int Group, int Index, double? EffectiveMHz);
 
-    internal sealed record DimmFrame(long Sample, long CpuMs, long PrivateBytes, DimmSensor[] Sensors);
+    internal sealed record DimmFrame(long Sample, long CpuMs, long PrivateBytes, DimmSensor[] Sensors) { [System.Text.Json.Serialization.JsonIgnore] public long? ReceivedAtQpc { get; init; } }
     internal sealed record DimmSensor(int Address, double Celsius);
     private const string DimmHelperHash = "28CD1F0792CF36B411480D443F1D059A1DFDCB5D913695828F066555A236D524";
 
@@ -143,6 +143,7 @@ internal static class IntelCpuLiveSession
                 var receivedAt = Stopwatch.GetTimestamp();
                 var sample = JsonSerializer.Deserialize<T>(frame.AsSpan(0, count), Format) ?? throw new IOException("HelperFrameMissing");
                 if (sample is Frame cpuFrame) { sample = (T)(object)(cpuFrame with { ReceivedAtQpc = receivedAt }); }
+                if (sample is DimmFrame dimmFrame) { sample = (T)(object)(dimmFrame with { ReceivedAtQpc = receivedAt }); }
                 validate(sample, sequence);
                 token.ThrowIfCancellationRequested();
                 await publish(sample).ConfigureAwait(false);

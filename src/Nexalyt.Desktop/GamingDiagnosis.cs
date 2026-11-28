@@ -42,7 +42,7 @@ internal sealed record GamingProcessPoint(double Seconds, IReadOnlyList<ProcessR
 {
     public double? ReadStartSeconds { get; init; }
     public string CoverageNote { get; init; } = "Chưa có metadata thời gian/phạm vi của lượt đọc.";
-    public string Display => $"{Seconds:0.0} s · {CoverageNote} · " + string.Join(" · ", Rows.Select(row => $"{row.DisplayName}: CPU {row.CpuDisplay}, RAM {row.WorkingSetDisplay}, GPU {row.GpuDisplay}"));
+    public string Display => $"{Seconds:0.0} s · {CoverageNote} · " + string.Join(" · ", Rows.Select(row => $"{row.DisplayName}: CPU {row.CpuDisplay}" + (row.CpuWindowStartQpc is { } a && row.CpuWindowEndQpc is { } b ? $" (TB {Stopwatch.GetElapsedTime(a, b).TotalSeconds:0.00} s)" : " (chưa rõ cửa sổ)") + $", RAM {row.WorkingSetDisplay}, GPU {row.GpuDisplay}"));
 }
 
 internal sealed record GamingSpike(string Position, string Frametime, string NearbyHardware, GamingHardwarePoint? Sample = null, string Interpretation = "")

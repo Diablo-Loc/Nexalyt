@@ -1,5 +1,16 @@
 # Nexalyt — current progress
 
+## Phase 01 depth handoff — 28/11/2026
+
+Four reviewed priorities implemented: game process priority/coverage, source sample timing, qualified GPU adapter identity, and resource-guard interval arithmetic. UI layout, PresentMon capture, existing thresholds/deadlines, Intel topology and historical tags preserved. No Windows configuration changes.
+
+Final relevant Release suite: 242 passed, 0 skipped (65 source/format/archive cases rerun after final evidence wording), including an actual read-only self-process sample pair (exact birth identity, source windows and bounded CPU reads). Desktop and CollectorHost Release builds have 0 warnings/errors; repository/doctor/diff checks pass. Existing DIMM helper transport also records pipe receipt before dispatch and rejects delayed data; it still does not expose native acquisition time. CPU windows are visible in existing technical hints/evidence without a layout change.
+
+Installed Release smoke: original partial deployment was rejected by the unchanged integrity guard; all seven embedded worker artifacts subsequently verified against their installed hashes. Corrected normal Explorer launch reached Live with CPU/RAM/GPU/disk/process data. Observed 204/204 process metadata attempts and bounded128 CPU attempts; access-denied/exit/rotation coverage remained partial, not 0. Read-only 19.205-second resource window: UI0.537% +worker0.016%=0.553% total logical CPU capacity; combined private151.11MiB. These are short-run observations, not app-off overhead or long-run guarantees. Pause confirmed worker retired=True, cleanup pending=False, exit code0 and no retained guard fault. Normal Close left neither app nor collector running. Receipts and initial failures retained under artifacts/phase01-depth-20261128.
+
+Ready for owner review of Phase01 v1 Conditional Complete within this scope, not automatically closed/tagged. Remaining: 15–60-minute real-game qualification, long sleep/resume/endurance and other Windows/hardware/drivers; inaccessible processes and bounded rotating CPU coverage; original acquisition timestamps missing in Intel/DIMM protocol; current qualified NVIDIA PCI/digest only (new logical-LUID path validated by ABI/wire fixtures and Live stability, not a new game/driver qualification); absent GPU Busy/Wait and unavailable sensor fields remain N/A. Historical Honkai stop cause remains unproven. No new native source/collector, new tag or push.
+
+
 ## Phase 01 depth — resource guard arithmetic · 28/11/2026
 
 Fixed cumulative CPU being charged to a shorter interval on first helper appearance/reappearance. CPU guard now uses adjacent observed pairs only; incomplete coverage is explicit, a missing total stays null, and a measured lower bound can still trigger the unchanged 2% x3 threshold. Private350MiB, deadlines, cleanup and no-auto-restart unchanged. No evidence ties this arithmetic defect to the historical Honkai stop, and no unmeasured UI hotspot was assumed. Desktop Release clean; combined relevant suite241 passed/0 skipped. Initial full monitoring run exposed an existing fixture expecting hidden deferred history to bind immediately; fixture now explicitly requests history presentation and retains its data assertion. No production history/UI change.

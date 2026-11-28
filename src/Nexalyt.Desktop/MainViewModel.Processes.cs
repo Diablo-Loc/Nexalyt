@@ -31,7 +31,9 @@ public sealed record ProcessResourceRow(string Name, int ProcessCount, long Work
             return "≥ " + lowerBound.ToString("0.0", CultureInfo.CurrentCulture) + "%";
         }
     }
-    public string CpuHint => $"CPU từ {CpuSampleCount}/{ProcessCount} tiến trình qua hai mẫu cùng định danh. N/A khi chưa có cặp hợp lệ hoặc Windows từ chối đọc.";
+    public string CpuHint => $"CPU từ {CpuSampleCount}/{ProcessCount} tiến trình qua hai mẫu cùng định danh. " +
+        (CpuWindowStartQpc is { } a && CpuWindowEndQpc is { } b ? $"Trung bình trong cửa sổ nguồn {Stopwatch.GetElapsedTime(a, b).TotalSeconds:0.00} s; không phải tải tức thời. " : "Chưa có cửa sổ đo nguồn. ") +
+        "N/A khi chưa có cặp hợp lệ hoặc Windows từ chối đọc.";
     public string WorkingSetDisplay => WorkingSetAvailable
         ? (WorkingSetBytes / 1048576d).ToString("N1", CultureInfo.CurrentCulture) + " MiB" : "N/A";
 }
