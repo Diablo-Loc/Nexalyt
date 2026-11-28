@@ -184,3 +184,22 @@ Evidence: artifacts/phase05-owned-machine-gpu-20261128, corrected trial
 `d964d79423af4bd08c5b681ab4453168`; independent-host-readback.json and
 trial-id-v2-result.json. The earlier restricted readback had null GPU visibility;
 use the separately retained host-user readback for actual HKCU verification.
+
+## GPU/HKLM actual effect result — 2026-11-28
+
+Owner-approved finite trial now demonstrates physical adapter selection for an
+owned default-adapter D3D11 probe: default/Power Saving Intel UHD, High Performance
+RTX 4060 Laptop GPU, restored default Intel UHD. GPU original absence and other
+preferences verified. Real LongPathsEnabled 1 -> 0 -> 1 changed the same owned
+370-character path from readable -> refused (error 3) -> readable. Exact original
+DWORD 1 restored, both production journal operations Completed, no helper/probe
+remaining; Fast Startup unchanged. Raw trial initially marked Unverified because
+its classifier expected error 206; recovery succeeded and an independent read-only
+post-restoration probe completed the evidence. Raw result retained, classifier
+fixed/tested; no second configuration change was run. Release build clean, 15/15
+focused tests; final installed DLL hash
+4573CBAFF1952A80DFE75E687AC60B014A560B35D62631D794CFFF9E851A4994.
+See docs/PHASE05D-TWEAKS-PERFORMANCE.md and evidence in
+artifacts/phase05-real-gpu-hklm-20261128. This qualifies the stated probe/Win32
+behavior, not all games, Fast Startup or an FPS benefit. Phase 05 stays In Progress;
+no tag/push, existing UI and Phase 01-04 tags preserved.

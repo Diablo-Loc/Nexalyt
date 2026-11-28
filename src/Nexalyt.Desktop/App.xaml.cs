@@ -10,6 +10,13 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--real-gpu-hklm-effect-trial", var effectId, var effectProbe])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await RealGpuHklmEffectTrial.RunAsync(effectId, effectProbe); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { MessageBox.Show("Lượt thử dừng: " + error.GetType().Name + ": " + error.Message, "Nexalyt · hiệu lực thực tế"); Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--owned-machine-gpu-trial", var ownedTrialId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

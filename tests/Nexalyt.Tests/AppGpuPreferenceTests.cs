@@ -7,6 +7,18 @@ namespace Nexalyt.Tests;
 public sealed class AppGpuPreferenceTests
 {
     [TestMethod]
+    public void LongPathEffectRequiresReadableControlsAndRejectsUnrelatedErrors()
+    {
+        const string read = "PathCharacters=370\r\nWin32Error=0\r\nOwnedMarkerRead=true\r\n";
+        Assert.IsTrue(RealGpuHklmEffectTrial.ExpectedLongPathRead(0, read, true));
+        Assert.IsFalse(RealGpuHklmEffectTrial.ExpectedLongPathRead(0, read, false));
+        Assert.IsTrue(RealGpuHklmEffectTrial.ExpectedLongPathRead(11, "Win32Error=3\r\n", false));
+        Assert.IsTrue(RealGpuHklmEffectTrial.ExpectedLongPathRead(10, "Win32Error=206\r\n", false));
+        Assert.IsFalse(RealGpuHklmEffectTrial.ExpectedLongPathRead(11, "Win32Error=5\r\n", false));
+        Assert.IsFalse(RealGpuHklmEffectTrial.ExpectedLongPathRead(11, "Win32Error=3\r\n", true));
+        Assert.IsFalse(RealGpuHklmEffectTrial.ExpectedLongPathRead(0, "Win32Error=0\r\n", true));
+    }
+    [TestMethod]
     public async Task OwnedMachineTrialHasFixedLeafAndRejectsNonTrialRequestsBeforeRegistryAccess()
     {
         var id = Guid.NewGuid();

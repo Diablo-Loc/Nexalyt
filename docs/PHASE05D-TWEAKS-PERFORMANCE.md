@@ -413,3 +413,70 @@ Evidence: artifacts/phase05-owned-machine-gpu-20261128, corrected trial
 `d964d79423af4bd08c5b681ab4453168`; independent-host-readback.json and
 trial-id-v2-result.json. The earlier restricted readback had null GPU visibility;
 use the separately retained host-user readback for actual HKCU verification.
+
+## Real GPU adapter and HKLM effect qualification — 2026-11-28
+
+Owner explicitly approved two separate finite effects, with saved originals and
+immediate restoration: GPU preference on an owned probe and real LongPathsEnabled
+1 -> 0 -> 1. No Fast Startup/game/driver/service/power/security change or reboot.
+
+Implementation uses the existing product GPU writer, protected journal and typed
+HKLM helper. The explicit pre-UI development role is
+`--real-gpu-hklm-effect-trial <GUID> <probe>`, with an in-app scope confirmation.
+Only an exact SHA-256-pinned locally built native probe is accepted/copied into a
+new private account-owned folder; bytes are held read-only throughout the trial.
+Each observation launches a fresh standard-user process. It creates a default
+hardware D3D11 device (no explicit adapter, selection export, shader/render load)
+and reads the actually selected DXGI adapter, or opens an existing owned marker
+with plain CreateFileW and a longPathAware manifest. No extended path prefix.
+The probe has no Registry writer/network/game operation. On timeout only that held
+owned read-only probe may be ended; no UI/servicing/game process is targeted.
+No new product dependency/collector/native import; probe source/manifest/build
+artifacts are retained under artifacts/phase05-real-gpu-hklm-20261128.
+
+Actual Explorer-launched Release results on this hybrid laptop:
+
+| Observation | Actual result |
+| --- | --- |
+| GPU original Windows default | Intel UHD Graphics, vendor 8086, device 468b |
+| GPU power-saving, preference 1 | Intel UHD Graphics, same LUID |
+| GPU high-performance, preference 2 | NVIDIA RTX 4060 Laptop GPU, vendor 10de, device 28e0, different LUID |
+| GPU restored original/default | Intel UHD Graphics, original LUID |
+| LongPaths original DWORD 1 | Read the owned 370-character path, marker N verified |
+| LongPaths temporary DWORD 0 | Same probe/path refused, Win32 error 3 |
+| LongPaths restored DWORD 1 | Same probe/path readable again, marker N verified |
+
+GPU original absence was restored after each setting; other preferences' exact
+names/types/values fingerprint stayed unchanged. Independent host-user readback
+confirms the owned value absent. Both actual HKLM production operations have
+Authorized/Started/Completed entries with saved original 1 and matching key
+identity. Independent final readback is DWORD 1; Fast Startup stayed DWORD 1.
+Parent verified both helper success exits; independent final process inventory
+shows no Nexalyt/helper/probe remaining. No other Windows setting was changed by
+the trial. The private fixture/marker/probe and protected receipts are retained.
+
+The raw runner result is deliberately retained as Unverified: it initially only
+accepted long-path error 206, while this machine returned error 3. Recovery still
+ran successfully in finally. A separately authorized read-only continuation used
+the exact same hash-pinned probe after restoration and read the marker successfully.
+There was NO second configuration-toggle trial. The final classifier accepts error
+3 only in the disabled middle observation bracketed by successful enabled reads;
+it rejects unrelated access errors and missing marker validation. A focused test
+covers those cases. Raw output was not rewritten as a successful runner result;
+qualified-evidence.json links the observations and independent readback honestly.
+
+Release used for actual writes: DLL SHA-256
+4B6441F38FB195DA96DB4DAC2A8B41E3497690ADC914D262CA83CE7A0462561E.
+Final built/installed classifier-fix Release SHA-256:
+4573CBAFF1952A80DFE75E687AC60B014A560B35D62631D794CFFF9E851A4994.
+Native probe SHA-256:
+E9822B55285BE393B0B805322B7AC64BB2D66437229D3FD2C00CF98E15F059A1.
+Build zero warnings/errors; final focused suite 15/15, no skips; source preflight
+310 files. Only the already-approved two actual effects were exercised.
+
+Limits: proves GPU selection for this default-adapter D3D11 probe on this laptop,
+not every game/API/driver or applications that choose an explicit adapter. Proves
+Long Paths behavior for this fresh opt-in Win32 process, not every application or
+cached existing process. Fast Startup boot effect, refusal/disconnect/timeouts and
+performance/FPS/power improvements remain unqualified. No extra real mutation or
+benchmark is required to repeat these positive results. Phase 05 remains open.

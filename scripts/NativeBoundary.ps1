@@ -11,8 +11,9 @@ function Assert-NexalytNativeSource {
     # Owner 28Nov functional depth: 38 fixed HKCU DWORD/numeric REG_SZ choices, exact originals, fixed Settings URI; 10 AC power parameters. No new native import or real mutation trial.
     # Owner 28Nov HKLM/GPU scope: two fixed HKLM DWORDs via authenticated optional helper; one HKCU per-exe preference with exact original restore. No real machine/app mutation trial.
     $tuningPins = @{
+        'src/Nexalyt.Desktop/RealGpuHklmEffectTrial.cs' = '4D6D8957B7C1EEC5E6ABB91F503593218B498611BBF3D31208410BA1DBF310F5'
         'src/Nexalyt.Desktop/OwnedMachineGpuTrial.cs' = '0443405819914D3EEBF000902A1DB9FEF786D179D67697E7244C628C14D09A53'
-        'tests/Nexalyt.Tests/AppGpuPreferenceTests.cs' = 'BFCBF2056B6EAEDAC32F4D03174201D85E681E183F7A907D8B6F5E47CAB75117'
+        'tests/Nexalyt.Tests/AppGpuPreferenceTests.cs' = 'BEE67335C724A47F20A5A63812359A08B0ECFA581B4146C7F49CF106AACE99A3'
         'src/Nexalyt.Desktop/AppGpuPreferences.cs' = 'DCEF38868BF3C31E1A0F076F2D3737E5AF606AEE0B8E9DD7B7CF27667BEA5699'
         'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'
         'src/Nexalyt.Desktop/WindowsTweaks.cs' = '8ED2275FF1E53ED8169BE3A2750F71CE52A2B5C238E8B24234B01A3BFA4E6BD0'
