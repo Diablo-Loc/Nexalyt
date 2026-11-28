@@ -54,13 +54,13 @@ public partial class PerformanceTuningView : UserControl
     private async void ApplyPower(object sender, RoutedEventArgs e)
     {
         var receipt = await _model.PreviewPowerAsync(); if (receipt is null) { return; }
-        var detail = receipt.Operation == "Switch" ? "Gói đang dùng: " + receipt.BeforeActive + "\nĐổi sang: " + receipt.Plan : PowerPlanTools.Setting(receipt.SettingId).Name + "\nGói: " + receipt.Plan + "\nAC: " + receipt.Before!.Ac + " → " + receipt.After + " · " + PowerPlanTools.Setting(receipt.SettingId).Unit + "\nDC giữ nguyên: " + receipt.Before.Dc;
+        var detail = receipt.Operation == "Switch" ? "Gói đang dùng: " + receipt.BeforeActive + "\nĐổi sang: " + receipt.Plan : PowerPlanTools.Setting(receipt.SettingId).Name + "\nGói: " + receipt.Plan + "\n" + (PowerPlanTools.Battery(receipt.SettingId) ? "DC: " : "AC: ") + PowerPlanTools.Value(receipt.Before!, receipt.SettingId) + " → " + receipt.After + " · " + PowerPlanTools.Setting(receipt.SettingId).Unit + "\nGiữ nguyên nguồn còn lại: " + PowerPlanTools.Other(receipt.Before!, receipt.SettingId);
         if (Confirm(detail + (receipt.Reactivate ? "\n\nĐÃ CHỌN: kích hoạt lại đúng cùng gói đang dùng sau áp dụng và sau khôi phục. Kiểm tra các thông số khác không đổi." : "") + "\n\nCó thể đổi tốc độ, nhiệt, quạt hoặc thời lượng pin. Lưu trạng thái gốc và đọc lại cấu hình; không bảo đảm tăng FPS. Windows có thể từ chối quyền; Nexalyt không tự nâng quyền hoặc tạo gói thay thế. Gói chưa dùng chỉ lưu cấu hình cho lần kích hoạt sau.", "Xem trước Power Plan")) { await _model.ChangePowerAsync(receipt, false); }
     }
     private async void RestorePower(object sender, RoutedEventArgs e)
     {
         var receipt = _model.PowerRecovery; if (!_model.CanPowerRestore || receipt is null) { return; }
-        if (Confirm(receipt.Label + "\n\n" + (receipt.Operation == "Switch" ? "Chuyển về gói gốc: " + receipt.BeforeActive : "Khôi phục AC về " + receipt.Before!.Ac + "; giữ nguyên DC.") + (receipt.Reactivate ? "\nKích hoạt lại đúng cùng gói sau khôi phục." : "") + "\n\nChỉ khôi phục khi trạng thái hiện tại còn khớp; không ghi đè chỉnh sửa mới.", "Khôi phục Power Plan")) { await _model.ChangePowerAsync(receipt, true); }
+        if (Confirm(receipt.Label + "\n\n" + (receipt.Operation == "Switch" ? "Chuyển về gói gốc: " + receipt.BeforeActive : "Khôi phục " + (PowerPlanTools.Battery(receipt.SettingId) ? "DC" : "AC") + " về " + PowerPlanTools.Value(receipt.Before!, receipt.SettingId) + "; giữ nguyên nguồn còn lại.") + (receipt.Reactivate ? "\nKích hoạt lại đúng cùng gói sau khôi phục." : "") + "\n\nChỉ khôi phục khi trạng thái hiện tại còn khớp; không ghi đè chỉnh sửa mới.", "Khôi phục Power Plan")) { await _model.ChangePowerAsync(receipt, true); }
     }
     private void OpenHardware(object sender, RoutedEventArgs e) { if (Window.GetWindow(this) is MainWindow main) { main.OpenHardwareMonitor(); } }
     private void OpenGaming(object sender, RoutedEventArgs e) { if (Window.GetWindow(this) is MainWindow main) { main.OpenGamingBenchmark(); } }

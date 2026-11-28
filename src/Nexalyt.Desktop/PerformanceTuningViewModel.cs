@@ -44,7 +44,7 @@ internal sealed partial class MaintenanceViewModel
     public PowerPlanRow? PowerPlan { get => _powerPlan; set { if (_busy || Equals(_powerPlan, value)) { return; } _powerPlan = value; TuningNotify(); } }
     public IReadOnlyList<PowerSetting> PowerSettings { get; } = PowerPlanTools.Settings;
     public PowerSetting PowerSetting { get; set; } = PowerPlanTools.Settings[0];
-    public IReadOnlyList<string> PowerOperations { get; } = ["Dùng gói này", "Sửa thông số khi cắm điện"];
+    public IReadOnlyList<string> PowerOperations { get; } = ["Dùng gói này", "Sửa thông số AC / DC"];
     public int PowerOperation { get; set; }
     public bool PowerReactivate { get; set; }
     public string PowerTarget { get; set; } = "100";

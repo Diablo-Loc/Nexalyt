@@ -12,8 +12,8 @@ function Assert-NexalytNativeSource {
     $tuningPins = @{
         'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'
         'src/Nexalyt.Desktop/WindowsTweaks.cs' = '3D2B1572E3DD42BC616AAFF9E0B79E4634816EC825A8E3EF9B20B2FDBE468DFB'
-        'src/Nexalyt.Desktop/PowerPlanTools.cs' = 'AC27B1880FA4E33042ACB59420DE6ABEC54FF45845CDDA8E00ECAEE6D1F20FC8'
-        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = 'DB20F9630D2EE2915518D1EEC7A2A39605046B843A7588E7063D7244AD7512CC'
+        'src/Nexalyt.Desktop/PowerPlanTools.cs' = 'EC299BC4C3D586F86E59017B245456078854FFC96AF5473B28529949A9514A06'
+        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '457B96C34FA1DE05EB2F2AB7A6B201BCFDB439021886FBFD808B649905DF7743'
     }
     if ($tuningPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")

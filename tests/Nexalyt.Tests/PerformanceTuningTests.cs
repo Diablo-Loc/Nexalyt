@@ -10,6 +10,20 @@ namespace Nexalyt.Tests;
 public sealed class PerformanceTuningTests
 {
     [TestMethod]
+    public void BatteryPowerParserMasksDcAndRetainsAcAndLegacyAcSemantics()
+    {
+        var setting = PowerPlanTools.Setting("cpu-max-dc");
+        var source = setting.Setting + "\nMinimum 0x00000001\nMaximum 0x00000064\nAC 0x00000064\nDC 0x00000032";
+        var original = PowerPlanTools.ParseSetting(source, setting);
+        var changed = PowerPlanTools.ParseSetting(source.Replace("DC 0x00000032", "DC 0x00000031", StringComparison.Ordinal), setting);
+        Assert.AreEqual(50u, PowerPlanTools.Value(original, setting.Id)); Assert.AreEqual(100u, PowerPlanTools.Other(original, setting.Id));
+        Assert.AreEqual(original.Fingerprint, changed.Fingerprint);
+        Assert.AreEqual(PowerPlanTools.VerificationSignature(source, setting), PowerPlanTools.VerificationSignature(source.Replace("DC 0x00000032", "DC 0x00000031", StringComparison.Ordinal), setting));
+        Assert.AreNotEqual(original.Fingerprint, PowerPlanTools.ParseSetting(source.Replace("AC 0x00000064", "AC 0x00000063", StringComparison.Ordinal), setting).Fingerprint);
+        var receipt = new PowerReceipt(1, "Setting", Guid.NewGuid(), Guid.NewGuid(), "", "", setting.Id, original, 49, DateTimeOffset.UtcNow, true);
+        PowerPlanTools.Validate(receipt); Assert.Throws<IOException>(() => PowerPlanTools.Validate(receipt with { After = 101 }));
+    }
+    [TestMethod]
     public void EffectProposalRequiresOriginalValueAndDoesNotRaiseAnExistingCpuLimit()
     {
         var visual = new TweakRow(WindowsTweaks.Definition("file-extensions"), new(true, 0, new string('A', 64), "Supplied only"));

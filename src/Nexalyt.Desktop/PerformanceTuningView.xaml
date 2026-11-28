@@ -91,8 +91,8 @@
             </ScrollViewer></Border>
             <Border Style="{DynamicResource DeepCard}" Margin="12,0,0,0" Grid.Column="1" VerticalAlignment="Stretch" Padding="18">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
-                <TextBlock Text="Thông số nâng cao · AC (cắm điện)" FontSize="18" FontWeight="SemiBold" Foreground="#EEF5FF" TextWrapping="Wrap" />
-                <TextBlock Text="Chỉ sửa giá trị khi cắm điện (AC). Giá trị pin (DC) giữ nguyên. Đọc AC/DC trước khi xem trước." Margin="0,8,0,12" TextWrapping="Wrap" FontSize="12" />
+                <TextBlock Text="Thông số nâng cao · cắm điện / pin" FontSize="18" FontWeight="SemiBold" Foreground="#EEF5FF" TextWrapping="Wrap" />
+                <TextBlock Text="Chọn đúng mục AC (cắm điện) hoặc DC (pin). Chỉ nguồn đã chọn thay đổi; nguồn còn lại giữ nguyên. Đọc AC/DC trước khi xem trước." Margin="0,8,0,12" TextWrapping="Wrap" FontSize="12" />
                 <ComboBox ItemsSource="{Binding PowerSettings}" SelectedItem="{Binding PowerSetting,Mode=TwoWay}" DisplayMemberPath="Name" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" AutomationProperties.Name="Thông số nguồn được hỗ trợ" />
                 <WrapPanel Margin="0,10,0,8">
                   <TextBlock Text="Giá trị mới" VerticalAlignment="Center" Margin="0,0,10,0" TextWrapping="Wrap" />

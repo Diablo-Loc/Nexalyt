@@ -914,3 +914,18 @@ DC power values. Broader vendor/app/autorun coverage and cross-Windows/OEM effec
 remain conditional. No Phase 05 closure or transition to deepening Phase 04 yet.
 
 Delivered Release UI DLL SHA-256: 839ED5D590A918889D644BC4B1156556553C629232AE21AD7BF352677E8AEA4D. Installed file matched after backup/replacement; telemetry/collector files were preserved. The last WPF filter observation preceded only checkpoint sample-size reporting refinements, whose exact-source owned tests passed.
+
+## Phase 05 follow-up: DC channel, 2026-11-28
+
+The fixed Power Plan editor now exposes 10 AC and 10 DC choices using the same
+GUIDs and executor. Receipt SettingId determines the source; no new receipt fields
+or change to legacy AC fingerprints. DC masks only DC in fingerprints and full-plan
+verification, preserves AC, validates the selected channel and its CPU min/max,
+uses fixed /setdcvalueindex and restores the original selected value. Preview and
+restore confirmations identify the source. No automatic profile adds DC permission.
+Release build passed; 10 tuning tests passed, including supplied DC parser/masking,
+untouched-AC checks and invalid-target rejection. No actual plan was changed or
+owned plan created. Runtime DC apply/restore remains unqualified.
+
+HKLM tweaks and per-application GPU editing are NOT implemented by this DC
+increment. They remain active follow-up scope; Phase 05 stays In Progress, no tag/push.
