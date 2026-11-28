@@ -1,5 +1,6 @@
 using System.IO;
 using System.Security.Cryptography;
+using Microsoft.Win32;
 using Nexalyt.Desktop;
 
 namespace Nexalyt.Tests;
@@ -7,6 +8,57 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class AutoMaintenanceTests
 {
+    [TestMethod]
+    public async Task SmartProfileRoundtripUsesExistingTweakReceiptAndOwnedRecovery()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var path = @"Software\Nexalyt.Tests\Smart-" + Guid.NewGuid().ToString("N");
+        using var registry = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        try
+        {
+            using var key = registry.CreateSubKey(path, true); key.SetValue("AutoGameModeEnabled", 0, RegistryValueKind.DWord); key.SetValue("Control", "keep");
+            var ledger = Path.Combine(root, "ledger"); var scope = AutoMaintenance.Save(ledger, false, "Gaming", true);
+            Assert.AreEqual(scope, AutoMaintenance.Load(ledger)); Assert.AreEqual(2, scope.Version);
+            var receipt = new TweakReceipt(1, "game-mode", WindowsTweaks.ReadCore(key, "AutoGameModeEnabled"), 1, DateTimeOffset.UtcNow);
+            var approval = new AutoApproval(scope, receipt, null, null, "Owned fixture only", false); Assert.IsFalse(approval.NeedsConfirmation);
+            var snapshot = new MaintenanceSnapshot(DateTimeOffset.UtcNow, "owned", 1000, 500, [], []);
+            var result = await AutoMaintenance.RunCoreAsync(scope, _ => Task.FromResult(snapshot), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None,
+                readSpace: _ => (1000, 490), approval: approval, ownedTweakFixture: key);
+            Assert.AreEqual("Completed", result.State, result.Details); Assert.AreEqual(1, result.Adjusted); Assert.AreEqual(0, result.Deleted);
+            Assert.AreEqual(500L, result.AvailableBefore); Assert.AreEqual(490L, result.AvailableAfter); StringAssert.Contains(result.Measurements, "không quy toàn bộ");
+            Assert.AreEqual(1, key.GetValue("AutoGameModeEnabled")); Assert.AreEqual(receipt, WindowsTweaks.Pending(ledger).Single());
+            Assert.AreEqual("Completed", WindowsTweaks.Change(receipt, true, ledger, key).State); Assert.AreEqual(0, key.GetValue("AutoGameModeEnabled")); Assert.AreEqual("keep", key.GetValue("Control"));
+            Assert.AreEqual(0, WindowsTweaks.Pending(ledger).Count);
+        }
+        finally { registry.DeleteSubKeyTree(path, false); SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public async Task SmartMissingConfirmationStopsBeforeCleanerAndUnavailableMeasurementIsNotInvented()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(root, "ledger"); var scope = AutoMaintenance.Save(ledger, true, "Expert", false, Guid.NewGuid()); var scans = 0;
+            var blocked = await AutoMaintenance.RunCoreAsync(scope, _ => { scans++; return Scan(root, CancellationToken.None); }, _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None);
+            Assert.AreEqual("Failed", blocked.State); Assert.AreEqual(0, scans); Assert.AreEqual(0, blocked.Deleted);
+            var receipt = new PowerReceipt(1, "Switch", scope.PowerPlan!.Value, Guid.NewGuid(), new string('A', 64), new string('B', 64), "", null, 0, DateTimeOffset.UtcNow);
+            var approval = new AutoApproval(scope, null, receipt, null, "Supplied only", false); Assert.IsTrue(approval.NeedsConfirmation);
+            Assert.Throws<IOException>(() => AutoMaintenance.ValidateApproval(scope, approval));
+            AutoMaintenance.ValidateApproval(scope, approval with { Confirmed = true });
+            Assert.Throws<IOException>(() => AutoMaintenance.Save(ledger, true, "Chỉ kiểm tra"));
+            var inspect = AutoMaintenance.Save(ledger, false, "Chỉ kiểm tra");
+            var snapshot = new MaintenanceSnapshot(DateTimeOffset.UtcNow, "owned", 1000, 500, [], []);
+            var result = await AutoMaintenance.RunCoreAsync(inspect, _ => Task.FromResult(snapshot), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None,
+                readSpace: _ => throw new IOException("Owned unavailable probe"));
+            Assert.IsNull(result.AvailableAfter); StringAssert.Contains(result.Measurements, "Chưa đủ số đo"); Assert.AreEqual(0, result.Adjusted); Assert.IsTrue(result.JournalVerified);
+            var row = FileRow(root, "owned-smart.tmp");
+            var partialScope = AutoMaintenance.Save(ledger, true, "Expert", powerPlan: Guid.NewGuid());
+            var unavailable = new AutoApproval(partialScope, null, null, null, "Owned test: selected plan unavailable; skipped", true);
+            var partial = await AutoMaintenance.RunCoreAsync(partialScope, token => Scan(root, token), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None, approval: unavailable);
+            Assert.AreEqual("Partial", partial.State, partial.Details); Assert.AreEqual(1, partial.Deleted); Assert.AreEqual(0, partial.Adjusted);
+            Assert.IsFalse(System.IO.File.Exists(Path.Combine(root, row.Name))); Assert.IsTrue(partial.JournalVerified);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
     private sealed class InlineProgress(Action<AutoStep> action) : IProgress<AutoStep> { public void Report(AutoStep value) => action(value); }
     private static MaintenanceFile FileRow(string root, string name, int bytes = 8192, int days = 40)
     {

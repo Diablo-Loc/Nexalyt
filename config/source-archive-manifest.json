@@ -301,6 +301,7 @@
     "tests/Nexalyt.Tests/PerformanceTuningTests.cs",
     "docs/PHASE05C-SERVICES-AUTORUNS.md",
     "docs/PHASE05D-TWEAKS-PERFORMANCE.md",
+    "docs/PHASE05E-SMART-OPTIMIZE.md",
     "src/Nexalyt.Desktop/ScheduledTasks.cs",
     "src/Nexalyt.Desktop/ScheduledTasksViewModel.cs",
     "tests/Nexalyt.Tests/ScheduledTasksTests.cs"

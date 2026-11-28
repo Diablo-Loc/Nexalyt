@@ -64,7 +64,13 @@ public partial class MaintenanceView : UserControl
     }
     private async void LoadAutoScope(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is not null) { await _model.LoadAutoScopeAsync(); } }
     private async void SaveAutoScope(object sender, RoutedEventArgs args) => await _model.SaveAutoScopeAsync();
-    private async void StartAuto(object sender, RoutedEventArgs args) => await _model.StartAutoAsync();
+    private async void StartAuto(object sender, RoutedEventArgs args)
+    {
+        var approval = await _model.PreviewAutoAsync(); if (approval is null) { return; }
+        if (approval.NeedsConfirmation && MessageBox.Show(Window.GetWindow(this), approval.Notes + "\n\nChỉ thực hiện đúng phạm vi trên, lưu gốc và nhật ký từng tác vụ. Dịch vụ có thể yêu cầu UAC riêng. Không tự khởi động lại; hủy dừng trước mục tiếp theo. Khôi phục theo từng tác vụ, không hứa Undo toàn bộ.\n\nTiếp tục lượt này?", "Xem trước Smart Optimize", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
+        await _model.StartAutoAsync(approval with { Confirmed = approval.NeedsConfirmation });
+    }
+    private async void ReadAutoPower(object sender, RoutedEventArgs args) => await _model.ReadPowerAsync();
     private void CancelAuto(object sender, RoutedEventArgs args) => _model.CancelScan();
     private async void Scan(object sender, RoutedEventArgs args) => await _model.ScanAsync();
     private void CancelScan(object sender, RoutedEventArgs args) => _model.CancelScan();

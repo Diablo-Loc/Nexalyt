@@ -56,9 +56,11 @@ function Assert-NexalytNativeSource {
     }
     # Phase05A owner scope: selected Deep Storage file preview reuses held-handle Cleaner; all native bindings unchanged. Phase04 defaults/automatic grant unchanged; no folder deletion or elevation.
     # Owner-approved 05B: encrypted selected-file backup before held deletion; CreateNew restore, no overwrites, ADS/size/state guards. Existing imports only.
+    # Phase05E: versioned task-specific profiles reuse fixed Game Mode/Power Plan/service executors and history;
+    # separate per-run Power Plan/service confirmation, ordinary UI, no implicit Temp grant; owned fixture key only in tests.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
-        'src/Nexalyt.Desktop/AutoMaintenance.cs' = '0193BDBF4451C6E5A0792C3A38EBA1A2BB0E42E0ECFBD240383A9C5ECE28847E'
+        'src/Nexalyt.Desktop/AutoMaintenance.cs' = '614F07ED8D9820E12C05E5E126E756DB73A9B539E515749AD334028264A7C238'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'C0FD762D70E2C58921A33F36EFF5C44B34437F0A07E3F0B44B17C0C77E3F92C0'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'

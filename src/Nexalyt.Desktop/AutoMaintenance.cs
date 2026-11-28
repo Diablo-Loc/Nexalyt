@@ -1,14 +1,25 @@
 using System.IO;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Win32;
 
 namespace Nexalyt.Desktop;
 
-internal sealed record AutoScope(int Version, bool AllowTemp, Guid Revision, long Sequence = 0)
+internal sealed record AutoScope(int Version, bool AllowTemp, Guid Revision, long Sequence = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Profile = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool GameMode = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PowerPlan = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Services = null)
 {
     internal static AutoScope Default => new(1, false, Guid.Empty);
+}
+internal sealed record AutoApproval(AutoScope Scope, TweakReceipt? Tweak, PowerReceipt? Power, ServiceProfilePreview? Services, string Notes, bool Unavailable)
+{
+    public bool NeedsConfirmation => Power is not null || Services is { Receipts.Length: > 0 };
+    public bool Confirmed { get; init; }
 }
 internal sealed record AutoStep(int Index, string Title, string State, string Detail)
 {
@@ -16,7 +27,16 @@ internal sealed record AutoStep(int Index, string Title, string State, string De
     public string Accent => State switch { "Failed" or "RecoveryRequired" or "Chưa xác minh" => "#FF929A", "Partial" or "Một phần" => "#EBC579", "Completed" or "Hoàn thành" or "Đã lưu" => "#62DFB9", "Cancelled" or "Bỏ qua" or "Chờ" => "#A2B7CA", _ => "#79DAE9" };
 }
 internal sealed record AutoResult(string State, int Deleted, int Skipped, int Failed, long LogicalBytes, long AllocatedBytes,
-    bool JournalVerified, string Summary, string Details, IReadOnlyList<AutoStep> Steps);
+    bool JournalVerified, string Summary, string Details, IReadOnlyList<AutoStep> Steps)
+{
+    public double ElapsedSeconds { get; init; }
+    public long? AvailableBefore { get; init; }
+    public long? AvailableAfter { get; init; }
+    public int Adjusted { get; init; }
+    public string Measurements => AvailableBefore is { } before && AvailableAfter is { } after
+        ? $"Trống ổ Windows: {MaintenanceInspection.Size(before)} → {MaintenanceInspection.Size(after)} · chênh lệch quan sát {MaintenanceInspection.Size(after - before)}. Bao gồm hoạt động ứng dụng khác; không quy toàn bộ cho Nexalyt."
+        : "Chưa đủ số đo dung lượng trống trước/sau; chỉ dùng kết quả xóa từng tệp đã xác minh.";
+}
 // Fixed workflow over existing scanner/preview/executor/history. No second cleaner or automatic privileged actions.
 internal static class AutoMaintenance
 {
@@ -26,6 +46,17 @@ internal static class AutoMaintenance
     private static readonly JsonSerializerOptions Json = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 4 };
     internal static string Digest(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private const string ScopeMarker = "AutoScope:";
+    internal static readonly string[] Profiles = ["Chỉ kiểm tra", "Cân bằng", "Gaming", "Expert"];
+    internal static void ValidateScope(AutoScope scope)
+    {
+        if (scope.Sequence < 0 || scope.Sequence == long.MaxValue || scope.Revision == Guid.Empty && scope.Sequence != 0 || scope.Revision != Guid.Empty && scope.Sequence == 0 ||
+            scope.Version is not (1 or 2) || scope.Version == 1 && (scope.Profile is not null || scope.GameMode || scope.PowerPlan is not null || scope.Services is not null) ||
+            scope.Version == 2 && (scope.Profile is null || !Profiles.Contains(scope.Profile, StringComparer.Ordinal)) ||
+            scope.Profile == "Chỉ kiểm tra" && (scope.AllowTemp || scope.GameMode || scope.PowerPlan is not null || scope.Services is not null) ||
+            scope.Profile == "Cân bằng" && (scope.GameMode || scope.PowerPlan is not null || scope.Services is not null) ||
+            scope.PowerPlan == Guid.Empty || scope.Services is not null && !ServiceProfilePlans.Known(scope.Services))
+        { throw new IOException("Phạm vi hồ sơ tự động không hợp lệ; không dùng lại quyền thay đổi."); }
+    }
     private static List<(AutoScope Scope, bool Complete)> Scopes(string directory)
     {
         var results = new List<(AutoScope, bool)>();
@@ -34,7 +65,8 @@ internal static class AutoMaintenance
             var text = entry.Evidence; var offset = text.IndexOf(ScopeMarker, StringComparison.Ordinal);
             if (offset >= 0) { text = text[(offset + ScopeMarker.Length)..]; }
             var scope = JsonSerializer.Deserialize<AutoScope>(text, Json);
-            if (scope is not { Version: 1, Sequence: > 0 and < long.MaxValue } || scope.Revision == Guid.Empty) { throw new IOException("Cấu hình tự động chưa xác minh; không dùng lại quyền xóa cũ."); }
+            if (scope is null || scope.Sequence is <= 0 or long.MaxValue || scope.Revision == Guid.Empty) { throw new IOException("Cấu hình tự động chưa xác minh; không dùng lại quyền xóa cũ."); }
+            ValidateScope(scope);
             results.Add((scope, entry.State == "Completed"));
         }
         return results;
@@ -46,13 +78,14 @@ internal static class AutoMaintenance
         if (!newest.Complete || scopes.Count(entry => entry.Scope.Sequence == newest.Scope.Sequence) != 1) { throw new IOException("Cấu hình tự động mới nhất chưa xác minh; lưu lại phạm vi trước khi chạy."); }
         return newest.Scope;
     }
-    internal static AutoScope Save(string directory, bool allowTemp)
+    internal static AutoScope Save(string directory, bool allowTemp, string? profile = null, bool gameMode = false, Guid? powerPlan = null, string? services = null)
     {
         var id = Guid.NewGuid();
-        using var journal = new MaintenanceJournal(directory, id, ProfileAction, Digest($"AutoProfile/v1|{id:N}|{allowTemp}"));
+        ValidateScope(new(profile is null ? 1 : 2, allowTemp, id, 1, profile, gameMode, powerPlan, services));
+        using var journal = new MaintenanceJournal(directory, id, ProfileAction, Digest($"AutoProfile/v2|{id:N}|{allowTemp}|{profile}|{gameMode}|{powerPlan}|{services}"));
         // Existing global journal lock serializes configuration generations, independent of wall-clock changes.
         var existing = Scopes(directory); var sequence = existing.Count == 0 ? 1 : checked(existing.Max(entry => entry.Scope.Sequence) + 1);
-        var scope = new AutoScope(1, allowTemp, id, sequence); var text = JsonSerializer.Serialize(scope);
+        var scope = new AutoScope(profile is null ? 1 : 2, allowTemp, id, sequence, profile, gameMode, powerPlan, services); ValidateScope(scope); var text = JsonSerializer.Serialize(scope);
         journal.Append("Authorized", ScopeMarker + text);
         journal.Append("Completed", text); return scope;
     }
@@ -61,12 +94,14 @@ internal static class AutoMaintenance
         try
         {
             var scope = JsonSerializer.Deserialize<AutoScope>(evidence, Json);
-            return scope is { Version: 1 } ? scope.AllowTemp
+            if (scope is null) { return "Cấu hình chưa đọc được."; } ValidateScope(scope);
+            if (scope.Version == 2) { return $"Hồ sơ {scope.Profile} · Temp: {scope.AllowTemp} · Game Mode: {scope.GameMode} · Power Plan: {(scope.PowerPlan is null ? "giữ nguyên" : "xác nhận riêng mỗi lượt")} · dịch vụ: {scope.Services ?? "giữ nguyên"}. Không cấp quyền tác vụ ngoài danh sách."; }
+            return scope.Version == 1 ? scope.AllowTemp
                 ? "Đã lưu quyền dọn Temp tự động: .tmp/.temp ở gốc Temp tài khoản, ít nhất 30 ngày; tối đa 40 tệp / 256 MiB. Không Undo; tác vụ rủi ro giữ nguyên."
                 : "Đã lưu chế độ chỉ kiểm tra; không cấp quyền xóa tự động."
                 : "Cấu hình thuộc phiên bản chưa được hỗ trợ; không tự sử dụng quyền xóa.";
         }
-        catch (JsonException) { return evidence; }
+        catch (Exception error) when (error is JsonException or IOException) { return "Cấu hình chưa được hỗ trợ/xác minh; không tự áp dụng."; }
     }
     internal static bool ValidAuthority(string authority) => authority.StartsWith(Prefix, StringComparison.Ordinal) &&
         Guid.TryParseExact(authority[Prefix.Length..], "N", out var id) && id != Guid.Empty;
@@ -78,13 +113,99 @@ internal static class AutoMaintenance
     internal static bool Candidate(string group, string name, long bytes, DateTimeOffset modified, DateTimeOffset now) =>
         group == "Temp tài khoản" && CleanerFileAccess.Component(name) && Path.GetExtension(name).ToLowerInvariant() is ".tmp" or ".temp" &&
         bytes is >= 0 and <= MaximumBytes && modified <= now.AddDays(-30);
-    internal static Task<AutoResult> RunAsync(AutoScope expected, IProgress<AutoStep> progress, CancellationToken token) =>
-        RunCoreAsync(expected, MaintenanceInspection.ScanAutoAsync, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, progress, token);
+    internal static async Task<AutoApproval> PreviewExtras(AutoScope scope, string root, CancellationToken token)
+    {
+        ValidateScope(scope); if (Load(root) != scope) { throw new IOException("Hồ sơ đã đổi; tải lại trước khi chạy."); }
+        TweakReceipt? tweak = null; PowerReceipt? power = null; ServiceProfilePreview? services = null; var notes = new List<string>(); var unavailable = false;
+        async Task Inspect(string title, Func<Task> read)
+        {
+            token.ThrowIfCancellationRequested();
+            try { await read(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or CryptographicException or JsonException or System.ComponentModel.Win32Exception)
+            { unavailable = true; notes.Add(title + ": bỏ qua vì chưa đủ nguồn/quyền/định danh; không tự nâng quyền."); }
+        }
+        if (scope.GameMode)
+        {
+            await Inspect("Game Mode", () =>
+            {
+                var row = WindowsTweaks.Read().Single(r => r.Definition.Id == "game-mode");
+                if (!row.State.Supported) { throw new IOException("GameModeNotAdmitted"); }
+                if (row.State.Value == 1) { notes.Add("Game Mode: đã lưu bật; không cần đổi. Hiệu lực game không được suy từ cờ này."); }
+                else { tweak = new(1, "game-mode", row.State, 1, DateTimeOffset.UtcNow); WindowsTweaks.Validate(tweak); notes.Add("Bật Game Mode theo quyền đã lưu; lưu gốc để khôi phục."); }
+                return Task.CompletedTask;
+            });
+        }
+        if (scope.PowerPlan is { } plan)
+        {
+            await Inspect("Power Plan", async () =>
+            {
+                if (await PowerPlanTools.Active() == plan) { notes.Add("Power Plan đã được dùng; không kích hoạt lại."); }
+                else { power = await PowerPlanTools.Preview(plan, "Switch", "", 0); notes.Add("Xác nhận đổi gói nguồn " + power.BeforeActive + " → " + plan + "; lưu gốc, không chỉnh thông số AC/DC."); }
+            });
+        }
+        if (scope.Services is { } name)
+        {
+            await Inspect("Profile dịch vụ", () =>
+            {
+                services = ServiceProfilePlans.Build(ServiceProfilePlans.Load(root, name), ServiceCatalog.Read(token));
+                notes.Add(services.Receipts.Length == 0 ? "Profile dịch vụ: không có mục cần đổi; không tự thêm dịch vụ." : "Cần xác nhận profile dịch vụ " + name + ":\n" + services.Summary);
+                return Task.CompletedTask;
+            });
+        }
+        token.ThrowIfCancellationRequested(); return new(scope, tweak, power, services, string.Join('\n', notes), unavailable);
+    }
+    private static async Task<(string State, int Changed, string Detail)> ApplyExtras(AutoScope scope, AutoApproval approval, string root, RegistryKey? ownedTweakFixture, CancellationToken token)
+    {
+        var changed = 0; var details = new List<string> { approval.Notes };
+        void Current() { token.ThrowIfCancellationRequested(); if (Load(root) != scope) { throw new IOException("Quyền hồ sơ đã đổi; dừng trước thao tác kế tiếp."); } }
+        try
+        {
+            Current();
+            ValidateApproval(scope, approval);
+            if (!approval.Unavailable && scope.GameMode && approval.Tweak is null && WindowsTweaks.Read().Single(r => r.Definition.Id == "game-mode").State.Value != 1)
+            { return ("Partial", 0, "Game Mode đổi sau kiểm tra; giữ nguyên, đọc lại trước khi chạy."); }
+            if (!approval.Unavailable && scope.PowerPlan is { } selected && approval.Power is null && await PowerPlanTools.Active() != selected)
+            { return ("Partial", 0, "Gói nguồn đổi sau kiểm tra; không chuyển gói khi chưa xem trước/xác nhận."); }
+            if (approval.Tweak is { } tweak) { Current(); var result = WindowsTweaks.Change(tweak, false, root, ownedTweakFixture); if (result.State != "Completed") { return ("RecoveryRequired", changed, result.Evidence); } changed++; }
+            if (approval.Power is { } power) { Current(); var result = await PowerPlanTools.Change(power, false, root); if (result.State != "Completed") { return ("RecoveryRequired", changed, result.Evidence); } changed++; }
+            if (approval.Services is { } services)
+            {
+                foreach (var receipt in services.Receipts)
+                {
+                    Current();
+                    if (JsonSerializer.Serialize(ServiceProfilePlans.Load(root, services.Profile)) != JsonSerializer.Serialize(services.Settings)) { throw new IOException("ServiceProfileChanged"); }
+                    var result = await ServiceMaintenanceHelper.RunAsync(receipt, false);
+                    if (result.State != "Completed") { return (result.State is "RecoveryRequired" or "Unverified" ? "RecoveryRequired" : changed > 0 ? "Partial" : result.State, changed, result.Evidence); } changed++;
+                }
+            }
+            details.Add($"{changed} thao tác cấu hình đã đọc lại/xác minh. Khôi phục theo từng tác vụ trong Lịch sử; không có Undo toàn bộ hoặc cam kết tăng FPS.");
+            return (approval.Unavailable ? "Partial" : "Completed", changed, string.Join('\n', details));
+        }
+        catch (OperationCanceledException) { return (changed > 0 ? "Partial" : "Cancelled", changed, "Đã dừng trước tác vụ tiếp theo; các thao tác đã ghi giữ nhật ký khôi phục."); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or CryptographicException or JsonException or System.ComponentModel.Win32Exception)
+        { return ("RecoveryRequired", changed, "Chưa hoàn tất/xác minh tác vụ cấu hình; dừng tại đây, xem Lịch sử trước khi chạy lại. " + error.Message); }
+    }
+    internal static void ValidateApproval(AutoScope scope, AutoApproval approval)
+    {
+        ValidateScope(scope);
+        if (approval.Scope != scope || approval.NeedsConfirmation && !approval.Confirmed ||
+            approval.Tweak is { } t && (!scope.GameMode || t.Id != "game-mode" || t.After != 1) ||
+            approval.Power is { } p && (p.Operation != "Switch" || p.Plan != scope.PowerPlan) ||
+            approval.Services is { } s && (s.Profile != scope.Services || s.Settings.Profile != scope.Services))
+        { throw new IOException("AutoApprovalMismatchOrNotConfirmed"); }
+        if (approval.Tweak is { } tweak) { WindowsTweaks.Validate(tweak); }
+        if (approval.Power is { } power) { PowerPlanTools.Validate(power); }
+        if (approval.Services is { } services) { ServiceProfilePlans.Validate(services.Settings); foreach (var receipt in services.Receipts) { ServiceCatalog.Validate(receipt); } }
+    }
+    internal static Task<AutoResult> RunAsync(AutoScope expected, IProgress<AutoStep> progress, CancellationToken token, AutoApproval? approval = null) =>
+        RunCoreAsync(expected, MaintenanceInspection.ScanAutoAsync, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, progress, token, MaintenanceInspection.Space, approval);
     // Test delegates supply owned fixture sources only; production roots/store/scanner remain fixed above.
     internal static async Task<AutoResult> RunCoreAsync(AutoScope expected, Func<CancellationToken, Task<MaintenanceSnapshot>> scan,
-        Func<string, string> resolveRoot, string journalRoot, IProgress<AutoStep> progress, CancellationToken token)
+        Func<string, string> resolveRoot, string journalRoot, IProgress<AutoStep> progress, CancellationToken token,
+        Func<string, (long Capacity, long Available)>? readSpace = null, AutoApproval? approval = null, RegistryKey? ownedTweakFixture = null)
     {
-        var id = Guid.NewGuid(); var state = "Completed"; var deleted = 0; var skipped = 0; var failed = 0;
+        var clock = Stopwatch.StartNew(); MaintenanceSnapshot? observed = null; long? availableBefore = null, availableAfter = null;
+        var id = Guid.NewGuid(); var state = "Completed"; var deleted = 0; var skipped = 0; var failed = 0; var adjusted = 0;
         long logical = 0, allocated = 0; var details = new List<string>(); var summary = ""; var changed = false;
         var steps = new AutoStep?[4]; var stage = 0;
         string[] titles = ["Kiểm tra", "Chọn tác vụ", "Dọn Temp", "Kết quả & lịch sử"];
@@ -93,8 +214,10 @@ internal static class AutoMaintenance
         {
             token.ThrowIfCancellationRequested(); var scope = Load(journalRoot);
             if (scope != expected) { throw new IOException("Cấu hình đã đổi. Tải lại cấu hình trước khi bắt đầu."); }
+            if (scope.GameMode || scope.PowerPlan is not null || scope.Services is not null)
+            { if (approval is null) { throw new IOException("Thiếu bước kiểm tra/xác nhận tác vụ cấu hình; chưa thực hiện bất kỳ tác vụ nào."); } ValidateApproval(scope, approval); }
             Step(0, "Kiểm tra", "Đang chạy", "Chỉ đọc metadata Temp · tối đa 5.000 mục / 12 giây.");
-            var snapshot = await scan(token); token.ThrowIfCancellationRequested();
+            var snapshot = await scan(token); observed = snapshot; token.ThrowIfCancellationRequested();
             Step(0, "Kiểm tra", snapshot.Partial ? "Một phần" : "Hoàn thành", $"{snapshot.Groups.Sum(row => row.Files)} tệp đã quan sát; không suy ra mọi tệp có thể xóa.");
             details.AddRange(snapshot.Groups.Take(8).Select(row => row.Group + ": " + row.State));
             if (snapshot.Partial) { state = "Partial"; }
@@ -137,11 +260,35 @@ internal static class AutoMaintenance
                     }
                 }
             }
+            if (approval is not null && (state is "Completed" or "Partial" or "Skipped") && (scope.GameMode || scope.PowerPlan is not null || scope.Services is not null))
+            {
+                token.ThrowIfCancellationRequested(); Step(2, "Thực hiện phạm vi đã duyệt", "Đang chạy", "Tái sử dụng Windows Tweaks, Power Plan và profile dịch vụ; UAC vẫn cần bạn xác nhận khi Windows yêu cầu.");
+                var extra = await ApplyExtras(scope, approval, journalRoot, ownedTweakFixture, token); adjusted = extra.Changed; changed |= adjusted > 0; details.Add(extra.Detail);
+                if (extra.State != "Completed") { state = (extra.State is "Cancelled" or "Failed") && changed ? "Partial" : extra.State; }
+                else if (adjusted > 0 && state == "Skipped") { state = "Completed"; }
+                summary += $" {adjusted} thay đổi cấu hình đã xác minh. Không tự dọn Bin/cache, Repair hoặc Startup.";
+                Step(2, "Thực hiện phạm vi đã duyệt", state, extra.Detail);
+            }
         }
         catch (OperationCanceledException)
         { state = changed ? "Partial" : "Cancelled"; summary = changed ? "Đã dừng sau một phần tác vụ; giữ nguyên số tệp đã xác nhận xóa." : "Đã hủy; không có tệp nào được xác nhận xóa."; Step(stage, titles[stage], state, summary); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or CryptographicException or JsonException or ArgumentException)
         { state = changed ? "RecoveryRequired" : "Failed"; summary = "Chưa hoàn tất/xác minh. Không tự nâng quyền hoặc chạy lại."; details.Add(error.Message); Step(stage, titles[stage], state, summary); }
+        if (readSpace is not null && observed is { Capacity: > 0, Available: >= 0 } observation && observation.Available <= observation.Capacity)
+        {
+            availableBefore = observation.Available;
+            try
+            {
+                var after = readSpace(observation.Volume);
+                if (after.Capacity == observation.Capacity && after.Available >= 0 && after.Available <= after.Capacity) { availableAfter = after.Available; }
+                else { details.Add("Dung lượng sau: chưa xác minh cùng dung lượng ổ; không báo chênh lệch."); }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+            { details.Add("Dung lượng sau chưa đọc được; không thay thế kết quả dọn từng tệp bằng ước tính."); }
+        }
+        var measurements = new AutoResult(state, deleted, skipped, failed, logical, allocated, false, summary, "", [])
+        { AvailableBefore = availableBefore, AvailableAfter = availableAfter };
+        details.Add(measurements.Measurements);
         var verified = false;
         try
         {
@@ -150,7 +297,8 @@ internal static class AutoMaintenance
             using var journal = new MaintenanceJournal(journalRoot, id, "Auto Maintenance", Digest($"Auto/v1|{id:N}|{expected}"));
             journal.Append("Started", "Tổng kết lượt tự động; tác động dọn tệp có nhật ký riêng trước tác động.");
             var evidence = $"{state}: {summary}\nĐã xóa {deleted}; bỏ qua {skipped}; lỗi/chưa rõ {failed}; nội dung {logical} bytes; allocation {allocated} bytes. Không khẳng định toàn bộ allocation là dung lượng trống toàn ổ tăng. Không Undo.\n" + string.Join('\n', details);
-            journal.Append(state is "Completed" or "Partial" or "Cancelled" or "Failed" or "Skipped" ? state : "RecoveryRequired", evidence[..Math.Min(evidence.Length, 2900)]);
+            if (evidence.Length > 2900) { evidence = evidence[..2750] + "\nĐã rút gọn tổng kết; nhật ký từng tác vụ giữ bằng chứng và trạng thái khôi phục riêng."; }
+            journal.Append(state is "Completed" or "Partial" or "Cancelled" or "Failed" or "Skipped" ? state : "RecoveryRequired", evidence);
             verified = true; Step(3, "Kết quả & lịch sử", "Đã lưu", "Nhật ký bảo trì đã ghi bền vững.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or System.Security.SecurityException)
@@ -161,6 +309,7 @@ internal static class AutoMaintenance
             steps[index] ??= new(index, titles[index], "Bỏ qua", "Không chạy trong lượt này.");
             if (steps[index]!.State is "Đang chạy" or "Đang ghi") { steps[index] = steps[index]! with { State = state == "Cancelled" ? "Đã dừng" : "Chưa hoàn tất" }; }
         }
-        return new(state, deleted, skipped, failed, logical, allocated, verified, summary, string.Join('\n', details), steps.Select(step => step!).ToArray());
+        return new(state, deleted, skipped, failed, logical, allocated, verified, summary, string.Join('\n', details), steps.Select(step => step!).ToArray())
+        { ElapsedSeconds = clock.Elapsed.TotalSeconds, AvailableBefore = availableBefore, AvailableAfter = availableAfter, Adjusted = adjusted };
     }
 }

@@ -10,20 +10,50 @@ internal sealed partial class MaintenanceViewModel
     private long _autoGeneration;
     private AutoScope _autoScope = AutoScope.Default;
     private bool _autoScopeLoaded, _autoScopeValid, _autoDirty, _autoAllowTemp;
+    private string _autoProfile = "Chỉ kiểm tra";
+    private bool _autoGameMode, _autoPowerEnabled, _autoServicesEnabled;
+    private PowerPlanRow? _autoPowerPlan;
+    private string _autoServicesProfile = "Cân bằng";
+    public IReadOnlyList<string> AutoPresets { get; } = AutoMaintenance.Profiles;
+    public int AutoPreset
+    {
+        get => Array.IndexOf(AutoMaintenance.Profiles, _autoProfile);
+        set
+        {
+            if (_busy || value < 0 || value >= AutoPresets.Count || _autoProfile == AutoPresets[value]) { return; }
+            _autoProfile = AutoPresets[value];
+            if (_autoProfile == "Chỉ kiểm tra") { _autoAllowTemp = false; }
+            if (!AutoExpertOptions) { _autoGameMode = false; _autoPowerEnabled = false; _autoServicesEnabled = false; }
+            AutoDraftChanged();
+        }
+    }
+    public bool AutoExpertOptions => _autoProfile is "Gaming" or "Expert";
+    public bool AutoGameMode { get => _autoGameMode; set { if (!_busy && AutoExpertOptions && _autoGameMode != value) { _autoGameMode = value; AutoDraftChanged(); } } }
+    public bool AutoPowerEnabled { get => _autoPowerEnabled; set { if (!_busy && AutoExpertOptions && _autoPowerEnabled != value) { _autoPowerEnabled = value; AutoDraftChanged(); } } }
+    public bool AutoServicesEnabled { get => _autoServicesEnabled; set { if (!_busy && AutoExpertOptions && _autoServicesEnabled != value) { _autoServicesEnabled = value; AutoDraftChanged(); } } }
+    public PowerPlanRow? AutoPowerPlan { get => _autoPowerPlan; set { if (!_busy && !Equals(_autoPowerPlan, value)) { _autoPowerPlan = value; AutoDraftChanged(); } } }
+    public string AutoServicesProfile { get => _autoServicesProfile; set { if (!_busy && ServiceProfilePlans.Known(value) && _autoServicesProfile != value) { _autoServicesProfile = value; AutoDraftChanged(); } } }
+    public IReadOnlyList<string> AutoServicesProfiles { get; } = ["Cân bằng", "Gaming"];
+    private void AutoDraftChanged()
+    {
+        _autoDirty = true;
+        foreach (var name in new[] { nameof(AutoPreset), nameof(AutoAllowTemp), nameof(AutoExpertOptions), nameof(AutoGameMode), nameof(AutoPowerEnabled), nameof(AutoServicesEnabled), nameof(AutoPowerPlan), nameof(AutoServicesProfile), nameof(AutoProfileSummary), nameof(CanAutoStart) }) { Changed(name); }
+    }
     public bool AutoAllowTemp
     {
         get => _autoAllowTemp;
-        set { if (_busy) { return; } _autoAllowTemp = value; _autoDirty = value != _autoScope.AllowTemp; Changed(); Changed(nameof(CanAutoStart)); Changed(nameof(AutoProfileSummary)); }
+        set { if (_busy || _autoAllowTemp == value) { return; } _autoAllowTemp = value; if (value && _autoProfile == "Chỉ kiểm tra") { _autoProfile = "Cân bằng"; } AutoDraftChanged(); }
     }
     private bool _autoConfigExpanded = true;
     public bool AutoConfigExpanded { get => _autoConfigExpanded; set { _autoConfigExpanded = value; Changed(); } }
     public bool AutoRunning { get; private set; }
     public bool CanAutoStart => CanManage && _autoScopeLoaded && _autoScopeValid && !_autoDirty;
     public bool CanAutoCancel => AutoRunning && _scan is { IsCancellationRequested: false };
-    public string AutoProfileSummary => _autoDirty ? "Cấu hình đã đổi · lưu phạm vi trước khi bắt đầu" : !_autoScopeValid ? "Chưa xác minh được cấu hình tự động" : _autoScope.AllowTemp ? "Đã cho phép dọn Temp trong phạm vi đã lưu" : "Chỉ kiểm tra · chưa cấp quyền xóa tự động";
+    public string AutoProfileSummary => _autoDirty ? "Cấu hình đã đổi · lưu phạm vi trước khi bắt đầu" : !_autoScopeValid ? "Chưa xác minh được cấu hình tự động" : $"{_autoProfile} · " + (_autoScope.AllowTemp ? "đã cho phép Temp có giới hạn" : "giữ nguyên tệp") + (_autoScope.GameMode ? " · bật Game Mode khi cần" : "") + (_autoScope.PowerPlan is not null || _autoScope.Services is not null ? " · tác vụ nâng cao cần xác nhận riêng" : "");
     public string AutoStatus { get; private set; } = "Sẵn sàng kiểm tra. Không tự thay đổi Windows.";
     public string AutoReport { get; private set; } = "Chưa chạy lượt làm mới nào trong lần mở này.";
     public string AutoDetails { get; private set; } = "Kết quả chi tiết sẽ xuất hiện sau khi chạy.";
+    public string AutoMeasurements { get; private set; } = "Chưa có lượt chạy để đối chiếu trước/sau. Không tự đo FPS hoặc thay Power Plan.";
     public ObservableCollection<AutoStep> AutoSteps { get; } =
     [new(0, "Kiểm tra", "Chờ", "Đọc metadata trong phạm vi hỗ trợ"), new(1, "Chọn tác vụ", "Chờ", "Chỉ chọn việc cần thiết, đã được phép"),
      new(2, "Dọn Temp", "Chờ", "Giữ nguyên nếu chưa được cấp phép"), new(3, "Kết quả & lịch sử", "Chờ", "Kiểm chứng và lưu kết quả")];
@@ -33,20 +63,32 @@ internal sealed partial class MaintenanceViewModel
         try
         {
             _autoScope = await Task.Run(() => AutoMaintenance.Load(MaintenanceJournal.DefaultRoot));
-            _autoAllowTemp = _autoScope.AllowTemp; _autoScopeValid = true; AutoConfigExpanded = _autoScope.Revision == Guid.Empty;
+            _autoAllowTemp = _autoScope.AllowTemp; _autoProfile = _autoScope.Profile ?? (_autoScope.AllowTemp ? "Cân bằng" : "Chỉ kiểm tra");
+            _autoGameMode = _autoScope.GameMode; _autoPowerEnabled = _autoScope.PowerPlan is not null; _autoServicesEnabled = _autoScope.Services is not null; _autoServicesProfile = _autoScope.Services ?? "Cân bằng";
+            if (_autoPowerEnabled)
+            {
+                try { PowerPlans = await Task.Run(PowerPlanTools.List); _autoPowerPlan = PowerPlans.SingleOrDefault(p => p.Id == _autoScope.PowerPlan); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
+                { PowerPlans = []; _autoPowerPlan = null; }
+                if (_autoPowerPlan is null) { AutoStatus = "Hồ sơ đã đọc; Power Plan đã lưu chưa khả dụng. Sẽ bỏ qua nguồn thiếu, không chọn gói thay thế."; }
+                Changed(nameof(PowerPlans));
+            }
+            _autoScopeValid = true; _autoDirty = false; AutoConfigExpanded = _autoScope.Revision == Guid.Empty;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.Security.SecurityException)
-        { _autoScope = AutoScope.Default; _autoAllowTemp = false; _autoScopeValid = false; AutoStatus = "Chưa đọc/xác minh được cấu hình hoặc lịch sử. Không tự dùng quyền xóa cũ; vẫn có thể kiểm tra chỉ đọc ở Dọn dẹp."; }
-        _autoScopeLoaded = true; Changed(nameof(AutoAllowTemp)); Changed(nameof(AutoProfileSummary)); Changed(nameof(CanAutoStart)); Changed(nameof(AutoStatus));
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
+        { _autoScope = AutoScope.Default; _autoAllowTemp = false; _autoProfile = "Chỉ kiểm tra"; _autoGameMode = false; _autoPowerEnabled = false; _autoServicesEnabled = false; _autoPowerPlan = null; _autoScopeValid = false; AutoStatus = "Chưa đọc/xác minh được cấu hình hoặc lịch sử. Không tự dùng quyền xóa cũ; vẫn có thể kiểm tra chỉ đọc ở Dọn dẹp."; }
+        _autoScopeLoaded = true; foreach (var name in new[] { nameof(AutoAllowTemp), nameof(AutoPreset), nameof(AutoExpertOptions), nameof(AutoGameMode), nameof(AutoPowerEnabled), nameof(AutoServicesEnabled), nameof(AutoPowerPlan), nameof(AutoServicesProfile), nameof(AutoProfileSummary), nameof(CanAutoStart), nameof(AutoStatus) }) { Changed(name); }
     }
     internal async Task SaveAutoScopeAsync()
     {
-        if (!CanManage) { return; } var allowed = AutoAllowTemp; SetBusy(true);
+        if (!CanManage) { return; }
+        if (AutoPowerEnabled && AutoPowerPlan is null) { AutoStatus = "Chọn một Power Plan đã đọc trước khi lưu; không tự tạo gói nguồn."; Changed(nameof(AutoStatus)); return; }
+        var allowed = AutoAllowTemp; var profile = _autoProfile; var gameMode = AutoGameMode; var power = AutoPowerEnabled ? AutoPowerPlan?.Id : null; var services = AutoServicesEnabled ? AutoServicesProfile : null; SetBusy(true);
         try
         {
-            var work = Task.Run(() => AutoMaintenance.Save(MaintenanceJournal.DefaultRoot, allowed)); _active = work;
+            var work = Task.Run(() => AutoMaintenance.Save(MaintenanceJournal.DefaultRoot, allowed, profile, gameMode, power, services)); _active = work;
             _autoScope = await work; _autoDirty = false; _autoScopeLoaded = true; _autoScopeValid = true;
-            AutoStatus = allowed ? "Đã lưu quyền dọn Temp. Lượt sau chỉ cần Bắt đầu làm mới, không hỏi lại từng tệp trong phạm vi này." : "Đã lưu chế độ chỉ kiểm tra. Không tự xóa dữ liệu.";
+            AutoStatus = "Đã lưu đúng phạm vi đã chọn. Không tự cấp quyền Bin/cache/Repair/Startup; đổi Power Plan và profile dịch vụ vẫn xác nhận mỗi lượt.";
             AutoConfigExpanded = false;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.Security.SecurityException)
@@ -54,26 +96,35 @@ internal sealed partial class MaintenanceViewModel
         finally { _active = null; SetBusy(false); Changed(nameof(AutoProfileSummary)); Changed(nameof(AutoStatus)); Changed(nameof(CanAutoStart)); }
         await LoadHistoryAsync();
     }
-    internal async Task StartAutoAsync()
+    internal async Task<AutoApproval?> PreviewAutoAsync()
+    {
+        if (!CanAutoStart) { return null; } SetBusy(true);
+        try { var work = Task.Run(() => AutoMaintenance.PreviewExtras(_autoScope, MaintenanceJournal.DefaultRoot, _lifetime.Token)); _active = work; return await work; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or OperationCanceledException or System.Security.SecurityException)
+        { AutoStatus = "Chưa kiểm tra được hồ sơ; không chạy tác vụ thay đổi."; Changed(nameof(AutoStatus)); return null; }
+        finally { _active = null; SetBusy(false); }
+    }
+    internal async Task StartAutoAsync(AutoApproval? approval = null)
     {
         if (!CanAutoStart) { return; }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
-        AutoRunning = true; SetBusy(true); Changed(nameof(CanAutoCancel)); AutoStatus = "Đang kiểm tra và chọn việc phù hợp…"; Changed(nameof(AutoStatus));
+        AutoRunning = true; SetBusy(true); Changed(nameof(CanAutoCancel)); AutoStatus = "Đang kiểm tra và chọn việc phù hợp…"; AutoMeasurements = "Đang thu số đo trong phạm vi lượt này; chưa có kết quả trước/sau."; Changed(nameof(AutoStatus)); Changed(nameof(AutoMeasurements));
         for (var index = 0; index < AutoSteps.Count; index++) { AutoSteps[index] = AutoSteps[index] with { State = "Chờ", Detail = "" }; }
         var generation = ++_autoGeneration;
         var progress = new Progress<AutoStep>(step => { if (!AutoRunning || generation != _autoGeneration) { return; } AutoSteps[step.Index] = step; AutoStatus = step.Title + " · " + step.State; Changed(nameof(AutoStatus)); });
         try
         {
-            var work = Task.Run(() => AutoMaintenance.RunAsync(_autoScope, progress, stop.Token)); _active = work; var result = await work;
+            var work = Task.Run(() => AutoMaintenance.RunAsync(_autoScope, progress, stop.Token, approval)); _active = work; var result = await work;
             AutoStatus = result.State switch { "Completed" => "Hoàn thành trong phạm vi đã kiểm tra", "Skipped" => "Đã kiểm tra · không có việc cần dọn", "Cancelled" => "Đã hủy an toàn", "Partial" => "Hoàn thành một phần · xem kết quả", "Failed" => "Không hoàn tất · dữ liệu được giữ nguyên khi chưa đủ điều kiện", _ => "Cần kiểm tra · kết quả chưa được xác minh đầy đủ" };
-            AutoReport = $"Đã xóa {result.Deleted} tệp · {MaintenanceInspection.Size(result.LogicalBytes)} nội dung · {result.Skipped} tệp bỏ qua · {result.Failed} tệp lỗi/chưa rõ. " + result.Summary;
+            AutoReport = $"Đã xóa {result.Deleted} tệp · {MaintenanceInspection.Size(result.LogicalBytes)} nội dung · {result.Adjusted} thay đổi cấu hình xác minh · {result.Skipped} tệp bỏ qua · {result.Failed} tệp lỗi/chưa rõ. " + result.Summary;
             if (result.Deleted > 0) { _selectionConsumed = true; CleanupDetails = result.Summary; Changed(nameof(CleanupDetails)); }
             AutoDetails = result.Details;
+            AutoMeasurements = $"Thời gian {result.ElapsedSeconds:0.##} giây · " + result.Measurements;
             for (var index = 0; index < result.Steps.Count; index++) { AutoSteps[index] = result.Steps[index]; }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or OperationCanceledException or JsonException or System.Security.SecurityException)
-        { AutoStatus = "Chưa hoàn tất/xác minh. Xem lịch sử trước khi chạy lại."; AutoReport = "Không suy ra số tệp hay dung lượng đã dọn khi chưa có kết quả xác minh."; }
-        finally { _active = null; _scan = null; AutoRunning = false; SetBusy(false); Changed(nameof(AutoStatus)); Changed(nameof(AutoReport)); Changed(nameof(AutoDetails)); Changed(nameof(CanAutoCancel)); }
+        { AutoStatus = "Chưa hoàn tất/xác minh. Xem lịch sử trước khi chạy lại."; AutoReport = "Không suy ra số tệp hay dung lượng đã dọn khi chưa có kết quả xác minh."; AutoMeasurements = "Chưa có kết quả đo xác minh cho lượt này."; }
+        finally { _active = null; _scan = null; AutoRunning = false; SetBusy(false); Changed(nameof(AutoStatus)); Changed(nameof(AutoReport)); Changed(nameof(AutoDetails)); Changed(nameof(AutoMeasurements)); Changed(nameof(CanAutoCancel)); }
         await LoadHistoryAsync();
     }
 }

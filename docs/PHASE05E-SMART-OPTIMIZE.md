@@ -1,0 +1,107 @@
+# Phase 05E — Smart Optimize v1 functional handoff
+
+Updated 2026-11-28. Functional delivery is ready for the single Phase 05 UI/UX
+polish pass. Phase 05 is not tagged, pushed or finally accepted by this handoff.
+05D v1 is Conditional Complete at d210b53; CPU effect research is closed for v1.
+
+## One existing workflow
+
+Smart Optimize extends Windows Refresh / Auto Maintenance. It retains the same
+page, four progress slots, scanner, Cleaner, task executors, protected maintenance
+journal and History/recovery area. No second optimizer, collector or history store.
+
+| Profile | Supported intent | Default authority |
+| --- | --- | --- |
+| Chỉ kiểm tra | Read supported Temp metadata and show results | No deletion or configuration changes |
+| Cân bằng | Optional bounded Temp maintenance | Temp requires explicit selection and saved scope |
+| Gaming | Optional Temp, Game Mode, selected existing plan and saved service profile | Each task opt-in; selecting profile alone grants nothing |
+| Expert | Same explicit task selection with existing advanced tools | No blanket service/tweak list or additional privileges |
+
+Profiles describe user-selected scope, not precomputed performance improvements.
+Gaming/Expert are not fabricated universal tweak packs. Other manual 05A–05D tools
+stay available; Deep Storage, uninstaller residue, Bin/cache, Repair and Startup
+are not silently added to automatic authority. No cosmetic RAM purge is introduced.
+
+## Actual task paths and consent
+
+- Temp reuses the exact Phase 04 preview/executor and fixed authority revision:
+  top-level account Temp .tmp/.temp, unchanged at least30days, at most40files/256MiB.
+  Permanent deletion has no Undo; original safe-file/handle/junction/identity checks
+  are unchanged. Saving a profile does not grant tasks that were not selected.
+- Game Mode is the fixed game-mode catalog flag target1 only. Its explicit saved
+  opt-in permits later runs; already-set values are not rewritten. Existing writer
+  admission, original-state journal, readback and conditional recovery are reused.
+  A saved flag is not proof of Game Mode affecting a particular game or FPS.
+- Power Plan uses an existing selected GUID. Only switching plans is orchestrated;
+  CPU min/max/Boost/DC settings are not rewritten. A needed switch requires a fresh
+  preview and explicit per-run confirmation; the original active plan is journaled
+  and recoverable through the existing tool. Already-active plans are not reactivated.
+- Services use exactly the user's existing Cân bằng/Gaming service list, with fresh
+  definition/dependency checks and settings-generation comparisons. No service is
+  automatically added. Preview/confirmation and the existing per-operation UAC
+  helper remain; rejection/cancellation stops further work. Original state and
+  recovery stay in the existing service receipts. No services were changed on the
+  owner's machine to qualify this integration.
+
+Preview failure for an optional source is disclosed as skipped/unavailable; other
+allowed work can continue and overall results stay partial where appropriate.
+Missing or mismatched approval is rejected before Cleaner starts. Cancellation is
+honored before the next task, never by forcibly killing a servicing operation.
+Completed effects are not automatically rolled back or represented as atomic;
+History retains actual originals and supports only each task's existing recovery.
+An unverified effect is not downgraded to an ordinary successful partial result.
+
+Version1 saved scopes remain readable. Version2 binds the selected profile/tasks,
+revision and monotonically ordered configuration generation. No older grant is
+silently expanded. Selecting another profile makes a draft and disables Start until
+Save; selecting read-only clears mutable task selections. Unsupported future scope
+versions fail closed. Rollback to an older binary may require saving a compatible
+scope again; old clients must not reuse a rejected configuration.
+
+## Measurements and truthful results
+
+Result includes elapsed wall time, verified deleted/logical/allocation bytes,
+verified configuration-operation count, skip/failure/unverified state and observed
+Windows-volume free space before/after. A free-space change includes other programs;
+it is never reported as entirely reclaimed by Nexalyt or as CPU/FPS improvement.
+Missing/changed-volume observations remain unavailable, not zero or an estimate.
+Long parent summaries disclose truncation; individual task receipts retain evidence.
+
+## Finite qualification
+
+- Release build passed with zero warnings/errors. Related regressions:30passed,
+  one optional explicitly owned inactive-plan test skipped without its setup.
+- Owned-data integration saved/reloaded a Gaming scope, applied the existing
+  Game Mode writer only to a fresh test key, reopened its durable recovery receipt,
+  restored original0 and retained its control value. Owned Temp deletion, revoked
+  grants, cancellation, partial/unavailable cases and missing-confirmation rejection
+  are covered; no real user preference/service/plan was changed in these checks.
+- Normal Explorer-launched Release UI performed a real read-only run:1605files
+  observed,0deleted,0configuration changes,0MiB observed free-space difference,
+ 0.22seconds reported processing time. It correctly reported Partial for limited
+  inspection and persisted its summary. No permission was saved during UI review.
+- UI review showed all four profiles. Choosing Gaming alone produced an unsaved
+  draft with Start disabled and advanced task checkboxes unselected. Normal close
+  left no Nexalyt/collector process. The short development-path UI review did not
+  qualify Live telemetry or privileged helper execution from that path.
+- The installed DLL was updated after owner UAC and independently hash-verified:
+  F59E026A17C78A2C69C58C126683B7BEC2B634F14B1393E2C20C1F02D7318AC0.
+  The installer made a backup and preserved protected paths. Telemetry DLL stayed
+  36EA995FF4E013B1FD34DDD3D50799AE1F8FB9C1891A50D7CBBFCCE8F16E5092;
+  collector files were not replaced. Windows PowerShell5.1 Restricted did not run
+  the first update; existing signed PowerShell7/RemoteSigned completed it without
+  changing either execution policy or Windows security settings.
+
+Local artifacts: artifacts/phase05e-smart-20261128/ contains actual UI screenshots,
+accessibility text, installed-hash receipt and the exact reviewed update script.
+Existing 05C/05D helper qualification remains applicable; no additional real-service
+or real-plan mutation is inferred from unit fixtures or this read-only UI run.
+
+## Next owner-directed step
+
+Polish UI/UX across Phase05 once, especially the expanded scope panel, whitespace,
+readability and results hierarchy; preserve bindings, consent and task behavior.
+Then perform one short integrated functional review and seek v1 acceptance before
+any Phase05 tag. CPU speed claims, broader Windows/OEM/game compatibility, endurance
+and unsupported future tuning belong to the backlog rather than blocking the
+supported v1 functions. No push.

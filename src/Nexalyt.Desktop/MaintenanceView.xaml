@@ -67,9 +67,20 @@
         <StackPanel>
          <StackPanel Orientation="Horizontal" Margin="0,0,0,13"><Path Data="M1,4 H19 M1,10 H19 M1,16 H19 M6,1 V7 M14,7 V13 M8,13 V19" Style="{StaticResource RefreshGlyph}"/><TextBlock Text="Phạm vi tự động" Style="{StaticResource Heading}" Margin="0"/></StackPanel>
          <Border BorderBrush="#29455E" BorderThickness="0,1,0,0" Padding="0,14,0,0"><StackPanel>
+          <TextBlock Text="Hồ sơ lần chạy" Foreground="#B9D0E6" Margin="0,0,0,5"/>
+          <ComboBox ItemsSource="{Binding AutoPresets}" SelectedIndex="{Binding AutoPreset, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="0,0,0,9" AutomationProperties.Name="Hồ sơ Auto Maintenance"/>
           <CheckBox IsChecked="{Binding AutoAllowTemp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanManage}" Foreground="#EEF5FF" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"><TextBlock Text="Cho phép dọn Temp" FontSize="14" FontWeight="SemiBold" Foreground="#EEF5FF"/></CheckBox>
           <TextBlock Text="Chỉ .tmp/.temp tại gốc Temp tài khoản, không đổi ít nhất 30 ngày. Tối đa 40 tệp / 256 MiB mỗi lượt." Margin="23,0,0,10"/>
-          <Expander Header="Điều kiện &amp; giới hạn" IsExpanded="{Binding AutoConfigExpanded, Mode=TwoWay}" Foreground="#A8C5DF" Margin="0,0,0,8"><TextBlock Text="Xóa vĩnh viễn, không có Undo; không xóa thư mục. Tệp cũ vẫn có thể cần cho ứng dụng. Recycle Bin, NVIDIA Cache, Repair và Startup không chạy tự động trong cấu hình này." Foreground="#DAC597" Margin="0,8,0,4"/></Expander>
+          <Expander Header="Gaming / Expert · tác vụ tùy chọn" IsEnabled="{Binding AutoExpertOptions}" Foreground="#A8C5DF" Margin="0,0,0,8"><StackPanel Margin="0,8,0,0">
+           <CheckBox Content="Cho phép bật Game Mode khi cần" IsChecked="{Binding AutoGameMode, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#D8E9F6" Margin="0,0,0,8"/>
+           <CheckBox Content="Dùng Power Plan đã chọn · xác nhận mỗi lượt" IsChecked="{Binding AutoPowerEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#D8E9F6" Margin="0,0,0,6"/>
+           <ComboBox ItemsSource="{Binding PowerPlans}" SelectedItem="{Binding AutoPowerPlan, Mode=TwoWay}" DisplayMemberPath="Label" IsEnabled="{Binding CanManage}" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="0,0,0,6" AutomationProperties.Name="Power Plan cho hồ sơ tự động"/>
+           <Button Content="Đọc Power Plan hiện có" Click="ReadAutoPower" IsEnabled="{Binding CanManage}" Style="{StaticResource Action}" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+           <CheckBox Content="Dùng profile dịch vụ · xác nhận/UAC riêng" IsChecked="{Binding AutoServicesEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#D8E9F6" Margin="0,0,0,6"/>
+           <ComboBox ItemsSource="{Binding AutoServicesProfiles}" SelectedItem="{Binding AutoServicesProfile, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="0,0,0,6" AutomationProperties.Name="Profile dịch vụ đã lưu"/>
+           <TextBlock Text="Dùng đúng danh sách bạn đã lưu trong Services &amp; Autoruns. Không có danh sách tắt dịch vụ tự động; mục thiếu nguồn sẽ được bỏ qua." FontSize="12"/>
+          </StackPanel></Expander>
+          <Expander Header="Điều kiện &amp; giới hạn" IsExpanded="{Binding AutoConfigExpanded, Mode=TwoWay}" Foreground="#A8C5DF" Margin="0,0,0,8"><TextBlock Text="Chọn hồ sơ chưa cấp quyền; Lưu phạm vi xác nhận đúng các mục đã tích. Temp xóa vĩnh viễn, không Undo; tệp cũ vẫn có thể cần. Power Plan và dịch vụ xem trước mỗi lượt, khôi phục từng tác vụ trong Lịch sử. Bin, NVIDIA Cache, Repair, Startup và các tweaks khác không tự chạy." Foreground="#DAC597" Margin="0,8,0,4"/></Expander>
           <Button Content="Lưu phạm vi" Click="SaveAutoScope" IsEnabled="{Binding CanManage}" Style="{StaticResource Action}" HorizontalAlignment="Right" Margin="0"/>
          </StackPanel></Border>
         </StackPanel>
@@ -88,6 +99,7 @@
          </Border>
         </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
         <TextBlock Text="{Binding AutoStatus}" Foreground="#8CE8EB" AutomationProperties.LiveSetting="Polite" Margin="0,7,0,0"/>
+        <TextBlock Text="{Binding AutoMeasurements}" Foreground="#A8C5DF" FontSize="12" Margin="0,6,0,0"/>
         <Expander Header="Xem chi tiết lượt chạy" Foreground="#9DC7E4" Margin="0,9,0,0"><TextBlock Text="{Binding AutoDetails}" Margin="0,8,0,0"/></Expander>
        </StackPanel>
       </Border>
