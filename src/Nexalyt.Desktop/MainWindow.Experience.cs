@@ -57,6 +57,7 @@ public partial class MainWindow
     private void OnHomeCleaner(object sender, RoutedEventArgs args) => OpenMaintenanceSection(1);
 
     public string ProductShortVersion { get; } = ReleaseDistribution.CurrentVersion;
+    public string ProductIdentityText => "Nexalyt · " + ProductShortVersion;
     public string ProductVersionText => ProductShortVersion + " · Windows x64";
     private void OnExpertFlyout(object sender, RoutedEventArgs args)
     {

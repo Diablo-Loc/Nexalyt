@@ -106,8 +106,7 @@
                 StrokeThickness="4.8" Stretch="Uniform" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                 Margin="5,0,12,0" VerticalAlignment="Center" />
           <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="Nexalyt" FontSize="26" FontWeight="Bold" />
-            <TextBlock Text="System Performance Suite" Foreground="{DynamicResource Nexalyt.MutedBrush}" FontSize="11" />
+            <TextBlock Text="Nexalyt" FontSize="24" FontWeight="Bold" />
           </StackPanel>
         </StackPanel>
         <WrapPanel x:Name="LiveControls" Margin="8,0,7,0" VerticalAlignment="Center" HorizontalAlignment="Right" shell:WindowChrome.IsHitTestVisibleInChrome="True">
