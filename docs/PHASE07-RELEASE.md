@@ -31,7 +31,27 @@ No email was sent by this trial. Artifact root: artifacts/phase07-portable-senso
 Follow-up fixes label Partial explicitly, include Intel hybrid P-Core/E-Core clock
 names and clear a prior sensor error when a new valid frame arrives.33 affected tests
 pass,0 skipped after the original79-test sensor/Diagnostics suite. These follow-ups
-require the next complete installer; candidate05 is retained as intermediate proof.
+are included in source01287c2/candidate06. Its installed518-file catalog and preferences
+verify; actual Home shows hybrid core clock, CPU temperature and package power, and
+Hardware Monitor labels Partial. Normal Close removes UI and both helpers. No driver
+task or Windows restart was run. Original EXE Home image and extracted native icon are
+in the artifact root. Setup SHA256:
+86A0576E80712EB1E232EA88A430B40E568A39B46DAC9DA3797F2A7E005ADCD2.
+
+Doctor/repository checks and focused tests pass. The repository-wide formatting check
+does not pass: it reports whitespace/import/newline issues across older modules and
+new sensor files. No automatic broad reformat or source-pin bypass was performed.
+This style debt is separate from the successful warning-free Release/package builds;
+do not describe all automated gates as passing.
+
+Remaining qualification: another physical computer with its own Windows/vendor driver,
+fresh consented PawnIO installation, UAC-decline behavior on a configuration that actually
+prompts, motherboard/SPD/fan coverage, long runs and suspend/resume. Some selected-GPU
+temperatures and module-RAM temperatures remain unavailable here. External-library GPU
+rows stay separate unless adapter identity is proven; no name/index matching fills N/A.
+No all-hardware or calibrated-sensor-accuracy claim, driver-security bypass, email receipt,
+signing or release approval is implied. Candidate06 is an unsigned owner-review/pilot
+installer, not permission to publish.
 
 Phase06 accepted at9a172c0; closure3b4f348 tagged phase06-product-experience-v1-conditional-complete. Phase07 is active, no product release tag or public upload.
 
