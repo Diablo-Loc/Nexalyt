@@ -12,6 +12,7 @@
     "src/Nexalyt.Desktop/AppGpuPreferences.cs",
     "src/Nexalyt.Desktop/AppGpuPreferenceDialog.cs",
     "tests/Nexalyt.Tests/AppGpuPreferenceTests.cs",
+    "src/Nexalyt.Desktop/OwnedMachineGpuTrial.cs",
     "AGENTS.md",
     "config/brand.json",
     "config/module-gates.json",

@@ -211,7 +211,7 @@ internal static class WindowsTweaks
 // Typed fixed-catalog helper; reuses installed-package, pipe identity and bounded framing.
 internal static class MachineTweakHelper
 {
-    private sealed record Request(TweakReceipt Receipt, bool Restore, string User);
+    internal sealed record Request(TweakReceipt Receipt, bool Restore, string User, bool OwnedTrial = false);
     internal static async Task<MaintenanceHistoryEntry> RunAsync(TweakReceipt receipt, bool restore)
     {
         WindowsTweaks.NormalAccount(); WindowsTweaks.Validate(receipt);
@@ -257,6 +257,8 @@ internal static class MachineTweakHelper
         await pipe.ConnectAsync(10000, timeout.Token);
         if (!RegistryMaintenanceHelper.GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server) || server != (uint)pid) { return 5; }
         var request = JsonSerializer.Deserialize<Request>(await RegistryMaintenanceHelper.ReadAsync(pipe, timeout.Token)) ?? throw new IOException("MachineRequestInvalid");
+        if (request.User != user.User?.Value) { return 6; }
+        if (request.OwnedTrial) { return await OwnedMachineGpuTrial.HelperAsync(pipe, request, id, parent, timeout.Token); }
         WindowsTweaks.Validate(request.Receipt); var definition = WindowsTweaks.Definition(request.Receipt.Id);
         if (request.User != user.User?.Value || !definition.Machine) { return 6; }
         using var key = WindowsTweaks.Open(definition.Id, true);

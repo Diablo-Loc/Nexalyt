@@ -10,6 +10,13 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--owned-machine-gpu-trial", var ownedTrialId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await OwnedMachineGpuTrial.RunAsync(ownedTrialId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { MessageBox.Show("Lượt thử dừng: " + error.GetType().Name + ": " + error.Message, "Nexalyt · mục tự tạo"); Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--performance-tuning-trial", var tuningTrialId, var tuningPlanId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

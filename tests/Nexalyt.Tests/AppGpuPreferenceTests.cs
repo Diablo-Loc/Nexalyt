@@ -7,6 +7,19 @@ namespace Nexalyt.Tests;
 public sealed class AppGpuPreferenceTests
 {
     [TestMethod]
+    public async Task OwnedMachineTrialHasFixedLeafAndRejectsNonTrialRequestsBeforeRegistryAccess()
+    {
+        var id = Guid.NewGuid();
+        Assert.AreEqual(@"Software\NexalytOwnedTweakTrial-" + id.ToString("N"), OwnedMachineGpuTrial.KeyPath(id));
+        using var pipe = new System.IO.Pipes.NamedPipeClientStream("Nexalyt-unused-fixture");
+        using var parent = System.Diagnostics.Process.GetCurrentProcess();
+        var receipt = new TweakReceipt(1, "machine-long-paths", new(true, 0, new string('0', 64), "Owned"), 1, DateTimeOffset.UtcNow);
+        var request = new MachineTweakHelper.Request(receipt, true, "Unused", true);
+        await Assert.ThrowsAsync<IOException>(() => OwnedMachineGpuTrial.HelperAsync(pipe, request, id, parent, CancellationToken.None));
+        request = request with { Restore = false, Receipt = receipt with { Id = "machine-fast-startup" } };
+        await Assert.ThrowsAsync<IOException>(() => OwnedMachineGpuTrial.HelperAsync(pipe, request, id, parent, CancellationToken.None));
+    }
+    [TestMethod]
     public void ModeEditPreservesOtherFlagsAndRejectsUnknownOrDuplicateGpuFields()
     {
         Assert.AreEqual("AutoHDREnable=1;GpuPreference=2;SwapEffectUpgradeEnable=0;", AppGpuPreferences.SetMode("AutoHDREnable=1;GpuPreference=1;SwapEffectUpgradeEnable=0;", 2));

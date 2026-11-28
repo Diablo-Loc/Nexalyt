@@ -139,3 +139,48 @@ scrollbar now use the existing dark theme resources. No app was selected/applied
 This Codex-launched context refused protected history access; the guard was kept
 and the modal reported the limitation. Owner-Explorer writer context and the new
 HKLM UAC handshake/exit remain to be qualified; no real change was attempted.
+
+## Owned HKLM/UAC and per-app GPU qualification — 2026-11-28
+
+Owner authorized owned targets only; real Windows/app preferences stayed out of
+scope. Installed Release DLL SHA-256:
+51E7B1C1399F49AFA543736415D4FD000A19FD42E515CBF9F2AFF64959B0C479.
+
+- Added explicit `--owned-machine-gpu-trial <GUID>` role, before normal UI/Live.
+  It requires in-app confirmation and owner UAC, uses the same installed machine
+  helper peer/account/PID/start/session/image authentication and ChangeCore, but
+  only a fixed generated HKLM Software leaf. No arbitrary elevated path/command,
+  ACL modification, production tweak key, power setting or driver operation.
+  Original/control snapshots precede COMMIT; parent independently checks applied
+  and restored states before permitting cleanup. Failures preserve evidence;
+  matching self-applied state is restored in the helper finally block. It never
+  blindly overwrites an external edit. Cleanup is nonrecursive on the owned leaf.
+- First Explorer attempt stopped at JournalPlanInvalid before helper/GPU work.
+  Fixed the trial fingerprint to the required 64-character hash. Failed report
+  retained; next attempt used a new GUID (no reuse of the failed folder).
+- Owner launched corrected Release via Explorer. Actual HKLM helper/UAC PASSED:
+  generated LongPathsEnabled test value 0 -> 1 -> 0, exact original read back by
+  parent and child, Keep control unchanged, own leaf removed. Held helper kernel
+  exit code 0. Independent ordinary-user host readback confirms key absent and
+  no Nexalyt process remains. Real LongPathsEnabled/HiberbootEnabled not changed.
+- Actual production UserGpuPreferences writer PASSED for a copied Nexalyt.exe
+  only, never executed: power-saving (1) and high-performance (2), persisted
+  receipt reopened, original absence restored after each; all other preference
+  names/types/values fingerprinted unchanged. Independent host readback confirms
+  copied-exe value absent. Copy/source hashes match; executable retained with the
+  local trial report for evidence. This is stronger than the previous fixture
+  key test, but proves preference handling, not physical GPU or FPS effects.
+- Build zero warnings/errors; final focused tests 14/14, no skips. Includes fixed
+  trial leaf and rejected request guards without invoking Registry/UAC. Initial
+  restricted-process fixture failures (access denied) retained; host-user rerun
+  passed. Preflight 309 source files. No new dependency/native import, UI redesign
+  or change to normal startup. Existing tags unchanged; Phase 05 stays In Progress.
+- Limits: production Windows tweak locations/effect and per-game physical GPU
+  assignment remain untested because they require separately scoped real changes.
+  New helper UAC-refusal/disconnect/timeout paths were reviewed, not induced in this
+  successful runtime. No blanket fault/compatibility qualification or speed claim.
+
+Evidence: artifacts/phase05-owned-machine-gpu-20261128, corrected trial
+`d964d79423af4bd08c5b681ab4453168`; independent-host-readback.json and
+trial-id-v2-result.json. The earlier restricted readback had null GPU visibility;
+use the separately retained host-user readback for actual HKCU verification.
