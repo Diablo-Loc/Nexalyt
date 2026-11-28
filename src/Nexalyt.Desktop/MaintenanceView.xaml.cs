@@ -6,6 +6,7 @@ namespace Nexalyt.Desktop;
 public partial class MaintenanceView : UserControl
 {
     private readonly MaintenanceViewModel _model;
+    internal void ShowSection(int index) => Sections.SelectedIndex = index;
     internal void ShowAutoMaintenance() => Sections.SelectedIndex = 0;
     internal MaintenanceView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += LoadAutoScope; }
     // View-only adaptation: stack the consent card on narrow windows, keep steps readable.
@@ -68,14 +69,14 @@ public partial class MaintenanceView : UserControl
     private async void StartAuto(object sender, RoutedEventArgs args)
     {
         if (!_model.CanManage) { return; }
-        if (MessageBox.Show(Window.GetWindow(this), AutoMaintenance.RecommendedPreview, "Làm mới Windows · xác nhận phạm vi", MessageBoxButton.YesNo,
+        if (ProductMessage.Show(Window.GetWindow(this), AutoMaintenance.RecommendedPreview, "Làm mới Windows · xác nhận phạm vi", MessageBoxButton.YesNo,
             MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
         await _model.StartRecommendedAsync(true);
     }
     private async void StartConfiguredAuto(object sender, RoutedEventArgs args)
     {
         var approval = await _model.PreviewAutoAsync(); if (approval is null) { return; }
-        if (approval.NeedsConfirmation && MessageBox.Show(Window.GetWindow(this), approval.Notes + "\n\nChỉ thực hiện đúng phạm vi trên, lưu gốc và nhật ký từng tác vụ. Dịch vụ có thể yêu cầu UAC riêng. Không tự khởi động lại; hủy dừng trước mục tiếp theo. Khôi phục theo từng tác vụ, không hứa Undo toàn bộ.\n\nTiếp tục lượt này?", "Xem trước Smart Optimize", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
+        if (approval.NeedsConfirmation && ProductMessage.Show(Window.GetWindow(this), approval.Notes + "\n\nChỉ thực hiện đúng phạm vi trên, lưu gốc và nhật ký từng tác vụ. Dịch vụ có thể yêu cầu UAC riêng. Không tự khởi động lại; hủy dừng trước mục tiếp theo. Khôi phục theo từng tác vụ, không hứa Undo toàn bộ.\n\nTiếp tục lượt này?", "Xem trước Smart Optimize", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
         await _model.StartAutoAsync(approval with { Confirmed = approval.NeedsConfirmation });
     }
     private async void ReadAutoPower(object sender, RoutedEventArgs args) => await _model.ReadPowerAsync();
@@ -108,7 +109,7 @@ public partial class MaintenanceView : UserControl
     {
         if (_model.Recycle is not { } selected) { return; }
         var owner = Window.GetWindow(this);
-        if (MessageBox.Show(owner, $"Xóa vĩnh viễn TOÀN BỘ Recycle Bin của tài khoản trên {selected.Drive}?\n\n{selected.Items:N0} mục · {MaintenanceInspection.Size(selected.Bytes)}. Các mục hiện có lúc xác nhận Windows đều thuộc phạm vi này.\nKhông có Undo. Chỉ tiếp tục nếu bạn đã kiểm tra và không cần khôi phục dữ liệu trong thùng rác.\n\nWindows sẽ yêu cầu xác nhận thêm.", "Xác nhận Recycle Bin riêng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+        if (ProductMessage.Show(owner, $"Xóa vĩnh viễn TOÀN BỘ Recycle Bin của tài khoản trên {selected.Drive}?\n\n{selected.Items:N0} mục · {MaintenanceInspection.Size(selected.Bytes)}. Các mục hiện có lúc xác nhận Windows đều thuộc phạm vi này.\nKhông có Undo. Chỉ tiếp tục nếu bạn đã kiểm tra và không cần khôi phục dữ liệu trong thùng rác.\n\nWindows sẽ yêu cầu xác nhận thêm.", "Xác nhận Recycle Bin riêng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
         { await _model.EmptyRecycleAsync(selected, new System.Windows.Interop.WindowInteropHelper(owner).Handle); }
     }
     private async Task PreviewAndCleanAsync(bool shader)
@@ -145,6 +146,7 @@ public partial class MaintenanceView : UserControl
         var cancel = new Button { Content = "Hủy", IsCancel = true, IsDefault = true, Style = (Style)FindResource("Action") };
         var execute = new Button { Content = "Xác nhận xóa vĩnh viễn", IsEnabled = plan.Targets.Count > 0, Style = (Style)FindResource("Action") };
         execute.Click += (_, _) => dialog.DialogResult = true; buttons.Children.Add(cancel); buttons.Children.Add(execute); Grid.SetRow(buttons, 2); grid.Children.Add(buttons); dialog.Content = grid;
+        UiText.AttachRoot(dialog);
         if (dialog.ShowDialog() == true) { await _model.ExecuteAsync(plan); }
     }
     private async void ReadApps(object sender, RoutedEventArgs args) => await _model.ReadAppsAsync();
@@ -154,13 +156,13 @@ public partial class MaintenanceView : UserControl
     {
         if (!_model.CanChangeStartup || _model.SelectedStartup is not { } row) { return; }
         var text = $"{(restore ? "Khôi phục trạng thái trước" : row.Action)}\n\n{row.Name}\n{row.Publisher}\n{row.Source}\n\nChỉ đổi trạng thái khởi động, áp dụng lần đăng nhập sau. Không tắt ứng dụng đang chạy hoặc xóa lệnh. Không tiếp tục nếu đây là ứng dụng bảo mật hoặc thành phần máy cần. Nhật ký giữ trạng thái gốc để khôi phục khi còn khớp.";
-        if (MessageBox.Show(Window.GetWindow(this), text, "Xác nhận Startup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+        if (ProductMessage.Show(Window.GetWindow(this), text, "Xác nhận Startup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
         { await _model.ChangeStartupAsync(restore); }
     }
     private async void RunRepair(object sender, RoutedEventArgs args)
     {
         var choice = _model.SelectedRepair;
-        if (MessageBox.Show(Window.GetWindow(this), choice.Name + "\n\n" + choice.Description +
+        if (ProductMessage.Show(Window.GetWindow(this), choice.Name + "\n\n" + choice.Description +
             "\n\nWindows yêu cầu UAC cho helper riêng; Nexalyt vẫn quyền thường. Không tắt cưỡng bức DISM/SFC sau khi bắt đầu. Chỉ chạy đúng thao tác này, không reset mạng/Update hay tự khởi động lại.\n\nTiếp tục?",
             choice.Changes ? "Xác nhận sửa chữa Windows · có thay đổi hệ thống" : "Xác nhận kiểm tra Windows · không yêu cầu sửa",
             MessageBoxButton.YesNo, choice.Changes ? MessageBoxImage.Warning : MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes)
@@ -168,7 +170,7 @@ public partial class MaintenanceView : UserControl
     }
     private void Confirm(MaintenanceTool tool)
     {
-        if (MessageBox.Show(Window.GetWindow(this), "Nexalyt chỉ mở trang công cụ Windows này. Bạn sẽ xem và xác nhận mọi thao tác trong Windows.\n\nKhông tự xóa, sửa, gỡ ứng dụng hoặc thay đổi startup. Nexalyt không có Undo cho thao tác bạn thực hiện bên ngoài.\n\nTiếp tục mở?",
+        if (ProductMessage.Show(Window.GetWindow(this), "Nexalyt chỉ mở trang công cụ Windows này. Bạn sẽ xem và xác nhận mọi thao tác trong Windows.\n\nKhông tự xóa, sửa, gỡ ứng dụng hoặc thay đổi startup. Nexalyt không có Undo cho thao tác bạn thực hiện bên ngoài.\n\nTiếp tục mở?",
             MaintenanceViewModel.ToolName(tool), MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes)
         { _model.OpenTool(tool); }
     }

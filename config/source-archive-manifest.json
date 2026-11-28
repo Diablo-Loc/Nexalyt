@@ -313,6 +313,24 @@
     "docs/PHASE05E-SMART-OPTIMIZE.md",
     "src/Nexalyt.Desktop/ScheduledTasks.cs",
     "src/Nexalyt.Desktop/ScheduledTasksViewModel.cs",
-    "tests/Nexalyt.Tests/ScheduledTasksTests.cs"
+    "tests/Nexalyt.Tests/ScheduledTasksTests.cs",
+    "src/Nexalyt.Desktop/MainWindow.Experience.cs",
+    "tests/Nexalyt.Tests/ProductExperienceTests.cs",
+    "src/Nexalyt.Desktop/AppPreferences.cs",
+    "src/Nexalyt.Desktop/SettingsView.xaml",
+    "src/Nexalyt.Desktop/SettingsView.xaml.cs",
+    "src/Nexalyt.Desktop/UiText.cs",
+    "src/Nexalyt.Desktop/MainWindow.Settings.cs",
+    "src/Nexalyt.Desktop/Localization.json",
+    "src/Nexalyt.Desktop/SystemRecordingTransfer.cs",
+    "src/Nexalyt.Desktop/MainViewModel.Transfer.cs",
+    "src/Nexalyt.Modules.Telemetry/RecordingTransferCodec.cs",
+    "src/Nexalyt.Desktop/SupportSession.cs",
+    "src/Nexalyt.Desktop/SupportReport.cs",
+    "src/Nexalyt.Desktop/SupportView.xaml",
+    "src/Nexalyt.Desktop/SupportView.xaml.cs",
+    "tests/Nexalyt.Tests/ProductReliabilityTests.cs",
+    "src/Nexalyt.Desktop/ProductMessage.cs",
+    "src/Nexalyt.Desktop/Themes/ProductExperience.xaml"
   ]
 }

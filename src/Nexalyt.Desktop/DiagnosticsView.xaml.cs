@@ -20,6 +20,12 @@ public partial class DiagnosticsView : UserControl, IDisposable
     { if (_model is not null && Assistant is not null) { Assistant.SetContext(_model.ChatContext(DiagnosticsTabs.SelectedIndex == 0)); } }
     private void DiagnosticsTabChanged(object sender, SelectionChangedEventArgs args)
     { if (ReferenceEquals(args.Source, DiagnosticsTabs)) { RefreshAssistant(); } }
+    private void OpenRecommendedTool(object sender, RoutedEventArgs args)
+    {
+        if (Window.GetWindow(this) is not MainWindow main) { return; }
+        switch (DiagnosticsViewModel.ToolFor(_model.SystemSelection?.Rule))
+        { case 0: main.OpenHardwareMonitor(); break; case 1: main.OpenExpertTool(0); break; }
+    }
     private void AnalyzeSystem(object sender, RoutedEventArgs args) => _model.AnalyzeSystem();
     private async void ReadEvents(object sender, RoutedEventArgs args) => await _model.ReadEventsAsync();
     private void UseGaming(object sender, RoutedEventArgs args) => _model.UseCurrentGame();

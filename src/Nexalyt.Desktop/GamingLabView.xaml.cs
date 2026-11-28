@@ -54,6 +54,7 @@ public partial class GamingLabView : UserControl
         ChatMessages.ItemsSource = _conversation.Messages;
         _captureTimer.Tick += (_, _) => _model?.UpdateCaptureTime();
         Unloaded += (_, _) => _captureTimer.Stop();
+        Loaded += (_, _) => { if (IsCapturing) { _captureTimer.Start(); } };
     }
 
     internal void Connect(MainViewModel sources)
@@ -461,7 +462,7 @@ public partial class GamingLabView : UserControl
             if (!model.CanTryWithPermission) { await model.StartAsync(); }
             if (model.CanTryWithPermission && model.Target is { } target)
             {
-                var consent = MessageBox.Show(Window.GetWindow(this),
+                var consent = ProductMessage.Show(Window.GetWindow(this),
                     $"Windows cần quyền bổ sung để thu khung hình cho {target.Name} trong {model.DurationLabel}. Tiếp tục để Windows hỏi xác nhận? Chỉ bộ thu được cấp quyền, Nexalyt vẫn chạy quyền thường.",
                     "Cấp quyền thu benchmark", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
                 if (consent == MessageBoxResult.Yes) { await model.StartAsync(elevated: true); }
@@ -470,7 +471,7 @@ public partial class GamingLabView : UserControl
         finally { _captureTimer.Stop(); _model?.UpdateCaptureTime(); _startingBenchmark = false; }
         if (!_closing && !ReferenceEquals(previousSession, model.Session) && model.Session is { Source: "Live ETW" })
         {
-            var save = MessageBox.Show(Window.GetWindow(this),
+            var save = ProductMessage.Show(Window.GetWindow(this),
                 "Phiên benchmark đã kết thúc. Bạn có muốn lưu để mở lại và so sánh sau này? Chọn Không để giữ tạm trong RAM.",
                 "Lưu phiên benchmark", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
             if (save == MessageBoxResult.Yes) { await SaveCurrentSessionAsync(); }
@@ -497,12 +498,12 @@ public partial class GamingLabView : UserControl
         {
             if (!File.Exists(dialog.FileName)) { return; }
             e.Cancel = true;
-            MessageBox.Show(Window.GetWindow(this), "Tên tệp đã tồn tại. Chọn tên mới để giữ nguyên phiên cũ.", "Chọn tên khác", MessageBoxButton.OK, MessageBoxImage.Information);
+            ProductMessage.Show(Window.GetWindow(this), "Tên tệp đã tồn tại. Chọn tên mới để giữ nguyên phiên cũ.", "Chọn tên khác", MessageBoxButton.OK, MessageBoxImage.Information);
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
         await model.SaveSessionAsync(dialog.FileName);
         if (session.SavedPath != Path.GetFullPath(dialog.FileName))
-        { MessageBox.Show(Window.GetWindow(this), model.Status + "\nPhiên vẫn giữ trong RAM. Bạn có thể bấm Lưu phiên để thử lại.", "Chưa lưu được phiên", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        { ProductMessage.Show(Window.GetWindow(this), model.Status + "\nPhiên vẫn giữ trong RAM. Bạn có thể bấm Lưu phiên để thử lại.", "Chưa lưu được phiên", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private void StopCapture(object sender, RoutedEventArgs args) => _model?.Stop();

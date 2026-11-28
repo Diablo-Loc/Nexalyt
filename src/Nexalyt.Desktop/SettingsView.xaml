@@ -1,0 +1,37 @@
+<UserControl x:Class="Nexalyt.Desktop.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Nexalyt.Desktop">
+ <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/ProductExperience.xaml"/></ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
+ <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="4" MaxWidth="1120" HorizontalAlignment="Stretch">
+   <TextBlock Text="Cài đặt" Style="{DynamicResource Nexalyt.PageTitle}"/>
+   <TextBlock Text="Trải nghiệm phù hợp với bạn. Dữ liệu và quyền thay đổi máy luôn được giữ riêng." Style="{DynamicResource Nexalyt.PageSubtitle}" TextWrapping="Wrap"/>
+   <GroupBox Header="Ngôn ngữ &amp; cửa sổ" Padding="18" Margin="0,4,0,12"><StackPanel>
+    <TextBlock Text="Ngôn ngữ ứng dụng" FontWeight="SemiBold"/><ComboBox x:Name="LanguageChoice" SelectedValuePath="Tag" Margin="0,8,0,14" MaxWidth="360" HorizontalAlignment="Left" MinWidth="240"><ComboBoxItem Content="Tiếng Việt" Tag="vi"/><ComboBoxItem Content="English" Tag="en"/></ComboBox>
+    <CheckBox x:Name="Compact" Content="Điều hướng gọn ở phía trên" Margin="0,0,0,10"/>
+    <CheckBox x:Name="MinimizeClose" Content="Thu nhỏ xuống thanh tác vụ khi bấm Đóng" Margin="0,0,0,10"/>
+    <CheckBox x:Name="ConfirmClose" Content="Hỏi trước khi đóng nếu có dữ liệu chưa lưu hoặc tác vụ đang chạy" Margin="0,0,0,10"/>
+    <CheckBox x:Name="RememberWindow" Content="Ghi nhớ kích thước cửa sổ"/>
+   </StackPanel></GroupBox>
+   <GroupBox Header="Hiển thị &amp; tài nguyên" Padding="18" Margin="0,0,0,12"><StackPanel>
+    <ComboBox x:Name="ModeChoice" SelectedValuePath="Tag" Margin="0,0,0,12" SelectionChanged="ModeChanged" MaxWidth="440" HorizontalAlignment="Left" MinWidth="240"><ComboBoxItem Content="Tiêu chuẩn" Tag="standard"/><ComboBoxItem Content="Tiết kiệm · giảm cập nhật giao diện" Tag="economy"/><ComboBoxItem Content="Tùy chỉnh" Tag="custom"/></ComboBox>
+    <StackPanel x:Name="CustomPanel" Orientation="Horizontal" Margin="0,0,0,12"><TextBlock Text="Cập nhật giao diện mỗi (giây)" VerticalAlignment="Center" Margin="0,0,12,0"/><ComboBox x:Name="UiSeconds" Width="85"/></StackPanel>
+    <TextBlock Text="Tiết kiệm giảm nhịp vẽ và tổng hợp hiển thị. Mẫu cảm biến, FPS/frametime, ghi phiên và guard giữ nguyên. Tab ẩn hoặc cửa sổ thu nhỏ không cần vẽ biểu đồ." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" LineHeight="21"/>
+   </StackPanel></GroupBox>
+   <GroupBox Header="Ghi số liệu &amp; dữ liệu" Padding="18" Margin="0,0,0,12"><StackPanel>
+    <WrapPanel><StackPanel Margin="0,0,24,12"><TextBlock Text="Thời lượng ghi hệ thống (phút)"/><ComboBox x:Name="RecordMinutes" Width="150" HorizontalAlignment="Left" Margin="0,7,0,0"/></StackPanel><StackPanel Margin="0,0,0,12"><TextBlock Text="Khoảng lưu mẫu (0 = mọi mẫu nguồn)"/><ComboBox x:Name="RecordSeconds" Width="150" HorizontalAlignment="Left" Margin="0,7,0,0"/></StackPanel></WrapPanel>
+    <TextBlock Text="Ghi hệ thống dùng dữ liệu Live sẵn có. Phiên trong bộ nhớ sẽ mất khi đóng app; bạn có thể xuất phiên từ Lịch sử." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="0,0,0,12"/>
+    <TextBlock Text="Thư mục benchmark mặc định" FontWeight="SemiBold"/><DockPanel Margin="0,8,0,4"><Button DockPanel.Dock="Right" Content="Chọn thư mục…" Click="ChooseFolder" Style="{DynamicResource Nexalyt.ActionButton}" Margin="10,0,0,0"/><TextBox x:Name="BenchmarkPath" IsReadOnly="True" Padding="10" ToolTip="Đường dẫn chỉ lưu cục bộ, không được gửi trong báo cáo lỗi"/></DockPanel>
+    <TextBlock Text="Chọn nơi lưu không cấp quyền truy cập thư mục bị Windows chặn." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" FontSize="12"/>
+   </StackPanel></GroupBox>
+   <GroupBox Header="Quyền riêng tư &amp; hỗ trợ" Padding="18" Margin="0,0,0,12"><StackPanel>
+    <CheckBox x:Name="DiagnosticsChoice" Content="Thu thập chẩn đoán chi tiết trong bộ nhớ" Margin="0,0,0,10"/>
+    <TextBlock Text="Không tự gửi dữ liệu. Báo cáo hỗ trợ được xem trước và xuất thủ công; API key không vào báo cáo." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="0,0,0,12"/>
+    <WrapPanel><Button Content="Chi tiết phiên" Click="ShowDetails" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,0"/><Button Content="Góp ý / Báo lỗi" Click="ShowSupport" Style="{DynamicResource Nexalyt.ActionButton}"/></WrapPanel>
+   </StackPanel></GroupBox>
+
+   <Expander Header="Gemini · kết nối tùy chọn" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,0,0,16"><local:GeminiSettingsView/></Expander>
+  </StackPanel>
+ </ScrollViewer>
+   <WrapPanel Grid.Row="1" Margin="4,10,4,0"><Button Content="Lưu &amp; áp dụng" Click="Save" Style="{DynamicResource Nexalyt.PrimaryButton}" Padding="20,10" Margin="0,0,12,0"/><Button Content="Thoát Nexalyt" Click="Exit" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,12,0"/><TextBlock x:Name="SaveStatus" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="650" Foreground="{DynamicResource Nexalyt.CyanBrush}"/></WrapPanel>
+ </Grid>
+</UserControl>

@@ -39,6 +39,8 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
         new(nameof(CpuSummary)), new(nameof(RamSummary)), new(nameof(GpuSummary)), new(nameof(ReadSummary)), new(nameof(WriteSummary)),
     ];
 
+    internal TimeSpan PresentationInterval { get; set; }
+    private long _lastPresentation;
     private HistorySnapshot? _snapshot;
     private string? _gpuAlias;
     private string? _diskAlias;
@@ -149,7 +151,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
             EndTicks = 0;
         }
 
-        UpdateWindow();
+        UpdateWindow(throttle: true);
     }
 
     internal void SelectGpu(string alias, string label)
@@ -275,7 +277,7 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
         if (active) { UpdateWindow(); }
     }
 
-    private void UpdateWindow()
+    private void UpdateWindow(bool throttle = false)
     {
         _startIndex = 0;
         if (_snapshot is { } snapshot)
@@ -288,6 +290,9 @@ public sealed class LivePerformanceTrend : INotifyPropertyChanged
         }
 
         if (!_presentationActive) { return; }
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (throttle && _lastPresentation > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_lastPresentation, now) < PresentationInterval) { return; }
+        _lastPresentation = now;
 
         Array.Clear(_stats);
         for (var i = 0; i < Count; i++)

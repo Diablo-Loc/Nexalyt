@@ -75,7 +75,7 @@ internal static class LiveChartPreferences
         }
     }
 
-    private static void RejectRedirectedPath(string path)
+    internal static void RejectRedirectedPath(string path)
     {
         for (string? entry = path; entry is not null; entry = Path.GetDirectoryName(entry))
         {

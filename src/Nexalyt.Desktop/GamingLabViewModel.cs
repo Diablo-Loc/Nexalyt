@@ -548,6 +548,12 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private string? _lastBenchmarkFolder;
     internal string BenchmarkFolder()
     {
+        if (AppPreferences.Current.BenchmarkDirectory is { } configured)
+        {
+            try { RequireLocalDirectory(configured); return configured; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            { SetStatus("Thư mục đã chọn không còn khả dụng. Hãy chọn nơi lưu khác trong hộp lưu phiên."); }
+        }
         if (_lastBenchmarkFolder is { } previous && Directory.Exists(previous)) { return previous; }
         var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         if (string.IsNullOrWhiteSpace(documents)) { documents = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents"); }
@@ -603,7 +609,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         });
     }
 
-    private static void RequireLocalDirectory(string path)
+    internal static void RequireLocalDirectory(string path)
     {
         var root = Path.GetPathRoot(path);
         if (root is not { Length: 3 } || new DriveInfo(root).DriveType != DriveType.Fixed)

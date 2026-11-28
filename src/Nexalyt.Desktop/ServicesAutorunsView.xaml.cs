@@ -41,7 +41,7 @@ public partial class ServicesAutorunsView : UserControl
     {
         if (_model.CanProfileRestore && Confirm("Khôi phục lượt " + _model.ServiceProfile + " gần nhất, theo thứ tự ngược:\n\n" + _model.ProfileRecoveryPreview + "\n\nChỉ ghi khi định danh/cấu hình còn khớp. Có thể Start lại dịch vụ đã dừng; UAC riêng từng mục. Không khôi phục công việc dịch vụ đã thực hiện.", "Xem trước khôi phục profile")) { await _model.RunServiceProfileAsync(null, true); }
     }
-    private bool Confirm(string text, string title) => MessageBox.Show(Window.GetWindow(this), text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    private bool Confirm(string text, string title) => ProductMessage.Show(Window.GetWindow(this), text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     private async void PreviewService(object sender, RoutedEventArgs e)
     {
         var receipt = _model.PreviewService(); if (receipt is null) { return; }

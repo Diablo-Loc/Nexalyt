@@ -87,6 +87,17 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        SupportSession.StartProduct();
+        DispatcherUnhandledException += (_, _) =>
+        {
+            SupportSession.Current?.Record("unhandled");
+            ProductMessage.Show("Không thể tiếp tục an toàn. Nexalyt sẽ đóng; dữ liệu chưa lưu có thể mất. Mở lại ứng dụng để xuất báo cáo trong Góp ý / Báo lỗi. Không tự chạy lại dọn hay sửa Windows.",
+                "Lỗi ứng dụng", MessageBoxButton.OK, MessageBoxImage.Error);
+            // Keep the fatal exception unhandled: do not continue with unknown task state.
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => SupportSession.Current?.Record("unhandled");
+        TaskScheduler.UnobservedTaskException += (_, _) => SupportSession.Current?.Record("background-error");
+        AppPreferences.Load(); UiText.SetLanguage(AppPreferences.Current.Language);
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;
         var defaultProductLaunch = product && e.Args.Length == 0;
@@ -166,6 +177,7 @@ public partial class App : Application
             EnableDimm = useDimm && integrated && lab is not null && SupportsAcerDimm(overview.Baseboard),
             EnableAcerSnapshot = defaultProductLaunch && integrated && lab is not null && SupportsAcerDimm(overview.Baseboard),
         };
+        window.EnableProductExperience();
         MainWindow = window;
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }
@@ -207,6 +219,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SupportSession.Current?.Dispose();
         _lab?.Dispose();
         base.OnExit(e);
     }

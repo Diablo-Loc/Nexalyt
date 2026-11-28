@@ -22,7 +22,7 @@ public partial class PerformanceTuningView : UserControl
     private void ShowRecovery(object sender, RoutedEventArgs args) => TuningRecoveryPopup.IsOpen = !TuningRecoveryPopup.IsOpen;
     private void ShowVerification(object sender, RoutedEventArgs args) => TuningVerificationPopup.IsOpen = !TuningVerificationPopup.IsOpen;
     internal PerformanceTuningView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += async (_, _) => await ReadSectionAsync(); }
-    private bool Confirm(string message, string title) => MessageBox.Show(Window.GetWindow(this), message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    private bool Confirm(string message, string title) => ProductMessage.Show(Window.GetWindow(this), message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     private async void ReadTweaks(object sender, RoutedEventArgs e) => await _model.ReadTweaksAsync();
     private async void ReadPower(object sender, RoutedEventArgs e) => await _model.ReadPowerAsync();
     private async void InspectPower(object sender, RoutedEventArgs e) => await _model.InspectPowerAsync();
@@ -32,14 +32,14 @@ public partial class PerformanceTuningView : UserControl
         if (!_model.CanOpenTweakSettings || _model.TweakSelected is not { } row) { return; }
         try { WindowsTweaks.OpenSettings(row.Definition.Id); }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
-        { MessageBox.Show(Window.GetWindow(this), "Chưa mở được trang cài đặt này trên Windows. Nexalyt chưa thay cấu hình.", "Windows Settings", MessageBoxButton.OK, MessageBoxImage.Information); }
+        { ProductMessage.Show(Window.GetWindow(this), "Chưa mở được trang cài đặt này trên Windows. Nexalyt chưa thay cấu hình.", "Windows Settings", MessageBoxButton.OK, MessageBoxImage.Information); }
     }
     private void OpenBackgroundSettings(object sender, RoutedEventArgs e)
     {
         if (!_model.CanOpenBackgroundSettings) { return; }
         try { WindowsMaintenanceTools.Open(MaintenanceTool.Applications); }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
-        { MessageBox.Show(Window.GetWindow(this), "Chưa mở được Windows Settings. Bạn có thể mở Cài đặt → Ứng dụng → Ứng dụng đã cài. Nexalyt chưa đổi cấu hình.", "Ứng dụng nền", MessageBoxButton.OK, MessageBoxImage.Information); }
+        { ProductMessage.Show(Window.GetWindow(this), "Chưa mở được Windows Settings. Bạn có thể mở Cài đặt → Ứng dụng → Ứng dụng đã cài. Nexalyt chưa đổi cấu hình.", "Ứng dụng nền", MessageBoxButton.OK, MessageBoxImage.Information); }
     }
     private async void ApplyTweak(object sender, RoutedEventArgs e)
     {

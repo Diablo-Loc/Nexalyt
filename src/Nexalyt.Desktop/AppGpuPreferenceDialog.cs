@@ -18,7 +18,7 @@ internal static class AppGpuPreferenceDialog
         panel.Children.Add(new TextBlock { Text = "Chỉ đổi lựa chọn của Windows cho tệp .exe đã chọn. Không chạy/sửa ứng dụng, driver hoặc tự đóng game. Cần mở lại ứng dụng để kiểm tra hiệu lực.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 14) });
         if (owner.TryFindResource("Nexalyt.MetricSelector") is Style selectorStyle) { window.Resources["Nexalyt.MetricSelector"] = selectorStyle; }
         var graphics = new Button { Content = "Cài đặt đồ họa Windows ↗" }; panel.Children.Add(graphics);
-        graphics.Click += (_, _) => { try { WindowsMaintenanceTools.Open(MaintenanceTool.Graphics); } catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { MessageBox.Show(window, "Chưa mở được Windows Graphics Settings. Không có thay đổi."); } };
+        graphics.Click += (_, _) => { try { WindowsMaintenanceTools.Open(MaintenanceTool.Graphics); } catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { ProductMessage.Show(window, "Chưa mở được Windows Graphics Settings. Không có thay đổi."); } };
         var path = new TextBox { IsReadOnly = true, MinHeight = 34, Text = "Chọn ứng dụng…" }; panel.Children.Add(path);
         var browse = new Button { Content = "Chọn tệp .exe…", Margin = new Thickness(0, 8, 0, 12) }; panel.Children.Add(browse);
         var mode = new ComboBox { ItemsSource = new[] { "Để Windows quyết định", "Tiết kiệm điện", "Hiệu năng cao" }, SelectedIndex = 0, MinHeight = 36 }; panel.Children.Add(mode);
@@ -46,7 +46,7 @@ internal static class AppGpuPreferenceDialog
                 var targetMode = mode.SelectedIndex;
                 var receipt = undo ? (GpuPreferenceReceipt)recovery.SelectedItem : await Task.Run(() => AppGpuPreferences.Preview(selected!, targetMode));
                 var message = receipt.Path + "\n\nTrước: " + (undo ? receipt.After : receipt.Before ?? "Chưa có giá trị") + "\nSau: " + (undo ? receipt.Before ?? "Xóa đúng giá trị Nexalyt đã tạo" : receipt.After) + "\n\nGiữ nguyên các cờ khác. Lưu gốc trong nhật ký cục bộ có bảo vệ. Không phải xác nhận ứng dụng đã dùng GPU này.";
-                if (MessageBox.Show(window, message, undo ? "Khôi phục GPU ứng dụng" : "Xem trước GPU ứng dụng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
+                if (ProductMessage.Show(window, message, undo ? "Khôi phục GPU ứng dụng" : "Xem trước GPU ứng dụng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
                 var result = await Task.Run(() => AppGpuPreferences.Change(receipt, undo)); status.Text = result.Evidence;
                 await Load();
             }
@@ -57,6 +57,7 @@ internal static class AppGpuPreferenceDialog
         apply.Click += async (_, _) => await Run(false); restore.Click += async (_, _) => await Run(true);
         window.Closing += (_, args) => { if (busy) { args.Cancel = true; } };
         window.Loaded += async (_, _) => { Lock(true); try { await Load(); } finally { Lock(false); } };
+        UiText.AttachRoot(window);
         window.ShowDialog();
     }
 }

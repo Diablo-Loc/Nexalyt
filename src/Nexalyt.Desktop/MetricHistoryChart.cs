@@ -153,7 +153,7 @@ public sealed class MetricHistoryChart : Control
         new Point(8, Math.Max(0, ActualHeight / 2 - 10)), Math.Max(1, ActualWidth - 16), TextAlignment.Center);
     private void Text(DrawingContext drawing, string text, Point at, double width, TextAlignment alignment = TextAlignment.Left)
     {
-        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+        var formatted = new FormattedText(UiText.Translate(text), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             new Typeface(FontFamily, FontStyle, FontWeight, FontStretch), 12, Foreground, VisualTreeHelper.GetDpi(this).PixelsPerDip)
         { MaxTextWidth = Math.Max(1, width), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = alignment };
         drawing.DrawText(formatted, at);

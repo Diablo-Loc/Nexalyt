@@ -23,9 +23,11 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<DiagnosticFinding> SystemFindings { get; private set; } = [];
     public IReadOnlyList<DiagnosticFinding> GameFindings { get; private set; } = [];
-    public DiagnosticFinding? SystemSelection { get => _systemSelection; set { _systemSelection = value; Changed(); } }
+    public DiagnosticFinding? SystemSelection { get => _systemSelection; set { _systemSelection = value; Changed(); Changed(nameof(CanOpenTool)); } }
     public DiagnosticFinding? GameSelection { get => _gameSelection; set { _gameSelection = value; Changed(); NotifyGamePresentation(); } }
     public bool CanRead => !_busy;
+    internal static int ToolFor(string? rule) => rule == "SYS-SPACE-01" ? 1 : rule is "SYS-CPU-01" or "SYS-RAM-01" or "SYS-THERMAL" or "SYS-STORAGE-HEALTH" ? 0 : -1;
+    public bool CanOpenTool => ToolFor(SystemSelection?.Rule) >= 0;
     public string SystemStatus { get; private set; } = "Dùng dữ liệu đã thu · không tự quét hoặc sửa máy";
     public string EventStatus { get; private set; } = "Nhật ký Windows chưa đọc · không đồng nghĩa Windows không có lỗi";
     public string GameStatus { get; private set; } = "Dùng phiên đang xem trong Gaming Lab hoặc mở .nxbench đã lưu";

@@ -160,7 +160,8 @@ public partial class MainWindow : Window
         DashboardTabs.SelectionChanged += OnDashboardTabChanged;
         if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
         _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
-        _viewModel.SetLiveTrendVisible(LiveTab.IsSelected);
+        _viewModel.SetLiveTrendVisible(LiveTab.IsSelected && WindowState != WindowState.Minimized);
+        StateChanged += OnExperienceWindowStateChanged;
         Loaded += OnLoaded;
         Closing += OnClosing;
         Closed += OnClosed;
@@ -446,7 +447,7 @@ public partial class MainWindow : Window
     }
     private void OpenMaintenanceFromHistory(object sender, RoutedEventArgs args) => OptimizationTab.IsSelected = true;
 
-    internal void OpenGeminiSettings() => SettingsTab.IsSelected = true;
+    internal void OpenGeminiSettings() { if (!SettingsTab.IsSelected) { _settingsOrigin = DashboardTabs.SelectedItem as TabItem; } SettingsTab.IsSelected = true; }
     internal void OpenGamingDiagnosis()
     {
         GamingTab.IsSelected = true;
@@ -484,7 +485,7 @@ public partial class MainWindow : Window
     private async void OnDeleteFile(object sender, RoutedEventArgs e)
     {
         if (!_viewModel.CanDeleteFile || _viewModel.SelectedFile is not { } selected) { return; }
-        var consent = MessageBox.Show(this, "Permanently delete this exact selected recording file?\n\n" + selected.Label +
+        var consent = ProductMessage.Show(this, "Permanently delete this exact selected recording file?\n\n" + selected.Label +
             "\n\nIncomplete/corrupt data cannot be recovered by Nexalyt. Other files will not be selected. This does not guarantee secure erasure.",
             "Nexalyt — confirm selected-file deletion", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (consent == MessageBoxResult.Yes) { await _viewModel.DeleteSelectedFileAsync(selected, Guid.NewGuid()); }
@@ -517,6 +518,9 @@ public partial class MainWindow : Window
 
     private async void OnStopMonitoring(object sender, RoutedEventArgs e)
     {
+        if (_experienceEnabled && _gamingLabPage?.IsCapturing == true && ProductMessage.Show(this,
+            "Benchmark đang chạy. Dừng Live sẽ làm thiếu cảm biến và tiến trình trong phần còn lại; thu khung hình vẫn tiếp tục. Bạn muốn dừng Live?",
+            "Dừng Live khi đang benchmark", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
         if (ReferenceEquals(sender, PauseLiveButton)) { _viewModel.MarkOperatorPause(); }
         var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync());
         _acerStop?.Cancel();
@@ -907,14 +911,16 @@ public partial class MainWindow : Window
 
     private async void OnFreshnessTick(object? sender, EventArgs e)
     {
+        RefreshActivity();
         _viewModel.UpdateRecordingClock();
         _viewModel.ExpireDiagnostics();
-        _viewModel.FlushGpuPresentation();
+        var presentNow = PresentNow();
+        if (presentNow) { _viewModel.FlushGpuPresentation(); }
         _viewModel.IsMinimized = WindowState == WindowState.Minimized;
         if (!_viewModel.IsMinimized) { _viewModel.ExpireReadings(); }
         _viewModel.ExpireCounterReadings();
         _viewModel.FlushCounterPresentation();
-        _viewModel.RefreshSensorPage();
+        if (presentNow) { _viewModel.RefreshSensorPage(); }
         TickIntelCpu();
         TickDimm();
         TickAcerSnapshot();
@@ -1236,6 +1242,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!ConfirmProductClose()) { return; }
         _closing = true;
         _diagnosticsPage?.Dispose();
         var maintenanceStop = _maintenance.StopForCloseAsync();
@@ -1261,6 +1268,7 @@ public partial class MainWindow : Window
         catch (System.IO.IOException)
         {
             // A failed owned-collector cleanup stays visible; do not claim shutdown or abandon its worker.
+            SupportSession.Current?.Record("close-pending");
             _closing = false;
             return;
         }
@@ -1282,6 +1290,9 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        if (_experienceEnabled) { AppPreferences.Changed -= ApplyProductPreferences; _viewModel.PropertyChanged -= OnProductStateChanged; }
+        SupportSession.Current?.Record("closed");
+        _maintenance.PropertyChanged -= TrackMaintenanceOrigin;
         _maintenance.Dispose();
         if (_themeSubscribed) { SystemParameters.StaticPropertyChanged -= OnThemeParameterChanged; _themeSubscribed = false; }
         _viewModel.RecordDiagnostic(DiagnosticEvent.WindowClosed);
@@ -1294,6 +1305,7 @@ public partial class MainWindow : Window
         _windowLifetime.Dispose();
         _intelCpuStop?.Dispose();
         _dimmStop?.Dispose();
+        StateChanged -= OnExperienceWindowStateChanged;
         Closing -= OnClosing;
         Closed -= OnClosed;
     }

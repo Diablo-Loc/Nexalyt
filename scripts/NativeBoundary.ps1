@@ -150,8 +150,8 @@ function Assert-NexalytNativeSource {
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        # 28Nov: local adapter qualification and bounded event windows only; HTTP endpoint, consent, limits and redaction unchanged.
-        if ($geminiHash -cne '4F8D73C7707611EC92F564A58F288A438AE7C66C5080463181FCE7AD61DAD89F') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # Phase06: response language follows user settings on explicit Send only; endpoint, consent, bounds, evidence and redaction unchanged.
+        if ($geminiHash -cne 'DDD22D0F26FF3388339E35017FF410C626D8E80CB6DCD966F5B16B2F07C6E307') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

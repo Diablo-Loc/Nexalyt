@@ -1,7 +1,7 @@
 <UserControl x:Class="Nexalyt.Desktop.GeminiSettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Loaded="OnLoaded" Unloaded="OnUnloaded">
   <Border Background="#FF101E33" BorderBrush="#FF33456B" BorderThickness="1" CornerRadius="12" Padding="22" Margin="0,0,0,16">
     <StackPanel>
-      <DockPanel><Button DockPanel.Dock="Right" Content="Quay lại Gaming Lab →" Click="BackToGaming" Style="{DynamicResource Nexalyt.ActionButton}" /><StackPanel><TextBlock Text="Gemini AI Assistant" FontSize="21" FontWeight="SemiBold" Foreground="#FFE8EFFF" /><TextBlock Text="Trợ lý tùy chọn cho dữ liệu benchmark của bạn" FontSize="13" Foreground="#FF9EB6D6" Margin="0,6,0,0" /></StackPanel></DockPanel>
+      <DockPanel><Button DockPanel.Dock="Right" Content="← Quay lại" Click="BackToGaming" Style="{DynamicResource Nexalyt.ActionButton}" /><StackPanel><TextBlock Text="Gemini AI Assistant" FontSize="21" FontWeight="SemiBold" Foreground="#FFE8EFFF" /><TextBlock Text="Trợ lý tùy chọn cho dữ liệu benchmark của bạn" FontSize="13" Foreground="#FF9EB6D6" Margin="0,6,0,0" /></StackPanel></DockPanel>
       <TextBlock x:Name="KeyStatus" Foreground="#FF7EDFC5" Margin="0,20,0,8" TextWrapping="Wrap" />
       <TextBlock Text="API key" Foreground="#FFD6E4F9" FontWeight="SemiBold" />
       <PasswordBox x:Name="KeyInput" MaxLength="256" Padding="12,10" Margin="0,8,0,10" Background="#FF0B1627" Foreground="#FFE7EEFA" BorderBrush="#FF354C70" AutomationProperties.Name="Gemini API key trong Settings" />

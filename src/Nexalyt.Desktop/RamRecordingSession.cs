@@ -3,7 +3,7 @@ using Nexalyt.Modules.Telemetry;
 
 namespace Nexalyt.Desktop;
 
-// Immutable UI-owned recording; frame objects are shared,not duplicated or written to disk.
+// Immutable frame payload; export state is UI metadata. frame objects are shared,not duplicated or written to disk.
 public sealed class RamRecordingSession
 {
     internal RamRecordingSession(int number, IReadOnlyList<HistoryFrame> frames, int bytes,
@@ -11,7 +11,7 @@ public sealed class RamRecordingSession
     {
         Frames = Array.AsReadOnly(frames.ToArray()); PayloadBytes = bytes;
         Measured = measured; Synthetic = synthetic; Missing = missing; Gap = gap; Outcome = outcome;
-        Label = $"RAM session {number} — {frames.Count} snapshots (not saved)";
+        Label = $"System session {number} — {frames.Count} snapshots (memory copy)";
         var first = frames[0];
         var start = first.Observations[0].Measurement.TimestampUtc;
         var seconds = (frames[^1].CaptureCompleted - first.CaptureStarted) / (double)first.Observations[0].TimestampFrequency;
@@ -20,6 +20,7 @@ public sealed class RamRecordingSession
         Title = $"Phiên {number:00} · {start.ToLocalTime():HH:mm}";
         Summary = string.Create(CultureInfo.InvariantCulture, $"RAM · {duration} · {bytes / 1024d:0.#} KiB");
     }
+    public bool HasExportedCopy { get; internal set; }
     public string Label { get; }
     public string Title { get; }
     public string Summary { get; }

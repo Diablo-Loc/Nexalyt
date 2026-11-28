@@ -343,6 +343,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     {
         if (_diagnostics.Resources(point)) { _diagnosticsChanged = true; }
     }
+    internal bool HasRetainedGuardFailure => _guardFailureDetails is not null;
     public string GuardFailureDetails => _guardFailureDetails ?? "No retained resource guard failure context.";
     internal void RecordGuardFailure(DevelopmentLab.ResourceBudget budget)
     {
@@ -415,7 +416,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public int RecordedFrameCount => _recordedFrames.Count;
     public int RecordingPayloadBytes => _recordedBytes;
     public string RecordingDetails { get; private set; } = "No captured RAM session.";
-    public string RecordingHeadline => $"RAM recording · {_recordingOutcome} · {RecordedFrameCount} samples";
+    public string RecordingHeadline => $"System recording · {_recordingOutcome} · {RecordedFrameCount} samples";
     public string RecordingElapsed
     {
         get
@@ -577,7 +578,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             "RAM copies are not saved by themselves; closing loses these copies. Stop Recording leaves Live running. " +
             $"Library: {_recordedSessions.Count}/{MaximumRamSessions} completed sessions, {TotalRecordedFrames}/300 snapshots, {TotalRecordingPayloadBytes}/8388608 accounted bytes. " +
             "Delete a selected RAM session to free capacity. " + FileRecordingSummary;
-        foreach (var name in new[] { nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanClearRecording), nameof(HasRecordedSession),
+        foreach (var name in new[] { nameof(CanExportSystemRecording), nameof(CanImportSystemRecording), nameof(TransferStatus), nameof(CanStartRecording), nameof(CanStopRecording), nameof(CanClearRecording), nameof(HasRecordedSession),
             nameof(RecordedSessions), nameof(SelectedRecordedSession), nameof(CanSelectRecordedSession), nameof(TotalRecordedFrames), nameof(TotalRecordingPayloadBytes),
             nameof(RecordingCardStatus), nameof(RecordingSaveLabel), nameof(RecordingQuotaLabel), nameof(CanChangeRecordingSettings),
             nameof(CanChangeRecordingRamQuota), nameof(FileRecordingSummary), nameof(CanChooseFileRecording), nameof(CanUseFileLibrary), nameof(CanOpenFile), nameof(CanDeleteFile),
@@ -762,7 +763,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public IReadOnlyList<KeyValuePair<string, string>> HistoryMetricChoices { get; private set; }
     public string HistoryMetricLabel => HistoryMetricChoices.FirstOrDefault(item => item.Key == SelectedHistoryMetric).Value ?? "Metric";
     public string HistoryMetricUnit => _selectedHistoryMetric is { } metric && _historyCounterChoices.TryGetValue(metric, out var counter) ? counter.Unit : ReviewCapabilities.FirstOrDefault(item => item.MetricId == SelectedHistoryMetric)?.Unit ?? "";
-    public string HistoryChartCaption => _filePlayback is { } file ? file.State == RecordingReadState.VerifiedInMemory && !file.SealedUnpublished ? "File session — historical, validated format" : "File prefix — incomplete/corrupt/unpublished; not a complete session" : ShowRecordedSession ? "Captured RAM session — historical, not saved" :
+    public string HistoryChartCaption => _filePlayback is { } file ? file.State == RecordingReadState.VerifiedInMemory && !file.SealedUnpublished ? "File session — historical, validated format" : "File prefix — incomplete/corrupt/unpublished; not a complete session" : ShowRecordedSession ? "Captured system session — historical memory copy" :
         _monitoringCancellation is not null && State == DashboardState.Ready ? "Live trend — recent source samples in RAM" : "History trend — historical samples in RAM";
     // Read-only live UI projections; immutable observations/snapshots remain separate from these bindings.
     public IReadOnlyList<MetricObservation> HistoryReadings { get; }
@@ -771,14 +772,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public long HistoryEvictedCount => _historySnapshot?.EvictedCount ?? 0;
     public bool CanClearHistory => !ShowRecordedSession && CanUseIdleHistory && _monitoringCancellation is null && HistoryFrameCount > 0;
     public string HistoryStatus { get; private set; } = "NoAcceptedFrames";
-    public string HistoryOverview => _filePlayback is { } file ? $"File review: {file.State}; {file.Frames.Count} validated snapshots. Historical, not Live. No resume,repair or automatic publication." : ShowRecordedSession ? $"Captured RAM session: {RecordedFrameCount} snapshots — historical, not Live or saved. Live history continues separately." : $"{HistoryFrameCount} recent snapshots — RAM only, not live or saved. " +
+    public string HistoryOverview => _filePlayback is { } file ? $"File review: {file.State}; {file.Frames.Count} validated snapshots. Historical, not Live. No resume,repair or automatic publication." : ShowRecordedSession ? $"Captured system session: {RecordedFrameCount} snapshots — historical, not Live. Memory copy; use Export to keep a file. Live history continues separately." : $"{HistoryFrameCount} recent snapshots — RAM only, not live or saved. " +
         (HistoryStatus == "Cleared" ? "History cleared. " : string.Empty) +
         (HistoryEvictedCount > 0 ? "Older history rolled off to stay within memory/time limits. " : string.Empty) +
         (HistoryStatus is not ("Accepted" or "Cleared" or "NoAcceptedFrames")
             ? "The latest snapshot could not be added to history; current readings are separate. See Advanced Details."
             : "Older snapshots roll off as new source snapshots arrive.");
     public string HistoryStatistics => _historyStatistics; // Cached; accessibility reads do not recompute or allocate.
-    public string HistorySummary => _filePlayback is { } file ? FilePlaybackDetails(file) : ShowRecordedSession ? $"Captured RAM session — {RecordedFrameCount}/300 frames; {RecordingPayloadBytes}/8388608 accounted bytes. Not saved. Original timestamp/unit/source/quality/gaps retained; this is not the rolling Live history." : $"Volatile RAM only — {HistoryFrameCount}/{InMemoryHistoryBuffer.MaximumFrames} frames; " +
+    public string HistorySummary => _filePlayback is { } file ? FilePlaybackDetails(file) : ShowRecordedSession ? $"Captured RAM session — {RecordedFrameCount}/300 frames; {RecordingPayloadBytes}/8388608 accounted bytes. Memory copy; see export status. Original timestamp/unit/source/quality/gaps retained; this is not the rolling Live history." : $"Volatile RAM only — {HistoryFrameCount}/{InMemoryHistoryBuffer.MaximumFrames} frames; " +
         $"{HistoryPayloadBytes}/{InMemoryHistoryBuffer.MaximumPayloadBytes} accounted bytes; " +
         $"{HistoryEvictedCount} evicted; {HistoryStatus}. Historical source values, NOT live or saved. " +
         "5-minute age advances with accepted source frames, not the display clock.";
@@ -1519,7 +1520,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             { _historySampleCards = Array.AsReadOnly(frame.Observations.Select(MetricCard.FromObservation).ToArray()); }
             var utc = frame.Observations.Min(item => item.Measurement.TimestampUtc);
             _historySelectionStatus = string.Create(CultureInfo.InvariantCulture,
-                $"Historical sample {index + 1}/{frames.Count} — {utc:yyyy-MM-dd HH:mm:ss.fff} UTC. Source quality is retained; these values are {(_filePlayback is null ? "not Live or saved" : "historical, not Live")}.");
+                $"Historical sample {index + 1}/{frames.Count} — {utc:yyyy-MM-dd HH:mm:ss.fff} UTC. Source quality is retained; these values are {"historical, not Live"}.");
         }
         else
         {

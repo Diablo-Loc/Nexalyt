@@ -13,6 +13,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
 {
     private readonly CancellationTokenSource _lifetime = new();
     private bool _busy;
+    internal bool IsWorking => _busy;
     private bool _selectionConsumed;
     private bool _journalAvailable = true;
     private Task? _active;

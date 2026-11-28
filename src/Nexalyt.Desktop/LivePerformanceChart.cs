@@ -391,7 +391,7 @@ public sealed class LivePerformanceChart : Control
     private void Text(DrawingContext drawing, string text, Point origin, double width, TextAlignment alignment = TextAlignment.Left, double fontSize = 14)
     {
         _typeface ??= new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
-        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+        var formatted = new FormattedText(UiText.Translate(text), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             _typeface, fontSize, Foreground, VisualTreeHelper.GetDpi(this).PixelsPerDip)
         { MaxTextWidth = Math.Max(1, width), MaxLineCount = 1, TextAlignment = alignment, Trimming = TextTrimming.CharacterEllipsis };
         drawing.DrawText(formatted, origin);

@@ -183,9 +183,9 @@
                 <Style.Triggers><DataTrigger Binding="{Binding NarrowLayout, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
               </Style>
             </StackPanel.Style>
-          <Button Click="OnShowAdvancedDetails" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Trạng thái phiên giám sát" AutomationProperties.Name="Mở trạng thái phiên giám sát">
-            <Path Width="17" Height="17" Data="M 1,14 H 15 L 13,11 V 7 A 5,5 0 0 0 3,7 V 11 Z M 6,16 Q 8,19 10,16" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
-                  StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" />
+          <Button Click="OnOpenActiveTask" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Mở tác vụ đang chạy hoặc chi tiết phiên" AutomationProperties.Name="Mở trạng thái phiên giám sát">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding ActivityLabel, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource Nexalyt.CyanBrush}" FontSize="12"/><Path Width="17" Height="17" Data="M 1,14 H 15 L 13,11 V 7 A 5,5 0 0 0 3,7 V 11 Z M 6,16 Q 8,19 10,16" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
+                  StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" /></StackPanel>
           </Button>
           <Button Click="OnShowAbout" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Giới thiệu Nexalyt" AutomationProperties.Name="Giới thiệu Nexalyt">
             <Path Width="17" Height="17" Data="M 9,1 A 8,8 0 1 1 9,17 A 8,8 0 1 1 9,1 M 6,6 Q 9,2 12,6 Q 13,9 9,10 V 11 M 9,14 L 9.1,14" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
@@ -765,7 +765,7 @@
               </DockPanel>
             </StackPanel>
           </GroupBox>
-          <GroupBox x:Name="OverviewRecordingCard" Grid.Row="1" SizeChanged="OnOverviewFitChanged" Header="Ghi lại hiệu năng" Margin="0,0,0,10" Padding="12,9">
+          <GroupBox x:Name="OverviewRecordingCard" Grid.Row="1" SizeChanged="OnOverviewFitChanged" Header="Ghi số liệu hệ thống" Margin="0,0,0,10" Padding="12,9">
             <GroupBox.HeaderTemplate>
               <DataTemplate>
                 <DockPanel>
@@ -1192,11 +1192,11 @@
         </DataGrid>
        </StackPanel>
       </GroupBox>
-      <GroupBox Header="Recording" Margin="0,0,0,12">
+      <GroupBox Header="Ghi số liệu hệ thống" Margin="0,0,0,12">
         <StackPanel>
         <StackPanel>
           <TextBlock Text="{Binding RecordingHeadline}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4" />
-          <TextBlock Text="RAM sessions are cleared when Nexalyt closes. Stopping a recording keeps Live running."
+          <TextBlock Text="Phiên lưu tạm trong bộ nhớ sẽ mất khi đóng app. Xuất tệp để giữ lại; dừng ghi không dừng Live."
                      TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
 
           <Expander Header="Advanced Details — current session" Style="{DynamicResource Nexalyt.AdvancedDetails}">
@@ -1208,12 +1208,12 @@
           </Expander>
         </StackPanel>
           <WrapPanel Margin="0,8,0,0">
-            <Button x:Name="ClearRecordingButton" Content="_Delete selected RAM session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
+            <Button Content="Xuất phiên đã chọn…" Click="OnExportSystemRecording" IsEnabled="{Binding CanExportSystemRecording}" Style="{DynamicResource Nexalyt.PrimaryButton}" Margin="0,0,10,0"/><Button Content="Mở tệp số liệu…" Click="OnImportSystemRecording" IsEnabled="{Binding CanImportSystemRecording}" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,0"/><Button x:Name="ClearRecordingButton" Content="_Delete selected RAM session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
                     AutomationProperties.Name="Clear only the captured RAM session" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
         </StackPanel>
       </GroupBox>
-      <GroupBox Header="Review readings" Margin="0,8,0,0" Padding="12">
+      <TextBlock Text="{Binding TransferStatus}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.CyanBrush}" Margin="0,0,0,12"/><GroupBox Header="Xem lại số liệu" Margin="0,8,0,0" Padding="12">
         <StackPanel>
           <CheckBox Content="View selected session instead of recent Live history" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
                     AutomationProperties.Name="Switch between selected session and rolling Live history" Margin="0,0,0,8" />
@@ -1374,22 +1374,7 @@
           </StackPanel>
           </ScrollViewer>
         </TabItem>
-        <TabItem x:Name="ReportsTab" Header="_Báo cáo" Tag="{StaticResource Nexalyt.IconNavReports}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Reports">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel>
-              <TextBlock Text="Reports" Style="{StaticResource Nexalyt.PageTitle}" />
-              <TextBlock Text="Review the readings and statistics currently selected in History &amp; Recording." Style="{StaticResource Nexalyt.PageSubtitle}" />
-              <GroupBox Header="Selected history summary" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="{Binding HistoryChartCaption}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding HistoryMetricLabel}" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="0,4,0,4" />
-                  <TextBlock Text="{Binding HistoryStatistics}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                  <Button Content="Choose session or metric" AutomationProperties.Name="Choose history session or metric" HorizontalAlignment="Left" Click="OnShowHistory" Style="{DynamicResource Nexalyt.ActionButton}" />
-                </StackPanel>
-              </GroupBox>
-            </StackPanel>
-          </ScrollViewer>
-        </TabItem>
+        <TabItem x:Name="ReportsTab" Header="_Báo cáo" Tag="{StaticResource Nexalyt.IconNavReports}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Reports"><local:SupportView/></TabItem>
         <TabItem x:Name="SystemInformationTab" Visibility="Collapsed" IsTabStop="False"
                  Header="Thông tin hệ thống" Style="{DynamicResource Nexalyt.NavigationTab}">
           <DockPanel x:Name="SystemInformationPage" AutomationProperties.Name="Thông tin hệ thống">
@@ -1674,44 +1659,24 @@
           </ScrollViewer>
         </TabItem>
         <TabItem x:Name="SettingsTab" Header="_Cài đặt" Tag="{StaticResource Nexalyt.IconNavGear}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="Nexalyt settings" Content="{Binding}">
-          <TabItem.ContentTemplate>
-            <DataTemplate>
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                  <TextBlock Text="Settings" Style="{StaticResource Nexalyt.PageTitle}" />
-                  <TextBlock Text="Cấu hình Nexalyt và kết nối trợ lý AI. Key Gemini được lưu có bảo vệ trên máy này." Style="{StaticResource Nexalyt.PageSubtitle}" />
-                  <local:GeminiSettingsView />
-                  <GroupBox Header="Appearance" Margin="0,0,0,12">
-                    <StackPanel>
-                      <CheckBox Content="Use compact top navigation" IsChecked="{Binding PreferTopNavigation, Mode=TwoWay}"
-                                AutomationProperties.HelpText="Narrow windows always use top navigation." Margin="0,0,0,8" />
-                      <TextBlock Text="Modern Dark follows Windows high contrast automatically." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-                    </StackPanel>
-                  </GroupBox>
-                  <GroupBox Header="Privacy and diagnostics">
-                    <StackPanel>
-                      <CheckBox Content="Collect diagnostics in RAM for this session" IsChecked="{Binding DiagnosticsEnabled, Mode=TwoWay}" Margin="0,0,0,8" />
-                      <TextBlock Text="Read diagnostics in Advanced details. Session recordings are controlled separately from History &amp; recording." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
-                      <Button Content="Chi tiết _nâng cao" AutomationProperties.Name="Mở chi tiết nâng cao" Click="OnShowAdvancedDetails"
-                              HorizontalAlignment="Left" Margin="0,8,0,0" Style="{DynamicResource Nexalyt.ActionButton}" />
-                    </StackPanel>
-                  </GroupBox>
-                </StackPanel>
-              </ScrollViewer>
-            </DataTemplate>
-          </TabItem.ContentTemplate>
+          <TabItem.ContentTemplate><DataTemplate><local:SettingsView/></DataTemplate></TabItem.ContentTemplate>
         </TabItem>
         <TabItem x:Name="AboutTab" Header="_Giới thiệu" Tag="{StaticResource Nexalyt.IconAbout}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="About Nexalyt">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
-              <TextBlock Text="About" Style="{StaticResource Nexalyt.PageTitle}" />
+              <TextBlock Text="Giới thiệu &amp; bắt đầu" Style="{StaticResource Nexalyt.PageTitle}" />
               <TextBlock Text="Nexalyt · System Performance Suite" Style="{StaticResource Nexalyt.PageSubtitle}" />
-              <GroupBox Header="Development Preview">
+              <GroupBox Header="Nexalyt · Bản xem trước">
                 <StackPanel>
                   <TextBlock Text="Windows x64 · WPF · .NET 10" TextWrapping="Wrap" />
-                  <TextBlock Text="Observe → Diagnose → Recommend → Apply with consent → Verify" TextWrapping="Wrap" Margin="0,8,0,0" />
+                  <TextBlock Text="Quan sát → Chẩn đoán → Đề xuất → Thay đổi khi đồng ý → Kiểm chứng" TextWrapping="Wrap" Margin="0,8,0,0" />
                 </StackPanel>
               </GroupBox>
+              <GroupBox Header="Bắt đầu với nhu cầu của bạn" Padding="16" Margin="0,12,0,0"><StackPanel>
+                <TextBlock Text="Tổng quan hiển thị số liệu hiện tại. Hardware Monitor giải thích nguồn và giới hạn cảm biến." TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <WrapPanel><Button Content="Xem phần cứng" Click="OnOverviewHardware" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,10"/><Button Content="Tìm vấn đề trên máy" Click="OnOverviewDiagnose" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,10"/><Button Content="Bảo trì Windows" Click="OnGuideMaintenance" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,10"/><Button Content="Góp ý / Báo lỗi" Click="OnGuideSupport" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,10"/></WrapPanel>
+                <TextBlock Text="Gaming Lab ghi và đối chiếu phiên chơi; Ghi số liệu hệ thống lưu diễn biến cảm biến vào Lịch sử. Không có thao tác sửa hoặc xóa tự chạy khi bạn chỉ mở công cụ." TextWrapping="Wrap"/>
+              </StackPanel></GroupBox>
             </StackPanel>
           </ScrollViewer>
         </TabItem>

@@ -219,7 +219,7 @@ public partial class DeepStorageView : UserControl
         var layout = new DockPanel { Margin = new Thickness(20) };
         var close = new Button { Content = "Đóng xem trước", IsCancel = true, IsDefault = true, Style = (Style)FindResource("Action"), HorizontalAlignment = HorizontalAlignment.Right }; DockPanel.SetDock(close, Dock.Bottom); layout.Children.Add(close);
         layout.Children.Add(new TextBox { Text = plan.Preview + (plan.Skipped.Count > 0 ? "\n\nBỏ qua:\n" + string.Join('\n', plan.Skipped) : ""), IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.Transparent, Foreground = Brushes.LightSteelBlue, BorderThickness = new Thickness(0) });
-        dialog.Content = layout; dialog.ShowDialog();
+        dialog.Content = layout; UiText.AttachRoot(dialog); dialog.ShowDialog();
         _storagePlan = plan; StorageDeleteButton.IsEnabled = plan.Targets.Count > 0 && _model.CanDeepPreview;
     }
     private async void DeleteStorageSelection(object sender, RoutedEventArgs args)
@@ -326,6 +326,7 @@ public partial class DeepStorageView : UserControl
         var cancel = new Button { Content = "Hủy", IsCancel = true, IsDefault = true, Style = (Style)FindResource("Action") };
         var execute = new Button { Content = plan.RecoverFiles ? "Sao lưu & dọn tệp" : "Xác nhận xóa vĩnh viễn", IsEnabled = plan.Targets.Count > 0, Style = (Style)FindResource("Action") };
         execute.Click += (_, _) => dialog.DialogResult = true; buttons.Children.Add(cancel); buttons.Children.Add(execute); Grid.SetRow(buttons, 2); grid.Children.Add(buttons); dialog.Content = grid;
+        UiText.AttachRoot(dialog);
         return dialog.ShowDialog() == true;
     }
 }
