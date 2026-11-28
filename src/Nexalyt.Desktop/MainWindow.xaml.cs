@@ -104,10 +104,10 @@ public partial class MainWindow : Window
         const double minimumWidth = 1000;
         const double minimumHeight = 704;
         const double chartAndSpacing = 265;
-        const double historyAndSpacing = 96;
+        const double guidanceAndSpacing = 340;
         var requiredHeight = OverviewHeading.ActualHeight + Math.Max(
             OverviewKpis.ActualHeight + OverviewLowerCards.ActualHeight + chartAndSpacing,
-            SystemOverviewPanel.ActualHeight + OverviewRecordingCard.ActualHeight + historyAndSpacing);
+            SystemOverviewPanel.ActualHeight + OverviewRecordingCard.ActualHeight + guidanceAndSpacing);
         var scale = Math.Min(1, Math.Min(viewport.ActualWidth / minimumWidth,
             viewport.ActualHeight / Math.Max(minimumHeight, requiredHeight)));
         var width = viewport.ActualWidth / scale;
@@ -116,13 +116,6 @@ public partial class MainWindow : Window
         if (Math.Abs(OverviewCanvas.Height - height) > 0.5) { OverviewCanvas.Height = height; }
     }
 
-    private void OnQuickHistorySizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        const double headingAndPadding = 54;
-        const double rowHeightWithGap = 41;
-        var rows = (int)Math.Floor((e.NewSize.Height - headingAndPadding) / rowHeightWithGap);
-        _viewModel.SetRecentRecordingRowLimit(rows);
-    }
 
     public MainWindow(MainViewModel viewModel, bool developmentLab = false)
         : this(viewModel, developmentLab, null, null, null) { }
@@ -157,6 +150,7 @@ public partial class MainWindow : Window
         { _darkBrushes.Add(key, Resources["Nexalyt." + key + "Brush"]); }
         ApplyContrastTheme(SystemParameters.HighContrast);
         DataContext = viewModel;
+        RefreshOverviewHome();
         DashboardTabs.SelectionChanged += OnDashboardTabChanged;
         if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
         _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
@@ -465,8 +459,7 @@ public partial class MainWindow : Window
 
     private void OnToggleRecordingSettings(object sender, RoutedEventArgs e)
     {
-        RecordingSettingsPanel.Visibility = RecordingSettingsPanel.Visibility == Visibility.Visible
-            ? Visibility.Collapsed : Visibility.Visible;
+        RecordingOptionsPopup.IsOpen = !RecordingOptionsPopup.IsOpen;
     }
 
     private void OnShowRamSession(object sender, RoutedEventArgs e)
@@ -917,7 +910,7 @@ public partial class MainWindow : Window
         _viewModel.UpdateRecordingClock();
         _viewModel.ExpireDiagnostics();
         var presentNow = PresentNow();
-        if (presentNow) { _viewModel.FlushGpuPresentation(); }
+        if (presentNow) { _viewModel.FlushGpuPresentation(); if (LiveTab.IsSelected) { RefreshOverviewHome(); } }
         _viewModel.IsMinimized = WindowState == WindowState.Minimized;
         if (!_viewModel.IsMinimized) { _viewModel.ExpireReadings(); }
         _viewModel.ExpireCounterReadings();

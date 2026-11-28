@@ -17,6 +17,8 @@ public partial class MainWindow
     private void OnLocalizedNavigation(object sender, SelectionChangedEventArgs args) => UiText.Schedule(this);
     private void OnProductStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(MainViewModel.State) or nameof(MainViewModel.CanStopRecording) or nameof(MainViewModel.HasUnsavedSystemRecordings))
+        { Dispatcher.BeginInvoke(() => { if (!_closing && LiveTab.IsSelected) { RefreshOverviewHome(); } }); }
         if (!_loggedLiveFailure && (args.PropertyName == nameof(MainViewModel.State) && _viewModel.State == DashboardState.Faulted || args.PropertyName == nameof(MainViewModel.GuardFailureDetails) && _viewModel.HasRetainedGuardFailure))
         { _loggedLiveFailure = true; SupportSession.Current?.Record("live-interrupted"); }
     }

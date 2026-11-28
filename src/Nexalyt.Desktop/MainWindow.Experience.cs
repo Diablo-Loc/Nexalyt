@@ -4,6 +4,58 @@ namespace Nexalyt.Desktop;
 
 public partial class MainWindow
 {
+
+    public sealed record HomeOverviewPresentation(string Badge, string Headline, string Summary, string Action, string Destination, string Tone, string Evidence = "");
+    public static readonly DependencyProperty OverviewHomeProperty = DependencyProperty.Register(nameof(OverviewHome), typeof(HomeOverviewPresentation), typeof(MainWindow),
+        new PropertyMetadata(new HomeOverviewPresentation("CHƯA CÓ SỐ ĐO", "Chưa có số liệu trực tiếp", "Xem nguồn và trạng thái trước khi diễn giải kết quả.", "Xem trạng thái Live →", "details", "info")));
+    public HomeOverviewPresentation OverviewHome => (HomeOverviewPresentation)GetValue(OverviewHomeProperty);
+
+    internal static HomeOverviewPresentation DescribeHome(bool faulted, bool live, bool fresh, bool recording, bool unsaved,
+        bool canResume, IReadOnlyList<DiagnosticFinding> findings)
+    {
+        if (faulted) { return new("LIVE ĐÃ DỪNG", "Cần xem lại phiên giám sát", "Nexalyt đã dừng Live. Xem lý do trước khi tiếp tục; số cũ không phải số liệu hiện tại.", "Xem lý do dừng →", "details", "attention"); }
+        var finding = findings.Where(f => f.Rule is "SYS-STORAGE-HEALTH" or "SYS-SPACE-01" or "SYS-THERMAL" or "SYS-RAM-01" or "SYS-CPU-01").OrderBy(f => f.Rule == "SYS-STORAGE-HEALTH" ? 0 : f.Rule == "SYS-SPACE-01" ? 1 : f.Rule == "SYS-THERMAL" ? 2 : 3).FirstOrDefault();
+        if (live && finding is not null)
+        {
+            var storage = finding.Rule == "SYS-SPACE-01";
+            return new("CÓ DẤU HIỆU CẦN XEM", finding.Title, finding.Summary,
+                storage ? "Xem dữ liệu chiếm chỗ →" : "Xem bằng chứng →", storage ? "storage" : "diagnostics", "attention", finding.Evidence);
+        }
+        if (recording) { return new("ĐANG GHI SỐ LIỆU", "Giữ lại diễn biến của máy", "Bạn có thể chuyển trang. Dừng ghi để xem lại hoặc xuất tệp; Live tiếp tục riêng.", "Mở phiên đang ghi →", "history", "info"); }
+        if (unsaved) { return new("PHIÊN GHI CHƯA XUẤT", "Giữ lại phiên bạn vừa ghi", "Phiên còn trong bộ nhớ. Xuất tệp từ Lịch sử nếu bạn muốn giữ lại sau khi đóng app.", "Xem & xuất phiên →", "history", "info"); }
+        if (!live) { return new("CHƯA THEO DÕI TRỰC TIẾP", canResume ? "Live đang tạm dừng" : "Chưa có số liệu trực tiếp", "Dữ liệu thiếu hoặc đã dừng không cho biết máy khỏe hay có lỗi.", canResume ? "Tiếp tục Live →" : "Xem trạng thái Live →", canResume ? "resume" : "details", "info"); }
+        return fresh ? new("SỐ LIỆU ĐANG CẬP NHẬT", "Bạn muốn kiểm tra điều gì?", "Đây là số đo hiện tại, chưa phải kiểm tra toàn diện. Chọn công cụ theo điều bạn đang gặp.", "Chẩn đoán hệ thống →", "diagnostics", "info")
+            : new("ĐANG CHỜ SỐ ĐO", "Một số dữ liệu chưa sẵn sàng", "N/A là chưa có số đo hợp lệ, không phải 0 hoặc dấu hiệu hỏng. Xem nguồn và giới hạn đang có.", "Xem nguồn cảm biến →", "hardware", "info");
+    }
+    private void RefreshOverviewHome()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var live = _viewModel.CanStopMonitoring;
+        var fresh = _viewModel.Cards.Any(c => c.Capability.MetricId is "cpu.utilization" or "memory.physical.used.percent" &&
+            c.Quality == Nexalyt.Domain.MeasurementQuality.Measured && c.Observation is { } o && now - o.Measurement.TimestampUtc is var age && age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(15));
+        var findings = live ? DiagnosticsAnalysis.System(_viewModel.Cards, null, now,
+            _viewModel.CounterRows.Select(row => row.Observation).ToArray(), _viewModel.StorageHealthCards, _viewModel.DiagnosticCpuTemperature) : [];
+        var next = DescribeHome(_viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted, live, fresh,
+            _viewModel.CanStopRecording, _viewModel.HasUnsavedSystemRecordings, _viewModel.CanResumePreview, findings);
+        if (OverviewHome != next) { SetValue(OverviewHomeProperty, next); }
+    }
+    private void OnHomePrimary(object sender, RoutedEventArgs args)
+    {
+        // Re-evaluate existing source state at click time; never apply a stored recommendation.
+        RefreshOverviewHome();
+        switch (OverviewHome.Destination)
+        {
+            case "history": ShowHistory(); break;
+            case "hardware": OpenHardwareMonitor(); break;
+            case "storage": _expertToolIndex = 0; ExpertOptimizationTab.IsSelected = true; _deepStoragePage?.ShowTool(0); break;
+            case "diagnostics": OpenSystemDiagnostics(); break;
+            case "resume": OnResumePreview(sender, args); break;
+            default: OpenDetails(); break;
+        }
+    }
+    private void OnHomeGaming(object sender, RoutedEventArgs args) => OpenGamingBenchmark();
+    private void OnHomeCleaner(object sender, RoutedEventArgs args) => OpenMaintenanceSection(1);
+
     public string ProductVersionText { get; } = (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion.Split('+')[0] ?? "Preview") + " · Windows x64";
     private void OnExpertFlyout(object sender, RoutedEventArgs args)
     {

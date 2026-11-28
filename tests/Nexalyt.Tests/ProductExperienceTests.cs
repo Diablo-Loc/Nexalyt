@@ -135,6 +135,27 @@ public sealed class ProductExperienceTests
         }
     }
     [TestMethod]
+    public void HomeRoutesMissingStoppedAndRecordingStatesWithoutHealthClaims()
+    {
+        var missing = MainWindow.DescribeHome(false, true, false, false, false, false, []);
+        Assert.AreEqual("hardware", missing.Destination); Assert.AreEqual("info", missing.Tone);
+        Assert.Contains("N/A", missing.Summary);
+        var stopped = MainWindow.DescribeHome(true, false, false, false, false, true, []);
+        Assert.AreEqual("details", stopped.Destination); Assert.AreEqual("attention", stopped.Tone);
+        var recording = MainWindow.DescribeHome(false, true, true, true, false, false, []);
+        Assert.AreEqual("history", recording.Destination);
+        var unsaved = MainWindow.DescribeHome(false, true, true, false, true, false, []);
+        Assert.AreEqual("history", unsaved.Destination);
+        var noFinding = MainWindow.DescribeHome(false, true, true, false, false, false, []);
+        Assert.Contains("chưa phải kiểm tra toàn diện", noFinding.Summary);
+        DiagnosticFinding[] neutral = [new("SYS-EVIDENCE", "No finding", "No guarantee", "", "", "", "", "")];
+        Assert.AreEqual("info", MainWindow.DescribeHome(false, true, true, false, false, false, neutral).Tone);
+        DiagnosticFinding[] evidence = [new("SYS-SPACE-01", "Owned finding", "Owned summary", "Owned evidence", "", "", "", "")];
+        var warning = MainWindow.DescribeHome(false, true, true, true, false, false, evidence);
+        Assert.AreEqual("storage", warning.Destination); Assert.AreEqual("Owned evidence", warning.Evidence);
+        Assert.AreEqual("attention", warning.Tone); // A recording must not hide an actual source warning.
+    }
+    [TestMethod]
     public void DiagnosticRoutingDoesNotInventRepairForUnprovenCauses()
     {
         Assert.AreEqual(1, DiagnosticsViewModel.ToolFor("SYS-SPACE-01"));

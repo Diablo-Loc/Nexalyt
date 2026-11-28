@@ -1,5 +1,10 @@
 # Nexalyt — current progress
 
+## Final Home polish — owner review pending · 28/11/2026
+
+Overview now keeps full Windows/CPU/GPU/RAM/disk information, original Live/process/chart data and recording, replacing duplicate quick history with evidence-aware guidance and real tool destinations. Recording options stay in a compact popup. No health score, collector, scan, system change or capture change. Product Release clean;132 relevant tests pass and seven affected cases rerun after final visual/inventory fixes. Actual EXE:144-sample recording stopped independently, exported and verified; Home navigation and honest N/A checked. Final image and receipts: artifacts/phase06-home-polish-20261128. Existing small-window fit retained; current-machine short run only. See [Phase06 handoff](docs/PHASE06-PRODUCT-EXPERIENCE.md). Phase06 not tagged/closed; no push.
+
+
 ## Secondary UI consistency — owner review pending · 28/11/2026
 
 Fixed top navigation expanding the Advanced sidebar menu into the page; unified Settings categories, History/Recordings, Support/Feedback and About/activity affordances. Shared dark scrolling/expanders, preserved bindings and genuine destinations. Final related131 tests pass/0skip, Product Release clean; original EXE inspected at large/smaller window sizes, no Windows cleanup/repair/tweak execution. Visual acceptance remains with the owner; no phase tag/push. Details and references in [Phase06 handoff](docs/PHASE06-PRODUCT-EXPERIENCE.md).

@@ -54,6 +54,20 @@ Final focused Release suite: **131 passed / 0 failed / 0 skipped** (UI, reliabil
 
 Design references: [Microsoft navigation guidance](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview), [app settings guidance](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings) and [WPF UI](https://github.com/lepoco/wpfui). Used as interaction/design references only; no external library or repository code was copied or added.
 
+
+## Final Overview / Home polish — 28/11/2026, awaiting owner review
+
+- Replaced duplicate quick history with one contextual guidance area. It reuses current source readings and the existing Diagnostics rules; neutral SYS-EVIDENCE is not a warning. No health score, new source, Event Log read, scan or automatic repair is introduced. Fault, paused, missing, recording and unsaved-recording states have distinct destinations. Existing source thresholds, guards, capture and adapter mapping are unchanged.
+- Working Home destinations: Diagnostics, Gaming Lab, Hardware Monitor, Safe Cleaner and existing recording History/export. Opening them does not start capture, clean or repair. Space evidence can open the existing read-only Deep Storage tool without bypassing mutation guards.
+- Kept CPU/RAM/GPU, Live chart, original process data and source limitations. Scaled KPI values now fit smaller windows. Recording options open in a bounded dismissible popup without shrinking the page. Existing overview fit/downscaling remains; this is not new DPI/platform qualification.
+- At the owner's request, the system information card shows all five original groups: Windows, CPU, GPU inventory, RAM and physical Windows disk. Original bindings and source-limit hints are retained, with a genuine full-details destination.
+
+Verification: Desktop Product Release and CollectorHost Release built with zero warnings/errors. Relevant suite132 passed, zero failed/skipped; seven affected Home/UI/contrast cases rerun after visual fixes and again after full inventory restoration, all passed. Repository preflight passes332 source files; diff check clean. Nine installed UI/collector artifacts independently match current Release sources. Initial visual/state issues were corrected, not hidden by relaxing guards or assertions.
+
+Actual installed Explorer-launched EXE using the existing software renderer: CPU/RAM/GPU/process/chart Live, honest missing-source N/A, large and approximately1000px window, contextual navigation and dismissible recording options inspected. An actual system recording held144 samples over about2:26; Stop left Live running, Home directed to existing History and all144 samples exported and verified in actual-home-144.nxlrec (1,358,090 bytes). No Windows configuration, cleanup, repair or game capture was run. Final full-inventory Home screenshot: artifacts/phase06-home-polish-20261128/01-home-live.jpg; original screenshot, no mock data. Recording and build/deployment receipts remain in that ignored artifact folder.
+
+Limits: this short run qualifies the observed machine and basic Live/software-render path only; optional privileged thermal/power sources remained N/A. It does not prove endurance, all hardware, full accessibility/DPI coverage or a healthy Windows installation. Phase06 remains pending owner acceptance; no phase tag or push.
+
 ## Phase 07 connection points
 
 Installer/update/signing and online support were deliberately not implemented here.
