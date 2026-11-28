@@ -10,6 +10,22 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeGpuTests
 {
+    [TestMethod]
+    public void FixedGpuSourceFailuresSurviveTheCounterContractWithoutDroppingOtherReadings()
+    {
+        foreach (var reason in new[] { "GpuNvapiIntegrityRejected", "GpuPciIdentityUnavailable", "GpuNvapiInitializationFailed", "GpuPciIdentityMismatch", "GpuNvapiReadFailed" })
+        {
+            using var reader = new NativeGpuReader(new SuppliedApi([
+                new(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", null, reason),
+                new(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 0)]), TimeProvider.System, MeasurementQuality.Synthetic);
+            var frame = reader.Capture(Guid.NewGuid(), "fixture", 0, default);
+            Assert.HasCount(2, frame.Readings);
+            Assert.AreEqual(reason, frame.Readings[0].Measurement.Reason);
+            Assert.AreEqual(0d, frame.Readings[1].Measurement.Value);
+        }
+        Assert.IsFalse(PerformanceCounterSnapshot.IsSafeReason("GpuNvapi-C:\\private\\account"));
+    }
+
     private static readonly string[] DimmAliases = ["dimm-02", "dimm-05", "dimm-09", "dimm-15"];
     private static readonly string[] DimmTemperatures = ["39", "40", "41", "42"];
 

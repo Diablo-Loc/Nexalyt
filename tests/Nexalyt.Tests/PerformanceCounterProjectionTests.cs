@@ -322,7 +322,7 @@ public sealed class PerformanceCounterProjectionTests
             var history = (TabItem)window.FindName("HistoryTab");
             history.IsSelected = true; shell.UpdateLayout();
             var clear = (Button)window.FindName("ClearRecordingButton");
-            Assert.IsTrue(clear.IsDescendantOf((ScrollViewer)history.Content));
+            Assert.IsTrue(clear.IsDescendantOf((ScrollViewer)window.FindName("HistoryScroll")));
             Assert.IsFalse(window.IsVisible);
         }
         finally

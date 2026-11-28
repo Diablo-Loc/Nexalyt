@@ -229,7 +229,8 @@ public sealed class PerformanceCounterSnapshot
         "PdhBufferChanged", "PdhInfoInvalid", "PdhInfoPointerInvalid", "PdhExpansionSizeInvalid", "PdhExpansionFailed",
         "PdhMultiStringInvalid", "PdhStringInvalid", "PdhStringUnterminated", "PdhPartialUnavailable", "PdhGpuMemoryLimit", "PdhLogicalCpuUnavailable", "PdhLogicalCpuLimit",
         "BatteryNotReported", "BatteryReadFailed", "BatteryCapacityAboveDesign",
-        "ExternalSensorSourceUnavailable", "ExternalSensorNotReported", "ExternalSensorDataInvalid", "GpuSourceUnavailable", "GpuSourcePartialUnavailable", "GpuSensorUnsupported", "GpuSensorAccessDenied", "GpuSensorUnavailable", "GpuValueInvalid", "GpuDeviceRemoved", "GpuPowerReferenceUnavailable"
+        "ExternalSensorSourceUnavailable", "ExternalSensorNotReported", "ExternalSensorDataInvalid", "GpuSourceUnavailable", "GpuSourcePartialUnavailable", "GpuSensorUnsupported", "GpuSensorAccessDenied", "GpuSensorUnavailable", "GpuValueInvalid", "GpuDeviceRemoved", "GpuPowerReferenceUnavailable",
+        "GpuNvapiIntegrityRejected", "GpuPciIdentityUnavailable", "GpuNvapiInitializationFailed", "GpuPciIdentityMismatch", "GpuNvapiReadFailed"
     };
 
     public PerformanceCounterSnapshot(Guid sessionId, string providerId, long sequence, long captureStarted, long captureCompleted,
