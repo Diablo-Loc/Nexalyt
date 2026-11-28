@@ -1,5 +1,9 @@
 # Nexalyt — current progress
 
+## Phase 01 depth — resource guard arithmetic · 28/11/2026
+
+Fixed cumulative CPU being charged to a shorter interval on first helper appearance/reappearance. CPU guard now uses adjacent observed pairs only; incomplete coverage is explicit, a missing total stays null, and a measured lower bound can still trigger the unchanged 2% x3 threshold. Private350MiB, deadlines, cleanup and no-auto-restart unchanged. No evidence ties this arithmetic defect to the historical Honkai stop, and no unmeasured UI hotspot was assumed. Desktop Release clean; combined relevant suite241 passed/0 skipped. Initial full monitoring run exposed an existing fixture expecting hidden deferred history to bind immediately; fixture now explicitly requests history presentation and retains its data assertion. No production history/UI change.
+
 ## Phase 01 depth — GPU adapter identity · 28/11/2026
 
 The existing qualified NVIDIA path now uses PCI-verified physical handle -> NVAPI logical GPU OS LUID -> unique valid DXCore adapter. Discrete DXCore roles and corresponding NVIDIA scalar metadata preserve that LUID on the worker wire; no name join. Unsupported/ambiguous/removed/linked adapters remain unjoined. Gaming accepts matching sensor identity and no longer lets unrelated Overview alias changes invalidate qualified game samples. Existing privacy projection still strips raw native identity from generic recordings. No Intel topology, native import, driver digest, helper privilege, collector or PresentMon configuration expansion. Desktop and CollectorHost Release builds clean; 86 focused fixtures passed, 0 skipped, including x64 ABI568-byte offsets, wire survival and foreign-power rejection. Real installed-driver path still pending the final brief Release check. Full provenance in ADR0011.

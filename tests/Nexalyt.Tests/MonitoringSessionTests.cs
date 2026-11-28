@@ -15,6 +15,27 @@ namespace Nexalyt.Tests;
 public sealed class MonitoringSessionTests
 {
     [TestMethod]
+    public void ResourceGuardDoesNotChargeLifetimeCpuAtFirstAppearanceOrAfterGap()
+    {
+        var budget = new DevelopmentLab.ResourceBudget(1);
+        budget.Add(0, new(0, 1, 1, 1), null);
+        budget.Add(2000, new(0, 1, 1, 1), new(60000, 1, 1, 1));
+        Assert.AreEqual(0d, budget.Points[^1].ObservedCapacityCpuPercent);
+        Assert.IsNull(budget.Points[^1].EffectiveCapacityCpuPercent);
+        budget.Add(4000, new(0, 1, 1, 1), new(60010, 1, 1, 1));
+        Assert.AreEqual(.5, budget.Points[^1].EffectiveCapacityCpuPercent);
+        budget.Add(6000, new(0, 1, 1, 1), null);
+        budget.Add(8000, new(0, 1, 1, 1), new(90000, 1, 1, 1));
+        Assert.AreEqual(0d, budget.Points[^1].ObservedCapacityCpuPercent);
+        Assert.IsNull(budget.FailureCode);
+        // Missing helper readings do not exempt independently measured UI CPU from the guard.
+        for (var i = 1; i <= 3; i++) { budget.Add(8000 + 2000 * i, new(60 * i, 1, 1, 1), null); }
+        Assert.AreEqual("CpuBudgetExceeded", budget.FailureCode);
+        Assert.IsNull(budget.Points[^1].EffectiveCapacityCpuPercent);
+        Assert.AreEqual(3d, budget.Points[^1].ObservedCapacityCpuPercent);
+    }
+
+    [TestMethod]
     public void ResourceBudgetRequiresThreeConsecutiveCpuIntervalsAndIncludesWorker()
     {
         var budget = new DevelopmentLab.ResourceBudget(1);
@@ -92,7 +113,9 @@ public sealed class MonitoringSessionTests
         budget.Add(2000, new(0, 1, 1, 1), new(10, 1, 1, 1));
         budget.Add(4000, new(0, 1, 1, 1), null);
         Assert.IsNull(budget.Points[^1].Worker);
-        Assert.AreEqual(0d, budget.Points[^1].EffectiveCapacityCpuPercent);
+        Assert.IsNull(budget.Points[^1].EffectiveCapacityCpuPercent);
+        Assert.AreEqual(0d, budget.Points[^1].ObservedCapacityCpuPercent);
+        Assert.IsTrue(budget.Points[^1].CpuCoveragePartial);
         for (var index = 3; index < 1000; index++) { budget.Add(index * 2000, new(0, 1, 1, 1), null); }
         Assert.HasCount(extended ? DevelopmentLab.ResourceBudget.ExtendedMaximumPoints : DevelopmentLab.ResourceBudget.MaximumPoints, budget.Points);
         Assert.AreEqual("ResourcePointBoundExceeded", budget.FailureCode);
@@ -785,6 +808,9 @@ public sealed class MonitoringSessionTests
             PumpBindings();
             Assert.AreEqual(completeBoundedRun ? 30 : 1, provider.Calls);
             Assert.AreEqual(completeBoundedRun ? 30 : 0, model.HistoryFrameCount);
+            // Hidden product history presentation is intentionally deferred; requesting it flushes retained source frames.
+            model.SetLiveHistoryPresentationActive(true);
+            PumpBindings();
             Assert.AreEqual(model.HistoryFrameCount, grid.Items.Count);
             Assert.IsFalse(start.IsEnabled);
             Assert.IsFalse(stop.IsEnabled);

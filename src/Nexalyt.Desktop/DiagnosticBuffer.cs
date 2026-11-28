@@ -53,7 +53,7 @@ internal sealed class DiagnosticBuffer(TimeProvider time)
         _lastResource = now;
         if (!_workerObserved && point.Worker is not null) { _workerObserved = true; Append(now, "WorkerObserved; one owned process snapshot available"); }
         var ui = point.Ui;
-        Append(now, $"Resources; elapsedSec={Number(point.ElapsedMs / 1000)}; intervalCpuPct={Number(point.EffectiveCapacityCpuPercent)}; uiCpuMs={Number(ui.CpuMs)}; workerCpuMs={Number(point.Worker?.CpuMs)}" +
+        Append(now, $"Resources; elapsedSec={Number(point.ElapsedMs / 1000)}; intervalCpuPct={Number(point.EffectiveCapacityCpuPercent)}; observedCpuLowerBoundPct={Number(point.ObservedCapacityCpuPercent)}; cpuPartial={point.CpuCoveragePartial}; uiCpuMs={Number(ui.CpuMs)}; workerCpuMs={Number(point.Worker?.CpuMs)}" +
             $"; uiPrivateMiB={Number(ui.PrivateBytes / 1048576d)}; uiResidentMiB={Number(ui.WorkingSet / 1048576d)}; workerPrivateMiB={Number(point.Worker?.PrivateBytes / 1048576d)}; workerResidentMiB={Number(point.Worker?.WorkingSet / 1048576d)}" +
             $"; heapBytes={Optional(ui.ManagedHeapBytes)}; allocatedBytes={Optional(ui.AllocatedBytes)}; gc0={Optional(ui.Gen0)}; gc1={Optional(ui.Gen1)}; gc2={Optional(ui.Gen2)}; handles={ui.Handles}; workerHandles={Optional(point.Worker?.Handles)}; dispatchMs={Number(point.UiDispatchDelayMs)}");
         return true;

@@ -324,7 +324,11 @@ public sealed class DevelopmentLab : IDisposable
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? StorageWorker = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? CpuHelper = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? GpuHelper = null,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? DimmHelper = null);
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ProcessResources? DimmHelper = null)
+    {
+        public double? ObservedCapacityCpuPercent { get; init; }
+        public bool CpuCoveragePartial { get; init; }
+    }
 
     // Development evidence/abort policy, not an OS quota or a hostile-process sandbox.
     internal static string SerializeReport(object report, int maximumBytes)
@@ -348,6 +352,7 @@ public sealed class DevelopmentLab : IDisposable
         private readonly List<ResourcePoint> _points = new(!rolling && extendedSessions ? ExtendedMaximumPoints : MaximumPoints);
         private double _previousWorkerCpu, _previousStorageCpu, _previousCpuHelperCpu, _previousGpuHelperCpu, _previousDimmHelperCpu;
         private int _highCpuIntervals;
+        private readonly bool[] _seenCpu = new bool[5];
         internal IReadOnlyList<ResourcePoint> Points => _points;
         internal string? FailureCode { get; private set; }
 
@@ -367,20 +372,32 @@ public sealed class DevelopmentLab : IDisposable
                 FailureCode = "InvalidResourceSample";
                 return;
             }
-            // A missing worker snapshot stays null in evidence; the unobserved tail is excluded from CPU arithmetic.
-            var workerCpu = worker?.CpuMs ?? _previousWorkerCpu;
-            var storageCpu = storageWorker?.CpuMs ?? _previousStorageCpu;
-            var cpuHelperTime = cpuHelper?.CpuMs ?? _previousCpuHelperCpu;
-            var gpuHelperTime = gpuHelper?.CpuMs ?? _previousGpuHelperCpu;
-            var dimmHelperTime = dimmHelper?.CpuMs ?? _previousDimmHelperCpu;
-            var percent = previous is null ? (double?)null :
-                100 * (ui.CpuMs - previous.Ui.CpuMs + workerCpu - _previousWorkerCpu + storageCpu - _previousStorageCpu + cpuHelperTime - _previousCpuHelperCpu + gpuHelperTime - _previousGpuHelperCpu + dimmHelperTime - _previousDimmHelperCpu) /
-                ((elapsedMs - previous.ElapsedMs) * processors);
-            if (percent is { } value && !double.IsFinite(value)) { FailureCode = "InvalidResourceSample"; return; }
-            _previousWorkerCpu = workerCpu; _previousStorageCpu = storageCpu; _previousCpuHelperCpu = cpuHelperTime; _previousGpuHelperCpu = gpuHelperTime; _previousDimmHelperCpu = dimmHelperTime;
-            _highCpuIntervals = percent > MaximumCpuPercent ? _highCpuIntervals + 1 : 0;
+            // Only adjacent pairs belong to this interval. First appearance/reappearance is a baseline,
+            // never a lifetime CPU total divided by the latest (shorter) interval.
+            var partial = false;
+            double Delta(ProcessResources? current, ProcessResources? old, int component)
+            {
+                if (current is null) { if (_seenCpu[component]) { partial = true; } return 0; }
+                _seenCpu[component] = true;
+                if (old is null) { partial = true; return 0; }
+                return current.CpuMs - old.CpuMs;
+            }
+            var delta = ui.CpuMs - (previous?.Ui.CpuMs ?? ui.CpuMs) +
+                Delta(worker, previous?.Worker, 0) + Delta(storageWorker, previous?.StorageWorker, 1) +
+                Delta(cpuHelper, previous?.CpuHelper, 2) + Delta(gpuHelper, previous?.GpuHelper, 3) +
+                Delta(dimmHelper, previous?.DimmHelper, 4);
+            var observedPercent = previous is null ? (double?)null : 100 * delta / ((elapsedMs - previous.ElapsedMs) * processors);
+            if (observedPercent is { } value && !double.IsFinite(value)) { FailureCode = "InvalidResourceSample"; return; }
+            _previousWorkerCpu = worker?.CpuMs ?? _previousWorkerCpu;
+            _previousStorageCpu = storageWorker?.CpuMs ?? _previousStorageCpu;
+            _previousCpuHelperCpu = cpuHelper?.CpuMs ?? _previousCpuHelperCpu;
+            _previousGpuHelperCpu = gpuHelper?.CpuMs ?? _previousGpuHelperCpu;
+            _previousDimmHelperCpu = dimmHelper?.CpuMs ?? _previousDimmHelperCpu;
+            // Measured lower bounds still stop excessive CPU; incomplete coverage cannot masquerade as 0% total.
+            _highCpuIntervals = observedPercent > MaximumCpuPercent ? _highCpuIntervals + 1 : 0;
             if (rolling && _points.Count == MaximumPoints) { _points.RemoveAt(0); }
-            _points.Add(new(elapsedMs, ui, worker, percent, uiDispatchDelayMs, storageWorker, cpuHelper, gpuHelper, dimmHelper));
+            _points.Add(new(elapsedMs, ui, worker, partial ? null : observedPercent, uiDispatchDelayMs, storageWorker, cpuHelper, gpuHelper, dimmHelper)
+            { ObservedCapacityCpuPercent = observedPercent, CpuCoveragePartial = partial });
             if (ui.PrivateBytes > MaximumPrivateBytes || (worker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes ||
                 (storageWorker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) ||
                 (cpuHelper?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) - (storageWorker?.PrivateBytes ?? 0) ||
@@ -413,7 +430,7 @@ public sealed class DevelopmentLab : IDisposable
                     .Append("; uiCpuMs=").Append(Number(point.Ui.CpuMs)).Append("; uiDeltaMs=").Append(Number(previous is null ? null : point.Ui.CpuMs - previous.Ui.CpuMs))
                     .Append("; workerCpuMs=").Append(Number(point.Worker?.CpuMs))
                     .Append("; pairedWorkerDeltaMs=").Append(Number(point.Worker is null || previous?.Worker is null ? null : point.Worker.CpuMs - previous.Worker.CpuMs))
-                    .Append("; guardCpuPct=").Append(Number(point.EffectiveCapacityCpuPercent))
+                    .Append("; guardCpuPct=").Append(Number(point.ObservedCapacityCpuPercent)).Append(point.CpuCoveragePartial ? " (lower bound; incomplete pairs)" : "")
                     .Append("; uiPrivateMiB=").Append(Number(point.Ui.PrivateBytes / 1048576d))
                     .Append("; workerPrivateMiB=").Append(Number(point.Worker?.PrivateBytes / 1048576d));
                 if (point.StorageWorker is { } storage) { text.Append("; storageCpuMs=").Append(Number(storage.CpuMs)).Append("; storagePrivateMiB=").Append(Number(storage.PrivateBytes / 1048576d)); }

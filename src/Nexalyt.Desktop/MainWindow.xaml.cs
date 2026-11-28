@@ -728,6 +728,8 @@ public partial class MainWindow : Window
                     WorkerPrivateBytes = point.Worker?.PrivateBytes,
                     WorkerHandles = point.Worker?.Handles,
                     point.EffectiveCapacityCpuPercent,
+                    point.ObservedCapacityCpuPercent,
+                    point.CpuCoveragePartial,
                     point.UiDispatchDelayMs
                 }).ToArray()
             };
