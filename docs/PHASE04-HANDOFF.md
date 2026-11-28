@@ -463,3 +463,29 @@ Pre-restart restoration now passes on real EXE. Owner may personally Restart,
 then open installed EXE through Explorer. Physical reboot/new-boot recheck is still
 pending; do not count this as that evidence or proof of repair/performance gains.
 Tags retained; no new tag/phase closure/push. Unrelated WPF history test backlog kept.
+
+## Actual owner restart follow-up — 2026-11-28
+
+Installed528A7D2F82502B20ED72326944262DD5911AA632276FE039CBD01008B6FAAC67
+on source5dc5fd1 was opened by owner after their real Windows Restart. Refresh
+recognized new startup, restored original readonly run Partial/0files/0MiB/
+0configuration effects and pending coverage, then saved one bounded readonly
+Diagnostics/free-space report at09:22:26Z. No historical pre-boot crash asserted
+as new recurrence, no all-fixed/causal performance claim, no maintenance replay.
+History retained original aggregate/checkpoints and added only follow-up. Normal
+Close removed app/worker; Explorer reopened once on same boot and restored saved
+report/status already-checked without another follow-up. Journal name/size/write
+metadata unchanged after reopen; direct hashing in restricted context denied,
+no ACL change/bypass or byte-hash parity claim. Actual UI protected-reader records
+were readable. Report/details left open for owner. No cleanup/DISM/SFC/system
+configuration/UAC, source changes or repeated maintenance in this review.
+
+Readonly-run restart tracking is qualified on this one real machine/run; not
+nonzero cleanup/actual corruption repair, Fast Startup/sleep or general stability.
+Additional issue at second reopen: Live worker retired=True/cleanup pending=False/
+exit=-1, RequestExchange DeadlineExceeded, total attempt2663.27ms; no retained
+resource-guard failure context. First post-boot opening had Live. Cause unknown;
+do not attribute to CPU/native/UI/follow-up without evidence. No guard relaxation,
+automatic retry or unrelated fix. Live startup reliability remains open separately.
+Evidence:artifacts/phase04-real-restart-20261128/POST_RESTART_RESULT.md.
+No new tag/push/phase closure; earlier WPF test failure remains recorded.

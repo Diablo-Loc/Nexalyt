@@ -1219,3 +1219,18 @@ Build clean; preflight311pass;120related tests pass/1existing WPF grid case fail
 identically reproduced against prior installed DLL; failure retained in evidence.
 Physical restart/new-boot recheck remains pending owner action. See Phase04 handoff.
 Old tags preserved; no push/new tag/phase closure.
+
+## Phase04 real restart follow-up verified; Live timeout observed — 2026-11-28
+
+Owner Restart + actual installed EXE restored original readonly Partial/0files/
+0MiB/0configuration effects/pending scope, recognized new startup and saved one
+readonly report. Normal Close/Explorer reopen restored same report without another
+recheck or maintenance run. No Windows repair/configuration or data cleanup done.
+One-machine readonly-run evidence only; Fast Startup, post-repair/nonzero cleanup
+and broad compatibility remain unqualified. Source5dc5fd1/installed hash unchanged.
+Second reopening exposed Live worker RequestExchange DeadlineExceeded2663.27ms,
+retired/cleanup complete, exit=-1; no retained CPU/resource-guard failure context.
+Cause not established; not fixed or silently excluded. Restart follow-up passes
+this trial, overall Live reliability still open. Full evidence/limits in Phase04
+handoff and artifacts/phase04-real-restart-20261128/POST_RESTART_RESULT.md.
+No source change/build/repeated tests/new tag/push or phase closure in this review.
