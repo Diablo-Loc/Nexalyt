@@ -9,6 +9,44 @@ namespace Nexalyt.Tests;
 public sealed class AutoMaintenanceTests
 {
     [TestMethod]
+    public void RestartFollowupPersistsWithoutReplayingAndRejectsAmbiguousBootOrChangedFacts()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(root, "ledger"); var scope = AutoMaintenance.Save(ledger, false);
+            var oldBoot = DateTimeOffset.UtcNow.AddDays(-1);
+            var prepared = MaintenanceFollowups.Prepare(ledger, Guid.NewGuid(), oldBoot, scope);
+            Assert.AreEqual(prepared, MaintenanceFollowups.Load(ledger));
+            StringAssert.Contains(MaintenanceFollowups.Describe(prepared), "tác động có thể đã xảy ra");
+            var finished = prepared with { Phase = "Final", State = "Partial", Deleted = 1, Bytes = 8192, Restart = true, Pending = "Supplied: integrity recheck still pending; never repair automatically" };
+            MaintenanceFollowups.Save(ledger, finished); Assert.AreEqual(finished, MaintenanceFollowups.Load(ledger));
+            Assert.IsFalse(MaintenanceFollowups.NewBoot(finished, oldBoot, DateTimeOffset.UtcNow));
+            Assert.IsFalse(MaintenanceFollowups.NewBoot(finished, null, DateTimeOffset.UtcNow));
+            Assert.IsFalse(MaintenanceFollowups.NewBoot(finished with { Boot = null }, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+            Assert.IsFalse(MaintenanceFollowups.NewBoot(finished, DateTimeOffset.UtcNow.AddHours(1), DateTimeOffset.UtcNow));
+            var boot = DateTimeOffset.UtcNow;
+            Assert.IsTrue(MaintenanceFollowups.NewBoot(finished, boot, DateTimeOffset.UtcNow));
+            var events = new DiagnosticEventBatch([new(boot.AddDays(-1), "Application", "Application Error", 1000), new(boot, "Application", "Application Error", 1000)], "Supplied limited source") { Truncated = true };
+            var since = MaintenanceFollowups.SinceBoot(events, boot, DateTimeOffset.UtcNow);
+            Assert.AreEqual(1, since.Events.Count); Assert.IsTrue(since.Truncated);
+            Assert.IsTrue(MaintenanceFollowups.SinceBoot(events, boot.AddDays(1), DateTimeOffset.UtcNow).MissingChannel);
+            var checkedRecord = finished with { Phase = "Rechecked", CheckedBoot = boot, Report = "Supplied readonly assessment only" };
+            MaintenanceFollowups.Save(ledger, checkedRecord); Assert.AreEqual(checkedRecord, MaintenanceFollowups.Load(ledger));
+            Assert.IsTrue(MaintenanceFollowups.Load(ledger)!.Restart); StringAssert.Contains(MaintenanceFollowups.Describe(checkedRecord), "still pending");
+            Assert.Throws<IOException>(() => MaintenanceFollowups.Save(ledger, checkedRecord with { Deleted = 2 }));
+            var interrupted = MaintenanceFollowups.Prepare(ledger, Guid.NewGuid(), oldBoot, scope);
+            Assert.AreEqual(prepared.Generation + 1, interrupted.Generation);
+            Assert.AreEqual(interrupted, MaintenanceFollowups.Load(ledger));
+            StringAssert.Contains(MaintenanceFollowups.Describe(interrupted), "chưa có tổng kết");
+            Assert.IsTrue(MaintenanceJournal.Read(ledger).Any(row => row.Action == MaintenanceFollowups.Action && row.Evidence.Contains("không tự chạy lại", StringComparison.Ordinal)));
+            Assert.AreEqual("Cần kiểm tra · chưa xác minh", MaintenanceFollowups.HistoryRow(new(DateTimeOffset.UtcNow, MaintenanceFollowups.Action, "Completed", "broken fixture")).State);
+            using (var broken = new MaintenanceJournal(ledger, Guid.NewGuid(), MaintenanceFollowups.Action, new string('A', 64))) { broken.Append("Completed", "broken fixture"); }
+            Assert.Throws<System.Text.Json.JsonException>(() => MaintenanceFollowups.Load(ledger));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
     public async Task NestedTempRequiresNewAuthorityAndDiagnosticsCannotGrantSystemChanges()
     {
         var root = SafeCleanerTests.CreateFixture();

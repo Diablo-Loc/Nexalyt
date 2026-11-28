@@ -20,6 +20,27 @@ internal sealed record DiagnosticEventBatch(IReadOnlyList<WindowsDiagnosticEvent
 // Fixed selected fields only; never Security, complete payloads, rendered messages, paths, dumps or remote machines.
 internal static class WindowsDiagnosticEvents
 {
+    // One fixed ordinary-user startup marker; no Security log or rendered payload.
+    internal static async Task<DateTimeOffset?> ReadBootAsync(CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(2));
+        return await Task.Run(() =>
+        {
+            try
+            {
+                using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName,
+                    "*[System[Provider[@Name='Microsoft-Windows-Kernel-General'] and EventID=12]]") { ReverseDirection = true });
+                using var cancel = deadline.Token.Register(() => { try { reader.CancelReading(); } catch (EventLogException) { } });
+                deadline.Token.ThrowIfCancellationRequested();
+                using var entry = reader.ReadEvent(TimeSpan.FromMilliseconds(250));
+                if (entry?.TimeCreated is not { } at || entry.ProviderName != "Microsoft-Windows-Kernel-General" || entry.Id != 12) { return (DateTimeOffset?)null; }
+                var stamp = new DateTimeOffset(at).ToUniversalTime();
+                return stamp <= DateTimeOffset.UtcNow ? stamp : (DateTimeOffset?)null;
+            }
+            catch (Exception error) when (error is EventLogException or UnauthorizedAccessException or System.Security.SecurityException or OperationCanceledException)
+            { return null; }
+        }, token).ConfigureAwait(false);
+    }
     private static readonly string[] ApplicationFieldNames = ["AppName", "ModuleName", "ExceptionCode"];
     internal static async Task<DiagnosticEventBatch> ReadAsync(CancellationToken token)
     {

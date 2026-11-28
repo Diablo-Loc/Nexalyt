@@ -10,6 +10,50 @@ internal sealed partial class MaintenanceViewModel
     internal Func<DiagnosticEventBatch?>? ExistingDiagnosticEvents { get; set; }
     internal Func<DiagnosticEventBatch?, IReadOnlyList<DiagnosticFinding>>? AssessMaintenance { get; set; }
     private DiagnosticEventBatch? _maintenanceEvents;
+    private bool _followupRead;
+    internal async Task CheckFollowupAsync()
+    {
+        if (_busy || _followupRead || _lifetime.IsCancellationRequested) { return; }
+        _followupRead = true; SetBusy(true);
+        try
+        {
+            var load = Task.Run(() => MaintenanceFollowups.Load(MaintenanceJournal.DefaultRoot)); _active = load; var record = await load;
+            if (record is null) { return; }
+            AutoReport = MaintenanceFollowups.Describe(record); AutoDetails = AutoReport;
+            var bootRead = WindowsDiagnosticEvents.ReadBootAsync(_lifetime.Token); _active = bootRead; var boot = await bootRead;
+            if (!MaintenanceFollowups.NewBoot(record, boot, DateTimeOffset.UtcNow))
+            {
+                AutoStatus = boot is null || record.Boot is null ? "Chưa xác minh được mốc restart · chỉ đọc lịch sử, không chạy lại tác vụ" : "Chưa ghi nhận mốc khởi động mới sau lượt bảo trì · không chạy lại tác vụ";
+                return;
+            }
+            if (record.CheckedBoot == boot) { AutoStatus = "Đã đối chiếu sau mốc khởi động này · không chạy lại tác vụ"; return; }
+            var space = "Dung lượng hiện tại chưa đọc được.";
+            try
+            {
+                var read = Task.Run(() => MaintenanceInspection.Space(Path.GetPathRoot(Environment.SystemDirectory)!)); _active = read; var value = await read;
+                space = "Ổ Windows hiện khả dụng " + MaintenanceInspection.Size(value.Available) + "; không quy chênh lệch cho bảo trì.";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { }
+            DiagnosticEventBatch events;
+            try { var read = WindowsDiagnosticEvents.ReadAsync(_lifetime.Token); _active = read; events = await read; _maintenanceEvents = events; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException || error is OperationCanceledException && !_lifetime.IsCancellationRequested)
+            { events = new([], "Chưa đọc được nhật ký sau khởi động.") { MissingChannel = true }; }
+            _lifetime.Token.ThrowIfCancellationRequested();
+            // Old crashes stay in History; they are not evidence of recurrence after this boot.
+            events = MaintenanceFollowups.SinceBoot(events, boot!.Value, DateTimeOffset.UtcNow);
+            var findings = AssessMaintenance?.Invoke(events) ?? DiagnosticsAnalysis.System([], events, DateTimeOffset.UtcNow);
+            var first = findings.Count == 0 ? null : findings[0];
+            var report = "Windows ghi nhận mốc khởi động mới sau lượt trước. " + space + " " + events.Coverage +
+                (first is null ? " Chưa đủ dữ liệu chẩn đoán." : " " + first.Title + ". " + first.FirstStep) +
+                " Đây chỉ là đối chiếu chỉ đọc, không chứng minh Windows đã hết lỗi. DISM/SFC chưa tự chạy lại; nếu còn chờ kiểm tra toàn vẹn, vào Sửa chữa Windows chọn kiểm tra và xác nhận UAC riêng.";
+            var save = Task.Run(() => MaintenanceFollowups.Save(MaintenanceJournal.DefaultRoot, record with { Phase = "Rechecked", CheckedBoot = boot, Report = report[..Math.Min(report.Length, 1000)] })); _active = save; await save;
+            AutoStatus = "Đã đối chiếu chỉ đọc sau khởi động · không tự tiếp tục dọn/sửa"; AutoDetails = AutoReport + "\n" + report; AutoReport = AutoDetails;
+        }
+        catch (OperationCanceledException) { AutoStatus = "Đã dừng đối chiếu; không tự chạy tác vụ thay đổi."; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.Security.SecurityException)
+        { AutoStatus = "Theo dõi lượt trước chưa xác minh được; xem Lịch sử, không tự chạy lại hoặc sửa nhật ký."; }
+        finally { _active = null; SetBusy(false); Changed(nameof(AutoStatus)); Changed(nameof(AutoReport)); Changed(nameof(AutoDetails)); }
+    }
     private bool _autoNestedTemp;
     public bool AutoNestedTemp { get => _autoNestedTemp; set { if (_busy || value == _autoNestedTemp) { return; } _autoNestedTemp = value; if (value) { AutoAllowTemp = true; } AutoDraftChanged(); } }
     private long _autoGeneration;

@@ -373,3 +373,53 @@ not relabeled as proof of the new authority/path. No real Windows configuration,
 existing files/apps/startup/services or security settings changed. Tags retained,
 no new phase closure/tag or push. Restart follow-up remains the next deferred item.
 Actual final Release opened through Explorer and the existing Refresh page rendered normally. No Start confirmation accepted, no new profile saved or integrated maintenance invoked; app left open for owner review.
+
+## Post-restart follow-up, no modifying replay — 2026-11-28
+
+Before the first maintenance effect, a compact Prepared checkpoint is written to
+the same account-protected MaintenanceJournal; final counts/status and remaining
+checks are saved afterward. Failed checkpoint admission stops before effects.
+Generations are serialized under the existing journal lock, independent of wall
+clock ordering. GUID/phase/generation/size/count validation and immutable original
+facts prevent a readonly recheck from rewriting what was done. Interrupted/missing
+final checkpoint remains explicitly uncertain; historical per-task receipts remain
+necessary. No second history store, Run entry, scheduled task or replayable command.
+Latest tracked run is restored; older runs remain in existing History. Legacy runs
+without these checkpoints are not silently migrated or relabeled qualified.
+
+On ordinary EXE open, after existing monitoring bootstrap, the app reads its latest
+checkpoint. A fixed ordinary-user System query reads at most one Kernel-General12
+metadata record, with250ms read wait/2second cancellation, same reviewed Diagnostics
+event source. Only provider/ID/time metadata, no payload, Security log or elevation.
+A newer valid boot timestamp after the recorded run is required; merely reopening,
+missing markers/future timestamps/clock ambiguity do not confirm restart. This
+reports a Windows-recorded new startup, not proof of full reboot vs Fast Startup.
+
+After an eligible new boot, only fixed Windows-volume free-space metadata and
+existing bounded Diagnostics reader/rules are used. Old pre-boot crashes are
+excluded from recurrence assessment; partial/missing source coverage is preserved.
+No extra sensor polling, performance claim or causal inference from time proximity.
+The readonly report is saved to the same history once per observed boot and loaded
+on later opens. Pending Windows integrity checks stay pending: no automatic UAC,
+DISM/SFC, cleanup, tweak, service/startup/power change or restart. User is directed
+to existing Repair inspection controls and to retest their symptom. This does not
+reverify each advanced setting receipt or prove all Windows/app problems resolved.
+UI layout unchanged: existing status/report/details and history carry follow-up.
+
+Product Release clean;47related tests pass. New owned-journal fixture tests prepare/
+final/read/recheck roundtrip, interrupted run, same-boot reopen, missing/future boot,
+new-startup simulation, immutable effect counts, bad payload fail-closed and History
+rendering. Supplied old/new crash events prove pre-boot errors excluded and limits
+preserved. Existing real owned-file/tweak/Startup recovery tests remain green.
+No real reboot, maintenance, servicing or existing data/configuration change in
+this increment. Boot/restart comparison was simulated; actual physical reboot,
+Fast Startup/sleep and automatic live-source recheck remain unqualified. Fresh app
+with no new checkpoint only reads legacy history; it cannot prove reboot follow-up.
+Final installed DLLBA8BF9875A271CF6EB04311EEE86BE79122DF826B96FFB4AB667D8D44D075C9C.
+Hash/backup/UAC update completed after owner closed old EXE (window activation
+failed twice; no forced termination). Evidence:artifacts/phase04-followup-20261128/
+followup-release.trx and install-result.txt. Source preflight311files and prerequisites
+pass; not full-suite/platform certification. Existing tags retained; no push/tag or
+phase closure. Native source pin reviewed only for fixed boot metadata read and
+checkpoint/history changes; no new native import/dependency.
+Final installed Release reopened through Explorer; actual Refresh page observed with unchanged layout, available Start and disabled Stop. No checkpoint from the new runtime path exists in the current user store, so opening stays idle; no maintenance or consent accepted. App left open on Refresh for owner review.

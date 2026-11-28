@@ -41,7 +41,71 @@ internal sealed record AutoResult(string State, int Deleted, int Skipped, int Fa
         ? $"Trống ổ Windows: {MaintenanceInspection.Size(before)} → {MaintenanceInspection.Size(after)} · chênh lệch quan sát {MaintenanceInspection.Size(after - before)}. Bao gồm hoạt động ứng dụng khác; không quy toàn bộ cho Nexalyt."
         : "Chưa đủ số đo dung lượng trống trước/sau; chỉ dùng kết quả xóa từng tệp đã xác minh.";
 }
-// Fixed workflow over existing scanner/preview/executor/history. No second cleaner or automatic privileged actions.
+internal sealed record MaintenanceFollowup(Guid Run, long Generation, DateTimeOffset Started, DateTimeOffset? Boot,
+    string Phase, string State, int Deleted, long Bytes, int Adjusted, bool Restart, string Pending, DateTimeOffset? CheckedBoot = null, string Report = "");
+// Checkpoints use the existing account-protected history. They contain no executable work or replay authority.
+internal static class MaintenanceFollowups
+{
+    internal const string Action = "Auto Maintenance · Theo dõi";
+    private static readonly JsonSerializerOptions Json = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    internal static MaintenanceFollowup? Load(string directory)
+    {
+        var rows = MaintenanceJournal.ReadAction(directory, Action);
+        var records = rows.Select(row =>
+        {
+            if (row.State != "Completed") { throw new IOException("FollowupHistoryUnverified"); }
+            var record = JsonSerializer.Deserialize<MaintenanceFollowup>(row.Evidence, Json) ?? throw new IOException("FollowupInvalid");
+            Validate(record); return record;
+        }).ToArray();
+        if (records.Length == 0) { return null; }
+        var generation = records.Max(r => r.Generation); var current = records.Where(r => r.Generation == generation).ToArray();
+        if (current.Select(r => r.Run).Distinct().Count() != 1 || current.Count(r => r.Phase == "Prepared") != 1 || current.Count(r => r.Phase == "Final") > 1)
+        { throw new IOException("FollowupSequenceAmbiguous"); }
+        return current.OrderByDescending(r => r.Phase == "Rechecked" ? 2 : r.Phase == "Final" ? 1 : 0).ThenByDescending(r => r.CheckedBoot).First();
+    }
+    private static void Validate(MaintenanceFollowup record)
+    {
+        if (record.Run == Guid.Empty || record.Generation <= 0 || record.Generation == long.MaxValue || record.Phase is not ("Prepared" or "Final" or "Rechecked") ||
+            record.Deleted is < 0 or > 40 || record.Bytes is < 0 or > AutoMaintenance.MaximumBytes || record.Adjusted < 0 || record.State is null || record.Pending is null || record.Report is null || record.State.Length > 80 ||
+            record.Pending.Length > 900 || record.Report.Length > 1000 || record.Boot > record.Started || record.Phase == "Rechecked" && record.CheckedBoot is null)
+        { throw new IOException("FollowupInvalid"); }
+    }
+    internal static MaintenanceFollowup Prepare(string directory, Guid run, DateTimeOffset? boot, AutoScope scope)
+    {
+        using var journal = new MaintenanceJournal(directory, Guid.NewGuid(), Action, AutoMaintenance.Digest(run.ToString("N") + "/prepared"));
+        var previous = Load(directory); var generation = checked((previous?.Generation ?? 0) + 1);
+        var record = new MaintenanceFollowup(run, generation, DateTimeOffset.UtcNow, boot, "Prepared", "Started", 0, 0, 0, false,
+            $"Đã chọn Temp={scope.AllowTemp}, Windows={scope.CheckWindows}, cấu hình nâng cao={scope.GameMode || scope.PowerPlan is not null || scope.Services is not null}. Nếu thiếu tổng kết, xem nhật ký từng tác vụ; không tự chạy lại.");
+        Validate(record); journal.Append("Completed", JsonSerializer.Serialize(record, Json)); return record;
+    }
+    internal static void Save(string directory, MaintenanceFollowup record)
+    {
+        Validate(record);
+        using var journal = new MaintenanceJournal(directory, Guid.NewGuid(), Action, AutoMaintenance.Digest(record.Run.ToString("N") + "/" + record.Phase));
+        var current = Load(directory);
+        if (current?.Run != record.Run || current.Generation != record.Generation || current.Started != record.Started || current.Boot != record.Boot || record.Phase == "Prepared" || current.Phase != "Prepared" && record.Phase == "Final" ||
+            record.Phase == "Rechecked" && (!NewBoot(current, record.CheckedBoot, DateTimeOffset.UtcNow) || record.State != current.State || record.Deleted != current.Deleted || record.Bytes != current.Bytes || record.Adjusted != current.Adjusted || record.Restart != current.Restart || record.Pending != current.Pending))
+        { throw new IOException("FollowupChanged"); }
+        journal.Append("Completed", JsonSerializer.Serialize(record, Json));
+    }
+    internal static bool NewBoot(MaintenanceFollowup record, DateTimeOffset? boot, DateTimeOffset now) =>
+        record.Boot is { } previous && boot is { } current && current > record.Started && current > previous && current <= now;
+    internal static DiagnosticEventBatch SinceBoot(DiagnosticEventBatch batch, DateTimeOffset boot, DateTimeOffset now) => boot > now
+        ? batch with { Events = [], MissingChannel = true, Coverage = "Mốc thời gian chưa xác minh; không kết luận lỗi tái diễn hoặc đã hết." }
+        : batch with { Events = batch.Events.Where(item => item.At >= boot && item.At <= now).ToArray(),
+            Coverage = batch.Coverage + " Chỉ đối chiếu từ mốc khởi động mới trong phần đã đọc; không chứng minh mọi lỗi đã hết." };
+    internal static string Describe(MaintenanceFollowup record) => record.State == "Started"
+        ? "Lượt trước chưa có tổng kết xác minh; tác động có thể đã xảy ra. Xem lịch sử từng tác vụ, không tự chạy lại. " + record.Pending + " " + record.Report
+        : $"Lượt trước: {record.State}; đã xác minh xóa {record.Deleted} tệp/{MaintenanceInspection.Size(record.Bytes)}, {record.Adjusted} thay đổi cấu hình. " + record.Pending + " " + record.Report;
+    internal static MaintenanceHistoryEntry HistoryRow(MaintenanceHistoryEntry row)
+    {
+        try { var record = JsonSerializer.Deserialize<MaintenanceFollowup>(row.Evidence, Json) ?? throw new IOException("FollowupInvalid"); Validate(record); return row with { Evidence = Describe(record) }; }
+        catch (Exception error) when (error is JsonException or IOException or ArgumentException)
+        { return row with { State = "Cần kiểm tra · chưa xác minh", Evidence = "Bản theo dõi chưa đọc/xác minh được; không tự chạy lại tác vụ." }; }
+    }
+}
+// Fixed workflow over existing scanner/preview/executor/history; no replay of modifying work on launch.
 internal static class AutoMaintenance
 {
     internal const string ProfileAction = "Auto Maintenance · Cấu hình";
@@ -219,9 +283,12 @@ internal static class AutoMaintenance
         if (approval.Power is { } power) { PowerPlanTools.Validate(power); }
         if (approval.Services is { } services) { ServiceProfilePlans.Validate(services.Settings); foreach (var receipt in services.Receipts) { ServiceCatalog.Validate(receipt); } }
     }
-    internal static Task<AutoResult> RunAsync(AutoScope expected, IProgress<AutoStep> progress, CancellationToken token, AutoApproval? approval = null, IReadOnlyList<DiagnosticFinding>? findings = null) =>
-        RunCoreAsync(expected, expected.NestedTemp ? MaintenanceInspection.ScanNestedAutoAsync : MaintenanceInspection.ScanAutoAsync, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, progress, token, MaintenanceInspection.Space, approval,
-            repair: task => WindowsRepair.RunAsync(task, new RepairProgress(text => progress.Report(new(2, "Windows · " + task, "Đang chạy", text)))), findings: findings);
+    internal static async Task<AutoResult> RunAsync(AutoScope expected, IProgress<AutoStep> progress, CancellationToken token, AutoApproval? approval = null, IReadOnlyList<DiagnosticFinding>? findings = null)
+    {
+        var boot = await WindowsDiagnosticEvents.ReadBootAsync(token);
+        return await RunCoreAsync(expected, expected.NestedTemp ? MaintenanceInspection.ScanNestedAutoAsync : MaintenanceInspection.ScanAutoAsync, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, progress, token, MaintenanceInspection.Space, approval,
+            repair: task => WindowsRepair.RunAsync(task, new RepairProgress(text => progress.Report(new(2, "Windows · " + task, "Đang chạy", text)))), findings: findings, boot: boot);
+    }
     private sealed class RepairProgress(Action<string> report) : IProgress<string>
     {
         public void Report(string value)
@@ -278,12 +345,13 @@ internal static class AutoMaintenance
     internal static async Task<AutoResult> RunCoreAsync(AutoScope expected, Func<CancellationToken, Task<MaintenanceSnapshot>> scan,
         Func<string, string> resolveRoot, string journalRoot, IProgress<AutoStep> progress, CancellationToken token,
         Func<string, (long Capacity, long Available)>? readSpace = null, AutoApproval? approval = null, RegistryKey? ownedTweakFixture = null,
-        Func<WindowsRepairTask, Task<RepairResult>>? repair = null, IReadOnlyList<DiagnosticFinding>? findings = null)
+        Func<WindowsRepairTask, Task<RepairResult>>? repair = null, IReadOnlyList<DiagnosticFinding>? findings = null, DateTimeOffset? boot = null)
     {
         var clock = Stopwatch.StartNew(); MaintenanceSnapshot? observed = null; long? availableBefore = null, availableAfter = null;
         var id = Guid.NewGuid(); var state = "Completed"; var deleted = 0; var skipped = 0; var failed = 0; var adjusted = 0;
         long logical = 0, allocated = 0; var details = new List<string>(); var summary = ""; var changed = false;
         var restartRequired = false;
+        MaintenanceFollowup? followup = null;
         var steps = new AutoStep?[4]; var stage = 0;
         string[] titles = ["Kiểm tra", "Chọn tác vụ", "Dọn Temp", "Kết quả & lịch sử"];
         // Existing Diagnostics rules only advise; no finding creates cleanup/repair/tweak authority.
@@ -298,6 +366,7 @@ internal static class AutoMaintenance
             if (scope.CheckWindows || scope.GameMode || scope.PowerPlan is not null || scope.Services is not null)
             { if (approval is null) { throw new IOException("Thiếu bước kiểm tra/xác nhận tác vụ cấu hình; chưa thực hiện bất kỳ tác vụ nào."); } ValidateApproval(scope, approval); }
             if (scope.CheckWindows && repair is null) { throw new IOException("IntegrityExecutorUnavailable"); }
+            followup = MaintenanceFollowups.Prepare(journalRoot, id, boot, scope);
             Step(0, "Kiểm tra", "Đang chạy", "Chỉ đọc metadata Temp · tối đa 5.000 mục / 12 giây.");
             var snapshot = await scan(token); observed = snapshot; token.ThrowIfCancellationRequested();
             Step(0, "Kiểm tra", snapshot.Partial ? "Một phần" : "Hoàn thành", $"{snapshot.Groups.Sum(row => row.Files)} tệp đã quan sát; không suy ra mọi tệp có thể xóa.");
@@ -402,6 +471,14 @@ internal static class AutoMaintenance
         {
             steps[index] ??= new(index, titles[index], "Bỏ qua", "Không chạy trong lượt này.");
             if (steps[index]!.State is "Đang chạy" or "Đang ghi") { steps[index] = steps[index]! with { State = state == "Cancelled" ? "Đã dừng" : "Chưa hoàn tất" }; }
+        }
+        if (followup is not null)
+        {
+            try { MaintenanceFollowups.Save(journalRoot, followup with { Phase = "Final", State = state, Deleted = deleted, Bytes = logical, Adjusted = adjusted, Restart = restartRequired,
+                Pending = restartRequired ? "Cần bạn lưu công việc và tự restart. Sau đó cần kiểm tra Windows chỉ đọc có xác nhận/UAC riêng; không tự chạy lại sửa chữa." :
+                    state is "Completed" or "Skipped" ? "Cần thử lại triệu chứng trong cùng điều kiện; không coi bảo trì xong là mọi lỗi đã hết." : "Còn phần bỏ qua/thiếu/chưa xác minh. Xem chi tiết; không tự chạy lại dọn/sửa hoặc thay đổi cấu hình." }); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException)
+            { state = "RecoveryRequired"; verified = false; summary += " Chưa lưu được theo dõi sau restart; không tự tiếp tục tác vụ."; }
         }
         return new(state, deleted, skipped, failed, logical, allocated, verified, summary, string.Join('\n', details), steps.Select(step => step!).ToArray())
         { ElapsedSeconds = clock.Elapsed.TotalSeconds, AvailableBefore = availableBefore, AvailableAfter = availableAfter, Adjusted = adjusted, RestartRequired = restartRequired };

@@ -1191,3 +1191,17 @@ scope rejected and supplied crash diagnosis unable to invoke Windows repair.
 Installed hash3E03BDAAD3D940F801FDEBCDEDC23C6F4BBB383D850F8F2813D7DBF702F4CDF0.
 No new real maintenance run or existing-data/config change. Limits and evidence:
 docs/PHASE04-HANDOFF.md. Tags unchanged; no push/new tag or phase closure.
+
+## Phase04 post-restart follow-up implemented — 2026-11-28
+
+Existing protected journal now saves a pre-effect checkpoint and final work/pending
+summary. Opening the app restores latest tracked work and checks for a newer valid
+Windows boot marker. Post-boot review is ordinary-user readonly space/Diagnostics,
+filters pre-boot events and preserves missing-data limits; never replays cleanup,
+repair/configuration or requests UAC. Pending DISM/SFC verification remains an
+explicit user action. Interrupted/corrupt history stays uncertain. UI unchanged.
+Release clean,47related owned/supplied-state tests pass; physical reboot/Fast Startup
+and live post-boot integration not tested. Updated installed hash
+BA8BF9875A271CF6EB04311EEE86BE79122DF826B96FFB4AB667D8D44D075C9C.
+No real maintenance/configuration/reboot performed. See docs/PHASE04-HANDOFF.md;
+old tags preserved, no push/new tag or phase closure.

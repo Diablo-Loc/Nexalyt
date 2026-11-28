@@ -68,9 +68,9 @@ function Assert-NexalytNativeSource {
     # Owner Refresh extension: schema3 explicit integrity/conditional repair scope; per-run confirmation, fixed WindowsRepair reuse, scope recheck and no forced servicing termination/reboot. Supplied-output tests only.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
-        'src/Nexalyt.Desktop/AutoMaintenance.cs' = 'EFE17F95EB7CE175A382C70EE0FE4A1877DA073224131936576A92D9988A93F0'
+        'src/Nexalyt.Desktop/AutoMaintenance.cs' = 'D3C3A4793D7FF745FAE3710D513FFF07A7068BC2BFA05B586A0C0549E47BDE48'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
-        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'FCA040B80DEA52E955FC01201253051000269FA3C7797CA0B82175BFF9C2B41D'
+        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '0F2EAD355E9A2E5B540F045B24E0E0D028C6516C5551E6952B9DAFC98625D106'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
         'src/Nexalyt.Desktop/SafeCleaner.cs' = '016D90D994D4BC0218F1102F25ED0FB2D9A0BBC85A051D0389A7C524458DD725'
     }
@@ -89,7 +89,7 @@ function Assert-NexalytNativeSource {
     # Phase 03 fixed local metadata reader; this source pin does not grant runtime permission.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs') {
         $eventHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($eventHash -cne 'BEDD2623B0FE3ACC36A48629329D619CAF9793AA6100CD29D68B450C15D372A1') { throw 'Windows diagnostics source drift: review channels, fields, bounds and cancellation.' }
+        if ($eventHash -cne 'E1AD75C5E89E4E1C93ECCF458357C965C7E0C8193356839D5F6583D931C45AA8') { throw 'Windows diagnostics source drift: review channels, fields, bounds and cancellation.' }
         return
     } elseif ($Content -match '\bEventLogReader\b|\bEventLogQuery\b|System\.Diagnostics\.Eventing\.Reader') {
         throw "Windows event access outside reviewed diagnostic source: $RelativePath"

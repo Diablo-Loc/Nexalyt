@@ -275,10 +275,12 @@ public partial class MainWindow : Window
         if (_viewModel.IsPrivatePreview)
         {
             if (_developmentLab) { await StartPrivatePreviewAsync(); }
+            if (!_closing) { await _maintenance.CheckFollowupAsync(); }
             return; // A missing/untrusted Preview must not refresh as if it were Live.
         }
         if (_viewModel.CanStartMonitoring) { StartMonitoringButton.Focus(); }
         if (!_viewModel.RequiresPowerNotifications) { await RefreshIfReadyAsync(); }
+        if (!_closing) { await _maintenance.CheckFollowupAsync(); }
     }
 
     internal void ApplyContrastTheme(bool highContrast)

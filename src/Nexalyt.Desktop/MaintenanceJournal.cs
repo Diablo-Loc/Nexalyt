@@ -79,7 +79,7 @@ internal sealed class MaintenanceJournal : IDisposable
         var rows = new List<MaintenanceHistoryEntry>(); var files = 0; long total = 0;
         foreach (var path in Directory.EnumerateFileSystemEntries(directory))
         {
-            if (++files > 1000) { rows.Add(new(DateTimeOffset.UtcNow, "Lịch sử bảo trì", "Chỉ đọc một phần", "Đạt giới hạn 1.000 mục; chưa tải toàn bộ hồ sơ.")); break; }
+            if (++files > 1000) { rows.Add(new(DateTimeOffset.UtcNow, action ?? "Lịch sử bảo trì", "Chỉ đọc một phần", "Đạt giới hạn 1.000 mục; chưa tải toàn bộ hồ sơ.")); break; }
             var name = Path.GetFileName(path); if (name == ".lock") { continue; }
             if (name.Length != 40 || !name.EndsWith(".nxmaint", StringComparison.Ordinal) || !Guid.TryParseExact(name[..32], "N", out var operation))
             { rows.Add(new(DateTimeOffset.UtcNow, "Lịch sử bảo trì", "Mục không hợp lệ", "Giữ nguyên mục ngoài định dạng; không tự sửa hoặc xóa.")); continue; }
@@ -114,7 +114,7 @@ internal sealed class MaintenanceJournal : IDisposable
                 final ? last!.Evidence : "Nhật ký bị gián đoạn/không xác minh được; tác động có thể đã xảy ra. Không tự chạy lại và không có Undo. " + (last?.Evidence ?? "")));
         }
         return rows.Where(row => action is null || row.Action == action)
-            .Select(row => action is null && row.Action == AutoMaintenance.ProfileAction && row.State == "Completed" ? row with { Evidence = AutoMaintenance.ProfileDescription(row.Evidence) } : action is null && row.Action == UninstallCheckpoints.Action && row.State == "Completed" ? row with { Evidence = UninstallCheckpoints.Summary(row.Evidence) } : row).OrderByDescending(r => r.At).Take(action is null ? 100 : 1000).ToArray();
+            .Select(row => action is null && row.Action == AutoMaintenance.ProfileAction && row.State == "Completed" ? row with { Evidence = AutoMaintenance.ProfileDescription(row.Evidence) } : action is null && row.Action == UninstallCheckpoints.Action && row.State == "Completed" ? row with { Evidence = UninstallCheckpoints.Summary(row.Evidence) } : row).Select(row => action is null && row.Action == MaintenanceFollowups.Action && row.State == "Completed" ? MaintenanceFollowups.HistoryRow(row) : row).OrderByDescending(r => r.At).Take(action is null ? 100 : 1000).ToArray();
     }
     public void Dispose() { _file.Dispose(); _lock.Dispose(); _root.Dispose(); }
 }
