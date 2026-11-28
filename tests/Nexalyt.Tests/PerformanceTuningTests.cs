@@ -10,6 +10,20 @@ namespace Nexalyt.Tests;
 public sealed class PerformanceTuningTests
 {
     [TestMethod]
+    public void EffectProposalRequiresOriginalValueAndDoesNotRaiseAnExistingCpuLimit()
+    {
+        var visual = new TweakRow(WindowsTweaks.Definition("file-extensions"), new(true, 0, new string('A', 64), "Supplied only"));
+        var plan = new PowerPlanRow(Guid.NewGuid(), "Supplied plan");
+        var proposal = MaintenanceViewModel.VerificationPreview(visual, plan, new("max", 100, 100), new("min", 5, 5), DateTimeOffset.UtcNow);
+        StringAssert.Contains(proposal, "100% → 50%");
+        StringAssert.Contains(proposal, "không phải xung hiệu dụng");
+        var blocked = MaintenanceViewModel.VerificationPreview(visual, plan, new("max", 80, 100), new("min", 5, 5), DateTimeOffset.UtcNow);
+        StringAssert.Contains(blocked, "Không đề nghị đổi CPU");
+        blocked = MaintenanceViewModel.VerificationPreview(visual with { State = visual.State with { Exists = false, Value = null } }, plan, new("max", 100, 100), new("min", 60, 5), DateTimeOffset.UtcNow);
+        StringAssert.Contains(blocked, "Không đề nghị đổi đuôi tệp");
+        StringAssert.Contains(blocked, "Không đề nghị đổi CPU");
+    }
+    [TestMethod]
     public void ReadOnlyValueRemainsVisibleButCannotAuthorizeWriteOrRecovery()
     {
         var path = @"Software\Nexalyt.Tests\Tuning-" + Guid.NewGuid().ToString("N");

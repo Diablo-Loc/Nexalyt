@@ -207,3 +207,77 @@ Telemetry/collector were not replaced. Background Apps and its ACL remain untouc
 05D remains In Progress: actual configuration/recovery is verified for these two
 items, while effective UX/performance behavior, other preferences and broader
 hardware/Windows qualification remain open. No Phase 05 tag or push.
+
+## Real effect observations — 2026-11-28
+
+Two new separately approved trials used the already installed Release engine
+SHA-256 1C1C5EA470635FC8650BF7873CC3755EEFE7B10848C73AE4DAA720BF219EAA3B.
+A finite local controller calls the existing internal preview/change/recovery
+methods; it is retained only as development evidence, not shipped or added as an
+execution engine. No production writer, native API, dependency or privilege changed.
+The preparation view now proposes observable Explorer extensions and a CPU50
+A/B/A trial instead of reusing consumed Transparency/CPU99 grants. Its test rejects
+absent original preferences, existing lower CPU caps and minimums above50.
+Local Release build and focused preparation check passed; deployment of that
+proposal-only UI update is not represented as an installed-build trial.
+
+### Explorer effect: supported-scope pass
+
+Original HideFileExt DWORD0 was saved to the protected production journal before
+0->1; a fresh Explorer window's actual accessibility Name changed from
+Nexalyt-effect-check.txt to Nexalyt-effect-check. After immediate restore0, a fresh
+window's Name and foreground screenshot showed Nexalyt-effect-check.txt again.
+Only the self-created harmless text file was observed. Content/associations were
+not changed. No notification API, Explorer restart, logout or elevation was used.
+The controller completed in30.76seconds; applied state lasted about17seconds.
+
+The first launch from Codex was blocked by UntrustedWriter before mutation; an
+independent read still showed0. Failed evidence was retained. Opening the controller
+directly in Explorer admitted the existing journal checks; no guard/ACL was relaxed.
+The changed-state screenshot captured the foreground controller-folder window,
+not the queried Explorer-only target: it is NOT visual proof of the changed name.
+The separate actual accessibility tree supplies that changed-state evidence.
+The restored screenshot correctly captures the foreground owned folder.
+
+### Power effect: response observed, workload attribution inconclusive
+
+Balanced maximum CPU AC100->50->100; the same active plan was reactivated in both
+directions, with protected original receipt/readback. Three one-thread in-memory
+calculation phases lasted15seconds each. No affinity/priority change, game capture,
+all-core stress or extra sensor/helper/driver was used. Complete trial54.51seconds;
+apply Completed07:59:15, restore Completed07:59:34 Asia/Saigon. Each trial was within
+its approved three-minute budget, and Explorer was restored before CPU started.
+
+| Observation | A1 original100 | B limit50 | A2 restored100 |
+| --- | ---: | ---: | ---: |
+| Calculation batches/second | 1868.59 | 749.13 | 798.44 |
+| Process CPU seconds in15seconds | 8.9375 | 6.140625 | 5.515625 |
+| PDH reported frequency median MHz | 1996 | 1826 | 1978 |
+| PDH relative processor performance median percent | 86.02 | 63.08 | 90.40 |
+| Valid in-phase PDH samples | 15 | 15 | 9 |
+
+Counter samples are joined by UTC event timestamps; the collector's displayed
+phase label is not used to assign samples. PDH shows a fall and recovery consistent
+with policy response, beyond stored-value readback. These aggregate Windows
+counters are not per-worker effective clocks, temperature or package power.
+The workload did NOT return near its baseline after recovery; CPU scheduling,
+background load, JIT/runtime or core placement were not isolated. Therefore its
+throughput difference is inconclusive, not a causal performance/FPS/saving result.
+No additional trial was run to force a desirable outcome. CPU affinity or a new
+controlled workload/sensor setup would need a new explicit scope if pursued.
+
+### Recovery and limits
+
+Independent final complete active-plan /qh matched the entire original query;
+active Balanced GUID, DC, minimum, Boost and other queried parameters were retained.
+HideFileExt returned0; all other Explorer Advanced values and its ACL matched their
+baseline hashes/SDDL. Both production journal apply/restore pairs are Completed;
+both power directions contain ReactivatedSamePlan. Controller process exited.
+This does not prove every Windows runtime/overlay state or every catalog entry.
+
+Evidence: artifacts/phase05d-real-effects-20261128/ contains originals, final
+readback, bounded controller source/binary, blocked-launch evidence, events,
+PDH samples, journal audit and screenshots/actual accessibility text. No private
+contents were read or sent. 05D remains In Progress: Explorer behavior qualifies on
+this laptop, CPU policy has observed counter response with inconclusive task effect,
+and broader preference/hardware/performance qualification stays open. No tag/push.

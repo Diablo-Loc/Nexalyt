@@ -78,7 +78,7 @@ internal sealed partial class MaintenanceViewModel
         {
             var work = Task.Run(async () =>
             {
-                var visual = WindowsTweaks.Read().Single(r => r.Definition.Id == "transparency");
+                var visual = WindowsTweaks.Read().Single(r => r.Definition.Id == "file-extensions");
                 var active = await PowerPlanTools.Active(); var plans = await PowerPlanTools.List();
                 var plan = plans.Single(p => p.Id == active);
                 var maximum = await PowerPlanTools.ReadSetting(active, "cpu-max-ac");
@@ -93,16 +93,16 @@ internal sealed partial class MaintenanceViewModel
     }
     internal static string VerificationPreview(TweakRow visual, PowerPlanRow plan, PowerSettingState maximum, PowerSettingState minimum, DateTimeOffset at)
     {
-        var next = maximum.Ac == 100 ? 99u : 100u;
-        var powerAllowed = maximum.Ac is >= 1 and <= 100 && minimum.Ac <= next && minimum.Ac <= maximum.Ac;
-        var preference = visual.State.Supported ? "1. Hiệu ứng trong suốt: " + visual.State.Display + " → " + (visual.State.Value == 1 ? "Tắt (0)" : "Bật (1)") + ". Khôi phục: " + visual.State.Display + "." : "1. Không đề nghị đổi hiệu ứng: nguồn chưa đủ điều kiện ghi.";
+        const uint next = 50;
+        var powerAllowed = maximum.Ac == 100 && minimum.Ac <= next;
+        var preference = visual.Definition.Id == "file-extensions" && visual.State.Supported && visual.State.Exists ? "1. Ẩn đuôi tệp Explorer: " + visual.State.Display + " → " + (visual.State.Value == 1 ? "Tắt (0)" : "Bật (1)") + ". Khôi phục: " + visual.State.Display + "." : "1. Không đề nghị đổi đuôi tệp: cần giá trị gốc 0/1 và đủ điều kiện ghi.";
         var power = powerAllowed ? "2. CPU tối đa AC: " + maximum.Ac + "% → " + next + "%. Khôi phục AC " + maximum.Ac + "%; DC giữ " + maximum.Dc + "% và CPU tối thiểu giữ " + minimum.Ac + "%." : "2. Không đề nghị đổi CPU: khoảng min/max chưa phù hợp, không tự đổi thêm thông số.";
         return "CHƯA THỰC HIỆN · đọc lúc " + at.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture) + "\n" +
             preference + "\n" + power + "\nGói nguồn: " + plan.Label + "\n\n" +
             "Mỗi mục cần duyệt riêng. Trước khi ghi: đọc lại, kiểm tra xung đột và lưu gốc trong nhật ký có bảo vệ; bản chuẩn bị này không thay thế bước đó. Không tự tạo quyền tự động.\n" +
-            "Thử từng mục 30–60 giây rồi khôi phục ngay. Chỉ thử AC khi đang cắm điện; không đổi gói, DC, Boost, service hay ACL.\n" +
-            "Hiệu lực giao diện: quan sát bề mặt Windows có hỗ trợ; nếu cần đăng nhập lại thì báo chưa xác minh, không tự đăng xuất.\n" +
-            "Hiệu lực CPU: đối chiếu xung/nhiệt/công suất hiện có dưới cùng tác vụ; đọc lại powercfg chỉ chứng minh cấu hình lưu. Có thể cần kích hoạt lại cùng gói để áp dụng; bước đó cần nằm trong phạm vi duyệt, chưa tự thực hiện. Không stress hoặc hứa tăng FPS.\n" +
+            "Thử riêng từng mục, tối đa 3 phút/lượt gồm khôi phục; quyền lượt cũ không dùng lại. Chỉ thử AC khi đang cắm điện; không đổi gói, DC, Boost, service hay ACL.\n" +
+            "Hiệu lực Explorer: quan sát tên một tệp .txt tự tạo trong cửa sổ mở mới ở cả ba pha gốc/thay đổi/khôi phục. Không đổi nội dung hoặc liên kết tệp, không thêm API Shell, không khởi động lại Explorer. Nếu chưa nhận thì khôi phục và báo chưa xác minh.\n" +
+            "Hiệu lực CPU: cùng tác vụ tính toán một luồng tối đa 15 giây/pha gốc–50%–khôi phục; đo công việc/giây và thời gian CPU. PDH hiện có chỉ là xung Windows báo, không phải xung hiệu dụng APERF/MPERF. Không bật thêm helper/driver. Duyệt riêng kích hoạt lại đúng cùng gói sau áp dụng/khôi phục. Mức 50% có thể làm máy chậm tạm thời, không phải đề xuất tối ưu; không suy ra FPS hoặc điện năng từ điểm tác vụ.\n" +
             "Nếu không có thay đổi quan sát được, ghi Chưa xác minh và vẫn khôi phục. Nếu trạng thái gốc đã đổi bên ngoài, dừng thay vì ghi đè. Background Apps không nằm trong lượt thử này.";
     }
     internal async Task ChangeTweakAsync(TweakReceipt receipt, bool restore)
