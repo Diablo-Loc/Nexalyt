@@ -84,7 +84,7 @@ internal static class DeepStorage
         public void Dispose() => Items.Dispose();
     }
     internal static Task<StorageScanResult> ScanAsync(IReadOnlyList<string> roots, TimeSpan budget, IProgress<StorageScanProgress>? progress,
-        CancellationToken token, long entryLimit = EntryLimit, Func<string, DateTimeOffset, bool>? retainFile = null) => Task.Run(async () =>
+        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null) => Task.Run(async () =>
     {
         if (roots.Count is < 1 or > 26 || budget < TimeSpan.FromMilliseconds(1) || budget > TimeSpan.FromMinutes(30) || entryLimit is < 1 or > EntryLimit) { throw new IOException("InvalidScanScope"); }
         var scope = roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -148,7 +148,7 @@ internal static class DeepStorage
                             var length = file.Length; if (length < 0) { throw new IOException("InvalidLength"); }
                             var modified = new DateTimeOffset(file.LastWriteTimeUtc); files++; bytes = checked(bytes + length); frame.Bytes = checked(frame.Bytes + length);
                             // Filtering changes only the retained sample; inventory totals still include all observed files.
-                            if ((retainFile is null || retainFile(file.FullName, modified)) && (topFiles.Count < TopLimit || topFiles.TryPeek(out _, out var smallest) && length > smallest)) { Rank(topFiles, new(file.FullName, false, length, modified, Classify(file.FullName, false, attributes, modified, DateTimeOffset.UtcNow))); }
+                            if ((retainFile is null || retainFile(file.FullName, length, modified)) && (topFiles.Count < TopLimit || topFiles.TryPeek(out _, out var smallest) && length > smallest)) { Rank(topFiles, new(file.FullName, false, length, modified, Classify(file.FullName, false, attributes, modified, DateTimeOffset.UtcNow))); }
                         }
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)

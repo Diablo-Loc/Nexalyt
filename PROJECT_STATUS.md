@@ -1176,3 +1176,18 @@ and separate Windows completion from Temp Partial. Final installed hash
 Release clean,27focused tests pass. No repeated real servicing run or claimed
 performance gain/reset equivalence; actual corruption repair remains unqualified.
 See docs/PHASE04-HANDOFF.md; tags preserved, no push/new tag.
+
+## Phase04 Diagnostics-aware and nested-Temp Refresh — 2026-11-28
+
+Refresh now reuses existing Diagnostics rules/fresh metric cards and bounded event
+reader/cache for advisory problem/evidence/action/retest guidance. Results/history
+disclose missing data, and findings never grant extra change authority. Schema4
+requires explicit new permission for nested Temp; old profiles stay narrow. Uses
+DeepStorage traversal plus held SafeCleaner execution,40files/256MiB,30days,
+4subdirectory levels,5,000entries/12seconds, honest retained-sample/Partial notes.
+UI layout retained, one custom-scope checkbox. Release clean;46related tests pass,
+including actual8192-byte owned nested-file deletion, controls preserved, prior
+scope rejected and supplied crash diagnosis unable to invoke Windows repair.
+Installed hash3E03BDAAD3D940F801FDEBCDEDC23C6F4BBB383D850F8F2813D7DBF702F4CDF0.
+No new real maintenance run or existing-data/config change. Limits and evidence:
+docs/PHASE04-HANDOFF.md. Tags unchanged; no push/new tag or phase closure.

@@ -9,6 +9,43 @@ namespace Nexalyt.Tests;
 public sealed class AutoMaintenanceTests
 {
     [TestMethod]
+    public async Task NestedTempRequiresNewAuthorityAndDiagnosticsCannotGrantSystemChanges()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var folder = Path.Combine(root, "owned", "cache"); Directory.CreateDirectory(folder);
+            var old = Path.Combine(folder, "old.tmp"); File.WriteAllBytes(old, new byte[8192]); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-40));
+            var recent = Path.Combine(folder, "recent.tmp"); File.WriteAllText(recent, "keep recent");
+            var control = Path.Combine(folder, "personal.txt"); File.WriteAllText(control, "keep control");
+            var scan = await MaintenanceInspection.NestedAutoCoreAsync(root, CancellationToken.None);
+            Assert.AreEqual(3, scan.Groups.Single().Files); Assert.AreEqual(1, scan.Largest.Count); Assert.IsFalse(scan.Largest.Single().Selected);
+            var ledger = Path.Combine(root, "ledger"); var legacy = AutoMaintenance.Save(ledger, true);
+            Assert.IsFalse(AutoMaintenance.Load(ledger).NestedTemp);
+            var preview = SafeCleaner.PreviewCore(scan.Largest, false, _ => root); Assert.AreEqual(1, preview.Targets.Count);
+            var denied = new CleanerPlan(preview.Targets, preview.Skipped, false, "AutoTemp/v1/" + legacy.Revision.ToString("N"));
+            Assert.Throws<IOException>(() => SafeCleaner.ExecuteCore(denied, ledger, _ => root, CancellationToken.None)); Assert.IsTrue(File.Exists(old));
+            var scope = AutoMaintenance.Save(ledger, true, "Cân bằng", nestedTemp: true);
+            Assert.AreEqual(4, scope.Version); Assert.AreEqual(scope, AutoMaintenance.Load(ledger));
+            Assert.Throws<IOException>(() => AutoMaintenance.ValidateScope(scope with { Version = 3 }));
+            Assert.IsFalse(AutoMaintenance.Candidate("Temp tài khoản", "..\\old.tmp", 1, DateTimeOffset.UtcNow.AddDays(-40), DateTimeOffset.UtcNow, true));
+            Assert.IsFalse(AutoMaintenance.Candidate("Temp tài khoản", "owned\\Windows\\old.tmp", 1, DateTimeOffset.UtcNow.AddDays(-40), DateTimeOffset.UtcNow, true));
+            Assert.IsFalse(AutoMaintenance.Candidate("Temp tài khoản", "a\\b\\c\\d\\e\\old.tmp", 1, DateTimeOffset.UtcNow.AddDays(-40), DateTimeOffset.UtcNow, true));
+            var now = DateTimeOffset.UtcNow;
+            var findings = DiagnosticsAnalysis.System([], new([new(now, "Application", "Application Error", 1000) { Application = "OwnedTrial.exe", Module = "ntdll.dll" }], "Supplied event only"), now);
+            var repairs = 0;
+            var result = await AutoMaintenance.RunCoreAsync(scope, _ => Task.FromResult(scan), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None,
+                repair: _ => { repairs++; throw new AssertFailedException("Diagnosis must not grant Repair"); }, findings: findings);
+            Assert.AreEqual(1, result.Deleted); Assert.IsTrue(result.JournalVerified); Assert.AreEqual(0, repairs);
+            Assert.IsFalse(File.Exists(old)); Assert.IsTrue(Directory.Exists(folder));
+            Assert.AreEqual("keep recent", File.ReadAllText(recent)); Assert.AreEqual("keep control", File.ReadAllText(control));
+            StringAssert.Contains(result.Details, "OwnedTrial.exe"); StringAssert.Contains(result.Details, "Kiểm chứng:");
+            Assert.IsTrue(MaintenanceJournal.Read(ledger).Any(row => row.Action == "Auto Maintenance" && row.Evidence.Contains("Chẩn đoán", StringComparison.Ordinal)));
+            await Assert.ThrowsAsync<IOException>(() => MaintenanceInspection.NestedAutoCoreAsync(Path.GetPathRoot(Environment.SystemDirectory)!, CancellationToken.None));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
     public async Task OneButtonMaintenanceNeedsNoSetupButCannotSaveOrActWithoutRunConsent()
     {
         var root = SafeCleanerTests.CreateFixture();

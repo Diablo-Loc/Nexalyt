@@ -14,7 +14,8 @@ internal sealed record AutoScope(int Version, bool AllowTemp, Guid Revision, lon
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PowerPlan = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Services = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CheckWindows = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RepairDetected = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RepairDetected = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NestedTemp = false)
 {
     internal static AutoScope Default => new(1, false, Guid.Empty);
 }
@@ -50,19 +51,19 @@ internal static class AutoMaintenance
     internal static string Digest(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private const string ScopeMarker = "AutoScope:";
     internal static readonly string[] Profiles = ["Chỉ kiểm tra", "Cân bằng", "Gaming", "Expert"];
-    internal const string RecommendedPreview = "Nexalyt sẽ tự kiểm tra và chỉ thực hiện việc phù hợp:\n\n• Dọn tối đa 40 tệp .tmp/.temp tại gốc Temp tài khoản, không đổi ít nhất 30 ngày, tối đa 256 MiB. Xóa vĩnh viễn, không Undo.\n• DISM ScanHealth quét kho thành phần và SFC kiểm tra. Chỉ sửa bằng RestoreHealth hoặc SFC khi xác nhận có hỏng, rồi kiểm tra lại. Sửa không Undo; có thể tải nguồn sửa. Windows yêu cầu UAC riêng cho công cụ.\n\nKhông xóa Documents, Downloads, dữ liệu game/app; không gỡ ứng dụng, đổi startup/dịch vụ, Power Plan, mạng hoặc dọn Windows Update. Không tự restart. Dừng an toàn giữa các công cụ.\n\nĐây là bảo trì có giới hạn, không phải reset Windows hay cam kết hết mọi lỗi/tăng tốc. Cho phép đúng phạm vi trên cho lượt này?";
+    internal const string RecommendedPreview = "Nexalyt sẽ tự kiểm tra và chỉ thực hiện việc phù hợp:\n\n• Dọn tối đa 40 tệp .tmp/.temp tại gốc Temp tài khoản và tối đa 4 cấp con, không đổi ít nhất 30 ngày, tối đa 256 MiB. Xóa vĩnh viễn, không Undo.\n• DISM ScanHealth quét kho thành phần và SFC kiểm tra. Chỉ sửa bằng RestoreHealth hoặc SFC khi xác nhận có hỏng, rồi kiểm tra lại. Sửa không Undo; có thể tải nguồn sửa. Windows yêu cầu UAC riêng cho công cụ.\n\nKhông xóa Documents, Downloads, dữ liệu game/app; không gỡ ứng dụng, đổi startup/dịch vụ, Power Plan, mạng hoặc dọn Windows Update. Không tự restart. Dừng an toàn giữa các công cụ.\n\nĐây là bảo trì có giới hạn, không phải reset Windows hay cam kết hết mọi lỗi/tăng tốc. Cho phép đúng phạm vi trên cho lượt này?";
     internal static AutoApproval PrepareRecommended(string directory, bool confirmed)
     {
         // No saved deletion/repair authority until the current run's review is explicitly accepted.
         if (!confirmed) { throw new IOException("RecommendedMaintenanceNotConfirmed"); }
-        var scope = Save(directory, true, "Cân bằng", checkWindows: true, repairDetected: true);
+        var scope = Save(directory, true, "Cân bằng", checkWindows: true, repairDetected: true, nestedTemp: true);
         var approval = new AutoApproval(scope, null, null, null, RecommendedPreview, false) { Confirmed = true };
         ValidateApproval(scope, approval); return approval;
     }
     internal static void ValidateScope(AutoScope scope)
     {
         if (scope.Sequence < 0 || scope.Sequence == long.MaxValue || scope.Revision == Guid.Empty && scope.Sequence != 0 || scope.Revision != Guid.Empty && scope.Sequence == 0 ||
-            scope.Version is not (1 or 2 or 3) || scope.Version < 3 && (scope.CheckWindows || scope.RepairDetected) || scope.RepairDetected && (!scope.CheckWindows || scope.Profile == "Chỉ kiểm tra") ||
+            scope.Version is not (1 or 2 or 3 or 4) || scope.Version < 4 && scope.NestedTemp || scope.NestedTemp && !scope.AllowTemp || scope.Version < 3 && (scope.CheckWindows || scope.RepairDetected) || scope.RepairDetected && (!scope.CheckWindows || scope.Profile == "Chỉ kiểm tra") ||
             scope.Version == 1 && (scope.Profile is not null || scope.GameMode || scope.PowerPlan is not null || scope.Services is not null) ||
             scope.Version >= 2 && (scope.Profile is null || !Profiles.Contains(scope.Profile, StringComparer.Ordinal)) ||
             scope.Profile == "Chỉ kiểm tra" && (scope.AllowTemp || scope.GameMode || scope.PowerPlan is not null || scope.Services is not null) ||
@@ -91,15 +92,15 @@ internal static class AutoMaintenance
         if (!newest.Complete || scopes.Count(entry => entry.Scope.Sequence == newest.Scope.Sequence) != 1) { throw new IOException("Cấu hình tự động mới nhất chưa xác minh; lưu lại phạm vi trước khi chạy."); }
         return newest.Scope;
     }
-    internal static AutoScope Save(string directory, bool allowTemp, string? profile = null, bool gameMode = false, Guid? powerPlan = null, string? services = null, bool checkWindows = false, bool repairDetected = false)
+    internal static AutoScope Save(string directory, bool allowTemp, string? profile = null, bool gameMode = false, Guid? powerPlan = null, string? services = null, bool checkWindows = false, bool repairDetected = false, bool nestedTemp = false)
     {
         var id = Guid.NewGuid();
-        var version = checkWindows || repairDetected ? 3 : profile is null ? 1 : 2;
-        ValidateScope(new(version, allowTemp, id, 1, profile, gameMode, powerPlan, services, checkWindows, repairDetected));
-        using var journal = new MaintenanceJournal(directory, id, ProfileAction, Digest($"AutoProfile/v3|{id:N}|{allowTemp}|{profile}|{gameMode}|{powerPlan}|{services}|{checkWindows}|{repairDetected}"));
+        var version = nestedTemp ? 4 : checkWindows || repairDetected ? 3 : profile is null ? 1 : 2;
+        ValidateScope(new(version, allowTemp, id, 1, profile, gameMode, powerPlan, services, checkWindows, repairDetected, nestedTemp));
+        using var journal = new MaintenanceJournal(directory, id, ProfileAction, Digest($"AutoProfile/v4|{id:N}|{allowTemp}|{profile}|{gameMode}|{powerPlan}|{services}|{checkWindows}|{repairDetected}|{nestedTemp}"));
         // Existing global journal lock serializes configuration generations, independent of wall-clock changes.
         var existing = Scopes(directory); var sequence = existing.Count == 0 ? 1 : checked(existing.Max(entry => entry.Scope.Sequence) + 1);
-        var scope = new AutoScope(version, allowTemp, id, sequence, profile, gameMode, powerPlan, services, checkWindows, repairDetected); ValidateScope(scope); var text = JsonSerializer.Serialize(scope);
+        var scope = new AutoScope(version, allowTemp, id, sequence, profile, gameMode, powerPlan, services, checkWindows, repairDetected, nestedTemp); ValidateScope(scope); var text = JsonSerializer.Serialize(scope);
         journal.Append("Authorized", ScopeMarker + text);
         journal.Append("Completed", text); return scope;
     }
@@ -109,9 +110,9 @@ internal static class AutoMaintenance
         {
             var scope = JsonSerializer.Deserialize<AutoScope>(evidence, Json);
             if (scope is null) { return "Cấu hình chưa đọc được."; } ValidateScope(scope);
-            if (scope.Version >= 2) { return $"Hồ sơ {scope.Profile} · Temp: {scope.AllowTemp} · Game Mode: {scope.GameMode} · Power Plan: {(scope.PowerPlan is null ? "giữ nguyên" : "xác nhận riêng mỗi lượt")} · dịch vụ: {scope.Services ?? "giữ nguyên"} · kiểm tra Windows: {scope.CheckWindows} · sửa khi phát hiện: {scope.RepairDetected} (xác nhận mỗi lượt). Không cấp quyền tác vụ ngoài danh sách."; }
+            if (scope.Version >= 2) { return $"Hồ sơ {scope.Profile} · Temp: {scope.AllowTemp} · Game Mode: {scope.GameMode} · Power Plan: {(scope.PowerPlan is null ? "giữ nguyên" : "xác nhận riêng mỗi lượt")} · dịch vụ: {scope.Services ?? "giữ nguyên"} · Temp thư mục con: {scope.NestedTemp} · kiểm tra Windows: {scope.CheckWindows} · sửa khi phát hiện: {scope.RepairDetected} (xác nhận mỗi lượt). Không cấp quyền tác vụ ngoài danh sách."; }
             return scope.Version == 1 ? scope.AllowTemp
-                ? "Đã lưu quyền dọn Temp tự động: .tmp/.temp ở gốc Temp tài khoản, ít nhất 30 ngày; tối đa 40 tệp / 256 MiB. Không Undo; tác vụ rủi ro giữ nguyên."
+                ? "Đã lưu quyền dọn Temp tự động: .tmp/.temp ở Temp tài khoản theo phạm vi đã lưu, ít nhất 30 ngày; tối đa 40 tệp / 256 MiB. Không Undo; tác vụ rủi ro giữ nguyên."
                 : "Đã lưu chế độ chỉ kiểm tra; không cấp quyền xóa tự động."
                 : "Cấu hình thuộc phiên bản chưa được hỗ trợ; không tự sử dụng quyền xóa.";
         }
@@ -124,9 +125,11 @@ internal static class AutoMaintenance
         if (!ValidAuthority(authority)) { return false; }
         var scope = Load(directory); return scope.AllowTemp && authority == Prefix + scope.Revision.ToString("N");
     }
-    internal static bool Candidate(string group, string name, long bytes, DateTimeOffset modified, DateTimeOffset now) =>
-        group == "Temp tài khoản" && CleanerFileAccess.Component(name) && Path.GetExtension(name).ToLowerInvariant() is ".tmp" or ".temp" &&
-        bytes is >= 0 and <= MaximumBytes && modified <= now.AddDays(-30);
+    internal static bool Candidate(string group, string name, long bytes, DateTimeOffset modified, DateTimeOffset now, bool nested = false) =>
+        group == "Temp tài khoản" && name.Split('\\') is var parts && parts.Length <= (nested ? 5 : 1) && parts.All(CleanerFileAccess.Component) &&
+        !name.Contains("Nexalyt", StringComparison.OrdinalIgnoreCase) && Path.GetExtension(name).ToLowerInvariant() is ".tmp" or ".temp" &&
+        bytes is >= 0 and <= MaximumBytes && modified <= now.AddDays(-30) &&
+        (!nested || DeepStorage.Classify(Path.Combine(SafeCleaner.Root("Temp tài khoản"), name), false, 0, modified, now).CanRemove);
     internal static async Task<AutoApproval> PreviewExtras(AutoScope scope, string root, CancellationToken token)
     {
         ValidateScope(scope); if (Load(root) != scope) { throw new IOException("Hồ sơ đã đổi; tải lại trước khi chạy."); }
@@ -216,9 +219,9 @@ internal static class AutoMaintenance
         if (approval.Power is { } power) { PowerPlanTools.Validate(power); }
         if (approval.Services is { } services) { ServiceProfilePlans.Validate(services.Settings); foreach (var receipt in services.Receipts) { ServiceCatalog.Validate(receipt); } }
     }
-    internal static Task<AutoResult> RunAsync(AutoScope expected, IProgress<AutoStep> progress, CancellationToken token, AutoApproval? approval = null) =>
-        RunCoreAsync(expected, MaintenanceInspection.ScanAutoAsync, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, progress, token, MaintenanceInspection.Space, approval,
-            repair: task => WindowsRepair.RunAsync(task, new RepairProgress(text => progress.Report(new(2, "Windows · " + task, "Đang chạy", text)))));
+    internal static Task<AutoResult> RunAsync(AutoScope expected, IProgress<AutoStep> progress, CancellationToken token, AutoApproval? approval = null, IReadOnlyList<DiagnosticFinding>? findings = null) =>
+        RunCoreAsync(expected, expected.NestedTemp ? MaintenanceInspection.ScanNestedAutoAsync : MaintenanceInspection.ScanAutoAsync, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, progress, token, MaintenanceInspection.Space, approval,
+            repair: task => WindowsRepair.RunAsync(task, new RepairProgress(text => progress.Report(new(2, "Windows · " + task, "Đang chạy", text)))), findings: findings);
     private sealed class RepairProgress(Action<string> report) : IProgress<string>
     {
         public void Report(string value)
@@ -275,7 +278,7 @@ internal static class AutoMaintenance
     internal static async Task<AutoResult> RunCoreAsync(AutoScope expected, Func<CancellationToken, Task<MaintenanceSnapshot>> scan,
         Func<string, string> resolveRoot, string journalRoot, IProgress<AutoStep> progress, CancellationToken token,
         Func<string, (long Capacity, long Available)>? readSpace = null, AutoApproval? approval = null, RegistryKey? ownedTweakFixture = null,
-        Func<WindowsRepairTask, Task<RepairResult>>? repair = null)
+        Func<WindowsRepairTask, Task<RepairResult>>? repair = null, IReadOnlyList<DiagnosticFinding>? findings = null)
     {
         var clock = Stopwatch.StartNew(); MaintenanceSnapshot? observed = null; long? availableBefore = null, availableAfter = null;
         var id = Guid.NewGuid(); var state = "Completed"; var deleted = 0; var skipped = 0; var failed = 0; var adjusted = 0;
@@ -283,6 +286,10 @@ internal static class AutoMaintenance
         var restartRequired = false;
         var steps = new AutoStep?[4]; var stage = 0;
         string[] titles = ["Kiểm tra", "Chọn tác vụ", "Dọn Temp", "Kết quả & lịch sử"];
+        // Existing Diagnostics rules only advise; no finding creates cleanup/repair/tweak authority.
+        var advice = (findings ?? []).Where(f => f.Rule != "DIAG-COVERAGE").Take(3).ToArray();
+        if (findings?.LastOrDefault(f => f.Rule == "DIAG-COVERAGE") is { } coverage) { details.Add("Nguồn Diagnostics: " + coverage.Summary + " " + coverage.Missing); }
+        foreach (var finding in advice) { details.Add($"Chẩn đoán [{finding.Rule}]: {finding.Title}. {finding.Summary}\nMức chắc chắn: {finding.Confidence}. {finding.Suspected}\nNên thử: {finding.FirstStep}\nKiểm chứng: {finding.Verify}\nGiới hạn: {finding.Missing}"); }
         void Step(int index, string title, string status, string detail) { stage = index; var item = new AutoStep(index, title, status, detail); steps[index] = item; progress.Report(item); details.Add(title + ": " + status + " · " + detail); }
         try
         {
@@ -307,7 +314,7 @@ internal static class AutoMaintenance
                 var selected = new List<MaintenanceFile>(40); long bytes = 0;
                 foreach (var file in snapshot.Largest.Take(40))
                 {
-                    if (!Candidate(file.Group, file.Name, file.Bytes, file.LastWriteUtc, DateTimeOffset.UtcNow) || bytes + file.Bytes > MaximumBytes) { skipped++; continue; }
+                    if (!Candidate(file.Group, file.Name, file.Bytes, file.LastWriteUtc, DateTimeOffset.UtcNow, scope.NestedTemp) || bytes + file.Bytes > MaximumBytes) { skipped++; continue; }
                     selected.Add(file); bytes += file.Bytes;
                 }
                 Step(1, "Chọn tác vụ", "Hoàn thành", $"{selected.Count} ứng viên trong giới hạn; Bin, NVIDIA cache và Startup giữ nguyên; Windows chỉ theo phạm vi riêng đã duyệt.");
@@ -372,6 +379,7 @@ internal static class AutoMaintenance
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
             { details.Add("Dung lượng sau chưa đọc được; không thay thế kết quả dọn từng tệp bằng ước tính."); }
         }
+        if (advice.Length > 0) { summary += " Nhận định: " + advice[0].Title + ". Nên thử: " + advice[0].FirstStep + " Kiểm chứng: " + advice[0].Verify; }
         var measurements = new AutoResult(state, deleted, skipped, failed, logical, allocated, false, summary, "", [])
         { AvailableBefore = availableBefore, AvailableAfter = availableAfter };
         details.Add(measurements.Measurements);

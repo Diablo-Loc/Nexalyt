@@ -70,8 +70,8 @@
           <TextBlock Text="Hồ sơ lần chạy" Foreground="#B9D0E6" Margin="0,0,0,5"/>
           <ComboBox ItemsSource="{Binding AutoPresets}" SelectedIndex="{Binding AutoPreset, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="0,0,0,9" AutomationProperties.Name="Hồ sơ Auto Maintenance"/>
           <CheckBox IsChecked="{Binding AutoAllowTemp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanManage}" Foreground="#EEF5FF" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"><TextBlock Text="Cho phép dọn Temp" FontSize="14" FontWeight="SemiBold" Foreground="#EEF5FF"/></CheckBox>
-          <TextBlock Text="Chỉ .tmp/.temp tại gốc Temp tài khoản, không đổi ít nhất 30 ngày. Tối đa 40 tệp / 256 MiB mỗi lượt." Margin="23,0,0,10"/>
-          <Expander Header="Kiểm tra &amp; sửa Windows" Foreground="#A8C5DF" Margin="0,0,0,8"><StackPanel Margin="0,8,0,0">
+          <TextBlock Text="Chỉ .tmp/.temp cũ ít nhất 30 ngày trong Temp tài khoản. Tối đa 40 tệp / 256 MiB mỗi lượt; thư mục con cần quyền riêng." Margin="23,0,0,10"/>
+          <CheckBox Content="Bao gồm Temp trong tối đa 4 cấp con" IsChecked="{Binding AutoNestedTemp, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#D8E9F6" Margin="0,0,0,8"/><Expander Header="Kiểm tra &amp; sửa Windows" Foreground="#A8C5DF" Margin="0,0,0,8"><StackPanel Margin="0,8,0,0">
            <CheckBox Content="Kiểm tra tính toàn vẹn Windows" IsChecked="{Binding AutoCheckWindows, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#D8E9F6" Margin="0,0,0,8"/>
            <CheckBox Content="Cho phép sửa khi xác nhận có hỏng" IsChecked="{Binding AutoRepairDetected, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#EBC579" Margin="0,0,0,8"/>
            <TextBlock Text="DISM/SFC chính thức; xem trước và xác nhận từng lượt. Có UAC, có thể mất nhiều phút; chỉ dừng giữa các công cụ. Sửa không có Undo. Không tự khởi động lại." FontSize="12"/>

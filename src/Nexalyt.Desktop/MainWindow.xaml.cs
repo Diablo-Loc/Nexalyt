@@ -133,6 +133,8 @@ public partial class MainWindow : Window
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         _viewModel = viewModel;
+        _maintenance.ExistingDiagnosticEvents = () => _diagnosticsPage?.MaintenanceEvents;
+        _maintenance.AssessMaintenance = batch => DiagnosticsAnalysis.System(_viewModel.Cards, batch, DateTimeOffset.UtcNow).ToArray();
         _developmentLab = developmentLab;
         _labTime = labTime ?? TimeProvider.System;
         _labVisible = labVisible ?? (() => IsVisible);

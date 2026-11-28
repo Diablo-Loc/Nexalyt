@@ -37,6 +37,23 @@ internal static class MaintenanceInspection
     }
     internal static Task<MaintenanceSnapshot> ScanAsync(bool includeNvidia, CancellationToken token) => ScanCoreAsync(includeNvidia, false, token);
     internal static Task<MaintenanceSnapshot> ScanAutoAsync(CancellationToken token) => ScanCoreAsync(false, true, token);
+    internal static Task<MaintenanceSnapshot> ScanNestedAutoAsync(CancellationToken token) => NestedAutoCoreAsync(SafeCleaner.Root("Temp tài khoản"), token);
+    internal static async Task<MaintenanceSnapshot> NestedAutoCoreAsync(string root, CancellationToken token)
+    {
+        var temp = Path.GetFullPath(SafeCleaner.Root("Temp tài khoản")).TrimEnd('\\'); root = Path.GetFullPath(root).TrimEnd('\\');
+        if (!root.Equals(temp, StringComparison.OrdinalIgnoreCase) && !root.StartsWith(temp + "\\", StringComparison.OrdinalIgnoreCase)) { throw new IOException("AutoTempScopeRejected"); }
+        var now = DateTimeOffset.UtcNow;
+        var result = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(12), null, token, MaximumEntries,
+            (path, bytes, modified) => AutoMaintenance.Candidate("Temp tài khoản", Path.GetRelativePath(root, path), bytes, modified, now, true));
+        token.ThrowIfCancellationRequested();
+        var candidates = result.Files.Where(file => file.CanSelect && AutoMaintenance.Candidate("Temp tài khoản", Path.GetRelativePath(root, file.Path), file.Bytes, file.Modified, now, true)).ToArray();
+        var files = candidates.Take(40).Select(file => new MaintenanceFile("Temp tài khoản", Path.GetRelativePath(root, file.Path), file.Bytes, file.Modified)).ToArray();
+        var volume = Path.GetPathRoot(Environment.SystemDirectory)!; var space = Space(volume);
+        return new(now, volume, space.Capacity, space.Available,
+            [new("Temp tài khoản", checked((int)result.FileCount), result.Bytes, candidates.Length, candidates.Sum(file => file.Bytes), checked((int)result.Skipped),
+                result.Partial || result.Cancelled || result.FileCount > result.Files.Count,
+                "Deep Storage dùng chung · 5.000 mục/12 giây; giữ 200 ứng viên lớn, hiển thị tối đa 40. Chỉ .tmp/.temp từ 30 ngày, gốc và tối đa 4 cấp con; ngoài phạm vi chỉ quan sát, không xóa. Dung lượng cũ thuộc mẫu giữ lại. " + result.Limit)], files);
+    }
     internal static Task<MaintenanceSnapshot> ScanExpandedTempAsync(CancellationToken token) => ExpandedTempCoreAsync(SafeCleaner.Root("Temp tài khoản"), token);
     internal static async Task<MaintenanceSnapshot> ExpandedTempCoreAsync(string root, CancellationToken token)
     {
@@ -45,7 +62,7 @@ internal static class MaintenanceInspection
         if (!root.Equals(temp, StringComparison.OrdinalIgnoreCase) && !root.StartsWith(temp + "\\", StringComparison.OrdinalIgnoreCase)) { throw new IOException("ExpandedTempScopeRejected"); }
         var now = DateTimeOffset.UtcNow;
         var result = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(12), null, token, MaximumEntries,
-            (path, modified) => modified <= now.AddDays(-7) && Path.GetExtension(path).ToLowerInvariant() is ".tmp" or ".temp" or ".cache");
+            (path, _, modified) => modified <= now.AddDays(-7) && Path.GetExtension(path).ToLowerInvariant() is ".tmp" or ".temp" or ".cache");
         token.ThrowIfCancellationRequested();
         var candidates = result.Files.Where(file => file.CanSelect && file.Modified <= now.AddDays(-7) &&
             Path.GetExtension(file.Path).ToLowerInvariant() is ".tmp" or ".temp" or ".cache").ToArray();

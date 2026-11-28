@@ -68,11 +68,11 @@ function Assert-NexalytNativeSource {
     # Owner Refresh extension: schema3 explicit integrity/conditional repair scope; per-run confirmation, fixed WindowsRepair reuse, scope recheck and no forced servicing termination/reboot. Supplied-output tests only.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
-        'src/Nexalyt.Desktop/AutoMaintenance.cs' = '7AF9DA1A353E580A98E61996524FA3CE2E66A4BF0D0B943178CD7BE4593E92C3'
+        'src/Nexalyt.Desktop/AutoMaintenance.cs' = 'EFE17F95EB7CE175A382C70EE0FE4A1877DA073224131936576A92D9988A93F0'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'FCA040B80DEA52E955FC01201253051000269FA3C7797CA0B82175BFF9C2B41D'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '8F479609137E712F85C83848B1A701E2F020C7ED4345A65FD74524F5F50435EB'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '016D90D994D4BC0218F1102F25ED0FB2D9A0BBC85A051D0389A7C524458DD725'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

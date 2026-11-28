@@ -9,6 +9,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     private readonly CancellationTokenSource _lifetime = new();
     private GamingLabViewModel? _importer;
     private DiagnosticEventBatch? _events;
+    internal DiagnosticEventBatch? MaintenanceEvents => _events;
     private GamingSessionView? _game;
     private GamingStreamView? _stream;
     private DiagnosticFinding? _systemSelection, _gameSelection;

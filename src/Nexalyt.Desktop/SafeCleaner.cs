@@ -109,7 +109,8 @@ internal static class SafeCleaner
         if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.Targets.Count is 0 or > 40)
         { throw new IOException("Bản xem trước hết hạn/đã dùng hoặc không có mục hợp lệ. Hãy kiểm tra lại."); }
         if (plan.Authority != "SelectedPreview" && !AutoMaintenance.ValidAuthority(plan.Authority)) { throw new IOException("CleanerAuthorityUnknown"); }
-        if (plan.Authority != "SelectedPreview" && (plan.Shader || plan.Targets.Sum(target => target.Facts.Length) > AutoMaintenance.MaximumBytes || plan.Targets.Any(target => !AutoMaintenance.Candidate(target.Group, target.Name, target.Facts.Length, DateTimeOffset.FromFileTime(target.Facts.Written), DateTimeOffset.UtcNow)))) { throw new IOException("AutoScopeExceeded"); }
+        var autoScope = plan.Authority == "SelectedPreview" ? null : AutoMaintenance.Load(journalRoot);
+        if (autoScope is not null && (plan.Shader || plan.Targets.Sum(target => target.Facts.Length) > AutoMaintenance.MaximumBytes || plan.Targets.Any(target => !AutoMaintenance.Candidate(target.Group, target.Name, target.Facts.Length, DateTimeOffset.FromFileTime(target.Facts.Written), DateTimeOffset.UtcNow, autoScope.NestedTemp)))) { throw new IOException("AutoScopeExceeded"); }
         if (plan.RecoverFiles && (!plan.Deep || plan.Authority != "SelectedPreview" || plan.Targets.Any(t => t.Facts.Length > UninstallFileRecovery.MaximumFileBytes) || plan.Targets.Sum(t => t.Facts.Length) > UninstallFileRecovery.MaximumPlanBytes)) { throw new IOException("RecoveryScopeOrBudgetRejected"); }
         var deleted = 0; var skipped = plan.Skipped.Count; var failed = 0; long logical = 0, allocated = 0; var details = new List<string>();
         var timer = Stopwatch.StartNew(); var volume = Path.GetPathRoot(resolveRoot(plan.Targets[0].Group))!;
@@ -133,7 +134,7 @@ internal static class SafeCleaner
             {
                 using var root = new CleanerFileAccess(resolveRoot(target.Group)); using var file = root.Leaf(target.Name, true, plan.RecoverFiles);
                 var current = CleanerFileAccess.Query(file.Handle);
-                if (plan.Authority != "SelectedPreview" && !AutoMaintenance.Candidate(target.Group, target.Name, current.Length, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow) || root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow).StartsWith("Có thể", StringComparison.Ordinal))
+                if (autoScope is not null && !AutoMaintenance.Candidate(target.Group, target.Name, current.Length, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow, autoScope.NestedTemp) || root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow).StartsWith("Có thể", StringComparison.Ordinal))
                 { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); journal.Append("Skipped", details[^1]); continue; }
                 token.ThrowIfCancellationRequested();
                 if (plan.RecoverFiles) { UninstallFileRecovery.Capture(target, file.Handle, backupStop.Token, store: recoveryStore, ledger: journalRoot, journal: journal); }

@@ -323,3 +323,53 @@ installation. Keep diagnostics for app/driver/hardware/resource causes outside
 DISM/SFC; do not add blind tweaks/deletion to make a healthy scan report changes.
 Old Phase01–05 tags unchanged; no new phase closure/tag/push.
 Final installed Release was reopened through Explorer and History directly loaded the persisted Auto Maintenance Partial record. Historical evidence was not rewritten by the report fix. App left open at History for owner review.
+
+## Diagnostics-aware Refresh and explicitly scoped nested Temp — 2026-11-28
+
+Implemented owner priorities1/2 without a second diagnostic/scanner/deleter engine.
+Before the existing Auto executor, Refresh reuses the current Diagnostics event
+batch when fresh (5min), or the same bounded ordinary-user WindowsDiagnosticEvents
+reader. It calls DiagnosticsAnalysis.System on current UI-thread metric cards;
+existing rules discard non-measured/stale (>15s)/future readings. No new polling,
+collector, hardware/driver source or elevation for diagnosis. Missing/blocked logs
+remain disclosed. At most3 existing findings plus event coverage enter the report
+and protected aggregate history, with uncertainty, safe first step, retest and
+missing data. Findings are advisory only: CPU/RAM pressure or crash evidence never
+creates authority to repair Windows, kill processes, uninstall, change startup,
+services or power. No assumption of causal relation from proximity in time. Process
+attribution/thermal causes are limited to what the existing Diagnostics rules can
+establish; no new analysis subsystem or universal slowdown diagnosis claimed.
+
+AutoScope schema4 adds explicit NestedTemp consent. v1–3 load without granting it;
+saving old custom scope remains narrow. Standard one-button preview now names up
+to4subdirectory levels and saves that new scope only after explicit acceptance.
+Existing custom UI gets one actual scope checkbox, layout unchanged. Shared
+DeepStorage metadata traversal/ranking filters old supported .tmp/.temp by actual
+size BEFORE top200 retention; full observed totals remain separate from retained
+candidate bytes. Budget5,000entries/12seconds; at most40candidates/256MiB per run,
+mtime>=30days. No .cache/vendor/system/Downloads/app-data expansion or recursive
+folder delete. Over-depth/protected/linked/unsupported paths are not deletion
+candidates; all held root/relative component/type/identity/ACL/link/mtime/size checks
+and fail-closed history remain. SafeCleaner already supports held relative paths
+up to5components; this increment reuses that boundary, not new native traversal.
+Actual executor checks saved NestedTemp before any automatic nested target; prior
+authority cannot remove one. No real deletion/repair run authorized or performed.
+
+Product Release zero warnings/errors;46focused regressions passed including
+Diagnostics/DeepStorage/Repair/Cleaner/Auto. New owned fixture: two-level old Temp,
+recent Temp and personal-text control. Old authority rejected nested execution;
+schema4 roundtripped, existing shared executor deleted only the owned8192-byte
+old.tmp, kept recent/control contents and directory, verified durable history.
+Traversal/depth/protected/outside-Temp rejection checked. Supplied crash finding
+from the real DiagnosticsAnalysis rules reached result/history and did not invoke
+any Repair task. This is fixture proof, not qualification of nested cleanup on
+existing user Temp. Freshness/partial-source handling follows existing Diagnostics;
+this new integrated live-source path has not been run against real maintenance.
+Final TRX:artifacts/phase04-refresh-depth-20261128/release-final.trx.
+Source preflight311files/prerequisite checks pass; no full-suite/platform claim.
+Installed DLL3E03BDAAD3D940F801FDEBCDEDC23C6F4BBB383D850F8F2813D7DBF702F4CDF0,
+checked prior/source/installed hashes, backup + user UAC. Old real-run evidence is
+not relabeled as proof of the new authority/path. No real Windows configuration,
+existing files/apps/startup/services or security settings changed. Tags retained,
+no new phase closure/tag or push. Restart follow-up remains the next deferred item.
+Actual final Release opened through Explorer and the existing Refresh page rendered normally. No Start confirmation accepted, no new profile saved or integrated maintenance invoked; app left open for owner review.

@@ -7,6 +7,7 @@ namespace Nexalyt.Desktop;
 public partial class DiagnosticsView : UserControl, IDisposable
 {
     private readonly DiagnosticsViewModel _model;
+    internal DiagnosticEventBatch? MaintenanceEvents => _model.MaintenanceEvents;
     internal DiagnosticsView(MainViewModel sources, Func<(GamingSessionView? Session, GamingStreamView? Stream)> currentGame)
     {
         InitializeComponent(); _model = new(sources, currentGame); DataContext = _model; _model.PropertyChanged += ModelChanged; _model.AnalyzeSystem(); RefreshAssistant();

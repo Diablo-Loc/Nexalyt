@@ -7,6 +7,11 @@ namespace Nexalyt.Desktop;
 
 internal sealed partial class MaintenanceViewModel
 {
+    internal Func<DiagnosticEventBatch?>? ExistingDiagnosticEvents { get; set; }
+    internal Func<DiagnosticEventBatch?, IReadOnlyList<DiagnosticFinding>>? AssessMaintenance { get; set; }
+    private DiagnosticEventBatch? _maintenanceEvents;
+    private bool _autoNestedTemp;
+    public bool AutoNestedTemp { get => _autoNestedTemp; set { if (_busy || value == _autoNestedTemp) { return; } _autoNestedTemp = value; if (value) { AutoAllowTemp = true; } AutoDraftChanged(); } }
     private long _autoGeneration;
     private AutoScope _autoScope = AutoScope.Default;
     private bool _autoScopeLoaded, _autoScopeValid, _autoDirty, _autoAllowTemp;
@@ -25,7 +30,7 @@ internal sealed partial class MaintenanceViewModel
         {
             if (_busy || value < 0 || value >= AutoPresets.Count || _autoProfile == AutoPresets[value]) { return; }
             _autoProfile = AutoPresets[value];
-            if (_autoProfile == "Chỉ kiểm tra") { _autoAllowTemp = false; _autoRepairDetected = false; }
+            if (_autoProfile == "Chỉ kiểm tra") { _autoNestedTemp = false; _autoAllowTemp = false; _autoRepairDetected = false; }
             if (!AutoExpertOptions) { _autoGameMode = false; _autoPowerEnabled = false; _autoServicesEnabled = false; }
             AutoDraftChanged();
         }
@@ -40,12 +45,12 @@ internal sealed partial class MaintenanceViewModel
     private void AutoDraftChanged()
     {
         _autoDirty = true;
-        foreach (var name in new[] { nameof(AutoCheckWindows), nameof(AutoRepairDetected), nameof(AutoPreset), nameof(AutoAllowTemp), nameof(AutoExpertOptions), nameof(AutoGameMode), nameof(AutoPowerEnabled), nameof(AutoServicesEnabled), nameof(AutoPowerPlan), nameof(AutoServicesProfile), nameof(AutoProfileSummary), nameof(CanAutoStart) }) { Changed(name); }
+        foreach (var name in new[] { nameof(AutoNestedTemp), nameof(AutoCheckWindows), nameof(AutoRepairDetected), nameof(AutoPreset), nameof(AutoAllowTemp), nameof(AutoExpertOptions), nameof(AutoGameMode), nameof(AutoPowerEnabled), nameof(AutoServicesEnabled), nameof(AutoPowerPlan), nameof(AutoServicesProfile), nameof(AutoProfileSummary), nameof(CanAutoStart) }) { Changed(name); }
     }
     public bool AutoAllowTemp
     {
         get => _autoAllowTemp;
-        set { if (_busy || _autoAllowTemp == value) { return; } _autoAllowTemp = value; if (value && _autoProfile == "Chỉ kiểm tra") { _autoProfile = "Cân bằng"; } AutoDraftChanged(); }
+        set { if (_busy || _autoAllowTemp == value) { return; } _autoAllowTemp = value; if (!value) { _autoNestedTemp = false; } if (value && _autoProfile == "Chỉ kiểm tra") { _autoProfile = "Cân bằng"; } AutoDraftChanged(); }
     }
     private bool _autoConfigExpanded = true;
     public bool AutoConfigExpanded { get => _autoConfigExpanded; set { _autoConfigExpanded = value; Changed(); } }
@@ -66,7 +71,7 @@ internal sealed partial class MaintenanceViewModel
         try
         {
             _autoScope = await Task.Run(() => AutoMaintenance.Load(MaintenanceJournal.DefaultRoot));
-            _autoAllowTemp = _autoScope.AllowTemp; _autoProfile = _autoScope.Profile ?? (_autoScope.AllowTemp ? "Cân bằng" : "Chỉ kiểm tra"); _autoCheckWindows = _autoScope.CheckWindows; _autoRepairDetected = _autoScope.RepairDetected;
+            _autoNestedTemp = _autoScope.NestedTemp; _autoAllowTemp = _autoScope.AllowTemp; _autoProfile = _autoScope.Profile ?? (_autoScope.AllowTemp ? "Cân bằng" : "Chỉ kiểm tra"); _autoCheckWindows = _autoScope.CheckWindows; _autoRepairDetected = _autoScope.RepairDetected;
             _autoGameMode = _autoScope.GameMode; _autoPowerEnabled = _autoScope.PowerPlan is not null; _autoServicesEnabled = _autoScope.Services is not null; _autoServicesProfile = _autoScope.Services ?? "Cân bằng";
             if (_autoPowerEnabled)
             {
@@ -79,8 +84,8 @@ internal sealed partial class MaintenanceViewModel
             _autoScopeValid = true; _autoDirty = false; AutoConfigExpanded = _autoScope.Revision == Guid.Empty;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
-        { _autoScope = AutoScope.Default; _autoAllowTemp = false; _autoCheckWindows = false; _autoRepairDetected = false; _autoProfile = "Chỉ kiểm tra"; _autoGameMode = false; _autoPowerEnabled = false; _autoServicesEnabled = false; _autoPowerPlan = null; _autoScopeValid = false; AutoStatus = "Chưa đọc/xác minh được cấu hình hoặc lịch sử. Không tự dùng quyền xóa cũ; vẫn có thể kiểm tra chỉ đọc ở Dọn dẹp."; }
-        _autoScopeLoaded = true; foreach (var name in new[] { nameof(AutoCheckWindows), nameof(AutoRepairDetected), nameof(AutoAllowTemp), nameof(AutoPreset), nameof(AutoExpertOptions), nameof(AutoGameMode), nameof(AutoPowerEnabled), nameof(AutoServicesEnabled), nameof(AutoPowerPlan), nameof(AutoServicesProfile), nameof(AutoProfileSummary), nameof(CanAutoStart), nameof(AutoStatus) }) { Changed(name); }
+        { _autoScope = AutoScope.Default; _autoAllowTemp = false; _autoNestedTemp = false; _autoCheckWindows = false; _autoRepairDetected = false; _autoProfile = "Chỉ kiểm tra"; _autoGameMode = false; _autoPowerEnabled = false; _autoServicesEnabled = false; _autoPowerPlan = null; _autoScopeValid = false; AutoStatus = "Chưa đọc/xác minh được cấu hình hoặc lịch sử. Không tự dùng quyền xóa cũ; vẫn có thể kiểm tra chỉ đọc ở Dọn dẹp."; }
+        _autoScopeLoaded = true; foreach (var name in new[] { nameof(AutoNestedTemp), nameof(AutoCheckWindows), nameof(AutoRepairDetected), nameof(AutoAllowTemp), nameof(AutoPreset), nameof(AutoExpertOptions), nameof(AutoGameMode), nameof(AutoPowerEnabled), nameof(AutoServicesEnabled), nameof(AutoPowerPlan), nameof(AutoServicesProfile), nameof(AutoProfileSummary), nameof(CanAutoStart), nameof(AutoStatus) }) { Changed(name); }
     }
     internal async Task SaveAutoScopeAsync()
     {
@@ -89,8 +94,8 @@ internal sealed partial class MaintenanceViewModel
         var allowed = AutoAllowTemp; var profile = _autoProfile; var gameMode = AutoGameMode; var power = AutoPowerEnabled ? AutoPowerPlan?.Id : null; var services = AutoServicesEnabled ? AutoServicesProfile : null; SetBusy(true);
         try
         {
-            var checkWindows = AutoCheckWindows; var repairDetected = AutoRepairDetected;
-            var work = Task.Run(() => AutoMaintenance.Save(MaintenanceJournal.DefaultRoot, allowed, profile, gameMode, power, services, checkWindows, repairDetected)); _active = work;
+            var checkWindows = AutoCheckWindows; var repairDetected = AutoRepairDetected; var nested = AutoNestedTemp;
+            var work = Task.Run(() => AutoMaintenance.Save(MaintenanceJournal.DefaultRoot, allowed, profile, gameMode, power, services, checkWindows, repairDetected, nested)); _active = work;
             _autoScope = await work; _autoDirty = false; _autoScopeLoaded = true; _autoScopeValid = true;
             AutoStatus = "Đã lưu đúng phạm vi. Kiểm tra/sửa Windows và tác vụ nâng cao vẫn xem trước, xác nhận mỗi lượt; không tự cấp quyền Bin/cache/Startup.";
             AutoConfigExpanded = false;
@@ -135,7 +140,20 @@ internal sealed partial class MaintenanceViewModel
         var progress = new Progress<AutoStep>(step => { if (!AutoRunning || generation != _autoGeneration) { return; } AutoSteps[step.Index] = step; AutoStatus = step.Title + " · " + step.State; Changed(nameof(AutoStatus)); });
         try
         {
-            var work = Task.Run(() => AutoMaintenance.RunAsync(_autoScope, progress, stop.Token, approval)); _active = work; var result = await work;
+            AutoStatus = "Đối chiếu số đo và nhật ký bằng Diagnostics · chỉ đọc…"; Changed(nameof(AutoStatus));
+            var events = new[] { ExistingDiagnosticEvents?.Invoke(), _maintenanceEvents }.OfType<DiagnosticEventBatch>().OrderByDescending(batch => batch.WindowEndUtc).FirstOrDefault();
+            var age = DateTimeOffset.UtcNow - (events?.WindowEndUtc ?? DateTimeOffset.MinValue);
+            if (events is null || age < TimeSpan.Zero || age > TimeSpan.FromMinutes(5))
+            {
+                try { var read = WindowsDiagnosticEvents.ReadAsync(stop.Token); _active = read; events = await read; _maintenanceEvents = events; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException || error is OperationCanceledException && !stop.IsCancellationRequested)
+                { events = new([], "Chưa đọc được nhật ký Windows cho lượt này; không coi thiếu nguồn là không có lỗi.") { MissingChannel = true }; }
+            }
+            stop.Token.ThrowIfCancellationRequested();
+            // Capture immutable findings on the UI thread; do not poll sensors or read bound cards on the worker.
+            var findings = (AssessMaintenance?.Invoke(events) ?? DiagnosticsAnalysis.System([], events, DateTimeOffset.UtcNow)).ToList();
+            findings.Add(new("DIAG-COVERAGE", "Phạm vi bằng chứng", events.Coverage, events.Coverage, "Không coi gần nhau về thời điểm là quan hệ nguyên nhân.", "Mở Diagnostics để xem đủ bằng chứng.", "Thu đúng lúc tái hiện hiện tượng.", "Số đo thiếu/cũ không được dùng để kết luận."));
+            var work = Task.Run(() => AutoMaintenance.RunAsync(_autoScope, progress, stop.Token, approval, findings)); _active = work; var result = await work;
             AutoStatus = result.State switch { "Completed" => "Hoàn thành trong phạm vi đã kiểm tra", "Skipped" => "Đã kiểm tra · không có việc cần dọn", "Cancelled" => "Đã hủy an toàn", "Partial" => "Hoàn thành một phần · xem kết quả", "Failed" => "Không hoàn tất · dữ liệu được giữ nguyên khi chưa đủ điều kiện", _ => "Cần kiểm tra · kết quả chưa được xác minh đầy đủ" };
             AutoReport = $"Đã xóa {result.Deleted} tệp · {MaintenanceInspection.Size(result.LogicalBytes)} nội dung · {result.Adjusted} thay đổi cấu hình xác minh · {result.Skipped} tệp bỏ qua · {result.Failed} tệp lỗi/chưa rõ. " + result.Summary + (result.RestartRequired ? " Cần bạn lưu công việc và tự khởi động lại; sau đó kiểm tra lại triệu chứng." : "");
             if (result.Deleted > 0) { _selectionConsumed = true; CleanupDetails = result.Summary; Changed(nameof(CleanupDetails)); }
