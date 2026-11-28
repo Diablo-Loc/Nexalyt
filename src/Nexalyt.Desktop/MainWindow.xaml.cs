@@ -403,11 +403,13 @@ public partial class MainWindow : Window
     private int _expertToolIndex;
     private void OnExpertToolNavigation(object sender, RoutedEventArgs args)
     {
-        if (sender is not RadioButton { Tag: string tag } || !int.TryParse(tag, out var index) || index is < 0 or > 3) { return; }
+        if (sender is not FrameworkElement { Tag: string tag } || !int.TryParse(tag, out var index) || index is < 0 or > 3) { return; }
         _expertToolIndex = index;
         if (!IsLoaded) { return; }
         ExpertOptimizationTab.IsSelected = true;
         _deepStoragePage?.ShowTool(index);
+        if (ExpertOptimizationTab.Template.FindName("ExpertTool" + tag, ExpertOptimizationTab) is RadioButton selected) { selected.IsChecked = true; }
+        CloseExpertFlyout();
     }
     internal void OpenSystemDiagnostics() => RecommendationsTab.IsSelected = true;
     internal void OpenExpertTool(int index, bool autoruns = false)
@@ -441,13 +443,13 @@ public partial class MainWindow : Window
     internal void OpenMaintenanceHistory()
     {
         var alreadySelected = HistoryTab.IsSelected;
-        ShowHistory();
+        ShowHistory(); HistorySections.SelectedIndex = 1;
         if (alreadySelected || !IsLoaded) { _ = _maintenance.LoadHistoryAsync(); }
         Dispatcher.BeginInvoke(() => MaintenanceHistorySection.BringIntoView());
     }
     private void OpenMaintenanceFromHistory(object sender, RoutedEventArgs args) => OptimizationTab.IsSelected = true;
 
-    internal void OpenGeminiSettings() { if (!SettingsTab.IsSelected) { _settingsOrigin = DashboardTabs.SelectedItem as TabItem; } SettingsTab.IsSelected = true; }
+    internal void OpenGeminiSettings() { if (!SettingsTab.IsSelected) { _settingsOrigin = DashboardTabs.SelectedItem as TabItem; } SettingsTab.IsSelected = true; ProductSettings.ShowGemini(); }
     internal void OpenGamingDiagnosis()
     {
         GamingTab.IsSelected = true;
@@ -455,7 +457,7 @@ public partial class MainWindow : Window
     }
     private void ShowHistory()
     {
-        HistoryTab.IsSelected = true;
+        HistoryTab.IsSelected = true; HistorySections.SelectedIndex = 0;
         HistoryScroll.ScrollToTop();
     }
 

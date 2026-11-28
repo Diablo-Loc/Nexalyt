@@ -20,6 +20,13 @@ internal sealed class UiText : INotifyPropertyChanged
         .Select(p => (new Regex("^" + string.Concat(Regex.Split(p.Key, @"(\{\d+\})").Select(part =>
             Regex.IsMatch(part, @"^\{\d+\}$") ? "(?<v" + part[1..^1] + ">.+?)" : Regex.Escape(part))) + "$",
             RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromMilliseconds(30)), p.Value)).ToArray();
+    private static readonly (Regex Pattern, string Value)[] HistoryTemplates = English.Where(p => p.Key.Contains("{0}", StringComparison.Ordinal) &&
+        (p.Value.StartsWith("System recording ·", StringComparison.Ordinal) || p.Value.StartsWith("File review:", StringComparison.Ordinal) ||
+         p.Value.StartsWith("Captured system session:", StringComparison.Ordinal) || p.Value.Contains("recent snapshots — RAM only", StringComparison.Ordinal) ||
+         p.Value.StartsWith("Historical measured samples:", StringComparison.Ordinal) || p.Value.StartsWith("Supplied test samples:", StringComparison.Ordinal)))
+        .Select(p => (new Regex("^" + string.Concat(Regex.Split(p.Value, @"(\{\d+\})").Select(part =>
+            Regex.IsMatch(part, @"^\{\d+\}$") ? "(?<v" + part[1..^1] + ">.+?)" : Regex.Escape(part))) + "$",
+            RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromMilliseconds(30)), p.Key)).ToArray();
     private static readonly Regex Phrases = new(string.Join("|", English.Keys
         .Where(k => k.Length >= 28 && k.Any(c => c > 127) && !k.Contains('{') && k.TrimEnd().EndsWith('.')).OrderByDescending(k => k.Length).Select(Regex.Escape)),
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
@@ -72,7 +79,21 @@ internal sealed class UiText : INotifyPropertyChanged
     internal static string Translate(string? text)
     {
         if (string.IsNullOrEmpty(text)) { return text ?? ""; }
-        if (Instance.Language == "vi") { return Vietnamese.GetValueOrDefault(text.Replace("_", "", StringComparison.Ordinal), text); }
+        if (Instance.Language == "vi")
+        {
+            if (Vietnamese.TryGetValue(text.Replace("_", "", StringComparison.Ordinal), out var exactVietnamese)) { return exactVietnamese; }
+            if (text.Length is > 20 and <= 16000 && (text.StartsWith("System recording ·", StringComparison.Ordinal) || text.StartsWith("File review:", StringComparison.Ordinal) ||
+                text.StartsWith("Captured system session:", StringComparison.Ordinal) || text.Contains("recent snapshots — RAM only", StringComparison.Ordinal) ||
+                text.StartsWith("Historical measured samples:", StringComparison.Ordinal) || text.StartsWith("Supplied test samples:", StringComparison.Ordinal)))
+            {
+                foreach (var (pattern, value) in HistoryTemplates)
+                {
+                    var match = pattern.Match(text);
+                    if (match.Success) { return Regex.Replace(value, @"\{(\d+)\}", m => Vietnamese.GetValueOrDefault(match.Groups["v" + m.Groups[1].Value].Value, match.Groups["v" + m.Groups[1].Value].Value)); }
+                }
+            }
+            return text;
+        }
         var normalized = text.Replace("_", "", StringComparison.Ordinal);
         if (English.TryGetValue(normalized, out var exact)) { return exact; }
         // Numeric readings and already-English source values are the hot path during Live.

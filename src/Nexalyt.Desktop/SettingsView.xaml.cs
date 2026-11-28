@@ -19,6 +19,9 @@ public partial class SettingsView : UserControl
         DiagnosticsChoice.IsChecked = p.SessionDiagnostics;
         BenchmarkPath.Text = p.BenchmarkDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Nexalyt", "Benchmarks");
     }
+    internal void ShowGemini() => SettingsSections.SelectedIndex = 4;
+    private void SectionChanged(object sender, SelectionChangedEventArgs args)
+    { if (ReferenceEquals(args.Source, SettingsSections)) { SettingsScroll?.ScrollToTop(); UiText.Schedule(this); } }
     private void ModeChanged(object sender, SelectionChangedEventArgs args)
     { if (CustomPanel is not null) { CustomPanel.Visibility = ModeChoice.SelectedValue as string == "custom" ? Visibility.Visible : Visibility.Collapsed; } }
     private void ChooseFolder(object sender, RoutedEventArgs args)

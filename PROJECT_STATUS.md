@@ -1,5 +1,9 @@
 # Nexalyt — current progress
 
+## Secondary UI consistency — owner review pending · 28/11/2026
+
+Fixed top navigation expanding the Advanced sidebar menu into the page; unified Settings categories, History/Recordings, Support/Feedback and About/activity affordances. Shared dark scrolling/expanders, preserved bindings and genuine destinations. Final related131 tests pass/0skip, Product Release clean; original EXE inspected at large/smaller window sizes, no Windows cleanup/repair/tweak execution. Visual acceptance remains with the owner; no phase tag/push. Details and references in [Phase06 handoff](docs/PHASE06-PRODUCT-EXPERIENCE.md).
+
 ## Phase 06 implementation delivered — 28/11/2026
 
 06A–06D Product Experience & Reliability are implemented for owner review: contextual navigation, useful persisted bilingual Settings and economy presentation, verified system-recording export/reopen, and local reviewed support ZIP/lifecycle feedback. Release Desktop/CollectorHost build clean; final relevant suite244 passed/0 skipped; actual23-sample recording reopened, owned report ZIP verified, real Honkai Diagnostics→Gaming Lab handoff and Pause/Close cleanup passed. No Windows cleanup/repair/configuration change was used for qualification.

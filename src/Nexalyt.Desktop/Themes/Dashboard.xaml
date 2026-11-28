@@ -433,6 +433,7 @@
     <Setter Property="Margin" Value="0,0,12,12" />
   </Style>
   <Style x:Key="Nexalyt.AdvancedDetails" TargetType="Expander">
+<Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander"><StackPanel><ToggleButton x:Name="HeaderSite" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="Stretch" Padding="2,9"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="ToggleEdge" Background="Transparent" CornerRadius="6" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}"><DockPanel><Path x:Name="Chevron" DockPanel.Dock="Right" Data="M1,1 L5,5 L9,1" Stroke="{DynamicResource Nexalyt.CyanBrush}" StrokeThickness="1.5" Width="9" Height="5" Margin="12,0,8,0" Stretch="Uniform" VerticalAlignment="Center"/><ContentPresenter RecognizesAccessKey="True"/></DockPanel></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ToggleEdge" Property="Background" Value="{DynamicResource Nexalyt.ControlBrush}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ToggleEdge" Property="BorderBrush" Value="{DynamicResource Nexalyt.AccentBrush}"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="Data" Value="M1,5 L5,1 L9,5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template></ToggleButton><ContentPresenter x:Name="ExpandedContent" ContentSource="Content" Visibility="Collapsed" Margin="0,6,0,0"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="ExpandedContent" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     <Setter Property="IsExpanded" Value="False" />
     <Setter Property="Margin" Value="0,8,0,8" />
     <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}" />
@@ -591,7 +592,7 @@
                     </StackPanel>
                   </Grid>
                 </DockPanel>
-                <ScrollViewer x:Name="NavigationScroll" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><TabPanel IsItemsHost="True" HorizontalAlignment="Stretch" KeyboardNavigation.TabIndex="0" /></ScrollViewer>
+                <ScrollViewer x:Name="NavigationScroll" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter HorizontalAlignment="Stretch" KeyboardNavigation.TabIndex="0"/></ScrollViewer>
               </Grid>
             </Border>
             <Border x:Name="PageSurface" Margin="0,0,0,0" Padding="16,12" BorderThickness="1"
@@ -605,7 +606,7 @@
               <Setter TargetName="NavigationPane" Property="Width" Value="Auto" />
               <Setter TargetName="NavigationPane" Property="Padding" Value="4" />
               <Setter TargetName="NavigationPane" Property="Background" Value="Transparent" />
-              <Setter TargetName="NavigationScroll" Property="VerticalScrollBarVisibility" Value="Disabled" />
+              <Setter TargetName="NavigationScroll" Property="VerticalScrollBarVisibility" Value="Disabled" /><Setter TargetName="NavigationScroll" Property="HorizontalScrollBarVisibility" Value="Auto" /><Setter TargetName="NavigationPane" Property="MaxHeight" Value="66" />
               <Setter TargetName="NavigationDecor" Property="Visibility" Value="Collapsed" />
               <Setter TargetName="PageSurface" Property="Margin" Value="0,8,0,0" />
             </Trigger>
@@ -614,6 +615,7 @@
       </Setter.Value>
     </Setter>
     <Style.Triggers>
+      <Trigger Property="TabStripPlacement" Value="Top"><Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><StackPanel Orientation="Horizontal" IsItemsHost="True"/></ItemsPanelTemplate></Setter.Value></Setter></Trigger>
       <DataTrigger Binding="{Binding NarrowLayout, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
         <Setter Property="TabStripPlacement" Value="Top" />
       </DataTrigger>
@@ -624,6 +626,7 @@
   </Style>
   <Geometry x:Key="Nexalyt.IconNavHome">M 2,9 L 10,2 L 18,9 M 4,8 V 17 H 8 V 12 H 12 V 17 H 16 V 8</Geometry>
   <Geometry x:Key="Nexalyt.IconNavRecord">M 10,2 A 8,8 0 1 1 10,18 A 8,8 0 1 1 10,2 M 10,7 A 3,3 0 1 1 10,13 A 3,3 0 1 1 10,7 Z</Geometry>
+  <Geometry x:Key="Nexalyt.IconSupport">M 2,3 H 18 V 14 H 11 L 6,18 V 14 H 2 Z M 6,7 H 14 M 6,10 H 11</Geometry>
   <Geometry x:Key="Nexalyt.IconNavReports">M 3,10 H 6 V 17 H 3 Z M 8,4 H 11 V 17 H 8 Z M 13,7 H 16 V 17 H 13 Z</Geometry>
   <Geometry x:Key="Nexalyt.IconNavGear">M 8,2 H 12 L 13,5 L 16,5 L 18,8 L 16,10 L 18,12 L 16,15 L 13,15 L 12,18 H 8 L 7,15 L 4,15 L 2,12 L 4,10 L 2,8 L 4,5 H 7 Z M 10,7 A 3,3 0 1 1 10,13 A 3,3 0 1 1 10,7</Geometry>
   <Style x:Key="Nexalyt.NavigationTab" TargetType="TabItem">
@@ -694,4 +697,5 @@
       </DataTrigger>
     </Style.Triggers>
   </Style>
+<Style x:Key="Nexalyt.SlimScrollBar" TargetType="ScrollBar"><Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="10"/><Setter Property="Background" Value="{DynamicResource Nexalyt.SurfaceBrush}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Border Background="{TemplateBinding Background}" CornerRadius="5"><Track x:Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}" Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True"><Track.DecreaseRepeatButton><RepeatButton x:Name="Decrease" Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton><Track.Thumb><Thumb x:Name="Handle" MinHeight="24"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="ThumbFill" Background="#41637B" CornerRadius="4" Margin="1"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ThumbFill" Property="Background" Value="{DynamicResource Nexalyt.CyanBrush}"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="ThumbFill" Property="Background" Value="{DynamicResource Nexalyt.AccentBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb><Track.IncreaseRepeatButton><RepeatButton x:Name="Increase" Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton></Track></Border><ControlTemplate.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/><Setter TargetName="Decrease" Property="Command" Value="{x:Static ScrollBar.PageLeftCommand}"/><Setter TargetName="Increase" Property="Command" Value="{x:Static ScrollBar.PageRightCommand}"/><Setter TargetName="Handle" Property="MinHeight" Value="0"/><Setter TargetName="Handle" Property="MinWidth" Value="24"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter><Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto"/><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="10"/><Setter Property="MinHeight" Value="10"/></Trigger></Style.Triggers></Style><Style TargetType="ScrollBar" BasedOn="{StaticResource Nexalyt.SlimScrollBar}"/>
 </ResourceDictionary>

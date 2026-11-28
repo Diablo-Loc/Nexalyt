@@ -4,6 +4,33 @@ namespace Nexalyt.Desktop;
 
 public partial class MainWindow
 {
+    public string ProductVersionText { get; } = (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion.Split('+')[0] ?? "Preview") + " · Windows x64";
+    private void OnExpertFlyout(object sender, RoutedEventArgs args)
+    {
+        if (ExpertOptimizationTab.Template.FindName("ExpertFlyout", ExpertOptimizationTab) is System.Windows.Controls.Primitives.Popup popup)
+        { ExpertOptimizationTab.IsSelected = true; popup.IsOpen = !popup.IsOpen; args.Handled = true; }
+    }
+    private void CloseExpertFlyout()
+    {
+        if (ExpertOptimizationTab.Template.FindName("ExpertFlyout", ExpertOptimizationTab) is System.Windows.Controls.Primitives.Popup popup) { popup.IsOpen = false; }
+    }
+    private void OnShellPopupKeyDown(object sender, System.Windows.Input.KeyEventArgs args)
+    {
+        if (args.Key == System.Windows.Input.Key.Escape && sender is System.Windows.Controls.Primitives.Popup popup) { popup.IsOpen = false; args.Handled = true; }
+    }
+    private void OnShellPopupOpened(object? sender, EventArgs args)
+    {
+        if (sender is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement content }) { UiText.Schedule(content); }
+    }
+    private void OnShowActivity(object sender, RoutedEventArgs args)
+    {
+        ActivitySummaryText.Text = UiText.Translate(!string.IsNullOrEmpty(ActivityLabel) ? ActivityLabel
+            : _viewModel.CanStopMonitoring ? "Live đang hoạt động. Không có tác vụ thay đổi hệ thống đang chạy." : "Không có tác vụ đang chạy.");
+        ActivityFlyout.IsOpen = !ActivityFlyout.IsOpen;
+    }
+    private void OnActivityDestination(object sender, RoutedEventArgs args) { ActivityFlyout.IsOpen = false; OnOpenActiveTask(sender, args); }
+    private void OnActivityHistory(object sender, RoutedEventArgs args) { ActivityFlyout.IsOpen = false; OpenMaintenanceHistory(); }
+    private void OnActivitySupport(object sender, RoutedEventArgs args) { ActivityFlyout.IsOpen = false; OpenSupport(); }
     private TabItem? _settingsOrigin;
     private TabItem? _maintenanceOrigin;
     private void TrackMaintenanceOrigin(object? sender, System.ComponentModel.PropertyChangedEventArgs args)

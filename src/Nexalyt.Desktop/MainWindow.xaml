@@ -183,11 +183,11 @@
                 <Style.Triggers><DataTrigger Binding="{Binding NarrowLayout, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
               </Style>
             </StackPanel.Style>
-          <Button Click="OnOpenActiveTask" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Mở tác vụ đang chạy hoặc chi tiết phiên" AutomationProperties.Name="Mở trạng thái phiên giám sát">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding ActivityLabel, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource Nexalyt.CyanBrush}" FontSize="12"/><Path Width="17" Height="17" Data="M 1,14 H 15 L 13,11 V 7 A 5,5 0 0 0 3,7 V 11 Z M 6,16 Q 8,19 10,16" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
+          <Button x:Name="ActivityButton" Click="OnShowActivity" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Hoạt động &amp; trạng thái" AutomationProperties.Name="Hoạt động và trạng thái">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding ActivityLabel, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource Nexalyt.CyanBrush}" FontSize="12"/><Path Width="17" Height="17" Data="M 1,9 H 5 L 8,2 L 11,16 L 14,9 H 18" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
                   StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" /></StackPanel>
           </Button>
-          <Button Click="OnShowAbout" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Giới thiệu Nexalyt" AutomationProperties.Name="Giới thiệu Nexalyt">
+          <Popup x:Name="ActivityFlyout" PlacementTarget="{Binding ElementName=ActivityButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="None" Opened="OnShellPopupOpened" PreviewKeyDown="OnShellPopupKeyDown"><Border Background="#102337" BorderBrush="#355570" BorderThickness="1" CornerRadius="12" Padding="20" Width="320" Margin="0,8,0,0"><StackPanel><TextBlock Text="Hoạt động &amp; trạng thái" FontSize="17" FontWeight="SemiBold" Foreground="#EEF5FF"/><TextBlock x:Name="ActivitySummaryText" TextWrapping="Wrap" Foreground="#83E2EC" Margin="0,12,0,16"/><Button Content="Xem tác vụ / trạng thái Live" Click="OnActivityDestination" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,0,8"/><Button Content="Lịch sử bảo trì" Click="OnActivityHistory" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,0,8"/><Button Content="Góp ý / Báo lỗi" Click="OnActivitySupport" Style="{DynamicResource Nexalyt.ActionButton}"/></StackPanel></Border></Popup><Button Click="OnShowAbout" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Giới thiệu Nexalyt" AutomationProperties.Name="Giới thiệu Nexalyt">
             <Path Width="17" Height="17" Data="M 9,1 A 8,8 0 1 1 9,17 A 8,8 0 1 1 9,1 M 6,6 Q 9,2 12,6 Q 13,9 9,10 V 11 M 9,14 L 9.1,14" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
                   StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" />
           </Button>
@@ -1161,45 +1161,26 @@
         <TabItem x:Name="ExpertOptimizationTab" Header="Tối ưu chuyên _sâu" Tag="{StaticResource Nexalyt.IconNavGear}" AutomationProperties.Name="Advanced Optimization">
           <TabItem.Style><Style TargetType="TabItem" BasedOn="{StaticResource Nexalyt.NavigationTab}"><Setter Property="Template"><Setter.Value>
             <ControlTemplate TargetType="TabItem"><StackPanel>
-              <Border x:Name="ExpertHead" Background="Transparent" CornerRadius="8" Padding="10,4" Height="40" Margin="2"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="25"/><ColumnDefinition/><ColumnDefinition Width="16"/></Grid.ColumnDefinitions><Path Data="{TemplateBinding Tag}" Width="18" Height="18" Stretch="Uniform" Stroke="#9AB9D0" StrokeThickness="1.5"/><ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/><TextBlock Grid.Column="2" x:Name="ExpertArrow" Text="›" Foreground="#87C2D7" VerticalAlignment="Center"/></Grid></Border>
-              <StackPanel x:Name="ExpertMenu" Visibility="Collapsed" Margin="14,4,2,6">
+              <Border x:Name="ExpertHead" Background="Transparent" CornerRadius="8" Padding="10,4" Height="40" Margin="2"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="25"/><ColumnDefinition/><ColumnDefinition Width="16"/></Grid.ColumnDefinitions><Path Data="{TemplateBinding Tag}" Width="18" Height="18" Stretch="Uniform" Stroke="#9AB9D0" StrokeThickness="1.5"/><ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/><Button Grid.Column="2" x:Name="ExpertArrowButton" Visibility="Collapsed" Click="OnExpertFlyout" ToolTip="Chọn công cụ chuyên sâu" Background="Transparent" BorderThickness="0" Padding="2" Focusable="True"><TextBlock Text="⌄" Foreground="#87C2D7"/></Button></Grid></Border>
+              <Popup x:Name="ExpertFlyout" PlacementTarget="{Binding ElementName=ExpertHead}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" PopupAnimation="None" Opened="OnShellPopupOpened"><Border Background="#102337" BorderBrush="#35617A" BorderThickness="1" CornerRadius="12" Padding="8" MinWidth="260" Margin="0,4,0,0"><StackPanel><TextBlock Text="CÔNG CỤ CHUYÊN SÂU" Foreground="#A29BE8" FontSize="10" Margin="10,7,10,9"/><Button Content="Phân tích ổ đĩa" Tag="0" Click="OnExpertToolNavigation" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalContentAlignment="Left" Margin="0,2"/><Button Content="Gỡ ứng dụng chuyên sâu" Tag="1" Click="OnExpertToolNavigation" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalContentAlignment="Left" Margin="0,2"/><Button Content="Dịch vụ &amp; Khởi động" Tag="2" Click="OnExpertToolNavigation" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalContentAlignment="Left" Margin="0,2"/><Button Content="Cấu hình &amp; Hiệu năng" Tag="3" Click="OnExpertToolNavigation" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalContentAlignment="Left" Margin="0,2"/></StackPanel></Border></Popup><StackPanel x:Name="ExpertMenu" Visibility="Collapsed" Margin="14,4,2,6">
                 <StackPanel.Resources><Style TargetType="RadioButton"><Setter Property="Foreground" Value="#ADBED2"/><Setter Property="FontSize" Value="12"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="MenuFill" CornerRadius="5" Padding="10,9" Background="Transparent" BorderBrush="Transparent" BorderThickness="2,0,0,0" Margin="0,1"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="MenuFill" Property="Background" Value="#103747"/><Setter TargetName="MenuFill" Property="BorderBrush" Value="#38D6E4"/><Setter Property="Foreground" Value="#A5F5FF"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="MenuFill" Property="Background" Value="#193449"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="MenuFill" Property="BorderBrush" Value="#A3F0FF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></StackPanel.Resources>
                 <RadioButton Content="▱   Phân tích ổ đĩa" x:Name="ExpertTool0" Tag="0" GroupName="ExpertTool" IsChecked="True" Click="OnExpertToolNavigation"/>
                 <RadioButton Content="◇   Gỡ ứng dụng chuyên sâu" x:Name="ExpertTool1" Tag="1" GroupName="ExpertTool" Click="OnExpertToolNavigation"/>
                 <RadioButton Content="⚙   Dịch vụ &amp; Khởi động" x:Name="ExpertTool2" Tag="2" GroupName="ExpertTool" Click="OnExpertToolNavigation"/>
                 <RadioButton Content="⌁   Cấu hình &amp; Hiệu năng" x:Name="ExpertTool3" Tag="3" GroupName="ExpertTool" Click="OnExpertToolNavigation"/>
               </StackPanel>
-            </StackPanel><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="ExpertHead" Property="Background" Value="{DynamicResource Nexalyt.NavigationSelectedBrush}"/><Setter TargetName="ExpertMenu" Property="Visibility" Value="Visible"/><Setter TargetName="ExpertArrow" Property="Text" Value="⌄"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ExpertHead" Property="BorderBrush" Value="#32B6CA"/><Setter TargetName="ExpertHead" Property="BorderThickness" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
+            </StackPanel><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="ExpertHead" Property="Background" Value="{DynamicResource Nexalyt.NavigationSelectedBrush}"/><Setter TargetName="ExpertMenu" Property="Visibility" Value="Visible"/></Trigger><DataTrigger Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource AncestorType=TabControl}}" Value="Top"><Setter TargetName="ExpertMenu" Property="Visibility" Value="Collapsed"/><Setter TargetName="ExpertArrowButton" Property="Visibility" Value="Visible"/></DataTrigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ExpertHead" Property="BorderBrush" Value="#32B6CA"/><Setter TargetName="ExpertHead" Property="BorderThickness" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
           </Setter.Value></Setter></Style></TabItem.Style>
         </TabItem>
-        <TabItem x:Name="HistoryTab" Header="_Lịch sử &amp; Ghi lại" Tag="{StaticResource Nexalyt.IconNavRecord}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="History and RAM recording">
-          <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto">
-          <StackPanel>
-      <TextBlock Text="History &amp; recording" Style="{StaticResource Nexalyt.PageTitle}" />
-      <TextBlock Text="Review recent readings or a captured session." Style="{StaticResource Nexalyt.PageSubtitle}" />
-      <GroupBox x:Name="MaintenanceHistorySection" Header="Bảo trì Windows" Margin="0,0,0,12">
-       <StackPanel>
-        <TextBlock Text="Thao tác dọn trực tiếp có nhật ký lưu bền, bảo vệ theo tài khoản Windows. Quét/mở công cụ chỉ giữ trong RAM. Xóa vĩnh viễn không có Undo; mục bị gián đoạn được đánh dấu cần kiểm tra." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="0,0,0,10"/>
-        <TextBlock Text="{Binding MaintenanceState.JournalStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#76D3DF" Margin="0,0,0,8" TextWrapping="Wrap"/>
-        <Button Content="Mở Dọn dẹp &amp; Tối ưu →" Click="OpenMaintenanceFromHistory" AutomationProperties.Name="Mở Dọn dẹp và Tối ưu" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-        <DataGrid x:Name="MaintenanceHistoryGrid" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" KeyboardNavigation.TabNavigation="Once" ClipboardCopyMode="None" ItemsSource="{Binding MaintenanceHistory, RelativeSource={RelativeSource AncestorType=Window}}" Style="{DynamicResource Nexalyt.Table}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" MaxHeight="260" MinHeight="75">
-         <DataGrid.Columns>
-          <DataGridTextColumn Header="Thời điểm" Binding="{Binding Time}" Width="125"/>
-          <DataGridTextColumn Header="Thao tác" Binding="{Binding Action}" Width="190"/>
-          <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="200"/>
-          <DataGridTextColumn Header="Bằng chứng / giới hạn" Binding="{Binding Evidence}" Width="*" MinWidth="250"/>
-         </DataGrid.Columns>
-        </DataGrid>
-       </StackPanel>
-      </GroupBox>
-      <GroupBox Header="Ghi số liệu hệ thống" Margin="0,0,0,12">
+        <TabItem x:Name="HistoryTab" Header="_Lịch sử &amp; Phiên ghi" Tag="{StaticResource Nexalyt.IconNavRecord}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="History and RAM recording">
+<Grid Margin="6"><Grid.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/ProductAppearance.xaml"/></ResourceDictionary.MergedDictionaries><Style TargetType="CheckBox" BasedOn="{StaticResource ProductCheckBox}"/></ResourceDictionary></Grid.Resources><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Border Style="{StaticResource ProductHeroCard}"><StackPanel><TextBlock Text="DỮ LIỆU CỦA BẠN" Style="{StaticResource ProductEyebrow}"/><TextBlock Text="Lịch sử &amp; Phiên ghi" Style="{DynamicResource Nexalyt.PageTitle}" Margin="0"/><TextBlock Text="Xem lại số liệu hoặc kiểm tra những thay đổi đã thực hiện." Style="{StaticResource ProductBody}" Margin="0,5,0,0"/></StackPanel></Border><TabControl x:Name="HistorySections" Grid.Row="1" Style="{StaticResource ProductTabs}"><TabItem Header="Số liệu hệ thống" Style="{StaticResource ProductTab}"><ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,6,12,0">      <GroupBox Header="Ghi số liệu hệ thống" Margin="0,0,0,12">
         <StackPanel>
         <StackPanel>
           <TextBlock Text="{Binding RecordingHeadline}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4" />
           <TextBlock Text="Phiên lưu tạm trong bộ nhớ sẽ mất khi đóng app. Xuất tệp để giữ lại; dừng ghi không dừng Live."
                      TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
 
-          <Expander Header="Advanced Details — current session" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+          <Expander Header="Chi tiết phiên ghi" Style="{DynamicResource Nexalyt.AdvancedDetails}">
             <StackPanel>
               <TextBlock Text="{Binding RecordingStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
               <TextBlock x:Name="RecordingDetailsText" Text="{Binding RecordingDetails}" TextWrapping="Wrap"
@@ -1208,17 +1189,17 @@
           </Expander>
         </StackPanel>
           <WrapPanel Margin="0,8,0,0">
-            <Button Content="Xuất phiên đã chọn…" Click="OnExportSystemRecording" IsEnabled="{Binding CanExportSystemRecording}" Style="{DynamicResource Nexalyt.PrimaryButton}" Margin="0,0,10,0"/><Button Content="Mở tệp số liệu…" Click="OnImportSystemRecording" IsEnabled="{Binding CanImportSystemRecording}" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,0"/><Button x:Name="ClearRecordingButton" Content="_Delete selected RAM session" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
+            <Button Content="Xuất phiên đã chọn…" Click="OnExportSystemRecording" IsEnabled="{Binding CanExportSystemRecording}" Style="{DynamicResource Nexalyt.PrimaryButton}" Margin="0,0,10,0"/><Button Content="Mở tệp số liệu…" Click="OnImportSystemRecording" IsEnabled="{Binding CanImportSystemRecording}" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,0"/><Button x:Name="ClearRecordingButton" Content="Bỏ phiên khỏi bộ nhớ" Click="OnClearRecording" IsEnabled="{Binding CanClearRecording}"
                     AutomationProperties.Name="Clear only the captured RAM session" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
         </StackPanel>
       </GroupBox>
       <TextBlock Text="{Binding TransferStatus}" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.CyanBrush}" Margin="0,0,0,12"/><GroupBox Header="Xem lại số liệu" Margin="0,8,0,0" Padding="12">
         <StackPanel>
-          <CheckBox Content="View selected session instead of recent Live history" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
+          <CheckBox Content="Xem phiên đã chọn thay cho lịch sử Live" IsChecked="{Binding ShowRecordedSession}" IsEnabled="{Binding HasRecordedSession}"
                     AutomationProperties.Name="Switch between selected session and rolling Live history" Margin="0,0,0,8" />
           <WrapPanel Margin="0,0,0,8">
-            <Label Content="RAM _session" Target="{Binding ElementName=RecordedSessionSelector}" />
+            <Label Content="Phiên ghi" Target="{Binding ElementName=RecordedSessionSelector}" />
             <ComboBox x:Name="RecordedSessionSelector" ItemsSource="{Binding RecordedSessions}" DisplayMemberPath="Label"
                       SelectedItem="{Binding SelectedRecordedSession, Mode=TwoWay}" IsEnabled="{Binding CanSelectRecordedSession}"
                       Style="{DynamicResource Nexalyt.MetricSelector}" MinWidth="280"
@@ -1227,11 +1208,11 @@
           <TextBlock Text="{Binding HistoryOverview}" TextWrapping="Wrap" Margin="0,0,0,12" />
           <TextBlock x:Name="HistoryStatisticsText" Text="{Binding HistoryStatistics}" TextWrapping="Wrap" Margin="0,4,0,8" />
           <WrapPanel>
-            <Label Content="_Metric" Target="{Binding ElementName=HistoryMetricSelector}" />
+            <Label Content="Thông số" Target="{Binding ElementName=HistoryMetricSelector}" />
             <ComboBox x:Name="HistoryMetricSelector" Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding HistoryMetricChoices}" DisplayMemberPath="Value" SelectedValuePath="Key"
                       SelectedValue="{Binding SelectedHistoryMetric, Mode=TwoWay}"
                       AutomationProperties.Name="History metric" MinWidth="220" Margin="0,0,12,12" />
-            <Button Content="_Clear RAM history" Click="OnClearHistory" IsEnabled="{Binding CanClearHistory}"
+            <Button Content="Xóa lịch sử tạm" Click="OnClearHistory" IsEnabled="{Binding CanClearHistory}"
                     AutomationProperties.Name="Clear volatile history only" Style="{DynamicResource Nexalyt.ActionButton}" />
           </WrapPanel>
           <TextBlock Text="{Binding HistoryChartCaption}" FontWeight="SemiBold" Margin="0,0,0,4" />
@@ -1243,23 +1224,23 @@
                  LineBrush="{DynamicResource Nexalyt.AccentBrush}" AutomationProperties.Name="{Binding HistoryChartCaption}"
                  AutomationProperties.HelpText="Time axis uses source capture time; labels are UTC. Missing, invalid and discarded samples break the line. Exact values and quality are in the sample table." />
           <StackPanel Margin="0,12,0,8">
-            <CheckBox Content="Follow latest historical sample" IsChecked="{Binding FollowLatestHistory}"
+            <CheckBox Content="Theo dõi mẫu mới nhất" IsChecked="{Binding FollowLatestHistory}"
                       AutomationProperties.Name="Follow the latest retained historical sample" />
-            <Label Content="_Sample time" Target="{Binding ElementName=HistoryTimeline}" />
+            <Label Content="Thời điểm xem" Target="{Binding ElementName=HistoryTimeline}" />
             <Slider x:Name="HistoryTimeline" Minimum="0" Maximum="{Binding HistorySelectionMaximum}"
                     Value="{Binding HistorySelectionIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     IsEnabled="{Binding HasHistorySamples}" TickFrequency="1" IsSnapToTickEnabled="True"
                     SmallChange="1" LargeChange="10" AutoToolTipPlacement="None"
                     AutomationProperties.Name="Historical sample timeline, arrow keys select a sample" />
             <TextBlock x:Name="HistorySelectionText" Text="{Binding HistorySelectionStatus}" TextWrapping="Wrap" Margin="0,8,0,8" />
-            <Expander Header="Values at selected time — historical" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+            <Expander Header="Số liệu tại thời điểm đã chọn" Style="{DynamicResource Nexalyt.AdvancedDetails}">
               <ItemsControl x:Name="HistorySampleCards" ItemsSource="{Binding HistorySampleCards}"
                             ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               </ItemsControl>
             </Expander>
           </StackPanel>
-          <Expander Header="GPU, disk and startup snapshots at selected time" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+          <Expander Header="GPU, ổ đĩa &amp; nguồn đã ghi" Style="{DynamicResource Nexalyt.AdvancedDetails}">
             <StackPanel>
               <TextBlock Text="{Binding HistorySourceSummary}" TextWrapping="Wrap" Margin="0,8,0,8" />
               <DataGrid x:Name="HistoryCounterGrid" Style="{DynamicResource Nexalyt.Table}" ItemsSource="{Binding HistoryCounterRows}"
@@ -1270,27 +1251,27 @@
                   <Style TargetType="{x:Type DataGridRow}">
                     <Setter Property="AutomationProperties.Name">
                       <Setter.Value><MultiBinding StringFormat="Historical {0}; {1} {2}; quality {3}" Mode="OneWay">
-                        <Binding Path="Name" /><Binding Path="ValueText" /><Binding Path="Unit" /><Binding Path="Quality" />
+                        <Binding Path="Name" /><Binding Path="ValueText" /><Binding Path="Đơn vị" /><Binding Path="Chất lượng" />
                       </MultiBinding></Setter.Value>
                     </Setter>
                   </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="Source" Binding="{Binding Name}" Width="*" />
-                  <DataGridTextColumn Header="Value" Binding="{Binding ValueText}" Width="100" />
-                  <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="90" />
-                  <DataGridTextColumn Header="Quality" Binding="{Binding Quality}" Width="110" />
+                  <DataGridTextColumn Header="Nguồn" Binding="{Binding Name}" Width="*" />
+                  <DataGridTextColumn Header="Giá trị" Binding="{Binding ValueText}" Width="100" />
+                  <DataGridTextColumn Header="Đơn vị" Binding="{Binding Unit}" Width="90" />
+                  <DataGridTextColumn Header="Chất lượng" Binding="{Binding Quality}" Width="110" />
                 </DataGrid.Columns>
               </DataGrid>
               <ItemsControl ItemsSource="{Binding HistoryStorageCards}" ItemTemplate="{StaticResource Nexalyt.MetricCardTemplate}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ReadingColumns, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=2}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               </ItemsControl>
-              <Expander Header="Advanced Details — recorded source context" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+              <Expander Header="Chi tiết nguồn đã ghi" Style="{DynamicResource Nexalyt.AdvancedDetails}">
                 <TextBlock Text="{Binding HistorySourceDetails}" TextWrapping="Wrap" />
               </Expander>
             </StackPanel>
           </Expander>
-          <Expander Header="Source samples — history table" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+          <Expander Header="Bảng mẫu nguồn" Style="{DynamicResource Nexalyt.AdvancedDetails}">
           <DataGrid x:Name="HistoryGrid" Style="{DynamicResource Nexalyt.Table}" ItemsSource="{Binding HistoryReadings}" SelectedItem="{Binding SelectedHistoryTableReading, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True"
                     SelectionMode="Single" SelectionUnit="FullRow" RowDetailsVisibilityMode="VisibleWhenSelected"
                     KeyboardNavigation.TabNavigation="Once"
@@ -1314,10 +1295,10 @@
               </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
-              <DataGridTextColumn Header="Source UTC" Binding="{Binding Measurement.TimestampUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss.fff} UTC'}" />
-              <DataGridTextColumn Header="Value" Binding="{Binding Measurement.Value, TargetNullValue=N/A, StringFormat={}{0:0.##}}" />
-              <DataGridTextColumn Header="Unit" Binding="{Binding Measurement.Unit}" />
-              <DataGridTextColumn Header="Source quality" Binding="{Binding Measurement.Quality}" />
+              <DataGridTextColumn Header="Thời điểm UTC" Binding="{Binding Measurement.TimestampUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss.fff} UTC'}" />
+              <DataGridTextColumn Header="Giá trị" Binding="{Binding Measurement.Value, TargetNullValue=N/A, StringFormat={}{0:0.##}}" />
+              <DataGridTextColumn Header="Đơn vị" Binding="{Binding Measurement.Unit}" />
+              <DataGridTextColumn Header="Chất lượng nguồn" Binding="{Binding Measurement.Quality}" />
             </DataGrid.Columns>
             <DataGrid.RowDetailsTemplate>
               <DataTemplate>
@@ -1343,12 +1324,12 @@
             </DataGrid.RowDetailsTemplate>
           </DataGrid>
           </Expander>
-          <Expander Header="Advanced Details — history limits" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
+          <Expander Header="Giới hạn lịch sử" IsExpanded="False" Style="{DynamicResource Nexalyt.AdvancedDetails}">
             <TextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap" />
           </Expander>
         </StackPanel>
       </GroupBox>
-      <GroupBox Header="Session files" Margin="0,8,0,8" Padding="12">
+      <Expander Header="Kho lưu phiên tự động · nâng cao" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,12,0,8">
         <StackPanel>
           <CheckBox Content="Save new recordings to disk (approved storage only)" IsChecked="{Binding SaveRecordingToDisk}"
                     IsEnabled="{Binding CanChooseFileRecording}" AutomationProperties.Name="Explicitly choose file recording;off by default" Margin="0,0,0,8" />
@@ -1370,11 +1351,26 @@
             <TextBlock Text="{Binding FileRecordingDetails}" TextWrapping="Wrap" />
           </Expander>
         </StackPanel>
+      </Expander></StackPanel></ScrollViewer></TabItem><TabItem Header="Bảo trì &amp; khôi phục" Style="{StaticResource ProductTab}"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,6,12,0">      <GroupBox x:Name="MaintenanceHistorySection" Header="Bảo trì Windows" Margin="0,0,0,12">
+       <StackPanel>
+        <TextBlock Text="Xem việc đã thực hiện, kết quả và giới hạn khôi phục. Xóa vĩnh viễn không có Undo." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="0,0,0,10"/>
+        <TextBlock Text="{Binding MaintenanceState.JournalStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#76D3DF" Margin="0,0,0,8" TextWrapping="Wrap"/>
+        <Button Content="Mở Dọn dẹp &amp; Tối ưu →" Click="OpenMaintenanceFromHistory" AutomationProperties.Name="Mở Dọn dẹp và Tối ưu" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+        <DataGrid x:Name="MaintenanceHistoryGrid" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" KeyboardNavigation.TabNavigation="Once" ClipboardCopyMode="None" ItemsSource="{Binding MaintenanceHistory, RelativeSource={RelativeSource AncestorType=Window}}" Style="{DynamicResource Nexalyt.Table}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" SelectionUnit="FullRow" RowHeight="40" MaxHeight="400" MinHeight="100">
+<DataGrid.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/></Style></DataGrid.Resources>
+         <DataGrid.Columns>
+          <DataGridTextColumn Header="Thời điểm" Binding="{Binding Time}" Width="125"/>
+          <DataGridTextColumn Header="Thao tác" Binding="{Binding Action}" Width="190"/>
+          <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="135"/>
+          <DataGridTextColumn Header="Bằng chứng / giới hạn" Binding="{Binding Evidence}" Width="*" MinWidth="250"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+         </DataGrid.Columns>
+        </DataGrid>
+<Expander Header="Chi tiết mục đã chọn" Style="{DynamicResource Nexalyt.AdvancedDetails}"><TextBox IsReadOnly="True" Text="{Binding SelectedItem.Evidence, ElementName=MaintenanceHistoryGrid, Mode=OneWay}" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MaxHeight="240" MinHeight="70" Padding="12"/></Expander>
+       </StackPanel>
       </GroupBox>
-          </StackPanel>
-          </ScrollViewer>
+</StackPanel></ScrollViewer></TabItem></TabControl></Grid>
         </TabItem>
-        <TabItem x:Name="ReportsTab" Header="_Báo cáo" Tag="{StaticResource Nexalyt.IconNavReports}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Reports"><local:SupportView/></TabItem>
+        <TabItem x:Name="ReportsTab" Header="_Hỗ trợ &amp; Góp ý" Tag="{StaticResource Nexalyt.IconSupport}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Hỗ trợ và Góp ý"><local:SupportView/></TabItem>
         <TabItem x:Name="SystemInformationTab" Visibility="Collapsed" IsTabStop="False"
                  Header="Thông tin hệ thống" Style="{DynamicResource Nexalyt.NavigationTab}">
           <DockPanel x:Name="SystemInformationPage" AutomationProperties.Name="Thông tin hệ thống">
@@ -1658,27 +1654,10 @@
           </StackPanel>
           </ScrollViewer>
         </TabItem>
-        <TabItem x:Name="SettingsTab" Header="_Cài đặt" Tag="{StaticResource Nexalyt.IconNavGear}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="Nexalyt settings" Content="{Binding}">
-          <TabItem.ContentTemplate><DataTemplate><local:SettingsView/></DataTemplate></TabItem.ContentTemplate>
+        <TabItem x:Name="SettingsTab" Header="_Cài đặt" Tag="{StaticResource Nexalyt.IconNavGear}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="Nexalyt settings"><local:SettingsView x:Name="ProductSettings"/>
         </TabItem>
         <TabItem x:Name="AboutTab" Header="_Giới thiệu" Tag="{StaticResource Nexalyt.IconAbout}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="About Nexalyt">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel>
-              <TextBlock Text="Giới thiệu &amp; bắt đầu" Style="{StaticResource Nexalyt.PageTitle}" />
-              <TextBlock Text="Nexalyt · System Performance Suite" Style="{StaticResource Nexalyt.PageSubtitle}" />
-              <GroupBox Header="Nexalyt · Bản xem trước">
-                <StackPanel>
-                  <TextBlock Text="Windows x64 · WPF · .NET 10" TextWrapping="Wrap" />
-                  <TextBlock Text="Quan sát → Chẩn đoán → Đề xuất → Thay đổi khi đồng ý → Kiểm chứng" TextWrapping="Wrap" Margin="0,8,0,0" />
-                </StackPanel>
-              </GroupBox>
-              <GroupBox Header="Bắt đầu với nhu cầu của bạn" Padding="16" Margin="0,12,0,0"><StackPanel>
-                <TextBlock Text="Tổng quan hiển thị số liệu hiện tại. Hardware Monitor giải thích nguồn và giới hạn cảm biến." TextWrapping="Wrap" Margin="0,0,0,10"/>
-                <WrapPanel><Button Content="Xem phần cứng" Click="OnOverviewHardware" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,10"/><Button Content="Tìm vấn đề trên máy" Click="OnOverviewDiagnose" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,10"/><Button Content="Bảo trì Windows" Click="OnGuideMaintenance" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,10"/><Button Content="Góp ý / Báo lỗi" Click="OnGuideSupport" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,10"/></WrapPanel>
-                <TextBlock Text="Gaming Lab ghi và đối chiếu phiên chơi; Ghi số liệu hệ thống lưu diễn biến cảm biến vào Lịch sử. Không có thao tác sửa hoặc xóa tự chạy khi bạn chỉ mở công cụ." TextWrapping="Wrap"/>
-              </StackPanel></GroupBox>
-            </StackPanel>
-          </ScrollViewer>
+<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ScrollViewer.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/ProductAppearance.xaml"/></ResourceDictionary.MergedDictionaries></ResourceDictionary></ScrollViewer.Resources><StackPanel Margin="6,6,12,6" MaxWidth="1150"><Border Style="{StaticResource ProductHeroCard}" Padding="30"><DockPanel><Path DockPanel.Dock="Left" Width="60" Height="70" Data="M 3,18 L 6,3 L 15,17 L 18,2" Stroke="{DynamicResource Nexalyt.BrandBrush}" StrokeThickness="3.5" Stretch="Uniform" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="0,0,26,0"/><StackPanel><TextBlock Text="Nexalyt" FontSize="36" Foreground="#F0F5FF" FontWeight="Bold"/><TextBlock Text="Hiểu máy của bạn. Chọn đúng việc cần làm." FontSize="17" Foreground="#A8CEDD" Margin="0,4,0,10"/><TextBlock Text="{Binding ProductVersionText, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#B6A5ED" FontSize="12"/></StackPanel></DockPanel></Border><TextBlock Text="Bạn muốn bắt đầu từ đâu?" Style="{DynamicResource Nexalyt.SectionTitle}" Margin="0,8,0,16"/><WrapPanel><Border Style="{StaticResource ProductCard}" Width="350" Margin="0,0,14,14"><StackPanel><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="26" Foreground="#66DDE7"/><TextBlock Text="Hiểu phần cứng" FontSize="18" FontWeight="SemiBold" Foreground="#E8F3FF" Margin="0,14,0,7"/><TextBlock Text="Số liệu đang có, nguồn đo và giới hạn." Style="{StaticResource ProductBody}"/><Button Content="Xem phần cứng →" Click="OnOverviewHardware" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalAlignment="Left" Margin="0,18,0,0"/></StackPanel></Border><Border Style="{StaticResource ProductCard}" Width="350" Margin="0,0,14,14" Background="#182238"><StackPanel><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="26" Foreground="#B4A0F2"/><TextBlock Text="Tìm hiểu sự cố" FontSize="18" FontWeight="SemiBold" Foreground="#E8F3FF" Margin="0,14,0,7"/><TextBlock Text="Bằng chứng, nghi vấn và hướng kiểm chứng." Style="{StaticResource ProductBody}"/><Button Content="Mở chẩn đoán →" Click="OnOverviewDiagnose" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalAlignment="Left" Margin="0,18,0,0"/></StackPanel></Border><Border Style="{StaticResource ProductCard}" Width="350" Margin="0,0,14,14"><StackPanel><TextBlock Text="&#xE90F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="26" Foreground="#6BD7AE"/><TextBlock Text="Bảo trì có kiểm soát" FontSize="18" FontWeight="SemiBold" Foreground="#E8F3FF" Margin="0,14,0,7"/><TextBlock Text="Kiểm tra trước. Thay đổi khi bạn đồng ý." Style="{StaticResource ProductBody}"/><Button Content="Làm mới Windows →" Click="OnGuideMaintenance" Style="{DynamicResource Nexalyt.ActionButton}" HorizontalAlignment="Left" Margin="0,18,0,0"/></StackPanel></Border></WrapPanel><Border Style="{StaticResource ProductCard}" Background="#13273A"><DockPanel><Button DockPanel.Dock="Right" Content="Góp ý / Báo lỗi" Click="OnGuideSupport" Style="{DynamicResource Nexalyt.ActionButton}" Margin="18,0,0,0"/><StackPanel><TextBlock Text="Cùng làm Nexalyt tốt hơn" FontSize="17" FontWeight="SemiBold" Foreground="#DCEEFF"/><TextBlock Text="Xem trước và xuất gói hỗ trợ. Không tự gửi dữ liệu." Style="{StaticResource ProductBody}" Margin="0,5,0,0"/></StackPanel></DockPanel></Border><Expander Header="Phạm vi &amp; thông tin kỹ thuật" Style="{DynamicResource Nexalyt.AdvancedDetails}"><TextBlock Text="Windows x64 · WPF · .NET 10. Cảm biến phụ thuộc phần cứng và quyền đọc; thiếu dữ liệu không đồng nghĩa máy không có lỗi. Không có tác vụ sửa hoặc xóa tự chạy khi bạn chỉ mở trang." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}"/></Expander></StackPanel></ScrollViewer>
         </TabItem>
       </TabControl>
   </DockPanel>

@@ -7,8 +7,8 @@ Nexalyt hướng đến Observe → Diagnose → Recommend → Apply khi ngườ
 ## Trải nghiệm sản phẩm Phase06
 
 - **Cài đặt:** lưu Tiếng Việt/English, chế độ Tiêu chuẩn/Tiết kiệm/Tùy chỉnh, cửa sổ và mặc định ghi phiên. Tiết kiệm giảm nhịp trình bày, giữ nguyên mẫu nguồn/benchmark và guard. Một số chuỗi kỹ thuật gốc chưa dịch.
-- **Ghi số liệu hệ thống:** Bắt đầu ghi → Dừng ghi → Lịch sử & Ghi lại → xuất tệp .nxlrec mới hoặc mở tệp đã lưu. Ghi trong RAM không đồng nghĩa đã lưu; xuất được kiểm chứng trước khi báo thành công. Không có collector thứ hai.
-- **Báo cáo:** mô tả, chọn tệp, xem trước rồi xuất gói ZIP để gửi thủ công. Không tự gửi; không đưa API key vào báo cáo. Hãy kiểm tra thông tin riêng trong ảnh.
+- **Ghi số liệu hệ thống:** Bắt đầu ghi → Dừng ghi → Lịch sử & Phiên ghi → xuất tệp .nxlrec mới hoặc mở tệp đã lưu. Ghi trong RAM không đồng nghĩa đã lưu; xuất được kiểm chứng trước khi báo thành công. Không có collector thứ hai.
+- **Hỗ trợ & Góp ý:** mô tả, chọn tệp, xem trước rồi xuất gói ZIP để gửi thủ công. Không tự gửi; không đưa API key vào báo cáo. Hãy kiểm tra thông tin riêng trong ảnh.
 - Diagnostics có thể chuyển chính phiên đang xem sang Gaming Lab; từ Settings Gemini quay lại đúng nơi gọi.
 
 [Bàn giao Phase06](docs/PHASE06-PRODUCT-EXPERIENCE.md) ghi bằng chứng và giới hạn. Chờ chủ sản phẩm duyệt, chưa tag; installer/auto-update/online feedback và phát hành dành Phase07.

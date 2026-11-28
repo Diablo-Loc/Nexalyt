@@ -22,6 +22,11 @@ public sealed class ProductExperienceTests
             var blocks = Descendants(window).OfType<TextBlock>().Select(t => t.Text).ToArray();
             Assert.Contains("Settings", blocks); Assert.DoesNotContain("Cài đặt", blocks);
             Assert.Contains("Application language", blocks);
+            ((ListBox)content.FindName("SettingsSections")).SelectedIndex = 1;
+            window.UpdateLayout();
+            var shown = new System.Windows.Threading.DispatcherFrame();
+            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => shown.Continue = false);
+            System.Windows.Threading.Dispatcher.PushFrame(shown); UiText.SetLanguage("en");
             Assert.AreEqual("Standard", ((ComboBoxItem)((ComboBox)content.FindName("ModeChoice")).SelectedItem).Content);
             UiText.SetLanguage("vi"); Assert.IsTrue(Descendants(window).OfType<TextBlock>().Any(t => t.Text == "Cài đặt"));
         }
@@ -77,6 +82,48 @@ public sealed class ProductExperienceTests
             Assert.IsTrue(((TabItem)window.FindName("SettingsTab")).IsSelected);
             window.ReturnFromSettings(); Assert.IsTrue(page.IsSelected);
             Assert.AreSame(page, window.FindName("HardwareTab")); Assert.AreEqual(0, model.MonitoringSamples);
+        }
+        finally
+        {
+            var stopping = model.StopAsync();
+            if (!stopping.IsCompleted)
+            {
+                var stopped = new System.Windows.Threading.DispatcherFrame();
+                _ = stopping.ContinueWith(_ => window.Dispatcher.BeginInvoke(() => stopped.Continue = false), TaskScheduler.Default);
+                System.Windows.Threading.Dispatcher.PushFrame(stopped);
+            }
+            stopping.GetAwaiter().GetResult(); window.DataContext = null; window.Close();
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => frame.Continue = false);
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+    [STATestMethod]
+    public void TopNavigationDoesNotGrowWhenAdvancedToolsAreSelected()
+    {
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System)) { PreferTopNavigation = true };
+        var window = new MainWindow(model) { Width = 1500, Height = 860 };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            var loaded = new System.Windows.Threading.DispatcherFrame();
+            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => loaded.Continue = false);
+            System.Windows.Threading.Dispatcher.PushFrame(loaded);
+            var tabs = (TabControl)window.FindName("DashboardTabs");
+            var pane = (System.Windows.FrameworkElement)tabs.Template.FindName("NavigationPane", tabs);
+            var initialHeight = pane.ActualHeight;
+            var expert = (TabItem)window.FindName("ExpertOptimizationTab"); expert.IsSelected = true; window.UpdateLayout();
+            var menu = (System.Windows.FrameworkElement)expert.Template.FindName("ExpertMenu", expert);
+            Assert.AreEqual(System.Windows.Visibility.Collapsed, menu.Visibility);
+            Assert.IsTrue(pane.ActualHeight <= 66 && pane.ActualHeight <= initialHeight + 1, "The tool menu must not take space from the page.");
+            model.PreferTopNavigation = false; window.UpdateLayout();
+            Assert.AreEqual(System.Windows.Visibility.Visible, menu.Visibility, "Sidebar retains the original inline tool navigation.");
+            window.OpenGeminiSettings();
+            var settings = (SettingsView)window.FindName("ProductSettings");
+            Assert.AreEqual(4, ((ListBox)settings.FindName("SettingsSections")).SelectedIndex);
+            window.ReturnFromSettings(); Assert.IsTrue(expert.IsSelected);
+            Assert.AreEqual(0, model.MonitoringSamples);
         }
         finally
         {

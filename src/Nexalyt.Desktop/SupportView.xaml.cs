@@ -12,12 +12,13 @@ public partial class SupportView : UserControl
     public SupportView()
     {
         InitializeComponent(); Attachments.ItemsSource = _files;
+        PreviousState.Visibility = SupportSession.Current?.PreviousInterrupted == true || SupportSession.Current?.Available != true ? Visibility.Visible : Visibility.Collapsed;
         PreviousState.Text = UiText.Translate(SupportSession.Current?.PreviousInterrupted == true
             ? "Phiên trước không ghi nhận đóng bình thường. Có thể do lỗi, mất điện hoặc bị kết thúc; chưa xác định nguyên nhân. Không tự chạy lại dọn hay sửa Windows."
             : SupportSession.Current?.Available == true ? "Nhật ký tối thiểu được lưu cục bộ. Chỉ xuất khi bạn chủ động chọn." : "Nhật ký cục bộ chưa khả dụng; bạn vẫn có thể mô tả và xuất phản hồi.");
     }
     private void Changed(object sender, RoutedEventArgs args)
-    { _preview = null; if (ExportButton is not null) { ExportButton.IsEnabled = false; ReportPreview.Text = ""; } }
+    { _preview = null; if (ExportButton is not null) { ExportButton.IsEnabled = false; ReportPreview.Text = ""; PackagePreviewPanel.Visibility = Visibility.Collapsed; } }
     private void AddAttachment(object sender, RoutedEventArgs args)
     {
         var dialog = new OpenFileDialog { Title = UiText.Translate("Chọn ảnh hoặc log"), Multiselect = true, Filter = "Images and UTF-8 logs|*.png;*.jpg;*.jpeg;*.txt;*.log" };
@@ -42,6 +43,7 @@ public partial class SupportView : UserControl
     {
         if (AttachmentImage is null) { return; }
         AttachmentImage.Source = null; AttachmentText.Text = ""; AttachmentNote.Text = "";
+        AttachmentPreviewPanel.Visibility = Attachments.SelectedItem is SupportAttachment ? Visibility.Visible : Visibility.Collapsed;
         if (Attachments.SelectedItem is not SupportAttachment item) { return; }
         if (Path.GetExtension(item.Alias) is ".txt" or ".log") { AttachmentText.Text = Encoding.UTF8.GetString(item.Bytes); return; }
         try
@@ -65,7 +67,7 @@ public partial class SupportView : UserControl
         try
         {
             _preview = SupportReport.Preview((string)Kind.SelectedValue, Description.Text, IncludeDiagnostics.IsChecked == true, _files);
-            ReportPreview.Text = _preview.Preview; ExportButton.IsEnabled = true;
+            ReportPreview.Text = _preview.Preview; PackagePreviewPanel.Visibility = Visibility.Visible; ExportButton.IsEnabled = true;
             Status.Text = UiText.Translate("Báo cáo đã được chuẩn bị, chưa gửi đi đâu. Kiểm tra mô tả, ảnh và thông tin trước khi xuất.");
         }
         catch (ArgumentException) { Status.Text = UiText.Translate("Nhập mô tả trước khi xem báo cáo; kiểm tra giới hạn tệp đính kèm."); }

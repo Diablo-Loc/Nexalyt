@@ -40,6 +40,20 @@ A development shortcut using explicit --overview-live **without** the ordinary s
 
 Final software-render EXE pass retained Live throughout navigation and existing-archive/report workflows. A read-only point observation was UI111.50 MiB + worker30.23 MiB =141.73 MiB private; cumulative process CPU was7.6875s/2.875s respectively (not an interval CPU percentage or app-off overhead claim). Diagnostics opened the real BH3-manual-live.nxbench with4,725 frame intervals /74 sensor samples /35 process samples, then handed that same session directly to Gaming Lab without another file dialog or starting capture. Missing qualified GPU data stayed N/A. Pause reported retired=True, cleanup pending=False, exit0 and no retained guard failure; ordinary Close left zero UI/collector processes. All9 deployed artifacts and all7 embedded collector-catalog entries independently matched. Short observations never establish endurance, all-machine performance, 15–60-minute game stability, or complete sensor availability.
 
+
+## UI consistency pass — 28/11/2026, awaiting owner review
+
+- Fixed the reproduced top-navigation defect: one bounded horizontal strip; Advanced tools stay inline only in the sidebar and open as an outside-click-dismissed flyout at the top. Keyboard Escape is supported in flyouts. Original four tool destinations and backend pages are retained.
+- Settings now has General, Display, Recording/data, Privacy and Gemini categories; one persistent draft, visible Save/Apply and direct Gemini routing without losing caller context. No new OS setting or permissions action.
+- Reports is renamed Support & Feedback with a conversation icon. The form focuses on description; attachments and raw package details are optional, and the reviewed export action stays visible. No online sender was added.
+- History & Recordings separates system playback from maintenance history. Long journal evidence is preserved in a selected-entry expander rather than expanding every table row. Existing recording/import/export, original journal and recovery limits remain unchanged.
+- About shows the actual informational build version and three genuine starting points. Header activity replaces the misleading empty notification bell with real status/history/support destinations.
+- Shared secondary cards, spacing and cyan/violet accents; themed horizontal/vertical scrolling and expandable details. A clipped Deep Storage empty-description line now wraps. Approved main module layouts and system/capture logic were preserved.
+
+Final focused Release suite: **131 passed / 0 failed / 0 skipped** (UI, reliability, Live trend and monitoring lifecycle). The unchanged contrast fixture caught a scoped brush conflict and a translated DisplayMemberPath; both were fixed in production UI, with assertions retained. Initial failures are kept under artifacts/phase06-ui-unification-20261128. After the final checkbox/evidence presentation adjustment, the six directly affected UI/contrast fixtures were rerun and passed. Product Release build has zero warnings/errors. Actual Explorer-launched EXE was inspected at approximately1400x888 and1000x710, including top flyout, Settings, support, original maintenance history and About; no system-changing task was run. Final delivery verification and hash receipts are in that artifact folder. This is not exhaustive screen-reader/DPI/platform qualification or owner visual acceptance.
+
+Design references: [Microsoft navigation guidance](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview), [app settings guidance](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings) and [WPF UI](https://github.com/lepoco/wpfui). Used as interaction/design references only; no external library or repository code was copied or added.
+
 ## Phase 07 connection points
 
 Installer/update/signing and online support were deliberately not implemented here.
