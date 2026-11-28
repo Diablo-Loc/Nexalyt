@@ -50,12 +50,12 @@ Setup failure/rollback and each actual sensor failure remain in artifact evidenc
   locked transitive dependencies. No third-party sensor library loads into the UI or
   original worker. Product builds embed an exact complete helper-file catalog; UI holds
   and verifies each file/path before launch. No arbitrary dependency probing/subfolders.
-- CPU/GPU reads use detected hardware, not a model/board whitelist or fixed core count.
-  Normal helper does not elevate. Explicit consent may launch only this exact helper
-  elevated for CPU/motherboard access; UI remains ordinary-user. It never sets fan,
-  clock, voltage, power-plan or security controls. Storage/network/controllers/PSU and
-  memory SPD scanning are not added to this helper profile. Existing sources retain
-  their responsibilities. Upstream low-level hardware access remains a compatibility
+- CPU/GPU/storage/battery reads use detected hardware, not a model/board whitelist or
+  fixed core count. The automatic elevated helper additionally enables motherboard
+  and memory access through the installed component; UI remains ordinary-user.
+  It never sets fan, clock, voltage, power-plan or security controls. Network,
+  external controllers and PSU polling are excluded. Existing sources retain their
+  responsibilities. Upstream low-level hardware access remains a compatibility
   risk; do not claim every sensor exists or safe operation on every topology.
 - New helper uses exactly two kernel32 imports: process-local SetDefaultDllDirectories
   (APPLICATION_DIR|SYSTEM32 only; no current-directory/PATH probing), and GetNamedPipeServerProcessId with
@@ -76,9 +76,9 @@ Setup failure/rollback and each actual sensor failure remain in artifact evidenc
   package/core rails. Missing/zero/stale remain distinct. No benchmark/capture changes.
 - Official PawnIO2.2.0 installer is redistributed unchanged, SHA256
   1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032,
-  Authenticode namazso.eu verified. It opens only after explicit confirmation and UAC;
-  its interactive installer controls installation/upgrade/restart. Never auto-install,
-  change its ACL, silently restart, force-kill it or uninstall a shared driver.
+  Authenticode namazso.eu verified. Only the explicitly disclosed selected Setup task
+  may invoke its documented silent install; the normal app never installs a driver.
+  Never change its ACL, silently restart, force-kill it or uninstall a shared driver.
 - Support exports optional fixed deployment/source states, counts and elevation with
   existing reviewed metadata; no raw exceptions, paths, credentials, serials or PIDs.
   ZIP/export/mailto is not an email delivery receipt. No online backend is fabricated.
@@ -106,3 +106,22 @@ Sources: [LHM0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
 Fixtures establish framing/admission/selection semantics. Actual installer, normal
 and consented elevated sensor runs, cleanup, report export and another physical
 machine must be reported individually; none follows merely from successful build.
+
+## Actual frame correction29Nov2026
+
+Installed candidate04 reached the automatic host but rejected a frame. A scoped UI-only
+diagnostic delta identified DuplicateIdentity, preserving the receiver guard. Upstream
+IDs can collide across differently named sensor channels. The host now derives a stable
+SHA256 identity from device/upstream-ID/kind/name and retains the original ID as provenance.
+Exact duplicate readings collapse with Partial; conflicting same-identity values are
+omitted, never averaged or chosen arbitrarily. Invalid numeric readings become missing;
+Control channels remain excluded. Device round-robin,256-channel/96KiB limits and strict
+receiver identity/range/timing checks remain. Units cover all read-only upstream kinds,
+including signed voltage/current rails. CPU package selection understands upstream Intel
+and AMD names, rejects ambiguous/multiple packages and attributes the actual source in
+Diagnostics rather than labelling every CPU temperature Intel DTS.
+
+79 focused managed tests pass,0 skipped, including normalization, signed-library trust,
+AMD fixtures, stale/invalid data, Diagnostics and support privacy. This is not installed
+sensor success: candidate04 and its diagnostic delta remain failed evidence. The corrected
+full installer must be verified separately; no driver was installed/upgraded by these trials.

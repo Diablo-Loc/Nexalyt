@@ -34,7 +34,7 @@ public partial class MainWindow
         var fresh = _viewModel.Cards.Any(c => c.Capability.MetricId is "cpu.utilization" or "memory.physical.used.percent" &&
             c.Quality == Nexalyt.Domain.MeasurementQuality.Measured && c.Observation is { } o && now - o.Measurement.TimestampUtc is var age && age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(15));
         var findings = live ? DiagnosticsAnalysis.System(_viewModel.Cards, null, now,
-            _viewModel.CounterRows.Select(row => row.Observation).ToArray(), _viewModel.StorageHealthCards, _viewModel.DiagnosticCpuTemperature) : [];
+            _viewModel.CounterRows.Select(row => row.Observation).ToArray(), _viewModel.StorageHealthCards, _viewModel.DiagnosticCpuTemperature, _viewModel.DiagnosticCpuTemperatureSource) : [];
         var next = DescribeHome(_viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted, live, fresh,
             _viewModel.CanStopRecording, _viewModel.HasUnsavedSystemRecordings, _viewModel.CanResumePreview, findings);
         if (OverviewHome != next) { SetValue(OverviewHomeProperty, next); }

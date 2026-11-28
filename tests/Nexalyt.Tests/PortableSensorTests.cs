@@ -7,6 +7,19 @@ namespace Nexalyt.Tests;
 public sealed class PortableSensorTests
 {
     [TestMethod]
+    public void UpstreamCollisionsAreDisambiguatedButConflictingValuesAreNotMerged()
+    {
+        var first = new PortableSensorValue("/gpu-nvidia/0", "Owned GPU fixture", "Power", "GPU Package", "/gpu-nvidia/0/power/0", 18);
+        var rail = first with { Name = "GPU Rail", Value = 12 };
+        var safe = PortableSensorProtocol.Normalize([first, first, rail], out var partial);
+        Assert.IsTrue(partial); Assert.HasCount(2, safe);
+        Assert.AreNotEqual(safe[0].Id, safe[1].Id);
+        Assert.AreEqual(first.Id, safe[0].RawId);
+        Assert.IsTrue(PortableSensorProtocol.IsValid(new(0, 100, 0, 32 * 1024 * 1024, true, "Partial", safe), 0, 0, 0, 200));
+        var conflict = PortableSensorProtocol.Normalize([first, first with { Value = 99 }], out partial);
+        Assert.IsTrue(partial); Assert.IsEmpty(conflict);
+    }
+    [TestMethod]
     public void HostSignaturesPinThisMachinesBytesWithoutAcceptingForeignOrChangedFiles()
     {
         var held = new Dictionary<string, string> { ["dxcore.dll"] = new('A', 64), ["powrprof.dll"] = new('B', 64), ["nvml.dll"] = new('C', 64) };
@@ -45,6 +58,11 @@ public sealed class PortableSensorTests
         Assert.IsNull(MainViewModel.CpuPackageValue([sensor with { Value = null }], "Power"));
         Assert.AreEqual(0d, MainViewModel.CpuPackageValue([sensor with { Value = 0 }], "Power"));
         Assert.AreEqual(57d, MainViewModel.CpuPackageValue([sensor with { Device = "/amdcpu/0", Kind = "Temperature", Name = "Core (Tctl/Tdie)", Value = 57 }], "Temperature"));
+        Assert.AreEqual(28d, MainViewModel.CpuPackageValue([sensor with { Device = "/amdcpu/0", Name = "Package" }], "Power"));
+        Assert.IsTrue(PortableSensorProtocol.ValidValue("Voltage", -12), "Signed motherboard voltage rails are legitimate data.");
+        Assert.IsTrue(PortableSensorProtocol.ValidValue("Current", -3), "Battery current can indicate discharge direction.");
+        Assert.IsFalse(PortableSensorProtocol.ValidValue("Temperature", 255), "Unreported firmware sentinel must not be accepted as heat.");
+        Assert.IsNull(PortableSensorProtocol.Unit("Control"), "Sensor controls are never exposed as an action channel.");
     }
 
     [TestMethod]

@@ -14,7 +14,7 @@ internal sealed record DiagnosticFinding(string Rule, string Title, string Summa
 internal static class DiagnosticsAnalysis
 {
     internal static IReadOnlyList<DiagnosticFinding> System(IReadOnlyList<MetricCard> cards, DiagnosticEventBatch? batch, DateTimeOffset now,
-        IReadOnlyList<PerformanceCounterReading>? sensors = null, IReadOnlyList<MetricCard>? storage = null, double? intelPackageC = null)
+        IReadOnlyList<PerformanceCounterReading>? sensors = null, IReadOnlyList<MetricCard>? storage = null, double? intelPackageC = null, string? cpuPackageSource = null)
     {
         var result = new List<DiagnosticFinding>();
         double? Value(string id) => cards.FirstOrDefault(c => c.Capability.MetricId == id && c.Quality == MeasurementQuality.Measured &&
@@ -37,7 +37,7 @@ internal static class DiagnosticsAnalysis
             $"Khả dụng {free:0.##} / {capacity:0.##} GiB theo nguồn dung lượng hiện có.", "Ít chỗ trống có thể cản trở cập nhật hoặc ghi dữ liệu; không đồng nghĩa SSD hỏng.",
             "Kiểm tra mục Storage trong Settings Windows; chuyển tệp cá nhân đã xác định sang nơi khác khi bạn đồng ý. Nexalyt chưa tự xóa gì.", "Kiểm tra lại dung lượng và thao tác bị lỗi sau khi chủ động giải phóng chỗ trống.", "Chưa có bằng chứng dung lượng là nguyên nhân của một lỗi cụ thể."));
         }
-        AddSensorFindings(result, sensors ?? [], storage ?? [], intelPackageC, now);
+        AddSensorFindings(result, sensors ?? [], storage ?? [], intelPackageC, now, cpuPackageSource);
         var events = (batch?.Events ?? []).Where(e => WindowsDiagnosticEvents.Category(e) is not null && e.At <= now &&
             (batch?.WindowStartUtc is not { } from || e.At >= from) && (batch?.WindowEndUtc is not { } to || e.At <= to)).ToArray();
         foreach (var group in events.GroupBy(e => (e.Channel, e.Provider, e.Id,
@@ -181,7 +181,7 @@ internal static class DiagnosticsAnalysis
     }
 
     private static void AddSensorFindings(List<DiagnosticFinding> findings, IReadOnlyList<PerformanceCounterReading> sensors,
-        IReadOnlyList<MetricCard> storage, double? intelPackageC, DateTimeOffset now)
+        IReadOnlyList<MetricCard> storage, double? intelPackageC, DateTimeOffset now, string? cpuPackageSource)
     {
         var temperatures = sensors.Where(s => s.Kind is PerformanceCounterKind.ExternalCpuPackageTemperature or
             PerformanceCounterKind.NvidiaTemperature or PerformanceCounterKind.NvidiaNvapiCoreTemperature &&
@@ -189,7 +189,7 @@ internal static class DiagnosticsAnalysis
             now - s.Measurement.TimestampUtc is var age && age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(15))
             .Select(s => (Cpu: s.Kind == PerformanceCounterKind.ExternalCpuPackageTemperature, Value: s.Measurement.Value!.Value,
                 Source: s.Measurement.Source + " · " + s.Alias)).ToList();
-        if (intelPackageC is > 0 and <= 150) { temperatures.RemoveAll(t => t.Cpu); temperatures.Add((true, intelPackageC.Value, "Intel DTS · mẫu còn mới")); }
+        if (intelPackageC is > 0 and <= 150) { temperatures.RemoveAll(t => t.Cpu); temperatures.Add((true, intelPackageC.Value, (cpuPackageSource ?? "Nguồn CPU package") + " · mẫu còn mới")); }
         foreach (var item in temperatures.Where(t => t.Value >= (t.Cpu ? 90 : 85)).Take(4))
         {
             var device = item.Cpu ? "CPU" : "GPU";

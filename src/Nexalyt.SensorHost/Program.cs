@@ -33,9 +33,10 @@ internal static class Program
             using var output = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true };
             using var identity = WindowsIdentity.GetCurrent();
             var elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
-            // No controller, storage, network or PSU polling; those belong to existing bounded sources.
+            // No controller, network or PSU polling; never expose or call sensor Control setters.
             // Only explicitly elevated runs may open motherboard/SMBus access through installed PawnIO.
-            var computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true, IsMotherboardEnabled = elevated };
+            var computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true, IsMotherboardEnabled = elevated,
+                IsMemoryEnabled = elevated, IsStorageEnabled = true, IsBatteryEnabled = true };
             try
             {
                 try { computer.Open(); }
@@ -55,13 +56,20 @@ internal static class Program
                         try { Collect(hardware, hardware.Identifier.ToString(), sensors); }
                         catch (Exception error) when (error is not OutOfMemoryException) { partial = true; }
                     }
-                    partial |= sensors.Count >= 256;
+                    partial |= sensors.Count >= 1024;
+                    var normalized = PortableSensorProtocol.Normalize(sensors, out var normalizationPartial);
+                    partial |= normalizationPartial;
                     self.Refresh();
                     var frame = new PortableSensorFrame(sequence++, Stopwatch.GetTimestamp(), (long)self.TotalProcessorTime.TotalMilliseconds,
-                        self.PrivateMemorySize64, elevated, partial ? "Partial" : "Ready", sensors.ToArray());
+                        self.PrivateMemorySize64, elevated, partial ? "Partial" : "Ready", normalized);
                     if (frame.PrivateBytes > 192 * 1024 * 1024) { return 5; }
                     var json = JsonSerializer.Serialize(frame, PortableSensorProtocol.Json);
-                    if (Encoding.UTF8.GetByteCount(json) > PortableSensorProtocol.MaximumBytes) { return 5; }
+                    while (Encoding.UTF8.GetByteCount(json) > PortableSensorProtocol.MaximumBytes && frame.Sensors.Length > 0)
+                    {
+                        var keep = Math.Max(0, frame.Sensors.Length * PortableSensorProtocol.MaximumBytes / Encoding.UTF8.GetByteCount(json) - 1);
+                        frame = frame with { Status = "Partial", Sensors = frame.Sensors[..keep] };
+                        json = JsonSerializer.Serialize(frame, PortableSensorProtocol.Json);
+                    }
                     try { await output.WriteLineAsync(json).ConfigureAwait(false); }
                     catch (IOException) { return 0; } // Parent closed its pipe: normal owned shutdown, not a sensor reading.
                     await Task.Delay(1000).ConfigureAwait(false);
@@ -80,10 +88,10 @@ internal static class Program
         hardware.Update();
         foreach (var sensor in hardware.Sensors)
         {
-            if (result.Count == 256) { break; }
+            if (result.Count == 1024) { break; }
             var kind = sensor.SensorType.ToString();
-            if (kind is not ("Temperature" or "Clock" or "Power" or "Voltage" or "Fan" or "Load")) { continue; }
-            var value = sensor.Value is { } number && float.IsFinite(number) ? (double?)number : null;
+            if (PortableSensorProtocol.Unit(kind) is null) { continue; }
+            var value = sensor.Value is { } number ? (double?)number : null;
             result.Add(new(device, hardware.Name, kind, sensor.Name, sensor.Identifier.ToString(), value));
         }
         foreach (var child in hardware.SubHardware) { Collect(child, device, result); }

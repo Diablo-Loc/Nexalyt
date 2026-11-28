@@ -2,20 +2,74 @@ using System.Text.Json;
 
 namespace Nexalyt.Desktop;
 
-internal sealed record PortableSensorValue(string Device, string Hardware, string Kind, string Name, string Id, double? Value);
+internal sealed record PortableSensorValue(string Device, string Hardware, string Kind, string Name, string Id, double? Value)
+{
+    public string? RawId { get; init; }
+}
 internal sealed record PortableSensorFrame(long Sequence, long SourceQpc, long CpuMs, long PrivateBytes, bool Elevated, string Status, PortableSensorValue[] Sensors);
 internal static class PortableSensorProtocol
 {
     internal const int MaximumBytes = 96 * 1024;
     internal static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = false, UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
+    internal static PortableSensorValue[] Normalize(IReadOnlyList<PortableSensorValue> source, out bool partial)
+    {
+        partial = false;
+        var result = new List<PortableSensorValue>();
+        foreach (var group in source.GroupBy(s => (s.Device, s.Id, s.Kind, s.Name)))
+        {
+            var entries = group.ToArray();
+            var sensor = entries[0];
+            if (entries.Length > 1) { partial = true; }
+            // Conflicting values with the same identity are ambiguous: never pick one or average them.
+            if (entries.Select(s => s.Value).Distinct().Count() != 1) { partial = true; continue; }
+            if (sensor.Device.Length > 100 || sensor.Hardware.Length > 160 || sensor.Name.Length > 100 || sensor.Id.Length > 200 || Unit(sensor.Kind) is null)
+            { partial = true; continue; }
+            var key = JsonSerializer.Serialize(new[] { sensor.Device, sensor.Id, sensor.Kind, sensor.Name }, Json);
+            var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
+            var value = ValidValue(sensor.Kind, sensor.Value) ? sensor.Value : null;
+            partial |= value is null && sensor.Value is not null;
+            result.Add(sensor with { Id = "lhm:" + digest, RawId = sensor.Id, Value = value });
+        }
+        // Round-robin devices so a many-core CPU cannot fill the packet before GPU/board/storage.
+        var devices = result.GroupBy(s => s.Device).Select(g => g.OrderBy(s => s.Kind is "Temperature" or "Power" ? 0 : 1).ToArray()).ToArray();
+        var selected = new List<PortableSensorValue>(256);
+        for (var index = 0; selected.Count < 256 && devices.Any(device => index < device.Length); index++)
+        {
+            foreach (var device in devices)
+            { if (index < device.Length && selected.Count < 256) { selected.Add(device[index]); } }
+        }
+        partial |= selected.Count != result.Count;
+        return selected.ToArray();
+    }
+    internal static string? Unit(string kind) => kind switch
+    {
+        "Temperature" => "°C", "Clock" => "MHz", "Power" => "W", "Voltage" => "V", "Current" => "A", "Fan" => "RPM",
+        "Load" or "Level" or "Humidity" => "%", "Frequency" => "Hz", "Flow" => "L/h", "Factor" => "",
+        "Data" => "GiB", "SmallData" => "MiB", "Throughput" => "B/s", "TimeSpan" => "s", "Timing" => "ns", "Energy" => "mWh",
+        "Noise" => "dBA", "Conductivity" => "µS/cm", _ => null,
+    };
+    internal static bool ValidValue(string kind, double? value) => Unit(kind) is not null &&
+        (value is null || double.IsFinite(value.Value) && value.Value >= (kind switch { "Temperature" => -50, "Voltage" => -100, "Current" => -1000, "Power" => -3000, _ => 0 }) &&
+            value.Value <= (kind switch { "Temperature" => 150, "Load" or "Level" or "Humidity" => 100, "Voltage" => 100,
+                "Power" => 3000, "Current" => 1000, "Clock" or "Fan" or "Noise" => 100000, _ => 1e18 }));
+    internal static string Failure(PortableSensorFrame frame, long sequence, long previousQpc, long previousCpuMs, long now)
+    {
+        if (frame.Sequence != sequence) { return "Sequence"; }
+        if (frame.SourceQpc <= previousQpc || frame.SourceQpc > now) { return "Timestamp"; }
+        if (frame.CpuMs < previousCpuMs) { return "CpuTime"; }
+        if (frame.PrivateBytes is <= 0 or > 192 * 1024 * 1024) { return "Memory"; }
+        if (frame.Sensors is null || frame.Sensors.Length > 256) { return "Count"; }
+        if (frame.Sensors.Any(s => s is null)) { return "NullSensor"; }
+        if (frame.Sensors.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() != frame.Sensors.Length) { return "DuplicateIdentity"; }
+        return "SensorValueOrIdentity";
+    }
     internal static bool IsValid(PortableSensorFrame frame, long sequence, long previousQpc, long previousCpuMs, long now) =>
         frame.Sequence == sequence && frame.SourceQpc > previousQpc && frame.SourceQpc <= now && frame.CpuMs >= previousCpuMs &&
         frame.PrivateBytes is > 0 and <= 192 * 1024 * 1024 && frame.Status is "Ready" or "Partial" &&
         frame.Sensors is { Length: <= 256 } && frame.Sensors.All(s =>
             s is not null && s.Device is { Length: > 0 and <= 100 } && s.Hardware is { Length: > 0 and <= 160 } &&
             s.Name is { Length: > 0 and <= 100 } && s.Id is { Length: > 0 and <= 200 } &&
-            s.Kind is "Temperature" or "Clock" or "Power" or "Voltage" or "Fan" or "Load" &&
-            (s.Value is null || double.IsFinite(s.Value.Value) && s.Value.Value >= (s.Kind == "Temperature" ? -50 : 0) &&
-                s.Value.Value <= (s.Kind switch { "Temperature" => 150, "Load" => 100, "Voltage" => 100, "Power" => 3000, _ => 100000 }))) &&
+            (s.RawId is null || s.RawId.Length <= 200) &&
+            ValidValue(s.Kind, s.Value)) &&
         frame.Sensors.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == frame.Sensors.Length;
 }

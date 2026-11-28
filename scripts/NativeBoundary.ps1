@@ -7,11 +7,12 @@ function Assert-NexalytNativeSource {
     # exact official interactive driver installer only after explicit user confirmation.
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
     $portablePins = @{
-        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = '82CF121DDEE96B16F960BE2B66C74EAFEEB91FEF6F294465559031C8AA2C9B5A'
+        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = 'F92C5DB58935E8DF02C34522814315010D34CA515B9677D6C54B11A5040BBC61'
+        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'E0895D5DD0834CBF6F839832B57B08C0E91CE3720D119F0E401B3D3AEC1568F0'
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '08E51BEA35F76D506206F7017724DDB77043DBC80C9CF5B246161F48314B79D0'
-        'src/Nexalyt.Desktop/PortableSensorSession.cs' = 'D5055925146F4D36559A85602C711E60032754012376CEA2BBF68D0AC26A617B'
+        'src/Nexalyt.Desktop/PortableSensorSession.cs' = '22BEE74FAA92D31AF606222DCB2BC99C5DA8766A272B23418342C4158045E88B'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
-        'src/Nexalyt.SensorHost/Program.cs' = '91F75B00B4CEB6710A2FCA8F3CD0FA6E4A64C662E9E1BAEDC1B7DA0E8A0B3112'
+        'src/Nexalyt.SensorHost/Program.cs' = 'E2D2B0672B65D57104D296AB43EAB517895C3B97ABDE37C62F14E4DAE823FE87'
     }
     if ($portablePins.ContainsKey($RelativePath)) {
         $canonicalPortable = $Content.Replace("`r`n", "`n")

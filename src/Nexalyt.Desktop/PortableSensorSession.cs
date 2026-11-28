@@ -90,8 +90,11 @@ internal static class PortableSensorSession
                     var frame = JsonSerializer.Deserialize<PortableSensorFrame>(buffer.AsSpan(0, length), PortableSensorProtocol.Json)
                         ?? throw new IOException("SensorFrameMissing");
                     var now = Stopwatch.GetTimestamp();
-                    if (!PortableSensorProtocol.IsValid(frame, sequence++, qpc, cpu, now) || frame.Elevated != elevated ||
-                        Stopwatch.GetElapsedTime(frame.SourceQpc, now) > TimeSpan.FromSeconds(8)) { throw new IOException("SensorFrameRejected"); }
+                    if (!PortableSensorProtocol.IsValid(frame, sequence, qpc, cpu, now))
+                    { throw new IOException("SensorFrameRejected" + PortableSensorProtocol.Failure(frame, sequence, qpc, cpu, now)); }
+                    if (frame.Elevated != elevated) { throw new IOException("SensorFrameRejectedElevation"); }
+                    if (Stopwatch.GetElapsedTime(frame.SourceQpc, now) > TimeSpan.FromSeconds(8)) { throw new IOException("SensorFrameRejectedStale"); }
+                    sequence++;
                     qpc = frame.SourceQpc; cpu = frame.CpuMs;
                     await publish(frame).ConfigureAwait(false);
                 }

@@ -36,7 +36,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     {
         _analysisAt = DateTimeOffset.UtcNow;
         var findings = DiagnosticsAnalysis.System(sources.Cards, _events, _analysisAt,
-            sources.CounterRows.Select(row => row.Observation).ToArray(), sources.StorageHealthCards, sources.DiagnosticCpuTemperature).ToList();
+            sources.CounterRows.Select(row => row.Observation).ToArray(), sources.StorageHealthCards, sources.DiagnosticCpuTemperature, sources.DiagnosticCpuTemperatureSource).ToList();
         if (sources.MonitoringSamples > 0 && sources.State is DashboardState.Stopped or DashboardState.Faulted)
         {
             findings.Insert(0, new("DIAG-LIVE-STOPPED", "Live đã dừng · số đo hiện tại không còn đủ", "Nhật ký và phiên đã lưu vẫn phân tích được. Số đo cũ không được coi là tình trạng máy lúc này.",

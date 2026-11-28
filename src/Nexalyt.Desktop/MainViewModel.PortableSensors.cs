@@ -25,16 +25,25 @@ public sealed partial class MainViewModel
         s.Device.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Device.StartsWith("/amdcpu/", StringComparison.Ordinal)) ?? [];
     private double? PortableCpuTemperature => CpuPackageValue(PortableCpuValues, "Temperature");
     private double? PortableCpuPower => CpuPackageValue(PortableCpuValues, "Power");
-    private double? PortableCpuClock => PortableCpuValues.Where(s => s.Kind == "Clock" && s.Value is not null && s.Name.StartsWith("CPU Core", StringComparison.Ordinal))
+    private double? PortableCpuClock => PortableCpuValues.Where(s => s.Kind == "Clock" && s.Value is not null &&
+        (s.Name.StartsWith("CPU Core", StringComparison.Ordinal) || s.Name.StartsWith("Core #", StringComparison.Ordinal)) &&
+        !s.Name.Contains("Effective", StringComparison.OrdinalIgnoreCase))
         .Select(s => s.Value).DefaultIfEmpty().Max();
 
     internal static double? CpuPackageValue(IEnumerable<PortableSensorValue> source, string kind)
     {
-        var candidates = source.Where(s => s.Kind == kind && s.Value is not null &&
-            (s.Name == "CPU Package" || kind == "Temperature" && s.Name is "Core (Tctl/Tdie)" or "CPU (Tctl/Tdie)" or "CPU Die (average)" or "CPU Cores (Tdie)"));
+        string[] names = kind == "Temperature" ? ["CPU Package", "Core (Tdie)", "Core (Tctl/Tdie)", "CPU (Tctl/Tdie)", "CPU Die (average)", "CPU Cores (Tdie)"] : ["CPU Package", "Package"];
+        var candidates = source.Where(s => s.Kind == kind && s.Value is not null && (kind != "Power" || s.Value >= 0) && names.Contains(s.Name, StringComparer.Ordinal));
         // Do not silently sum package/core rails or merge multiple physical CPUs.
         var devices = candidates.GroupBy(s => s.Device).ToArray();
-        return devices.Length == 1 ? devices[0].Select(s => s.Value).Max() : null;
+        if (devices.Length != 1) { return null; }
+        foreach (var name in names)
+        {
+            var match = devices[0].Where(s => s.Name == name).ToArray();
+            if (match.Length == 1) { return match[0].Value; }
+            if (match.Length > 1) { return null; }
+        }
+        return null;
     }
 
     private PortableSensorFrame? _presentedPortableSensors;
@@ -42,12 +51,23 @@ public sealed partial class MainViewModel
     {
         if (PortableSensors is not { } frame) { _presentedPortableSensors = null; return; }
         var newSample = !ReferenceEquals(_presentedPortableSensors, frame);
+        if (groups.TryGetValue("CPU", out var cpuRows))
+        {
+            cpuRows.RemoveAll(row => row.Current == "N/A" &&
+                (row.Name == "Nhiệt CPU package" && PortableCpuTemperature is not null ||
+                 row.Name == "Công suất CPU package" && PortableCpuPower is not null ||
+                 row.Name == "Điện áp CPU" && PortableCpuValues.Any(s => s.Kind == "Voltage" && s.Value is not null)));
+        }
         foreach (var sensor in frame.Sensors)
         {
-            var unit = sensor.Kind switch { "Temperature" => "°C", "Clock" => "MHz", "Power" => "W", "Voltage" => "V", "Fan" => "RPM", _ => "%" };
+            var unit = PortableSensorProtocol.Unit(sensor.Kind)!;
             var cpu = sensor.Device.StartsWith("/intelcpu/", StringComparison.Ordinal) || sensor.Device.StartsWith("/amdcpu/", StringComparison.Ordinal);
-            var group = cpu ? "CPU · " + sensor.Hardware : "Cảm biến · " + sensor.Hardware + " · " + sensor.Device;
-            var row = AdvancedSensor(sensor.Name, sensor.Value, unit, "LibreHardwareMonitor 0.9.6 · " + sensor.Id,
+            var group = cpu ? "CPU" : sensor.Device.StartsWith("/mainboard", StringComparison.Ordinal)
+                ? groups.Keys.FirstOrDefault(key => key.StartsWith("Bo mạch chủ", StringComparison.Ordinal)) ?? "Bo mạch chủ"
+                : sensor.Device.StartsWith("/ram", StringComparison.Ordinal) || sensor.Device.StartsWith("/memory", StringComparison.Ordinal) ? "RAM"
+                : sensor.Device.StartsWith("/battery", StringComparison.Ordinal) ? "Pin và nguồn"
+                : "Cảm biến · " + sensor.Hardware + " · " + sensor.Device;
+            var row = AdvancedSensor(sensor.Name, sensor.Value, unit, "LibreHardwareMonitor 0.9.6 · " + (sensor.RawId ?? sensor.Id),
                 newSample, sensor.Id);
             AddRow(groups, group, row);
         }
