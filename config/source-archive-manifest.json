@@ -331,6 +331,7 @@
     "src/Nexalyt.Desktop/SupportView.xaml.cs",
     "tests/Nexalyt.Tests/ProductReliabilityTests.cs",
     "src/Nexalyt.Desktop/ProductMessage.cs",
-    "src/Nexalyt.Desktop/Themes/ProductExperience.xaml"
+    "src/Nexalyt.Desktop/Themes/ProductExperience.xaml",
+    "docs/PHASE06-PRODUCT-EXPERIENCE.md"
   ]
 }

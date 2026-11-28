@@ -1,10 +1,18 @@
 # Nexalyt status
 
+## Phase 06 — đã bàn giao triển khai · 28/11/2026
+
+Đã hoàn thiện 06A liên thông, 06B Settings/ngôn ngữ/chế độ tiết kiệm, 06C ghi–xuất–mở số liệu hệ thống và 06D báo lỗi cục bộ có xem trước. Release sạch;244 kiểm thử liên quan pass/0skip, EXE thật ghi–mở23mẫu, xuất ZIP thử và chuyển phiên Honkai từ Diagnostics sang Gaming Lab, Pause/Close sạch. Không chạy tác vụ dọn/sửa hay đổi Windows để kiểm chứng.
+
+[Bàn giao Phase06](PHASE06-PRODUCT-EXPERIENCE.md) ghi rõ giới hạn, lỗi đã sửa và nhánh hardware-render thử bị memory guard dừng; nhánh software-render mặc định đã qua lượt ngắn cuối. Một số chuỗi kỹ thuật cũ giữ ngôn ngữ nguồn, độ bền/đa máy chưa được xác minh. Chờ chủ sản phẩm duyệt; **chưa chốt/tag Phase06**, giữ tag cũ, không push.
+
+Phase07: installer/cài-gỡ, auto-update có xác thực/rollback, chữ ký số, tiếp nhận feedback trực tuyến và phát hành1.0. Không triển khai các phần đó trong Phase06. Các hướng cũ bên dưới là lịch sử.
+
 ## Phase 01 v1 đã chốt · 28/11/2026
 
 Chủ sản phẩm đã duyệt source 2a68e7a: **Conditional Complete**. Tag bổ sung phase01-trusted-monitor-v1-conditional-complete trỏ commit tài liệu chốt; giữ nguyên tag cũ. Phạm vi và giới hạn ở [bàn giao Phase 01](PHASE01-HANDOFF.md). Không tuyên bố phủ phần cứng chưa kiểm chứng, không push.
 
-Theo chỉ đạo mới nhất, rà/polish các UI phụ trước khi triển khai Phase 06. Giữ các màn đã duyệt và backend/capture. Phase 06 Final Integration & Release hiện được xếp sau lượt UI này; định hướng ngắn ở [release plan](RELEASE-CHECKLIST.md).
+Phase06 đã được triển khai theo phạm vi mới ở trên; phần phát hành thuộc Phase07, xem [release plan](RELEASE-CHECKLIST.md).
 
 
 ## Phase 01 — bàn giao nâng độ đúng · 28/11/2026

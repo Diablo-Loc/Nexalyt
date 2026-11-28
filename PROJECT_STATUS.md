@@ -1,12 +1,20 @@
 # Nexalyt — current progress
 
+## Phase 06 implementation delivered — 28/11/2026
+
+06A–06D Product Experience & Reliability are implemented for owner review: contextual navigation, useful persisted bilingual Settings and economy presentation, verified system-recording export/reopen, and local reviewed support ZIP/lifecycle feedback. Release Desktop/CollectorHost build clean; final relevant suite244 passed/0 skipped; actual23-sample recording reopened, owned report ZIP verified, real Honkai Diagnostics→Gaming Lab handoff and Pause/Close cleanup passed. No Windows cleanup/repair/configuration change was used for qualification.
+
+See [Phase 06 handoff](docs/PHASE06-PRODUCT-EXPERIENCE.md) for supported scope, retained failures and actual limits. Some legacy technical/style-owned strings remain in the source language; experimental hardware-render startup reached the unchanged memory guard and is not qualified on this laptop. Normal software-render path passed the final short run. Endurance/other hardware remain unqualified. This is implementation delivery, **not owner acceptance, a Phase 06 tag or Nexalyt1.0 release approval**. All older tags remain unchanged; no push.
+
+Phase07 exclusively covers installer/uninstaller, trusted auto-update/signing, online feedback and final release. No online sender or installer was fabricated in Phase06. Earlier queued Phase06/release-plan wording below is historical and superseded.
+
 ## Owner acceptance and next work — 28/11/2026
 
 The owner formally accepted Phase 01 v1 **Conditional Complete** at functional commit 2a68e7a. The documentation-only completion is tagged phase01-trusted-monitor-v1-conditional-complete; all historical tags remain unchanged. Supported scope, real evidence and carried conditions are recorded in [PHASE01-HANDOFF](docs/PHASE01-HANDOFF.md). No new source, hardware qualification, test run or release claim is implied by closure. No push.
 
-**Immediate work:** the owner subsequently requested completing remaining secondary UI before Phase 06 execution. Preserve the approved main screens and all backend/capture behavior. Review Settings, history/recovery/recordings, Reports/About, shared dialogs and empty/error states; polish only outstanding pieces and open Release for owner review. No new feature group or long test loop.
+**Updated direction:** secondary UI and Phase06 implementation have now been delivered for review in the section above. Preserve the approved main screens and existing backend/capture.
 
-**Phase 06 — Final Integration & Release is queued.** Initial source review finds an exact framework-dependent .NET 10.0.15 runtime, separate hash-bound collector and optional capture/sensor helpers, and a preview packager rather than a complete install/update/uninstall workflow. These integration, permissions, data and daily-stability obligations need work before claiming Nexalyt 1.0 readiness. See docs/RELEASE-CHECKLIST.md. Earlier pending-acceptance/phase directions below are historical and superseded by this decision.
+**Release boundary:** install/update/uninstall, signing and online support are Phase07 under the latest owner direction. They remain open and do not imply Nexalyt1.0 readiness. See docs/RELEASE-CHECKLIST.md.
 
 
 ## Phase 01 depth handoff — 28/11/2026

@@ -1,8 +1,16 @@
-# Phase 06 release readiness — chưa hoàn tất
+# Nexalyt release readiness — Phase 07, chưa phát hành
 
-## Initial integration review and order — 28/11/2026
+## Current boundary — 28/11/2026
 
-Phase 01–05 are Conditional Complete within recorded scopes, not Nexalyt 1.0 release qualification. Owner authorized Phase 06 direction, then requested secondary UI polish first. **Phase 06 execution is queued until that UI review.** This review reads existing code/docs/receipts; no new install/uninstall, system change, long test or module feature.
+Phase06 Product Experience & Reliability implementation is delivered for owner review; see [handoff](PHASE06-PRODUCT-EXPERIENCE.md). 06A contextual navigation,06B persisted settings/performance/language,06C recording and06D local support have focused Release and actual EXE evidence. No automatic online submission, installer, updater or signing was implemented. Existing module phase tags are retained; no Phase06 acceptance/tag or push.
+
+Phase07 must package the complete hash-bound runtime/helpers, qualify install/update/rollback/uninstall and data migration, implement explicit-consent online feedback with a real destination, and resolve signing/notices/privacy and owner release approval. Prefer the existing software-render product entry point on the qualified laptop. Hardware-render development startup is not qualified here; long games, other hardware/Windows/DPI and exhaustive technical localization remain explicit follow-up scope.
+
+## Historical initial integration review (superseded by owner Phase06/07 split)
+
+### Original order — 28/11/2026
+
+Phase 01–05 are Conditional Complete within recorded scopes, not Nexalyt 1.0 release qualification. Owner authorized Phase 06 direction, then requested secondary UI polish first. This was the original proposal; its release tasks now belong to Phase07. This review reads existing code/docs/receipts; no new install/uninstall, system change, long test or module feature.
 
 | Order | Practical work | Source finding / gap |
 | --- | --- | --- |
@@ -11,7 +19,7 @@ Phase 01–05 are Conditional Complete within recorded scopes, not Nexalyt 1.0 r
 | 06C — Daily use | Representative navigation/Live/capture/save/reopen/Pause/Close and helper cleanup on one candidate; owner 15–60-minute game run plus targeted resume/platform cases; fix demonstrated resource issues. | Existing 19.2-second 0.553% capacity CPU / 151.11 MiB private is not endurance/overhead/all-machine proof. Board/driver digests and Intel topology limit sensors. No repeated stress/benchmarks for attractive results. |
 | 06D — Reviewable 1.0 | Reconcile help/version/scope, reproducible package/hashes, SBOM/notices, signing, privacy/recovery limits and short report; owner approval of exact artifact. | License/legal owner/EULA/signing/support decisions remain open. No fabricated human approval, auto-publication/push or universal hardware-support claim. |
 
-Start with 06A after UI approval; reuse existing packaging/trust code and module architecture. Fix actual blockers, keep future features in backlog rather than starting large new groups.
+For Phase07, reuse existing packaging/trust code and module architecture. Fix actual blockers, keep future features in backlog rather than starting large new groups.
 
 ## Secondary UI review before 06A
 

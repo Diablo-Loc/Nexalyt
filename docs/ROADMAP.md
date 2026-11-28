@@ -1,12 +1,20 @@
-# Roadmap Nexalyt — Phase 00–06
+# Roadmap Nexalyt — Phase 00–07
 
-## Quyết định hiện tại · 28/11/2026
+## Phase 06 — đã bàn giao triển khai · 28/11/2026
+
+Đã hoàn thiện 06A liên thông, 06B Settings/ngôn ngữ/chế độ tiết kiệm, 06C ghi–xuất–mở số liệu hệ thống và 06D báo lỗi cục bộ có xem trước. Release sạch;244 kiểm thử liên quan pass/0skip, EXE thật ghi–mở23mẫu, xuất ZIP thử và chuyển phiên Honkai từ Diagnostics sang Gaming Lab, Pause/Close sạch. Không chạy tác vụ dọn/sửa hay đổi Windows để kiểm chứng.
+
+[Bàn giao Phase06](PHASE06-PRODUCT-EXPERIENCE.md) ghi rõ giới hạn, lỗi đã sửa và nhánh hardware-render thử bị memory guard dừng; nhánh software-render mặc định đã qua lượt ngắn cuối. Một số chuỗi kỹ thuật cũ giữ ngôn ngữ nguồn, độ bền/đa máy chưa được xác minh. Chờ chủ sản phẩm duyệt; **chưa chốt/tag Phase06**, giữ tag cũ, không push.
+
+Phase07: installer/cài-gỡ, auto-update có xác thực/rollback, chữ ký số, tiếp nhận feedback trực tuyến và phát hành1.0. Không triển khai các phần đó trong Phase06. Các hướng cũ bên dưới là lịch sử.
+
+## Quyết định trước Phase06 · 28/11/2026
 
 **Phase 01 v1 — Conditional Complete**, chủ sản phẩm duyệt source 2a68e7a. Tag mới phase01-trusted-monitor-v1-conditional-complete trên commit tài liệu chốt; giữ mọi tag cũ. Xem [bàn giao](PHASE01-HANDOFF.md) cho điều kiện thực tế. Không push hoặc phát hành 1.0.
 
-**Trước Phase 06:** hoàn thiện UI phụ còn chưa polish riêng: Settings, History/Recovery/Recording, Reports/About, hộp thoại và trạng thái trống/lỗi. Giữ các màn chính đã duyệt, backend và capture; mở Release để chủ sản phẩm xem.
+**Đã triển khai:** các UI phụ và Phase06 Product Experience theo bàn giao trên.
 
-**Phase 06 — Final Integration & Release (queued):** 06A đóng gói/cài-gỡ/cập nhật đầy đủ và nhất quán artifact/runtime; 06B quyền Windows/dữ liệu/khôi phục và kết nối module; 06C hiệu suất/ổn định/tương thích sử dụng thực tế; 06D candidate 1.0, thông tin giới hạn, license/signing và chủ sản phẩm quyết định phát hành. Tận dụng code hiện có, không nhóm tính năng lớn mới hoặc thiết kế lại UI. Thay đổi/xóa dữ liệu Windows thật vẫn cần phạm vi được duyệt. Chi tiết ở [release plan](RELEASE-CHECKLIST.md). Các hướng chuyển phase bên dưới là lịch sử.
+**Phạm vi mới:** Phase06 là Product Experience & Reliability (06A→06D); Phase07 dành riêng cho installer, update, online feedback và phát hành. Xem [release plan](RELEASE-CHECKLIST.md). Giữ mọi mốc cũ, chưa tự chốt/tag Phase06.
 
 
 ## Phase 01 — chờ chủ sản phẩm nhận bàn giao · 28/11/2026
