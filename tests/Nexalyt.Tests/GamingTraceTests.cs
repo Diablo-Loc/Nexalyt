@@ -173,6 +173,26 @@ public sealed class GamingTraceTests
         Assert.AreEqual("Intel UHD Graphics + NVIDIA RTX", GamingLabViewModel.ResolveGameGpu(restored, frame, target));
         Assert.IsNull(GamingLabViewModel.ResolveGameGpu(restored, frame, target with { StartTicks = target.StartTicks + 1 }));
         Assert.AreEqual(40, restored.Readings[0].Measurement.Value, "Adapter attribution must not sum utilization.");
+        var original = new GamingHardwarePoint(1, 20, 40, 99, 60, 10, 85, 90)
+        { VramUsed = 7, VramTotal = 8, GpuClockMhz = 1500, GpuSource = "unrelated NVML" };
+        Assert.IsNull(GamingLabViewModel.AttributeGameGpu(original, restored, frame, target).Gpu);
+        var single = new Nexalyt.Contracts.PerformanceCounterSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence,
+            owner.CaptureStarted, owner.CaptureCompleted, owner.TimestampFrequency, owner.Measurement.TimestampUtc,
+            Nexalyt.Domain.MeasurementQuality.Measured,
+            [Row(Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu, process, 40, adapters: ["dxcore-gpu-00"]),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1, "Intel UHD Graphics"),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad, "dxcore-gpu-00", 15),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 99),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 85)]);
+        var attributed = GamingLabViewModel.AttributeGameGpu(original, single, frame, target);
+        Assert.IsTrue(attributed.GpuIdentityVerified);
+        Assert.AreEqual(15d, attributed.Gpu);
+        Assert.IsNull(attributed.GpuTemperature, "A different adapter's temperature must not leak into the game sample.");
+        Assert.IsNull(attributed.VramTotal);
+        Assert.AreEqual(60d, attributed.CpuTemperature);
+        Assert.IsNull(GamingLabViewModel.AttributeGameGpu(original, single, frame, target with { StartTicks = 1 }).Gpu);
+        Assert.IsNull(GamingDiagnosis.QualifiedGpu(original)!.Gpu);
+        Assert.IsFalse(GamingDiagnosis.PlainSuspected(100, default, original).Contains("Tải GPU", StringComparison.Ordinal));
     }
 
     private const string Header = "Application,ProcessID,SwapChainAddress,CPUStartQPC,FrameTime,FrameType,DisplayedTime,EtwEventsLost";
@@ -341,7 +361,7 @@ public sealed class GamingTraceTests
         var trace = new GamingTrace([series], 32, 0, 0, 0, false);
         var hardware = new GamingHardwareSummary(2, 55, 50, 98)
         {
-            Timeline = [new(0.9, 55, 50, 98, 73, 42, 65, 35), new(4, 55, 50, 90, null, null, null, null)],
+            Timeline = [new(0.9, 55, 50, 98, 73, 42, 65, 35) { GpuIdentityVerified = true }, new(4, 55, 50, 90, null, null, null, null)],
         };
         var session = new GamingSessionView(series.Application, "Live ETW", trace, [stream], hardware, DateTimeOffset.Now)
         { CaptureStart = start };

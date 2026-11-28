@@ -36,7 +36,9 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
         Statistics("Nhiệt CPU", point => point.CpuTemperature, "°C") + "\n" + Statistics("Công suất CPU", point => point.CpuPower, "W");
     public string GpuDetails => GpuSource + "\n" + Statistics("GPU toàn hệ thống", point => point.Gpu, "%") + "\n" +
         Statistics("Nhiệt GPU", point => point.GpuTemperature, "°C") + "\n" + Statistics("Công suất GPU", point => point.GpuPower, "W") +
-        "\nChưa ánh xạ adapter với tiến trình game.";
+        "\n" + (Timeline.Count > 0 && Timeline.All(p => p.GpuIdentityVerified)
+            ? "Số đo cùng adapter đã xác minh; tải thiết bị không phải tải riêng của game."
+            : "Chưa xác minh toàn bộ mẫu GPU cùng adapter của game; không dùng để kết luận nghẽn.");
     public string RamDetails => Statistics("RAM đã dùng", point => point.RamUsed, "GiB") + "\n" +
         Statistics("VRAM đã dùng của GPU được chọn", point => point.VramUsed, "GiB");
     private string Statistics(string label, Func<GamingHardwarePoint, double?> select, string unit)
@@ -255,8 +257,11 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 if (!points.Any(p => p.CpuPower.HasValue)) { missing.Add("Thiếu công suất CPU."); }
                 if (!points.Any(p => p.Gpu.HasValue)) { missing.Add("Thiếu tải GPU."); }
                 if (!points.Any(p => p.GpuTemperature.HasValue)) { missing.Add("Thiếu nhiệt độ GPU."); }
+                if (points.Any(p => !p.GpuIdentityVerified)) { missing.Add("Có mẫu chưa xác minh cùng adapter game; không dùng số đo GPU đó để suy nguyên nhân."); }
             }
             if (session.Processes.Count == 0) { missing.Add("Chưa có mẫu tiến trình nền."); }
+            if (!(AnalysisStream.Stream.TimingTimeline ?? AnalysisStream.Stream.Timeline).Any(p => p.Timing.GpuBusy.HasValue || p.Timing.GpuWait.HasValue))
+            { missing.Add("Thiếu GPU Busy/Wait từ nguồn khung hình; tải GPU cảm biến không thay thế được."); }
             if (session.Trace.EventsLost is null || session.Trace.BuffersLost is null || session.Trace.OverflowedPresents is null)
             { missing.Add("Chưa đủ bộ đếm mất sự kiện."); }
             return string.Join("\n", missing.Count == 0 ? ["Các nhóm bằng chứng chính có số đo. Mẫu cảm biến có nhịp thưa hơn frame; tương quan không chứng minh nguyên nhân."] : missing);
@@ -440,14 +445,17 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
 
             if (!string.Equals(Stream.Stream.Application, OtherStream.Stream.Application, StringComparison.OrdinalIgnoreCase))
             { return "Hai luồng thuộc ứng dụng khác nhau. Chọn cùng game để đối chiếu."; }
-            if (left.PercentilesAreApproximate || right.PercentilesAreApproximate) { return "≈ Biểu thị phân vị và 1% Low xấp xỉ. Giữ cùng cảnh và cấu hình khi so sánh."; }
+            var approximation = left.PercentilesAreApproximate || right.PercentilesAreApproximate ? " · ≈ phân vị/1% Low xấp xỉ" : "";
             var warning = Session?.Trace.HasKnownLoss == true || Comparison?.Trace.HasKnownLoss == true ||
                 Session?.Trace.LimitReached == true || Comparison?.Trace.LimitReached == true
-                ? " · Có phiên thiếu dữ liệu." : string.Empty;
+                ? " · Có phiên thiếu dữ liệu; không đánh giá cải thiện." :
+                Session?.Trace.EventsLost is null || Session.Trace.BuffersLost is null || Session.Trace.OverflowedPresents is null ||
+                Comparison?.Trace.EventsLost is null || Comparison.Trace.BuffersLost is null || Comparison.Trace.OverflowedPresents is null
+                    ? " · Chưa đủ bộ đếm mất dữ liệu; đối chiếu chưa được xác minh." : string.Empty;
             var low = left.OnePercentLow is { } a && right.OnePercentLow is { } b
                 ? $" · 1% Low {a - b:+0.##;-0.##;0} FPS" : " · 1% Low chưa đủ mẫu";
             return $"Phiên đang xem − phiên đối chiếu: {left.AverageFps - right.AverageFps:+0.##;-0.##;0} FPS" + low + " · " +
-                $"{left.P99Milliseconds - right.P99Milliseconds:+0.##;-0.##;0} ms p99{warning}. " +
+                $"{left.P99Milliseconds - right.P99Milliseconds:+0.##;-0.##;0} ms p99{warning}{approximation}. " +
                 "Giữ cùng cảnh, cấu hình và thời lượng để đánh giá.";
         }
     }
@@ -690,7 +698,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         if (!IsCapturing || frame.CaptureCompleted - _lastHardwareSample < Stopwatch.Frequency * (long)_hardwareStride) { return; }
         CompactSamples(_hardwareSamples, GamingCapture.MaximumCaptureSeconds + 2, ref _hardwareStride);
         var (point, alias, ambiguous) = MainViewModel.ProjectGamingHardware(frame, intelUhd);
-        point = point with { GameGpuName = ResolveGameGpu(counters, frame, Target) };
+        point = AttributeGameGpu(point, counters, frame, Target);
         var processAlias = counters is not null && Target is { } target
             ? Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(counters.SessionId, target.ProcessId, target.StartTicks) : null;
         var processRow = counters?.Readings.FirstOrDefault(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu && r.Alias == processAlias);
@@ -726,6 +734,36 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         return string.Join(" + ", names.Order(StringComparer.Ordinal));
     }
 
+    internal static GamingHardwarePoint AttributeGameGpu(GamingHardwarePoint point,
+        Nexalyt.Contracts.PerformanceCounterSnapshot? counters, Nexalyt.Modules.Telemetry.HistoryFrame frame, GamingTarget? target)
+    {
+        var name = ResolveGameGpu(counters, frame, target);
+        var cleared = point with { GameGpuName = name, Gpu = null, GpuTemperature = null, GpuPower = null,
+            GpuClockMhz = null, VramUsed = null, VramTotal = null, GpuIdentityVerified = false, GpuSource = null,
+            GpuIdentityNote = name is null ? "Chưa xác minh adapter hoạt động của game."
+                : "Game dùng nhiều adapter hoặc nguồn cảm biến chưa xác minh; không ghép số đo GPU." };
+        if (name is null || counters is null || target is null) { return cleared; }
+        var process = Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(counters.SessionId, target.ProcessId, target.StartTicks);
+        var aliases = counters.Readings.Single(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu && r.Alias == process).ProcessAdapterAliases!;
+        if (aliases.Count != 1) { return cleared; }
+        var alias = aliases[0];
+        var adapter = counters.Readings.Single(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole && r.Alias == alias);
+        double? Value(Nexalyt.Contracts.PerformanceCounterKind kind) => counters.Readings.Where(r => r.Kind == kind &&
+            (r.Alias == alias || adapter.AdapterLuid is { } luid && r.AdapterLuid == luid) &&
+            r.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured).Select(r => r.Measurement.Value).ToArray() is { Length: 1 } values ? values[0] : null;
+        return cleared with
+        {
+            GpuIdentityVerified = true, GpuSource = "Windows · " + name,
+            GpuIdentityNote = "Đã đối chiếu adapter trong cùng mẫu; tải thiết bị, không phải tải riêng game.",
+            Gpu = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuEngineLoad),
+            VramUsed = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterDedicatedBytes) / 1073741824d,
+            VramTotal = Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuDedicatedCapacity) / 1073741824d,
+            GpuTemperature = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature),
+            GpuPower = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaPower),
+            GpuClockMhz = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaCoreClock),
+        };
+    }
+
     private GamingHardwareSummary ReadHardware(long startedAt, long endedAt)
     {
         var samples = _hardwareSamples.Where(sample => sample.Started >= startedAt && sample.Completed <= endedAt).ToArray();
@@ -734,7 +772,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         var points = samples.Select(sample =>
         {
             var point = sample.Point with { Seconds = Stopwatch.GetElapsedTime(startedAt, sample.Completed).TotalSeconds };
-            return ambiguous ? point with { Gpu = null, GpuTemperature = null, GpuPower = null, GpuClockMhz = null, GpuSource = null, VramUsed = null, VramTotal = null } : point;
+            return ambiguous ? point with { Gpu = null, GpuTemperature = null, GpuPower = null, GpuClockMhz = null, GpuSource = null, VramUsed = null, VramTotal = null, GpuIdentityVerified = false, GpuIdentityNote = "Nguồn GPU thay đổi/không duy nhất trong phiên; không ghép số đo." } : point;
         }).ToArray();
         return new(points.Length, points.Average(point => point.Cpu), points.Average(point => point.Ram),
             points.Average(point => point.Gpu))

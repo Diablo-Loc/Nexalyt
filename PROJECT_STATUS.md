@@ -1,5 +1,18 @@
 # Nexalyt — current progress
 
+## Gaming Lab depth — part 1 · 28/11/2026
+
+Game GPU samples now require a same-snapshot process identity/adapter join. Windows
+load and dedicated-memory fields use that adapter only; cross-source thermal,
+power and clock values require matching LUID, never a name/unique-NVIDIA guess.
+Multiple/unknown adapters stay unavailable. Legacy archives remain readable and
+raw bytes are unchanged; unverified GPU fields are not used in the replay view or
+Local/AI inference. No source, collector, capture argument or Google transport change.
+Comparison approximation no longer hides missing/positive loss warnings.
+Release:0warnings/errors;58 relevant Diagnostics/trace/archive tests pass, including
+hybrid mismatches and old archive attribution. Evidence:artifacts/phase02-depth-20261128/part1.trx.
+Parts2(context) and3(range comparison) are next; existing tags preserved, no push.
+
 ## Phase 03 — nâng chiều sâu bằng chứng và liên kết Gaming Lab · 28/11/2026
 
 Đã triển khai ba thiếu sót đã rà, trên hai tab/UI và nguồn hiện có:

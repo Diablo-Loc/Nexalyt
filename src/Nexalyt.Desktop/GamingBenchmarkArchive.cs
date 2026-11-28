@@ -23,9 +23,10 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
     internal GamingSessionView ToSession(string filename)
     {
         Validate();
-        var hardware = new GamingHardwareSummary(Hardware.Length, Hardware.Average(p => p.Cpu),
-            Hardware.Average(p => p.Ram), Hardware.Average(p => p.Gpu))
-        { Timeline = Hardware };
+        var points = Hardware.Select(p => GamingDiagnosis.QualifiedGpu(p)!).ToArray();
+        var hardware = new GamingHardwareSummary(points.Length, points.Average(p => p.Cpu),
+            points.Average(p => p.Ram), points.Average(p => p.Gpu))
+        { Timeline = points };
         var streams = Trace.Streams.Where(s => s.IntervalCount > 0)
             .Select(s => new GamingStreamView(s, s.Calculate(), Trace.UnlocatedLoss)).ToArray();
         return new(Name, Source, Trace, streams, hardware, At)
@@ -71,7 +72,7 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
                     m.FirstSpikes is null || m.FirstSpikes.Count > 20))
             { throw new InvalidDataException("Dữ liệu khung hình trong phiên không hợp lệ."); }
         }
-        if (!Trace.Streams.Any(s => s.IntervalCount > 0) || Hardware.Any(p => p is null || !Time(p.Seconds) || p.GameGpuName is not null && (p.GameGpuName.Length > 789 || p.GameGpuName.Split(" + ", StringSplitOptions.None) is not { Length: >= 1 and <= 8 } names || names.Any(name => !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(name)))) ||
+        if (!Trace.Streams.Any(s => s.IntervalCount > 0) || Hardware.Any(p => p is null || !Time(p.Seconds) || p.GpuIdentityNote is null || p.GpuIdentityNote.Length > 512 || p.GameGpuName is not null && (p.GameGpuName.Length > 789 || p.GameGpuName.Split(" + ", StringSplitOptions.None) is not { Length: >= 1 and <= 8 } names || names.Any(name => !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(name)))) ||
             Processes.Any(p => p is null || !Time(p.Seconds) || p.Rows is null || p.Rows.Count > 256 ||
                 p.Rows.Any(r => r is null || r.Name is null || r.Name.Length > 512 || r.WorkingSetBytes < 0)))
         { throw new InvalidDataException("Dữ liệu cảm biến/tiến trình trong phiên không hợp lệ."); }

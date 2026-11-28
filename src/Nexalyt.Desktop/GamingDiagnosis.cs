@@ -12,6 +12,9 @@ public sealed record GamingHardwarePoint(double Seconds, double? Cpu, double? Ra
     double? CpuTemperature, double? CpuPower, double? GpuTemperature, double? GpuPower)
 {
     public string? GameGpuName { get; init; }
+    // True only for a same-snapshot adapter identity join, never a display-name match.
+    public bool GpuIdentityVerified { get; init; }
+    public string GpuIdentityNote { get; init; } = "Chưa xác minh cảm biến cùng adapter của game.";
     public double? RamUsed { get; init; }
     public double? RamTotal { get; init; }
     public double? VramUsed { get; init; }
@@ -53,6 +56,8 @@ internal sealed record GamingPattern(GamingPatternKind Kind, double Start, doubl
 
 internal static class GamingDiagnosis
 {
+    internal static GamingHardwarePoint? QualifiedGpu(GamingHardwarePoint? point) => point is null || point.GpuIdentityVerified ? point : point with
+    { Gpu = null, GpuTemperature = null, GpuPower = null, GpuClockMhz = null, VramUsed = null, VramTotal = null };
     internal static IReadOnlyList<GamingPattern> Patterns(GameFrameSeries stream)
     {
         var points = stream.Timeline;
@@ -131,7 +136,7 @@ internal static class GamingDiagnosis
         var nearby = spikes.Where(spike => spike.Sample is not null).ToArray();
         var phaseSamples = session.Hardware.Timeline.Where(point => patterns.Any(pattern =>
             point.Seconds >= pattern.Start && point.Seconds <= pattern.End)).ToArray();
-        var phaseGpu = phaseSamples.Select(point => point.Gpu).Average();
+        var phaseGpu = phaseSamples.Select(point => QualifiedGpu(point)?.Gpu).Average();
         var phaseIo = phaseSamples.Select(point => point.DiskReadBytesPerSecond).Average();
         var timingBuckets = (stream.Stream.TimingTimeline ?? stream.Stream.Timeline).Where(point => patterns.Any(pattern =>
             point.StartSeconds >= pattern.Start && point.EndSeconds <= pattern.End)).ToArray();
@@ -146,7 +151,7 @@ internal static class GamingDiagnosis
         var highCpu = nearby.Count(spike => spike.Sample?.Cpu >= 90);
         var highRam = nearby.Count(spike => spike.Sample?.Ram >= 90);
         var verification = highGpu > 0
-            ? $" {highGpu}/{near} mốc có tải GPU hệ thống ≥95%. Chưa xác định được adapter của tiến trình game."
+            ? $" {highGpu}/{near} mốc có tải GPU hệ thống ≥95%. Tải cùng adapter đã xác minh, chưa chứng minh game gây nghẽn."
             : highCpu > 0
                 ? $" {highCpu}/{near} mốc có tải CPU toàn hệ thống ≥90%. So sánh một lượt với các tác vụ nền không cần thiết đã đóng."
                 : highRam > 0
@@ -233,11 +238,12 @@ internal static class GamingDiagnosis
             var seconds = Stopwatch.GetElapsedTime(start, spike.Qpc).TotalSeconds;
             var frameEnd = seconds + spike.Milliseconds / 1000;
             var hardware = ClosestSample(session.Hardware.Timeline, point => point.Seconds, seconds, frameEnd);
-            var nearest = hardware.Sample;
+            var nearest = QualifiedGpu(hardware.Sample);
             var hardwareTime = nearest is null ? null : SampleTime(nearest.Seconds, seconds, frameEnd, hardware.Distance);
             var context = nearest is null ? "Không có mẫu phần cứng trong khung hoặc cách biên ≤2 s."
                 : $"Phần cứng {hardwareTime} · {nearest.Load} · {nearest.Thermals} · {nearest.Power} · {nearest.Clocks} · {nearest.MemoryAndIo}";
             if (nearest?.GpuSource is { } source) { context += $" · GPU hệ thống ({source})"; }
+            if (nearest is not null) { context += " · " + nearest.GpuIdentityNote; }
             if (!string.IsNullOrWhiteSpace(nearest?.Source)) { context += $" · {nearest.Source}"; }
             var process = ClosestSample(session.Processes, point => point.Seconds, seconds, frameEnd);
             if (process.Sample is { } processPoint)
@@ -310,6 +316,7 @@ internal static class GamingDiagnosis
 
     internal static string PlainSummary(double duration, GamingFrameTiming timing, GamingHardwarePoint? sample)
     {
+        sample = QualifiedGpu(sample);
         var (busy, wait) = DominantTiming(duration, timing);
         var observation = $"Khung hình này mất {duration:0.#} ms để hoàn tất, lâu hơn nhịp chơi gần đó. ";
         if (busy) { return observation + "Phần xử lý phía CPU kéo dài là dấu hiệu đáng chú ý. Chưa biết tác vụ nào gây ra; chưa thể kết luận CPU yếu hay cần nâng cấp."; }
@@ -321,6 +328,7 @@ internal static class GamingDiagnosis
 
     internal static string PlainFirstStep(double duration, GamingFrameTiming timing, GamingHardwarePoint? sample)
     {
+        sample = QualifiedGpu(sample);
         var (busy, wait) = DominantTiming(duration, timing);
         var action = busy ? "Thử trước: chơi lại đúng đoạn này hai lần, giữ nguyên cài đặt. Xem lần đầu có khựng nhưng lần sau bớt không; điều đó chỉ gợi ý có công việc tải hoặc xử lý ban đầu."
             : wait ? "Thử trước: chơi lại cùng cảnh, giữ nguyên cài đặt và giới hạn FPS. Ghi nhớ thao tác lúc bị khựng để chọn đúng đoạn khi xem kết quả. Chưa nên thay phần cứng hay cài đặt hệ thống."
@@ -332,10 +340,11 @@ internal static class GamingDiagnosis
 
     internal static string PlainSuspected(double duration, GamingFrameTiming timing, GamingHardwarePoint? sample)
     {
+        sample = QualifiedGpu(sample);
         var (busy, wait) = DominantTiming(duration, timing);
         var reason = busy ? "Phần công việc phía CPU của khung hình kéo dài. Chưa biết luồng hay tác vụ nào, không chứng minh CPU yếu."
             : wait ? "Khung hình dành nhiều thời gian chờ phía CPU. Có thể đợi đồng bộ, giới hạn khung hình hoặc tài nguyên; không có nghĩa CPU quá tải."
-            : sample?.Gpu >= 95 ? "Tải GPU nguồn đo gần mốc cao. Chưa chứng minh GPU đó thuộc game hoặc là nguyên nhân của khung chậm."
+            : sample?.Gpu >= 95 ? "Tải GPU nguồn đo gần mốc cao. Chưa chứng minh tải riêng game hoặc nguyên nhân của khung chậm."
             : sample?.Ram >= 90 ? "RAM hệ thống gần mốc được dùng nhiều. Chưa có bằng chứng phải chuyển bộ nhớ sang ổ đĩa."
             : "Đã đo khung chậm, nhưng bằng chứng hiện tại chưa chỉ ra tác vụ hay thiết bị gây ra.";
         if (sample?.CpuTemperature is not null || sample?.GpuTemperature is not null)
@@ -349,6 +358,7 @@ internal static class GamingDiagnosis
 
     internal static string Interpret(double duration, GamingFrameTiming timing, GamingHardwarePoint? sample)
     {
+        sample = QualifiedGpu(sample);
         var (busy, wait) = DominantTiming(duration, timing);
         if (busy)
         {
@@ -368,6 +378,7 @@ internal static class GamingDiagnosis
 
     internal static string VerifySpike(double duration, GamingFrameTiming timing, GamingHardwarePoint? sample)
     {
+        sample = QualifiedGpu(sample);
         var (busy, wait) = DominantTiming(duration, timing);
         var experiment = busy ? "Lặp lại đúng thao tác hai lần, giữ nguyên thiết lập. So lượt đầu với lượt đã tải xong; nếu Busy giảm lặp lại được, mới củng cố giả thuyết công việc CPU/tải ban đầu."
             : wait ? "Lặp lại cùng cảnh, giữ nguyên giới hạn FPS/VSync trước. So Wait, GPU Busy và I/O tại mốc; chỉ thay một thiết lập trong lượt đối chứng nếu có bằng chứng liên quan."
@@ -397,7 +408,7 @@ internal static class GamingDiagnosis
         var heavyTiming = session.Trace.HasKnownLoss || session.Trace.LimitReached ? (Busy: 0, Wait: 0) : CountHeavyTiming(m);
         var p99 = m.HasPercentiles ? m.P99Milliseconds : (double?)null;
         // Bounded per-frame evidence, never process names/IDs or absolute timestamps.
-        var fullPoints = hardware.Timeline;
+        var fullPoints = hardware.Timeline.Select(p => QualifiedGpu(p)!).ToArray();
         static double? Mean(IEnumerable<double?> values) => values.Average();
         var fullEvidence = FormattableString.Invariant($"session_cpu_thermal_samples={fullPoints.Count(p => p.CpuTemperature.HasValue)}, session_gpu_thermal_samples={fullPoints.Count(p => p.GpuTemperature.HasValue)}, mean_cpu_c={Mean(fullPoints.Select(p => p.CpuTemperature)):F2}, mean_gpu_c={Mean(fullPoints.Select(p => p.GpuTemperature)):F2}, mean_cpu_w={Mean(fullPoints.Select(p => p.CpuPower)):F2}, mean_gpu_w={Mean(fullPoints.Select(p => p.GpuPower)):F2}, process_samples={session.Processes.Count}");
         var contextMeaning = m.StutterCandidates == 0

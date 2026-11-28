@@ -14,8 +14,27 @@ public sealed class GamingBenchmarkArchiveTests
         var stream = new GameFrameSeries("game.exe", 42, 99, frames, 0, 0, 0, 0);
         var trace = new GamingTrace([stream], 1201, 0, 0, null, false) { HasPreStopEtwSnapshot = true };
         return new(1, Stopwatch.Frequency, "game.exe", "Live ETW", DateTimeOffset.UtcNow, 100000, 20.2, "Stop",
-            trace, [new(2, 30, 45, 78, 67, 20, 60, 40) { GpuSource = "NVML · test adapter", RamUsed = 7.2, RamTotal = 16 }],
+            trace, [new(2, 30, 45, 78, 67, 20, 60, 40) { GpuSource = "fixture verified adapter", GpuIdentityVerified = true, RamUsed = 7.2, RamTotal = 16 }],
             [new(2, [new("background", 1, 123456, 2, 1)])]);
+    }
+
+    [TestMethod]
+    public async Task LegacyGpuSamplesRemainUnattributedAndApproximationCannotHideLoss()
+    {
+        var original = Snapshot();
+        var legacy = original with { Hardware = [original.Hardware[0] with { GpuIdentityVerified = false }] };
+        using var bytes = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(bytes, legacy);
+        var loaded = await GamingBenchmarkArchive.ReadAsync(bytes);
+        Assert.AreEqual(78d, loaded.Hardware[0].Gpu, "Raw stored evidence is preserved on disk.");
+        Assert.IsNull(loaded.ToSession("legacy").Hardware.Timeline[0].Gpu, "Unknown attribution is not silently upgraded.");
+        var series = original.Trace.Streams[0];
+        var approximate = series with { Summary = series.Calculate()! with { PercentilesAreApproximate = true } };
+        var loss = (original with { Trace = original.Trace with { Streams = [approximate], EventsLost = 5 } }).ToSession("loss");
+        var model = new GamingLabViewModel { Session = loss, Comparison = original.ToSession("reference") };
+        StringAssert.Contains(model.ComparisonSummary, "thiếu dữ liệu");
+        StringAssert.Contains(model.ComparisonSummary, "xấp xỉ");
+        Assert.IsTrue(model.ComparisonRows.All(row => row.Delta == "—"));
     }
 
     [TestMethod]
