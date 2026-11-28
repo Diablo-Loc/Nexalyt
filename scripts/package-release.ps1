@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$DotNetRoot = 'C:\Program Files\dotnet',
-    [string]$GamingSourceDirectory = 'C:\Program Files\Nexalyt\ui\gaming',
+    [Parameter(Mandatory)][string]$GamingSourceDirectory,
     [Parameter(Mandatory)][string]$PawnIOInstaller,
     [string]$Compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
     [switch]$OwnedTrial
