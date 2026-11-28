@@ -21,10 +21,13 @@ internal sealed class StorageEntry(string path, bool directory, long bytes, Date
     public bool CanSelect => !Directory && Assessment.CanRemove;
     public bool Selected { get => _selected; set { var selected = value && CanSelect; if (_selected == selected) { return; } _selected = selected; PropertyChanged?.Invoke(this, new(nameof(Selected))); } }
 }
-internal sealed class StorageDriveChoice(string root, string label)
+internal sealed class StorageDriveChoice(string root, string label, long total = 0, long available = 0, string volumeLabel = "")
 {
     public string Root { get; } = root;
     public string Label { get; } = label;
+    public string DisplayName => string.IsNullOrWhiteSpace(volumeLabel) ? Root : Root.TrimEnd('\\') + " " + volumeLabel;
+    public string SpaceText => total > 0 ? $"{MaintenanceInspection.Size(Math.Max(0, total - available))} / {MaintenanceInspection.Size(total)}" : Label;
+    public double UsedPercent => total > 0 ? Math.Clamp(100d * (total - available) / total, 0, 100) : 0;
     public bool Selected { get; set; }
 }
 internal sealed record StorageBudget(string Name, int Minutes);

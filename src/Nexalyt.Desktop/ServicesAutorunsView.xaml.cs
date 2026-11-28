@@ -6,8 +6,24 @@ namespace Nexalyt.Desktop;
 public partial class ServicesAutorunsView : UserControl
 {
     private readonly MaintenanceViewModel _model;
-    private void PageLayoutChanged(object sender, SizeChangedEventArgs args) { if (sender is Grid grid) { DeepStorageView.ArrangeWorkspace(grid); } }
-    internal ServicesAutorunsView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; }
+    private readonly HashSet<int> _loadedSections = [];
+    private async Task LoadSectionAsync()
+    {
+        if (_model is null || !IsLoaded || !_model.CanManage) { return; }
+        var index = ServiceSections.SelectedIndex;
+        if (!_loadedSections.Add(index)) { return; }
+        if (index == 0) { await _model.ReadServicesAsync(); }
+        else if (index == 1) { await _model.ReadAutorunsAsync(); }
+        else if (index == 2) { await _model.ReadTasksAsync(); }
+    }
+    private async void SectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (ReferenceEquals(args.Source, ServiceSections)) { await LoadSectionAsync(); }
+    }
+    private void ShowServiceProfile(object sender, RoutedEventArgs args) => ServiceProfilePopup.IsOpen = !ServiceProfilePopup.IsOpen;
+    private void ShowServiceRecovery(object sender, RoutedEventArgs args) => ServiceRecoveryPopup.IsOpen = !ServiceRecoveryPopup.IsOpen;
+    private void ShowTaskRecovery(object sender, RoutedEventArgs args) => TaskRecoveryPopup.IsOpen = !TaskRecoveryPopup.IsOpen;
+    internal ServicesAutorunsView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += async (_, _) => await LoadSectionAsync(); }
     private async void ReadServices(object sender, RoutedEventArgs e) => await _model.ReadServicesAsync();
     private async void ReadAutoruns(object sender, RoutedEventArgs e) => await _model.ReadAutorunsAsync();
     private async void ProfileChanged(object sender, SelectionChangedEventArgs e) { if (_model is not null && _model.CanManage) { await _model.LoadServiceProfileAsync(); } }

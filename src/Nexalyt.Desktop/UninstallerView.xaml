@@ -1,191 +1,96 @@
-<UserControl x:Class="Nexalyt.Desktop.UninstallerView" Foreground="#BCD0E4" FontWeight="Normal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Segoe UI" FontSize="13">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel>
-      <Grid SizeChanged="PageLayoutChanged">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="1.65*" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <Border Style="{DynamicResource DeepCard}" Margin="0">
-          <StackPanel>
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Content="Tải danh sách" Click="ReadApps" IsEnabled="{Binding CanManage}" Style="{DynamicResource ExpertPrimary}" />
-              <TextBlock Text="Gỡ ứng dụng &amp; đối chiếu phần dư" FontSize="21" FontWeight="SemiBold" Foreground="#EEF5FF" />
-            </DockPanel>
-            <TextBlock Text="Gỡ bằng công cụ chính thức của Windows. Nexalyt ghi nhận nguồn trước gỡ, kiểm tra lại và chỉ dọn tệp bạn xác nhận." Margin="0,5,0,12" />
-            <DockPanel Margin="0,0,0,10">
-              <TextBlock Text="Tìm ứng dụng" Margin="0,6,12,0" />
-              <TextBox Text="{Binding UninstallSearch, UpdateSourceTrigger=PropertyChanged}" Background="#132B42" Foreground="#EAF2FF" BorderBrush="#365873" Padding="8,5" AutomationProperties.Name="Tìm ứng dụng để gỡ" ToolTip="Tìm ứng dụng để gỡ" MinHeight="36" />
-            </DockPanel>
-            <Grid Height="220" MinHeight="150">
-              <DataGrid ItemsSource="{Binding UninstallApps}" SelectedItem="{Binding UninstallSelected, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource ExpertTable}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" EnableRowVirtualization="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Ứng dụng Advanced Uninstaller" ScrollViewer.CanContentScroll="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="UninstallerViewTable1">
-                <DataGrid.Resources>
-                  <Style TargetType="TextBlock">
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="TextWrapping" Value="NoWrap" />
-                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}" />
-                  </Style>
-                </DataGrid.Resources>
-                <DataGrid.Columns>
-                  <DataGridTextColumn Header="Ứng dụng" Binding="{Binding Name}" Width="2*" MinWidth="150" />
-                  <DataGridTextColumn Header="Phiên bản" Binding="{Binding Version}" Width="130" />
-                  <DataGridTextColumn Header="Nhà phát hành" Binding="{Binding Publisher}" Width="*" MinWidth="150" />
-                  <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="140" />
-                </DataGrid.Columns>
-              </DataGrid>
-              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,42,18,0" IsHitTestVisible="False">
-                <StackPanel.Style>
-                  <Style TargetType="StackPanel">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding Items.Count,ElementName=UninstallerViewTable1}" Value="0">
-                        <Setter Property="Visibility" Value="Visible" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </StackPanel.Style>
-                <TextBlock Text="Chưa có mục hiển thị" Foreground="#D1E5F5" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" />
-                <TextBlock Text="Tải dữ liệu hoặc điều chỉnh bộ lọc để xem kết quả." Foreground="#85A4BE" TextAlignment="Center" Margin="0,7,0,0" />
-              </StackPanel>
-            </Grid>
-            <Expander Header="Thông tin &amp; bằng chứng" IsExpanded="False" Margin="0,8,0,12">
-              <TextBlock Text="{Binding UninstallSelectedDetails}" Margin="0,10,0,10" />
-            </Expander>
-            <WrapPanel>
-              <Button Content="1. Ghi nhận ứng dụng" Click="Prepare" IsEnabled="{Binding CanUninstallPrepare}" Style="{DynamicResource Action}" />
-              <Button Content="2. Gỡ trong Windows" Click="OpenWindows" IsEnabled="{Binding CanUninstallOpen}" Style="{DynamicResource Action}" />
-              <Button Content="3. Tìm phần dư" Click="Review" IsEnabled="{Binding CanUninstallReview}" Style="{DynamicResource Action}" />
-              <Button Content="Dừng kiểm tra" Click="Cancel" IsEnabled="{Binding CanUninstallCancel}" Style="{DynamicResource Action}" />
-            </WrapPanel>
-            <TextBlock Text="{Binding UninstallStatus}" Foreground="#83E5EB" AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0" />
-          </StackPanel>
-        </Border>
-        <Border Style="{DynamicResource DeepCard}" Margin="12,0,0,0" Grid.Column="1">
-          <StackPanel>
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Content="Xem trước tệp đã chọn…" Click="Preview" IsEnabled="{Binding CanUninstallDelete}" Style="{DynamicResource Action}" />
-              <TextBlock Text="Phần còn lại được quan sát" FontSize="18" FontWeight="SemiBold" Foreground="#EEF5FF" />
-            </DockPanel>
-            <TextBlock Text="{Binding UninstallEvidence}" Margin="0,8,0,12" />
-            <Expander Header="Tệp · chỉ chọn mục bạn nhận biết" IsExpanded="True" Foreground="#D6EBFA">
-              <Grid Height="210" MinHeight="150">
-                <DataGrid ItemsSource="{Binding UninstallFiles}" Style="{DynamicResource ExpertTable}" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="UninstallerViewTable2">
-                  <DataGrid.Resources>
-                    <Style TargetType="TextBlock">
-                      <Setter Property="FontSize" Value="13" />
-                      <Setter Property="TextWrapping" Value="NoWrap" />
-                      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                      <Setter Property="VerticalAlignment" Value="Center" />
-                      <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}" />
-                    </Style>
-                  </DataGrid.Resources>
-                  <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Chọn" Width="50">
-                      <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                          <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" />
-                        </DataTemplate>
-                      </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Tệp" Binding="{Binding Path}" Width="*" MinWidth="150" IsReadOnly="True" />
-                    <DataGridTextColumn Header="Dung lượng" Binding="{Binding Size}" SortMemberPath="Bytes" Width="110" IsReadOnly="True" />
-                    <DataGridTextColumn Header="Bằng chứng / giới hạn" Binding="{Binding Reason}" Width="1.2*" IsReadOnly="True" MinWidth="140" />
-                  </DataGrid.Columns>
-                </DataGrid>
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,42,18,0" IsHitTestVisible="False">
-                  <StackPanel.Style>
-                    <Style TargetType="StackPanel">
-                      <Setter Property="Visibility" Value="Collapsed" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding Items.Count,ElementName=UninstallerViewTable2}" Value="0">
-                          <Setter Property="Visibility" Value="Visible" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </StackPanel.Style>
-                  <TextBlock Text="Chưa có tệp phần dư" Foreground="#D1E5F5" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" />
-                  <TextBlock Text="Ghi nhận ứng dụng, gỡ trong Windows rồi kiểm tra sau gỡ." Foreground="#85A4BE" TextAlignment="Center" Margin="0,7,0,0" />
-                </StackPanel>
-              </Grid>
-            </Expander>
-            <TextBlock Text="Dọn có bản sao mã hóa: theo từng khối, kho tối đa 4 GiB và giữ trống 256 MiB. Không sao lưu/xác minh được thì giữ nguyên. Không ghi đè khi khôi phục; không hoàn tác trình gỡ ứng dụng." Margin="0,8,0,6" />
-            <WrapPanel>
-              <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding UninstallFileBackups}" SelectedItem="{Binding UninstallFileBackup, Mode=TwoWay}" DisplayMemberPath="Label" MinWidth="320" MaxWidth="700" IsEnabled="{Binding CanManage}" AutomationProperties.Name="Chọn tệp để khôi phục" />
-              <Button Content="Khôi phục tệp đã chọn…" Click="RestoreFile" IsEnabled="{Binding CanRestoreUninstallFile}" Style="{DynamicResource Action}" />
-            </WrapPanel>
-            <Expander Header="Thư mục · chỉ xem, không xóa đệ quy" Foreground="#D6EBFA" Margin="0,10,0,0">
-              <Grid Height="160" MinHeight="150">
-                <DataGrid ItemsSource="{Binding UninstallFolders}" Style="{DynamicResource ExpertTable}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" ScrollViewer.CanContentScroll="True" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="UninstallerViewTable3">
-                  <DataGrid.Resources>
-                    <Style TargetType="TextBlock">
-                      <Setter Property="FontSize" Value="13" />
-                      <Setter Property="TextWrapping" Value="NoWrap" />
-                      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                      <Setter Property="VerticalAlignment" Value="Center" />
-                      <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}" />
-                    </Style>
-                  </DataGrid.Resources>
-                  <DataGrid.Columns>
-                    <DataGridTextColumn Header="Thư mục" Binding="{Binding Path}" Width="*" />
-                    <DataGridTextColumn Header="Logic đã đọc" Binding="{Binding Size}" Width="120" />
-                  </DataGrid.Columns>
-                </DataGrid>
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,42,18,0" IsHitTestVisible="False">
-                  <StackPanel.Style>
-                    <Style TargetType="StackPanel">
-                      <Setter Property="Visibility" Value="Collapsed" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding Items.Count,ElementName=UninstallerViewTable3}" Value="0">
-                          <Setter Property="Visibility" Value="Visible" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </StackPanel.Style>
-                  <TextBlock Text="Chưa có thư mục phần dư" Foreground="#D1E5F5" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" />
-                  <TextBlock Text="Danh sách chỉ đọc; không tự xóa thư mục." Foreground="#85A4BE" TextAlignment="Center" Margin="0,7,0,0" />
-                </StackPanel>
-              </Grid>
-            </Expander>
-            <Expander Header="Registry · chọn lọc, có bản khôi phục" Foreground="#D6EBFA" Margin="0,10,0,0">
-              <StackPanel>
-                <TextBlock Text="HKCU / HKLM · Registry 32/64-bit. Chỉ chọn giá trị đã ghi nhận trước gỡ, không đổi và liên kết trực tiếp với InstallLocation. HKLM xin UAC riêng; có bản khôi phục trước khi đổi. Không xóa cây Registry hay thành phần dùng chung." Margin="0,7,0,7" />
-                <ItemsControl ItemsSource="{Binding UninstallRegistry}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <StackPanel Margin="0,5">
-                        <CheckBox Content="{Binding Key}" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding Eligible}" Foreground="#DCEBFA" />
-                        <TextBlock Text="{Binding Reason}" Margin="22,2,0,0" />
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Text="Bản khôi phục Registry còn lưu" Margin="0,10,0,5" />
-                <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding UninstallRecoveries}" SelectedItem="{Binding UninstallRecovery, Mode=TwoWay}" DisplayMemberPath="Label" IsEnabled="{Binding CanManage}" MinWidth="320" HorizontalAlignment="Left" AutomationProperties.Name="Chọn bản khôi phục Registry" />
-                <WrapPanel Margin="0,8,0,0">
-                  <Button Content="Xem trước Registry đã chọn…" Click="PreviewRegistry" IsEnabled="{Binding CanUninstallRegistry}" Style="{DynamicResource Action}" />
-                  <Button Content="Khôi phục bản đã chọn…" Click="RestoreRegistry" IsEnabled="{Binding CanRestoreUninstallRegistry}" Style="{DynamicResource Action}" />
-                </WrapPanel>
-              </StackPanel>
-            </Expander>
-          </StackPanel>
-        </Border>
+<UserControl x:Class="Nexalyt.Desktop.UninstallerView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#BCD0E4" UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Segoe UI" FontSize="13">
+  <UserControl.Resources>
+    <LinearGradientBrush x:Key="UninstallModeActive" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#0B4C60" Offset="0"/><GradientStop Color="#27345D" Offset="1"/></LinearGradientBrush>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="11"/><Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Border Background="{TemplateBinding Background}" CornerRadius="5"><Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}" Value="{Binding Value,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+        <Track.DecreaseRepeatButton><RepeatButton x:Name="PageBefore" Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+        <Track.Thumb><Thumb x:Name="ScrollThumb" MinHeight="18" MinWidth="0"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="ScrollHandle" Background="#42657B" CornerRadius="5" Margin="2"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ScrollHandle" Property="Background" Value="#70BACB"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="ScrollHandle" Property="Background" Value="#35D3DF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+        <Track.IncreaseRepeatButton><RepeatButton x:Name="PageAfter" Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+      </Track></Border><ControlTemplate.Triggers><Trigger Property="Orientation" Value="Vertical"><Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="True"/></Trigger><Trigger Property="Orientation" Value="Horizontal"><Setter TargetName="ScrollThumb" Property="MinHeight" Value="0"/><Setter TargetName="ScrollThumb" Property="MinWidth" Value="18"/><Setter TargetName="PageBefore" Property="Command" Value="{x:Static ScrollBar.PageLeftCommand}"/><Setter TargetName="PageAfter" Property="Command" Value="{x:Static ScrollBar.PageRightCommand}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+      <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="11"/></Trigger></Style.Triggers>
+    </Style>
+    <Style x:Key="AppCell" TargetType="DataGridCell"><Setter Property="Foreground" Value="#DAE6F2"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Padding="10,5" Background="{TemplateBinding Background}" ClipToBounds="True"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#174354"/><Setter Property="Foreground" Value="#E4FBFF"/></Trigger></Style.Triggers></Style>
+    <Style x:Key="UninstallMode" TargetType="RadioButton"><Setter Property="Foreground" Value="#9CB5C9"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="ModeBorder" Background="#122A3D" BorderBrush="#2F4B60" BorderThickness="1" CornerRadius="8" Padding="15,9" Margin="0,0,8,0"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="ModeBorder" Property="Background" Value="{StaticResource UninstallModeActive}"/><Setter TargetName="ModeBorder" Property="BorderBrush" Value="#36D1DF"/><Setter Property="Foreground" Value="#9EF4FF"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ModeBorder" Property="BorderBrush" Value="#6ED8E6"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ModeBorder" Property="BorderBrush" Value="White"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+  </UserControl.Resources>
+  <Grid Margin="0,4,0,0" SizeChanged="PageLayoutChanged">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+
+      <WrapPanel Grid.ColumnSpan="2" HorizontalAlignment="Left" VerticalAlignment="Center"><RadioButton x:Name="ApplicationsChoice" Click="ShowApps" GroupName="UninstallWorkspace" IsChecked="True" Style="{StaticResource UninstallMode}"><StackPanel Orientation="Horizontal"><Path Width="15" Height="15" Data="M1,1 H6 V6 H1 Z M10,1 H15 V6 H10 Z M1,10 H6 V15 H1 Z M10,10 H15 V15 H10 Z" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.3" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Ứng dụng" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=RadioButton}}" FontWeight="SemiBold"/></StackPanel></RadioButton><RadioButton x:Name="ResidueChoice" Click="ShowResidue" GroupName="UninstallWorkspace" Style="{StaticResource UninstallMode}"><StackPanel Orientation="Horizontal"><Path Width="16" Height="16" Data="M1,2 H10 M1,6 H7 M1,10 H5 M10,8 A4,4 0 1 1 10,16 A4,4 0 1 1 10,8 M13,15 L17,19" Stretch="Uniform" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.4" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Phần dư" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=RadioButton}}" FontWeight="SemiBold"/></StackPanel></RadioButton><Button x:Name="RecoveryButton" Click="ShowRecovery" Style="{DynamicResource Action}" Background="#211F39" BorderBrush="#554775" Padding="15,9" Margin="0"><StackPanel Orientation="Horizontal"><Path Width="16" Height="16" Data="M2,7 A7,7 0 1 1 2,13 M1,2 V7 H6 M9,5 V10 L12,12" Stretch="Uniform" Stroke="#C5A7F2" StrokeThickness="1.5" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Khôi phục" Foreground="#D6C1F5" FontWeight="SemiBold"/></StackPanel></Button></WrapPanel>
+    </Grid>
+    <Grid Grid.Row="1" x:Name="ApplicationsPane"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="AppDetailColumn" Width="320"/></Grid.ColumnDefinitions>
+      <Border Style="{DynamicResource DeepCard}" Padding="14" VerticalAlignment="Stretch"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="26"/></Grid.RowDefinitions>
+        <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid Margin="0,0,12,0"><TextBox Text="{Binding UninstallSearch,UpdateSourceTrigger=PropertyChanged}" Height="38" MinHeight="0" Padding="12,5" AutomationProperties.Name="Tìm tên ứng dụng hoặc nhà phát hành"/><TextBlock Text="Tìm ứng dụng hoặc nhà phát hành…" Foreground="#7898B0" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding UninstallSearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+          <Button Grid.Column="1" Content="Làm mới" Click="ReadApps" IsEnabled="{Binding CanManage}" Style="{DynamicResource Action}" Margin="0"/>
+        </Grid>
+        <Grid Grid.Row="1"><DataGrid x:Name="UninstallerViewTable1" ItemsSource="{Binding UninstallApps}" SelectedItem="{Binding UninstallSelected,Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource ExpertTable}" CellStyle="{StaticResource AppCell}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" RowHeight="44" ColumnHeaderHeight="36" AutomationProperties.Name="Danh sách ứng dụng đã đăng ký">
+          <DataGrid.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}"/></Style></DataGrid.Resources>
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="Ứng dụng" Width="2*" MinWidth="150" SortMemberPath="Name"><DataGridTemplateColumn.CellTemplate><DataTemplate><Grid ToolTip="{Binding Name}"><Grid.ColumnDefinitions><ColumnDefinition Width="29"/><ColumnDefinition/></Grid.ColumnDefinitions><Border Width="22" Height="22" CornerRadius="5" Background="#25425D" HorizontalAlignment="Left"><Path Data="M1,1 H6 V6 H1 Z M9,1 H14 V6 H9 Z M1,9 H6 V14 H1 Z M9,9 H14 V14 H9 Z" Width="12" Height="12" Stretch="Uniform" Stroke="#78CADC" StrokeThickness="1"/></Border><TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold"/></Grid></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+            <DataGridTextColumn Header="Nhà phát hành" Binding="{Binding Publisher}" Width="*" MinWidth="100"/>
+            <DataGridTextColumn Header="Phiên bản" Binding="{Binding Version}" Width="105"/>
+            <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="115"/>
+          </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock x:Name="AppEmptyText" Text="Đang chờ danh sách ứng dụng…" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="18,40,18,0" IsHitTestVisible="False"/>
+        </Grid>
+        <TextBlock Grid.Row="2" Text="{Binding Items.Count,ElementName=UninstallerViewTable1,StringFormat={}{0:N0} mục đang hiển thị · nguồn Win32}" FontSize="11" Foreground="#809FB8" VerticalAlignment="Bottom"/>
+      </Grid></Border>
+      <Border Grid.Column="1" Style="{DynamicResource DeepCard}" Padding="18" Margin="12,0,0,0" VerticalAlignment="Stretch"><Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+          <Border Width="48" Height="48" CornerRadius="12" Background="#173E53" HorizontalAlignment="Left" Margin="0,0,0,14"><Path Data="M1,1 H7 V7 H1 Z M11,1 H17 V7 H11 Z M1,11 H7 V17 H1 Z M11,11 H17 V17 H11 Z" Width="25" Height="25" Stretch="Uniform" Stroke="#4BDBE7" StrokeThickness="1.2"/></Border>
+          <TextBlock Text="{Binding UninstallSelected.Name,TargetNullValue=Chọn ứng dụng,FallbackValue=Chọn ứng dụng}" FontSize="21" FontWeight="SemiBold" Foreground="#F0F7FF" Margin="0,0,0,8"/>
+          <TextBlock Text="{Binding UninstallSelected.Publisher}" Foreground="#98BACF"/>
+          <TextBlock Text="{Binding UninstallSelected.Version}" FontSize="12" Margin="0,5,0,0"/>
+          <Border Height="1" Background="#294055" Margin="0,16"/>
+          <TextBlock Text="Gỡ có kiểm soát" Foreground="#6EE0D8" FontWeight="SemiBold"/>
+          <TextBlock Text="Ghi nhận trước khi mở Windows để bạn xác nhận gỡ. Sau đó quay lại kiểm tra tệp và Registry còn lại." FontSize="12" Margin="0,7,0,0"/>
+          <Expander Header="Thông tin ứng dụng" Margin="0,10,0,0"><TextBlock Text="{Binding UninstallSelectedDetails}" FontSize="11"/></Expander>
+        </StackPanel></ScrollViewer>
+        <StackPanel Grid.Row="1" Margin="0,14,0,0">
+          <TextBlock Text="{Binding UninstallTrackedName}" Foreground="#BFA7EF" FontSize="11" Margin="0,0,0,10"/>
+          <Button Content="Gỡ ứng dụng…" Click="BeginUninstall" IsEnabled="{Binding CanUninstallPrepare}" Style="{DynamicResource ExpertPrimary}" Margin="0,0,0,8" ToolTip="Ghi nhận trước gỡ rồi mở Installed Apps của Windows. Bạn tự xác nhận việc gỡ."/>
+          <Button Content="Kiểm tra sau gỡ" Click="Review" IsEnabled="{Binding CanUninstallReview}" Style="{DynamicResource Action}" Margin="0"/>
+        </StackPanel>
+      </Grid></Border>
+    </Grid>
+    <Grid Grid.Row="1" x:Name="ResiduePane" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+      <Border Style="{DynamicResource DeepCard}" Padding="14,10" Margin="0,0,0,10"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="{Binding UninstallTrackedName}" Foreground="#DFD1FF" FontWeight="SemiBold"/><TextBlock Text="Chọn từng mục có bằng chứng. Tệp, Registry và thư mục được xử lý riêng." FontSize="12" Margin="0,4,0,0"/></StackPanel><Button Grid.Column="1" Content="Kiểm tra lại" Click="Review" IsEnabled="{Binding CanUninstallReview}" Style="{DynamicResource ExpertPrimary}" Margin="12,0,0,0"/></Grid></Border>
+      <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
+        <Border Style="{DynamicResource DeepCard}" Padding="12" VerticalAlignment="Stretch"><TabControl Background="Transparent" BorderThickness="0">
+          <TabItem><TabItem.Header><TextBlock Text="{Binding UninstallFiles.Count,StringFormat=Tệp ({0})}"/></TabItem.Header><Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <DataGrid x:Name="UninstallerViewTable2" ItemsSource="{Binding UninstallFiles}" Style="{DynamicResource ExpertTable}" CellStyle="{StaticResource AppCell}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"><DataGrid.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}"/><Setter Property="VerticalAlignment" Value="Center"/></Style></DataGrid.Resources><DataGrid.Columns>
+              <DataGridTemplateColumn Header="" Width="40"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Selected,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+              <DataGridTextColumn Header="Tệp" Binding="{Binding Path}" Width="*" MinWidth="140" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Dung lượng" Binding="{Binding Size}" Width="110" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Bằng chứng" Binding="{Binding Reason}" Width="*" IsReadOnly="True"/>
+            </DataGrid.Columns></DataGrid>
+            <TextBlock Text="Chưa có tệp phần dư được xác nhận" Foreground="#88A8BE" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="16,40,16,0" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding UninstallFiles.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+            <Button Grid.Row="1" Content="Xem trước &amp; dọn tệp…" Click="Preview" IsEnabled="{Binding CanUninstallDelete}" Style="{DynamicResource ExpertPrimary}" HorizontalAlignment="Right" Margin="0,10,0,0"/>
+          </Grid></TabItem>
+          <TabItem><TabItem.Header><TextBlock Text="{Binding UninstallRegistry.Count,StringFormat=Registry ({0})}"/></TabItem.Header><Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><TextBlock Text="Chọn một giá trị đủ bằng chứng. HKLM có xác nhận UAC riêng." FontSize="12" Margin="0,4,0,10"/><ItemsControl ItemsSource="{Binding UninstallRegistry}"><ItemsControl.ItemTemplate><DataTemplate><Border Background="#10273A" BorderBrush="#29465C" BorderThickness="1" CornerRadius="7" Padding="12" Margin="0,0,0,8"><StackPanel><CheckBox Content="{Binding Key}" IsChecked="{Binding Selected,Mode=TwoWay}" IsEnabled="{Binding Eligible}"/><TextBlock Text="{Binding Reason}" Margin="25,6,0,0" FontSize="12"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></ScrollViewer>
+            <Button Grid.Row="1" Content="Xem trước Registry…" Click="PreviewRegistry" IsEnabled="{Binding CanUninstallRegistry}" Style="{DynamicResource ExpertPrimary}" HorizontalAlignment="Right" Margin="0,10,0,0"/>
+          </Grid></TabItem>
+          <TabItem><TabItem.Header><TextBlock Text="{Binding UninstallFolders.Count,StringFormat=Thư mục ({0})}"/></TabItem.Header><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions><TextBlock Text="Chỉ xem dung lượng đã quan sát. Không xóa thư mục đệ quy." FontSize="12" Margin="0,4,0,10"/><DataGrid Grid.Row="1" x:Name="UninstallerViewTable3" ItemsSource="{Binding UninstallFolders}" Style="{DynamicResource ExpertTable}" CellStyle="{StaticResource AppCell}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"><DataGrid.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}"/><Setter Property="VerticalAlignment" Value="Center"/></Style></DataGrid.Resources><DataGrid.Columns><DataGridTextColumn Header="Thư mục" Binding="{Binding Path}" Width="*"/><DataGridTextColumn Header="Logic đã đọc" Binding="{Binding Size}" Width="120"/></DataGrid.Columns></DataGrid></Grid></TabItem>
+        </TabControl></Border>
+        <Border Grid.Column="1" Style="{DynamicResource DeepCard}" Padding="16" Margin="12,0,0,0" VerticalAlignment="Stretch"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><TextBlock Text="Kết quả &amp; bằng chứng" Style="{DynamicResource Title}"/><TextBlock Text="{Binding UninstallEvidence}" FontSize="12" Margin="0,12,0,0"/><Border Height="1" Background="#294055" Margin="0,16"/><TextBlock Text="Khôi phục có điều kiện" Foreground="#68DCD9" FontWeight="SemiBold"/><TextBlock Text="Tệp phải có bản sao đã xác minh trước khi dọn. Registry lưu trạng thái gốc. Không hoàn tác trình gỡ ứng dụng." FontSize="12" Margin="0,7,0,0"/></StackPanel></ScrollViewer></Border>
       </Grid>
-      <Border Style="{DynamicResource DeepCard}" Margin="0,12,0,0">
-        <Expander Header="Nguồn, phạm vi &amp; giới hạn" Foreground="#BDD4EA">
-          <StackPanel Margin="0,10,0,0">
-            <TextBlock Text="{Binding UninstallScope}" />
-            <TextBlock Text="{Binding JournalStatus}" Margin="0,10,0,0" />
-            <TextBlock Text="Chỉ khôi phục tệp đã có bản sao xác minh. Không xóa thư mục/cây Registry; không hoàn tác trình gỡ ứng dụng. Windows/nhà cung cấp quản lý việc gỡ và UAC của trình gỡ. Không chạy UninstallString, script hay lệnh tự do." Margin="0,10,0,0" />
-            <TextBlock Text="{Binding CleanupDetails}" Margin="0,10,0,0" />
-          </StackPanel>
-        </Expander>
-      </Border>
-    </StackPanel>
-  </ScrollViewer>
+    </Grid>
+    <Border Grid.Row="2" Style="{DynamicResource DeepCard}" Padding="12,9" Margin="0,10,0,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{Binding UninstallStatus}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding UninstallStatus}" Foreground="#7EDBE4" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/><Button Grid.Column="1" Content="Dừng kiểm tra" Click="Cancel" IsEnabled="{Binding CanUninstallCancel}" Style="{DynamicResource Action}" Margin="10,0,8,0" Padding="10,6"/><Button Grid.Column="2" x:Name="UninstallDetailButton" Content="Chi tiết" Click="ShowDetails" Style="{DynamicResource Action}" Margin="0" Padding="10,6"/></Grid></Border>
+    <Popup x:Name="RecoveryPopup" PlacementTarget="{Binding ElementName=RecoveryButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"><Border Background="#102236" BorderBrush="#396079" BorderThickness="1" CornerRadius="12" Padding="20" Width="500" MaxHeight="500" Margin="0,8,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+      <TextBlock Text="Khôi phục phần đã dọn" Style="{DynamicResource Title}"/><TextBlock Text="Chỉ dùng bản sao đã lưu; không cài lại ứng dụng." FontSize="12" Margin="0,6,0,16"/>
+      <TextBlock Text="Tệp" Foreground="#6DDDE5" FontWeight="SemiBold"/><TextBlock Text="Chưa có bản sao tệp đã dọn." FontSize="12"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding UninstallFileBackups.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock><ComboBox ItemsSource="{Binding UninstallFileBackups}" SelectedItem="{Binding UninstallFileBackup,Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" Margin="0,7,0,8" AutomationProperties.Name="Chọn bản sao tệp"/><Button Content="Khôi phục tệp…" Click="RestoreFile" IsEnabled="{Binding CanRestoreUninstallFile}" Style="{DynamicResource Action}" HorizontalAlignment="Right"/>
+      <TextBlock Text="Registry" Foreground="#BEA5F0" FontWeight="SemiBold" Margin="0,12,0,0"/><TextBlock Text="Chưa có bản khôi phục Registry." FontSize="12"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding UninstallRecoveries.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock><ComboBox ItemsSource="{Binding UninstallRecoveries}" SelectedItem="{Binding UninstallRecovery,Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" Margin="0,7,0,8" AutomationProperties.Name="Chọn bản khôi phục Registry"/><Button Content="Khôi phục Registry…" Click="RestoreRegistry" IsEnabled="{Binding CanRestoreUninstallRegistry}" Style="{DynamicResource Action}" HorizontalAlignment="Right"/>
+      <TextBlock Text="Không ghi đè dữ liệu mới. Nếu trạng thái đã thay đổi, Nexalyt sẽ từ chối khôi phục." FontSize="11" Margin="0,10,0,0"/>
+    </StackPanel></ScrollViewer></Border></Popup>
+    <Popup x:Name="UninstallDetailPopup" PlacementTarget="{Binding ElementName=UninstallDetailButton}" Placement="Top" StaysOpen="False" AllowsTransparency="True"><Border Background="#102236" BorderBrush="#396079" BorderThickness="1" CornerRadius="12" Padding="20" Width="600" MaxHeight="470" Margin="0,0,0,8"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+      <TextBlock Text="Nguồn &amp; giới hạn" Style="{DynamicResource Title}"/><TextBlock Text="{Binding UninstallScope}" FontSize="12" Margin="0,12,0,0"/><TextBlock Text="{Binding JournalStatus}" FontSize="12" Foreground="#DFC184" Margin="0,12,0,0"/><TextBlock Text="{Binding CleanupDetails}" FontSize="12" Margin="0,12,0,0"/>
+      <TextBlock Text="Danh sách Win32 không bao phủ đầy đủ Store/portable. Chỉ dọn mục có bằng chứng; không xóa thư mục, cây Registry hoặc thành phần dùng chung." FontSize="12" Margin="0,12,0,0"/>
+      <Expander Header="Thao tác từng bước"><WrapPanel><Button Content="Ghi nhận trước gỡ" Click="Prepare" IsEnabled="{Binding CanUninstallPrepare}" Style="{DynamicResource Action}"/><Button Content="Mở Installed Apps" Click="OpenWindows" IsEnabled="{Binding CanUninstallOpen}" Style="{DynamicResource Action}"/></WrapPanel></Expander>
+    </StackPanel></ScrollViewer></Border></Popup>
+  </Grid>
 </UserControl>

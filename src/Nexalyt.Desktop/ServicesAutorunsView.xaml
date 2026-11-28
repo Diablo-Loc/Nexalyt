@@ -1,31 +1,38 @@
-<UserControl x:Class="Nexalyt.Desktop.ServicesAutorunsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#BCD0E4" UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Segoe UI" FontSize="13">
-  <TabControl Background="Transparent" BorderThickness="0">
-    <TabItem Header="Dịch vụ">
-      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel>
-          <Grid SizeChanged="PageLayoutChanged">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="1.65*" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <Border Style="{DynamicResource DeepCard}" Margin="0">
-              <StackPanel>
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Tải dịch vụ" Click="ReadServices" Style="{DynamicResource ExpertPrimary}" IsEnabled="{Binding CanManage}" />
-                  <TextBlock Text="Dịch vụ Windows" FontSize="21" FontWeight="SemiBold" Foreground="#EEF5FF" />
-                </DockPanel>
-                <TextBlock Text="Hiểu vai trò trước khi thay đổi. Kiểm kê chỉ đọc; chỉ chạy/dừng hoặc đổi cấu hình sau khi bạn xem trước và xác nhận." Margin="0,5,0,12" />
-                <WrapPanel>
-                  <ComboBox ItemsSource="{Binding ServiceProfiles}" SelectedItem="{Binding ServiceProfile, Mode=TwoWay}" SelectionChanged="ProfileChanged" Style="{DynamicResource Nexalyt.MetricSelector}" Width="150" Margin="0,0,12,8" IsEnabled="{Binding CanManage}" AutomationProperties.Name="Chế độ quản lý dịch vụ" />
-                  <TextBox Text="{Binding ServiceSearch, UpdateSourceTrigger=PropertyChanged}" Background="#132B42" Foreground="#EAF2FF" BorderBrush="#365873" Padding="8,5" Width="300" Margin="0,0,0,8" AutomationProperties.Name="Tìm dịch vụ theo tên hoặc nhà phát hành" ToolTip="Tìm dịch vụ theo tên hoặc nhà phát hành" MinHeight="36" />
-                </WrapPanel>
-                <TextBlock Text="{Binding ServiceProfileNote}" Margin="0,0,0,10" Foreground="#87E6ED" />
-                <Grid Height="270" MinHeight="150">
-                  <DataGrid ItemsSource="{Binding Services}" SelectedItem="{Binding ServiceSelected, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource ExpertTable}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" EnableRowVirtualization="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Danh sách dịch vụ SCM" ScrollViewer.CanContentScroll="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="ServicesAutorunsViewTable1">
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Nexalyt.Desktop.ServicesAutorunsView" Foreground="#BCD0E4" UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Segoe UI" FontSize="13">
+<UserControl.Resources><Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="11" /><Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Border Background="{TemplateBinding Background}" CornerRadius="5"><Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}" Value="{Binding Value,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+        <Track.DecreaseRepeatButton><RepeatButton x:Name="PageBefore" Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" /></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+        <Track.Thumb><Thumb x:Name="ScrollThumb" MinHeight="18" MinWidth="0"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="ScrollHandle" Background="#42657B" CornerRadius="5" Margin="2" /><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ScrollHandle" Property="Background" Value="#70BACB" /></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="ScrollHandle" Property="Background" Value="#35D3DF" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+        <Track.IncreaseRepeatButton><RepeatButton x:Name="PageAfter" Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" /></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+      </Track></Border><ControlTemplate.Triggers><Trigger Property="Orientation" Value="Vertical"><Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="True" /></Trigger><Trigger Property="Orientation" Value="Horizontal"><Setter TargetName="ScrollThumb" Property="MinHeight" Value="0" /><Setter TargetName="ScrollThumb" Property="MinWidth" Value="18" /><Setter TargetName="PageBefore" Property="Command" Value="{x:Static ScrollBar.PageLeftCommand}" /><Setter TargetName="PageAfter" Property="Command" Value="{x:Static ScrollBar.PageRightCommand}" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+      <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto" /><Setter Property="Height" Value="11" /></Trigger></Style.Triggers>
+    </Style>
+
+<Style x:Key="ServiceCell" TargetType="DataGridCell"><Setter Property="Foreground" Value="#D7E6F2" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Background" Value="Transparent" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="9,4" ClipToBounds="True"><ContentPresenter VerticalAlignment="Center" /></Border></ControlTemplate></Setter.Value></Setter><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#F4FDFF" /></Trigger></Style.Triggers></Style>
+
+<LinearGradientBrush x:Key="ServiceDetailFill" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#152B42" Offset="0" /><GradientStop Color="#0C1B2B" Offset="1" /></LinearGradientBrush>
+<Style x:Key="ServiceState" TargetType="Border"><Setter Property="Background" Value="#23384A" /><Setter Property="CornerRadius" Value="9" /><Setter Property="Padding" Value="8,3" /><Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="VerticalAlignment" Value="Center" /><Style.Triggers><DataTrigger Binding="{Binding Status}" Value="Đang chạy"><Setter Property="Background" Value="#105344" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="Tạm dừng"><Setter Property="Background" Value="#654D22" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="Đang chuyển trạng thái / chưa đọc"><Setter Property="Background" Value="#4D385A" /></DataTrigger></Style.Triggers></Style>
+<Style x:Key="ServiceStateText" TargetType="TextBlock"><Setter Property="Foreground" Value="#A4B6C8" /><Setter Property="FontSize" Value="11" /><Setter Property="TextWrapping" Value="NoWrap" /><Style.Triggers><DataTrigger Binding="{Binding Status}" Value="Đang chạy"><Setter Property="Foreground" Value="#88E6C1" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="Tạm dừng"><Setter Property="Foreground" Value="#F0D18B" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="Đang chuyển trạng thái / chưa đọc"><Setter Property="Foreground" Value="#D0B1E7" /></DataTrigger></Style.Triggers></Style>
+<Style x:Key="ServiceModeText" TargetType="TextBlock"><Setter Property="Foreground" Value="#AAC6E7" /><Setter Property="TextWrapping" Value="NoWrap" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="ToolTip" Value="{Binding Mode}" /><Style.Triggers><DataTrigger Binding="{Binding Start}" Value="2"><Setter Property="Foreground" Value="#7DCAED" /></DataTrigger><DataTrigger Binding="{Binding Start}" Value="4"><Setter Property="Foreground" Value="#C3A6D9" /></DataTrigger></Style.Triggers></Style>
+<LinearGradientBrush x:Key="ServiceRowSelected" StartPoint="0,0.5" EndPoint="1,0.5"><GradientStop Color="#155266" Offset="0" /><GradientStop Color="#18384F" Offset="1" /></LinearGradientBrush>
+<Style x:Key="ServiceRow" TargetType="DataGridRow"><Setter Property="Background" Value="#0D1E2E" /><Setter Property="MinHeight" Value="38" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridRow"><Grid Background="{TemplateBinding Background}" SnapsToDevicePixels="True"><Border BorderBrush="#203B50" BorderThickness="0,0,0,1" /><DataGridCellsPresenter /><Border x:Name="SelectedEdge" Width="3" HorizontalAlignment="Left" Background="#47E1EE" Visibility="Collapsed" /></Grid><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="SelectedEdge" Property="Visibility" Value="Visible" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter><Style.Triggers><Trigger Property="AlternationIndex" Value="1"><Setter Property="Background" Value="#112536" /></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#163347" /></Trigger><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{StaticResource ServiceRowSelected}" /><Setter Property="Foreground" Value="#F2FCFF" /></Trigger></Style.Triggers></Style>
+<Style x:Key="TaskEnabledPill" TargetType="Border"><Setter Property="Background" Value="#29394E" /><Setter Property="Padding" Value="9,4" /><Setter Property="CornerRadius" Value="9" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="HorizontalAlignment" Value="Left" /><Style.Triggers><DataTrigger Binding="{Binding Enabled}" Value="True"><Setter Property="Background" Value="#125044" /></DataTrigger></Style.Triggers></Style>
+<Style x:Key="TaskEnabledText" TargetType="TextBlock"><Setter Property="Text" Value="Đang tắt" /><Setter Property="Foreground" Value="#B7C6D9" /><Setter Property="FontSize" Value="11" /><Setter Property="TextWrapping" Value="NoWrap" /><Style.Triggers><DataTrigger Binding="{Binding Enabled}" Value="True"><Setter Property="Text" Value="Đang bật" /><Setter Property="Foreground" Value="#8DE8C5" /></DataTrigger></Style.Triggers></Style>
+<Style x:Key="TaskScopePill" TargetType="Border"><Setter Property="Background" Value="#3E3443" /><Setter Property="Padding" Value="9,4" /><Setter Property="CornerRadius" Value="9" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="HorizontalAlignment" Value="Left" /><Style.Triggers><DataTrigger Binding="{Binding CanToggle}" Value="True"><Setter Property="Background" Value="#124B58" /></DataTrigger></Style.Triggers></Style>
+<Style x:Key="TaskScopeText" TargetType="TextBlock"><Setter Property="Text" Value="Chỉ xem" /><Setter Property="Foreground" Value="#DFC4D4" /><Setter Property="FontSize" Value="11" /><Setter Property="TextWrapping" Value="NoWrap" /><Style.Triggers><DataTrigger Binding="{Binding CanToggle}" Value="True"><Setter Property="Text" Value="Có thể đổi" /><Setter Property="Foreground" Value="#79E4EB" /></DataTrigger></Style.Triggers></Style>
+<Style x:Key="TaskDetailField" TargetType="TextBox"><Setter Property="IsReadOnly" Value="True" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="Background" Value="#0C1E2E" /><Setter Property="Foreground" Value="#C6DDEC" /><Setter Property="Padding" Value="10,8" /><Setter Property="BorderBrush" Value="#29465D" /><Setter Property="Margin" Value="0,0,0,10" /><Setter Property="HorizontalScrollBarVisibility" Value="Disabled" /></Style>
+<Style x:Key="AutorunPill" TargetType="Border"><Setter Property="Background" Value="#29394E" /><Setter Property="Padding" Value="8,4" /><Setter Property="CornerRadius" Value="9" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="HorizontalAlignment" Value="Left" /><Style.Triggers><DataTrigger Binding="{Binding State}" Value="Đang bật"><Setter Property="Background" Value="#125044" /></DataTrigger><DataTrigger Binding="{Binding State}" Value="Một phần"><Setter Property="Background" Value="#5B4725" /></DataTrigger><DataTrigger Binding="{Binding State}" Value="Thiếu quyền / một phần"><Setter Property="Background" Value="#5B4725" /></DataTrigger><DataTrigger Binding="{Binding State}" Value="Chạy một lần · chỉ đọc"><Setter Property="Background" Value="#363252" /></DataTrigger></Style.Triggers></Style>
+<Style x:Key="AutorunStateText" TargetType="TextBlock"><Setter Property="Foreground" Value="#B6C8D9" /><Setter Property="FontSize" Value="11" /><Setter Property="TextWrapping" Value="NoWrap" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /><Style.Triggers><DataTrigger Binding="{Binding State}" Value="Đang bật"><Setter Property="Foreground" Value="#91E8C6" /></DataTrigger><DataTrigger Binding="{Binding State}" Value="Một phần"><Setter Property="Foreground" Value="#F0CE89" /></DataTrigger><DataTrigger Binding="{Binding State}" Value="Thiếu quyền / một phần"><Setter Property="Foreground" Value="#F0CE89" /></DataTrigger><DataTrigger Binding="{Binding State}" Value="Chạy một lần · chỉ đọc"><Setter Property="Foreground" Value="#C6B5EF" /></DataTrigger></Style.Triggers></Style>
+<Style x:Key="AutorunAccess" TargetType="TextBlock"><Setter Property="Text" Value="Chỉ xem" /><Setter Property="Foreground" Value="#D3B6C8" /><Setter Property="FontSize" Value="11" /><Setter Property="TextWrapping" Value="NoWrap" /><Style.Triggers><DataTrigger Binding="{Binding Supported.CanToggle}" Value="True"><Setter Property="Text" Value="Có thể đổi" /><Setter Property="Foreground" Value="#76DEE8" /></DataTrigger></Style.Triggers></Style>
+</UserControl.Resources>
+<Grid><TabControl x:Name="ServiceSections" Background="Transparent" BorderThickness="0" SelectionChanged="SectionChanged">
+
+<TabItem><TabItem.Header><StackPanel Orientation="Horizontal"><Path Width="16" Height="16" Stretch="Uniform" Data="M3,1 H13 L15,4 V14 H1 V4 Z M4,5 H12 M4,9 H12 M4,12 H9" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,8,0" /><TextBlock Text="Dịch vụ" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=TabItem}}" FontWeight="SemiBold" /></StackPanel></TabItem.Header><Grid Margin="0,4,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+<Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition MinWidth="400" /><ColumnDefinition Width="10" /><ColumnDefinition Width="340" MinWidth="270" MaxWidth="620" /></Grid.ColumnDefinitions>
+<Border Style="{DynamicResource DeepCard}" Padding="14" VerticalAlignment="Stretch"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="24" /></Grid.RowDefinitions>
+<Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><Grid Margin="0,0,10,0"><TextBox Text="{Binding ServiceSearch,UpdateSourceTrigger=PropertyChanged}" Height="38" MinHeight="0" Padding="12,5" AutomationProperties.Name="Tìm dịch vụ" /><TextBlock Text="Tìm dịch vụ…" Foreground="#789AB2" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding ServiceSearch}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid><Button Grid.Column="1" Content="Làm mới" Click="ReadServices" IsEnabled="{Binding CanManage}" Style="{DynamicResource Action}" Margin="0" /></Grid>
+<Grid Grid.Row="1"><DataGrid ItemsSource="{Binding Services}" SelectedItem="{Binding ServiceSelected, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource ExpertTable}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" EnableRowVirtualization="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Danh sách dịch vụ SCM" ScrollViewer.CanContentScroll="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="ServicesAutorunsViewTable1" CellStyle="{StaticResource ServiceCell}" RowStyle="{StaticResource ServiceRow}" SelectionUnit="FullRow" RowHeight="38" ColumnHeaderHeight="36" CanUserDeleteRows="False" AlternationCount="2">
                     <DataGrid.Resources>
                       <Style TargetType="TextBlock">
                         <Setter Property="FontSize" Value="13" />
@@ -36,220 +43,119 @@
                       </Style>
                     </DataGrid.Resources>
                     <DataGrid.Columns>
-                      <DataGridTextColumn Header="Dịch vụ" Binding="{Binding Display}" Width="2*" MinWidth="150" />
-                      <DataGridTextColumn Header="Tên hệ thống" Binding="{Binding Name}" Width="140" />
-                      <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status}" Width="125" />
-                      <DataGridTextColumn Header="Khởi động" Binding="{Binding Mode}" Width="160" />
-                      <DataGridTextColumn Header="Nhà phát hành" Binding="{Binding Publisher}" Width="140" />
+                      <DataGridTemplateColumn Header="Dịch vụ" SortMemberPath="Display" Width="2*" MinWidth="160"><DataGridTemplateColumn.CellTemplate><DataTemplate><Grid ToolTip="{Binding Display}"><Grid.ColumnDefinitions><ColumnDefinition Width="26" /><ColumnDefinition /></Grid.ColumnDefinitions><Border Width="21" Height="23" CornerRadius="5" Background="#20394F" HorizontalAlignment="Left"><Path Width="13" Height="14" Data="M2,3 H15 V7 H2 Z M2,10 H15 V14 H2 Z M5,5 H6 M5,12 H6" Stretch="Uniform" Stroke="#6DCCDF" StrokeThickness="1.2" /></Border><TextBlock Grid.Column="1" Text="{Binding Display}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center" /></Grid></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                      <DataGridTextColumn Header="Tên hệ thống" Binding="{Binding Name}" Width="115" />
+                      <DataGridTemplateColumn Header="Trạng thái" Width="120"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border Style="{StaticResource ServiceState}"><StackPanel Orientation="Horizontal"><Ellipse Width="5" Height="5" Fill="{Binding Foreground,ElementName=ServiceStatusLabel}" VerticalAlignment="Center" Margin="0,0,6,0" /><TextBlock x:Name="ServiceStatusLabel" Text="{Binding Status}" Style="{StaticResource ServiceStateText}" /></StackPanel></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                      <DataGridTextColumn Header="Khởi động" Binding="{Binding Mode}" Width="125"><DataGridTextColumn.ElementStyle><StaticResource ResourceKey="ServiceModeText" /></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                      <DataGridTextColumn Header="Nhà phát hành" Binding="{Binding Publisher}" Width="115" />
                     </DataGrid.Columns>
                   </DataGrid>
-                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,42,18,0" IsHitTestVisible="False">
-                    <StackPanel.Style>
-                      <Style TargetType="StackPanel">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding Items.Count,ElementName=ServicesAutorunsViewTable1}" Value="0">
-                            <Setter Property="Visibility" Value="Visible" />
-                          </DataTrigger>
-                        </Style.Triggers>
+                  <TextBlock Text="Chưa có mục hiển thị. Kiểm tra bộ lọc hoặc Làm mới." HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18,40,18,0" TextAlignment="Center" Foreground="#8BA9BF" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Items.Count,ElementName=ServicesAutorunsViewTable1}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+<TextBlock Grid.Row="2" Text="{Binding Items.Count,ElementName=ServicesAutorunsViewTable1,StringFormat={}{0:N0} mục hiển thị}" FontSize="11" Foreground="#819FB7" VerticalAlignment="Bottom" />
+</Grid></Border>
+<Border Grid.Column="2" Style="{DynamicResource DeepCard}" Background="{StaticResource ServiceDetailFill}" BorderBrush="#34546E" Padding="18" Margin="0" VerticalAlignment="Stretch"><Grid><Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><Border Width="44" Height="44" CornerRadius="11" Background="#1A364B" HorizontalAlignment="Left" Margin="0,0,0,14"><Path Width="24" Height="24" Data="M2,3 H18 V9 H2 Z M2,13 H18 V19 H2 Z M5,6 H7 M5,16 H7" Stretch="Uniform" Stroke="#61D9E2" StrokeThickness="1.4" /></Border><TextBlock Text="{Binding ServiceSelected.Display,TargetNullValue=Chọn một mục,FallbackValue=Chọn một mục}" Foreground="#F1F7FF" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12" TextWrapping="Wrap" TextTrimming="None" /><Border Background="#282640" CornerRadius="8" Padding="9,4" HorizontalAlignment="Left" Margin="0,0,0,12"><TextBlock Text="{Binding ServiceProfile,StringFormat=Hồ sơ: {0}}" FontSize="11" Foreground="#CBB5F1" TextWrapping="Wrap" TextTrimming="None" /></Border><TextBlock Text="{Binding ServiceSelected.Status}" Foreground="#6DDDD7" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="None" /><TextBlock Text="{Binding ServiceSelected.Publisher}" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" TextTrimming="None" /><TextBlock Text="{Binding ServiceSelected.Mode}" Margin="0,5,0,0" FontSize="12" TextWrapping="Wrap" TextTrimming="None" /><TextBlock Text="{Binding ServiceSelected.Policy}" Margin="0,12,0,8" FontSize="12" Foreground="#D7B87E" TextWrapping="Wrap" TextTrimming="None" /><Expander Header="Phụ thuộc, trigger &amp; bằng chứng" Margin="0,12,0,0"><TextBox Text="{Binding ServiceDetails,Mode=OneWay}" Style="{StaticResource TaskDetailField}" /></Expander></StackPanel></ScrollViewer><StackPanel Grid.Row="1" Margin="0,14,0,0"><TextBlock Text="Kiểu khởi động đề nghị" FontSize="11" Foreground="#8AAEC3" Margin="0,0,0,6" TextWrapping="Wrap" TextTrimming="None" /><ComboBox ItemsSource="{Binding ServiceModes}" SelectedItem="{Binding ServiceMode,Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" Margin="0,0,0,8" /><Button Content="Xem trước thay đổi…" Click="PreviewService" IsEnabled="{Binding CanServiceChange}" Style="{DynamicResource ExpertPrimary}" Margin="0,0,0,8" /><UniformGrid Columns="2"><Button Content="Chạy…" Click="StartService" IsEnabled="{Binding CanServiceStart}" Style="{DynamicResource Action}" Margin="0,0,6,0" /><Button Content="Dừng…" Click="StopService" IsEnabled="{Binding CanServiceStop}" Style="{DynamicResource Action}" Margin="0" /></UniformGrid><TextBlock Text="Chế độ Expert mới cho phép đổi từng dịch vụ. Luôn xem trước và xác nhận." FontSize="11" Foreground="#8BA9BE" Margin="0,9,0,0" TextWrapping="Wrap" TextTrimming="None" /></StackPanel></Grid></Border>
+<GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="Transparent" ShowsPreview="True" ToolTip="Kéo để mở rộng vùng chi tiết"><GridSplitter.Template><ControlTemplate TargetType="GridSplitter"><Grid Background="Transparent"><Border Width="3" Height="42" CornerRadius="2" Background="#365B73" /></Grid></ControlTemplate></GridSplitter.Template></GridSplitter></Grid><Border Grid.Row="2" Style="{DynamicResource DeepCard}" Padding="12,9" Margin="0,10,0,0"><TextBlock Text="{Binding ServiceStatus}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding ServiceStatus}" Foreground="#7ED9E1" AutomationProperties.LiveSetting="Polite" /></Border>
+</Grid></TabItem>
+<TabItem><TabItem.Header><StackPanel Orientation="Horizontal"><Path Width="16" Height="16" Stretch="Uniform" Data="M8,1 V8 M4,3 A7,7 0 1 0 12,3" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,8,0" /><TextBlock Text="Khởi động" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=TabItem}}" FontWeight="SemiBold" /></StackPanel></TabItem.Header><Grid Margin="0,4,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+<Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition MinWidth="400" /><ColumnDefinition Width="10" /><ColumnDefinition Width="340" MinWidth="270" MaxWidth="620" /></Grid.ColumnDefinitions>
+<Border Style="{DynamicResource DeepCard}" Padding="14" VerticalAlignment="Stretch"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="24" /></Grid.RowDefinitions>
+<Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><Grid Margin="0,0,10,0"><TextBox Text="{Binding AutorunSearch,UpdateSourceTrigger=PropertyChanged}" Height="38" MinHeight="0" Padding="12,5" AutomationProperties.Name="Tìm khởi động" /><TextBlock Text="Tìm khởi động…" Foreground="#789AB2" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding AutorunSearch}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid><Button Grid.Column="1" Content="Làm mới" Click="ReadAutoruns" IsEnabled="{Binding CanManage}" Style="{DynamicResource Action}" Margin="0" /></Grid>
+<Grid Grid.Row="1"><DataGrid ItemsSource="{Binding Autoruns}" SelectedItem="{Binding AutorunSelected, Mode=TwoWay}" Style="{DynamicResource ExpertTable}" IsEnabled="{Binding CanManage}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" EnableRowVirtualization="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Danh sách Autoruns" ScrollViewer.CanContentScroll="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="ServicesAutorunsViewTable2" CellStyle="{StaticResource ServiceCell}" RowStyle="{StaticResource ServiceRow}" SelectionUnit="FullRow" RowHeight="38" ColumnHeaderHeight="36" CanUserDeleteRows="False" AlternationCount="2">
+                    <DataGrid.Resources>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="13" />
+                        <Setter Property="TextWrapping" Value="NoWrap" />
+                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                        <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}" />
                       </Style>
-                    </StackPanel.Style>
-                    <TextBlock Text="Chưa có mục hiển thị" Foreground="#D1E5F5" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" />
-                    <TextBlock Text="Tải dữ liệu hoặc điều chỉnh bộ lọc để xem kết quả." Foreground="#85A4BE" TextAlignment="Center" Margin="0,7,0,0" />
-                  </StackPanel>
-                </Grid>
-                <TextBlock Text="{Binding ServiceStatus}" Foreground="#86E3E9" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite" />
-              </StackPanel>
-            </Border>
-            <Border Style="{DynamicResource DeepCard}" Margin="12,0,0,0" Grid.Column="1">
-              <StackPanel>
-                <TextBlock Text="Phạm vi &amp; tác động của dịch vụ đã chọn" FontSize="18" FontWeight="SemiBold" Foreground="#EEF5FF" />
-                <Expander Header="Thông tin &amp; bằng chứng" IsExpanded="False" Margin="0,8,0,12">
-                  <TextBlock Text="{Binding ServiceDetails}" Margin="0,8,0,12" />
-                </Expander>
-                <WrapPanel>
-                  <ComboBox ItemsSource="{Binding ServiceModes}" SelectedItem="{Binding ServiceMode, Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" Width="180" Margin="0,0,12,8" IsEnabled="{Binding CanManage}" AutomationProperties.Name="Kiểu khởi động đề nghị" />
-                  <Button Content="Khởi chạy…" Click="StartService" IsEnabled="{Binding CanServiceStart}" Style="{DynamicResource Action}" />
-                  <Button Content="Dừng dịch vụ…" Click="StopService" IsEnabled="{Binding CanServiceStop}" Style="{DynamicResource Action}" />
-                  <Button Content="Xem trước thay đổi…" Click="PreviewService" IsEnabled="{Binding CanServiceChange}" Style="{DynamicResource Action}" />
-                </WrapPanel>
-                <Expander Header="Profile Cân bằng / Gaming · cấu hình do bạn chọn" Foreground="#D6EAF7" Margin="0,10,0,10">
+                    </DataGrid.Resources>
+                    <DataGrid.Columns>
+                      <DataGridTemplateColumn Header="Mục khởi động" SortMemberPath="Name" Width="2*" MinWidth="160"><DataGridTemplateColumn.CellTemplate><DataTemplate><Grid ToolTip="{Binding Name}"><Grid.ColumnDefinitions><ColumnDefinition Width="26" /><ColumnDefinition /></Grid.ColumnDefinitions><Border Width="21" Height="23" CornerRadius="5" Background="#20394F" HorizontalAlignment="Left"><Path Width="13" Height="14" Data="M8,1 V8 M4,3 A7,7 0 1 0 12,3" Stretch="Uniform" Stroke="#AE98E5" StrokeThickness="1.2" /></Border><TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center" /></Grid></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                      <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="115" />
+                      <DataGridTemplateColumn Header="Trạng thái" Width="150" SortMemberPath="State"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border Style="{StaticResource AutorunPill}" ToolTip="{Binding State}"><TextBlock Text="{Binding State}" Style="{StaticResource AutorunStateText}" MaxWidth="125" /></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn Header="Nhà phát hành" Binding="{Binding Publisher}" Width="*" MinWidth="90" />
+                    <DataGridTemplateColumn Header="Thao tác" Width="100"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource AutorunAccess}" ToolTip="{Binding Note}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn></DataGrid.Columns>
+                  </DataGrid>
+                  <TextBlock Text="Chưa có mục hiển thị. Kiểm tra bộ lọc hoặc Làm mới." HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18,40,18,0" TextAlignment="Center" Foreground="#8BA9BF" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Items.Count,ElementName=ServicesAutorunsViewTable2}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+<TextBlock Grid.Row="2" Text="{Binding Items.Count,ElementName=ServicesAutorunsViewTable2,StringFormat={}{0:N0} mục hiển thị}" FontSize="11" Foreground="#819FB7" VerticalAlignment="Bottom" />
+</Grid></Border>
+<Border Grid.Column="2" Style="{DynamicResource DeepCard}" Background="{StaticResource ServiceDetailFill}" BorderBrush="#34546E" Padding="18" Margin="0" VerticalAlignment="Stretch"><Grid><Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+<Border Width="42" Height="42" CornerRadius="11" Background="#292941" HorizontalAlignment="Left" Margin="0,0,0,12"><Path Width="23" Height="23" Data="M10,1 V10 M5,4 A9,9 0 1 0 15,4" Stretch="Uniform" Stroke="#BCA2F2" StrokeThickness="1.5" /></Border>
+<TextBlock Text="{Binding AutorunSelected.Name,TargetNullValue=Chọn mục khởi động,FallbackValue=Chọn mục khởi động}" FontSize="20" FontWeight="SemiBold" Foreground="#F1F7FF" TextWrapping="Wrap" Margin="0,0,0,12" />
+<StackPanel DataContext="{Binding AutorunSelected}" Orientation="Horizontal" Margin="0,0,0,12"><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style><Border Style="{StaticResource AutorunPill}" Margin="0,0,8,0"><TextBlock Text="{Binding State}" Style="{StaticResource AutorunStateText}" /></Border><TextBlock Style="{StaticResource AutorunAccess}" VerticalAlignment="Center" /></StackPanel>
+<TextBlock Text="{Binding AutorunSelected.Publisher}" Foreground="#99BDD1" TextWrapping="Wrap" Margin="0,0,0,12" />
+<TextBlock Text="Nguồn khởi động" Foreground="#90A3D0" FontSize="11" Margin="0,0,0,5" /><TextBox Text="{Binding AutorunSelected.Source,Mode=OneWay}" Style="{StaticResource TaskDetailField}" />
+<TextBlock Text="{Binding AutorunSelected.Note}" TextWrapping="Wrap" Foreground="#C5B5D8" FontSize="12" Margin="0,0,0,12" />
+<Expander Header="Lệnh &amp; bằng chứng"><TextBox Text="{Binding AutorunDetails,Mode=OneWay}" Style="{StaticResource TaskDetailField}" /></Expander>
+</StackPanel></ScrollViewer><StackPanel Grid.Row="1" Margin="0,14,0,0"><Button Content="Bật / tắt…" Click="ToggleAutorun" IsEnabled="{Binding CanAutorunChange}" Style="{DynamicResource ExpertPrimary}" Margin="0,0,0,8" /><Button Content="Khôi phục…" Click="RestoreAutorun" IsEnabled="{Binding CanAutorunRestore}" Style="{DynamicResource Action}" Margin="0" /><TextBlock Text="Mục không được hỗ trợ chỉ xem; không xóa lệnh hoặc shortcut." FontSize="11" Foreground="#8BA9BE" Margin="0,9,0,0" TextWrapping="Wrap" TextTrimming="None" /></StackPanel></Grid></Border>
+<GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="Transparent" ShowsPreview="True" ToolTip="Kéo để mở rộng vùng chi tiết"><GridSplitter.Template><ControlTemplate TargetType="GridSplitter"><Grid Background="Transparent"><Border Width="3" Height="42" CornerRadius="2" Background="#365B73" /></Grid></ControlTemplate></GridSplitter.Template></GridSplitter></Grid><Border Grid.Row="2" Style="{DynamicResource DeepCard}" Padding="12,9" Margin="0,10,0,0"><TextBlock Text="{Binding AutorunStatus}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding AutorunStatus}" Foreground="#7ED9E1" AutomationProperties.LiveSetting="Polite" /></Border>
+</Grid></TabItem>
+<TabItem><TabItem.Header><StackPanel Orientation="Horizontal"><Path Width="16" Height="16" Stretch="Uniform" Data="M3,2 H14 V16 H2 V2 Z M5,0 V4 M11,0 V4 M2,6 H14 M5,9 H7 M10,9 H12 M5,12 H7" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,8,0" /><TextBlock Text="Tác vụ theo lịch" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=TabItem}}" FontWeight="SemiBold" /></StackPanel></TabItem.Header><Grid Margin="0,4,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+<Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition MinWidth="400" /><ColumnDefinition Width="10" /><ColumnDefinition Width="340" MinWidth="270" MaxWidth="620" /></Grid.ColumnDefinitions>
+<Border Style="{DynamicResource DeepCard}" Padding="14" VerticalAlignment="Stretch"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="24" /></Grid.RowDefinitions>
+<Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><Grid Margin="0,0,10,0"><TextBox Text="{Binding TaskSearch,UpdateSourceTrigger=PropertyChanged}" Height="38" MinHeight="0" Padding="12,5" AutomationProperties.Name="Tìm tác vụ theo lịch" /><TextBlock Text="Tìm tác vụ theo lịch…" Foreground="#789AB2" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding TaskSearch}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid><Button Grid.Column="1" Content="Làm mới" Click="ReadTasks" IsEnabled="{Binding CanManage}" Style="{DynamicResource Action}" Margin="0" /></Grid>
+<Grid Grid.Row="1"><DataGrid ItemsSource="{Binding ScheduledRows}" SelectedItem="{Binding ScheduledSelected, Mode=TwoWay}" Style="{DynamicResource ExpertTable}" IsEnabled="{Binding CanManage}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" EnableRowVirtualization="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Danh sách Scheduled Tasks" ScrollViewer.CanContentScroll="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="ServicesAutorunsViewTable3" CellStyle="{StaticResource ServiceCell}" RowStyle="{StaticResource ServiceRow}" SelectionUnit="FullRow" RowHeight="38" ColumnHeaderHeight="36" CanUserDeleteRows="False" AlternationCount="2">
+                    <DataGrid.Resources>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="13" />
+                        <Setter Property="TextWrapping" Value="NoWrap" />
+                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                        <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}" />
+                      </Style>
+                    </DataGrid.Resources>
+                    <DataGrid.Columns><DataGridTemplateColumn Header="Tác vụ" Width="*" MinWidth="220" SortMemberPath="Name"><DataGridTemplateColumn.CellTemplate><DataTemplate><Grid ToolTip="{Binding Path}"><Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition /></Grid.ColumnDefinitions><Border Width="21" Height="24" Background="#203D55" CornerRadius="5" HorizontalAlignment="Left"><Path Data="M2,3 H15 V16 H2 Z M5,1 V5 M12,1 V5 M2,7 H15 M5,10 H12 M5,13 H10" Width="13" Height="15" Stretch="Uniform" Stroke="#81BDE8" StrokeThickness="1.2" /></Border><TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E3EFFA" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" /></Grid></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+<DataGridTemplateColumn Header="Trạng thái" Width="105" SortMemberPath="Enabled"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border Style="{StaticResource TaskEnabledPill}"><TextBlock Style="{StaticResource TaskEnabledText}" /></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+<DataGridTextColumn Header="Lần chạy tới" Binding="{Binding NextRun}" Width="140"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="#A7C5E4" /><Setter Property="TextWrapping" Value="NoWrap" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="ToolTip" Value="{Binding NextRun}" /><Setter Property="VerticalAlignment" Value="Center" /></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+<DataGridTemplateColumn Header="Quyền thao tác" Width="115" SortMemberPath="CanToggle"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border Style="{StaticResource TaskScopePill}" ToolTip="{Binding Note}"><TextBlock Style="{StaticResource TaskScopeText}" /></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+</DataGrid.Columns></DataGrid>
+                  <TextBlock Text="Chưa có mục hiển thị. Kiểm tra bộ lọc hoặc Làm mới." HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18,40,18,0" TextAlignment="Center" Foreground="#8BA9BF" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Items.Count,ElementName=ServicesAutorunsViewTable3}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+<TextBlock Grid.Row="2" Text="{Binding Items.Count,ElementName=ServicesAutorunsViewTable3,StringFormat={}{0:N0} mục hiển thị}" FontSize="11" Foreground="#819FB7" VerticalAlignment="Bottom" />
+</Grid></Border>
+<Border Grid.Column="2" Style="{DynamicResource DeepCard}" Background="{StaticResource ServiceDetailFill}" BorderBrush="#34546E" Padding="18" Margin="0" VerticalAlignment="Stretch"><Grid><Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+<Border Width="42" Height="42" Background="#173E56" CornerRadius="10" HorizontalAlignment="Left" Margin="0,0,0,12"><Path Data="M2,3 H18 V19 H2 Z M6,1 V6 M14,1 V6 M2,8 H18 M6,12 H14 M6,15 H11" Width="23" Height="23" Stretch="Uniform" Stroke="#81C8F3" StrokeThickness="1.4" /></Border>
+<TextBlock Text="{Binding ScheduledSelected.Name,TargetNullValue=Chọn tác vụ,FallbackValue=Chọn tác vụ}" FontSize="20" FontWeight="SemiBold" Foreground="#F1F8FF" TextWrapping="Wrap" Margin="0,0,0,12" />
+<StackPanel DataContext="{Binding ScheduledSelected}" Orientation="Horizontal" Margin="0,0,0,14"><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style><Border Style="{StaticResource TaskEnabledPill}" Margin="0,0,8,0"><TextBlock Style="{StaticResource TaskEnabledText}" /></Border><Border Style="{StaticResource TaskScopePill}"><TextBlock Style="{StaticResource TaskScopeText}" /></Border></StackPanel>
+<TextBlock Text="{Binding ScheduledSelected.Note}" TextWrapping="Wrap" Foreground="#CFBBCF" FontSize="12" Margin="0,0,0,14" />
+<TextBlock Text="Đường dẫn tác vụ" Foreground="#7AAFCB" FontSize="11" Margin="0,0,0,5" /><TextBox Text="{Binding ScheduledSelected.Path,Mode=OneWay}" Style="{StaticResource TaskDetailField}" />
+<TextBlock Text="Tài khoản chạy" Foreground="#7AAFCB" FontSize="11" Margin="0,0,0,5" /><TextBox Text="{Binding ScheduledSelected.Principal,Mode=OneWay}" Style="{StaticResource TaskDetailField}" />
+<Grid Margin="0,2,0,12"><Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions><StackPanel><TextBlock Text="Lần chạy tới" Foreground="#7AAFCB" FontSize="11" /><TextBlock Text="{Binding ScheduledSelected.NextRun}" Foreground="#A8D5F3" TextWrapping="Wrap" Margin="0,5,10,0" /></StackPanel><StackPanel Grid.Column="1"><TextBlock Text="Lần gần nhất" Foreground="#7AAFCB" FontSize="11" /><TextBlock Text="{Binding ScheduledSelected.LastRun}" Foreground="#A8D5F3" TextWrapping="Wrap" Margin="0,5,0,0" /></StackPanel></Grid>
+<Expander Header="Lịch, lệnh &amp; bằng chứng" IsExpanded="False"><TextBox Text="{Binding ScheduledDetails,Mode=OneWay}" Style="{StaticResource TaskDetailField}" /></Expander>
+</StackPanel></ScrollViewer><StackPanel Grid.Row="1" Margin="0,14,0,0"><Button Content="Bật / tắt…" Click="ToggleTask" IsEnabled="{Binding CanTaskChange}" Style="{DynamicResource ExpertPrimary}" Margin="0" /><TextBlock Text="Giữ nguyên lịch và lệnh. Không tự chạy tác vụ; tắt không dừng lượt đã chạy." FontSize="11" Foreground="#8BA9BE" Margin="0,9,0,0" TextWrapping="Wrap" TextTrimming="None" /></StackPanel></Grid></Border>
+<GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="Transparent" ShowsPreview="True" ToolTip="Kéo để mở rộng vùng chi tiết"><GridSplitter.Template><ControlTemplate TargetType="GridSplitter"><Grid Background="Transparent"><Border Width="3" Height="42" CornerRadius="2" Background="#365B73" /></Grid></ControlTemplate></GridSplitter.Template></GridSplitter></Grid><Border Grid.Row="2" Style="{DynamicResource DeepCard}" Padding="12,9" Margin="0,10,0,0"><TextBlock Text="{Binding ScheduledStatus}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding ScheduledStatus}" Foreground="#7ED9E1" AutomationProperties.LiveSetting="Polite" /></Border>
+</Grid></TabItem>
+</TabControl><Popup x:Name="ServiceProfilePopup" PlacementTarget="{Binding ElementName=ServiceProfileButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"><Border Background="#102236" BorderBrush="#396079" BorderThickness="1" CornerRadius="12" Padding="20" Width="560" MaxHeight="540" Margin="0,8,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><TextBlock Text="Hồ sơ dịch vụ" Style="{DynamicResource Title}" /><TextBlock Text="{Binding ServiceProfileNote}" FontSize="12" Foreground="#BDA7EB" Margin="0,10,0,0" /><TextBlock Text="Chọn hồ sơ để xem. Chỉ áp dụng các mục bạn đã thêm và xác nhận." FontSize="12" Margin="0,7,0,12" /><ComboBox ItemsSource="{Binding ServiceProfiles}" SelectedItem="{Binding ServiceProfile,Mode=TwoWay}" SelectionChanged="ProfileChanged" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" /><Expander Header="Chỉnh sửa hồ sơ" IsExpanded="True" Foreground="#D6EAF7" Margin="0,10,0,10">
                   <StackPanel Margin="0,8,0,0">
                     <TextBlock Text="Chọn dịch vụ trong bảng, chọn thao tác rồi thêm vào profile. Không có danh sách tắt sẵn. Chuyển profile sẽ bỏ bản nháp chưa lưu." TextWrapping="Wrap" />
                     <WrapPanel Margin="0,8,0,8">
                       <ComboBox ItemsSource="{Binding ProfileOperations}" SelectedItem="{Binding ProfileOperation,Mode=TwoWay}" Style="{DynamicResource Nexalyt.MetricSelector}" Width="180" IsEnabled="{Binding CanProfileEdit}" AutomationProperties.Name="Thao tác trong profile" />
-                      <Button Content="Thêm dịch vụ đã chọn" Click="AddProfile" IsEnabled="{Binding CanProfileAdd}" Style="{DynamicResource Action}" />
-                      <Button Content="Bỏ mục đã chọn" Click="RemoveProfile" IsEnabled="{Binding CanProfileEdit}" Style="{DynamicResource Action}" />
+                      <Button Content="Thêm mục đã chọn" Click="AddProfile" IsEnabled="{Binding CanProfileAdd}" Style="{DynamicResource Action}" />
+                      <Button Content="Bỏ khỏi hồ sơ" Click="RemoveProfile" IsEnabled="{Binding CanProfileEdit}" Style="{DynamicResource Action}" />
                     </WrapPanel>
                     <ListBox ItemsSource="{Binding ServicePlanRows}" SelectedItem="{Binding ProfileEntrySelected,Mode=TwoWay}" DisplayMemberPath="Label" Background="#0D1D2F" Foreground="#D6EAF7" BorderBrush="#365873" MinHeight="70" MaxHeight="180" IsEnabled="{Binding CanProfileEdit}" AutomationProperties.Name="Các dịch vụ trong profile" />
                     <WrapPanel Margin="0,8,0,8">
                       <Button Content="Lưu profile" Click="SaveProfile" IsEnabled="{Binding CanProfileEdit}" Style="{DynamicResource Action}" />
                       <Button Content="Xem trước &amp; áp dụng…" Click="ApplyProfile" IsEnabled="{Binding CanProfileApply}" Style="{DynamicResource Action}" />
-                      <Button Content="Khôi phục lượt profile gần nhất…" Click="RestoreProfile" IsEnabled="{Binding CanProfileRestore}" Style="{DynamicResource Action}" />
-                      <Button Content="Dừng trước mục tiếp theo" Click="CancelProfile" IsEnabled="{Binding CanProfileCancel}" Style="{DynamicResource Action}" />
+                      <Button Content="Khôi phục lượt gần nhất…" Click="RestoreProfile" IsEnabled="{Binding CanProfileRestore}" Style="{DynamicResource Action}" />
+                      <Button Content="Dừng sau mục hiện tại" Click="CancelProfile" IsEnabled="{Binding CanProfileCancel}" Style="{DynamicResource Action}" />
                     </WrapPanel>
                     <TextBlock Text="{Binding ProfileStatus}" TextWrapping="Wrap" Foreground="#87E6ED" AutomationProperties.LiveSetting="Polite" />
                   </StackPanel>
                 </Expander>
-                <Expander Header="Khôi phục thao tác dịch vụ đã lưu" Foreground="#D6EAF7">
+                </StackPanel></ScrollViewer></Border></Popup>
+<Popup x:Name="ServiceRecoveryPopup" PlacementTarget="{Binding ElementName=ServiceRecoveryButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"><Border Background="#102236" BorderBrush="#396079" BorderThickness="1" CornerRadius="12" Padding="20" Width="500" MaxHeight="420" Margin="0,8,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Expander IsExpanded="True" Header="Khôi phục thao tác dịch vụ đã lưu" Foreground="#D6EAF7">
                   <StackPanel Margin="0,8,0,0">
-                    <TextBlock Text="Chỉ khôi phục khi cấu hình còn khớp sau thay đổi. Không ghi đè chỉnh sửa mới, không hoàn tác công việc dịch vụ đã thực hiện." />
+                    <TextBlock Text="Chưa có thao tác dịch vụ đã lưu để khôi phục." Foreground="#A5B8CD" TextWrapping="Wrap" Margin="0,0,0,10"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding ServiceRecoveries.Count}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock><TextBlock Text="Chỉ khôi phục khi cấu hình còn khớp sau thay đổi. Không ghi đè chỉnh sửa mới, không hoàn tác công việc dịch vụ đã thực hiện." />
                     <ComboBox ItemsSource="{Binding ServiceRecoveries}" SelectedItem="{Binding ServiceRecovery, Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" MinWidth="260" HorizontalAlignment="Stretch" Margin="0,8,0,8" AutomationProperties.Name="Bản khôi phục dịch vụ" />
                     <Button Content="Xem trước khôi phục…" Click="RestoreService" IsEnabled="{Binding CanServiceRestore}" Style="{DynamicResource Action}" HorizontalAlignment="Left" />
                   </StackPanel>
                 </Expander>
-              </StackPanel>
-            </Border>
-          </Grid>
-        </StackPanel>
-      </ScrollViewer>
-    </TabItem>
-    <TabItem Header="Khởi động">
-      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel>
-          <Grid SizeChanged="PageLayoutChanged">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="1.65*" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <Border Style="{DynamicResource DeepCard}" Margin="0">
-              <StackPanel>
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Tải mục khởi động" Click="ReadAutoruns" IsEnabled="{Binding CanManage}" Style="{DynamicResource ExpertPrimary}" />
-                  <TextBlock Text="Nguồn khởi động cùng Windows" FontSize="21" FontWeight="SemiBold" Foreground="#EEF5FF" />
-                </DockPanel>
-                <TextBlock Text="Run · RunOnce · thư mục Startup. Không tự chọn mục cần tắt và không chạy lệnh của mục khởi động." Margin="0,5,0,12" />
-                <TextBox Text="{Binding AutorunSearch, UpdateSourceTrigger=PropertyChanged}" Background="#132B42" Foreground="#EAF2FF" BorderBrush="#365873" Padding="8,5" Margin="0,0,0,12" AutomationProperties.Name="Lọc nguồn Autoruns" ToolTip="Lọc nguồn Autoruns" MinHeight="36" />
-                <Grid Height="290" MinHeight="150">
-                  <DataGrid ItemsSource="{Binding Autoruns}" SelectedItem="{Binding AutorunSelected, Mode=TwoWay}" Style="{DynamicResource ExpertTable}" IsEnabled="{Binding CanManage}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" EnableRowVirtualization="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Danh sách Autoruns" ScrollViewer.CanContentScroll="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="ServicesAutorunsViewTable2">
-                    <DataGrid.Resources>
-                      <Style TargetType="TextBlock">
-                        <Setter Property="FontSize" Value="13" />
-                        <Setter Property="TextWrapping" Value="NoWrap" />
-                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                        <Setter Property="VerticalAlignment" Value="Center" />
-                        <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}" />
-                      </Style>
-                    </DataGrid.Resources>
-                    <DataGrid.Columns>
-                      <DataGridTextColumn Header="Mục khởi động" Binding="{Binding Name}" Width="*" MinWidth="150" />
-                      <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="140" />
-                      <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="140" />
-                      <DataGridTextColumn Header="Nhà phát hành" Binding="{Binding Publisher}" Width="140" />
-                    </DataGrid.Columns>
-                  </DataGrid>
-                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,42,18,0" IsHitTestVisible="False">
-                    <StackPanel.Style>
-                      <Style TargetType="StackPanel">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding Items.Count,ElementName=ServicesAutorunsViewTable2}" Value="0">
-                            <Setter Property="Visibility" Value="Visible" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </StackPanel.Style>
-                    <TextBlock Text="Chưa có mục hiển thị" Foreground="#D1E5F5" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" />
-                    <TextBlock Text="Tải dữ liệu hoặc điều chỉnh bộ lọc để xem kết quả." Foreground="#85A4BE" TextAlignment="Center" Margin="0,7,0,0" />
-                  </StackPanel>
-                </Grid>
-                <TextBlock Text="{Binding AutorunStatus}" Foreground="#86E3E9" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite" />
-              </StackPanel>
-            </Border>
-            <Border Style="{DynamicResource DeepCard}" Margin="12,0,0,0" Grid.Column="1">
-              <StackPanel>
-                <Expander Header="Thông tin &amp; bằng chứng" IsExpanded="False" Margin="0,8,0,12">
-                  <TextBlock Text="{Binding AutorunDetails}" Margin="0,0,0,12" />
-                </Expander>
-                <WrapPanel>
-                  <Button Content="Xem trước bật / tắt…" Click="ToggleAutorun" IsEnabled="{Binding CanAutorunChange}" Style="{DynamicResource Action}" />
-                  <Button Content="Khôi phục trạng thái đã lưu…" Click="RestoreAutorun" IsEnabled="{Binding CanAutorunRestore}" Style="{DynamicResource Action}" />
-                  <Button Content="Quản lý trong Windows" Click="OpenStartup" IsEnabled="{Binding CanManage}" Style="{DynamicResource Action}" />
-                </WrapPanel>
-              </StackPanel>
-            </Border>
-          </Grid>
-        </StackPanel>
-      </ScrollViewer>
-    </TabItem>
-    <TabItem Header="Tác vụ theo lịch">
-      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel>
-          <Grid SizeChanged="PageLayoutChanged">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="1.65*" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <Border Style="{DynamicResource DeepCard}" Margin="0">
-              <StackPanel>
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Tải tác vụ" Click="ReadTasks" IsEnabled="{Binding CanManage}" Style="{DynamicResource ExpertPrimary}" />
-                  <TextBlock Text="Tác vụ theo lịch &amp; trigger" FontSize="21" FontWeight="SemiBold" Foreground="#EEF5FF" />
-                </DockPanel>
-                <TextBlock Text="Xem nguồn khởi động nền. Chỉ bật/tắt tác vụ tài khoản hiện tại, quyền thường và action được hỗ trợ; không chạy, xóa hoặc viết lại XML." Margin="0,5,0,12" />
-                <TextBox Text="{Binding TaskSearch, UpdateSourceTrigger=PropertyChanged}" Background="#132B42" Foreground="#EAF2FF" Padding="8,5" Margin="0,0,0,12" AutomationProperties.Name="Lọc Scheduled Tasks" ToolTip="Lọc Scheduled Tasks" MinHeight="36" />
-                <Grid Height="260" MinHeight="150">
-                  <DataGrid ItemsSource="{Binding ScheduledRows}" SelectedItem="{Binding ScheduledSelected, Mode=TwoWay}" Style="{DynamicResource ExpertTable}" IsEnabled="{Binding CanManage}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" EnableRowVirtualization="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Danh sách Scheduled Tasks" ScrollViewer.CanContentScroll="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="ServicesAutorunsViewTable3">
-                    <DataGrid.Resources>
-                      <Style TargetType="TextBlock">
-                        <Setter Property="FontSize" Value="13" />
-                        <Setter Property="TextWrapping" Value="NoWrap" />
-                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                        <Setter Property="VerticalAlignment" Value="Center" />
-                        <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}" />
-                      </Style>
-                    </DataGrid.Resources>
-                    <DataGrid.Columns>
-                      <DataGridTextColumn Header="Tác vụ" Binding="{Binding Path}" Width="2*" MinWidth="150" />
-                      <DataGridCheckBoxColumn Header="Đang bật" Binding="{Binding Enabled}" Width="90" />
-                      <DataGridTextColumn Header="Tài khoản" Binding="{Binding Principal}" Width="140" />
-                      <DataGridTextColumn Header="Lần tới" Binding="{Binding NextRun}" Width="150" />
-                      <DataGridTextColumn Header="Phạm vi hỗ trợ" Binding="{Binding Note}" Width="1.2*" MinWidth="140" />
-                    </DataGrid.Columns>
-                  </DataGrid>
-                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,42,18,0" IsHitTestVisible="False">
-                    <StackPanel.Style>
-                      <Style TargetType="StackPanel">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding Items.Count,ElementName=ServicesAutorunsViewTable3}" Value="0">
-                            <Setter Property="Visibility" Value="Visible" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </StackPanel.Style>
-                    <TextBlock Text="Chưa có mục hiển thị" Foreground="#D1E5F5" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" />
-                    <TextBlock Text="Tải dữ liệu hoặc điều chỉnh bộ lọc để xem kết quả." Foreground="#85A4BE" TextAlignment="Center" Margin="0,7,0,0" />
-                  </StackPanel>
-                </Grid>
-                <TextBlock Text="{Binding ScheduledStatus}" Foreground="#86E3E9" Margin="0,10,0,0" />
-              </StackPanel>
-            </Border>
-            <Border Style="{DynamicResource DeepCard}" Margin="12,0,0,0" Grid.Column="1">
-              <StackPanel>
-                <Expander Header="Thông tin &amp; bằng chứng" IsExpanded="False" Margin="0,8,0,12">
-                  <TextBlock Text="{Binding ScheduledDetails}" Margin="0,0,0,12" />
-                </Expander>
-                <Button Content="Xem trước bật / tắt…" Click="ToggleTask" IsEnabled="{Binding CanTaskChange}" Style="{DynamicResource Action}" HorizontalAlignment="Left" />
-                <Expander Header="Khôi phục trạng thái đã lưu" Foreground="#D6EAF7">
+              </ScrollViewer></Border></Popup>
+<Popup x:Name="TaskRecoveryPopup" PlacementTarget="{Binding ElementName=TaskRecoveryButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"><Border Background="#102236" BorderBrush="#396079" BorderThickness="1" CornerRadius="12" Padding="20" Width="500" MaxHeight="420" Margin="0,8,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Expander IsExpanded="True" Header="Khôi phục trạng thái đã lưu" Foreground="#D6EAF7">
                   <StackPanel Margin="0,8,0,0">
-                    <ComboBox ItemsSource="{Binding TaskRecoveries}" SelectedItem="{Binding TaskRecovery, Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" Margin="0,0,0,8" />
+                    <TextBlock Text="Chưa có thay đổi tác vụ đã lưu để khôi phục." Foreground="#A5B8CD" TextWrapping="Wrap" Margin="0,0,0,10"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding TaskRecoveries.Count}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock><ComboBox ItemsSource="{Binding TaskRecoveries}" SelectedItem="{Binding TaskRecovery, Mode=TwoWay}" DisplayMemberPath="Label" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanManage}" Margin="0,0,0,8" />
                     <Button Content="Xem trước khôi phục…" Click="RestoreTask" IsEnabled="{Binding CanTaskRestore}" Style="{DynamicResource Action}" HorizontalAlignment="Left" />
                   </StackPanel>
                 </Expander>
-              </StackPanel>
-            </Border>
-          </Grid>
-        </StackPanel>
-      </ScrollViewer>
-    </TabItem>
-  </TabControl>
+              </ScrollViewer></Border></Popup><StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="2"><StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex,ElementName=ServiceSections}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style><Button x:Name="ServiceProfileButton" Content="Hồ sơ" Click="ShowServiceProfile" Style="{DynamicResource Action}" Background="#23243E" BorderBrush="#5A4D7C" Foreground="#D4C4F1" Margin="8,0,0,8" Padding="12,8" MinHeight="36" /></StackPanel><StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex,ElementName=ServiceSections}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style><Button x:Name="ServiceRecoveryButton" Content="Khôi phục" Click="ShowServiceRecovery" Style="{DynamicResource Action}" Background="#211F39" BorderBrush="#554775" Margin="8,0,0,8" Padding="12,8" MinHeight="36" /></StackPanel><StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex,ElementName=ServiceSections}" Value="1"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style><Button Content="Windows Settings" Click="OpenStartup" IsEnabled="{Binding CanManage}" Style="{DynamicResource Action}" Margin="8,0,0,8" Padding="12,8" MinHeight="36" /></StackPanel><StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex,ElementName=ServiceSections}" Value="2"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style><Button x:Name="TaskRecoveryButton" Content="Khôi phục" Click="ShowTaskRecovery" Style="{DynamicResource Action}" Background="#211F39" BorderBrush="#554775" Margin="8,0,0,8" Padding="12,8" MinHeight="36" /></StackPanel></StackPanel></Grid>
 </UserControl>

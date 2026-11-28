@@ -20,7 +20,7 @@ internal sealed partial class MaintenanceViewModel
         Changed(nameof(VisibleTweakRows)); TuningNotify();
     }
     private TweakRow? _tweakSelected;
-    public TweakRow? TweakSelected { get => _tweakSelected; set { if (_busy || ReferenceEquals(_tweakSelected, value)) { return; } _tweakSelected = value; TuningNotify(); } }
+    public TweakRow? TweakSelected { get => _tweakSelected; set { if (_busy || ReferenceEquals(_tweakSelected, value)) { return; } _tweakSelected = value; Changed(); TuningNotify(); } }
     public int TweakTarget { get; set; } = 1;
     public IReadOnlyList<string> TweakTargets { get; } = ["Tắt · 0", "Bật · 1"];
     public IReadOnlyList<TweakReceipt> TweakRecoveries { get; private set; } = [];

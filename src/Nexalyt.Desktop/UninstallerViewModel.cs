@@ -36,9 +36,10 @@ internal sealed partial class MaintenanceViewModel
     public InstalledApplication? UninstallSelected
     {
         get => _uninstallSelected;
-        set { if (_busy || ReferenceEquals(_uninstallSelected, value)) { return; } _uninstallSelected = value; UninstallNotify(); }
+        set { if (_busy || ReferenceEquals(_uninstallSelected, value)) { return; } _uninstallSelected = value; Changed(); UninstallNotify(); }
     }
     public string UninstallStatus { get; private set; } = "Chọn ứng dụng → ghi nhận trước gỡ → gỡ trong Windows → kiểm tra phần dư. Không tự chạy hoặc gỡ ứng dụng.";
+    public string UninstallTrackedName => _uninstallBaseline is { } tracked ? "Đang theo dõi: " + tracked.App.Name : "Chưa ghi nhận ứng dụng để kiểm tra sau gỡ";
     public string UninstallScope => _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; hết hạn sau 30 phút/đóng app. Mẫu: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp; giữ tối đa 200 tệp lớn, 10.000 mục/3 giây. Không quét toàn bộ AppData/Registry, không sao lưu dữ liệu ứng dụng.\nNguồn Registry giới hạn / thiếu quyền (tối đa 32 ví dụ):\n{string.Join('\n', b.Registrations.Where(r => r.DeepKey.Length == 0).Select(r => r.Key).Take(32))}" : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
     public string UninstallSelectedDetails => UninstallSelected is { } a ? $"{a.Name} · {a.Version}\n{a.Publisher} · {a.Source}\nInstallLocation: {(a.InstallLocation.Length == 0 ? "chưa cung cấp" : a.InstallLocation)}" : "Chọn ứng dụng để xem nguồn cài đặt.";
     public IReadOnlyList<StorageEntry> UninstallFiles => _uninstallReview?.Files ?? [];
@@ -70,7 +71,7 @@ internal sealed partial class MaintenanceViewModel
     public bool CanUninstallCancel => _uninstallScanning && _scan is { IsCancellationRequested: false };
     private void UninstallNotify()
     {
-        foreach (var name in new[] { nameof(CanRestoreUninstallFile), nameof(UninstallRecoveries), nameof(UninstallRecovery), nameof(UninstallStatus), nameof(UninstallScope), nameof(UninstallSelectedDetails), nameof(UninstallFiles), nameof(UninstallFolders), nameof(UninstallRegistry), nameof(UninstallEvidence), nameof(UninstallRegistryCoverage), nameof(CanUninstallPrepare), nameof(CanUninstallOpen), nameof(CanUninstallReview), nameof(CanUninstallDelete), nameof(CanUninstallCancel), nameof(CanUninstallRegistry), nameof(CanRestoreUninstallRegistry) }) { Changed(name); }
+        foreach (var name in new[] { nameof(CanRestoreUninstallFile), nameof(UninstallRecoveries), nameof(UninstallRecovery), nameof(UninstallStatus), nameof(UninstallScope), nameof(UninstallTrackedName), nameof(UninstallSelectedDetails), nameof(UninstallFiles), nameof(UninstallFolders), nameof(UninstallRegistry), nameof(UninstallEvidence), nameof(UninstallRegistryCoverage), nameof(CanUninstallPrepare), nameof(CanUninstallOpen), nameof(CanUninstallReview), nameof(CanUninstallDelete), nameof(CanUninstallCancel), nameof(CanUninstallRegistry), nameof(CanRestoreUninstallRegistry) }) { Changed(name); }
     }
     internal async Task ReadUninstallAppsAsync()
     {

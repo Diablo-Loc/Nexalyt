@@ -1,9 +1,12 @@
-<UserControl x:Class="Nexalyt.Desktop.DeepStorageView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Segoe UI" FontSize="13" Foreground="#BCD0E4">
+<UserControl x:Class="Nexalyt.Desktop.DeepStorageView" x:Name="StoragePage" xmlns:local="clr-namespace:Nexalyt.Desktop" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="Segoe UI" FontSize="13" Foreground="#BCD0E4">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Themes/ExpertOptimization.xaml" />
       </ResourceDictionary.MergedDictionaries>
+      <local:StorageCategoryConverter x:Key="StorageColor"/>
+      <local:StorageCategoryConverter x:Key="StorageLabel" Labels="True"/>
+      <local:StorageCategoryConverter x:Key="StorageSymbol" Icons="True"/>
       <Style TargetType="ScrollBar">
         <Setter Property="Width" Value="10" />
         <Setter Property="Background" Value="#0A1725" />
@@ -68,136 +71,155 @@
       <RowDefinition Height="Auto" />
       <RowDefinition />
     </Grid.RowDefinitions>
-    <Grid Margin="0,0,0,18" SizeChanged="HeaderLayoutChanged">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-      </Grid.RowDefinitions>
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition />
-        <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
-      <StackPanel>
-        <TextBlock Text="Tối ưu chuyên sâu" FontSize="28" FontWeight="SemiBold" Foreground="#F0F6FF" />
-        <TextBlock Text="Chọn công cụ phù hợp. Kiểm tra trước, thay đổi có kiểm soát." Margin="0,5,18,0" />
-      </StackPanel>
+    <Grid Margin="0,0,0,12" SizeChanged="HeaderLayoutChanged">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Grid Margin="0,0,18,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Viewbox Width="70" Height="62" Margin="0,0,18,0" VerticalAlignment="Center">
+          <Viewbox.Style><Style TargetType="Viewbox"><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex,ElementName=ExpertTools}" Value="1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding SelectedIndex,ElementName=ExpertTools}" Value="2"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding SelectedIndex,ElementName=ExpertTools}" Value="3"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Viewbox.Style>
+          <Canvas Width="80" Height="64">
+            <Ellipse Width="66" Height="11" Fill="#142D42" Canvas.Left="7" Canvas.Top="51"/>
+            <Path Data="M5,30 L52,15 75,30 75,44 27,60 5,45 Z" Fill="#0E2540" Stroke="#2EADC5" StrokeThickness="1.4" StrokeLineJoin="Round"/>
+            <Path Data="M5,28 L52,12 75,27 27,44 Z" Stroke="#93CCFF" StrokeThickness="1.5" StrokeLineJoin="Round"><Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#267AC6" Offset="0"/><GradientStop Color="#5438B3" Offset=".55"/><GradientStop Color="#152C50" Offset="1"/></LinearGradientBrush></Path.Fill></Path>
+            <Path Data="M10,46 L26,56 70,41" Stroke="#2FE0E8" StrokeThickness="1.4"/>
+            <Ellipse Canvas.Left="28" Canvas.Top="23" Width="24" Height="10" Fill="#12CAD8" Stroke="#8CF4FF" StrokeThickness="1"/>
+            <Ellipse Canvas.Left="36" Canvas.Top="26" Width="8" Height="4" Fill="#126187"/>
+            <Path Data="M12,36 L22,42 M13,40 L18,43" Stroke="#97DFFB" StrokeThickness="1.3"/>
+            <Ellipse Width="3" Height="3" Canvas.Left="61" Canvas.Top="39" Fill="#43F5D4"/>
+          </Canvas>
+        </Viewbox>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Text="TỐI ƯU CHUYÊN SÂU" FontSize="10" FontWeight="SemiBold" Foreground="#A092CC" Margin="0,0,0,3"/>
+          <TextBlock x:Name="ExpertToolTitle" Text="Phân tích ổ đĩa (Deep Storage)" FontSize="23" FontWeight="SemiBold" Foreground="#F0F6FF" TextWrapping="Wrap"/>
+          <TextBlock Text="Xem dung lượng, tìm dữ liệu lớn và kiểm tra trước khi dọn." Foreground="#9EB9CE" FontSize="12" Margin="0,5,0,0"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex,ElementName=ExpertTools}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+        </StackPanel>
+      </Grid>
       <WrapPanel Grid.Column="1" VerticalAlignment="Center">
-        <Button Content="Làm mới tự động →" Click="OpenSmartOptimize" Style="{StaticResource ExpertPrimary}" ToolTip="Mở hồ sơ và luồng Làm mới Windows hiện có" />
-        <Button Content="Lịch sử &amp; khôi phục" Click="ShowHistory" Style="{StaticResource Action}" />
+        <Button Click="OpenSmartOptimize" Style="{StaticResource Action}" Background="#14283D" BorderBrush="#65548D" Padding="14,10" Margin="0,0,10,0" MinWidth="170" ToolTip="Mở luồng Làm mới Windows đã có; không tự áp dụng thay đổi">
+          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition/></Grid.ColumnDefinitions><Path Width="20" Height="20" Data="M3,8 A6,6 0 0 1 13,4 L16,7 M16,2 V7 H11 M15,12 A6,6 0 0 1 5,16 L2,13 M2,18 V13 H7" Stroke="#B8A0F5" StrokeThickness="1.5" Stretch="Uniform" VerticalAlignment="Center"/><StackPanel Grid.Column="1" Margin="8,0,0,0"><TextBlock Text="Làm mới tự động" Foreground="#ECE5FF" FontWeight="SemiBold" FontSize="13"/><TextBlock Text="Hồ sơ &amp; bảo trì" Foreground="#A89AC9" FontSize="10" Margin="0,2,0,0"/></StackPanel></Grid>
+        </Button>
+        <Button Click="ShowHistory" Style="{StaticResource Action}" Background="#102D3B" BorderBrush="#28687C" Padding="14,10" Margin="0" MinWidth="185" ToolTip="Mở lịch sử bảo trì và các thao tác khôi phục được hỗ trợ">
+          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition/></Grid.ColumnDefinitions><Path Width="20" Height="20" Data="M3,6 A7,7 0 1 1 2,12 M1,2 V7 H6 M9,5 V10 L12,12" Stroke="#65E1E4" StrokeThickness="1.5" Stretch="Uniform" VerticalAlignment="Center"/><StackPanel Grid.Column="1" Margin="8,0,0,0"><TextBlock Text="Lịch sử &amp; khôi phục" Foreground="#D8FAFF" FontWeight="SemiBold" FontSize="13"/><TextBlock Text="Thao tác &amp; kết quả" Foreground="#83B8C9" FontSize="10" Margin="0,2,0,0"/></StackPanel></Grid>
+        </Button>
       </WrapPanel>
     </Grid>
-    <TabControl Grid.Row="1" Grid.RowSpan="2" SelectionChanged="ToolChanged" Background="Transparent" BorderThickness="0">
+    <TabControl x:Name="ExpertTools" Grid.Row="1" Grid.RowSpan="2" SelectionChanged="ToolChanged" Background="Transparent" BorderThickness="0">
+      <TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/></ControlTemplate></TabControl.Template>
       <TabItem Header="Phân tích ổ đĩa" IsSelected="True">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel>
-            <Border Style="{StaticResource DeepCard}">
-              <StackPanel>
-                <TextBlock Text="Phân tích dung lượng ổ đĩa" Style="{StaticResource Title}" />
-                <TextBlock Text="Quét metadata trên các nguồn bạn chọn. Không tự xóa tệp, không coi thư mục lớn là rác." Margin="0,5,0,12" />
-                <ItemsControl ItemsSource="{Binding DeepDrives}" IsEnabled="{Binding CanDeepStart}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <WrapPanel />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}" Content="{Binding Label}" Foreground="#DCEBFA" Margin="0,0,18,10" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <WrapPanel>
-                  <Button Content="Phân tích ổ đã chọn" Click="ScanDrives" IsEnabled="{Binding CanDeepStart}" Style="{DynamicResource ExpertPrimary}" Padding="14,8" Margin="0,0,8,6" />
-                  <Button Content="Đọc lại ổ đĩa" Click="ReadDrives" IsEnabled="{Binding CanDeepStart}" Style="{StaticResource Action}" />
-                  <TextBlock Text="Thời gian tối đa" VerticalAlignment="Center" Margin="6,0,10,6" />
-                  <ComboBox ItemsSource="{Binding DeepBudgets}" SelectedItem="{Binding DeepBudget, Mode=TwoWay}" DisplayMemberPath="Name" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanDeepStart}" Width="110" Margin="0,0,12,6" />
-                  <Button Content="Phân tích thư mục…" Click="ScanFolder" IsEnabled="{Binding CanDeepStart}" Style="{StaticResource Action}" />
-                  <Button Content="Dừng phân tích" Click="CancelDeep" IsEnabled="{Binding CanDeepCancel}" Style="{StaticResource Action}" />
-                </WrapPanel>
-                <TextBlock Text="{Binding DeepStatus}" Foreground="#8CE8EB" AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0" />
-                <TextBlock Text="{Binding DeepSummary}" Margin="0,5,0,0" />
-              </StackPanel>
+        <Grid x:Name="StorageLayout" SizeChanged="StorageLayoutChanged" Margin="0,4,0,0" ClipToBounds="True">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition x:Name="StorageChartRow" Height="172"/>
+            <RowDefinition Height="46"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="32"/>
+          </Grid.RowDefinitions>
+          <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <DockPanel Margin="0,0,12,0">
+            <ScrollViewer VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto" Margin="0" MaxHeight="68">
+              <ItemsControl ItemsSource="{Binding DeepDrives}" IsEnabled="{Binding CanDeepStart}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate><DataTemplate><Border BorderThickness="1" CornerRadius="9" Padding="12,8" Margin="0,0,8,0"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#0F2536"/><Setter Property="BorderBrush" Value="#28475C"/><Style.Triggers><DataTrigger Binding="{Binding IsChecked,ElementName=DriveChoiceCheck}" Value="True"><Setter Property="BorderBrush" Value="#29C8DD"/><Setter Property="Background" Value="#0E3546"/></DataTrigger></Style.Triggers></Style></Border.Style><Grid Width="180"><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="25"/><ColumnDefinition/></Grid.ColumnDefinitions><CheckBox x:Name="DriveChoiceCheck" IsChecked="{Binding Selected, Mode=TwoWay}" VerticalAlignment="Center"/><Path Grid.Column="1" Data="M1,5 L4,1 H15 L18,5 V13 H1 Z M1,6 H18 M4,10 H5 M14,10 H15" Width="17" Height="15" Stretch="Uniform" Stroke="#8DBACB" StrokeThickness="1.2" VerticalAlignment="Center"/><StackPanel Grid.Column="2"><TextBlock Text="{Binding DisplayName}" Foreground="#E6F1FF" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}"/><TextBlock Text="{Binding SpaceText}" FontSize="11" TextWrapping="NoWrap"/><ProgressBar Maximum="100" Value="{Binding UsedPercent,Mode=OneWay}" Height="4" Margin="0,6,0,0" Background="#263D50" Foreground="#26CFDC" BorderThickness="0"/></StackPanel></Grid></Border></DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            </DockPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Click="ScanDrives" IsEnabled="{Binding CanDeepStart}" Style="{StaticResource ExpertPrimary}" Background="#03C7D9" Foreground="#031B2B" BorderBrush="#6DECF3" Padding="18,10" Margin="0,0,10,0"><StackPanel Orientation="Horizontal"><Path Width="13" Height="15" Data="M1,1 L12,8 1,15 Z" Stretch="Uniform" Stroke="#052235" StrokeThickness="1.7" Margin="0,0,9,0"/><TextBlock Text="Quét phân tích" Foreground="#032435" FontSize="13" FontWeight="SemiBold"/></StackPanel></Button>
+              <Button Content="Dừng" Click="CancelDeep" IsEnabled="{Binding CanDeepCancel}" Margin="0,0,8,0"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource Action}"><Style.Triggers><DataTrigger Binding="{Binding CanDeepCancel}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Button.Style></Button>
+              <Button x:Name="StorageOptionsButton" Click="ShowStorageOptions" Style="{StaticResource Action}" Margin="0"><StackPanel Orientation="Horizontal"><Path Width="16" Height="16" Data="M1,3 H5 M9,3 H17 M1,9 H11 M15,9 H17 M1,15 H4 M8,15 H17 M5,1 V5 H9 V1 Z M11,7 V11 H15 V7 Z M4,13 V17 H8 V13 Z" Stretch="Uniform" Stroke="#B9D4E6" StrokeThickness="1.2" Margin="0,0,8,0"/><TextBlock Text="Tùy chọn" Foreground="#D5E7F5" FontSize="13"/></StackPanel></Button>
+            </StackPanel>
+          </Grid>
+          <Popup x:Name="StorageOptions" PlacementTarget="{Binding ElementName=StorageOptionsButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+            <Border Background="#102236" BorderBrush="#396079" BorderThickness="1" CornerRadius="10" Padding="18" Width="330" Margin="0,6,0,0">
+              <StackPanel><TextBlock Text="Nguồn quét &amp; giới hạn" Style="{StaticResource Title}" Margin="0,0,0,12"/><Button Content="Phân tích thư mục…" Click="ScanFolder" IsEnabled="{Binding CanDeepStart}" Style="{StaticResource Action}"/><Button Content="Đọc lại ổ đĩa" Click="ReadDrives" IsEnabled="{Binding CanDeepStart}" Style="{StaticResource Action}"/><TextBlock Text="Thời gian tối đa" Margin="0,8,0,6"/><ComboBox ItemsSource="{Binding DeepBudgets}" SelectedItem="{Binding DeepBudget,Mode=TwoWay}" DisplayMemberPath="Name" Style="{DynamicResource Nexalyt.MetricSelector}" IsEnabled="{Binding CanDeepStart}"/><TextBlock Text="Lọc theo phân loại" Margin="0,12,0,6"/><ComboBox ItemsSource="{Binding DeepCategories}" SelectedItem="{Binding DeepCategory,Mode=TwoWay}" Style="{DynamicResource Nexalyt.MetricSelector}"/><TextBlock Text="Chỉ đọc metadata. Dừng giữ lại phần đã quan sát, không xóa dữ liệu." Margin="0,12,0,0"/></StackPanel>
             </Border>
-            <Border Style="{StaticResource DeepCard}" Margin="0,12,0,0">
-              <StackPanel>
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Xem trước tệp đã chọn…" Click="PreviewDeep" IsEnabled="{Binding CanDeepPreview}" Style="{StaticResource Action}" />
-                  <TextBlock Text="Mục chiếm dung lượng lớn nhất" Style="{StaticResource Title}" VerticalAlignment="Center" />
-                </DockPanel>
-                <WrapPanel Margin="0,8,0,10">
-                  <ComboBox ItemsSource="{Binding DeepKinds}" SelectedItem="{Binding DeepKind, Mode=TwoWay}" Style="{DynamicResource Nexalyt.MetricSelector}" Width="180" Margin="0,0,10,6" />
-                  <ComboBox ItemsSource="{Binding DeepCategories}" SelectedItem="{Binding DeepCategory, Mode=TwoWay}" Style="{DynamicResource Nexalyt.MetricSelector}" Width="145" Margin="0,0,10,6" />
-                  <TextBlock Text="Lọc đường dẫn" VerticalAlignment="Center" Margin="0,0,8,6" />
-                  <TextBox Text="{Binding DeepSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="240" Background="#132B42" Foreground="#EAF2FF" BorderBrush="#365873" Padding="8,5" Margin="0,0,0,6" AutomationProperties.Name="Lọc trong danh sách lớn nhất" ToolTip="Lọc trong danh sách lớn nhất" MinHeight="36" />
-                </WrapPanel>
-                <Grid Height="290" MinHeight="150">
-                  <DataGrid ItemsSource="{Binding DeepRows}" Style="{DynamicResource ExpertTable}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="False" MinHeight="160" EnableRowVirtualization="True" EnableColumnVirtualization="True" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" SelectionMode="Single" AutomationProperties.Name="Danh sách Deep Storage lớn nhất" ScrollViewer.CanContentScroll="True" VirtualizingPanel.VirtualizationMode="Recycling" x:Name="DeepStorageViewTable1">
-                    <DataGrid.Resources>
-                      <Style TargetType="TextBlock">
-                        <Setter Property="FontSize" Value="13" />
-                        <Setter Property="TextWrapping" Value="NoWrap" />
-                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                        <Setter Property="VerticalAlignment" Value="Center" />
-                        <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}" />
-                      </Style>
-                    </DataGrid.Resources>
-                    <DataGrid.Columns>
-                      <DataGridTemplateColumn Header="Chọn" Width="50">
-                        <DataGridTemplateColumn.CellTemplate>
-                          <DataTemplate>
-                            <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                          </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                      </DataGridTemplateColumn>
-                      <DataGridTextColumn Header="Đường dẫn" Binding="{Binding Path}" Width="*" MinWidth="150" IsReadOnly="True">
-                        <DataGridTextColumn.ElementStyle>
-                          <Style TargetType="TextBlock">
-                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                            <Setter Property="ToolTip" Value="{Binding Path}" />
-                          </Style>
-                        </DataGridTextColumn.ElementStyle>
-                      </DataGridTextColumn>
-                      <DataGridTextColumn Header="Dung lượng logic" Binding="{Binding Size}" SortMemberPath="Bytes" Width="130" IsReadOnly="True" />
-                      <DataGridTextColumn Header="Phân loại" Binding="{Binding Category}" Width="120" IsReadOnly="True" />
-                      <DataGridTextColumn Header="Bằng chứng / giới hạn" Binding="{Binding Reason}" Width="1.2*" IsReadOnly="True" MinWidth="140">
-                        <DataGridTextColumn.ElementStyle>
-                          <Style TargetType="TextBlock">
-                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                            <Setter Property="ToolTip" Value="{Binding Reason}" />
-                          </Style>
-                        </DataGridTextColumn.ElementStyle>
-                      </DataGridTextColumn>
-                    </DataGrid.Columns>
-                  </DataGrid>
-                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,42,18,0" IsHitTestVisible="False">
-                    <StackPanel.Style>
-                      <Style TargetType="StackPanel">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding Items.Count,ElementName=DeepStorageViewTable1}" Value="0">
-                            <Setter Property="Visibility" Value="Visible" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </StackPanel.Style>
-                    <TextBlock Text="Chưa có kết quả phân tích" Foreground="#D1E5F5" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" />
-                    <TextBlock Text="Chọn ổ hoặc thư mục rồi bắt đầu phân tích." Foreground="#85A4BE" TextAlignment="Center" Margin="0,7,0,0" />
-                  </StackPanel>
+          </Popup>
+          <Grid Grid.Row="1" Margin="0,0,0,8" ClipToBounds="True">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="1.35*"/></Grid.ColumnDefinitions>
+            <Border Style="{StaticResource DeepCard}" Padding="14,10" VerticalAlignment="Stretch">
+              <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                <TextBlock x:Name="StorageDistributionTitle" Text="Phân bố dung lượng đã đọc" FontSize="14" FontWeight="SemiBold" Foreground="#EAF5FF"/>
+                <TextBlock Grid.Row="1" x:Name="ObservedBytes" Text="Chưa phân tích · không suy ra dung lượng có thể dọn" FontSize="11" Foreground="#90AEC5" Margin="0,2,0,5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="124"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                  <Viewbox Stretch="Uniform" Margin="0,0,12,0" MaxWidth="120"><Canvas x:Name="StorageRing" Width="146" Height="146"/></Viewbox>
+                  <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="StorageLegend" VerticalAlignment="Center"/></ScrollViewer>
                 </Grid>
-                <TextBlock Text="Chỉ chọn tệp bạn nhận biết. Thư mục và Protected chỉ xem; không có xóa đệ quy. Tối đa 40 tệp mỗi lần xem trước; kiểm tra lại định danh/quyền/thuộc tính trước tác động." FontSize="12" Margin="0,10,0,0" />
+              </Grid>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource DeepCard}" Margin="10,0,0,0" Padding="12" VerticalAlignment="Stretch">
+              <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions><TextBlock Text="Thư mục lớn đã quan sát · chỉ xem" FontWeight="SemiBold" Foreground="#DDEBF7"/><Grid Grid.Row="1" x:Name="FolderMap" Margin="0,8,0,0" SizeChanged="MapSizeChanged" ClipToBounds="True"/></Grid>
+            </Border>
+          </Grid>
+          <Grid Grid.Row="2" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="175"/><ColumnDefinition Width="250"/></Grid.ColumnDefinitions>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <StackPanel Orientation="Horizontal">
+                <StackPanel.Resources><Style TargetType="RadioButton"><Setter Property="Foreground" Value="#BFD3E4"/><Setter Property="FontSize" Value="12"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="Chip" Padding="10,7" Margin="0,0,5,0" CornerRadius="6" Background="#112638" BorderBrush="#29495F" BorderThickness="1"><ContentPresenter VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Chip" Property="Background" Value="#0B4A5B"/><Setter TargetName="Chip" Property="BorderBrush" Value="#1ED9EA"/><Setter Property="Foreground" Value="#98F4FE"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chip" Property="BorderBrush" Value="#66D9E9"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chip" Property="BorderBrush" Value="White"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></StackPanel.Resources>
+                <RadioButton Content="Cây thư mục" GroupName="StorageFilter" Tag="tree" IsChecked="True" Click="StorageFilterChanged" ToolTip="Cây từ các đường dẫn đã giữ lại; không phải danh sách đầy đủ toàn ổ"/>
+                <RadioButton Content="Tệp lớn" GroupName="StorageFilter" Tag="files" Click="StorageFilterChanged" ToolTip="Các tệp lớn được giữ lại trong lượt quét"/>
+                <RadioButton Content="≥ 1 GiB" GroupName="StorageFilter" Tag="large" Click="StorageFilterChanged"/>
+                <RadioButton Content="Tệp cũ" GroupName="StorageFilter" Tag="old" Click="StorageFilterChanged" ToolTip="Không sửa đổi ít nhất 30 ngày; không đồng nghĩa là rác"/>
+                <RadioButton Content="Temp" GroupName="StorageFilter" Tag="temp" Click="StorageFilterChanged" ToolTip="Ứng viên Temp được nguồn hiện tại nhận diện; không tự xóa cache game"/>
               </StackPanel>
-            </Border>
-            <Border Style="{StaticResource DeepCard}" Margin="0,12,0,0">
-              <Expander Header="Nguồn dữ liệu, vùng bỏ qua &amp; ý nghĩa phân loại" Foreground="#B9D6EF">
-                <StackPanel Margin="0,10,0,0">
-                  <TextBlock Text="Recommended / Safe chỉ là ứng viên có căn cứ ở Temp, không phải bảo đảm xóa an toàn. Review có thể là dữ liệu cá nhân hoặc game; cần xác nhận rõ. Protected không được dọn qua công cụ này." />
-                  <TextBlock Text="{Binding DeepDetails}" Margin="0,10,0,0" />
-                  <TextBlock Text="{Binding JournalStatus}" Foreground="#D8C394" Margin="0,10,0,0" />
+            </ScrollViewer>
+            <ComboBox x:Name="StorageOrder" Grid.Column="1" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="8,0" SelectedIndex="0" SelectionChanged="StorageOrderChanged" ToolTip="Sắp xếp từng cấp trong cây"><ComboBoxItem Content="Dung lượng ↓"/><ComboBoxItem Content="Dung lượng ↑"/><ComboBoxItem Content="Tên A–Z"/><ComboBoxItem Content="Mới sửa đổi"/></ComboBox>
+            <Grid Grid.Column="2"><TextBox Text="{Binding DeepSearch,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" MinHeight="0" Height="36" Padding="10,4" AutomationProperties.Name="Tìm tệp hoặc thư mục"/><TextBlock Text="Tìm tệp hoặc thư mục…" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Setter Property="Foreground" Value="#7994AC"/><Style.Triggers><DataTrigger Binding="{Binding DeepSearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
+          </Grid>
+          <Grid Grid.Row="3" MinHeight="0"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="20"/></Grid.RowDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="320"/></Grid.ColumnDefinitions>
+            <Grid MinHeight="0">
+                <DataGrid x:Name="DeepStorageViewTable1" Style="{StaticResource ExpertTable}" CanUserSortColumns="False" RowHeight="34" ColumnHeaderHeight="34" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="False" SelectionMode="Single" SelectionChanged="StorageRowChanged" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Tệp và thư mục lớn nhất">
+                  <DataGrid.CellStyle><Style TargetType="DataGridCell" BasedOn="{StaticResource ExpertCell}"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="8,3" ClipToBounds="True"><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/></Border></ControlTemplate></Setter.Value></Setter></Style></DataGrid.CellStyle>
+                  <DataGrid.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}"/><Setter Property="VerticalAlignment" Value="Center"/></Style></DataGrid.Resources>
+                  <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="" Width="40"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Selected,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="Chọn tệp để xem trước" ToolTipService.ShowOnDisabled="True"><CheckBox.Style><Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}"><Style.Triggers><DataTrigger Binding="{Binding CanSelect}" Value="False"><Setter Property="IsEnabled" Value="False"/><Setter Property="Opacity" Value="0.65"/><Setter Property="ToolTip" Value="Chỉ xem: thư mục hoặc mục được bảo vệ không được chọn để xóa."/></DataTrigger></Style.Triggers></Style></CheckBox.Style></CheckBox></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Tên (đường dẫn)" Width="*" MinWidth="150"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                      <Grid Margin="{Binding Indent}" ToolTip="{Binding Path}"><Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <Button Content="{Binding Arrow}" Tag="{Binding}" Click="ExpandStorageRow" Padding="0" MinHeight="0" Height="24" Foreground="#9BC3D8" Background="Transparent" BorderThickness="0" Focusable="True" IsEnabled="{Binding HasChildren}" ToolTip="Mở/thu các mục đã có trong kết quả quét"><Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template></Button>
+                        <Path Grid.Column="1" Width="17" Height="14" Stretch="Uniform" Data="{Binding Icon}" Fill="{Binding IconBrush}" StrokeThickness=".7" Stroke="#D5D9DA" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      </Grid>
+                    </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Dung lượng" Binding="{Binding Size}" SortMemberPath="Bytes" Width="105" IsReadOnly="True"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                    <DataGridTextColumn Header="Tỷ lệ¹" Binding="{Binding Percentage}" Width="75" IsReadOnly="True"/>
+                    <DataGridTemplateColumn Header="Phân loại" Width="145"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border CornerRadius="10" Padding="9,3" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding Category,Converter={StaticResource StorageColor}}"><StackPanel Orientation="Horizontal"><Path Data="{Binding Category,Converter={StaticResource StorageSymbol}}" Width="12" Height="12" Stretch="Uniform" Stroke="#EDF6FF" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding Category,Converter={StaticResource StorageLabel}}" Foreground="#F3F8FF" FontSize="12" TextWrapping="NoWrap"/></StackPanel></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                  </DataGrid.Columns>
+                </DataGrid>
+              <TextBlock x:Name="StorageEmpty" Text="Chọn nguồn rồi bấm Phân tích." HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="16,40,16,0" IsHitTestVisible="False"/>
+            </Grid>
+            <Border Grid.Column="1" Style="{StaticResource DeepCard}" Margin="10,0,0,0" Padding="16" VerticalAlignment="Stretch" MinHeight="0">
+              <Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Path x:Name="StorageDetailIcon" Width="28" Height="24" Stretch="Uniform" Fill="#E9BC52" Data="M0,3 L8,3 11,6 25,6 25,21 0,21 Z" VerticalAlignment="Top"/><TextBlock x:Name="StorageItemName" Grid.Column="1" Text="Chọn một mục" FontSize="16" FontWeight="SemiBold" Foreground="#F1F7FF" Margin="6,0,8,0" TextWrapping="Wrap"/><TextBlock Grid.Column="2" Text="{Binding SelectedItem.Size,ElementName=DeepStorageViewTable1}" Foreground="#45E0EA" FontWeight="SemiBold" FontSize="17"/></Grid>
+                  <TextBlock Text="{Binding SelectedItem.Path,ElementName=DeepStorageViewTable1}" TextWrapping="Wrap" FontSize="11" Margin="0,8,0,14" Foreground="#91AFC4"/>
+                  <TextBlock Text="Chọn tệp hoặc thư mục để xem dung lượng, phân loại và bằng chứng."><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedItem,ElementName=DeepStorageViewTable1}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                  <StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding SelectedItem,ElementName=DeepStorageViewTable1}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition/></Grid.ColumnDefinitions><TextBlock Text="Phân loại"/><StackPanel Grid.Column="1" Orientation="Horizontal"><Path Data="{Binding SelectedItem.Category,ElementName=DeepStorageViewTable1,Converter={StaticResource StorageSymbol}}" Width="13" Height="13" Stretch="Uniform" Stroke="#68D8E4" StrokeThickness="1.5" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding SelectedItem.Category,ElementName=DeepStorageViewTable1,Converter={StaticResource StorageLabel}}" Foreground="#68D8E4"/></StackPanel></Grid>
+                  <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition/></Grid.ColumnDefinitions><TextBlock Text="Loại mục"/><TextBlock Grid.Column="1" Text="{Binding SelectedItem.KindText,ElementName=DeepStorageViewTable1}"/></Grid>
+                  <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition/></Grid.ColumnDefinitions><TextBlock Text="Dữ liệu"/><TextBlock Grid.Column="1" Text="{Binding SelectedItem.ScopeText,ElementName=DeepStorageViewTable1}"/></Grid>
+                  <TextBlock x:Name="StorageItemModified" FontSize="11" Margin="0,10,0,0"/>
+                  <TextBlock Text="Đánh giá" FontWeight="SemiBold" Foreground="#D1E5F6" Margin="0,12,0,4"/>
+                  <TextBlock Text="{Binding SelectedItem.Reason,ElementName=DeepStorageViewTable1}" FontSize="12"/>
+                  </StackPanel>
+                </StackPanel></ScrollViewer>
+                <StackPanel Grid.Row="1">
+                  <UniformGrid Columns="2" Margin="0,14,0,0"><Button Content="Mở thư mục" Click="OpenStorageFolder" Style="{StaticResource Action}" Padding="6,7" FontSize="11" IsEnabled="False" x:Name="OpenStorageButton"/><Button Content="Sao chép đường dẫn" Click="CopyStoragePath" Style="{StaticResource Action}" Padding="6,7" FontSize="11" IsEnabled="False" x:Name="CopyStorageButton"/></UniformGrid>
+
                 </StackPanel>
-              </Expander>
+              </Grid>
             </Border>
-          </StackPanel>
-        </ScrollViewer>
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="StorageTreeNote" FontSize="10" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="#83A6BF" Margin="0,3,0,0"/>
+          </Grid>
+          <Border Grid.Row="4" Style="{StaticResource DeepCard}" Padding="12,10" Margin="0,8,0,0">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center"><TextBlock x:Name="StorageSelected" Text="Chưa chọn tệp" Foreground="#E1F6FF" FontWeight="SemiBold"/><TextBlock Text="Xóa vĩnh viễn · không có Undo. Thư mục và mục được bảo vệ chỉ xem." Foreground="#EDBF65" FontSize="11" Margin="0,3,0,0"/></StackPanel><Button Grid.Column="1" Content="Xem trước" Click="PreviewDeep" IsEnabled="{Binding CanDeepPreview}" Style="{StaticResource Action}" Margin="12,0,8,0"/><Button Grid.Column="2" x:Name="StorageDeleteButton" Content="Xóa tệp đã xem trước" Click="DeleteStorageSelection" IsEnabled="False" Style="{StaticResource ExpertPrimary}" Margin="0"/></Grid>
+          </Border>
+          <Grid Grid.Row="5" Margin="0,4,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{Binding DeepStatus}" Foreground="#78D7E1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding DeepStatus}" AutomationProperties.LiveSetting="Polite"/><Button Grid.Column="1" x:Name="StorageEvidenceButton" Content="Phạm vi &amp; kết quả ▴" Click="ShowStorageEvidence" Style="{StaticResource Action}" MinHeight="0" Padding="10,3" Margin="12,0,0,0"/></Grid>
+          <Popup x:Name="StorageEvidence" PlacementTarget="{Binding ElementName=StorageEvidenceButton}" Placement="Top" StaysOpen="False" AllowsTransparency="True">
+            <Border Background="#102236" BorderBrush="#396079" BorderThickness="1" CornerRadius="10" Padding="18" Width="560" MaxHeight="380" Margin="0,0,0,8"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><TextBlock Text="Phạm vi, kết quả &amp; mục bỏ qua" Style="{StaticResource Title}"/><TextBlock Text="{Binding DeepSummary}" Margin="0,12,0,0"/><TextBlock Text="¹ Tỷ lệ so với dung lượng logic đã quan sát trong lượt quét, không phải dung lượng toàn ổ. Cây chỉ dựng từ các tệp/thư mục lớn đã giữ lại; nhánh trống không có nghĩa là thư mục rỗng. Biểu đồ phân bố dùng dung lượng logic đã đọc: nhóm theo vị trí các thư mục/tệp lớn được giữ lại, không cộng chồng cha/con. Khác / chưa phân nhóm gồm phần chưa có dữ liệu để gán nhóm. Không đồng nghĩa dung lượng được cấp phát trên đĩa, dung lượng có thể dọn hoặc lượt quét toàn ổ hoàn chỉnh. Ô thư mục loại trừ chồng lặp cha/con; diện tích ô không biểu diễn tỷ lệ dung lượng." Margin="0,10,0,0"/><TextBlock Text="{Binding DeepDetails}" Margin="0,10,0,0"/><TextBlock Text="{Binding JournalStatus}" Foreground="#E2C383" Margin="0,10,0,0"/></StackPanel></ScrollViewer></Border>
+          </Popup>
+        </Grid>
       </TabItem>
       <TabItem x:Name="UninstallerTab" Header="Gỡ ứng dụng">
         <ContentControl x:Name="UninstallerHost" />

@@ -1158,7 +1158,20 @@
         <TabItem x:Name="OptimizationTab" Header="Dọn dẹp &amp; Tối ư_u"
                  Tag="{StaticResource Nexalyt.IconCleanup}" Style="{DynamicResource Nexalyt.NavigationTab}"
                  AutomationProperties.Name="Safe System Maintenance" />
-        <TabItem x:Name="ExpertOptimizationTab" Header="Tối ưu chuyên _sâu" Tag="{StaticResource Nexalyt.IconNavGear}" Style="{DynamicResource Nexalyt.NavigationTab}" AutomationProperties.Name="Advanced Optimization" />
+        <TabItem x:Name="ExpertOptimizationTab" Header="Tối ưu chuyên _sâu" Tag="{StaticResource Nexalyt.IconNavGear}" AutomationProperties.Name="Advanced Optimization">
+          <TabItem.Style><Style TargetType="TabItem" BasedOn="{StaticResource Nexalyt.NavigationTab}"><Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="TabItem"><StackPanel>
+              <Border x:Name="ExpertHead" Background="Transparent" CornerRadius="8" Padding="10,4" Height="40" Margin="2"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="25"/><ColumnDefinition/><ColumnDefinition Width="16"/></Grid.ColumnDefinitions><Path Data="{TemplateBinding Tag}" Width="18" Height="18" Stretch="Uniform" Stroke="#9AB9D0" StrokeThickness="1.5"/><ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/><TextBlock Grid.Column="2" x:Name="ExpertArrow" Text="›" Foreground="#87C2D7" VerticalAlignment="Center"/></Grid></Border>
+              <StackPanel x:Name="ExpertMenu" Visibility="Collapsed" Margin="14,4,2,6">
+                <StackPanel.Resources><Style TargetType="RadioButton"><Setter Property="Foreground" Value="#ADBED2"/><Setter Property="FontSize" Value="12"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="MenuFill" CornerRadius="5" Padding="10,9" Background="Transparent" BorderBrush="Transparent" BorderThickness="2,0,0,0" Margin="0,1"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="MenuFill" Property="Background" Value="#103747"/><Setter TargetName="MenuFill" Property="BorderBrush" Value="#38D6E4"/><Setter Property="Foreground" Value="#A5F5FF"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="MenuFill" Property="Background" Value="#193449"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="MenuFill" Property="BorderBrush" Value="#A3F0FF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></StackPanel.Resources>
+                <RadioButton Content="▱   Phân tích ổ đĩa" Tag="0" GroupName="ExpertTool" IsChecked="True" Click="OnExpertToolNavigation"/>
+                <RadioButton Content="◇   Gỡ ứng dụng chuyên sâu" Tag="1" GroupName="ExpertTool" Click="OnExpertToolNavigation"/>
+                <RadioButton Content="⚙   Dịch vụ &amp; Khởi động" Tag="2" GroupName="ExpertTool" Click="OnExpertToolNavigation"/>
+                <RadioButton Content="⌁   Cấu hình &amp; Hiệu năng" Tag="3" GroupName="ExpertTool" Click="OnExpertToolNavigation"/>
+              </StackPanel>
+            </StackPanel><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="ExpertHead" Property="Background" Value="{DynamicResource Nexalyt.NavigationSelectedBrush}"/><Setter TargetName="ExpertMenu" Property="Visibility" Value="Visible"/><Setter TargetName="ExpertArrow" Property="Text" Value="⌄"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ExpertHead" Property="BorderBrush" Value="#32B6CA"/><Setter TargetName="ExpertHead" Property="BorderThickness" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
+          </Setter.Value></Setter></Style></TabItem.Style>
+        </TabItem>
         <TabItem x:Name="HistoryTab" Header="_Lịch sử &amp; Ghi lại" Tag="{StaticResource Nexalyt.IconNavRecord}" Style="{DynamicResource Nexalyt.NavigationGroupStart}" AutomationProperties.Name="History and RAM recording">
           <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto">
           <StackPanel>

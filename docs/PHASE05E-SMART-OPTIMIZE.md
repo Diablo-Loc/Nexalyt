@@ -131,3 +131,17 @@ Installed UI DLL SHA-256:
 B60C92A65312F0EBAC5174D0CC4A1E688ADB298A8E8CD5778B535446305A4774.
 Local before-source copies and reviewed update receipt are retained in
 artifacts/phase05-ui-polish-20261128/.
+
+## Owner-approved Phase 05 UI — 2026-11-28
+
+Owner accepted the four tool workspaces and requested functional-depth work next.
+The approved sidebar expands the tools in the existing main group. Storage keeps
+bounded observed-data charts, selection rules and a large list in one viewport;
+folders/protected entries remain read-only. Uninstaller and Services use a list
+and resizable detail pane, lazy inventory, scoped state colors and inner scrolling.
+Tuning retains Windows preferences and Power/CPU only; duplicated live telemetry
+was removed. Existing Hardware Monitor/Gaming Lab navigation is under Verification.
+No executor, confirmation or system authority is broadened by these UI changes.
+The installed Release opened all tuning sections with real read-only data; final
+removal of duplicated telemetry built with zero warnings/errors and was observed.
+UI review is not qualification of real system mutations. No phase tag/push.

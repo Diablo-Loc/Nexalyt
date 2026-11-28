@@ -12,6 +12,7 @@ internal sealed partial class MaintenanceViewModel
     private bool _deepConsumed;
     private long _deepGeneration;
     private StorageScanResult? _deepResult;
+    internal StorageScanResult? DeepVisualSnapshot => _deepResult;
     public bool CanDeepStart => CanManage;
     public bool CanDeepCancel => DeepRunning && _scan is { IsCancellationRequested: false };
     public bool CanDeepPreview => CanManage && !_deepConsumed && _journalAvailable && _deepResult is not null;
@@ -39,7 +40,7 @@ internal sealed partial class MaintenanceViewModel
                 var rows = new List<StorageDriveChoice>();
                 foreach (var drive in DriveInfo.GetDrives().Take(26))
                 {
-                    try { if (drive.DriveType is DriveType.Fixed or DriveType.Removable && drive.IsReady) { rows.Add(new(drive.Name, $"{drive.Name} · {drive.DriveType} · {MaintenanceInspection.Size(drive.TotalSize)}")); } }
+                    try { if (drive.DriveType is DriveType.Fixed or DriveType.Removable && drive.IsReady) { rows.Add(new(drive.Name, $"{drive.Name} · {drive.DriveType} · {MaintenanceInspection.Size(drive.TotalSize)}", drive.TotalSize, drive.AvailableFreeSpace, drive.VolumeLabel)); } }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
                 }
                 return rows.ToArray();

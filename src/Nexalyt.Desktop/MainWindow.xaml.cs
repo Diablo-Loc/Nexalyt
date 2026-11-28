@@ -372,6 +372,7 @@ public partial class MainWindow : Window
             if (ExpertOptimizationTab.IsSelected && _deepStoragePage is null)
             {
                 _deepStoragePage = new DeepStorageView(_maintenance);
+                _deepStoragePage.ShowTool(_expertToolIndex);
                 ExpertOptimizationTab.Content = _deepStoragePage;
                 if (IsLoaded) { _ = _maintenance.LoadHistoryAsync(); }
             }
@@ -390,6 +391,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private int _expertToolIndex;
+    private void OnExpertToolNavigation(object sender, RoutedEventArgs args)
+    {
+        if (sender is not RadioButton { Tag: string tag } || !int.TryParse(tag, out var index) || index is < 0 or > 3) { return; }
+        _expertToolIndex = index;
+        if (!IsLoaded) { return; }
+        ExpertOptimizationTab.IsSelected = true;
+        _deepStoragePage?.ShowTool(index);
+    }
     internal void OpenSystemDiagnostics() => RecommendationsTab.IsSelected = true;
     internal void OpenHardwareMonitor() => HardwareTab.IsSelected = true;
     internal void OpenAutoMaintenance()

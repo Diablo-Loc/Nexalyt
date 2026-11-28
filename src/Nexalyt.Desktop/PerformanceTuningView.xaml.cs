@@ -6,12 +6,22 @@ namespace Nexalyt.Desktop;
 public partial class PerformanceTuningView : UserControl
 {
     private readonly MaintenanceViewModel _model;
-    private void PageLayoutChanged(object sender, SizeChangedEventArgs args) { if (sender is Grid grid) { DeepStorageView.ArrangeWorkspace(grid); } }
-    private void TelemetryLayoutChanged(object sender, SizeChangedEventArgs args)
+    private readonly HashSet<int> _loadedSections = [];
+    private async Task ReadSectionAsync()
     {
-        if (sender is System.Windows.Controls.Primitives.UniformGrid panel) { panel.Columns = panel.ActualWidth < 820 ? 1 : 3; }
+        if (_model is null || !IsLoaded || !_model.CanManage) { return; }
+        var index = TuningSections.SelectedIndex;
+        if (!_loadedSections.Add(index)) { return; }
+        if (index == 0) { await _model.ReadTweaksAsync(); }
+        else if (index == 1) { await _model.ReadPowerAsync(); }
     }
-    internal PerformanceTuningView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; }
+    private async void SectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (ReferenceEquals(args.Source, TuningSections)) { await ReadSectionAsync(); }
+    }
+    private void ShowRecovery(object sender, RoutedEventArgs args) => TuningRecoveryPopup.IsOpen = !TuningRecoveryPopup.IsOpen;
+    private void ShowVerification(object sender, RoutedEventArgs args) => TuningVerificationPopup.IsOpen = !TuningVerificationPopup.IsOpen;
+    internal PerformanceTuningView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += async (_, _) => await ReadSectionAsync(); }
     private bool Confirm(string message, string title) => MessageBox.Show(Window.GetWindow(this), message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     private async void ReadTweaks(object sender, RoutedEventArgs e) => await _model.ReadTweaksAsync();
     private async void ReadPower(object sender, RoutedEventArgs e) => await _model.ReadPowerAsync();
