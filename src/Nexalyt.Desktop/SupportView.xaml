@@ -7,13 +7,13 @@
    <TextBlock x:Name="PreviousState" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.CyanBrush}" Margin="0,0,0,12"/>
    <ComboBox x:Name="Kind" SelectedValuePath="Tag" SelectedIndex="0" SelectionChanged="Changed" Width="240" HorizontalAlignment="Left"><ComboBoxItem Content="Báo lỗi" Tag="problem"/><ComboBoxItem Content="Góp ý" Tag="feedback"/></ComboBox>
    <TextBlock Text="Bạn gặp vấn đề gì? Đã làm gì trước đó?" FontWeight="SemiBold" Margin="0,16,0,8"/>
-   <TextBox x:Name="Description" TextChanged="Changed" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="130" MaxHeight="250" VerticalScrollBarVisibility="Auto" MaxLength="4000" Padding="12" AutomationProperties.Name="Mô tả phản hồi"/>
+   <TextBox x:Name="Description" TextChanged="Changed" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="130" MaxHeight="250" VerticalScrollBarVisibility="Auto" MaxLength="4000" Padding="12" AutomationProperties.Name="Mô tả phản hồi"/>
    <CheckBox x:Name="IncludeDiagnostics" Content="Kèm thông tin phiên bản, Windows/runtime và mã sự kiện tối thiểu" Checked="Changed" Unchecked="Changed" Margin="0,14,0,10"/>
    <TextBlock Text="Không thu thập API key, danh sách tiến trình, đường dẫn cá nhân hay toàn bộ bộ nhớ. Ảnh bạn chọn có thể chứa thông tin riêng; hãy kiểm tra trước khi xuất." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}" LineHeight="21"/>
   </StackPanel></Border>
   <GroupBox Header="Tệp đính kèm · tùy chọn" Padding="16" Margin="0,0,0,12"><StackPanel>
    <TextBlock Text="PNG/JPG hoặc TXT/LOG UTF-8. Tối đa 5 tệp, 5 MiB/tệp, tổng 15 MiB; log tối đa 16.000 ký tự và được lọc dữ liệu nhạy cảm." TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}"/>
-   <ListBox x:Name="Attachments" SelectionChanged="AttachmentSelected" DisplayMemberPath="Summary" MinHeight="60" MaxHeight="180" Margin="0,12,0,12"/>
+   <ListBox x:Name="Attachments" SelectionChanged="AttachmentSelected" DisplayMemberPath="Summary" Background="{DynamicResource Nexalyt.ControlBrush}" Foreground="{DynamicResource Nexalyt.TextBrush}" BorderBrush="{DynamicResource Nexalyt.BorderBrush}" Padding="6" MinHeight="60" MaxHeight="180" Margin="0,12,0,12"/>
    <WrapPanel><Button Content="Thêm ảnh / tệp…" Click="AddAttachment" Style="{DynamicResource Nexalyt.ActionButton}" Margin="0,0,10,0"/><Button Content="Bỏ tệp đã chọn" Click="RemoveAttachment" Style="{DynamicResource Nexalyt.ActionButton}"/></WrapPanel>
   </StackPanel></GroupBox>
   <Expander Header="Xem tệp đã chọn" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,0,0,12"><StackPanel><Image x:Name="AttachmentImage" MaxHeight="300" MaxWidth="640" Stretch="Uniform" HorizontalAlignment="Left"/><TextBox x:Name="AttachmentText" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="220" VerticalScrollBarVisibility="Auto"/><TextBlock x:Name="AttachmentNote" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}"/></StackPanel></Expander>

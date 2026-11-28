@@ -96,4 +96,3 @@ public sealed class ProductExperienceTests
         Assert.AreEqual(-1, DiagnosticsViewModel.ToolFor(null));
     }
 }
-

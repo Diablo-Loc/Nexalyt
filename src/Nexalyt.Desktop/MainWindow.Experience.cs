@@ -22,14 +22,16 @@ public partial class MainWindow
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshActivity); return; }
         if (_closing) { return; }
-        var text = _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
+        var interrupted = _viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted;
+        var text = interrupted ? "Live đã dừng · xem lý do" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
             : _maintenance.IsWorking ? "Đang bảo trì"
             : _viewModel.CanStopRecording ? "Đang ghi số liệu" : SupportSession.Current?.PreviousInterrupted == true ? "Có báo cáo phiên trước" : "";
         SetValue(ActivityLabelProperty, text);
     }
     private void OnOpenActiveTask(object sender, RoutedEventArgs args)
     {
-        if (_gamingLabPage?.IsCapturing == true) { OpenGamingBenchmark(); }
+        if (_viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted) { DetailsTab.IsSelected = true; }
+        else if (_gamingLabPage?.IsCapturing == true) { OpenGamingBenchmark(); }
         else if (_maintenance.IsWorking && _maintenanceOrigin is { } origin) { origin.IsSelected = true; }
         else if (_viewModel.CanStopRecording) { ShowHistory(); }
         else if (SupportSession.Current?.PreviousInterrupted == true) { OpenSupport(); }

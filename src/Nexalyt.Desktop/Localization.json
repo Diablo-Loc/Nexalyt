@@ -1298,5 +1298,6 @@
   "Mức sử dụng GPU: {0}": "GPU usage: {0}",
   "Bắt đầu ghi phiên": "Start system recording",
   "Dừng ghi và tiếp tục giám sát": "Stop recording and keep Live running",
-  "Xem tất cả phiên ghi": "View all recordings"
+  "Xem tất cả phiên ghi": "View all recordings",
+  "Live đã dừng · xem lý do": "Live stopped · view reason"
 }
