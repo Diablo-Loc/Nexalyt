@@ -65,9 +65,10 @@ function Assert-NexalytNativeSource {
     # Owner-approved 05B: encrypted selected-file backup before held deletion; CreateNew restore, no overwrites, ADS/size/state guards. Existing imports only.
     # Phase05E: versioned task-specific profiles reuse fixed Game Mode/Power Plan/service executors and history;
     # separate per-run Power Plan/service confirmation, ordinary UI, no implicit Temp grant; owned fixture key only in tests.
+    # Owner Refresh extension: schema3 explicit integrity/conditional repair scope; per-run confirmation, fixed WindowsRepair reuse, scope recheck and no forced servicing termination/reboot. Supplied-output tests only.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
-        'src/Nexalyt.Desktop/AutoMaintenance.cs' = '614F07ED8D9820E12C05E5E126E756DB73A9B539E515749AD334028264A7C238'
+        'src/Nexalyt.Desktop/AutoMaintenance.cs' = 'B4904E1C34D21DAC6E42B9C49B42733226447680770A4D85E71A2CE90A810B11'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'FCA040B80DEA52E955FC01201253051000269FA3C7797CA0B82175BFF9C2B41D'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'

@@ -12,13 +12,15 @@ internal sealed record AutoScope(int Version, bool AllowTemp, Guid Revision, lon
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Profile = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool GameMode = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PowerPlan = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Services = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Services = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CheckWindows = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RepairDetected = false)
 {
     internal static AutoScope Default => new(1, false, Guid.Empty);
 }
 internal sealed record AutoApproval(AutoScope Scope, TweakReceipt? Tweak, PowerReceipt? Power, ServiceProfilePreview? Services, string Notes, bool Unavailable)
 {
-    public bool NeedsConfirmation => Power is not null || Services is { Receipts.Length: > 0 };
+    public bool NeedsConfirmation => Scope.CheckWindows || Power is not null || Services is { Receipts.Length: > 0 };
     public bool Confirmed { get; init; }
 }
 internal sealed record AutoStep(int Index, string Title, string State, string Detail)
@@ -33,6 +35,7 @@ internal sealed record AutoResult(string State, int Deleted, int Skipped, int Fa
     public long? AvailableBefore { get; init; }
     public long? AvailableAfter { get; init; }
     public int Adjusted { get; init; }
+    public bool RestartRequired { get; init; }
     public string Measurements => AvailableBefore is { } before && AvailableAfter is { } after
         ? $"Trống ổ Windows: {MaintenanceInspection.Size(before)} → {MaintenanceInspection.Size(after)} · chênh lệch quan sát {MaintenanceInspection.Size(after - before)}. Bao gồm hoạt động ứng dụng khác; không quy toàn bộ cho Nexalyt."
         : "Chưa đủ số đo dung lượng trống trước/sau; chỉ dùng kết quả xóa từng tệp đã xác minh.";
@@ -50,8 +53,9 @@ internal static class AutoMaintenance
     internal static void ValidateScope(AutoScope scope)
     {
         if (scope.Sequence < 0 || scope.Sequence == long.MaxValue || scope.Revision == Guid.Empty && scope.Sequence != 0 || scope.Revision != Guid.Empty && scope.Sequence == 0 ||
-            scope.Version is not (1 or 2) || scope.Version == 1 && (scope.Profile is not null || scope.GameMode || scope.PowerPlan is not null || scope.Services is not null) ||
-            scope.Version == 2 && (scope.Profile is null || !Profiles.Contains(scope.Profile, StringComparer.Ordinal)) ||
+            scope.Version is not (1 or 2 or 3) || scope.Version < 3 && (scope.CheckWindows || scope.RepairDetected) || scope.RepairDetected && (!scope.CheckWindows || scope.Profile == "Chỉ kiểm tra") ||
+            scope.Version == 1 && (scope.Profile is not null || scope.GameMode || scope.PowerPlan is not null || scope.Services is not null) ||
+            scope.Version >= 2 && (scope.Profile is null || !Profiles.Contains(scope.Profile, StringComparer.Ordinal)) ||
             scope.Profile == "Chỉ kiểm tra" && (scope.AllowTemp || scope.GameMode || scope.PowerPlan is not null || scope.Services is not null) ||
             scope.Profile == "Cân bằng" && (scope.GameMode || scope.PowerPlan is not null || scope.Services is not null) ||
             scope.PowerPlan == Guid.Empty || scope.Services is not null && !ServiceProfilePlans.Known(scope.Services))
@@ -78,14 +82,15 @@ internal static class AutoMaintenance
         if (!newest.Complete || scopes.Count(entry => entry.Scope.Sequence == newest.Scope.Sequence) != 1) { throw new IOException("Cấu hình tự động mới nhất chưa xác minh; lưu lại phạm vi trước khi chạy."); }
         return newest.Scope;
     }
-    internal static AutoScope Save(string directory, bool allowTemp, string? profile = null, bool gameMode = false, Guid? powerPlan = null, string? services = null)
+    internal static AutoScope Save(string directory, bool allowTemp, string? profile = null, bool gameMode = false, Guid? powerPlan = null, string? services = null, bool checkWindows = false, bool repairDetected = false)
     {
         var id = Guid.NewGuid();
-        ValidateScope(new(profile is null ? 1 : 2, allowTemp, id, 1, profile, gameMode, powerPlan, services));
-        using var journal = new MaintenanceJournal(directory, id, ProfileAction, Digest($"AutoProfile/v2|{id:N}|{allowTemp}|{profile}|{gameMode}|{powerPlan}|{services}"));
+        var version = checkWindows || repairDetected ? 3 : profile is null ? 1 : 2;
+        ValidateScope(new(version, allowTemp, id, 1, profile, gameMode, powerPlan, services, checkWindows, repairDetected));
+        using var journal = new MaintenanceJournal(directory, id, ProfileAction, Digest($"AutoProfile/v3|{id:N}|{allowTemp}|{profile}|{gameMode}|{powerPlan}|{services}|{checkWindows}|{repairDetected}"));
         // Existing global journal lock serializes configuration generations, independent of wall-clock changes.
         var existing = Scopes(directory); var sequence = existing.Count == 0 ? 1 : checked(existing.Max(entry => entry.Scope.Sequence) + 1);
-        var scope = new AutoScope(profile is null ? 1 : 2, allowTemp, id, sequence, profile, gameMode, powerPlan, services); ValidateScope(scope); var text = JsonSerializer.Serialize(scope);
+        var scope = new AutoScope(version, allowTemp, id, sequence, profile, gameMode, powerPlan, services, checkWindows, repairDetected); ValidateScope(scope); var text = JsonSerializer.Serialize(scope);
         journal.Append("Authorized", ScopeMarker + text);
         journal.Append("Completed", text); return scope;
     }
@@ -95,7 +100,7 @@ internal static class AutoMaintenance
         {
             var scope = JsonSerializer.Deserialize<AutoScope>(evidence, Json);
             if (scope is null) { return "Cấu hình chưa đọc được."; } ValidateScope(scope);
-            if (scope.Version == 2) { return $"Hồ sơ {scope.Profile} · Temp: {scope.AllowTemp} · Game Mode: {scope.GameMode} · Power Plan: {(scope.PowerPlan is null ? "giữ nguyên" : "xác nhận riêng mỗi lượt")} · dịch vụ: {scope.Services ?? "giữ nguyên"}. Không cấp quyền tác vụ ngoài danh sách."; }
+            if (scope.Version >= 2) { return $"Hồ sơ {scope.Profile} · Temp: {scope.AllowTemp} · Game Mode: {scope.GameMode} · Power Plan: {(scope.PowerPlan is null ? "giữ nguyên" : "xác nhận riêng mỗi lượt")} · dịch vụ: {scope.Services ?? "giữ nguyên"} · kiểm tra Windows: {scope.CheckWindows} · sửa khi phát hiện: {scope.RepairDetected} (xác nhận mỗi lượt). Không cấp quyền tác vụ ngoài danh sách."; }
             return scope.Version == 1 ? scope.AllowTemp
                 ? "Đã lưu quyền dọn Temp tự động: .tmp/.temp ở gốc Temp tài khoản, ít nhất 30 ngày; tối đa 40 tệp / 256 MiB. Không Undo; tác vụ rủi ro giữ nguyên."
                 : "Đã lưu chế độ chỉ kiểm tra; không cấp quyền xóa tự động."
@@ -117,6 +122,11 @@ internal static class AutoMaintenance
     {
         ValidateScope(scope); if (Load(root) != scope) { throw new IOException("Hồ sơ đã đổi; tải lại trước khi chạy."); }
         TweakReceipt? tweak = null; PowerReceipt? power = null; ServiceProfilePreview? services = null; var notes = new List<string>(); var unavailable = false;
+        if (scope.CheckWindows)
+        {
+            notes.Add("Kiểm tra Windows: DISM CheckHealth rồi SFC /verifyonly qua helper hiện có; Windows hỏi UAC cho từng công cụ. Có thể mất nhiều phút, chỉ hủy giữa các công cụ.");
+            notes.Add(scope.RepairDetected ? "Cho phép riêng lượt này: chỉ chạy DISM RestoreHealth khi DISM xác nhận kho có thể sửa, hoặc SFC /scannow khi kiểm tra xác nhận vi phạm. Sau sửa kiểm tra lại. Có thể tải nguồn sửa; không Undo, không tự restart; không reset mạng/Update hoặc dừng dịch vụ." : "Không cho phép sửa Windows. Nếu phát hiện hỏng sẽ báo bước tiếp, không tự sửa.");
+        }
         async Task Inspect(string title, Func<Task> read)
         {
             token.ThrowIfCancellationRequested();
@@ -198,15 +208,61 @@ internal static class AutoMaintenance
         if (approval.Services is { } services) { ServiceProfilePlans.Validate(services.Settings); foreach (var receipt in services.Receipts) { ServiceCatalog.Validate(receipt); } }
     }
     internal static Task<AutoResult> RunAsync(AutoScope expected, IProgress<AutoStep> progress, CancellationToken token, AutoApproval? approval = null) =>
-        RunCoreAsync(expected, MaintenanceInspection.ScanAutoAsync, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, progress, token, MaintenanceInspection.Space, approval);
+        RunCoreAsync(expected, MaintenanceInspection.ScanAutoAsync, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, progress, token, MaintenanceInspection.Space, approval,
+            repair: task => WindowsRepair.RunAsync(task, new RepairProgress(text => progress.Report(new(2, "Windows · " + task, "Đang chạy", text[..Math.Min(text.Length, 1500)])))));
+    private sealed class RepairProgress(Action<string> report) : IProgress<string> { public void Report(string value) => report(value); }
+    // Small coordinator over the existing fixed-task Repair executor; no command runner or second repair engine.
+    internal static async Task<(string State, bool Restart, bool RepairAttempted, string Detail)> CheckIntegrityAsync(
+        AutoScope scope, Func<WindowsRepairTask, Task<RepairResult>> run, Action current, CancellationToken token)
+    {
+        var evidence = new List<string>(); var restart = false; var attempted = false;
+        async Task<RepairResult> Invoke(WindowsRepairTask task)
+        {
+            token.ThrowIfCancellationRequested(); current();
+            // Once servicing starts, finish/drain it. Cancellation only prevents the next task.
+            if (task is WindowsRepairTask.RestoreHealth or WindowsRepairTask.RepairFiles) { attempted = true; }
+            var result = await run(task); restart |= result.Restart;
+            evidence.Add($"{task}: {result.State}; Exit={result.ExitCode}; Restart={result.Restart}. {result.Summary} {result.NextStep}");
+            return result;
+        }
+        try
+        {
+            if (!scope.CheckWindows || scope.RepairDetected && scope.Profile == "Chỉ kiểm tra") { throw new IOException("IntegrityScopeInvalid"); }
+            var store = await Invoke(WindowsRepairTask.CheckHealth);
+            if (restart || store.State is not ("Completed" or "Partial")) { return (store.State, restart, attempted, string.Join('\n', evidence)); }
+            if (store.State == "Partial")
+            {
+                if (!scope.RepairDetected || !store.Output.Contains("component store is repairable", StringComparison.OrdinalIgnoreCase))
+                { return ("Partial", restart, attempted, string.Join('\n', evidence)); }
+                var restore = await Invoke(WindowsRepairTask.RestoreHealth);
+                if (restart || restore.State is not ("Completed" or "Partial")) { return (restore.State, restart, attempted, string.Join('\n', evidence)); }
+                store = await Invoke(WindowsRepairTask.ScanHealth);
+                if (restart || store.State != "Completed") { return (store.State, restart, attempted, string.Join('\n', evidence)); }
+            }
+            var files = await Invoke(WindowsRepairTask.VerifyFiles);
+            if (!restart && files.State == "Partial" && scope.RepairDetected &&
+                (files.Output.Contains("found integrity violations", StringComparison.OrdinalIgnoreCase) || files.Output.Contains("found corrupt files but was unable", StringComparison.OrdinalIgnoreCase)))
+            {
+                var repaired = await Invoke(WindowsRepairTask.RepairFiles);
+                if (restart || repaired.State is not ("Completed" or "Partial")) { return (repaired.State, restart, attempted, string.Join('\n', evidence)); }
+                files = await Invoke(WindowsRepairTask.VerifyFiles);
+            }
+            return (restart ? "Partial" : files.State, restart, attempted, string.Join('\n', evidence) + "\nChỉ xác minh phạm vi DISM/SFC; cần thử lại triệu chứng. Không chứng minh máy như cài mới hoặc tăng hiệu năng.");
+        }
+        catch (OperationCanceledException) { return (attempted ? "Partial" : "Cancelled", restart, attempted, string.Join('\n', evidence) + "\nĐã dừng trước công cụ tiếp theo; không hủy cưỡng bức servicing."); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or CryptographicException)
+        { return ("RecoveryRequired", restart, attempted, string.Join('\n', evidence) + "\nChưa xác minh lượt Windows: " + error.Message); }
+    }
     // Test delegates supply owned fixture sources only; production roots/store/scanner remain fixed above.
     internal static async Task<AutoResult> RunCoreAsync(AutoScope expected, Func<CancellationToken, Task<MaintenanceSnapshot>> scan,
         Func<string, string> resolveRoot, string journalRoot, IProgress<AutoStep> progress, CancellationToken token,
-        Func<string, (long Capacity, long Available)>? readSpace = null, AutoApproval? approval = null, RegistryKey? ownedTweakFixture = null)
+        Func<string, (long Capacity, long Available)>? readSpace = null, AutoApproval? approval = null, RegistryKey? ownedTweakFixture = null,
+        Func<WindowsRepairTask, Task<RepairResult>>? repair = null)
     {
         var clock = Stopwatch.StartNew(); MaintenanceSnapshot? observed = null; long? availableBefore = null, availableAfter = null;
         var id = Guid.NewGuid(); var state = "Completed"; var deleted = 0; var skipped = 0; var failed = 0; var adjusted = 0;
         long logical = 0, allocated = 0; var details = new List<string>(); var summary = ""; var changed = false;
+        var restartRequired = false;
         var steps = new AutoStep?[4]; var stage = 0;
         string[] titles = ["Kiểm tra", "Chọn tác vụ", "Dọn Temp", "Kết quả & lịch sử"];
         void Step(int index, string title, string status, string detail) { stage = index; var item = new AutoStep(index, title, status, detail); steps[index] = item; progress.Report(item); details.Add(title + ": " + status + " · " + detail); }
@@ -214,8 +270,9 @@ internal static class AutoMaintenance
         {
             token.ThrowIfCancellationRequested(); var scope = Load(journalRoot);
             if (scope != expected) { throw new IOException("Cấu hình đã đổi. Tải lại cấu hình trước khi bắt đầu."); }
-            if (scope.GameMode || scope.PowerPlan is not null || scope.Services is not null)
+            if (scope.CheckWindows || scope.GameMode || scope.PowerPlan is not null || scope.Services is not null)
             { if (approval is null) { throw new IOException("Thiếu bước kiểm tra/xác nhận tác vụ cấu hình; chưa thực hiện bất kỳ tác vụ nào."); } ValidateApproval(scope, approval); }
+            if (scope.CheckWindows && repair is null) { throw new IOException("IntegrityExecutorUnavailable"); }
             Step(0, "Kiểm tra", "Đang chạy", "Chỉ đọc metadata Temp · tối đa 5.000 mục / 12 giây.");
             var snapshot = await scan(token); observed = snapshot; token.ThrowIfCancellationRequested();
             Step(0, "Kiểm tra", snapshot.Partial ? "Một phần" : "Hoàn thành", $"{snapshot.Groups.Sum(row => row.Files)} tệp đã quan sát; không suy ra mọi tệp có thể xóa.");
@@ -235,7 +292,7 @@ internal static class AutoMaintenance
                     if (!Candidate(file.Group, file.Name, file.Bytes, file.LastWriteUtc, DateTimeOffset.UtcNow) || bytes + file.Bytes > MaximumBytes) { skipped++; continue; }
                     selected.Add(file); bytes += file.Bytes;
                 }
-                Step(1, "Chọn tác vụ", "Hoàn thành", $"{selected.Count} ứng viên trong giới hạn; Bin, NVIDIA cache, Repair và Startup giữ nguyên.");
+                Step(1, "Chọn tác vụ", "Hoàn thành", $"{selected.Count} ứng viên trong giới hạn; Bin, NVIDIA cache và Startup giữ nguyên; Windows chỉ theo phạm vi riêng đã duyệt.");
                 if (selected.Count == 0)
                 { state = snapshot.Partial ? "Partial" : "Skipped"; Step(2, "Dọn Temp", "Bỏ qua", "Không có ứng viên đủ điều kiện trong phần đã đọc."); summary = "Không có tác vụ dọn phù hợp; dữ liệu được giữ nguyên."; }
                 else
@@ -266,8 +323,19 @@ internal static class AutoMaintenance
                 var extra = await ApplyExtras(scope, approval, journalRoot, ownedTweakFixture, token); adjusted = extra.Changed; changed |= adjusted > 0; details.Add(extra.Detail);
                 if (extra.State != "Completed") { state = (extra.State is "Cancelled" or "Failed") && changed ? "Partial" : extra.State; }
                 else if (adjusted > 0 && state == "Skipped") { state = "Completed"; }
-                summary += $" {adjusted} thay đổi cấu hình đã xác minh. Không tự dọn Bin/cache, Repair hoặc Startup.";
+                summary += $" {adjusted} thay đổi cấu hình đã xác minh. Không tự dọn Bin/cache hoặc Startup.";
                 Step(2, "Thực hiện phạm vi đã duyệt", state, extra.Detail);
+            }
+            if (scope.CheckWindows && repair is not null && (state is "Completed" or "Partial" or "Skipped"))
+            {
+                Step(2, "Bảo trì Windows", "Đang chạy", "Kiểm tra bằng DISM/SFC; chỉ sửa khi có bằng chứng và đúng quyền xác nhận lượt này.");
+                var integrity = await CheckIntegrityAsync(scope, repair, () => { if (Load(journalRoot) != scope) { throw new IOException("AutoScopeChangedBeforeWindowsTask"); } }, token);
+                changed |= integrity.RepairAttempted; restartRequired = integrity.Restart; details.Add(integrity.Detail);
+                if (restartRequired) { state = "Partial"; }
+                else if (integrity.State != "Completed") { state = changed && (integrity.State is "Failed" or "Cancelled") ? "Partial" : integrity.State; }
+                else if (state == "Skipped") { state = "Completed"; }
+                summary += " Windows: " + integrity.State + (restartRequired ? ". Windows yêu cầu khởi động lại; lưu công việc rồi tự restart, không tự kiểm tra tiếp." : ". Không tự restart. Không coi đây là reset Windows hoặc bảo đảm hết mọi lỗi.");
+                Step(2, "Bảo trì Windows", state, integrity.Detail);
             }
         }
         catch (OperationCanceledException)
@@ -310,6 +378,6 @@ internal static class AutoMaintenance
             if (steps[index]!.State is "Đang chạy" or "Đang ghi") { steps[index] = steps[index]! with { State = state == "Cancelled" ? "Đã dừng" : "Chưa hoàn tất" }; }
         }
         return new(state, deleted, skipped, failed, logical, allocated, verified, summary, string.Join('\n', details), steps.Select(step => step!).ToArray())
-        { ElapsedSeconds = clock.Elapsed.TotalSeconds, AvailableBefore = availableBefore, AvailableAfter = availableAfter, Adjusted = adjusted };
+        { ElapsedSeconds = clock.Elapsed.TotalSeconds, AvailableBefore = availableBefore, AvailableAfter = availableAfter, Adjusted = adjusted, RestartRequired = restartRequired };
     }
 }

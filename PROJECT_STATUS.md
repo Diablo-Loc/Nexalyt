@@ -1,7 +1,7 @@
 # Nexalyt — current progress
 
 
-**Current milestone — 2026-11-28:** Phase 01–05 v1 tags remain Conditional Complete within their documented scopes. Active work is Phase 04 maintenance depth on `feature/phase-04-maintenance-depth`: shared expanded Temp cleanup, Repair evidence/helper authentication and shared Startup/App navigation. The installed Release has now completed an owner-authorized CheckHealth-only run through the authenticated helper, with exit 0 and durable history. Cleaner/Startup related owned-fixture tests pass. Real repairs, existing-data deletion and broader platform qualification remain unverified; Windows Refresh deepening stays deferred. No new tag or push. Dated entries below preserve historical evidence.
+**Current milestone — 2026-11-28:** Phase 01–05 v1 tags remain Conditional Complete within their documented scopes. Active work is Phase 04 maintenance depth on `feature/phase-04-maintenance-depth`: shared expanded Temp cleanup, Repair evidence/helper authentication and shared Startup/App navigation. The installed Release has now completed an owner-authorized CheckHealth-only run through the authenticated helper, with exit 0 and durable history. Cleaner/Startup related owned-fixture tests pass. Real repairs, existing-data deletion and broader platform qualification remain unverified; Windows Refresh now adds explicitly scoped DISM/SFC integrity checks and conditional repair through the existing Smart Optimize flow; integrated servicing is fixture-qualified only. No new tag or push. Dated entries below preserve historical evidence.
 
 Updated 2026-11-26 (Asia/Saigon). Phase 00 remains Conditional PASS. Phase 01 remains Conditional Complete. Phase 02 — Gaming Lab v1 is closed as Conditional Complete after owner UI acceptance and the focused Release review below. This is not 100% qualification, Private Beta PASS or Commercial Release. Phase 03 — System Diagnostics & Evidence Engine is Conditional Complete on feature/phase-03-diagnostics; Phase 02 closure remains unchanged. The nine product groups and Phase 00–06 roadmap remain intact. Dated entries below preserve historical evidence.
 
@@ -1135,3 +1135,19 @@ real Explorer-launched app selection handoff verified read-only. No real data or
 Windows configuration changed and no servicing run this increment. Existing scope/
 platform/failure/recovery limits remain; details in docs/PHASE04-HANDOFF.md.
 Refresh deferred; no new phase close/tag/push.
+
+## Phase04 Windows Refresh extended — 2026-11-28
+
+Smart Optimize now coordinates optional Windows integrity checks/conditional repair
+through the existing fixed DISM/SFC helper. Schema3 saves explicit inspection/repair
+scope, retaining old profiles without new grants; per-run confirmation precedes
+all actions. Measured corruption plus explicit repair consent is required, followed
+by recheck. Cancellation/restart prevents next task, no forced servicing kill or
+automatic reboot. Existing Temp bounds and approved UI layout retained; one compact
+options expander added. BAT files reviewed, never executed; no generic network/
+Update/service/Installer/Recent cleanup imported.26focused tests pass on owned data
+and supplied servicing output; product Release zero warnings/errors; source checks
+pass. Installed DLLCC65901E5A6A5D619249AF292ABBB7C9F760C80448A94688509CFC2E1FC10FB2.
+New integrated servicing/real repair/restart efficacy not runtime qualified; no
+real cleanup/Windows changes performed. Not a reset-equivalent or universal fix.
+See docs/PHASE04-HANDOFF.md; tags preserved, no phase close/new tag/push.

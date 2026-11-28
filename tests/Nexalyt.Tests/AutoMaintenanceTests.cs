@@ -9,6 +9,69 @@ namespace Nexalyt.Tests;
 public sealed class AutoMaintenanceTests
 {
     [TestMethod]
+    public async Task WindowsRefreshReusesRepairOnlyForConfirmedScopeAndStopsOnFailureOrRestart()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(root, "ledger");
+            var scope = AutoMaintenance.Save(ledger, false, "Cân bằng", checkWindows: true, repairDetected: true);
+            Assert.AreEqual(3, scope.Version); Assert.AreEqual(scope, AutoMaintenance.Load(ledger));
+            Assert.Throws<IOException>(() => AutoMaintenance.Save(ledger, false, "Chỉ kiểm tra", checkWindows: true, repairDetected: true));
+            Assert.Throws<IOException>(() => AutoMaintenance.ValidateScope(scope with { CheckWindows = false }));
+            var approval = new AutoApproval(scope, null, null, null, "Supplied fixture only", false);
+            Assert.IsTrue(approval.NeedsConfirmation); Assert.Throws<IOException>(() => AutoMaintenance.ValidateApproval(scope, approval));
+            var calls = new List<WindowsRepairTask>();
+            Task<RepairResult> Healthy(WindowsRepairTask task)
+            {
+                calls.Add(task); return Task.FromResult(WindowsRepair.Interpret(task, 0, task == WindowsRepairTask.CheckHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations."));
+            }
+            var snapshot = new MaintenanceSnapshot(DateTimeOffset.UtcNow, "owned", 1000, 500, [], []);
+            var denied = await AutoMaintenance.RunCoreAsync(scope, _ => Task.FromResult(snapshot), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: Healthy);
+            Assert.AreEqual("Failed", denied.State); Assert.AreEqual(0, calls.Count);
+            var result = await AutoMaintenance.RunCoreAsync(scope, _ => Task.FromResult(snapshot), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None, approval: approval with { Confirmed = true }, repair: Healthy);
+            Assert.AreEqual("Completed", result.State, result.Details); Assert.IsTrue(result.JournalVerified); Assert.IsFalse(result.RestartRequired);
+            CollectionAssert.AreEqual(new[] { WindowsRepairTask.CheckHealth, WindowsRepairTask.VerifyFiles }, calls);
+            calls.Clear();
+            var restarted = await AutoMaintenance.CheckIntegrityAsync(scope, task => { calls.Add(task); return Task.FromResult(new RepairResult("Partial", "Supplied restart", 3010, true, "")); }, () => { }, CancellationToken.None);
+            Assert.IsTrue(restarted.Restart); Assert.AreEqual(1, calls.Count); Assert.IsFalse(restarted.RepairAttempted);
+            calls.Clear();
+            var cancelled = await AutoMaintenance.CheckIntegrityAsync(scope, task => { calls.Add(task); return Task.FromResult(new RepairResult("Cancelled", "Supplied UAC decline", 1223, false, "")); }, () => { }, CancellationToken.None);
+            Assert.AreEqual("Cancelled", cancelled.State); Assert.AreEqual(1, calls.Count); Assert.IsFalse(cancelled.RepairAttempted);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public async Task WindowsRefreshRepairsOnlyMeasuredCorruptionAndRechecksWithCancellationBetweenTools()
+    {
+        var scope = new AutoScope(3, false, Guid.NewGuid(), 1, "Cân bằng", CheckWindows: true, RepairDetected: true);
+        var calls = new List<WindowsRepairTask>();
+        Task<RepairResult> CorruptThenRepair(WindowsRepairTask task)
+        {
+            calls.Add(task);
+            var output = task switch
+            {
+                WindowsRepairTask.CheckHealth => "The component store is repairable.",
+                WindowsRepairTask.RestoreHealth => "The restore operation completed successfully.",
+                WindowsRepairTask.ScanHealth => "No component store corruption detected.",
+                WindowsRepairTask.VerifyFiles when calls.Count == 4 => "Windows Resource Protection found integrity violations.",
+                WindowsRepairTask.RepairFiles => "Windows Resource Protection found corrupt files and successfully repaired them.",
+                _ => "Windows Resource Protection did not find any integrity violations."
+            };
+            return Task.FromResult(WindowsRepair.Interpret(task, 0, output));
+        }
+        var repaired = await AutoMaintenance.CheckIntegrityAsync(scope, CorruptThenRepair, () => { }, CancellationToken.None);
+        Assert.AreEqual("Completed", repaired.State); Assert.IsTrue(repaired.RepairAttempted);
+        CollectionAssert.AreEqual(new[] { WindowsRepairTask.CheckHealth, WindowsRepairTask.RestoreHealth, WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles, WindowsRepairTask.RepairFiles, WindowsRepairTask.VerifyFiles }, calls);
+        calls.Clear();
+        var inspect = await AutoMaintenance.CheckIntegrityAsync(scope with { RepairDetected = false }, CorruptThenRepair, () => { }, CancellationToken.None);
+        Assert.AreEqual("Partial", inspect.State); Assert.IsFalse(inspect.RepairAttempted); Assert.AreEqual(1, calls.Count);
+        calls.Clear();
+        using var stop = new CancellationTokenSource();
+        var stopped = await AutoMaintenance.CheckIntegrityAsync(scope, task => { var result = CorruptThenRepair(task); stop.Cancel(); return result; }, () => { }, stop.Token);
+        Assert.AreEqual("Cancelled", stopped.State); Assert.IsFalse(stopped.RepairAttempted); Assert.AreEqual(1, calls.Count);
+    }
+    [TestMethod]
     public async Task SmartProfileRoundtripUsesExistingTweakReceiptAndOwnedRecovery()
     {
         var root = SafeCleanerTests.CreateFixture(); var path = @"Software\Nexalyt.Tests\Smart-" + Guid.NewGuid().ToString("N");

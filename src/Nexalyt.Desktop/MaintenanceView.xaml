@@ -71,6 +71,11 @@
           <ComboBox ItemsSource="{Binding AutoPresets}" SelectedIndex="{Binding AutoPreset, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="0,0,0,9" AutomationProperties.Name="Hồ sơ Auto Maintenance"/>
           <CheckBox IsChecked="{Binding AutoAllowTemp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanManage}" Foreground="#EEF5FF" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"><TextBlock Text="Cho phép dọn Temp" FontSize="14" FontWeight="SemiBold" Foreground="#EEF5FF"/></CheckBox>
           <TextBlock Text="Chỉ .tmp/.temp tại gốc Temp tài khoản, không đổi ít nhất 30 ngày. Tối đa 40 tệp / 256 MiB mỗi lượt." Margin="23,0,0,10"/>
+          <Expander Header="Kiểm tra &amp; sửa Windows" Foreground="#A8C5DF" Margin="0,0,0,8"><StackPanel Margin="0,8,0,0">
+           <CheckBox Content="Kiểm tra tính toàn vẹn Windows" IsChecked="{Binding AutoCheckWindows, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#D8E9F6" Margin="0,0,0,8"/>
+           <CheckBox Content="Cho phép sửa khi xác nhận có hỏng" IsChecked="{Binding AutoRepairDetected, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#EBC579" Margin="0,0,0,8"/>
+           <TextBlock Text="DISM/SFC chính thức; xem trước và xác nhận từng lượt. Có UAC, có thể mất nhiều phút; chỉ dừng giữa các công cụ. Sửa không có Undo. Không tự khởi động lại." FontSize="12"/>
+          </StackPanel></Expander>
           <Expander Header="Gaming / Expert · tác vụ tùy chọn" IsEnabled="{Binding AutoExpertOptions}" Foreground="#A8C5DF" Margin="0,0,0,8"><StackPanel Margin="0,8,0,0">
            <CheckBox Content="Cho phép bật Game Mode khi cần" IsChecked="{Binding AutoGameMode, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#D8E9F6" Margin="0,0,0,8"/>
            <CheckBox Content="Dùng Power Plan đã chọn · xác nhận mỗi lượt" IsChecked="{Binding AutoPowerEnabled, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Foreground="#D8E9F6" Margin="0,0,0,6"/>
@@ -80,7 +85,7 @@
            <ComboBox ItemsSource="{Binding AutoServicesProfiles}" SelectedItem="{Binding AutoServicesProfile, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="0,0,0,6" AutomationProperties.Name="Profile dịch vụ đã lưu"/>
            <TextBlock Text="Dùng đúng danh sách bạn đã lưu trong Services &amp; Autoruns. Không có danh sách tắt dịch vụ tự động; mục thiếu nguồn sẽ được bỏ qua." FontSize="12"/>
           </StackPanel></Expander>
-          <Expander Header="Điều kiện &amp; giới hạn" IsExpanded="{Binding AutoConfigExpanded, Mode=TwoWay}" Foreground="#A8C5DF" Margin="0,0,0,8"><TextBlock Text="Chọn hồ sơ chưa cấp quyền; Lưu phạm vi xác nhận đúng các mục đã tích. Temp xóa vĩnh viễn, không Undo; tệp cũ vẫn có thể cần. Power Plan và dịch vụ xem trước mỗi lượt, khôi phục từng tác vụ trong Lịch sử. Bin, NVIDIA Cache, Repair, Startup và các tweaks khác không tự chạy." Foreground="#DAC597" Margin="0,8,0,4"/></Expander>
+          <Expander Header="Điều kiện &amp; giới hạn" IsExpanded="{Binding AutoConfigExpanded, Mode=TwoWay}" Foreground="#A8C5DF" Margin="0,0,0,8"><TextBlock Text="Chọn hồ sơ chưa cấp quyền; Lưu phạm vi xác nhận đúng các mục đã tích. Temp xóa vĩnh viễn, không Undo; tệp cũ vẫn có thể cần. Power Plan và dịch vụ xem trước mỗi lượt, khôi phục từng tác vụ trong Lịch sử. Bin, NVIDIA Cache và Startup không tự chạy. Sửa Windows chỉ khi chọn riêng, xác nhận lượt này và kiểm tra phát hiện hỏng; không reset mạng/Update hay dừng dịch vụ." Foreground="#DAC597" Margin="0,8,0,4"/></Expander>
           <Button Content="Lưu phạm vi" Click="SaveAutoScope" IsEnabled="{Binding CanManage}" Style="{StaticResource Action}" HorizontalAlignment="Right" Margin="0"/>
          </StackPanel></Border>
         </StackPanel>

@@ -187,3 +187,59 @@ real repair efficacy, UAC failure/timeout/disconnect and platform/locale coverag
 No arbitrary cache cleanup, recursive deletion or blanket Revo/Undo/repair claim.
 These limits do not authorize real-data/configuration tests. Refresh unchanged;
 Phase01–05 tags preserved, no new phase closure/tag or push.
+
+## Windows Refresh integrity maintenance — 2026-11-28
+
+The two owner-supplied BAT files were read as references only, never executed.
+Fix_Optimize_Windows.bat SHA25600A8E073A824076F5C32E74DE99651C5AB42D5DE371B274C11719ECE4BA46807;
+Clean_Win.bat SHA2567FA999B14E18E0412E695D6B9E8D0E0308285F7D8376FBEDDF44FEA4442C49E2.
+Selected DISM/SFC mechanisms reuse WindowsRepair, plus the existing SafeCleaner,
+profiles/progress/history from Phase05 Smart Optimize. No second engine or copied
+BAT runner. Excluded blanket service stop/start, TCP/IP/Winsock reset, gpupdate,
+WMIC health claims, Recent deletion, forced all-volume Recycle Bin, Store reset,
+Installer/PatchCache deletion, SoftwareDistribution deletion and component cleanup.
+These are not universal performance fixes; Update/deep cleanup is outside this
+increment. Existing manual Bin/NVIDIA/DeepStorage/Uninstaller tools stay separate.
+
+AutoScope schema3 adds explicit CheckWindows/RepairDetected flags; v1/v2 load
+without gaining permissions. Defaults false. Selecting inspection-only clears
+repair permission; enabling repair implies checking and a non-inspection profile.
+Existing DPAPI journal/generation persistence reused. Per-run preview/confirmation
+is mandatory when Windows checking is selected, before any cleaning/config action.
+Preview discloses fixed commands, conditional system changes, source download,
+UAC per tool, no Undo, safe cancellation between tools and no automatic restart.
+Nothing invokes repair merely by opening the page, choosing a profile or saving.
+
+Existing four-step flow now optionally calls CheckHealth then SFC /verifyonly.
+Only an explicitly selected/per-run confirmed repair scope AND measured repairable
+component-store evidence can invoke RestoreHealth, followed by ScanHealth.
+SFC-reported integrity violation can invoke /scannow, then /verifyonly again.
+No loops/retries, arbitrary source/arguments, service/network/security changes or
+forced servicing kill. Unknown/cancelled/failed output stops the sequence. Restart
+request stops before the next tool and gives Partial/manual-restart guidance.
+Scope is reloaded before each tool. Per-task WindowsRepair history retains actual
+output/exit/restart; the existing Auto Maintenance journal records final aggregate.
+Repair attempts are not counted as verified configuration improvements or FPS gains.
+
+The two controls are in one compact expander on the current Refresh page; existing
+layout/sidebar/profiles remain. Temp automatic scope remains root .tmp/.temp from
+30days,40files/256MiB, explicit saved authority; this increment does not silently
+expand deletion to nested Temp, Windows/system caches or user folders. No claim
+that a reboot will make Windows equivalent to a clean install or fix every fault.
+
+Product Release build zero warnings/errors.26focused tests pass: existing owned
+Temp/tweak recovery/profile/history/cancellation plus supplied DISM/SFC sequence,
+no corruption -> no repair, exact positive repair evidence, post-repair recheck,
+no repair without permission, no task without per-run confirmation, cancellation
+between tasks and restart/UAC-denial results stopping subsequent work. UAC-denial
+here is simulated output, not a real Windows denial qualification. No DISM/SFC,
+real-data deletion, config change or restart was performed for this increment.
+Source preflight311files and prerequisites pass. Existing native source pin updated
+only for reviewed fixed-task coordinator; no new native import/dependency.
+Installed DLLCC65901E5A6A5D619249AF292ABBB7C9F760C80448A94688509CFC2E1FC10FB2,
+checked source/prior/installed hashes with backup and user UAC. Evidence:
+artifacts/phase04-refresh-20261128/refresh-integrity.trx and install-refresh-result.txt.
+Prior real helper CheckHealth evidence is historical; the new integrated servicing
+sequence, actual repair efficacy, restart continuation and wider Windows/locale
+coverage remain unqualified. No new phase closure/tag/push; old tags preserved.
+Actual updated Release UI was opened through Explorer: existing Refresh page and compact integrity expander displayed correctly, both new permissions unchecked. No scope was saved and Start was not invoked; app left open for owner review.
