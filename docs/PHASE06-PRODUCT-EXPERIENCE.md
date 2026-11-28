@@ -1,5 +1,5 @@
 # Phase 06 — Product Experience & Reliability
-Date: 28/11/2026. Implementation delivery for owner review; **not phase acceptance or a Phase 06 tag**. Phase 01–05 milestone objects are preserved. No push.
+Date: 28/11/2026. **Phase 06 v1 — Conditional Complete**, accepted by the owner at functional commit `9a172c0`. Phase 01–05 milestone objects are preserved. No push.
 
 ## Delivered scope
 
@@ -76,3 +76,7 @@ Installer/update/signing and online support were deliberately not implemented he
 2. Extend the existing manual support package into an explicit-consent sender, with a real destination, receipt, size/rate bounds and privacy policy. Reuse schema/hash verification; do not embed a server secret or silently upload old logs.
 3. Keep the preferences schema/version, .nxlrec and .nxbench compatibility, existing protected keys and maintenance journals during migration.
 4. Release signing, updater trust/rollback, platform/DPI/accessibility and long-game compatibility remain Phase 07 qualification/owner decisions. Do not label this handoff Nexalyt 1.0 release approval.
+
+## Owner acceptance — 28/11/2026
+
+Owner accepted Phase06 at9a172c0. Closure is documentation-only, tagged phase06-product-experience-v1-conditional-complete. All scope/verification/limitations above remain binding; this does not certify Nexalyt1.0 or qualify every renderer/hardware. Preserve all previous phase tags; no push. Phase07 now handles the free installer/distribution, manual consented support channel, simple official-release checks and finite release-candidate qualification. Later owner direction permits unsigned RC delivery with honest Windows trust warnings; no paid certificate, hosting or automatic updater is required.

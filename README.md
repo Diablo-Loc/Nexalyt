@@ -11,7 +11,7 @@ Nexalyt hướng đến Observe → Diagnose → Recommend → Apply khi ngườ
 - **Hỗ trợ & Góp ý:** mô tả, chọn tệp, xem trước rồi xuất gói ZIP để gửi thủ công. Không tự gửi; không đưa API key vào báo cáo. Hãy kiểm tra thông tin riêng trong ảnh.
 - Diagnostics có thể chuyển chính phiên đang xem sang Gaming Lab; từ Settings Gemini quay lại đúng nơi gọi.
 
-[Bàn giao Phase06](docs/PHASE06-PRODUCT-EXPERIENCE.md) ghi bằng chứng và giới hạn. Chờ chủ sản phẩm duyệt, chưa tag; installer/auto-update/online feedback và phát hành dành Phase07.
+[Bàn giao Phase06](docs/PHASE06-PRODUCT-EXPERIENCE.md) ghi bằng chứng và giới hạn. Phase06 v1 được chủ sản phẩm chốt Conditional Complete tại9a172c0; installer, phân phối miễn phí, kênh hỗ trợ và kiểm tra bản mới thuộc Phase07.
 
 ## Chức năng hiện có
 

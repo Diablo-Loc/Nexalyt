@@ -1,4 +1,8 @@
 # Nexalyt — current progress
+## Phase06 accepted; Phase07 active — 28/11/2026
+
+Owner accepted Phase06 v1 Conditional Complete at9a172c0; documentation closure preserves all recorded limits and older tags. Phase07 targets a free installable1.0 RC, complete runtime/helper packaging, safe upgrade/uninstall, existing manual support export plus real contact, and official-release notification/download. No public source, push, online deployment or product release/tag without owner approval. No new paid infrastructure or large updater framework.
+
 
 ## Final Home polish — owner review pending · 28/11/2026
 
