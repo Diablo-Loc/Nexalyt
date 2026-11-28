@@ -808,6 +808,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             if (_readCore is null) { return null; }
             Array.Clear(_coreSample);
             _coreSample[0] = 68 | (2 << 16);
+            _coreSample[1] = 3; // Capacity of NV_GPU_THERMAL_SETTINGS_V2.sensor[3], required by supported drivers.
             if (_readCore(_gpu, 15, _coreSample) != 0) { CoreFailure = "GpuNvapiReadFailed"; return null; }
             var temperature = DecodeNvidiaCoreTemperature(_coreSample);
             CoreFailure = temperature is null ? "GpuValueInvalid" : "GpuNvapiReadFailed";

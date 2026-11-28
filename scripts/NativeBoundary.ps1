@@ -269,7 +269,7 @@ function Assert-NexalytNativeSource {
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne 'C8AE98F1B54E77FB218701855F73788AD28C99B7A85AD2EBE7D4E8AD25A68B98') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne 'D6BBFF3E2D8D8B9491BC2E44A7483FB4D1EDD882EF9FE29CDC78EAFDADE4F71C') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }
