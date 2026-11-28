@@ -73,12 +73,13 @@ public sealed class PerformanceTuningTests
             using var key = root.CreateSubKey(path, true); key.SetValue("Control", "untouched", RegistryValueKind.String);
             foreach (var definition in WindowsTweaks.Catalog)
             {
-                key.SetValue(definition.ValueName, 1, RegistryValueKind.DWord);
-                var before = WindowsTweaks.ReadCore(key, definition.ValueName);
-                var receipt = new TweakReceipt(1, definition.Id, before, 0, DateTimeOffset.UtcNow);
+                var original = definition.Options[1].Value; var target = definition.Options[0].Value;
+                key.SetValue(definition.ValueName, definition.StringValue ? original.ToString(System.Globalization.CultureInfo.InvariantCulture) : (object)original, definition.StringValue ? RegistryValueKind.String : RegistryValueKind.DWord);
+                var before = WindowsTweaks.ReadCore(key, definition.ValueName, definition);
+                var receipt = new TweakReceipt(1, definition.Id, before, target, DateTimeOffset.UtcNow);
                 Assert.AreEqual("Completed", WindowsTweaks.Change(receipt, false, ledger, key).State);
                 Assert.AreEqual("Completed", WindowsTweaks.Change(receipt, true, ledger, key).State);
-                Assert.AreEqual(before, WindowsTweaks.ReadCore(key, definition.ValueName));
+                Assert.AreEqual(before, WindowsTweaks.ReadCore(key, definition.ValueName, definition));
                 Assert.AreEqual("untouched", key.GetValue("Control"));
             }
             Assert.AreEqual(0, WindowsTweaks.Pending(ledger).Count);
@@ -88,6 +89,75 @@ public sealed class PerformanceTuningTests
             if (path.StartsWith(@"Software\Nexalyt.Tests\Tuning-", StringComparison.Ordinal)) { root.DeleteSubKeyTree(path, false); }
             if (Directory.Exists(ledger)) { SafeCleanerTests.RemoveFixture(ledger); }
         }
+    }
+    [TestMethod]
+    public void NumericStringRoundtripPreservesExactOriginalAndRefusesWrongTypeOrConflicts()
+    {
+        var path = @"Software\Nexalyt.Tests\Tuning-" + Guid.NewGuid().ToString("N");
+        using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        try
+        {
+            using var key = root.CreateSubKey(path, true); var definition = WindowsTweaks.Definition("keyboard-delay");
+            key.SetValue("Control", "keep", RegistryValueKind.String);
+            key.SetValue(definition.ValueName, "003", RegistryValueKind.String);
+            var before = WindowsTweaks.ReadCore(key, definition.ValueName, definition);
+            var receipt = new TweakReceipt(1, definition.Id, before, 1, DateTimeOffset.UtcNow);
+            WindowsTweaks.ChangeCore(key, definition.ValueName, receipt, false);
+            Assert.AreEqual("1", key.GetValue(definition.ValueName));
+            key.SetValue(definition.ValueName, "01", RegistryValueKind.String);
+            Assert.Throws<IOException>(() => WindowsTweaks.ChangeCore(key, definition.ValueName, receipt, true));
+            key.SetValue(definition.ValueName, "1", RegistryValueKind.String);
+            WindowsTweaks.ChangeCore(key, definition.ValueName, receipt, true);
+            Assert.AreEqual("003", key.GetValue(definition.ValueName));
+            Assert.AreEqual(RegistryValueKind.String, key.GetValueKind(definition.ValueName));
+            Assert.AreEqual("keep", key.GetValue("Control"));
+            key.SetValue(definition.ValueName, 3, RegistryValueKind.DWord);
+            Assert.IsFalse(WindowsTweaks.ReadCore(key, definition.ValueName, definition).Supported);
+            key.SetValue(definition.ValueName, "4", RegistryValueKind.String);
+            Assert.IsFalse(WindowsTweaks.ReadCore(key, definition.ValueName, definition).Supported);
+            Assert.Throws<IOException>(() => WindowsTweaks.Validate(receipt with { After = 4 }));
+            Assert.Throws<IOException>(() => WindowsTweaks.ChangeCore(key, "Control", receipt, false));
+            key.DeleteValue(definition.ValueName);
+            var absent = WindowsTweaks.ReadCore(key, definition.ValueName, definition);
+            var absentReceipt = new TweakReceipt(1, definition.Id, absent, 2, DateTimeOffset.UtcNow);
+            WindowsTweaks.ChangeCore(key, definition.ValueName, absentReceipt, false);
+            WindowsTweaks.ChangeCore(key, definition.ValueName, absentReceipt, true);
+            Assert.IsFalse(key.GetValueNames().Contains(definition.ValueName));
+        }
+        finally { root.DeleteSubKeyTree(path, false); }
+    }
+    [TestMethod]
+    public void MultiValueLabelsAndPreviewMappingUseActualValuesAndLegacyReceiptsRemainStable()
+    {
+        var definition = WindowsTweaks.Definition("hidden-files");
+        using var model = new MaintenanceViewModel();
+        var row = new TweakRow(definition, new(true, 2, new string('A', 64), "Supplied"));
+        model.SetTweakRows([row]); model.TweakSelected = row;
+        Assert.AreEqual(1, model.TweakTarget); StringAssert.Contains(model.TweakTargets[0], "Hiện");
+        Assert.AreEqual(1, definition.Options[0].Value); StringAssert.Contains(row.Display, "Ẩn");
+        var choices = model.TweakTargets; model.PowerPlan = new(Guid.NewGuid(), "Supplied"); Assert.AreSame(choices, model.TweakTargets);
+        model.TweakFilter = "none-such"; Assert.AreEqual(0, model.TweakTargets.Count); Assert.AreEqual(-1, model.TweakTarget);
+        var old = new TweakReceipt(1, "game-mode", new(true, 0, new string('A', 64), "Supplied"), 1, DateTimeOffset.UtcNow);
+        var serialized = System.Text.Json.JsonSerializer.Serialize(old);
+        Assert.IsFalse(serialized.Contains("StringValue", StringComparison.Ordinal));
+        Assert.IsFalse(serialized.Contains("RawValue", StringComparison.Ordinal));
+        StringAssert.Contains(old.Before.Display, "Tắt (0)");
+        WindowsTweaks.Validate(System.Text.Json.JsonSerializer.Deserialize<TweakReceipt>(serialized)!);
+        Assert.AreEqual(WindowsTweaks.Catalog.Length, WindowsTweaks.Catalog.Select(d => d.Id).Distinct(StringComparer.Ordinal).Count());
+        foreach (var item in WindowsTweaks.Catalog) { Assert.IsTrue(item.Options.Count >= 2); Assert.AreEqual(item.Options.Count, item.Options.Select(c => c.Value).Distinct().Count()); }
+    }
+    [TestMethod]
+    public void PreferenceSearchAcceptsVietnameseWithoutAccentsAndNotifiesPlaceholder()
+    {
+        using var model = new MaintenanceViewModel();
+        model.SetTweakRows(WindowsTweaks.Catalog.Select(d => new TweakRow(d, new(false, null, "", "Supplied"))).ToArray());
+        var notified = false;
+        model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(model.TweakFilter)) { notified = true; } };
+        model.TweakFilter = "toc do lap phim";
+        Assert.IsTrue(notified); Assert.AreEqual("keyboard-speed", model.VisibleTweakRows.Single().Definition.Id);
+        model.TweakFilter = "  KeyboardDelay  "; Assert.AreEqual("keyboard-delay", model.VisibleTweakRows.Single().Definition.Id);
+        model.TweakFilter = "Quyen rieng tu"; Assert.IsTrue(model.VisibleTweakRows.Count > 0); Assert.IsTrue(model.VisibleTweakRows.All(row => row.Definition.Group == "Quyền riêng tư"));
+        model.TweakFilter = ""; Assert.AreEqual(WindowsTweaks.Catalog.Length, model.VisibleTweakRows.Count);
     }
     [TestMethod]
     public async Task ExplicitOwnedInactivePlanRoundtrip()

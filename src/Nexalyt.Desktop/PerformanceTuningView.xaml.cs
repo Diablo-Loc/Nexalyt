@@ -27,6 +27,13 @@ public partial class PerformanceTuningView : UserControl
     private async void ReadPower(object sender, RoutedEventArgs e) => await _model.ReadPowerAsync();
     private async void InspectPower(object sender, RoutedEventArgs e) => await _model.InspectPowerAsync();
     private async void PrepareVerification(object sender, RoutedEventArgs e) => await _model.PrepareTuningVerificationAsync();
+    private void OpenTweakSettings(object sender, RoutedEventArgs e)
+    {
+        if (!_model.CanOpenTweakSettings || _model.TweakSelected is not { } row) { return; }
+        try { WindowsTweaks.OpenSettings(row.Definition.Id); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        { MessageBox.Show(Window.GetWindow(this), "Chưa mở được trang cài đặt này trên Windows. Nexalyt chưa thay cấu hình.", "Windows Settings", MessageBoxButton.OK, MessageBoxImage.Information); }
+    }
     private void OpenBackgroundSettings(object sender, RoutedEventArgs e)
     {
         if (!_model.CanOpenBackgroundSettings) { return; }
@@ -37,7 +44,7 @@ public partial class PerformanceTuningView : UserControl
     private async void ApplyTweak(object sender, RoutedEventArgs e)
     {
         var receipt = _model.PreviewTweak(); if (receipt is null) { return; }
-        if (Confirm(WindowsTweaks.Definition(receipt.Id).Name + "\n\n" + receipt.Before.Display + " → " + receipt.After + "\n\n" + _model.TweakDetails + "\n\nLưu trạng thái gốc trước khi ghi đúng một giá trị HKCU. Không tự đăng xuất/khởi động lại.", "Xem trước Windows Tweak")) { await _model.ChangeTweakAsync(receipt, false); }
+        if (Confirm(WindowsTweaks.Definition(receipt.Id).Name + "\n\n" + (receipt.Before.Exists ? WindowsTweaks.Definition(receipt.Id).Describe(receipt.Before.Value!.Value) : "Chưa đặt · Windows quyết định") + " → " + WindowsTweaks.Definition(receipt.Id).Describe(receipt.After) + "\n\n" + _model.TweakDetails + "\n\nLưu trạng thái gốc trước khi ghi đúng một giá trị HKCU. Không tự đăng xuất/khởi động lại.", "Xem trước Windows Tweak")) { await _model.ChangeTweakAsync(receipt, false); }
     }
     private async void RestoreTweak(object sender, RoutedEventArgs e)
     {

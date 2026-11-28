@@ -30,6 +30,11 @@ internal static class PowerPlanTools
         new("cpu-boost-ac", "Expert · chính sách CPU Boost khi cắm điện", Guid.Parse("54533251-82be-4824-96c1-47b60b740d00"), Guid.Parse("be337238-0d82-4146-a960-4f3749d470c7"), 0, 6, "0 tắt · 1 bật · 2 aggressive · 3 efficient enabled · 4 efficient aggressive · 5 aggressive at guaranteed · 6 efficient aggressive at guaranteed; phụ thuộc CPU/OEM, có thể tăng nhiệt/giảm tốc độ"),
         new("sleep-ac", "Ngủ sau khi cắm điện và không hoạt động", Guid.Parse("238c9fa8-0aad-41ed-83f4-97be242c8f20"), Guid.Parse("29f6c1db-86da-48c5-9fdb-f2b67b1f44da"), 0, 14400, "giây · 0 = không tự ngủ; ảnh hưởng tác vụ dài, không thay hibernate"),
         new("usb-suspend-ac", "Expert · USB selective suspend khi cắm điện", Guid.Parse("2a737441-1930-4402-8d77-b2bebba308a3"), Guid.Parse("48e6b7a6-50f5-4782-a5d4-53bb8f07e226"), 0, 1, "0 tắt · 1 bật; mặc định nên giữ cấu hình Windows, chỉ đổi để điều tra thiết bị USB; có thể tăng điện năng khi tắt")
+,
+        new("pcie-link-ac", "Expert · tiết kiệm liên kết PCI Express khi cắm điện", Guid.Parse("501a4d13-42af-4429-9fd1-a8218c268e20"), Guid.Parse("ee12f906-d277-404b-b6da-e5fa1a576df5"), 0, 2, "0 tắt · 1 vừa · 2 tối đa; phụ thuộc thiết bị/firmware, tắt có thể tăng điện và nhiệt; không mặc định tăng FPS"),
+        new("disk-idle-ac", "Tắt ổ đĩa sau khi không hoạt động và cắm điện", Guid.Parse("0012ee47-9041-4b5d-9b77-535fba8b1442"), Guid.Parse("6738e2c4-e8a5-4a42-b16a-e040e769756e"), 0, 7200, "giây · 0 = không tự tắt; chủ yếu ổ quay, thiết bị có thể bỏ qua, đánh thức ổ có độ trễ"),
+        new("cpu-energy-ac", "Expert · ưu tiên tiết kiệm năng lượng CPU khi cắm điện", Guid.Parse("54533251-82be-4824-96c1-47b60b740d00"), Guid.Parse("36687f9e-e3a5-4dbf-b1dc-15eb381c6863"), 0, 100, "0 thiên hiệu năng · 100 thiên tiết kiệm; chỉ khi CPU/Windows cung cấp, OEM/Power Mode có thể ghi đè; không bảo đảm cải thiện hiệu năng"),
+        new("cooling-ac", "Expert · chính sách làm mát khi cắm điện", Guid.Parse("54533251-82be-4824-96c1-47b60b740d00"), Guid.Parse("94d3a615-a899-4ac5-ae2b-e4d8f634367f"), 0, 1, "0 thụ động · 1 chủ động; chỉ là chính sách Windows, không điều khiển trực tiếp quạt; firmware/OEM có thể bỏ qua")
     ];
     internal static PowerSetting Setting(string id) => Settings.SingleOrDefault(s => s.Id == id) ?? throw new IOException("PowerSettingOutsideCatalog");
     private static async Task<string> Drain(StreamReader reader)
@@ -134,7 +139,7 @@ internal static class PowerPlanTools
         if (receipt.Version != 1 || receipt.Plan == Guid.Empty || receipt.BeforeActive == Guid.Empty || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10)) { throw new IOException("PowerReceiptRejected"); }
         if (receipt.Reactivate && (receipt.Operation != "Setting" || receipt.InactiveOnly || receipt.Plan != receipt.BeforeActive || receipt.BeforePlanHash.Length != 64)) { throw new IOException("SameActivePlanRequiredForReactivation"); }
         if (receipt.Operation == "Switch") { if (receipt.BeforePlanHash.Length != 64 || receipt.TargetHash.Length != 64 || receipt.Plan == receipt.BeforeActive || receipt.InactiveOnly) { throw new IOException("PowerSwitchRejected"); } }
-        else if (receipt.Operation == "Setting") { var s = Setting(receipt.SettingId); if (receipt.Before is null || receipt.Before.Fingerprint.Length != 64 || receipt.After < s.Minimum || receipt.After > s.Maximum || receipt.After == receipt.Before.Ac) { throw new IOException("PowerValueRejected"); } }
+        else if (receipt.Operation == "Setting") { var s = Setting(receipt.SettingId); if (receipt.Before is null || receipt.Before.Fingerprint.Length != 64 || receipt.After < s.Minimum || receipt.After > s.Maximum || receipt.After == receipt.Before.Ac || receipt.Before.Ac < s.Minimum || receipt.Before.Ac > s.Maximum) { throw new IOException("PowerValueRejected"); } }
         else { throw new IOException("PowerOperationRejected"); }
     }
     internal static async Task<MaintenanceHistoryEntry> Change(PowerReceipt receipt, bool restore, string? ledger = null)

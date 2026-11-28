@@ -27,3 +27,33 @@ Không có khẳng định pháp lý về tên thương hiệu Nexalyt: chưa tr
 - [Microsoft Windows 11 Home/Pro lifecycle](https://learn.microsoft.com/en-us/lifecycle/products/windows-11-home-and-pro): Home 23H2 no longer serviced at audit date. Edition-specific eligibility and real supported-client evidence remain distinct from compilation.
 
 REA identity/distribution/version not verified or selected. No assertion about its license, Windows support, dependency safety or compatibility is made. The policy requires checking these before proposing installation/use and waiting for approval.
+
+## Phase 05 functional-depth references — 2026-11-28
+
+- WinUtil configuration reference pinned to [70c23c80641d7370532af2f619b2842658600842](https://github.com/ChrisTitusTech/winutil/blob/70c23c80641d7370532af2f619b2842658600842/config/tweaks.json). Selected fixed Registry preferences adapted to Nexalyt's typed, opt-in, original-state writer; no upstream script runtime or universal preset.
+- [optimizerDuck license](https://github.com/itsfatduck/optimizerDuck/blob/master/LICENSE): GPLv3. Scope/README reference only; no implementation code integrated.
+- [PerfEnergyPreference](https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-perfenergypreference), [StorNVMe / PCIe ASPM](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/power-management-for-storage-hardware-devices-nvme), [Power Policy Settings](https://learn.microsoft.com/en-us/windows/win32/power/power-policy-settings), [SystemParametersInfoW keyboard/menu parameters](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow). Stored preferences and source readback do not prove runtime/driver/performance effects; no SPI setter is added.
+
+WinUtil notice (retained for the selected configuration reference):
+
+MIT License
+
+Copyright (c) 2022 CT Tech Group LLC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

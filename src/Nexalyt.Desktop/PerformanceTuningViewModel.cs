@@ -9,27 +9,34 @@ internal sealed partial class MaintenanceViewModel
     public IReadOnlyList<TweakRow> TweakRows { get; private set; } = [];
     public IReadOnlyList<string> TweakGroups { get; } = ["Tất cả", .. WindowsTweaks.Catalog.Select(t => t.Group).Distinct().Order(StringComparer.CurrentCulture)];
     private string _tweakGroup = "Tất cả", _tweakFilter = "";
-    public string TweakGroup { get => _tweakGroup; set { if (_tweakGroup == value) { return; } _tweakGroup = value; FilterTweaks(); } }
-    public string TweakFilter { get => _tweakFilter; set { if (_tweakFilter == value) { return; } _tweakFilter = value; FilterTweaks(); } }
+    public string TweakGroup { get => _tweakGroup; set { if (_tweakGroup == value) { return; } _tweakGroup = value; Changed(); FilterTweaks(); } }
+    public string TweakFilter { get => _tweakFilter; set { if (_tweakFilter == value) { return; } _tweakFilter = value; Changed(); FilterTweaks(); } }
     public IReadOnlyList<TweakRow> VisibleTweakRows { get; private set; } = [];
     internal void SetTweakRows(IReadOnlyList<TweakRow> rows) { TweakRows = rows; FilterTweaks(); }
+    private static bool MatchesTweak(WindowsTweak definition, string search)
+    {
+        static string Fold(string value) => value.Replace('đ', 'd').Replace('Đ', 'D');
+        var text = Fold(definition.Name + " " + definition.Group + " " + definition.Id + " " + definition.Key + " " + definition.ValueName);
+        return System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, Fold(search.Trim()), System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+    }
     private void FilterTweaks()
     {
-        _tweakSelected = null;
-        VisibleTweakRows = TweakRows.Where(r => (_tweakGroup == "Tất cả" || r.Definition.Group == _tweakGroup) && (r.Definition.Name.Contains(_tweakFilter, StringComparison.CurrentCultureIgnoreCase) || r.Definition.ValueName.Contains(_tweakFilter, StringComparison.OrdinalIgnoreCase))).ToArray();
+        _tweakSelected = null; TweakTargets = []; TweakTarget = -1;
+        VisibleTweakRows = TweakRows.Where(r => (_tweakGroup == "Tất cả" || r.Definition.Group == _tweakGroup) && MatchesTweak(r.Definition, _tweakFilter)).ToArray();
         Changed(nameof(VisibleTweakRows)); TuningNotify();
     }
     private TweakRow? _tweakSelected;
-    public TweakRow? TweakSelected { get => _tweakSelected; set { if (_busy || ReferenceEquals(_tweakSelected, value)) { return; } _tweakSelected = value; Changed(); TuningNotify(); } }
+    public TweakRow? TweakSelected { get => _tweakSelected; set { if (_busy || ReferenceEquals(_tweakSelected, value)) { return; } _tweakSelected = value; TweakTargets = value?.Definition.Options.Select(option => option.Label).ToArray() ?? []; TweakTarget = value is null ? -1 : Math.Max(0, value.Definition.Options.ToList().FindIndex(option => option.Value == value.State.Value)); Changed(); TuningNotify(); } }
     public int TweakTarget { get; set; } = 1;
-    public IReadOnlyList<string> TweakTargets { get; } = ["Tắt · 0", "Bật · 1"];
+    public IReadOnlyList<string> TweakTargets { get; private set; } = [];
     public IReadOnlyList<TweakReceipt> TweakRecoveries { get; private set; } = [];
     private TweakReceipt? _tweakRecovery;
     public TweakReceipt? TweakRecovery { get => _tweakRecovery; set { if (Equals(_tweakRecovery, value)) { return; } _tweakRecovery = value; TuningNotify(); } }
     public string TweakStatus { get; private set; } = "Chưa đọc cấu hình. Không tự áp dụng bất kỳ tùy chọn nào.";
-    public string TweakDetails => TweakSelected is { } row ? "Mức rủi ro: " + row.Definition.Risk + ". " + row.Definition.Impact + "\nNguồn: HKCU\\" + row.Definition.Key + " · " + row.Definition.ValueName + "\nTham chiếu: " + row.Definition.Source + "\n" + row.State.Status + "\nGiá trị Registry không chứng minh hiệu ứng đã được Windows áp dụng; policy hoặc ứng dụng khác có thể ghi đè. Khôi phục giữ đúng cấu hình gốc, kể cả khi ban đầu chưa có giá trị; không phục hồi dữ liệu lịch sử mà Windows có thể đã xóa." : "Chọn tùy chọn để xem tác động và cách kiểm chứng. Không thay Defender, Windows Update hoặc service.";
-    public bool CanTweakApply => CanManage && _journalAvailable && TweakSelected?.State.Supported == true;
+    public string TweakDetails => TweakSelected is { } row ? "Mức rủi ro: " + row.Definition.Risk + ". " + row.Definition.Impact + "\nNguồn: HKCU\\" + row.Definition.Key + " · " + row.Definition.ValueName + "\nTham chiếu: " + row.Definition.Source + "\n" + row.State.Status + "\nKiểu: " + (row.Definition.StringValue ? "REG_SZ (giá trị số dạng chuỗi)" : "REG_DWORD") + ". Phạm vi: " + string.Join("; ", row.Definition.Options.Select(option => option.Label)) + "\nGiá trị Registry không chứng minh hiệu ứng đã được Windows áp dụng; policy hoặc ứng dụng khác có thể ghi đè. Khôi phục giữ đúng cấu hình gốc, kể cả khi ban đầu chưa có giá trị; không phục hồi dữ liệu lịch sử mà Windows có thể đã xóa." : "Chọn tùy chọn để xem tác động và cách kiểm chứng. Không thay Defender, Windows Update hoặc service.";
+    public bool CanTweakApply => CanManage && _journalAvailable && TweakSelected?.State.Supported == true && TweakTarget >= 0 && TweakTarget < TweakSelected.Definition.Options.Count;
     public bool CanTweakRestore => CanManage && _journalAvailable && TweakRecovery is not null;
+    public bool CanOpenTweakSettings => CanManage && TweakSelected is not null;
     public bool CanOpenBackgroundSettings => CanManage && TweakSelected?.Definition.Id == "background-apps";
     public string TuningVerificationDetails { get; private set; } = "Chưa chuẩn bị. Chỉ đọc trạng thái và lập phạm vi để duyệt; không áp dụng hoặc tự lưu quyền thay đổi.";
     public IReadOnlyList<PowerPlanRow> PowerPlans { get; private set; } = [];
@@ -52,7 +59,7 @@ internal sealed partial class MaintenanceViewModel
     private static bool TuningError(Exception e) => e is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.Security.SecurityException or System.ComponentModel.Win32Exception or ArgumentException;
     private void TuningNotify()
     {
-        foreach (var name in new[] { nameof(TweakRows), nameof(TweakStatus), nameof(TweakDetails), nameof(TweakSelected), nameof(TweakRecoveries), nameof(TweakRecovery), nameof(CanTweakApply), nameof(CanTweakRestore), nameof(CanOpenBackgroundSettings), nameof(TuningVerificationDetails), nameof(PowerPlans), nameof(PowerPlan), nameof(PowerStatus), nameof(PowerCurrent), nameof(PowerRecoveries), nameof(PowerRecovery), nameof(CanPowerPreview), nameof(CanPowerInspect), nameof(CanPowerRestore) }) { Changed(name); }
+        foreach (var name in new[] { nameof(TweakRows), nameof(TweakTargets), nameof(TweakTarget), nameof(TweakStatus), nameof(TweakDetails), nameof(TweakSelected), nameof(TweakRecoveries), nameof(TweakRecovery), nameof(CanTweakApply), nameof(CanTweakRestore), nameof(CanOpenBackgroundSettings), nameof(CanOpenTweakSettings), nameof(TuningVerificationDetails), nameof(PowerPlans), nameof(PowerPlan), nameof(PowerStatus), nameof(PowerCurrent), nameof(PowerRecoveries), nameof(PowerRecovery), nameof(CanPowerPreview), nameof(CanPowerInspect), nameof(CanPowerRestore) }) { Changed(name); }
     }
     internal async Task ReadTweaksAsync()
     {
@@ -68,28 +75,35 @@ internal sealed partial class MaintenanceViewModel
     internal TweakReceipt? PreviewTweak()
     {
         if (!CanTweakApply || TweakSelected is not { } row) { return null; }
-        var receipt = new TweakReceipt(1, row.Definition.Id, row.State, TweakTarget, DateTimeOffset.UtcNow);
+        var receipt = new TweakReceipt(1, row.Definition.Id, row.State, row.Definition.Options[TweakTarget].Value, DateTimeOffset.UtcNow);
         try { WindowsTweaks.Validate(receipt); return receipt; } catch (IOException) { TweakStatus = "Giá trị đã đúng hoặc chưa được hỗ trợ; không có thay đổi."; TuningNotify(); return null; }
     }
     internal async Task PrepareTuningVerificationAsync()
     {
-        if (!CanManage) { return; } SetBusy(true);
+        if (!CanManage) { return; } var selected = TweakSelected?.Definition; SetBusy(true);
         try
         {
             var work = Task.Run(async () =>
             {
-                var visual = WindowsTweaks.Read().Single(r => r.Definition.Id == "file-extensions");
                 var active = await PowerPlanTools.Active(); var plans = await PowerPlanTools.List();
                 var plan = plans.Single(p => p.Id == active);
-                var maximum = await PowerPlanTools.ReadSetting(active, "cpu-max-ac");
-                var minimum = await PowerPlanTools.ReadSetting(active, "cpu-min-ac");
+                var preference = "Chọn một tùy chỉnh để xem hướng kiểm chứng theo chức năng.";
+                if (selected is not null)
+                {
+                    var row = WindowsTweaks.Read().Single(r => r.Definition.Id == selected.Id);
+                    preference = row.Definition.Name + ": " + row.Display + "\n" + row.Definition.Impact;
+                }
                 if (await PowerPlanTools.Active() != active) { throw new IOException("PowerPlanChangedDuringPreparation"); }
-                return VerificationPreview(visual, plan, maximum, minimum, DateTimeOffset.UtcNow);
+                return "CHỈ ĐỌC · " + DateTimeOffset.Now.ToString("dd/MM/yyyy HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture) +
+                    "\n" + preference + "\nGói nguồn đang dùng: " + plan.Label +
+                    "\n\nGiá trị lưu đúng không đồng nghĩa hiệu lực đã được Windows áp dụng. Mở lại ứng dụng hoặc đăng nhập lại chỉ khi chức năng cần; Nexalyt không tự thực hiện." +
+                    "\nĐánh giá hiệu năng: giữ cùng tác vụ/cảnh game, thiết lập và thời lượng; đổi một mục mỗi lượt. Dùng Hardware Monitor hoặc Gaming Lab để đối chiếu dữ liệu thật. Không suy ra tăng FPS từ một cờ Registry, xung CPU hoặc RAM trống." +
+                    "\nKhôi phục trong Nexalyt khi không phù hợp; nếu cấu hình đã đổi bên ngoài, không ghi đè.";
             });
             _active = work; TuningVerificationDetails = await work;
         }
-        catch (Exception e) when (TuningError(e)) { TuningVerificationDetails = "Chưa chuẩn bị đủ nguồn; không có thay đổi. Đọc lại cấu hình và Power Plan trước khi duyệt một lượt thử."; }
-        finally { _active = null; SetBusy(false); }
+        catch (Exception e) when (TuningError(e)) { TuningVerificationDetails = "Chưa đọc đủ trạng thái; không có thay đổi. Dùng công cụ Windows và các dữ liệu còn khả dụng; không kết luận hiệu lực."; }
+        finally { _active = null; SetBusy(false); TuningNotify(); }
     }
     internal static string VerificationPreview(TweakRow visual, PowerPlanRow plan, PowerSettingState maximum, PowerSettingState minimum, DateTimeOffset at)
     {

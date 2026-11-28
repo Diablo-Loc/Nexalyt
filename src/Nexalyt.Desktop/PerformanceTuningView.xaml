@@ -36,7 +36,7 @@
                       <DataGridTextColumn Header="Tùy chọn" Binding="{Binding Definition.Name}" Width="2*" />
                       <DataGridTextColumn Header="Nhóm" Binding="{Binding Definition.Group}" Width="100" />
                       <DataGridTemplateColumn Header="Rủi ro" Width="80"><DataGridTemplateColumn.CellTemplate><DataTemplate><Border Style="{StaticResource TweakRiskPill}"><TextBlock Text="{Binding Definition.Risk}" Foreground="#F1E3B9" FontSize="11" TextWrapping="NoWrap" /></Border></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn Header="Hỗ trợ" Binding="{Binding Access}" Width="120" />
-                      <DataGridTextColumn Header="Đang lưu" Binding="{Binding State.Display}" Width="*" />
+                      <DataGridTextColumn Header="Đang lưu" Binding="{Binding Display}" Width="*" />
                     </DataGrid.Columns>
                   </DataGrid>
                   <TextBlock Text="Chưa có mục phù hợp. Kiểm tra bộ lọc hoặc Làm mới." Foreground="#8DAAC0" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="20,40,20,0" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Items.Count,ElementName=PerformanceTuningViewTable1}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
@@ -46,7 +46,7 @@
 <Border Grid.Column="2" Style="{DynamicResource DeepCard}" Padding="18" VerticalAlignment="Stretch" BorderBrush="#3D4F72"><Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
 <Border Width="44" Height="44" CornerRadius="11" Background="#2A2944" HorizontalAlignment="Left" Margin="0,0,0,12"><Path Width="24" Height="24" Data="M1,4 H19 M1,10 H19 M1,16 H19 M5,1 V7 H9 V1 Z M12,7 V13 H16 V7 Z M4,13 V19 H8 V13 Z" Stretch="Uniform" Stroke="#B99BF1" StrokeThickness="1.3"/></Border>
 <TextBlock Text="{Binding TweakSelected.Definition.Name,TargetNullValue=Chọn tùy chỉnh,FallbackValue=Chọn tùy chỉnh}" FontSize="20" Foreground="#F1F7FF" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,12"/>
-<TextBlock Text="{Binding TweakSelected.State.Display}" Foreground="#6DDCE5" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding TweakSelected.Access}" Foreground="#D4B989" FontSize="12" Margin="0,5,0,12" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding TweakSelected.Display}" Foreground="#6DDCE5" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding TweakSelected.Access}" Foreground="#D4B989" FontSize="12" Margin="0,5,0,12" TextWrapping="Wrap"/>
 <TextBlock Text="Tác động" Foreground="#BBA5E6" FontWeight="SemiBold"/><TextBlock Text="{Binding TweakSelected.Definition.Impact}" TextWrapping="Wrap" FontSize="12" Margin="0,7,0,12"/>
 <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,8,0,8">
                   <StackPanel.Style>
@@ -63,7 +63,7 @@
                   <TextBlock Text="Nếu bạn tự đổi trong Windows Settings, Nexalyt không tự ghi nhận hay hứa hoàn tác thay đổi đó. Hãy ghi lại thiết lập từng ứng dụng trước khi thử; không sửa ACL để bật công tắc toàn cục." TextWrapping="Wrap" Margin="0,6,0,8" />
                   <Button Content="Mở Ứng dụng trong Windows" Click="OpenBackgroundSettings" IsEnabled="{Binding CanOpenBackgroundSettings}" Style="{DynamicResource Action}" HorizontalAlignment="Left" />
                 </StackPanel>
-                <Expander Header="Nguồn &amp; kiểm chứng"><TextBox Text="{Binding TweakDetails,Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Background="#0D1C2C" Foreground="#BFD5E7" BorderThickness="0"/></Expander>
+                <Button Content="Mở cài đặt Windows ↗" Click="OpenTweakSettings" IsEnabled="{Binding CanOpenTweakSettings}" Style="{DynamicResource Action}" HorizontalAlignment="Left" Margin="0,0,0,12"/><Expander Header="Nguồn &amp; kiểm chứng"><TextBox Text="{Binding TweakDetails,Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Background="#0D1C2C" Foreground="#BFD5E7" BorderThickness="0"/></Expander>
 </StackPanel></ScrollViewer><StackPanel Grid.Row="1" Margin="0,14,0,0"><TextBlock Text="Giá trị muốn đặt" FontSize="11" Foreground="#8CAAC1" Margin="0,0,0,6"/><ComboBox ItemsSource="{Binding TweakTargets}" SelectedIndex="{Binding TweakTarget,Mode=TwoWay}" IsEnabled="{Binding CanTweakApply}" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="0,0,0,8"/><Button Content="Xem trước thay đổi…" Click="ApplyTweak" IsEnabled="{Binding CanTweakApply}" Style="{DynamicResource ExpertPrimary}" Margin="0"/><TextBlock Text="Lưu trạng thái gốc trước khi áp dụng." FontSize="11" Foreground="#8CAAC1" Margin="0,9,0,0"/></StackPanel></Grid></Border>
 </Grid><Border Grid.Row="1" Style="{DynamicResource DeepCard}" Padding="12,9" Margin="0,10,0,0"><TextBlock Text="{Binding TweakStatus}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding TweakStatus}" Foreground="#77D8E2"/></Border>
 </Grid></TabItem>

@@ -877,3 +877,40 @@ Added confirmed per-service Start/Stop, direct dependency/dependent prechecks, u
 Balanced/Gaming now save explicit user-selected service plans, perform fresh previews, apply through existing per-operation UAC/history, report partial/cancelled/unverified outcomes and recover the latest pending run in reverse dependency order. Real owned A/B profile trial verified saved reload, startup-type recovery, ordered Stop/Start and unchanged trigger. Existing service/task/autorun safety limits remain visible; no automatic Windows-service disable list or performance promise.
 
 The Live warning was reproduced at Pause (exit -1, no CPU-guard evidence), fixed by aligning parent normal-shutdown grace with the existing worker disposal deadline inside the unchanged 5-second cleanup budget, and verified on Explorer-launched Release: Pause exit0/cleanup confirmed, Resume Ready, ordinary Close and zero remaining related processes. Two owned services were restored then removed; user services/tasks were untouched. Exact hashes, test qualification boundaries, screenshots and RAM limits are in docs/PHASE05C-SERVICES-AUTORUNS.md and artifacts/phase05c-profiles-20261127. Phase 05 remains In Progress; 05D Tweaks & Performance is next. Phase 01–04 tags preserved; no new tag/push.
+
+## Phase 05 — owner-approved UI and functional-depth increment, 2026-11-28
+
+Phase 05 stays In Progress; no new phase tag, push or change to Phase 01–04 tags.
+Owner accepted the UI; its scoped milestone is 5bdf5c0. This increment preserves
+those workspaces and improves supported function instead of another redesign.
+
+- Tuning expands from 16 to 38 fixed typed HKCU preferences and 6 to 10 AC power
+  parameters. Explicit multi-value/string choices and exact original REG_SZ
+  recovery replace binary-only assumptions. Fixed Settings navigation, truthful
+  state labels and accent-insensitive search are functional, not mock toggles.
+  The old developer CPU trial proposal no longer appears in product Verification.
+- Uninstaller now persists bounded before-removal metadata via the existing
+  DPAPI CurrentUser journal. Reopen within the same 30-minute lifetime does not
+  grant new deletion authority. Changed/expired/mixed/incomplete metadata is
+  rejected; large continuation samples are reduced with retained counts disclosed.
+  Existing selected-file/Registry backups, HKLM helper and per-target guards remain.
+- Deep Storage folder navigation now uses the common protected Explorer helper,
+  local source validation and one argument without shell/elevation. No folder
+  deletion, new collector, privileged helper, general script runtime or new engine.
+- Release: zero warnings/errors. Broad regression 1,115/1,115 before final bounded
+  encoding/navigation/filter refinements; final focused suites passed 5/5, 3/3
+  and 2/2 for those changes. The optional owned-inactive-plan trial was not run
+  without setup/consent; no new real Windows setting was changed.
+- Actual read-only control read 38 preferences (35 writer-admitted; three remain
+  readonly) and all 10 power options in 1.53 seconds; active plan unchanged.
+  Installed WPF showed the real list, typed keyboard state and working unaccented
+  Vietnamese search with its placeholder correctly hidden. Owned fixtures exercised
+  writes/recovery and checkpoint reload; they do not prove every runtime effect.
+
+Detailed module scope, sources/evidence and genuine gaps are in
+[PHASE05-FUNCTIONAL-REVIEW](docs/PHASE05-FUNCTIONAL-REVIEW.md). Still absent rather
+than labelled complete: broad HKLM policy tweaks, per-app GPU tuning and editable
+DC power values. Broader vendor/app/autorun coverage and cross-Windows/OEM effects
+remain conditional. No Phase 05 closure or transition to deepening Phase 04 yet.
+
+Delivered Release UI DLL SHA-256: 839ED5D590A918889D644BC4B1156556553C629232AE21AD7BF352677E8AEA4D. Installed file matched after backup/replacement; telemetry/collector files were preserved. The last WPF filter observation preceded only checkpoint sample-size reporting refinements, whose exact-source owned tests passed.

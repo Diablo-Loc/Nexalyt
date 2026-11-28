@@ -40,7 +40,7 @@ internal sealed partial class MaintenanceViewModel
     }
     public string UninstallStatus { get; private set; } = "Chọn ứng dụng → ghi nhận trước gỡ → gỡ trong Windows → kiểm tra phần dư. Không tự chạy hoặc gỡ ứng dụng.";
     public string UninstallTrackedName => _uninstallBaseline is { } tracked ? "Đang theo dõi: " + tracked.App.Name : "Chưa ghi nhận ứng dụng để kiểm tra sau gỡ";
-    public string UninstallScope => _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; hết hạn sau 30 phút/đóng app. Mẫu: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp; giữ tối đa 200 tệp lớn, 10.000 mục/3 giây. Không quét toàn bộ AppData/Registry, không sao lưu dữ liệu ứng dụng.\nNguồn Registry giới hạn / thiếu quyền (tối đa 32 ví dụ):\n{string.Join('\n', b.Registrations.Where(r => r.DeepKey.Length == 0).Select(r => r.Key).Take(32))}" : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
+    public string UninstallScope => _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; hết hạn sau 30 phút; có thể tiếp tục sau mở lại app trong thời hạn này. Mẫu: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp; giữ tối đa 200 tệp lớn, 10.000 mục/3 giây. Không quét toàn bộ AppData/Registry, không sao lưu dữ liệu ứng dụng.\nNguồn Registry giới hạn / thiếu quyền (tối đa 32 ví dụ):\n{string.Join('\n', b.Registrations.Where(r => r.DeepKey.Length == 0).Select(r => r.Key).Take(32))}" : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
     public string UninstallSelectedDetails => UninstallSelected is { } a ? $"{a.Name} · {a.Version}\n{a.Publisher} · {a.Source}\nInstallLocation: {(a.InstallLocation.Length == 0 ? "chưa cung cấp" : a.InstallLocation)}" : "Chọn ứng dụng để xem nguồn cài đặt.";
     public IReadOnlyList<StorageEntry> UninstallFiles => _uninstallReview?.Files ?? [];
     public IReadOnlyList<StorageEntry> UninstallFolders => _uninstallReview?.After?.Directories ?? [];
@@ -80,7 +80,14 @@ internal sealed partial class MaintenanceViewModel
         try
         {
             var work = Task.Run(() => StartupManager.Applications(true)); _active = work; _uninstallApps = await work; _uninstallSelected = null;
-            UninstallStatus = $"{_uninstallApps.Count(a => a.RealEntry):N0} mục Win32 theo nguồn đăng ký · {(UninstallAnalysis.Complete(_uninstallApps) ? "đã đọc các nguồn hỗ trợ" : "kiểm kê một phần")}. Không gồm mọi ứng dụng Store/portable; không tự gỡ.";
+            var resumed = false; var resumeNote = "";
+            if (_uninstallBaseline is null)
+            {
+                try { _uninstallBaseline = await Task.Run(() => UninstallCheckpoints.Load(MaintenanceJournal.DefaultRoot)); resumed = _uninstallBaseline is not null; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or CryptographicException or System.Text.Json.JsonException or FormatException or ArgumentException)
+                { resumeNote = "Không tải được bản ghi trước gỡ; cần ghi nhận lại. Danh sách ứng dụng vẫn xem được. "; }
+            }
+            UninstallStatus = resumeNote + (resumed ? "Đã tiếp tục bản ghi trước gỡ: " + _uninstallBaseline!.App.Name + ". Đối chiếu lại trước khi dọn. " : "") + $"{_uninstallApps.Count(a => a.RealEntry):N0} mục Win32 theo nguồn đăng ký · {(UninstallAnalysis.Complete(_uninstallApps) ? "đã đọc các nguồn hỗ trợ" : "kiểm kê một phần")}. Không gồm mọi ứng dụng Store/portable; không tự gỡ.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { UninstallStatus = "Không đọc đủ ứng dụng; không coi lỗi là danh sách rỗng."; }
         finally { _active = null; SetBusy(false); Changed(nameof(UninstallApps)); Changed(nameof(UninstallSelected)); await RefreshFileBackupsAsync(); UninstallNotify(); }
@@ -105,9 +112,14 @@ internal sealed partial class MaintenanceViewModel
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; _uninstallScanning = true; SetBusy(true); UninstallNotify();
         try
         {
-            var work = Task.Run(() => action(stop.Token)); _active = work; var (baseline, review) = await work;
+            var work = Task.Run(async () =>
+            {
+                var result = await action(stop.Token).ConfigureAwait(false);
+                if (prepare) { stop.Token.ThrowIfCancellationRequested(); result = (UninstallCheckpoints.Save(result.Item1, MaintenanceJournal.DefaultRoot), result.Item2); }
+                return result;
+            }); _active = work; var (baseline, review) = await work;
             _uninstallBaseline = baseline; _uninstallReview = review;
-            UninstallStatus = prepare ? "Đã ghi nhận trong RAM; chưa gỡ gì. Mở Windows để tự chọn đúng ứng dụng và xác nhận gỡ." : review!.Summary;
+            UninstallStatus = prepare ? "Đã lưu bản ghi trước gỡ có bảo vệ; chưa gỡ gì. Mở Windows để tự chọn đúng ứng dụng và xác nhận gỡ." : review!.Summary;
             if (!prepare && _journalAvailable)
             {
                 var record = Task.Run(() => RecordUninstall("Observed", review!.Summary)); _active = record; await record;
@@ -209,7 +221,7 @@ internal sealed partial class MaintenanceViewModel
                     return Nexalyt.Desktop.UninstallRegistry.Apply(selected.Registration);
                 });
             }
-            _active = work; var result = await work; if (result.State == "Completed" && transition is not null && baseline is not null) { _uninstallBaseline = await Task.Run(() => DeepRegistry.Advance(baseline, transition, restore is not null)); }
+            _active = work; var result = await work; if (result.State == "Completed" && transition is not null && baseline is not null) { _uninstallBaseline = await Task.Run(() => { var updated = DeepRegistry.Advance(baseline, transition, restore is not null); return UninstallCheckpoints.Save(updated, MaintenanceJournal.DefaultRoot); }); }
             UninstallStatus = result.Evidence.Split("NXAPPREG1:", StringSplitOptions.None)[0];
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or CryptographicException or OperationCanceledException)

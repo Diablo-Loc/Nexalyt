@@ -8,11 +8,12 @@ function Assert-NexalytNativeSource {
     # Expanded fixed catalog and /qh inspection; trial role requires consent and exact owned inactive clone, creates fresh GUID HKCU keys only.
     # Read-only inspection may expose values when write admission fails; write/restore still use strict ReadCore and no ACL change.
     # Owner-approved real effect trial: opt-in same-active-plan reactivation, masked whole-plan guard, original restored; no unrelated settings.
+    # Owner 28Nov functional depth: 38 fixed HKCU DWORD/numeric REG_SZ choices, exact originals, fixed Settings URI; 10 AC power parameters. No new native import or real mutation trial.
     $tuningPins = @{
         'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'
-        'src/Nexalyt.Desktop/WindowsTweaks.cs' = 'D33881656BB622117AD24F3C242EBF6965EF7441CB391F69ACFA7342581B1FDA'
-        'src/Nexalyt.Desktop/PowerPlanTools.cs' = '53581918DE3D67B0E887CE73A6B7B70CEFA24D0DFC63D7481538F496B2516E2B'
-        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '3AB75542DAF4332C7087AAF711150FEDEE66A4E4179DB2ACE25F030CBE8EDB02'
+        'src/Nexalyt.Desktop/WindowsTweaks.cs' = '3D2B1572E3DD42BC616AAFF9E0B79E4634816EC825A8E3EF9B20B2FDBE468DFB'
+        'src/Nexalyt.Desktop/PowerPlanTools.cs' = 'AC27B1880FA4E33042ACB59420DE6ABEC54FF45845CDDA8E00ECAEE6D1F20FC8'
+        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = 'DB20F9630D2EE2915518D1EEC7A2A39605046B843A7588E7063D7244AD7512CC'
     }
     if ($tuningPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -39,11 +40,12 @@ function Assert-NexalytNativeSource {
     # Phase04 owner-approved fixed DISM/SFC helper and account StartupApproved metadata only.
     # No arbitrary command, Run deletion, machine-wide writes, automatic repair or privilege inheritance.
     # Phase05B owner extension: bounded HKCU/HKLM evidence, one selected value, normal UI + authenticated UAC helper, durable backup before COMMIT, state-matched recovery. No real-app key/tree deletion, command execution or security changes. Trial cleanup removes only its own generated HKLM GUID leaf.
+    # Owner 28Nov: bounded metadata checkpoints reuse the existing protected journal; 30-minute lifetime and all selected-residue guards retained.
     $repairStartupPins = @{
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '752D1FB635FE0DB8FC266D7189F1C2FF0BB9EE5CC93D617843B99D2B299B2851'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
-        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '9B973F51264D3B50DDD1F4D2D5FE32A7B71B53E4FA8C48045524B6EFEDD04B39'
+        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'DE01A120BF997E010FEB9A72FDCE55CF501DD7D8FAD7D05AFA3ACAF2F474522B'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = '93189F31A9B473EA02D26E1793B052C002831FA04ABA4742BEC2FDFC687FE452'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'E4DF610340F92FA31D69B4D1F3FDEB6D0DB3593AB6D902BB338DA0DDEA57F136'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '128644C7FA7688ADC53808903A8929F5066055C726CF67E8E3B7C7E5FFC1E11D'
@@ -62,7 +64,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '614F07ED8D9820E12C05E5E126E756DB73A9B539E515749AD334028264A7C238'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
-        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'C0FD762D70E2C58921A33F36EFF5C44B34437F0A07E3F0B44B17C0C77E3F92C0'
+        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'FCA040B80DEA52E955FC01201253051000269FA3C7797CA0B82175BFF9C2B41D'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
         'src/Nexalyt.Desktop/SafeCleaner.cs' = '8F479609137E712F85C83848B1A701E2F020C7ED4345A65FD74524F5F50435EB'
     }
@@ -72,10 +74,10 @@ function Assert-NexalytNativeSource {
         if ($digest -cne $cleanerPins[$RelativePath]) { throw 'Maintenance executor drift: review fixed scopes, held handles, consent, journal and cleanup.' }
         return
     }
-    # Phase04 owner scope: fixed Settings navigation only, no cleanup/repair/privilege executor.
+    # Phase04/05 owner navigation: fixed Settings or existing selected local folder through protected Windows Explorer; no commands/elevation or cleanup executor.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsMaintenanceTools.cs') {
         $navigationHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10), [string][char]10))))
-        if ($navigationHash -cne '573C90486C6ED62D8373AC7395B939B987CBE00517A0AAFD3A943415E21659D3') { throw 'Maintenance navigation drift: review fixed URI allowlist, consent and no elevation.' }
+        if ($navigationHash -cne 'B47C0D075A0290CB21F698A7EC473747DC06E4A20EB04B18B1916DE8B49AE43F') { throw 'Maintenance navigation drift: review fixed URI allowlist, consent and no elevation.' }
         return
     }
     # Phase 03 fixed local metadata reader; this source pin does not grant runtime permission.

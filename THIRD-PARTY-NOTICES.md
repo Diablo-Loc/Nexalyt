@@ -43,3 +43,12 @@ Metadata .nuspec trong cache NuGet chính thức đã được đọc ngày 2026
 Downloaded exact .nuspec files were checked on 2026-10-21: [YamlDotNet 16.3.0](https://www.nuget.org/packages/YamlDotNet/16.3.0), MIT; [Tomlyn 0.19.0](https://www.nuget.org/packages/Tomlyn/0.19.0), BSD-2-Clause. Neither selected net8.0 asset adds a dependency. These two are not covered by the preceding all-MIT table claim and are not shipped in Nexalyt app/source ZIP binaries. If redistributing development tooling binaries, retain exact upstream copyright/license/notices, including BSD conditions. Source commits and content hashes are recorded in dependency documentation/lock. Legal release clearance remains separate.
 
 REA is not installed, selected, downloaded or distributed; identity/version/license remain unverified, not a cleared dependency. See docs/RESEARCH-TOOLS.md before proposing any use.
+
+## WinUtil configuration reference (Phase 05)
+
+Selected Registry preference facts were referenced from ChrisTitusTech/winutil,
+commit 70c23c80641d7370532af2f619b2842658600842, under MIT. Nexalyt uses its own
+typed writers and recovery; it does not bundle or execute WinUtil scripts.
+Copyright (c) 2022 CT Tech Group LLC. The full MIT notice is retained in
+[docs/SOURCES.md](docs/SOURCES.md). optimizerDuck GPLv3 implementation code was
+not integrated; its public README/license were used only to compare scope.

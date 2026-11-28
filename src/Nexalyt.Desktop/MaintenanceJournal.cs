@@ -114,7 +114,7 @@ internal sealed class MaintenanceJournal : IDisposable
                 final ? last!.Evidence : "Nhật ký bị gián đoạn/không xác minh được; tác động có thể đã xảy ra. Không tự chạy lại và không có Undo. " + (last?.Evidence ?? "")));
         }
         return rows.Where(row => action is null || row.Action == action)
-            .Select(row => action is null && row.Action == AutoMaintenance.ProfileAction && row.State == "Completed" ? row with { Evidence = AutoMaintenance.ProfileDescription(row.Evidence) } : row).OrderByDescending(r => r.At).Take(action is null ? 100 : 1000).ToArray();
+            .Select(row => action is null && row.Action == AutoMaintenance.ProfileAction && row.State == "Completed" ? row with { Evidence = AutoMaintenance.ProfileDescription(row.Evidence) } : action is null && row.Action == UninstallCheckpoints.Action && row.State == "Completed" ? row with { Evidence = UninstallCheckpoints.Summary(row.Evidence) } : row).OrderByDescending(r => r.At).Take(action is null ? 100 : 1000).ToArray();
     }
     public void Dispose() { _file.Dispose(); _lock.Dispose(); _root.Dispose(); }
 }

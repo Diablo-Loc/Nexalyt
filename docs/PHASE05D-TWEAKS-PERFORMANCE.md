@@ -307,3 +307,8 @@ adds no forced memory purge or unsupported hardware tuning.
 Historical In Progress entries above retain their date-specific context. Carry
 these limits into 05E; do not reopen CPU research merely to force matching scores.
 No Phase 05 closure/tag/push. Phase 01–04 tags remain unchanged.
+
+
+## Functional-depth increment — 2026-11-28
+
+Catalog expanded to 38 fixed typed HKCU preferences and 10 AC power parameters. Explicit labels/target choices, exact original REG_SZ recovery and fixed Settings navigation replace binary-only assumptions. Existing native/ACL/UAC/receipt boundaries remain; no actual Windows setting was changed in this increment. See PHASE05-FUNCTIONAL-REVIEW.md for tested scope, real read evidence, sources and remaining HKLM/GPU/DC limitations. Phase 05 stays In Progress; no tag/push.

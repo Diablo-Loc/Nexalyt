@@ -8,6 +8,19 @@ namespace Nexalyt.Tests;
 public sealed class DeepStorageTests
 {
     [TestMethod]
+    public void FolderNavigationRejectsNetworkMissingAndAmbiguousSourcesWithoutLaunchingAnything()
+    {
+        var fixture = SafeCleanerTests.CreateFixture();
+        try
+        {
+            Assert.AreEqual(Path.GetFullPath(fixture), WindowsMaintenanceTools.LocalFolder(fixture));
+            Assert.Throws<IOException>(() => WindowsMaintenanceTools.LocalFolder(@"\\server\share\folder"));
+            Assert.Throws<IOException>(() => WindowsMaintenanceTools.LocalFolder(Path.Combine(fixture, "missing")));
+            Assert.Throws<IOException>(() => WindowsMaintenanceTools.LocalFolder(Path.Combine(fixture, "SOME~1")));
+        }
+        finally { SafeCleanerTests.RemoveFixture(fixture); }
+    }
+    [TestMethod]
     public void DeepPageInitializesWithoutWindowResourcesOrStartingAScan()
     {
         Exception? error = null;

@@ -186,10 +186,9 @@ public partial class DeepStorageView : UserControl
         if (string.IsNullOrWhiteSpace(folder)) { return; }
         try
         {
-            var start = new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = false };
-            start.ArgumentList.Add(folder); System.Diagnostics.Process.Start(start)?.Dispose();
+            WindowsMaintenanceTools.OpenFolder(folder);
         }
-        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException) { OpenStorageButton.Content = "Không mở được thư mục"; }
+        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) { OpenStorageButton.Content = "Không mở được thư mục"; }
     }
     private void CopyStoragePath(object sender, RoutedEventArgs args)
     {

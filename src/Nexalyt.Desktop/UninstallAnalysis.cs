@@ -128,3 +128,103 @@ internal static class UninstallAnalysis
             status + $" {candidates.Length} tệp trong mẫu lớn nhất; thư mục chỉ xem; Registry có phạm vi chọn riêng. Không có tệp bị xóa.");
     }
 }
+
+// Protected metadata checkpoint, not a backup of an application or permission to remove residue.
+// Reuses MaintenanceJournal/DPAPI and the same 30-minute admission; no new persistence engine.
+internal static class UninstallCheckpoints
+{
+    internal const string Action = "Ứng dụng · bản ghi trước gỡ";
+    private const string Marker = "NXAPPSNAPSHOT1:";
+    private const int MaximumBytes = 128 * 1024, ChunkBytes = 1600;
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new() { MaxDepth = 8, UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
+    private sealed record FileSample(string Path, long Bytes, DateTimeOffset Modified);
+    private sealed record Document(int Version, InstalledApplication App, DateTimeOffset At, bool Observed, long FileCount, FileSample[] Files, AppRegistration[] Registrations, string Note);
+    private sealed record Segment(int Version, Guid Id, long Sequence, int Index, int Count, string Digest, string Data);
+    private static (MaintenanceHistoryEntry Row, Segment Segment)[] Records(string root)
+    {
+        return MaintenanceJournal.ReadRecords(root, Action).Select(row =>
+        {
+            if (!row.Evidence.StartsWith(Marker, StringComparison.Ordinal)) { throw new IOException("UninstallCheckpointFormat"); }
+            var segment = System.Text.Json.JsonSerializer.Deserialize<Segment>(row.Evidence[Marker.Length..], Json) ?? throw new IOException("UninstallCheckpointFormat");
+            if (segment.Version != 1 || segment.Id == Guid.Empty || segment.Sequence <= 0 || segment.Sequence == long.MaxValue || segment.Count is < 1 or > 82 || segment.Index < 0 || segment.Index > segment.Count ||
+                segment.Digest is not { Length: 64 } || !segment.Digest.All(char.IsAsciiHexDigit) || segment.Data is null || segment.Data.Length > 2200 || row.State is not ("Started" or "SnapshotPart" or "Completed"))
+            { throw new IOException("UninstallCheckpointInvalid"); }
+            return (row, segment);
+        }).ToArray();
+    }
+    private static void Validate(Document document)
+    {
+        if (document.Version != 1 || document.App is null || !document.App.RealEntry || document.App.Name is not { Length: > 0 and <= 500 } || document.App.EntryId is not { Length: > 0 and <= 1500 } || document.App.InstallLocation is null || document.App.Version is null || document.App.Publisher is null || document.App.Source is null ||
+            document.Files is null || document.Files.Length > DeepStorage.TopLimit || document.Registrations is null || document.Registrations.Length > 512 || document.FileCount < document.Files.Length ||
+            document.Note is null || document.Note.Length > 3000 || document.At > DateTimeOffset.UtcNow.AddSeconds(10) || !document.Observed && (document.Files.Length != 0 || document.FileCount != 0))
+        { throw new IOException("UninstallCheckpointRejected"); }
+        var install = UninstallAnalysis.InstallRoot(document.App);
+        if (document.Files.Any(file => file is null || file.Path is not { Length: > 0 and <= 1500 } || file.Bytes < 0 || install is null || !Path.IsPathFullyQualified(file.Path) || !Path.GetFullPath(file.Path).Equals(file.Path, StringComparison.OrdinalIgnoreCase) || !UninstallAnalysis.Within(file.Path, install)) ||
+            document.Files.Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Files.Length ||
+            document.Registrations.Any(item => item is null || item.Key is null || item.Executable is null || item.DeepKey is null || item.RawValue is null || item.Fingerprint is null))
+        { throw new IOException("UninstallCheckpointScopeRejected"); }
+        try { _ = document.Files.Sum(file => file.Bytes); } catch (OverflowException error) { throw new IOException("UninstallCheckpointSizeLimit", error); }
+    }
+    internal static UninstallBaseline Save(UninstallBaseline baseline, string root)
+    {
+        var document = new Document(1, baseline.App, baseline.At, baseline.Before is not null, baseline.Before?.FileCount ?? 0,
+            baseline.Before?.Files.Select(file => new FileSample(file.Path, file.Bytes, file.Modified)).ToArray() ?? [], baseline.Registrations.ToArray(), baseline.ScopeNote);
+        Validate(document); var data = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(document, Json);
+        while (data.Length > MaximumBytes && (document.Files.Length > 0 || document.Registrations.Length > 0))
+        {
+            document = document.Files.Length >= document.Registrations.Length
+                ? document with { Files = document.Files.Take(document.Files.Length / 2).ToArray() }
+                : document with { Registrations = document.Registrations.Take(document.Registrations.Length / 2).ToArray() };
+            document = document with { Note = baseline.ScopeNote[..Math.Min(2600, baseline.ScopeNote.Length)] + " Bản ghi tiếp tục đã rút gọn để giới hạn bộ nhớ: " + document.Files.Length + " tệp / " + document.Registrations.Length + " ghi nhận Registry; mục ngoài mẫu không được suy đoán là phần dư." };
+            data = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(document, Json);
+        }
+        if (data.Length > MaximumBytes) { throw new IOException("UninstallCheckpointSizeLimit"); }
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)); var id = Guid.NewGuid();
+        using var journal = new MaintenanceJournal(root, id, Action, digest);
+        var rows = Records(root); var generation = checked(rows.Length == 0 ? 1 : rows.Max(r => r.Segment.Sequence) + 1);
+        var count = (data.Length + ChunkBytes - 1) / ChunkBytes;
+        var header = new Segment(1, id, generation, 0, count, digest, "");
+        journal.Append("Started", Marker + System.Text.Json.JsonSerializer.Serialize(header, Json));
+        for (var index = 0; index < count; index++)
+        {
+            var chunk = header with { Index = index + 1, Data = Convert.ToBase64String(data, index * ChunkBytes, Math.Min(ChunkBytes, data.Length - index * ChunkBytes)).Replace('+', '-').Replace('/', '_').TrimEnd('=') };
+            journal.Append("SnapshotPart", Marker + System.Text.Json.JsonSerializer.Serialize(chunk, Json));
+        }
+        journal.Append("Completed", Marker + System.Text.Json.JsonSerializer.Serialize(header with { Data = baseline.App.Name.Length > 160 ? baseline.App.Name[..160] + "…" : baseline.App.Name }, Json));
+        return baseline with { ScopeNote = document.Note };
+    }
+    internal static string Summary(string evidence)
+    {
+        try
+        {
+            var header = System.Text.Json.JsonSerializer.Deserialize<Segment>(evidence[Marker.Length..], Json);
+            return "Đã lưu mẫu trước gỡ có bảo vệ: " + header?.Data + ". Hết hạn sau 30 phút kể từ ghi nhận; không phải bản sao ứng dụng hay xác nhận gỡ.";
+        }
+        catch (Exception error) when (error is System.Text.Json.JsonException or ArgumentException) { return "Bản ghi trước gỡ chưa đọc được; không dùng làm quyền xóa."; }
+    }
+    internal static UninstallBaseline? Load(string root)
+    {
+        var rows = Records(root); if (rows.Length == 0) { return null; }
+        var generation = rows.Max(row => row.Segment.Sequence); var newest = rows.Where(row => row.Segment.Sequence == generation).ToArray();
+        var completed = newest.Where(row => row.Row.State == "Completed").ToArray();
+        if (completed.Length != 1 || newest.Count(row => row.Row.State == "Started") != 1) { return null; }
+        var header = completed[0].Segment;
+        if (newest.Any(row => row.Segment.Id != header.Id || row.Segment.Count != header.Count || row.Segment.Digest != header.Digest)) { throw new IOException("UninstallCheckpointMixed"); }
+        var parts = newest.Where(row => row.Row.State == "SnapshotPart").OrderBy(row => row.Segment.Index).ToArray();
+        if (parts.Length != header.Count || parts.Select(row => row.Segment.Index).Where((index, position) => index != position + 1).Any()) { throw new IOException("UninstallCheckpointIncomplete"); }
+        using var stream = new MemoryStream();
+        foreach (var part in parts)
+        {
+            var encoded = part.Segment.Data.Replace('-', '+').Replace('_', '/');
+            var bytes = Convert.FromBase64String(encoded + new string('=', (4 - encoded.Length % 4) % 4)); if (bytes.Length > ChunkBytes || stream.Length + bytes.Length > MaximumBytes) { throw new IOException("UninstallCheckpointSizeLimit"); }
+            stream.Write(bytes);
+        }
+        var payload = stream.ToArray();
+        if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)) != header.Digest) { throw new IOException("UninstallCheckpointHashMismatch"); }
+        var document = System.Text.Json.JsonSerializer.Deserialize<Document>(payload, Json) ?? throw new IOException("UninstallCheckpointInvalid"); Validate(document);
+        if (DateTimeOffset.UtcNow - document.At > TimeSpan.FromMinutes(30)) { return null; }
+        var files = document.Files.Select(file => new StorageEntry(file.Path, false, file.Bytes, file.Modified, new("Protected", "Mẫu trước gỡ đã lưu; chỉ dùng đối chiếu, không cấp quyền xóa.", false))).ToArray();
+        var before = document.Observed ? new StorageScanResult(document.At, [document.App.InstallLocation], files, [], document.FileCount, document.FileCount, files.Sum(file => file.Bytes), 0, true, false, "Mẫu trước gỡ; không phải toàn bộ dữ liệu ứng dụng", TimeSpan.Zero, []) : null;
+        return new(document.App, document.At, before, document.Registrations, document.Note);
+    }
+}

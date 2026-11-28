@@ -112,3 +112,18 @@ Verification on owned data only:
 Evidence: artifacts/phase05b-streaming-20261127/verified-end-state.json, full-1090-passed.trx and preview/deleted/restored.jpg. The first restricted-account test attempt failed on fixture access; it is retained as stream-registry.trx, not counted as a product success. Correct-account focused run passed; full current suite passed.
 
 Remaining qualification conditions: third-party MSI/Store/vendor uninstall integration and broad app/Windows/ACL compatibility, very large-file/quota/fault/endurance/resource measurements, and cross-restart before-uninstall snapshots (current snapshots remain RAM/30 minutes). Universal Registry ownership and deleting shared components are intentionally unsupported. These limitations must remain visible; v1 does not promise Revo feature parity or complete removal of every application trace. Existing Windows Installed Apps navigation remains the uninstall mechanism. Preserve all Phase 01–04 tags. Further scope requires evidence, not loosening target protection.
+
+## Protected before-uninstall checkpoints — 2026-11-28
+
+The RAM/Close limit above is superseded for supported bounded metadata: Nexalyt
+now saves the before-uninstall sample in the existing DPAPI CurrentUser journal
+and resumes it across app close/reopen, within the unchanged 30-minute lifetime.
+This is not a copy of the installed application, an extended removal grant or an
+Undo for the vendor uninstaller. At most 200 file metadata samples/512 Registry
+observations and 128 KiB payload are admitted; trust/quota failure stops
+preparation with an explicit error. Missing/expired/interrupted newest data never
+authorizes residue cleanup. All original after-uninstall and before-delete checks
+remain. Verified Registry transitions advance the same protected checkpoint.
+Final implementation/evidence and remaining scope: PHASE05-FUNCTIONAL-REVIEW.md.
+
+If the continuation sample exceeds the payload bound, Nexalyt reduces the saved sample and discloses retained counts in the scope note. It retains the current RAM comparison; after reopen only retained evidence can admit residue. No missing observation becomes permission to delete.

@@ -9,6 +9,60 @@ public sealed class UninstallerTests
 {
     private static InstalledApplication App(string root, string id = "fixture") => new("Owned Trial", "1", "Fixture", "Supplied fixture") { EntryId = id, InstallLocation = root };
     [TestMethod]
+    public async Task ProtectedCheckpointReloadsMetadataAndRevalidatesChangedFiles()
+    {
+        var fixture = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var file = Path.Combine(fixture, "owned.dat"); File.WriteAllBytes(file, [1, 2, 3]);
+            var app = App(fixture); var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            UninstallCheckpoints.Save(before, ledger);
+            var loaded = UninstallCheckpoints.Load(ledger); Assert.IsNotNull(loaded);
+            Assert.AreEqual(before.App, loaded.App); Assert.AreEqual(before.At, loaded.At);
+            Assert.AreEqual(before.Before!.FileCount, loaded.Before!.FileCount);
+            Assert.AreEqual(file, loaded.Before.Files.Single().Path);
+            Assert.IsFalse(loaded.Before.Files.Single().CanSelect);
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, loaded, [], CancellationToken.None);
+            Assert.IsTrue(review.Files.Single().CanSelect);
+            File.AppendAllText(file, "changed");
+            review = await UninstallAnalysis.ReviewCoreAsync(true, loaded, [], CancellationToken.None);
+            Assert.IsFalse(review.Files.Single().CanSelect);
+            StringAssert.Contains(MaintenanceJournal.Read(ledger).Single().Evidence, "mẫu trước gỡ");
+            var larger = before with { Before = before.Before with { FileCount = 200, Files = Enumerable.Range(0, 200).Select(index => new StorageEntry(Path.Combine(fixture, "owned-" + index + "-dữ-liệu.dat"), false, index, before.At, new("Review", "supplied", true))).ToArray() } };
+            UninstallCheckpoints.Save(larger, ledger);
+            Assert.AreEqual(200, UninstallCheckpoints.Load(ledger)!.Before!.Files.Count);
+            Assert.IsTrue(MaintenanceJournal.ReadRecords(ledger, UninstallCheckpoints.Action).Count(row => row.State == "SnapshotPart") > 2);
+            var largerRegistry = Enumerable.Range(0, 200).Select(index => new AppRegistration("Supplied " + index, "") { RawValue = new string('x', 1500) }).ToArray();
+            UninstallCheckpoints.Save(larger with { Registrations = largerRegistry }, ledger);
+            var reduced = UninstallCheckpoints.Load(ledger)!;
+            Assert.IsTrue(reduced.Registrations.Count < 200); StringAssert.Contains(reduced.ScopeNote, "rút gọn");
+            UninstallCheckpoints.Save(before with { At = DateTimeOffset.UtcNow.AddMinutes(-31) }, ledger);
+            Assert.IsNull(UninstallCheckpoints.Load(ledger));
+        }
+        finally { SafeCleanerTests.RemoveFixture(fixture); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+    [TestMethod]
+    public async Task InterruptedNewCheckpointDoesNotFallBackToOlderSnapshot()
+    {
+        var fixture = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            File.WriteAllText(Path.Combine(fixture, "owned.dat"), "owned");
+            var app = App(fixture); var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            UninstallCheckpoints.Save(baseline, ledger); Assert.IsNotNull(UninstallCheckpoints.Load(ledger));
+            var id = Guid.NewGuid();
+            using (var journal = new MaintenanceJournal(ledger, id, UninstallCheckpoints.Action, new string('A', 64)))
+            {
+                journal.Append("Started", "NXAPPSNAPSHOT1:" + System.Text.Json.JsonSerializer.Serialize(new { Version = 1, Id = id, Sequence = 2L, Index = 0, Count = 1, Digest = new string('A', 64), Data = "" }));
+            }
+            Assert.IsNull(UninstallCheckpoints.Load(ledger));
+            UninstallCheckpoints.Save(baseline, ledger); Assert.IsNotNull(UninstallCheckpoints.Load(ledger));
+            var outside = new StorageEntry(Path.Combine(Path.GetPathRoot(fixture)!, "outside.dat"), false, 3, DateTimeOffset.UtcNow, new("Review", "supplied", true));
+            Assert.Throws<IOException>(() => UninstallCheckpoints.Save(baseline with { Before = baseline.Before! with { Files = [outside] } }, ledger));
+        }
+        finally { SafeCleanerTests.RemoveFixture(fixture); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+    [TestMethod]
     public async Task MissingRegistrationDoesNotMeanCleanAndChangedFilesAreNotSelectable()
     {
         var root = SafeCleanerTests.CreateFixture();

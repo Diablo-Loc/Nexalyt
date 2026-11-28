@@ -1,0 +1,92 @@
+# Phase 05 — functional-depth review (2026-11-28)
+
+Phase 05 remains In Progress. Owner approved the UI; preserve its workspaces.
+This review continues existing executors. No new collector, privileged helper,
+optimizer engine, dependency, Phase 01–04 tag change or push.
+
+| Module | Working scope retained | Important limits / next functional work |
+| --- | --- | --- |
+| Deep Storage | Bounded metadata traversal of selected local drives/folders, large-file/folder rankings, partial/cancel states, selected-file preview and shared held-handle cleaner | Top 200 files/folders retained; displayed tree is that sample, not an exhaustive tree. Folder/protected deletion stays disabled as owner accepted. No whole-volume snapshot/resource guarantee. |
+| Advanced Uninstaller | Before/after evidence, selected backed-up file residue, correlated HKCU/HKLM values, authenticated existing UAC and conditional recovery | Windows/vendor handles uninstall. No universal Revo parity, COM/shared subtree deletion or arbitrary app-data guessing. New protected checkpoint resumes across close within the original 30 minutes; renewed checks still required. |
+| Services & Autoruns | Local service inventory/configuration/Start/Stop, dependency and trigger checks, saved selected Balanced/Gaming plans; supported HKCU Run and current-user least-privilege task enable/restore | Critical/system/security/unknown/high-privilege/shared targets remain readonly. Not all autorun mechanisms are editable. No universal service-disable list. |
+| Windows Tweaks | 38 fixed HKCU preferences, explicit per-setting targets, DWORD/discrete numeric REG_SZ, preview/consent, original state, conflict detection/readback/conditional recovery | Not arbitrary Registry editing. Unknown type/value/build/ACL or missing key is readonly. Runtime/logon effect and policy overrides are separate from stored-value verification. Broad HKLM policy tweaks are still absent. |
+| RAM / CPU / GPU | Existing Sensor Engine / Hardware Monitor and Gaming Lab; CPU/power settings and explicit Windows preferences | No RAM-cache purge, overclock/undervolt, timer driver, unverified vendor-registry pack or measured FPS promise. Per-application GPU preference editing/vendor-specific tuning is still absent, not labelled implemented. |
+| Power Plan | Existing plan switch and 10 fixed AC parameters, source read, typed ranges, min/max constraints, original AC/DC/config fingerprints and exact conditional recovery | DC remains read-only. OEM/Power Mode/firmware can override effect. New four parameters have real read evidence; no real mutation/effect qualification this increment. |
+| Gaming Optimization | Existing per-option Game Mode/capture preferences, selected power plan and user-built service profile; existing benchmark comparison | No universal FPS preset or automatic game intervention. Larger game-specific profiles are not present. |
+| Smart Optimize | Existing Windows Refresh saved profiles, opt-in Temp/Game Mode and separately confirmed existing plan/service profile, shared progress/history/cancel/results | Does not implicitly grant new catalog tweaks, residue, Bin/cache, Repair, startup or GPU changes. Expert is explicit selected scope, not a blanket optimization script. |
+
+## Implemented in this increment
+
+- 16 -> 38 preferences: privacy/advertising/speech/typing, Explorer hidden files
+  and start page, UI/taskbar/notifications, Snap, menu/keyboard repeat settings.
+- Selection labels express actual meanings (e.g. Hidden=1/2, HideFileExt=0/1,
+  dark/light and left/center); indices are mapped to catalog values. No unsupported
+  existing value is silently coerced into the allowed range. REG_SZ originals
+  preserve exact spelling as well as type, including leading zeros. External edits,
+  wrong kind, unknown target and wrong value name are refused. Legacy binary
+  receipt serialization stays compatible, including its original Display strings.
+- Each selected preference opens its fixed Windows Settings URI. No URI/script is
+  accepted from user data. The product Verification panel now reads current state
+  and explains how to compare the selected function; it no longer proposes the old
+  developer CPU 100->50 trial. Historical supplied-data proposal helper/test is
+  retained for prior evidence, with no runtime caller.
+- Power options add PCIe link saving, disk idle timeout, CPU energy preference and
+  cooling policy. Existing protected powercfg process/arguments/timeouts and AC
+  writer are reused; DC, helpers and privileges are unchanged. Receipt validation
+  also rejects an out-of-range original AC value before any restore.
+- Uninstaller checkpoints use the existing DPAPI CurrentUser hash-chained journal:
+  at most 200 file samples, 512 registry observations and 128 KiB serialized metadata,
+  <=82 bounded URL-safe encoded segments. Generation is ordered under the existing
+  journal lock. Missing/mixed parts, wrong hash/schema/scope, duplicate indices,
+  incomplete newest generation or age >30 minutes cannot resume an older authority.
+  The sample is not an application backup or permission to delete. Reopen performs
+  the same registration/overlap/file/registry checks; verified residue transitions
+  update the checkpoint. Existing file/value backups and recovery are unchanged.
+
+## Evidence
+
+- Release builds: zero warnings/errors. Broad related regression before checkpoint:
+  1,113 passed. After checkpoint: 1,115 passed, no failed/skipped cases. The optional
+  explicitly owned inactive-plan test was excluded because no trial plan was created;
+  a related run explicitly reports that test skipped, not qualified. Final bounded
+  encoding/200-sample, navigation and type-safety suite: 5/5 passed; final filter/binding suite: 3/3 passed.
+- Actual read-only control using the built product assembly: 38 preferences read,
+  35 writer-admitted by current guard; Background Apps, Aero Peek and Search stay
+  readonly. All 10 power options returned AC/DC. Active plan unchanged. 1.53 seconds
+  for the combined control, not an app CPU/RAM/endurance qualification.
+- Owned-only tests exercise present/absent/string/DWORD originals and recovery,
+  exact string spelling, wrong-type/value/name/external-edit refusals, persisted
+  reload, changed-file refusal, expiration and interrupted-generation refusal.
+  No real user application was installed/uninstalled/cleaned or configuration changed.
+- The restricted first test launch failed Registry/journal admission; normal-account
+  execution outside that restricted launch passed. No ACL/guard was weakened.
+- Artifacts: artifacts/phase05-functional-depth-20261128. Upstream download and
+  preliminary controller build failures are retained; they are not passing evidence.
+
+## Source decisions
+
+WinUtil reference pinned to 70c23c80641d7370532af2f619b2842658600842 (MIT).
+Catalog registry facts were selected individually; executable scripts, default
+reset values and bundled destructive/privacy/service packs were not imported.
+MIT notice is retained in docs/SOURCES.md. optimizerDuck README/license were
+consulted for scope; GPLv3 implementation code was not integrated. Microsoft
+Power Policy/PerfEnergyPreference/StorNVMe/SystemParametersInfo documentation
+supports the relevant ranges and cautions. No new external runtime component.
+
+Keep Phase 05 untagged. Broad HKLM policy controls, per-app GPU controls, wider
+vendor/app/task coverage and effects on other Windows/OEM builds are genuine
+remaining scope/qualification, not hidden behind a claim of universal completion.
+
+Final functional fixes observed in installed WPF: 38 rows and the selected
+keyboard-repeat value/type-specific description render correctly. Review found
+an existing search-placeholder notification defect; fixed property notifications
+and accent-insensitive Vietnamese/name/ID/path matching. No new page/layout was
+introduced. The existing Deep Storage Open Folder action was routed through the
+common navigation helper: local-source validation, protected fixed Windows
+Explorer path/lease, one argument and no shell/elevation. Folder navigation rejects
+missing, UNC and ambiguous short sources in fixtures without launching Explorer.
+The final source preflight retains exact reviewed pins, not a broad exemption.
+
+Oversized continuation metadata is reduced within the same sample bounds, with exact retained file/Registry counts in the saved and current scope note; it does not silently claim a full snapshot or block the ordinary RAM comparison merely for size. Reopened items outside that retained sample remain unsupported. A 200-file/large-Registry Unicode fixture verified this bounded case. The final checkpoint-delivered suite rechecks both persistence cases after this refinement.
+
+Delivered Release UI DLL SHA-256: 839ED5D590A918889D644BC4B1156556553C629232AE21AD7BF352677E8AEA4D. Installed file matched after backup/replacement; telemetry/collector files were preserved. The last WPF filter observation preceded only checkpoint sample-size reporting refinements, whose exact-source owned tests passed.

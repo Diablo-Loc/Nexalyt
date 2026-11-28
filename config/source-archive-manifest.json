@@ -272,6 +272,7 @@
     "src/Nexalyt.Desktop/AutoMaintenance.cs",
     "src/Nexalyt.Desktop/AutoMaintenanceViewModel.cs",
     "tests/Nexalyt.Tests/AutoMaintenanceTests.cs",
+    "docs/PHASE05-FUNCTIONAL-REVIEW.md",
     "docs/PHASE05A-DEEP-STORAGE.md",
     "src/Nexalyt.Desktop/DeepStorage.cs",
     "src/Nexalyt.Desktop/DeepStorageView.xaml",
