@@ -17,6 +17,13 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { MessageBox.Show("Lượt thử đã dừng; không tự đổi quyền hoặc chạy lại. " + error.GetType().Name, "Nexalyt · kiểm chứng 05D"); Shutdown(7); }
             return;
         }
+        if (e.Args.Length > 0 && e.Args[0] == "--machine-tweak-helper")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await MachineTweakHelper.HelperAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         if (e.Args.Length > 0 && e.Args[0] == "--windows-repair-helper")
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

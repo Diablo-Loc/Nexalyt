@@ -57,3 +57,5 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+HKLM/GPU references: [Win32 long paths](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation), [Microsoft HORM Fast Startup flag](https://learn.microsoft.com/en-us/windows/configuration/unified-write-filter/hibernate-once-resume-many-horm), [Windows Graphics preferences](https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page/). The per-user Registry representation is not a published stable setter contract; Nexalyt rejects unknown formats and offers Windows Settings. No vendor code/API or new native import is included.

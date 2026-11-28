@@ -7,7 +7,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class MaintenanceTests
 {
-    private static readonly string[] ToolUris = ["ms-settings:storagesense", "ms-settings:appsfeatures", "ms-settings:startupapps", "ms-settings:troubleshoot"];
+    private static readonly string[] ToolUris = ["ms-settings:storagesense", "ms-settings:appsfeatures", "ms-settings:startupapps", "ms-settings:troubleshoot", "ms-settings:display-advancedgraphics"];
     [TestMethod]
     public void InspectionReadsRealMetadataWithoutChangingFiles()
     {

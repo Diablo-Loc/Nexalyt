@@ -33,7 +33,7 @@ internal sealed partial class MaintenanceViewModel
     private TweakReceipt? _tweakRecovery;
     public TweakReceipt? TweakRecovery { get => _tweakRecovery; set { if (Equals(_tweakRecovery, value)) { return; } _tweakRecovery = value; TuningNotify(); } }
     public string TweakStatus { get; private set; } = "Chưa đọc cấu hình. Không tự áp dụng bất kỳ tùy chọn nào.";
-    public string TweakDetails => TweakSelected is { } row ? "Mức rủi ro: " + row.Definition.Risk + ". " + row.Definition.Impact + "\nNguồn: HKCU\\" + row.Definition.Key + " · " + row.Definition.ValueName + "\nTham chiếu: " + row.Definition.Source + "\n" + row.State.Status + "\nKiểu: " + (row.Definition.StringValue ? "REG_SZ (giá trị số dạng chuỗi)" : "REG_DWORD") + ". Phạm vi: " + string.Join("; ", row.Definition.Options.Select(option => option.Label)) + "\nGiá trị Registry không chứng minh hiệu ứng đã được Windows áp dụng; policy hoặc ứng dụng khác có thể ghi đè. Khôi phục giữ đúng cấu hình gốc, kể cả khi ban đầu chưa có giá trị; không phục hồi dữ liệu lịch sử mà Windows có thể đã xóa." : "Chọn tùy chọn để xem tác động và cách kiểm chứng. Không thay Defender, Windows Update hoặc service.";
+    public string TweakDetails => TweakSelected is { } row ? "Mức rủi ro: " + row.Definition.Risk + ". " + row.Definition.Impact + "\nNguồn: " + (row.Definition.Machine ? "HKLM" : "HKCU") + "\\" + row.Definition.Key + " · " + row.Definition.ValueName + "\nTham chiếu: " + row.Definition.Source + "\n" + row.State.Status + "\nKiểu: " + (row.Definition.StringValue ? "REG_SZ (giá trị số dạng chuỗi)" : "REG_DWORD") + ". Phạm vi: " + string.Join("; ", row.Definition.Options.Select(option => option.Label)) + "\nGiá trị Registry không chứng minh hiệu ứng đã được Windows áp dụng; policy hoặc ứng dụng khác có thể ghi đè. Khôi phục giữ đúng cấu hình gốc, kể cả khi ban đầu chưa có giá trị; không phục hồi dữ liệu lịch sử mà Windows có thể đã xóa." : "Chọn tùy chọn để xem tác động và cách kiểm chứng. Không thay Defender, Windows Update hoặc service.";
     public bool CanTweakApply => CanManage && _journalAvailable && TweakSelected?.State.Supported == true && TweakTarget >= 0 && TweakTarget < TweakSelected.Definition.Options.Count;
     public bool CanTweakRestore => CanManage && _journalAvailable && TweakRecovery is not null;
     public bool CanOpenTweakSettings => CanManage && TweakSelected is not null;
@@ -123,7 +123,7 @@ internal sealed partial class MaintenanceViewModel
     {
         if (!CanManage || !_journalAvailable || restore && !TweakRecoveries.Contains(receipt) || !restore && (!CanTweakApply || TweakSelected?.Definition.Id != receipt.Id)) { return; }
         SetBusy(true); string outcome;
-        try { var work = Task.Run(() => WindowsTweaks.Change(receipt, restore)); _active = work; outcome = (await work).Evidence; }
+        try { var work = WindowsTweaks.ChangeAsync(receipt, restore); _active = work; outcome = (await work).Evidence; }
         catch (Exception e) when (TuningError(e)) { outcome = "Chưa hoàn tất/xác minh. Không tự thử lại hoặc ghi đè trạng thái mới; xem Lịch sử để khôi phục."; }
         finally { _active = null; SetBusy(false); }
         await ReadTweaksAsync(); TweakStatus = outcome; TuningNotify();

@@ -9,7 +9,7 @@ namespace Nexalyt.Desktop;
 
 internal sealed record TweakChoice(int Value, string Label);
 internal sealed record WindowsTweak(string Id, string Name, string Group, string Key, string ValueName, string Impact, string SettingsUri, string Risk = "Thấp", string Source = "https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-common",
-    TweakChoice[]? Choices = null, bool StringValue = false, int MinimumBuild = 0)
+    TweakChoice[]? Choices = null, bool StringValue = false, int MinimumBuild = 0, bool Machine = false)
 {
     public IReadOnlyList<TweakChoice> Options => Choices ?? WindowsTweaks.BinaryChoices(Id);
     internal bool Allows(int value) => Options.Any(option => option.Value == value);
@@ -25,14 +25,14 @@ internal sealed record TweakState(bool Exists, int? Value, string Identity, stri
 }
 internal sealed record TweakRow(WindowsTweak Definition, TweakState State)
 {
-    public string Access => State.Supported ? "Có thể xem trước" : State.Readable ? "Chỉ đọc · khóa ghi" : "Chưa đủ dữ liệu";
+    public string Access => State.Supported ? Definition.Machine ? "Cần UAC riêng" : "Có thể xem trước" : State.Readable ? "Chỉ đọc · khóa ghi" : "Chưa đủ dữ liệu";
     public string Display => State.Exists && State.Value is { } value ? Definition.Describe(value) : State.Display;
 }
 internal sealed record TweakReceipt(int Version, string Id, TweakState Before, int After, DateTimeOffset At)
 {
     [System.Text.Json.Serialization.JsonIgnore] public string Label => WindowsTweaks.Definition(Id).Name + " · " + At.ToLocalTime().ToString("dd/MM HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture);
 }
-// Fixed HKCU preferences only. No policy/HKLM/service/driver/security changes or arbitrary Registry path.
+// Fixed HKCU/HKLM catalog only. Machine preferences require the authenticated optional helper; no arbitrary Registry path, service or driver change.
 internal static class WindowsTweaks
 {
     internal const string Action = "Windows Tweaks · áp dụng", RestoreAction = "Windows Tweaks · khôi phục";
@@ -87,6 +87,9 @@ internal static class WindowsTweaks
         new("menu-delay", "Độ trễ mở menu Windows", "Chuột & Bàn phím", "Control Panel\\Desktop", "MenuShowDelay", "Chọn 0, 200 hoặc 400 ms cho độ trễ menu hệ thống. REG_SZ; menu ứng dụng tự vẽ có thể không theo. 0 dễ mở menu ngoài ý muốn; không phải tối ưu độ trễ game. Có thể cần đăng nhập lại.", "ms-settings:easeofaccess-visualeffects", "Vừa", WinUtilSource, Choices: [new(0, "Ngay lập tức · 0 ms"), new(200, "Ngắn · 200 ms"), new(400, "400 ms")], StringValue: true),
         new("keyboard-delay", "Độ trễ trước khi lặp phím", "Chuột & Bàn phím", "Control Panel\\Keyboard", "KeyboardDelay", "0 ngắn nhất, 3 dài nhất trước khi phím bắt đầu lặp; không đổi thời gian phản hồi lần nhấn đầu tiên. REG_SZ; có thể cần đăng nhập lại, thử trong trình soạn thảo. Không tự tắt Sticky/Filter Keys.", "ms-settings:easeofaccess-keyboard", "Vừa", WinUtilSource, Choices: [new(0, "Ngắn nhất · 0"), new(1, "Ngắn · 1"), new(2, "Dài · 2"), new(3, "Dài nhất · 3")], StringValue: true),
         new("keyboard-speed", "Tốc độ lặp phím", "Chuột & Bàn phím", "Control Panel\\Keyboard", "KeyboardSpeed", "0 chậm nhất, 31 nhanh nhất cho phím giữ để lặp. Không tăng polling rate hay FPS; REG_SZ, có thể cần đăng nhập lại. Thử nhập văn bản và khôi phục nếu khó gõ. Không thay tùy chọn trợ năng khác.", "ms-settings:easeofaccess-keyboard", "Vừa", "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow", Choices: Enumerable.Range(0, 32).Select(value => new TweakChoice(value, value + (value == 0 ? " · chậm nhất" : value == 31 ? " · nhanh nhất" : ""))).ToArray(), StringValue: true)
+,
+        new("machine-long-paths", "Win32 · hỗ trợ đường dẫn dài", "Hệ thống · HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "LongPathsEnabled", "1 cho phép đường dẫn dài với ứng dụng có manifest hỗ trợ; 0 giữ giới hạn truyền thống. Không sửa tệp hoặc ép mọi ứng dụng tương thích. Có thể cần khởi động lại do cache theo tiến trình; Nexalyt không tự khởi động lại. Cần UAC riêng.", "ms-settings:developers", "Vừa", "https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation", Machine: true),
+        new("machine-fast-startup", "Fast Startup · khởi động nhanh", "Nguồn · HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "1 cho phép Fast Startup nếu Windows/hibernate hỗ trợ; 0 yêu cầu tắt. Có thể thay đổi hành vi shutdown/boot và ảnh hưởng dual boot. Không bật/tắt hibernate, xóa hiberfil hoặc tự khởi động máy. Policy/OEM có thể ghi đè; đọc lại cờ chưa chứng minh hiệu lực boot. Cần UAC riêng.", "ms-settings:powersleep", "Vừa", "https://learn.microsoft.com/en-us/windows/configuration/unified-write-filter/hibernate-once-resume-many-horm", Machine: true)
     ];
     internal static WindowsTweak Definition(string id) => Catalog.SingleOrDefault(t => t.Id == id) ?? throw new IOException("TweakOutsideSupportedCatalog");
     internal static void OpenSettings(string id)
@@ -141,12 +144,13 @@ internal static class WindowsTweaks
             return ReadWithoutWriteAdmission(key, name, reason, definition);
         }
     }
-    private static RegistryKey Open(string id, bool write)
+    internal static RegistryKey Open(string id, bool write)
     {
         if (id is "taskbar-center" or "start-tips" && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) { throw new IOException("Windows11RequiredForThisTweak"); }
         var definition = Definition(id);
         if (definition.MinimumBuild > 0 && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, definition.MinimumBuild)) { throw new IOException("WindowsBuildRequiredForThisTweak"); }
-        using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        if (definition.Machine) { RegistryMaintenanceHelper.ProtectedMachinePath(definition.Key); }
+        using var root = RegistryKey.OpenBaseKey(definition.Machine ? RegistryHive.LocalMachine : RegistryHive.CurrentUser, RegistryView.Registry64);
         return root.OpenSubKey(definition.Key, write ? RegistryKeyPermissionCheck.ReadWriteSubTree : RegistryKeyPermissionCheck.ReadSubTree,
             RegistryRights.QueryValues | RegistryRights.ReadPermissions | (write ? RegistryRights.SetValue : 0)) ?? throw new IOException("TweakKeyMissing_OpenWindowsSettings");
     }
@@ -189,16 +193,80 @@ internal static class WindowsTweaks
     }
     internal static MaintenanceHistoryEntry Change(TweakReceipt receipt, bool restore, string? ledger = null, RegistryKey? ownedFixture = null)
     {
-        NormalAccount(); Validate(receipt); var evidence = Marker + JsonSerializer.Serialize(receipt);
+        NormalAccount(); Validate(receipt); if (Definition(receipt.Id).Machine && ownedFixture is null) { throw new IOException("MachineTweakRequiresAuthenticatedHelper"); } var evidence = Marker + JsonSerializer.Serialize(receipt);
         using var journal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), restore ? RestoreAction : Action, StartupManager.Hash(evidence));
         using var key = ownedFixture is null ? Open(receipt.Id, true) : null;
         journal.Append("Authorized", evidence); journal.Append("Started", evidence);
         try { ChangeCore(ownedFixture ?? key!, Definition(receipt.Id).ValueName, receipt, restore); journal.Append("Completed", evidence); return new(DateTimeOffset.UtcNow, restore ? RestoreAction : Action, "Completed", "Đọc lại khớp; hiệu ứng Windows cần kiểm tra sau mở lại ứng dụng/đăng nhập. " + receipt.Label); }
         catch { journal.Append("RecoveryRequired", evidence); throw; }
     }
+    internal static Task<MaintenanceHistoryEntry> ChangeAsync(TweakReceipt receipt, bool restore) => Definition(receipt.Id).Machine ? MachineTweakHelper.RunAsync(receipt, restore) : Task.Run(() => Change(receipt, restore));
     internal static IReadOnlyList<TweakReceipt> Pending(string root)
     {
         var restored = MaintenanceJournal.ReadRecords(root, RestoreAction).Where(r => r.State == "Completed").Select(r => r.Evidence).ToHashSet(StringComparer.Ordinal);
         return MaintenanceJournal.ReadRecords(root, Action).Where(r => r.State is "Started" or "Completed" or "RecoveryRequired" && r.Evidence.StartsWith(Marker, StringComparison.Ordinal) && !restored.Contains(r.Evidence)).Select(r => r.Evidence).Distinct(StringComparer.Ordinal).Select(e => JsonSerializer.Deserialize<TweakReceipt>(e[Marker.Length..]) ?? throw new IOException("TweakHistoryInvalid")).Where(r => { Validate(r); return true; }).ToArray();
+    }
+}
+
+// Typed fixed-catalog helper; reuses installed-package, pipe identity and bounded framing.
+internal static class MachineTweakHelper
+{
+    private sealed record Request(TweakReceipt Receipt, bool Restore, string User);
+    internal static async Task<MaintenanceHistoryEntry> RunAsync(TweakReceipt receipt, bool restore)
+    {
+        WindowsTweaks.NormalAccount(); WindowsTweaks.Validate(receipt);
+        if (!WindowsTweaks.Definition(receipt.Id).Machine) { throw new IOException("MachineCatalogRequired"); }
+        var evidence = "NXTWEAK1:" + JsonSerializer.Serialize(receipt);
+        using var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, Guid.NewGuid(), restore ? WindowsTweaks.RestoreAction : WindowsTweaks.Action, StartupManager.Hash(evidence));
+        var exe = System.IO.Path.Combine(AppContext.BaseDirectory, "Nexalyt.exe"); WindowsRepair.AssertInstalled(exe);
+        using var identity = WindowsIdentity.GetCurrent(); using var parent = System.Diagnostics.Process.GetCurrentProcess(); var id = Guid.NewGuid();
+        using var pipe = new System.IO.Pipes.NamedPipeServerStream("Nexalyt-Tweak-" + id.ToString("N"), System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
+        var start = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden, WorkingDirectory = Environment.SystemDirectory };
+        foreach (var arg in new[] { "--machine-tweak-helper", id.ToString("N"), parent.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), parent.StartTime.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) }) { start.ArgumentList.Add(arg); }
+        journal.Append("Authorized", evidence);
+        try
+        {
+            using var child = System.Diagnostics.Process.Start(start) ?? throw new IOException("MachineHelperStartFailed");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await pipe.WaitForConnectionAsync(timeout.Token);
+            if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("MachineHelperPeerMismatch"); }
+            await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Request(receipt, restore, identity.User!.Value)), timeout.Token);
+            if (await RegistryMaintenanceHelper.ReadAsync(pipe, timeout.Token) != "PREPARED:" + StartupManager.Hash(evidence)) { throw new IOException("MachineHelperNotPrepared"); }
+            journal.Append("Started", evidence);
+            await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", timeout.Token);
+            var result = await RegistryMaintenanceHelper.ReadAsync(pipe, timeout.Token);
+            await child.WaitForExitAsync(timeout.Token);
+            if (result != "VERIFIED" || child.ExitCode != 0) { throw new IOException("MachineHelperUnverified"); }
+            using var key = WindowsTweaks.Open(receipt.Id, false); var state = WindowsTweaks.ReadCore(key, WindowsTweaks.Definition(receipt.Id).ValueName);
+            if (state.Identity != receipt.Before.Identity || state.Exists != (!restore || receipt.Before.Exists) || state.Value != (restore ? receipt.Before.Value : receipt.After)) { throw new IOException("MachineParentReadbackUnverified"); }
+            journal.Append("Completed", evidence); return new(DateTimeOffset.UtcNow, restore ? WindowsTweaks.RestoreAction : WindowsTweaks.Action, "Completed", "HKLM đã đọc lại khớp; hiệu lực Windows chưa được chứng minh. " + receipt.Label);
+        }
+        catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223) { journal.Append("Cancelled", evidence); return new(DateTimeOffset.UtcNow, WindowsTweaks.Action, "Cancelled", "Đã từ chối UAC; chưa chạy bộ ghi."); }
+        catch (Exception error) when (error is not OutOfMemoryException) { journal.Append("RecoveryRequired", evidence); throw new IOException("MachineHelperUnverified", error); }
+    }
+    internal static async Task<int> HelperAsync(string[] args)
+    {
+        if (args is not ["--machine-tweak-helper", var nonce, var pidText, var ticksText] || !Guid.TryParseExact(nonce, "N", out var id) || !int.TryParse(pidText, out var pid) || !long.TryParse(ticksText, out var ticks)) { return 2; }
+        using var user = WindowsIdentity.GetCurrent();
+        if (!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator)) { return 3; }
+        WindowsRepair.AssertInstalled(Environment.ProcessPath!);
+        using var parent = System.Diagnostics.Process.GetProcessById(pid); using var self = System.Diagnostics.Process.GetCurrentProcess();
+        if (parent.StartTime.ToUniversalTime().Ticks != ticks || parent.SessionId != self.SessionId || !string.Equals(parent.MainModule?.FileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) { return 4; }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var pipe = new System.IO.Pipes.NamedPipeClientStream(".", "Nexalyt-Tweak-" + id.ToString("N"), System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.Asynchronous);
+        await pipe.ConnectAsync(10000, timeout.Token);
+        if (!RegistryMaintenanceHelper.GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server) || server != (uint)pid) { return 5; }
+        var request = JsonSerializer.Deserialize<Request>(await RegistryMaintenanceHelper.ReadAsync(pipe, timeout.Token)) ?? throw new IOException("MachineRequestInvalid");
+        WindowsTweaks.Validate(request.Receipt); var definition = WindowsTweaks.Definition(request.Receipt.Id);
+        if (request.User != user.User?.Value || !definition.Machine) { return 6; }
+        using var key = WindowsTweaks.Open(definition.Id, true);
+        var expected = request.Restore ? request.Receipt.Before with { Exists = true, Value = request.Receipt.After } : request.Receipt.Before;
+        var now = WindowsTweaks.ReadCore(key, definition.ValueName);
+        if (now.Identity != expected.Identity || now.Exists != expected.Exists || now.Value != expected.Value) { return 7; }
+        await RegistryMaintenanceHelper.WriteAsync(pipe, "PREPARED:" + StartupManager.Hash("NXTWEAK1:" + JsonSerializer.Serialize(request.Receipt)), timeout.Token);
+        if (await RegistryMaintenanceHelper.ReadAsync(pipe, timeout.Token) != "COMMIT" || parent.HasExited) { return 8; }
+        using var guard = WindowsTweaks.Open(definition.Id, false);
+        WindowsTweaks.ChangeCore(key, definition.ValueName, request.Receipt, request.Restore);
+        await RegistryMaintenanceHelper.WriteAsync(pipe, "VERIFIED", timeout.Token); return 0;
     }
 }

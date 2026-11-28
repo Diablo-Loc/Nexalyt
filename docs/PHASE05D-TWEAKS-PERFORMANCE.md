@@ -327,3 +327,44 @@ owned plan created. Runtime DC apply/restore remains unqualified.
 
 HKLM tweaks and per-application GPU editing are NOT implemented by this DC
 increment. They remain active follow-up scope; Phase 05 stays In Progress, no tag/push.
+
+## HKLM and per-application GPU increment — 2026-11-28
+
+Implemented supported function; Phase 05 remains In Progress, no tag/push.
+- HKLM: fixed LongPathsEnabled and HiberbootEnabled entries in the approved tweak
+  table. Both are explicit Expert choices, not default presets. Existing keys only,
+  protected machine ancestors and the same strict snapshot/value checks. Optional
+  installed UAC helper authenticates parent PID/start/session/image and pipe peer,
+  accepts only fixed catalog IDs, prepares without writing, waits for durable
+  original/Started + COMMIT, then verifies value and exit; parent reads back again.
+  Cancellation/timeout/error is not Completed. No arbitrary path, command, key
+  creation/deletion, ACL/Defender/service change or automatic reboot.
+- GPU: one compact existing-page entry for choosing a local .exe and Windows
+  default/power-saving/high-performance preference. Normal user only, no driver
+  tuning/injection/application execution. Known per-user string format only; edits
+  just the exact GpuPreference field and preserves other fields/order, including
+  similarly named fields. Duplicate/unknown GPU tokens/types/formats are refused.
+  Preview/confirmation, protected journal, exact original string/absence restore,
+  executable SHA-256 and configuration conflict/readback checks are implemented.
+  No key creation; Windows Graphics Settings is the supported fallback. Changes
+  made manually there are external/unverified, not covered by Nexalyt Undo.
+- Bounds: 256 MiB executable hash budget, 1,024 values/key, 2,048-char known string
+  and 2,800-char receipt. No always-on polling. Unknown/changed/untrusted targets
+  remain untouched. Registry compare/read/write is not an atomic CAS against other
+  programs; same-account/admin interference remains outside a zero-race guarantee.
+- Test scope: GPU value create/change/exact restore/conflict/app-change cases use
+  a newly created HKCU fixture and a fake .exe byte file (never executed). Existing
+  catalog roundtrip includes machine definitions on an owned HKCU fixture; it is
+  NOT actual HKLM/UAC qualification. No real Windows preference/app/driver changed.
+  UAC helper handshake/refusal/cleanup and real GPU selection effect still require
+  a separately scoped owned-HKLM/real-app trial. No actual helper exit is claimed.
+- Release builds passed, zero warnings/errors. Broad regression: 1,121 passed after
+  extending the fixed URI test for Graphics Settings. Final targeted suite: 14
+  passed after the exact-field preservation/bounds fix. Earlier URI test failure
+  retained. One optional owned Power Plan test excluded without its setup.
+- New GPU schema is a compatibility implementation, not a published stable setter
+  API. Opening another app's exe only hashes/inspects it; GPU effectiveness must be
+  checked after user restarts that app. No FPS, power-saving or hardware assignment
+  claim follows from Registry readback alone.
+Evidence: artifacts/phase05-machine-gpu-20261128. Existing UI stays; one local GPU
+entry/dialog added. Source pins/manifest reviewed; no new native import/dependency.

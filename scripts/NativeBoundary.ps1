@@ -9,9 +9,12 @@ function Assert-NexalytNativeSource {
     # Read-only inspection may expose values when write admission fails; write/restore still use strict ReadCore and no ACL change.
     # Owner-approved real effect trial: opt-in same-active-plan reactivation, masked whole-plan guard, original restored; no unrelated settings.
     # Owner 28Nov functional depth: 38 fixed HKCU DWORD/numeric REG_SZ choices, exact originals, fixed Settings URI; 10 AC power parameters. No new native import or real mutation trial.
+    # Owner 28Nov HKLM/GPU scope: two fixed HKLM DWORDs via authenticated optional helper; one HKCU per-exe preference with exact original restore. No real machine/app mutation trial.
     $tuningPins = @{
+        'tests/Nexalyt.Tests/AppGpuPreferenceTests.cs' = '71B9D31FD10DDAC57D994B7E5793BF70C1E8ACE615959884B5F26BA0202A6B60'
+        'src/Nexalyt.Desktop/AppGpuPreferences.cs' = 'DCEF38868BF3C31E1A0F076F2D3737E5AF606AEE0B8E9DD7B7CF27667BEA5699'
         'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'
-        'src/Nexalyt.Desktop/WindowsTweaks.cs' = '3D2B1572E3DD42BC616AAFF9E0B79E4634816EC825A8E3EF9B20B2FDBE468DFB'
+        'src/Nexalyt.Desktop/WindowsTweaks.cs' = '3427A5D2743ABB4229EC13EC38AA98C419D7E0A1FF0B874A77851979E5C3AE08'
         'src/Nexalyt.Desktop/PowerPlanTools.cs' = 'EC299BC4C3D586F86E59017B245456078854FFC96AF5473B28529949A9514A06'
         'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '457B96C34FA1DE05EB2F2AB7A6B201BCFDB439021886FBFD808B649905DF7743'
     }
@@ -77,7 +80,7 @@ function Assert-NexalytNativeSource {
     # Phase04/05 owner navigation: fixed Settings or existing selected local folder through protected Windows Explorer; no commands/elevation or cleanup executor.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsMaintenanceTools.cs') {
         $navigationHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10), [string][char]10))))
-        if ($navigationHash -cne 'B47C0D075A0290CB21F698A7EC473747DC06E4A20EB04B18B1916DE8B49AE43F') { throw 'Maintenance navigation drift: review fixed URI allowlist, consent and no elevation.' }
+        if ($navigationHash -cne 'DE8B24EAC6E4FE2588CA033700C321F1FA1486FECCC19C7E835319964D9EEB01') { throw 'Maintenance navigation drift: review fixed URI allowlist, consent and no elevation.' }
         return
     }
     # Phase 03 fixed local metadata reader; this source pin does not grant runtime permission.

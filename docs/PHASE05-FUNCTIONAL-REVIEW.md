@@ -9,9 +9,9 @@ optimizer engine, dependency, Phase 01–04 tag change or push.
 | Deep Storage | Bounded metadata traversal of selected local drives/folders, large-file/folder rankings, partial/cancel states, selected-file preview and shared held-handle cleaner | Top 200 files/folders retained; displayed tree is that sample, not an exhaustive tree. Folder/protected deletion stays disabled as owner accepted. No whole-volume snapshot/resource guarantee. |
 | Advanced Uninstaller | Before/after evidence, selected backed-up file residue, correlated HKCU/HKLM values, authenticated existing UAC and conditional recovery | Windows/vendor handles uninstall. No universal Revo parity, COM/shared subtree deletion or arbitrary app-data guessing. New protected checkpoint resumes across close within the original 30 minutes; renewed checks still required. |
 | Services & Autoruns | Local service inventory/configuration/Start/Stop, dependency and trigger checks, saved selected Balanced/Gaming plans; supported HKCU Run and current-user least-privilege task enable/restore | Critical/system/security/unknown/high-privilege/shared targets remain readonly. Not all autorun mechanisms are editable. No universal service-disable list. |
-| Windows Tweaks | 38 fixed HKCU preferences, explicit per-setting targets, DWORD/discrete numeric REG_SZ, preview/consent, original state, conflict detection/readback/conditional recovery | Not arbitrary Registry editing. Unknown type/value/build/ACL or missing key is readonly. Runtime/logon effect and policy overrides are separate from stored-value verification. Broad HKLM policy tweaks are still absent. |
-| RAM / CPU / GPU | Existing Sensor Engine / Hardware Monitor and Gaming Lab; CPU/power settings and explicit Windows preferences | No RAM-cache purge, overclock/undervolt, timer driver, unverified vendor-registry pack or measured FPS promise. Per-application GPU preference editing/vendor-specific tuning is still absent, not labelled implemented. |
-| Power Plan | Existing plan switch and 10 fixed AC parameters, source read, typed ranges, min/max constraints, original AC/DC/config fingerprints and exact conditional recovery | DC remains read-only. OEM/Power Mode/firmware can override effect. New four parameters have real read evidence; no real mutation/effect qualification this increment. |
+| Windows Tweaks | 40 fixed HKCU/HKLM preferences, explicit per-setting targets, DWORD/discrete numeric REG_SZ, preview/consent, original state, conflict detection/readback/conditional recovery | Not arbitrary Registry editing. Unknown type/value/build/ACL or missing key is readonly. Runtime/logon effect and policy overrides are separate from stored-value verification. Two explicit machine settings are supported; broad policy packs remain absent. |
+| RAM / CPU / GPU | Existing Sensor Engine / Hardware Monitor and Gaming Lab; CPU/power settings and explicit Windows preferences | No RAM-cache purge, overclock/undervolt, timer driver, unverified vendor-registry pack or measured FPS promise. Per-application Windows GPU preference editing is implemented; vendor-specific driver tuning stays absent. |
+| Power Plan | Existing plan switch and 10 AC and 10 DC parameters, source read, typed ranges, min/max constraints, original AC/DC/config fingerprints and exact conditional recovery | The selected AC/DC channel changes while the other is preserved. OEM/Power Mode/firmware can override effect. New four parameters have real read evidence; no real mutation/effect qualification this increment. |
 | Gaming Optimization | Existing per-option Game Mode/capture preferences, selected power plan and user-built service profile; existing benchmark comparison | No universal FPS preset or automatic game intervention. Larger game-specific profiles are not present. |
 | Smart Optimize | Existing Windows Refresh saved profiles, opt-in Temp/Game Mode and separately confirmed existing plan/service profile, shared progress/history/cancel/results | Does not implicitly grant new catalog tweaks, residue, Bin/cache, Repair, startup or GPU changes. Expert is explicit selected scope, not a blanket optimization script. |
 
@@ -90,3 +90,52 @@ The final source preflight retains exact reviewed pins, not a broad exemption.
 Oversized continuation metadata is reduced within the same sample bounds, with exact retained file/Registry counts in the saved and current scope note; it does not silently claim a full snapshot or block the ordinary RAM comparison merely for size. Reopened items outside that retained sample remain unsupported. A 200-file/large-Registry Unicode fixture verified this bounded case. The final checkpoint-delivered suite rechecks both persistence cases after this refinement.
 
 Delivered Release UI DLL SHA-256: 839ED5D590A918889D644BC4B1156556553C629232AE21AD7BF352677E8AEA4D. Installed file matched after backup/replacement; telemetry/collector files were preserved. The last WPF filter observation preceded only checkpoint sample-size reporting refinements, whose exact-source owned tests passed.
+
+## HKLM and per-application GPU increment — 2026-11-28
+
+Implemented supported function; Phase 05 remains In Progress, no tag/push.
+- HKLM: fixed LongPathsEnabled and HiberbootEnabled entries in the approved tweak
+  table. Both are explicit Expert choices, not default presets. Existing keys only,
+  protected machine ancestors and the same strict snapshot/value checks. Optional
+  installed UAC helper authenticates parent PID/start/session/image and pipe peer,
+  accepts only fixed catalog IDs, prepares without writing, waits for durable
+  original/Started + COMMIT, then verifies value and exit; parent reads back again.
+  Cancellation/timeout/error is not Completed. No arbitrary path, command, key
+  creation/deletion, ACL/Defender/service change or automatic reboot.
+- GPU: one compact existing-page entry for choosing a local .exe and Windows
+  default/power-saving/high-performance preference. Normal user only, no driver
+  tuning/injection/application execution. Known per-user string format only; edits
+  just the exact GpuPreference field and preserves other fields/order, including
+  similarly named fields. Duplicate/unknown GPU tokens/types/formats are refused.
+  Preview/confirmation, protected journal, exact original string/absence restore,
+  executable SHA-256 and configuration conflict/readback checks are implemented.
+  No key creation; Windows Graphics Settings is the supported fallback. Changes
+  made manually there are external/unverified, not covered by Nexalyt Undo.
+- Bounds: 256 MiB executable hash budget, 1,024 values/key, 2,048-char known string
+  and 2,800-char receipt. No always-on polling. Unknown/changed/untrusted targets
+  remain untouched. Registry compare/read/write is not an atomic CAS against other
+  programs; same-account/admin interference remains outside a zero-race guarantee.
+- Test scope: GPU value create/change/exact restore/conflict/app-change cases use
+  a newly created HKCU fixture and a fake .exe byte file (never executed). Existing
+  catalog roundtrip includes machine definitions on an owned HKCU fixture; it is
+  NOT actual HKLM/UAC qualification. No real Windows preference/app/driver changed.
+  UAC helper handshake/refusal/cleanup and real GPU selection effect still require
+  a separately scoped owned-HKLM/real-app trial. No actual helper exit is claimed.
+- Release builds passed, zero warnings/errors. Broad regression: 1,121 passed after
+  extending the fixed URI test for Graphics Settings. Final targeted suite: 14
+  passed after the exact-field preservation/bounds fix. Earlier URI test failure
+  retained. One optional owned Power Plan test excluded without its setup.
+- New GPU schema is a compatibility implementation, not a published stable setter
+  API. Opening another app's exe only hashes/inspects it; GPU effectiveness must be
+  checked after user restarts that app. No FPS, power-saving or hardware assignment
+  claim follows from Registry readback alone.
+Evidence: artifacts/phase05-machine-gpu-20261128. Existing UI stays; one local GPU
+entry/dialog added. Source pins/manifest reviewed; no new native import/dependency.
+
+Final installed Release DLL SHA-256:
+45ED77410FA469283F291941851741514133FDAEDE02C894FCB66504053A17B5.
+Actual EXE review showed 40 catalog choices and the GPU modal; selector text and
+scrollbar now use the existing dark theme resources. No app was selected/applied.
+This Codex-launched context refused protected history access; the guard was kept
+and the modal reported the limitation. Owner-Explorer writer context and the new
+HKLM UAC handshake/exit remain to be qualified; no real change was attempted.

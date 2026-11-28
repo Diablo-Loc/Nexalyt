@@ -44,7 +44,7 @@ public partial class PerformanceTuningView : UserControl
     private async void ApplyTweak(object sender, RoutedEventArgs e)
     {
         var receipt = _model.PreviewTweak(); if (receipt is null) { return; }
-        if (Confirm(WindowsTweaks.Definition(receipt.Id).Name + "\n\n" + (receipt.Before.Exists ? WindowsTweaks.Definition(receipt.Id).Describe(receipt.Before.Value!.Value) : "Chưa đặt · Windows quyết định") + " → " + WindowsTweaks.Definition(receipt.Id).Describe(receipt.After) + "\n\n" + _model.TweakDetails + "\n\nLưu trạng thái gốc trước khi ghi đúng một giá trị HKCU. Không tự đăng xuất/khởi động lại.", "Xem trước Windows Tweak")) { await _model.ChangeTweakAsync(receipt, false); }
+        if (Confirm(WindowsTweaks.Definition(receipt.Id).Name + "\n\n" + (receipt.Before.Exists ? WindowsTweaks.Definition(receipt.Id).Describe(receipt.Before.Value!.Value) : "Chưa đặt · Windows quyết định") + " → " + WindowsTweaks.Definition(receipt.Id).Describe(receipt.After) + "\n\n" + _model.TweakDetails + "\n\nLưu trạng thái gốc trước khi ghi đúng một giá trị. Mục HKLM cần UAC riêng, chỉ cho tác vụ đã chọn. Không tự đăng xuất/khởi động lại.", "Xem trước Windows Tweak")) { await _model.ChangeTweakAsync(receipt, false); }
     }
     private async void RestoreTweak(object sender, RoutedEventArgs e)
     {
@@ -62,6 +62,7 @@ public partial class PerformanceTuningView : UserControl
         var receipt = _model.PowerRecovery; if (!_model.CanPowerRestore || receipt is null) { return; }
         if (Confirm(receipt.Label + "\n\n" + (receipt.Operation == "Switch" ? "Chuyển về gói gốc: " + receipt.BeforeActive : "Khôi phục " + (PowerPlanTools.Battery(receipt.SettingId) ? "DC" : "AC") + " về " + PowerPlanTools.Value(receipt.Before!, receipt.SettingId) + "; giữ nguyên nguồn còn lại.") + (receipt.Reactivate ? "\nKích hoạt lại đúng cùng gói sau khôi phục." : "") + "\n\nChỉ khôi phục khi trạng thái hiện tại còn khớp; không ghi đè chỉnh sửa mới.", "Khôi phục Power Plan")) { await _model.ChangePowerAsync(receipt, true); }
     }
+    private void OpenAppGpu(object sender, RoutedEventArgs e) { if (Window.GetWindow(this) is { } owner) { AppGpuPreferenceDialog.Show(owner, this); } }
     private void OpenHardware(object sender, RoutedEventArgs e) { if (Window.GetWindow(this) is MainWindow main) { main.OpenHardwareMonitor(); } }
     private void OpenGaming(object sender, RoutedEventArgs e) { if (Window.GetWindow(this) is MainWindow main) { main.OpenGamingBenchmark(); } }
 }

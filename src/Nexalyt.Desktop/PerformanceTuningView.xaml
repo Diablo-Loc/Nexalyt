@@ -107,7 +107,7 @@
 
 </TabControl>
 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="2">
-<Button x:Name="TuningEvidenceButton" Content="Kiểm chứng" Click="ShowVerification" Style="{DynamicResource Action}" Margin="8,0,0,8" Padding="12,8"/>
+<Button Content="GPU ứng dụng" Click="OpenAppGpu" Style="{DynamicResource Action}" Margin="8,0,0,8" Padding="12,8"/><Button x:Name="TuningEvidenceButton" Content="Kiểm chứng" Click="ShowVerification" Style="{DynamicResource Action}" Margin="8,0,0,8" Padding="12,8"/>
 <Button x:Name="TuningRecoveryButton" Content="Khôi phục" Click="ShowRecovery" Style="{DynamicResource Action}" Background="#27233D" BorderBrush="#5B4A7D" Foreground="#D7C2F1" Margin="8,0,0,8" Padding="12,8"/>
 </StackPanel>
 <Popup x:Name="TuningRecoveryPopup" PlacementTarget="{Binding ElementName=TuningRecoveryButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"><Border Background="#102236" BorderBrush="#396079" BorderThickness="1" CornerRadius="12" Padding="20" Width="520" MaxHeight="500" Margin="0,8,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><TextBlock Text="Khôi phục thay đổi đã lưu" Style="{DynamicResource Title}"/><TextBlock Text="Chỉ khôi phục khi trạng thái còn khớp. Không ghi đè thay đổi mới." Margin="0,8,0,12" FontSize="12"/><Expander xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Header="Khôi phục thao tác đã lưu" Foreground="#D6EAF7">

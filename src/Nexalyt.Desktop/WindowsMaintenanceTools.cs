@@ -3,12 +3,13 @@ using System.IO;
 
 namespace Nexalyt.Desktop;
 
-internal enum MaintenanceTool { Storage, Applications, Startup, Troubleshooting }
+internal enum MaintenanceTool { Storage, Applications, Startup, Troubleshooting, Graphics }
 // Navigation only: no shell commands, arguments, elevation, deletion, repair or arbitrary URI input.
 internal static class WindowsMaintenanceTools
 {
     internal static string Uri(MaintenanceTool tool) => tool switch
     {
+        MaintenanceTool.Graphics => "ms-settings:display-advancedgraphics",
         MaintenanceTool.Storage => "ms-settings:storagesense",
         MaintenanceTool.Applications => "ms-settings:appsfeatures",
         MaintenanceTool.Startup => "ms-settings:startupapps",
