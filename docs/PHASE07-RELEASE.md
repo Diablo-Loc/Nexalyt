@@ -1,5 +1,41 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## GPU/RAM follow-up — 29/11/2026
+
+Latest local installer: artifacts/phase07-gpu-ram-candidate-05/installer/Nexalyt-1.0.0-rc.2-win-x64-setup.exe,
+source7a3b601, SHA256 AD6CDB9AB823F1E89A1DFAE8680387A1C90A504FC75DF3B56243696B9EDBE2E4.
+All518 installed hashes and preserved preferences verified; sensor-driver task deselected,
+no driver installation/update or restart. This supersedes the earlier sensor candidates
+for local owner review, not a public-release approval.
+
+Actual Home now displays CPU package temperature/power/core clock, NVIDIA temperature
+50–54°C in the observed samples and two RAM-module temperatures around55–57°C. The GPU
+fix preserves its verified PCI/LUID through the shared counter contract instead of joining
+the independent LHM GPU by name. Public NVAPI uses signed per-machine admitted bytes;
+undocumented private thermal layouts stay inside their prior qualified scope. RAM uses
+existing LHM/SMBus discovery and only the real DIMM channel0, not SPD thresholds.
+Gaming's verified-adapter projection reuses NVAPI core temperature. No PresentMon or
+capture change, new benchmark or hardware-control operation.
+
+An extra LHM GPU wattage peak590W lacked board-limit evidence. That optional wattage
+is now withheld with a reason; the original checked NVML power source stays available.
+Unused library history is cleared; Nexalyt's existing bounded statistics/chart are reused.
+Pause retires both helpers and clears current CPU/GPU/RAM values. Resume obtains fresh
+GPU and two-module RAM readings again. Screenshot: artifacts/phase07-gpu-ram-20261129/candidate05-home.jpg.
+Relevant suite165 passed/0 skipped;28 native/Overview tests pass after the added regression
+(overlapping suites). Previous failures and intermediate candidates remain in that root.
+
+Limits remain explicit: actual testing is one Intel/NVIDIA laptop, not physical AMD,
+multiple GPUs, all motherboard/SPD layouts or independent calibrated accuracy. Some
+firmware/driver channels, iGPU temperature, fan/voltage or Windows disk-I/O counters can
+still be unavailable; this work does not force-read protected controllers or declare those
+components unsupported merely from N/A. Source-level caching/error reporting remains
+dependent on the upstream library; a fresh helper packet is not independent proof of
+every upstream channel's acquisition time. Existing source freshness/identity/resource
+guards remain, with no widened thresholds. Driver preparation on a fresh machine, other
+hardware, sleep/resume/endurance and formatter debt still need their recorded qualification.
+No tag/push/publication or automatic report transmission.
+
 ## Distribution hold — 29/11/2026
 
 The owner reports absent sensor coverage on another computer and missing app icon.

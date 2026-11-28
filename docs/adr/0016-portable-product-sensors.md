@@ -173,3 +173,30 @@ Nexalyt's bounded chart/statistics retain their existing responsibilities. Fixed
 support codes distinguish public-NVAPI integrity, initialization, PCI mapping and read
 failure; no raw hardware identifiers or native error text enter reports.55 focused
 tests pass after this follow-up. The next full installed package must verify these changes.
+
+### Adapter-qualified temperature contract correction
+
+The public thermal request now initializes capacity3 as in the pinned working LHM
+implementation. A second concrete integration defect rejected NvidiaNvapiCoreTemperature
+when it carried a validated nonzero AdapterLuid: that existing kind was absent from the
+contract's exact LUID-kind allowlist. Add only that kind, preserving nonzero and all other
+identity/range checks. A supplied native-reader regression retains55°C with its LUID;
+another regression carries it through the actual Overview ViewModel when no NVML
+temperature row exists. Gaming's existing verified-adapter projection accepts the same
+NVAPI reading; no new sample, capture setting or cross-adapter join is added.
+
+Candidate05/source7a3b601 is installed with all518 hashes and preferences verified,
+SHA256 AD6CDB9AB823F1E89A1DFAE8680387A1C90A504FC75DF3B56243696B9EDBE2E4.
+Actual Home shows CPU temperature/power/core clock, GPU temperature50–54°C and two
+module RAM temperatures around55–57°C in the observed short run. Extra LHM GPU power
+is withheld without a verified board limit; original checked NVML power remains.
+Pause confirmed both helpers gone and current CPU/GPU/RAM temperatures cleared;
+Resume starts a fresh source session. These are current-machine readings, not calibrated
+accuracy, other-machine or long-run qualification. Original failing candidates retained.
+
+The relevant165-test suite and28-test native/Overview follow-up pass,0 skipped (overlap,
+not193 unique tests). An expanded run initially found3 outdated History UI-test casts;
+those tests now target the existing named HistoryScroll instead of assuming the approved
+History layout is a root ScrollViewer. No UI redesign or assertion removal. Fixed GPU
+failure reasons are admitted through the shared counter contract; a regression ensures
+they cannot discard unrelated good readings. Existing formatter debt remains unclosed.

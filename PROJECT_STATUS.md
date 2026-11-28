@@ -1,5 +1,23 @@
 # Nexalyt — current progress
 
+## GPU/RAM actual-data follow-up — 29/11/2026
+
+Source7a3b601 fixes PCI-matched portable NVAPI admission, thermal request capacity,
+the contract rejecting NVAPI temperature with a valid adapter LUID, and Overview/Gaming
+projection of that existing kind. DIMM temperatures now reuse actual LHM channel0;
+thresholds/ambiguous modules are excluded and memory source states are available in
+reviewed optional support metadata. No new capture/benchmark/control or driver change.
+
+Installed candidate05 in artifacts/phase07-gpu-ram-candidate-05 verifies518 files and
+preserved preferences. Actual Home GPU50–54°C, two RAM modules roughly55–57°C plus
+CPU temperature/power/clock observed; Pause clears them and both helpers exit, Resume
+reads them again. Extra GPU wattage without a verified board limit is omitted; original
+checked NVML power remains.165 related tests and28 native/Overview follow-up cases pass
+(overlap,0skip). Details/limits in docs/PHASE07-RELEASE.md and ADR0016. One-machine
+qualification only; other hardware/calibration/firmware channels and some Windows I/O
+N/A remain unverified. Source caching semantics are upstream-dependent. No universal
+sensor promise, new phase tag, push or release approval; earlier candidates are historical.
+
 ## Phase07 rc.1 distribution held; portable-sensor correction in progress — 29/11/2026
 
 Owner reports absent sensors on another computer and missing app icon. The prior rc.1 basic-mode launch did not qualify advanced sensors; readiness wording below is superseded. Do not publish rc.1. Implementing rc.2 with per-machine signed System32 GPU-library admission, isolated multi-vendor portable sensor helper/dependencies, explicit official sensor-driver installation/elevated read consent, original multi-size app/setup icon and optional support source-state diagnostics. Original core worker, identity/freshness/resource/cleanup guards and Phase01–06 tags remain. No universal-hardware claim, driver change on the owner machine, public release, tag or push follows from fixture/build success. Actual installed qualification remains pending. See ADR0016 and existing Phase07 handoff.
