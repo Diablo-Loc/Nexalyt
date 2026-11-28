@@ -27,11 +27,11 @@ public sealed class AutoMaintenanceTests
             var result = await AutoMaintenance.RunCoreAsync(approval.Scope, token => Scan(root, token), _ => root, ledger,
                 new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: task =>
                 {
-                    tasks.Add(task); return Task.FromResult(WindowsRepair.Interpret(task, 0, task == WindowsRepairTask.CheckHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations."));
+                    tasks.Add(task); return Task.FromResult(WindowsRepair.Interpret(task, 0, task == WindowsRepairTask.ScanHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations."));
                 });
             Assert.AreEqual("Completed", result.State, result.Details); Assert.AreEqual(1, result.Deleted); Assert.IsTrue(result.JournalVerified);
             Assert.IsFalse(File.Exists(Path.Combine(root, file.Name))); Assert.AreEqual("preserve", File.ReadAllText(control));
-            CollectionAssert.AreEqual(new[] { WindowsRepairTask.CheckHealth, WindowsRepairTask.VerifyFiles }, tasks);
+            CollectionAssert.AreEqual(new[] { WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles }, tasks);
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
@@ -51,14 +51,19 @@ public sealed class AutoMaintenanceTests
             var calls = new List<WindowsRepairTask>();
             Task<RepairResult> Healthy(WindowsRepairTask task)
             {
-                calls.Add(task); return Task.FromResult(WindowsRepair.Interpret(task, 0, task == WindowsRepairTask.CheckHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations."));
+                calls.Add(task); return Task.FromResult(WindowsRepair.Interpret(task, 0, task == WindowsRepairTask.ScanHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations."));
             }
             var snapshot = new MaintenanceSnapshot(DateTimeOffset.UtcNow, "owned", 1000, 500, [], []);
             var denied = await AutoMaintenance.RunCoreAsync(scope, _ => Task.FromResult(snapshot), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: Healthy);
             Assert.AreEqual("Failed", denied.State); Assert.AreEqual(0, calls.Count);
             var result = await AutoMaintenance.RunCoreAsync(scope, _ => Task.FromResult(snapshot), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None, approval: approval with { Confirmed = true }, repair: Healthy);
             Assert.AreEqual("Completed", result.State, result.Details); Assert.IsTrue(result.JournalVerified); Assert.IsFalse(result.RestartRequired);
-            CollectionAssert.AreEqual(new[] { WindowsRepairTask.CheckHealth, WindowsRepairTask.VerifyFiles }, calls);
+            CollectionAssert.AreEqual(new[] { WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles }, calls);
+            calls.Clear();
+            var partialSnapshot = snapshot with { Groups = [new("owned partial inventory", 0, 0, 0, 0, 1, true, "Supplied read limit")] };
+            var partialResult = await AutoMaintenance.RunCoreAsync(scope, _ => Task.FromResult(partialSnapshot), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None,
+                approval: approval with { Confirmed = true }, repair: Healthy);
+            Assert.AreEqual("Partial", partialResult.State); Assert.AreEqual("Completed", partialResult.Steps[2].State);
             calls.Clear();
             var restarted = await AutoMaintenance.CheckIntegrityAsync(scope, task => { calls.Add(task); return Task.FromResult(new RepairResult("Partial", "Supplied restart", 3010, true, "")); }, () => { }, CancellationToken.None);
             Assert.IsTrue(restarted.Restart); Assert.AreEqual(1, calls.Count); Assert.IsFalse(restarted.RepairAttempted);
@@ -78,7 +83,7 @@ public sealed class AutoMaintenanceTests
             calls.Add(task);
             var output = task switch
             {
-                WindowsRepairTask.CheckHealth => "The component store is repairable.",
+                WindowsRepairTask.ScanHealth when calls.Count == 1 => "The component store is repairable.",
                 WindowsRepairTask.RestoreHealth => "The restore operation completed successfully.",
                 WindowsRepairTask.ScanHealth => "No component store corruption detected.",
                 WindowsRepairTask.VerifyFiles when calls.Count == 4 => "Windows Resource Protection found integrity violations.",
@@ -89,7 +94,7 @@ public sealed class AutoMaintenanceTests
         }
         var repaired = await AutoMaintenance.CheckIntegrityAsync(scope, CorruptThenRepair, () => { }, CancellationToken.None);
         Assert.AreEqual("Completed", repaired.State); Assert.IsTrue(repaired.RepairAttempted);
-        CollectionAssert.AreEqual(new[] { WindowsRepairTask.CheckHealth, WindowsRepairTask.RestoreHealth, WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles, WindowsRepairTask.RepairFiles, WindowsRepairTask.VerifyFiles }, calls);
+        CollectionAssert.AreEqual(new[] { WindowsRepairTask.ScanHealth, WindowsRepairTask.RestoreHealth, WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles, WindowsRepairTask.RepairFiles, WindowsRepairTask.VerifyFiles }, calls);
         calls.Clear();
         var inspect = await AutoMaintenance.CheckIntegrityAsync(scope with { RepairDetected = false }, CorruptThenRepair, () => { }, CancellationToken.None);
         Assert.AreEqual("Partial", inspect.State); Assert.IsFalse(inspect.RepairAttempted); Assert.AreEqual(1, calls.Count);

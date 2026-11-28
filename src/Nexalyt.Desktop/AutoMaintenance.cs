@@ -50,7 +50,7 @@ internal static class AutoMaintenance
     internal static string Digest(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private const string ScopeMarker = "AutoScope:";
     internal static readonly string[] Profiles = ["Chỉ kiểm tra", "Cân bằng", "Gaming", "Expert"];
-    internal const string RecommendedPreview = "Nexalyt sẽ tự kiểm tra và chỉ thực hiện việc phù hợp:\n\n• Dọn tối đa 40 tệp .tmp/.temp tại gốc Temp tài khoản, không đổi ít nhất 30 ngày, tối đa 256 MiB. Xóa vĩnh viễn, không Undo.\n• DISM CheckHealth và SFC kiểm tra. Chỉ sửa bằng RestoreHealth hoặc SFC khi xác nhận có hỏng, rồi kiểm tra lại. Sửa không Undo; có thể tải nguồn sửa. Windows yêu cầu UAC riêng cho công cụ.\n\nKhông xóa Documents, Downloads, dữ liệu game/app; không gỡ ứng dụng, đổi startup/dịch vụ, Power Plan, mạng hoặc dọn Windows Update. Không tự restart. Dừng an toàn giữa các công cụ.\n\nĐây là bảo trì có giới hạn, không phải reset Windows hay cam kết hết mọi lỗi/tăng tốc. Cho phép đúng phạm vi trên cho lượt này?";
+    internal const string RecommendedPreview = "Nexalyt sẽ tự kiểm tra và chỉ thực hiện việc phù hợp:\n\n• Dọn tối đa 40 tệp .tmp/.temp tại gốc Temp tài khoản, không đổi ít nhất 30 ngày, tối đa 256 MiB. Xóa vĩnh viễn, không Undo.\n• DISM ScanHealth quét kho thành phần và SFC kiểm tra. Chỉ sửa bằng RestoreHealth hoặc SFC khi xác nhận có hỏng, rồi kiểm tra lại. Sửa không Undo; có thể tải nguồn sửa. Windows yêu cầu UAC riêng cho công cụ.\n\nKhông xóa Documents, Downloads, dữ liệu game/app; không gỡ ứng dụng, đổi startup/dịch vụ, Power Plan, mạng hoặc dọn Windows Update. Không tự restart. Dừng an toàn giữa các công cụ.\n\nĐây là bảo trì có giới hạn, không phải reset Windows hay cam kết hết mọi lỗi/tăng tốc. Cho phép đúng phạm vi trên cho lượt này?";
     internal static AutoApproval PrepareRecommended(string directory, bool confirmed)
     {
         // No saved deletion/repair authority until the current run's review is explicitly accepted.
@@ -133,7 +133,7 @@ internal static class AutoMaintenance
         TweakReceipt? tweak = null; PowerReceipt? power = null; ServiceProfilePreview? services = null; var notes = new List<string>(); var unavailable = false;
         if (scope.CheckWindows)
         {
-            notes.Add("Kiểm tra Windows: DISM CheckHealth rồi SFC /verifyonly qua helper hiện có; Windows hỏi UAC cho từng công cụ. Có thể mất nhiều phút, chỉ hủy giữa các công cụ.");
+            notes.Add("Kiểm tra Windows: DISM ScanHealth quét mới kho thành phần rồi SFC /verifyonly qua helper hiện có; Windows hỏi UAC cho từng công cụ. Có thể mất nhiều phút, chỉ hủy giữa các công cụ.");
             notes.Add(scope.RepairDetected ? "Cho phép riêng lượt này: chỉ chạy DISM RestoreHealth khi DISM xác nhận kho có thể sửa, hoặc SFC /scannow khi kiểm tra xác nhận vi phạm. Sau sửa kiểm tra lại. Có thể tải nguồn sửa; không Undo, không tự restart; không reset mạng/Update hoặc dừng dịch vụ." : "Không cho phép sửa Windows. Nếu phát hiện hỏng sẽ báo bước tiếp, không tự sửa.");
         }
         async Task Inspect(string title, Func<Task> read)
@@ -218,8 +218,17 @@ internal static class AutoMaintenance
     }
     internal static Task<AutoResult> RunAsync(AutoScope expected, IProgress<AutoStep> progress, CancellationToken token, AutoApproval? approval = null) =>
         RunCoreAsync(expected, MaintenanceInspection.ScanAutoAsync, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, progress, token, MaintenanceInspection.Space, approval,
-            repair: task => WindowsRepair.RunAsync(task, new RepairProgress(text => progress.Report(new(2, "Windows · " + task, "Đang chạy", text[..Math.Min(text.Length, 1500)])))));
-    private sealed class RepairProgress(Action<string> report) : IProgress<string> { public void Report(string value) => report(value); }
+            repair: task => WindowsRepair.RunAsync(task, new RepairProgress(text => progress.Report(new(2, "Windows · " + task, "Đang chạy", text)))));
+    private sealed class RepairProgress(Action<string> report) : IProgress<string>
+    {
+        public void Report(string value)
+        {
+            // DISM accumulates carriage-return progress lines. Keep the live card bounded;
+            // the existing task journal still retains original output and the actual result.
+            var line = value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "Đang chờ công cụ Windows…";
+            report(line[..Math.Min(line.Length, 240)]);
+        }
+    }
     // Small coordinator over the existing fixed-task Repair executor; no command runner or second repair engine.
     internal static async Task<(string State, bool Restart, bool RepairAttempted, string Detail)> CheckIntegrityAsync(
         AutoScope scope, Func<WindowsRepairTask, Task<RepairResult>> run, Action current, CancellationToken token)
@@ -237,7 +246,7 @@ internal static class AutoMaintenance
         try
         {
             if (!scope.CheckWindows || scope.RepairDetected && scope.Profile == "Chỉ kiểm tra") { throw new IOException("IntegrityScopeInvalid"); }
-            var store = await Invoke(WindowsRepairTask.CheckHealth);
+            var store = await Invoke(WindowsRepairTask.ScanHealth);
             if (restart || store.State is not ("Completed" or "Partial")) { return (store.State, restart, attempted, string.Join('\n', evidence)); }
             if (store.State == "Partial")
             {
@@ -344,7 +353,7 @@ internal static class AutoMaintenance
                 else if (integrity.State != "Completed") { state = changed && (integrity.State is "Failed" or "Cancelled") ? "Partial" : integrity.State; }
                 else if (state == "Skipped") { state = "Completed"; }
                 summary += " Windows: " + integrity.State + (restartRequired ? ". Windows yêu cầu khởi động lại; lưu công việc rồi tự restart, không tự kiểm tra tiếp." : ". Không tự restart. Không coi đây là reset Windows hoặc bảo đảm hết mọi lỗi.");
-                Step(2, "Bảo trì Windows", state, integrity.Detail);
+                Step(2, "Bảo trì Windows", restartRequired ? "Partial" : integrity.State, integrity.Detail);
             }
         }
         catch (OperationCanceledException)

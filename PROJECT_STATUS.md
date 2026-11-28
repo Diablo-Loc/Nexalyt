@@ -1162,3 +1162,17 @@ Existing Smart Optimize executor/history/helpers reused.27related tests pass on
 owned files and supplied repair output; Release build clean and deployed. Real
 integrated servicing not run; no reset-equivalent/zero-error/performance guarantee.
 Tag baseline unchanged; no push/new tag. Details:docs/PHASE04-HANDOFF.md.
+
+## Phase04 real one-button maintenance verified — 2026-11-28
+
+Owner-approved installed Release ran fresh ScanHealth then SFC /verifyonly through
+existing helpers in116.54s. Both exit0/no corruption; no repair or restart requested.
+Temp observed1,646files Partial,0eligible automatic candidates,0deleted/0bytes
+reclaimed; aggregate Partial correctly reflects incomplete inventory. Durable
+profile/task/aggregate journals verified; helpers/DISM/SFC all exited normally.
+Actual run used221F9205...; final display/report-only fixes bound DISM live output
+and separate Windows completion from Temp Partial. Final installed hash
+1755460E79FE493F45E4E6EA0EC41746BF3AAB65493CACF27287C317B1BA55BE.
+Release clean,27focused tests pass. No repeated real servicing run or claimed
+performance gain/reset equivalence; actual corruption repair remains unqualified.
+See docs/PHASE04-HANDOFF.md; tags preserved, no push/new tag.

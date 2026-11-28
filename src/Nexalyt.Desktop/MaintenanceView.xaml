@@ -99,7 +99,7 @@
           <StackPanel>
            <DockPanel Margin="0,0,0,10"><Border DockPanel.Dock="Right" Background="#1B344D" BorderBrush="#365673" BorderThickness="1" CornerRadius="10" Padding="8,0"><TextBlock Text="{Binding DisplayState}" Foreground="{Binding Accent}" FontSize="11"/></Border><Path Width="22" Height="22" Stretch="Uniform" Stroke="#63DDEA" StrokeThickness="1.6" HorizontalAlignment="Left"><Path.Style><Style TargetType="Path"><Setter Property="Data" Value="M8,1 A7,7 0 1 0 8,15 A7,7 0 1 0 8,1 M13,13 L19,19"/><Style.Triggers><DataTrigger Binding="{Binding Index}" Value="1"><Setter Property="Data" Value="M1,2 H19 L12,10 V17 L8,19 V10 Z"/></DataTrigger><DataTrigger Binding="{Binding Index}" Value="2"><Setter Property="Data" Value="M1,2 H19 V7 H1 Z M3,7 V19 H17 V7 M7,11 H13"/></DataTrigger><DataTrigger Binding="{Binding Index}" Value="3"><Setter Property="Data" Value="M3,1 H13 L18,6 V19 H3 Z M13,1 V6 H18 M6,12 L9,15 L15,9"/></DataTrigger></Style.Triggers></Style></Path.Style></Path></DockPanel>
            <TextBlock Text="{Binding Title}" Foreground="#EAF2FF" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,6"/>
-           <TextBlock Text="{Binding Detail}" FontSize="12" LineHeight="19"/>
+           <TextBlock Text="{Binding Detail}" FontSize="12" LineHeight="19" TextWrapping="Wrap" MaxHeight="76" ToolTip="{Binding Detail}"/>
           </StackPanel>
          </Border>
         </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>

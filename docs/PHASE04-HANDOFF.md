@@ -275,3 +275,51 @@ one-button.trx,install-one-button-result.txt. Real integrated servicing, Windows
 UAC failure branches, repair efficacy and platform/endurance coverage remain open.
 Existing tags preserved, no push/new phase closure/tag.
 Actual updated Release opened through Explorer: compact default page displayed without setup controls; primary CTA showed the fixed scope review. Selected No, returned idle with no maintenance started; no UAC/helper/servicing or deletion was requested. App left open for owner review.
+
+## Fresh-scan upgrade and real one-button qualification — 2026-11-28
+
+Owner explicitly approved the standard real run and requested the fresh-check
+upgrade before execution. Replaced initial cached CheckHealth with ScanHealth,
+using the same existing fixed-task helper; repair still requires positive measured
+corruption and explicit run consent. No additional delete/configuration scope,
+service/network/Update reset or restart action. Recommended scope/preview now
+names the fresh scan; tests cover healthy/repairable states and exact sequence.
+
+Real Explorer-launched installed Release221F92052BDBBFBF76F3AB39365F8E865A6460E991139E9BB46CC0EA20CDC10B:
+run from15:30:11 to15:32:08 +07:00, UI elapsed116.54seconds. Existing Temp scanner
+observed1,646files, Partial due skipped/limits; zero eligible automatic candidates,
+zero deleted/skipped-at-execution/failed files,0bytes reclaimed. ScanHealth exit0:
+No component store corruption detected. SFC /verifyonly exit0: Windows Resource
+Protection did not find any integrity violations. No RestoreHealth,/scannow,
+restart or other configuration change occurred. Four new operation journals record
+profile consent, each Windows task and Partial aggregate. Partial is the honest
+Temp inventory coverage, not a Windows repair failure. Observed whole-volume free
+space160.75GiB ->159.83GiB is unrelated aggregate activity, not cleaner reclamation.
+No performance benefit or clean-install equivalence inferred. Independent process
+inventory after completion: only main Nexalyt, no helper/DISM/DismHost/SFC. Normal
+UI close followed; no forced process termination. Actual Windows changes were
+limited to official tools' diagnostic logs and Nexalyt's approved profile/history.
+
+The real run exposed accumulated DISM progress expanding a result card. Fixed the
+presentation to retain only the latest nonempty bounded240-character live line;
+original per-task output tail/result remains in the existing protected journal.
+Step detail wraps with bounded height and tooltip; aggregate Temp Partial no longer
+marks the successful Windows step Partial. Overall remains Partial. No additional
+servicing run just to requalify these display changes. Final Release build clean,
+27related tests pass, source preflight311files passes. Added assertion separating
+partial inventory from completed Windows step. Final installed DLL:
+1755460E79FE493F45E4E6EA0EC41746BF3AAB65493CACF27287C317B1BA55BE.
+All updates checked source/prior/installed hashes and saved backups. Evidence in
+artifacts/phase04-refresh-20261128:real-run-before.json,real-run-journal.json,
+fresh-integrity.trx,fresh-report-final.trx and install receipts. Intermediate
+A8884AC99E47757CBA39E3C0D946A71FBAE9A501854DACC689A3887CF73655A7 was the progress-only update.
+
+Limits: actual corruption repair/recovery/reboot efficacy not exercised because
+Windows scans found no corruption. Destructive branches retain owned-fixture proof,
+not real-data cleanup qualification. Wide Windows/locale/OEM/hardware/source-access
+and failure/disconnect/timeouts remain open. This proves a useful bounded real
+maintenance run, not universal fixes or a reset-equivalent rejuvenation of an old
+installation. Keep diagnostics for app/driver/hardware/resource causes outside
+DISM/SFC; do not add blind tweaks/deletion to make a healthy scan report changes.
+Old Phase01–05 tags unchanged; no new phase closure/tag/push.
+Final installed Release was reopened through Explorer and History directly loaded the persisted Auto Maintenance Partial record. Historical evidence was not rewritten by the report fix. App left open at History for owner review.
