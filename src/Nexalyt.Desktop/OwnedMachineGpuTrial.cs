@@ -40,6 +40,14 @@ internal static class OwnedMachineGpuTrial
             await MachineAsync(id, events);
             await Task.Run(() => Gpu(folder, events)); state = "Completed";
         }
+        catch (IOException error) when (error.Message == "OwnedUacCancelled")
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = root.OpenSubKey(KeyPath(id));
+            var cancelled = MaintenanceJournal.ReadRecords(MaintenanceJournal.DefaultRoot, "HKLM helper · mục thử riêng").Any(row => row.State == "Cancelled" && row.Evidence == "UAC refused before helper start");
+            state = key is null && cancelled ? "Cancelled" : "Unverified";
+            events.Add("UAC declined: helper was not started; owned HKLM key absent=" + (key is null) + "; durable Cancelled history reopened=" + cancelled + ". GPU step not run.");
+        }
         catch (Exception error) when (error is not OutOfMemoryException) { events.Add(error.GetType().Name + ": " + error.Message); }
         finally
         {

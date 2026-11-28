@@ -1,6 +1,6 @@
 # Phase 05A — Deep Storage Analyzer
 
-In progress increment, 2026-11-27. Based on Phase 04 tag `phase04-safe-maintenance-v1-conditional-complete`; no existing tag is moved. Owner explicitly selected a separate main/sidebar item **Tối ưu chuyên sâu** next to **Dọn dẹp & Tối ưu**. The existing four approved maintenance pages and disabled original fifth tab are preserved. No Phase 05 completion/tag or push.
+Supported v1 function delivered; overall Phase 05 owner acceptance is pending (final review 2026-11-28). Initial evidence below dates from 2026-11-27. Based on Phase 04 tag `phase04-safe-maintenance-v1-conditional-complete`; no existing tag is moved. Owner explicitly selected a separate main/sidebar item **Tối ưu chuyên sâu** next to **Dọn dẹp & Tối ưu**. The existing four approved maintenance pages and disabled original fifth tab are preserved. No Phase 05 completion/tag or push. Current cross-module scope: [functional review](PHASE05-FUNCTIONAL-REVIEW.md).
 
 ## User workflow
 

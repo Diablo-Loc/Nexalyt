@@ -5,10 +5,12 @@ preview, consent, apply/readback and conditional recovery scope; Phase 05 stays 
 
 ## Functional scope
 
-The existing Advanced Optimization page contains Windows Tweaks, Power Plan and
-RAM/CPU/GPU subviews. No replacement engine, collector, driver or paid dependency.
+The approved Advanced Optimization page contains Windows Tweaks and Power/CPU.
+Per-app GPU opens a compact dialog. Verification links existing Hardware Monitor
+and Gaming Lab; duplicated live telemetry was removed from this page. No
+replacement engine, collector, driver or paid dependency.
 
-Sixteen fixed HKCU DWORD preferences are grouped and searchable. Each shows its
+Forty fixed HKCU/HKLM DWORD/discrete numeric REG_SZ preferences are grouped and searchable. Each shows its
 stored value/absence, risk, reference, impact, verification guidance and Registry
 target. Groups cover Game Mode/capture flags, Store background activity, Explorer
 extensions, taskbar alignment/Task View, scrollbars, app/system appearance, Start
@@ -22,8 +24,11 @@ suggestions may let Windows remove its recent lists. The entry warns that restor
 the flag cannot recreate those lists. Capture flags are separate, not proof that
 all recording is disabled. Store restrictions do not control all desktop apps.
 
-Power Plan exposes existing plans and six AC settings: CPU maximum/minimum, CPU
-Boost, display timeout, sleep timeout and USB selective suspend. DC is preserved.
+Power Plan exposes existing plans and ten AC plus ten DC parameters: CPU maximum/minimum,
+Boost, display/sleep timeout, USB suspend, PCIe link saving, disk idle timeout,
+CPU energy preference and cooling policy. Only the selected AC/DC channel changes;
+the other channel is preserved. Later sections distinguish actual effect evidence
+from readback/fixture-only qualifications.
 CPU min/max constraints are checked before writes and recovery. Hidden settings
 use bounded powercfg /qh inspection, never Registry visibility changes. Expert
 choices explain tradeoffs; USB suspend should normally retain the Windows setting.

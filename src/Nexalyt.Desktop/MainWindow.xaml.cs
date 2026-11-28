@@ -363,6 +363,7 @@ public partial class MainWindow : Window
             if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
             _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
             _viewModel.SetLiveTrendVisible(LiveTab.IsSelected);
+            if (HistoryTab.IsSelected && IsLoaded) { _ = _maintenance.LoadHistoryAsync(); }
             if (OptimizationTab.IsSelected && _maintenancePage is null)
             {
                 _maintenancePage = new MaintenanceView(_maintenance);
@@ -410,8 +411,9 @@ public partial class MainWindow : Window
     internal void OpenGamingBenchmark() => GamingTab.IsSelected = true;
     internal void OpenMaintenanceHistory()
     {
+        var alreadySelected = HistoryTab.IsSelected;
         ShowHistory();
-        _ = _maintenance.LoadHistoryAsync();
+        if (alreadySelected || !IsLoaded) { _ = _maintenance.LoadHistoryAsync(); }
         Dispatcher.BeginInvoke(() => MaintenanceHistorySection.BringIntoView());
     }
     private void OpenMaintenanceFromHistory(object sender, RoutedEventArgs args) => OptimizationTab.IsSelected = true;

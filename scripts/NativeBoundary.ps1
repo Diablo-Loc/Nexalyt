@@ -12,7 +12,7 @@ function Assert-NexalytNativeSource {
     # Owner 28Nov HKLM/GPU scope: two fixed HKLM DWORDs via authenticated optional helper; one HKCU per-exe preference with exact original restore. No real machine/app mutation trial.
     $tuningPins = @{
         'src/Nexalyt.Desktop/RealGpuHklmEffectTrial.cs' = '4D6D8957B7C1EEC5E6ABB91F503593218B498611BBF3D31208410BA1DBF310F5'
-        'src/Nexalyt.Desktop/OwnedMachineGpuTrial.cs' = '0443405819914D3EEBF000902A1DB9FEF786D179D67697E7244C628C14D09A53'
+        'src/Nexalyt.Desktop/OwnedMachineGpuTrial.cs' = '086CE81D1761A21E833BC02ABD10411D1C064E412A4A537041A8AE377D40D5DB'
         'tests/Nexalyt.Tests/AppGpuPreferenceTests.cs' = 'BEE67335C724A47F20A5A63812359A08B0ECFA581B4146C7F49CF106AACE99A3'
         'src/Nexalyt.Desktop/AppGpuPreferences.cs' = 'DCEF38868BF3C31E1A0F076F2D3737E5AF606AEE0B8E9DD7B7CF27667BEA5699'
         'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'

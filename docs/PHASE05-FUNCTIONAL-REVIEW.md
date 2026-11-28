@@ -1,8 +1,9 @@
 # Phase 05 — functional-depth review (2026-11-28)
 
-Phase 05 remains In Progress. Owner approved the UI; preserve its workspaces.
-This review continues existing executors. No new collector, privileged helper,
-optimizer engine, dependency, Phase 01–04 tag change or push.
+Current status: Phase 05 v1 is in final review, awaiting owner acceptance. UI is
+approved. The table below is current; dated increment sections retain historical
+evidence and are superseded by later qualification notes where stated. No Phase 05
+tag/push, Phase 01–04 tag change, new collector or duplicate optimizer engine.
 
 | Module | Working scope retained | Important limits / next functional work |
 | --- | --- | --- |
@@ -10,7 +11,7 @@ optimizer engine, dependency, Phase 01–04 tag change or push.
 | Advanced Uninstaller | Before/after evidence, selected backed-up file residue, correlated HKCU/HKLM values, authenticated existing UAC and conditional recovery | Windows/vendor handles uninstall. No universal Revo parity, COM/shared subtree deletion or arbitrary app-data guessing. New protected checkpoint resumes across close within the original 30 minutes; renewed checks still required. |
 | Services & Autoruns | Local service inventory/configuration/Start/Stop, dependency and trigger checks, saved selected Balanced/Gaming plans; supported HKCU Run and current-user least-privilege task enable/restore | Critical/system/security/unknown/high-privilege/shared targets remain readonly. Not all autorun mechanisms are editable. No universal service-disable list. |
 | Windows Tweaks | 40 fixed HKCU/HKLM preferences, explicit per-setting targets, DWORD/discrete numeric REG_SZ, preview/consent, original state, conflict detection/readback/conditional recovery | Not arbitrary Registry editing. Unknown type/value/build/ACL or missing key is readonly. Runtime/logon effect and policy overrides are separate from stored-value verification. Two explicit machine settings are supported; broad policy packs remain absent. |
-| RAM / CPU / GPU | Existing Sensor Engine / Hardware Monitor and Gaming Lab; CPU/power settings and explicit Windows preferences | No RAM-cache purge, overclock/undervolt, timer driver, unverified vendor-registry pack or measured FPS promise. Per-application Windows GPU preference editing is implemented; vendor-specific driver tuning stays absent. |
+| RAM / CPU / GPU | Existing Sensor Engine / Hardware Monitor and Gaming Lab; CPU/power settings; per-app Windows GPU preference with preview/original/restore. Actual owned D3D11 probe switched Intel UHD -> RTX 4060 -> Intel UHD | No RAM-cache purge, overclock/undervolt, timer driver, vendor driver tuning or measured FPS promise. Default-adapter probe evidence is not all-game/API compatibility. |
 | Power Plan | Existing plan switch and 10 AC and 10 DC parameters, source read, typed ranges, min/max constraints, original AC/DC/config fingerprints and exact conditional recovery | The selected AC/DC channel changes while the other is preserved. OEM/Power Mode/firmware can override effect. New four parameters have real read evidence; no real mutation/effect qualification this increment. |
 | Gaming Optimization | Existing per-option Game Mode/capture preferences, selected power plan and user-built service profile; existing benchmark comparison | No universal FPS preset or automatic game intervention. Larger game-specific profiles are not present. |
 | Smart Optimize | Existing Windows Refresh saved profiles, opt-in Temp/Game Mode and separately confirmed existing plan/service profile, shared progress/history/cancel/results | Does not implicitly grant new catalog tweaks, residue, Bin/cache, Repair, startup or GPU changes. Expert is explicit selected scope, not a blanket optimization script. |
@@ -203,3 +204,78 @@ See docs/PHASE05D-TWEAKS-PERFORMANCE.md and evidence in
 artifacts/phase05-real-gpu-hklm-20261128. This qualifies the stated probe/Win32
 behavior, not all games, Fast Startup or an FPS benefit. Phase 05 stays In Progress;
 no tag/push, existing UI and Phase 01-04 tags preserved.
+
+## Final v1 review — 2026-11-28 (owner acceptance pending)
+
+The owner requested a bounded final review, not another feature expansion. All
+Phase 01–04 tags and approved UI are preserved. No real Windows configuration or
+existing app/service/task was changed in this review. Do not mark Phase 05 closed
+or create its tag until the owner accepts the supported v1 scope and limits.
+
+- Exact-build Release UI read 301 Win32 app registrations, 316 services plus 13
+  metadata gaps, seven startup items, 176 tasks, 40 preferences (37 writer-admitted)
+  and the existing Balanced plan. Selected CPU maximum returned AC100/DC100 without
+  applying. Empty/unsupported selections kept mutation controls disabled.
+- Smart Optimize reopened its saved read-only scope: Temp unchecked, advanced task
+  authority absent. One actual read-only run observed 1,622 Temp entries, reported
+  Partial for bounded/gapped inspection, zero deletion/configuration effects, and
+  persisted its result. The ~-0.02 MiB volume-space observation was explicitly not
+  attributed to cleanup. No profile was saved or mutable task enabled.
+- Maintenance History from the existing page displayed persisted GPU apply/restore
+  receipts and the new Auto Maintenance Partial result. Reopening directly into
+  sidebar History exposed a real lazy-load defect: maintenance history was only
+  fetched after visiting maintenance tools. Fixed selection handling to read the
+  existing journal on History entry and avoid duplicate load on ordinary tool
+  navigation. No journal/ACL/store/schema rewrite or relaxation of the reader.
+- The final tool-launched EXE verified that direct History now attempts loading and
+  displays the explicit guard refusal for an untrusted launch context instead of
+  an unexplained empty table. Explorer-context positive recheck is recorded below.
+- Owner twice accepted UAC while the requested trial intended refusal. Both actual
+  owned-only trials Completed: HKLM test 0->1->0 with control unchanged, generated
+  key removed and held helper exit0; GPU copied-exe values applied/restored with
+  durable receipts reopened and other preferences unchanged. Independent host-user
+  readback confirms both owned keys and values absent. This is positive UAC and
+  recovery evidence; it is NOT actual UAC-refusal evidence. No third repetition.
+- The owned-trial reporter now maps an actual 1223 refusal to Cancelled and reopens
+  protected cancellation history, verifying no owned key was created and skipping
+  GPU. This branch is implemented/reviewed but was not reached by those two runs.
+  Production refusal handling already returns Cancelled; no false passing claim.
+- Full current regression on the correct development test build: 1,123/1,123 passed,
+  zero failed/skipped. Initial product-build run retained: 1,120 passed/3 legacy
+  history assertions failed because they assume hidden history projection remains
+  active. Five related cases passed with the correct test build; the correct full
+  suite then passed. No assertion removed or production projection weakened.
+  One optional owned inactive Power Plan trial was excluded without its setup;
+  neither this exclusion nor fixtures qualify new real AC/DC mutations.
+- After the local sidebar-history fix: final product Release build zero warnings/
+  errors; 49 focused maintenance/storage/uninstall/file-recovery/tuning/GPU tests
+  passed. New tests use only owned data; conflict/new-content/corrupt-backup/wrong-
+  kind/readonly/expired-checkpoint cases remain covered. Full suite predates only
+  this local navigation fix, whose actual render/error routing was checked.
+- Build/deployed DLL SHA-256:
+  DDFF0E5CB42427F3F865C672D16E3971B43B0FB7622BCBB0257C6A38BD03112B.
+  Telemetry/collector files were not replaced. Source-manifest preflight passed;
+  repository-wide legacy formatting debt means full verify.ps1 is not claimed.
+
+Remaining qualifications are explicit: physical UAC decline/disconnect/timeout,
+new DC parameter effects, Fast Startup boot behavior, broad vendor/game/OEM/Windows
+coverage, long-duration/resource budgeting, whole-volume exhaustive storage and
+universal uninstall/autorun coverage. They do not become invented performance
+claims or silently enabled broad tweaks. Supported-scope v1 is presented for owner
+Conditional Complete approval, not universal Expert/Revo feature parity.
+
+Evidence: artifacts/phase05-v1-final-review-20261128. Initial misleadingly named
+actual-uac-cancel.json is retained unchanged and duplicated with the accurate
+actual-owned-roundtrip.json name; it contains Completed, never a refusal result.
+
+Final Explorer-context observation on the history-fix Release: the owner opened
+EXE directly, and selecting sidebar History before visiting any maintenance page
+loaded the existing GPU apply/restore, owned HKLM Completed and Auto Maintenance
+Partial records. This confirms persistence and fixes the missing-load behavior.
+Opening Maintenance then showed the same read-only saved scope, Temp unchecked;
+no mutable permission was saved. Closed normally after this review. The earlier
+Codex-context guard refusal is preserved as a distinct tested limitation, not
+misreported as lost data. Actual UAC refusal remains unqualified because both
+owner-operated attempts selected Yes. No further trials are required for this
+bounded handoff; the owner can accept this explicit condition or request a later
+manual refusal check. Phase 05 has not been marked Conditional Complete by code.

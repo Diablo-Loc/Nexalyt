@@ -1,7 +1,8 @@
 # Phase 05E — Smart Optimize v1 functional handoff
 
-Updated 2026-11-28. Functional delivery is ready for the single Phase 05 UI/UX
-polish pass. Phase 05 is not tagged, pushed or finally accepted by this handoff.
+Updated 2026-11-28. Functional delivery and owner-approved UI are in final review.
+Earlier polish instructions below are historical and superseded by the accepted
+UI section. Phase 05 is not tagged, pushed or finally accepted by this handoff.
 05D v1 is Conditional Complete at d210b53; CPU effect research is closed for v1.
 
 ## One existing workflow

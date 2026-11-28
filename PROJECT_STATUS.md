@@ -1034,3 +1034,33 @@ See docs/PHASE05D-TWEAKS-PERFORMANCE.md and evidence in
 artifacts/phase05-real-gpu-hklm-20261128. This qualifies the stated probe/Win32
 behavior, not all games, Fast Startup or an FPS benefit. Phase 05 stays In Progress;
 no tag/push, existing UI and Phase 01-04 tags preserved.
+
+## Phase 05 v1 final review — ready for owner decision (2026-11-28)
+
+Approved UI and supported 05A–05E functions retained. Final review on installed
+Release found and fixed direct sidebar History not loading durable maintenance
+records after restart. The owner-Explorer launch then verified those records load
+without first visiting maintenance; saved read-only scope/unchecked Temp persisted.
+Read-only Smart Optimize run: 1,622 entries observed, Partial honestly disclosed,
+zero deletion/configuration changes. Real inventories/AC/DC reads worked.
+
+Two owned-only HKLM/GPU helper trials applied and restored originals, reopened
+protected recovery history, retained control data, removed own keys/values and
+confirmed helper exit0. Independent readback confirms cleanup. Both attempts
+accepted UAC, so real UAC-decline/disconnect/timeout remain explicit unqualified
+paths, not passing claims. No real Windows/app/service/task configuration changed
+in this final review. Current LongPathsEnabled/Fast Startup stayed1.
+
+Correct-build full regression 1,123/1,123 pass, zero skipped; initial product-build
+three legacy hidden-history assertion failures retained and diagnosed, not removed.
+After local History navigation fix: final product build clean and49 focused tests
+pass; actual Explorer UI recheck completed. Optional inactive-plan mutation test
+excluded without setup. No new real Power Plan or performance test.
+
+Final installed DLL SHA-256:
+DDFF0E5CB42427F3F865C672D16E3971B43B0FB7622BCBB0257C6A38BD03112B.
+Current scope/conditions and evidence: docs/PHASE05-FUNCTIONAL-REVIEW.md and
+artifacts/phase05-v1-final-review-20261128. Module summaries/README now distinguish
+current scope from historical increments. Ready to present supported v1 for owner
+Conditional Complete approval, not a100% universal optimization guarantee. Phase05
+remains In Progress pending that decision; no tag/push, Phase01–04 tags unchanged.

@@ -1,8 +1,16 @@
-# Phase 05C — Services & Autoruns (in progress)
+# Phase 05C — Services & Autoruns
+
+Current v1 summary (2026-11-28): the supported-scope 05C v1 closure below includes
+Start/Stop, dependency/trigger checks, selected HKCU Run and current-user task
+toggle/recovery, executable user-curated Balanced/Gaming profiles and the verified
+Live shutdown fix. Initial restrictions and later failed trials remain historical
+evidence, not the latest feature list. Unsupported/system/high-privilege targets
+remain readonly. Overall Phase 05 is awaiting owner acceptance; no tag/push.
+See [current functional review](PHASE05-FUNCTIONAL-REVIEW.md).
 
 The owner authorized read-only service/autorun inspection and explicitly confirmed selected changes with original-state recovery. Actual mutation qualification is restricted to fresh owned trial items, not existing user apps/services. Phase 01–04 tags and 05B supported-scope delivery remain unchanged; no Phase 05 closure/tag/push.
 
-## Current implementation
+## Initial implementation (historical increment)
 
 Services uses local Windows Service Control Manager through eight fixed System32 advapi32 bindings: OpenSCManagerW (connect only), OpenServiceW (QUERY_CONFIG/QUERY_STATUS/ENUMERATE_DEPENDENTS; CHANGE_CONFIG only in the elevated executor), CloseServiceHandle, QueryServiceConfigW, QueryServiceConfig2W, QueryServiceStatusEx, EnumDependentServicesW and ChangeServiceConfigW. Reads configuration, startup mode, status, binary/account, dependencies/dependents and delayed/trigger/protected state. Local registry service names are enumeration metadata only; service start metadata is never written via Registry. No new package/driver or paid dependency.
 

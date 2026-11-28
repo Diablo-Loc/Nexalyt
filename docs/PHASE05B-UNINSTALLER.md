@@ -2,7 +2,15 @@
 
 Status: implemented increment, not Phase 05 closure. Lives in Tối ưu chuyên sâu next to Deep Storage. Phase 04's approved pages, startup mutation and fixed Windows servicing remain intact. No paid dependency or external source code; no new native import/driver, app elevation or arbitrary executable launch.
 
-## Real workflow and boundaries
+Current v1 summary (2026-11-28): supported-scope delivery includes streamed,
+encrypted selected-file recovery and evidence-led HKCU/HKLM value cleanup/recovery.
+The before-uninstall bounded sample now survives app reopen through DPAPI journal
+within its original 30-minute lifetime (200 file samples/512 Registry observations).
+The initial RAM-only/Close and 8 MiB/64 MiB restrictions below are historical;
+the later streaming/checkpoint sections supersede them. Overall Phase 05 owner
+acceptance remains pending. See [current functional review](PHASE05-FUNCTIONAL-REVIEW.md).
+
+## Initial workflow and boundaries (historical increment)
 
 Read the existing Win32 installed-app sources (HKCU/HKLM, 32/64-bit Uninstall). Retain source/key identity, version, publisher metadata, InstallLocation and DisplayIcon. No Win32_Product, silent uninstall or execution of registry UninstallString. Source failures and over-512-key sources make inventory partial; partial inventory cannot authorize cleanup. Store/portable apps are not comprehensively inventoried.
 
