@@ -41,3 +41,5 @@ References: [Microsoft deployment](https://learn.microsoft.com/en-us/dotnet/core
 Owner follow-up: product-version badges/footer now use the same actual1.0.0-rc.1 informational version as About/reporting/installer. Generic Preview product labels and old user-facing deployment wording were removed; internal compatibility identifiers and action-preview controls are preserved. This presentation-only final change is separately checked before final packaging.
 
 Final owner UI direction: remove the top version badge entirely; keep the actual product version in the sidebar footer and About. Action-preview controls and internal compatibility identifiers remain unchanged. Final package must include this small presentation change; prior RC artifacts are superseded for owner delivery.
+
+Owner branding refinement: one logo/name/descriptor group at the top; sidebar bottom contains only the small actual version. No duplicate product name or System Performance Suite descriptor in the sidebar footer.
