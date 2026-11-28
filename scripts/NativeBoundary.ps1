@@ -8,10 +8,10 @@ function Assert-NexalytNativeSource {
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
     $portablePins = @{
         'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = '82CF121DDEE96B16F960BE2B66C74EAFEEB91FEF6F294465559031C8AA2C9B5A'
-        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '9451203F0A08D22C3C66C27DAC7BD8F3C31A350D06CBE2F07DC00F864C24C14E'
-        'src/Nexalyt.Desktop/PortableSensorSession.cs' = '200285CA15972319ADF3636F922833BCC1CDD8FF9FEE112F4FDD30C1CB8D1798'
+        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '08E51BEA35F76D506206F7017724DDB77043DBC80C9CF5B246161F48314B79D0'
+        'src/Nexalyt.Desktop/PortableSensorSession.cs' = '2911180FA315BE2F4A32E2809C2030C7515AD1997310FB4193B88D1C7ECA098C'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '722872367817F3A3A8712D2A339741289DBAB0DA8386ED7581BDF99B6AA8A314'
-        'src/Nexalyt.SensorHost/Program.cs' = '1FD902E75C3BB38D8E4051AA2E3544ABC0C50BF66CC739C5094730F5FC8CFE6D'
+        'src/Nexalyt.SensorHost/Program.cs' = '61DA859A0A837981DD06422FF6448FE6D2A73B7C54960084664412F886F3122F'
     }
     if ($portablePins.ContainsKey($RelativePath)) {
         $canonicalPortable = $Content.Replace("`r`n", "`n")

@@ -2,7 +2,7 @@ namespace Nexalyt.Desktop;
 
 // No paths, usernames, serials, raw exceptions, process IDs or credentials.
 // Included only when the user selects diagnostic metadata and reviews the package.
-internal sealed record SupportSources(string Live, string Sensors, int? SensorReadings, bool? Elevated, string? DeploymentFailure = null);
+internal sealed record SupportSources(string Live, string Sensors, int? SensorReadings, bool? Elevated, string? DeploymentFailure = null, string? SensorFailure = null);
 internal static class SupportSourceState
 {
     private static SupportSources _current = new("NotStarted", "NotStarted", null, null);
@@ -24,5 +24,12 @@ internal static class SupportSourceState
         var safe = code is "Ready" or "Partial" or "PermissionDenied" or "DeploymentMissing" or "IntegrityRejected" or "Timeout" or "Failed" or "Stopped" ? code : "Failed";
         var previous = Current;
         Volatile.Write(ref _current, previous with { Sensors = safe, SensorReadings = frame?.Sensors.Count(s => s.Value is not null), Elevated = frame?.Elevated });
+    }
+    internal static string SensorFailure(Exception error)
+    {
+        var code = error is System.IO.IOException && error.Message.StartsWith("Sensor", StringComparison.Ordinal) &&
+            error.Message.Length <= 80 && error.Message.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ? error.Message : error.GetType().Name;
+        Volatile.Write(ref _current, Current with { SensorFailure = code });
+        return code;
     }
 }

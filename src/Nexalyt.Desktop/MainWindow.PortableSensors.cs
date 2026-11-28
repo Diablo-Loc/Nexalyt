@@ -43,11 +43,12 @@ public partial class MainWindow
             OperationCanceledException or ObjectDisposedException or System.Text.Json.JsonException or InvalidOperationException)
         {
             _portableSensorExitUnconfirmed |= error is System.IO.IOException { Message: "SensorHelperExitUnconfirmed" };
+            var failureCode = SupportSourceState.SensorFailure(error);
             var status = error is Win32Exception { NativeErrorCode: 1223 } ? "Bạn đã từ chối quyền đọc cảm biến nâng cao. Live cơ bản vẫn hoạt động."
                 : token.IsCancellationRequested ? "Cảm biến phần cứng đã dừng."
                 : _portableSensorExitUnconfirmed ? "Chưa xác nhận helper cảm biến đã thoát; chưa thể khởi chạy lại."
                 : "Không đọc được cảm biến phần cứng. Kiểm tra thành phần cảm biến, quyền truy cập hoặc xuất gói báo lỗi.";
-            _viewModel.PresentPortableSensors(null, status);
+            _viewModel.PresentPortableSensors(null, status + " · " + failureCode);
             SupportSourceState.UpdateSensors(error is Win32Exception { NativeErrorCode: 1223 } ? "PermissionDenied"
                 : token.IsCancellationRequested ? "Stopped"
                 : error is System.IO.IOException { Message: "SensorArtifactMismatch" or "SensorPeerRejected" or "SensorDeploymentUnexpectedEntry" } ? "IntegrityRejected"

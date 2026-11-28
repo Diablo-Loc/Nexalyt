@@ -55,7 +55,8 @@ internal static class Program
                     if (frame.PrivateBytes > 192 * 1024 * 1024) { return 5; }
                     var json = JsonSerializer.Serialize(frame, PortableSensorProtocol.Json);
                     if (Encoding.UTF8.GetByteCount(json) > PortableSensorProtocol.MaximumBytes) { return 5; }
-                    await output.WriteLineAsync(json).ConfigureAwait(false);
+                    try { await output.WriteLineAsync(json).ConfigureAwait(false); }
+                    catch (IOException) { return 0; } // Parent closed its pipe: normal owned shutdown, not a sensor reading.
                     await Task.Delay(1000).ConfigureAwait(false);
                 }
             }

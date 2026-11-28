@@ -114,7 +114,7 @@ internal static class PortableSensorSession
                 await helper.WaitForExitAsync(killed.Token).ConfigureAwait(false);
                 return new IOException("SensorHelperForcedExit");
             }
-            return helper.ExitCode == 0 ? null : new IOException("SensorHelperExitFailed");
+            return helper.ExitCode == 0 ? null : new IOException("SensorHelperExit" + helper.ExitCode.ToString(CultureInfo.InvariantCulture));
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException)
         { return new IOException("SensorHelperExitUnconfirmed", error); }

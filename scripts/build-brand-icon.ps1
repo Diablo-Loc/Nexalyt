@@ -17,7 +17,7 @@ foreach ($size in $sizes) {
         # A single folded N: restrained cyan-to-violet ribbon, readable at16px.
         $path = [Drawing.Drawing2D.GraphicsPath]::new()
         $path.AddLines([Drawing.PointF[]]@([Drawing.PointF]::new(44,211),[Drawing.PointF]::new(80,46),[Drawing.PointF]::new(169,207),[Drawing.PointF]::new(210,42)))
-        $brush = [Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.PointF]::new(38,198),[Drawing.PointF]::new(219,49),[Drawing.Color]::FromArgb(0,233,232),[Drawing.Color]::FromArgb(171,68,255))
+        $brush = [Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.PointF]::new(0,256),[Drawing.PointF]::new(256,0),[Drawing.Color]::FromArgb(0,233,232),[Drawing.Color]::FromArgb(171,68,255))
         $pen = [Drawing.Pen]::new($brush,35)
         $pen.StartCap=[Drawing.Drawing2D.LineCap]::Round; $pen.EndCap=[Drawing.Drawing2D.LineCap]::Round; $pen.LineJoin=[Drawing.Drawing2D.LineJoin]::Round
         try {$graphics.DrawPath($pen,$path)}finally{$pen.Dispose();$brush.Dispose();$path.Dispose()}

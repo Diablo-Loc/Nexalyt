@@ -18,8 +18,11 @@ internal static class SystemSensorLibraries
           try {
             $signature=Get-AuthenticodeSignature -LiteralPath $path
             $publisher=$signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)
-            $expected=if($name -eq 'nvml.dll'){'NVIDIA Corporation'}else{'Microsoft Windows','Microsoft Corporation','Microsoft Windows Publisher'}
-            if($signature.Status -eq 'Valid' -and $publisher -cin $expected) {
+            $vendor=if($name -eq 'nvml.dll') {
+              $company=[Diagnostics.FileVersionInfo]::GetVersionInfo($path).CompanyName
+              $publisher -ceq 'NVIDIA Corporation' -or ($publisher -ceq 'Microsoft Windows Hardware Compatibility Publisher' -and $company -ceq 'NVIDIA Corporation')
+            } else { $publisher -cin @('Microsoft Windows','Microsoft Corporation','Microsoft Windows Publisher') }
+            if($signature.Status -eq 'Valid' -and $vendor) {
               $result[$name]=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
             }
           } catch { }
