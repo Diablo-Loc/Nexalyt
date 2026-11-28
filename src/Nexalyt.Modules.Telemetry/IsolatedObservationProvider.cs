@@ -30,6 +30,9 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     private readonly ReadOnlyCollection<MetricCapability> _catalog;
     private Process? _process;
     private Task? _stderr;
+    private Guid _workerReadRequest;
+    private WorkerReadStage? _workerReadStage;
+    public string? WorkerReadStage { get { lock (_gate) { return _workerReadStage?.ToString(); } } }
     private Task<CollectorProtocol.Reply>? _exchange;
     private TaskCompletionSource? _drained;
     private Task? _stopTask;
@@ -196,7 +199,10 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
                 lock (_gate) { _cleanupPending = true; }
                 // Force and retain the process handle, never rediscover/kill by process name or reused PID.
                 _ = _process.SafeHandle;
-                _stderr = _process.StandardError.BaseStream.CopyToAsync(Stream.Null, 4096, _stop.Token);
+                _stderr = DrainWorkerStagesAsync(_process.StandardError.BaseStream, (request, phase) =>
+                {
+                    lock (_gate) { if (request == _workerReadRequest) { _workerReadStage = phase; } }
+                }, _stop.Token);
                 if (_deployment is not null)
                 {
                     stage = "StartupHandshake";
@@ -212,6 +218,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             }
             stage = "RequestExchange";
             var request = new CollectorProtocol.Request(CollectorProtocol.Version, Guid.NewGuid(), Id);
+            lock (_gate) { _workerReadRequest = request.RequestId; _workerReadStage = null; }
             _exchange = admittedExchange = ExchangeAsync(_process, request, token, timeout.Token);
             var reply = await _exchange.WaitAsync(token).ConfigureAwait(false);
             stage = "ReplyValidation";
@@ -355,6 +362,35 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         await CollectorProtocol.WriteStartupAsync(process.StandardInput.BaseStream, startup, token).ConfigureAwait(false);
         var ready = await CollectorProtocol.ReadStartupAsync(process.StandardOutput.BaseStream, token).ConfigureAwait(false);
         if (ready != startup) { throw new InvalidDataException("CollectorStartupRejected"); }
+    }
+
+    internal static async Task DrainWorkerStagesAsync(Stream input, Action<Guid, WorkerReadStage> report, CancellationToken token)
+    {
+        var buffer = new byte[256]; var line = new byte[39]; var length = 0; var overflow = false;
+        int read;
+        while ((read = await input.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+        {
+            for (var index = 0; index < read; index++)
+            {
+                var value = buffer[index];
+                if (value == '\n')
+                {
+                    if (!overflow && length is 38 or 39 && line.AsSpan(0, 4).SequenceEqual("NXR:"u8) && line[36] == ':' &&
+                        Guid.TryParseExact(System.Text.Encoding.ASCII.GetString(line, 4, 32), "N", out var request) && request != Guid.Empty)
+                    {
+                        var phase = length == 38 && line[37] is >= (byte)'1' and <= (byte)'9' ? line[37] - '0'
+                            : length == 39 && line[37] == '1' && line[38] is >= (byte)'0' and <= (byte)'2' ? 10 + line[38] - '0' : 0;
+                        if (phase != 0) { report(request, (WorkerReadStage)phase); }
+                    }
+                    length = 0; overflow = false;
+                }
+                else if (value != '\r')
+                {
+                    if (length == line.Length) { overflow = true; }
+                    else { line[length++] = value; }
+                }
+            }
+        }
     }
 
     private static async Task<CollectorProtocol.Reply> ExchangeAsync(Process process, CollectorProtocol.Request request, CancellationToken admission, CancellationToken deadline)

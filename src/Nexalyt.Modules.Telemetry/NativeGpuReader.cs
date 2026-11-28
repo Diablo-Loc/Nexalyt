@@ -78,6 +78,7 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = false, bool environmentSensors = false, bool mapOverviewAdapters = false) : INativeGpuApi
 {
+    internal Action<WorkerReadStage>? ReadStage { get; set; }
     private readonly Dictionary<ulong, string> _overviewAdapterAliases = [];
     private readonly Dictionary<string, ulong> _intelLuids = new(StringComparer.Ordinal);
     public IReadOnlyDictionary<ulong, string>? OverviewAdapterAliases => mapOverviewAdapters ? _overviewAdapterAliases : null;
@@ -106,6 +107,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
     {
         ObjectDisposedException.ThrowIf(_disposed, this); token.ThrowIfCancellationRequested();
         Initialize(token);
+        ReadStage?.Invoke(WorkerReadStage.GpuAdapters);
         var result = new List<GpuScalar>(_adapters.Count * (cardSensors ? 5 : 3) + _nvidia.Count * NvidiaKinds.Length + (cardSensors ? 1 : 0));
         if (_processorInfo is { } processorInfo)
         {
@@ -136,6 +138,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                     node is { } id ? CardEnvironmentReader.ReadPowerState(id) : null);
             }
         }
+        ReadStage?.Invoke(WorkerReadStage.NvidiaSensors);
         foreach (var (device, alias, unavailable, maximumPower, name) in _nvidia)
         {
             token.ThrowIfCancellationRequested();
@@ -189,9 +192,11 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                 result.Add(ReadFanMaximum(device, alias, token));
             }
         }
+        ReadStage?.Invoke(WorkerReadStage.EnvironmentThermals);
         if (_environment is not null) { result.AddRange(_environment.ReadThermals(token)); }
         if (cardSensors && mapOverviewAdapters)
         {
+            ReadStage?.Invoke(WorkerReadStage.Battery);
             var tick = Environment.TickCount64;
             if (_battery is null || BatterySampleNeedsRefresh(tick - _batteryTick))
             {

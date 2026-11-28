@@ -4,6 +4,8 @@ using Nexalyt.Contracts;
 
 namespace Nexalyt.Modules.Telemetry;
 
+internal enum WorkerReadStage { Provider = 1, DisplayInventory, SystemMetrics, StorageMapping, StorageSmart, PerformanceCounters, GpuSensors, Publish, GpuAdapters, NvidiaSensors, EnvironmentThermals, Battery }
+
 // Dedicated OWNED CHILD executable only. Never invoke in Desktop/testhost: terminal faults exit THIS process.
 public static class CollectorWorker
 {
@@ -13,6 +15,14 @@ public static class CollectorWorker
     public const int IdleExitCode = 24;
     public const string StartupEnvironmentVariable = "NEXALYT_COLLECTOR_SESSION";
     private static int _running;
+    private static Guid _readRequest;
+    internal static void ReportReadStage(WorkerReadStage stage)
+    {
+        if (_readRequest == Guid.Empty) { return; }
+        // Fixed codes only, no paths/errors/raw native output. Existing parent stderr drain stays bounded.
+        try { Console.Error.WriteLine($"NXR:{_readRequest:N}:{(int)stage}"); }
+        catch (IOException) { /* Diagnostic failure cannot grant another read or change its deadline. */ }
+    }
 
     // Supplied provider remains caller-owned. Only RunHostAsync owns its factory result.
     public static Task<int> RunAsync(IObservationProvider provider, Stream input, Stream output,
@@ -159,6 +169,8 @@ public static class CollectorWorker
                     deadline = ExpiresAfter(readTimeout);
                 }
                 // Native/synchronous reads may block this thread, but not stdin EOF handling or the watchdog.
+                _readRequest = request.RequestId;
+                ReportReadStage(WorkerReadStage.Provider);
                 var observations = await Task.Run(async () => await provider.ReadAsync(CancellationToken.None).ConfigureAwait(false)).ConfigureAwait(false);
                 lock (gate)
                 {
@@ -173,7 +185,9 @@ public static class CollectorWorker
                 var health = healthSent ? null : (provider as IStorageHealthSnapshotProvider)?.StorageHealth;
                 var reply = new CollectorProtocol.Reply(CollectorProtocol.Version, request.RequestId, snapshot, inventory, counters, health);
                 lock (gate) { publishing = true; }
+                ReportReadStage(WorkerReadStage.Publish);
                 await CollectorProtocol.WriteReplyAsync(output, reply, CancellationToken.None).ConfigureAwait(false);
+                _readRequest = Guid.Empty;
                 inventorySent |= inventory is not null;
                 healthSent |= health is not null;
                 lock (gate)

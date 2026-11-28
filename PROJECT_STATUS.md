@@ -1,5 +1,28 @@
 # Nexalyt — current progress
 
+## Latest correction — Live first-read workload · 2026-11-28
+
+The owner-requested Live reopen investigation reproduced RequestExchange timeout
+with the last request-correlated worker marker at GpuSensors, after base/storage/
+PDH work. This identifies the late section, not a proven bad GPU/driver call or
+CPU guard failure. The integrated first sample combined cold GPU/PDH work with
+one-time storage topology/SMART acquisition. The final fix admits that storage
+snapshot on the second ordinary sample; until then health remains absent. Actual
+capture timestamps, sequence, one-attempt semantics and publication validation
+are retained. No extra request, retry, background poller or increased guard.
+
+Release builds clean; 387 relevant tests pass in the normal native-fixture
+context. A restricted-context attempt failed 12 journal cases and is retained
+separately; it is not a pass. Final installed Release was opened via Explorer,
+closed normally and reopened: Live CPU/RAM/GPU, disk rates, processes and NVMe
+health were present; Pause confirmed retired=True/cleanup pending=False/exit=0.
+The saved real post-restart Partial report restored, with no new maintenance
+journal records. No cleanup, repair or Windows setting change. Short one-machine
+evidence does not establish universal startup/driver reliability. The separate
+pre-existing hidden WPF history-grid failure remains outside this focused suite.
+Details: docs/PHASE04-HANDOFF.md and artifacts/live-worker-read-20261128/RESULT.md.
+Existing tags and post-restart logic retained; no push or new phase closure.
+
 
 **Current milestone — 2026-11-28:** Phase 01–05 v1 tags remain Conditional Complete within their documented scopes. Active work is Phase 04 maintenance depth on `feature/phase-04-maintenance-depth`: shared expanded Temp cleanup, Repair evidence/helper authentication and shared Startup/App navigation. The installed Release has now completed an owner-authorized CheckHealth-only run through the authenticated helper, with exit 0 and durable history. Cleaner/Startup related owned-fixture tests pass. Real repairs, existing-data deletion and broader platform qualification remain unverified; Windows Refresh now adds explicitly scoped DISM/SFC integrity checks and conditional repair through the existing Smart Optimize flow; integrated servicing is fixture-qualified only. No new tag or push. Dated entries below preserve historical evidence.
 

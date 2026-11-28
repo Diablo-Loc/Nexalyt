@@ -292,6 +292,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             if (IsolatedCollector is not { } collector) { return "No owned-worker evidence is provided by this source."; }
             var state = $"Owned worker: retired={collector.IsRetired}; cleanup pending={collector.CleanupPending}; exit code={collector.LastExitCode?.ToString(CultureInfo.InvariantCulture) ?? "N/A"}. Process exit is not hardware/driver safety qualification.";
             var failure = DiagnosticBuffer.DescribeReadFailure(collector.LastReadFailure);
+            if (collector.LastReadFailure is not null && collector.WorkerReadStage is { } phase) { failure += $" Worker read phase={phase} (request-correlated diagnostic, not proof of cause)."; }
             return failure.Length == 0 ? state : state + " Retained failed attempt: " + failure +
                 ". readMs is total attempt time, including verification/startup; phase-only cost is unknown. Optional event collection remains separately controlled.";
         }

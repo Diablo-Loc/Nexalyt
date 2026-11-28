@@ -246,6 +246,23 @@ public sealed class NvmeAcquisitionTests
     }
 
     [TestMethod]
+    public async Task DeferredStorageSnapshotUsesSecondRealFrameAndDoesNotRetryOrInventHealth()
+    {
+        using var api = new FakeApi(); var source = Source(Reader(api));
+        source.DeferInitialStorageHealth = true;
+        var first = await source.ReadAsync(default);
+        Assert.AreEqual(0L, first[0].Sequence); Assert.IsNull(source.StorageHealth); Assert.AreEqual(0, api.Opens);
+        var second = await source.ReadAsync(default);
+        var health = source.StorageHealth!;
+        Assert.AreEqual(1L, second[0].Sequence); Assert.AreEqual(1L, health.Sequence);
+        Assert.IsTrue(health.Observations.All(row => row.CaptureStarted >= second.Min(item => item.CaptureStarted)));
+        using var wire = new MemoryStream();
+        await CollectorProtocol.WriteReplyAsync(wire, new(1, Guid.NewGuid(), second.ToArray(), StorageHealth: health), default);
+        wire.Position = 0; Assert.IsNotNull((await CollectorProtocol.ReadReplyAsync(wire, default)).StorageHealth);
+        await source.ReadAsync(default); Assert.AreSame(health, source.StorageHealth); Assert.AreEqual(1, api.Opens);
+    }
+
+    [TestMethod]
     public async Task AccessDeniedProducesEightExplicitMissingValuesWithoutBlockingCpuRam()
     {
         using var api = new FakeApi { OpenError = 5 }; var source = Source(Reader(api));

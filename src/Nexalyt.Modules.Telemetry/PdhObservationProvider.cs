@@ -19,6 +19,7 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
         ArgumentNullException.ThrowIfNull(source);
         if (counters is null && gpu is null && overview is null || counters is not null && overview is not null) { throw new ArgumentException("A supplementary source is required."); }
         _source = source; _counters = counters; _gpu = gpu; _overview = overview;
+        _source.DeferInitialStorageHealth = gpu is not null;
     }
     public string Id => _source.Id;
     public IReadOnlyList<MetricCapability> Capabilities => _source.Capabilities;
@@ -37,10 +38,12 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
             var observations = await _source.ReadAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var first = observations[0]; // Sealed Windows source supplies its fixed,nonempty bounded catalog.
+            _source.ReadStage?.Invoke(WorkerReadStage.PerformanceCounters);
             var snapshot = _overview?.Capture(first.SessionId, Id, first.Sequence, _gpu?.OverviewAdapterAliases, cancellationToken)
                 ?? _counters?.Capture(first.SessionId, Id, first.Sequence, cancellationToken);
             if (_gpu is not null)
             {
+                _source.ReadStage?.Invoke(WorkerReadStage.GpuSensors);
                 var gpu = _gpu.Capture(first.SessionId, Id, first.Sequence, cancellationToken);
                 snapshot = snapshot is null ? gpu : Combine(snapshot, gpu);
             }

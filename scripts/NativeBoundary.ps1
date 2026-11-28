@@ -185,12 +185,14 @@ function Assert-NexalytNativeSource {
         $Content -match '\bWindowsVolumeHealthReader\b') {
         throw "Windows volume health activation outside the owned worker: $RelativePath"
     }
+    # Owner28Nov Live timeout fix: bounded request-correlated fixed phase codes on existing stderr; no raw stderr retained.
+    # Integrated storage snapshot is admitted on second ordinary sample; no added read/retry or deadline; no new binding.
     # ADR0015: owned-child lifecycle and profile admission. Battery kinds require the integrated read-only profile.
     $processBoundary = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '2123B4B81D4773A4E8055EA6731D33F76C56E17A3FDE4627C31C2564AA9C0847') {
+        if ($processHash -cne 'BDDCD86010A814DE15C7B09CC0E101B081B98798558D8AB2A738B1B4AF5B0409') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -200,7 +202,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $workerBoundary) {
         $workerCanonical = $Content.Replace("`r`n", "`n")
         $workerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($workerCanonical)))
-        if ($workerHash -cne '5C9913453892D29FC6427CE6BEC77261AE2A9BB7976E0CD68FE30C4409BEFAE6') {
+        if ($workerHash -cne '824B36BFB6B6D27A68F80826CCA301C1EE28DE9CAF54F52BE82C2E2CDF15D284') {
             throw 'Collector worker source drift: review ADR0015, child-only termination, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingWorker.cs' -and $Content -match '\bEnvironment\.(Exit|FailFast)\s*\(') {
@@ -214,7 +216,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne '0964BC2C64042829585B2D1B83FF8B68BB5199BC2F30FDFEAEEF18211B9D448C') {
+        if ($hostHash -cne '67739AF6613A6EFA4D6440E36F1511E903986E15BDBAA4C2EBDED9A24BB86A84') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
@@ -239,7 +241,7 @@ function Assert-NexalytNativeSource {
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne 'A9C080C43EF320FEA9B31EE1F75EABF0F50B53052C30FF5CFF6C62D829FBE4D6') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne '9E41A481117846DAACB69CCAFCB9D93286F446A04B3544EBAA6787D15F607AB4') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }

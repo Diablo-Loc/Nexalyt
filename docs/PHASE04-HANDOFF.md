@@ -1,5 +1,51 @@
 # Phase 04 — Safe System Maintenance v1
 
+## Live reopen correction — 2026-11-28
+
+Investigation reproduced the original intermittent RequestExchange deadline,
+total attempt4280.58ms, with a matching request marker at GpuSensors after base,
+storage mapping/SMART and PDH. Total attempt includes startup; marker is not a
+phase duration and does not identify a particular bad native call. No retained
+CPU/resource guard failure. Two subsequent diagnostic-only openings passed;
+they are not credited to a functional fix. A candidate moving topology and PDH
+registration into factory startup instead failed StartupHandshake/exit22 at
+2090.86ms. That candidate was removed, not retained or hidden.
+
+The final narrow change distributes cold work over existing ordinary samples:
+the integrated GPU composition defers the one-time storage health capture until
+sequence1. Sequence0 still reads CPU/RAM/volume/display/PDH/GPU; storage health
+is absent until acquired, never guessed. Mapping, SMART and original capture
+timestamps stay inside the second normal read and unchanged protocol validation.
+No extra read, retry, polling task, native binding or timeout/resource exemption.
+Standalone Windows source behavior remains unchanged. Diagnostics retain only
+one request-correlated fixed phase code from a bounded stderr parser, no raw log.
+
+Final Release UI SHA256:
+28343E9E4C5F14AADAFBAB3E36C84F4A381E8512D60B34EE7B0329FE819BD885.
+Installed UI/worker artifacts and all7 collector catalog files matched build.
+Release0warnings/errors; repository preflight311files;387focused tests passed,
+0failed/0skipped in native-fixture-capable context. Restricted-context prior run
+375pass/12journal failures is retained in worker-staggered.trx, not relabeled.
+The old hidden WPF history-grid test is outside this suite and remains backlog.
+
+Final actual Explorer-opened EXE windows1377350 and786922 both showed Live
+CPU/RAM/GPU, disk rates/process rows and real mapped NVMe health. First observed
+at13seconds; second at14seconds, then inspected saved maintenance report and
+paused. No timeout/resource guard observed in these short intervals. Pause:
+retired=True/cleanup pending=False/exit0. Both apps closed normally; no app or
+collector process remained. Saved post-restart status already-checked and
+Partial/0files/0MiB/0configuration effects/pending coverage restored unchanged.
+Latest journal remained09:22:26Z; name/length/write metadata unchanged, no byte
+hash parity claim from restricted reader. No maintenance replay, cleanup, DISM,
+SFC, Windows configuration change or new reboot. Actual restart evidence from
+the previous entry remains intact. Receipt:artifacts/live-worker-read-20261128.
+
+This fixes the demonstrated cold-work composition and passes this short reopen
+trial. It does not prove that every native call will finish on every driver or
+that arbitrary load/endurance is qualified. A future timeout still stops Live
+and reports its last correlated stage; no automatic retry. Tags retained; no
+push/new tag/phase closure.
+
 **Conditional Complete · 27/11/2026 · Asia/Saigon.** Owner accepted the four WPF page designs and authorized this scoped development handoff. UI commit: `4cad91c`. This is not Commercial Release or universal Windows/repair qualification.
 
 ## Delivered scope

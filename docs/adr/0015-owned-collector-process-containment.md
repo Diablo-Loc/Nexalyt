@@ -107,3 +107,21 @@ Primary Microsoft references checked2026-11-02: [Process.Kill](https://learn.mic
 ## 2026-11-27 — bounded normal-shutdown grace correction
 
 The owner's Phase 05C worker-stop investigation authorizes this narrow lifecycle fix. Actual Release Pause produced exit -1 after a healthy Live interval; the parent 500 ms fallback could kill a worker before its existing provider-disposal deadline. Normal EOF grace now uses readTimeout+250 ms, capped at 2.5 seconds and limited by the SAME monotonic 5-second cleanup deadline minus a reserved 1 second for kill/pipe drain. The 500 ms admitted-read drain and all startup/read/idle/resource guards stay unchanged. The parent still owns exactly one held Process, confirms its kernel signal and observes owned pipe tasks before releasing handles, and does not rediscover PIDs, kill trees or restart automatically. Failed cleanup remains unconfirmed; there is no success by timeout or suppressed exit code. A 900 ms cooperative-close fixture plus existing hung/power-transition regressions and actual Release Pause exit0/Resume Ready/Close evidence qualify this correction; no universal OS/driver safety claim.
+
+## 2026-11-28 — cold-read work and bounded stage evidence
+
+The owner requested a real reopen timeout fix without relaxing guards. Existing
+stderr is now drained through fixed256-byte input/39-byte line buffers. Only
+NXR/request GUID/fixed stage1–12 records are parsed; overflow, malformed lines
+and uncorrelated requests are discarded. Only the last matching code is retained
+in RAM; no arbitrary stderr, paths, raw metrics or persistent diagnostic log.
+It is evidence of progress, not a cause or phase-duration measurement.
+
+Integrated GPU composition admits its once-per-source storage health acquisition
+on the second ordinary read, avoiding serial cold storage and GPU/PDH setup in
+the first. No precomputed sample, additional request, abandoned thread, retry,
+new native API or numeric/protocol validation relaxation. Standalone source
+defaults and startup/read/idle/EOF/cleanup/CPU/private-memory guards unchanged.
+The rejected factory-preparation candidate is absent from the final source.
+Exact boundary pins were reviewed for this diff; build, fixture and actual EXE
+reopen/exit evidence and qualification limits are in the Phase04 handoff.

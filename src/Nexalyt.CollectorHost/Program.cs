@@ -58,14 +58,15 @@ internal static class Program
                 new WindowsNvmeApi(), Nexalyt.Domain.MeasurementQuality.Measured)
             : profile.IncludesNvmeHealth ? new WindowsNvmeHealthReader(profile.NvmeSlot!.Value,
                 new WindowsNvmeApi(), Nexalyt.Domain.MeasurementQuality.Measured, deviceScoped: profile.IncludesNativeGpu) : null);
+        source.ReadStage = CollectorWorker.ReportReadStage;
         if (profile.IncludesWindowsVolumeHealth || profile.IncludesMappedNvme)
         { source.VolumeHealthReader = new WindowsVolumeHealthReader(profile.VolumeRoot!); }
         if (profile.IncludesCardSensors || profile.IncludesWindowsVolumeHealth)
         {
             var gpu = profile.IncludesCardSensors ? CreateGpu(cardSensors: true, environmentSensors: profile.IncludesEnvironmentSensors,
                 mapOverviewAdapters: profile.IncludesOverviewCounters) : null;
-            return new PdhObservationProvider(source, null, gpu,
-                profile.IncludesOverviewCounters ? new OverviewPdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesCpuClockProbe) : null);
+            var overview = profile.IncludesOverviewCounters ? new OverviewPdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesCpuClockProbe) : null;
+            return new PdhObservationProvider(source, null, gpu, overview);
         }
         return profile.IncludesPerformanceCounters ? new PdhObservationProvider(source,
             new PdhReader(new WindowsPdhApi(), TimeProvider.System, profile.IncludesGpuMemory ? PdhChannels.GpuMemoryAndDiskReadWrite : profile.IncludesGpuPerformanceCounters
@@ -75,7 +76,7 @@ internal static class Program
 
     private static NativeGpuReader CreateGpu(bool cardSensors = false, bool environmentSensors = false, bool mapOverviewAdapters = false)
     {
-        var api = new WindowsNativeGpuApi(ParseNvidia(), cardSensors, environmentSensors, mapOverviewAdapters);
+        var api = new WindowsNativeGpuApi(ParseNvidia(), cardSensors, environmentSensors, mapOverviewAdapters) { ReadStage = CollectorWorker.ReportReadStage };
         try
         {
             api.Initialize(CancellationToken.None);

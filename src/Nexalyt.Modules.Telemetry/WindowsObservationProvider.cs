@@ -91,6 +91,10 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
     internal WindowsVolumeHealthReader? VolumeHealthReader { get; set; }
     public StorageHealthSnapshot? StorageHealth { get; private set; }
     public GpuInventorySnapshot? GpuInventory { get; private set; }
+    internal Action<WorkerReadStage>? ReadStage { get; set; }
+    // The integrated sensor profile admits its one-time storage snapshot on the second
+    // normal sample, after cold GPU/PDH discovery. No extra request, retry or deadline.
+    internal bool DeferInitialStorageHealth { get; set; }
     public string Id => ProviderId;
     public static IReadOnlyList<MetricCapability> CpuMemoryCapabilities => CpuMemoryMetrics;
     public static IReadOnlyList<MetricCapability> CpuMemoryPowerCapabilities => CpuMemoryPowerMetrics;
@@ -114,7 +118,9 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
             }
 
             var sequence = checked(_sequence++);
+            ReadStage?.Invoke(WorkerReadStage.DisplayInventory);
             var inventory = GpuInventory ?? (_gpuReader is null ? null : GpuInventoryCapture.Read(_gpuReader, _time, _sessionId, Id, cancellationToken));
+            ReadStage?.Invoke(WorkerReadStage.SystemMetrics);
             var cpu = Capture(SupportedMetrics[0], _reader.ReadCpu, CalculateCpu, sequence, cancellationToken, out _);
             var memory = Capture(SupportedMetrics[1], _reader.ReadPhysicalMemory,
                 (snapshot, _, _) => (SystemMetricCalculations.PhysicalMemoryUsedPercent(
@@ -157,7 +163,7 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                     Project(memory, MemoryDetails[2], amounts.Used)];
             }
             var health = StorageHealth;
-            if (health is null && NvmeReader is { } reader)
+            if (health is null && (!DeferInitialStorageHealth || sequence > 0) && NvmeReader is { } reader)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var started = _time.GetTimestamp();
@@ -166,8 +172,10 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                 IReadOnlyList<WindowsDiskStatus>? disks = null;
                 if (reader.MapsWindowsVolume && VolumeHealthReader is { } mappedVolume)
                 {
+                    ReadStage?.Invoke(WorkerReadStage.StorageMapping);
                     disk = mappedVolume.Read(cancellationToken, out diskNumber, out disks, includeDiskList: reader.SourceQuality == MeasurementQuality.Measured).Disk;
                 }
+                ReadStage?.Invoke(WorkerReadStage.StorageSmart);
                 var result = reader.ReadOnce(cancellationToken, diskNumber, disk);
                 if (reader.MapsWindowsVolume && disks is not null)
                 {
@@ -202,9 +210,10 @@ public sealed class WindowsObservationProvider : IObservationProvider, IGpuInven
                     diskNumber is <= 999 ? diskNumber : null);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            if (health is null && VolumeHealthReader is { } volumeHealth)
+            if (health is null && (!DeferInitialStorageHealth || sequence > 0) && VolumeHealthReader is { } volumeHealth)
             {
                 var started = _time.GetTimestamp();
+                ReadStage?.Invoke(WorkerReadStage.StorageMapping);
                 var (state, reason, disk) = volumeHealth.Read(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 var completed = _time.GetTimestamp();

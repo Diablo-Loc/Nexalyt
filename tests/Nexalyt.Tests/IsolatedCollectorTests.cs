@@ -22,6 +22,17 @@ public sealed class IsolatedCollectorTests
             [Capability], timeout ?? TimeSpan.FromSeconds(3));
 
     [TestMethod]
+    public async Task WorkerPhaseDrainDiscardsUnboundedNoiseAndAcceptsOnlyFixedCorrelatedCodes()
+    {
+        var request = Guid.NewGuid();
+        var observed = new List<(Guid, WorkerReadStage)>();
+        using var stream = new MemoryStream(Encoding.ASCII.GetBytes(new string('x', 20000) +
+            $"NXR:{request:N}:1\nNXR:{Guid.Empty:N}:1\nNXR:{request:N}:13\nNXR:{request:N}:4\r\nNXR:{request:N}:8\nNXR:{request:N}:12\n"));
+        await IsolatedObservationProvider.DrainWorkerStagesAsync(stream, (id, stage) => observed.Add((id, stage)), CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { (request, WorkerReadStage.StorageMapping), (request, WorkerReadStage.Publish), (request, WorkerReadStage.Battery) }, observed.ToArray());
+    }
+
+    [TestMethod]
     public async Task ResponsiveShutdownLongerThanOldGraceExitsNormallyWithinExistingCleanupBudget()
     {
         await using var provider = Create("slow-close", TimeSpan.FromSeconds(2));
