@@ -4,6 +4,12 @@ Windows x64 · C#14 / .NET10LTS · WPF/MVVM · modular monolith · offline-first
 
 Nexalyt hướng đến Observe → Diagnose → Recommend → Apply khi người dùng cho phép → Verify. Giữ đủ [chín nhóm chức năng](docs/PRODUCT-MODULES.md) và [roadmap Phase00–07](docs/ROADMAP.md). Phase 01 đã chốt làm nền ở mức Conditional Complete. Phase 02 — Gaming Lab v1 đã chốt Conditional Complete; có capture PresentMon/ETW, phân tích, lưu/mở phiên và chẩn đoán Local/Gemini tùy chọn. Phase 03 — Diagnostics v1 đã chốt Conditional Complete trong phạm vi hai luồng chỉ đọc: hai tab chẩn đoán hệ thống và điều tra phiên game, dùng lại dữ liệu hiện có; đã đọc trường lỗi chọn lọc System/Application, phân biệt ứng dụng/module và đối chiếu UTC với phiên game mới; giữ rõ nguồn thiếu, dữ liệu lịch sử và giới hạn đối chiếu thời gian. Các điều kiện phát hành vẫn mở. Trạng thái duy nhất: [PROJECT_STATUS](PROJECT_STATUS.md); bằng chứng chi tiết: [kế hoạch Phase01](docs/plans/phase-01-trusted-monitor.md).
 
+## Nexalyt1.0 Release Candidate
+
+Miễn phí toàn bộ tính năng, không Premium hoặc đăng nhập bắt buộc; source giữ riêng tư. Nhà phát triển Nguyễn Đăk Lộc · ndakloc@gmail.com. Kênh phân phối riêng: https://github.com/Diablo-Loc/Nexalyt-Releases (không phải remote của source checkout). Chưa upload/phát hành công khai.
+
+Bộ cài Windows11 x64 có runtime riêng, worker và trình thu Gaming. Nâng cấp bằng bộ cài mới sau khi đóng app; gỡ qua Windows Apps, giữ nguyên dữ liệu tài khoản/tệp xuất. About có kiểm tra bản ổn định mới và mở trang tải; Hỗ trợ xuất ZIP đã xem trước rồi mở email để người dùng tự gửi. Không updater nền/backend giả. [Cách build, phát hành và bằng chứng RC](docs/PHASE07-RELEASE.md).
+
 ## Trải nghiệm sản phẩm Phase06
 
 - **Cài đặt:** lưu Tiếng Việt/English, chế độ Tiêu chuẩn/Tiết kiệm/Tùy chỉnh, cửa sổ và mặc định ghi phiên. Tiết kiệm giảm nhịp trình bày, giữ nguyên mẫu nguồn/benchmark và guard. Một số chuỗi kỹ thuật gốc chưa dịch.

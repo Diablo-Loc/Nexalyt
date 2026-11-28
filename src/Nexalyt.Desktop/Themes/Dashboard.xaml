@@ -587,7 +587,7 @@
                       </Border.OpacityMask>
                     </Border>
                     <StackPanel Margin="18,0,15,52" VerticalAlignment="Bottom" Background="Transparent">
-                      <TextBlock Text="Nexalyt · Preview" FontWeight="SemiBold" Margin="0,0,0,4" />
+                      <TextBlock Text="{Binding ProductIdentityText, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="SemiBold" Margin="0,0,0,4" />
                       <TextBlock Text="System Performance Suite" FontSize="11" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
                     </StackPanel>
                   </Grid>

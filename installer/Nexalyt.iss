@@ -72,13 +72,13 @@ Filename: "{app}\ui\Nexalyt.exe"; Description: "Open {#ProductName}"; Flags: now
 function InitializeSetup(): Boolean;
 begin
   Result := not CheckForMutexes('Global\Nexalyt.Install.Active');
-  if not Result then MsgBox('Close Nexalyt normally before installing. Finish or cancel active work in the app first. Setup will not terminate tasks.', mbError, MB_OK);
+  if not Result then SuppressibleMsgBox('Close Nexalyt normally before installing. Finish or cancel active work in the app first. Setup will not terminate tasks.', mbError, MB_OK, IDOK);
 end;
 
 function InitializeUninstall(): Boolean;
 begin
   Result := not CheckForMutexes('Global\Nexalyt.Install.Active');
-  if not Result then MsgBox('Close Nexalyt normally before uninstalling. Active work will not be terminated.', mbError, MB_OK);
+  if not Result then SuppressibleMsgBox('Close Nexalyt normally before uninstalling. Active work will not be terminated.', mbError, MB_OK, IDOK);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

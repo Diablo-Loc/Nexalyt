@@ -81,9 +81,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         : "No accepted storage health diagnostic.";
     // Fixed product coverage, not a machine probe or an assertion that a source works on this device.
     private static readonly IReadOnlyList<SystemOverviewEntry> SensorCoverage = Array.AsReadOnly<SystemOverviewEntry>([
-        new("CPU / physical RAM", "Available in reviewed Preview", "Implemented", "Windows system counters", "Live values and source quality appear on the Live page; accuracy qualification is separate."),
-        new("Battery / AC power", "Available in combined Preview", "Implemented", "Windows system power status", "Charge and AC status only; battery wear and discharge power are not measured."),
-        new("Logical drive capacity", "Available in combined Preview", "Implemented", "DriveInfo", "Selected logical drive only; not SSD identity or health."),
+        new("CPU / physical RAM", "Available with verified deployment", "Implemented", "Windows system counters", "Live values and source quality appear on the Live page; accuracy qualification is separate."),
+        new("Battery / AC power", "Available with system monitoring", "Implemented", "Windows system power status", "Charge and AC status only; battery wear and discharge power are not measured."),
+        new("Logical drive capacity", "Available with system monitoring", "Implemented", "DriveInfo", "Selected logical drive only; not SSD identity or health."),
         new("Graphics adapter names", "Startup inventory", "Implemented", "Windows display inventory", "Names do not prove physical device identity, activity or power state."),
         new("GPU engine / memory usage", "Experimental; may be N/A", "Unqualified", "PDH counters", "Only an approved hardware profile enables these sources. Instance counters are not whole-device usage or installed VRAM capacity."),
         new("Disk read / write speed", "Experimental; may be N/A", "Unqualified", "PDH counters", "Reported instances are not mapped to a logical drive or confirmed SSD."),
@@ -242,7 +242,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             "CounterSourceUnavailable" => "Additional counters could not be read. No hardware failure is inferred.",
             "CounterSourceExpired" => "Additional counter values expired. A fresh source snapshot is required.",
             "CounterSourceStopped" => "Additional counters are stopped. No current value is displayed.",
-            _ => _counterSnapshot is null ? "GPU engine and disk activity counters are not included in this Preview."
+            _ => _counterSnapshot is null ? "GPU engine and disk activity counters are not included with this monitoring profile."
                 : DescribeCounterAvailability(_counterSnapshot),
         };
     private static string DescribeCounterAvailability(PerformanceCounterSnapshot snapshot)
@@ -628,14 +628,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             ? IsCombinedPreview
                 ? DescribeCombinedPreviewNotice()
                 : ContinuousMonitoring ? "Live runs until paused, closed or stopped by a safety check. " + RecordingAvailabilityNotice
-                : $"CPU/RAM Private Preview: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling or Windows changes. " + RecordingAvailabilityNotice
-            : "Live Monitoring is unavailable because this Preview deployment could not be verified. No collector has started. Use a reviewed private deployment; do not run as Administrator or change Windows security settings."
+                : $"CPU/RAM monitoring: Live starts automatically after safety checks; at most {MonitoringSampleLimit} samples or {MonitoringTimeLimit.TotalMinutes:0} minutes, then stops without automatic restart. Recent history is RAM only. No GPU polling or Windows changes. " + RecordingAvailabilityNotice
+            : "Live Monitoring is unavailable because this application deployment could not be verified. No collector has started. Use a complete verified installation; do not run as Administrator or change Windows security settings."
         : _monitoringEnabled
         ? $"Read-only CPU/RAM Development Lab. Start explicitly; at most{MonitoringSampleLimit} samples or{MonitoringTimeLimit.TotalSeconds:0}s, then the worker stops. No disk recording or Windows changes."
         : "Live collection is inactive. Missing readings are N/A, not zero. No Windows changes or optimization.";
     private string DescribeCombinedPreviewNotice()
     {
-        var sources = $"System Overview Private Preview: CPU/RAM, battery/power, selected drive {PreviewProfile.VolumeRoot} space and startup display inventory.";
+        var sources = $"Live system overview: CPU/RAM, battery/power, selected drive {PreviewProfile.VolumeRoot} space and startup display inventory.";
         if (PreviewProfile.IncludesWindowsVolumeHealth) { sources += " Windows reports health for the single supported physical disk mapped to the Windows volume at startup."; }
         else if (PreviewProfile.IncludesStorageHealth) { sources += " Selected-device NVMe health is a one-time startup snapshot, not Live."; }
         if (PreviewProfile.IncludesPerformanceCounters)
@@ -696,25 +696,25 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private string PreviewGuidance => !_monitoringEnabled
         ? _previewStartupFailure is { } startup
             ? startup.Guidance + " Current values remain N/A; no collector started and no automatic retry."
-            : "Preview unavailable: its required deployment manifest or files are missing, invalid or not trusted. Current values remain N/A; no automatic retry."
+            : "Live unavailable: its required deployment manifest or files are missing, invalid or not trusted. Current values remain N/A; no automatic retry."
         : Cards[0].Reason == "CollectorCleanupUnconfirmed"
-        ? "Live cleanup is not confirmed. This Preview cannot restart. Keep the app open and request support."
+        ? "Live cleanup is not confirmed. This monitoring session cannot restart. Keep the app open and request support."
         : Volatile.Read(ref _powerTransition) != 0
         ? "Live stopped for a power transition. No automatic resume; current readings are unavailable."
         : State == DashboardState.Stopped
         ? (_monitoringFailure is not (null or "RefreshCancelled")
             ? _monitoringFailure switch
             {
-                "CpuBudgetExceeded" => "Live stopped because Nexalyt exceeded this Preview's CPU budget. Inspect the resource guard context in Advanced Details. ",
-                "PrivateMemoryBudgetExceeded" => "Live stopped because Nexalyt exceeded this Preview's private memory budget. Inspect the resource guard context in Advanced Details. ",
+                "CpuBudgetExceeded" => "Live stopped because Nexalyt exceeded the monitoring session's CPU budget. Inspect the resource guard context in Advanced Details. ",
+                "PrivateMemoryBudgetExceeded" => "Live stopped because Nexalyt exceeded the monitoring session's private memory budget. Inspect the resource guard context in Advanced Details. ",
                 _ => "Live stopped after a read failure or safety check. See Advanced Details; no automatic retry. "
             }
             : !ContinuousMonitoring && (MonitoringSamples == MonitoringSampleLimit || MonitoringTimeLimitReached ||
                 PreviewProfile.IsIntegratedOverview && (_previewReadAttempts >= MonitoringSampleLimit || PreviewRemaining <= TimeSpan.Zero))
-                ? "Live reached this Preview's sample/time limit and stopped safely. "
+                ? "Live reached the monitoring session's sample/time limit and stopped safely. "
                 : "Live is paused. ") + (CanResumePreview
                 ? "Choose Resume Live for a fresh guarded worker. Saved RAM recordings remain available."
-                : "Recent Live history remains in RAM. This Preview does not restart automatically.")
+                : "Recent Live history remains in RAM. This monitoring session does not restart automatically.")
         : State is DashboardState.Stopping or DashboardState.Cancelling
         ? "Stopping Live: waiting for the owned read and worker cleanup."
         : State == DashboardState.Faulted

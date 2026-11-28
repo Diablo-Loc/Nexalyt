@@ -28,17 +28,17 @@ public sealed class DevelopmentLab : IDisposable
     // Fixed copy only: never retain exception messages, paths, identities or inner exceptions.
     internal static (string Code, string Guidance) DescribeStartupFailure(Exception error) => error switch
     {
-        InvalidDataException { Message: "LabPathOutsidePrivateRoot" } => ("PreviewNotActivated", "This development package has no activated Live session. Open a reviewed Private Preview deployment to monitor hardware; no collector has started."),
-        FileNotFoundException or DirectoryNotFoundException => ("DeploymentMissing", "Preview files or the activation manifest are missing. Use a complete reviewed deployment."),
-        UnauthorizedAccessException or System.Security.SecurityException => ("DeploymentAccessDenied", "Preview files could not be checked with normal permissions. Request deployment review; do not run as Administrator."),
-        InvalidDataException { Message: "LabUntrustedWriterAcl" } => ("UntrustedWriterPermissions", "Preview permissions allow an untrusted account to change the deployment. Request permission review; do not change Windows security settings."),
-        InvalidDataException { Message: "LabUntrustedOwner" } => ("UntrustedDeploymentOwner", "Preview ownership could not be trusted. Use a reviewed private deployment."),
-        InvalidDataException { Message: "LabReparsePath" } => ("DeploymentLinkRejected", "Preview contains a linked path. Use a reviewed local deployment without linked paths."),
-        InvalidDataException { Message: "LabArtifactMismatch" } => ("DeploymentIntegrityMismatch", "Preview files do not match the reviewed checksums. Request a verified build; do not bypass the integrity check."),
-        InvalidDataException { Message: "LabRequiresUnelevatedWindowsX64" } => ("UnsupportedLaunchContext", "Preview requires Windows x64 and normal user permissions. Do not run as Administrator."),
-        InvalidDataException { Message: "LabDeploymentIncomplete" or "LabUnexpectedDeploymentEntry" or "LabUiDeploymentMismatch" or "LabDeploymentLayoutInvalid" } => ("DeploymentLayoutInvalid", "Preview files are incomplete or in an unexpected layout. Use the complete reviewed package."),
-        JsonException or FormatException => ("DeploymentManifestInvalid", "Preview activation data is invalid. Request deployment review; do not edit it to bypass checks."),
-        _ => ("DeploymentVerificationFailed", "Preview safety checks could not finish. Request deployment review; no automatic retry or elevation."),
+        InvalidDataException { Message: "LabPathOutsidePrivateRoot" } => ("PreviewNotActivated", "This development package has no activated Live session. Open a verified development deployment to monitor hardware; no collector has started."),
+        FileNotFoundException or DirectoryNotFoundException => ("DeploymentMissing", "Application files or the required deployment data are missing. Use a complete reviewed deployment."),
+        UnauthorizedAccessException or System.Security.SecurityException => ("DeploymentAccessDenied", "Application files could not be checked with normal permissions. Request deployment review; do not run as Administrator."),
+        InvalidDataException { Message: "LabUntrustedWriterAcl" } => ("UntrustedWriterPermissions", "Installation permissions allow an untrusted account to change the deployment. Request permission review; do not change Windows security settings."),
+        InvalidDataException { Message: "LabUntrustedOwner" } => ("UntrustedDeploymentOwner", "Installation ownership could not be trusted. Use a complete verified installation."),
+        InvalidDataException { Message: "LabReparsePath" } => ("DeploymentLinkRejected", "The installation contains a linked path. Use a reviewed local deployment without linked paths."),
+        InvalidDataException { Message: "LabArtifactMismatch" } => ("DeploymentIntegrityMismatch", "Application files do not match the reviewed checksums. Request a verified build; do not bypass the integrity check."),
+        InvalidDataException { Message: "LabRequiresUnelevatedWindowsX64" } => ("UnsupportedLaunchContext", "Nexalyt requires Windows x64 and normal user permissions. Do not run as Administrator."),
+        InvalidDataException { Message: "LabDeploymentIncomplete" or "LabUnexpectedDeploymentEntry" or "LabUiDeploymentMismatch" or "LabDeploymentLayoutInvalid" } => ("DeploymentLayoutInvalid", "Application files are incomplete or in an unexpected layout. Use the complete reviewed package."),
+        JsonException or FormatException => ("DeploymentManifestInvalid", "Deployment activation data is invalid. Request deployment review; do not edit it to bypass checks."),
+        _ => ("DeploymentVerificationFailed", "Application safety checks could not finish. Request deployment review; no automatic retry or elevation."),
     };
 
     private const string ProductCatalog = "Nexalyt.ProductCollector.sha256";

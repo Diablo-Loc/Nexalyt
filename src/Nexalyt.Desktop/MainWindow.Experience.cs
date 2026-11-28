@@ -56,7 +56,9 @@ public partial class MainWindow
     private void OnHomeGaming(object sender, RoutedEventArgs args) => OpenGamingBenchmark();
     private void OnHomeCleaner(object sender, RoutedEventArgs args) => OpenMaintenanceSection(1);
 
-    public string ProductVersionText { get; } = (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion.Split('+')[0] ?? "Preview") + " · Windows x64";
+    public string ProductShortVersion { get; } = ReleaseDistribution.CurrentVersion;
+    public string ProductIdentityText => "Nexalyt · " + ProductShortVersion;
+    public string ProductVersionText => ProductShortVersion + " · Windows x64";
     private void OnExpertFlyout(object sender, RoutedEventArgs args)
     {
         if (ExpertOptimizationTab.Template.FindName("ExpertFlyout", ExpertOptimizationTab) is System.Windows.Controls.Primitives.Popup popup)

@@ -11,6 +11,7 @@ public sealed class ReleaseDistributionTests
     [TestMethod]
     public void ProductVersionOrderingNeverTreatsPhaseTagsAsUpdates()
     {
+        Assert.IsNotNull(ReleaseDistribution.ParseVersion(ReleaseDistribution.CurrentVersion), "Display and reporting use the actual product version, not a Preview label.");
         Assert.IsTrue(ReleaseDistribution.IsNewer("v1.0.0", "1.0.0-rc.1"));
         Assert.IsTrue(ReleaseDistribution.IsNewer("1.0.0-rc.2", "1.0.0-rc.1"));
         Assert.IsFalse(ReleaseDistribution.IsNewer("1.0.0-rc.9", "1.0.0"));

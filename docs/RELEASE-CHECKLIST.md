@@ -2,9 +2,9 @@
 
 ## Current boundary — 28/11/2026
 
-Phase06 Product Experience & Reliability implementation is delivered for owner review; see [handoff](PHASE06-PRODUCT-EXPERIENCE.md). 06A contextual navigation,06B persisted settings/performance/language,06C recording and06D local support have focused Release and actual EXE evidence. No automatic online submission, installer, updater or signing was implemented. Existing module phase tags are retained; no Phase06 acceptance/tag or push.
+Phase06 v1 is owner-accepted Conditional Complete at9a172c0 and tagged by documentation closure3b4f348. Phase07 has an unsigned local1.0.0-rc.1 installer, private runtime, official-release page checks and user-sent support email; see [RC handoff](PHASE07-RELEASE.md) for exact owned installation/upgrade/uninstall, Live, data, privacy and independent benchmark evidence. No public source remote/push/upload or product release tag.
 
-Phase07 must package the complete hash-bound runtime/helpers, qualify install/update/rollback/uninstall and data migration, implement explicit-consent online feedback with a real destination, and resolve signing/notices/privacy and owner release approval. Prefer the existing software-render product entry point on the qualified laptop. Hardware-render development startup is not qualified here; long games, other hardware/Windows/DPI and exhaustive technical localization remain explicit follow-up scope.
+Owner direction chooses free/manual release distribution and email instead of a paid certificate, autonomous updater or hosted reporting backend. Do not treat the absence of paid infrastructure as a fabricated service or a universal product guarantee. Remaining public-release decisions: owner approves exact installer/hash, clean supported Windows11/other-machine pilot, notices/legal/security review as applicable, disclosed unsigned Windows trust/reputation behavior and optional sensor compatibility. Experimental hardware-render launch and long endurance remain unqualified; use the existing software-render product entry point.
 
 ## Historical initial integration review (superseded by owner Phase06/07 split)
 
