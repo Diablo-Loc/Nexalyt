@@ -67,6 +67,13 @@ public partial class MaintenanceView : UserControl
     private async void SaveAutoScope(object sender, RoutedEventArgs args) => await _model.SaveAutoScopeAsync();
     private async void StartAuto(object sender, RoutedEventArgs args)
     {
+        if (!_model.CanManage) { return; }
+        if (MessageBox.Show(Window.GetWindow(this), AutoMaintenance.RecommendedPreview, "Làm mới Windows · xác nhận phạm vi", MessageBoxButton.YesNo,
+            MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
+        await _model.StartRecommendedAsync(true);
+    }
+    private async void StartConfiguredAuto(object sender, RoutedEventArgs args)
+    {
         var approval = await _model.PreviewAutoAsync(); if (approval is null) { return; }
         if (approval.NeedsConfirmation && MessageBox.Show(Window.GetWindow(this), approval.Notes + "\n\nChỉ thực hiện đúng phạm vi trên, lưu gốc và nhật ký từng tác vụ. Dịch vụ có thể yêu cầu UAC riêng. Không tự khởi động lại; hủy dừng trước mục tiếp theo. Khôi phục theo từng tác vụ, không hứa Undo toàn bộ.\n\nTiếp tục lượt này?", "Xem trước Smart Optimize", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
         await _model.StartAutoAsync(approval with { Confirmed = approval.NeedsConfirmation });

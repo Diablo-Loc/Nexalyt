@@ -108,6 +108,23 @@ internal sealed partial class MaintenanceViewModel
         { AutoStatus = "Chưa kiểm tra được hồ sơ; không chạy tác vụ thay đổi."; Changed(nameof(AutoStatus)); return null; }
         finally { _active = null; SetBusy(false); }
     }
+    internal async Task StartRecommendedAsync(bool confirmed)
+    {
+        if (!confirmed || !CanManage) { return; }
+        AutoApproval? approval = null; SetBusy(true);
+        try
+        {
+            var work = Task.Run(() => AutoMaintenance.PrepareRecommended(MaintenanceJournal.DefaultRoot, confirmed)); _active = work;
+            approval = await work; _autoDirty = false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.Security.SecurityException)
+        { AutoStatus = "Chưa lưu/xác minh được phạm vi lượt này; không dọn hoặc sửa Windows. Xem lịch sử trước khi thử lại."; Changed(nameof(AutoStatus)); }
+        finally { _active = null; SetBusy(false); }
+        if (approval is null) { return; }
+        await LoadAutoScopeAsync();
+        if (_autoScope != approval.Scope) { AutoStatus = "Phạm vi đã đổi; không chạy lượt chưa khớp xác nhận."; Changed(nameof(AutoStatus)); return; }
+        await StartAutoAsync(approval);
+    }
     internal async Task StartAutoAsync(AutoApproval? approval = null)
     {
         if (!CanAutoStart) { return; }

@@ -243,3 +243,35 @@ Prior real helper CheckHealth evidence is historical; the new integrated servici
 sequence, actual repair efficacy, restart continuation and wider Windows/locale
 coverage remain unqualified. No new phase closure/tag/push; old tags preserved.
 Actual updated Release UI was opened through Explorer: existing Refresh page and compact integrity expander displayed correctly, both new permissions unchecked. No scope was saved and Start was not invoked; app left open for owner review.
+
+## One-button default Refresh — 2026-11-28
+
+The main Refresh CTA now needs no profile/configuration save. It shows one fixed
+per-run scope review, defaults to No, and only after Yes saves the standard bounded
+Temp+integrity/conditional-repair scope in the existing protected profile journal.
+It replaces the current auto profile with this reviewed standard scope; no Game
+Mode/Power Plan/service/autorun/uninstall/Bin/Update action is included. The existing
+Smart Optimize executor, authority revision, per-task helper, verification and
+history remain responsible for execution. Unknown/corrupt scope/history still
+fails closed; no alternate store or bypass. The original editable custom profile
+controls remain in a collapsed Expert expander, with explicit Save custom/Run
+custom actions; the main CTA always means standard maintenance, not hidden tweaks.
+
+The one-button path retains an explicit scope review and native Windows UAC;
+removing all consent cannot be reconciled with safe deletion/servicing. No guarantee
+of preserving every application's use of old Temp files, zero bugs, reset-equivalent
+cleanliness or measured performance improvement is made. Personal folders/apps
+remain outside the cleanup scope. Existing Temp limits and actual Repair evidence
+requirements are not relaxed by the simplified UI. No restart is automatic.
+
+Product Release zero warnings/errors;27focused tests pass, including new owned
+one-button trial: declined scope creates no journal directory, accepted scope
+roundtrips without manual setup, only the owned old Temp fixture is deleted,
+control text stays intact, supplied healthy DISM/SFC results never invoke repair.
+No real deletion/configuration/servicing run. Source preflight311files passes.
+Installed DLL EF50ACC3D7D0309B24E7E4A62A8A8EB0608BBEE91B625BEC29738DAD3504FC79
+with hash checks/backup and user UAC. Receipts in artifacts/phase04-refresh-20261128:
+one-button.trx,install-one-button-result.txt. Real integrated servicing, Windows
+UAC failure branches, repair efficacy and platform/endurance coverage remain open.
+Existing tags preserved, no push/new phase closure/tag.
+Actual updated Release opened through Explorer: compact default page displayed without setup controls; primary CTA showed the fixed scope review. Selected No, returned idle with no maintenance started; no UAC/helper/servicing or deletion was requested. App left open for owner review.

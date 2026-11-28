@@ -50,6 +50,15 @@ internal static class AutoMaintenance
     internal static string Digest(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private const string ScopeMarker = "AutoScope:";
     internal static readonly string[] Profiles = ["Chỉ kiểm tra", "Cân bằng", "Gaming", "Expert"];
+    internal const string RecommendedPreview = "Nexalyt sẽ tự kiểm tra và chỉ thực hiện việc phù hợp:\n\n• Dọn tối đa 40 tệp .tmp/.temp tại gốc Temp tài khoản, không đổi ít nhất 30 ngày, tối đa 256 MiB. Xóa vĩnh viễn, không Undo.\n• DISM CheckHealth và SFC kiểm tra. Chỉ sửa bằng RestoreHealth hoặc SFC khi xác nhận có hỏng, rồi kiểm tra lại. Sửa không Undo; có thể tải nguồn sửa. Windows yêu cầu UAC riêng cho công cụ.\n\nKhông xóa Documents, Downloads, dữ liệu game/app; không gỡ ứng dụng, đổi startup/dịch vụ, Power Plan, mạng hoặc dọn Windows Update. Không tự restart. Dừng an toàn giữa các công cụ.\n\nĐây là bảo trì có giới hạn, không phải reset Windows hay cam kết hết mọi lỗi/tăng tốc. Cho phép đúng phạm vi trên cho lượt này?";
+    internal static AutoApproval PrepareRecommended(string directory, bool confirmed)
+    {
+        // No saved deletion/repair authority until the current run's review is explicitly accepted.
+        if (!confirmed) { throw new IOException("RecommendedMaintenanceNotConfirmed"); }
+        var scope = Save(directory, true, "Cân bằng", checkWindows: true, repairDetected: true);
+        var approval = new AutoApproval(scope, null, null, null, RecommendedPreview, false) { Confirmed = true };
+        ValidateApproval(scope, approval); return approval;
+    }
     internal static void ValidateScope(AutoScope scope)
     {
         if (scope.Sequence < 0 || scope.Sequence == long.MaxValue || scope.Revision == Guid.Empty && scope.Sequence != 0 || scope.Revision != Guid.Empty && scope.Sequence == 0 ||

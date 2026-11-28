@@ -56,17 +56,17 @@
           <TextBlock Text="Làm mới Windows" FontSize="26" FontWeight="SemiBold" Foreground="#EEF5FF" LineHeight="34"/>
           <TextBlock Text="Tự kiểm tra, chỉ làm việc phù hợp và đã được bạn cho phép." Margin="0,8,0,18"/>
           <WrapPanel>
-           <Button Click="StartAuto" IsEnabled="{Binding CanAutoStart}" Style="{StaticResource RefreshPrimary}" AutomationProperties.Name="Bắt đầu làm mới"><StackPanel Orientation="Horizontal"><Path Data="M2,1 L12,8 L2,15 Z" Stroke="White" StrokeThickness="1.6" Width="12" Height="15" Stretch="Uniform" Margin="0,0,10,0"/><TextBlock Text="Bắt đầu làm mới" Foreground="White" FontSize="14" FontWeight="SemiBold"/></StackPanel></Button>
+           <Button Click="StartAuto" IsEnabled="{Binding CanManage}" Style="{StaticResource RefreshPrimary}" AutomationProperties.Name="Bắt đầu làm mới"><StackPanel Orientation="Horizontal"><Path Data="M2,1 L12,8 L2,15 Z" Stroke="White" StrokeThickness="1.6" Width="12" Height="15" Stretch="Uniform" Margin="0,0,10,0"/><TextBlock Text="Bắt đầu làm mới" Foreground="White" FontSize="14" FontWeight="SemiBold"/></StackPanel></Button>
            <Button Click="CancelAuto" IsEnabled="{Binding CanAutoCancel}" Style="{StaticResource Action}" AutomationProperties.Name="Dừng an toàn"><StackPanel Orientation="Horizontal"><Rectangle Width="10" Height="10" Stroke="#BDD1E5" StrokeThickness="1.3" Margin="0,0,8,0"/><TextBlock Text="Dừng an toàn"/></StackPanel></Button>
           </WrapPanel>
-          <TextBlock Text="{Binding AutoProfileSummary}" Foreground="#7BE1EC" FontWeight="SemiBold" Margin="0,8,0,0"/>
+          <TextBlock Text="Tự kiểm tra · dọn Temp cũ · sửa khi có bằng chứng" Foreground="#7BE1EC" FontWeight="SemiBold" Margin="0,8,0,0"/>
          </StackPanel>
         </Grid>
        </Border>
        <Border x:Name="RefreshScope" Grid.Column="1" Style="{StaticResource RefreshPanel}">
         <StackPanel>
-         <StackPanel Orientation="Horizontal" Margin="0,0,0,13"><Path Data="M1,4 H19 M1,10 H19 M1,16 H19 M6,1 V7 M14,7 V13 M8,13 V19" Style="{StaticResource RefreshGlyph}"/><TextBlock Text="Phạm vi tự động" Style="{StaticResource Heading}" Margin="0"/></StackPanel>
-         <Border BorderBrush="#29455E" BorderThickness="0,1,0,0" Padding="0,14,0,0"><StackPanel>
+         <StackPanel Orientation="Horizontal" Margin="0,0,0,13"><Path Data="M1,4 H19 M1,10 H19 M1,16 H19 M6,1 V7 M14,7 V13 M8,13 V19" Style="{StaticResource RefreshGlyph}"/><TextBlock Text="Bảo trì tự động" Style="{StaticResource Heading}" Margin="0"/></StackPanel>
+         <Border BorderBrush="#29455E" BorderThickness="0,1,0,0" Padding="0,14,0,0"><StackPanel><TextBlock Text="Không cần thiết lập trước" Foreground="#EEF5FF" FontWeight="SemiBold" Margin="0,0,0,10"/><TextBlock Text="Kiểm tra trước, chỉ dọn tệp tạm cũ và sửa lỗi DISM/SFC xác nhận. Giữ dữ liệu cá nhân, ứng dụng và cài đặt khác ngoài phạm vi bảo trì." Margin="0,0,0,10"/><TextBlock Text="Một xác nhận phạm vi trước khi chạy. UAC do Windows yêu cầu; không tự khởi động lại." Foreground="#DAC597" Margin="0,0,0,12"/><Expander Header="Tùy chỉnh chuyên sâu" IsExpanded="False" Foreground="#A8C5DF"><StackPanel Margin="0,10,0,0">
           <TextBlock Text="Hồ sơ lần chạy" Foreground="#B9D0E6" Margin="0,0,0,5"/>
           <ComboBox ItemsSource="{Binding AutoPresets}" SelectedIndex="{Binding AutoPreset, Mode=TwoWay}" IsEnabled="{Binding CanManage}" Style="{DynamicResource Nexalyt.MetricSelector}" Margin="0,0,0,9" AutomationProperties.Name="Hồ sơ Auto Maintenance"/>
           <CheckBox IsChecked="{Binding AutoAllowTemp, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanManage}" Foreground="#EEF5FF" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"><TextBlock Text="Cho phép dọn Temp" FontSize="14" FontWeight="SemiBold" Foreground="#EEF5FF"/></CheckBox>
@@ -86,7 +86,7 @@
            <TextBlock Text="Dùng đúng danh sách bạn đã lưu trong Services &amp; Autoruns. Không có danh sách tắt dịch vụ tự động; mục thiếu nguồn sẽ được bỏ qua." FontSize="12"/>
           </StackPanel></Expander>
           <Expander Header="Điều kiện &amp; giới hạn" IsExpanded="{Binding AutoConfigExpanded, Mode=TwoWay}" Foreground="#A8C5DF" Margin="0,0,0,8"><TextBlock Text="Chọn hồ sơ chưa cấp quyền; Lưu phạm vi xác nhận đúng các mục đã tích. Temp xóa vĩnh viễn, không Undo; tệp cũ vẫn có thể cần. Power Plan và dịch vụ xem trước mỗi lượt, khôi phục từng tác vụ trong Lịch sử. Bin, NVIDIA Cache và Startup không tự chạy. Sửa Windows chỉ khi chọn riêng, xác nhận lượt này và kiểm tra phát hiện hỏng; không reset mạng/Update hay dừng dịch vụ." Foreground="#DAC597" Margin="0,8,0,4"/></Expander>
-          <Button Content="Lưu phạm vi" Click="SaveAutoScope" IsEnabled="{Binding CanManage}" Style="{StaticResource Action}" HorizontalAlignment="Right" Margin="0"/>
+          <TextBlock Text="{Binding AutoProfileSummary}" FontSize="12" Margin="0,0,0,8"/><WrapPanel><Button Content="Lưu tùy chỉnh" Click="SaveAutoScope" IsEnabled="{Binding CanManage}" Style="{StaticResource Action}"/><Button Content="Chạy tùy chỉnh" Click="StartConfiguredAuto" IsEnabled="{Binding CanAutoStart}" Style="{StaticResource Action}"/></WrapPanel></StackPanel></Expander>
          </StackPanel></Border>
         </StackPanel>
        </Border>

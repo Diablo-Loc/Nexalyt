@@ -1151,3 +1151,14 @@ pass. Installed DLLCC65901E5A6A5D619249AF292ABBB7C9F760C80448A94688509CFC2E1FC10
 New integrated servicing/real repair/restart efficacy not runtime qualified; no
 real cleanup/Windows changes performed. Not a reset-equivalent or universal fix.
 See docs/PHASE04-HANDOFF.md; tags preserved, no phase close/new tag/push.
+
+## Phase04 one-button Refresh UX — 2026-11-28
+
+Main CTA now prepares standard Temp+Windows-integrity/conditional-repair maintenance
+without configuration setup, requiring one explicit per-run scope acceptance before
+saving authority/executing. Existing custom profiles are collapsed and have their
+own explicit Run action; standard mode excludes power/services/autoruns/uninstall.
+Existing Smart Optimize executor/history/helpers reused.27related tests pass on
+owned files and supplied repair output; Release build clean and deployed. Real
+integrated servicing not run; no reset-equivalent/zero-error/performance guarantee.
+Tag baseline unchanged; no push/new tag. Details:docs/PHASE04-HANDOFF.md.

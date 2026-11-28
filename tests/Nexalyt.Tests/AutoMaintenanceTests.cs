@@ -9,6 +9,33 @@ namespace Nexalyt.Tests;
 public sealed class AutoMaintenanceTests
 {
     [TestMethod]
+    public async Task OneButtonMaintenanceNeedsNoSetupButCannotSaveOrActWithoutRunConsent()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(root, "ledger");
+            Assert.Throws<IOException>(() => AutoMaintenance.PrepareRecommended(ledger, false));
+            Assert.IsFalse(Directory.Exists(ledger));
+            var approval = AutoMaintenance.PrepareRecommended(ledger, true);
+            Assert.AreEqual(approval.Scope, AutoMaintenance.Load(ledger));
+            Assert.IsTrue(approval.Confirmed); Assert.IsTrue(approval.Scope.AllowTemp); Assert.IsTrue(approval.Scope.CheckWindows); Assert.IsTrue(approval.Scope.RepairDetected);
+            Assert.IsFalse(approval.Scope.GameMode); Assert.IsNull(approval.Scope.PowerPlan); Assert.IsNull(approval.Scope.Services);
+            var file = FileRow(root, "owned-one-button.tmp");
+            var control = Path.Combine(root, "keep.txt"); File.WriteAllText(control, "preserve");
+            var tasks = new List<WindowsRepairTask>();
+            var result = await AutoMaintenance.RunCoreAsync(approval.Scope, token => Scan(root, token), _ => root, ledger,
+                new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: task =>
+                {
+                    tasks.Add(task); return Task.FromResult(WindowsRepair.Interpret(task, 0, task == WindowsRepairTask.CheckHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations."));
+                });
+            Assert.AreEqual("Completed", result.State, result.Details); Assert.AreEqual(1, result.Deleted); Assert.IsTrue(result.JournalVerified);
+            Assert.IsFalse(File.Exists(Path.Combine(root, file.Name))); Assert.AreEqual("preserve", File.ReadAllText(control));
+            CollectionAssert.AreEqual(new[] { WindowsRepairTask.CheckHealth, WindowsRepairTask.VerifyFiles }, tasks);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
     public async Task WindowsRefreshReusesRepairOnlyForConfirmedScopeAndStopsOnFailureOrRestart()
     {
         var root = SafeCleanerTests.CreateFixture();
