@@ -13,6 +13,13 @@ public partial class App : Application
         // Setup/uninstall detect a live UI or authenticated servicing helper; never force-close it.
         var installLease = new Mutex(false, @"Global\Nexalyt.Install.Active");
         Exit += (_, _) => installLease.Dispose();
+        if (e.Args is ["--install-sensor-component"] && DevelopmentLab.IsProductBuild)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await SensorPrerequisite.InstallAsync()); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--real-gpu-hklm-effect-trial", var effectId, var effectProbe])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

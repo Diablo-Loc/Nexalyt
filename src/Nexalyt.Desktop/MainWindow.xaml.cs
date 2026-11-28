@@ -1237,7 +1237,6 @@ public partial class MainWindow : Window
         }
 
         e.Cancel = true;
-        if (_sensorInstallerRunning) { return; }
         if (_closing)
         {
             return;

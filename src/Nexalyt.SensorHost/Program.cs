@@ -25,7 +25,9 @@ internal static class Program
             using var parent = Process.GetProcessById(parentId);
             var expected = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "ui", "Nexalyt.exe"));
             if (!string.Equals(parent.MainModule?.FileName, expected, StringComparison.OrdinalIgnoreCase)) { return 3; }
-            using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            // A high-integrity helper and medium-integrity UI can have different token-owner SIDs.
+            // The server retains CurrentUserOnly ACL; authenticate this client endpoint with kernel server PID below.
+            using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous);
             await pipe.ConnectAsync(5000).ConfigureAwait(false);
             if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server) || server != (uint)parentId) { return 3; }
             using var output = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true };
@@ -36,7 +38,12 @@ internal static class Program
             var computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true, IsMotherboardEnabled = elevated };
             try
             {
-                computer.Open();
+                try { computer.Open(); }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    await output.WriteLineAsync(JsonSerializer.Serialize(new { Error = error.GetType().Name })).ConfigureAwait(false);
+                    return 4;
+                }
                 using var self = Process.GetCurrentProcess();
                 long sequence = 0;
                 while (!parent.HasExited && pipe.IsConnected)

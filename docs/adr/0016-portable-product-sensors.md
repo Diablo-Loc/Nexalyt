@@ -9,6 +9,35 @@ The rc.1 package depended on laboratory-specific Windows/NVIDIA DLL hashes and o
 optional CPU/DIMM helper prerequisites. Its final basic-mode launch did not qualify
 advanced sensors. rc.1 is held from distribution; prior receipts remain historical.
 
+## Owner automatic-start clarification29Nov2026 (supersedes manual activation below)
+
+Sensors must start automatically on ordinary app launch, with no separate enable or
+component-install controls in Hardware Monitor. The integrated Setup hardware-monitoring
+component is selected by default and explicitly disclosed on the component/notes pages;
+the user can decline it. Only that consented Setup role can invoke the exact official
+PawnIO installer with documented -install -silent arguments, retaining its exit/restart
+code and never forcing a reboot. Existing2.2.0/newer component registrations are retained.
+No driver install/upgrade is run on the owner's current Windows without concrete scope
+approval. Test controllers must deselect sensors until such approval is granted.
+
+The ordinary UI automatically launches the separately catalogued elevated sensor host;
+Windows UAC remains mandatory when required, and cancellation leaves basic Live active.
+No task scheduler/UAC bypass, background Windows service or elevated main UI is added.
+CapFrameX's inspected upstream uses requireAdministrator for its main app and a
+custom LHM/PawnIO layer. Nexalyt adopts automatic sensor initialization without copying
+its driver replacement/legacy-service removal logic. References:
+[CapFrameX manifest](https://github.com/CXWorld/CapFrameX/blob/master/source/CapFrameX/app.manifest),
+[sensor composition](https://github.com/CXWorld/CapFrameX/blob/master/source/CapFrameX.Sensor/SensorService.cs),
+[official driver switches](https://github.com/microsoft/winget-pkgs/blob/master/manifests/n/namazso/PawnIO/2.2.0/namazso.PawnIO.installer.yaml).
+
+The pipe server retains CurrentUserOnly ACL. The client uses kernel server-PID/path
+authentication rather than token-owner equality: elevated and medium-integrity tokens
+can have different owner SIDs. No data/hardware read occurs before mutual peer checks.
+Library-open errors are transmitted only as bounded exception-type identifiers, never
+raw messages, paths or sensor data marked successful. NVML admission additionally
+accepts a valid Microsoft WHQL catalog signature only with signed NVIDIA company metadata.
+Setup failure/rollback and each actual sensor failure remain in artifact evidence.
+
 ## Boundaries
 
 - The original seven-file CPU/RAM/Windows worker remains isolated and unchanged.

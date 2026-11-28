@@ -80,6 +80,13 @@ internal static class PortableSensorSession
                         if (length == buffer.Length) { throw new IOException("SensorFrameLimit"); }
                         buffer[length++] = one[0];
                     }
+                    using var envelope = JsonDocument.Parse(buffer.AsMemory(0, length));
+                    if (envelope.RootElement.TryGetProperty("Error", out var sourceError))
+                    {
+                        var code = sourceError.GetString();
+                        if (code is not { Length: > 0 and <= 80 } || !code.All(char.IsAsciiLetter)) { throw new IOException("SensorSourceFailure"); }
+                        throw new IOException("SensorSource" + code);
+                    }
                     var frame = JsonSerializer.Deserialize<PortableSensorFrame>(buffer.AsSpan(0, length), PortableSensorProtocol.Json)
                         ?? throw new IOException("SensorFrameMissing");
                     var now = Stopwatch.GetTimestamp();
@@ -93,7 +100,8 @@ internal static class PortableSensorSession
             finally
             {
                 pipe.Dispose();
-                failure = await RetireAsync(helper).ConfigureAwait(false) ?? failure;
+                var retirement = await RetireAsync(helper).ConfigureAwait(false);
+                if (retirement is { Message: "SensorHelperExitUnconfirmed" or "SensorHelperForcedExit" } || failure is null) { failure = retirement; }
             }
             if (failure is not null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); }
         }
