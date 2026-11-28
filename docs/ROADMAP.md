@@ -1,6 +1,24 @@
 # Roadmap Nexalyt — Phase 00–06
 
-Owner strategy2026-11-02,operation clarified2026-11-03: retain all9 modules/Phase00–06/architecture, deliver Phase01 by usable outcomes. Development Lab/Private Beta/Commercial Release levels follow QUALITY-GATES.md; servicing status alone is not a development veto. Windows10/11 x64 capability/fallback compatibility is a goal, not an untested support claim. HR12 recording is Open/off MVP's critical path; M03 compatibility stays Open. The Phase 01 development baseline was frozen on 2026-11-22. Phase 02 — Gaming Lab v1 and Phase 03 — Diagnostics v1 are Conditional Complete as of 2026-11-26; the owner accepted final Diagnostics chat UI. Phase 04 — Safe System Maintenance v1 is Conditional Complete as of 2026-11-27 in the declared safe-maintenance scope; deeper effects/compatibility qualification remains open. Phase 05 — Advanced Optimization v1 is owner-accepted Conditional Complete as of 2026-11-28 in its declared supported scope; conditions remain explicit. The next owner-directed work returns to deeper Phase 04 maintenance. Phase 01–04 tags remain unchanged. Real game capture and optional Gemini were authorized separately during Phase 02; historical offline-only wording below describes its initial scope.
+## Hướng hiện tại — 28/11/2026
+
+Chủ sản phẩm đã chốt bổ sung **Làm mới Windows v1 — Conditional Complete** sau
+bản sửa Live `bcea04c`. Phạm vi: một nút, đồng ý đúng loại tác vụ, dùng chung
+Cleaner/Repair/Diagnostics/Deep Storage/Smart Optimize và lịch sử; kiểm tra thực,
+kết quả một phần và đối chiếu chỉ đọc sau restart, không tự phát lại thay đổi.
+Giữ nguyên mọi tag Phase 01–05, không tạo tag bổ sung và không push.
+
+Giới hạn chuyển tiếp: dọn Temp chọn lọc/quota, nhánh sửa corruption và restart
+sau sửa thật chưa được kiểm chứng; Fast Startup/đa máy/độ bền/hiệu quả hiệu năng
+vẫn mở. Không hứa reset-equivalent, sửa mọi lỗi hay tăng tốc khi chưa đo.
+Chi tiết: [bàn giao Phase 04](PHASE04-HANDOFF.md).
+
+**Bước tiếp theo: rà phần còn thiếu thực sự của Phase 03** trong hai tab hiện có,
+ưu tiên độ đúng/độ mới của bằng chứng và giá trị đề xuất; tái sử dụng nguồn/engine,
+giữ UI, chưa thêm collector hoặc tác vụ sửa Windows, chưa bắt đầu Phase 06.
+Các hướng "next active" Phase 04 bên dưới là lịch sử và được mục này thay thế.
+
+Owner strategy2026-11-02,operation clarified2026-11-03: retain all9 modules/Phase00–06/architecture, deliver Phase01 by usable outcomes. Development Lab/Private Beta/Commercial Release levels follow QUALITY-GATES.md; servicing status alone is not a development veto. Windows10/11 x64 capability/fallback compatibility is a goal, not an untested support claim. HR12 recording is Open/off MVP's critical path; M03 compatibility stays Open. The Phase 01 development baseline was frozen on 2026-11-22. Phase 02 — Gaming Lab v1 and Phase 03 — Diagnostics v1 are Conditional Complete as of 2026-11-26; the owner accepted final Diagnostics chat UI. Phase 04 — Safe System Maintenance v1 is Conditional Complete as of 2026-11-27 in the declared safe-maintenance scope; deeper effects/compatibility qualification remains open. Phase 05 — Advanced Optimization v1 is owner-accepted Conditional Complete as of 2026-11-28 in its declared supported scope; conditions remain explicit. Windows Refresh v1 depth is additionally owner-accepted on 2026-11-28; active work now reviews Phase 03 Diagnostics gaps. Phase 01–05 tags remain unchanged. Real game capture and optional Gemini were authorized separately during Phase 02; historical offline-only wording below describes its initial scope.
 
 | Phase01 outcome | Definition of Done |
 | --- | --- |
@@ -19,7 +37,7 @@ Canonical roadmap follows the Official Project Handover. Owner granted Condition
 | 01 — Trusted Hardware Monitor | System Overview; CPU/GPU/RAM/VRAM/SSD sensors theo capability; source/device/time/unit/validity; bounded history/recording | G01–G04 theo adapter, exact dependency/license/native review, authorized Windows11 lab, no synthetic in production | Unsupported probing, tự cài driver, security bypass, benchmark/repair |
 | 02 — Gaming Performance Lab | FPS/frametime/1% low/stutter, sessions, comparisons, Local Diagnosis and optional Gemini | Gaming Lab v1 Conditional Complete (2026-11-26); long-run/game/Windows/hybrid/HAGS and overhead qualification remain open | Tự đổi driver hoặc chạy stress/benchmark trên host chưa được phép |
 | 03 — System Diagnostics & Evidence Engine | Event Logs/BSOD/Windows errors, bottlenecks, system/update/storage assessment, evidence/rule IDs | Diagnostics v1 Conditional Complete (2026-11-26): hai luồng chỉ đọc hệ thống/benchmark. Điều tra dump/driver/mạng sâu và validation rộng vẫn mở; giữ Insufficient Evidence và correlation khác causation | Tự repair, suy nguyên nhân khi không đủ evidence |
-| 04 — Safe System Maintenance | Safe Cleaner; App & Startup Manager; Windows Health & Repair; History & Recovery; gated executor sau review | Safe Maintenance v1 Conditional Complete (2026-11-27): four approved WPF pages, saved inspection/narrow Temp automation, selected Cleaner, separate Bin/cache, fixed Repair, supported startup and protected history. Deep real effects, re-logon/reboot, compatibility/resource qualification remain open; see PHASE04-HANDOFF.md | Broad deletion, arbitrary shell, unapproved uninstall/repair/startup/service/security changes |
+| 04 — Safe System Maintenance | Safe Cleaner; App & Startup Manager; Windows Health & Repair; History & Recovery; shared Windows Refresh | Safe Maintenance v1 Conditional Complete (2026-11-27), Windows Refresh v1 additionally owner-accepted (2026-11-28): real integrity inspection, owned Temp effects, durable readonly-run restart follow-up and short Live reopen verified. Actual corruption repair/post-repair reboot, broader deletion/compatibility/resource qualification remain open; see PHASE04-HANDOFF.md | Broad deletion, arbitrary shell, unapproved uninstall/repair/startup/service/security changes |
 | 05 — Evidence-Based Optimization | Deep Storage, evidence-led Uninstaller, Services/Autoruns, fixed Tweaks, Power/GPU preferences and existing Smart Optimize | Advanced Optimization v1 Conditional Complete (2026-11-28), owner accepted supported scope and declared limits; see PHASE05-HANDOFF.md. Actual UAC decline/faults, new DC effects, Fast Startup boot behavior, broad compatibility/resource qualification and universal Expert parity remain open | Auto tuning by default, unapproved changes, unproven FPS claims, security disabling, OC/undervolt |
 | 06 — Compatibility, Hardening & Release | Accessibility/localization, endurance/overhead, hardware/OS matrix, SBOM/licenses, signing/distribution/recovery/support | G06 human approval đúng commit/artifact, no unresolved critical/high, real release evidence | Tự publish/install/update hoặc biến CI xanh thành quyền phát hành |
 

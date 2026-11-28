@@ -1,5 +1,31 @@
 # Nexalyt — current progress
 
+## Quyết định hiện tại — Làm mới Windows v1 Conditional Complete · 28/11/2026
+
+Chủ sản phẩm đã duyệt chốt phần Làm mới Windows v1 sau bản sửa Live `bcea04c`.
+Đây là chốt bổ sung trong Phase 04; giữ nguyên mốc/tag Phase 01–05, không tạo tag
+mới hoặc push. Luồng một nút dùng chung Auto Maintenance/Smart Optimize, Cleaner,
+Repair, Diagnostics, Deep Storage và lịch sử; giữ UI đã duyệt. Không có engine mới.
+
+Đã kiểm chứng thực tế: lượt bảo trì được duyệt chạy ScanHealth và SFC /verifyonly,
+đều không phát hiện hỏng; không gọi sửa chữa, không có ứng viên Temp nên xóa0tệp/
+thu hồi0byte. Lượt chỉ kiểm tra riêng lưu kết quả, qua restart thật và mở lại giữ
+Partial/công việc còn chờ, không phát lại thao tác. Live sau sửa chạy được qua hai
+lượt mở/mở lại ngắn; Pause xác nhận exit0/cleanup hoàn tất. Release sạch,
+387kiểm thử liên quan pass. Xóa Temp lồng thư mục và nhánh lỗi/đồng ý/sửa chữa có
+bằng chứng fixture; không chuyển thành tuyên bố đã dọn dữ liệu thật hoặc sửa
+Windows hỏng thành công. Bằng chứng chi tiết trong docs/PHASE04-HANDOFF.md.
+
+Giới hạn giữ nguyên: Temp chọn lọc và có quota; chưa kiểm chứng nhánh sửa corruption
+thật hoặc restart sau sửa thật, Fast Startup/đa máy/độ bền dài; chưa chứng minh
+tăng hiệu năng hoặc tương đương cài mới. Không hứa sửa mọi lỗi, Undo xóa vĩnh viễn
+hay tự chạy lại việc còn chờ. Live chưa có bảo đảm mọi driver; lỗi WPF history-grid
+ẩn đã ghi nhận trước đây vẫn ở backlog riêng. Không thêm lệnh sửa/xóa đại trà.
+
+Bước đang làm tiếp: rà chiều sâu Phase 03 trên hai tab Diagnostics và nguồn hiện
+có, ưu tiên thiếu sót làm sai hoặc giảm giá trị kết luận. Chưa mở nguồn mới,
+không tự sửa Windows, chưa chốt bổ sung Phase 03/Phase 06.
+
 ## Latest correction — Live first-read workload · 2026-11-28
 
 The owner-requested Live reopen investigation reproduced RequestExchange timeout
@@ -24,7 +50,7 @@ Details: docs/PHASE04-HANDOFF.md and artifacts/live-worker-read-20261128/RESULT.
 Existing tags and post-restart logic retained; no push or new phase closure.
 
 
-**Current milestone — 2026-11-28:** Phase 01–05 v1 tags remain Conditional Complete within their documented scopes. Active work is Phase 04 maintenance depth on `feature/phase-04-maintenance-depth`: shared expanded Temp cleanup, Repair evidence/helper authentication and shared Startup/App navigation. The installed Release has now completed an owner-authorized CheckHealth-only run through the authenticated helper, with exit 0 and durable history. Cleaner/Startup related owned-fixture tests pass. Real repairs, existing-data deletion and broader platform qualification remain unverified; Windows Refresh now adds explicitly scoped DISM/SFC integrity checks and conditional repair through the existing Smart Optimize flow; integrated servicing is fixture-qualified only. No new tag or push. Dated entries below preserve historical evidence.
+**Current milestone — 2026-11-28:** Phase 01–05 v1 tags remain unchanged and Conditional Complete within their documented scopes. The owner additionally accepted Windows Refresh v1 after the scoped maintenance-depth work and Live fix `bcea04c`, with real inspection/restart evidence and explicit repair/deletion/compatibility limits. Active work now returns to a focused Phase 03 Diagnostics gap review on the existing branch. No new tag or push. Dated entries below preserve historical evidence; see the current owner decision above and docs/PHASE04-HANDOFF.md.
 
 Updated 2026-11-26 (Asia/Saigon). Phase 00 remains Conditional PASS. Phase 01 remains Conditional Complete. Phase 02 — Gaming Lab v1 is closed as Conditional Complete after owner UI acceptance and the focused Release review below. This is not 100% qualification, Private Beta PASS or Commercial Release. Phase 03 — System Diagnostics & Evidence Engine is Conditional Complete on feature/phase-03-diagnostics; Phase 02 closure remains unchanged. The nine product groups and Phase 00–06 roadmap remain intact. Dated entries below preserve historical evidence.
 

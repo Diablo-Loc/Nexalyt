@@ -1,5 +1,13 @@
 # Nexalyt status
 
+## Hướng hiện tại · 28/11/2026
+
+Chủ sản phẩm đã duyệt **Làm mới Windows v1 — Conditional Complete** sau bản sửa
+Live `bcea04c`. Phạm vi, bằng chứng và giới hạn ở [bàn giao Phase 04](PHASE04-HANDOFF.md);
+quyết định và bước tiếp theo ở [PROJECT_STATUS](../PROJECT_STATUS.md) và
+[roadmap](ROADMAP.md). Giữ mọi tag cũ, không tạo tag mới hoặc push. Tiếp theo rà
+phần còn thiếu thực sự của hai tab Phase 03, không tự chạy sửa/dọn Windows.
+
 See [PROJECT_STATUS](../PROJECT_STATUS.md) for the single current progress record and [Phase00 report](audit/PHASE00-REMEDIATION.md) for results/limitations. This compatibility entry point deliberately does not repeat mutable status or test totals.
 
 ## Phase 05C — verified runtime controls and Scheduled Tasks · 2026-11-27

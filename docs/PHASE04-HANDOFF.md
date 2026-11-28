@@ -1,5 +1,42 @@
 # Phase 04 — Safe System Maintenance v1
 
+## Chủ sản phẩm chốt Làm mới Windows v1 — 28/11/2026
+
+**Conditional Complete**, theo quyết định của chủ sản phẩm sau bản sửa Live
+`bcea04c`. Đây là phần hoàn thiện sâu của Phase 04, không thay/move tag cũ và không
+tạo tag mới. Các mục ghi In Progress/pending ở bên dưới là lịch sử tại thời điểm
+đó; quyết định này cùng bằng chứng mới nhất là trạng thái hiện tại.
+
+Phạm vi đã chốt: một nút mở xem trước phạm vi và xác nhận trước khi thay đổi;
+tái sử dụng Smart Optimize/Auto Maintenance hiện có để kiểm tra, chọn việc phù
+hợp, dọn Temp được phép, kiểm tra toàn vẹn và chỉ sửa khi có bằng chứng/phạm vi
+được duyệt; tiến trình, hủy khi khả thi, kết quả từng phần, lịch sử bảo vệ theo
+tài khoản và đối chiếu chỉ đọc sau khởi động. Không tự restart hay phát lại tác vụ.
+Bin/NVIDIA/startup/tweaks/services/power không được ngầm thêm vào lượt tiêu chuẩn.
+
+| Hạng mục | Bằng chứng được giữ | Giới hạn |
+| --- | --- | --- |
+| Một nút và kiểm tra Windows | EXE thật chạy ScanHealth + SFC /verifyonly; không phát hiện corruption, không gọi sửa | Chưa chứng minh sửa máy đang hỏng thật |
+| Temp và kiểm chứng dung lượng | Lượt thật0ứng viên/0tệpxóa/0byte; fixture Temp lồng xóa đúng8192byte, giữ đối chứng | Không phải bằng chứng dọn Temp cũ của người dùng; phạm vi/quota vẫn giới hạn |
+| Lịch sử và restart | Lượt chỉ kiểm tra riêng lưu Partial, restart thật, khôi phục việc đã làm/còn chờ; mở lại không tạo lượt trùng | Chưa kiểm chứng restart sau sửa thật, Fast Startup hoặc máy khác |
+| Diagnostics và lựa chọn tác vụ | Dùng quy tắc/nguồn hiện có; fixture kiểm tra dữ liệu thiếu, đồng ý, lỗi và nhánh sửa có điều kiện | Không có bằng chứng sửa mọi nguyên nhân chậm/lag hoặc tăng FPS |
+| Live mở lại | Hai lượt EXE cuối có dữ liệu, Pause exit0/cleanup hoàn tất; Release sạch/387kiểm thử liên quan pass | Chưa đủ chứng minh hết lỗi trên mọi driver hoặc chạy dài |
+
+Temp tự động chỉ chọn .tmp/.temp đủ tuổi30ngày trong phạm vi đã duyệt, tối đa
+4cấp thư mục con,5000mục/12giây kiểm kê,40tệp/256MiB mỗi lượt. Partial vẫn là
+Partial; dung lượng quan sát và dung lượng xác minh xóa là hai số khác nhau.
+Xóa vĩnh viễn không có Undo. Windows servicing không bị hủy cưỡng bức, không
+hứa Undo và không báo đã sửa chỉ từ exit0. Công việc còn chờ chỉ được báo lại.
+
+Không tuyên bố tương đương reset/cài mới, mọi lỗi đã hết hoặc máy nhanh hơn khi
+chưa đo. Nhánh sửa corruption thật, nhiều Windows/ngôn ngữ/OEM, nguồn cảm biến,
+độ bền/hiệu năng dài và lỗi hidden WPF history-grid giữ ở backlog; không phải
+điều kiện để tiếp tục mở rộng v1 bằng lệnh sửa/xóa đại trà. Các lượt thử cũ bị lỗi
+vẫn được giữ, không đổi thành pass. Bằng chứng cụ thể ở các mục ghi ngày bên dưới.
+
+Lượt chốt này chỉ sửa tài liệu/roadmap, không chạy lại dọn, repair, benchmark hay
+thay đổi Windows. Tiếp theo rà thiếu sót thực sự Phase 03; giữ UI và nguồn đã có.
+
 ## Live reopen correction — 2026-11-28
 
 Investigation reproduced the original intermittent RequestExchange deadline,
