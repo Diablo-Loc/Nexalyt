@@ -6,6 +6,11 @@ namespace Nexalyt.Desktop;
 public partial class PerformanceTuningView : UserControl
 {
     private readonly MaintenanceViewModel _model;
+    private void PageLayoutChanged(object sender, SizeChangedEventArgs args) { if (sender is Grid grid) { DeepStorageView.ArrangeWorkspace(grid); } }
+    private void TelemetryLayoutChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (sender is System.Windows.Controls.Primitives.UniformGrid panel) { panel.Columns = panel.ActualWidth < 820 ? 1 : 3; }
+    }
     internal PerformanceTuningView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; }
     private bool Confirm(string message, string title) => MessageBox.Show(Window.GetWindow(this), message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     private async void ReadTweaks(object sender, RoutedEventArgs e) => await _model.ReadTweaksAsync();

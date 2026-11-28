@@ -10,6 +10,20 @@ public partial class DeepStorageView : UserControl
     private UninstallerView? _uninstaller;
     private ServicesAutorunsView? _services;
     private PerformanceTuningView? _tuning;
+    // Presentation only: selected-item workspace stacks without changing task state.
+    internal static void ArrangeWorkspace(Grid layout, bool header = false)
+    {
+        if (layout.ColumnDefinitions.Count != 2 || layout.RowDefinitions.Count != 2 || layout.Children.Count < 2 ||
+            layout.Children[1] is not FrameworkElement detail) { return; }
+        var stacked = layout.ActualWidth < (header ? 850 : 980);
+        layout.ColumnDefinitions[0].Width = new GridLength(header ? 1 : 1.55, GridUnitType.Star);
+        layout.ColumnDefinitions[1].Width = stacked ? new GridLength(0) : header ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        Grid.SetColumn(detail, stacked ? 0 : 1); Grid.SetRow(detail, stacked ? 1 : 0);
+        detail.Margin = stacked ? new Thickness(0, 14, 0, 0) : new Thickness(14, 0, 0, 0);
+        if (header) { detail.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Right; }
+    }
+    private void HeaderLayoutChanged(object sender, SizeChangedEventArgs args) { if (sender is Grid grid) { ArrangeWorkspace(grid, true); } }
+    private void OpenSmartOptimize(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenAutoMaintenance(); } }
     private void ToolChanged(object sender, SelectionChangedEventArgs args)
     {
         if (_model is not null && ServicesTab is { IsSelected: true } && _services is null) { _services = new ServicesAutorunsView(_model); ServicesHost.Content = _services; }

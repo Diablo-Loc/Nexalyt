@@ -105,3 +105,29 @@ Then perform one short integrated functional review and seek v1 acceptance befor
 any Phase05 tag. CPU speed claims, broader Windows/OEM/game compatibility, endurance
 and unsupported future tuning belong to the backlog rather than blocking the
 supported v1 functions. No push.
+
+## Owner-review UI polish — 2026-11-28
+
+Phase05's Advanced Optimization view now uses a scoped navy/cyan/violet resource
+dictionary, wrapping tool navigation, consistent buttons/search/table/selection
+styles and accurate empty-list instructions. Storage retains a full-width ranked
+list; app/service/tweak tools use a responsive list-and-detail workspace, stacking
+on narrow windows. Advanced definitions, service profiles and recovery are grouped
+in expanders. CPU/RAM/GPU readings are grouped into real-data cards. The header
+opens the existing Windows Refresh page; it does not create another optimizer.
+
+All existing task bindings, Can* checks, selection bindings and event handlers were
+retained. Changes to code-behind only arrange presentation or navigate to existing
+pages. No ViewModel, executor, permissions, data contracts or system-tuning logic
+changed. The new theme is scoped to the Phase05 view; approved Phase01–04 styling
+is preserved. The source manifest explicitly includes the new resource dictionary.
+
+Release build: zero warnings/errors. Only build/source/binding-preservation checks
+were performed. Per owner request, no Computer Use, functional trial, benchmark or
+destructive test followed this polish. Runtime appearance and the final integrated
+review wait for owner UI approval. No Phase05 closure/tag/push.
+
+Installed UI DLL SHA-256:
+B60C92A65312F0EBAC5174D0CC4A1E688ADB298A8E8CD5778B535446305A4774.
+Local before-source copies and reviewed update receipt are retained in
+artifacts/phase05-ui-polish-20261128/.

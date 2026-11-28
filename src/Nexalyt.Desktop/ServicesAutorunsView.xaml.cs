@@ -6,6 +6,7 @@ namespace Nexalyt.Desktop;
 public partial class ServicesAutorunsView : UserControl
 {
     private readonly MaintenanceViewModel _model;
+    private void PageLayoutChanged(object sender, SizeChangedEventArgs args) { if (sender is Grid grid) { DeepStorageView.ArrangeWorkspace(grid); } }
     internal ServicesAutorunsView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; }
     private async void ReadServices(object sender, RoutedEventArgs e) => await _model.ReadServicesAsync();
     private async void ReadAutoruns(object sender, RoutedEventArgs e) => await _model.ReadAutorunsAsync();

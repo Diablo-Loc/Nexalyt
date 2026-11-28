@@ -105,6 +105,7 @@
     "src/Nexalyt.Desktop/app.manifest",
     "src/Nexalyt.Desktop/App.xaml",
     "src/Nexalyt.Desktop/Themes/Dashboard.xaml",
+    "src/Nexalyt.Desktop/Themes/ExpertOptimization.xaml",
     "src/Nexalyt.Desktop/AcerSensorSnapshot.cs",
     "src/Nexalyt.Desktop/App.xaml.cs",
     "src/Nexalyt.Desktop/DevelopmentLab.cs",

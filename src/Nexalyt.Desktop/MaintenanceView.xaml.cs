@@ -6,6 +6,7 @@ namespace Nexalyt.Desktop;
 public partial class MaintenanceView : UserControl
 {
     private readonly MaintenanceViewModel _model;
+    internal void ShowAutoMaintenance() => Sections.SelectedIndex = 0;
     internal MaintenanceView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += LoadAutoScope; }
     // View-only adaptation: stack the consent card on narrow windows, keep steps readable.
     private void RefreshLayoutChanged(object sender, SizeChangedEventArgs args)

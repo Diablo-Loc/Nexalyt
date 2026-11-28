@@ -7,6 +7,7 @@ public partial class UninstallerView : UserControl
 {
     private readonly MaintenanceViewModel _model;
     private readonly Func<CleanerPlan, bool> _confirm;
+    private void PageLayoutChanged(object sender, SizeChangedEventArgs args) { if (sender is Grid grid) { DeepStorageView.ArrangeWorkspace(grid); } }
     internal UninstallerView(MaintenanceViewModel model, Func<CleanerPlan, bool> confirm)
     {
         InitializeComponent(); _model = model; _confirm = confirm; DataContext = model;
