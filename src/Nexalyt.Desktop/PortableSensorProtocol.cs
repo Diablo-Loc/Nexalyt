@@ -5,6 +5,7 @@ namespace Nexalyt.Desktop;
 internal sealed record PortableSensorValue(string Device, string Hardware, string Kind, string Name, string Id, double? Value)
 {
     public string? RawId { get; init; }
+    public string? Reason { get; init; }
 }
 internal sealed record PortableSensorFrame(long Sequence, long SourceQpc, long CpuMs, long PrivateBytes, bool Elevated, string Status, PortableSensorValue[] Sensors)
 {
@@ -31,7 +32,12 @@ internal static class PortableSensorProtocol
             var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
             var value = ValidValue(sensor.Kind, sensor.Value) ? sensor.Value : null;
             partial |= value is null && sensor.Value is not null;
-            result.Add(sensor with { Id = "lhm:" + digest, RawId = sensor.Id, Value = value });
+            // An observed GPU package-power spike cannot be certified against a generic 3000W envelope.
+            // The original NVML source already checks the actual board limit; this extra source has no such reference.
+            var powerWithoutReference = sensor.Device.StartsWith("/gpu-", StringComparison.Ordinal) && sensor.Kind == "Power";
+            if (powerWithoutReference) { value = null; partial = true; }
+            result.Add(sensor with { Id = "lhm:" + digest, RawId = sensor.Id, Value = value,
+                Reason = powerWithoutReference ? "GpuPowerReferenceUnavailable" : null });
         }
         // Round-robin devices so a many-core CPU cannot fill the packet before GPU/board/storage.
         var devices = result.GroupBy(s => s.Device).Select(g => g.OrderBy(s => s.Kind is "Temperature" or "Power" ? 0 : 1).ToArray()).ToArray();
@@ -74,6 +80,7 @@ internal static class PortableSensorProtocol
             s is not null && s.Device is { Length: > 0 and <= 100 } && s.Hardware is { Length: > 0 and <= 160 } &&
             s.Name is { Length: > 0 and <= 100 } && s.Id is { Length: > 0 and <= 200 } &&
             (s.RawId is null || s.RawId.Length <= 200) &&
+            s.Reason is null or "GpuPowerReferenceUnavailable" &&
             ValidValue(s.Kind, s.Value)) &&
         frame.Sensors.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == frame.Sensors.Length;
 }

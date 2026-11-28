@@ -2,7 +2,7 @@ namespace Nexalyt.Desktop;
 
 // No paths, usernames, serials, raw exceptions, process IDs or credentials.
 // Included only when the user selects diagnostic metadata and reviews the package.
-internal sealed record SupportSources(string Live, string Sensors, int? SensorReadings, bool? Elevated, string? DeploymentFailure = null, string? SensorFailure = null, string? Memory = null);
+internal sealed record SupportSources(string Live, string Sensors, int? SensorReadings, bool? Elevated, string? DeploymentFailure = null, string? SensorFailure = null, string? Memory = null, string? GpuTemperature = null);
 internal static class SupportSourceState
 {
     private static SupportSources _current = new("NotStarted", "NotStarted", null, null);
@@ -13,11 +13,13 @@ internal static class SupportSourceState
             "DeploymentLinkRejected" or "DeploymentIntegrityMismatch" or "UnsupportedLaunchContext" or "DeploymentLayoutInvalid" or "DeploymentManifestInvalid";
         Volatile.Write(ref _current, Current with { DeploymentFailure = allowed ? code : "DeploymentVerificationFailed" });
     }
-    internal static void UpdateLive(string status)
+    internal static void UpdateLive(string status, string? gpuTemperature = null)
     {
         var safe = status switch { "Live" => "Live", "Đang khởi động" => "Starting", "Giám sát bị gián đoạn" => "Interrupted", "Đã tạm dừng" => "Paused", _ => "Unavailable" };
         var previous = Current;
-        Volatile.Write(ref _current, previous with { Live = safe });
+        var gpu = gpuTemperature is "Measured" or "GpuNvapiIntegrityRejected" or "GpuPciIdentityUnavailable" or "GpuNvapiInitializationFailed" or
+            "GpuPciIdentityMismatch" or "GpuNvapiReadFailed" or "GpuSensorUnsupported" or "GpuSensorAccessDenied" or "GpuValueInvalid" ? gpuTemperature : "Unavailable";
+        Volatile.Write(ref _current, previous with { Live = safe, GpuTemperature = gpu });
     }
     internal static void UpdateSensors(string code, PortableSensorFrame? frame = null)
     {

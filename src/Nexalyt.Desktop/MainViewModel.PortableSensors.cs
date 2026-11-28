@@ -77,7 +77,8 @@ public sealed partial class MainViewModel
                 : sensor.Device.StartsWith("/ram", StringComparison.Ordinal) || sensor.Device.StartsWith("/memory", StringComparison.Ordinal) ? "RAM"
                 : sensor.Device.StartsWith("/battery", StringComparison.Ordinal) ? "Pin và nguồn"
                 : "Cảm biến · " + sensor.Hardware + " · " + sensor.Device;
-            var row = AdvancedSensor(sensor.Name, sensor.Value, unit, "LibreHardwareMonitor 0.9.6 · " + (sensor.RawId ?? sensor.Id),
+            var row = AdvancedSensor(sensor.Name, sensor.Value, unit, "LibreHardwareMonitor 0.9.6 · " + (sensor.RawId ?? sensor.Id) +
+                (sensor.Reason == "GpuPowerReferenceUnavailable" ? " · Chưa có giới hạn công suất nguồn để xác minh; xem số đo NVML đã kiểm tra." : ""),
                 newSample, sensor.Id);
             AddRow(groups, group, row);
         }

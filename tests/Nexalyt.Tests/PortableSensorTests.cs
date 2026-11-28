@@ -15,6 +15,8 @@ public sealed class PortableSensorTests
         Assert.IsTrue(partial); Assert.HasCount(2, safe);
         Assert.AreNotEqual(safe[0].Id, safe[1].Id);
         Assert.AreEqual(first.Id, safe[0].RawId);
+        Assert.IsNull(safe[0].Value, "Extra GPU wattage must not bypass the original board-limit validation.");
+        Assert.AreEqual("GpuPowerReferenceUnavailable", safe[0].Reason);
         Assert.IsTrue(PortableSensorProtocol.IsValid(new(0, 100, 0, 32 * 1024 * 1024, true, "Partial", safe), 0, 0, 0, 200));
         var conflict = PortableSensorProtocol.Normalize([first, first with { Value = 99 }], out partial);
         Assert.IsTrue(partial); Assert.IsEmpty(conflict);

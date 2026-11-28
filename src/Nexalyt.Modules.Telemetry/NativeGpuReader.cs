@@ -50,7 +50,8 @@ internal sealed class NativeGpuReader(INativeGpuApi api, TimeProvider time, Meas
                 if (!PerformanceCounterReading.IsNativeGpu(raw.Kind) && !PerformanceCounterReading.IsCardSensor(raw.Kind) &&
                     !PerformanceCounterReading.IsEnvironmentSensor(raw.Kind) && !PerformanceCounterReading.IsBatterySensor(raw.Kind)) { throw new InvalidDataException("GpuKindInvalid"); }
                 var spec = PerformanceCounterReading.Specification(raw.Kind);
-                var reason = raw.Reason is null or "GpuSensorUnsupported" or "GpuSensorAccessDenied" or "GpuSensorUnavailable" or "GpuDeviceRemoved" or "GpuValueInvalid" or "GpuPowerReferenceUnavailable" or "ExternalSensorSourceUnavailable" or "ExternalSensorNotReported" or "ExternalSensorDataInvalid" or "BatteryNotReported" or
+                var reason = raw.Reason is null or "GpuSensorUnsupported" or "GpuSensorAccessDenied" or "GpuSensorUnavailable" or "GpuDeviceRemoved" or "GpuValueInvalid" or "GpuPowerReferenceUnavailable" or
+                    "GpuNvapiIntegrityRejected" or "GpuPciIdentityUnavailable" or "GpuNvapiInitializationFailed" or "GpuPciIdentityMismatch" or "GpuNvapiReadFailed" or "ExternalSensorSourceUnavailable" or "ExternalSensorNotReported" or "ExternalSensorDataInvalid" or "BatteryNotReported" or
                     "BatteryReadFailed" or "BatteryCapacityAboveDesign" or "AccessDenied"
                     ? raw.Reason : "GpuSensorUnavailable";
                 var quality = raw.Value is not null ? sourceQuality : reason == "GpuValueInvalid" ? MeasurementQuality.Invalid : MeasurementQuality.Unavailable;
@@ -100,6 +101,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
     }
     private bool _opened, _nvmlOpened, _disposed;
     private readonly Dictionary<string, NvidiaExtendedThermals> _nvidiaThermals = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _nvidiaThermalFailures = new(StringComparer.Ordinal);
     private bool _nvidiaThermalCleanupFailed;
     private GpuScalar[]? _battery;
     private long _batteryTick;
@@ -161,8 +163,9 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             status = nvmlDeviceGetTemperature(device, 0, out var temperature);
             var coreTemperature = TemperatureReading(alias, status, temperature);
             var mappedThermals = _nvidiaThermals.GetValueOrDefault(alias);
-            result.Add(coreTemperature.Value is null && mappedThermals?.TryReadCore(alias) is { } coreFallback
-                ? coreFallback : coreTemperature);
+            var coreFallback = coreTemperature.Value is null ? mappedThermals?.TryReadCore(alias) : null;
+            result.Add(coreFallback ?? (coreTemperature.Value is not null ? coreTemperature : coreTemperature with
+                { Reason = mappedThermals?.CoreFailure ?? _nvidiaThermalFailures.GetValueOrDefault(alias) ?? coreTemperature.Reason }));
             status = nvmlDeviceGetClockInfo(device, 0, out var core);
             Add(result, PerformanceCounterKind.NvidiaCoreClock, alias, status == 0 ? core : null, Reason(status));
             status = nvmlDeviceGetClockInfo(device, 2, out var clock);
@@ -488,9 +491,10 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                 _nvidia.Add((status == 0 ? device : 0, "nvml-gpu-" + index.ToString("D2", CultureInfo.InvariantCulture), Reason(status), maximumPower, name));
                 if (mapOverviewAdapters && status == 0 && device != 0)
                 {
-                    var thermals = NvidiaExtendedThermals.TryOpen(device, reviewedNvapiHash, token, out var cleanupFailed);
+                    var thermals = NvidiaExtendedThermals.TryOpen(device, reviewedNvapiHash, token, out var cleanupFailed, out var failure);
                     _nvidiaThermalCleanupFailed |= cleanupFailed;
                     if (thermals is not null) { _nvidiaThermals.Add(_nvidia[^1].Alias, thermals); }
+                    else { _nvidiaThermalFailures[_nvidia[^1].Alias] = failure; }
                 }
             }
         }
@@ -704,6 +708,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         private readonly ReadVoltageRail? _readVoltage;
         private LogicalFromPhysical? _logical;
         private ReadLogicalInfo? _logicalInfo;
+        internal string CoreFailure { get; private set; } = "GpuNvapiReadFailed";
 
         private NvidiaExtendedThermals(FileStream lease, nint gpu, ReadThermals? read, ReadCoreThermal? readCore, ReadVoltageRail? readVoltage, Control unload)
         {
@@ -722,12 +727,13 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
         private readonly int[] _coreSample = new int[17];
         private readonly uint[] _voltageSample = new uint[19];
 
-        internal static NvidiaExtendedThermals? TryOpen(nint nvmlDevice, string? reviewedHash, CancellationToken token, out bool cleanupFailed)
+        internal static NvidiaExtendedThermals? TryOpen(nint nvmlDevice, string? reviewedHash, CancellationToken token, out bool cleanupFailed, out string failure)
         {
             FileStream? held = null;
             Control? shutdown = null;
             var initialized = false;
             cleanupFailed = false;
+            failure = "GpuNvapiIntegrityRejected";
             try
             {
                 var path = Path.Combine(Environment.SystemDirectory, "nvapi64.dll");
@@ -740,11 +746,13 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                 { return null; }
 
                 token.ThrowIfCancellationRequested();
+                failure = "GpuPciIdentityUnavailable";
                 if (nvmlDeviceGetPciInfo_v3(nvmlDevice, out var nvml) != 0 ||
                     nvml.Domain != 0 || (nvml.DeviceId & 0xFFFF) != 0x10DE || nvml.Bus > 255 || nvml.Device > 31)
                 { return null; }
 
                 var init = Resolve<Control>(0x0150E828);
+                failure = "GpuNvapiInitializationFailed";
                 shutdown = Resolve<Control>(0xD22BDD7E);
                 var enumerate = Resolve<EnumerateGpu>(0xE5AC921F);
                 var pci = Resolve<ReadPci>(0x2DDFB66E);
@@ -755,6 +763,7 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                     bus is null || slot is null || core is null || init() != 0)
                 { return null; }
                 initialized = true;
+                failure = "GpuPciIdentityMismatch";
                 var handles = new nint[64];
                 if (enumerate(handles, out var count) != 0 || count is < 1 or > 64) { return null; }
                 nint matched = 0;
@@ -799,8 +808,9 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             if (_readCore is null) { return null; }
             Array.Clear(_coreSample);
             _coreSample[0] = 68 | (2 << 16);
-            if (_readCore(_gpu, 15, _coreSample) != 0) { return null; }
+            if (_readCore(_gpu, 15, _coreSample) != 0) { CoreFailure = "GpuNvapiReadFailed"; return null; }
             var temperature = DecodeNvidiaCoreTemperature(_coreSample);
+            CoreFailure = temperature is null ? "GpuValueInvalid" : "GpuNvapiReadFailed";
             return temperature is { } value ? new(PerformanceCounterKind.NvidiaNvapiCoreTemperature, alias, value) : null;
         }
 

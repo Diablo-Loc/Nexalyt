@@ -157,3 +157,19 @@ the already optional reviewed support metadata, without bus addresses or serials
 References: [NVIDIA public API header](https://github.com/NVIDIA/nvapi/blob/main/nvapi.h),
 [frozen LHM memory implementation](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/3d331e3370efb858411f19511373eff65a218701/LibreHardwareMonitorLib/Hardware/Memory),
 [frozen toolkit bus detection](https://github.com/Blacktempel/RAMSPDToolkit/blob/3b47b960e0830fef344624ad5e389675d5f0a1ce/RAMSPDToolkit/I2CSMBus/SMBusManager.cs).
+
+Installed GPU/RAM candidate01/source21cb8a4 verifies518 files and retained preferences;
+driver task deselected. Actual Home shows DIMM #0 and #2 temperatures56.3/55.8°C;
+the source labels are not verified physical slots. Separate LHM GPU rows show core55°C,
+hotspot64.34°C and junction76°C. Home's original GPU thermal source is still unavailable,
+so no cross-source name join is used to hide that gap. These observed samples are not
+calibrated accuracy proof, AMD/multi-GPU qualification or universal hardware support.
+
+An observed590W peak in the extra LHM GPU power source lacks board-limit verification.
+The follow-up omits that extra wattage with GpuPowerReferenceUnavailable rather than
+certifying it with a generic3000W envelope. The original board-limit-checked NVML power
+source remains in use. Clear the library's unused day-long history after each poll;
+Nexalyt's bounded chart/statistics retain their existing responsibilities. Fixed optional
+support codes distinguish public-NVAPI integrity, initialization, PCI mapping and read
+failure; no raw hardware identifiers or native error text enter reports.55 focused
+tests pass after this follow-up. The next full installed package must verify these changes.

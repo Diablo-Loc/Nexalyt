@@ -7,12 +7,12 @@ function Assert-NexalytNativeSource {
     # exact official interactive driver installer only after explicit user confirmation.
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
     $portablePins = @{
-        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '51BE59994A704C3D22ED916F89E455EFED60CADF9A7A57700C3B3384D2526DE2'
-        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'F2E30D46B220537EFE4FD1BA2985192B1FC67D9758C5B3FC952F783681871D9C'
+        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = 'ED00903B9920F2A49A2CE5590F2C2433C4FBB68C8FDBB145E14F8F825BA8440A'
+        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'DB31ABE70000E78B0DE1259294CD7C86BC212B2A2E78DDD836832F71525EC4AB'
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'B5E77BC11E07EF6542B0048877F972BC975F7F632DA8C0A58CDB1417976A2C5A'
         'src/Nexalyt.Desktop/PortableSensorSession.cs' = '22BEE74FAA92D31AF606222DCB2BC99C5DA8766A272B23418342C4158045E88B'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
-        'src/Nexalyt.SensorHost/Program.cs' = '792465BE956BDD8597189BDDC62C85E1248D8283F1BD11B7688BCFF62B18A181'
+        'src/Nexalyt.SensorHost/Program.cs' = '01774E81FF0A49A8A912E96AE9FC2792D2C06FED8ECF84B6E65E09FC1E2CD8A0'
     }
     if ($portablePins.ContainsKey($RelativePath)) {
         $canonicalPortable = $Content.Replace("`r`n", "`n")
@@ -269,7 +269,7 @@ function Assert-NexalytNativeSource {
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne '467D416D4C02EA79AE34C720FA939926B66C62B1543F66A2973E2494DD7FC4A5') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne 'C8AE98F1B54E77FB218701855F73788AD28C99B7A85AD2EBE7D4E8AD25A68B98') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }

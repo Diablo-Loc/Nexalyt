@@ -98,6 +98,8 @@ internal static class Program
             if (PortableSensorProtocol.Unit(kind) is null) { continue; }
             var value = sensor.Value is { } number ? (double?)number : null;
             result.Add(new(device, hardware.Name, kind, sensor.Name, sensor.Identifier.ToString(), value));
+            // Nexalyt owns bounded history/statistics; discard the library's separate day-long history.
+            sensor.ClearValues();
         }
         foreach (var child in hardware.SubHardware) { Collect(child, device, result); }
     }

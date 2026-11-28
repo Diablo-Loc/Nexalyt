@@ -320,6 +320,10 @@ public sealed partial class MainViewModel
         "GpuValueInvalid" => "Giá trị nguồn trả về không hợp lệ.",
         "GpuPowerReferenceUnavailable" => "Không đọc được giới hạn của nguồn để kiểm tra số đo công suất.",
         "GpuSensorUnsupported" => "Driver không cung cấp chỉ số này qua nguồn đang dùng.",
+        "GpuNvapiIntegrityRejected" => "Thư viện cảm biến NVIDIA chưa vượt qua kiểm tra toàn vẹn.",
+        "GpuPciIdentityUnavailable" or "GpuPciIdentityMismatch" => "Chưa xác minh được cảm biến với đúng GPU vật lý; không ghép theo tên hoặc thứ tự.",
+        "GpuNvapiInitializationFailed" => "Nguồn cảm biến NVIDIA chưa khởi tạo được trong ngữ cảnh hiện tại.",
+        "GpuNvapiReadFailed" => "Nguồn NVIDIA chưa trả số đo nhiệt hợp lệ cho GPU đã đối chiếu.",
         null when FindOverviewGpuCounter(kind) is { Observation.Measurement.Value: not null } row => $"Nguồn {row.Observation.Measurement.Source} · số đo của GPU đang chọn.",
         _ when _counterError == "CounterSourceExpired" => "Số đo trước đã hết hạn.",
         _ when LiveIndicator != "Live" => "Chưa có mẫu Live.",
@@ -330,6 +334,8 @@ public sealed partial class MainViewModel
         GpuValue(PerformanceCounterKind.NvidiaNvapiCoreTemperature).HasValue
             ? PerformanceCounterKind.NvidiaNvapiCoreTemperature : PerformanceCounterKind.NvidiaTemperature;
     public string OverviewGpuThermalHint => IntelUhdHint("temperature") ?? GpuSensorHint(OverviewNvidiaTemperatureKind);
+    internal string OverviewGpuTemperatureState => FindOverviewGpuCounter(OverviewNvidiaTemperatureKind)?.Observation.Measurement is { } reading
+        ? reading.Value is not null ? "Measured" : reading.Reason ?? "Unavailable" : "Unavailable";
     public string OverviewGpuPowerHint => IntelUhdHint("power") ?? GpuSensorHint(PerformanceCounterKind.NvidiaPower);
     public string OverviewGpuTemperature => IntelUhdText("temperature") ?? FormatGpuValue(OverviewNvidiaTemperatureKind, "°C");
     public string OverviewGpuPower => IntelUhdText("power") ?? FormatGpuValue(PerformanceCounterKind.NvidiaPower, "W");
