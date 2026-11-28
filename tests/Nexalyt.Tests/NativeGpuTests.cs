@@ -11,6 +11,29 @@ namespace Nexalyt.Tests;
 public sealed class NativeGpuTests
 {
     [TestMethod]
+    public async Task OverviewDisplaysMappedNvapiTemperatureWhenNvmlHasNoTemperatureRow()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(nvapiTemperature: true));
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        Assert.AreEqual("55 °C", model.OverviewGpuTemperature);
+        Assert.AreEqual<ulong?>(0x12345678, model.CounterRows.Single(row => row.Observation.Kind == PerformanceCounterKind.NvidiaNvapiCoreTemperature).Observation.AdapterLuid);
+    }
+
+    [TestMethod]
+    public void PciMappedNvapiCoreTemperatureRetainsItsLuidAndMeasuredValue()
+    {
+        using var reader = new NativeGpuReader(new SuppliedApi([
+            new(PerformanceCounterKind.NvidiaNvapiCoreTemperature, "nvml-gpu-00", 55, AdapterLuid: 0x12345678),
+            new(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", 10, AdapterLuid: 0x12345678)]), TimeProvider.System, MeasurementQuality.Synthetic);
+        var frame = reader.Capture(Guid.NewGuid(), "fixture", 0, default);
+        Assert.AreEqual(55d, frame.Readings[0].Measurement.Value);
+        Assert.AreEqual<ulong?>(0x12345678, frame.Readings[0].AdapterLuid);
+        Assert.AreEqual(MeasurementQuality.Synthetic, frame.Readings[0].Measurement.Quality);
+        Assert.ThrowsExactly<ArgumentException>(() => new PerformanceCounterReading(PerformanceCounterKind.NvidiaNvapiCoreTemperature,
+            "nvml-gpu-00", frame.Readings[0].Measurement, adapterLuid: 0));
+    }
+
+    [TestMethod]
     public void FixedGpuSourceFailuresSurviveTheCounterContractWithoutDroppingOtherReadings()
     {
         foreach (var reason in new[] { "GpuNvapiIntegrityRejected", "GpuPciIdentityUnavailable", "GpuNvapiInitializationFailed", "GpuPciIdentityMismatch", "GpuNvapiReadFailed" })
@@ -311,7 +334,7 @@ public sealed class NativeGpuTests
 
     private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false, int dimmCount = 0,
         bool firstGpuUnavailable = false, bool intelOnly = false, bool includeIntelLuid = false,
-        WindowsDiskStatus[]? disks = null, IReadOnlyList<MetricCapability>? catalog = null) : IObservationProvider, IPerformanceCounterSnapshotProvider, IStorageHealthSnapshotProvider
+        WindowsDiskStatus[]? disks = null, IReadOnlyList<MetricCapability>? catalog = null, bool nvapiTemperature = false) : IObservationProvider, IPerformanceCounterSnapshotProvider, IStorageHealthSnapshotProvider
     {
         public string Id => "fixture/gpu";
         public IReadOnlyList<MetricCapability> Capabilities { get; } = catalog ?? [new("cpu.utilization", "%", "fixture", "fixture")];
@@ -357,6 +380,11 @@ public sealed class NativeGpuTests
             {
                 readings.RemoveAll(reading => reading.Alias.StartsWith("nvml-", StringComparison.Ordinal) ||
                     reading.Alias == "dxcore-gpu-01");
+            }
+            if (nvapiTemperature)
+            {
+                readings.RemoveAll(reading => reading.Kind == PerformanceCounterKind.NvidiaTemperature);
+                readings.Add(Reading(PerformanceCounterKind.NvidiaNvapiCoreTemperature, "nvml-gpu-00", 55, adapterLuid: 0x12345678));
             }
             if (dimmCount > 0)
             {

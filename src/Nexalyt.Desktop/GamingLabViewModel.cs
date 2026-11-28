@@ -834,7 +834,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Gpu = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuEngineLoad),
             VramUsed = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterDedicatedBytes) / 1073741824d,
             VramTotal = Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuDedicatedCapacity) / 1073741824d,
-            GpuTemperature = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature),
+            GpuTemperature = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaNvapiCoreTemperature) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature),
             GpuPower = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaPower),
             GpuClockMhz = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaCoreClock),
         };

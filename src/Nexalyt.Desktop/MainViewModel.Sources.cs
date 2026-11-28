@@ -331,7 +331,8 @@ public sealed partial class MainViewModel
         _ => "Nguồn NVIDIA chưa trả mẫu hợp lệ.",
     };
     private PerformanceCounterKind OverviewNvidiaTemperatureKind =>
-        GpuValue(PerformanceCounterKind.NvidiaNvapiCoreTemperature).HasValue
+        GpuValue(PerformanceCounterKind.NvidiaNvapiCoreTemperature).HasValue ||
+        FindOverviewGpuCounter(PerformanceCounterKind.NvidiaTemperature) is null && FindOverviewGpuCounter(PerformanceCounterKind.NvidiaNvapiCoreTemperature) is not null
             ? PerformanceCounterKind.NvidiaNvapiCoreTemperature : PerformanceCounterKind.NvidiaTemperature;
     public string OverviewGpuThermalHint => IntelUhdHint("temperature") ?? GpuSensorHint(OverviewNvidiaTemperatureKind);
     internal string OverviewGpuTemperatureState => FindOverviewGpuCounter(OverviewNvidiaTemperatureKind)?.Observation.Measurement is { } reading
@@ -522,7 +523,8 @@ public sealed partial class MainViewModel
                     case PerformanceCounterKind.NvidiaCoreClock: gpuClock = value; break;
                     case PerformanceCounterKind.WindowsCpuReportedClock: cpuReportedClock = value; break;
                     case PerformanceCounterKind.WindowsPdhReportedFrequency when value > 0: cpuPdhClock = value; break;
-                    case PerformanceCounterKind.NvidiaTemperature: gpuTemperature = value; break;
+                    case PerformanceCounterKind.NvidiaTemperature:
+                    case PerformanceCounterKind.NvidiaNvapiCoreTemperature: gpuTemperature = value; break;
                     case PerformanceCounterKind.NvidiaPower: gpuPower = value; break;
                     case PerformanceCounterKind.OverviewAdapterGpuLoad: pdhGpu = value; break;
                     case PerformanceCounterKind.OverviewAdapterDedicatedBytes:

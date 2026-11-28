@@ -188,7 +188,7 @@ public sealed class PerformanceCounterReading
         { throw new ArgumentException("InvalidCounterAdapterName", nameof(adapterName)); }
         if (adapterLuid is not null && (adapterLuid == 0 || !(kind == PerformanceCounterKind.WindowsGpuIntegratedRole && measurement.Value is 0 or 1 ||
                 kind is PerformanceCounterKind.NvidiaUtilization or PerformanceCounterKind.NvidiaMemoryTotal or PerformanceCounterKind.NvidiaMemoryUsed or
-                    PerformanceCounterKind.NvidiaTemperature or PerformanceCounterKind.NvidiaCoreClock or PerformanceCounterKind.NvidiaMemoryClock or
+                    PerformanceCounterKind.NvidiaTemperature or PerformanceCounterKind.NvidiaNvapiCoreTemperature or PerformanceCounterKind.NvidiaCoreClock or PerformanceCounterKind.NvidiaMemoryClock or
                     PerformanceCounterKind.NvidiaPower or PerformanceCounterKind.NvidiaMemoryActivity or PerformanceCounterKind.NvidiaHotspotTemperature or
                     PerformanceCounterKind.NvidiaMemoryJunctionTemperature or PerformanceCounterKind.NvidiaMemoryTemperature or PerformanceCounterKind.NvidiaFanRpm or PerformanceCounterKind.NvidiaCoreVoltage)))
         { throw new ArgumentException("InvalidIntegratedAdapterLuid", nameof(adapterLuid)); }
