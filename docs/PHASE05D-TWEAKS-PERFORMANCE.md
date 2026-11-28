@@ -1,5 +1,10 @@
 # Phase 05D — Tweaks & Performance
 
+**Owner acceptance update — 2026-11-28:** Phase 05 v1 is Conditional Complete in
+its supported scope. See [handoff and limits](PHASE05-HANDOFF.md). Pending/open
+statements in the dated increment history below are retained as historical context;
+this decision supersedes the overall phase status, not its evidence limits.
+
 Updated 2026-11-28. 05D v1 is Conditional Complete within the supported library,
 preview, consent, apply/readback and conditional recovery scope; Phase 05 stays open.
 

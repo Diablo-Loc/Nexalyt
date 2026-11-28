@@ -26,3 +26,13 @@ Evidence directory: `artifacts/phase04-final-closure-20261127/`. Four original i
 - Saved Temp consent does not grant other task classes. Extending automation requires explicit task-specific consent and the same existing pipeline; no second engine.
 
 Phase 01–03 tags are preserved. No push. Phase 05 has not started; RAM optimization, tweaks, services and power plans remain deferred until separately scoped by the owner.
+
+## Follow-up direction — 2026-11-28
+
+The owner subsequently accepted Phase05 Advanced Optimization v1 Conditional
+Complete and directed the next development work back to Phase04 depth. The
+Phase04 tag and original handoff/evidence above remain unchanged. Reuse shared
+Cleaner/Repair/Startup/history and Windows Refresh/Smart Optimize rather than
+creating duplicate tools. Initial follow-up is read-only/owned-fixture gap review;
+real cleanup/repair/system changes still need scoped consent. Current roadmap:
+[ROADMAP](ROADMAP.md); Phase05 checkpoint: [handoff](PHASE05-HANDOFF.md).

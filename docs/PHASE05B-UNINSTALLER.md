@@ -1,5 +1,10 @@
 # Phase 05B — Advanced Uninstaller increment
 
+**Owner acceptance update — 2026-11-28:** Phase 05 v1 is Conditional Complete in
+its supported scope. See [handoff and limits](PHASE05-HANDOFF.md). Pending/open
+statements in the dated increment history below are retained as historical context;
+this decision supersedes the overall phase status, not its evidence limits.
+
 Status: implemented increment, not Phase 05 closure. Lives in Tối ưu chuyên sâu next to Deep Storage. Phase 04's approved pages, startup mutation and fixed Windows servicing remain intact. No paid dependency or external source code; no new native import/driver, app elevation or arbitrary executable launch.
 
 Current v1 summary (2026-11-28): supported-scope delivery includes streamed,

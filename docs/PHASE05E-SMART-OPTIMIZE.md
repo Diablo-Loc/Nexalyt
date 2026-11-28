@@ -1,5 +1,10 @@
 # Phase 05E — Smart Optimize v1 functional handoff
 
+**Owner acceptance update — 2026-11-28:** Phase 05 v1 is Conditional Complete in
+its supported scope. See [handoff and limits](PHASE05-HANDOFF.md). Pending/open
+statements in the dated increment history below are retained as historical context;
+this decision supersedes the overall phase status, not its evidence limits.
+
 Updated 2026-11-28. Functional delivery and owner-approved UI are in final review.
 Earlier polish instructions below are historical and superseded by the accepted
 UI section. Phase 05 is not tagged, pushed or finally accepted by this handoff.

@@ -21,3 +21,12 @@ not tagged or accepted. The current cross-module table and final qualification a
 in [Phase 05 functional review](PHASE05-FUNCTIONAL-REVIEW.md). Earlier incremental
 status paragraphs are historical. The owner alone will decide Conditional Complete;
 no Phase 05 tag/push or Phase 01–04 tag change is authorized by this review.
+
+## Current owner decision — Phase 05 v1 Conditional Complete · 2026-11-28
+
+The owner accepted supported v1 and the recorded conditions and authorized the
+local tag `phase05-advanced-optimization-v1-conditional-complete`. This supersedes
+the pending final-review status above. See [completion handoff](PHASE05-HANDOFF.md)
+and [roadmap](ROADMAP.md). Existing Phase01–04 tags remain unchanged; no push.
+Next active work returns to Phase04 maintenance depth, with existing consent and
+safety boundaries. This does not start Phase06 or grant real system mutations.

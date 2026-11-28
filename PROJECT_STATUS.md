@@ -1064,3 +1064,27 @@ artifacts/phase05-v1-final-review-20261128. Module summaries/README now distingu
 current scope from historical increments. Ready to present supported v1 for owner
 Conditional Complete approval, not a100% universal optimization guarantee. Phase05
 remains In Progress pending that decision; no tag/push, Phase01–04 tags unchanged.
+
+## Owner acceptance — Phase 05 v1 Conditional Complete (2026-11-28)
+
+The owner explicitly accepted the supported v1 scope, requested the completion tag
+and preserved all existing tags/no push. Phase 05 v1 is now Conditional Complete;
+this supersedes earlier pending/In Progress phase statuses, not evidence limits.
+Canonical handoff: docs/PHASE05-HANDOFF.md. Functional source remains28acb26;
+completion commit is documentation-only. Verified Release DLL SHA-256 remains
+DDFF0E5CB42427F3F865C672D16E3971B43B0FB7622BCBB0257C6A38BD03112B.
+
+Accepted conditions: actual UAC refusal/disconnect/timeout unqualified (both manual
+attempts accepted); new DC effects and Fast Startup boot behavior untested; broad
+Windows/OEM/game/driver/storage/ACL coverage and endurance/resource budgets open;
+bounded storage/checkpoint/uninstall/autorun scopes; no universal Expert/Revo parity,
+FPS gain, arbitrary tweaks or blanket Undo. Existing guards and per-action consent
+remain mandatory. Historical failed evidence and correct-build test distinctions
+remain intact. This is not Commercial Release acceptance.
+
+Tag authorized: phase05-advanced-optimization-v1-conditional-complete at this
+completion documentation commit. No Phase01–04 tag moved/deleted, no push.
+Next active direction: return to Phase04 depth, preserving approved UI and shared
+Cleaner/Repair/Startup/history/automation. Start by reviewing useful remaining
+maintenance gaps with read-only/owned-fixture checks; no real destructive/repair/
+system changes are authorized merely by closing Phase05. No Phase06 work starts.

@@ -1,5 +1,10 @@
 # Phase 05C — Services & Autoruns
 
+**Owner acceptance update — 2026-11-28:** Phase 05 v1 is Conditional Complete in
+its supported scope. See [handoff and limits](PHASE05-HANDOFF.md). Pending/open
+statements in the dated increment history below are retained as historical context;
+this decision supersedes the overall phase status, not its evidence limits.
+
 Current v1 summary (2026-11-28): the supported-scope 05C v1 closure below includes
 Start/Stop, dependency/trigger checks, selected HKCU Run and current-user task
 toggle/recovery, executable user-curated Balanced/Gaming profiles and the verified

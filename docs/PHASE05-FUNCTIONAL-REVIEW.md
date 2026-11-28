@@ -1,9 +1,10 @@
 # Phase 05 — functional-depth review (2026-11-28)
 
-Current status: Phase 05 v1 is in final review, awaiting owner acceptance. UI is
-approved. The table below is current; dated increment sections retain historical
-evidence and are superseded by later qualification notes where stated. No Phase 05
-tag/push, Phase 01–04 tag change, new collector or duplicate optimizer engine.
+**Current status: Phase 05 v1 — Conditional Complete, owner accepted 2026-11-28.**
+See [completion handoff and carried limits](PHASE05-HANDOFF.md). Dated increment
+sections below preserve their original evidence, including earlier pending/in-progress
+status; this owner decision supersedes those statuses without rewriting the results.
+No push; existing Phase 01–04 tags unchanged. Next work returns to Phase 04 depth.
 
 | Module | Working scope retained | Important limits / next functional work |
 | --- | --- | --- |
