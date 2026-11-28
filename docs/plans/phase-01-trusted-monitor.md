@@ -1,5 +1,10 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Owner acceptance — 2026-11-28
+
+Owner accepted functional source 2a68e7a as Phase 01 v1 Conditional Complete. New annotated tag phase01-trusted-monitor-v1-conditional-complete marks the documentation-only completion; the old RC tag remains unchanged. Scope, evidence and limitations: [PHASE01-HANDOFF](../PHASE01-HANDOFF.md). No new test/native run or support claim at closure. Per subsequent owner steering, remaining secondary UI polish precedes Phase 06 execution. No push.
+
+
 ## Current owner depth delivery — 2026-11-28
 
 Implemented the four latest owner-reviewed priorities without changing old milestones: exact game PID/birth priority within128 CPU reads, rotating bounded background coverage and retained baselines; source read windows and pipe-receipt timing (explicitly not native Intel/DIMM acquisition); PCI/logical OS LUID/DXCore qualified GPU mapping; adjacent resource CPU intervals with partial coverage/lower bounds and unchanged guard thresholds.242 focused tests pass; actual Explorer Release Live/Pause/Close normal, worker exit0. Full latest receipts/limits/readiness are in PROJECT_STATUS and artifacts/phase01-depth-20261128. No automatic Phase01 closure/tag or push. The older plan below remains historical evidence, not a renewed acceptance checklist.

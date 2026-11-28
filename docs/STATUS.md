@@ -1,5 +1,12 @@
 # Nexalyt status
 
+## Phase 01 v1 đã chốt · 28/11/2026
+
+Chủ sản phẩm đã duyệt source 2a68e7a: **Conditional Complete**. Tag bổ sung phase01-trusted-monitor-v1-conditional-complete trỏ commit tài liệu chốt; giữ nguyên tag cũ. Phạm vi và giới hạn ở [bàn giao Phase 01](PHASE01-HANDOFF.md). Không tuyên bố phủ phần cứng chưa kiểm chứng, không push.
+
+Theo chỉ đạo mới nhất, rà/polish các UI phụ trước khi triển khai Phase 06. Giữ các màn đã duyệt và backend/capture. Phase 06 Final Integration & Release hiện được xếp sau lượt UI này; định hướng ngắn ở [release plan](RELEASE-CHECKLIST.md).
+
+
 ## Phase 01 — bàn giao nâng độ đúng · 28/11/2026
 
 Đã triển khai bốn điểm đã duyệt: ưu tiên đúng tiến trình game, giữ mốc/cửa sổ đo nguồn, nối GPU bằng định danh có kiểm chứng và sửa phép tính guard khi helper mới xuất hiện/mất mẫu. Giữ UI, capture, topology Intel và mọi tag cũ. Release sạch;242 kiểm thử liên quan pass, có đọc chỉ đọc tiến trình của lượt thử. Live thật có dữ liệu, Pause/Close bình thường, worker exit0/không chờ cleanup; cửa sổ đo19,2s dùng0,553% tổng năng lựcCPU và151,11MiB private. Không coi đây là bằng chứng phiên dài hay tăng hiệu năng. Chi tiết và giới hạn ở PROJECT_STATUS. Sẵn sàng chủ sản phẩm xem xét Conditional Complete v1; chưa tự chốt/tag, không push.

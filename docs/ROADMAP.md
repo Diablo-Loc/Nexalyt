@@ -1,5 +1,14 @@
 # Roadmap Nexalyt — Phase 00–06
 
+## Quyết định hiện tại · 28/11/2026
+
+**Phase 01 v1 — Conditional Complete**, chủ sản phẩm duyệt source 2a68e7a. Tag mới phase01-trusted-monitor-v1-conditional-complete trên commit tài liệu chốt; giữ mọi tag cũ. Xem [bàn giao](PHASE01-HANDOFF.md) cho điều kiện thực tế. Không push hoặc phát hành 1.0.
+
+**Trước Phase 06:** hoàn thiện UI phụ còn chưa polish riêng: Settings, History/Recovery/Recording, Reports/About, hộp thoại và trạng thái trống/lỗi. Giữ các màn chính đã duyệt, backend và capture; mở Release để chủ sản phẩm xem.
+
+**Phase 06 — Final Integration & Release (queued):** 06A đóng gói/cài-gỡ/cập nhật đầy đủ và nhất quán artifact/runtime; 06B quyền Windows/dữ liệu/khôi phục và kết nối module; 06C hiệu suất/ổn định/tương thích sử dụng thực tế; 06D candidate 1.0, thông tin giới hạn, license/signing và chủ sản phẩm quyết định phát hành. Tận dụng code hiện có, không nhóm tính năng lớn mới hoặc thiết kế lại UI. Thay đổi/xóa dữ liệu Windows thật vẫn cần phạm vi được duyệt. Chi tiết ở [release plan](RELEASE-CHECKLIST.md). Các hướng chuyển phase bên dưới là lịch sử.
+
+
 ## Phase 01 — chờ chủ sản phẩm nhận bàn giao · 28/11/2026
 
 Bốn ưu tiên độ đúng đã triển khai trên UI/capture hiện có: tiến trình game ngoài topRAM, timestamp nguồn và cửa sổCPU, GPU cùng adapter và guard ghép đúng cặpCPU.242 kiểm thử liên quan pass, Release sạch, Live/Pause/Close thật bình thường. Không còn blocker phát hiện trong phạm vi lượt này; đề xuất giữ mức Conditional Complete v1 sau khi chủ sản phẩm duyệt bàn giao. Chưa đổi/tạo tag hoặc push. Phiên game15–60phút, phần cứng/driver khác, sleep/resume/endurance, nguồn cảm biến không khả dụng và giờ đo gốc Intel còn là giới hạn cần ghi nhận; không mở nghiên cứu hay collector mới chỉ để tuyên bố bao phủ mọi máy.

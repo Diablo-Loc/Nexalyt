@@ -14,6 +14,7 @@
     "tests/Nexalyt.Tests/AppGpuPreferenceTests.cs",
     "src/Nexalyt.Desktop/OwnedMachineGpuTrial.cs",
     "src/Nexalyt.Desktop/RealGpuHklmEffectTrial.cs",
+    "docs/PHASE01-HANDOFF.md",
     "docs/PHASE05-HANDOFF.md",
     "AGENTS.md",
     "config/brand.json",

@@ -1,5 +1,23 @@
 # Phase 06 release readiness — chưa hoàn tất
 
+## Initial integration review and order — 28/11/2026
+
+Phase 01–05 are Conditional Complete within recorded scopes, not Nexalyt 1.0 release qualification. Owner authorized Phase 06 direction, then requested secondary UI polish first. **Phase 06 execution is queued until that UI review.** This review reads existing code/docs/receipts; no new install/uninstall, system change, long test or module feature.
+
+| Order | Practical work | Source finding / gap |
+| --- | --- | --- |
+| 06A — Installable Release | One complete install/update/uninstall path, matching worker/catalog and required optional capture/sensor helpers; prerequisites/notices; fresh install/update/rollback/uninstall preserving user data. | package-preview.ps1 validates 14 core files and optional capture files but is not a complete installer. Exact .NET 10.0.15 / rollForward Disable is required; current version is 0.2.0-preview.2. Recent stale worker files correctly blocked Live: eliminate mixed manual copies without relaxing trust/source pins. |
+| 06B — Permissions and data | Normal Explorer/shortcut standard-user run, scoped UAC/cancel/fault/exit, module handoff, benchmark save/open, protected Gemini preferences, history/recovery and pending post-restart verification. | Existing executors/history/DPAPI retained. Keep UntrustedWriter explicit, no ACL/security relaxation. Actual UAC refusal/disconnect/timeout, disk-full/corruption/migration and preserve/remove app-data choices need targeted evidence. Never automatically replay a system-changing action. |
+| 06C — Daily use | Representative navigation/Live/capture/save/reopen/Pause/Close and helper cleanup on one candidate; owner 15–60-minute game run plus targeted resume/platform cases; fix demonstrated resource issues. | Existing 19.2-second 0.553% capacity CPU / 151.11 MiB private is not endurance/overhead/all-machine proof. Board/driver digests and Intel topology limit sensors. No repeated stress/benchmarks for attractive results. |
+| 06D — Reviewable 1.0 | Reconcile help/version/scope, reproducible package/hashes, SBOM/notices, signing, privacy/recovery limits and short report; owner approval of exact artifact. | License/legal owner/EULA/signing/support decisions remain open. No fabricated human approval, auto-publication/push or universal hardware-support claim. |
+
+Start with 06A after UI approval; reuse existing packaging/trust code and module architecture. Fix actual blockers, keep future features in backlog rather than starting large new groups.
+
+## Secondary UI review before 06A
+
+Source audit located older mixed-language Settings/About in MainWindow.xaml, GeminiSettingsView, combined History/Recording/Maintenance recovery, Reports and programmatic dialogs. Review shared styles, scrolling/small windows, keyboard/focus and honest loading/empty/error states. Preserve approved Gaming Lab, Diagnostics, Maintenance and Expert layouts; do not invent reporting capabilities or a second navigation system.
+
+
 Đây là điều kiện tương lai, không là lệnh phát hành. Chỉ source starter được bàn giao Phase 00.
 
 - Requirements traceability, test reports, no unexplained skipped/failing tests, independent module reviews.

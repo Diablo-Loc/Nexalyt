@@ -1,5 +1,10 @@
 # Nexalyt handoff
 
+## Current handoff — 2026-11-28
+
+Phase 01 v1 accepted at functional source 2a68e7a; annotated completion tag phase01-trusted-monitor-v1-conditional-complete, historical tags preserved. [PHASE01-HANDOFF](PHASE01-HANDOFF.md) and PROJECT_STATUS govern current scope. Next: remaining secondary UI polish before Phase 06 execution; preserve approved primary views/backend/capture. Phase 06 integration/release plan is queued in RELEASE-CHECKLIST.md. Earlier Phase 01-only authorization below is historical, not current restriction or permission for Windows changes. No push.
+
+
 Open D:\HocTap\18_NEXALYT\Nexalyt. Read [AGENTS](../AGENTS.md), [PROJECT_STATUS](../PROJECT_STATUS.md), [source of truth](SOURCE-OF-TRUTH.md), [finding ledger](audit/PHASE00-FINDINGS.md), SAFETY and QUALITY-GATES. Do not infer authority from a passing build, historical prompt or repository config. Existing project sandbox/network/trust settings remain unchanged; no global settings or full-access grant is requested.
 
 ## Short prompt

@@ -1,5 +1,14 @@
 # Nexalyt — current progress
 
+## Owner acceptance and next work — 28/11/2026
+
+The owner formally accepted Phase 01 v1 **Conditional Complete** at functional commit 2a68e7a. The documentation-only completion is tagged phase01-trusted-monitor-v1-conditional-complete; all historical tags remain unchanged. Supported scope, real evidence and carried conditions are recorded in [PHASE01-HANDOFF](docs/PHASE01-HANDOFF.md). No new source, hardware qualification, test run or release claim is implied by closure. No push.
+
+**Immediate work:** the owner subsequently requested completing remaining secondary UI before Phase 06 execution. Preserve the approved main screens and all backend/capture behavior. Review Settings, history/recovery/recordings, Reports/About, shared dialogs and empty/error states; polish only outstanding pieces and open Release for owner review. No new feature group or long test loop.
+
+**Phase 06 — Final Integration & Release is queued.** Initial source review finds an exact framework-dependent .NET 10.0.15 runtime, separate hash-bound collector and optional capture/sensor helpers, and a preview packager rather than a complete install/update/uninstall workflow. These integration, permissions, data and daily-stability obligations need work before claiming Nexalyt 1.0 readiness. See docs/RELEASE-CHECKLIST.md. Earlier pending-acceptance/phase directions below are historical and superseded by this decision.
+
+
 ## Phase 01 depth handoff — 28/11/2026
 
 Four reviewed priorities implemented: game process priority/coverage, source sample timing, qualified GPU adapter identity, and resource-guard interval arithmetic. UI layout, PresentMon capture, existing thresholds/deadlines, Intel topology and historical tags preserved. No Windows configuration changes.
