@@ -1,12 +1,120 @@
 using Nexalyt.Contracts;
 using Nexalyt.Desktop;
 using Nexalyt.Domain;
+using Nexalyt.Modules.Telemetry.Gaming;
+using System.Diagnostics;
 
 namespace Nexalyt.Tests;
 
 [TestClass]
 public sealed class DiagnosticsTests
 {
+    [TestMethod]
+    public void RecurrenceSeparatesModulesCodesProvidersAndExcludesFutureOrOutsideCoverage()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var crash = new WindowsDiagnosticEvent(now.AddMinutes(-1), "Application", "Application Error", 1000)
+        { Application = "game.exe", Module = "a.dll", ErrorCode = "0xC0000005" };
+        var batch = new DiagnosticEventBatch([crash, crash with { At = now.AddMinutes(-2), Application = "GAME.EXE" },
+            crash with { Module = "b.dll" }, crash with { ErrorCode = "0x80000003" },
+            crash with { Module = null, ErrorCode = null }, crash with { At = now.AddHours(1) },
+            crash with { At = now.AddDays(-10) }], "fixture partial")
+        { WindowStartUtc = now.AddDays(-7), WindowEndUtc = now, Truncated = true };
+        var findings = DiagnosticsAnalysis.System([], batch, now);
+        var apps = findings.Where(f => f.Rule.StartsWith("WIN-", StringComparison.Ordinal)).ToArray();
+        Assert.AreEqual(4, apps.Length); Assert.AreEqual(4, apps.Select(f => f.Rule).Distinct().Count());
+        Assert.AreEqual(4, apps.Select(f => f.Title).Distinct().Count());
+        StringAssert.Contains(apps[0].Summary, "2 lần cùng nhóm lỗi");
+        StringAssert.Contains(apps[0].Verify, "a.dll"); StringAssert.Contains(apps[0].Verify, "0xC0000005");
+        Assert.IsTrue(findings.Any(f => f.Rule == "SYS-LOG-LIMIT"));
+    }
+
+    [TestMethod]
+    public void NearbyEventsSeparateNameMatchOtherApplicationsAndUnmappedSystemEvidence()
+    {
+        var at = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var batch = new DiagnosticEventBatch([
+            new(at.AddSeconds(10), "Application", "Application Error", 1000) { Application = "GAME.EXE", Module = "ntdll.dll", ErrorCode = "0xC0000005" },
+            new(at.AddSeconds(10), "Application", "Application Error", 1000) { Application = "other.exe" },
+            new(at.AddSeconds(10), "System", "Display", 4101),
+            new(at.AddSeconds(40), "Application", "Application Error", 1000) { Application = "game.exe" }], "fixture")
+        { WindowStartUtc = at.AddDays(-1), WindowEndUtc = at.AddSeconds(20) };
+        var context = DiagnosticsAnalysis.EventContext(at, 10, 10.1, .5, batch, "game.exe");
+        StringAssert.Contains(context, "Có 3 bản ghi"); StringAssert.Contains(context, "Trùng tên game");
+        StringAssert.Contains(context, "Ứng dụng khác"); StringAssert.Contains(context, "chưa gắn được với thiết bị");
+        StringAssert.Contains(context, "ntdll.dll"); StringAssert.Contains(context, "không chứng minh nguyên nhân");
+        StringAssert.Contains(DiagnosticsAnalysis.EventContext(at, 0, 1, 1, batch with { WindowStartUtc = at }, "game.exe"), "chạm biên");
+    }
+
+    [TestMethod]
+    public void SensorFindingsRejectStaleSyntheticAndAcpiAndKeepStartupHealthSeparate()
+    {
+        var now = DateTimeOffset.UtcNow;
+        PerformanceCounterReading Temperature(PerformanceCounterKind kind, MeasurementQuality quality, DateTimeOffset time)
+        {
+            var spec = PerformanceCounterReading.Specification(kind);
+            var alias = kind == PerformanceCounterKind.AcpiThermalZoneTemperature ? "acpi-_TZ.TZ00"
+                : kind == PerformanceCounterKind.ExternalCpuPackageTemperature ? "cpu-sensor-00" : "nvml-gpu-00";
+            return new(kind, alias, new(spec.Metric, 95, spec.Unit, time, spec.Source, quality));
+        }
+        var health = MetricCard.FromObservation(new(Guid.NewGuid(), "health", "1", new("storage.nvme.critical.warning", "bitmask", "NVMe", "controller"),
+            0, 1, 2, 1000, null, 0, new("storage.nvme.critical.warning", 1, "bitmask", now.AddHours(-1), "NVMe", MeasurementQuality.Measured)));
+        var findings = DiagnosticsAnalysis.System([], null, now,
+            [Temperature(PerformanceCounterKind.NvidiaTemperature, MeasurementQuality.Measured, now),
+             Temperature(PerformanceCounterKind.AcpiThermalZoneTemperature, MeasurementQuality.Measured, now),
+             Temperature(PerformanceCounterKind.ExternalCpuPackageTemperature, MeasurementQuality.Synthetic, now),
+             Temperature(PerformanceCounterKind.NvidiaNvapiCoreTemperature, MeasurementQuality.Measured, now.AddMinutes(-1))], [health]);
+        Assert.AreEqual(1, findings.Count(f => f.Rule == "SYS-THERMAL"));
+        StringAssert.Contains(findings.Single(f => f.Rule == "SYS-THERMAL").Missing, "không kết luận phần cứng hỏng");
+        StringAssert.Contains(findings.Single(f => f.Rule == "SYS-STORAGE-HEALTH").Evidence, "không phải kiểm tra mới");
+    }
+
+    private static (GamingSessionView Session, GamingStreamView Stream) GameFixture()
+    {
+        var start = Stopwatch.Frequency * 2;
+        var frames = Enumerable.Range(0, 40).Select(i => new GameFrame(start + i * Stopwatch.Frequency / 10,
+            i == 35 ? 120 : 10, i == 0)).ToArray();
+        var series = new GameFrameSeries("game.exe", 7, 1, frames, 0, 0, 0, 0)
+        { Timeline = [new(0, 1, 10, 10, 10, 10, false), new(1, 2, 10, 10, 10, 10, false), new(2, 4, 20, 15.5, 10, 120, false)] };
+        var stream = new GamingStreamView(series, series.Calculate(), false);
+        return (new("game.exe", "fixture", new([series], 40, 0, 0, 0, false), [stream],
+            new(1, 10, 95, 0) { Timeline = [new(3.5, 10, 95, 0, null, null, null, null)] }, DateTimeOffset.UtcNow)
+            { CaptureStart = start, CaptureStartUtc = DateTimeOffset.UtcNow.AddMinutes(-1), ClockUncertaintySeconds = .2, DurationSeconds = 4 }, stream);
+    }
+
+    [TestMethod]
+    public void GameFindingsReuseSpecificVerificationAndLossCannotClaimCompleteSensors()
+    {
+        var game = GameFixture();
+        var spikes = GamingDiagnosis.Spikes(game.Session, game.Stream);
+        Assert.IsTrue(spikes.Count > 0);
+        var finding = DiagnosticsAnalysis.Game(game.Session, game.Stream).First(f => f.Rule == "GAME-SPIKE");
+        Assert.AreEqual(spikes[0].Verification, finding.Verify); Assert.AreEqual(spikes[0].Suspected, finding.Suspected);
+        StringAssert.Contains(finding.Verify, "pagefile");
+        Assert.IsFalse(DiagnosticsAnalysis.Game(game.Session with { Trace = game.Session.Trace with { LimitReached = true } }, game.Stream)
+            .Any(f => f.Rule == "GAME-SPIKE"));
+    }
+
+    [TestMethod]
+    public async Task GamingHandoffReusesMemoryAndKeepsWholeSessionWhenRangeChanges()
+    {
+        var game = GameFixture(); var model = new GamingLabViewModel();
+        Assert.IsTrue(model.UseDiagnosticSession(game.Session, game.Stream, game.Stream));
+        Assert.IsNull(model.SetAnalysisRange(1, 3)); var range = model.AnalysisStream!;
+        var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var diagnosis = new DiagnosticsViewModel(source, () => (model.AnalysisSession, model.AnalysisStream), () => (model.Session, model.Stream));
+        diagnosis.UseCurrentGame();
+        var destination = new GamingLabViewModel();
+        Assert.IsTrue(diagnosis.OpenGaming(destination.UseDiagnosticSession));
+        Assert.AreSame(game.Session, destination.Session); Assert.AreSame(game.Stream, destination.Stream);
+        Assert.AreEqual(range.Stream.AnalysisStartSeconds, destination.AnalysisStream!.Stream.AnalysisStartSeconds);
+        destination.ClearAnalysisRange(); Assert.AreSame(game.Stream, destination.AnalysisStream);
+        Assert.AreEqual(1, destination.Sessions.Count);
+        Assert.IsFalse(destination.UseDiagnosticSession(game.Session, game.Stream, range with { Stream = range.Stream with { ProcessId = 999 } }));
+        await destination.CloseAsync(); Assert.IsFalse(destination.UseDiagnosticSession(game.Session, game.Stream, game.Stream));
+        await model.CloseAsync(); await source.DisposeAsync();
+    }
+
     [TestMethod]
     public void AssistantHistoryIsBoundedAndSeparateFromDiagnosis()
     {

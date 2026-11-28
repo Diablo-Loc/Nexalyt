@@ -38,6 +38,12 @@ public partial class GamingLabView : UserControl
     private readonly Dictionary<GamingStreamView, Conversation> _conversations = new(ReferenceEqualityComparer.Instance);
     private Conversation _conversation = new();
     internal (GamingSessionView? Session, GamingStreamView? Stream) DiagnosticContext => (_model?.AnalysisSession, _model?.AnalysisStream);
+    internal (GamingSessionView? Session, GamingStreamView? Stream) WholeDiagnosticContext => (_model?.Session, _model?.Stream);
+    internal bool ShowDiagnosticBenchmark(GamingSessionView session, GamingStreamView stream, GamingStreamView analysis)
+    {
+        if (_model?.UseDiagnosticSession(session, stream, analysis) != true) { return false; }
+        LabTabs.SelectedIndex = 0; TimelineChart.Zoom(0); return true;
+    }
     internal bool IsCapturing => _model?.IsCapturing == true;
 
     private readonly System.Windows.Threading.DispatcherTimer _captureTimer = new() { Interval = TimeSpan.FromSeconds(1) };

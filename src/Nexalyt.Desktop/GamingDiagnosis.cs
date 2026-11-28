@@ -45,6 +45,7 @@ internal sealed record GamingSpike(string Position, string Frametime, string Nea
     public string FirstStep { get; init; } = "";
     public string Verification { get; init; } = "";
     public string Missing { get; init; } = "";
+    public string Suspected { get; init; } = "Chưa đủ bằng chứng để khoanh vùng nguyên nhân.";
 }
 
 internal enum GamingPatternKind { Pacing, SustainedDrop }
@@ -222,6 +223,7 @@ internal static class GamingDiagnosis
                 spikes.Add(new(position, duration, $"{timing} · Trace nhập thiếu mẫu hệ thống đồng bộ.", null, Interpret(spike.Milliseconds, timed.Timing, null))
                 {
                     Summary = PlainSummary(spike.Milliseconds, timed.Timing, null),
+                    Suspected = PlainSuspected(spike.Milliseconds, timed.Timing, null),
                     FirstStep = PlainFirstStep(spike.Milliseconds, timed.Timing, null),
                     Verification = VerifySpike(spike.Milliseconds, timed.Timing, null),
                     Missing = "Trace chỉ có thời gian khung hình. Thiếu cảm biến và tiến trình đồng bộ; chưa xác định tác vụ hay thiết bị gây trì hoãn."
@@ -249,6 +251,7 @@ internal static class GamingDiagnosis
                 Interpret(spike.Milliseconds, timed.Timing, nearest))
             {
                 Summary = PlainSummary(spike.Milliseconds, timed.Timing, nearest),
+                Suspected = PlainSuspected(spike.Milliseconds, timed.Timing, nearest),
                 FirstStep = PlainFirstStep(spike.Milliseconds, timed.Timing, nearest),
                 Verification = VerifySpike(spike.Milliseconds, timed.Timing, nearest),
                 Missing = nearest is null ? "Không có cảm biến trong khung hoặc cách biên ≤2 s; chưa khoanh vùng được thiết bị."
@@ -325,6 +328,23 @@ internal static class GamingDiagnosis
             : sample?.Ram >= 90 ? "Thử trước: đóng một ứng dụng không cần thiết đang dùng nhiều RAM, rồi chơi lại cùng cảnh. Không đóng tác vụ Windows hay phần mềm bảo mật."
             : "Thử trước: đo lại đúng đoạn bị khựng, bật giám sát thông thường và giữ nguyên cài đặt. Ghi nhớ thao tác để tìm lại thời điểm trong kết quả.";
         return action + "\nBiết đã tốt hơn khi: ở cùng cảnh và thời lượng, hình ảnh ít khựng hơn và các mốc khung hình chậm giảm qua hai lượt đo. Chỉ thay một yếu tố mỗi lần.";
+    }
+
+    internal static string PlainSuspected(double duration, GamingFrameTiming timing, GamingHardwarePoint? sample)
+    {
+        var (busy, wait) = DominantTiming(duration, timing);
+        var reason = busy ? "Phần công việc phía CPU của khung hình kéo dài. Chưa biết luồng hay tác vụ nào, không chứng minh CPU yếu."
+            : wait ? "Khung hình dành nhiều thời gian chờ phía CPU. Có thể đợi đồng bộ, giới hạn khung hình hoặc tài nguyên; không có nghĩa CPU quá tải."
+            : sample?.Gpu >= 95 ? "Tải GPU nguồn đo gần mốc cao. Chưa chứng minh GPU đó thuộc game hoặc là nguyên nhân của khung chậm."
+            : sample?.Ram >= 90 ? "RAM hệ thống gần mốc được dùng nhiều. Chưa có bằng chứng phải chuyển bộ nhớ sang ổ đĩa."
+            : "Đã đo khung chậm, nhưng bằng chứng hiện tại chưa chỉ ra tác vụ hay thiết bị gây ra.";
+        if (sample?.CpuTemperature is not null || sample?.GpuTemperature is not null)
+        {
+            reason += " Có nhiệt độ gần mốc để đối chiếu với xung; chưa có cờ xác nhận hạ xung do nhiệt.";
+        }
+        if (sample?.VramUsed is >= 0 and var used && sample.VramTotal is > 0 and var total && used <= total && used / total >= .95)
+        { reason += " VRAM nguồn đo gần đầy; chưa chứng minh game bị đẩy dữ liệu hoặc thiếu VRAM."; }
+        return reason;
     }
 
     internal static string Interpret(double duration, GamingFrameTiming timing, GamingHardwarePoint? sample)

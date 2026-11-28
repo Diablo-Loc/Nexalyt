@@ -59,6 +59,8 @@ public sealed partial class MainViewModel
     private long _intelCpuReceived;
     private IntelCpuLiveSession.Frame? IntelCpu => _intelCpu is not null &&
         _time.GetElapsedTime(_intelCpuReceived) <= TimeSpan.FromSeconds(3) ? _intelCpu : null;
+    // Reuse the already validated, freshness-gated sample; this getter never starts a helper.
+    internal double? DiagnosticCpuTemperature => IntelCpu?.PackageC;
 
     internal void PresentIntelCpu(IntelCpuLiveSession.Frame? frame)
     {

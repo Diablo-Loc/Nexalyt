@@ -2,6 +2,15 @@
 
 ## Hướng hiện tại — 28/11/2026
 
+Rà Phase 03 đã chuyển thành nâng cấp chạy thật: nhóm crash theo app/module/mã,
+đối chiếu nhật ký phân biệt tên game/ứng dụng khác/hệ thống chưa định danh thiết bị,
+hướng kiểm chứng theo từng spike, tận dụng nhiệt/sức khỏe ổ đã thu và chuyển phiên
+trong RAM sang Gaming Lab có giữ khoảng/phiên gốc. 57kiểm thử liên quan pass và
+kiểm tra Release bằng log thật, phiên Honkai có/không spike. Xem PROJECT_STATUS.md
+cho bằng chứng/giới hạn. Không nâng mốc thành hoàn thiện mọi chẩn đoán: dump,
+driver/mạng sâu, định danh thiết bị và tương thích rộng vẫn là backlog. Giữ UI,
+nguồn/collector, phạm vi chỉ đọc và mọi tag; chưa push hoặc bắt đầu Phase 06.
+
 Chủ sản phẩm đã chốt bổ sung **Làm mới Windows v1 — Conditional Complete** sau
 bản sửa Live `bcea04c`. Phạm vi: một nút, đồng ý đúng loại tác vụ, dùng chung
 Cleaner/Repair/Diagnostics/Deep Storage/Smart Optimize và lịch sử; kiểm tra thực,
@@ -13,7 +22,7 @@ sau sửa thật chưa được kiểm chứng; Fast Startup/đa máy/độ bề
 vẫn mở. Không hứa reset-equivalent, sửa mọi lỗi hay tăng tốc khi chưa đo.
 Chi tiết: [bàn giao Phase 04](PHASE04-HANDOFF.md).
 
-**Bước tiếp theo: rà phần còn thiếu thực sự của Phase 03** trong hai tab hiện có,
+**Phase 03 hiện tại: đã nâng chiều sâu ba phần trên hai tab hiện có**,
 ưu tiên độ đúng/độ mới của bằng chứng và giá trị đề xuất; tái sử dụng nguồn/engine,
 giữ UI, chưa thêm collector hoặc tác vụ sửa Windows, chưa bắt đầu Phase 06.
 Các hướng "next active" Phase 04 bên dưới là lịch sử và được mục này thay thế.

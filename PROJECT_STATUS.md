@@ -1,5 +1,46 @@
 # Nexalyt — current progress
 
+## Phase 03 — nâng chiều sâu bằng chứng và liên kết Gaming Lab · 28/11/2026
+
+Đã triển khai ba thiếu sót đã rà, trên hai tab/UI và nguồn hiện có:
+
+- Nhóm sự kiện theo kênh/nguồn/ID/app/module/mã; tên nhóm phân biệt được các crash
+  khác nhau của cùng app. Tần suất chỉ tính phần log đã đọc; loại bản ghi tương lai
+  hoặc ngoài cửa sổ, hiện giới hạn nguồn và mốc đọc. Kết quả/độ phủ hệ thống là ảnh
+  chụp tại lúc phân tích, không tự biến đổi theo thời gian khi chưa phân tích lại.
+- Đối chiếu Windows quanh spike/khoảng chơi có UTC: trùng tên game, ứng dụng khác,
+  thiếu định danh và sự kiện hệ thống chưa ánh xạ thiết bị được ghi riêng. Có module/
+  mã khi nguồn cung cấp; trùng tên không chứng minh cùng PID, gần giờ không chứng
+  minh nguyên nhân. Phần cửa sổ tìm kiếm vượt biên log được báo thiếu bao phủ.
+- Dùng lại hướng đo kiểm chứng riêng của từng spike (CPU xử lý/chờ, GPU, RAM),
+  nghi vấn dễ hiểu và chi tiết kỹ thuật có sẵn. Dữ liệu mất/chạm giới hạn không
+  được coi là kết quả đầy đủ. Có nhận định nhiệt đáng theo dõi từ mẫu hợp lệ còn
+  mới và cảnh báo sức khỏe ổ từ ảnh chụp đã có, không tự lấy thêm nguồn.
+- Nút Mở phân tích trong Diagnostics chuyển cùng đối tượng phiên/luồng sang
+  Benchmark & Analysis, giữ khoảng đã chọn và phiên gốc để trở về toàn phiên;
+  không đọc lại file hoặc capture mới, không thay phiên đang thu/xử lý.
+
+Release sạch; 57kiểm thử Diagnostics/trace/archive liên quan pass, preflight311files.
+EXE thật đọc log thường:11nhóm, gồm python.exe khác module; một nhóm pyside6 có
+17lần/3trong24giờ và mã0xC0000005. Đây là lỗi lịch sử được quan sát, không phải lỗi
+do thử gây ra. Honkai cũ có425.28ms/3508khoảng/thiếu cảm biến cho hướng kiểm chứng
+theo CPU Busy và chuyển thẳng Gaming Lab. Bản cuối mở phiên không spike với
+3619khoảng/56mẫu cảm biến/22mẫu tiến trình và chuyển nguyên kết quả60.36FPS/
+P99 21.09ms. Range/handoff và sự kiện trùng/khác game có bằng chứng fixture; không
+gọi đó là một crash thực được xác nhận gây spike. Hai lượt Live ngắn không dừng
+bởi guard; Pause exit0/cleanup hoàn tất, đóng thường. Nhật ký bảo trì không đổi.
+
+Giới hạn: tên file app không phải định danh tiến trình đầy đủ; log chọn lọc không
+chứng minh mọi lỗi đã được phủ. CPU90/GPU85°C chỉ là mốc gợi ý theo dõi được công
+bố, không phải giới hạn thiết bị hoặc bằng chứng throttling. Không phân tích dump,
+ánh xạ log tới GPU/ổ vật lý, kiểm tra RAM lỗi, mọi driver/mạng hay tự sửa Windows.
+Nguồn thiếu/không hỗ trợ vẫn được giữ; chưa có bảo đảm đa máy/chạy dài hay độ đúng
+mọi chẩn đoán. Không gửi Gemini hoặc chạy bảo trì/capture mới trong lượt thực tế.
+API/key/endpoint/giới hạn gửi giữ nguyên; pin được rà cho phần Local đã đổi.
+Bằng chứng:artifacts/phase03-depth-20261128; DLL cuối
+0DCF4FCF2821897BD37FD8B502797CB81DB542C401404EDC12BA0AD5A667F538.
+Giữ quyết định Làm mới Windows và toàn bộ tag Phase01–05; không tag mới/push.
+
 ## Quyết định hiện tại — Làm mới Windows v1 Conditional Complete · 28/11/2026
 
 Chủ sản phẩm đã duyệt chốt phần Làm mới Windows v1 sau bản sửa Live `bcea04c`.

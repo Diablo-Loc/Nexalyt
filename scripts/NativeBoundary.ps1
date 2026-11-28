@@ -150,7 +150,8 @@ function Assert-NexalytNativeSource {
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($geminiHash -cne '05E60E8D013AC02983559FF2E3C831CFCA4C363F4B61C490BD15052B93C75A9E') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # 28Nov: local spike suspicion/verification only; HTTP endpoint, consent, limits and redaction unchanged.
+        if ($geminiHash -cne '9609148150FD7D0B642F822315D2122A1A8808AEE11F524C9457034BE228A7AF') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

@@ -195,6 +195,23 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         NotifyAnalysis();
     }
 
+    internal bool UseDiagnosticSession(GamingSessionView session, GamingStreamView stream, GamingStreamView analysis)
+    {
+        if (!CanOperate || IsCapturing || !session.Streams.Any(s => ReferenceEquals(s, stream))) { return false; }
+        if (!ReferenceEquals(stream, analysis) && (analysis.Stream.AnalysisStartSeconds is not { } from ||
+            analysis.Stream.AnalysisEndSeconds is not { } to || !double.IsFinite(from) || !double.IsFinite(to) ||
+            from < 0 || to <= from || to > Math.Ceiling(stream.Stream.Timeline.LastOrDefault().EndSeconds * 100) / 100 ||
+            analysis.Stream.Application != stream.Stream.Application || analysis.Stream.ProcessId != stream.Stream.ProcessId ||
+            analysis.Stream.SwapChain != stream.Stream.SwapChain || stream.Stream.SelectRange(from, to, session.CaptureStart) is null)) { return false; }
+        if (!Sessions.Any(s => ReferenceEquals(s, session))) { Publish(session); }
+        else { Session = session; }
+        Stream = stream;
+        ClearAnalysisRange();
+        if (!ReferenceEquals(stream, analysis))
+        { return SetAnalysisRange(analysis.Stream.AnalysisStartSeconds!.Value, analysis.Stream.AnalysisEndSeconds!.Value) is null; }
+        return true;
+    }
+
     private void NotifyAnalysis()
     {
         foreach (var property in new[] { nameof(AnalysisSession), nameof(AnalysisStream), nameof(AnalysisLabel), nameof(CanChooseAnalysisRange),

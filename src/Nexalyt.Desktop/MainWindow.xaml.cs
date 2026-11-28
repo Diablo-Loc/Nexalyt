@@ -385,7 +385,8 @@ public partial class MainWindow : Window
             }
             if (RecommendationsTab.IsSelected && _diagnosticsPage is null)
             {
-                _diagnosticsPage = new DiagnosticsView(_viewModel, () => _gamingLabPage?.DiagnosticContext ?? (null, null));
+                _diagnosticsPage = new DiagnosticsView(_viewModel, () => _gamingLabPage?.DiagnosticContext ?? (null, null),
+                    () => _gamingLabPage?.WholeDiagnosticContext ?? (null, null));
                 RecommendationsTab.Content = _diagnosticsPage;
             }
             if (GamingTab.IsSelected && _gamingLabPage is null)
@@ -423,6 +424,19 @@ public partial class MainWindow : Window
         _maintenancePage?.ShowAutoMaintenance();
     }
     internal void OpenGamingBenchmark() => GamingTab.IsSelected = true;
+    internal bool OpenDiagnosticBenchmark(GamingSessionView session, GamingStreamView stream, GamingStreamView analysis)
+    {
+        if (_gamingLabPage?.IsCapturing == true) { return false; }
+        // Build the existing page without starting capture; keep the selected archive in memory.
+        if (_gamingLabPage is null)
+        {
+            _gamingLabPage = new GamingLabView(); _gamingLabPage.Connect(_viewModel);
+            if (_powerSubscribed) { _gamingLabPage.EnableCapture(); }
+            GamingTab.Content = _gamingLabPage;
+        }
+        if (!_gamingLabPage.ShowDiagnosticBenchmark(session, stream, analysis)) { return false; }
+        GamingTab.IsSelected = true; return true;
+    }
     internal void OpenMaintenanceHistory()
     {
         var alreadySelected = HistoryTab.IsSelected;

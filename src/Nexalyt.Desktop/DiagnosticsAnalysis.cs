@@ -1,4 +1,5 @@
 using Nexalyt.Domain;
+using Nexalyt.Contracts;
 
 namespace Nexalyt.Desktop;
 
@@ -12,7 +13,8 @@ internal sealed record DiagnosticFinding(string Rule, string Title, string Summa
 
 internal static class DiagnosticsAnalysis
 {
-    internal static IReadOnlyList<DiagnosticFinding> System(IReadOnlyList<MetricCard> cards, DiagnosticEventBatch? batch, DateTimeOffset now)
+    internal static IReadOnlyList<DiagnosticFinding> System(IReadOnlyList<MetricCard> cards, DiagnosticEventBatch? batch, DateTimeOffset now,
+        IReadOnlyList<PerformanceCounterReading>? sensors = null, IReadOnlyList<MetricCard>? storage = null, double? intelPackageC = null)
     {
         var result = new List<DiagnosticFinding>();
         double? Value(string id) => cards.FirstOrDefault(c => c.Capability.MetricId == id && c.Quality == MeasurementQuality.Measured &&
@@ -35,18 +37,23 @@ internal static class DiagnosticsAnalysis
             $"Khả dụng {free:0.##} / {capacity:0.##} GiB theo nguồn dung lượng hiện có.", "Ít chỗ trống có thể cản trở cập nhật hoặc ghi dữ liệu; không đồng nghĩa SSD hỏng.",
             "Kiểm tra mục Storage trong Settings Windows; chuyển tệp cá nhân đã xác định sang nơi khác khi bạn đồng ý. Nexalyt chưa tự xóa gì.", "Kiểm tra lại dung lượng và thao tác bị lỗi sau khi chủ động giải phóng chỗ trống.", "Chưa có bằng chứng dung lượng là nguyên nhân của một lỗi cụ thể."));
         }
-        foreach (var group in (batch?.Events ?? []).Where(e => WindowsDiagnosticEvents.Category(e) is not null).GroupBy(e => WindowsDiagnosticEvents.Category(e) == "application" && e.Application is { } app ? "application:" + app.ToUpperInvariant() + ":" + e.Id : WindowsDiagnosticEvents.Category(e)!))
+        AddSensorFindings(result, sensors ?? [], storage ?? [], intelPackageC, now);
+        var events = (batch?.Events ?? []).Where(e => WindowsDiagnosticEvents.Category(e) is not null && e.At <= now &&
+            (batch?.WindowStartUtc is not { } from || e.At >= from) && (batch?.WindowEndUtc is not { } to || e.At <= to)).ToArray();
+        foreach (var group in events.GroupBy(e => (e.Channel, e.Provider, e.Id,
+            App: WindowsDiagnosticEvents.SafeName(e.Application)?.ToUpperInvariant(),
+            Module: WindowsDiagnosticEvents.SafeName(e.Module)?.ToUpperInvariant(), Code: e.ErrorCode?.ToUpperInvariant())))
         {
             var latest = group.MaxBy(e => e.At)!;
             var categoryKey = WindowsDiagnosticEvents.Category(latest)!;
             var lastDay = group.Count(e => e.At >= now.AddHours(-24) && e.At <= now);
             var days = group.Select(e => e.At.ToLocalTime().Date).Distinct().Count();
-            var related = (batch?.Events ?? []).Where(e => WindowsDiagnosticEvents.Category(e) is { } category && category != categoryKey &&
+            var related = events.Where(e => WindowsDiagnosticEvents.Category(e) is { } category && category != categoryKey &&
                 Math.Abs((e.At - latest.At).TotalSeconds) <= 120).Take(4).ToArray();
             var context = related.Length == 0 ? "Chưa có nhóm sự kiện khác trong ±2 phút quanh mốc gần nhất ở phần log đã đọc."
                 : "Quanh mốc gần nhất (±2 phút) còn có: " + string.Join(", ", related.Select(e => EventLabel(WindowsDiagnosticEvents.Category(e)!)).Distinct()) + ". Chỉ gần nhau về thời gian, chưa chứng minh liên quan hay nguyên nhân.";
             var detail = $"{group.Count()} sự kiện trong phần nhật ký đã đọc; {lastDay} trong 24 giờ gần nhất, xuất hiện trên {days} ngày; gần nhất {latest.At.ToLocalTime():dd/MM HH:mm:ss}. " + context + "\n" +
-                string.Join("; ", group.Take(5).Select(e => $"{e.Channel} / {e.Provider} / ID {e.Id} / {e.At:O} · {e.Details}"));
+                string.Join("; ", group.OrderByDescending(e => e.At).Take(5).Select(e => $"{e.Channel} / {e.Provider} / ID {e.Id} / {e.At:O} · {e.Details}"));
             var (title, meaning, suspect, action, verify) = categoryKey switch
             {
                 "restart" => ("Windows ghi nhận tắt máy không đúng cách", "Có lần Windows khởi động lại mà không xác nhận được tắt máy bình thường.", "Mất điện, giữ nút nguồn, treo máy hoặc crash đều có thể tạo dấu hiệu này. ID 41 không chứng minh bộ nguồn hỏng.", "Nhớ lại thời điểm đó: bạn chủ động giữ nút nguồn hay máy tự khởi động lại? Lưu công việc trước khi thử lại tác vụ liên quan.", "Ghi thời điểm nếu tái diễn và đối chiếu sự kiện crash cùng lúc; không cố gây mất điện để thử."),
@@ -58,13 +65,25 @@ internal static class DiagnosticsAnalysis
             };
             if (categoryKey == "application" && latest.Application is { } application)
             {
-                title = application + (latest.Id == 1002 ? " từng không phản hồi" : " từng bị đóng do lỗi");
+                title = application + (latest.Id == 1002 ? " không phản hồi" : " bị lỗi") + " · " +
+                    (latest.Module ?? "chưa rõ module") + " · " + (latest.ErrorCode ?? "chưa rõ mã");
                 meaning = "Windows đã xác định ứng dụng trong báo cáo. " + latest.Details + ".";
                 suspect = "Module là nơi Windows ghi nhận lỗi, chưa phải thủ phạm. KERNELBASE/ntdll hoặc mã truy cập bộ nhớ không chứng minh Windows hay RAM hỏng.";
                 action = "Lưu công việc rồi thử lại đúng thao tác trong " + application + "; ghi thời điểm và kiểm tra lỗi có lặp lại với cùng module/mã không. Chưa cần gỡ ứng dụng hay thay driver.";
+                verify = "Lặp lại đúng thao tác trong " + application + "; đối chiếu lỗi mới với " +
+                    (latest.Module is { } module ? "module " + module : "module chưa được báo") +
+                    (latest.ErrorCode is { } code ? ", mã " + code : ", mã lỗi chưa được báo") +
+                    ". Chỉ khi cùng dấu hiệu lặp lại mới củng cố nghi vấn; không gộp mọi crash của ứng dụng thành một lỗi.";
             }
-            result.Add(new("WIN-" + group.Key.ToUpperInvariant(), title, meaning + $" Trong phần đã đọc: {group.Count()} lần, {lastDay} lần trong 24 giờ qua; gần nhất {latest.At.ToLocalTime():dd/MM HH:mm}.", detail, suspect + " " + context, action, verify,
+            result.Add(new("WIN-" + categoryKey.ToUpperInvariant() + "-" + latest.Provider + "-" + latest.Id + "-" + group.Key.App + "-" + group.Key.Module + "-" + group.Key.Code, title, meaning + $" Trong phần đã đọc: {group.Count()} lần cùng nhóm lỗi, {lastDay} lần trong 24 giờ qua; gần nhất {latest.At.ToLocalTime():dd/MM HH:mm}.", detail + "\n" + batch?.Coverage + (batch?.WindowEndUtc is { } readAt ? $" · Lần đọc UTC {readAt:O}" : ""), suspect + " " + context, action, verify,
                 "Tên ứng dụng/module và mã chỉ hiển thị khi Windows cung cấp. Không phân tích dump hoặc xác nhận nguyên nhân; không ánh xạ ổ/GPU từ riêng log.", "Sự kiện đã ghi nhận · nguyên nhân chưa xác nhận"));
+        }
+        if (batch is { MissingChannel: true } or { Truncated: true })
+        {
+            result.Add(new("SYS-LOG-LIMIT", "Nhật ký mới bao phủ một phần", "Kết quả chỉ dùng phần đã đọc; thiếu bản ghi không đồng nghĩa không có lỗi.",
+                batch.Coverage, "Chưa thể loại trừ lỗi trong phần nguồn không truy cập được hoặc vượt giới hạn.",
+                "Ghi thời điểm gặp lỗi rồi đọc lại nhật ký bằng quyền thường. Giữ các giới hạn đã báo; không tự nâng quyền hay xóa log.",
+                "So nguồn đã đọc và khoảng thời gian với lần trước; chỉ so số lỗi khi phạm vi tương đương.", "Bộ lọc giới hạn 7 ngày và số bản ghi; không phải kiểm tra toàn bộ Windows.", "Giới hạn nguồn dữ liệu"));
         }
         if (result.Count == 0)
         {
@@ -78,8 +97,8 @@ internal static class DiagnosticsAnalysis
     {
         var spikes = GamingDiagnosis.Spikes(session, stream);
         var findings = spikes.Take(8).Select((s, index) => new DiagnosticFinding("GAME-SPIKE", $"Khựng tại {s.Position} · {s.Frametime}", s.Summary,
-            s.NearbyHardware + "\n" + s.Interpretation + "\n" + SpikeEventContext(session, stream, index, batch), "Dấu hiệu chỉ khoanh vùng khả năng; chưa xác nhận tác vụ hay thiết bị gây khựng.", s.FirstStep,
-            "Đo lại đúng cảnh và thời lượng; so độ mượt, số mốc chậm và kết quả Gaming Lab qua hai lượt. Không tự bỏ frame bất thường.", s.Missing + " " + SpikeEventContext(session, stream, index, batch))).ToList();
+            s.NearbyHardware + "\n" + s.Interpretation + "\n" + SpikeEventContext(session, stream, index, batch), s.Suspected, s.FirstStep,
+            s.Verification, s.Missing + " " + SpikeEventContext(session, stream, index, batch), "Khung chậm đã đo · nguyên nhân chưa xác nhận")).ToList();
         if (findings.Count == 0)
         {
             findings.Add(new("GAME-OVERVIEW", "Đánh giá khoảng chơi đã chọn", session.Trace.HasKnownLoss || session.Trace.LimitReached
@@ -104,7 +123,7 @@ internal static class DiagnosticsAnalysis
         if (session.CaptureStartUtc is { } utc && session.ClockUncertaintySeconds is { } uncertainty && stream.Metrics is { } valid)
         {
             findings.Add(new("GAME-WINDOWS", "Đối chiếu nhật ký trong khoảng chơi", "Kiểm tra Windows có ghi nhận lỗi quanh khoảng đang phân tích; không coi trùng thời gian là nguyên nhân.",
-                EventContext(utc, stream.Stream.AnalysisStartSeconds ?? 0, stream.Stream.AnalysisEndSeconds ?? (stream.Stream.Timeline.Length > 0 ? stream.Stream.Timeline[^1].EndSeconds : session.DurationSeconds), uncertainty, batch),
+                EventContext(utc, stream.Stream.AnalysisStartSeconds ?? 0, stream.Stream.AnalysisEndSeconds ?? (stream.Stream.Timeline.Length > 0 ? stream.Stream.Timeline[^1].EndSeconds : session.DurationSeconds), uncertainty, batch, stream.Stream.Application),
                 "Chỉ sự kiện có thêm định danh phù hợp mới giúp khoanh vùng; log không thấy lỗi cũng không loại trừ vấn đề.",
                 "Nếu game khựng, chọn đúng đoạn ở Gaming Lab rồi đối chiếu bằng chứng của spike.", "Đo lại cùng cảnh và so thời điểm, loại lỗi và ứng dụng liên quan.",
                 "Bộ lọc giới hạn, độ trễ ghi log và sai số ánh xạ vẫn được công bố.", "Đối chiếu thời gian · chưa suy nguyên nhân"));
@@ -129,10 +148,10 @@ internal static class DiagnosticsAnalysis
         { return "Chưa đủ mốc UTC đã kiểm tra để đối chiếu sự kiện Windows với spike này."; }
         var frame = metrics.FirstSpikes[index];
         var seconds = global::System.Diagnostics.Stopwatch.GetElapsedTime(start, frame.Qpc).TotalSeconds;
-        return EventContext(session.CaptureStartUtc.Value, seconds, seconds + frame.Milliseconds / 1000, error, batch);
+        return EventContext(session.CaptureStartUtc.Value, seconds, seconds + frame.Milliseconds / 1000, error, batch, stream.Stream.Application);
     }
 
-    internal static string EventContext(DateTimeOffset captureStartUtc, double startSeconds, double endSeconds, double error, DiagnosticEventBatch? batch)
+    internal static string EventContext(DateTimeOffset captureStartUtc, double startSeconds, double endSeconds, double error, DiagnosticEventBatch? batch, string? application = null)
     {
         if (!double.IsFinite(startSeconds) || !double.IsFinite(endSeconds) || !double.IsFinite(error) || startSeconds < 0 || endSeconds < startSeconds || error is < 0 or > 2 ||
             endSeconds + 2 + error > (DateTimeOffset.MaxValue - captureStartUtc).TotalSeconds || startSeconds - 2 - error < (DateTimeOffset.MinValue - captureStartUtc).TotalSeconds)
@@ -143,10 +162,54 @@ internal static class DiagnosticsAnalysis
         var end = captureStartUtc.AddSeconds(endSeconds);
         if (at < windowStart || end > windowEnd)
         { return "Spike nằm ngoài khoảng nhật ký đã đọc; không suy Windows không có lỗi."; }
-        var nearby = batch.Events.Where(e => WindowsDiagnosticEvents.Category(e) is not null && e.At >= at.AddSeconds(-2 - error) && e.At <= end.AddSeconds(2 + error)).ToArray();
+        var nearby = batch.Events.Where(e => WindowsDiagnosticEvents.Category(e) is not null && e.At >= windowStart && e.At <= windowEnd && e.At >= at.AddSeconds(-2 - error) && e.At <= end.AddSeconds(2 + error)).OrderBy(e => e.At).ToArray();
         var scope = $"Khung UTC {at:O}–{end:O}; tìm trong ±2 giây cộng sai số ánh xạ {error:0.##} giây. ";
         var quality = batch.Truncated || batch.MissingChannel ? " Nhật ký bị giới hạn/thiếu kênh nên không đủ để loại trừ sự kiện khác." : " Không thấy sự kiện không loại trừ lỗi ngoài bộ lọc hoặc log được ghi trễ.";
+        if (at.AddSeconds(-2 - error) < windowStart || end.AddSeconds(2 + error) > windowEnd)
+        { quality += " Cửa sổ tìm kiếm chạm biên phần log đã đọc; chưa bao phủ đủ vùng lân cận."; }
+        var app = WindowsDiagnosticEvents.SafeName(application);
+        string Relation(WindowsDiagnosticEvent e) => WindowsDiagnosticEvents.Category(e) != "application"
+            ? "Sự kiện hệ thống · chưa gắn được với thiết bị của game"
+            : e.Application is null || app is null ? "Ứng dụng chưa đủ định danh"
+            : string.Equals(WindowsDiagnosticEvents.SafeName(e.Application), app, StringComparison.OrdinalIgnoreCase)
+                ? "Trùng tên game · chưa xác nhận cùng tiến trình" : "Ứng dụng khác · chưa có bằng chứng liên quan game";
         return scope + (nearby.Length == 0 ? "Không thấy sự kiện trong phần log được đọc quanh khung này." :
-            $"Có {nearby.Length} bản ghi quanh khung: " + string.Join("; ", nearby.Take(5).Select(e => $"{EventLabel(WindowsDiagnosticEvents.Category(e)!)} · {e.At.ToLocalTime():HH:mm:ss} · {e.Provider}/{e.Id}")) + ". Chỉ trùng thời gian, chưa biết có thuộc game hay thiết bị của game; không chứng minh nguyên nhân.") + quality;
+            $"Có {nearby.Length} bản ghi quanh khung: " + string.Join("; ", nearby.OrderBy(e => WindowsDiagnosticEvents.Category(e) == "application" &&
+                string.Equals(WindowsDiagnosticEvents.SafeName(e.Application), app, StringComparison.OrdinalIgnoreCase) ? 0 : 1).Take(5)
+                .Select(e => $"{Relation(e)} · {EventLabel(WindowsDiagnosticEvents.Category(e)!)} · {e.At.ToLocalTime():HH:mm:ss} · {e.Provider}/{e.Id}" +
+                    (e.Details.Length > 0 ? " · " + e.Details : ""))) + ". Tên giống nhau hoặc chỉ trùng thời gian không chứng minh nguyên nhân; chưa ánh xạ log đến GPU/ổ của game.") + quality;
+    }
+
+    private static void AddSensorFindings(List<DiagnosticFinding> findings, IReadOnlyList<PerformanceCounterReading> sensors,
+        IReadOnlyList<MetricCard> storage, double? intelPackageC, DateTimeOffset now)
+    {
+        var temperatures = sensors.Where(s => s.Kind is PerformanceCounterKind.ExternalCpuPackageTemperature or
+            PerformanceCounterKind.NvidiaTemperature or PerformanceCounterKind.NvidiaNvapiCoreTemperature &&
+            s.Measurement.Quality == MeasurementQuality.Measured && s.Measurement.Value is > 0 and <= 150 &&
+            now - s.Measurement.TimestampUtc is var age && age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(15))
+            .Select(s => (Cpu: s.Kind == PerformanceCounterKind.ExternalCpuPackageTemperature, Value: s.Measurement.Value!.Value,
+                Source: s.Measurement.Source + " · " + s.Alias)).ToList();
+        if (intelPackageC is > 0 and <= 150) { temperatures.RemoveAll(t => t.Cpu); temperatures.Add((true, intelPackageC.Value, "Intel DTS · mẫu còn mới")); }
+        foreach (var item in temperatures.Where(t => t.Value >= (t.Cpu ? 90 : 85)).Take(4))
+        {
+            var device = item.Cpu ? "CPU" : "GPU";
+            findings.Add(new("SYS-THERMAL", "Nhiệt " + device + " đáng theo dõi", $"Nguồn đo báo {item.Value:0.#} °C tại lần phân tích.",
+                $"{device}: {item.Value:0.#} °C · {item.Source}. Mốc gợi ý theo dõi: CPU90/GPU85°C, không phải giới hạn riêng của thiết bị.",
+                "Nhiệt có thể liên quan độ mượt, nhưng một mẫu chưa chứng minh máy quá nhiệt hoặc bị hạ xung do nhiệt.",
+                "Đặt máy nơi thoáng, kiểm tra đường thoát gió không bị che; đối chiếu nhiệt và xung trong Hardware Monitor khi lặp lại tác vụ bình thường.",
+                "So cùng tác vụ và thời lượng; xem nhiệt, xung hiệu dụng và triệu chứng có đổi cùng nhau qua hai lượt. Không thay điện áp, BIOS hay chạy tải nặng để thử.",
+                "Thiếu giới hạn nhiệt theo model và cờ throttling đồng thời. Mốc gợi ý không kết luận phần cứng hỏng."));
+        }
+        foreach (var card in storage.Where(c => c.Quality == MeasurementQuality.Measured && c.Observation is { } o && o.Measurement.TimestampUtc <= now &&
+            (c.Capability.MetricId is "storage.windows.disk.health" or "storage.windows.nvme.health" && c.NumericValue is 1 or 2 ||
+             c.Capability.MetricId == "storage.nvme.critical.warning" && c.NumericValue > 0)).Take(4))
+        {
+            findings.Add(new("SYS-STORAGE-HEALTH", "Nguồn sức khỏe ổ đĩa có cảnh báo", "Ảnh chụp đã thu có trạng thái cần kiểm tra; chưa kết luận ổ sắp hỏng.",
+                $"{card.Capability.MetricId}={card.NumericValue} · {card.Observation!.Measurement.Source} · UTC {card.Observation.Measurement.TimestampUtc:O}. Đây là ảnh chụp đầu phiên, không phải kiểm tra mới.",
+                "Cảnh báo do nguồn báo là bằng chứng; nguyên nhân, thiết bị gây chậm và tình trạng hiện tại cần đối chiếu thêm.",
+                "Ưu tiên sao lưu tệp quan trọng nếu còn truy cập được, rồi xem đúng ổ và nguồn trong Hardware Monitor; không tự chạy sửa hay ghi tải nặng.",
+                "Đối chiếu ảnh chụp mới ở lần mở giám sát tiếp theo và sự kiện lưu trữ cùng tác vụ. Không dùng dung lượng trống để kết luận sức khỏe SSD.",
+                "Ảnh chụp có thể đã cũ; chưa ánh xạ một sự kiện Windows tới ổ này và chưa có kiểm tra toàn bộ bề mặt lưu trữ.", "Cảnh báo nguồn đã ghi nhận · nguyên nhân chưa xác nhận"));
+        }
     }
 }
