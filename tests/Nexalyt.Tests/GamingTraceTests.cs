@@ -512,6 +512,52 @@ public sealed class GamingTraceTests
     }
 
     [TestMethod]
+    public void EventContextSeparatesWindowsAndRejectsSparseOrForeignGpuEvidence()
+    {
+        var points = Enumerable.Range(0, 15).Select(i => new GamingHardwarePoint(i, i is >= 5 and <= 9 ? 90 : 20,
+            45, 99, null, null, null, null) { GpuIdentityVerified = false }).ToArray();
+        var timeline = Enumerable.Range(0, 15).Select(i => new GamingTimelinePoint(i, i + 1, 60, 16, 10, 20, false)).ToArray();
+        var series = new GameFrameSeries("game.exe", 7, 1, [], 0, 0, 0, 0) { Timeline = timeline };
+        var stream = new GamingStreamView(series, new(60, 20, 45, 0, 900, 15), false);
+        var processes = Enumerable.Range(0, 15).Select(i => new GamingProcessPoint(i,
+            [new("background-fixture", 1, 123, i is >= 5 and <= 9 ? 30 : 1, 1)])).ToArray();
+        var session = new GamingSessionView("game", "fixture", new([series], 900, 0, 0, 0, false), [stream],
+            new(points.Length, 20, 45, 99) { Timeline = points }, DateTimeOffset.UtcNow) { DurationSeconds = 15, Processes = processes };
+        var context = GamingDiagnosis.Context(session, stream, 5, 9);
+        Assert.IsTrue(context.HasLead);
+        StringAssert.Contains(context.Suspicion, "20 điểm phần trăm");
+        Assert.IsFalse(context.Suspicion.Contains("Tải cùng adapter", StringComparison.Ordinal));
+        StringAssert.Contains(context.Text, "background-fixture");
+        StringAssert.Contains(context.Text, "CPU giảm lại");
+        StringAssert.Contains(context.Missing, "Không có GPU Busy/Wait");
+        var tiny = GamingDiagnosis.Context(session, stream, 5.1, 5.2);
+        StringAssert.Contains(tiny.Missing, "Không có cảm biến nằm trong");
+        Assert.IsFalse(tiny.HasLead);
+        var sparse = session with { Hardware = session.Hardware with { Timeline = [points[0], points[4], points[5], points[9]] } };
+        Assert.IsFalse(GamingDiagnosis.Context(sparse, stream, 5, 9).HasLead);
+        var gapStream = stream with { Stream = series with { Timeline = timeline.Select(p => p.StartSeconds == 6 ? p with { GapBefore = true } : p).ToArray() } };
+        Assert.IsFalse(GamingDiagnosis.Context(session, gapStream, 5, 9).HasLead);
+        Assert.IsFalse(GamingDiagnosis.Context(session with { Trace = session.Trace with { EventsLost = 1 } }, stream, 5, 9).HasLead);
+    }
+
+    [TestMethod]
+    public void PacingAndSustainedDropHaveActionableEvidenceWithoutIsolatedSpikes()
+    {
+        var timeline = Enumerable.Range(0, 10).Select(i => new GamingTimelinePoint(i, i + 1, 40,
+            i < 3 ? 16 : 24, 12, 30, false) { PacingPairs = 39, UnevenPairs = i >= 7 ? 20 : 0 }).ToArray();
+        var series = new GameFrameSeries("game.exe", 7, 1, [], 0, 0, 0, 0) { Timeline = timeline };
+        var stream = new GamingStreamView(series, new(45, 30, 35, 0, 400, 10), false);
+        var session = new GamingSessionView("game", "fixture", new([series], 400, 0, 0, 0, false), [stream],
+            new(0, null, null, null), DateTimeOffset.UtcNow) { DurationSeconds = 10 };
+        var events = GamingDiagnosis.Events(session, stream);
+        Assert.AreEqual(2, events.Count);
+        Assert.IsTrue(events.All(e => e.FirstStep.Length > 0 && e.Verification.Contains("Chênh lệch một lượt", StringComparison.Ordinal)));
+        Assert.IsTrue(events.All(e => e.Missing.Contains("Không có cảm biến", StringComparison.Ordinal)));
+        StringAssert.Contains(GamingDiagnosis.Recommendations(session, stream), "Kiểm chứng:");
+        Assert.AreEqual(0, GamingDiagnosis.Events(session with { Trace = session.Trace with { LimitReached = true } }, stream).Count);
+    }
+
+    [TestMethod]
     public void GamingDiagnosisDistinguishesPacingFromAContinuousDropAndRespectsGaps()
     {
         var timeline = Enumerable.Range(0, 9).Select(i =>

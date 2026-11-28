@@ -1,5 +1,20 @@
 # Nexalyt — current progress
 
+## Gaming Lab depth — part 2 · 28/11/2026
+
+Local Diagnosis now separates five-second before/after windows from the actual
+spike/episode interval, with original sample times, counts, CPU/GPU/RAM/VRAM,
+thermal/power/clock and system I/O context. Sparse/gapped windows cannot establish
+a trend; no inside sample means no sensor claim about a millisecond spike.
+Supported leads use repeated valid observations, same-adapter keys and explicit
+CPU/memory/I/O/clock caveats. Process name-group changes require complete paired
+CPU samples, not a PID/culprit claim. Pacing and sustained drops now have selectable
+Local evidence/actions/retest in the existing list; no UI redesign or new source.
+Archive context rejects invalid sensor values and unordered/duplicate timestamps.
+Release clean;61 relevant tests pass, including sparse/gap/foreign-GPU protection
+and episodes without isolated spikes. Evidence:artifacts/phase02-depth-20261128/part2.trx.
+Part3 remains active; no capture/Windows setting changes, tag or push.
+
 ## Gaming Lab depth — part 1 · 28/11/2026
 
 Game GPU samples now require a same-snapshot process identity/adapter join. Windows

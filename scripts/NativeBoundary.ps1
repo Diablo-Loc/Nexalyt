@@ -150,8 +150,8 @@ function Assert-NexalytNativeSource {
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        # 28Nov: qualify local GPU evidence by adapter identity; HTTP endpoint, consent, limits and redaction unchanged.
-        if ($geminiHash -cne '4C8D08BC71BEBFBC23B6797D2B2125D394175782C032933B7EB0B779198EB6CE') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # 28Nov: local adapter qualification and bounded event windows only; HTTP endpoint, consent, limits and redaction unchanged.
+        if ($geminiHash -cne '3A251C88C2F483CED164CC5DA7926DB8FDFD04E098252B4AC30839965E2F7E67') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

@@ -267,7 +267,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             return string.Join("\n", missing.Count == 0 ? ["Các nhóm bằng chứng chính có số đo. Mẫu cảm biến có nhịp thưa hơn frame; tương quan không chứng minh nguyên nhân."] : missing);
         }
     }
-    public string DiagnosticSpikeStatus => Spikes.Count == 0 ? SpikeStatus : $"{Spikes.Count} mốc giữ lại / {AnalysisStream?.Metrics?.StutterCandidates:N0} phát hiện";
+    public string DiagnosticSpikeStatus => !HasEvidence ? SpikeStatus : $"{GamingDiagnosis.Spikes(AnalysisSession, AnalysisStream).Count} mốc giữ lại / {AnalysisStream?.Metrics?.StutterCandidates:N0} spike · {GamingDiagnosis.Patterns(AnalysisStream!.Stream).Count} đoạn bất thường giữ lại";
     public string DiagnosticFirstStep => !HasEvidence ? "Mở một phiên hoặc đo một lượt chơi ở tab Benchmark & Analysis. Bạn không cần kết nối AI."
         : AnalysisSession!.Trace.HasKnownLoss || AnalysisSession.Trace.LimitReached ? "Lượt đo thiếu dữ liệu. Hãy đo lại cùng cảnh trước khi so sánh hoặc thay đổi cài đặt."
         : Spikes is { Count: > 0 } spikes ? spikes[0].FirstStep
@@ -277,7 +277,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public string DiagnosticEmptyExplanation => !HasEvidence ? "Mở một phiên đã lưu hoặc đo một lượt chơi ở tab đầu tiên. Chẩn đoán trên máy không cần Gemini."
         : "Trong đoạn đang xem, chưa ghi nhận khung hình chậm bất thường theo tiêu chí hiện tại. Điều này không bảo đảm mọi cảnh đều mượt. Nếu bạn vẫn thấy khựng, hãy đo lại đúng đoạn xảy ra và chọn khoảng thời gian đó để xem.";
     public bool HasEvidence => AnalysisSession is not null && AnalysisStream?.Metrics is not null;
-    public IReadOnlyList<GamingSpike> Spikes => GamingDiagnosis.Spikes(AnalysisSession, AnalysisStream);
+    public IReadOnlyList<GamingSpike> Spikes => GamingDiagnosis.Events(AnalysisSession, AnalysisStream);
     public IReadOnlyList<GameFrame>? ChartSpikes => Session?.Trace is { HasKnownLoss: false, LimitReached: false }
         ? AnalysisStream?.Metrics?.FirstSpikes : null;
     public string SpikeStatus => ChartSpikes is not { } spikes ? "Chưa đủ dữ liệu để đánh giá"
@@ -739,7 +739,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     {
         var name = ResolveGameGpu(counters, frame, target);
         var cleared = point with { GameGpuName = name, Gpu = null, GpuTemperature = null, GpuPower = null,
-            GpuClockMhz = null, VramUsed = null, VramTotal = null, GpuIdentityVerified = false, GpuSource = null,
+            GpuClockMhz = null, VramUsed = null, VramTotal = null, GpuIdentityVerified = false, GpuSource = null, GpuAdapterKey = null,
             GpuIdentityNote = name is null ? "Chưa xác minh adapter hoạt động của game."
                 : "Game dùng nhiều adapter hoặc nguồn cảm biến chưa xác minh; không ghép số đo GPU." };
         if (name is null || counters is null || target is null) { return cleared; }
@@ -753,7 +753,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             r.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured).Select(r => r.Measurement.Value).ToArray() is { Length: 1 } values ? values[0] : null;
         return cleared with
         {
-            GpuIdentityVerified = true, GpuSource = "Windows · " + name,
+            GpuIdentityVerified = true, GpuSource = "Windows · " + name, GpuAdapterKey = counters.SessionId.ToString("N") + "/" + alias,
             GpuIdentityNote = "Đã đối chiếu adapter trong cùng mẫu; tải thiết bị, không phải tải riêng game.",
             Gpu = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuEngineLoad),
             VramUsed = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterDedicatedBytes) / 1073741824d,

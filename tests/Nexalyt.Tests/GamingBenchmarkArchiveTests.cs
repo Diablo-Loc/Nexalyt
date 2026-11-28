@@ -38,6 +38,17 @@ public sealed class GamingBenchmarkArchiveTests
     }
 
     [TestMethod]
+    public void SensorContextRejectsNonFiniteOutOfRangeAndUnorderedArchives()
+    {
+        var snapshot = Snapshot(); var point = snapshot.Hardware[0];
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Hardware = [point with { Cpu = 101 }] }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Hardware = [point with { CpuEffectiveMhz = double.NaN }] }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Hardware = [point, point] }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Hardware = [null!] }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Processes = [snapshot.Processes[0], snapshot.Processes[0]] }).Validate());
+    }
+
+    [TestMethod]
     public void CaptureClockRejectsMissingLateOrJumpedWallClockAnchors()
     {
         var utc = DateTimeOffset.UtcNow;

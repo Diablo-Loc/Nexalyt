@@ -45,6 +45,8 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
     {
         static bool Positive(double n) => double.IsFinite(n) && n > 0;
         static bool Time(double n) => double.IsFinite(n) && n >= 0;
+        static bool Optional(double? n, double maximum = double.MaxValue) => n is null || Time(n.Value) && n <= maximum;
+        static bool Ordered(IEnumerable<double> times) => times.Zip(times.Skip(1)).All(pair => pair.Second > pair.First);
         if (CaptureStartUtc.HasValue != ClockUncertaintySeconds.HasValue ||
             ClockUncertaintySeconds is { } uncertainty && (!double.IsFinite(uncertainty) || uncertainty < 0 || uncertainty > 2) ||
             CaptureStartUtc.HasValue && (Schema < 2 || CaptureStart is null || DurationSeconds > (DateTimeOffset.MaxValue - CaptureStartUtc.Value).TotalSeconds))
@@ -72,7 +74,13 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
                     m.FirstSpikes is null || m.FirstSpikes.Count > 20))
             { throw new InvalidDataException("Dữ liệu khung hình trong phiên không hợp lệ."); }
         }
-        if (!Trace.Streams.Any(s => s.IntervalCount > 0) || Hardware.Any(p => p is null || !Time(p.Seconds) || p.GpuIdentityNote is null || p.GpuIdentityNote.Length > 512 || p.GameGpuName is not null && (p.GameGpuName.Length > 789 || p.GameGpuName.Split(" + ", StringSplitOptions.None) is not { Length: >= 1 and <= 8 } names || names.Any(name => !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(name)))) ||
+        if (!Trace.Streams.Any(s => s.IntervalCount > 0) || !Ordered(Hardware.Select(p => p?.Seconds ?? double.NaN)) || !Ordered(Processes.Select(p => p?.Seconds ?? double.NaN)) ||
+            Hardware.Any(p => p is null || !Time(p.Seconds) || p.GpuIdentityNote is null || p.GpuIdentityNote.Length > 512 || p.GpuAdapterKey?.Length > 128 ||
+                !Optional(p.Cpu, 100) || !Optional(p.Ram, 100) || !Optional(p.Gpu, 100) || !Optional(p.CpuTemperature, 150) || !Optional(p.GpuTemperature, 150) ||
+                !Optional(p.CpuPower) || !Optional(p.GpuPower) || !Optional(p.RamUsed) || !Optional(p.RamTotal) ||
+                !Optional(p.VramUsed) || !Optional(p.VramTotal) || !Optional(p.CpuEffectiveMhz) || !Optional(p.CpuReportedMhz) ||
+                !Optional(p.GpuClockMhz) || !Optional(p.DiskReadBytesPerSecond) || !Optional(p.DiskWriteBytesPerSecond) ||
+                p.GameGpuName is not null && (p.GameGpuName.Length > 789 || p.GameGpuName.Split(" + ", StringSplitOptions.None) is not { Length: >= 1 and <= 8 } names || names.Any(name => !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(name)))) ||
             Processes.Any(p => p is null || !Time(p.Seconds) || p.Rows is null || p.Rows.Count > 256 ||
                 p.Rows.Any(r => r is null || r.Name is null || r.Name.Length > 512 || r.WorkingSetBytes < 0)))
         { throw new InvalidDataException("Dữ liệu cảm biến/tiến trình trong phiên không hợp lệ."); }
