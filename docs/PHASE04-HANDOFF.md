@@ -423,3 +423,43 @@ pass; not full-suite/platform certification. Existing tags retained; no push/tag
 phase closure. Native source pin reviewed only for fixed boot metadata read and
 checkpoint/history changes; no new native import/dependency.
 Final installed Release reopened through Explorer; actual Refresh page observed with unchanged layout, available Start and disabled Stop. No checkpoint from the new runtime path exists in the current user store, so opening stays idle; no maintenance or consent accepted. App left open on Refresh for owner review.
+
+## Startup follow-up Live lifetime fix — 2026-11-28
+
+Real readonly run on prior Release saved1672observed files/Partial,0deleted,
+0bytes and0configuration effects at09:13:22Z. After normal close and Explorer
+reopen, History retained Prepared/Final/aggregate, but Refresh showed defaults.
+Cause: OnLoaded awaited the entire private-preview Live lifetime before invoking
+CheckFollowupAsync. Existing fixture pass did not qualify this launch path.
+
+Fix starts the existing owned monitoring task, awaits readonly follow-up, then
+awaits that same monitoring task. Existing guard task/close/cancellation remain;
+no separate collector, maintenance replay, UAC or change authority is added.
+No XAML, persistence/schema or diagnosis/cleanup/repair change.
+
+Product Release build0warnings/errors, source preflight311files pass. Related
+AutoMaintenance/MonitoringSession suite120pass/1fail/0skip. The exact failed case
+CompiledWpfControlsStartStopAndRetainHistoryWithoutShowingAWindow(True), expected
+history grid30rows/actual0, also fails identically against unchanged prior installed
+DLLBA8BF9875A271CF6EB04311EEE86BE79122DF826B96FFB4AB667D8D44D075C9C
+in an isolated test-output copy. That case never shows/loads Window; this fix is
+only OnLoaded. Failure is retained, not skipped or relabeled pass, and separate
+from this successful real startup check. Evidence:startup-fix.trx and
+old-release-history-baseline.trx under artifacts/phase04-real-restart-20261128.
+
+Installed new DLL528A7D2F82502B20ED72326944262DD5911AA632276FE039CBD01008B6FAAC67
+with exact prior/source/stage/installed hashes, backup and RunAs updater. Actual
+Explorer launch/window1444240 showed Live running and Refresh restored the real
+saved Partial/0files/0MiB/0configuration effects plus pending coverage. Status:
+Chưa ghi nhận mốc khởi động mới sau lượt bảo trì · không chạy lại tác vụ.
+Thus boot markers were available for same-boot comparison. No new maintenance
+run or follow-up record was created; latest journal files remained at09:13:22Z.
+No edits to existing receipts or original results. Only app DLL update and local
+evidence writes; no Windows configuration, cleanup/repair or servicing execution.
+Normal Close completed; Nexalyt/CollectorHost/ETW relay no longer present afterward.
+App-local profile remains Chỉ kiểm tra with every modifying option off.
+
+Pre-restart restoration now passes on real EXE. Owner may personally Restart,
+then open installed EXE through Explorer. Physical reboot/new-boot recheck is still
+pending; do not count this as that evidence or proof of repair/performance gains.
+Tags retained; no new tag/phase closure/push. Unrelated WPF history test backlog kept.

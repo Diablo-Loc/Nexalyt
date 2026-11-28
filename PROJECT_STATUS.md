@@ -1205,3 +1205,17 @@ and live post-boot integration not tested. Updated installed hash
 BA8BF9875A271CF6EB04311EEE86BE79122DF826B96FFB4AB667D8D44D075C9C.
 No real maintenance/configuration/reboot performed. See docs/PHASE04-HANDOFF.md;
 old tags preserved, no push/new tag or phase closure.
+
+## Phase04 actual reopening fixed; owner restart pending — 2026-11-28
+
+Readonly actual run persisted correctly but exposed OnLoaded waiting for Live
+lifetime before reading follow-up. Now starts the same owned Live task, reads
+follow-up independently of its lifetime, then awaits Live; no new modifying path.
+Real installed Release restored saved Partial/0files/0MiB/0configuration effects,
+pending coverage and same-boot status while Live ran. No maintenance rerun; existing
+receipts unchanged, normal close/worker cleanup verified. Profile stays readonly.
+Installed hash528A7D2F82502B20ED72326944262DD5911AA632276FE039CBD01008B6FAAC67.
+Build clean; preflight311pass;120related tests pass/1existing WPF grid case fails,
+identically reproduced against prior installed DLL; failure retained in evidence.
+Physical restart/new-boot recheck remains pending owner action. See Phase04 handoff.
+Old tags preserved; no push/new tag/phase closure.

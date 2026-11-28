@@ -274,8 +274,10 @@ public partial class MainWindow : Window
         _freshnessTimer.Start();
         if (_viewModel.IsPrivatePreview)
         {
-            if (_developmentLab) { await StartPrivatePreviewAsync(); }
+            // This task owns the whole Live lifetime; start it without delaying the readonly follow-up.
+            var monitoring = _developmentLab ? StartPrivatePreviewAsync() : Task.CompletedTask;
             if (!_closing) { await _maintenance.CheckFollowupAsync(); }
+            await monitoring;
             return; // A missing/untrusted Preview must not refresh as if it were Live.
         }
         if (_viewModel.CanStartMonitoring) { StartMonitoringButton.Focus(); }
