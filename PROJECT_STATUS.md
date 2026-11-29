@@ -20,6 +20,15 @@ readings, with one-module centering and internal scrolling for additional module
 Real-XAML fixtures cover0/1/2/4readings and narrow/wide widths, including actual
 populated-item positions. No new installer is to be handed out before local review.
 
+Local review code6496dda/0f69844 is installed with verified backups of five UI
+binaries; all518installed hashes match. Actual EXE now keeps exactly two choices
+after LHM starts, and both selections work. DIMM values retain°C and align with the
+CPU/GPU reading columns. NVIDIA load/clock/temperature/power were observed; Intel
+Windows load was observed, but clock/thermal/power remained unavailable on that
+source. Unmapped LHM values are not borrowed to fill those gaps. Full1221safe tests
+and final18layout/unit/binding tests passed. App left open; installer remains withdrawn,
+no new setup/push/tag. Second-Windows ResourceGuard cause remains unresolved.
+
 ## RC.4 second-Windows pilot failure / RC.5 correction — 29/11/2026
 
 The owner's report b936864955144b9586ad8963f97f11aa records ResourceGuard at

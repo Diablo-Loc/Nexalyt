@@ -45,6 +45,14 @@ the card now uses bound numeric and literal-unit inlines, preserving both. Final
 18real-XAML/binding fixtures verify rendered units after localization plus positions;
 the full1221safe suite preceded that small inline-only correction.
 
+Final local review0f69844: five app binaries updated with a new verified backup,
+all518installed hashes checked again; no new installer. Actual populated RAM shows
+Celsius units and equal spacing; Home still has exactly two devices after portable
+sensor startup. Switching to Intel shows its Windows load without borrowing native
+NVIDIA or unmapped LHM clock/thermal/power; switching back restores measured NVIDIA
+readings. Intel's missing channels and the second-Windows stop remain explicit limits.
+App left open for owner review; no report sent or Windows configuration changed.
+
 ## RC.4 pilot failure and RC.5 diagnostics/Home correction — 29/11/2026
 
 Owner-supplied Nexalyt-report-20261129-120844.zip was read in place, not executed or
