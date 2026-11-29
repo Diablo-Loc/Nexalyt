@@ -144,7 +144,7 @@ public sealed class SystemOverviewTests
             new XAttribute(XNamespace.Xmlns + "local", "clr-namespace:Nexalyt.Desktop;assembly=Nexalyt"),
             new XElement(wpf + "Grid.Resources", new XElement(wpf + "ResourceDictionary",
                 new XAttribute("Source", "pack://application:,,,/Nexalyt;component/Themes/Dashboard.xaml"))), fragment);
-        var view = (Grid)XamlReader.Parse(wrapper.ToString());
+        var view = (Grid)XamlReader.Parse(wrapper.ToString(SaveOptions.DisableFormatting));
         var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), privatePreview: true);
         try
         {
@@ -181,6 +181,13 @@ public sealed class SystemOverviewTests
                     var expected = (FrameworkElement)cpuReadings.Children[i];
                     var actual = (FrameworkElement)temperatures.ItemContainerGenerator.ContainerFromIndex(i);
                     Assert.IsNotNull(actual);
+                    var item = (StackPanel)System.Windows.Media.VisualTreeHelper.GetChild(actual, 0);
+                    var reading = item.Children.OfType<TextBlock>().Single();
+                    UiText.Localize(reading);
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.DataBind);
+                    var renderedText = new System.Windows.Documents.TextRange(reading.ContentStart, reading.ContentEnd).Text;
+                    Assert.AreEqual((40 + i).ToString(System.Globalization.CultureInfo.InvariantCulture) + " °C", renderedText,
+                        "Temperature units must survive the application's localization pass.");
                     var cpuCenter = expected.TransformToAncestor(cpuContent).Transform(new Point(expected.ActualWidth / 2, expected.ActualHeight / 2));
                     var ramCenter = actual.TransformToAncestor(ramContent).Transform(new Point(actual.ActualWidth / 2, actual.ActualHeight / 2));
                     Assert.AreEqual(cpuCenter.X, ramCenter.X, 1d, "RAM temperatures must follow the same column centers as CPU readings.");

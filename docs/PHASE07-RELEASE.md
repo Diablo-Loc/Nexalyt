@@ -36,6 +36,15 @@ excluded). Local UI review will update only the installed app binaries with exac
 hashes and backups; it is not a rebuilt/distributable installer. The candidate01
 installer remains withdrawn. Old setup hashes/evidence are retained as history.
 
+Local review source6496dda replaced exactly five UI app/core binaries after verified
+backups; all518installed manifest hashes verified, worker/helper unchanged. Actual
+EXE showed exactly two choices (RTX4060 and Intel UHD), valid selected NVIDIA
+temperature/power, and evenly spaced real DIMM readings. This is not a new installer.
+The real review also caught DIMM's missing Celsius suffix after display localization:
+the card now uses bound numeric and literal-unit inlines, preserving both. Final
+18real-XAML/binding fixtures verify rendered units after localization plus positions;
+the full1221safe suite preceded that small inline-only correction.
+
 ## RC.4 pilot failure and RC.5 diagnostics/Home correction — 29/11/2026
 
 Owner-supplied Nexalyt-report-20261129-120844.zip was read in place, not executed or

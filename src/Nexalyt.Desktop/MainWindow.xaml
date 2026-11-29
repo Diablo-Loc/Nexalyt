@@ -306,7 +306,7 @@
     <ItemsControl x:Name="RamTemperatureRows" ItemsSource="{Binding OverviewDimmTemperatures}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid><UniformGrid.Style><Style TargetType="UniformGrid"><Setter Property="Columns" Value="2"/><Style.Triggers><DataTrigger Binding="{Binding OverviewDimmTemperatures.Count}" Value="1"><Setter Property="Columns" Value="1"/></DataTrigger></Style.Triggers></Style></UniformGrid.Style></UniformGrid></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type local:MainViewModel+OverviewDimmReading}"><StackPanel VerticalAlignment="Center" ToolTip="{Binding SourceHint}">
         <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}" Width="13" Height="14" Stretch="Uniform" StrokeThickness="1.6" HorizontalAlignment="Center" Margin="0,0,0,3"/>
-        <TextBlock Text="{Binding ValueText, StringFormat={}{0} °C}" Tag="{DynamicResource Nexalyt.TemperatureBrush}" Style="{StaticResource HomeReading}" AutomationProperties.Name="{Binding Alias}"/>
+        <TextBlock Tag="{DynamicResource Nexalyt.TemperatureBrush}" Style="{StaticResource HomeReading}" AutomationProperties.Name="{Binding Alias}"><Run Text="{Binding ValueText}"/><Run Text=" °C"/></TextBlock>
       </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
     </ItemsControl>
   </ScrollViewer>
