@@ -22,6 +22,13 @@ read-only observations. That does not qualify the second Windows or establish th
 root cause. RC.4 originals and failed fixture attempts are retained; see
 docs/PHASE07-RELEASE.md. No push/publication/tag or Windows repair/configuration change.
 
+RC.5 source1508aa7: Release1215safe tests and final37related tests passed. Local
+installer artifacts/phase07-rc5-candidate-01/installer/Nexalyt-1.0.0-rc.5-win-x64-setup.exe
+SHA2562D142E97809AFDD172A65766A4CF23AB0BA312EF0787F89DBD05B374935C4F0D;
+518installed hashes verified, preferences/journal preserved. New card alignment and
+real CPU/RAM/GPU readings observed on the installed EXE; app left open for review.
+The second-Windows Live failure is still unresolved; this is not Stable readiness.
+
 ## RC.4 ready for the owner's second-PC pilot — 29/11/2026
 
 Final installer artifacts/phase07-rc4-final/Nexalyt-1.0.0-rc.4-win-x64-setup.exe;

@@ -47,6 +47,20 @@ The earlier full run's single failed typed CPU tooltip binding was corrected to
 the existing CPU thermal/power source hint; its failed TRX is retained. No tests
 were weakened, guard changed or success invented to close the second-Windows issue.
 
+Final card/binding/support checks37/37 passed after the GPU header alignment change.
+Clean source1508aa787e5f0c9fc06eb23956aceb4758d4b0bb was packaged as
+artifacts/phase07-rc5-candidate-01/installer/Nexalyt-1.0.0-rc.5-win-x64-setup.exe,
+59,875,503bytes, SHA256
+2D142E97809AFDD172A65766A4CF23AB0BA312EF0787F89DBD05B374935C4F0D.
+Actual setup verified518installed hashes and byte-preserved preferences/support
+journal; sensor driver task deselected, no restart or forced termination. Installed
+RC.5 opened with the new equal card layout; initial unavailable CPU/RAM thermal
+readings populated after sensor startup, while Live continued beyond30s. Initial
+NVIDIA readings included temperature/power; a later selected Intel LHM source
+correctly retained unavailable temperature/power. These are short current-host
+observations, not a fix confirmation for the second Windows. The app is left open
+for the owner to inspect; no support report was sent during this check.
+
 ## Final RC.4 deliverable and normal-account qualification — 29/11/2026
 
 Use only artifacts/phase07-rc4-final/Nexalyt-1.0.0-rc.4-win-x64-setup.exe.
