@@ -56,7 +56,7 @@ public partial class MainWindow
     {
         if (!_experienceEnabled) { return true; }
         if (AppPreferences.Current.MinimizeOnClose && !_explicitExit) { SystemCommands.MinimizeWindow(this); return false; }
-        if (AppPreferences.Current.ConfirmUnsaved && (_gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording || _viewModel.HasUnsavedSystemRecordings || _maintenance.IsWorking))
+        if (AppPreferences.Current.ConfirmUnsaved && (_gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording || _viewModel.HasUnsavedSystemRecordings))
         {
             if (ProductMessage.Show(this, UiText.Translate("Tác vụ đang chạy hoặc có dữ liệu trong bộ nhớ chưa lưu. Đóng sẽ dừng an toàn và mất dữ liệu tạm. Bạn vẫn muốn thoát?"),
                 UiText.Translate("Đóng Nexalyt"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return false; }

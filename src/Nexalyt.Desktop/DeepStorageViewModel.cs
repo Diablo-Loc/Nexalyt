@@ -6,6 +6,7 @@ namespace Nexalyt.Desktop;
 internal sealed partial class MaintenanceViewModel
 {
     public IReadOnlyList<StorageDriveChoice> DeepDrives { get; private set; } = [];
+    internal bool DeepDrivesLoaded { get; private set; }
     public IReadOnlyList<StorageBudget> DeepBudgets { get; } = [new("3 phút", 3), new("10 phút", 10), new("30 phút", 30)];
     public StorageBudget DeepBudget { get; set; } = new("3 phút", 3);
     public bool DeepRunning { get; private set; }
@@ -30,26 +31,31 @@ internal sealed partial class MaintenanceViewModel
     public IReadOnlyList<StorageEntry> DeepRows => (_deepKind == "Thư mục lớn nhất" ? _deepResult?.Directories : _deepResult?.Files)?
         .Where(r => (_deepCategory == "Tất cả" || r.Category == _deepCategory) && (string.IsNullOrWhiteSpace(_deepSearch) || r.Path.Contains(_deepSearch, StringComparison.OrdinalIgnoreCase)))
         .ToArray() ?? [];
-    internal async Task LoadDeepDrivesAsync()
+    internal async Task LoadDeepDrivesAsync(Func<StorageDriveChoice[]>? read = null)
     {
         if (!CanManage) { return; } SetBusy(true);
+        var selected = DeepDrives.Where(d => d.Selected).Select(d => d.Root).ToHashSet(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var work = Task.Run(() =>
+            var work = Task.Run(read ?? (() =>
             {
                 var rows = new List<StorageDriveChoice>();
                 foreach (var drive in DriveInfo.GetDrives().Take(26))
                 {
                     try { if (drive.DriveType is DriveType.Fixed or DriveType.Removable && drive.IsReady) { rows.Add(new(drive.Name, $"{drive.Name} · {drive.DriveType} · {MaintenanceInspection.Size(drive.TotalSize)}", drive.TotalSize, drive.AvailableFreeSpace, drive.VolumeLabel)); } }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
                 }
                 return rows.ToArray();
-            });
-            _active = work; DeepDrives = await work; Changed(nameof(DeepDrives));
+            }));
+            _active = work; var drives = await work;
+            foreach (var drive in drives) { drive.Selected = selected.Contains(drive.Root); }
+            if (selected.Count == 0 && drives.Length > 0)
+            { (drives.FirstOrDefault(d => string.Equals(d.Root, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase)) ?? drives[0]).Selected = true; }
+            DeepDrives = drives; Changed(nameof(DeepDrives));
             DeepStatus = DeepDrives.Count == 0 ? "Chưa đọc được ổ cục bộ. Có thể chọn thư mục; không tự nâng quyền." : "Chọn một hoặc nhiều ổ rồi bấm Phân tích. Không có thao tác xóa trong lúc quét.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { DeepStatus = "Không đọc được danh sách ổ; có thể chọn thư mục cục bộ, không tự nâng quyền."; }
-        finally { _active = null; SetBusy(false); Changed(nameof(DeepStatus)); }
+        finally { DeepDrivesLoaded = true; _active = null; SetBusy(false); Changed(nameof(DeepStatus)); }
     }
     internal Task StartDeepAsync() => StartDeepRootsAsync(DeepDrives.Where(d => d.Selected).Select(d => d.Root).ToArray());
     internal async Task StartDeepRootsAsync(IReadOnlyList<string> roots)

@@ -10,6 +10,18 @@ namespace Nexalyt.Tests;
 public sealed class PortableSensorTests
 {
     [TestMethod]
+    public void SensorGroupsCannotInitializeRawDiskStorageOrUnreviewedSources()
+    {
+        var storage = false; var controller = false; var gpu = false;
+        var failed = new List<string>();
+        SensorTrial::Nexalyt.SensorHost.Program.EnableGroups([
+            ("Storage", () => storage = true), ("Controller", () => controller = true),
+            ("Gpu", () => gpu = true)], failed);
+        Assert.IsFalse(storage); Assert.IsFalse(controller); Assert.IsTrue(gpu);
+        Assert.HasCount(2, failed); Assert.AreEqual("Storage", failed[0]); Assert.AreEqual("Controller", failed[1]);
+    }
+
+    [TestMethod]
     public void MissingAndRejectedChannelsHaveDistinctReasonsWithoutFabricatingValues()
     {
         var sensor = new PortableSensorValue("/amdcpu/0", "Owned fixture", "Temperature", "CPU Package", "temp", null);

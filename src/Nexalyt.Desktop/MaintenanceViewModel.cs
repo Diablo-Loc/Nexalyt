@@ -144,6 +144,19 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
             catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { }
         }
     }
+    internal async Task WaitForIdleAsync(CancellationToken token)
+    {
+        while (_busy)
+        {
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void ChangedState(object? sender, PropertyChangedEventArgs args)
+            { if (!_busy) { ready.TrySetResult(); } }
+            PropertyChanged += ChangedState;
+            try { if (_busy) { await ready.Task.WaitAsync(token); } }
+            finally { PropertyChanged -= ChangedState; }
+        }
+        token.ThrowIfCancellationRequested();
+    }
     internal void OpenTool(MaintenanceTool tool)
     {
         if (_busy || _lifetime.IsCancellationRequested) { return; }

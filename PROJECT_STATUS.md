@@ -1,5 +1,38 @@
 # Nexalyt — current progress
 
+## Unreleased RC.8 corrections — qualification in progress
+
+The RC.7 pilot log `2559dcef52fc49928744f31073e4048d` reports a **later** CPU
+guard stop at 207s during the owner's Gaming Lab workflow. Three consecutive
+intervals are 3.628%, 3.251%, 2.715% of 20-processor capacity. UI-process CPU
+dominates; worker/sensor CPU and combined private memory do not explain this
+stop. This does not invalidate the separately measured startup tiering correction,
+but that startup observation did not qualify benchmark workloads. The specific
+method is not identified by this log. Keep the 2%/three-interval/350MiB guard;
+do not describe RC.7 as ready for Stable or claim this later stop fixed yet.
+
+Windows Defender event 1127 was independently observed for SensorHost and
+`\Device\Harddisk0\DR0`, including the owner's 15:39 local event. This is a
+blocked sector-access request, not evidence of a completed disk write or malware.
+SensorHost no longer enables LHM Storage/SMART; its enable boundary rejects
+Storage and unreviewed groups before their delegates run. CPU/GPU/SMBus sources
+are retained. The existing Windows storage/NVMe collector keeps its zero-access
+device query; no allowlist, Defender/CFA setting, driver or ACL change is made.
+Additional LHM SMART readings are no longer supplied. Installed-binary confirmation
+with no new SensorHost CFA event is still pending; do not reuse prior sensor-only
+smoke success as evidence that CFA was unaffected.
+
+Maintenance close previously cancelled the terminal lifetime and stopped parts of
+Live before discovering that Windows servicing still ran. Close now requests stop
+between steps and waits responsively **before** terminal teardown. The user may keep
+the app open. DISM/SFC is never force-killed; no repair is run by this review.
+Deep Storage now retries its first drive enumeration after shared maintenance becomes
+idle, wraps drive cards, exposes refresh, and selects the discovered Windows volume
+for read-only analysis. Delete selections remain empty. 70 focused Release fixture
+tests pass, including source exclusion, pending-close cancellation/drain and storage
+opened while busy. These fixtures do not establish real servicing cancellation,
+second-Windows benchmark stability or cross-hardware sensor coverage.
+
 ## RC.7 UI startup CPU correction — local matched cause verified, pilot retest pending
 
 Continued bounded investigation isolated background .NET tier promotion in the UI

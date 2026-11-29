@@ -1577,5 +1577,9 @@
   "Chưa có biên nhận gửi được lưu trên máy.": "No delivery receipts are stored on this computer.",
   "Bị từ chối": "Rejected",
   "Đã dừng theo yêu cầu": "Stopped by user",
-  "Mẫu đã ghi {0}/{1} — {2} UTC. Giữ nguyên chất lượng nguồn; đây là dữ liệu đã ghi, không phải Live.": "Historical sample {0}/{1} — {2} UTC. Source quality is retained; these values are historical, not Live."
+  "Mẫu đã ghi {0}/{1} — {2} UTC. Giữ nguyên chất lượng nguồn; đây là dữ liệu đã ghi, không phải Live.": "Historical sample {0}/{1} — {2} UTC. Source quality is retained; these values are historical, not Live.",
+  "Giữ app mở": "Keep app open",
+  "Đóng an toàn": "Close safely",
+  "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở": "Waiting for the task to finish before closing · you can keep the app open",
+  "Tác vụ bảo trì đang chạy. Dừng sau bước hiện tại rồi tự đóng Nexalyt khi an toàn? DISM/SFC đã bắt đầu cần chờ Windows hoàn tất; cửa sổ vẫn sử dụng được.": "Maintenance is running. Stop after the current step and close Nexalyt when safe? DISM/SFC already running must finish in Windows; the window remains responsive."
 }

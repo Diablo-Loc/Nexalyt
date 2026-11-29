@@ -5,6 +5,9 @@ function Assert-NexalytNativeSource {
     # ADR0016 owner-authorized portable sensors: fixed protected signature checker;
     # catalogued isolated helper, mutual peer pipe, bounded source-time frames/cleanup;
     # exact official interactive driver installer only after explicit user confirmation.
+    # RC.8 narrows SensorHost to CPU/GPU/memory/motherboard/battery before initialization:
+    # no LHM Storage/SMART raw-disk open, no new imports, driver action or CFA exemption.
+    # Storage keeps the existing Windows collector's zero-access query boundary.
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
     $portablePins = @{
         'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '015F198B248637FE0DF0CAA96E6D3EEEB4DE309BA4BCF0D9BF063C5F07C82D8A'
@@ -12,7 +15,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'B5E77BC11E07EF6542B0048877F972BC975F7F632DA8C0A58CDB1417976A2C5A'
         'src/Nexalyt.Desktop/PortableSensorSession.cs' = '22BEE74FAA92D31AF606222DCB2BC99C5DA8766A272B23418342C4158045E88B'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
-        'src/Nexalyt.SensorHost/Program.cs' = '65F2BA37DA64D90D9E59B64F5683E7BB9ECA797A00D18C6FDC04DE07A45BC857'
+        'src/Nexalyt.SensorHost/Program.cs' = '64ACB742D34BC9EDF8999FF039C31A78E2B8622FDDD2C01DBE984CFB0C8C5332'
     }
     if ($portablePins.ContainsKey($RelativePath)) {
         $canonicalPortable = $Content.Replace("`r`n", "`n")

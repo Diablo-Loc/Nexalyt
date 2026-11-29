@@ -1247,7 +1247,16 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!ConfirmProductClose()) { return; }
+        if (WaitingForMaintenanceClose) { return; }
+        if (!_maintenanceCloseApproved && !ConfirmProductClose()) { return; }
+        if (_maintenance.IsWorking)
+        {
+            if (ProductMessage.Show(this, UiText.Translate("Tác vụ bảo trì đang chạy. Dừng sau bước hiện tại rồi tự đóng Nexalyt khi an toàn? DISM/SFC đã bắt đầu cần chờ Windows hoàn tất; cửa sổ vẫn sử dụng được."),
+                UiText.Translate("Đóng an toàn"), MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes)
+            { await RequestMaintenanceCloseAsync(); }
+            return;
+        }
+        _maintenanceCloseApproved = false;
         _closing = true;
         _diagnosticsPage?.Dispose();
         var maintenanceStop = _maintenance.StopForCloseAsync();

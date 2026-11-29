@@ -87,6 +87,40 @@ public partial class MainWindow
     private void OnActivitySupport(object sender, RoutedEventArgs args) { ActivityFlyout.IsOpen = false; OpenSupport(); }
     private TabItem? _settingsOrigin;
     private TabItem? _maintenanceOrigin;
+    private CancellationTokenSource? _maintenanceCloseWait;
+    private bool _maintenanceCloseApproved;
+    public static readonly DependencyProperty WaitingForMaintenanceCloseProperty = DependencyProperty.Register(
+        nameof(WaitingForMaintenanceClose), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+    public bool WaitingForMaintenanceClose => (bool)GetValue(WaitingForMaintenanceCloseProperty);
+    internal async Task RequestMaintenanceCloseAsync()
+    {
+        if (WaitingForMaintenanceClose || _closing) { return; }
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
+        _maintenanceCloseWait = wait;
+        SetValue(WaitingForMaintenanceCloseProperty, true);
+        _maintenance.CancelScan(); // Stops before the next step; never kills Windows servicing.
+        RefreshActivity();
+        try
+        {
+            await _maintenance.WaitForIdleAsync(wait.Token);
+            _maintenanceCloseApproved = true;
+            // The original Closing event must unwind before the terminal Close.
+            _ = Dispatcher.BeginInvoke(() => { if (!_closing && _maintenanceCloseApproved) { Close(); } });
+        }
+        catch (OperationCanceledException) when (wait.IsCancellationRequested) { }
+        finally
+        {
+            _maintenanceCloseWait = null;
+            SetValue(WaitingForMaintenanceCloseProperty, false);
+            RefreshActivity();
+        }
+    }
+    internal void CancelMaintenanceClose()
+    {
+        _maintenanceCloseApproved = false;
+        _maintenanceCloseWait?.Cancel();
+    }
+    private void OnCancelMaintenanceClose(object sender, RoutedEventArgs args) { CancelMaintenanceClose(); ActivityFlyout.IsOpen = false; }
     private void TrackMaintenanceOrigin(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => TrackMaintenanceOrigin(sender, args)); return; }
@@ -104,7 +138,7 @@ public partial class MainWindow
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshActivity); return; }
         if (_closing) { return; }
         var interrupted = _viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted;
-        var text = interrupted ? "Live đã dừng · xem lý do" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
+        var text = WaitingForMaintenanceClose ? "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở" : interrupted ? "Live đã dừng · xem lý do" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
             : _maintenance.IsWorking ? "Đang bảo trì"
             : _viewModel.CanStopRecording ? "Đang ghi số liệu" : SupportSession.Current?.PreviousInterrupted == true ? "Có báo cáo phiên trước" : "";
         SetValue(ActivityLabelProperty, text);

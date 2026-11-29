@@ -1,5 +1,21 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## Unreleased RC.8 review
+
+The second-Windows RC.7 benchmark report contains a later UI-process CPU guard stop
+(207s). Startup qualification alone was insufficient; keep this release blocker open
+until a concrete workload correction and appropriate validation exist. No guard limit
+is raised. Separately, Defender event1127 confirms SensorHost raw-disk access was
+blocked. LHM Storage/SMART initialization has been removed and rejected at the helper
+source boundary. Windows storage/NVMe read-only queries remain. Do not instruct users
+to allow protected sector access or disable CFA. Confirm the new installed helper
+produces no new1127 event before recommending another pilot installer.
+
+Additional corrections preserve responsive safe-close waiting during maintenance and
+restore drive-list initialization if Deep Storage was first opened while another
+operation was busy. Focused Release fixtures70/70 pass; the installed EXE and new
+installer have not yet been qualified. No release is published or tagged.
+
 ## RC.7 — measured UI startup compilation correction
 
 Matched local comparison isolates background UI tier promotion: identical cfbb0cd

@@ -6,6 +6,84 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class ProductExperienceTests
 {
+    private static void SetMaintenanceBusy(MaintenanceViewModel model, bool value) =>
+        typeof(MaintenanceViewModel).GetMethod("SetBusy", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(model, [value]);
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task CancellingPendingCloseKeepsMaintenanceAndWindowUsable()
+    {
+        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(model);
+        var maintenance = (MaintenanceViewModel)window.MaintenanceState;
+        SetMaintenanceBusy(maintenance, true); // Owned non-cancellable operation, no Windows servicing.
+        var waiting = window.RequestMaintenanceCloseAsync();
+        Assert.IsTrue(window.WaitingForMaintenanceClose); Assert.IsFalse(waiting.IsCompleted);
+        Assert.IsTrue(window.IsEnabled);
+        window.CancelMaintenanceClose(); await waiting;
+        Assert.IsFalse(window.WaitingForMaintenanceClose);
+        SetMaintenanceBusy(maintenance, false);
+        Assert.IsTrue(maintenance.CanManage, "Cancelling close must not permanently cancel the maintenance lifetime.");
+        await maintenance.LoadDeepDrivesAsync(() => [new("Z:\\", "Owned drive", 100, 50)]);
+        Assert.HasCount(1, maintenance.DeepDrives);
+        CloseFixtureWindow(window);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task PendingCloseWaitsForOwnedOperationBeforeTerminalShutdown()
+    {
+        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(model);
+        var maintenance = (MaintenanceViewModel)window.MaintenanceState;
+        var closed = false; window.Closed += (_, _) => closed = true;
+        SetMaintenanceBusy(maintenance, true);
+        var waiting = window.RequestMaintenanceCloseAsync();
+        Assert.IsFalse(closed); Assert.IsFalse(waiting.IsCompleted);
+        SetMaintenanceBusy(maintenance, false); await waiting;
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timer.Tick += (_, _) => frame.Continue = false;
+        window.Closed += (_, _) => frame.Continue = false;
+        timer.Start(); if (!closed) { System.Windows.Threading.Dispatcher.PushFrame(frame); } timer.Stop();
+        Assert.IsTrue(closed, "The window must close after the owned operation drains, without force termination.");
+    }
+
+    private static void CloseFixtureWindow(MainWindow window)
+    {
+        var closed = false; var frame = new System.Windows.Threading.DispatcherFrame();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timer.Tick += (_, _) => frame.Continue = false;
+        window.Closed += (_, _) => { closed = true; frame.Continue = false; };
+        window.Close(); timer.Start(); if (!closed) { System.Windows.Threading.Dispatcher.PushFrame(frame); } timer.Stop();
+        Assert.IsTrue(closed);
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void StorageOpenedWhileBusyLoadsSuppliedDrivesOnceWhenReady()
+    {
+        using var model = new MaintenanceViewModel();
+        SetMaintenanceBusy(model, true);
+        var reads = 0;
+        var view = new DeepStorageView(model, () => { reads++; return [new("Z:\\", "Owned drive", 100, 50)]; });
+        var window = new System.Windows.Window { Content = view, Width = 1100, Height = 800 };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            Assert.AreEqual(0, reads); Assert.HasCount(0, model.DeepDrives);
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            timer.Tick += (_, _) => frame.Continue = false;
+            model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(model.DeepDrives)) { frame.Continue = false; } };
+            SetMaintenanceBusy(model, false); timer.Start();
+            if (model.DeepDrives.Count == 0) { System.Windows.Threading.Dispatcher.PushFrame(frame); } timer.Stop();
+            Assert.AreEqual(1, reads); Assert.HasCount(1, model.DeepDrives);
+            Assert.IsTrue(model.DeepDrives[0].Selected); Assert.IsTrue(model.DeepDrivesLoaded);
+        }
+        finally { window.Close(); }
+    }
+
     [STATestMethod]
     [DoNotParallelize]
     public void LocalizedHistoricalCellsKeepTypedValuesFormatsAndLaterUpdates()

@@ -55,9 +55,9 @@ internal static class Program
                     return 4;
                 }
                 // Enable existing sources independently. A failed firmware/driver group must
-                // not prevent unrelated CPU/GPU/storage sources from being sampled.
+                // not prevent unrelated CPU/GPU/memory sources from being sampled.
                 (string Name, Action Enable)[] groups = [("Cpu", () => computer.IsCpuEnabled = true),
-                        ("Gpu", () => computer.IsGpuEnabled = true), ("Storage", () => computer.IsStorageEnabled = true),
+                        ("Gpu", () => computer.IsGpuEnabled = true),
                         ("Battery", () => computer.IsBatteryEnabled = true), ("Motherboard", () => computer.IsMotherboardEnabled = elevated),
                         ("Memory", () => computer.IsMemoryEnabled = elevated)];
                 initialization = Task.Run(() => EnableGroups(groups, failedGroups));
@@ -122,6 +122,11 @@ internal static class Program
     {
         foreach (var group in groups)
         {
+            // Storage health is owned by the existing collector's zero-access Windows
+            // query. LHM SMART discovery can request raw-disk write access and trigger
+            // Defender CFA sector protection. Never initialize it or allow an exclusion.
+            if (group.Name is not ("Cpu" or "Gpu" or "Battery" or "Motherboard" or "Memory"))
+            { failed.Add(group.Name); continue; }
             try { group.Enable(); }
             catch (Exception error) when (error is not OutOfMemoryException) { failed.Add(group.Name); }
         }

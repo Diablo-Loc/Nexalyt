@@ -13,6 +13,7 @@ namespace Nexalyt.Desktop;
 public partial class DeepStorageView : UserControl
 {
     private readonly MaintenanceViewModel _model;
+    private readonly Func<StorageDriveChoice[]>? _readDrives;
     private UninstallerView? _uninstaller;
     private ServicesAutorunsView? _services;
     private PerformanceTuningView? _tuning;
@@ -41,14 +42,14 @@ public partial class DeepStorageView : UserControl
     {
         if (_model is not null && ServicesTab is { IsSelected: true } && _services is null) { _services = new ServicesAutorunsView(_model); ServicesHost.Content = _services; }
         if (_model is not null && TuningTab is { IsSelected: true } && _tuning is null) { _tuning = new PerformanceTuningView(_model); TuningHost.Content = _tuning; }
-        if (_model is not null && IsLoaded && ExpertTools.SelectedIndex == 0 && _model.DeepDrives.Count == 0) { await _model.LoadDeepDrivesAsync(); }
+        if (_model is not null && IsLoaded && ExpertTools.SelectedIndex == 0 && !_model.DeepDrivesLoaded) { await _model.LoadDeepDrivesAsync(_readDrives); }
         if (_model is null || UninstallerTab is null || !UninstallerTab.IsSelected || _uninstaller is not null) { return; }
         _uninstaller = new UninstallerView(_model, ConfirmCleanup); UninstallerHost.Content = _uninstaller;
     }
-    internal DeepStorageView(MaintenanceViewModel model)
+    internal DeepStorageView(MaintenanceViewModel model, Func<StorageDriveChoice[]>? readDrives = null)
     {
-        InitializeComponent(); _model = model; DataContext = model;
-        Loaded += async (_, _) => { _model.PropertyChanged -= StorageModelChanged; _model.PropertyChanged += StorageModelChanged; RefreshStoragePresentation(); if (Window.GetWindow(this) is not null && ExpertTools.SelectedIndex == 0 && _model.DeepDrives.Count == 0) { await _model.LoadDeepDrivesAsync(); } };
+        InitializeComponent(); _model = model; _readDrives = readDrives; DataContext = model;
+        Loaded += async (_, _) => { _model.PropertyChanged -= StorageModelChanged; _model.PropertyChanged += StorageModelChanged; RefreshStoragePresentation(); if (Window.GetWindow(this) is not null && ExpertTools.SelectedIndex == 0 && !_model.DeepDrivesLoaded) { await _model.LoadDeepDrivesAsync(_readDrives); } };
         Unloaded += (_, _) => { _model.PropertyChanged -= StorageModelChanged; foreach (var row in _storageRows) { row.PropertyChanged -= StorageFileChanged; } _storageRows = []; };
     }
     // Bounded presentation of the existing retained scan result; no extra traversal or collector.
@@ -64,8 +65,11 @@ public partial class DeepStorageView : UserControl
     private void MapSizeChanged(object sender, SizeChangedEventArgs args) => DrawStorageMap();
     private void StorageModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MaintenanceViewModel.CanDeepStart) && IsLoaded && ExpertTools.SelectedIndex == 0 &&
+            !_model.DeepDrivesLoaded && _model.CanDeepStart) { _ = _model.LoadDeepDrivesAsync(_readDrives); }
         if (args.PropertyName is nameof(MaintenanceViewModel.DeepRows) or nameof(MaintenanceViewModel.CanDeepCancel)) { RefreshStoragePresentation(); }
     }
+    private async void ReloadStorageDrives(object sender, RoutedEventArgs args) => await _model.LoadDeepDrivesAsync(_readDrives);
     private void StorageFileChanged(object? sender, PropertyChangedEventArgs args) => RefreshStorageSelection();
     private void RefreshStorageSelection()
     {
@@ -198,7 +202,7 @@ public partial class DeepStorageView : UserControl
         try { Clipboard.SetText(row.Path); CopyStorageButton.Content = "Đã sao chép"; }
         catch (System.Runtime.InteropServices.COMException) { CopyStorageButton.Content = "Clipboard bận · thử lại"; }
     }
-    private async void ReadDrives(object sender, RoutedEventArgs args) => await _model.LoadDeepDrivesAsync();
+    private async void ReadDrives(object sender, RoutedEventArgs args) => await _model.LoadDeepDrivesAsync(_readDrives);
     private async void ScanDrives(object sender, RoutedEventArgs args) => await _model.StartDeepAsync();
     private void CancelDeep(object sender, RoutedEventArgs args) => _model.CancelDeep();
     private async void ScanFolder(object sender, RoutedEventArgs args)
