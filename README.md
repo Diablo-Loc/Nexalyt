@@ -13,7 +13,7 @@ Các tag phase, bản nháp, Pre-release hoặc Release thiếu bộ cài/SHA256
 là bản cập nhật khả dụng. Bản 1.0.0 giữ nguyên guard và phân biệt nguồn thiếu/N/A;
 không cam kết mọi cảm biến trên mọi phần cứng hoặc tự sửa mọi lỗi Windows.
 
-Miễn phí toàn bộ tính năng, không Premium hoặc đăng nhập bắt buộc; source giữ riêng tư. Nhà phát triển Nguyễn Đăk Lộc · nexalyt.support@gmail.com. Kênh phân phối riêng: https://github.com/Diablo-Loc/Nexalyt-Releases (không phải remote của source checkout). Bộ cài Stable đã kiểm chứng cục bộ; đăng công khai còn chờ đăng nhập GitHub. Tệp cuối: artifacts/Nexalyt-1.0.0-Stable.
+Miễn phí toàn bộ tính năng, không Premium hoặc đăng nhập bắt buộc; source giữ riêng tư. Nhà phát triển Nguyễn Đăk Lộc · nexalyt.support@gmail.com. [Nexalyt v1.0.0 đã phát hành](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.0) ngày29/11/2026 trên kho phân phối riêng (không phải remote source). Ba tệp tải công khai đã đối chiếu SHA256; EXE thật xác nhận kênh cập nhật. Tệp cục bộ: artifacts/Nexalyt-1.0.0-Stable. Giới hạn còn lại ghi rõ trong release notes.
 
 Bộ cài Windows11 x64 có runtime riêng, worker và trình thu Gaming. Nâng cấp bằng bộ cài mới sau khi đóng app; gỡ qua Windows Apps, giữ nguyên dữ liệu tài khoản/tệp xuất. About có kiểm tra bản ổn định mới và mở trang tải. Hỗ trợ cho xem trước và gửi trực tiếp khi người dùng đồng ý; ZIP và email là phương án dự phòng. Không updater nền hoặc tự gửi dữ liệu. [Cách build, phát hành và bằng chứng RC](docs/PHASE07-RELEASE.md).
 

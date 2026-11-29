@@ -1,5 +1,28 @@
 # Nexalyt 1.0.0 Stable — release handoff
 
+## Published · 29/11/2026,17:30ICT
+
+Owner approved immediate public publication after the complete draft and limitations
+were presented. [Nexalyt1.0.0](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.0)
+is Latest, not Draft or Pre-release. Release ID462262388. Only installer, SHA256SUMS.txt
+and RELEASE_NOTES.md were uploaded; no source/history push or source remote. GitHub's
+two automatic source archives contain the distribution repository's own contents.
+
+Public API and actual download verification passed for all three assets: exact local
+bytes/SHA256 and GitHub digests match. Evidence is github-public-verification.json in
+artifacts/phase07-stable-review. Normal installed1.0.0 About check confirms no newer
+Stable in the official channel; this verifies the real public lookup on the same version,
+not an executed upgrade from an older RC after publication. RC-to-Stable ordering and
+notification behavior have the retained regression evidence. The app was closed normally
+with no owned processes remaining. No Windows repair or user-data deletion was executed.
+
+Installer:59,879,153bytes;SHA256
+3098D1683EE4F18E92C810BF63B728674D504349CC9545DD4E91B967CF1C81E2.
+Payload source4a5c408/localv1.0.0. Preserved phase tags; later commits document release.
+Remaining limits are disclosed publicly, including unsigned Setup, optional sensor
+coverage, manually run updates and no second-Windows retest of the original CPU incident.
+Historical local/draft/account-pending sections below do not override public status.
+
 ## Current release · 29/11/2026
 
 Local final deliverable: `artifacts/Nexalyt-1.0.0-Stable/` contains only

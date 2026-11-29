@@ -1,5 +1,15 @@
 # Roadmap Nexalyt — Phase 00–07
 
+## Nexalyt1.0.0 published · 29/11/2026
+
+Owner approved public release after reviewing the draft/limits. v1.0.0 is Latest on
+Nexalyt-Releases, not Pre-release; all three downloaded distribution assets match
+their local SHA256 and GitHub digests. Actual installed About lookup verifies the public
+Stable channel. Source remains local/private, phase tags retained, no source remote/push.
+Source4a5c408 and local product tagv1.0.0 identify the exact published payload.
+See PROJECT_STATUS/PHASE07-RELEASE for receipts and disclosed compatibility/CPU limits.
+Older RC/draft/account-pending entries below are historical, not current release blockers.
+
 ## Current: Nexalyt 1.0.0 Stable · 29/11/2026
 
 Owner directs release of qualified Stable and ends additional RC loops. Finish the
