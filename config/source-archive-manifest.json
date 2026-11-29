@@ -389,6 +389,7 @@
     "website/media/support.webp",
     "website/media/tour-chapters.json",
     "website/media/tour-en.vtt",
-    "website/media/tour-vi.vtt"
+    "website/media/tour-vi.vtt",
+    "scripts/test-hosted-ci.ps1"
   ]
 }

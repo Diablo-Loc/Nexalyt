@@ -35,7 +35,7 @@ jobs:
         with:
           global-json-file: Nexalyt/global.json
       - name: Verify safe Release scope, configuration, website and archive boundaries
-        run: ./scripts/verify.ps1 -ReleaseReview
+        run: ./scripts/verify.ps1 -ReleaseReview -HostedCi
       - name: Verify inactive portable package (no native launch)
         run: ./scripts/package-preview.ps1 -OutputDirectory artifacts/ci-inactive-preview
       - name: Upload synthetic test results only
