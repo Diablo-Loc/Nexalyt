@@ -1,15 +1,31 @@
 # Nexalyt — current progress
 
-## Consented online support — implementation, 29/11/2026
+## Consented online support and final composer — 29/11/2026
 
-Owner-supplied public Sentry DSN connected for dotnet-wpf. Existing support package,
-scrubbing, preview, ZIP and session marker reused. New compact incident invitation,
-explicit reviewed Send, anonymous feedback/optional attachments, durable bounded
-quota/dedup/receipt state; no automatic upload, SDK telemetry or admin token. Only
-matching remote acknowledgement is acceptance; offline/timeout/cancel stay uncertain.
-Focused fixtures cover privacy, protocol, receipts, quotas and reopen. Actual installed
-EXE ingestion/Dashboard trial remains pending until separately recorded below.
-No product/phase tag, push or release. See docs/PHASE07-RELEASE.md for exact limits.
+Exactly one owned synthetic problem report plus120-byte log sent from the installed
+EXE; remote receipt3994598f16924300975fd0279fd7366a matched authenticated Dashboard
+DOTNET-WPF-1 and its attachment. No real machine metadata or image sent. Later UI
+revisions did not send more reports. Provider branding/JSON removed from consumer UI;
+compose/review/result are exclusive, header/footer fixed, errors/unknown delivery honest,
+copyable receipt on acceptance. Optional file picker prepares and preselects a minimal
+local log; actual1082-byte snapshot selected/previewed and removed from the draft,
+never uploaded. Description-only reports remain supported. Vietnamese/English retained.
+
+Final unsigned setup source6a616b1be171a17a672485b0ddadc0986981c07e:
+artifacts/phase07-sentry-candidate-04/installer/Nexalyt-1.0.0-rc.2-win-x64-setup.exe.
+SHA256 FCD78663432C47E548D651A35E4AADE3E3404D766FF72B64873E43724ECE0C96,
+59,868,770bytes. Installed518 hashes verified, preferences/support journal preserved,
+no driver task/Windows configuration change/restart. Release/related43 tests pass,
+repository/source preflight pass. UI reviewed on EXE; final app reopened for owner.
+
+Schema2 opened/closed/opened state survives the latest close/upgrade/reopen. Earlier
+trial's remote receipt is verified, but its local delivery entry was not recovered in
+the subsequently inspected canonical profile; full normal-launch receipt retention
+remains an explicit qualification gap, not silently marked passed. Quota/dedup/reopen
+are fixture-qualified. Latest GUI ZIP export not completed after manual user input;
+ZIP integrity fixtures/earlier actual exports remain separate. No induced app crash,
+second live submission, full-machine sensor certification, tag, push or public release.
+See docs/PHASE07-RELEASE.md for evidence, free-tier/privacy and remaining limits.
 
 ## Portable coverage actual Release handoff — 29/11/2026
 

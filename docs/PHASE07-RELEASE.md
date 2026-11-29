@@ -322,12 +322,39 @@ IP/geolocation/scrubbing/retention settings should be reviewed before public rel
 they were not changed automatically. No tracing integration was enabled by the app;
 the service may generate its own event trace context.
 
-Durable quota/dedup/reopen is fixture-qualified. Separate shell readback of the expected
-account marker still exposed an older schema1 file, so the exact live marker location/
-readback needs reconciliation; remote receipt and Dashboard evidence are independent
-and verified. No storage guard, account permission or ACL was relaxed. Current GUI
+Durable quota/dedup/reopen is fixture-qualified. Initial shell readback of the expected
+account marker exposed an older schema1 file. The later canonical profile contains
+schema2 and preserves opened/closed/opened state across the latest update, but the
+earlier trial's delivery entry was not recovered there. Normal-launch receipt retention
+therefore remains an explicit qualification gap; remote receipt and Dashboard evidence
+are independent and verified. No storage guard, account permission or ACL was relaxed. Current GUI
 ZIP export was not completed after manual user input; owned ZIP integrity fixtures and
 earlier actual export evidence remain separate. User Feedback envelopes/images and
 crash/reopen paths are fixture/protocol-qualified, not additional live submissions or
 a deliberately induced product crash. Final user-requested UI revision is qualified
 separately from this earlier transport trial. No push/tag/public release.
+
+### Final requested support UX — installed candidate04
+
+Source6a616b1be171a17a672485b0ddadc0986981c07e,43 focused Release tests passed with
+no skips; build warnings0/errors0 and361-file repository/source preflight passed.
+WPF fixtures cover review invalidation, small-window action visibility, exclusive
+success/unknown/error states, no success for an empty receipt, new-draft reset and
+bounded local log preparation. Transport fixtures remain separate from live evidence.
+
+On actual candidate03, a single compact form fit the existing small app window without
+the prior duplicate preview/editor/JSON or large send card. The file picker opened
+preferences/SupportLogs and preselected a generated1082-byte Nexalyt log; selecting it
+immediately showed filtered technical text. It was removed from the draft and never
+sent. This is a local generated snapshot, not a fabricated Windows error or crash.
+The final candidate04 only clarifies that the metadata checkbox controls additional
+technical data: selected files may themselves contain diagnostics. No misleading
+claim that attachments contain no environment data when that checkbox is off.
+
+Final setup artifacts/phase07-sentry-candidate-04/installer/Nexalyt-1.0.0-rc.2-win-x64-setup.exe,
+SHA256 FCD78663432C47E548D651A35E4AADE3E3404D766FF72B64873E43724ECE0C96,
+59,868,770bytes. Full518-file installation verified; product preferences and the
+support journal remained byte-identical through setup. Driver task deselected, no
+Windows configuration change, restart or forced process termination. App reopened.
+The owner was using an unrelated window, so further input/ZIP export was not attempted.
+No additional online report was sent to exercise cosmetic states or consume quota.
