@@ -12,7 +12,10 @@ if (!$root.StartsWith($workspace,[StringComparison]::OrdinalIgnoreCase)) { throw
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = [Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if ($StandardEntry) {
-    if ($admin -or $identity.IsSystem -or $env:USERNAME -notmatch '^NxCi[0-9a-f]{8}$') { throw 'CI tests require the owned standard account.' }
+    # CreateProcessWithLogon can inherit USERNAME from the controller environment.
+    # Check the actual Windows token identity, never that inherited string.
+    $tokenAccount = ($identity.Name -split '\\')[-1]
+    if ($admin -or $identity.IsSystem -or $tokenAccount -notmatch '^NxCi[0-9a-f]{8}$') { throw 'CI tests require the owned standard account.' }
     Write-Output 'Running the complete safe suite with a standard Windows token; production guards are unchanged.'
     & (Join-Path $PSScriptRoot 'test.ps1') -Safe
     exit 0
@@ -57,8 +60,8 @@ try {
 } finally {
     # Wait completes before removing the exact account and restoring the checkout ACL.
     if ($null -eq $process -or $process.HasExited) {
-        Set-Acl -LiteralPath $root -AclObject $priorAcl
-        if ($account) { Remove-LocalUser -SID $account.SID }
+        try { Set-Acl -LiteralPath $root -AclObject $priorAcl }
+        finally { if ($account) { Remove-LocalUser -SID $account.SID } }
     }
     $secure.Dispose()
     [Array]::Clear($entropy)
