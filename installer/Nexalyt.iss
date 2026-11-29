@@ -5,10 +5,10 @@
  #error Output is required
 #endif
 #ifndef ProductVersion
- #define ProductVersion "1.0.0-rc.1"
+ #define ProductVersion "1.0.0"
 #endif
 #ifndef FileVersion
- #define FileVersion "1.0.0.1"
+ #define FileVersion "1.0.0.9"
 #endif
 #ifdef OwnedTrial
  #define ProductId "Nexalyt.OwnedInstallerTrial"

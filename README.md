@@ -4,13 +4,14 @@ Windows x64 · C#14 / .NET10LTS · WPF/MVVM · modular monolith · offline-first
 
 Nexalyt hướng đến Observe → Diagnose → Recommend → Apply khi người dùng cho phép → Verify. Giữ đủ [chín nhóm chức năng](docs/PRODUCT-MODULES.md) và [roadmap Phase00–07](docs/ROADMAP.md). Phase 01 đã chốt làm nền ở mức Conditional Complete. Phase 02 — Gaming Lab v1 đã chốt Conditional Complete; có capture PresentMon/ETW, phân tích, lưu/mở phiên và chẩn đoán Local/Gemini tùy chọn. Phase 03 — Diagnostics v1 đã chốt Conditional Complete trong phạm vi hai luồng chỉ đọc: hai tab chẩn đoán hệ thống và điều tra phiên game, dùng lại dữ liệu hiện có; đã đọc trường lỗi chọn lọc System/Application, phân biệt ứng dụng/module và đối chiếu UTC với phiên game mới; giữ rõ nguồn thiếu, dữ liệu lịch sử và giới hạn đối chiếu thời gian. Các điều kiện phát hành vẫn mở. Trạng thái duy nhất: [PROJECT_STATUS](PROJECT_STATUS.md); bằng chứng chi tiết: [kế hoạch Phase01](docs/plans/phase-01-trusted-monitor.md).
 
-## Nexalyt1.0 Release Candidate
+## Nexalyt 1.0.0 Stable
 
 Thông báo cập nhật: bản cài kiểm tra Stable trên GitHub sau khi khởi động, tối đa mỗi
 12 giờ và tránh lúc đang benchmark/bảo trì. Có thể tắt trong Cài đặt. Không gửi log,
 không tự tải/chạy bộ cài; người dùng xem thay đổi rồi nâng cấp từ trang chính thức.
 Các tag phase, bản nháp, Pre-release hoặc Release thiếu bộ cài/SHA256 không được báo
-là bản cập nhật khả dụng. Bản RC hiện tại vẫn cần khép lỗi CPU benchmark trước Stable.
+là bản cập nhật khả dụng. Bản 1.0.0 giữ nguyên guard và phân biệt nguồn thiếu/N/A;
+không cam kết mọi cảm biến trên mọi phần cứng hoặc tự sửa mọi lỗi Windows.
 
 Miễn phí toàn bộ tính năng, không Premium hoặc đăng nhập bắt buộc; source giữ riêng tư. Nhà phát triển Nguyễn Đăk Lộc · nexalyt.support@gmail.com. Kênh phân phối riêng: https://github.com/Diablo-Loc/Nexalyt-Releases (không phải remote của source checkout). Chưa upload/phát hành công khai.
 

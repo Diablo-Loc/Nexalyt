@@ -1,5 +1,24 @@
 # ADR0016 — portable product sensors and distribution correction
 
+## Stable transport correction · 29/11/2026
+
+A bounded installed-UI trace exposed asynchronous byte-at-a-time frame reading through
+BufferedStream. Replace only framing with a 16KiB input buffer and the existing bounded
+96KiB frame buffer. Fragmented UTF-8 and multiple frames per read are preserved exactly;
+partial EOF, oversize and cancellation fail explicitly. The caller retains its whole-frame
+8s deadline, mutual pipe identity, held deployment hashes, sequence/QPC/CPU/elevation and
+freshness validation, sample publication and owned-process retirement. No source cadence,
+native API, guard threshold, security permission or GPU mapping is changed. Tests cover
+1/7/16384-byte fragmentation, coalescing, exact maximum/overflow/truncation, cancellation
+with prefetched data and bounded underlying reads. This removes a concrete avoidable cost;
+the original second-Windows CPU report contained no stacks, so it does not establish that
+this method explains every reported CPU stop. Preserve that limitation in the handoff.
+
+The reviewed canonical PortableSensorSession source SHA256 is
+E26907FE913E03D22F2F490C4676D01CC6BAF1D766BB25DE689B4D475EE21F51.
+The implementation authority is the owner's sensor/benchmark correction and explicit
+Stable release direction. No driver install, raw sector access or protection bypass.
+
 ## Coverage hardening follow-up · 29/11/2026
 
 Keep the pinned, unmodified LHM0.9.6 dependency and fixed hardware classes. Open the

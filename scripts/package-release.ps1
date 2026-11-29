@@ -112,4 +112,4 @@ if ($OwnedTrial) { $compilerArgs += '/DOwnedTrial' }
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 $setup = Join-Path $output "installer/Nexalyt-$version-win-x64-setup.exe"
 [IO.File]::WriteAllText((Join-Path $output 'SHA256SUMS.txt'), ((Get-FileHash -LiteralPath $setup).Hash + '  ' + [IO.Path]::GetFileName($setup) + "`n"))
-Write-Output "Created unsigned local RC: $setup"
+Write-Output "Created unsigned product installer: $setup"

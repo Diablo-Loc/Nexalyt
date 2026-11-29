@@ -9,6 +9,56 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class PortableSensorTests
 {
+    private sealed class ChunkedInput(byte[] bytes, int chunk) : System.IO.MemoryStream(bytes, writable: false)
+    {
+        internal int Reads { get; private set; }
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        { Reads++; return base.ReadAsync(buffer[..Math.Min(buffer.Length, chunk)], cancellationToken); }
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(7)]
+    [DataRow(16384)]
+    public async Task SensorTransportPreservesFragmentedUtf8AndCoalescedFrames(int chunk)
+    {
+        var first = System.Text.Encoding.UTF8.GetBytes("{\"Name\":\"Số đo thử\"}\r");
+        var second = System.Text.Encoding.UTF8.GetBytes("{\"Sequence\":1}");
+        using var stream = new ChunkedInput([.. first, (byte)'\n', .. second, (byte)'\n'], chunk);
+        var reader = new PortableSensorSession.FrameReader(stream);
+        CollectionAssert.AreEqual(first, (await reader.ReadAsync(CancellationToken.None)).ToArray());
+        CollectionAssert.AreEqual(second, (await reader.ReadAsync(CancellationToken.None)).ToArray());
+        var eof = await Assert.ThrowsExactlyAsync<System.IO.IOException>(async () => { await reader.ReadAsync(CancellationToken.None); });
+        Assert.AreEqual("SensorHelperStopped", eof.Message);
+    }
+
+    [TestMethod]
+    public async Task SensorTransportRetainsTheExactFrameLimitWithoutByteAtATimeAwaits()
+    {
+        var full = Enumerable.Repeat((byte)'x', PortableSensorProtocol.MaximumBytes).ToArray();
+        using var stream = new ChunkedInput([.. full, (byte)'\n'], 16384);
+        var reader = new PortableSensorSession.FrameReader(stream);
+        CollectionAssert.AreEqual(full, (await reader.ReadAsync(CancellationToken.None)).ToArray());
+        Assert.IsLessThanOrEqualTo(7, stream.Reads, "A full 96KiB frame needs bounded block reads, not 98,305 asynchronous byte reads.");
+        using var oversized = new ChunkedInput([.. full, (byte)'x', (byte)'\n'], 16384);
+        var limit = await Assert.ThrowsExactlyAsync<System.IO.IOException>(async () => { await new PortableSensorSession.FrameReader(oversized).ReadAsync(CancellationToken.None); });
+        Assert.AreEqual("SensorFrameLimit", limit.Message);
+        using var partial = new ChunkedInput([(byte)'{'], 1);
+        var truncated = await Assert.ThrowsExactlyAsync<System.IO.IOException>(async () => { await new PortableSensorSession.FrameReader(partial).ReadAsync(CancellationToken.None); });
+        Assert.AreEqual("SensorFrameTruncated", truncated.Message);
+    }
+
+    [TestMethod]
+    public async Task SensorTransportHonorsCancellationEvenWithPrefetchedData()
+    {
+        using var stream = new ChunkedInput([(byte)'1', (byte)'\n', (byte)'2', (byte)'\n'], 16384);
+        var reader = new PortableSensorSession.FrameReader(stream);
+        await reader.ReadAsync(CancellationToken.None);
+        using var stop = new CancellationTokenSource(); stop.Cancel();
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => { await reader.ReadAsync(stop.Token); });
+        Assert.AreEqual(1, stream.Reads, "Cancelling a buffered frame must not start another read or publish a sample.");
+    }
+
     [TestMethod]
     public void SensorGroupsCannotInitializeRawDiskStorageOrUnreviewedSources()
     {

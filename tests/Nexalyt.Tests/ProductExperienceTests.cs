@@ -4,6 +4,7 @@ using Nexalyt.Desktop;
 using Nexalyt.Modules.Telemetry;
 namespace Nexalyt.Tests;
 [TestClass]
+[DoNotParallelize] // These WPF fixtures share dispatcher/resource and localization state.
 public sealed class ProductExperienceTests
 {
     private static void SetMaintenanceBusy(MaintenanceViewModel model, bool value) =>
@@ -154,6 +155,7 @@ public sealed class ProductExperienceTests
     [DoNotParallelize]
     public void NestedLiveSelectionDoesNotScheduleWholeShellLocalization()
     {
+        using var context = new FixtureDispatcherContext();
         var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
         var window = new MainWindow(model);
         window.EnableProductExperience();
@@ -178,11 +180,9 @@ public sealed class ProductExperienceTests
         finally
         {
             window.Dispatcher.Hooks.OperationPosted -= Posted;
-            model.StopAsync().GetAwaiter().GetResult(); window.DataContext = null; window.Close();
-            var frame = new System.Windows.Threading.DispatcherFrame();
-            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => frame.Continue = false);
-            System.Windows.Threading.Dispatcher.PushFrame(frame);
-            model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            PumpFixtureTask(model.StopAsync()); window.DataContext = null;
+            CloseFixtureWindow(window);
+            PumpFixtureTask(model.DisposeAsync().AsTask());
         }
     }
 
@@ -252,6 +252,7 @@ public sealed class ProductExperienceTests
     [STATestMethod]
     public void SettingsReturnsToItsActualCallerWithoutRecreatingThePage()
     {
+        using var context = new FixtureDispatcherContext();
         var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
         var window = new MainWindow(model);
         try
@@ -265,23 +266,15 @@ public sealed class ProductExperienceTests
         }
         finally
         {
-            var stopping = model.StopAsync();
-            if (!stopping.IsCompleted)
-            {
-                var stopped = new System.Windows.Threading.DispatcherFrame();
-                _ = stopping.ContinueWith(_ => window.Dispatcher.BeginInvoke(() => stopped.Continue = false), TaskScheduler.Default);
-                System.Windows.Threading.Dispatcher.PushFrame(stopped);
-            }
-            stopping.GetAwaiter().GetResult(); window.DataContext = null; window.Close();
-            var frame = new System.Windows.Threading.DispatcherFrame();
-            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => frame.Continue = false);
-            System.Windows.Threading.Dispatcher.PushFrame(frame);
-            model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            PumpFixtureTask(model.StopAsync()); window.DataContext = null;
+            CloseFixtureWindow(window);
+            PumpFixtureTask(model.DisposeAsync().AsTask());
         }
     }
     [STATestMethod]
     public void TopNavigationDoesNotGrowWhenAdvancedToolsAreSelected()
     {
+        using var context = new FixtureDispatcherContext();
         var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System)) { PreferTopNavigation = true };
         var window = new MainWindow(model) { Width = 1500, Height = 860 };
         try
@@ -307,11 +300,9 @@ public sealed class ProductExperienceTests
         }
         finally
         {
-            model.StopAsync().GetAwaiter().GetResult(); window.DataContext = null; window.Close();
-            var frame = new System.Windows.Threading.DispatcherFrame();
-            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => frame.Continue = false);
-            System.Windows.Threading.Dispatcher.PushFrame(frame);
-            model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            PumpFixtureTask(model.StopAsync()); window.DataContext = null;
+            CloseFixtureWindow(window);
+            PumpFixtureTask(model.DisposeAsync().AsTask());
         }
     }
     [TestMethod]

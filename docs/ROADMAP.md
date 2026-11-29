@@ -1,5 +1,15 @@
 # Roadmap Nexalyt — Phase 00–07
 
+## Current: Nexalyt 1.0.0 Stable · 29/11/2026
+
+Owner directs release of qualified Stable and ends additional RC loops. Finish the
+bounded transport correction, final Release tests and exact installer verification;
+publish only distribution assets to Nexalyt-Releases when authenticated. Keep source
+private, existing phase tags, guard thresholds and Windows protection. Sensor/hardware,
+rendering and duration coverage limits remain explicit in release notes. No new feature
+phase or indefinite benchmark/research gate. See PROJECT_STATUS and PHASE07-RELEASE for
+current acceptance; entries below are historical and do not override this direction.
+
 ## Phase 07 — RC.7 startup CPU correction · 29/11/2026
 
 RC.6 failed the owner's second-Windows pilot with CpuBudgetExceeded. Bounded matched

@@ -1,4 +1,28 @@
-# Nexalyt1.0 Release Candidate — local handoff
+# Nexalyt 1.0.0 Stable — release handoff
+
+## Current release · 29/11/2026
+
+The owner authorizes final Stable distribution, ending the RC sequence. Product version
+is 1.0.0; Windows file build is 1.0.0.9 to preserve upgrade ordering over RC.8. The installer
+is rebuilt from committed source, not a renamed candidate. Exact installer hash, installed
+manifest/data-preservation results and release assets are recorded after packaging below.
+
+The last transport correction removes per-byte asynchronous reads without changing sensor
+samples, source timestamps, identity validation, frame limits, deadlines or resource guards.
+Release safe suite1239/1239 passed, zero skips inside the authorized filter; the one
+real Power Plan mutation test is excluded.361-file source and27 packaging checks passed.
+An aggregate WPF fixture deadlock was corrected by pumping bounded teardown continuations
+and isolating shared WPF state; it was not ignored or given a longer hang timeout.
+The installed preceding build completed the owned one-minute benchmark and remained Live;
+no new CFA sector-access block occurred with Windows protection enabled. This is local
+evidence. Original second-OS CPU logs had no stacks; cross-hardware certainty is not claimed.
+
+V1 updates notify and open the official installer page. No unattended updater, automatic
+Windows repair, universal sensor coverage or FPS improvement is promised. Setup is unsigned;
+SHA256 verifies byte integrity, not publisher identity. User support sends only after preview
+and consent, with ZIP export as fallback. No source remote or source push is performed.
+
+**All RC sections below are retained historical records.**
 
 ## Unreleased RC.8 review
 

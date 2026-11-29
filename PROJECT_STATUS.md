@@ -1,5 +1,40 @@
 # Nexalyt — current progress
 
+## Nexalyt 1.0.0 Stable — final packaging · 29/11/2026
+
+Owner explicitly ends the RC sequence and authorizes a qualified 1.0.0 Stable release.
+Product/InformationalVersion is 1.0.0; Windows FileVersion is 1.0.0.9 (monotonic build
+revision, so Setup can upgrade RC.8 without weakening downgrade protection). The source
+checkout has no remote; only distribution files may go to Diablo-Loc/Nexalyt-Releases.
+Existing phase tags and private source history remain unchanged.
+
+Latest correction replaces asynchronous per-byte sensor framing with bounded block
+reads, retaining all protocol, source-time, identity, timeout, guard and cleanup checks.
+26 focused transport/update tests passed before the version change. Stable Release
+safe suite1239/1239 passed with zero skips; the real Power Plan mutation test remains
+excluded explicitly. WPF fixture teardown now pumps its dispatcher under a bounded
+deadline instead of blocking UI continuations; no product assertion/timeout is removed.
+361-file source preflight and27 packaging regressions passed. Exact final installer
+acceptance is recorded in the final handoff when complete.
+
+The preceding installed source c4a3118 completed a real 60s PresentMon capture of the
+owned moving-square target with normal user UAC consent, 9819 valid frame intervals,
+42 context samples and zero reported pre-stop ETW loss. Live stayed active after capture;
+the session was saved/verified. During the 300s sampled workload (including the capture),
+UI average was 0.148% of 20-processor capacity, peak 2.248%, with only one consecutive
+interval above 2%. Helper coverage in that external observation was incomplete, so this
+is not a reconstruction of the combined guard. No new Defender1127 sector block appeared
+through 09:46:56Z with CFA still enabled. Ordinary close retired app/collector/sensor.
+
+This is local workload evidence, not proof of every hardware/Windows combination or a
+method-level diagnosis of the original second-OS failure. Guard limits stay unchanged;
+there is no universal sensor or FPS-improvement claim. Hardware rendering, long sessions,
+mixed-DPI and all optional sensors are not broadly qualified. Unsigned setup and manually
+confirmed installer updates remain disclosed v1 limitations. No real Windows repair,
+user cleanup, power/registry/service change or driver install was used in this review.
+
+**The entries below are historical evidence, not the current release direction.**
+
 ## Unreleased RC.8 corrections — qualification in progress
 
 The owner's follow-up authorizes finishing the real benchmark CPU issue, cleanup UX

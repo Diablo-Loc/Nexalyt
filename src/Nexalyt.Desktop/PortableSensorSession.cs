@@ -63,31 +63,21 @@ internal static class PortableSensorSession
                 connect.CancelAfter(TimeSpan.FromSeconds(8));
                 await pipe.WaitForConnectionAsync(connect.Token).ConfigureAwait(false);
                 if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, helper.Id)) { throw new IOException("SensorPeerRejected"); }
-                using var input = new BufferedStream(pipe, PortableSensorProtocol.MaximumBytes);
-                var buffer = new byte[PortableSensorProtocol.MaximumBytes];
-                var one = new byte[1];
+                var input = new FrameReader(pipe);
                 long sequence = 0, qpc = 0, cpu = 0;
                 while (!token.IsCancellationRequested)
                 {
                     using var read = CancellationTokenSource.CreateLinkedTokenSource(token);
                     read.CancelAfter(TimeSpan.FromSeconds(8));
-                    var length = 0;
-                    while (true)
-                    {
-                        if (await input.ReadAsync(one, read.Token).ConfigureAwait(false) == 0)
-                        { throw new IOException(length == 0 ? "SensorHelperStopped" : "SensorFrameTruncated"); }
-                        if (one[0] == '\n') { break; }
-                        if (length == buffer.Length) { throw new IOException("SensorFrameLimit"); }
-                        buffer[length++] = one[0];
-                    }
-                    using var envelope = JsonDocument.Parse(buffer.AsMemory(0, length));
+                    var bytes = await input.ReadAsync(read.Token).ConfigureAwait(false);
+                    using var envelope = JsonDocument.Parse(bytes);
                     if (envelope.RootElement.TryGetProperty("Error", out var sourceError))
                     {
                         var code = sourceError.GetString();
                         if (code is not { Length: > 0 and <= 80 } || !code.All(char.IsAsciiLetter)) { throw new IOException("SensorSourceFailure"); }
                         throw new IOException("SensorSource" + code);
                     }
-                    var frame = JsonSerializer.Deserialize<PortableSensorFrame>(buffer.AsSpan(0, length), PortableSensorProtocol.Json)
+                    var frame = JsonSerializer.Deserialize<PortableSensorFrame>(bytes.Span, PortableSensorProtocol.Json)
                         ?? throw new IOException("SensorFrameMissing");
                     var now = Stopwatch.GetTimestamp();
                     if (!PortableSensorProtocol.IsValid(frame, sequence, qpc, cpu, now))
@@ -109,6 +99,37 @@ internal static class PortableSensorSession
             if (failure is not null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); }
         }
         finally { foreach (var lease in leases) { await lease.DisposeAsync().ConfigureAwait(false); } }
+    }
+
+    // The caller owns the stream and the unchanged eight-second whole-frame deadline.
+    // Preserve coalesced following frames and exact UTF-8 bytes; never decimate samples.
+    // Returned memory is valid until the next read (the caller parses/disposes it first).
+    internal sealed class FrameReader(Stream stream)
+    {
+        private readonly byte[] _input = new byte[16 * 1024];
+        private readonly byte[] _frame = new byte[PortableSensorProtocol.MaximumBytes];
+        private int _position, _available;
+        internal async ValueTask<ReadOnlyMemory<byte>> ReadAsync(CancellationToken token)
+        {
+            var length = 0;
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                if (_position == _available)
+                {
+                    _available = await stream.ReadAsync(_input, token).ConfigureAwait(false);
+                    _position = 0;
+                    if (_available == 0) { throw new IOException(length == 0 ? "SensorHelperStopped" : "SensorFrameTruncated"); }
+                }
+                var newline = _input.AsSpan(_position, _available - _position).IndexOf((byte)'\n');
+                var count = newline < 0 ? _available - _position : newline;
+                if (count > _frame.Length - length) { throw new IOException("SensorFrameLimit"); }
+                _input.AsSpan(_position, count).CopyTo(_frame.AsSpan(length));
+                length += count;
+                _position += count + (newline < 0 ? 0 : 1);
+                if (newline >= 0) { return _frame.AsMemory(0, length); }
+            }
+        }
     }
 
     private static async Task<IOException?> RetireAsync(Process helper)

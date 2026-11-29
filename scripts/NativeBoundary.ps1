@@ -8,12 +8,15 @@ function Assert-NexalytNativeSource {
     # RC.8 narrows SensorHost to CPU/GPU/memory/motherboard/battery before initialization:
     # no LHM Storage/SMART raw-disk open, no new imports, driver action or CFA exemption.
     # Storage keeps the existing Windows collector's zero-access query boundary.
+    # Sensor transport now frames bounded UTF-8 blocks instead of awaiting every byte:
+    # same 96KiB limit, eight-second whole-frame deadline, peer/elevation/source-time
+    # validation, cancellation and exact owned-helper retirement; no samples skipped.
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
     $portablePins = @{
         'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '015F198B248637FE0DF0CAA96E6D3EEEB4DE309BA4BCF0D9BF063C5F07C82D8A'
         'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'B416AE45442C84A96B383640ED3DDBB05BF037AB97902E1D13B453C725D29408'
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'B5E77BC11E07EF6542B0048877F972BC975F7F632DA8C0A58CDB1417976A2C5A'
-        'src/Nexalyt.Desktop/PortableSensorSession.cs' = '22BEE74FAA92D31AF606222DCB2BC99C5DA8766A272B23418342C4158045E88B'
+        'src/Nexalyt.Desktop/PortableSensorSession.cs' = 'E26907FE913E03D22F2F490C4676D01CC6BAF1D766BB25DE689B4D475EE21F51'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
         'src/Nexalyt.SensorHost/Program.cs' = '64ACB742D34BC9EDF8999FF039C31A78E2B8622FDDD2C01DBE984CFB0C8C5332'
     }

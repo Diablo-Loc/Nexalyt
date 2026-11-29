@@ -1,5 +1,12 @@
 # Nexalyt status
 
+## Current direction · 29/11/2026
+
+Nexalyt 1.0.0 Stable is the owner-approved release objective, with no additional RC
+sequence. Phase06 was already closed at3b4f348 with its preserved phase tag. For final
+packaging, acceptance and distribution status use PROJECT_STATUS and PHASE07-RELEASE;
+the dated entries below are historical, not an instruction to reopen closed phases.
+
 ## Phase 06 — đã bàn giao triển khai · 28/11/2026
 
 Đã hoàn thiện 06A liên thông, 06B Settings/ngôn ngữ/chế độ tiết kiệm, 06C ghi–xuất–mở số liệu hệ thống và 06D báo lỗi cục bộ có xem trước. Release sạch;244 kiểm thử liên quan pass/0skip, EXE thật ghi–mở23mẫu, xuất ZIP thử và chuyển phiên Honkai từ Diagnostics sang Gaming Lab, Pause/Close sạch. Không chạy tác vụ dọn/sửa hay đổi Windows để kiểm chứng.

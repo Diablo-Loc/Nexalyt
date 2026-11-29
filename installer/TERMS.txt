@@ -1,12 +1,12 @@
 Nexalyt — System Performance Suite
 Developer: Nguyễn Đăk Lộc · nexalyt.support@gmail.com
 
-Nexalyt is free to use, including all available features. Its application source code remains private. You may install and use this release candidate. This permission does not grant rights to redistribute or relicense Nexalyt source code or third-party components beyond their respective licenses.
+Nexalyt is free to use, including all available features. Its application source code remains private. You may install and use this release. This permission does not grant rights to redistribute or relicense Nexalyt source code or third-party components beyond their respective licenses.
 
 Nexalyt provides system observations, benchmark analysis, evidence-based guidance and controlled maintenance. It cannot guarantee a fault-free Windows installation, restore every deleted item, replace hardware repairs or guarantee increased FPS/performance. Source availability and compatibility depend on your system. N/A means unavailable evidence, not a healthy or defective component.
 
-Review each system-changing action and keep backups of important data. This release candidate is supplied as-is, to the extent permitted by applicable law; mandatory consumer rights are not waived. Existing third-party license rights remain unchanged; see the installed notices directory.
+Review each system-changing action and keep backups of important data. This software is supplied as-is, to the extent permitted by applicable law; mandatory consumer rights are not waived. Existing third-party license rights remain unchanged; see the installed notices directory.
 
-This RC is unsigned. Obtain it only through the developer's announced distribution channel and verify its published checksum. Installer permission is separate from application permission: Nexalyt runs as a normal user and requests elevation only for supported actions that need it.
+This installer is unsigned. Obtain it only through the developer's announced distribution channel and verify its published checksum. Installer permission is separate from application permission: Nexalyt runs as a normal user and requests elevation only for supported actions that need it.
 
 Settings, history and recovery records are retained on upgrade and uninstall. Files you export are yours and are never removed by the installer. A support ZIP is exported only at your request; review it and any images before sending it yourself to the support email. No background crash upload or online account is required. Optional Gemini requests are sent only through the existing explicit-send workflow.
