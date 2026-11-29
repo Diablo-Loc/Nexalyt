@@ -10,6 +10,7 @@ internal sealed record PortableSensorValue(string Device, string Hardware, strin
 internal sealed record PortableSensorFrame(long Sequence, long SourceQpc, long CpuMs, long PrivateBytes, bool Elevated, string Status, PortableSensorValue[] Sensors)
 {
     public string? MemoryStatus { get; init; }
+    public string[]? FailedGroups { get; init; }
 }
 internal static class PortableSensorProtocol
 {
@@ -26,7 +27,7 @@ internal static class PortableSensorProtocol
             if (entries.Length > 1) { partial = true; }
             // Conflicting values with the same identity are ambiguous: never pick one or average them.
             if (entries.Select(s => s.Value).Distinct().Count() != 1) { partial = true; continue; }
-            if (sensor.Device.Length > 100 || sensor.Hardware.Length > 160 || sensor.Name.Length > 100 || sensor.Id.Length > 200 || Unit(sensor.Kind) is null)
+            if (sensor.Device.Length is 0 or > 512 || sensor.Hardware.Length is 0 or > 160 || sensor.Name.Length is 0 or > 100 || sensor.Id.Length is 0 or > 768 || Unit(sensor.Kind) is null)
             { partial = true; continue; }
             var key = JsonSerializer.Serialize(new[] { sensor.Device, sensor.Id, sensor.Kind, sensor.Name }, Json);
             var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
@@ -36,7 +37,10 @@ internal static class PortableSensorProtocol
             // The original NVML source already checks the actual board limit; this extra source has no such reference.
             var powerWithoutReference = sensor.Device.StartsWith("/gpu-", StringComparison.Ordinal) && sensor.Kind == "Power";
             if (powerWithoutReference) { value = null; partial = true; }
-            result.Add(sensor with { Id = "lhm:" + digest, RawId = sensor.Id, Value = value,
+            // Intel/D3D identifiers may contain a full PnP interface path. Keep their exact
+            // identity without rejecting the entire device or exposing a truncated alias.
+            var device = sensor.Device.Length <= 100 ? sensor.Device : CanonicalDevice(sensor.Device);
+            result.Add(sensor with { Device = device, Id = "lhm:" + digest, RawId = sensor.Id.Length <= 200 ? sensor.Id : null, Value = value,
                 Reason = powerWithoutReference ? "GpuPowerReferenceUnavailable" : null });
         }
         // Round-robin devices so a many-core CPU cannot fill the packet before GPU/board/storage.
@@ -50,6 +54,14 @@ internal static class PortableSensorProtocol
         partial |= selected.Count != result.Count;
         return selected.ToArray();
     }
+    private static string CanonicalDevice(string device)
+    {
+        var separator = device.IndexOf('/', 1);
+        var prefix = separator is > 1 and <= 30 ? device[..separator] : "/device";
+        return prefix + "/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(device)));
+    }
+    internal static bool ValidGroups(string[]? groups) => groups is null || groups.Length <= 6 && groups.Distinct(StringComparer.Ordinal).Count() == groups.Length &&
+        groups.All(group => group is "Cpu" or "Gpu" or "Memory" or "Motherboard" or "Storage" or "Battery");
     internal static string? Unit(string kind) => kind switch
     {
         "Temperature" => "°C", "Clock" => "MHz", "Power" => "W", "Voltage" => "V", "Current" => "A", "Fan" => "RPM",
@@ -74,7 +86,8 @@ internal static class PortableSensorProtocol
     }
     internal static bool IsValid(PortableSensorFrame frame, long sequence, long previousQpc, long previousCpuMs, long now) =>
         frame.Sequence == sequence && frame.SourceQpc > previousQpc && frame.SourceQpc <= now && frame.CpuMs >= previousCpuMs &&
-        frame.PrivateBytes is > 0 and <= 192 * 1024 * 1024 && frame.Status is "Ready" or "Partial" &&
+        frame.PrivateBytes is > 0 and <= 192 * 1024 * 1024 && frame.Status is "Starting" or "Ready" or "Partial" &&
+        (frame.Status != "Starting" || frame.Sensors is { Length: 0 }) && ValidGroups(frame.FailedGroups) &&
         frame.MemoryStatus is null or "Starting" or "ReadingsAvailable" or "ModulesWithoutTemperature" or "NoModulesDetected" or "BusUnavailable" or "PermissionRequired" &&
         frame.Sensors is { Length: <= 256 } && frame.Sensors.All(s =>
             s is not null && s.Device is { Length: > 0 and <= 100 } && s.Hardware is { Length: > 0 and <= 160 } &&

@@ -433,11 +433,11 @@
                   <StackPanel Margin="0,0,7,0" VerticalAlignment="Top">
                     <DockPanel LastChildFill="True" ToolTip="{Binding OverviewGpuDataHint}">
                       <local:MetricDial DockPanel.Dock="Left" Width="35" Height="38" Margin="0,0,6,0" IsHitTestVisible="False"
-                          Value="{Binding OverviewGpu.Observation.Measurement.Value}" Track="{DynamicResource Nexalyt.ControlBrush}" Fill="{DynamicResource Nexalyt.PositiveBrush}" />
+                          Value="{Binding OverviewGpuLoadValue}" Track="{DynamicResource Nexalyt.ControlBrush}" Fill="{DynamicResource Nexalyt.PositiveBrush}" />
                       <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center"><WrapPanel>
-                        <TextBlock Text="{Binding OverviewGpu.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Tag="{DynamicResource Nexalyt.PositiveBrush}"
+                        <TextBlock Text="{Binding OverviewGpuLoadText, FallbackValue=N/A, TargetNullValue=N/A}" Tag="{DynamicResource Nexalyt.PositiveBrush}"
                                    Style="{StaticResource Nexalyt.SensorHeroReading}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='Mức sử dụng GPU: {0}'}" />
-                        <TextBlock Text="%" Tag="{Binding OverviewGpu.ValueText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.SensorPercent}" />
+                        <TextBlock Text="%" Tag="{Binding OverviewGpuLoadText, FallbackValue=N/A, TargetNullValue=N/A}" Style="{StaticResource Nexalyt.SensorPercent}" />
                       </WrapPanel></Viewbox>
                     </DockPanel>
                     <DockPanel ToolTip="{Binding OverviewGpuMemoryLabel}" Margin="0,6,0,0" LastChildFill="True">

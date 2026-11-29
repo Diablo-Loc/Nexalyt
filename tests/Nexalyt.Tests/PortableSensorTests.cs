@@ -1,3 +1,6 @@
+extern alias SensorTrial;
+
+using LibreHardwareMonitor.Hardware;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Nexalyt.Desktop;
 
@@ -6,6 +9,31 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class PortableSensorTests
 {
+    [TestMethod]
+    public void GroupInitializationFailureDoesNotDisableLaterSources()
+    {
+        var failed = new List<string>();
+        var later = false;
+        SensorTrial::Nexalyt.SensorHost.Program.EnableGroups([("Memory", () => throw new IOException("Owned fixture failure")),
+            ("Gpu", () => later = true)], failed);
+        Assert.IsTrue(later); Assert.HasCount(1, failed); Assert.AreEqual("Memory", failed[0]);
+    }
+
+    [TestMethod]
+    public void PollingOmitsFailedParentsAndChildrenButKeepsFreshSiblingsWithinBudget()
+    {
+        var parent = new OwnedHardware("parent", true, new OwnedHardware("bad", true), new OwnedHardware("good", false));
+        var values = new List<SensorTrial::Nexalyt.Desktop.PortableSensorValue>();
+        var budget = 2; var partial = false;
+        SensorTrial::Nexalyt.SensorHost.Program.Collect(parent, "/mainboard/0", values, ref budget, ref partial, 0);
+        Assert.IsTrue(partial); Assert.HasCount(1, values);
+        Assert.AreEqual("good", values[0].Hardware); Assert.AreEqual(42d, values[0].Value);
+        Assert.AreEqual(1, budget);
+        values.Clear(); budget = 0; partial = false;
+        SensorTrial::Nexalyt.SensorHost.Program.Collect(parent, "/mainboard/0", values, ref budget, ref partial, 0);
+        Assert.IsEmpty(values); Assert.IsTrue(partial);
+    }
+
     [TestMethod]
     public void UpstreamCollisionsAreDisambiguatedButConflictingValuesAreNotMerged()
     {
@@ -76,6 +104,35 @@ public sealed class PortableSensorTests
         Assert.IsFalse(PortableSensorProtocol.IsValid(frame with { PrivateBytes = 193 * 1024 * 1024 }, 0, 0, 0, 200));
         Assert.IsTrue(PortableSensorProtocol.IsValid(frame with { Sensors = [sensor with { Value = null }], Status = "Partial" }, 0, 0, 0, 200));
         Assert.IsFalse(PortableSensorProtocol.IsValid(frame with { MemoryStatus = "C:\\private\\raw-error" }, 0, 0, 0, 200));
+        Assert.IsTrue(PortableSensorProtocol.IsValid(frame with { Status = "Starting", Sensors = [] }, 0, 0, 0, 200));
+        Assert.IsFalse(PortableSensorProtocol.IsValid(frame with { Status = "Starting" }, 0, 0, 0, 200), "Startup progress cannot re-stamp sensor values.");
+        Assert.IsTrue(PortableSensorProtocol.IsValid(frame with { Status = "Partial", FailedGroups = ["Memory", "Storage"] }, 0, 0, 0, 200));
+        Assert.IsFalse(PortableSensorProtocol.IsValid(frame with { FailedGroups = ["Memory", "Memory"] }, 0, 0, 0, 200));
+        Assert.IsFalse(PortableSensorProtocol.IsValid(frame with { FailedGroups = ["C:\\private\\error"] }, 0, 0, 0, 200));
+    }
+
+    [TestMethod]
+    public void LongIntelInterfaceIdentityIsPreservedWithoutTruncationOrCrossDeviceCollision()
+    {
+        var device = "/gpu-intel-integrated/" + new string('A', 180);
+        var source = new PortableSensorValue(device, "Owned Intel GPU fixture", "Temperature", "GPU Core", device + "/temperature/0", 52);
+        var normalized = PortableSensorProtocol.Normalize([source, source with { Device = device + "B", Id = source.Id + "B" }], out var partial);
+        Assert.IsFalse(partial); Assert.HasCount(2, normalized);
+        Assert.IsTrue(normalized.All(s => s.Device.Length <= 100 && s.Device.StartsWith("/gpu-intel-integrated/", StringComparison.Ordinal)));
+        Assert.AreNotEqual(normalized[0].Device, normalized[1].Device);
+        Assert.IsTrue(normalized.All(s => s.RawId is null));
+        Assert.IsTrue(PortableSensorProtocol.IsValid(new(0, 100, 0, 32 * 1024 * 1024, true, "Ready", normalized), 0, 0, 0, 200));
+    }
+
+    [TestMethod]
+    public void PacketSelectionKeepsOtherDevicesOnManyCoreCpuAndNeverMergesGpuChannels()
+    {
+        var cpu = Enumerable.Range(0, 600).Select(index => new PortableSensorValue("/intelcpu/0", "Owned CPU fixture", "Clock", "CPU Core #" + index, "clock/" + index, 1000));
+        var gpu = new PortableSensorValue("/gpu-amd/0", "Owned AMD fixture", "Temperature", "GPU Core", "temperature/0", 60);
+        var normalized = PortableSensorProtocol.Normalize(cpu.Append(gpu).ToArray(), out var partial);
+        Assert.IsTrue(partial); Assert.HasCount(256, normalized);
+        Assert.AreEqual(60d, MainViewModel.PortableGpuValue(normalized.Where(s => s.Device == gpu.Device), "Temperature", "GPU Core"));
+        Assert.IsNull(MainViewModel.PortableGpuValue([gpu, gpu with { Id = "temperature/1", Value = 70 }], "Temperature", "GPU Core"));
     }
 
     [TestMethod]
@@ -112,5 +169,51 @@ public sealed class PortableSensorTests
         Assert.AreEqual("Failed", SupportSourceState.Current.Sensors);
         SupportSourceState.UpdateSensors("PermissionDenied");
         Assert.AreEqual("PermissionDenied", SupportSourceState.Current.Sensors);
+    }
+
+    // The real traversal is exercised with in-memory library interfaces only. No
+    // Computer, driver, registry, bus discovery or physical device is constructed.
+    private sealed class OwnedHardware : IHardware
+    {
+        private readonly bool _fail;
+        internal OwnedHardware(string name, bool fail, params IHardware[] children)
+        {
+            Name = name; _fail = fail; SubHardware = children; Identifier = new("fixture", name);
+            Sensors = [new OwnedSensor(this)];
+        }
+        public HardwareType HardwareType => HardwareType.Motherboard;
+        public Identifier Identifier { get; }
+        public string Name { get; set; }
+        public IHardware Parent => null!;
+        public ISensor[] Sensors { get; }
+        public IHardware[] SubHardware { get; }
+        public IDictionary<string, string> Properties { get; } = new Dictionary<string, string>();
+        public string GetReport() => "";
+        public void Update() { if (_fail) { throw new IOException("Owned fixture failure"); } }
+        public void Accept(IVisitor visitor) { }
+        public void Traverse(IVisitor visitor) { }
+        event SensorEventHandler IHardware.SensorAdded { add { } remove { } }
+        event SensorEventHandler IHardware.SensorRemoved { add { } remove { } }
+    }
+    private sealed class OwnedSensor(IHardware hardware) : ISensor
+    {
+        public IControl Control => null!;
+        public IHardware Hardware => hardware;
+        public Identifier Identifier { get; } = new("fixture", hardware.Name, "temperature", "0");
+        public int Index => 0;
+        public bool IsDefaultHidden => false;
+        public float? Max => 42;
+        public float? Min => 42;
+        public string Name { get; set; } = "Owned temperature";
+        public IReadOnlyList<IParameter> Parameters => [];
+        public SensorType SensorType => SensorType.Temperature;
+        public float? Value => 42;
+        public IEnumerable<SensorValue> Values => [];
+        public TimeSpan ValuesTimeWindow { get; set; }
+        public void ResetMin() { }
+        public void ResetMax() { }
+        public void ClearValues() { }
+        public void Accept(IVisitor visitor) { }
+        public void Traverse(IVisitor visitor) { }
     }
 }

@@ -11,6 +11,29 @@ namespace Nexalyt.Tests;
 public sealed class NativeGpuTests
 {
     [TestMethod]
+    public async Task PortableGpuIsASeparateCompleteSourceAndNeverBorrowsNativeAdapterValues()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(nvapiTemperature: true));
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        var device = "/gpu-amd/1";
+        var sensor = new PortableSensorValue(device, "Owned AMD fixture", "Temperature", "GPU Core", "temp", 61);
+        var source = new PortableSensorFrame(0, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 32 * 1024 * 1024, true, "Ready",
+            [sensor, sensor with { Kind = "Clock", Id = "clock", Value = 1780 }, sensor with { Kind = "Load", Id = "load", Value = 0 }]);
+        model.PresentPortableSensors(source);
+        var choice = model.OverviewGpuChoices.Single(item => item.PortableDevice == device);
+        model.SelectedOverviewGpuKey = choice.Key;
+        Assert.AreEqual("61 °C", model.OverviewGpuTemperature);
+        Assert.AreEqual("1780 MHz", model.OverviewGpuClock);
+        Assert.AreEqual("0", model.OverviewGpuLoadText);
+        Assert.AreEqual("N/A", model.OverviewGpuPower, "Do not borrow NVML board power from a different GPU.");
+        Assert.AreEqual("N/A", model.OverviewGpuMemory);
+        StringAssert.Contains(model.OverviewGpuDataHint, "Không ghép");
+        model.PresentPortableSensors(source with { SourceQpc = source.SourceQpc - 5 * System.Diagnostics.Stopwatch.Frequency });
+        Assert.IsFalse(model.OverviewGpuChoices.Any(item => item.PortableDevice == device));
+        Assert.AreEqual("55 °C", model.OverviewGpuTemperature);
+    }
+
+    [TestMethod]
     public async Task OverviewDisplaysMappedNvapiTemperatureWhenNvmlHasNoTemperatureRow()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource(nvapiTemperature: true));

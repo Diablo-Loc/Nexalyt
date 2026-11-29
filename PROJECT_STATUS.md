@@ -1,5 +1,20 @@
 # Nexalyt — current progress
 
+## Portable sensor coverage hardening — 29/11/2026
+
+The existing LHM0.9.6 helper now initializes enabled hardware groups independently,
+reports fixed failed-group codes and emits empty Starting frames during bounded
+discovery (30seconds total). Normal8second packet/freshness/resource/cleanup guards
+remain. Failed parent/child polling does not suppress healthy siblings; raw sampling
+is shared across devices before the existing256-row packet limit. Long Intel/D3D
+interface identifiers receive exact digest identities instead of truncation/rejection.
+No driver/library upgrade or new import. Overview can select standalone LHM GPU
+temperature/clock/load/memory sources, including AMD/Intel, without joining by name
+or index to Windows/NVML/game adapters. Unverified extra power remains unavailable.
+83 focused regressions pass/0skip on supplied hardware and actual traversal fixtures;
+this does not establish physical multi-vendor coverage. Existing UI/capture and tags
+remain. Installer evidence/limits belong in docs/PHASE07-RELEASE.md. No push/release.
+
 ## GPU/RAM actual-data follow-up — 29/11/2026
 
 Source7a3b601 fixes PCI-matched portable NVAPI admission, thermal request capacity,

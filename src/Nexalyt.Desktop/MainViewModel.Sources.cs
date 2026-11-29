@@ -204,7 +204,10 @@ public sealed partial class MainViewModel
                 : ac == 0 ? "Không cắm điện · Chưa đọc được pin" : "Nguồn · Chưa có số đo";
         }
     }
-    public sealed record OverviewGpuChoice(string Key, string Number, string Label, bool UsesNvml, bool? Integrated = null);
+    public sealed record OverviewGpuChoice(string Key, string Number, string Label, bool UsesNvml, bool? Integrated = null)
+    {
+        public string? PortableDevice { get; init; }
+    }
 
     private readonly ReadOnlyCollection<OverviewGpuChoice> _startupGpuChoices;
     public IReadOnlyList<OverviewGpuChoice> OverviewGpuChoices { get; private set; }
@@ -243,6 +246,9 @@ public sealed partial class MainViewModel
                 : FindOverviewGpuCounter(PerformanceCounterKind.OverviewAdapterGpuLoad) ?? dxCore;
         }
     }
+    public double? OverviewGpuLoadValue => SelectedOverviewGpu.PortableDevice is not null
+        ? PortableGpuValue(SelectedPortableGpuSensors, "Load", "GPU Core") : OverviewGpu?.Observation.Measurement.Value;
+    public string OverviewGpuLoadText => OverviewGpuLoadValue is { } value ? FormatMetricNumber(value) : "N/A";
     public string OverviewGpuStatus => SelectedOverviewGpu.Label;
     private IReadOnlyList<MetricObservation> _intelUhdReadings = [];
     internal bool HasMappedIntelUhd => CounterRows.Count(row => row.Observation.AdapterLuid is not null) == 1;
@@ -288,17 +294,22 @@ public sealed partial class MainViewModel
         { } => "Intel IGCL chưa trả số đo hợp lệ cho chỉ số này.",
         _ => null,
     };
-    public string OverviewGpuSourceStatus => PreviewProfile?.IncludesNativeGpu != true
+    public string OverviewGpuSourceStatus => SelectedOverviewGpu.PortableDevice is not null ? "Cảm biến GPU · LibreHardwareMonitor"
+        : PreviewProfile?.IncludesNativeGpu != true
         ? "Cảm biến GPU · Chưa có nguồn phù hợp với driver"
         : OverviewGpu?.Observation.Measurement.Value is null ? "Tải GPU · Chưa có số đo" : "Tải GPU · Có số đo";
-    public string OverviewGpuDataHint => SelectedOverviewGpu.Key.StartsWith("pending-", StringComparison.Ordinal)
+    public string OverviewGpuDataHint => SelectedOverviewGpu.PortableDevice is not null ? PortableGpuHint
+        : SelectedOverviewGpu.Key.StartsWith("pending-", StringComparison.Ordinal)
         ? "Tên do Windows báo. Chưa có số đo gắn với tên này."
         : "Mỗi số đo thuộc adapter do nguồn này báo. Tải Windows là tải engine cao nhất. Trạng thái ngủ chưa xác định.";
-    public string OverviewGpuMemoryLabel => SelectedOverviewGpu.UsesNvml ? "VRAM dùng / tổng"
+    public string OverviewGpuMemoryLabel => SelectedOverviewGpu.PortableDevice is not null ? "Bộ nhớ GPU · nguồn LHM · GiB"
+        : SelectedOverviewGpu.UsesNvml ? "VRAM dùng / tổng"
         : UseDxCoreDedicatedCapacity ? (PdhDedicatedUsed is null ? "Bộ nhớ riêng · Tổng" : "VRAM dùng / tổng")
         : DxCoreSharedUsed is not null ? (DxCoreSharedCapacity is null ? "RAM chung đang dùng" : "RAM chung dùng / tối đa")
         : DxCoreSharedCapacity is not null ? "RAM chung tối đa" : "Bộ nhớ GPU";
-    public string OverviewGpuMemory => SelectedOverviewGpu.UsesNvml
+    public string OverviewGpuMemory => SelectedOverviewGpu.PortableDevice is not null
+        ? FormatPair(PortableGpuValue(SelectedPortableGpuSensors, "SmallData", "GPU Memory Used"), PortableGpuValue(SelectedPortableGpuSensors, "SmallData", "GPU Memory Total"), "GiB", 1024)
+        : SelectedOverviewGpu.UsesNvml
         ? FormatPair(GpuValue(PerformanceCounterKind.NvidiaMemoryUsed), GpuValue(PerformanceCounterKind.NvidiaMemoryTotal), "GiB", 1073741824d)
         : UseDxCoreDedicatedCapacity ? PdhDedicatedUsed is { } dedicated
             ? FormatPair(dedicated, DxCoreDedicatedCapacity, "GiB", 1073741824d)
@@ -334,14 +345,16 @@ public sealed partial class MainViewModel
         GpuValue(PerformanceCounterKind.NvidiaNvapiCoreTemperature).HasValue ||
         FindOverviewGpuCounter(PerformanceCounterKind.NvidiaTemperature) is null && FindOverviewGpuCounter(PerformanceCounterKind.NvidiaNvapiCoreTemperature) is not null
             ? PerformanceCounterKind.NvidiaNvapiCoreTemperature : PerformanceCounterKind.NvidiaTemperature;
-    public string OverviewGpuThermalHint => IntelUhdHint("temperature") ?? GpuSensorHint(OverviewNvidiaTemperatureKind);
-    internal string OverviewGpuTemperatureState => FindOverviewGpuCounter(OverviewNvidiaTemperatureKind)?.Observation.Measurement is { } reading
+    public string OverviewGpuThermalHint => SelectedOverviewGpu.PortableDevice is not null ? PortableGpuHint : IntelUhdHint("temperature") ?? GpuSensorHint(OverviewNvidiaTemperatureKind);
+    internal string OverviewGpuTemperatureState => SelectedOverviewGpu.PortableDevice is not null
+        ? PortableGpuValue(SelectedPortableGpuSensors, "Temperature", "GPU Core") is not null ? "Measured" : "Unavailable"
+        : FindOverviewGpuCounter(OverviewNvidiaTemperatureKind)?.Observation.Measurement is { } reading
         ? reading.Value is not null ? "Measured" : reading.Reason ?? "Unavailable" : "Unavailable";
-    public string OverviewGpuPowerHint => IntelUhdHint("power") ?? GpuSensorHint(PerformanceCounterKind.NvidiaPower);
-    public string OverviewGpuTemperature => IntelUhdText("temperature") ?? FormatGpuValue(OverviewNvidiaTemperatureKind, "°C");
-    public string OverviewGpuPower => IntelUhdText("power") ?? FormatGpuValue(PerformanceCounterKind.NvidiaPower, "W");
-    public string OverviewGpuClock => IntelUhdText("clock") ?? FormatGpuValue(PerformanceCounterKind.NvidiaCoreClock, "MHz");
-    public string OverviewGpuClockHint => IntelUhdHint("clock") ?? $"Xung nhân · {OverviewGpuClock}\nXung bộ nhớ · {FormatGpuValue(PerformanceCounterKind.NvidiaMemoryClock, "MHz")}\n{GpuSensorHint(PerformanceCounterKind.NvidiaCoreClock)}";
+    public string OverviewGpuPowerHint => SelectedOverviewGpu.PortableDevice is not null ? PortableGpuHint : IntelUhdHint("power") ?? GpuSensorHint(PerformanceCounterKind.NvidiaPower);
+    public string OverviewGpuTemperature => SelectedOverviewGpu.PortableDevice is not null ? PortableGpuText("Temperature", "GPU Core", "°C") : IntelUhdText("temperature") ?? FormatGpuValue(OverviewNvidiaTemperatureKind, "°C");
+    public string OverviewGpuPower => SelectedOverviewGpu.PortableDevice is not null ? "N/A" : IntelUhdText("power") ?? FormatGpuValue(PerformanceCounterKind.NvidiaPower, "W");
+    public string OverviewGpuClock => SelectedOverviewGpu.PortableDevice is not null ? PortableGpuText("Clock", "GPU Core", "MHz") : IntelUhdText("clock") ?? FormatGpuValue(PerformanceCounterKind.NvidiaCoreClock, "MHz");
+    public string OverviewGpuClockHint => SelectedOverviewGpu.PortableDevice is not null ? PortableGpuHint : IntelUhdHint("clock") ?? $"Xung nhân · {OverviewGpuClock}\nXung bộ nhớ · {FormatGpuValue(PerformanceCounterKind.NvidiaMemoryClock, "MHz")}\n{GpuSensorHint(PerformanceCounterKind.NvidiaCoreClock)}";
 
     public string OverviewRamCapacity => FormatPair(FindOverviewCard("memory.physical.used")?.NumericValue,
         FindOverviewCard("memory.physical.total")?.NumericValue, "GiB");
@@ -428,6 +441,7 @@ public sealed partial class MainViewModel
                 choices.Add(device with { Number = (choices.Count + 1).ToString(CultureInfo.InvariantCulture) });
             }
         }
+        AddPortableGpuChoices(choices);
         ApplyOverviewGpuChoices(choices.Count == 0 ? _startupGpuChoices :
             OverviewGpuChoices.SequenceEqual(choices) ? OverviewGpuChoices : choices.AsReadOnly());
         LiveTrend.SelectGpu(discrete?.Key ?? "pending-discrete", discrete?.Label ?? "N/A · Chưa có mức tải của GPU rời.");
@@ -458,6 +472,8 @@ public sealed partial class MainViewModel
     private void NotifyOverviewGpuReadout()
     {
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpu)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuLoadValue)));
+        PropertyChanged?.Invoke(this, new(nameof(OverviewGpuLoadText)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuStatus)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuSourceStatus)));
         PropertyChanged?.Invoke(this, new(nameof(OverviewGpuDataHint)));

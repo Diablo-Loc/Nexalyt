@@ -1,5 +1,39 @@
 # ADR0016 — portable product sensors and distribution correction
 
+## Coverage hardening follow-up · 29/11/2026
+
+Keep the pinned, unmodified LHM0.9.6 dependency and fixed hardware classes. Open the
+empty Computer first, then enable CPU/GPU/storage/battery/motherboard/memory separately
+on one background initialization task. No concurrent polling/Close against that task.
+Discovery sends explicit empty Starting frames (actual process CPU/memory/QPC) each
+second;30second total deadline contains stuck discovery through owned process exit.
+The normal8second read deadline,192MiB helper/combined resource guards, mutual pipe
+identity, catalog and retirement checks remain. After completion, fixed failed-group
+codes make partial source failures visible without raw exceptions/identifiers in the
+optional reviewed report. This is not a per-channel acquisition-time guarantee.
+
+Polling omits values on failed Update, continues healthy subhardware and bounds depth,
+device count and raw per-root quota before existing fair256-row normalization. Exact
+long interface identities become SHA256-based device keys preserving their class;
+overlong original channel IDs are omitted from RawId, not truncated into collisions.
+No driver install, controller writes, unsafe bus probe, security/ACL bypass or guessed
+CPU topology was added. Tests reference the actual helper through an assembly alias
+and in-memory IHardware/ISensor implementations; no Computer/driver is opened there.
+
+Overview standalone LHM GPU sources use only their exact device group. Their readings
+are not fused with Windows/NVML names/ordinals, chart adapters or Gaming Lab evidence.
+Native NVIDIA remains preferred. Extra GPU watts lack a verified board reference and
+stay N/A. Some Intel engine loads/temperature, board fan/voltage and DIMM thermals may
+remain unavailable; no invented values or universal hardware claim.
+
+Reference review: [CapFrameX sensor service](https://github.com/CXWorld/CapFrameX/blob/master/source/CapFrameX.Sensor/SensorService.cs)
+also enables existing LHM groups after Open; implementation here is original scoped
+isolation, not imported CapFrameX code. [Pinned Computer implementation](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/3d331e3370efb858411f19511373eff65a218701/LibreHardwareMonitorLib/Hardware/Computer.cs)
+and IntelIntegratedGpu identifiers justify the lifecycle/identity corrections.
+[HWiNFO license](https://www.hwinfo.com/files/license.pdf) requires explicit permission
+for bundling; [HWMonitor](https://www.cpuid.com/softwares/hwmonitor.html) describes its
+own chip-specific coverage. Neither proprietary application/SDK is bundled or copied.
+
 Owner direction28Nov2026 authorizes repairing the sensor package for other computers,
 preserving guards, including required components and a real app icon, and verifying
 the installed product. This is implementation authority, not universal compatibility,

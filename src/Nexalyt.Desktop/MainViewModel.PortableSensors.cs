@@ -12,14 +12,43 @@ public sealed partial class MainViewModel
     {
         _portableSensors = frame;
         PortableSensorStatus = status ?? (frame is null ? "Cảm biến phần cứng đã dừng."
+            : frame.Status == "Starting" ? "Đang nhận diện cảm biến phần cứng · chưa có số đo mới."
+            : frame.FailedGroups is { Length: > 0 } failed ? "Cảm biến một phần · nhóm chưa khởi tạo được: " + string.Join(", ", failed)
             : frame.Status == "Partial" ? "Cảm biến phần cứng · dữ liệu một phần · chỉ đọc"
             : frame.Elevated ? "Cảm biến phần cứng · quyền nâng cao · chỉ đọc"
             : "Cảm biến cơ bản · bật quyền nâng cao để đọc nhiệt CPU và bo mạch khi được hỗ trợ.");
         _presentedPortableSensors = null;
+        RefreshOverviewGpuChoices();
         foreach (var name in new[] { nameof(PortableSensorStatus), nameof(OverviewCpuTemperature), nameof(OverviewCpuPower), nameof(OverviewCpuThermalHint), nameof(OverviewCpuClock), nameof(OverviewCpuClockKind), nameof(OverviewCpuClockHint), nameof(OverviewDimmTemperatures), nameof(OverviewDimmTemperatureHint) })
         { PropertyChanged?.Invoke(this, new(name)); }
         if (frame is not null)
         { IntelCpuSampled?.Invoke(frame.SourceQpc, PortableCpuTemperature, PortableCpuPower, null); }
+    }
+
+    private IEnumerable<PortableSensorValue> SelectedPortableGpuSensors => SelectedOverviewGpu.PortableDevice is { } device
+        ? PortableSensors?.Sensors.Where(sensor => sensor.Device == device) ?? [] : [];
+    internal static double? PortableGpuValue(IEnumerable<PortableSensorValue> sensors, string kind, string name)
+    {
+        var matches = sensors.Where(sensor => sensor.Kind == kind && sensor.Name == name).ToArray();
+        // The caller supplies one exact source device. Never choose between duplicate channels.
+        return matches.Length == 1 && PortableSensorProtocol.ValidValue(kind, matches[0].Value) ? matches[0].Value : null;
+    }
+    private string PortableGpuText(string kind, string name, string unit) => PortableGpuValue(SelectedPortableGpuSensors, kind, name) is { } value
+        ? $"{FormatMetricNumber(value)} {unit}" : "N/A";
+    private static string PortableGpuHint => "LibreHardwareMonitor 0.9.6 · thiết bị của nguồn cảm biến đang chọn. Không ghép theo tên/thứ tự với adapter Windows hoặc phiên game. Công suất thiếu giới hạn xác minh giữ N/A.";
+    private void AddPortableGpuChoices(List<OverviewGpuChoice> choices)
+    {
+        var nativeNvidia = choices.Any(choice => choice.UsesNvml);
+        var portable = (PortableSensors?.Sensors ?? []).Where(sensor => sensor.Device.StartsWith("/gpu-", StringComparison.Ordinal) &&
+            (!nativeNvidia || !sensor.Device.StartsWith("/gpu-nvidia/", StringComparison.Ordinal)))
+            .GroupBy(sensor => sensor.Device, StringComparer.Ordinal).Take(16).Where(group => group.Select(s => s.Hardware).Distinct().Count() == 1)
+            .Select(group => new OverviewGpuChoice("portable:" + group.Key, "", group.First().Hardware + " · LHM", false)
+            { PortableDevice = group.Key }).ToArray();
+        // Prefer an actual self-contained sensor source over Windows-only metadata. This
+        // changes the whole source selection; it does not join unrelated adapters.
+        var insert = choices.FindIndex(choice => !choice.UsesNvml);
+        choices.InsertRange(insert < 0 ? choices.Count : insert, portable);
+        for (var index = 0; index < choices.Count; index++) { choices[index] = choices[index] with { Number = (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) }; }
     }
 
     private IEnumerable<PortableSensorValue> PortableCpuValues => PortableSensors?.Sensors.Where(s =>

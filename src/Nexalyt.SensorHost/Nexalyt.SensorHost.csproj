@@ -8,6 +8,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Nexalyt.Tests" />
     <PackageReference Include="LibreHardwareMonitorLib" />
     <Compile Include="../Nexalyt.Desktop/PortableSensorProtocol.cs" Link="PortableSensorProtocol.cs" />
   </ItemGroup>
