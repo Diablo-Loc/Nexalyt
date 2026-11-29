@@ -20,6 +20,14 @@ Release build warnings0/errors0, safe suite1222passed and focused39passed. No sk
 cases inside those filters; the explicit real Power Plan mutation remains excluded.
 No production guard/startup/renderer change was invented to explain missing evidence.
 
+Local RC.6 setup source7c66fcf is available in artifacts/phase07-rc6-final with
+SHA256SUMS and Vietnamese retest/release notes. Installer59,862,899bytes; SHA256
+92F288F4E32C81FB94A787F243BBD91777AE2EE7641681F638A58C08DA244EA6.
+Actual upgrade verified518files and preserved preferences/support journal, no driver
+installation or restart. Installed EXE showsRC.6, exactly two GPU choices and measured
+CPU/DIMM/NVIDIA values after initialization; Live exceeded100s on this23H2 host.
+That observation does not qualify build26300 or establish that the pilot stop is fixed.
+
 ## Owner rejected RC.5 Home picker/layout — correction in local review
 
 The owner correctly identified four numbered sensor sources being presented as

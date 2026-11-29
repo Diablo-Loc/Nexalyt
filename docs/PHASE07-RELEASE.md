@@ -30,6 +30,18 @@ source/manifest preflight361. Guard calculations and the speculative report-latc
 change have no production diff in this milestone. The new regression proves existing
 guard admission/reporting behavior, not a causal fix for the second Windows.
 
+Handoff: artifacts/phase07-rc6-final contains only the setup, SHA256SUMS.txt and
+RELEASE_NOTES.md with the targeted retest instructions. Clean source
+7c66fcf91e3c249d4f122d038b2b074f79b714d8; setup59,862,899bytes,
+SHA25692F288F4E32C81FB94A787F243BBD91777AE2EE7641681F638A58C08DA244EA6.
+Actual installer upgrade verified518payload hashes, preserved preference/support
+journal bytes, and removed the local-only UI review patch descriptor by installing
+the complete official candidate manifest. Sensor driver task deselected, no reboot.
+Installed app/EXE/worker/helper metadataRC.6/file1.0.0.6. GUI displayed two adapters,
+CPU/DIMM/NVIDIA measurements after startup and Live beyond100seconds on this23H2 host.
+No new online report or Windows repair was performed. This is short local smoke
+evidence; the original second-Windows stop is still an unresolved external qualification.
+
 ## RC.5 candidate01 withdrawn after owner review
 
 Do not distribute artifacts/phase07-rc5-candidate-01/installer. The owner found a
