@@ -22,6 +22,15 @@ hardware portability qualification. Exact current EXE/installer observations and
 SHA follow below when available. Earlier synthetic Dashboard event remains verified;
 new fixture receipts are not claimed as real online delivery.
 
+Actual candidate01 revealed a display defect: the reviewed, reopened8-frame recording
+contains measured aggregate disk values (including0read and2417315.8712916B/s write),
+and the prepared local log records both disk channels Measured, but Home's Run-based
+summary stayed N/A. UiText wrapped the parent TextBlock.Text, replacing its authored
+Run bindings with the initial aggregate text. Corrected by preserving inline trees and
+localizing direct runs; dynamic values stay bound through VI/EN changes. No sensor,
+sampling, native API, timing or guard change is needed for this defect. Candidate01
+is superseded; use the final candidate named in the actual handoff below.
+
 RC.4 code checks: focused136passed; final safe Release suite1209passed/0failed/0skipped
 (one explicit real inactive Power Plan mutation test is outside this run). Locked
 restore, source361/preflight, tooling/native-boundary42 and packaging27 pass. Initial

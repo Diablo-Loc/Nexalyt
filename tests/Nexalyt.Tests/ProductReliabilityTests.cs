@@ -111,6 +111,33 @@ public sealed class ProductReliabilityTests
         }
         finally { root.Delete(true); }
     }
+    [STATestMethod]
+    public void InlineReadingsRemainLiveAcrossLocalizationAndLanguageChanges()
+    {
+        var value = new System.Windows.Controls.TextBox { Text = "N/A / N/A / N/A" };
+        var reading = new System.Windows.Documents.Run();
+        System.Windows.Data.BindingOperations.SetBinding(reading, System.Windows.Documents.Run.TextProperty,
+            new System.Windows.Data.Binding("Text") { Source = value, Mode = System.Windows.Data.BindingMode.OneWay });
+        var block = new System.Windows.Controls.TextBlock();
+        block.Inlines.Add(new System.Windows.Documents.Run("Đọc ")); block.Inlines.Add(reading);
+        var window = new System.Windows.Window { Content = block, Width = 350, Height = 150 };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            UiText.SetLanguage("en"); UiText.Localize(block);
+            value.Text = "0 / 2.417 / 4";
+            block.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual("Read 0 / 2.417 / 4", block.Text);
+            Assert.IsNotNull(System.Windows.Data.BindingOperations.GetBinding(reading, System.Windows.Documents.Run.TextProperty));
+            UiText.SetLanguage("vi"); UiText.Localize(block);
+            value.Text = "0 / 3 / 5";
+            block.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Assert.AreEqual("Đọc 0 / 3 / 5", block.Text);
+            Assert.HasCount(2, block.Inlines);
+        }
+        finally { window.Close(); UiText.SetLanguage("vi"); }
+    }
+
     [TestMethod]
     public void LocalizationPreservesUnknownRawDataAndTemplateValues()
     {

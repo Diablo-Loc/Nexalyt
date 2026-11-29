@@ -2,6 +2,11 @@
 
 ## RC.4 pre-pilot hardening — 29/11/2026
 
+Actual candidate01 caught a real Home I/O display defect: measured disk data was
+present in the exported recording/local log, while localization froze Run-based
+summary text at N/A. The inline-preservation fix retains the existing bindings and
+formatting across VI/EN changes. Candidate01 is superseded, not a pilot deliverable.
+
 Owner requested the fixable release priorities before the second-Windows pilot.
 Product version is1.0.0-rc.4, EXE/file version1.0.0.4; no Stable tag/publication.
 Support journals now preserve malformed/newer/conflicting files instead of resetting

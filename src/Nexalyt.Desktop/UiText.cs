@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Automation;
 namespace Nexalyt.Desktop;
 
@@ -118,7 +119,15 @@ internal sealed class UiText : INotifyPropertyChanged
         if (e.DataContext is SupportAttachment) { return; }
         if (e is Window) { Wrap(e, Window.TitleProperty); }
         if (e is DataGrid grid) { foreach (var column in grid.Columns) { Wrap(column, DataGridColumn.HeaderProperty); } }
-        if (e is TextBlock) { Wrap(e, TextBlock.TextProperty); }
+        if (e is TextBlock block)
+        {
+            // Setting aggregate Text destroys authored Inlines and their live bindings.
+            // Translate direct runs without replacing the parent text/formatting tree.
+            if (block.Inlines.Count > 1 || block.Inlines.FirstInline is Span ||
+                block.Inlines.FirstInline is Run run && BindingOperations.IsDataBound(run, Run.TextProperty))
+            { foreach (var inline in block.Inlines.OfType<Run>().ToArray()) { Wrap(inline, Run.TextProperty); } }
+            else { Wrap(e, TextBlock.TextProperty); }
+        }
         if (e is HeaderedContentControl) { Wrap(e, HeaderedContentControl.HeaderProperty); }
         if (e is ContentControl) { Wrap(e, ContentControl.ContentProperty); }
         Wrap(e, FrameworkElement.ToolTipProperty); Wrap(e, AutomationProperties.NameProperty);
