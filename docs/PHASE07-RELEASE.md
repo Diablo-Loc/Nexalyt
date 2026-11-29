@@ -3,7 +3,7 @@
 ## Portable coverage hardening installed — 29/11/2026
 
 Latest owner-review installer: artifacts/phase07-sensor-coverage-candidate-02/installer/Nexalyt-1.0.0-rc.2-win-x64-setup.exe.
-Sourcebdf4eaa064b8c98429474fe533841480bff066d5, unsigned,59,853,232bytes,
+Sourcebdf4eaa064b8c98429474fe533841480bff066d5, unsigned,59,845,251bytes,
 SHA256 E1957EF18C5BD747219D2D24C8A02373FB16A6721369BA20EC404E63A785E1BB.
 This supersedes earlier local sensor candidates. Both actual installers verify518
 installed payload hashes and preserved account preferences; sensor-driver task was
