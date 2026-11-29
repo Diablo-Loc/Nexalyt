@@ -363,6 +363,63 @@ public sealed class SentryReportTests
         Assert.IsNull(scrubbed.WorkerStage); Assert.IsNull(scrubbed.DiskRead); Assert.IsNull(scrubbed.DiskWrite);
     }
 
+    [TestMethod]
+    public void GuardReportCarriesBoundedTriggerNumbersWithoutInventingAnExceptionOrLeakingRawText()
+    {
+        var memory = new DevelopmentLab.ResourceBudget(20);
+        memory.Add(0, new(0, 1, 100, 1), null);
+        memory.Add(2000, new(10, 1, 300 * 1024 * 1024, 1), new(5, 1, 60 * 1024 * 1024, 1));
+        var evidence = memory.SupportFailure()!;
+        Assert.AreEqual("PrivateMemoryBudgetExceeded", evidence.Code);
+        Assert.IsTrue(evidence.Valid); Assert.HasCount(2, evidence.Points);
+        Assert.AreEqual(60 * 1024 * 1024, evidence.Points[^1].WorkerPrivateBytes);
+        SupportSourceState.UpdateLiveFailure(null, "ResourceGuard", "Publish", evidence);
+        var incident = SupportIncident.Create("live-interrupted", null, DateTimeOffset.UtcNow);
+        var package = SupportReport.Preview("problem", "owned guard check", true, [], incident);
+        using var json = JsonDocument.Parse(ReadItems(SentryReportClient.Prepare(package, Destination).Bytes).Single().Bytes);
+        Assert.AreEqual("live-interrupted: PrivateMemoryBudgetExceeded", json.RootElement.GetProperty("message").GetString());
+        Assert.IsFalse(json.RootElement.TryGetProperty("exception", out _));
+        var log = SupportReport.IncidentLog(incident, 1);
+        StringAssert.Contains(Encoding.UTF8.GetString(log.Bytes), "PrivateLimitBytes");
+        Assert.IsTrue(log.Bytes.Length < 16000);
+        Assert.IsNull(SupportSourceState.Sanitize(SupportSourceState.Current with
+            { ResourceGuard = evidence with { Code = @"C:\Users\PRIVATE" } }).ResourceGuard);
+        var cpu = new DevelopmentLab.ResourceBudget(20);
+        for (var i = 0; i <= 3; i++) { cpu.Add(2000 * i, new(1000 * i, 1, 100, 1), null); }
+        SupportSourceState.UpdateLiveFailure(null, "ResourceGuard", "Publish", cpu.SupportFailure());
+        var other = SupportIncident.Create("live-interrupted", null, DateTimeOffset.UtcNow);
+        Assert.AreNotEqual(incident.Fingerprint, other.Fingerprint);
+        // No diagnostic consent means no guard snapshot in the envelope.
+        var omitted = SupportReport.Preview("problem", "owned no diagnostics", false, [], incident);
+        Assert.IsFalse(Encoding.UTF8.GetString(SentryReportClient.Prepare(omitted, Destination).Bytes).Contains("PrivateMemoryBudgetExceeded", StringComparison.Ordinal));
+        SupportSourceState.UpdateLiveFailure(null, null, null);
+    }
+
+    [TestMethod]
+    public void FullGuardEvidenceSurvivesJournalReopenWithinExistingQuota()
+    {
+        using var owned = new OwnedSession();
+        var points = Enumerable.Range(0, 4).Select(i => new SupportGuardPoint(i * 2000, 2000, 100, true,
+            long.MaxValue, long.MaxValue, long.MaxValue, long.MaxValue, long.MaxValue, long.MaxValue,
+            double.MaxValue, double.MaxValue, double.MaxValue, double.MaxValue, double.MaxValue, double.MaxValue)).ToArray();
+        var guard = new SupportGuardFailure("PrivateMemoryBudgetExceeded", 4096, 2, 0, 3, 350L * 1024 * 1024, points);
+        try
+        {
+            SupportSourceState.UpdateLiveFailure(null, "ResourceGuard", "Publish", guard);
+            foreach (var category in new[] { "live-interrupted", "sensor-error", "background-error", "startup-error", "operation-error", "previous-interrupted", "app-crash" })
+            { owned.Session.Capture(category); }
+            owned.Session.Capture("operation-error", new InvalidOperationException("Private text must not be retained"));
+            Assert.HasCount(8, owned.Session.Incidents);
+            Assert.IsTrue(owned.Session.Incidents.All(incident => SupportReport.IncidentLog(incident, 1).Bytes.Length < 16000));
+            owned.Reopen();
+            Assert.IsTrue(owned.Session.Available);
+            Assert.HasCount(8, owned.Session.Incidents);
+            Assert.IsTrue(owned.Session.Incidents.All(incident => incident.SourcesAtFailure?.ResourceGuard is { Valid: true, Points.Length: 4 }));
+            Assert.IsTrue(new FileInfo(Path.Combine(owned.Root.FullName, "support-session-v1.json")).Length <= 65536);
+        }
+        finally { SupportSourceState.UpdateLiveFailure(null, null, null); }
+    }
+
     private static List<(string Type, byte[] Bytes)> ReadItems(byte[] envelope)
     {
         var position = Array.IndexOf(envelope, (byte)10) + 1;

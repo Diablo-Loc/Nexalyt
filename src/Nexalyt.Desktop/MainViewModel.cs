@@ -344,17 +344,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         if (_diagnostics.Resources(point)) { _diagnosticsChanged = true; }
     }
     internal bool HasRetainedGuardFailure => _guardFailureDetails is not null;
+    internal SupportGuardFailure? GuardFailureSnapshot { get; private set; }
     public string GuardFailureDetails => _guardFailureDetails ?? "No retained resource guard failure context.";
     internal void RecordGuardFailure(DevelopmentLab.ResourceBudget budget)
     {
         if (_shutdown || _guardFailureDetails is not null) { return; }
         if (budget.DescribeFailure() is not { } details) { return; }
-        _guardFailureDetails = details; _diagnosticsChanged = true;
+        _guardFailureDetails = details; GuardFailureSnapshot = budget.SupportFailure(); _diagnosticsChanged = true;
     }
     internal void ClearGuardFailure()
     {
         if (_guardFailureDetails is null) { return; }
-        _guardFailureDetails = null; _diagnosticsChanged = true;
+        _guardFailureDetails = null; GuardFailureSnapshot = null; _diagnosticsChanged = true;
     }
     internal void ExpireDiagnostics()
     {

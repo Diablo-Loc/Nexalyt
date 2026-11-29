@@ -1,5 +1,24 @@
 namespace Nexalyt.Desktop;
 
+// Numeric snapshots of the existing guard only. No process names/IDs, paths or dumps.
+internal sealed record SupportGuardPoint(double ElapsedMs, double? IntervalMs, double? ObservedCpuPercent,
+    bool CpuCoveragePartial, long UiPrivateBytes, long? WorkerPrivateBytes, long? StoragePrivateBytes,
+    long? SensorPrivateBytes, long? GpuPrivateBytes, long? DimmPrivateBytes,
+    double UiCpuMs, double? WorkerCpuMs, double? StorageCpuMs, double? SensorCpuMs, double? GpuCpuMs, double? DimmCpuMs)
+{
+    internal bool Valid => new double?[] { ElapsedMs, IntervalMs, ObservedCpuPercent, UiCpuMs, WorkerCpuMs, StorageCpuMs, SensorCpuMs, GpuCpuMs, DimmCpuMs }
+        .All(v => v is null || double.IsFinite(v.Value) && v.Value >= 0) &&
+        new long?[] { UiPrivateBytes, WorkerPrivateBytes, StoragePrivateBytes, SensorPrivateBytes, GpuPrivateBytes, DimmPrivateBytes }.All(v => v is null or >= 0);
+}
+internal sealed record SupportGuardFailure(string Code, int LogicalProcessors, double CpuLimitPercent, int HighCpuIntervals,
+    int RequiredHighCpuIntervals, long PrivateLimitBytes, SupportGuardPoint[] Points)
+{
+    internal bool Valid => Code is "PrivateMemoryBudgetExceeded" or "CpuBudgetExceeded" or "InvalidResourceSample" or "ResourcePointBoundExceeded" &&
+        LogicalProcessors is > 0 and <= 4096 && CpuLimitPercent == DevelopmentLab.ResourceBudget.MaximumCpuPercent &&
+        RequiredHighCpuIntervals == DevelopmentLab.ResourceBudget.MaximumHighCpuIntervals && HighCpuIntervals is >= 0 and <= 3 &&
+        PrivateLimitBytes == DevelopmentLab.ResourceBudget.MaximumPrivateBytes && Points is { Length: <= 4 } && Points.All(p => p is not null && p.Valid);
+}
+
 // No paths, usernames, serials, raw exceptions, process IDs or credentials.
 // Included only when the user selects diagnostic metadata and reviews the package.
 internal sealed record SupportSources(string Live, string Sensors, int? SensorReadings, bool? Elevated, string? DeploymentFailure = null, string? SensorFailure = null, string? Memory = null, string? GpuTemperature = null, string[]? FailedSensorGroups = null)
@@ -9,6 +28,7 @@ internal sealed record SupportSources(string Live, string Sensors, int? SensorRe
     public string? WorkerStage { get; init; }
     public string? DiskRead { get; init; }
     public string? DiskWrite { get; init; }
+    public SupportGuardFailure? ResourceGuard { get; init; }
 }
 internal static class SupportSourceState
 {
@@ -31,11 +51,12 @@ internal static class SupportSourceState
         LiveFailureCause = value.LiveFailureCause is "Cancelled" or "DeadlineExceeded" or "ProtocolOrArtifactRejected" or "ProcessStartFailed" or "IoFailure" or "ReadFailed" or "ResourceGuard" ? value.LiveFailureCause : null,
         WorkerStage = value.WorkerStage is "Provider" or "DisplayInventory" or "SystemMetrics" or "StorageMapping" or "StorageSmart" or "PerformanceCounters" or "GpuSensors" or "Publish" or "GpuAdapters" or "NvidiaSensors" or "EnvironmentThermals" or "Battery" ? value.WorkerStage : null,
         DiskRead = DiskState(value.DiskRead), DiskWrite = DiskState(value.DiskWrite),
+        ResourceGuard = value.ResourceGuard is { Valid: true } guard ? guard with { Points = guard.Points.ToArray() } : null,
     };
     private static string? DiskState(string? value) => value is "Measured" or "AccessDenied" or "PdhCounterUnavailable" or "PdhCounterHandleUnavailable" or "PdhCounterTypeUnsupported" or "PdhCounterValueInvalid" ? value
         : value is { Length: 17 } && value.StartsWith("PdhStatus", StringComparison.Ordinal) && value.Skip(9).All(c => char.IsAsciiHexDigitUpper(c)) ? value : null;
-    internal static void UpdateLiveFailure(string? stage, string? cause, string? workerStage) =>
-        Volatile.Write(ref _current, Sanitize(Current with { LiveFailureStage = stage, LiveFailureCause = cause, WorkerStage = workerStage }));
+    internal static void UpdateLiveFailure(string? stage, string? cause, string? workerStage, SupportGuardFailure? guard = null) =>
+        Volatile.Write(ref _current, Sanitize(Current with { LiveFailureStage = stage, LiveFailureCause = cause, WorkerStage = workerStage, ResourceGuard = guard }));
     internal static void UpdateDisks(string? read, string? write) =>
         Volatile.Write(ref _current, Current with { DiskRead = DiskState(read), DiskWrite = DiskState(write) });
     internal static void StartupFailure(string code)

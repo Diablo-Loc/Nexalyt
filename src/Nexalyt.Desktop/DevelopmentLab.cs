@@ -363,6 +363,27 @@ public sealed class DevelopmentLab : IDisposable
         }
 
         // Built only after a fault. Never retain the budget/list/worker object in the ViewModel.
+        internal SupportGuardFailure? SupportFailure()
+        {
+            if (FailureCode is null) { return null; }
+            var points = new List<SupportGuardPoint>(4);
+            // An invalid sample is deliberately not serialized or represented as a valid trigger.
+            if (FailureCode != "InvalidResourceSample")
+            {
+                for (var i = Math.Max(0, _points.Count - 4); i < _points.Count; i++)
+                {
+                    var p = _points[i]; var prior = i > 0 ? _points[i - 1] : null;
+                    points.Add(new(p.ElapsedMs, prior is null ? null : p.ElapsedMs - prior.ElapsedMs, p.ObservedCapacityCpuPercent,
+                        p.CpuCoveragePartial, p.Ui.PrivateBytes, p.Worker?.PrivateBytes, p.StorageWorker?.PrivateBytes,
+                        p.CpuHelper?.PrivateBytes, p.GpuHelper?.PrivateBytes, p.DimmHelper?.PrivateBytes,
+                        p.Ui.CpuMs, p.Worker?.CpuMs, p.StorageWorker?.CpuMs, p.CpuHelper?.CpuMs, p.GpuHelper?.CpuMs, p.DimmHelper?.CpuMs));
+                }
+            }
+            var failure = new SupportGuardFailure(FailureCode, processors, MaximumCpuPercent, _highCpuIntervals,
+                MaximumHighCpuIntervals, MaximumPrivateBytes, points.ToArray());
+            return failure.Valid ? failure : null;
+        }
+
         internal string? DescribeFailure()
         {
             if (FailureCode is null) { return null; }

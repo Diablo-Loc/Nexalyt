@@ -74,9 +74,12 @@ internal static class SentryReportClient
         { payload["contexts"] = new { feedback = new { message = description } }; }
         else
         {
-            payload["message"] = incident?.Category ?? "Nexalyt user-reported problem";
+            payload["message"] = incident?.SourcesAtFailure?.ResourceGuard is { Valid: true } guard
+                ? incident.Category + ": " + guard.Code : incident?.Category ?? "Nexalyt user-reported problem";
             payload["fingerprint"] = new[] { incident?.Fingerprint ?? key };
-            if (incident is not null)
+            // A controlled stop has no thrown exception. Do not invent a NotRecorded
+            // exception/empty stack trace on the developer dashboard.
+            if (incident is not null && incident.ExceptionType != "NotRecorded")
             {
                 payload["exception"] = new { values = new[] { new { type = incident.ExceptionType, value = "Details redacted; see reviewed report",
                     stacktrace = new { frames = incident.Frames.Reverse().Select(frame => new { function = frame, in_app = true }).ToArray() } } } };

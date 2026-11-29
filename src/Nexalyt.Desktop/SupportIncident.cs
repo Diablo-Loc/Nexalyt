@@ -15,7 +15,13 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
     {
         "app-crash" => "Nexalyt gặp lỗi không thể tiếp tục",
         "previous-interrupted" => "Phiên trước kết thúc không bình thường",
-        "live-interrupted" => "Giám sát Live bị gián đoạn",
+        "live-interrupted" => SourcesAtFailure?.ResourceGuard?.Code switch
+        {
+            "PrivateMemoryBudgetExceeded" => "Nexalyt đã dừng Live vì vượt giới hạn bộ nhớ",
+            "CpuBudgetExceeded" => "Nexalyt đã dừng Live vì mức sử dụng CPU cao kéo dài",
+            "InvalidResourceSample" => "Nexalyt đã dừng Live vì không xác minh được số đo tài nguyên",
+            _ => "Giám sát Live bị gián đoạn",
+        },
         "sensor-error" => "Nguồn cảm biến gặp lỗi",
         "background-error" => "Tác vụ nền của Nexalyt gặp lỗi",
         "startup-error" => "Nexalyt chưa khởi tạo được thành phần",
@@ -40,11 +46,13 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
                 method.DeclaringType != typeof(SupportSession) && method.DeclaringType != typeof(ProductMessage))
             .Select(method => method!.DeclaringType!.FullName + "." + method.Name).Where(SafeSymbol).Take(6).ToArray();
         var version = ReleaseDistribution.CurrentVersion;
+        var sources = SupportSourceState.Sanitize(SupportSourceState.Current);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            category + "|" + type + "|" + error?.HResult + "|" + string.Join('|', frames) + "|" + version)));
+            category + "|" + type + "|" + error?.HResult + "|" + string.Join('|', frames) + "|" + version +
+            (sources.ResourceGuard is { } guard ? "|" + guard.Code : ""))));
         var value = new SupportIncident(Guid.NewGuid().ToString("N"), fingerprint, category, type, error?.HResult ?? 0, frames, now, now, version);
         if (!value.Valid) { throw new ArgumentException("SupportIncidentInvalid", nameof(category)); }
-        return value with { SourcesAtFailure = SupportSourceState.Sanitize(SupportSourceState.Current) };
+        return value with { SourcesAtFailure = sources };
     }
 }
 

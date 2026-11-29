@@ -36,7 +36,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/SentryReportClient.cs') {
         $canonicalSupport = $Content.Replace("`r`n", "`n")
         $supportHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalSupport)))
-        if ($supportHash -cne '0A4A8E6038FD02C25DFB0060F76247E733912C98926E7B97A0729C598888F36D') { throw 'Support transport drift: review consent, data projection, destination, limits and receipt semantics.' }
+        if ($supportHash -cne 'E7B70758D2DB7891D92DFC7CE0E7C3743EF2253CB0D55B04900D675A76327470') { throw 'Support transport drift: review consent, data projection, destination, limits and receipt semantics.' }
         return
     }
     # Phase05D owner scope: fixed HKCU preference catalog, durable pre-write receipt and exact restore;

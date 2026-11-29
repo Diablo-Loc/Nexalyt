@@ -1,5 +1,52 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## RC.4 pilot failure and RC.5 diagnostics/Home correction — 29/11/2026
+
+Owner-supplied Nexalyt-report-20261129-120844.zip was read in place, not executed or
+uploaded. Its report id b936864955144b9586ad8963f97f11aa matches the supplied Dashboard
+screenshot: online delivery worked. Its frozen cause is ResourceGuard/worker Publish;
+Sensors NotStarted is the last recorded state before the stop, not proof of sensor
+hardware incompatibility. CPU/RAM/disk samples were visible before the stop. Exact
+guard type and measurements were absent in RC.4; the actual second-Windows failure
+remains unresolved, not reclassified as a harmless N/A or declared fixed.
+
+RC.5 adds at most four existing resource-guard points (per-role cumulative CPU and
+private bytes, interval/CPU coverage, logical processor count and unchanged limits)
+only after a guard failure. Invalid samples themselves are omitted. The model keeps
+an immutable snapshot, not worker/process/budget objects. Support projection accepts
+fixed codes and finite nonnegative numbers only; logs remain bounded and diagnostic
+consent is still required. Guard limits, rendering policy, native sources, permissions,
+timeouts, online consent, quotas and receipt verification are unchanged.
+
+Controlled stops now send a message with the actual guard code and a distinct
+fingerprint; they no longer manufacture an exception named NotRecorded. Actual
+exceptions retain the filtered stack behavior. Reviewed canonical SentryReportClient
+pin is E7B70758D2DB7891D92DFC7CE0E7C3743EF2253CB0D55B04900D675A76327470;
+the change is confined to envelope message/exception presentation and grouping.
+No new endpoint, credential, native API, telemetry collection or transport behavior.
+
+The three Home sensor cards use equal columns and shared reading baselines. Hero,
+device/capacity and supplementary readings occupy aligned rows; source tooltips,
+N/A semantics, DIMM item data and GPU source selection remain real. The fragment
+fixture loads actual XAML at narrow/wide widths without starting hardware. An initial
+whole-Window fixture timed out on startup/close behavior; that attempt is retained
+and replaced by the isolated real-XAML layout fixture, not counted as a pass.
+
+Artifacts: artifacts/phase07-rc4-pilot-fix. Existing installed RC.4 read-only trials
+on23H2 showed valid sensors and no stop during brief start/economy/standard checks.
+External process reference samples omit inaccessible elevated SensorHost resources,
+so they are not a complete guard-total or an overhead/compatibility qualification.
+The user's app performance setting was restored to Economy and app closed normally.
+No new report was sent, Windows setting changed, driver installed or guard relaxed.
+RC.5 is a diagnostic/polish candidate; it is not evidence that build26300 now works.
+
+Verification: Release build warnings0/errors0; safe suite1215/1215 passed, no skips
+(only ExplicitOwnedInactivePlanRoundtrip was outside the authorized filter).
+Source/manifest preflight361, locked restore and packaging regression27 passed.
+The earlier full run's single failed typed CPU tooltip binding was corrected to
+the existing CPU thermal/power source hint; its failed TRX is retained. No tests
+were weakened, guard changed or success invented to close the second-Windows issue.
+
 ## Final RC.4 deliverable and normal-account qualification — 29/11/2026
 
 Use only artifacts/phase07-rc4-final/Nexalyt-1.0.0-rc.4-win-x64-setup.exe.

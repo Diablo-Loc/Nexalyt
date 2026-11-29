@@ -1,5 +1,27 @@
 # Nexalyt — current progress
 
+## RC.4 second-Windows pilot failure / RC.5 correction — 29/11/2026
+
+The owner's report b936864955144b9586ad8963f97f11aa records ResourceGuard at
+2026-11-29T05:08:31Z, about10.6s after opening on Windows build26300. The screenshot
+shows earlier valid CPU/RAM/disk samples, then an interrupted Live session. RC.4
+omitted the exact guard code and trigger numbers, so neither CPU, memory nor invalid
+resource sampling can be identified as the cause. This pilot has NOT passed and
+Stable release remains blocked on that reproducible product failure.
+
+RC.5 preserves the existing guard and adds a frozen, bounded four-point numeric
+snapshot to consented support diagnostics, distinct guard grouping and an accurate
+controlled-stop message instead of a fabricated NotRecorded exception/empty stack.
+No paths, process IDs, raw exception messages, dumps or automatic upload are added.
+CPU/RAM/GPU Home cards now share header, hero, context and reading rows; long device
+names have a full tooltip, DIMM readings remain individually accessible and the
+existing GPU selector/data bindings remain in place. No collector/backend rewrite.
+
+The current23H2 host did not reproduce the stop in the short economy/standard
+read-only observations. That does not qualify the second Windows or establish the
+root cause. RC.4 originals and failed fixture attempts are retained; see
+docs/PHASE07-RELEASE.md. No push/publication/tag or Windows repair/configuration change.
+
 ## RC.4 ready for the owner's second-PC pilot — 29/11/2026
 
 Final installer artifacts/phase07-rc4-final/Nexalyt-1.0.0-rc.4-win-x64-setup.exe;

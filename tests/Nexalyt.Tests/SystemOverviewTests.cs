@@ -14,6 +14,7 @@ public sealed class SystemOverviewTests
 {
     private static readonly string[] ExpectedValues = ["Windows fixture 99.1", "Arm64", "X64", ".NET fixture", "2"];
     private static readonly string[] PartialValues = ["N/A", "N/A", "X64", "N/A", "N/A"];
+    private static readonly string[] HomeCardNames = ["OverviewCpuCard", "OverviewRamCard", "OverviewGpuCard"];
     private static readonly DateTimeOffset CaptureTime = new(2026, 11, 4, 7, 0, 0, TimeSpan.FromHours(7));
 
     [TestMethod]
@@ -118,6 +119,53 @@ public sealed class SystemOverviewTests
             Assert.IsNull(((MainViewModel)view.DataContext).Overview.CapturedAtUtc);
         }
         finally { view.DataContext = null; model.DisposeAsync().AsTask().GetAwaiter().GetResult(); missingModel.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+    }
+
+    [STATestMethod]
+    [DataRow(620d, 210d)]
+    [DataRow(1000d, 210d)]
+    public void HomeSensorCardsStayEqualAndKeepReadingsInsideAtSmallAndLargeSizes(double width, double height)
+    {
+        // Load the real three-card fragment, without Window.Loaded, startup work or modal close flows.
+        var root = XElement.Load(System.IO.Path.Combine(FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
+        XNamespace wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var fragment = root.Descendants(wpf + "UniformGrid").Single(element => (string?)element.Attribute(x + "Name") == "OverviewKpis");
+        fragment.DescendantsAndSelf().Attributes().Where(attribute => attribute.Name.LocalName is "SizeChanged").Remove();
+        foreach (var element in fragment.Descendants().Where(element => element.Name.NamespaceName == "clr-namespace:Nexalyt.Desktop"))
+        {
+            element.Name = XName.Get(element.Name.LocalName, "clr-namespace:Nexalyt.Desktop;assembly=Nexalyt");
+        }
+        var wrapper = new XElement(wpf + "Grid", new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName),
+            new XAttribute(XNamespace.Xmlns + "local", "clr-namespace:Nexalyt.Desktop;assembly=Nexalyt"),
+            new XElement(wpf + "Grid.Resources", new XElement(wpf + "ResourceDictionary",
+                new XAttribute("Source", "pack://application:,,,/Nexalyt;component/Themes/Dashboard.xaml"))), fragment);
+        var view = (Grid)XamlReader.Parse(wrapper.ToString());
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), privatePreview: true);
+        try
+        {
+            view.DataContext = model;
+            view.Measure(new Size(width, height)); view.Arrange(new Rect(0, 0, width, height)); view.UpdateLayout();
+            var kpis = (System.Windows.Controls.Primitives.UniformGrid)view.Children[0];
+            var cards = HomeCardNames
+                .Select(name => kpis.Children.OfType<GroupBox>().Single(card => card.Name == name)).ToArray();
+            Assert.AreEqual(cards[0].ActualWidth, cards[1].ActualWidth, 1d);
+            Assert.AreEqual(cards[0].ActualWidth, cards[2].ActualWidth, 1d);
+            Assert.AreEqual(cards[0].ActualHeight, cards[1].ActualHeight, 1d);
+            Assert.AreEqual(cards[0].ActualHeight, cards[2].ActualHeight, 1d);
+            foreach (var card in cards)
+            {
+                Assert.IsTrue(card.ActualWidth > 150);
+                Assert.IsTrue(((Grid)card.Content).ActualWidth <= card.ActualWidth);
+            }
+            Assert.AreEqual("RamTemperatureRows", fragment.Descendants(wpf + "ItemsControl").Single().Attribute(x + "Name")?.Value);
+            Assert.IsFalse(model.CanStartMonitoring); // Layout fixture never activates hardware.
+        }
+        finally
+        {
+            view.DataContext = null;
+            Assert.IsTrue(model.DisposeAsync().AsTask().IsCompletedSuccessfully);
+        }
     }
 
     [TestMethod]
