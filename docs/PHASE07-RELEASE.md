@@ -1,5 +1,35 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## RC.6 targeted cross-Windows diagnostic candidate
+
+The owner's second-Windows RC.4 ResourceGuard stop is not established as fixed.
+Original data lacks the exact trigger, and current-host observations did not
+reproduce it. A final bounded review of resource deltas, startup, support capture and
+session admission found no justified reason to alter thresholds or system settings.
+No speculative performance/renderer/driver change was made.
+
+An initially suspected report-latch bug is not reachable through the supported
+same-window guard flow: safety failure refuses session renewal, unlike operator
+Pause. The speculative change was reverted. The regression now exercises actual
+supported behavior in two fresh in-memory windows, memory then CPU failure, without
+hardware or external submission. Early fixture failures/timeouts are preserved in
+artifacts/phase07-rc6-review, not counted as passes; the final focused39cases passed.
+
+RC.6 incorporates corrected two-adapter selection, aligned RAM/retained Celsius
+units, and frozen bounded guard snapshots in the reviewed incident log. It does
+not reconstruct the missing RC.4 numbers or promise all sensors on every device.
+Retest the initial Live workflow on the second Windows first. If it stops, the
+normal error prompt prepares the actual filtered log; explicit Send or ZIP export
+is enough, with no need to find the old Guard failure panel. The user must review
+and consent to any network report. Do not upload an entire source tree or driver dump.
+Only proceed to broad product acceptance after resolving/qualifying that pilot stop.
+
+RC.6 gates: Release build warnings0/errors0, full safe suite1222/1222 (no skips;
+real Power Plan mutation trial outside the authorized filter), focused39/39,
+source/manifest preflight361. Guard calculations and the speculative report-latch
+change have no production diff in this milestone. The new regression proves existing
+guard admission/reporting behavior, not a causal fix for the second Windows.
+
 ## RC.5 candidate01 withdrawn after owner review
 
 Do not distribute artifacts/phase07-rc5-candidate-01/installer. The owner found a

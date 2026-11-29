@@ -1,5 +1,25 @@
 # Nexalyt — current progress
 
+## RC.6 instrumented pilot candidate — second-Windows stop still unresolved
+
+Bounded audit found no evidence sufficient to identify the original RC.4 guard
+trigger. No CPU/memory threshold, rendering policy, collector timing, privilege or
+Windows setting was changed to make that failure disappear. The proposed concern
+about a per-window report latch was rejected after checking admission: guard-stopped
+sessions cannot resume in the same window; a normal operator pause is a different
+path. The speculative latch change was reverted, not presented as a product fix.
+
+An added supplied-source WPF regression verifies actual memory/CPU guard stops,
+retained structured cause, refusal to resume, and a fresh window's own report context.
+It uses no native collector or network delivery. RC.6 packages the already verified
+GPU/RAM and bounded support-evidence corrections into one version-consistent installer.
+It is for a targeted second-Windows diagnosis, not a claim that the original stop is
+fixed or that Stable release is approved. RC.5 candidate01 stays withdrawn.
+
+Release build warnings0/errors0, safe suite1222passed and focused39passed. No skipped
+cases inside those filters; the explicit real Power Plan mutation remains excluded.
+No production guard/startup/renderer change was invented to explain missing evidence.
+
 ## Owner rejected RC.5 Home picker/layout — correction in local review
 
 The owner correctly identified four numbered sensor sources being presented as

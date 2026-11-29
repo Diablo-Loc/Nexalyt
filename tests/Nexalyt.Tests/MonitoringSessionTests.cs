@@ -14,6 +14,56 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class MonitoringSessionTests
 {
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    [DoNotParallelize]
+    public async Task GuardStoppedSessionRequiresFreshWindowAndReportsItsOwnCause()
+    {
+        for (var round = 0; round < 2; round++)
+        {
+            SupportSourceState.UpdateLiveFailure(null, null, null); // Fresh app context, without real processes.
+            await using var model = new MainViewModel(new SuppliedProvider(), new FastDelayClock(), enableMonitoring: true,
+                extendedSessions: true, newSession: () => new SuppliedProvider());
+            var window = new MainWindow(model);
+            window.EnableProductExperience(); model.ConfirmPowerNotificationsReady();
+            var budget = new DevelopmentLab.ResourceBudget(1);
+            if (round == 0) { budget.Add(0, new(0, 1, DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1, 1), null); }
+            else { for (var i = 0; i <= 3; i++) { budget.Add(2000 * i, new(60 * i, 1, 1, 1), null); } }
+            Task? stopped = null; var requested = false;
+            void Sample(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName != nameof(MainViewModel.MonitoringSamples) || model.MonitoringSamples != 1 || requested) { return; }
+                requested = true;
+                model.RecordGuardFailure(budget); model.ExpireDiagnostics();
+                stopped = model.StopForMonitoringGuardAsync(budget.FailureCode!);
+            }
+            model.PropertyChanged += Sample;
+            try
+            {
+                await model.PrepareMonitoringGuardAsync(default); model.ConfirmMonitoringGuardReady();
+                await model.StartMonitoringAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.IsNotNull(stopped); await stopped.WaitAsync(TimeSpan.FromSeconds(5));
+                model.CompleteMonitoringGuard(); model.ExpireDiagnostics();
+                Assert.AreEqual(budget.FailureCode, SupportSourceState.Current.ResourceGuard?.Code);
+                Assert.AreEqual("ResourceGuard", SupportSourceState.Current.LiveFailureCause);
+                Assert.IsFalse(model.CanStartMonitoring, "A safety stop must not silently restart or be treated as an ordinary operator pause.");
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => model.PrepareMonitoringGuardAsync(default));
+            }
+            finally
+            {
+                model.PropertyChanged -= Sample;
+                await model.StopMonitoringAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                var closed = false; var frame = new DispatcherFrame();
+                var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                timeout.Tick += (_, _) => frame.Continue = false;
+                window.Closed += (_, _) => { closed = true; frame.Continue = false; };
+                window.Close();
+                if (!closed) { timeout.Start(); Dispatcher.PushFrame(frame); }
+                timeout.Stop(); Assert.IsTrue(closed);
+                SupportSourceState.UpdateLiveFailure(null, null, null);
+            }
+        }
+    }
+
     [TestMethod]
     public void ResourceGuardDoesNotChargeLifetimeCpuAtFirstAppearanceOrAfterGap()
     {

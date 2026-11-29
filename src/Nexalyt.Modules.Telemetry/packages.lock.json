@@ -5,7 +5,7 @@
       "nexalyt.contracts": {
         "type": "Project",
         "dependencies": {
-          "Nexalyt.Domain": "[1.0.0-rc.5, )"
+          "Nexalyt.Domain": "[1.0.0-rc.6, )"
         }
       },
       "nexalyt.domain": {
