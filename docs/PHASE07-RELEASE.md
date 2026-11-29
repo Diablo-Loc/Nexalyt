@@ -210,6 +210,16 @@ names may change independently of the numeric project ID.
 
 ### User experience and privacy
 
+The compact support composer uses the existing page: description and optional file
+attachment, a small privacy panel that stacks below on narrow windows, then one
+Review & send action. The second explicit Send uses the reviewed redacted description
+and file count; raw JSON is optional under Technical data. Editing invalidates consent.
+The footer/progress/receipt remains visible while the body scrolls. Successful receipt
+offers New report and retains ZIP export. A saved incident can be unlinked without
+discarding the user's description. Vietnamese/English strings follow the app language.
+The owner retained separate channels: Nexalyt-Releases for public installers; Nexalyt
+is the intended source repository, recommended Private. No remote/push/visibility change.
+
 - Report manually from Support: choose problem or feedback, describe, optionally
   attach images/UTF-8 logs, review the exact package, then explicitly Send. Editing
   invalidates the preview and disables Send. ZIP export remains available without

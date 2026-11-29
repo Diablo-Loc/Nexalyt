@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -17,7 +18,7 @@ public partial class SupportView : UserControl
         InitializeComponent(); Attachments.ItemsSource = _files;
         ConnectionStatus.Text = UiText.Translate(SentryReportClient.Destination is null
             ? "Kênh gửi trực tuyến chưa kết nối. Bạn vẫn có thể xuất ZIP."
-            : "Gửi tới Sentry · không cần tài khoản hoặc ứng dụng email.");
+            : "Gửi trực tiếp · không cần tài khoản hoặc ứng dụng email.");
         Loaded += (_, _) => RefreshIncidents(); Unloaded += (_, _) => _cancelSend?.Invoke();
         SupportContact.Text = ReleaseDistribution.Contact.Publisher + " · " + ReleaseDistribution.Contact.Email;
         PreviousState.Visibility = SupportSession.Current?.PreviousInterrupted == true || SupportSession.Current?.Available != true ? Visibility.Visible : Visibility.Collapsed;
@@ -26,12 +27,20 @@ public partial class SupportView : UserControl
             : SupportSession.Current?.Available == true ? "Nhật ký tối thiểu được lưu cục bộ. Chỉ xuất khi bạn chủ động chọn." : "Nhật ký cục bộ chưa khả dụng; bạn vẫn có thể mô tả và xuất phản hồi.");
     }
     private void Changed(object sender, RoutedEventArgs args)
-    { _preview = null; _accepted = false; if (ExportButton is not null) { ExportButton.IsEnabled = false; SendButton.IsEnabled = false; ReportPreview.Text = ""; PackagePreviewPanel.Visibility = Visibility.Collapsed; } }
+    {
+        _preview = null; _accepted = false;
+        if (ExportButton is null) { return; }
+        ExportButton.IsEnabled = false; ExportButton.Visibility = Visibility.Collapsed;
+        SendButton.IsEnabled = false; SendButton.Visibility = Visibility.Collapsed;
+        PreviewButton.Content = UiText.Translate("Xem & gửi"); PreviewButton.Visibility = Visibility.Visible; PreviewButton.IsEnabled = !string.IsNullOrWhiteSpace(Description.Text);
+        ReportPreview.Text = ""; PackagePreviewPanel.Visibility = Visibility.Collapsed; ReviewCard.Visibility = Visibility.Collapsed;
+        SendDisclosure.Text = UiText.Translate("Chưa gửi dữ liệu."); Status.Text = "";
+    }
     private void RefreshIncidents()
     {
         var values = SupportSession.Current?.Incidents.Where(i => i.Disposition != "sent").Reverse().ToArray() ?? [];
         IncidentChoice.ItemsSource = values;
-        IncidentChoice.Visibility = values.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        IncidentPanel.Visibility = values.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_incident is not null) { IncidentChoice.SelectedItem = values.FirstOrDefault(i => i.Id == _incident.Id); }
     }
     private void IncidentSelected(object sender, SelectionChangedEventArgs args)
@@ -42,8 +51,19 @@ public partial class SupportView : UserControl
         Kind.SelectedValue = "problem";
         if (string.IsNullOrWhiteSpace(Description.Text)) { Description.Text = incident.Summary + ". "; }
         IncludeDiagnostics.IsChecked = true;
+        IncidentPanel.Visibility = Visibility.Visible; ClearIncidentButton.Visibility = Visibility.Visible;
         Changed(this, new RoutedEventArgs());
         PreviousState.Text = incident.Summary; PreviousState.Visibility = Visibility.Visible;
+    }
+    private void ClearIncident(object sender, RoutedEventArgs args)
+    { _incident = null; IncidentChoice.SelectedIndex = -1; ClearIncidentButton.Visibility = Visibility.Collapsed; PreviousState.Visibility = Visibility.Collapsed; Changed(sender, args); }
+    private void ResizeContent(object sender, SizeChangedEventArgs args)
+    {
+        if (PrivacyColumn is null) { return; }
+        var compact = ActualWidth < 820;
+        PrivacyColumn.Width = compact ? new GridLength(0) : new GridLength(300);
+        Grid.SetColumn(PrivacyCard, compact ? 0 : 1); Grid.SetRow(PrivacyCard, compact ? 1 : 0);
+        MessageCard.Margin = compact ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 14, 0);
     }
     private void AddAttachment(object sender, RoutedEventArgs args)
     {
@@ -69,6 +89,7 @@ public partial class SupportView : UserControl
     {
         if (AttachmentImage is null) { return; }
         AttachmentImage.Source = null; AttachmentText.Text = ""; AttachmentNote.Text = "";
+        RemoveAttachmentButton.Visibility = Attachments.SelectedItem is SupportAttachment ? Visibility.Visible : Visibility.Collapsed;
         AttachmentPreviewPanel.Visibility = Attachments.SelectedItem is SupportAttachment ? Visibility.Visible : Visibility.Collapsed;
         if (Attachments.SelectedItem is not SupportAttachment item) { return; }
         if (Path.GetExtension(item.Alias) is ".txt" or ".log") { AttachmentText.Text = Encoding.UTF8.GetString(item.Bytes); return; }
@@ -90,12 +111,23 @@ public partial class SupportView : UserControl
     }
     private void Preview(object sender, RoutedEventArgs args)
     {
+        if (_accepted)
+        { _files.Clear(); ClearIncident(sender, args); Description.Clear(); IncludeDiagnostics.IsChecked = false; Description.Focus(); return; }
         try
         {
             _preview = SupportReport.Preview((string)Kind.SelectedValue, Description.Text, IncludeDiagnostics.IsChecked == true, _files, _incident);
-            ReportPreview.Text = _preview.Preview; PackagePreviewPanel.Visibility = Visibility.Visible; PackagePreviewPanel.IsExpanded = true; ExportButton.IsEnabled = true;
+            using var document = JsonDocument.Parse(_preview.Manifest);
+            ReviewDescription.Text = document.RootElement.GetProperty("Description").GetString();
+            var detail = UiText.Translate(IncludeDiagnostics.IsChecked == true ? "Có thông tin kỹ thuật" : "Không kèm thông tin môi trường");
+            ReviewSummary.Text = UiText.Translate($"{_preview.Attachments.Count} tệp đính kèm · {detail}");
+            ReviewCard.Visibility = Visibility.Visible;
+            ReportPreview.Text = _preview.Preview; PackagePreviewPanel.Visibility = Visibility.Visible; PackagePreviewPanel.IsExpanded = false;
+            ExportButton.IsEnabled = true; ExportButton.Visibility = Visibility.Visible;
+            PreviewButton.Visibility = Visibility.Collapsed; SendButton.Visibility = Visibility.Visible;
             SendButton.IsEnabled = SentryReportClient.Destination is not null;
-            Status.Text = UiText.Translate("Báo cáo đã được chuẩn bị, chưa gửi đi đâu. Kiểm tra mô tả, ảnh và thông tin trước khi xuất.");
+            SendDisclosure.Text = UiText.Translate("Bấm Gửi để đồng ý gửi nội dung đã xem tới Sentry. Dịch vụ có thể thấy thông tin kết nối mạng, gồm IP.");
+            Status.Text = UiText.Translate("Kiểm tra nội dung bên dưới trước khi gửi.");
+            ReviewCard.BringIntoView();
         }
         catch (ArgumentException) { Status.Text = UiText.Translate("Nhập mô tả trước khi xem báo cáo; kiểm tra giới hạn tệp đính kèm."); }
     }
@@ -147,6 +179,7 @@ public partial class SupportView : UserControl
             EditorContent.IsEnabled = true; SendProgress.Visibility = Visibility.Collapsed; CancelSendButton.Visibility = Visibility.Collapsed;
             PreviewButton.IsEnabled = true; ExportButton.IsEnabled = _preview is not null;
             SendButton.IsEnabled = !_accepted && _preview is not null && SentryReportClient.Destination is not null;
+            if (_accepted) { SendButton.Visibility = Visibility.Collapsed; PreviewButton.Visibility = Visibility.Visible; PreviewButton.Content = UiText.Translate("Báo cáo mới"); }
         }
     }
     private void CancelSend(object sender, RoutedEventArgs args) => _cancelSend?.Invoke();

@@ -198,7 +198,8 @@ public sealed class SentryReportTests
         description.Text = "owned UI review; no network";
         ((System.Windows.Controls.Button)view.FindName("PreviewButton")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Assert.IsTrue(send.IsEnabled); Assert.IsTrue(export.IsEnabled);
-        Assert.IsTrue(((System.Windows.Controls.Expander)view.FindName("PackagePreviewPanel")).IsExpanded);
+        Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.Controls.Border)view.FindName("ReviewCard")).Visibility);
+        Assert.AreEqual("owned UI review; no network", ((System.Windows.Controls.TextBlock)view.FindName("ReviewDescription")).Text);
         description.Text += " changed"; Assert.IsFalse(send.IsEnabled); Assert.IsFalse(export.IsEnabled);
         Assert.IsNotNull(SentryReportClient.Destination);
     }
@@ -215,6 +216,24 @@ public sealed class SentryReportTests
             Assert.IsInstanceOfType<System.Windows.Controls.ScrollViewer>(prompt.Content); prompt.Close();
         }
         finally { owner.Close(); }
+    }
+
+    [STATestMethod]
+    public void SupportComposerStacksAtSmallWidthWithoutMovingTheSendActionOffPage()
+    {
+        var view = new SupportView(); var window = new System.Windows.Window { Content = view, Width = 650, Height = 780 };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            var panel = (System.Windows.Controls.Border)view.FindName("PrivacyCard");
+            Assert.AreEqual(1, System.Windows.Controls.Grid.GetRow(panel));
+            window.Width = 1150; window.UpdateLayout();
+            Assert.AreEqual(0, System.Windows.Controls.Grid.GetRow(panel));
+            Assert.AreEqual(1, System.Windows.Controls.Grid.GetColumn(panel));
+            Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.Controls.Button)view.FindName("PreviewButton")).Visibility);
+            Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.Controls.Button)view.FindName("SendButton")).Visibility);
+        }
+        finally { window.Close(); }
     }
 
     private static List<(string Type, byte[] Bytes)> ReadItems(byte[] envelope)
