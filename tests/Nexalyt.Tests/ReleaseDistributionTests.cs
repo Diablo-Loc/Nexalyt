@@ -8,6 +8,21 @@ namespace Nexalyt.Tests;
 public sealed class ReleaseDistributionTests
 {
     [TestMethod]
+    public void ActualUiRuntimeDisablesTierPromotionWithoutChangingSensorHostPolicy()
+    {
+        using var ui = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Nexalyt.runtimeconfig.json")));
+        var options = ui.RootElement.GetProperty("runtimeOptions");
+        Assert.IsFalse(options.GetProperty("configProperties").GetProperty("System.Runtime.TieredCompilation").GetBoolean());
+        Assert.AreEqual("Disable", options.GetProperty("rollForward").GetString());
+        Assert.IsFalse(options.GetProperty("configProperties").TryGetProperty("System.Runtime.ReadyToRun", out var r2r) && !r2r.GetBoolean(),
+            "Precompiled framework code must stay available; this is not disabling JIT or framework ReadyToRun.");
+        using var sensor = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Nexalyt.SensorHost.runtimeconfig.json")));
+        var properties = sensor.RootElement.GetProperty("runtimeOptions").GetProperty("configProperties");
+        Assert.IsFalse(properties.TryGetProperty("System.Runtime.TieredCompilation", out var tiered) && !tiered.GetBoolean(),
+            "The measured fix is scoped to the UI process, not applied to hardware/capture helpers.");
+    }
+
+    [TestMethod]
     public void ProductUsesThePublicSupportMailboxAndForwardMovingRcVersion()
     {
         Assert.AreEqual("nexalyt.support@gmail.com", ReleaseDistribution.Contact.Email);

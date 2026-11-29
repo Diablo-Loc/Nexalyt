@@ -1,5 +1,16 @@
 # Roadmap Nexalyt — Phase 00–07
 
+## Phase 07 — RC.7 startup CPU correction · 29/11/2026
+
+RC.6 failed the owner's second-Windows pilot with CpuBudgetExceeded. Bounded matched
+local investigation isolated substantial background UI tier-promotion work; RC.7
+disables tiered compilation only in the UI and keeps worker/sensor/capture cadence,
+source identity, ReadyToRun and2%/3interval CPU/350MiBguards unchanged. History typed
+cells and nested-navigation work are corrected. Recheck the affected Windows before
+Stable; local A/B is not hardware-wide compatibility or external-pilot acceptance.
+See [current status](../PROJECT_STATUS.md) and [release handoff](PHASE07-RELEASE.md).
+Keep all phase tags; no public release, source push or Stable tag.
+
 ## Phase 07 — local Release Candidate · 28/11/2026
 
 Phase06 is owner-accepted and closed by3b4f348/tag phase06-product-experience-v1-conditional-complete. Phase07 now provides a free1.0.0-rc.1 installer with private runtime, safe upgrade/uninstall retaining user data, official stable-release lookup/download page and reviewed ZIP/manual support email. Final owner header correction is included in source0ca7561 and artifacts/phase07-rc1-review; actual main install matches501 hashes and opens Live normally. Owned install/upgrade/downgrade/busy/uninstall/fresh install, support export and independent existing trace KPIs have bounded evidence. See [handoff](PHASE07-RELEASE.md) for limits and release steps.

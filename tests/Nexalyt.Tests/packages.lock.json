@@ -268,15 +268,15 @@
       "Nexalyt": {
         "type": "Project",
         "dependencies": {
-          "Nexalyt.Contracts": "[1.0.0-rc.6, )",
-          "Nexalyt.Domain": "[1.0.0-rc.6, )",
-          "Nexalyt.Modules.Telemetry": "[1.0.0-rc.6, )"
+          "Nexalyt.Contracts": "[1.0.0-rc.7, )",
+          "Nexalyt.Domain": "[1.0.0-rc.7, )",
+          "Nexalyt.Modules.Telemetry": "[1.0.0-rc.7, )"
         }
       },
       "nexalyt.contracts": {
         "type": "Project",
         "dependencies": {
-          "Nexalyt.Domain": "[1.0.0-rc.6, )"
+          "Nexalyt.Domain": "[1.0.0-rc.7, )"
         }
       },
       "nexalyt.domain": {
@@ -285,7 +285,7 @@
       "nexalyt.modules.telemetry": {
         "type": "Project",
         "dependencies": {
-          "Nexalyt.Contracts": "[1.0.0-rc.6, )"
+          "Nexalyt.Contracts": "[1.0.0-rc.7, )"
         }
       },
       "nexalyt.sensorhost": {

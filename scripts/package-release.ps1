@@ -61,6 +61,9 @@ foreach ($role in @('ui','collector')) {
     }
     $runtime = Get-Content (Join-Path $payload "$role/$stem.runtimeconfig.json") -Raw | ConvertFrom-Json
     if ($runtime.runtimeOptions.rollForward -ne 'Disable') { throw 'Pinned runtime policy changed.' }
+    if ($role -eq 'ui' -and $runtime.runtimeOptions.configProperties.'System.Runtime.TieredCompilation' -cne $false) {
+        throw 'UI startup compilation policy missing; do not package a build with unqualified background tier promotion.'
+    }
 }
 $desktopAssembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $payload 'ui/Nexalyt.dll')))
 $catalog = [IO.StreamReader]::new($desktopAssembly.GetManifestResourceStream('Nexalyt.ProductCollector.sha256'))

@@ -1,5 +1,32 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## RC.7 — measured UI startup compilation correction
+
+Matched local comparison isolates background UI tier promotion: identical cfbb0cd
+binaries/workers/framework/renderer with only Nexalyt.runtimeconfig policy differing.
+Paired14second process observations inside16second traces:2125msUI CPU with default
+tiering versus375msoff; System.Windows JIT completions4048versus50. Real Live and
+portable sensors remain active. The result does not claim hardware-wide CPU savings;
+the diagnostic capture itself adds overhead and the second OS supplied no stacks.
+Keep the affected Windows pilot as the next acceptance step, with its existing guard
+fully active. Detailed failed/successful historical evidence is retained, not replaced.
+
+UI project now sets TieredCompilation=false; helpers retain their default policy.
+ReadyToRun framework code and normal JIT stay enabled. No fixed machine ID, CPU
+affinity, power-plan change, startup grace period or guard relaxation is used.
+Generated runtimeconfig is tested and checked before packaging. RC.7 also includes
+the typed History cell and nested SelectionChanged corrections from cfbb0cd.
+Version1.0.0-rc.7/file1.0.0.7, same pinned runtime10.0.15/dependency versions.
+
+Reference: Microsoft documents [tiered compilation](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/compilation)
+and the [runtime design and background compiler startup tradeoff](https://github.com/dotnet/runtime/blob/main/docs/design/features/tiered-compilation.md).
+No new SDK, profiling dependency or tracing provider is included in the product.
+
+Before creating the candidate: Release0warnings/0errors;122focused and1226safe full
+regressions passed;361-file preflight and27source-packaging fixtures passed. The
+real Power Plan mutation test stays outside the authorized filter. Ordinary
+installed startup/cleanup will be verified after the complete RC.7 installer upgrade.
+
 ## Release hold after RC.6 external pilot
 
 Do not publish/distribute the RC.6 handoff as an accepted release. The owner's

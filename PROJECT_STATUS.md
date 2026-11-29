@@ -1,5 +1,43 @@
 # Nexalyt — current progress
 
+## RC.7 UI startup CPU correction — local matched cause verified, pilot retest pending
+
+Continued bounded investigation isolated background .NET tier promotion in the UI
+as a substantial startup CPU source. The framework runtime files are complete and
+already ReadyToRun; no missing-runtime or vendor-driver explanation was assumed.
+Two matched observations use identical cfbb0cd UI/core binaries, collector, sensor
+host, framework, software renderer and workload; only the UI runtimeconfig tiering
+property changes. Both keep the existing2%/3interval CPU and350MiBprivate guard.
+The16second EventPipe captures have a14second paired CPU observation span:
+default tiering adds2125msUI CPU versus375mswith UI tiering off. WPF namespace JIT
+completions are4048versus50 (MS.Internal1060versus4); this is a measured compilation
+work source, not inferred from total machine CPU or an allocation counter.
+Both runs start Live and the sensor/collector processes; fewer readings or stopped
+collection did not produce the lower CPU. The no-tier trial displayed measured
+CPU/RAM/DIMM/NVIDIA data and two GPU choices. Raw evidence and exact reversible
+file plans are retained in artifacts/phase07-cpu-investigation. Profiling adds work;
+this is a finite causal comparison, not a general82%performance improvement claim.
+
+Production correction sets TieredCompilation=false in Nexalyt.Desktop only. The
+framework ReadyToRun/JIT remains available; sensor/capture/collector runtime policies,
+sampling timestamps, permissions, source identity, rendering mode and guard thresholds
+do not change. Packaging now refuses a UI runtimeconfig missing this policy. Actual
+generated UI/sensor runtimeconfigs are checked by regression. This is per-application
+configuration, not a Windows environment/power/security change or hardware model rule.
+cfbb0cd historical typed-cell and nested-navigation fixes are included. Source/EXE/
+installer metadata advances to1.0.0-rc.7; dependency versions remain unchanged.
+
+The second-Windows RC.6 log has no call stacks; it cannot prove the same method-level
+attribution there. RC.7 remains a candidate for that pilot, not Stable qualification
+or a guarantee of all hardware/Windows versions. RC.6 remains failed pilot evidence.
+No external report submission, public release, tag or push authorized by this check.
+
+Prepackaging verification: Release0warnings/0errors; focused122/122passed and safe
+full suite1226/1226passed with no skips inside those filters (real Power Plan
+mutation remains excluded);361-file repository preflight and27packaging safety
+fixtures passed. The regression reads the actual generated runtimeconfigs, not a
+hand-authored mock. Installer and ordinary unprofiled installed smoke are next.
+
 ## RC.6 second-Windows pilot FAILED — release on hold
 
 Owner-supplied RC.6 incident log now establishes CpuBudgetExceeded, not a missing

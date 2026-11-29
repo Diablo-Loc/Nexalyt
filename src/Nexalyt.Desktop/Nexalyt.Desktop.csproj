@@ -9,6 +9,9 @@
     <ApplicationIcon>Assets/Nexalyt.ico</ApplicationIcon>
     <RuntimeFrameworkVersion>10.0.15</RuntimeFrameworkVersion>
     <RollForward>Disable</RollForward>
+    <!-- Desktop startup must not compete with background tier promotion of WPF.
+         Keep framework ReadyToRun and ordinary JIT; collector/helper policies are unchanged. -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Nexalyt.Tests" />
