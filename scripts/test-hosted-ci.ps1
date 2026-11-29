@@ -16,6 +16,19 @@ if ($StandardEntry) {
     # Check the actual Windows token identity, never that inherited string.
     $tokenAccount = ($identity.Name -split '\\')[-1]
     if ($admin -or $identity.IsSystem -or $tokenAccount -notmatch '^NxCi[0-9a-f]{8}$') { throw 'CI tests require the owned standard account.' }
+    # Alternate credentials load HKCU but can still inherit the controller's
+    # USERPROFILE/APPDATA strings. Derive process-only paths from this token's
+    # registered profile; never grant the child access to runneradmin's profile.
+    $profileKey = 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\' + $identity.User.Value
+    $profile = [Environment]::ExpandEnvironmentVariables((Get-ItemPropertyValue -LiteralPath $profileKey -Name ProfileImagePath))
+    if ([IO.Path]::GetFileName($profile) -ine $tokenAccount -or !(Test-Path -LiteralPath $profile -PathType Container)) { throw 'Owned CI user profile did not load.' }
+    $env:USERNAME = $tokenAccount
+    $env:USERPROFILE = $profile
+    $env:APPDATA = Join-Path $profile 'AppData/Roaming'
+    $env:LOCALAPPDATA = Join-Path $profile 'AppData/Local'
+    $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
+    $env:TMP = $env:TEMP
+    [void][IO.Directory]::CreateDirectory($env:TEMP)
     Write-Output 'Running the complete safe suite with a standard Windows token; production guards are unchanged.'
     & (Join-Path $PSScriptRoot 'test.ps1') -Safe
     exit 0
