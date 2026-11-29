@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "purpose": "Reviewed source-only allowlist; no runtime authorization",
   "files": [
+    "src/Nexalyt.Desktop/SentryReportClient.cs",
+    "src/Nexalyt.Desktop/SupportIncident.cs",
+    "src/Nexalyt.Desktop/SupportPrompt.cs",
+    "tests/Nexalyt.Tests/SentryReportTests.cs",
     ".codex/config.toml",
     ".editorconfig",
     ".gitattributes",

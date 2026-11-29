@@ -1,0 +1,53 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Nexalyt.Desktop;
+
+// No exception message, source path, line number, arguments, dump or account identity.
+internal sealed record SupportIncident(string Id, string Fingerprint, string Category, string ExceptionType,
+    int HResult, string[] Frames, DateTimeOffset FirstUtc, DateTimeOffset LastUtc, string Version,
+    int Count = 1, string Disposition = "pending", DateTimeOffset? RemindUtc = null)
+{
+    public string Summary => UiText.Translate(Category switch
+    {
+        "app-crash" => "Nexalyt gặp lỗi không thể tiếp tục",
+        "previous-interrupted" => "Phiên trước kết thúc không bình thường",
+        "live-interrupted" => "Giám sát Live bị gián đoạn",
+        "sensor-error" => "Nguồn cảm biến gặp lỗi",
+        "background-error" => "Tác vụ nền của Nexalyt gặp lỗi",
+        "startup-error" => "Nexalyt chưa khởi tạo được thành phần",
+        _ => "Thao tác trong Nexalyt gặp lỗi",
+    });
+    internal bool Valid => Guid.TryParseExact(Id, "N", out _) && Fingerprint is { Length: 64 } && Fingerprint.All(char.IsAsciiHexDigit) &&
+        Category is "app-crash" or "previous-interrupted" or "live-interrupted" or "sensor-error" or "background-error" or "startup-error" or "operation-error" &&
+        SafeSymbol(ExceptionType) && Frames is { Length: <= 6 } && Frames.All(SafeSymbol) &&
+        Version is { Length: > 0 and <= 60 } && Version.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+') &&
+        Count is > 0 and <= 65535 && FirstUtc <= LastUtc && Disposition is "pending" or "review" or "deferred" or "declined" or "sent";
+    private static bool SafeSymbol(string value) => value is { Length: > 0 and <= 180 } &&
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '+' or '<' or '>' or '`');
+    internal static SupportIncident Create(string category, Exception? error, DateTimeOffset now)
+    {
+        for (var depth = 0; depth < 3 && error?.InnerException is { } inner; depth++) { error = inner; }
+        var type = error?.GetType().FullName ?? "NotRecorded";
+        if (!SafeSymbol(type)) { type = "ExceptionTypeUnavailable"; }
+        var trace = error is OutOfMemoryException or StackOverflowException ? null : error is not null ? new StackTrace(error, false)
+            : category == "operation-error" ? new StackTrace(false) : null;
+        var frames = trace is null ? [] : trace.GetFrames().Select(frame => frame.GetMethod())
+            .Where(method => method?.DeclaringType?.Assembly == typeof(App).Assembly && method.DeclaringType != typeof(SupportIncident) &&
+                method.DeclaringType != typeof(SupportSession) && method.DeclaringType != typeof(ProductMessage))
+            .Select(method => method!.DeclaringType!.FullName + "." + method.Name).Where(SafeSymbol).Take(6).ToArray();
+        var version = ReleaseDistribution.CurrentVersion;
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            category + "|" + type + "|" + error?.HResult + "|" + string.Join('|', frames) + "|" + version)));
+        var value = new SupportIncident(Guid.NewGuid().ToString("N"), fingerprint, category, type, error?.HResult ?? 0, frames, now, now, version);
+        if (!value.Valid) { throw new ArgumentException("SupportIncidentInvalid", nameof(category)); }
+        return value;
+    }
+}
+
+internal sealed record SupportDelivery(string Key, string ReportId, string State, DateTimeOffset Utc)
+{
+    internal bool Valid => Key is { Length: 64 } && Key.All(char.IsAsciiHexDigit) && Guid.TryParseExact(ReportId, "N", out _) &&
+        State is "sending" or "unknown" or "accepted" or "rejected";
+}

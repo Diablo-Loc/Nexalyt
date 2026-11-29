@@ -9,6 +9,7 @@ namespace Nexalyt.Desktop;
 // Public routing information only. No tokens, account credentials or adjacent mutable feed.
 internal sealed record DistributionContact(string Publisher, string Repository, string Email)
 {
+    public string? SentryDsn { get; init; }
     internal bool HasRepository => Regex.IsMatch(Repository, @"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
     internal bool HasEmail => Regex.IsMatch(Email, @"^[A-Za-z0-9._+\-]{1,64}@[A-Za-z0-9.\-]{1,190}\.[A-Za-z]{2,24}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
     internal Uri? Releases => HasRepository ? new("https://github.com/" + Repository + "/releases") : null;

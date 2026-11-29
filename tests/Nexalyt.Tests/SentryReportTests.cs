@@ -1,0 +1,245 @@
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Desktop;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+[DoNotParallelize]
+public sealed class SentryReportTests
+{
+    private const string TestDsn = "https://" + "0123456789abcdef0123456789abcdef@o123.ingest.de.sentry.io/12345";
+    private static SentryDestination Destination => SentryDestination.Parse(TestDsn)!;
+
+    [TestMethod]
+    public void DestinationRequiresOfficialHttpsRegionalIngestionWithoutSecretsOrRedirects()
+    {
+        Assert.AreEqual("https://o123.ingest.de.sentry.io/api/12345/envelope/", Destination.Endpoint.AbsoluteUri);
+        Assert.IsNotNull(SentryDestination.Parse(TestDsn.Replace(".de.sentry", ".sentry", StringComparison.Ordinal)));
+        foreach (var invalid in new[] { TestDsn.Replace("https:", "http:", StringComparison.Ordinal), TestDsn + "?key=secret",
+            TestDsn + "#fragment", TestDsn.Replace("@", ":secret@", StringComparison.Ordinal),
+            TestDsn.Replace(".sentry.io", ".example.com", StringComparison.Ordinal),
+            TestDsn.Replace("/12345", ":8080/12345", StringComparison.Ordinal) })
+        { Assert.IsNull(SentryDestination.Parse(invalid)); }
+    }
+
+    [TestMethod]
+    public void EnvelopeUsesExactUtf8LengthsOneFeedbackItemAndReviewedAttachmentBytes()
+    {
+        var file = new SupportAttachment("PRIVATE-NAME.log", "attachment-01.log", Encoding.UTF8.GetBytes("owned synthetic log"));
+        var package = SupportReport.Preview("feedback", "Góp ý thử — synthetic", false, [file]);
+        var prepared = SentryReportClient.Prepare(package, Destination);
+        var items = ReadItems(prepared.Bytes);
+        Assert.HasCount(2, items); Assert.AreEqual("feedback", items[0].Type); Assert.AreEqual("attachment", items[1].Type);
+        using var json = JsonDocument.Parse(items[0].Bytes);
+        Assert.AreEqual("Góp ý thử — synthetic", json.RootElement.GetProperty("contexts").GetProperty("feedback").GetProperty("message").GetString());
+        Assert.IsFalse(json.RootElement.TryGetProperty("user", out _)); Assert.IsFalse(json.RootElement.TryGetProperty("request", out _));
+        CollectionAssert.AreEqual(file.Bytes, items[1].Bytes);
+        Assert.IsFalse(Encoding.UTF8.GetString(prepared.Bytes).Contains("PRIVATE-NAME", StringComparison.Ordinal));
+        package.Attachments[0].Bytes[0] ^= 1;
+        Assert.ThrowsExactly<InvalidDataException>(() => SentryReportClient.Prepare(package, Destination));
+    }
+
+    [TestMethod]
+    public void IncidentProjectionExcludesMessagesPathsAndHonorsDiagnosticConsent()
+    {
+        var incident = SupportIncident.Create("app-crash", new InvalidOperationException(@"SECRET-CANARY C:\Users\PRIVATE\file key=abc"), DateTimeOffset.UtcNow);
+        Assert.IsTrue(incident.Valid);
+        var omitted = SupportReport.Preview("problem", "owned synthetic", false, [], incident);
+        using (var json = JsonDocument.Parse(omitted.Manifest)) { Assert.AreEqual(JsonValueKind.Null, json.RootElement.GetProperty("Incident").ValueKind); }
+        var included = SupportReport.Preview("problem", "owned synthetic", true, [], incident);
+        var item = ReadItems(SentryReportClient.Prepare(included, Destination).Bytes).Single();
+        Assert.AreEqual("event", item.Type);
+        var text = Encoding.UTF8.GetString(item.Bytes);
+        Assert.IsFalse(text.Contains("SECRET-CANARY", StringComparison.Ordinal)); Assert.IsFalse(text.Contains("PRIVATE", StringComparison.Ordinal));
+        using var body = JsonDocument.Parse(item.Bytes);
+        Assert.AreEqual("System.InvalidOperationException", body.RootElement.GetProperty("exception").GetProperty("values")[0].GetProperty("type").GetString());
+    }
+
+    [TestMethod]
+    public async Task ConsentAndDurableReservationPrecedeAnyRequestAndReceiptSurvivesReopen()
+    {
+        using var owned = new OwnedSession(); var package = SupportReport.Preview("problem", "owned receipt", false, []);
+        var prepared = SentryReportClient.Prepare(package, Destination); var calls = 0;
+        using var handler = new Handler((request, _) =>
+        {
+            calls++; Assert.AreEqual(Destination.Endpoint, request.RequestUri);
+            Assert.AreEqual("sending", owned.Session.Delivery(prepared.Key)!.State);
+            Assert.IsNull(request.Headers.Authorization);
+            return Task.FromResult(Response(HttpStatusCode.OK, "{\"id\":\"" + prepared.Id + "\"}"));
+        });
+        var refused = await SentryReportClient.SendAsync(package, false, owned.Session, CancellationToken.None, handler, Destination);
+        Assert.AreEqual("ConsentRequired", refused.State); Assert.AreEqual(0, calls);
+        var accepted = await SentryReportClient.SendAsync(package, true, owned.Session, CancellationToken.None, handler, Destination);
+        Assert.AreEqual("Accepted", accepted.State); Assert.AreEqual(prepared.Id, accepted.Receipt); Assert.AreEqual(1, calls);
+        owned.Reopen();
+        var duplicate = await SentryReportClient.SendAsync(package, true, owned.Session, CancellationToken.None, handler, Destination);
+        Assert.AreEqual("AlreadyAccepted", duplicate.State); Assert.AreEqual(1, calls);
+    }
+
+    [TestMethod]
+    public async Task HttpSuccessWithoutMatchingRemoteReceiptNeverClaimsAcceptance()
+    {
+        foreach (var body in new[] { "", "{}", "<html>ok</html>", "{\"id\":\"" + Guid.NewGuid().ToString("N") + "\"}", new string('x', 4097) })
+        {
+            using var owned = new OwnedSession(); var package = SupportReport.Preview("problem", "owned uncertain", false, []);
+            using var handler = new Handler((_, _) => Task.FromResult(Response(HttpStatusCode.OK, body)));
+            var result = await SentryReportClient.SendAsync(package, true, owned.Session, CancellationToken.None, handler, Destination);
+            Assert.AreEqual("Unverified", result.State);
+            Assert.AreEqual("unknown", owned.Session.Delivery(SentryReportClient.Prepare(package, Destination).Key)!.State);
+        }
+    }
+
+    [TestMethod]
+    public async Task ServerRejectionRateLimitsAndNetworkFailureNeverAutoRetry()
+    {
+        foreach (var (code, expected) in new[] { (HttpStatusCode.BadRequest, "Rejected"), (HttpStatusCode.Forbidden, "Rejected"),
+            (HttpStatusCode.InternalServerError, "Unverified"), (HttpStatusCode.TooManyRequests, "RateLimited") })
+        {
+            using var owned = new OwnedSession(); var calls = 0;
+            using var handler = new Handler((_, _) => { calls++; return Task.FromResult(Response(code, "{}")); });
+            var result = await SentryReportClient.SendAsync(SupportReport.Preview("problem", "owned rejection", false, []), true, owned.Session, CancellationToken.None, handler, Destination);
+            Assert.AreEqual(expected, result.State); Assert.AreEqual(1, calls);
+        }
+        using var offline = new OwnedSession();
+        using var disconnected = new Handler((_, _) => throw new HttpRequestException("fixture offline"));
+        Assert.AreEqual("Offline", (await SentryReportClient.SendAsync(SupportReport.Preview("problem", "owned offline", false, []), true,
+            offline.Session, CancellationToken.None, disconnected, Destination)).State);
+    }
+
+    [TestMethod]
+    public async Task RelevantQuotaHeaderOnHttp200IsNotReceiptAndBackoffPersists()
+    {
+        using var owned = new OwnedSession(); var package = SupportReport.Preview("problem", "owned quota", false, []);
+        using var handler = new Handler((_, _) =>
+        {
+            var response = Response(HttpStatusCode.OK, "{}"); response.Headers.Add("X-Sentry-Rate-Limits", "120:error;attachment:organization");
+            return Task.FromResult(response);
+        });
+        Assert.AreEqual("RateLimited", (await SentryReportClient.SendAsync(package, true, owned.Session, CancellationToken.None, handler, Destination)).State);
+        owned.Reopen();
+        Assert.AreEqual("RateLimited", owned.Session.Reserve(new string('A', 64), Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow.AddSeconds(61)));
+    }
+
+    [TestMethod]
+    public async Task DeadlineCancellationAndConcurrentSendDoNotClaimReceiptOrRepeatRequest()
+    {
+        using var owned = new OwnedSession(); var package = SupportReport.Preview("problem", "owned timeout", false, []);
+        using var handler = new Handler(async (_, token) => { await Task.Delay(Timeout.InfiniteTimeSpan, token); return Response(HttpStatusCode.OK, "{}"); });
+        var result = await SentryReportClient.SendAsync(package, true, owned.Session, CancellationToken.None, handler, Destination, TimeSpan.FromMilliseconds(30));
+        Assert.AreEqual("Timeout", result.State);
+        using var cancelled = new OwnedSession(); using var stop = new CancellationTokenSource(); stop.Cancel();
+        Assert.AreEqual("Cancelled", (await SentryReportClient.SendAsync(package, true, cancelled.Session, stop.Token, handler, Destination)).State);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var active = new OwnedSession(); using var activeStop = new CancellationTokenSource();
+        using var slow = new Handler(async (_, token) => { entered.SetResult(); await Task.Delay(Timeout.InfiniteTimeSpan, token); return Response(HttpStatusCode.OK, "{}"); });
+        var pending = SentryReportClient.SendAsync(package, true, active.Session, activeStop.Token, slow, Destination);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual("Busy", (await SentryReportClient.SendAsync(package, true, active.Session, CancellationToken.None, slow, Destination)).State);
+        activeStop.Cancel(); Assert.AreEqual("Cancelled", (await pending).State);
+    }
+
+    [TestMethod]
+    public void LocalQuotaIsFivePerRollingDayAndSurvivesRestart()
+    {
+        using var owned = new OwnedSession(); var start = DateTimeOffset.UtcNow.AddMinutes(-10);
+        for (var i = 0; i < 5; i++)
+        { Assert.AreEqual("Reserved", owned.Session.Reserve(new string((char)('A' + i), 64), Guid.NewGuid().ToString("N"), start.AddMinutes(i))); }
+        owned.Reopen();
+        Assert.AreEqual("RateLimited", owned.Session.Reserve(new string('F', 64), Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow));
+        Assert.AreEqual("Reserved", owned.Session.Reserve(new string('F', 64), Guid.NewGuid().ToString("N"), start.AddDays(1).AddMinutes(5)));
+    }
+
+    [TestMethod]
+    public void CrashMarkerPromptsAfterReopenAndNeverStoresRawErrorOrSendsAnything()
+    {
+        using var owned = new OwnedSession();
+        owned.Session.Capture("app-crash", new InvalidOperationException("PRIVATE-CANARY"));
+        owned.Session.Capture("app-crash", new InvalidOperationException("PRIVATE-CANARY"));
+        owned.Session.Capture("background-error", new OperationCanceledException());
+        var incident = owned.Session.Incidents.Single(); Assert.AreEqual(2, incident.Count);
+        owned.Reopen(); Assert.IsTrue(owned.Session.PreviousInterrupted);
+        Assert.AreEqual(incident.Id, owned.Session.PendingIncident(DateTimeOffset.UtcNow)!.Id);
+        Assert.IsFalse(File.ReadAllText(Path.Combine(owned.Root.FullName, "support-session-v1.json")).Contains("PRIVATE-CANARY", StringComparison.Ordinal));
+        owned.Session.SetDisposition(incident.Id, "deferred"); Assert.IsNull(owned.Session.PendingIncident(DateTimeOffset.UtcNow));
+        owned.Session.Record("closed"); owned.Reopen();
+        Assert.AreEqual(incident.Id, owned.Session.PendingIncident(DateTimeOffset.UtcNow.AddDays(2))!.Id);
+        owned.Session.SetDisposition(incident.Id, "declined"); owned.Session.Record("closed"); owned.Reopen();
+        Assert.IsNull(owned.Session.PendingIncident(DateTimeOffset.UtcNow.AddDays(2)));
+    }
+
+    [TestMethod]
+    public void ANewFailureAfterAnAcceptedReportCanBeReviewedWithoutReusingTheOldReceipt()
+    {
+        using var owned = new OwnedSession();
+        owned.Session.Capture("background-error", new InvalidOperationException("owned"));
+        var first = owned.Session.Incidents.Single(); owned.Session.SetDisposition(first.Id, "sent");
+        owned.Session.Capture("background-error", new InvalidOperationException("owned"));
+        var second = owned.Session.Incidents.Single(); Assert.AreNotEqual(first.Id, second.Id);
+        Assert.AreEqual(first.Fingerprint, second.Fingerprint);
+        Assert.AreEqual(second.Id, owned.Session.PendingIncident(DateTimeOffset.UtcNow)!.Id);
+        var a = SentryReportClient.Prepare(SupportReport.Preview("problem", "same reviewed description", true, [], first), Destination);
+        var b = SentryReportClient.Prepare(SupportReport.Preview("problem", "same reviewed description", true, [], second), Destination);
+        Assert.AreNotEqual(a.Key, b.Key);
+    }
+
+    [STATestMethod]
+    public void ActualSupportViewRequiresReviewAndEditingInvalidatesSendPermission()
+    {
+        var view = new SupportView();
+        var send = (System.Windows.Controls.Button)view.FindName("SendButton");
+        var export = (System.Windows.Controls.Button)view.FindName("ExportButton");
+        var description = (System.Windows.Controls.TextBox)view.FindName("Description");
+        Assert.IsFalse(send.IsEnabled); Assert.IsFalse(export.IsEnabled);
+        description.Text = "owned UI review; no network";
+        ((System.Windows.Controls.Button)view.FindName("PreviewButton")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.IsTrue(send.IsEnabled); Assert.IsTrue(export.IsEnabled);
+        Assert.IsTrue(((System.Windows.Controls.Expander)view.FindName("PackagePreviewPanel")).IsExpanded);
+        description.Text += " changed"; Assert.IsFalse(send.IsEnabled); Assert.IsFalse(export.IsEnabled);
+        Assert.IsNotNull(SentryReportClient.Destination);
+    }
+
+    [STATestMethod]
+    public void IncidentInvitationHasItsOwnThemeAndDoesNotDependOnOwnerResourceInheritance()
+    {
+        var owner = new System.Windows.Window(); owner.Show();
+        try
+        {
+            var prompt = new SupportPrompt(owner, SupportIncident.Create("previous-interrupted", null, DateTimeOffset.UtcNow));
+            Assert.AreEqual(SupportPromptChoice.Later, prompt.Choice);
+            Assert.IsNotNull(prompt.FindResource("Nexalyt.ActionButton")); Assert.IsNotNull(prompt.Background);
+            Assert.IsInstanceOfType<System.Windows.Controls.ScrollViewer>(prompt.Content); prompt.Close();
+        }
+        finally { owner.Close(); }
+    }
+
+    private static List<(string Type, byte[] Bytes)> ReadItems(byte[] envelope)
+    {
+        var position = Array.IndexOf(envelope, (byte)10) + 1;
+        Assert.IsTrue(position > 0); var result = new List<(string, byte[])>();
+        while (position < envelope.Length)
+        {
+            var end = Array.IndexOf(envelope, (byte)10, position); Assert.IsTrue(end > position);
+            using var header = JsonDocument.Parse(envelope.AsMemory(position, end - position));
+            var length = header.RootElement.GetProperty("length").GetInt32(); position = end + 1;
+            result.Add((header.RootElement.GetProperty("type").GetString()!, envelope.AsSpan(position, length).ToArray()));
+            position += length; Assert.AreEqual((byte)10, envelope[position++]);
+        }
+        return result;
+    }
+    private static HttpResponseMessage Response(HttpStatusCode code, string body) => new(code) { Content = new StringContent(body) };
+    private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> action) : HttpMessageHandler
+    { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => action(request, cancellationToken); }
+    private sealed class OwnedSession : IDisposable
+    {
+        internal DirectoryInfo Root { get; } = Directory.CreateTempSubdirectory("Nexalyt-owned-sentry-");
+        internal SupportSession Session { get; private set; }
+        internal OwnedSession() => Session = SupportSession.Start(Root.FullName);
+        internal void Reopen() { Session.Dispose(); Session = SupportSession.Start(Root.FullName); }
+        public void Dispose() { Session.Dispose(); Root.Delete(true); }
+    }
+}

@@ -1,5 +1,16 @@
 # Nexalyt — current progress
 
+## Consented online support — implementation, 29/11/2026
+
+Owner-supplied public Sentry DSN connected for dotnet-wpf. Existing support package,
+scrubbing, preview, ZIP and session marker reused. New compact incident invitation,
+explicit reviewed Send, anonymous feedback/optional attachments, durable bounded
+quota/dedup/receipt state; no automatic upload, SDK telemetry or admin token. Only
+matching remote acknowledgement is acceptance; offline/timeout/cancel stay uncertain.
+Focused fixtures cover privacy, protocol, receipts, quotas and reopen. Actual installed
+EXE ingestion/Dashboard trial remains pending until separately recorded below.
+No product/phase tag, push or release. See docs/PHASE07-RELEASE.md for exact limits.
+
 ## Portable coverage actual Release handoff — 29/11/2026
 
 Installed full sourcebdf4eaa candidate02 verifies518files/preferences, no driver or

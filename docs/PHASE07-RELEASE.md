@@ -165,7 +165,11 @@ Windows11 x64, pinned private Microsoft runtime10.0.15. Run the setup EXE, grant
 
 ## Support
 
-About shows developer Nguyễn Đăk Lộc and ndakloc@gmail.com. Support form reuses the Phase06 reviewed/redacted ZIP, adds a local report identifier and exact product version. Export then open email; users attach and send the ZIP themselves. Opening email is not delivery confirmation. No report is uploaded in the background, no online login/backend/token is embedded. Images remain original and need visual privacy review.
+About shows developer Nguyễn Đăk Lộc and ndakloc@gmail.com. Support reuses the Phase06
+reviewed/redacted package and ZIP export. The current consented Sentry connection is
+described below; earlier email-only validation remains historical evidence. No report
+is uploaded automatically. Users need Nexalyt and Internet, not an email client or
+Sentry account. Images remain user-selected originals and need privacy review.
 
 ## Validation
 
@@ -196,3 +200,81 @@ Final owner-review installer: artifacts/phase07-rc1-review/installer/Nexalyt-1.0
 The exact final installer updated the canonical installed Nexalyt through ordinary safe setup:501 hashes verified, account preference hash preserved, no reboot. Explorer shortcut launched the actual installed EXE with the existing read-only basic/software-render profile; header/footer visually confirmed, Live CPU/RAM/GPU/process/chart active and unavailable thermal/power values stayed N/A. Original screenshot final-approved-branding.jpg and review-product-install-result.json are retained under artifacts/phase07-release-20261128. Final related version/branding suite122 passed,0failed,0skipped; earlier functional suite170 passed is a separate overlapping selection, not292 unique tests. Cosmetic clarification was subsequently built/published cleanly and inspected on EXE; no repetitive broad tests or destructive trials.
 
 Local RC is ready for owner installer/UI review and a clean supported-Windows11 pilot within the limits above. No official/public release, upload, product tag, source remote or push was performed. Phase01–06 tags are preserved. Updating runtime and releasing later remains an explicit owner-controlled setup publication, not a background self-updater.
+
+## Consented Sentry reporting — 29/11/2026
+
+The owner supplied the public DSN for project `dotnet-wpf` (project4512512712638544,
+EU ingestion) in organization `nexalyt-j1`. Distribution.json contains that public
+routing key, never an administrator/auth token. No source is sent. Project/organization
+names may change independently of the numeric project ID.
+
+### User experience and privacy
+
+- Report manually from Support: choose problem or feedback, describe, optionally
+  attach images/UTF-8 logs, review the exact package, then explicitly Send. Editing
+  invalidates the preview and disables Send. ZIP export remains available without
+  Internet or email software. The old mail-launch action is replaced by direct Send.
+- Fatal managed UI/AppDomain errors and selected recoverable product failures record
+  a minimal incident in the existing account-local support session file. Native fatal
+  termination, power loss or termination without a managed handler may leave only an
+  interrupted-session marker: this is not mislabeled as a proven app crash.
+- A small Review / Later / Don't send invitation is shown only when the window is
+  active and no recording, maintenance or benchmark is active. At most one invitation
+  per app window; Later delays one day; refusal is persisted. Nothing is sent by this
+  dialog. A crash does not continue execution in an unsafe state or send on exit.
+- No automatic screenshots, dumps, process list, serials, username, source paths,
+  exception messages, API keys or command arguments. Optional technical data consists
+  of version, language/profile, Windows/runtime/architecture, fixed source-state codes,
+  up to32 fixed local event codes, and an incident type/HResult/up to6 in-app method
+  symbols. The metadata checkbox controls its inclusion. Original error text stays out.
+- Text credentials and Windows paths are filtered by the existing projection. This is
+  not a universal DLP guarantee: users must inspect descriptions, logs and selected
+  original images (including any image metadata). Nothing scans unrelated files.
+- The provider necessarily sees the connection IP. No IP/user identity is explicitly
+  inserted in the envelope. The owner should review Sentry project data scrubbing,
+  retention and IP storage preferences. No settings are changed silently by Nexalyt.
+
+### Transport, receipts and limits
+
+Sentry .NET WPF7.1.0 supports a custom native feedback UI, anonymous feedback and
+attachments. Inspection of its CaptureFeedback/CaptureEvent implementation shows
+that its returned ID indicates a queued envelope, not remote acknowledgement.
+Nexalyt therefore uses a small original implementation of Sentry's documented envelope
+protocol with the existing reviewed package, without initializing the SDK or adding
+its native/integration dependencies. This preserves precise consent and receipt
+semantics; no upstream implementation was copied. The protocol is reviewed and tested
+locally. Maintain it against future provider changes.
+
+One `event` for a problem OR one `feedback` item for a suggestion, with selected
+attachments in that same envelope and explicit UTF-8 byte lengths. No continuous
+tracing/profiling/replay, auto breadcrumbs, cookies, account credentials, hidden queue
+or automatic retry. Only the validated official HTTPS EU DSN endpoint is used, with
+normal certificate validation and no redirects. Same global quota applies to both kinds.
+
+Send reserves an account-local receipt slot durably before network access. At most
+one in-flight request, five attempts per rolling24h, minimum60seconds between attempts,
+20second total deadline, bounded16MiB request/4KiB response. Honor applicable Sentry
+rate limits/Retry-After. Limits and dedup receipts survive restart in the existing
+support-session marker (schema2 reads schema1). Same reviewed content reuses its event
+ID; accepted content is not sent again. Timeout/cancel/offline/unknown results never
+claim acceptance. Explicit manual retries use the same ID, but ultimate remote
+deduplication is provider-controlled. Manual draft attachments are retained in memory
+while the page exists; export ZIP before closing if a durable copy is needed.
+
+Only a successful HTTP response containing the exact remote matching nonempty ID is
+reported as Sentry acceptance. A locally generated ID, queue completion, empty200,
+wrong ID, quota header or uncertain response cannot produce success. Acceptance is
+not a promise that every attachment passed provider filters or that a developer read
+the report. Ingestion can accept before downstream filtering; Dashboard verification
+of the owned live trial is recorded separately. Unknown delivery is never auto-retried.
+
+Free-tier limits, connectivity, provider filters/retention and unsupported hard crashes
+remain real limits. No claim to capture every possible Windows/app failure. Logs are
+bounded (8 incident groups,32 receipts,64KiB marker); same-account compromise is outside
+the storage trust boundary. No file dump or unbounded background instrumentation.
+
+References: [WPF feedback](https://docs.sentry.io/platforms/dotnet/guides/wpf/user-feedback/),
+[SDK7.1.0 queue semantics](https://github.com/getsentry/sentry-dotnet/blob/7.1.0/src/Sentry/SentryClient.cs),
+[envelopes](https://develop.sentry.dev/sdk/foundations/envelopes/),
+[feedback and same-envelope attachments](https://develop.sentry.dev/sdk/telemetry/feedbacks/),
+[free-plan quotas](https://sentry.io/pricing/).

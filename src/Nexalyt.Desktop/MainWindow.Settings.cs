@@ -20,7 +20,7 @@ public partial class MainWindow
         if (args.PropertyName is nameof(MainViewModel.State) or nameof(MainViewModel.CanStopRecording) or nameof(MainViewModel.HasUnsavedSystemRecordings))
         { Dispatcher.BeginInvoke(() => { if (!_closing && LiveTab.IsSelected) { RefreshOverviewHome(); } }); }
         if (!_loggedLiveFailure && (args.PropertyName == nameof(MainViewModel.State) && _viewModel.State == DashboardState.Faulted || args.PropertyName == nameof(MainViewModel.GuardFailureDetails) && _viewModel.HasRetainedGuardFailure))
-        { _loggedLiveFailure = true; SupportSession.Current?.Record("live-interrupted"); }
+        { _loggedLiveFailure = true; SupportSession.Current?.Record("live-interrupted"); SupportSession.Current?.Capture("live-interrupted"); }
     }
     private void ApplyProductPreferences()
     {
@@ -61,6 +61,20 @@ public partial class MainWindow
     private bool _explicitExit;
     internal void OpenDetails() => DetailsTab.IsSelected = true;
     internal void OpenSupport() { ReportsTab.IsSelected = true; }
+    internal bool SupportSendAllowed => !_maintenance.IsWorking && _gamingLabPage?.IsCapturing != true;
+    private bool _supportPromptShown;
+    private void TickSupportPrompt()
+    {
+        if (!_experienceEnabled || !_loaded || _closing || _supportPromptShown || !IsActive || !IsEnabled ||
+            WindowState == WindowState.Minimized || _maintenance.IsWorking || _gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording ||
+            SupportSession.Current?.PendingIncident(DateTimeOffset.UtcNow) is not { } incident) { return; }
+        _supportPromptShown = true;
+        var prompt = new SupportPrompt(this, incident); prompt.ShowDialog();
+        var disposition = prompt.Choice switch { SupportPromptChoice.Review => "review", SupportPromptChoice.Decline => "declined", _ => "deferred" };
+        SupportSession.Current.SetDisposition(incident.Id, disposition);
+        if (prompt.Choice != SupportPromptChoice.Review || _closing) { return; }
+        OpenSupport(); (ReportsTab.Content as SupportView)?.PrepareIncident(incident);
+    }
     internal void ExitProduct() => OnExitApplication(this, new RoutedEventArgs());
     private void OnExitApplication(object sender, RoutedEventArgs args) { _explicitExit = true; Close(); if (!_closing) { _explicitExit = false; } }
 }

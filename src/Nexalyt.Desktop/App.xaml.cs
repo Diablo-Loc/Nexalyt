@@ -98,15 +98,18 @@ public partial class App : Application
             return;
         }
         SupportSession.StartProduct();
-        DispatcherUnhandledException += (_, _) =>
+        DispatcherUnhandledException += (_, failureArgs) =>
         {
             SupportSession.Current?.Record("unhandled");
+            SupportSession.Current?.Capture("app-crash", failureArgs.Exception);
             ProductMessage.Show("Không thể tiếp tục an toàn. Nexalyt sẽ đóng; dữ liệu chưa lưu có thể mất. Mở lại ứng dụng để xuất báo cáo trong Góp ý / Báo lỗi. Không tự chạy lại dọn hay sửa Windows.",
                 "Lỗi ứng dụng", MessageBoxButton.OK, MessageBoxImage.Error);
             // Keep the fatal exception unhandled: do not continue with unknown task state.
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, _) => SupportSession.Current?.Record("unhandled");
-        TaskScheduler.UnobservedTaskException += (_, _) => SupportSession.Current?.Record("background-error");
+        AppDomain.CurrentDomain.UnhandledException += (_, failureArgs) =>
+        { SupportSession.Current?.Record("unhandled"); SupportSession.Current?.Capture("app-crash", failureArgs.ExceptionObject as Exception); };
+        TaskScheduler.UnobservedTaskException += (_, failureArgs) =>
+        { SupportSession.Current?.Record("background-error"); SupportSession.Current?.Capture("background-error", failureArgs.Exception); };
         AppPreferences.Load(); UiText.SetLanguage(AppPreferences.Current.Language);
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;

@@ -1,5 +1,6 @@
 {
   "Publisher": "Nguyễn Đăk Lộc",
   "Repository": "Diablo-Loc/Nexalyt-Releases",
-  "Email": "ndakloc@gmail.com"
+  "Email": "ndakloc@gmail.com",
+  "SentryDsn": "https://4729777c4b058b474f8b7dd9246b8625@o4512512702283776.ingest.de.sentry.io/4512512712638544"
 }

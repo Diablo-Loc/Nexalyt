@@ -910,6 +910,7 @@ public partial class MainWindow : Window
     private async void OnFreshnessTick(object? sender, EventArgs e)
     {
         RefreshActivity();
+        TickSupportPrompt();
         SupportSourceState.UpdateLive(_viewModel.LiveIndicator, _viewModel.OverviewGpuTemperatureState);
         _viewModel.UpdateRecordingClock();
         _viewModel.ExpireDiagnostics();

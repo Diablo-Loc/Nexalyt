@@ -26,7 +26,17 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/ReleaseDistribution.cs') {
         $canonicalRelease = $Content.Replace("`r`n", "`n")
         $releaseHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalRelease)))
-        if ($releaseHash -cne 'D7B6AB13E097A01A0C33563E9468BB4911C3FF73E03E6FE4CF59D2950B0F04B1') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
+        if ($releaseHash -cne 'EC4B9CE12070B30E3320ED8ED3E2E6703E862E758D8D15FEEF63F10C91DC6F40') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
+        return
+    }
+    # Phase07 owner-authorized, consented Sentry reporting. Public embedded official DSN,
+    # no redirects/cookies/credentials/SDK auto telemetry; exact reviewed envelope,
+    # same-envelope attachments, 20s/16MiB request/4KiB reply, durable quota/dedup.
+    # HTTP success AND matching remote ID required; failures remain uncertain, no auto retry.
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/SentryReportClient.cs') {
+        $canonicalSupport = $Content.Replace("`r`n", "`n")
+        $supportHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalSupport)))
+        if ($supportHash -cne '0A4A8E6038FD02C25DFB0060F76247E733912C98926E7B97A0729C598888F36D') { throw 'Support transport drift: review consent, data projection, destination, limits and receipt semantics.' }
         return
     }
     # Phase05D owner scope: fixed HKCU preference catalog, durable pre-write receipt and exact restore;

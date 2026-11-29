@@ -49,26 +49,34 @@ internal static class SupportReport
         { throw new InvalidDataException("AttachmentHeaderInvalid"); }
         return new(Path.GetFileName(path), "attachment-" + number.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + ext, bytes);
     }
-    internal static SupportPackage Preview(string kind, string description, bool diagnostics, IReadOnlyList<SupportAttachment> attachments)
+    internal static SupportPackage Preview(string kind, string description, bool diagnostics, IReadOnlyList<SupportAttachment> attachments, SupportIncident? incident = null)
     {
         if (kind is not ("problem" or "feedback") || string.IsNullOrWhiteSpace(description) || description.Length > 4000 ||
             attachments.Count > MaximumAttachments || attachments.Sum(a => (long)a.Bytes.Length) > MaximumTotalBytes ||
             attachments.Any(a => a.Bytes.Length is < 1 or > MaximumFileBytes || !Regex.IsMatch(a.Alias, @"^attachment-\d{2}\.(png|jpe?g|txt|log)$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(30))) ||
             attachments.Select(a => a.Alias).Distinct(StringComparer.Ordinal).Count() != attachments.Count)
         { throw new ArgumentException("SupportReportInvalid"); }
+        var filtered = Redact(description);
+        if (Encoding.UTF8.GetByteCount(filtered) > 7000) { throw new ArgumentException("SupportDescriptionByteLimit", nameof(description)); }
+        var includedIncident = diagnostics && incident is { Valid: true } ? incident : null;
+        var key = ContentKey(kind, filtered, ReleaseDistribution.CurrentVersion, includedIncident is null ? null : includedIncident.Id + ":" + includedIncident.Fingerprint, attachments.Select(a => Convert.ToHexString(SHA256.HashData(a.Bytes))));
+        var reportId = SupportSession.Current?.Delivery(key)?.ReportId ?? Guid.NewGuid().ToString("N");
         var manifest = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            Schema = 1, ReportId = Guid.NewGuid().ToString("N"), Kind = kind, Description = Redact(description), CreatedUtc = DateTimeOffset.UtcNow,
+            Schema = 1, ReportId = reportId, Kind = kind, Description = filtered, CreatedUtc = DateTimeOffset.UtcNow,
             Version = ReleaseDistribution.CurrentVersion,
             Language = AppPreferences.Current.Language,
             PerformanceProfile = AppPreferences.Current.Performance,
             Environment = diagnostics ? new { OS = System.Environment.OSVersion.VersionString, Runtime = RuntimeInformation.FrameworkDescription, Architecture = RuntimeInformation.ProcessArchitecture.ToString(), Sources = SupportSourceState.Current } : null,
             Events = diagnostics ? SupportSession.Current?.Events : null,
+            Incident = includedIncident,
             Attachments = attachments.Select(a => new { File = a.Alias, Bytes = a.Bytes.Length, SHA256 = Convert.ToHexString(SHA256.HashData(a.Bytes)), ImageRequiresVisualReview = Path.GetExtension(a.Alias) is ".png" or ".jpg" or ".jpeg" }),
-            Privacy = "Manual export only. Automatic metadata excludes API keys, raw exception, process list, account name and source paths. User-selected original images may contain private information and require visual review.",
+            Privacy = "Local preview/export. Online sending requires explicit consent and a configured Sentry destination. Metadata excludes API keys, exception messages, process list, account name and source paths. Selected original images require visual review. The receiving service can observe network connection information including IP; receipt does not prove developer review or persistence of every attachment.",
         }, Format);
         return new(manifest, attachments.Select(a => a with { Bytes = (byte[])a.Bytes.Clone() }).ToArray());
     }
+    internal static string ContentKey(string kind, string description, string version, string? incident, IEnumerable<string> attachmentHashes) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { kind, description, version, incident, files = attachmentHashes.ToArray() })));
     internal static void ExportNew(string path, SupportPackage package)
     {
         if (!Path.IsPathFullyQualified(path) || !Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase))

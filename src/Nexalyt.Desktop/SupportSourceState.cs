@@ -9,6 +9,7 @@ internal static class SupportSourceState
     internal static SupportSources Current => Volatile.Read(ref _current);
     internal static void StartupFailure(string code)
     {
+        SupportSession.Current?.Capture("startup-error");
         var allowed = code is "DeploymentMissing" or "DeploymentAccessDenied" or "UntrustedWriterPermissions" or "UntrustedDeploymentOwner" or
             "DeploymentLinkRejected" or "DeploymentIntegrityMismatch" or "UnsupportedLaunchContext" or "DeploymentLayoutInvalid" or "DeploymentManifestInvalid";
         Volatile.Write(ref _current, Current with { DeploymentFailure = allowed ? code : "DeploymentVerificationFailed" });
