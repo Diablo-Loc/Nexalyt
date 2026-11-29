@@ -1,5 +1,29 @@
 # Nexalyt — current progress
 
+## RC.4 ready for the owner's second-PC pilot — 29/11/2026
+
+Final installer artifacts/phase07-rc4-final/Nexalyt-1.0.0-rc.4-win-x64-setup.exe;
+source8f73211, SHA25618150A4A50B9002467C6A4A12A77E26884C9B42AEE56172C85032374F010C0D9.
+Real installation verifies518files and preserves preferences/journal. App/EXE/helper
+metadata matchesRC.4/file1.0.0.4. Full safe1209tests and final related41tests pass;
+source361, lock, boundary42 and packaging27 pass. Home I/O dynamic binding defect
+fixed and observed on installed EXE. Actual recording8samples export/reopen, ZIP,
+Economy, VI/EN, Pause/helper exit/Resume and normal close qualified in short trials.
+
+One newly approved minimal report is acknowledged remotely and visible on Dashboard:
+b149efd1b9274dbea5ae435d2afd81b6, correctRC.4 release. It survives same-context reopen.
+The apparent discrepancy with Explorer is resolved: the tool-launched process writes
+to inherited MSIX package LocalCache, while Explorer uses real user AppData. Both
+stores retain their own accepted receipts. A separate owner-opened Explorer controller
+proved the normal-store receipt unchanged across launch/close with new lifecycle
+events persisted. No app data loss was demonstrated; no merge/reset/ACL/guard change.
+See docs/PHASE07-RELEASE.md and normal-support-roundtrip-result.json for exact evidence.
+
+Ready for owner pilot, not Stable approval. Remaining limits are second-PC/hardware
+qualification, unsigned publisher warnings, unsupported sensor channels and broad
+endurance/DPI/rendering compatibility. No push/publication/product tag. Existing
+Phase01–06 tags preserved; no additional product feature scope opened.
+
 ## RC.4 pre-pilot hardening — 29/11/2026
 
 Actual candidate01 caught a real Home I/O display defect: measured disk data was

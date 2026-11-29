@@ -1,5 +1,58 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## Final RC.4 deliverable and normal-account qualification — 29/11/2026
+
+Use only artifacts/phase07-rc4-final/Nexalyt-1.0.0-rc.4-win-x64-setup.exe.
+SHA256 18150A4A50B9002467C6A4A12A77E26884C9B42AEE56172C85032374F010C0D9;
+59,867,446bytes. Source8f73211aa01c16e27d6b368bd9434cb322a80d9a, clean product
+build; UI/EXE/DLL/worker/helper1.0.0-rc.4 and file1.0.0.4, private runtime10.0.15.
+Installed518manifest hashes verified; preferences/support journal unchanged through
+setup, driver task deselected, no forced termination/Windows modification/restart.
+Earlier RC.4 candidate01/02 are superseded, retained as evidence, not pilot inputs.
+
+The full safe Release suite1209passed; after the inline/localization correction,
+related41passed. Source361/preflight, locked restore, boundary42, packaging27 pass.
+One explicit real inactive-plan mutation test remains outside this authorized run.
+Actual RC.4: recording8frames exported88,474bytes and reopened8verified frames;
+Live remained separate. Actual ZIP export contains only the synthetic description
+manifest, no environment/events/incident/attachment. Codec/writer unchanged between
+that RC.4 smoke and the final label-only revision. Economy setting retained, VI/EN
+switch exercised and Vietnamese restored, Pause confirmed helper exit, Resume read
+again. Final installed Home displays measured disk read/write summaries; normal
+Explorer launch also read CPU/RAM/GPU and available CPU/DIMM/GPU/NVMe temperatures.
+Point samples are not an overhead, endurance or hardware compatibility certification.
+
+Exactly one additional owner-approved description-only report sent from final EXE:
+NX-RC4-RECEIPT-20261129, remote accepted ID b149efd1b9274dbea5ae435d2afd81b6.
+Authenticated Dashboard trace shows that exact ID and release1.0.0-rc.4. No extra
+network report was sent while investigating local state; no log/image/environment
+or real failure supplied. Same-launch-context close/reopen retained this receipt.
+
+The apparent Explorer/tool discrepancy is RESOLVED as a qualification-context issue:
+Codex-launched processes inherit MSIX AppData redirection. The new receipt exists in
+the parent's package LocalCache/Local/Nexalyt.Preferences; normal Explorer uses the
+real user AppData and retains the original3994598f16924300975fd0279fd7366a receipt.
+The Windows behavior is documented at
+https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes.
+No hard-coded Codex detection, data merging, ACL change, breakaway/bypass or reset was
+added to the product. Don't compare the two backing stores as if a receipt vanished.
+
+To qualify the real user store, the owner opened an isolated read-only controller
+from Explorer. It saved bounded before/after snapshots outside AppData, verified
+installed UI hashes, launched the normal EXE and awaited normal close. Result
+artifacts/phase07-rc4-review/normal-support-roundtrip-result.json is Completed:
+accepted receipt unchanged, before/after states closed, new opened12:00:05.640 and
+closed12:00:53.560 local events persisted. Before/after hashes differ because of
+those legitimate lifecycle entries. No extra network send or forced process exit.
+This closes the earlier local retention qualification gap for the observed normal
+account and tested release; it does not certify other filesystems/accounts/devices.
+
+Pilot folder includes installer, SHA256SUMS, release notes, build info, test results
+and README; no source/Git history/private snapshots. Owner now tests a second Windows11
+x64 machine without developer tools before authorizing Stable. Unsigned publisher
+warnings, firmware/driver-specific unsupported sensors and broad endurance/DPI/
+hardware-rendering coverage remain disclosed. No Stable tag, push or publication.
+
 ## RC.4 pre-pilot hardening — 29/11/2026
 
 Release scope remains a Windows11x64 owner pilot before Stable. No publication,
