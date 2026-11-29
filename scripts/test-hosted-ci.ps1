@@ -27,7 +27,7 @@ $process = $null
 try {
     $account = New-LocalUser -Name $userName -Password $secure -Description 'Disposable Nexalyt CI test account' -AccountExpires ([DateTime]::Now.AddHours(2))
     $users = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
-    Add-LocalGroupMember -SID $users -Member $account.SID
+    Add-LocalGroupMember -SID $users -Member $account
     # Grant only the owned CI checkout, never an OS folder/security setting.
     $acl = Get-Acl -LiteralPath $root
     $rule = [Security.AccessControl.FileSystemAccessRule]::new($account.SID,[Security.AccessControl.FileSystemRights]::Modify,
