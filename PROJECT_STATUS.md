@@ -38,6 +38,26 @@ mutation remains excluded);361-file repository preflight and27packaging safety
 fixtures passed. The regression reads the actual generated runtimeconfigs, not a
 hand-authored mock. Installer and ordinary unprofiled installed smoke are next.
 
+Final local RC.7 acceptance: exact setup from sourcee7d497b upgraded the main install;
+518payload hashes match, preferences/support journal unchanged, no sensor-driver task
+or reboot. The full manifest replaces the temporary comparison marker; DirtySource
+false and LocalUiReview absent. UI/EXE1.0.0-rc.7/file1.0.0.7. Unprofiled60.34second
+ordinary startup observation gives UI average0.334%whole-system capacity and final
+UI private92.36MiB. First UI interval2.016%, then0.857%and0.389%; no sustained-three
+threshold relaxation or ignored startup interval. This is UI-only sampled CPU, not
+combined application CPU or long-duration qualification. GUI Live explicitly passed
+150seconds, with measured CPU/RAM/DIMM/NVIDIA values and two adapter choices. RAM
+recording21frames stopped/reviewed/exported and app-verified233925bytes; actual UTC,
+numeric and Measured quality table cells are present. Normal Alt+F4 closure completed;
+no Nexalyt UI/collector/sensor-helper processes remained, no forced termination.
+
+Handoff artifacts/phase07-rc7-final: installer59,884,560bytes, SHA256SUMS.txt and
+Vietnamese RELEASE_NOTES.md. SetupSHA256:
+308BEE8AB8D6D72336342F9DEFBE343858386DBDC8A2E920CE9ECAC5624D6347.
+No additional report was uploaded, no Windows repair/cleaning/configuration change,
+public release, push or tag. The affected second-Windows pilot remains required
+before Stable approval; no identical method-level cause on that OS is asserted.
+
 ## RC.6 second-Windows pilot FAILED — release on hold
 
 Owner-supplied RC.6 incident log now establishes CpuBudgetExceeded, not a missing

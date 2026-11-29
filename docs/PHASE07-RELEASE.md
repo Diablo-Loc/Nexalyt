@@ -27,6 +27,22 @@ regressions passed;361-file preflight and27source-packaging fixtures passed. The
 real Power Plan mutation test stays outside the authorized filter. Ordinary
 installed startup/cleanup will be verified after the complete RC.7 installer upgrade.
 
+Completed installed check: sourcee7d497babfaa42a8c5114f790fa9c085c84f4cda,
+518matching payload hashes, preferences/support journal retained, LocalUiReview
+absent, no driver install/reboot. Ordinary unprofiled60.34sCPU observation has
+UI average0.334%whole-system capacity (UI only), final UI private92.36MiB; first
+interval2.016%then0.857%and0.389%, so the unchanged three-high-interval guard stays
+effective. GUI Live exceeded150s; recorded21frames, reviewed actual nonblank
+UTC/value/quality cells and exported/app-verified233925bytes. Closed normally,
+then no app/collector/sensor processes remained. No online submission or force kill.
+
+Local handoff: artifacts/phase07-rc7-final contains the installer, SHA256SUMS.txt and
+RELEASE_NOTES.md. Installer59,884,560bytes; SHA256
+308BEE8AB8D6D72336342F9DEFBE343858386DBDC8A2E920CE9ECAC5624D6347.
+Retest initial Live for2–3minutes on the affected Windows first; this is a candidate
+with a measured local cause/correction, not proof that every cause on that OS or
+every hardware combination is resolved. No publication/push/product tag.
+
 ## Release hold after RC.6 external pilot
 
 Do not publish/distribute the RC.6 handoff as an accepted release. The owner's
