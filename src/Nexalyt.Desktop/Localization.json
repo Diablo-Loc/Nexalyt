@@ -1556,5 +1556,7 @@
   "Chưa chuẩn bị được nhật ký. Bạn vẫn có thể chọn tệp khác hoặc gửi mô tả.": "The log could not be prepared. You can still choose another file or send a description.",
   "Đã lưu và xác minh bản sao ZIP.": "ZIP copy saved and verified.",
   "Loại lỗi": "Error category",
-  "Kiến trúc": "Architecture"
+  "Kiến trúc": "Architecture",
+  "Thông tin kỹ thuật bổ sung: Bật": "Additional technical details: On",
+  "Thông tin kỹ thuật bổ sung: Tắt": "Additional technical details: Off"
 }

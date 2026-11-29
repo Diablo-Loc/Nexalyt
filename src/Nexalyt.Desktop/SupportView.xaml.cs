@@ -141,7 +141,7 @@ public partial class SupportView : UserControl
             _preview = SupportReport.Preview((string)Kind.SelectedValue, Description.Text, IncludeDiagnostics.IsChecked == true, _files, _incident);
             using var document = JsonDocument.Parse(_preview.Manifest);
             ReviewDescription.Text = document.RootElement.GetProperty("Description").GetString();
-            var detail = UiText.Translate(IncludeDiagnostics.IsChecked == true ? "Có thông tin kỹ thuật" : "Không kèm thông tin môi trường");
+            var detail = UiText.Translate(IncludeDiagnostics.IsChecked == true ? "Thông tin kỹ thuật bổ sung: Bật" : "Thông tin kỹ thuật bổ sung: Tắt");
             ReviewSummary.Text = UiText.Translate($"{_preview.Attachments.Count} tệp đính kèm · {detail}");
             ReviewCard.Visibility = Visibility.Visible;
             ReportPreview.Text = SupportReport.Describe(_preview); PackagePreviewPanel.IsExpanded = false;
