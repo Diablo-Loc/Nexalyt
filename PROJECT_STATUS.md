@@ -1,5 +1,37 @@
 # Nexalyt — current progress
 
+## Public website/source handoff and final UX review · 29/11/2026
+
+Published source/history at https://github.com/Diablo-Loc/Nexalyt with the original
+GitHub initial commit retained by merge, no force-push. Local main tracks origin/main.
+All nine pre-existing local tags, including Phase01–06 and productv1.0.0, were pushed
+unchanged to the source repository. Installers/update feed remain separate at
+Nexalyt-Releases; the1.0.0 payload and its published SHA256 are unchanged.
+
+Website is live at https://diablo-loc.github.io/Nexalyt/ with English at en.html;
+guide.html / guide-en.html cover14 task areas, privacy is bilingual. GitHub Pages
+uses gh-pages/root and HTTPS; website deploymentfe6a956 succeeded. All six pages,
+scripts/styles and both caption files returned200. Downloaded public tutorial hash
+matches the local reviewed video:7348A98A682E55A0CD104356A60ED980272301399E70AEECD8824E0DB3757BE9.
+GitHub About now has the correct source description, website and Windows/WPF/gaming
+topics. No app/source history was pushed to the distribution repository.
+
+Actual Chrome review covered desktop/full frame, responsive400px, VI/EN navigation,
+Vietnamese captions and public English video/captions/seek to gameplay. Final polish
+shortens the English hero, removes decorative microcopy, moves technical detail to
+the guide and makes chapter selection bring the video into view. Video is silent
+annotated real EXE stills, not a continuous narrated recording or completed repair.
+No testimonials, health score, universal sensor support or performance claim added.
+
+Hosted CI initially ran elevated and correctly hit standard-account guards. The
+owner explicitly approved a temporary standard account only on disposable GitHub
+Windows runners. scripts/test-hosted-ci.ps1 refuses ordinary local environments
+before mutation (verified), validates the real token and its registered profile,
+changes only the CI checkout grant, and removes its account/restores the grant after
+the child exits. Production guards are untouched. Hosted outcome remains separate
+from the1239/1239 local safe-suite result; inspect the actual Actions run rather
+than treating source publication as green CI. Evidence: artifacts/source-publication.
+
 ## Public source, bilingual website and user guide · 29/11/2026
 
 The owner explicitly authorizes publication of source/history at Diablo-Loc/Nexalyt,

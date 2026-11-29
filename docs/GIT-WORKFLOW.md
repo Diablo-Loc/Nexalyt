@@ -24,6 +24,10 @@ git push -u origin HEAD
 
 Open a PR into main. Keep CI read-only, require human review and do not put a token in a remote URL. Configure branch protection in GitHub when available; do not describe it as enabled until confirmed. Do not push `--all`, `--mirror` or `--force`. Existing Phase01–06 tags and the product v1.0.0 tag remain immutable.
 
+Public source and all nine existing tags have now been published without rewriting the original GitHub initial commit. `origin` points only to Diablo-Loc/Nexalyt and local main tracks origin/main. Branch protection is not enabled by this handoff; CODEOWNERS and review guidance do not enforce it. Review Dependabot PRs separately; never merge a dependency update simply to clear its notification.
+
+The Windows-hosted CI controller is elevated by GitHub, while several safety fixtures require a genuine standard token. With the owner's explicit approval, `verify.ps1 -ReleaseReview -HostedCi` uses a disposable standard account on a GitHub-hosted runner only, normalizes process data paths from that token's registered profile, then restores the checkout grant and removes the account after the child exits. Its local-entry guard refuses developer machines. This is CI infrastructure, not an application feature or a reason to loosen production guards. CI has read-only repository permissions and never publishes an installer. The complete safe test scope remains1239cases; only the explicitly named real Power Plan mutation case is excluded.
+
 ## Website updates
 
 Preview `website/` on localhost, check mobile/keyboard behavior, actual download links, version/checksum and privacy text. Publish only that directory, never the whole source checkout. The download button is deliberately pinned to a reviewed product version; update the version, bytes and SHA256 together for the next release. The secondary link always opens official latest releases.

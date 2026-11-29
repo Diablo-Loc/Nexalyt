@@ -59,6 +59,7 @@ if (tour) {
       } else seek();
       try {
         await tour.play();
+        tour.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
         if (videoStatus) videoStatus.textContent = '';
       } catch {
         if (videoStatus) videoStatus.textContent = english ? 'Use Play in the video controls to continue.' : 'Bấm Phát trong khung video để tiếp tục.';
