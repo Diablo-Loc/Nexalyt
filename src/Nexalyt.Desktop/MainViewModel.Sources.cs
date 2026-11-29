@@ -207,10 +207,12 @@ public sealed partial class MainViewModel
     public sealed record OverviewGpuChoice(string Key, string Number, string Label, bool UsesNvml, bool? Integrated = null)
     {
         public string? PortableDevice { get; init; }
+        public ulong? AdapterLuid { get; init; }
     }
 
     private readonly ReadOnlyCollection<OverviewGpuChoice> _startupGpuChoices;
     public IReadOnlyList<OverviewGpuChoice> OverviewGpuChoices { get; private set; }
+    public IReadOnlyList<OverviewGpuChoice> HomeGpuChoices { get; private set; } = [];
     private string _selectedOverviewGpuKey;
     private bool _overviewGpuSelectedManually;
 
@@ -226,7 +228,7 @@ public sealed partial class MainViewModel
         get => _selectedOverviewGpuKey;
         set
         {
-            if (_selectedOverviewGpuKey == value || !OverviewGpuChoices.Any(choice => choice.Key == value)) { return; }
+            if (_selectedOverviewGpuKey == value || !OverviewGpuChoices.Concat(HomeGpuChoices).Any(choice => choice.Key == value)) { return; }
             _selectedOverviewGpuKey = value;
             _overviewGpuSelectedManually = true;
             PropertyChanged?.Invoke(this, new(nameof(SelectedOverviewGpuKey)));
@@ -234,7 +236,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    private OverviewGpuChoice SelectedOverviewGpu => OverviewGpuChoices.First(choice => choice.Key == _selectedOverviewGpuKey);
+    private OverviewGpuChoice SelectedOverviewGpu => OverviewGpuChoices.Concat(HomeGpuChoices).First(choice => choice.Key == _selectedOverviewGpuKey);
 
     public PerformanceCounterRow? OverviewGpu
     {
@@ -251,7 +253,8 @@ public sealed partial class MainViewModel
     public string OverviewGpuLoadText => OverviewGpuLoadValue is { } value ? FormatMetricNumber(value) : "N/A";
     public string OverviewGpuStatus => SelectedOverviewGpu.Label;
     private IReadOnlyList<MetricObservation> _intelUhdReadings = [];
-    internal bool HasMappedIntelUhd => CounterRows.Count(row => row.Observation.AdapterLuid is not null) == 1;
+    internal bool HasMappedIntelUhd => CounterRows.Count(row => row.Observation.Kind == PerformanceCounterKind.WindowsGpuIntegratedRole &&
+        row.Observation.Measurement.Value == 1 && row.Observation.AdapterLuid is not null) == 1;
 
     internal void PresentIntelUhd(IReadOnlyList<MetricObservation>? readings)
     {
@@ -387,8 +390,6 @@ public sealed partial class MainViewModel
     {
         // Aliases belong to their respective APIs. A matching ordinal does not identify the same device.
         var choices = new List<OverviewGpuChoice>(16);
-        OverviewGpuChoice? discrete = null;
-        var namedNvidia = new Dictionary<string, OverviewGpuChoice?>(StringComparer.OrdinalIgnoreCase);
         var currentNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in CounterRows)
         {
@@ -397,11 +398,10 @@ public sealed partial class MainViewModel
             var slot = int.Parse(reading.Alias.AsSpan(^2), CultureInfo.InvariantCulture) + 1;
 
             var label = reading.AdapterName is { } name ? $"{name} · NVIDIA" : $"NVIDIA {slot} · NVML";
-            var choice = new OverviewGpuChoice(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, true);
+            var choice = new OverviewGpuChoice(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, true) { AdapterLuid = reading.AdapterLuid };
             if (reading.AdapterName is { } nvidiaName)
             {
                 currentNames.Add(nvidiaName);
-                if (!namedNvidia.TryAdd(nvidiaName, choice)) { namedNvidia[nvidiaName] = null; }
             }
             choices.Add(choice);
         }
@@ -416,20 +416,10 @@ public sealed partial class MainViewModel
             if (reading.AdapterName is { } windowsName)
             {
                 currentNames.Add(windowsName);
-                // Collapse a unique duplicate label in the picker only. Raw DXCore rows remain in Hardware.
-                // Keep the NVML card and plot on their original alias; a name match never joins readings.
-                if (reading.Measurement.Value == 0 && namedNvidia.TryGetValue(windowsName, out var nvidia) &&
-                    nvidia is not null && CounterRows.Count(item => item.Observation.Kind == PerformanceCounterKind.WindowsGpuIntegratedRole &&
-                        string.Equals(item.Observation.AdapterName, windowsName, StringComparison.OrdinalIgnoreCase)) == 1)
-                {
-                    discrete ??= nvidia;
-                    continue;
-                }
             }
             var choice = new OverviewGpuChoice(reading.Alias, (choices.Count + 1).ToString(CultureInfo.InvariantCulture), label, false,
-                reading.Measurement.Value is { } role ? role == 1 : null);
+                reading.Measurement.Value is { } role ? role == 1 : null) { AdapterLuid = reading.AdapterLuid };
             choices.Add(choice);
-            if (choice.Integrated == false) { discrete ??= choice; }
         }
 
         if (choices.Count > 0 && Overview.DisplayAdapterNames.Count > 0)
@@ -444,6 +434,7 @@ public sealed partial class MainViewModel
         AddPortableGpuChoices(choices);
         ApplyOverviewGpuChoices(choices.Count == 0 ? _startupGpuChoices :
             OverviewGpuChoices.SequenceEqual(choices) ? OverviewGpuChoices : choices.AsReadOnly());
+        var discrete = HomeGpuChoices.FirstOrDefault(choice => choice.Integrated == false);
         LiveTrend.SelectGpu(discrete?.Key ?? "pending-discrete", discrete?.Label ?? "N/A · Chưa có mức tải của GPU rời.");
         NotifyOverviewCpuClock();
         PropertyChanged?.Invoke(this, new(nameof(OverviewCpuRelativePerformance)));
@@ -456,13 +447,38 @@ public sealed partial class MainViewModel
 
     private void ApplyOverviewGpuChoices(IReadOnlyList<OverviewGpuChoice> choices)
     {
+        var previousDevice = OverviewGpuChoices.FirstOrDefault(choice => choice.Key == _selectedOverviewGpuKey);
         var listChanged = !ReferenceEquals(OverviewGpuChoices, choices);
         OverviewGpuChoices = choices;
-        if (!choices.Any(choice => choice.Key == _selectedOverviewGpuKey)) { _overviewGpuSelectedManually = false; }
-        var previous = _selectedOverviewGpuKey;
-        if (!_overviewGpuSelectedManually)
+        // Home lists Windows adapters, not sensor providers. A source may replace
+        // a Windows readout only after an unambiguous OS LUID match. Never match names/ordinals.
+        var windows = choices.Where(choice => choice.Key.StartsWith("dxcore-gpu-", StringComparison.Ordinal)).ToArray();
+        var devices = new List<OverviewGpuChoice>(8);
+        foreach (var device in windows.OrderBy(choice => choice.Integrated == false ? 0 : 1))
         {
-            _selectedOverviewGpuKey = choices[0].Key;
+            if (device.AdapterLuid is { } luid && windows.Count(item => item.AdapterLuid == luid) != 1) { continue; }
+            var mapped = device.AdapterLuid is { } identity
+                ? choices.Where(choice => choice.UsesNvml && choice.AdapterLuid == identity).ToArray() : [];
+            devices.Add((mapped.Length == 1 ? mapped[0] with { Integrated = device.Integrated } : device)
+                with { Number = (devices.Count + 1).ToString(CultureInfo.InvariantCulture) });
+        }
+        // Without a Windows adapter inventory, a single API's devices are kept
+        // separate. Unmapped portable readings remain in Hardware Monitor, never numbered as extra GPUs.
+        if (windows.Length == 0)
+        {
+            foreach (var device in choices.Where(choice => choice.UsesNvml))
+            { devices.Add(device with { Number = (devices.Count + 1).ToString(CultureInfo.InvariantCulture) }); }
+        }
+        var home = devices.Count > 0 ? devices.AsReadOnly() : _startupGpuChoices;
+        var homeChanged = !HomeGpuChoices.SequenceEqual(home);
+        if (homeChanged) { HomeGpuChoices = home; PropertyChanged?.Invoke(this, new(nameof(HomeGpuChoices))); }
+        var previous = _selectedOverviewGpuKey;
+        if (!_overviewGpuSelectedManually || !HomeGpuChoices.Any(choice => choice.Key == _selectedOverviewGpuKey))
+        {
+            var matched = previousDevice?.AdapterLuid is { } prior && _overviewGpuSelectedManually
+                ? HomeGpuChoices.SingleOrDefault(choice => choice.AdapterLuid == prior) : null;
+            _selectedOverviewGpuKey = (matched ?? HomeGpuChoices[0]).Key;
+            _overviewGpuSelectedManually = matched is not null;
         }
         if (listChanged) { PropertyChanged?.Invoke(this, new(nameof(OverviewGpuChoices))); }
         if (listChanged || previous != _selectedOverviewGpuKey) { PropertyChanged?.Invoke(this, new(nameof(SelectedOverviewGpuKey))); }

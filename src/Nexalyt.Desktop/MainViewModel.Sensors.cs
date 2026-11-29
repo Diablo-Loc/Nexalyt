@@ -389,7 +389,8 @@ public sealed partial class MainViewModel
         }
 
         // Match the IGCL device to exactly one Windows adapter before displaying any values.
-        var mappedIntel = CounterRows.Where(row => row.Observation.AdapterLuid is not null).Take(2).ToArray();
+        var mappedIntel = CounterRows.Where(row => row.Observation.Kind == PerformanceCounterKind.WindowsGpuIntegratedRole &&
+            row.Observation.Measurement.Value == 1 && row.Observation.AdapterLuid is not null).Take(2).ToArray();
         if (_intelUhdReadings.Count != 0 && mappedIntel is [var adapter] && adapter.Observation.AdapterLuid is { } luid)
         {
             var alias = FormattableString.Invariant($"intel-igpu-{luid:X16}");

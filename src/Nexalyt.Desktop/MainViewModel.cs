@@ -183,6 +183,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         Overview = systemOverview ?? SystemOverview.Unavailable;
         _startupGpuChoices = CreateStartupGpuChoices(Overview.DisplayAdapterNames);
         OverviewGpuChoices = _startupGpuChoices;
+        HomeGpuChoices = _startupGpuChoices;
         _selectedOverviewGpuKey = _startupGpuChoices[0].Key;
         IsPrivatePreview = privatePreview;
         ExtendedSessions = extendedSessions;

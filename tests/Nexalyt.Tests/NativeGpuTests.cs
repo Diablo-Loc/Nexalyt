@@ -10,6 +10,7 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeGpuTests
 {
+    private static readonly string[] TwoGpuNumbers = ["1", "2"];
     [TestMethod]
     public async Task GenericHardwareDoesNotAdvertiseLegacyAcerChannelsOrDuplicateMissingBoardReadings()
     {
@@ -38,6 +39,52 @@ public sealed class NativeGpuTests
         Assert.AreEqual("63 °C", model.OverviewGpuTemperature);
         Assert.AreEqual("N/A", model.OverviewGpuPower);
         Assert.AreEqual("N/A", model.OverviewGpuClock);
+    }
+
+    [TestMethod]
+    public async Task HomeCountsAdaptersInsteadOfNativeAndPortableSensorProviders()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(includeIntelLuid: true));
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        var sensor = new PortableSensorValue("/gpu-nvidia/0", "NVIDIA Fixture", "Temperature", "GPU Core", "temp", 66);
+        model.PresentPortableSensors(new(0, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 32 * 1024 * 1024, true, "Ready",
+            [sensor, sensor with { Device = "/gpu-intel-integrated/0", Hardware = "Intel Fixture" }]));
+        Assert.HasCount(2, model.HomeGpuChoices);
+        CollectionAssert.AreEqual(TwoGpuNumbers, model.HomeGpuChoices.Select(choice => choice.Number).ToArray());
+        Assert.IsTrue(model.HomeGpuChoices.All(choice => choice.PortableDevice is null));
+        Assert.HasCount(2, model.OverviewGpuChoices.Where(choice => choice.PortableDevice is not null).ToArray());
+        Assert.AreEqual("nvml-gpu-00", model.HomeGpuChoices[0].Key);
+        model.SelectedOverviewGpuKey = model.HomeGpuChoices[1].Key;
+        Assert.AreEqual("12", model.OverviewGpuLoadText);
+        Assert.AreEqual("N/A", model.OverviewGpuTemperature, "Unmapped LHM readings must not be joined by matching model name.");
+    }
+
+    [TestMethod]
+    public async Task SameModelWithoutVerifiedIdentityDoesNotBorrowNativeReadings()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(nativeIdentity: false));
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        Assert.HasCount(2, model.HomeGpuChoices);
+        var discrete = model.HomeGpuChoices.Single(choice => choice.Integrated == false);
+        Assert.AreEqual("dxcore-gpu-01", discrete.Key);
+        model.SelectedOverviewGpuKey = discrete.Key;
+        Assert.AreEqual("N/A", model.OverviewGpuTemperature);
+        Assert.AreEqual("4 GiB", model.OverviewGpuMemory);
+        Assert.AreEqual("N/A", model.OverviewGpuPower);
+    }
+
+    [TestMethod]
+    public async Task IdenticalGpuModelsRemainTwoDevicesWithSeparateVerifiedReadings()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(identicalAdapters: true));
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        Assert.HasCount(2, model.HomeGpuChoices);
+        Assert.AreEqual(model.HomeGpuChoices[0].Label, model.HomeGpuChoices[1].Label);
+        Assert.AreNotEqual(model.HomeGpuChoices[0].AdapterLuid, model.HomeGpuChoices[1].AdapterLuid);
+        model.SelectedOverviewGpuKey = model.HomeGpuChoices[0].Key;
+        Assert.AreEqual("61", model.OverviewGpuLoadText);
+        model.SelectedOverviewGpuKey = model.HomeGpuChoices[1].Key;
+        Assert.AreEqual("0", model.OverviewGpuLoadText);
     }
 
     [TestMethod]
@@ -183,8 +230,9 @@ public sealed class NativeGpuTests
         await model.LoadAsync(default);
         model.FlushCounterPresentation();
 
-        Assert.HasCount(4, model.OverviewGpuChoices);
-        Assert.IsFalse(model.OverviewGpuChoices.Any(choice => choice.Key == "dxcore-gpu-01"));
+        Assert.HasCount(5, model.OverviewGpuChoices);
+        Assert.HasCount(2, model.HomeGpuChoices);
+        Assert.IsTrue(model.OverviewGpuChoices.Any(choice => choice.Key == "dxcore-gpu-01"));
         Assert.IsTrue(model.CounterRows.Any(row => row.Observation.Alias == "dxcore-gpu-01" &&
             row.Observation.Kind == PerformanceCounterKind.WindowsGpuDedicatedCapacity));
         Assert.AreEqual("nvml-gpu-00", model.SelectedOverviewGpuKey);
@@ -405,7 +453,8 @@ public sealed class NativeGpuTests
 
     private sealed class SuppliedDashboardSource(bool duplicateNvidiaName = false, int dimmCount = 0,
         bool firstGpuUnavailable = false, bool intelOnly = false, bool includeIntelLuid = false,
-        WindowsDiskStatus[]? disks = null, IReadOnlyList<MetricCapability>? catalog = null, bool nvapiTemperature = false) : IObservationProvider, IPerformanceCounterSnapshotProvider, IStorageHealthSnapshotProvider
+        WindowsDiskStatus[]? disks = null, IReadOnlyList<MetricCapability>? catalog = null, bool nvapiTemperature = false,
+        bool nativeIdentity = true, bool identicalAdapters = false) : IObservationProvider, IPerformanceCounterSnapshotProvider, IStorageHealthSnapshotProvider
     {
         public string Id => "fixture/gpu";
         public IReadOnlyList<MetricCapability> Capabilities { get; } = catalog ?? [new("cpu.utilization", "%", "fixture", "fixture")];
@@ -431,19 +480,19 @@ public sealed class NativeGpuTests
             }
 
             List<PerformanceCounterReading> readings = [
-                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", firstGpuUnavailable ? null : 0, "NVIDIA Fixture"),
+                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-00", firstGpuUnavailable ? null : 0, "NVIDIA Fixture", nativeIdentity ? 0x12345678UL : null),
                 Reading(PerformanceCounterKind.NvidiaMemoryActivity, "nvml-gpu-00", 19),
                 Reading(PerformanceCounterKind.NvidiaMemoryUsed, "nvml-gpu-00", 2L << 30),
                 Reading(PerformanceCounterKind.NvidiaMemoryTotal, "nvml-gpu-00", 8L << 30),
                 Reading(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 42),
-                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 61, duplicateNvidiaName ? "NVIDIA Fixture" : null),
-                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1, "Intel Fixture", includeIntelLuid ? 0x42UL : null),
+                Reading(PerformanceCounterKind.NvidiaUtilization, "nvml-gpu-01", 61, duplicateNvidiaName || identicalAdapters ? "NVIDIA Fixture" : null, identicalAdapters ? 0x42UL : null),
+                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", identicalAdapters ? 0 : 1, identicalAdapters ? "NVIDIA Fixture" : "Intel Fixture", includeIntelLuid || identicalAdapters ? 0x42UL : null),
                 Reading(PerformanceCounterKind.WindowsGpuEngineLoad, "dxcore-gpu-00", 12),
                 Reading(PerformanceCounterKind.WindowsGpuSharedResident, "dxcore-gpu-00", 512L << 20),
                 Reading(PerformanceCounterKind.WindowsCpuReportedClock, "cpu-clock-00", 3400),
                 Reading(PerformanceCounterKind.WindowsGpuSharedMaximum, "dxcore-gpu-00", 8L << 30),
                 Reading(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "dxcore-gpu-00", 128L << 20),
-                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0, "NVIDIA Fixture"),
+                Reading(PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0, "NVIDIA Fixture", 0x12345678),
                 Reading(PerformanceCounterKind.WindowsGpuDedicatedCapacity, "dxcore-gpu-01", 4L << 30),
                 Reading(PerformanceCounterKind.GpuEngineInstance, "engine-instance-000", 99),
             ];

@@ -7,7 +7,7 @@ function Assert-NexalytNativeSource {
     # exact official interactive driver installer only after explicit user confirmation.
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
     $portablePins = @{
-        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '07D26542B5E5803F0787A7F15099F86F1ABDABE7425EFCD1BD24DAA4497E2D00'
+        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '015F198B248637FE0DF0CAA96E6D3EEEB4DE309BA4BCF0D9BF063C5F07C82D8A'
         'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'B416AE45442C84A96B383640ED3DDBB05BF037AB97902E1D13B453C725D29408'
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'B5E77BC11E07EF6542B0048877F972BC975F7F632DA8C0A58CDB1417976A2C5A'
         'src/Nexalyt.Desktop/PortableSensorSession.cs' = '22BEE74FAA92D31AF606222DCB2BC99C5DA8766A272B23418342C4158045E88B'

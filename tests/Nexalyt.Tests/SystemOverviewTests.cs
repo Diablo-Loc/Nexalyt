@@ -10,6 +10,7 @@ using Nexalyt.Modules.Telemetry;
 namespace Nexalyt.Tests;
 
 [TestClass]
+[DoNotParallelize] // WPF XAML/resource caches are shared across the STA layout fixtures.
 public sealed class SystemOverviewTests
 {
     private static readonly string[] ExpectedValues = ["Windows fixture 99.1", "Arm64", "X64", ".NET fixture", "2"];
@@ -122,9 +123,12 @@ public sealed class SystemOverviewTests
     }
 
     [STATestMethod]
-    [DataRow(620d, 210d)]
-    [DataRow(1000d, 210d)]
-    public void HomeSensorCardsStayEqualAndKeepReadingsInsideAtSmallAndLargeSizes(double width, double height)
+    [DataRow(620d, 210d, 0)]
+    [DataRow(1000d, 210d, 2)]
+    [DataRow(620d, 210d, 2)]
+    [DataRow(620d, 210d, 1)]
+    [DataRow(620d, 210d, 4)]
+    public void HomeSensorCardsStayEqualAndKeepReadingsInsideAtSmallAndLargeSizes(double width, double height, int modules)
     {
         // Load the real three-card fragment, without Window.Loaded, startup work or modal close flows.
         var root = XElement.Load(System.IO.Path.Combine(FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
@@ -144,6 +148,12 @@ public sealed class SystemOverviewTests
         var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), privatePreview: true);
         try
         {
+            if (modules > 0)
+            {
+                model.PresentPortableSensors(new(0, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 1024, true, "Ready",
+                    Enumerable.Range(0, modules).Select(i => new PortableSensorValue($"/memory/dimm/{i}", "Owned DIMM fixture",
+                        "Temperature", $"DIMM #{i}", $"/memory/dimm/{i}/temperature/0", 40 + i)).ToArray()));
+            }
             view.DataContext = model;
             view.Measure(new Size(width, height)); view.Arrange(new Rect(0, 0, width, height)); view.UpdateLayout();
             var kpis = (System.Windows.Controls.Primitives.UniformGrid)view.Children[0];
@@ -159,6 +169,24 @@ public sealed class SystemOverviewTests
                 Assert.IsTrue(((Grid)card.Content).ActualWidth <= card.ActualWidth);
             }
             Assert.AreEqual("RamTemperatureRows", fragment.Descendants(wpf + "ItemsControl").Single().Attribute(x + "Name")?.Value);
+            StringAssert.Contains(fragment.Descendants(wpf + "ListBox").Single().Attribute("ItemsSource")!.Value, "HomeGpuChoices");
+            var temperatures = (ItemsControl)LogicalTreeHelper.FindLogicalNode(view, "RamTemperatureRows");
+            Assert.AreEqual(modules, temperatures.Items.Count);
+            if (modules == 2)
+            {
+                var cpuContent = (Grid)cards[0].Content; var ramContent = (Grid)cards[1].Content;
+                var cpuReadings = (System.Windows.Controls.Primitives.UniformGrid)cpuContent.Children.OfType<Border>().Single().Child;
+                for (var i = 0; i < 2; i++)
+                {
+                    var expected = (FrameworkElement)cpuReadings.Children[i];
+                    var actual = (FrameworkElement)temperatures.ItemContainerGenerator.ContainerFromIndex(i);
+                    Assert.IsNotNull(actual);
+                    var cpuCenter = expected.TransformToAncestor(cpuContent).Transform(new Point(expected.ActualWidth / 2, expected.ActualHeight / 2));
+                    var ramCenter = actual.TransformToAncestor(ramContent).Transform(new Point(actual.ActualWidth / 2, actual.ActualHeight / 2));
+                    Assert.AreEqual(cpuCenter.X, ramCenter.X, 1d, "RAM temperatures must follow the same column centers as CPU readings.");
+                    Assert.AreEqual(cpuCenter.Y, ramCenter.Y, 1d, "Supplementary readings must share the same baseline.");
+                }
+            }
             Assert.IsFalse(model.CanStartMonitoring); // Layout fixture never activates hardware.
         }
         finally

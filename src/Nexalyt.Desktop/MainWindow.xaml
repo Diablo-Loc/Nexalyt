@@ -264,7 +264,7 @@
           <Style x:Key="HomeContext" TargetType="TextBlock" BasedOn="{StaticResource Nexalyt.MetricNote}"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="Margin" Value="0,5,0,0"/></Style>
         </UniformGrid.Resources>
         <GroupBox x:Name="OverviewCpuCard" Header="CPU" Style="{StaticResource Nexalyt.SensorCard}" AutomationProperties.Name="CPU">
-          <GroupBox.HeaderTemplate><DataTemplate><DockPanel LastChildFill="True" Height="25">
+          <GroupBox.HeaderTemplate><DataTemplate><DockPanel LastChildFill="True" Height="28">
             <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}"><Path Data="{StaticResource Nexalyt.IconHardware}" Stroke="{DynamicResource Nexalyt.CyanBrush}" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.55"/></Border>
 
             <TextBlock Text="{Binding}" Style="{StaticResource Nexalyt.SensorTitle}"/>
@@ -285,7 +285,7 @@
           </Grid>
         </GroupBox>
         <GroupBox x:Name="OverviewRamCard" Header="RAM" Style="{StaticResource Nexalyt.SensorCard}" AutomationProperties.Name="RAM">
-          <GroupBox.HeaderTemplate><DataTemplate><DockPanel LastChildFill="True" Height="25">
+          <GroupBox.HeaderTemplate><DataTemplate><DockPanel LastChildFill="True" Height="28">
             <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}"><Path Data="{StaticResource Nexalyt.IconMemoryStick}" Stroke="{DynamicResource Nexalyt.VioletBrush}" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.55"/></Border>
 
             <TextBlock Text="{Binding}" Style="{StaticResource Nexalyt.SensorTitle}"/>
@@ -302,9 +302,9 @@
             <TextBlock Grid.Row="1" Text="{Binding OverviewRamCapacity}" ToolTip="{Binding OverviewRamCapacity}" Style="{StaticResource HomeContext}" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}, StringFormat='RAM đã dùng / tổng: {0}'}"/>
             <Border Grid.Row="2" BorderBrush="{DynamicResource Nexalyt.BorderBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,0" Margin="0,3,0,0">
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-  <Grid Margin="0,0,6,0"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Center" MaxHeight="39" Focusable="{Binding HasItems, ElementName=RamTemperatureRows}" AutomationProperties.Name="Nhiệt độ theo module RAM">
-    <ItemsControl x:Name="RamTemperatureRows" ItemsSource="{Binding OverviewDimmTemperatures}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel HorizontalAlignment="Center"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type local:MainViewModel+OverviewDimmReading}"><StackPanel Margin="4,0" ToolTip="{Binding SourceHint}">
+  <Grid><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" MaxHeight="39" Focusable="{Binding HasItems, ElementName=RamTemperatureRows}" AutomationProperties.Name="Nhiệt độ theo module RAM">
+    <ItemsControl x:Name="RamTemperatureRows" ItemsSource="{Binding OverviewDimmTemperatures}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid><UniformGrid.Style><Style TargetType="UniformGrid"><Setter Property="Columns" Value="2"/><Style.Triggers><DataTrigger Binding="{Binding OverviewDimmTemperatures.Count}" Value="1"><Setter Property="Columns" Value="1"/></DataTrigger></Style.Triggers></Style></UniformGrid.Style></UniformGrid></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type local:MainViewModel+OverviewDimmReading}"><StackPanel VerticalAlignment="Center" ToolTip="{Binding SourceHint}">
         <Path Data="{StaticResource Nexalyt.IconThermometer}" Stroke="{DynamicResource Nexalyt.TemperatureBrush}" Width="13" Height="14" Stretch="Uniform" StrokeThickness="1.6" HorizontalAlignment="Center" Margin="0,0,0,3"/>
         <TextBlock Text="{Binding ValueText, StringFormat={}{0} °C}" Tag="{DynamicResource Nexalyt.TemperatureBrush}" Style="{StaticResource HomeReading}" AutomationProperties.Name="{Binding Alias}"/>
       </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
@@ -319,10 +319,10 @@
           </Grid>
         </GroupBox>
         <GroupBox x:Name="OverviewGpuCard" Header="GPU" Style="{StaticResource Nexalyt.SensorCard}" AutomationProperties.Name="GPU">
-          <GroupBox.HeaderTemplate><DataTemplate><DockPanel LastChildFill="True" Height="25">
+          <GroupBox.HeaderTemplate><DataTemplate><DockPanel LastChildFill="True" Height="28">
             <Border DockPanel.Dock="Left" Style="{StaticResource Nexalyt.SensorGlyphTile}"><Path Data="{StaticResource Nexalyt.IconGraphicsCard}" Stroke="{DynamicResource Nexalyt.PositiveBrush}" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.55"/></Border>
             <TextBlock DockPanel.Dock="Left" Text="{Binding}" Style="{StaticResource Nexalyt.SensorTitle}"/>
-            <ListBox HorizontalAlignment="Right" ItemsSource="{Binding DataContext.OverviewGpuChoices, RelativeSource={RelativeSource AncestorType=Window}}" SelectedValue="{Binding DataContext.SelectedOverviewGpuKey, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" SelectedValuePath="Key" Style="{StaticResource Nexalyt.GpuSelector}" MaxHeight="25" MaxWidth="116" AutomationProperties.Name="Chọn nguồn GPU"><ListBox.ItemTemplate><DataTemplate DataType="{x:Type local:MainViewModel+OverviewGpuChoice}"><TextBlock Text="{Binding Number}" ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}"/></DataTemplate></ListBox.ItemTemplate></ListBox>
+            <ListBox HorizontalAlignment="Right" ItemsSource="{Binding DataContext.HomeGpuChoices, RelativeSource={RelativeSource AncestorType=Window}}" SelectedValue="{Binding DataContext.SelectedOverviewGpuKey, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" SelectedValuePath="Key" Style="{StaticResource Nexalyt.GpuSelector}" MaxHeight="28" MaxWidth="116" AutomationProperties.Name="Chọn GPU"><ListBox.ItemTemplate><DataTemplate DataType="{x:Type local:MainViewModel+OverviewGpuChoice}"><TextBlock Text="{Binding Number}" ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}"/></DataTemplate></ListBox.ItemTemplate></ListBox>
           </DockPanel></DataTemplate></GroupBox.HeaderTemplate>
           <Grid Height="112">
             <Grid.RowDefinitions><RowDefinition Height="43"/><RowDefinition Height="22"/><RowDefinition Height="*"/></Grid.RowDefinitions>

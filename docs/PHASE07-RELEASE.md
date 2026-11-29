@@ -1,5 +1,41 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## RC.5 candidate01 withdrawn after owner review
+
+Do not distribute artifacts/phase07-rc5-candidate-01/installer. The owner found a
+real product error missed by initial review: NVML, LHM and Windows entries numbered
+as four GPUs on a two-adapter system. RAM module readings were also too closely
+packed. Existing source-isolation tests proved no cross-source borrowing, not a
+correct physical-adapter picker. They are not evidence that this UX was correct.
+
+Correction uses HomeGpuChoices as a presentation projection of Windows adapter rows;
+the existing complete source list/Hardware readings are preserved. Only a unique
+matching OS LUID allows NVIDIA readings to represent that Windows adapter. No match
+by names, vendor, ordinal or configured machine count. Without a Windows inventory,
+single-API NVML devices or startup metadata remain a clearly bounded fallback;
+portable devices without verified identity are not counted as extra Home adapters.
+Independent fixtures cover duplicate providers, identical GPU models with distinct
+LUIDs, and refusal to borrow same-name native readings without identity.
+
+Intel presentation formerly counted all LUID-bearing rows, which omitted legitimate
+IGCL values when NVIDIA/Windows source identities were also present. It now requires
+one integrated Windows adapter, while the original provider/device alias, exact LUID
+and freshness checks still apply. No new topology, helper, collector, API, driver or
+privilege behavior is introduced. Reviewed pure-presentation Sources.cs canonical
+pin:015F198B248637FE0DF0CAA96E6D3EEEB4DE309BA4BCF0D9BF063C5F07C82D8A.
+
+The RAM row uses equally sized module cells next to speed; supplied0/1/2/4module
+fixtures verify actual two-module centers/baseline against the CPU cells. WPF layout
+fixtures run serially because shared XAML/resource caches cannot be parsed in
+parallel STA cases reliably; failed parallel attempts are retained, not marked pass.
+The original second-Windows ResourceGuard incident remains unresolved separately.
+
+Correction gates: focused GPU/layout/typed bindings53passed, then Release build
+warnings0/errors0 and safe suite1221passed (no skips, explicit real Power Plan trial
+excluded). Local UI review will update only the installed app binaries with exact
+hashes and backups; it is not a rebuilt/distributable installer. The candidate01
+installer remains withdrawn. Old setup hashes/evidence are retained as history.
+
 ## RC.4 pilot failure and RC.5 diagnostics/Home correction — 29/11/2026
 
 Owner-supplied Nexalyt-report-20261129-120844.zip was read in place, not executed or

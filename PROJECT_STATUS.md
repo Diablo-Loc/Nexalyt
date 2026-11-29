@@ -1,5 +1,25 @@
 # Nexalyt — current progress
 
+## Owner rejected RC.5 Home picker/layout — correction in local review
+
+The owner correctly identified four numbered sensor sources being presented as
+four GPUs on a two-adapter machine, and uneven RAM reading spacing. Candidate01
+installer below is WITHDRAWN from distribution; earlier automated passes and the
+first visual inspection did not establish correct product semantics.
+
+The Home picker now projects Windows adapters separately from the complete sensor
+source list. An NVIDIA source replaces a Windows readout only for a unique matching
+OS LUID; equal names/indexes never identify a device. Unmapped portable sources stay
+visible in Hardware Monitor but are not counted as additional Home GPUs. Same-model
+devices remain separate. Intel display eligibility now examines integrated Windows
+adapter rows instead of counting every source carrying any LUID; existing exact
+helper observation identity/freshness checks remain unchanged.
+
+RAM module readings occupy the same column centers/baseline as CPU supplementary
+readings, with one-module centering and internal scrolling for additional modules.
+Real-XAML fixtures cover0/1/2/4readings and narrow/wide widths, including actual
+populated-item positions. No new installer is to be handed out before local review.
+
 ## RC.4 second-Windows pilot failure / RC.5 correction — 29/11/2026
 
 The owner's report b936864955144b9586ad8963f97f11aa records ResourceGuard at
