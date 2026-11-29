@@ -120,6 +120,10 @@ public sealed class ProductReliabilityTests
             Assert.AreEqual("Saved · Game.exe", UiText.Translate("Đã lưu · Game.exe"));
             Assert.AreEqual(@"C:\Users\Ví dụ\Tên.txt", UiText.Translate(@"C:\Users\Ví dụ\Tên.txt"));
             Assert.AreEqual("CUSTOM-DEVICE-42", UiText.Translate("CUSTOM-DEVICE-42"));
+            Assert.AreEqual("Delivery history", UiText.Translate("Lịch sử gửi"));
+            UiText.SetLanguage("vi");
+            Assert.AreEqual("Đã dừng theo yêu cầu", UiText.Translate("Stopped by user"));
+            StringAssert.StartsWith(UiText.Translate("Historical sample 2/15 — 2026-11-29 01:02:03.000 UTC. Source quality is retained; these values are historical, not Live."), "Mẫu đã ghi 2/15");
         }
         finally { UiText.SetLanguage("vi"); }
     }

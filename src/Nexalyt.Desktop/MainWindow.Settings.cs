@@ -21,7 +21,12 @@ public partial class MainWindow
         if (args.PropertyName is nameof(MainViewModel.State) or nameof(MainViewModel.CanStopRecording) or nameof(MainViewModel.HasUnsavedSystemRecordings))
         { Dispatcher.BeginInvoke(() => { if (!_closing && LiveTab.IsSelected) { RefreshOverviewHome(); } }); }
         if (!_loggedLiveFailure && (args.PropertyName == nameof(MainViewModel.State) && _viewModel.State == DashboardState.Faulted || args.PropertyName == nameof(MainViewModel.GuardFailureDetails) && _viewModel.HasRetainedGuardFailure))
-        { _loggedLiveFailure = true; SupportSourceState.UpdateLive("Giám sát bị gián đoạn"); SupportSession.Current?.Record("live-interrupted"); SupportSession.Current?.Capture("live-interrupted"); }
+        {
+            _loggedLiveFailure = true; var collector = _viewModel.IsolatedCollector; var failure = collector?.LastReadFailure;
+            SupportSourceState.UpdateLive("Giám sát bị gián đoạn");
+            SupportSourceState.UpdateLiveFailure(failure?.Stage, failure?.Cause ?? (_viewModel.HasRetainedGuardFailure ? "ResourceGuard" : null), collector?.WorkerReadStage);
+            SupportSession.Current?.Record("live-interrupted"); SupportSession.Current?.Capture("live-interrupted");
+        }
     }
     private void ApplyProductPreferences()
     {

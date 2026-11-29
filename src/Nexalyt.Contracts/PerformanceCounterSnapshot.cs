@@ -220,7 +220,7 @@ public sealed class PerformanceCounterSnapshot
 {
     public const int MaximumReadings = 256;
     private static readonly HashSet<string> SafeReasons = new(StringComparer.Ordinal) {
-        "PdhWarmup", "PdhIntervalTooShort", "PdhCounterUnavailable", "PdhCounterTypeUnsupported", "PdhCounterValueInvalid",
+        "PdhWarmup", "PdhIntervalTooShort", "PdhCounterUnavailable", "PdhCounterHandleUnavailable", "PdhCounterTypeUnsupported", "PdhCounterValueInvalid",
         "PdhSessionRetired", "PdhClockChanged", "PdhCollectionFailed", "PdhApiUnavailable", "PdhReadFailed", "AccessDenied",
         "PdhQueryOpenFailed", "PdhCounterAddFailed", "PdhInvalidCounterHandle", "PdhCounterPathInvalid", "PdhDuplicateInstance",
         "PdhTemplateWildcardInvalid", "PdhExpandedPathMismatch", "PdhInstanceNameInvalid",
@@ -271,5 +271,7 @@ public sealed class PerformanceCounterSnapshot
     public DateTimeOffset TimestampUtc { get; }
     public MeasurementQuality SourceQuality { get; }
     public IReadOnlyList<PerformanceCounterReading> Readings { get; }
-    public static bool IsSafeReason(string? reason) => reason is null || SafeReasons.Contains(reason);
+    // A fixed-width native status contains no source paths, instance names or exception text.
+    public static bool IsSafeReason(string? reason) => reason is null || SafeReasons.Contains(reason) ||
+        reason is { Length: 17 } && reason.StartsWith("PdhStatus", StringComparison.Ordinal) && reason.Skip(9).All(char.IsAsciiHexDigitUpper);
 }

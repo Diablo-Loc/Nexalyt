@@ -25,6 +25,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
     private readonly byte[] _buffer = new byte[PdhReader.MaximumBufferBytes];
     private nint _query, _gpu, _read, _write, _shared, _dedicated, _logicalCpu, _frequencyProbe, _performanceProbe, _thermal, _thermalWholeKelvin, _physicalRead, _physicalWrite;
     private bool _opened;
+    private string? _readFailure, _writeFailure;
     private long? _previous;
     private DateTimeOffset _previousUtc;
 
@@ -47,7 +48,8 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
 
         token.ThrowIfCancellationRequested();
         return new(session, provider, sequence, started, time.GetTimestamp(), time.TimestampFrequency, utc,
-            readings.Count == 0 ? MeasurementQuality.Unavailable : MeasurementQuality.Measured, readings, reason);
+            readings.Any(reading => reading.Measurement.Quality == MeasurementQuality.Measured)
+                ? MeasurementQuality.Measured : MeasurementQuality.Unavailable, readings, reason);
     }
 
     private string? Sample(Guid session, long now, DateTimeOffset utc, List<PerformanceCounterReading> values,
@@ -59,8 +61,8 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             if (api.Open(out var query) == 0 && query != 0)
             {
                 _query = query;
-                _read = Add(@"\PhysicalDisk(_Total)\Disk Read Bytes/sec");
-                _write = Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");
+                _read = Add(@"\PhysicalDisk(_Total)\Disk Read Bytes/sec", out _readFailure);
+                _write = Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec", out _writeFailure);
                 _physicalRead = Add(@"\PhysicalDisk(*)\Disk Read Bytes/sec");
                 _physicalWrite = Add(@"\PhysicalDisk(*)\Disk Write Bytes/sec");
                 _gpu = Add(@"\GPU Engine(*)\Utilization Percentage");
@@ -97,8 +99,8 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
         if (elapsed is < 0.25 or > 5 || utc < priorUtc) { return "PdhWarmup"; }
 
         token.ThrowIfCancellationRequested();
-        var hasRead = AddRate(_read, PerformanceCounterKind.OverviewDiskRead, utc, values);
-        var hasWrite = AddRate(_write, PerformanceCounterKind.OverviewDiskWrite, utc, values);
+        var hasRead = AddRate(_read, PerformanceCounterKind.OverviewDiskRead, utc, values, _readFailure);
+        var hasWrite = AddRate(_write, PerformanceCounterKind.OverviewDiskWrite, utc, values, _writeFailure);
         AddPhysicalDiskRates(_physicalRead, PerformanceCounterKind.PhysicalDiskRead, utc, values);
         AddPhysicalDiskRates(_physicalWrite, PerformanceCounterKind.PhysicalDiskWrite, utc, values);
         var hasGpu = AddGpu(session, priorUtc, utc, values, adapterAliases, token);
@@ -266,14 +268,32 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out processor) && processor < 64);
     }
 
-    private nint Add(string path) => api.AddEnglish(_query, path, out var handle) == 0 ? handle : 0;
-
-    private bool AddRate(nint handle, PerformanceCounterKind kind, DateTimeOffset utc, List<PerformanceCounterReading> values)
+    private nint Add(string path) => Add(path, out _);
+    private nint Add(string path, out string? failure)
     {
-        if (handle == 0 || api.Value(handle, out var type, out var value) != 0 || type != 0x10410500 ||
-            value.Status > 1 || !double.IsFinite(value.Value) || value.Value < 0) { return false; }
-        values.Add(Reading(kind, "disk-total", value.Value, utc));
-        return true;
+        var status = api.AddEnglish(_query, path, out var handle);
+        failure = status == 0 ? handle == 0 ? "PdhCounterHandleUnavailable" : null : RateFailure(status);
+        return status == 0 ? handle : 0;
+    }
+    private static string RateFailure(uint status) => status is 5 or 0xC0000BDB ? "AccessDenied"
+        : "PdhStatus" + status.ToString("X8", CultureInfo.InvariantCulture);
+
+    private bool AddRate(nint handle, PerformanceCounterKind kind, DateTimeOffset utc, List<PerformanceCounterReading> values, string? addFailure)
+    {
+        string? failure = addFailure;
+        if (handle != 0)
+        {
+            var status = api.Value(handle, out var type, out var value);
+            failure = status != 0 ? RateFailure(status) : value.Status > 1 ? RateFailure(value.Status)
+                : type != 0x10410500 ? "PdhCounterTypeUnsupported"
+                : !double.IsFinite(value.Value) || value.Value < 0 ? "PdhCounterValueInvalid" : null;
+            if (failure is null) { values.Add(Reading(kind, "disk-total", value.Value, utc)); return true; }
+        }
+        var spec = PerformanceCounterReading.Specification(kind);
+        values.Add(new(kind, "disk-total", new(spec.Metric, null, spec.Unit, utc, spec.Source,
+            failure is "PdhCounterTypeUnsupported" or "PdhCounterValueInvalid" ? MeasurementQuality.Invalid : MeasurementQuality.Unavailable,
+            failure ?? "PdhCounterUnavailable")));
+        return false;
     }
 
     private bool AddGpu(Guid session, DateTimeOffset priorUtc, DateTimeOffset utc, List<PerformanceCounterReading> values,

@@ -133,13 +133,15 @@ public partial class MainWindow
     {
         if (!_viewModel.CanExportSystemRecording) { return; }
         var dialog = new Microsoft.Win32.SaveFileDialog { Title = UiText.Translate("Xuất phiên số liệu hệ thống"),
+            ClientGuid = new Guid("2a370f4b-ceca-4fc3-b17e-b3cfa72d4150"), InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             Filter = "Nexalyt system recording (*.nxlrec)|*.nxlrec", DefaultExt = ".nxlrec", FileName = "Nexalyt-system-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture), OverwritePrompt = true };
         if (dialog.ShowDialog(this) == true) { await _viewModel.ExportSystemRecordingAsync(dialog.FileName); }
     }
     private async void OnImportSystemRecording(object sender, RoutedEventArgs args)
     {
         if (!_viewModel.CanImportSystemRecording) { return; }
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = UiText.Translate("Mở số liệu hệ thống"), Filter = "Nexalyt system recording (*.nxlrec)|*.nxlrec" };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = UiText.Translate("Mở số liệu hệ thống"), Filter = "Nexalyt system recording (*.nxlrec)|*.nxlrec",
+            ClientGuid = new Guid("2a370f4b-ceca-4fc3-b17e-b3cfa72d4150"), InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) };
         if (dialog.ShowDialog(this) == true) { await _viewModel.ImportSystemRecordingAsync(dialog.FileName); ShowHistory(); }
     }
     private void OnOverviewDiagnose(object sender, RoutedEventArgs args) => OpenSystemDiagnostics();

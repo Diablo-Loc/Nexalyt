@@ -734,7 +734,7 @@ public sealed class PdhReaderTests
         reader.Capture(session, "fixture", 0, null, default);
         clock.Advance(1);
         var readings = reader.Capture(session, "fixture", 1, null, default).Readings;
-        Assert.HasCount(2, readings);
+        Assert.HasCount(2, readings.Where(item => item.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature).ToArray());
         var zone = readings.Single(item => item.Alias == "acpi-_TZ.TZ01");
         Assert.AreEqual(PerformanceCounterKind.AcpiThermalZoneTemperature, zone.Kind);
         Assert.AreEqual(expected, zone.Measurement.Value!.Value, .001d);
@@ -751,11 +751,52 @@ public sealed class PdhReaderTests
         reader.Capture(session, "fixture", 0, null, default);
         clock.Advance(1);
         var readings = reader.Capture(session, "fixture", 1, null, default).Readings;
-        Assert.HasCount(3, readings);
-        Assert.IsTrue(readings.All(item => item.Kind == PerformanceCounterKind.PhysicalDiskRead));
+        Assert.HasCount(3, readings.Where(item => item.Kind == PerformanceCounterKind.PhysicalDiskRead).ToArray());
+        Assert.IsTrue(readings.Where(item => item.Kind != PerformanceCounterKind.PhysicalDiskRead).All(item => item.Measurement.Value is null));
         Assert.AreEqual(0d, readings.Single(item => item.Alias == "disk-rate-000").Measurement.Value);
         Assert.IsNull(readings.Single(item => item.Alias == "disk-rate-001").Measurement.Value);
         Assert.AreEqual(786_432d, readings.Single(item => item.Alias == "disk-rate-002").Measurement.Value);
+    }
+
+    [TestMethod]
+    public void OverviewDiskRatesDistinguishZeroInvalidAndMissingThenRecoverWithoutRestart()
+    {
+        var clock = new Clock(); var api = new OverviewRateApi();
+        using var reader = new OverviewPdhReader(api, clock);
+        var session = Guid.NewGuid(); reader.Capture(session, "fixture", 0, null, default);
+        var sequence = 1L;
+        foreach (var fault in new[] { "zero", "access", "status", "type", "nan", "zero" })
+        {
+            api.Fault = fault; clock.Advance(1);
+            var snapshot = reader.Capture(session, "fixture", sequence++, null, default);
+            var rate = snapshot.Readings.Single(item => item.Kind == PerformanceCounterKind.OverviewDiskRead).Measurement;
+            if (fault == "zero")
+            { Assert.AreEqual(0d, rate.Value); Assert.AreEqual(MeasurementQuality.Measured, snapshot.SourceQuality); }
+            else
+            {
+                Assert.IsNull(rate.Value); Assert.AreEqual(MeasurementQuality.Unavailable, snapshot.SourceQuality);
+                Assert.AreEqual(fault switch { "access" => "AccessDenied", "status" => "PdhStatusC0000BC6", "type" => "PdhCounterTypeUnsupported", _ => "PdhCounterValueInvalid" }, rate.Reason);
+            }
+        }
+        Assert.IsFalse(PerformanceCounterSnapshot.IsSafeReason("PdhStatusC:\\secret"));
+        Assert.IsFalse(PerformanceCounterSnapshot.IsSafeReason("PdhStatusc0000bc6"));
+    }
+
+    private sealed class OverviewRateApi : IPdhArrayApi
+    {
+        internal string Fault { get; set; } = "zero";
+        public uint Open(out nint query) { query = 1; return 0; }
+        public uint Close(nint query) => 0;
+        public uint AddEnglish(nint query, string path, out nint counter)
+        { counter = path.Contains("(_Total)", StringComparison.Ordinal) ? 2 : 0; return counter == 0 ? 1u : 0; }
+        public uint Add(nint query, string path, out nint counter) => AddEnglish(query, path, out counter);
+        public uint Collect(nint query) => 0;
+        public uint Value(nint counter, out uint type, out PdhFormattedValue value)
+        { type = Fault == "type" ? 0u : 0x10410500u; value = new() { Status = Fault == "status" ? 0xC0000BC6u : 0, Value = Fault == "nan" ? double.NaN : 0 }; return Fault == "access" ? 5u : 0; }
+        public uint Info(nint counter, byte[]? buffer, ref uint bytes, out nuint address) { address = 0; return 1; }
+        public uint Expand(string path, byte[]? buffer, ref uint characters) => 1;
+        public uint Remove(nint counter) => 0;
+        public uint ReadArray(nint counter, byte[] buffer, ref uint bytes, out uint count, out ulong address) { count = 0; address = 0; return 1; }
     }
 
     private sealed class PhysicalDiskApi : FakeApi, IPdhArrayApi

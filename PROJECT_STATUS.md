@@ -1,5 +1,32 @@
 # Nexalyt — current progress
 
+## RC.4 pre-pilot hardening — 29/11/2026
+
+Owner requested the fixable release priorities before the second-Windows pilot.
+Product version is1.0.0-rc.4, EXE/file version1.0.0.4; no Stable tag/publication.
+Support journals now preserve malformed/newer/conflicting files instead of resetting
+receipts and quotas. Atomic writes are reopened and byte-verified; a collapsed delivery
+history exposes persisted acceptance/unknown/rejection without provider branding.
+No automatic send/retry or change to the reviewed HTTPS sender/consent/quota policy.
+
+Existing worker failure stages and disk-counter quality/status codes are projected into
+filtered optional diagnostics, with fixed allowlists and no raw paths/messages.
+Missing disk rates now retain their exact bounded native status; zero remains measured,
+invalid values remain null, and missing-only snapshots are unavailable. This improves
+diagnosis, not a claim that every hardware sensor can be supported. No added collector,
+native API, polling cadence, topology permission or guard relaxation.
+
+Recording open/save and support attachment/ZIP dialogs have separate Windows dialog
+identities; recording/ZIP default to Documents rather than an unrelated remembered
+log folder. Recording replay/outcome localization is completed for the touched flow.
+Evidence and final installer results follow in docs/PHASE07-RELEASE.md. Earlier receipt
+retention and actual export gaps are not retroactively marked passed by fixtures.
+
+Remaining release boundary: owner pilot on a second Windows11x64 PC without developer
+tools, unsigned publisher warnings, firmware/driver-specific unsupported sensors,
+unqualified long endurance/hardware rendering configurations. Do not promise universal
+sensor availability, proven performance gains, or publication before owner approval.
+
 ## RC.3 support and portable-sensor final review — 29/11/2026
 
 Current implementation advances to1.0.0-rc.3 and public contact

@@ -1563,5 +1563,11 @@
   "Đã chuẩn bị lỗi và nhật ký đã lọc. Bấm Gửi báo cáo nếu bạn đồng ý.": "Error details and a filtered log are ready. Select Send report if you agree.",
   "Chưa có giới hạn công suất để xác minh": "No power limit is available for validation",
   "Nguồn trả số đo ngoài giới hạn; đã loại bỏ": "The source returned an out-of-range reading; it was excluded",
-  "Nguồn chưa trả số đo; chưa xác định hỗ trợ phần cứng": "No reading from the source yet; hardware support is undetermined"
+  "Nguồn chưa trả số đo; chưa xác định hỗ trợ phần cứng": "No reading from the source yet; hardware support is undetermined",
+  "Lịch sử gửi": "Delivery history",
+  "Không đọc được nhật ký gửi. Dữ liệu cũ được giữ nguyên; bạn có thể lưu ZIP.": "Delivery history is unavailable. Existing data is preserved; you can save a ZIP.",
+  "Chưa có biên nhận gửi được lưu trên máy.": "No delivery receipts are stored on this computer.",
+  "Bị từ chối": "Rejected",
+  "Đã dừng theo yêu cầu": "Stopped by user",
+  "Mẫu đã ghi {0}/{1} — {2} UTC. Giữ nguyên chất lượng nguồn; đây là dữ liệu đã ghi, không phải Live.": "Historical sample {0}/{1} — {2} UTC. Source quality is retained; these values are historical, not Live."
 }

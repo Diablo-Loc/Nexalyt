@@ -27,6 +27,7 @@ internal sealed class SupportSession : IDisposable
     internal bool PreviousInterrupted { get; private set; }
     internal bool Available => _marker is not null;
     internal IReadOnlyList<SupportEvent> Events { get { lock (_gate) { return _events.ToArray(); } } }
+    internal IReadOnlyList<SupportDelivery> Deliveries { get { lock (_gate) { return _deliveries.ToArray(); } } }
     internal IReadOnlyList<SupportIncident> Incidents { get { lock (_gate) { return _incidents.ToArray(); } } }
     internal static void StartProduct() => Current = Start(AppPreferences.DirectoryPath);
     internal static SupportSession Start(string directory)
@@ -40,32 +41,29 @@ internal sealed class SupportSession : IDisposable
             var leasePath = Path.Combine(directory, "support-session-v1.lock"); LiveChartPreferences.RejectRedirectedPath(leasePath);
             result._marker = new FileStream(leasePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
             using var previousFile = File.Exists(path) ? File.OpenRead(path) : null;
-            if (previousFile?.Length is > 0 and <= 65536)
+            if (previousFile is not null)
             {
-                try
+                if (previousFile.Length is < 2 or > 65536) { throw new InvalidDataException("SupportJournalInvalid"); }
+                var old = JsonSerializer.Deserialize<SupportState>(previousFile);
+                // Never erase receipts, quotas or crash evidence by resetting an
+                // unreadable/newer/conflicting journal to an empty session.
+                if (!Valid(old)) { throw new InvalidDataException("SupportJournalInvalid"); }
+                result.PreviousInterrupted = old is { State: "running" or "fault" };
+                if (old is not null)
                 {
-                    var old = JsonSerializer.Deserialize<SupportState>(previousFile);
-                    result.PreviousInterrupted = old is { Schema: 1 or 2, State: "running" or "fault" };
-                    if (old is { Schema: 1 or 2 })
-                    {
-                        if (old.Events is { Length: <= 32 } previous)
-                        { result._events.AddRange(previous.Where(e => e is not null && Allowed(e.Code)).TakeLast(16)); }
-                        if (old.Incidents is { Length: <= 8 } incidents)
-                        { result._incidents.AddRange(incidents.Where(i => i is not null && i.Valid).DistinctBy(i => i.Id)); }
-                        if (old.Deliveries is { Length: <= 32 } deliveries)
-                        { result._deliveries.AddRange(deliveries.Where(d => d is not null && d.Valid).DistinctBy(d => d.Key)); }
-                        if (old.Attempts is { Length: <= 5 }) { result._attempts.AddRange(old.Attempts); }
-                        result._retryAfter = old.RetryAfterUtc;
-                    }
+                    result._events.AddRange(old.Events.TakeLast(16));
+                    if (old.Incidents is { } incidents) { result._incidents.AddRange(incidents); }
+                    if (old.Deliveries is { } deliveries) { result._deliveries.AddRange(deliveries); }
+                    if (old.Attempts is { } attempts) { result._attempts.AddRange(attempts); }
+                    result._retryAfter = old.RetryAfterUtc;
                 }
-                catch (JsonException) { /* Invalid marker is unknown, not proof of a crash. */ }
             }
             previousFile?.Dispose();
             if (result.PreviousInterrupted && !result._incidents.Any(i => i.Category == "app-crash" && i.Disposition != "sent"))
             { result.AddIncident(SupportIncident.Create("previous-interrupted", null, DateTimeOffset.UtcNow)); }
             result.Record("opened");
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or JsonException)
         { result._marker?.Dispose(); result._marker = null; }
         return result;
     }
@@ -163,11 +161,21 @@ internal sealed class SupportSession : IDisposable
             var pending = Path.Combine(Path.GetDirectoryName(_statePath!)!, Guid.NewGuid().ToString("N") + ".tmp");
             using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { stream.Write(bytes); stream.Flush(true); }
-            LiveChartPreferences.RejectRedirectedPath(_statePath!); File.Move(pending, _statePath!, true); return true;
+            LiveChartPreferences.RejectRedirectedPath(_statePath!); File.Move(pending, _statePath!, true);
+            using var check = new FileStream(_statePath!, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (check.Length != bytes.Length) { throw new InvalidDataException("SupportJournalVerificationFailed"); }
+            var verified = new byte[bytes.Length]; check.ReadExactly(verified);
+            if (!verified.AsSpan().SequenceEqual(bytes)) { throw new InvalidDataException("SupportJournalVerificationFailed"); }
+            return true;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         { _marker.Dispose(); _marker = null; return false; }
     }
+    private static bool Valid(SupportState? state) => state is { Schema: 1 or 2, State: "running" or "closed" or "fault", Events.Length: <= 32 } &&
+        state.Events.All(e => e is not null && Allowed(e.Code)) &&
+        (state.Incidents is null || state.Incidents.Length <= 8 && state.Incidents.All(i => i is not null && i.Valid) && state.Incidents.Select(i => i.Id).Distinct().Count() == state.Incidents.Length) &&
+        (state.Deliveries is null || state.Deliveries.Length <= 32 && state.Deliveries.All(d => d is not null && d.Valid) && state.Deliveries.Select(d => d.Key).Distinct().Count() == state.Deliveries.Length) &&
+        (state.Attempts is null || state.Attempts.Length <= 5);
     private static bool Allowed(string? code) => code is "opened" or "closed" or "unhandled" or "background-error" or "live-interrupted" or "close-pending";
     public void Dispose() { lock (_gate) { _marker?.Dispose(); _marker = null; } }
 }

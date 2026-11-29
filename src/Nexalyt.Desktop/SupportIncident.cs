@@ -50,6 +50,6 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
 
 internal sealed record SupportDelivery(string Key, string ReportId, string State, DateTimeOffset Utc)
 {
-    internal bool Valid => Key is { Length: 64 } && Key.All(char.IsAsciiHexDigit) && Guid.TryParseExact(ReportId, "N", out _) &&
+    internal bool Valid => Key is { Length: 64 } && Key.All(char.IsAsciiHexDigit) && Guid.TryParseExact(ReportId, "N", out var id) && id != Guid.Empty &&
         State is "sending" or "unknown" or "accepted" or "rejected";
 }

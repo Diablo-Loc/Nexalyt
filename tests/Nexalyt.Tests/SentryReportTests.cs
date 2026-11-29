@@ -303,6 +303,66 @@ public sealed class SentryReportTests
         Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)view.FindName("ComposeGrid")).Visibility);
     }
 
+    [TestMethod]
+    public void ReceiptsSurviveLifecycleEventsAndDoNotResetQuotaAfterReopen()
+    {
+        using var owned = new OwnedSession();
+        var now = DateTimeOffset.UtcNow;
+        var key = new string('A', 64); var id = Guid.NewGuid().ToString("N");
+        Assert.AreEqual("Reserved", owned.Session.Reserve(key, id, now));
+        Assert.IsTrue(owned.Session.Complete(key, id, "accepted", now));
+        owned.Session.Record("live-interrupted"); owned.Session.Capture("background-error");
+        owned.Session.Record("closed"); owned.Reopen();
+        Assert.IsTrue(owned.Session.Available);
+        Assert.AreEqual(id, owned.Session.Deliveries.Single().ReportId);
+        Assert.AreEqual("accepted", owned.Session.Deliveries.Single().State);
+        Assert.AreEqual("AlreadyAccepted", owned.Session.Reserve(key, Guid.NewGuid().ToString("N"), now.AddMinutes(2)));
+        Assert.AreEqual("RateLimited", owned.Session.Reserve(new string('B', 64), Guid.NewGuid().ToString("N"), now.AddSeconds(30)));
+        using var concurrent = SupportSession.Start(owned.Root.FullName);
+        Assert.IsFalse(concurrent.Available);
+        owned.Session.Record("closed"); owned.Reopen();
+        Assert.HasCount(1, owned.Session.Deliveries);
+    }
+
+    [TestMethod]
+    public void UnreadableFutureOrConflictingJournalIsPreservedWithoutQuotaReset()
+    {
+        var receipt = new SupportDelivery(new string('A', 64), Guid.NewGuid().ToString("N"), "accepted", DateTimeOffset.UtcNow);
+        var valid = new SupportState(2, "closed", []) { Deliveries = [receipt] };
+        var cases = new[] { "{", "", new string('x', 65537), JsonSerializer.Serialize(valid with { Schema = 3 }),
+            JsonSerializer.Serialize(valid with { Deliveries = [receipt, receipt] }),
+            JsonSerializer.Serialize(valid with { Deliveries = [receipt with { ReportId = Guid.Empty.ToString("N") }] }),
+            JsonSerializer.Serialize(valid with { Events = null! }) };
+        foreach (var text in cases)
+        {
+            var root = Directory.CreateTempSubdirectory("Nexalyt-owned-invalid-receipt-");
+            try
+            {
+                var path = Path.Combine(root.FullName, "support-session-v1.json");
+                var original = Encoding.UTF8.GetBytes(text); File.WriteAllBytes(path, original);
+                using var session = SupportSession.Start(root.FullName);
+                Assert.IsFalse(session.Available);
+                session.Record("closed"); session.Capture("background-error");
+                Assert.AreEqual("StorageUnavailable", session.Reserve(receipt.Key, receipt.ReportId, DateTimeOffset.UtcNow));
+                CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
+            }
+            finally { root.Delete(true); }
+        }
+    }
+
+    [TestMethod]
+    public void SourceFailureProjectionKeepsOnlyFixedCodesAndNoRawPrivateValues()
+    {
+        var sources = SupportSourceState.Sanitize(new("Interrupted", "Failed", 0, false)
+        { LiveFailureStage = "RequestExchange", LiveFailureCause = "DeadlineExceeded", WorkerStage = "PerformanceCounters", DiskRead = "PdhStatusC0000BC6", DiskWrite = "Measured" });
+        Assert.AreEqual("DeadlineExceeded", sources.LiveFailureCause);
+        Assert.AreEqual("PdhStatusC0000BC6", sources.DiskRead);
+        var scrubbed = SupportSourceState.Sanitize(sources with
+        { LiveFailureStage = @"C:\Users\PRIVATE", LiveFailureCause = "SECRET", WorkerStage = "PRIVATE", DiskRead = "PdhStatusPRIVATE!", DiskWrite = "username" });
+        Assert.IsNull(scrubbed.LiveFailureStage); Assert.IsNull(scrubbed.LiveFailureCause);
+        Assert.IsNull(scrubbed.WorkerStage); Assert.IsNull(scrubbed.DiskRead); Assert.IsNull(scrubbed.DiskWrite);
+    }
+
     private static List<(string Type, byte[] Bytes)> ReadItems(byte[] envelope)
     {
         var position = Array.IndexOf(envelope, (byte)10) + 1;

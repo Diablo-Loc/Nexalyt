@@ -34,6 +34,7 @@
      <TextBlock Text="Mã báo cáo" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="0,0,0,7"/>
      <DockPanel><Button Content="Sao chép mã" Click="CopyReceipt" DockPanel.Dock="Right" Style="{DynamicResource Nexalyt.ActionButton}" Margin="8,0,0,0"/><TextBox x:Name="ReceiptText" IsReadOnly="True" VerticalContentAlignment="Center" Padding="10" FontFamily="Consolas" AutomationProperties.Name="Mã báo cáo đã gửi"/></DockPanel>
     </StackPanel></Border>
+    <Expander Header="Lịch sử gửi" Style="{DynamicResource Nexalyt.AdvancedDetails}" Margin="0,14,0,0"><TextBox x:Name="DeliveryHistory" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="130" VerticalScrollBarVisibility="Auto" Padding="10" AutomationProperties.Name="Biên nhận gửi đã lưu trên máy"/></Expander>
     <TextBlock x:Name="SupportContact" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap" FontSize="12" Margin="0,16,0,0"/>
    </StackPanel>
   </ScrollViewer>

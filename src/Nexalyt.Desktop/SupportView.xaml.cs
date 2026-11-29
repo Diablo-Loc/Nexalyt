@@ -25,12 +25,21 @@ public partial class SupportView : UserControl
         ConnectionStatus.Text = UiText.Translate(SentryReportClient.Destination is null
             ? "Kênh hỗ trợ trực tuyến chưa sẵn sàng. Bạn vẫn có thể lưu bản sao."
             : "Mô tả vấn đề hoặc chia sẻ ý tưởng của bạn.");
-        Loaded += (_, _) => RefreshIncidents(); Unloaded += (_, _) => _cancelSend?.Invoke();
+        Loaded += (_, _) => { RefreshIncidents(); RefreshDeliveries(); }; Unloaded += (_, _) => _cancelSend?.Invoke();
         SupportContact.Text = ReleaseDistribution.Contact.Publisher + " · " + ReleaseDistribution.Contact.Email;
         PreviousState.Visibility = SupportSession.Current?.PreviousInterrupted == true || SupportSession.Current?.Available != true ? Visibility.Visible : Visibility.Collapsed;
         PreviousState.Text = UiText.Translate(SupportSession.Current?.PreviousInterrupted == true
             ? "Phiên trước không ghi nhận đóng bình thường. Có thể do lỗi, mất điện hoặc bị kết thúc; chưa xác định nguyên nhân. Không tự chạy lại dọn hay sửa Windows."
             : SupportSession.Current?.Available == true ? "Nhật ký tối thiểu được lưu cục bộ. Chỉ xuất khi bạn chủ động chọn." : "Nhật ký cục bộ chưa khả dụng; bạn vẫn có thể mô tả và xuất phản hồi.");
+    }
+    private void RefreshDeliveries()
+    {
+        var session = SupportSession.Current;
+        DeliveryHistory.Text = session?.Available != true ? UiText.Translate("Không đọc được nhật ký gửi. Dữ liệu cũ được giữ nguyên; bạn có thể lưu ZIP.")
+            : session.Deliveries.Count == 0 ? UiText.Translate("Chưa có biên nhận gửi được lưu trên máy.")
+            : string.Join(Environment.NewLine, session.Deliveries.Reverse().Select(delivery =>
+                delivery.Utc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.CurrentCulture) + " · " +
+                UiText.Translate(delivery.State switch { "accepted" => "Đã gửi", "rejected" => "Bị từ chối", _ => "Chưa xác nhận" }) + " · " + delivery.ReportId));
     }
     private void Changed(object sender, RoutedEventArgs args)
     {
@@ -96,7 +105,8 @@ public partial class SupportView : UserControl
     private void EditReport(object sender, RoutedEventArgs args) { Changed(sender, args); SupportScroll.ScrollToTop(); Description.Focus(); }
     private void AddAttachment(object sender, RoutedEventArgs args)
     {
-        var dialog = new OpenFileDialog { Title = UiText.Translate("Chọn ảnh hoặc log"), Multiselect = true, Filter = "Images and UTF-8 logs|*.png;*.jpg;*.jpeg;*.txt;*.log" };
+        var dialog = new OpenFileDialog { Title = UiText.Translate("Chọn ảnh hoặc log"), Multiselect = true, Filter = "Images and UTF-8 logs|*.png;*.jpg;*.jpeg;*.txt;*.log",
+            ClientGuid = new Guid("abda5f31-f5a4-4734-bd5f-8f8a13cc1d7a") };
         try
         {
             _preparedLog ??= SupportReport.PrepareLocalLog(AppPreferences.DirectoryPath, _incident);
@@ -168,6 +178,7 @@ public partial class SupportView : UserControl
     {
         if (_preview is not { } reviewed) { return; }
         var dialog = new SaveFileDialog { Title = UiText.Translate("Xuất gói báo cáo"), Filter = "ZIP report (*.zip)|*.zip", DefaultExt = ".zip",
+            ClientGuid = new Guid("ee57c6f6-9cca-4e2f-b888-70f0bf254c58"), InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             FileName = "Nexalyt-report-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture), OverwritePrompt = true };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
         ExportButton.IsEnabled = false;
@@ -224,6 +235,7 @@ public partial class SupportView : UserControl
                 : "Cảm ơn bạn. Hệ thống đã xác nhận tiếp nhận báo cáo.");
         }
         RenderPhase();
+        RefreshDeliveries();
     }
     private void CopyReceipt(object sender, RoutedEventArgs args)
     {

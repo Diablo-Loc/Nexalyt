@@ -1,5 +1,33 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## RC.4 pre-pilot hardening — 29/11/2026
+
+Release scope remains a Windows11x64 owner pilot before Stable. No publication,
+push, product tag, Windows repair/cleanup/tuning or driver upgrade in this review.
+Version1.0.0-rc.4 / file1.0.0.4 is derived from Directory.Build.props in app, EXEs
+and installer; bundled runtime/worker/helper/icon and the reviewed reporting endpoint
+remain present. Public support remains nexalyt.support@gmail.com.
+
+Implemented: preserve invalid/newer/conflicting support journals without erasing
+receipts/quotas; reopen and byte-check committed journal writes; compact persisted
+delivery history; fixed privacy-projected Live/disk failure codes. Disk missing rows
+are explicit null/unavailable or invalid, measured0 stays0, and only measured rows
+give a measured source quality. No new hardware reader/API or guard relaxation.
+Recording dialogs have independent state and Documents defaults; touched replay
+status strings are localized without rewriting historical files or native output.
+
+The shell reference Get-Counter could read both aggregate physical disk rates on
+this host. That is a different context, not proof of matching app readings or a
+hardware portability qualification. Exact current EXE/installer observations and
+SHA follow below when available. Earlier synthetic Dashboard event remains verified;
+new fixture receipts are not claimed as real online delivery.
+
+RC.4 code checks: focused136passed; final safe Release suite1209passed/0failed/0skipped
+(one explicit real inactive Power Plan mutation test is outside this run). Locked
+restore, source361/preflight, tooling/native-boundary42 and packaging27 pass. Initial
+compile/test failures and corrected evidence remain in artifacts/phase07-rc4-review;
+no failed test was removed, no native source pin or timeout was relaxed.
+
 ## RC.3 support and cross-machine review — 29/11/2026
 
 Public contact is nexalyt.support@gmail.com throughout About, Support, installer and

@@ -912,6 +912,10 @@ public partial class MainWindow : Window
         RefreshActivity();
         TickSupportPrompt();
         SupportSourceState.UpdateLive(_viewModel.LiveIndicator, _viewModel.OverviewGpuTemperatureState);
+        string? DiskState(Nexalyt.Contracts.PerformanceCounterKind kind) => _viewModel.LiveIndicator == "Live" &&
+            _viewModel.CounterRows.FirstOrDefault(row => row.Observation.Kind == kind) is { } row
+                ? row.Observation.Measurement.Value is not null ? "Measured" : row.Observation.Measurement.Reason : null;
+        SupportSourceState.UpdateDisks(DiskState(Nexalyt.Contracts.PerformanceCounterKind.OverviewDiskRead), DiskState(Nexalyt.Contracts.PerformanceCounterKind.OverviewDiskWrite));
         _viewModel.UpdateRecordingClock();
         _viewModel.ExpireDiagnostics();
         var presentNow = PresentNow();
