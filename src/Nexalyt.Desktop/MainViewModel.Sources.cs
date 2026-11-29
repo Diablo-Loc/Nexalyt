@@ -247,7 +247,7 @@ public sealed partial class MainViewModel
         }
     }
     public double? OverviewGpuLoadValue => SelectedOverviewGpu.PortableDevice is not null
-        ? PortableGpuValue(SelectedPortableGpuSensors, "Load", "GPU Core") : OverviewGpu?.Observation.Measurement.Value;
+        ? PortableGpuLoad(SelectedPortableGpuSensors) : OverviewGpu?.Observation.Measurement.Value;
     public string OverviewGpuLoadText => OverviewGpuLoadValue is { } value ? FormatMetricNumber(value) : "N/A";
     public string OverviewGpuStatus => SelectedOverviewGpu.Label;
     private IReadOnlyList<MetricObservation> _intelUhdReadings = [];
@@ -302,13 +302,13 @@ public sealed partial class MainViewModel
         : SelectedOverviewGpu.Key.StartsWith("pending-", StringComparison.Ordinal)
         ? "Tên do Windows báo. Chưa có số đo gắn với tên này."
         : "Mỗi số đo thuộc adapter do nguồn này báo. Tải Windows là tải engine cao nhất. Trạng thái ngủ chưa xác định.";
-    public string OverviewGpuMemoryLabel => SelectedOverviewGpu.PortableDevice is not null ? "Bộ nhớ GPU · nguồn LHM · GiB"
+    public string OverviewGpuMemoryLabel => SelectedOverviewGpu.PortableDevice is not null ? PortableGpuMemory.Label
         : SelectedOverviewGpu.UsesNvml ? "VRAM dùng / tổng"
         : UseDxCoreDedicatedCapacity ? (PdhDedicatedUsed is null ? "Bộ nhớ riêng · Tổng" : "VRAM dùng / tổng")
         : DxCoreSharedUsed is not null ? (DxCoreSharedCapacity is null ? "RAM chung đang dùng" : "RAM chung dùng / tối đa")
         : DxCoreSharedCapacity is not null ? "RAM chung tối đa" : "Bộ nhớ GPU";
     public string OverviewGpuMemory => SelectedOverviewGpu.PortableDevice is not null
-        ? FormatPair(PortableGpuValue(SelectedPortableGpuSensors, "SmallData", "GPU Memory Used"), PortableGpuValue(SelectedPortableGpuSensors, "SmallData", "GPU Memory Total"), "GiB", 1024)
+        ? FormatPair(PortableGpuMemory.Used, PortableGpuMemory.Total, "GiB", 1024)
         : SelectedOverviewGpu.UsesNvml
         ? FormatPair(GpuValue(PerformanceCounterKind.NvidiaMemoryUsed), GpuValue(PerformanceCounterKind.NvidiaMemoryTotal), "GiB", 1073741824d)
         : UseDxCoreDedicatedCapacity ? PdhDedicatedUsed is { } dedicated

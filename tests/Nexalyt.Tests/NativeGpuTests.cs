@@ -34,6 +34,24 @@ public sealed class NativeGpuTests
     }
 
     [TestMethod]
+    public async Task IntelPortableEngineLoadAndSharedMemoryStayOnTheirOwnSource()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        var sensor = new PortableSensorValue("/gpu-intel-integrated/owned", "Owned Intel fixture", "Load", "3D", "3d", 3);
+        model.PresentPortableSensors(new(0, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 32 * 1024 * 1024, true, "Ready",
+            [sensor, sensor with { Name = "Copy", Id = "copy", Value = 8 },
+                sensor with { Kind = "SmallData", Name = "D3D Shared Memory Used", Id = "used", Value = 512 },
+                sensor with { Kind = "SmallData", Name = "D3D Shared Memory Total", Id = "total", Value = 8192 }]));
+        model.SelectedOverviewGpuKey = model.OverviewGpuChoices.Single(choice => choice.PortableDevice == sensor.Device).Key;
+        Assert.AreEqual(8d, model.OverviewGpuLoadValue);
+        Assert.AreEqual("0.5 / 8 GiB", model.OverviewGpuMemory);
+        StringAssert.Contains(model.OverviewGpuMemoryLabel, "RAM chung");
+        Assert.AreEqual("N/A", model.OverviewGpuTemperature);
+        Assert.IsNull(MainViewModel.PortableGpuLoad([sensor, sensor with { Device = "/gpu-intel-integrated/other", Value = 99 }]));
+    }
+
+    [TestMethod]
     public async Task OverviewDisplaysMappedNvapiTemperatureWhenNvmlHasNoTemperatureRow()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource(nvapiTemperature: true));

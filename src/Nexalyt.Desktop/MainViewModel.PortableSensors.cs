@@ -33,9 +33,38 @@ public sealed partial class MainViewModel
         // The caller supplies one exact source device. Never choose between duplicate channels.
         return matches.Length == 1 && PortableSensorProtocol.ValidValue(kind, matches[0].Value) ? matches[0].Value : null;
     }
+    internal static double? PortableGpuLoad(IEnumerable<PortableSensorValue> source)
+    {
+        var sensors = source.ToArray();
+        if (sensors.Select(s => s.Device).Distinct().Count() != 1) { return null; }
+        var core = PortableGpuValue(sensors, "Load", "GPU Core");
+        if (core is not null) { return core; }
+        // The pinned Intel integrated implementation exposes D3D engine nodes, not
+        // a channel called GPU Core. These nodes belong to this one source device.
+        if (sensors.Length == 0 ||
+            !sensors[0].Device.StartsWith("/gpu-intel-integrated/", StringComparison.Ordinal)) { return null; }
+        return sensors.Where(s => s.Kind == "Load" && s.Value is not null && PortableSensorProtocol.ValidValue("Load", s.Value))
+            .Select(s => s.Value).DefaultIfEmpty().Max();
+    }
+    private (double? Used, double? Total, string Label) PortableGpuMemory
+    {
+        get
+        {
+            foreach (var (used, total, label) in new[] { ("GPU Memory Used", "GPU Memory Total", "VRAM dùng / tổng · LHM"),
+                ("D3D Dedicated Memory Used", "D3D Dedicated Memory Total", "VRAM dùng / tổng · LHM"),
+                ("D3D Shared Memory Used", "D3D Shared Memory Total", "RAM chung dùng / tối đa · LHM") })
+            {
+                var capacity = PortableGpuValue(SelectedPortableGpuSensors, "SmallData", total);
+                if (capacity is not > 0) { continue; }
+                var value = PortableGpuValue(SelectedPortableGpuSensors, "SmallData", used);
+                return (value >= 0 && value <= capacity ? value : null, capacity, label);
+            }
+            return (null, null, "Bộ nhớ GPU · nguồn LHM");
+        }
+    }
     private string PortableGpuText(string kind, string name, string unit) => PortableGpuValue(SelectedPortableGpuSensors, kind, name) is { } value
         ? $"{FormatMetricNumber(value)} {unit}" : "N/A";
-    private static string PortableGpuHint => "LibreHardwareMonitor 0.9.6 · thiết bị của nguồn cảm biến đang chọn. Không ghép theo tên/thứ tự với adapter Windows hoặc phiên game. Công suất thiếu giới hạn xác minh giữ N/A.";
+    private static string PortableGpuHint => "LibreHardwareMonitor 0.9.6 · thiết bị của nguồn cảm biến đang chọn. Intel tích hợp: tải engine D3D cao nhất. Không ghép theo tên/thứ tự với adapter Windows hoặc phiên game. Công suất thiếu giới hạn xác minh giữ N/A.";
     private void AddPortableGpuChoices(List<OverviewGpuChoice> choices)
     {
         var nativeNvidia = choices.Any(choice => choice.UsesNvml);
