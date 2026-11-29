@@ -9,6 +9,8 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
     int HResult, string[] Frames, DateTimeOffset FirstUtc, DateTimeOffset LastUtc, string Version,
     int Count = 1, string Disposition = "pending", DateTimeOffset? RemindUtc = null)
 {
+    // Frozen safe source state belongs to the failure, not the next launch's sensors.
+    public SupportSources? SourcesAtFailure { get; init; }
     public string Summary => UiText.Translate(Category switch
     {
         "app-crash" => "Nexalyt gặp lỗi không thể tiếp tục",
@@ -42,7 +44,7 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
             category + "|" + type + "|" + error?.HResult + "|" + string.Join('|', frames) + "|" + version)));
         var value = new SupportIncident(Guid.NewGuid().ToString("N"), fingerprint, category, type, error?.HResult ?? 0, frames, now, now, version);
         if (!value.Valid) { throw new ArgumentException("SupportIncidentInvalid", nameof(category)); }
-        return value;
+        return value with { SourcesAtFailure = SupportSourceState.Sanitize(SupportSourceState.Current) };
     }
 }
 

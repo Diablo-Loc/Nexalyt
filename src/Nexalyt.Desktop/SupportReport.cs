@@ -58,7 +58,8 @@ internal static class SupportReport
         { throw new ArgumentException("SupportReportInvalid"); }
         var filtered = Redact(description);
         if (Encoding.UTF8.GetByteCount(filtered) > 7000) { throw new ArgumentException("SupportDescriptionByteLimit", nameof(description)); }
-        var includedIncident = diagnostics && incident is { Valid: true } ? incident : null;
+        var includedIncident = diagnostics && incident is { Valid: true }
+            ? incident with { SourcesAtFailure = incident.SourcesAtFailure is { } sources ? SupportSourceState.Sanitize(sources) : null } : null;
         var key = ContentKey(kind, filtered, ReleaseDistribution.CurrentVersion, includedIncident is null ? null : includedIncident.Id + ":" + includedIncident.Fingerprint, attachments.Select(a => Convert.ToHexString(SHA256.HashData(a.Bytes))));
         var reportId = SupportSession.Current?.Delivery(key)?.ReportId ?? Guid.NewGuid().ToString("N");
         var manifest = JsonSerializer.SerializeToUtf8Bytes(new
@@ -77,6 +78,16 @@ internal static class SupportReport
     }
     internal static string ContentKey(string kind, string description, string version, string? incident, IEnumerable<string> attachmentHashes) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { kind, description, version, incident, files = attachmentHashes.ToArray() })));
+    internal static SupportAttachment IncidentLog(SupportIncident incident, int number)
+    {
+        if (!incident.Valid || number is < 1 or > MaximumAttachments) { throw new ArgumentException("SupportIncidentInvalid", nameof(incident)); }
+        var safe = incident with { SourcesAtFailure = incident.SourcesAtFailure is { } sources ? SupportSourceState.Sanitize(sources) : null };
+        // Deterministic bytes keep retries tied to the same failure; no file picker,
+        // raw exception message, path, account, dump or device inventory is needed.
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { Schema = 1, Incident = safe }, Format);
+        if (bytes.Length > 16000) { throw new InvalidDataException("SupportIncidentLogLimit"); }
+        return new("Nexalyt-error.log", "attachment-" + number.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + ".log", bytes);
+    }
     internal static string Describe(SupportPackage package)
     {
         using var document = JsonDocument.Parse(package.Manifest); var root = document.RootElement;

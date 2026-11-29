@@ -41,7 +41,8 @@ internal static class PortableSensorProtocol
             // identity without rejecting the entire device or exposing a truncated alias.
             var device = sensor.Device.Length <= 100 ? sensor.Device : CanonicalDevice(sensor.Device);
             result.Add(sensor with { Device = device, Id = "lhm:" + digest, RawId = sensor.Id.Length <= 200 ? sensor.Id : null, Value = value,
-                Reason = powerWithoutReference ? "GpuPowerReferenceUnavailable" : null });
+                Reason = powerWithoutReference ? "GpuPowerReferenceUnavailable" : sensor.Value is null ? "SourceValueUnavailable"
+                    : value is null ? "SourceValueRejected" : null });
         }
         // Round-robin devices so a many-core CPU cannot fill the packet before GPU/board/storage.
         var devices = result.GroupBy(s => s.Device).Select(g => g.OrderBy(s => s.Kind is "Temperature" or "Power" ? 0 : 1).ToArray()).ToArray();
@@ -93,7 +94,7 @@ internal static class PortableSensorProtocol
             s is not null && s.Device is { Length: > 0 and <= 100 } && s.Hardware is { Length: > 0 and <= 160 } &&
             s.Name is { Length: > 0 and <= 100 } && s.Id is { Length: > 0 and <= 200 } &&
             (s.RawId is null || s.RawId.Length <= 200) &&
-            s.Reason is null or "GpuPowerReferenceUnavailable" &&
+            s.Reason is null or "GpuPowerReferenceUnavailable" or "SourceValueUnavailable" or "SourceValueRejected" &&
             ValidValue(s.Kind, s.Value)) &&
         frame.Sensors.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == frame.Sensors.Length;
 }

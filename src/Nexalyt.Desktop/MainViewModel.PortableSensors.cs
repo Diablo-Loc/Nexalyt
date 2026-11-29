@@ -67,9 +67,9 @@ public sealed partial class MainViewModel
     private static string PortableGpuHint => "LibreHardwareMonitor 0.9.6 · thiết bị của nguồn cảm biến đang chọn. Intel tích hợp: tải engine D3D cao nhất. Không ghép theo tên/thứ tự với adapter Windows hoặc phiên game. Công suất thiếu giới hạn xác minh giữ N/A.";
     private void AddPortableGpuChoices(List<OverviewGpuChoice> choices)
     {
-        var nativeNvidia = choices.Any(choice => choice.UsesNvml);
-        var portable = (PortableSensors?.Sensors ?? []).Where(sensor => sensor.Device.StartsWith("/gpu-", StringComparison.Ordinal) &&
-            (!nativeNvidia || !sensor.Device.StartsWith("/gpu-nvidia/", StringComparison.Ordinal)))
+        // One working NVML adapter must not hide every other NVIDIA source. Keep
+        // each portable device independently selectable; never join by vendor/index.
+        var portable = (PortableSensors?.Sensors ?? []).Where(sensor => sensor.Device.StartsWith("/gpu-", StringComparison.Ordinal))
             .GroupBy(sensor => sensor.Device, StringComparer.Ordinal).Take(16).Where(group => group.Select(s => s.Hardware).Distinct().Count() == 1)
             .Select(group => new OverviewGpuChoice("portable:" + group.Key, "", group.First().Hardware + " · LHM", false)
             { PortableDevice = group.Key }).ToArray();
@@ -138,7 +138,23 @@ public sealed partial class MainViewModel
             var row = AdvancedSensor(sensor.Name, sensor.Value, unit, "LibreHardwareMonitor 0.9.6 · " + (sensor.RawId ?? sensor.Id) +
                 (sensor.Reason == "GpuPowerReferenceUnavailable" ? " · Chưa có giới hạn công suất nguồn để xác minh; xem số đo NVML đã kiểm tra." : ""),
                 newSample, sensor.Id);
+            if (sensor.Value is null)
+            {
+                row = row with { Status = sensor.Reason switch
+                {
+                    "GpuPowerReferenceUnavailable" => "Chưa có giới hạn công suất để xác minh",
+                    "SourceValueRejected" => "Nguồn trả số đo ngoài giới hạn; đã loại bỏ",
+                    _ => "Nguồn chưa trả số đo; chưa xác định hỗ trợ phần cứng",
+                } };
+            }
             AddRow(groups, group, row);
+        }
+        foreach (var rows in groups.Where(group => group.Key.StartsWith("Bo mạch chủ", StringComparison.Ordinal)).Select(group => group.Value))
+        {
+            bool HasBoardReading(string kind) => frame.Sensors.Any(sensor => sensor.Device.StartsWith("/mainboard", StringComparison.Ordinal) &&
+                sensor.Kind == kind && sensor.Value is not null);
+            rows.RemoveAll(row => row.Current == "N/A" && row.Source == "Chưa có nguồn được xác minh" &&
+                (row.Name == "Nhiệt độ bo mạch" && HasBoardReading("Temperature") || row.Name == "Điện áp bo mạch" && HasBoardReading("Voltage")));
         }
         _presentedPortableSensors = frame;
     }

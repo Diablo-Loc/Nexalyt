@@ -12,6 +12,7 @@ public partial class MainWindow
         _experienceEnabled = true; _maintenance.PropertyChanged += TrackMaintenanceOrigin;
         UiText.AttachRoot(this); DashboardTabs.SelectionChanged += OnLocalizedNavigation;
         _viewModel.PropertyChanged += OnProductStateChanged; AppPreferences.Changed += ApplyProductPreferences; ApplyProductPreferences();
+        if (SupportSession.Current is { } support) { support.IncidentCaptured += OnSupportIncidentCaptured; }
     }
     private bool _loggedLiveFailure;
     private void OnLocalizedNavigation(object sender, SelectionChangedEventArgs args) => UiText.Schedule(this);
@@ -20,7 +21,7 @@ public partial class MainWindow
         if (args.PropertyName is nameof(MainViewModel.State) or nameof(MainViewModel.CanStopRecording) or nameof(MainViewModel.HasUnsavedSystemRecordings))
         { Dispatcher.BeginInvoke(() => { if (!_closing && LiveTab.IsSelected) { RefreshOverviewHome(); } }); }
         if (!_loggedLiveFailure && (args.PropertyName == nameof(MainViewModel.State) && _viewModel.State == DashboardState.Faulted || args.PropertyName == nameof(MainViewModel.GuardFailureDetails) && _viewModel.HasRetainedGuardFailure))
-        { _loggedLiveFailure = true; SupportSession.Current?.Record("live-interrupted"); SupportSession.Current?.Capture("live-interrupted"); }
+        { _loggedLiveFailure = true; SupportSourceState.UpdateLive("Giám sát bị gián đoạn"); SupportSession.Current?.Record("live-interrupted"); SupportSession.Current?.Capture("live-interrupted"); }
     }
     private void ApplyProductPreferences()
     {
@@ -62,18 +63,25 @@ public partial class MainWindow
     internal void OpenDetails() => DetailsTab.IsSelected = true;
     internal void OpenSupport() { ReportsTab.IsSelected = true; }
     internal bool SupportSendAllowed => !_maintenance.IsWorking && _gamingLabPage?.IsCapturing != true;
-    private bool _supportPromptShown;
+    private readonly HashSet<string> _supportPromptsShown = [];
+    private bool _supportPromptOpen;
+    private void OnSupportIncidentCaptured() => Dispatcher.BeginInvoke(() => { if (!_closing) { TickSupportPrompt(); } });
     private void TickSupportPrompt()
     {
-        if (!_experienceEnabled || !_loaded || _closing || _supportPromptShown || !IsActive || !IsEnabled ||
+        if (!_experienceEnabled || !_loaded || _closing || _supportPromptOpen || _supportPromptsShown.Count >= 3 || !IsActive || !IsEnabled ||
             WindowState == WindowState.Minimized || _maintenance.IsWorking || _gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording ||
-            SupportSession.Current?.PendingIncident(DateTimeOffset.UtcNow) is not { } incident) { return; }
-        _supportPromptShown = true;
-        var prompt = new SupportPrompt(this, incident); prompt.ShowDialog();
-        var disposition = prompt.Choice switch { SupportPromptChoice.Review => "review", SupportPromptChoice.Decline => "declined", _ => "deferred" };
-        SupportSession.Current.SetDisposition(incident.Id, disposition);
-        if (prompt.Choice != SupportPromptChoice.Review || _closing) { return; }
-        OpenSupport(); (ReportsTab.Content as SupportView)?.PrepareIncident(incident);
+            SupportSession.Current is not { } session) { return; }
+        var incident = session.Incidents.LastOrDefault(i => !_supportPromptsShown.Contains(i.Id) &&
+            i.Disposition is "pending" or "deferred" && (i.RemindUtc is null || i.RemindUtc <= DateTimeOffset.UtcNow));
+        if (incident is null) { return; }
+        _supportPromptOpen = true; _supportPromptsShown.Add(incident.Id);
+        try
+        {
+            var prompt = new SupportPrompt(this, incident); prompt.ShowDialog();
+            session.SetDisposition(incident.Id, prompt.Choice switch
+            { SupportPromptChoice.Sent => "sent", SupportPromptChoice.Decline => "declined", _ => "deferred" });
+        }
+        finally { _supportPromptOpen = false; }
     }
     internal void ExitProduct() => OnExitApplication(this, new RoutedEventArgs());
     private void OnExitApplication(object sender, RoutedEventArgs args) { _explicitExit = true; Close(); if (!_closing) { _explicitExit = false; } }

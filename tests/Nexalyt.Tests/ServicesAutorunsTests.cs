@@ -25,7 +25,7 @@ public sealed class ServicesAutorunsTests
     [TestMethod]
     public void SavedProfilesAreIndependentAndReloadedFromProtectedJournal()
     {
-        var root = Path.Combine(Path.GetTempPath(), "NXC-Fixture-ProfileTest-" + Guid.NewGuid().ToString("N"));
+        var root = SafeCleanerTests.CreateFixture();
         try
         {
             var owned = Owned; var row = new ServiceProfileEntry(owned.Name, owned.Fingerprint, "Configure", 4);

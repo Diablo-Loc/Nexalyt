@@ -8,7 +8,7 @@ function Assert-NexalytNativeSource {
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
     $portablePins = @{
         'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '07D26542B5E5803F0787A7F15099F86F1ABDABE7425EFCD1BD24DAA4497E2D00'
-        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'E33130A3E9289C7D3B3CA77D3666F260E2CD85B9A337D94FADFDE92297F02FB5'
+        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'B416AE45442C84A96B383640ED3DDBB05BF037AB97902E1D13B453C725D29408'
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'B5E77BC11E07EF6542B0048877F972BC975F7F632DA8C0A58CDB1417976A2C5A'
         'src/Nexalyt.Desktop/PortableSensorSession.cs' = '22BEE74FAA92D31AF606222DCB2BC99C5DA8766A272B23418342C4158045E88B'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'

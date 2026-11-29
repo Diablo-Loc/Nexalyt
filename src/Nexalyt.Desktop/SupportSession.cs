@@ -14,6 +14,7 @@ internal sealed record SupportState(int Schema, string State, SupportEvent[] Eve
 internal sealed class SupportSession : IDisposable
 {
     internal static SupportSession? Current { get; private set; }
+    internal event Action? IncidentCaptured;
     private FileStream? _marker;
     private string? _statePath;
     private readonly List<SupportEvent> _events = [];
@@ -91,6 +92,7 @@ internal sealed class SupportSession : IDisposable
                 AddIncident(SupportIncident.Create(category, error, DateTimeOffset.UtcNow));
                 Persist("running");
             }
+            IncidentCaptured?.Invoke();
         }
         catch (Exception failure) when (failure is not OutOfMemoryException and not StackOverflowException)
         { /* Reporting never throws into the product's failure path. */ }

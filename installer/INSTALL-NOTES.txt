@@ -16,4 +16,4 @@ Optional CPU/DIMM sensor modules require separately reviewed driver/module prere
 
 Updates: About > Check for updates, then open the official download page and run the newer installer after closing Nexalyt. If the developer has not yet configured/published a distribution channel, this is disclosed instead of reporting that the app is up-to-date.
 
-Support: Support & Feedback > describe > review > export ZIP > open support email. Attach the ZIP yourself. Nexalyt cannot confirm email delivery. Contact: Nguyễn Đăk Lộc, ndakloc@gmail.com.
+Support: Support & Feedback > describe > review > send directly with your consent. App errors prepare a filtered log; crashes invite you to report on next launch. Nothing is sent automatically. Only a matching server receipt confirms acceptance. ZIP export and email are fallbacks; Nexalyt cannot confirm manual email delivery. Contact: Nguyễn Đăk Lộc, nexalyt.support@gmail.com.

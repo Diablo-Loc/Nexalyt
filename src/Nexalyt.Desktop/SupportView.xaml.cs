@@ -15,6 +15,10 @@ public partial class SupportView : UserControl
     private Action? _cancelSend;
     private SupportAttachment? _selectedAttachment;
     private string? _preparedLog;
+    private bool _refreshingIncidents;
+    internal bool IncidentReportMode { get; set; }
+    internal bool IsSending => _sending;
+    internal event Action? DeliveryConfirmed;
     public SupportView()
     {
         InitializeComponent(); Attachments.ItemsSource = _files; ReviewAttachments.ItemsSource = _files;
@@ -45,7 +49,7 @@ public partial class SupportView : UserControl
         EditButton.Visibility = reviewed && !_accepted ? Visibility.Visible : Visibility.Collapsed; EditButton.IsEnabled = !_sending;
         SendButton.Visibility = reviewed && !_accepted ? Visibility.Visible : Visibility.Collapsed;
         SendButton.IsEnabled = reviewed && !_accepted && !_sending && SentryReportClient.Destination is not null;
-        PreviewButton.Visibility = !reviewed || _accepted ? Visibility.Visible : Visibility.Collapsed;
+        PreviewButton.Visibility = (!reviewed || _accepted) && !(IncidentReportMode && _accepted) ? Visibility.Visible : Visibility.Collapsed;
         PreviewButton.Content = UiText.Translate(_accepted ? "Báo cáo mới" : "Xem trước");
         PreviewButton.IsEnabled = !_sending && (_accepted || !string.IsNullOrWhiteSpace(Description.Text));
         SendProgress.Visibility = _sending ? Visibility.Visible : Visibility.Collapsed;
@@ -58,14 +62,19 @@ public partial class SupportView : UserControl
     }
     private void RefreshIncidents()
     {
-        var values = SupportSession.Current?.Incidents.Where(i => i.Disposition != "sent").Reverse().ToArray() ?? [];
-        IncidentChoice.ItemsSource = values;
-        IncidentPanel.Visibility = values.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (_incident is not null) { IncidentChoice.SelectedItem = values.FirstOrDefault(i => i.Id == _incident.Id); }
+        _refreshingIncidents = true;
+        try
+        {
+            var values = SupportSession.Current?.Incidents.Where(i => i.Disposition != "sent").Reverse().ToArray() ?? [];
+            IncidentChoice.ItemsSource = values;
+            IncidentPanel.Visibility = values.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_incident is not null) { IncidentChoice.SelectedItem = values.FirstOrDefault(i => i.Id == _incident.Id); }
+        }
+        finally { _refreshingIncidents = false; }
     }
     private void IncidentSelected(object sender, SelectionChangedEventArgs args)
-    { if (IncidentChoice.SelectedItem is SupportIncident incident) { PrepareIncident(incident); } }
-    internal void PrepareIncident(SupportIncident incident)
+    { if (!_refreshingIncidents && IncidentChoice.SelectedItem is SupportIncident incident) { PrepareIncident(incident); } }
+    internal void PrepareIncident(SupportIncident incident, bool readyToSend = false)
     {
         _incident = incident;
         _preparedLog = null;
@@ -75,6 +84,12 @@ public partial class SupportView : UserControl
         IncidentPanel.Visibility = Visibility.Visible; ClearIncidentButton.Visibility = Visibility.Visible;
         Changed(this, new RoutedEventArgs());
         PreviousState.Text = incident.Summary; PreviousState.Visibility = Visibility.Visible;
+        if (readyToSend)
+        {
+            _files.Clear(); _files.Add(SupportReport.IncidentLog(incident, 1));
+            Description.Text = incident.Summary;
+            Preview(this, new RoutedEventArgs());
+        }
     }
     private void ClearIncident(object sender, RoutedEventArgs args)
     { _incident = null; _preparedLog = null; IncidentChoice.SelectedIndex = -1; ClearIncidentButton.Visibility = Visibility.Collapsed; PreviousState.Visibility = Visibility.Collapsed; Changed(sender, args); }
@@ -164,7 +179,7 @@ public partial class SupportView : UserControl
     private async void Send(object sender, RoutedEventArgs args)
     {
         if (_sending || _accepted || _preview is not { } reviewed) { return; }
-        if (Window.GetWindow(this) is MainWindow { SupportSendAllowed: false })
+        if (Window.GetWindow(this) is MainWindow { SupportSendAllowed: false } or { Owner: MainWindow { SupportSendAllowed: false } })
         { Status.Text = UiText.Translate("Chờ tác vụ bảo trì hoặc benchmark kết thúc trước khi gửi báo cáo."); return; }
         _sending = true; using var stop = new CancellationTokenSource(); _cancelSend = stop.Cancel;
         RenderPhase(); Status.Text = UiText.Translate("Đang gửi báo cáo…");
@@ -173,6 +188,7 @@ public partial class SupportView : UserControl
             var result = await SentryReportClient.SendAsync(reviewed, true, SupportSession.Current, stop.Token);
             PresentDeliveryResult(result);
             if (_accepted && _incident is not null) { SupportSession.Current?.SetDisposition(_incident.Id, "sent"); }
+            if (_accepted) { DeliveryConfirmed?.Invoke(); }
         }
         finally
         {

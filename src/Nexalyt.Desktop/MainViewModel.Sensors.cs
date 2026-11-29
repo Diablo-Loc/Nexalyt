@@ -179,7 +179,7 @@ public sealed partial class MainViewModel
                 new(name, value is { } number ? Format(number) : "N/A", unit, "—", "—", "—", "Acer WMI",
                     value.HasValue ? $"Đo tại {acer.Captured.ToLocalTime():HH:mm:ss}" : "Firmware không công bố kênh", acer.Captured);
         }
-        else
+        else if (_acerSnapshotStatus is not null)
         {
             AddRow(groups, board, new("Tốc độ quạt", "N/A", "RPM", "—", "—", "—",
                 "Acer WMI", _acerSnapshotStatus ?? "Chưa có số đo quạt Acer.", null));
@@ -193,8 +193,13 @@ public sealed partial class MainViewModel
             "Invalid" => "PCH không trả đủ mẫu hợp lệ.",
             _ => _acerSnapshotStatus ?? "Nguồn HM770 tự đọc khi Advanced Live khởi động trên máy hỗ trợ.",
         };
-        AddRow(groups, board, new("PCH · Nhiệt độ chipset", _acerSensors?.PchTemperature is { } pch ? Format(pch) : "N/A",
-            "°C", "—", "—", "—", "Intel HM770 DTS · PawnIO", pchStatus, _acerSensors?.Captured));
+        // These channels belong only to an explicitly enabled, qualified legacy
+        // source. Do not advertise Acer/HM770 placeholders on arbitrary hardware.
+        if (_acerSensors is not null || _acerSnapshotStatus is not null)
+        {
+            AddRow(groups, board, new("PCH · Nhiệt độ chipset", _acerSensors?.PchTemperature is { } pch ? Format(pch) : "N/A",
+                "°C", "—", "—", "—", "Intel HM770 DTS · PawnIO", pchStatus, _acerSensors?.Captured));
+        }
         if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature))
         {
             AddRow(groups, board, new("ACPI · Nhiệt độ vùng do firmware báo", "N/A", "°C", "—", "—", "—",

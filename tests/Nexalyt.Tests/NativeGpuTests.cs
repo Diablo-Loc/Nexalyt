@@ -11,6 +11,36 @@ namespace Nexalyt.Tests;
 public sealed class NativeGpuTests
 {
     [TestMethod]
+    public async Task GenericHardwareDoesNotAdvertiseLegacyAcerChannelsOrDuplicateMissingBoardReadings()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        await model.LoadAsync(default); model.SetSensorPageVisible(true);
+        Assert.IsFalse(model.SensorGroups.SelectMany(group => group.Rows).Any(row => row.Source is "Acer WMI" or "Intel HM770 DTS · PawnIO"));
+        var sensor = new PortableSensorValue("/mainboard/owned", "Owned board fixture", "Temperature", "System", "board-temp", 39);
+        model.PresentPortableSensors(new(0, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 32 * 1024 * 1024, true, "Ready", [sensor]));
+        model.SetSensorPageVisible(false); model.SetSensorPageVisible(true);
+        var rows = model.SensorGroups.Where(group => group.Name.StartsWith("Bo mạch chủ", StringComparison.Ordinal)).SelectMany(group => group.Rows).ToArray();
+        Assert.IsTrue(rows.Any(row => row.Name == "System" && row.Current == "39"));
+        Assert.IsFalse(rows.Any(row => row.Name == "Nhiệt độ bo mạch" && row.Current == "N/A"));
+        Assert.IsTrue(rows.Any(row => row.Name == "Điện áp bo mạch" && row.Current == "N/A"));
+    }
+
+    [TestMethod]
+    public async Task OneNativeNvidiaAdapterDoesNotHideOtherPortableNvidiaDevices()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(nvapiTemperature: true));
+        await model.LoadAsync(default); model.FlushCounterPresentation();
+        var sensor = new PortableSensorValue("/gpu-nvidia/1", "Owned second GPU", "Temperature", "GPU Core", "second-temp", 63);
+        model.PresentPortableSensors(new(0, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 32 * 1024 * 1024, true, "Ready", [sensor]));
+        Assert.IsTrue(model.OverviewGpuChoices.Any(choice => choice.UsesNvml));
+        var choice = model.OverviewGpuChoices.Single(choice => choice.PortableDevice == sensor.Device);
+        model.SelectedOverviewGpuKey = choice.Key;
+        Assert.AreEqual("63 °C", model.OverviewGpuTemperature);
+        Assert.AreEqual("N/A", model.OverviewGpuPower);
+        Assert.AreEqual("N/A", model.OverviewGpuClock);
+    }
+
+    [TestMethod]
     public async Task PortableGpuIsASeparateCompleteSourceAndNeverBorrowsNativeAdapterValues()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource(nvapiTemperature: true));
@@ -284,7 +314,7 @@ public sealed class NativeGpuTests
         Assert.AreSame(temperature, cpu.Categories.Single(category => category.Name == "Nhiệt độ").Readings.Single());
         Assert.AreEqual("56 °C", temperature.Reading.CurrentWithUnit);
         var board = model.SensorGroups.Single(group => group.Name.StartsWith("Bo mạch chủ", StringComparison.Ordinal));
-        Assert.IsTrue(board.Categories.Any(category => category.Name == "Chipset · PCH"));
+        Assert.IsFalse(board.Categories.Any(category => category.Name == "Chipset · PCH"), "No qualified chipset source was supplied.");
         Assert.IsTrue(board.Categories.Any(category => category.Name == "Vùng nhiệt · ACPI"));
         Assert.HasCount(1, model.SensorGroups.Where(group => group.Name.StartsWith("NVIDIA Fixture", StringComparison.Ordinal)).ToArray());
         Assert.AreEqual("55", package.Average);

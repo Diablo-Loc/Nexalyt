@@ -8,7 +8,7 @@ Unmodified MPL2.0 dependencies, copyright Florian K. and contributors. Correspon
 - DiskInfoToolkit1.1.2: https://github.com/Blacktempel/DiskInfoToolkit/tree/25319eae5781e75bcf141e844ceab2afe94d40ea
 - RAMSPDToolkit-NDD1.4.2: https://github.com/Blacktempel/RAMSPDToolkit/tree/3b47b960e0830fef344624ad5e389675d5f0a1ce
 
-Source links are provided to recipients under MPL3.2. These libraries are unmodified; upstream rights are not restricted by Nexalyt's private-source/free-use terms. Contact ndakloc@gmail.com if corresponding upstream source cannot be obtained. The separate Nexalyt host/application implementation remains private.
+Source links are provided to recipients under MPL3.2. These libraries are unmodified; upstream rights are not restricted by Nexalyt's private-source/free-use terms. Contact nexalyt.support@gmail.com if corresponding upstream source cannot be obtained. The separate Nexalyt host/application implementation remains private.
 
 HidSharp2.6.4, copyright2010-2025 James F. Bellinger, Apache2.0. Original notice follows below. Microsoft System.CodeDom/System.IO.Ports/System.Management/System.IO.FileSystem.AccessControl packages retain their package-declared MIT terms; Microsoft runtime includes original LICENSE.txt and ThirdPartyNotices.txt. Mono.Posix.NETStandard1.0.0, copyright Microsoft, links to the complete Mono license reproduced below. It is a transitive dependency, not a Unix collector.
 

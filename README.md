@@ -6,15 +6,15 @@ Nexalyt hướng đến Observe → Diagnose → Recommend → Apply khi ngườ
 
 ## Nexalyt1.0 Release Candidate
 
-Miễn phí toàn bộ tính năng, không Premium hoặc đăng nhập bắt buộc; source giữ riêng tư. Nhà phát triển Nguyễn Đăk Lộc · ndakloc@gmail.com. Kênh phân phối riêng: https://github.com/Diablo-Loc/Nexalyt-Releases (không phải remote của source checkout). Chưa upload/phát hành công khai.
+Miễn phí toàn bộ tính năng, không Premium hoặc đăng nhập bắt buộc; source giữ riêng tư. Nhà phát triển Nguyễn Đăk Lộc · nexalyt.support@gmail.com. Kênh phân phối riêng: https://github.com/Diablo-Loc/Nexalyt-Releases (không phải remote của source checkout). Chưa upload/phát hành công khai.
 
-Bộ cài Windows11 x64 có runtime riêng, worker và trình thu Gaming. Nâng cấp bằng bộ cài mới sau khi đóng app; gỡ qua Windows Apps, giữ nguyên dữ liệu tài khoản/tệp xuất. About có kiểm tra bản ổn định mới và mở trang tải; Hỗ trợ xuất ZIP đã xem trước rồi mở email để người dùng tự gửi. Không updater nền/backend giả. [Cách build, phát hành và bằng chứng RC](docs/PHASE07-RELEASE.md).
+Bộ cài Windows11 x64 có runtime riêng, worker và trình thu Gaming. Nâng cấp bằng bộ cài mới sau khi đóng app; gỡ qua Windows Apps, giữ nguyên dữ liệu tài khoản/tệp xuất. About có kiểm tra bản ổn định mới và mở trang tải. Hỗ trợ cho xem trước và gửi trực tiếp khi người dùng đồng ý; ZIP và email là phương án dự phòng. Không updater nền hoặc tự gửi dữ liệu. [Cách build, phát hành và bằng chứng RC](docs/PHASE07-RELEASE.md).
 
 ## Trải nghiệm sản phẩm Phase06
 
 - **Cài đặt:** lưu Tiếng Việt/English, chế độ Tiêu chuẩn/Tiết kiệm/Tùy chỉnh, cửa sổ và mặc định ghi phiên. Tiết kiệm giảm nhịp trình bày, giữ nguyên mẫu nguồn/benchmark và guard. Một số chuỗi kỹ thuật gốc chưa dịch.
 - **Ghi số liệu hệ thống:** Bắt đầu ghi → Dừng ghi → Lịch sử & Phiên ghi → xuất tệp .nxlrec mới hoặc mở tệp đã lưu. Ghi trong RAM không đồng nghĩa đã lưu; xuất được kiểm chứng trước khi báo thành công. Không có collector thứ hai.
-- **Hỗ trợ & Góp ý:** mô tả, chọn tệp, xem trước rồi xuất gói ZIP để gửi thủ công. Không tự gửi; không đưa API key vào báo cáo. Hãy kiểm tra thông tin riêng trong ảnh.
+- **Hỗ trợ & Góp ý:** mô tả, ảnh tùy chọn, xem trước và gửi trực tiếp; chỉ báo đã gửi khi có xác nhận tiếp nhận. Lỗi được ghi cục bộ và chuẩn bị sẵn log đã lọc, crash mời gửi khi mở lại. Có thể từ chối hoặc lưu ZIP; không tự gửi, không lấy API key. Hãy kiểm tra thông tin riêng trong ảnh.
 - Diagnostics có thể chuyển chính phiên đang xem sang Gaming Lab; từ Settings Gemini quay lại đúng nơi gọi.
 
 [Bàn giao Phase06](docs/PHASE06-PRODUCT-EXPERIENCE.md) ghi bằng chứng và giới hạn. Phase06 v1 được chủ sản phẩm chốt Conditional Complete tại9a172c0; installer, phân phối miễn phí, kênh hỗ trợ và kiểm tra bản mới thuộc Phase07.

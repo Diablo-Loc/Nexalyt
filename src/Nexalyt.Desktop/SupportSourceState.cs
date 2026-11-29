@@ -7,12 +7,24 @@ internal static class SupportSourceState
 {
     private static SupportSources _current = new("NotStarted", "NotStarted", null, null);
     internal static SupportSources Current => Volatile.Read(ref _current);
+    internal static SupportSources Sanitize(SupportSources value) => new(
+        value.Live is "Live" or "Starting" or "Interrupted" or "Paused" or "NotStarted" ? value.Live : "Unavailable",
+        value.Sensors is "Starting" or "Ready" or "Partial" or "PermissionDenied" or "DeploymentMissing" or "IntegrityRejected" or "Timeout" or "Failed" or "Stopped" or "NotStarted" ? value.Sensors : "Failed",
+        value.SensorReadings is >= 0 and <= 256 ? value.SensorReadings : null, value.Elevated,
+        value.DeploymentFailure is "DeploymentMissing" or "DeploymentAccessDenied" or "UntrustedWriterPermissions" or "UntrustedDeploymentOwner" or
+            "DeploymentLinkRejected" or "DeploymentIntegrityMismatch" or "UnsupportedLaunchContext" or "DeploymentLayoutInvalid" or "DeploymentManifestInvalid" ? value.DeploymentFailure : null,
+        value.SensorFailure is { Length: > 0 and <= 80 } code && code.All(char.IsAsciiLetterOrDigit) &&
+            (code.StartsWith("Sensor", StringComparison.Ordinal) || code is "IOException" or "Win32Exception" or "UnauthorizedAccessException" or "OperationCanceledException" or "JsonException" or "InvalidOperationException") ? code : null,
+        value.Memory is "Starting" or "ReadingsAvailable" or "ModulesWithoutTemperature" or "NoModulesDetected" or "BusUnavailable" or "PermissionRequired" ? value.Memory : null,
+        value.GpuTemperature is "Measured" or "GpuNvapiIntegrityRejected" or "GpuPciIdentityUnavailable" or "GpuNvapiInitializationFailed" or
+            "GpuPciIdentityMismatch" or "GpuNvapiReadFailed" or "GpuSensorUnsupported" or "GpuSensorAccessDenied" or "GpuValueInvalid" ? value.GpuTemperature : null,
+        PortableSensorProtocol.ValidGroups(value.FailedSensorGroups) ? value.FailedSensorGroups?.ToArray() : null);
     internal static void StartupFailure(string code)
     {
-        SupportSession.Current?.Capture("startup-error");
         var allowed = code is "DeploymentMissing" or "DeploymentAccessDenied" or "UntrustedWriterPermissions" or "UntrustedDeploymentOwner" or
             "DeploymentLinkRejected" or "DeploymentIntegrityMismatch" or "UnsupportedLaunchContext" or "DeploymentLayoutInvalid" or "DeploymentManifestInvalid";
         Volatile.Write(ref _current, Current with { DeploymentFailure = allowed ? code : "DeploymentVerificationFailed" });
+        SupportSession.Current?.Capture("startup-error");
     }
     internal static void UpdateLive(string status, string? gpuTemperature = null)
     {

@@ -10,6 +10,20 @@ namespace Nexalyt.Tests;
 public sealed class PortableSensorTests
 {
     [TestMethod]
+    public void MissingAndRejectedChannelsHaveDistinctReasonsWithoutFabricatingValues()
+    {
+        var sensor = new PortableSensorValue("/amdcpu/0", "Owned fixture", "Temperature", "CPU Package", "temp", null);
+        var rows = PortableSensorProtocol.Normalize([sensor, sensor with { Id = "bad", Value = 255 }, sensor with { Id = "zero", Value = 0 }], out var partial);
+        Assert.IsTrue(partial); Assert.HasCount(3, rows);
+        Assert.AreEqual("SourceValueUnavailable", rows.Single(r => r.RawId == "temp").Reason);
+        Assert.AreEqual("SourceValueRejected", rows.Single(r => r.RawId == "bad").Reason);
+        Assert.IsNull(rows.Single(r => r.RawId == "bad").Value);
+        Assert.AreEqual(0d, rows.Single(r => r.RawId == "zero").Value);
+        Assert.IsTrue(PortableSensorProtocol.IsValid(new(0, 100, 0, 1024, true, "Partial", rows), 0, 0, 0, 200));
+        Assert.IsFalse(PortableSensorProtocol.IsValid(new(0, 100, 0, 1024, true, "Partial", [rows[0] with { Reason = "PRIVATE-CANARY" }]), 0, 0, 0, 200));
+    }
+
+    [TestMethod]
     public void GroupInitializationFailureDoesNotDisableLaterSources()
     {
         var failed = new List<string>();

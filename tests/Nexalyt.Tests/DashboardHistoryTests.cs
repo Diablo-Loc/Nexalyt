@@ -469,7 +469,7 @@ public sealed class DashboardHistoryTests
             var missingRowName = new DataGridItemAutomationPeer(grid.Items[0], gridPeer).GetName();
             StringAssert.Contains(missingRowName, "value N/A %");
             StringAssert.Contains(missingRowName, "quality Unavailable");
-            var valueColumn = grid.Columns.OfType<DataGridTextColumn>().Single(column => column.Header as string == "Value");
+            var valueColumn = grid.Columns.OfType<DataGridTextColumn>().Single(column => column.Binding is Binding { Path.Path: "Measurement.Value" });
             Assert.AreEqual("N/A", ((Binding)valueColumn.Binding).TargetNullValue);
             var valueText = new TextBlock { DataContext = model.HistoryReadings[0] };
             BindingOperations.SetBinding(valueText, TextBlock.TextProperty, valueColumn.Binding);
@@ -481,7 +481,7 @@ public sealed class DashboardHistoryTests
             selector.SelectedValue = "cpu.utilization";
             BindingOperations.GetBindingExpression(selector, Selector.SelectedValueProperty)!.UpdateSource();
             valueText.DataContext = model.HistoryReadings[^1];
-            var timeColumn = grid.Columns.OfType<DataGridTextColumn>().Single(column => column.Header as string == "Source UTC");
+            var timeColumn = grid.Columns.OfType<DataGridTextColumn>().Single(column => column.Binding is Binding { Path.Path: "Measurement.TimestampUtc" });
             var timeText = new TextBlock { DataContext = model.HistoryReadings[^1] };
             BindingOperations.SetBinding(timeText, TextBlock.TextProperty, timeColumn.Binding);
             view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
@@ -554,7 +554,7 @@ public sealed class DashboardHistoryTests
         model.SelectedHistoryMetric = "battery.remaining";
         Assert.AreEqual(pinned.Sequence, model.SelectedHistoryReading!.Sequence);
         Assert.IsNull(model.SelectedHistoryReading.Measurement.Value);
-        StringAssert.Contains(model.HistorySelectionStatus, "not Live or saved");
+        StringAssert.Contains(model.HistorySelectionStatus, "historical, not Live");
         for (var i = 0; i < 299; i++) { await model.LoadAsync(CancellationToken.None); }
         Assert.AreEqual(300, model.HistoryFrameCount);
         Assert.IsNull(model.SelectedHistoryReading); Assert.AreEqual(-1, model.HistorySelectionIndex);

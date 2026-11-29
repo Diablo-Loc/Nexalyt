@@ -354,6 +354,10 @@ public sealed class CollectorStartupTests
     {
         var nonce = Guid.NewGuid();
         using var child = StartFixture(nonce, "normal");
+        // The fixture emits fixed stage markers just like the production worker.
+        // Drain this redirected pipe too: 220 replies otherwise fill stderr and
+        // correctly trigger the unchanged worker deadline instead of testing reads.
+        var stderr = child.StandardError.ReadToEndAsync();
         try
         {
             var hello = new CollectorProtocol.Startup(1, nonce, "fixture/bootstrap");
@@ -381,6 +385,8 @@ public sealed class CollectorStartupTests
             child.StandardInput.Close();
             await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
             Assert.AreEqual(0, child.ExitCode);
+            var stages = await stderr.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.IsTrue(stages.Length < 32768); StringAssert.Contains(stages, "NXR:");
         }
         finally { await EndOwnedFixtureAsync(child); }
     }

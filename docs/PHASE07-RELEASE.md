@@ -1,5 +1,71 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## RC.3 support and cross-machine review — 29/11/2026
+
+Public contact is nexalyt.support@gmail.com throughout About, Support, installer and
+redistribution/license notices. Product version advances to1.0.0-rc.3 / file1.0.0.3;
+never replace an existing rc.1/rc.2 installer with different bytes under the same name.
+Older candidates and results below remain historical, not current release approval.
+
+An eligible nonfatal incident opens the existing reviewed-report UI with its category,
+safe exception type/HResult/own method symbols, failure-time source-state snapshot and
+an in-memory filtered Nexalyt-error.log already attached. One explicit Send action;
+no picker or description required. Details, edit, ZIP, Later and Don't send remain.
+Fatal errors are retained and invited on next launch; the app never resumes an unsafe
+fatal path. Notifications wait while inactive/minimized/benchmarking/maintenance/recording;
+three different invitations per launch maximum, deduplicated locally. There is no
+automatic upload, raw exception message, dump, screenshot, device/process inventory,
+account path or API key. Current environment metadata is distinguished from the frozen
+failure log. Existing20s transport, five-attempt/day quota, durable reservation and
+matching remote-receipt requirement remain. No SDK tracing/profiling or new backend.
+
+One previously installed synthetic report is independently visible in the Dashboard
+(3994598f16924300975fd0279fd7366a, one120-byte owned attachment); transport is unchanged.
+This revision does not send another report merely to exercise cosmetic states. Earlier
+normal-launch local receipt-retention qualification gap remains explicitly carried.
+
+Sensor corrections: independent portable NVIDIA sources remain selectable even when
+one NVML device exists; no vendor/name/ordinal join. Missing, invalid and unverified
+power readings have distinct fixed reasons. Acer/HM770-only placeholder rows no longer
+appear without their qualified legacy source. Generic missing board rows yield to real
+same-group readings. Default hardware discovery remains the isolated multi-vendor source;
+the model-specific Intel/Acer trial helpers are not activated by ordinary product launch.
+No new native import, dependency, driver install, topology expansion or relaxed guard.
+
+Upstream review: [CapFrameX sensor lifecycle](https://github.com/CXWorld/CapFrameX/blob/master/source/CapFrameX.Sensor/SensorService.cs),
+[LHM0.9.6 AMD GPU channels](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/v0.9.6/LibreHardwareMonitorLib/Hardware/Gpu/AmdGpu.cs),
+[AMD CPU channels](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/v0.9.6/LibreHardwareMonitorLib/Hardware/Cpu/Amd17Cpu.cs),
+[HWiNFO coverage](https://www.hwinfo.com/about-software/) and
+[HWMonitor coverage](https://www.cpuid.com/softwares/hwmonitor.html).
+These inform discovery/update/identity and capability semantics; proprietary programs
+are not bundled/copied and no new upstream code is imported. Physical multi-vendor
+coverage, motherboard/EC/SMBus/DIMM availability and calibration require another PC.
+Some channels legitimately remain unavailable, especially without the consented sensor
+component/UAC, vendor support or a verified power reference. No universal-sensor claim.
+
+Release sequence agreed with the owner:
+1. Finish this signed-hash/catalogued unsigned RC and its local smoke check.
+2. Owner installs the exact RC on another Windows11 x64 PC without development tools;
+   inspect Live/sensors, Gaming, Diagnostics, Maintenance/Optimization previews, Settings,
+   recording, consented reporting and normal close/uninstall. No destructive test needed.
+3. Fix observed defects only; record resource use and unsupported/missing channels.
+4. After owner acceptance, change all product/file/installer versions to1.0.0 and build
+   a **new** Stable installer; recheck those exact bytes.
+5. Only after explicit approval, release v1.0.0 with installer, SHA256SUMS and notes to
+   Diablo-Loc/Nexalyt-Releases, not marked prerelease. Never push source there.
+6. Download publicly published bytes, verify hashes and confirm official stable lookup.
+No product tag, push, repository visibility change or publication is authorized here.
+
+Local safe regression suite:1205passed,0failed,0skipped. The one existing explicit
+inactive Power Plan roundtrip is outside this run because it needs a separately owned
+plan/system-change scope; it is not deleted or reported as passed. Initial review's
+9failures/1inconclusive are retained in initial-full-review.trx; fixes preserve tests
+while making localized selectors and exact fixture allocation match current behavior.
+The220-read worker case now drains its bounded test stderr and confirms normal exit;
+production deadlines/worker code remain unchanged. Source preflight361files and27
+packaging regressions pass. This is code/fixture coverage, not a second physical PC,
+new sensor-driver install, induced fatal crash or another real online submission.
+
 ## Portable coverage hardening installed — 29/11/2026
 
 Latest owner-review installer: artifacts/phase07-sensor-coverage-candidate-02/installer/Nexalyt-1.0.0-rc.2-win-x64-setup.exe.
@@ -165,7 +231,7 @@ Windows11 x64, pinned private Microsoft runtime10.0.15. Run the setup EXE, grant
 
 ## Support
 
-About shows developer Nguyễn Đăk Lộc and ndakloc@gmail.com. Support reuses the Phase06
+About shows developer Nguyễn Đăk Lộc and nexalyt.support@gmail.com. Support reuses the Phase06
 reviewed/redacted package and ZIP export. The current consented Sentry connection is
 described below; earlier email-only validation remains historical evidence. No report
 is uploaded automatically. Users need Nexalyt and Internet, not an email client or

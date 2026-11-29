@@ -301,9 +301,9 @@ public sealed partial class ConfigurationValidationTests
         Assert.AreEqual("True", history.Attribute("EnableRowVirtualization")!.Value);
         Assert.AreEqual("Recycling", history.Attribute("VirtualizingPanel.VirtualizationMode")!.Value);
         Assert.AreEqual("False", history.Attribute("CanUserSortColumns")!.Value);
-        var valueColumn = history.Descendants().Single(element => element.Name.LocalName == "DataGridTextColumn" && element.Attribute("Header")?.Value == "Value");
+        var valueColumn = history.Descendants().Single(element => element.Name.LocalName == "DataGridTextColumn" && element.Attribute("Binding")?.Value.StartsWith("{Binding Measurement.Value,", StringComparison.Ordinal) == true);
         Assert.AreEqual("{Binding Measurement.Value, TargetNullValue=N/A, StringFormat={}{0:0.##}}", valueColumn.Attribute("Binding")!.Value);
-        var timeColumn = history.Descendants().Single(element => element.Name.LocalName == "DataGridTextColumn" && element.Attribute("Header")?.Value == "Source UTC");
+        var timeColumn = history.Descendants().Single(element => element.Name.LocalName == "DataGridTextColumn" && element.Attribute("Binding")?.Value.StartsWith("{Binding Measurement.TimestampUtc,", StringComparison.Ordinal) == true);
         Assert.AreEqual("{Binding Measurement.TimestampUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss.fff} UTC'}", timeColumn.Attribute("Binding")!.Value);
         Assert.AreEqual("Single", history.Attribute("SelectionMode")!.Value);
         Assert.AreEqual("VisibleWhenSelected", history.Attribute("RowDetailsVisibilityMode")!.Value);
@@ -314,7 +314,8 @@ public sealed partial class ConfigurationValidationTests
                 "{Binding " + path, StringComparison.Ordinal) == true).ToArray();
             Assert.IsTrue(fields.Length > 0, path);
             Assert.IsTrue(fields.All(field => field.Ancestors().Any(parent => parent.Name.LocalName == "Expander" &&
-                parent.Attribute("Header")?.Value.StartsWith("Advanced Details", StringComparison.Ordinal) == true &&
+                (parent.Attribute("Header")?.Value.StartsWith("Advanced Details", StringComparison.Ordinal) == true ||
+                    path == "HistorySummary" && parent.Attribute("Header")?.Value == "Giới hạn lịch sử") &&
                 parent.Attribute("IsExpanded")?.Value == "False")), path);
         }
     }
@@ -325,7 +326,10 @@ public sealed partial class ConfigurationValidationTests
         var root = FindRoot();
         var document = XDocument.Load(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml"));
         Assert.AreEqual("{DynamicResource Nexalyt.Dashboard}", document.Root!.Attribute("Style")!.Value);
-        var themeSource = document.Descendants().Single(element => element.Name.LocalName == "ResourceDictionary" && element.Attribute("Source") is not null).Attribute("Source")!.Value;
+        var themeSource = document.Root.Element(document.Root.Name.Namespace + "Window.Resources")!
+            .Element(document.Root.Name.Namespace + "ResourceDictionary")!
+            .Element(document.Root.Name.Namespace + "ResourceDictionary.MergedDictionaries")!
+            .Elements().Single().Attribute("Source")!.Value;
         Assert.AreEqual("Themes/Dashboard.xaml", themeSource);
         XNamespace names = "http://schemas.microsoft.com/winfx/2006/xaml";
         var sharedCard = document.Descendants().Single(element => element.Attribute(names + "Key")?.Value == "Nexalyt.MetricCardTemplate");
@@ -360,10 +364,11 @@ public sealed partial class ConfigurationValidationTests
         foreach (var button in buttons)
         {
             var content = button.Attribute("Content")?.Value;
-            if (button.Attribute(xaml + "Name") is not null) { Assert.IsTrue(content?.StartsWith('_') == true); }
+            // Localized text and icon-only named actions need an accessible name,
+            // not an English underscore mnemonic embedded in every label.
             // The session row's displayed label supplies the accessible name for that exact recording.
             Assert.IsTrue(content == "{Binding Label}" && button.Attribute("Click")?.Value == "OnShowRamSession" ||
-                !string.IsNullOrWhiteSpace(button.Attribute("AutomationProperties.Name")?.Value));
+                !string.IsNullOrWhiteSpace(button.Attribute("AutomationProperties.Name")?.Value) || !string.IsNullOrWhiteSpace(content));
             if (button.Attribute("Click") is { } click)
             {
                 Assert.IsNotNull(typeof(MainWindow).GetMethod(click.Value,

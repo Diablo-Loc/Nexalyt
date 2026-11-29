@@ -41,8 +41,6 @@ public partial class MainWindow
         {
             _portableSensorExitUnconfirmed |= error is System.IO.IOException { Message: "SensorHelperExitUnconfirmed" };
             var failureCode = SupportSourceState.SensorFailure(error);
-            if (!token.IsCancellationRequested && error is not Win32Exception { NativeErrorCode: 1223 })
-            { SupportSession.Current?.Capture("sensor-error", error); }
             var status = error is Win32Exception { NativeErrorCode: 1223 } ? "Bạn đã từ chối quyền đọc cảm biến nâng cao. Live cơ bản vẫn hoạt động."
                 : token.IsCancellationRequested ? "Cảm biến phần cứng đã dừng."
                 : _portableSensorExitUnconfirmed ? "Chưa xác nhận helper cảm biến đã thoát; chưa thể khởi chạy lại."
@@ -53,6 +51,8 @@ public partial class MainWindow
                 : error is System.IO.IOException { Message: "SensorArtifactMismatch" or "SensorPeerRejected" or "SensorDeploymentUnexpectedEntry" } ? "IntegrityRejected"
                 : error is System.IO.FileNotFoundException or System.IO.DirectoryNotFoundException ? "DeploymentMissing"
                 : error is OperationCanceledException ? "Timeout" : "Failed");
+            if (!token.IsCancellationRequested && error is not Win32Exception { NativeErrorCode: 1223 })
+            { SupportSession.Current?.Capture("sensor-error", error); }
         }
         finally { _portableSensorResource = null; }
     }

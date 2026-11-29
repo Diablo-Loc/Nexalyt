@@ -1,5 +1,5 @@
 Nexalyt — System Performance Suite
-Developer: Nguyễn Đăk Lộc · ndakloc@gmail.com
+Developer: Nguyễn Đăk Lộc · nexalyt.support@gmail.com
 
 Nexalyt is free to use, including all available features. Its application source code remains private. You may install and use this release candidate. This permission does not grant rights to redistribute or relicense Nexalyt source code or third-party components beyond their respective licenses.
 

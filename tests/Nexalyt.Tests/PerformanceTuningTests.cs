@@ -80,7 +80,7 @@ public sealed class PerformanceTuningTests
     public void ExpandedPreferencesRestorePresentValuesAndPreserveControl()
     {
         var id = Guid.NewGuid().ToString("N"); var path = @"Software\Nexalyt.Tests\Tuning-" + id;
-        var ledger = Path.Combine(Path.GetTempPath(), "NXC-Fixture-Tuning-" + id);
+        var ledger = SafeCleanerTests.CreateFixture();
         using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
         try
         {
@@ -182,7 +182,7 @@ public sealed class PerformanceTuningTests
         var active = await PowerPlanTools.Active(); Assert.AreNotEqual(active, plan);
         var rows = await PowerPlanTools.List();
         Assert.AreEqual("Nexalyt owned tuning trial " + plan.ToString("N"), rows.Single(p => p.Id == plan).Name);
-        var ledger = Path.Combine(Path.GetTempPath(), "NXC-Fixture-Tuning-" + Guid.NewGuid().ToString("N"));
+        var ledger = SafeCleanerTests.CreateFixture();
         var before = await PowerPlanTools.ReadSetting(plan, "cpu-max-ac");
         var receipt = await PowerPlanTools.Preview(plan, "Setting", "cpu-max-ac", before.Ac == 100 ? 99u : 100u, inactiveOnly: true);
         try
@@ -205,7 +205,7 @@ public sealed class PerformanceTuningTests
     public void OwnedRegistryRoundtripPreservesAbsentOriginalAndRejectsExternalChanges()
     {
         var id = Guid.NewGuid().ToString("N"); var path = @"Software\Nexalyt.Tests\Tuning-" + id;
-        var ledger = Path.Combine(Path.GetTempPath(), "NXC-Fixture-Tuning-" + id);
+        var ledger = SafeCleanerTests.CreateFixture();
         using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
         try
         {

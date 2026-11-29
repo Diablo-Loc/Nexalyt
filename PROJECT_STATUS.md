@@ -1,5 +1,34 @@
 # Nexalyt — current progress
 
+## RC.3 support and portable-sensor final review — 29/11/2026
+
+Current implementation advances to1.0.0-rc.3 and public contact
+nexalyt.support@gmail.com. Nonfatal errors prepare the existing support UI with a safe
+failure snapshot and filtered log ready for one consented Send; crash invitation remains
+next-launch. No automatic transfer, raw messages/paths/keys or new reporting engine.
+Independent portable NVIDIA devices no longer disappear when one native NVML source
+exists; unavailable/rejected/power-unverified channels are distinguished, unsupported
+Acer/HM770 placeholders removed from generic machines. No guard/driver/topology change.
+History counter accessibility bindings corrected to real Unit/Quality properties.
+
+Full initial review retained in artifacts/phase07-rc3-review/initial-full-review.trx.
+Failures were traced to that binding defect, stale English-label/disclosure assumptions,
+fixture journal allocation outside its cleanup allowlist, obsolete generic chipset
+expectation and an undrained diagnostic stderr pipe in the220-read worker fixture.
+Corrections keep source values, deadlines, ownership and cleanup guards intact. Final
+safe-suite/installer/actual results are recorded in the Phase07 handoff as available;
+the real Power Plan mutation test is not authorized or run in this review.
+
+Final safe suite1205passed/0failed/0skipped; one explicit real inactive-plan test is
+outside this run, not removed or marked passed. Source361/preflight and27packaging
+regressions pass. Initial failed evidence is preserved; production worker/deadlines
+remain unchanged. Final support-only check follows the modal localization hook.
+
+Earlier actual server/Dashboard receipt remains valid; this revision sends no additional
+report. Earlier normal-launch local receipt-retention gap and other-hardware qualification
+remain disclosed. Follow the owner's second-PC pilot before Stable1.0.0; preserve older
+tags, no push/publication/product tag. See docs/PHASE07-RELEASE.md for the exact sequence.
+
 ## Consented online support and final composer — 29/11/2026
 
 Exactly one owned synthetic problem report plus120-byte log sent from the installed

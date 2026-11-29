@@ -211,11 +211,40 @@ public sealed class SentryReportTests
         try
         {
             var prompt = new SupportPrompt(owner, SupportIncident.Create("previous-interrupted", null, DateTimeOffset.UtcNow));
+            prompt.Show(); prompt.UpdateLayout();
             Assert.AreEqual(SupportPromptChoice.Later, prompt.Choice);
             Assert.IsNotNull(prompt.FindResource("Nexalyt.ActionButton")); Assert.IsNotNull(prompt.Background);
-            Assert.IsInstanceOfType<System.Windows.Controls.ScrollViewer>(prompt.Content); prompt.Close();
+            Assert.IsInstanceOfType<System.Windows.Controls.ScrollViewer>(prompt.Content);
+            var grid = (System.Windows.Controls.Grid)((System.Windows.Controls.ScrollViewer)prompt.Content).Content;
+            var report = grid.Children.OfType<SupportView>().Single();
+            Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)report.FindName("ReviewCard")).Visibility);
+            Assert.IsTrue(((System.Windows.Controls.Button)report.FindName("SendButton")).IsEnabled);
+            Assert.AreEqual(1, ((System.Windows.Controls.ListBox)report.FindName("ReviewAttachments")).Items.Count);
+            Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)report.FindName("ComposeGrid")).Visibility);
+            prompt.Close(); // No button raised, no request or live report sent.
         }
         finally { owner.Close(); }
+    }
+
+    [TestMethod]
+    public void ErrorSnapshotAndAutomaticLogSurviveReopenWithoutPrivateErrorMessages()
+    {
+        using var owned = new OwnedSession(); var notifications = 0;
+        owned.Session.IncidentCaptured += () => notifications++;
+        SupportSourceState.UpdateSensors("Failed"); SupportSourceState.SensorFailure(new IOException("SensorFrameLimit"));
+        owned.Session.Capture("sensor-error", new IOException("PRIVATE-CANARY C:\\private\\secret"));
+        var incident = owned.Session.Incidents.Single(); Assert.AreEqual(1, notifications);
+        SupportSourceState.UpdateSensors("Ready");
+        Assert.AreEqual("Failed", incident.SourcesAtFailure!.Sensors);
+        owned.Reopen();
+        var restored = owned.Session.Incidents.Single(i => i.Category == "sensor-error"); Assert.AreEqual("SensorFrameLimit", restored.SourcesAtFailure!.SensorFailure);
+        var log = SupportReport.IncidentLog(restored, 1);
+        CollectionAssert.AreEqual(log.Bytes, SupportReport.IncidentLog(restored, 1).Bytes);
+        var text = Encoding.UTF8.GetString(log.Bytes);
+        StringAssert.Contains(text, "SensorFrameLimit"); StringAssert.Contains(text, "System.IO.IOException");
+        Assert.IsFalse(text.Contains("PRIVATE-CANARY", StringComparison.Ordinal)); Assert.IsFalse(text.Contains("C:\\private", StringComparison.Ordinal));
+        var hostile = restored with { SourcesAtFailure = restored.SourcesAtFailure with { Live = "PRIVATE-CANARY", SensorFailure = "C:\\private" } };
+        Assert.IsFalse(Encoding.UTF8.GetString(SupportReport.IncidentLog(hostile, 1).Bytes).Contains("PRIVATE-CANARY", StringComparison.Ordinal));
     }
 
     [STATestMethod]

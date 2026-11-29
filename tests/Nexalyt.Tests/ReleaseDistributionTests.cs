@@ -7,6 +7,13 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class ReleaseDistributionTests
 {
+    [TestMethod]
+    public void ProductUsesThePublicSupportMailboxAndForwardMovingRcVersion()
+    {
+        Assert.AreEqual("nexalyt.support@gmail.com", ReleaseDistribution.Contact.Email);
+        Assert.AreEqual("Diablo-Loc/Nexalyt-Releases", ReleaseDistribution.Contact.Repository);
+        Assert.IsTrue(ReleaseDistribution.IsNewer(ReleaseDistribution.CurrentVersion, "1.0.0-rc.2"));
+    }
     private static readonly DistributionContact Owned = new("Owned fixture", "owned-fixture/distribution", "fixture@example.com");
     [TestMethod]
     public void ProductVersionOrderingNeverTreatsPhaseTagsAsUpdates()
