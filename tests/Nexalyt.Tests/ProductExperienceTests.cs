@@ -7,6 +7,79 @@ namespace Nexalyt.Tests;
 public sealed class ProductExperienceTests
 {
     [STATestMethod]
+    [DoNotParallelize]
+    public void LocalizedHistoricalCellsKeepTypedValuesFormatsAndLaterUpdates()
+    {
+        var language = UiText.Instance.Language;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var source = new Button { Tag = new DateTimeOffset(2026, 11, 29, 7, 21, 49, TimeSpan.Zero) };
+        var time = new TextBlock();
+        System.Windows.Data.BindingOperations.SetBinding(time, TextBlock.TextProperty,
+            new System.Windows.Data.Binding("Tag") { Source = source, StringFormat = "{0:yyyy-MM-dd HH:mm:ss.fff} UTC", ConverterCulture = culture });
+        var number = new TextBlock();
+        var numeric = new Button { Tag = 12.345 };
+        System.Windows.Data.BindingOperations.SetBinding(number, TextBlock.TextProperty,
+            new System.Windows.Data.Binding("Tag") { Source = numeric, StringFormat = "{0:0.##}", TargetNullValue = "N/A", ConverterCulture = culture });
+        var quality = new TextBlock();
+        var state = new Button { Tag = Nexalyt.Domain.MeasurementQuality.Measured };
+        System.Windows.Data.BindingOperations.SetBinding(quality, TextBlock.TextProperty,
+            new System.Windows.Data.Binding("Tag") { Source = state });
+        try
+        {
+            foreach (var item in new[] { time, number, quality }) { UiText.Localize(item); }
+            foreach (var locale in new[] { "vi", "en" })
+            {
+                UiText.SetLanguage(locale);
+                Assert.AreEqual("2026-11-29 07:21:49.000 UTC", time.Text);
+                Assert.AreEqual("12.35", number.Text);
+                Assert.AreEqual("Measured", quality.Text);
+            }
+            numeric.Tag = null; Assert.AreEqual("N/A", number.Text);
+            numeric.Tag = 0; Assert.AreEqual("0", number.Text);
+            state.Tag = Nexalyt.Domain.MeasurementQuality.Stale; Assert.AreEqual("Stale", quality.Text);
+            source.Tag = new DateTimeOffset(2026, 11, 29, 7, 22, 0, TimeSpan.Zero);
+            Assert.AreEqual("2026-11-29 07:22:00.000 UTC", time.Text);
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void NestedLiveSelectionDoesNotScheduleWholeShellLocalization()
+    {
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(model);
+        window.EnableProductExperience();
+        var tabs = (TabControl)window.FindName("DashboardTabs");
+        var posted = 0;
+        void Posted(object? sender, System.Windows.Threading.DispatcherHookEventArgs args)
+        { if (args.Operation.Priority == System.Windows.Threading.DispatcherPriority.Loaded) { posted++; } }
+        window.Dispatcher.Hooks.OperationPosted += Posted;
+        try
+        {
+            // Real SelectionChanged is a bubbling event, including for automatic sample/selector updates.
+            for (var i = 0; i < 20; i++)
+            {
+                tabs.RaiseEvent(new SelectionChangedEventArgs(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent,
+                    Array.Empty<object>(), Array.Empty<object>()) { Source = window.FindName("HistoryGrid") });
+            }
+            Assert.AreEqual(0, posted, "Live item selection must not enqueue a complete window walk.");
+            tabs.RaiseEvent(new SelectionChangedEventArgs(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent,
+                Array.Empty<object>(), Array.Empty<object>()) { Source = tabs });
+            Assert.AreEqual(1, posted, "Actual navigation must still localize newly displayed content.");
+        }
+        finally
+        {
+            window.Dispatcher.Hooks.OperationPosted -= Posted;
+            model.StopAsync().GetAwaiter().GetResult(); window.DataContext = null; window.Close();
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => frame.Continue = false);
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            model.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    [STATestMethod]
     public void LoadedSettingsLocalizesTheActualVisualTree()
     {
         var language = UiText.Instance.Language;

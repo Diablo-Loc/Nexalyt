@@ -359,7 +359,7 @@ public partial class MainWindow : Window
 
     private void OnDashboardTabChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ReferenceEquals(e.Source, DashboardTabs))
+        if (ReferenceEquals(e.OriginalSource, DashboardTabs))
         {
             if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
             _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);

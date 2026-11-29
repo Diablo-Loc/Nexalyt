@@ -151,7 +151,7 @@ internal sealed class UiText : INotifyPropertyChanged
             if (binding.Mode == BindingMode.TwoWay || binding.Mode == BindingMode.OneWayToSource) { return; }
         }
         if (BindingOperations.GetMultiBinding(e, property) is not null) { return; }
-        var multi = new MultiBinding { Converter = new LanguageConverter(), Mode = BindingMode.OneWay };
+        var multi = new MultiBinding { Converter = new LanguageConverter(binding?.StringFormat, binding?.ConverterCulture), Mode = BindingMode.OneWay };
         multi.Bindings.Add(binding ?? new Binding { Source = current });
         multi.Bindings.Add(new Binding(nameof(Language)) { Source = Instance });
         BindingOperations.SetBinding(e, property, multi);
@@ -168,10 +168,21 @@ internal sealed class UiText : INotifyPropertyChanged
         }
         return false;
     }
-    private sealed class LanguageConverter : IMultiValueConverter
+    private sealed class LanguageConverter(string? format, CultureInfo? formatCulture) : IMultiValueConverter
     {
-        public object Convert(object[] values, Type type, object parameter, CultureInfo culture) =>
-            values[0] is string text ? Translate(text) : values[0];
+        public object Convert(object[] values, Type type, object parameter, CultureInfo culture)
+        {
+            var value = values[0];
+            if (ReferenceEquals(value, DependencyProperty.UnsetValue) || ReferenceEquals(value, Binding.DoNothing)) { return value; }
+            // WPF ignores a child Binding.StringFormat inside MultiBinding. Retain the
+            // authored format here, and return text for enum/date/number Text properties.
+            // Otherwise localization makes valid historical samples render as blank cells.
+            var effectiveCulture = formatCulture ?? culture;
+            var text = format is { Length: > 0 }
+                ? string.Format(effectiveCulture, format.StartsWith("{}", StringComparison.Ordinal) ? format[2..] : format, value)
+                : System.Convert.ToString(value, effectiveCulture) ?? "";
+            return Translate(text);
+        }
         public object[] ConvertBack(object value, Type[] types, object parameter, CultureInfo culture) => throw new NotSupportedException();
     }
 }

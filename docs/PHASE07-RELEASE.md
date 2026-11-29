@@ -1,5 +1,30 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## Release hold after RC.6 external pilot
+
+Do not publish/distribute the RC.6 handoff as an accepted release. The owner's
+second-Windows log confirms CpuBudgetExceeded after three intervals exceeding the
+unchanged2%whole-system CPU budget (20logical processors). UI CPU alone exceeds the
+limit before portable sensor startup;137.53MiBcombined private memory does not
+trigger the350MiBlimit. The original baseline and first worker CPU are not wrongly
+charged. The delivered Sentry screenshot shows the same explicit cause; receiving
+the report works, but that is not evidence that Live works correctly.
+
+Source corrections remove whole-shell localization/navigation work caused by
+nested selection events, using WPF OriginalSource, and preserve typed/formatted
+historical values through localization. These are actual defects, with routed-event
+and typed-cell regressions. They do not establish that all second-Windows CPU load
+is explained. The local15second process sample overlaps accessibility inspection
+and is not an unattended CPU baseline. No guard relaxation or machine-specific
+hardware fallback is accepted. No replacement installer or Stable qualification is
+claimed. Installed RC.6 remains unchanged; retain failed pilot artifacts and resolve
+the external CPU stop before resuming release handoff.
+
+Source validation: Release0warnings/0errors; safe regression1225/1225passed,
+localization/navigation8/8passed,361-file source preflight passed. These checks do
+not replace unattended validation on the affected Windows. No installer/version/tag
+change or additional online report was made in this source correction.
+
 ## RC.6 targeted cross-Windows diagnostic candidate
 
 The owner's second-Windows RC.4 ResourceGuard stop is not established as fixed.

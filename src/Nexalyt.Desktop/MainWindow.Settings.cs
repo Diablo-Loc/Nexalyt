@@ -15,7 +15,12 @@ public partial class MainWindow
         if (SupportSession.Current is { } support) { support.IncidentCaptured += OnSupportIncidentCaptured; }
     }
     private bool _loggedLiveFailure;
-    private void OnLocalizedNavigation(object sender, SelectionChangedEventArgs args) => UiText.Schedule(this);
+    private void OnLocalizedNavigation(object sender, SelectionChangedEventArgs args)
+    {
+        // SelectionChanged bubbles from live tables/selectors as well as the shell tabs.
+        // A new reading is not navigation and must not walk/localize the entire window.
+        if (ReferenceEquals(args.OriginalSource, DashboardTabs)) { UiText.Schedule(this); }
+    }
     private void OnProductStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(MainViewModel.State) or nameof(MainViewModel.CanStopRecording) or nameof(MainViewModel.HasUnsavedSystemRecordings))

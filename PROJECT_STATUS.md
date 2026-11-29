@@ -1,5 +1,44 @@
 # Nexalyt — current progress
 
+## RC.6 second-Windows pilot FAILED — release on hold
+
+Owner-supplied RC.6 incident log now establishes CpuBudgetExceeded, not a missing
+sensor driver or private-memory stop. With20logical processors, three consecutive
+intervals report3.29918%,2.45427% (partial worker coverage),3.96356% observed CPU.
+UI-process CPU alone exceeds2% in all three; combined final private memory is
+137.53MiB, below350MiB. The first UI CPU total is a baseline, and the first worker
+appearance is also correctly excluded from interval CPU. Portable sensors have
+not started at the stop. Missing temperatures afterward are not proof of hardware
+incompatibility. The displayed97NVMe unclean shutdowns is a lifetime counter, not
+evidence that Nexalyt caused97crashes or that Windows currently needs repair.
+
+Two actual WPF defects corrected in source: nested selector/table SelectionChanged
+must be filtered by OriginalSource (WPF can adjust Source to the ancestor selector),
+otherwise Live selections schedule a complete shell localization walk and execute
+tab-navigation side effects. Localization also lost child Binding.StringFormat and
+returned typed enums/dates directly to string properties, producing blank historical
+UTC/quality cells and missing display formatting. The wrapper now retains authored
+format/culture and updates numeric, null/N/A, enum and UTC text correctly. No new
+collector, threshold, interval, rendering policy, driver, privilege or upload change.
+
+The corrected routing is a demonstrated unnecessary-work defect, NOT a proven
+exclusive explanation of the second-Windows CPU load. A15second local CPU sample
+was perturbed by accessibility inspection and cannot qualify unattended CPU on the
+other Windows. No further benchmark loop or hardware-setting change was attempted.
+Guard arithmetic is replayed from the supplied numeric evidence in a regression.
+Keep RC.6 artifacts as failed pilot evidence; do not distribute them as Stable.
+No replacement installer is claimed ready until the CPU-stop qualification is met.
+The installed RC.6 binary has not been replaced by these source corrections.
+
+Validation: Release build0warnings/0errors; safe suite1225/1225passed (the real
+Power Plan mutation remains excluded), focused localization/navigation8/8passed,
+repository/source preflight361files. The initial routed-event regression exposed
+why filtering Source is insufficient; its failed result is retained alongside the
+corrected OriginalSource pass in artifacts/phase07-cpu-investigation. No new online
+submission. Local installed RC.6 observation closed normally and no Nexalyt UI,
+collector or sensor-helper process remained. No installer, product version bump,
+tag, push, publication or Windows configuration change in this correction.
+
 ## RC.6 instrumented pilot candidate — second-Windows stop still unresolved
 
 Bounded audit found no evidence sufficient to identify the original RC.4 guard

@@ -14,6 +14,27 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class MonitoringSessionTests
 {
+    [TestMethod]
+    public void ReportedRc6PilotStopsOnMeasuredUiCpuNotMissingHelperOrMemory()
+    {
+        // Numeric guard evidence supplied by the owner; no machine identity, PID or paths.
+        var budget = new DevelopmentLab.ResourceBudget(20);
+        budget.Add(125.4136, new(2703.125, 1, 82993152, 1), null);
+        budget.Add(2138.226, new(4031.25, 1, 97611776, 1), null);
+        budget.Add(4143.6632, new(5015.625, 1, 99069952, 1), new(343.75, 1, 37814272, 1));
+        Assert.IsNull(budget.FailureCode);
+        Assert.AreEqual(3.299177310314662, budget.Points[1].ObservedCapacityCpuPercent!.Value, 0.000001);
+        Assert.AreEqual(2.4542653342622747, budget.Points[2].ObservedCapacityCpuPercent!.Value, 0.000001);
+        Assert.IsTrue(budget.Points[2].CpuCoveragePartial, "A first worker CPU value is a baseline, not an interval charge.");
+        budget.Add(6154.165, new(5968.75, 1, 99864576, 1), new(984.375, 1, 44343296, 1));
+        Assert.AreEqual("CpuBudgetExceeded", budget.FailureCode);
+        Assert.AreEqual(3.9635627284690815, budget.Points[3].ObservedCapacityCpuPercent!.Value, 0.000001);
+        Assert.IsTrue(budget.Points[3].Ui.PrivateBytes + budget.Points[3].Worker!.PrivateBytes < DevelopmentLab.ResourceBudget.MaximumPrivateBytes);
+        Assert.IsTrue(100 * (budget.Points[3].Ui.CpuMs - budget.Points[2].Ui.CpuMs) /
+            ((budget.Points[3].ElapsedMs - budget.Points[2].ElapsedMs) * 20) > DevelopmentLab.ResourceBudget.MaximumCpuPercent,
+            "UI CPU alone exceeded the unchanged limit; missing thermal helpers do not explain this stop.");
+    }
+
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DoNotParallelize]
     public async Task GuardStoppedSessionRequiresFreshWindowAndReportsItsOwnCause()
