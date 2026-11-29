@@ -1,6 +1,26 @@
 # Nexalyt — current progress
 
-## Nexalyt 1.0.0 Stable — final packaging · 29/11/2026
+## Nexalyt 1.0.0 Stable — installed artifact accepted locally · 29/11/2026
+
+Final source4a5c408301aedd0441f222c42b910c754e9a95c2 was packaged into
+Nexalyt-1.0.0-win-x64-setup.exe (59,879,153bytes), SHA256
+3098D1683EE4F18E92C810BF63B728674D504349CC9545DD4E91B967CF1C81E2.
+Exact Setup upgraded the installed RC.8 successfully:518 file hashes match, both
+protected account settings/support records remain unchanged, no sensor-driver task
+or restart. Normal Explorer launch shows1.0.0, CPU70°C, both DIMM52.3/52.5°C,
+NVIDIA52°C and exactly two GPU choices; Windows NVMe remains available. Cleaner
+read-only inventory observed2144files and eligible Temp rows; no file was deleted.
+Deep Storage shows three detected drives. Live/Pause/ordinary close succeeded and
+zero app/collector/sensor processes remained. No new1127 SensorHost sector block;
+CFA remains enabled. These are local observations, not sensor calibration.
+
+Artifact acceptance: artifacts/phase07-stable-review/stable-installed-acceptance.json
+and stable-install-result.json; authorized safe-suite1239/1239, packaging27/27.
+Final distribution set is artifacts/Nexalyt-1.0.0-Stable (installer, SHA256SUMS and
+release notes only). GitHub publication requires the owner's account authentication;
+no public release, source push or source remote is claimed. The installed manual
+update check truthfully reports that no official release is available before publishing.
+The post-publication download/hash/feed verification remains the final distribution step.
 
 Owner explicitly ends the RC sequence and authorizes a qualified 1.0.0 Stable release.
 Product/InformationalVersion is 1.0.0; Windows FileVersion is 1.0.0.9 (monotonic build

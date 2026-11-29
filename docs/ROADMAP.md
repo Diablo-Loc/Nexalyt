@@ -10,6 +10,12 @@ rendering and duration coverage limits remain explicit in release notes. No new 
 phase or indefinite benchmark/research gate. See PROJECT_STATUS and PHASE07-RELEASE for
 current acceptance; entries below are historical and do not override this direction.
 
+Final local source4a5c408 is built/installed as1.0.0 Stable with518verified hashes,
+data retained, Live/sensors/drive list/read-only Cleaner and ordinary close checked.
+Safe Release suite1239/1239 passes. Distribution assets and limits are complete;
+remaining release work is account authentication, publishing distribution files only
+and checking the public download/update feed. Do not create another RC for that step.
+
 ## Phase 07 — RC.7 startup CPU correction · 29/11/2026
 
 RC.6 failed the owner's second-Windows pilot with CpuBudgetExceeded. Bounded matched

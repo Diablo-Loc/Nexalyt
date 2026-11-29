@@ -2,6 +2,23 @@
 
 ## Current release · 29/11/2026
 
+Local final deliverable: `artifacts/Nexalyt-1.0.0-Stable/` contains only
+`Nexalyt-1.0.0-win-x64-setup.exe`, `SHA256SUMS.txt` and `RELEASE_NOTES.md`.
+Setup59,879,153bytes; SHA256
+`3098D1683EE4F18E92C810BF63B728674D504349CC9545DD4E91B967CF1C81E2`.
+Build source is4a5c408301aedd0441f222c42b910c754e9a95c2. Exact installer successfully
+upgraded the RC.8 installation:518payload hashes verified, preferences/support journal
+preserved, no driver preparation/restart. Normal Explorer EXE1.0.0 shows current CPU,
+GPU and both DIMM temperatures, two GPU choices, NVMe data, three Deep Storage drives
+and a successful read-only Cleaner inventory. Pause and normal close leave no owned
+app/worker/sensor processes. No new Defender1127 SensorHost event; CFA remains enabled.
+Evidence is in artifacts/phase07-stable-review. No real cleanup or servicing performed.
+
+Publication is authorized by the owner but still requires GitHub authentication. Upload
+only those three distribution files to Nexalyt-Releases, create `v1.0.0` (Latest, not
+Pre-release), then verify public assets/download hash and update lookup. No source remote,
+source push or public availability is implied by this local acceptance.
+
 The owner authorizes final Stable distribution, ending the RC sequence. Product version
 is 1.0.0; Windows file build is 1.0.0.9 to preserve upgrade ordering over RC.8. The installer
 is rebuilt from committed source, not a renamed candidate. Exact installer hash, installed
