@@ -1,5 +1,65 @@
 # Nexalyt1.0 Release Candidate — local handoff
 
+## Portable coverage hardening installed — 29/11/2026
+
+Latest owner-review installer: artifacts/phase07-sensor-coverage-candidate-02/installer/Nexalyt-1.0.0-rc.2-win-x64-setup.exe.
+Sourcebdf4eaa064b8c98429474fe533841480bff066d5, unsigned,59,853,232bytes,
+SHA256 E1957EF18C5BD747219D2D24C8A02373FB16A6721369BA20EC404E63A785E1BB.
+This supersedes earlier local sensor candidates. Both actual installers verify518
+installed payload hashes and preserved account preferences; sensor-driver task was
+explicitly deselected. No driver update, Windows configuration change or restart.
+
+Reuses pinned LHM0.9.6 without source modifications/new production imports. Independent
+group startup, empty Starting progress with30second total discovery bound, per-device
+raw quota, sibling fault isolation and exact hashing of long interface identifiers
+repair concrete portability issues. Existing signed-library/canonical deployment,
+same-user peer authentication,8second packet/4second display freshness, resource and
+owned-process retirement guards remain. See ADR0016 for boundaries and primary sources.
+Source6758461 covers discovery/identity; actual inspection found Intel D3D engine and
+shared-memory channel names were not projected, corrected inbdf4eaa. Standalone LHM
+GPU choices never borrow readings from another source/adapter or enter game evidence
+by name/index; original NVIDIA source remains preferred. UI layout/capture unchanged.
+
+Actual installed EXE on this Intel13500HX/RTX4060 Windows11 laptop read CPU package
+58°C/17.7W/4.679GHz, DIMM source labels0/2 at52.3/52°C, NVIDIA52°C/20.9W and NVMe46.85°C
+at observed instants. These are source-reported samples, not calibrated accuracy or
+performance proof. Intel standalone source now shows3.2% highest D3D engine load,
+600MHz and0.4/15.9GiB shared usage/maximum. Intel temperature/power remain N/A; no
+other GPU temperature is substituted. DIMM labels are not verified physical slots.
+Final Pause clears current readings and both helpers exit; Resume starts fresh
+readings. Normal Close of the prior candidate left0related processes. Final candidate
+was left for the owner after manual input; no repeated final Close is claimed.
+
+Real reviewed support preview7b0d47c175ac4feeaae3976925d9fe3c records193numeric readings,
+Elevated=true, Partial, Memory=ReadingsAvailable, GpuTemperature=Measured and no failed
+startup groups. Partial remains honest because some channels lack valid readings/
+references. Latest ZIP save was not completed: the automation could not reliably
+address the native save dialog, then reported manual user input and yielded control.
+No latest export or email receipt is claimed. Earlier actual ZIP export remains
+separate evidence; export backend/privacy regressions pass and no automatic send was
+added. No private paths, device IDs or raw errors are included in the new fixed group
+metadata. User-selected images still require personal review.
+
+Release builds with0warnings/errors; final related suite84pass/0failed/0skip. Earlier
+41/83-case runs overlap and are not added as unique tests. In-memory IHardware/ISensor
+fixtures exercise actual traversal and group failure continuation without native
+hardware access. Doctor/repository/current357-file source preflight/diff checks pass.
+The command verify-source-archive with its default historical Phase00 ZIP predictably
+failed entry-count comparison against today's source; the old ZIP was preserved and
+no claim of verifying it or all repository gates is made. Previously recorded broad
+formatter debt remains; unrelated formatting was not changed.
+
+Original Intel image, install logs/receipts, TRX and actual-final-result.json are in
+artifacts/phase07-sensor-coverage-20261129. Current support is still a one-machine
+qualified Windows11x64 pilot. Physical AMD/other boards/SLI/PCI-domain mapping, fresh
+driver installation, driver-denial/blocked firmware, sleep/resume and long duration
+remain unverified. Windows disk I/O, some fan/voltage/iGPU/DRAM channels remain N/A;
+unavailable does not mean unsupported or zero. Upstream per-channel caching prevents
+independent acquisition-time proof for every channel. No universal-hardware guarantee.
+Install the complete setup on another machine; copying only ui omits protected helper
+and runtime components. For a remaining gap, review/export a support ZIP and attach
+Hardware Monitor screenshots manually. No product tag, remote, push or public release.
+
 ## GPU/RAM follow-up — 29/11/2026
 
 Latest local installer: artifacts/phase07-gpu-ram-candidate-05/installer/Nexalyt-1.0.0-rc.2-win-x64-setup.exe,

@@ -1,5 +1,18 @@
 # Nexalyt — current progress
 
+## Portable coverage actual Release handoff — 29/11/2026
+
+Installed full sourcebdf4eaa candidate02 verifies518files/preferences, no driver or
+Windows change/restart. Actual CPU/DIMM/NVIDIA/NVMe readings and standalone Intel
+3.2%/600MHz/0.4of15.9GiB shared memory observed. Intel temperature/power and some I/O/
+firmware channels remain unavailable. Final Pause retires both helpers/clears values;
+Resume reads again. Related84tests pass/0skip, Release clean. Reviewed support preview
+records193numeric readings, Partial/Elevated/MemoryAvailable/GpuMeasured/no group
+startup errors. Latest ZIP save is unverified after save-dialog automation issues and
+manual user input; no email sent. Earlier export evidence remains separate. Latest
+installer/evidence/limits are in docs/PHASE07-RELEASE.md; one-machine pilot only, not
+all-hardware certification. No new tag, push or release; existing tags preserved.
+
 ## Portable sensor coverage hardening — 29/11/2026
 
 The existing LHM0.9.6 helper now initializes enabled hardware groups independently,
