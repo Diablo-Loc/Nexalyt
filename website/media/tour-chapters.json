@@ -1,0 +1,260 @@
+{
+  "version": "1.0.0",
+  "seconds": 142,
+  "format": "Annotated still-image walkthrough; not a continuous capture or proof of applied operations",
+  "chapters": [
+    {
+      "screen": "overview",
+      "en": "Start here",
+      "vi": "Bắt đầu ở đây",
+      "start": 0,
+      "duration": 10,
+      "rect": [
+        263,
+        143,
+        1160,
+        313
+      ],
+      "captions": [
+        {
+          "en": "Open Nexalyt normally. Overview shows current CPU, RAM and GPU readings.",
+          "vi": "Mở Nexalyt bằng quyền thường. Tổng quan hiển thị CPU, RAM và GPU hiện tại."
+        },
+        {
+          "en": "Values shown are one machine at one moment, not expected results for your PC.",
+          "vi": "Số đo trong ảnh thuộc một máy tại một thời điểm, không phải kết quả cho máy bạn."
+        }
+      ]
+    },
+    {
+      "screen": "overview",
+      "en": "Understand the source",
+      "vi": "Hiểu nguồn số đo",
+      "start": 10,
+      "duration": 10,
+      "rect": [
+        868,
+        737,
+        1160,
+        937
+      ],
+      "captions": [
+        {
+          "en": "For N/A or old readings, open Hardware Monitor and inspect source status.",
+          "vi": "Nếu thấy N/A hoặc số cũ, mở Hardware Monitor và xem trạng thái nguồn."
+        },
+        {
+          "en": "Missing data is not zero. Never disable Windows protection to unlock a sensor.",
+          "vi": "Dữ liệu thiếu không phải số 0. Không tắt bảo vệ Windows để lấy cảm biến."
+        }
+      ]
+    },
+    {
+      "screen": "overview",
+      "en": "Record system readings",
+      "vi": "Ghi số liệu hệ thống",
+      "start": 20,
+      "duration": 12,
+      "rect": [
+        1175,
+        527,
+        1509,
+        697
+      ],
+      "captions": [
+        {
+          "en": "In System recording, choose Start. Stop the recording when your issue occurs.",
+          "vi": "Tại Ghi số liệu hệ thống, chọn Bắt đầu ghi. Dừng khi đã ghi được tình huống."
+        },
+        {
+          "en": "Open History & Recordings to review and export. RAM-only sessions need export to survive closing.",
+          "vi": "Mở Lịch sử & Phiên ghi để xem và xuất. Phiên chỉ lưu RAM cần xuất trước khi đóng app."
+        }
+      ]
+    },
+    {
+      "screen": "gaming",
+      "en": "Capture gameplay",
+      "vi": "Đo gameplay",
+      "start": 32,
+      "duration": 16,
+      "rect": [
+        265,
+        169,
+        1510,
+        236
+      ],
+      "captions": [
+        {
+          "en": "Start your game. In Gaming Lab choose its process, duration, then Start benchmark.",
+          "vi": "Mở game. Trong Gaming Lab, chọn đúng tiến trình, thời lượng rồi Bắt đầu benchmark."
+        },
+        {
+          "en": "Approve Windows capture permission if requested. Stop with the control or F9; read data confidence first.",
+          "vi": "Duyệt quyền thu của Windows nếu được hỏi. Dừng bằng nút hoặc F9; đọc độ tin cậy trước khi kết luận."
+        }
+      ]
+    },
+    {
+      "screen": "diagnostics",
+      "en": "Investigate evidence",
+      "vi": "Xem bằng chứng",
+      "start": 48,
+      "duration": 12,
+      "rect": [
+        264,
+        129,
+        1499,
+        410
+      ],
+      "captions": [
+        {
+          "en": "Open Diagnostics for system findings, or use the game investigation for an existing session.",
+          "vi": "Mở Diagnostics để xem dấu hiệu hệ thống, hoặc điều tra game từ phiên đã có."
+        },
+        {
+          "en": "Read evidence, gaps and suggested verification. A suspicion is not a confirmed cause.",
+          "vi": "Đọc bằng chứng, dữ liệu thiếu và cách kiểm chứng. Nghi vấn chưa phải nguyên nhân đã xác nhận."
+        }
+      ]
+    },
+    {
+      "screen": "cleaner",
+      "en": "Clean selected temporary files",
+      "vi": "Dọn tệp tạm đã chọn",
+      "start": 60,
+      "duration": 14,
+      "rect": [
+        266,
+        217,
+        1498,
+        289
+      ],
+      "captions": [
+        {
+          "en": "Open Cleanup & Optimize, System cleanup. Run the read-only check first.",
+          "vi": "Mở Dọn dẹp & Tối ưu, Dọn dẹp hệ thống. Chạy Kiểm tra chỉ đọc trước."
+        },
+        {
+          "en": "Select eligible files, inspect the preview and confirm. Permanent deletion has no Undo.",
+          "vi": "Chọn tệp đủ điều kiện, xem trước rồi xác nhận. Xóa vĩnh viễn không có Undo."
+        }
+      ]
+    },
+    {
+      "screen": "storage",
+      "en": "Analyze a drive",
+      "vi": "Phân tích ổ đĩa",
+      "start": 74,
+      "duration": 14,
+      "rect": [
+        267,
+        171,
+        1508,
+        232
+      ],
+      "captions": [
+        {
+          "en": "In Deep Storage select the drive checkboxes, then Analyze. Options control the scan limits.",
+          "vi": "Trong Phân tích ổ đĩa, tích ổ cần quét rồi Quét phân tích. Tùy chọn đặt giới hạn quét."
+        },
+        {
+          "en": "Inspect classification and evidence. Folders and protected items are read-only; size alone is not junk.",
+          "vi": "Xem phân loại và bằng chứng. Thư mục, mục bảo vệ chỉ xem; lớn không có nghĩa là rác."
+        }
+      ]
+    },
+    {
+      "screen": "expert",
+      "en": "Use advanced tools deliberately",
+      "vi": "Dùng công cụ chuyên sâu",
+      "start": 88,
+      "duration": 14,
+      "rect": [
+        265,
+        158,
+        1506,
+        202
+      ],
+      "captions": [
+        {
+          "en": "Use the sidebar for Uninstaller, Services & Autoruns, or Windows configuration.",
+          "vi": "Dùng sidebar để mở Gỡ ứng dụng, Dịch vụ & Khởi động hoặc Cấu hình Windows."
+        },
+        {
+          "en": "Uninstall first, then inspect evidenced leftovers. Preview risk, save originals, apply only your selection.",
+          "vi": "Gỡ app trước rồi xem phần dư có bằng chứng. Xem rủi ro, lưu gốc, chỉ áp dụng phần đã chọn."
+        }
+      ]
+    },
+    {
+      "screen": "expert",
+      "en": "Review and restore",
+      "vi": "Xem lại và khôi phục",
+      "start": 102,
+      "duration": 12,
+      "rect": [
+        1321,
+        79,
+        1506,
+        143
+      ],
+      "captions": [
+        {
+          "en": "Open History & recovery for completed operations and supported restore actions.",
+          "vi": "Mở Lịch sử & khôi phục để xem thao tác đã làm và khả năng khôi phục được hỗ trợ."
+        },
+        {
+          "en": "Restore is conditional. Deleted files, servicing and an app uninstall are not universally reversible.",
+          "vi": "Khôi phục có điều kiện. Xóa tệp, sửa Windows và gỡ app không phải lúc nào cũng hoàn tác được."
+        }
+      ]
+    },
+    {
+      "screen": "settings",
+      "en": "Set up your experience",
+      "vi": "Cài đặt theo nhu cầu",
+      "start": 114,
+      "duration": 12,
+      "rect": [
+        270,
+        227,
+        856,
+        270
+      ],
+      "captions": [
+        {
+          "en": "Settings lets you choose Vietnamese or English. Display includes the Economy mode.",
+          "vi": "Cài đặt cho chọn Tiếng Việt hoặc English. Hiển thị có chế độ Tiết kiệm."
+        },
+        {
+          "en": "Save & apply. Economy reduces presentation work; it does not change the Windows Power Plan.",
+          "vi": "Chọn Lưu & áp dụng. Tiết kiệm giảm việc hiển thị, không đổi Power Plan Windows."
+        }
+      ]
+    },
+    {
+      "screen": "support",
+      "en": "Report a problem",
+      "vi": "Gửi lỗi hoặc góp ý",
+      "start": 126,
+      "duration": 16,
+      "rect": [
+        380,
+        169,
+        1380,
+        538
+      ],
+      "captions": [
+        {
+          "en": "Open Support & Feedback. Describe the problem; an image or log is optional.",
+          "vi": "Mở Hỗ trợ & Góp ý. Mô tả vấn đề; ảnh hoặc nhật ký là tùy chọn."
+        },
+        {
+          "en": "Preview before sending. Only send reviewed data. If offline or unsuccessful, export ZIP for support.",
+          "vi": "Xem trước khi gửi. Chỉ gửi dữ liệu đã kiểm tra. Mất mạng hoặc gửi lỗi thì xuất ZIP để liên hệ hỗ trợ."
+        }
+      ]
+    }
+  ]
+}

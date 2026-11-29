@@ -5,7 +5,7 @@ param()
 . (Join-Path $PSScriptRoot 'NativeBoundary.ps1')
 $root = Get-NexalytRoot
 $files = @(Get-NexalytSourceFiles -Root $root)
-$textExtensions = @('.md','.cs','.cpp','.csproj','.props','.json','.slnx','.xml','.config','.toml','.ps1','.yml','.yaml','.xaml','.manifest','.editorconfig','.gitattributes','.gitignore')
+$textExtensions = @('.md','.cs','.cpp','.csproj','.props','.json','.slnx','.xml','.config','.toml','.ps1','.yml','.yaml','.xaml','.manifest','.editorconfig','.gitattributes','.gitignore','.html','.css','.js','.svg','.vtt','.py')
 $legacyPattern = 'Laptop' + '\s*Health' + '\s*Lab'
 foreach ($file in $files) {
     if ($file.Name -match $legacyPattern) { throw "Legacy brand path: $($file.FullName)" }

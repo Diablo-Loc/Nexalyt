@@ -1,9 +1,24 @@
-# Nexalyt security policy
+# Security policy
 
-Pre-release foundation; chưa có phiên bản được cam kết hỗ trợ thương mại. Không public exploit details, log nhạy cảm hoặc crash dump trong issue. Dùng private vulnerability reporting của GitHub khi owner đã bật; nếu chưa có, owner cần thiết lập kênh liên hệ bảo mật trước pilot. Không tự bịa email security.
+## Scope and supported release
 
-Threat model: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md). Data policy: [docs/DATA-POLICY.md](docs/DATA-POLICY.md). Safety: [docs/SAFETY.md](docs/SAFETY.md).
+Nexalyt 1.0.x is the current product line. Report suspected privilege-boundary failures, unsafe file/Registry operations, integrity/update issues or unintended data disclosure privately. Support and security triage are best-effort; no commercial SLA is promised.
 
-Mọi report phải có version/commit, phạm vi, sanitized reproduction, impact, môi trường và known workarounds. Triage nghi ngờ driver/kernel hoặc data loss là high priority; owner phải xác nhận SLA thực tế trước release. Không có SLA đã ký ở Phase 00.
+## Report privately
 
-Dependency update qua PR review, NuGet audit all + locked restore, provenance/license review, tests. Không suppress vulnerability/advisory để xanh CI mà không có ADR/expiry/owner. Secrets không được commit; không chấp nhận signing key trong source. Phase 06 cần SBOM, signing policy, distribution integrity và response rehearsal. CI không có quyền release, không secrets cho PR không tin cậy và không pull_request_target.
+Email **nexalyt.support@gmail.com** with subject `Nexalyt security report`.
+
+Include the affected version/commit, impact, minimal sanitized reproduction and any safe workaround. Do not send live credentials, unredacted memory dumps or personal files. Do not publish exploit details or sensitive logs in an issue. GitHub private vulnerability reporting is an additional option only if it is visibly enabled for this repository.
+
+## Boundaries to preserve
+
+- Keep the UI unelevated, helper identity/catalog checks and Windows UAC intact.
+- Never disable Defender/CFA or weaken ACLs to gain sensor coverage.
+- Missing/rejected/stale measurements must not be presented as trustworthy current data.
+- Reports require review and consent. Tokens and administrative credentials never belong in source, installers, issue attachments or workflow logs.
+- The configured Sentry DSN is public client routing information, not an administrative token. Delivery is consent-based and bounded.
+- Public CI uses pinned Actions and read-only repository permissions; no untrusted `pull_request_target`, release secrets or automatic system tuning.
+
+The installer is unsigned. Published SHA256 values establish byte integrity, not an Authenticode publisher identity. Updates open the official download page and require the user to run Setup; there is no unattended updater.
+
+See [threat model](docs/THREAT-MODEL.md), [data policy](docs/DATA-POLICY.md), [safety](docs/SAFETY.md), and [third-party notices](THIRD-PARTY-NOTICES.md). Do not suppress advisories or disable safeguards merely to make a build or test pass.

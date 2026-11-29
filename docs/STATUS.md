@@ -2,6 +2,11 @@
 
 ## Current direction · 29/11/2026
 
+The owner now approves public source/history at Diablo-Loc/Nexalyt and a free
+GitHub Pages website with VI/EN user guidance. Nexalyt-Releases remains the separate
+binary/update-feed repository. Earlier private-source/no-push notes below are
+historical. Public source does not change source license or release qualification.
+
 Nexalyt 1.0.0 Stable is the owner-approved release objective, with no additional RC
 sequence. Phase06 was already closed at3b4f348 with its preserved phase tag. For final
 packaging, acceptance and distribution status use PROJECT_STATUS and PHASE07-RELEASE;

@@ -15,6 +15,13 @@ function Assert-NexalytArchiveRelativePath {
     $allowed = @('.md','.cs','.csproj','.props','.json','.slnx','.config','.toml','.ps1','.yml','.yaml','.xaml','.xml','.manifest')
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingEtwRelay.cpp') { return }
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/Assets/Nexalyt.ico') { return }
+    # Owner-authorized public product site: static first-party assets only, no runtime data.
+    if ($RelativePath -cin @('website/index.html','website/en.html','website/guide.html','website/guide-en.html',
+        'website/privacy.html','website/privacy-en.html','website/style.css','website/site.js','website/brand.svg','.github/CODEOWNERS',
+        'scripts/render-tutorial.py','website/media/overview.webp','website/media/gaming.webp','website/media/diagnostics.webp',
+        'website/media/cleaner.webp','website/media/storage.webp','website/media/expert.webp','website/media/settings.webp',
+        'website/media/support.webp','website/media/nexalyt-tour.mp4','website/media/tour-vi.vtt','website/media/tour-en.vtt',
+        'website/media/tour-chapters.json')) { return }
     # Phase07 installer source only; never add arbitrary scripts/binaries or user documents.
     if ($RelativePath -cin @('installer/Nexalyt.iss','installer/TERMS.txt','installer/INSTALL-NOTES.txt')) { return }
     if ($extension -notin $allowed -and $name -notin @('.editorconfig','.gitattributes','.gitignore')) {
@@ -52,7 +59,10 @@ function Get-NexalytArchiveSnapshot {
         [byte[]]$bytes = [IO.File]::ReadAllBytes($path)
         $total += $bytes.Length
         if ($total -gt 16MB) { throw 'Source snapshot exceeds total size limit.' }
-        $content = if ($relative -ceq 'src/Nexalyt.Desktop/Assets/Nexalyt.ico') { '' } else { $utf8.GetString($bytes) }
+        $reviewedBinary = $relative -ceq 'src/Nexalyt.Desktop/Assets/Nexalyt.ico' -or
+            $relative -cmatch '^website/media/(overview|gaming|diagnostics|cleaner|storage|expert|settings|support)\.webp$' -or
+            $relative -ceq 'website/media/nexalyt-tour.mp4'
+        $content = if ($reviewedBinary) { '' } else { $utf8.GetString($bytes) }
         if ($content -match '-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----' -or
             $content -match 'gh[pousr]_[A-Za-z0-9]{36,}' -or $content -match 'AKIA[A-Z0-9]{16}' -or
             $content -match '(?im)(?:password|api[_-]?key|client[_-]?secret|access[_-]?token)\s*[:=]\s*["'']?[A-Za-z0-9+/=_-]{12,}') {

@@ -12,7 +12,10 @@ $revision = & git -C $root rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify package source.' }
 [xml]$buildProperties = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
 $version = $buildProperties.Project.PropertyGroup.InformationalVersion
-if ($version -notmatch '^\d+\.\d+\.\d+-(preview|rc)\.\d+$') { throw 'Preview version is invalid.' }
+$inactiveStable = !$Product -and $version -match '^\d+\.\d+\.\d+$'
+if (!$inactiveStable -and $version -notmatch '^\d+\.\d+\.\d+-(preview|rc)\.\d+$') { throw 'Preview version is invalid.' }
+# Stable source CI still verifies the fourteen-file INACTIVE package. This does
+# not admit a Stable Product package, embed an activation catalog or launch it.
 if ($version -match '-rc\.' -and !$Product) { throw 'A release candidate requires a product package.' }
 $gpu = [ordered]@{}
 $gpuCatalogPath = $null

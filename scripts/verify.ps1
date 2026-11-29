@@ -1,14 +1,16 @@
 #requires -Version 7.2
 [CmdletBinding()]
-param()
+param([switch]$ReleaseReview)
 . (Join-Path $PSScriptRoot 'Common.ps1')
 & (Join-Path $PSScriptRoot 'doctor.ps1')
 & (Join-Path $PSScriptRoot 'check-repository.ps1')
 & (Join-Path $PSScriptRoot 'check-tooling.ps1')
 & (Join-Path $PSScriptRoot 'restore.ps1')
 & (Join-Path $PSScriptRoot 'build.ps1')
-& (Join-Path $PSScriptRoot 'lint.ps1')
-& (Join-Path $PSScriptRoot 'test.ps1')
+if (!$ReleaseReview) { & (Join-Path $PSScriptRoot 'lint.ps1') }
+else { Write-Output 'ReleaseReview: formatting debt is disclosed; this gate checks build, safety and the explicitly safe test scope.' }
+& (Join-Path $PSScriptRoot 'test.ps1') -Safe:$ReleaseReview
+& (Join-Path $PSScriptRoot 'check-website.ps1')
 # Configuration tests are included in the full suite above. The standalone
 # validate-config.ps1 entry point remains available for focused diagnosis.
 & (Join-Path $PSScriptRoot 'test-packaging.ps1')

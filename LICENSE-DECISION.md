@@ -1,4 +1,19 @@
-# Nexalyt distribution policy — owner direction 28/11/2026
+# Nexalyt source and distribution policy
+
+## Public source direction — 29/11/2026
+
+Nguyễn Đăk Lộc explicitly authorizes publishing application source to the Public
+repository https://github.com/Diablo-Loc/Nexalyt, superseding the earlier private-source
+visibility direction below. Binary releases/update feed remain in Nexalyt-Releases.
+Public visibility does not grant an MIT, Apache, GPL or other open-source license for
+original Nexalyt code. Existing reserved source rights and free-use product terms remain;
+ask the owner before reuse, redistribution or relicensing of original application code.
+Third-party components retain their own licenses and source-availability obligations.
+Copyright (c) 2026 Nguyễn Đăk Lộc. No contributor agreement or automatic assignment is
+created by this publication. The historical installer/source statements below describe
+the earlier distribution decision, not current repository visibility.
+
+## Earlier direction — 28/11/2026 (historical)
 
 Developer: Nguyễn Đăk Lộc. Support: nexalyt.support@gmail.com. Nexalyt is free to use with all features, no Premium tier or mandatory login. Application source remains private. The public distribution-only repository is https://github.com/Diablo-Loc/Nexalyt-Releases; it is never a remote for application source/history.
 

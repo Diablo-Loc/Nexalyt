@@ -1,5 +1,32 @@
 # Nexalyt — current progress
 
+## Public source, bilingual website and user guide · 29/11/2026
+
+The owner explicitly authorizes publication of source/history at Diablo-Loc/Nexalyt,
+superseding earlier private-source/no-push directions for this scope. Distribution
+stays at Nexalyt-Releases. Neither public visibility nor this website changes the
+reserved source license. Existing phase tags and product v1.0.0 remain immutable;
+the published installer/source4a5c408 is unchanged by documentation and CI work.
+
+Prepared complete VI/EN home, privacy and tool-by-tool guide, official version/hash
+downloads and support contacts. A142-second silent H.264 tutorial uses full-screen
+actual1.0.0 stills, explicitly labeled as annotated stills, with VI/EN captions and
+eleven chapter controls. Private process names are omitted; no cleanup/repair,
+uninstall, configuration change, benchmark or support submission was performed to
+stage this documentation. Video is1,559,991bytes, not an external embed or tracker.
+
+Release build succeeded with0warnings/errors. One WPF fixture had no dispatcher
+context while Loaded began asynchronous metadata work; corrected that fixture,
+without changing production code. Three focused close/context tests and the full
+safe suite1239/1239 passed, zero skips in the selected scope. The real Power Plan
+mutation case is explicitly excluded. Packaging27/27 and boundary42/lifecycle8
+checks pass. Source CI retains its inactive portable package check; the packaging
+script now accepts a stable version only in inactive mode, never a Stable Product
+package. Legacy formatting debt is disclosed in the separate ReleaseReview gate.
+
+Publication and hosted verification are recorded after actual GitHub results below;
+preparing files alone does not establish live hosting or green hosted CI.
+
 ## Nexalyt 1.0.0 — publicly released · 29/11/2026
 
 Owner explicitly approved publishing immediately after reviewing the complete draft

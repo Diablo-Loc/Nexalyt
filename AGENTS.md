@@ -1,5 +1,12 @@
 # Nexalyt repository instructions
 
+Owner29Nov2026 explicitly authorizes public source publication to Diablo-Loc/Nexalyt,
+README/support/Git cleanup and a GitHub Pages promotional site. This supersedes earlier
+no-push/private-source directions for this scoped publication, not measurement, security
+or Windows mutation safeguards. Source and distribution repositories remain separate;
+do not force-push shared history, move existing phase/product tags, publish private
+artifacts or silently change source licensing. Product1.0.0 payload remains immutable.
+
 Current owner direction (2026-11-22): freeze Phase 01 as Conditional Complete at phase01-conditional-complete-v0.1.0-rc.4 and continue on feature/phase-02-gaming-lab. Use PROJECT_STATUS.md for the verified local RC, outcome and open qualification items. Carry further fixes and release qualification forward on active branches. Phase 02 begins with offline supplied traces, measurement and UI code/tests. Real ETW/game capture, benchmarking, privilege or system changes and publishing still require their existing scope and gates. Earlier Phase 01 work directives below are historical where they conflict with this handoff.
 
 Current qualification details are in PROJECT_STATUS.md. November 20 continues the existing owner scope. The explicit sensor profile uses reviewed System32 DXCore/NVML bindings (32 total production imports) and the device-scoped NVMe path. The November 16 sensor Preview failed before admission; the November 20 corrected Preview exercised real Live, RAM recording/replay and normal close. Do not reuse either consumed controller. Historical cases below retain their recorded original scope and results.

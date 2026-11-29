@@ -1293,6 +1293,9 @@ public sealed class MonitoringSessionTests
     [DoNotParallelize]
     public void UnavailablePreviewNeverAutoReadsAndExplainsUnavailability()
     {
+        // Loaded starts bounded metadata work; close must resume on this fixture's
+        // WPF dispatcher, just as it does in the real Application message loop.
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
         var provider = new SuppliedProvider();
         var model = new MainViewModel(provider, privatePreview: true);
         model.SetPreviewStartupFailure(DevelopmentLab.DescribeStartupFailure(new System.IO.InvalidDataException("LabUntrustedWriterAcl")));
