@@ -210,13 +210,24 @@ names may change independently of the numeric project ID.
 
 ### User experience and privacy
 
-The compact support composer uses the existing page: description and optional file
-attachment, a small privacy panel that stacks below on narrow windows, then one
-Review & send action. The second explicit Send uses the reviewed redacted description
-and file count; raw JSON is optional under Technical data. Editing invalidates consent.
-The footer/progress/receipt remains visible while the body scrolls. Successful receipt
-offers New report and retains ZIP export. A saved incident can be unlinked without
-discarding the user's description. Vietnamese/English strings follow the app language.
+The compact support composer uses the existing page with three exclusive states:
+compose, review, result. No duplicate editor/preview or raw JSON wall. The header and
+footer remain fixed; only the body scrolls. Technical preview uses readable labels
+and the exact frozen technical values under a collapsed section. Provider branding
+is internal; the user sees Report sent, failure/unknown reasons, and a copyable receipt.
+Uncertain delivery is still never mislabeled success or definitive rejection. On
+acceptance, the form and obsolete consent prompt disappear. New report resets the
+draft; ZIP export keeps a local copy. A saved incident can be unlinked without losing
+the user's description. Vietnamese/English strings follow the app language.
+
+The optional attachment picker now prepares and preselects a minimal Nexalyt log in
+the account-local preferences/SupportLogs directory. It reuses the reviewed technical
+projection, excludes user descriptions/exception messages/credentials/paths, and does
+not upload anything. Users may open that file or browse to an image/other log. One
+snapshot is reused per draft; immutable CreateNew files, a writer lease and redirected
+path checks protect existing files. Bounded32 logs/512KiB; never auto-delete user files.
+If preparation fails or reaches its bound, description-only sending, technical metadata
+and ZIP remain usable. No second collector/logging engine or automatic screenshot.
 The owner retained separate channels: Nexalyt-Releases for public installers; Nexalyt
 is the intended source repository, recommended Private. No remote/push/visibility change.
 
@@ -288,3 +299,35 @@ References: [WPF feedback](https://docs.sentry.io/platforms/dotnet/guides/wpf/us
 [envelopes](https://develop.sentry.dev/sdk/foundations/envelopes/),
 [feedback and same-envelope attachments](https://develop.sentry.dev/sdk/telemetry/feedbacks/),
 [free-plan quotas](https://sentry.io/pricing/).
+
+### Actual owned report — 29/11/2026
+
+Installed sourceeef412b89d69ad787ae1ef043b9663e8d58bb557 through its full setup:
+518 payload hashes verified, preferences preserved, sensor-driver task deselected,
+no Windows configuration change or restart. Live and existing CPU/DIMM/NVIDIA sensor
+readings were observed after startup. A transient second window was closed normally.
+
+Exactly one explicitly reviewed report was sent from the installed EXE. Synthetic
+description NX-SENTRY-20261129-01 and a120-byte owned log only; Environment, Events
+and Incident were null, no real machine inventory, user file or image attached.
+Remote acknowledgement matched3994598f16924300975fd0279fd7366a. The authenticated
+Dashboard showed DOTNET-WPF-1, one event, the same full event ID and exact synthetic
+description in reviewed_report, release1.0.0-rc.2, originmanual, kindproblem, and
+attachment-01.log120.0B. [Owned Dashboard issue](https://nexalyt-j1.sentry.io/issues/164450618/?project=4512512712638544).
+No sample event, second live report or email/notification send was used.
+
+The provider added approximate IP-derived geography despite the client not specifying
+a user/IP field. The connection-IP disclosure is retained. Owner-controlled project
+IP/geolocation/scrubbing/retention settings should be reviewed before public release;
+they were not changed automatically. No tracing integration was enabled by the app;
+the service may generate its own event trace context.
+
+Durable quota/dedup/reopen is fixture-qualified. Separate shell readback of the expected
+account marker still exposed an older schema1 file, so the exact live marker location/
+readback needs reconciliation; remote receipt and Dashboard evidence are independent
+and verified. No storage guard, account permission or ACL was relaxed. Current GUI
+ZIP export was not completed after manual user input; owned ZIP integrity fixtures and
+earlier actual export evidence remain separate. User Feedback envelopes/images and
+crash/reopen paths are fixture/protocol-qualified, not additional live submissions or
+a deliberately induced product crash. Final user-requested UI revision is qualified
+separately from this earlier transport trial. No push/tag/public release.

@@ -225,15 +225,53 @@ public sealed class SentryReportTests
         try
         {
             window.Show(); window.UpdateLayout();
-            var panel = (System.Windows.Controls.Border)view.FindName("PrivacyCard");
-            Assert.AreEqual(1, System.Windows.Controls.Grid.GetRow(panel));
-            window.Width = 1150; window.UpdateLayout();
-            Assert.AreEqual(0, System.Windows.Controls.Grid.GetRow(panel));
-            Assert.AreEqual(1, System.Windows.Controls.Grid.GetColumn(panel));
+            Assert.IsTrue(((System.Windows.FrameworkElement)view.FindName("SendActions")).ActualWidth <= view.ActualWidth);
+            Assert.IsTrue(((System.Windows.Controls.TextBlock)view.FindName("ConnectionStatus")).IsVisible);
             Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.Controls.Button)view.FindName("PreviewButton")).Visibility);
             Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.Controls.Button)view.FindName("SendButton")).Visibility);
         }
         finally { window.Close(); }
+    }
+
+    [TestMethod]
+    public void OwnedLocalLogIsReadyForThePickerWithoutPrivateMessagesOrAnUnboundedLogStore()
+    {
+        var root = Directory.CreateTempSubdirectory("Nexalyt-owned-ready-log-");
+        try
+        {
+            var incident = SupportIncident.Create("app-crash", new InvalidOperationException("PRIVATE-CANARY"), DateTimeOffset.UtcNow);
+            var path = SupportReport.PrepareLocalLog(root.FullName, incident);
+            Assert.AreEqual(Path.Combine(root.FullName, "SupportLogs"), Path.GetDirectoryName(path));
+            var text = File.ReadAllText(path); Assert.IsTrue(text.StartsWith("Nexalyt diagnostic log", StringComparison.Ordinal));
+            Assert.IsFalse(text.Contains("PRIVATE-CANARY", StringComparison.Ordinal)); Assert.IsFalse(text.Contains("Sentry", StringComparison.Ordinal));
+            Assert.IsTrue(text.Contains("System.InvalidOperationException", StringComparison.Ordinal));
+            for (var i = 0; i < 31; i++) { File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, i + ".log"), "owned control"); }
+            Assert.ThrowsExactly<InvalidDataException>(() => SupportReport.PrepareLocalLog(root.FullName, incident));
+            Assert.AreEqual(text, File.ReadAllText(path));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [STATestMethod]
+    public void DeliveryOutcomeShowsOneClearPanelAndNeverMistakesAnUnknownReceiptForSuccess()
+    {
+        var view = new SupportView(); ((System.Windows.Controls.TextBox)view.FindName("Description")).Text = "owned UI result fixture";
+        ((System.Windows.Controls.Button)view.FindName("PreviewButton")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)view.FindName("ComposeGrid")).Visibility);
+        Assert.IsFalse(((System.Windows.Controls.TextBox)view.FindName("ReportPreview")).Text.Contains("Sentry", StringComparison.Ordinal));
+        foreach (var failure in new[] { new SupportSendResult("Offline"), new SupportSendResult("Timeout"), new SupportSendResult("Accepted", "") })
+        {
+            view.PresentDeliveryResult(failure);
+            Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)view.FindName("CompletionCard")).Visibility);
+            Assert.IsFalse(string.IsNullOrEmpty(((System.Windows.Controls.TextBlock)view.FindName("Status")).Text));
+        }
+        view.PresentDeliveryResult(new("Accepted", Guid.NewGuid().ToString("N"))); // Owned presentation fixture; no request or production receipt.
+        Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)view.FindName("CompletionCard")).Visibility);
+        Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)view.FindName("ReviewCard")).Visibility);
+        Assert.AreEqual("", ((System.Windows.Controls.TextBlock)view.FindName("SendDisclosure")).Text);
+        ((System.Windows.Controls.Button)view.FindName("PreviewButton")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual("", ((System.Windows.Controls.TextBox)view.FindName("Description")).Text);
+        Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)view.FindName("ComposeGrid")).Visibility);
     }
 
     private static List<(string Type, byte[] Bytes)> ReadItems(byte[] envelope)

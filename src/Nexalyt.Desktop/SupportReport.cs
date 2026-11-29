@@ -77,6 +77,47 @@ internal static class SupportReport
     }
     internal static string ContentKey(string kind, string description, string version, string? incident, IEnumerable<string> attachmentHashes) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { kind, description, version, incident, files = attachmentHashes.ToArray() })));
+    internal static string Describe(SupportPackage package)
+    {
+        using var document = JsonDocument.Parse(package.Manifest); var root = document.RootElement;
+        var text = new StringBuilder();
+        void Add(string label, JsonElement value) => text.Append(UiText.Translate(label)).Append(": ").AppendLine(value.ToString());
+        Add("Nexalyt", root.GetProperty("Version")); Add("UTC", root.GetProperty("CreatedUtc"));
+        Add("Ngôn ngữ", root.GetProperty("Language")); Add("Chế độ", root.GetProperty("PerformanceProfile"));
+        if (root.GetProperty("Environment") is { ValueKind: JsonValueKind.Object } environment)
+        {
+            Add("Windows", environment.GetProperty("OS")); Add("Runtime", environment.GetProperty("Runtime"));
+            Add("Kiến trúc", environment.GetProperty("Architecture"));
+            foreach (var source in environment.GetProperty("Sources").EnumerateObject())
+            { if (source.Value.ValueKind != JsonValueKind.Null) { Add(source.Name, source.Value); } }
+        }
+        if (root.GetProperty("Incident") is { ValueKind: JsonValueKind.Object } incident)
+        {
+            Add("Loại lỗi", incident.GetProperty("Category")); Add("Exception", incident.GetProperty("ExceptionType"));
+            Add("HResult", incident.GetProperty("HResult"));
+            foreach (var frame in incident.GetProperty("Frames").EnumerateArray()) { Add("Method", frame); }
+        }
+        if (root.GetProperty("Events") is { ValueKind: JsonValueKind.Array } events)
+        { foreach (var entry in events.EnumerateArray()) { Add(entry.GetProperty("Utc").ToString(), entry.GetProperty("Code")); } }
+        return text.ToString();
+    }
+    internal static string PrepareLocalLog(string directory, SupportIncident? incident)
+    {
+        if (!Path.IsPathFullyQualified(directory) || Path.GetPathRoot(directory)?.Length != 3 || new DriveInfo(Path.GetPathRoot(directory)!).DriveType != DriveType.Fixed)
+        { throw new ArgumentException("SupportLogRequiresLocalDirectory", nameof(directory)); }
+        var folder = Path.Combine(directory, "SupportLogs"); LiveChartPreferences.RejectRedirectedPath(folder); Directory.CreateDirectory(folder);
+        LiveChartPreferences.RejectRedirectedPath(folder);
+        var leasePath = Path.Combine(folder, ".support-log.lock"); LiveChartPreferences.RejectRedirectedPath(leasePath);
+        using var lease = new FileStream(leasePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (lease.Length != 0) { throw new InvalidDataException("SupportLogLeaseRejected"); }
+        var files = Directory.EnumerateFiles(folder, "*.log").Take(33).Select(p => new FileInfo(p)).ToArray();
+        var bytes = Utf8.GetBytes("Nexalyt diagnostic log\n" + Describe(Preview("problem", "Nexalyt technical log", true, [], incident)));
+        if (bytes.Length > 16000 || files.Length >= 32 || files.Any(f => (f.Attributes & FileAttributes.ReparsePoint) != 0) || files.Sum(f => f.Length) + bytes.Length > 512 * 1024)
+        { throw new InvalidDataException("SupportLogLimit"); }
+        var path = Path.Combine(folder, "nexalyt-" + Guid.NewGuid().ToString("N") + ".log");
+        using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        file.Write(bytes); file.Flush(true); return path;
+    }
     internal static void ExportNew(string path, SupportPackage package)
     {
         if (!Path.IsPathFullyQualified(path) || !Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase))

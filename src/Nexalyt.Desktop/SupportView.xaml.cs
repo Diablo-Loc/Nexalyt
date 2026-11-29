@@ -13,12 +13,14 @@ public partial class SupportView : UserControl
     private bool _sending, _accepted;
     private SupportIncident? _incident;
     private Action? _cancelSend;
+    private SupportAttachment? _selectedAttachment;
+    private string? _preparedLog;
     public SupportView()
     {
-        InitializeComponent(); Attachments.ItemsSource = _files;
+        InitializeComponent(); Attachments.ItemsSource = _files; ReviewAttachments.ItemsSource = _files;
         ConnectionStatus.Text = UiText.Translate(SentryReportClient.Destination is null
-            ? "Kênh gửi trực tuyến chưa kết nối. Bạn vẫn có thể xuất ZIP."
-            : "Gửi trực tiếp · không cần tài khoản hoặc ứng dụng email.");
+            ? "Kênh hỗ trợ trực tuyến chưa sẵn sàng. Bạn vẫn có thể lưu bản sao."
+            : "Mô tả vấn đề hoặc chia sẻ ý tưởng của bạn.");
         Loaded += (_, _) => RefreshIncidents(); Unloaded += (_, _) => _cancelSend?.Invoke();
         SupportContact.Text = ReleaseDistribution.Contact.Publisher + " · " + ReleaseDistribution.Contact.Email;
         PreviousState.Visibility = SupportSession.Current?.PreviousInterrupted == true || SupportSession.Current?.Available != true ? Visibility.Visible : Visibility.Collapsed;
@@ -30,11 +32,29 @@ public partial class SupportView : UserControl
     {
         _preview = null; _accepted = false;
         if (ExportButton is null) { return; }
-        ExportButton.IsEnabled = false; ExportButton.Visibility = Visibility.Collapsed;
-        SendButton.IsEnabled = false; SendButton.Visibility = Visibility.Collapsed;
-        PreviewButton.Content = UiText.Translate("Xem & gửi"); PreviewButton.Visibility = Visibility.Visible; PreviewButton.IsEnabled = !string.IsNullOrWhiteSpace(Description.Text);
-        ReportPreview.Text = ""; PackagePreviewPanel.Visibility = Visibility.Collapsed; ReviewCard.Visibility = Visibility.Collapsed;
-        SendDisclosure.Text = UiText.Translate("Chưa gửi dữ liệu."); Status.Text = "";
+        ReportPreview.Text = ""; Status.Text = ""; RenderPhase();
+    }
+    private void RenderPhase()
+    {
+        var reviewed = _preview is not null;
+        ComposeGrid.Visibility = !reviewed && !_accepted ? Visibility.Visible : Visibility.Collapsed;
+        ReviewCard.Visibility = reviewed && !_accepted ? Visibility.Visible : Visibility.Collapsed;
+        CompletionCard.Visibility = _accepted ? Visibility.Visible : Visibility.Collapsed;
+        PackagePreviewPanel.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed;
+        ExportButton.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed; ExportButton.IsEnabled = reviewed && !_sending;
+        EditButton.Visibility = reviewed && !_accepted ? Visibility.Visible : Visibility.Collapsed; EditButton.IsEnabled = !_sending;
+        SendButton.Visibility = reviewed && !_accepted ? Visibility.Visible : Visibility.Collapsed;
+        SendButton.IsEnabled = reviewed && !_accepted && !_sending && SentryReportClient.Destination is not null;
+        PreviewButton.Visibility = !reviewed || _accepted ? Visibility.Visible : Visibility.Collapsed;
+        PreviewButton.Content = UiText.Translate(_accepted ? "Báo cáo mới" : "Xem trước");
+        PreviewButton.IsEnabled = !_sending && (_accepted || !string.IsNullOrWhiteSpace(Description.Text));
+        SendProgress.Visibility = _sending ? Visibility.Visible : Visibility.Collapsed;
+        CancelSendButton.Visibility = _sending ? Visibility.Visible : Visibility.Collapsed;
+        SendDisclosure.Text = _accepted ? "" : UiText.Translate(reviewed
+            ? "Nội dung này sẽ gửi tới hỗ trợ Nexalyt. Hệ thống có thể ghi nhận IP kết nối."
+            : "Chỉ gửi khi bạn xác nhận.");
+        EditorContent.IsEnabled = !_sending;
+        if (_accepted) { AttachmentPreviewPanel.Visibility = Visibility.Collapsed; }
     }
     private void RefreshIncidents()
     {
@@ -48,6 +68,7 @@ public partial class SupportView : UserControl
     internal void PrepareIncident(SupportIncident incident)
     {
         _incident = incident;
+        _preparedLog = null;
         Kind.SelectedValue = "problem";
         if (string.IsNullOrWhiteSpace(Description.Text)) { Description.Text = incident.Summary + ". "; }
         IncludeDiagnostics.IsChecked = true;
@@ -56,18 +77,18 @@ public partial class SupportView : UserControl
         PreviousState.Text = incident.Summary; PreviousState.Visibility = Visibility.Visible;
     }
     private void ClearIncident(object sender, RoutedEventArgs args)
-    { _incident = null; IncidentChoice.SelectedIndex = -1; ClearIncidentButton.Visibility = Visibility.Collapsed; PreviousState.Visibility = Visibility.Collapsed; Changed(sender, args); }
-    private void ResizeContent(object sender, SizeChangedEventArgs args)
-    {
-        if (PrivacyColumn is null) { return; }
-        var compact = ActualWidth < 820;
-        PrivacyColumn.Width = compact ? new GridLength(0) : new GridLength(300);
-        Grid.SetColumn(PrivacyCard, compact ? 0 : 1); Grid.SetRow(PrivacyCard, compact ? 1 : 0);
-        MessageCard.Margin = compact ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 14, 0);
-    }
+    { _incident = null; _preparedLog = null; IncidentChoice.SelectedIndex = -1; ClearIncidentButton.Visibility = Visibility.Collapsed; PreviousState.Visibility = Visibility.Collapsed; Changed(sender, args); }
+    private void EditReport(object sender, RoutedEventArgs args) { Changed(sender, args); SupportScroll.ScrollToTop(); Description.Focus(); }
     private void AddAttachment(object sender, RoutedEventArgs args)
     {
         var dialog = new OpenFileDialog { Title = UiText.Translate("Chọn ảnh hoặc log"), Multiselect = true, Filter = "Images and UTF-8 logs|*.png;*.jpg;*.jpeg;*.txt;*.log" };
+        try
+        {
+            _preparedLog ??= SupportReport.PrepareLocalLog(AppPreferences.DirectoryPath, _incident);
+            dialog.InitialDirectory = Path.GetDirectoryName(_preparedLog); dialog.FileName = _preparedLog;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+        { Status.Text = UiText.Translate("Chưa chuẩn bị được nhật ký. Bạn vẫn có thể chọn tệp khác hoặc gửi mô tả."); }
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
         try
         {
@@ -77,6 +98,7 @@ public partial class SupportView : UserControl
                 var added = SupportReport.Attach(path, slot);
                 if (_files.Sum(f => (long)f.Bytes.Length) + added.Bytes.Length > SupportReport.MaximumTotalBytes) { throw new InvalidDataException("AttachmentTotalLimit"); }
                 _files.Add(added);
+                Attachments.SelectedItem = added;
             }
             Status.Text = ""; Changed(sender, args);
         }
@@ -84,14 +106,15 @@ public partial class SupportView : UserControl
         { Changed(sender, args); Status.Text = UiText.Translate("Chưa thêm được tệp: kiểm tra định dạng, kích thước và quyền đọc. Tệp đã thêm vẫn được giữ để bạn xem."); }
     }
     private void RemoveAttachment(object sender, RoutedEventArgs args)
-    { if (Attachments.SelectedItem is SupportAttachment item) { _files.Remove(item); Changed(sender, args); } }
+    { if (_selectedAttachment is { } item) { _files.Remove(item); _selectedAttachment = null; Changed(sender, args); } }
     private void AttachmentSelected(object sender, SelectionChangedEventArgs args)
     {
         if (AttachmentImage is null) { return; }
         AttachmentImage.Source = null; AttachmentText.Text = ""; AttachmentNote.Text = "";
-        RemoveAttachmentButton.Visibility = Attachments.SelectedItem is SupportAttachment ? Visibility.Visible : Visibility.Collapsed;
-        AttachmentPreviewPanel.Visibility = Attachments.SelectedItem is SupportAttachment ? Visibility.Visible : Visibility.Collapsed;
-        if (Attachments.SelectedItem is not SupportAttachment item) { return; }
+        _selectedAttachment = (sender as ListBox)?.SelectedItem as SupportAttachment;
+        RemoveAttachmentButton.Visibility = _selectedAttachment is not null ? Visibility.Visible : Visibility.Collapsed;
+        AttachmentPreviewPanel.Visibility = _selectedAttachment is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (_selectedAttachment is not { } item) { return; }
         if (Path.GetExtension(item.Alias) is ".txt" or ".log") { AttachmentText.Text = Encoding.UTF8.GetString(item.Bytes); return; }
         try
         {
@@ -121,13 +144,8 @@ public partial class SupportView : UserControl
             var detail = UiText.Translate(IncludeDiagnostics.IsChecked == true ? "Có thông tin kỹ thuật" : "Không kèm thông tin môi trường");
             ReviewSummary.Text = UiText.Translate($"{_preview.Attachments.Count} tệp đính kèm · {detail}");
             ReviewCard.Visibility = Visibility.Visible;
-            ReportPreview.Text = _preview.Preview; PackagePreviewPanel.Visibility = Visibility.Visible; PackagePreviewPanel.IsExpanded = false;
-            ExportButton.IsEnabled = true; ExportButton.Visibility = Visibility.Visible;
-            PreviewButton.Visibility = Visibility.Collapsed; SendButton.Visibility = Visibility.Visible;
-            SendButton.IsEnabled = SentryReportClient.Destination is not null;
-            SendDisclosure.Text = UiText.Translate("Bấm Gửi để đồng ý gửi nội dung đã xem tới Sentry. Dịch vụ có thể thấy thông tin kết nối mạng, gồm IP.");
-            Status.Text = UiText.Translate("Kiểm tra nội dung bên dưới trước khi gửi.");
-            ReviewCard.BringIntoView();
+            ReportPreview.Text = SupportReport.Describe(_preview); PackagePreviewPanel.IsExpanded = false;
+            Status.Text = ""; RenderPhase(); SupportScroll.ScrollToTop();
         }
         catch (ArgumentException) { Status.Text = UiText.Translate("Nhập mô tả trước khi xem báo cáo; kiểm tra giới hạn tệp đính kèm."); }
     }
@@ -138,7 +156,7 @@ public partial class SupportView : UserControl
             FileName = "Nexalyt-report-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture), OverwritePrompt = true };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
         ExportButton.IsEnabled = false;
-        try { await Task.Run(() => SupportReport.ExportNew(dialog.FileName, reviewed)); Status.Text = UiText.Translate("Đã xuất và xác minh ZIP. Chưa gửi dữ liệu trực tuyến."); }
+        try { await Task.Run(() => SupportReport.ExportNew(dialog.FileName, reviewed)); Status.Text = UiText.Translate("Đã lưu và xác minh bản sao ZIP."); }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         { Status.Text = UiText.Translate("Chưa xuất được báo cáo. Chọn tên tệp mới và kiểm tra quyền ghi; không ghi đè hoặc tự xóa tệp."); }
         finally { ExportButton.IsEnabled = ReferenceEquals(_preview, reviewed); }
@@ -149,38 +167,53 @@ public partial class SupportView : UserControl
         if (Window.GetWindow(this) is MainWindow { SupportSendAllowed: false })
         { Status.Text = UiText.Translate("Chờ tác vụ bảo trì hoặc benchmark kết thúc trước khi gửi báo cáo."); return; }
         _sending = true; using var stop = new CancellationTokenSource(); _cancelSend = stop.Cancel;
-        SendButton.IsEnabled = false; ExportButton.IsEnabled = false; PreviewButton.IsEnabled = false;
-        EditorContent.IsEnabled = false; SendProgress.Visibility = Visibility.Visible; CancelSendButton.Visibility = Visibility.Visible;
-        Status.Text = UiText.Translate("Đang gửi và chờ xác nhận từ Sentry…");
+        RenderPhase(); Status.Text = UiText.Translate("Đang gửi báo cáo…");
         try
         {
             var result = await SentryReportClient.SendAsync(reviewed, true, SupportSession.Current, stop.Token);
-            _accepted = result.State is "Accepted" or "AcceptedNotSaved" or "AlreadyAccepted";
-            Status.Text = UiText.Translate(result.State switch
-            {
-                "Accepted" => "Sentry đã chấp nhận báo cáo. Mã: ",
-                "AlreadyAccepted" => "Báo cáo này đã được Sentry chấp nhận trước đó. Mã: ",
-                "AcceptedNotSaved" => "Sentry đã chấp nhận nhưng chưa lưu được xác nhận cục bộ. Không gửi lại. Mã: ",
-                "NotConfigured" => "Kênh gửi trực tuyến chưa kết nối. Bạn vẫn có thể xuất ZIP.",
-                "RateLimited" => "Đã chạm giới hạn gửi hoặc Sentry đang giới hạn tiếp nhận. Giữ báo cáo và thử lại sau; không tự gửi lại.",
-                "StorageUnavailable" => "Chưa lưu được trạng thái gửi an toàn. Bạn có thể xuất ZIP; không đổi quyền Windows.",
-                "Busy" => "Đang có một báo cáo được gửi. Hãy chờ kết quả.",
-                "Rejected" => "Sentry chưa chấp nhận yêu cầu. Giữ báo cáo hoặc xuất ZIP để gửi theo cách khác.",
-                "Timeout" => "Hết thời gian chờ; chưa xác minh được Sentry đã nhận. Báo cáo vẫn được giữ để bạn gửi lại hoặc xuất ZIP.",
-                "Cancelled" => "Đã dừng chờ; chưa xác minh được Sentry đã nhận. Không tự gửi lại.",
-                "Offline" => "Lỗi kết nối; chưa xác minh được Sentry đã nhận. Báo cáo vẫn được giữ để gửi lại hoặc xuất ZIP.",
-                _ => "Chưa xác minh được việc tiếp nhận. Kiểm tra nội dung, giữ báo cáo hoặc xuất ZIP; không báo thành công.",
-            }) + (_accepted ? result.Receipt : "");
+            PresentDeliveryResult(result);
             if (_accepted && _incident is not null) { SupportSession.Current?.SetDisposition(_incident.Id, "sent"); }
         }
         finally
         {
             _sending = false; _cancelSend = null;
-            EditorContent.IsEnabled = true; SendProgress.Visibility = Visibility.Collapsed; CancelSendButton.Visibility = Visibility.Collapsed;
-            PreviewButton.IsEnabled = true; ExportButton.IsEnabled = _preview is not null;
-            SendButton.IsEnabled = !_accepted && _preview is not null && SentryReportClient.Destination is not null;
-            if (_accepted) { SendButton.Visibility = Visibility.Collapsed; PreviewButton.Visibility = Visibility.Visible; PreviewButton.Content = UiText.Translate("Báo cáo mới"); }
+            RenderPhase(); SupportScroll.ScrollToTop();
         }
+    }
+    internal void PresentDeliveryResult(SupportSendResult result)
+    {
+        if (_preview is null) { return; }
+        if (result.State is "Accepted" or "AcceptedNotSaved" or "AlreadyAccepted" &&
+            (!Guid.TryParseExact(result.Receipt, "N", out var receipt) || receipt == Guid.Empty)) { result = new("Unverified"); }
+        _accepted = result.State is "Accepted" or "AcceptedNotSaved" or "AlreadyAccepted";
+        Status.Text = UiText.Translate(result.State switch
+        {
+            "Accepted" or "AlreadyAccepted" or "AcceptedNotSaved" => "",
+            "NotConfigured" => "Kênh hỗ trợ trực tuyến chưa sẵn sàng. Bạn vẫn có thể lưu bản sao.",
+            "RateLimited" => "Đã đạt giới hạn gửi. Vui lòng thử sau hoặc lưu bản sao.",
+            "StorageUnavailable" => "Chưa lưu được nhật ký gửi an toàn. Hãy lưu bản sao để giữ báo cáo.",
+            "Busy" => "Đang có một báo cáo được gửi. Hãy chờ kết quả.",
+            "Rejected" => "Chưa gửi được báo cáo. Máy chủ từ chối tiếp nhận; bạn có thể lưu bản sao.",
+            "Timeout" => "Hết thời gian chờ. Chưa xác nhận báo cáo đã đến nơi; không tự gửi lại.",
+            "Cancelled" => "Đã dừng chờ. Chưa xác nhận báo cáo đã đến nơi; không tự gửi lại.",
+            "Offline" => "Không kết nối được. Chưa xác nhận báo cáo đã đến nơi; hãy thử sau hoặc lưu bản sao.",
+            _ => "Chưa xác nhận báo cáo đã đến nơi. Hãy giữ bản sao hoặc thử lại sau.",
+        });
+        if (_accepted)
+        {
+            ReceiptText.Text = result.Receipt;
+            CompletionNote.Text = UiText.Translate(result.State == "AcceptedNotSaved"
+                ? "Hệ thống đã nhận báo cáo, nhưng chưa lưu được biên nhận trên máy. Không cần gửi lại."
+                : result.State == "AlreadyAccepted" ? "Báo cáo này đã được tiếp nhận trước đó. Không gửi thêm bản trùng."
+                : "Cảm ơn bạn. Hệ thống đã xác nhận tiếp nhận báo cáo.");
+        }
+        RenderPhase();
+    }
+    private void CopyReceipt(object sender, RoutedEventArgs args)
+    {
+        if (!_accepted || string.IsNullOrEmpty(ReceiptText.Text)) { return; }
+        try { Clipboard.SetText(ReceiptText.Text); Status.Text = UiText.Translate("Đã sao chép mã báo cáo."); }
+        catch (System.Runtime.InteropServices.ExternalException) { Status.Text = UiText.Translate("Chưa sao chép được mã. Bạn có thể chọn và sao chép trực tiếp."); }
     }
     private void CancelSend(object sender, RoutedEventArgs args) => _cancelSend?.Invoke();
 }
