@@ -178,6 +178,9 @@
                 <Style.Triggers><DataTrigger Binding="{Binding NarrowLayout, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
               </Style>
             </StackPanel.Style>
+          <Button x:Name="ProductUpdateButton" Content="{Binding ProductUpdateLabel, RelativeSource={RelativeSource AncestorType=Window}}" Click="OnProductUpdate" ToolTip="Có phiên bản mới · xem thay đổi và trang tải chính thức" AutomationProperties.Name="Có bản cập nhật Nexalyt" Margin="0,0,8,0" Foreground="#78E8F0">
+            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource Nexalyt.ActionButton}"><Style.Triggers><DataTrigger Binding="{Binding ProductUpdateLabel, RelativeSource={RelativeSource AncestorType=Window}}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Button.Style>
+          </Button>
           <Button x:Name="ActivityButton" Click="OnShowActivity" Style="{DynamicResource Nexalyt.CaptionButton}" ToolTip="Hoạt động &amp; trạng thái" AutomationProperties.Name="Hoạt động và trạng thái">
             <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding ActivityLabel, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource Nexalyt.CyanBrush}" FontSize="12"/><Path Width="17" Height="17" Data="M 1,9 H 5 L 8,2 L 11,16 L 14,9 H 18" Stretch="Uniform" Stroke="{DynamicResource Nexalyt.MutedBrush}"
                   StrokeThickness="1.5" StrokeEndLineCap="Round" StrokeStartLineCap="Round" StrokeLineJoin="Round" /></StackPanel>

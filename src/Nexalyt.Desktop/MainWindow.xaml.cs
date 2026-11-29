@@ -1248,15 +1248,16 @@ public partial class MainWindow : Window
         }
 
         if (WaitingForMaintenanceClose) { return; }
-        if (!_maintenanceCloseApproved && !ConfirmProductClose()) { return; }
+        if (!ConfirmProductClose()) { return; }
         if (_maintenance.IsWorking)
         {
-            if (ProductMessage.Show(this, UiText.Translate("Tác vụ bảo trì đang chạy. Dừng sau bước hiện tại rồi tự đóng Nexalyt khi an toàn? DISM/SFC đã bắt đầu cần chờ Windows hoàn tất; cửa sổ vẫn sử dụng được."),
-                UiText.Translate("Đóng an toàn"), MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes)
-            { await RequestMaintenanceCloseAsync(); }
+            // Closing requests cancellation between steps, not permission for a new
+            // system change. Do not open a blocking dialog for background metadata
+            // or servicing; keep the pending-close status and Keep open action visible.
+            await RequestMaintenanceCloseAsync();
             return;
         }
-        _maintenanceCloseApproved = false;
+        _maintenanceCloseQueued = false;
         _closing = true;
         _diagnosticsPage?.Dispose();
         var maintenanceStop = _maintenance.StopForCloseAsync();

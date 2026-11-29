@@ -2,6 +2,44 @@
 
 ## Unreleased RC.8 corrections — qualification in progress
 
+The owner's follow-up authorizes finishing the real benchmark CPU issue, cleanup UX
+and convenient update notification before considering1.0.0 Stable. Current code is
+still1.0.0-rc.8/file1.0.0.8 for local integration review, not a Stable re-label.
+Release lookup now supports an opt-out startup check after20s, deferred while
+maintenance/capture runs, with a persisted12hour attempt throttle. A small available
+version action opens About and the official GitHub download page; it never downloads
+or executes an update. Stable tag/repository, uploaded installer and SHA256SUMS routing,
+response bounds, deadline, offline/404 behavior and version ordering are validated.
+An incomplete/tag-only Release cannot be advertised as a usable update. The actual
+public repository API returns200 and latest Stable returns404 on29November; no public
+Stable/update acceptance is invented. No Git remote or GitHub CLI is configured here.
+
+Cleaner now retains eligible old temporary-file candidates ahead of larger recent or
+unsupported files, without changing eligibility/deletion scope. A single-click checkbox,
+selected count/size and visible preview/cleanup action replace the hidden selection
+workflow; browsing stays usable if the journal locks deletion. Shader cache still has
+separate confirmation. An owned91-file fixture retains the one-byte old Temp file,
+deletes only that explicitly previewed file and preserves90 control files/journal.
+No user cleanup, repair or Windows setting is executed by the integration review.
+
+Release safe suite1234/1234 passed, zero skips (the separately named real Power Plan
+roundtrip was excluded by filter). Source/manifest preflight361files and packaging
+regressions27/27 passed. The first aggregate run exposed an unnecessary blocking close
+dialog during read-only post-restart follow-up; this was corrected, not excluded or
+given a longer timeout. Pending maintenance close now waits without that extra modal,
+and unsaved-data confirmation is re-evaluated before terminal shutdown. The WPF fixture
+now explicitly supplies/pumps the UI dispatcher context instead of relying on MSTest's
+STA await context. The final compact cleanup table/shared scrollbar and update/close
+layout check passed40/40 focused Release fixtures after that suite. No installed-EXE
+or real benchmark result is claimed here.
+
+Bounded read-only UI probes opened an existing4725-frame session and a labelled
+10800-frame/20-spike synthetic session. Neither reproduced the later sustained CPU
+increase. The existing process backend read198processes/128CPU pairs in6.7–44.4ms
+wall time on this host; this is local evidence, not a cross-OS result. No speculative
+collector-cadence, PresentMon, metric or guard change was made. The benchmark CPU
+blocker below remains until the relevant installed-workload observation is assessed.
+
 The RC.7 pilot log `2559dcef52fc49928744f31073e4048d` reports a **later** CPU
 guard stop at 207s during the owner's Gaming Lab workflow. Three consecutive
 intervals are 3.628%, 3.251%, 2.715% of 20-processor capacity. UI-process CPU

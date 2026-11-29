@@ -12,6 +12,8 @@ internal sealed record ProductPreferences
     public bool MinimizeOnClose { get; init; }
     public bool ConfirmUnsaved { get; init; } = true;
     public bool RememberWindow { get; init; } = true;
+    public bool CheckUpdatesAutomatically { get; init; } = true;
+    public DateTimeOffset? LastUpdateAttemptUtc { get; init; }
     public double Width { get; init; } = 1400;
     public double Height { get; init; } = 900;
     public int RecordingMinutes { get; init; } = 5;
@@ -42,9 +44,9 @@ internal static class AppPreferences
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return new(); }
     }
-    internal static void Save(ProductPreferences value)
+    internal static void Save(ProductPreferences value, bool notify = true)
     {
-        Write(DirectoryPath, value); Current = value; Changed?.Invoke();
+        Write(DirectoryPath, value); Current = value; if (notify) { Changed?.Invoke(); }
     }
     internal static void Write(string directory, ProductPreferences value)
     {

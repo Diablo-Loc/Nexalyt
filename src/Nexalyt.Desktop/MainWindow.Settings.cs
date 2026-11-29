@@ -13,7 +13,37 @@ public partial class MainWindow
         UiText.AttachRoot(this); DashboardTabs.SelectionChanged += OnLocalizedNavigation;
         _viewModel.PropertyChanged += OnProductStateChanged; AppPreferences.Changed += ApplyProductPreferences; ApplyProductPreferences();
         if (SupportSession.Current is { } support) { support.IncidentCaptured += OnSupportIncidentCaptured; }
+        if (DevelopmentLab.IsProductBuild) { _ = CheckProductUpdateAfterStartupAsync(); }
     }
+    public static readonly DependencyProperty ProductUpdateLabelProperty = DependencyProperty.Register(
+        nameof(ProductUpdateLabel), typeof(string), typeof(MainWindow), new PropertyMetadata(""));
+    public string ProductUpdateLabel => (string)GetValue(ProductUpdateLabelProperty);
+    internal async Task CheckProductUpdateAfterStartupAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20), _windowLifetime.Token);
+            while (!_closing && (_maintenance.IsWorking || _gamingLabPage?.IsCapturing == true))
+            { await Task.Delay(TimeSpan.FromSeconds(10), _windowLifetime.Token); }
+            if (_closing || !ReleaseDistribution.Contact.HasRepository ||
+                !ReleaseDistribution.ShouldCheckAutomatically(AppPreferences.Current, DateTimeOffset.UtcNow)) { return; }
+            // Persist the attempt, not a claim that a release was received. No UI-wide
+            // settings notification is needed for this timestamp-only change.
+            AppPreferences.Save(AppPreferences.Current with { LastUpdateAttemptUtc = DateTimeOffset.UtcNow }, notify: false);
+            var release = await ReleaseDistribution.CheckAsync(ReleaseDistribution.Contact, _windowLifetime.Token);
+            PresentProductUpdate(release);
+        }
+        catch (Exception error) when (error is OperationCanceledException or System.Net.Http.HttpRequestException or
+            IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException)
+        { /* Offline/blocked checks remain retryable from About; no success notification. */ }
+    }
+    internal void PresentProductUpdate(ProductRelease? release)
+    {
+        if (_closing) { return; }
+        SetValue(ProductUpdateLabelProperty, release is not null && ReleaseDistribution.IsNewer(release.Version, ReleaseDistribution.CurrentVersion)
+            ? "Nexalyt " + release.Version + " ↗" : "");
+    }
+    private void OnProductUpdate(object sender, RoutedEventArgs args) => AboutTab.IsSelected = true;
     private bool _loggedLiveFailure;
     private void OnLocalizedNavigation(object sender, SelectionChangedEventArgs args)
     {

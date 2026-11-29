@@ -15,6 +15,7 @@ public partial class SettingsView : UserControl
         LanguageChoice.SelectedValue = p.Language; ModeChoice.SelectedValue = p.Performance; UiSeconds.SelectedItem = p.CustomUiSeconds;
         Compact.IsChecked = p.CompactNavigation; MinimizeClose.IsChecked = p.MinimizeOnClose;
         ConfirmClose.IsChecked = p.ConfirmUnsaved; RememberWindow.IsChecked = p.RememberWindow;
+        AutomaticUpdates.IsChecked = p.CheckUpdatesAutomatically;
         RecordMinutes.SelectedItem = p.RecordingMinutes; RecordSeconds.SelectedItem = p.RecordingSeconds;
         DiagnosticsChoice.IsChecked = p.SessionDiagnostics;
         BenchmarkPath.Text = p.BenchmarkDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Nexalyt", "Benchmarks");
@@ -45,6 +46,7 @@ public partial class SettingsView : UserControl
                 RememberWindow = RememberWindow.IsChecked == true, RecordingMinutes = (int)RecordMinutes.SelectedItem,
                 RecordingSeconds = (int)RecordSeconds.SelectedItem, SessionDiagnostics = DiagnosticsChoice.IsChecked == true,
                 BenchmarkDirectory = _chosenBenchmarkFolder ? BenchmarkPath.Text : null,
+                CheckUpdatesAutomatically = AutomaticUpdates.IsChecked == true,
             });
             SaveStatus.Text = UiText.Translate("Đã lưu và áp dụng. Không thay đổi cấu hình Windows.");
         }

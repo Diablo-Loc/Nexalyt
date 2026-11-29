@@ -23,13 +23,14 @@ function Assert-NexalytNativeSource {
         if ($portableHash -cne $portablePins[$RelativePath]) { throw 'Portable sensor boundary drift: review ADR0016, deployment, peers, bounds, privilege and cleanup.' }
         return
     }
-    # Phase07 owner-approved manual release lookup: fixed GitHub API, no credentials/private upload,
+    # Phase07 owner-approved release lookup, manual or opt-out background notification:
+    # fixed GitHub API, no credentials/private upload, no new transport or installer execution.
     # eight-second whole-response deadline, 256KiB bound, stable product tags and exact official page.
     # Only validated public browser/mail routes; never download/execute an update or send mail.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/ReleaseDistribution.cs') {
         $canonicalRelease = $Content.Replace("`r`n", "`n")
         $releaseHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalRelease)))
-        if ($releaseHash -cne 'EC4B9CE12070B30E3320ED8ED3E2E6703E862E758D8D15FEEF63F10C91DC6F40') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
+        if ($releaseHash -cne '3CD895D97716EC7F0129AE68018F5FF52FE8632EA81FFADDD77889C5E33602E0') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
         return
     }
     # Phase07 owner-authorized, consented Sentry reporting. Public embedded official DSN,

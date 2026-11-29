@@ -8,6 +8,40 @@ namespace Nexalyt.Tests;
 public sealed class ReleaseDistributionTests
 {
     [TestMethod]
+    public void AutomaticUpdateChecksRespectOptOutThrottleAndClockChanges()
+    {
+        var now = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
+        var defaults = new ProductPreferences();
+        Assert.IsTrue(ReleaseDistribution.ShouldCheckAutomatically(defaults, now));
+        Assert.IsFalse(ReleaseDistribution.ShouldCheckAutomatically(defaults with { CheckUpdatesAutomatically = false }, now));
+        Assert.IsFalse(ReleaseDistribution.ShouldCheckAutomatically(defaults with { LastUpdateAttemptUtc = now.AddHours(-11) }, now));
+        Assert.IsTrue(ReleaseDistribution.ShouldCheckAutomatically(defaults with { LastUpdateAttemptUtc = now.AddHours(-12) }, now));
+        Assert.IsTrue(ReleaseDistribution.ShouldCheckAutomatically(defaults with { LastUpdateAttemptUtc = now.AddHours(2) }, now));
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void VerifiedNewReleaseShowsAnActionWithoutInstallingAnything()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        var model = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(model);
+        window.PresentProductUpdate(new("99.0.0", "Owned release fixture", ReleaseDistribution.Contact.Releases!));
+        StringAssert.Contains(window.ProductUpdateLabel, "99.0.0");
+        var button = (System.Windows.Controls.Button)window.FindName("ProductUpdateButton");
+        button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.IsTrue(((System.Windows.Controls.TabItem)window.FindName("AboutTab")).IsSelected);
+        window.PresentProductUpdate(null); Assert.AreEqual("", window.ProductUpdateLabel);
+        ProductExperienceTests.PumpFixtureTask(model.StopAsync()); window.DataContext = null;
+        var closed = false; var frame = new System.Windows.Threading.DispatcherFrame();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timer.Tick += (_, _) => frame.Continue = false;
+        window.Closed += (_, _) => { closed = true; frame.Continue = false; };
+        window.Close(); timer.Start(); if (!closed) { System.Windows.Threading.Dispatcher.PushFrame(frame); } timer.Stop();
+        Assert.IsTrue(closed); ProductExperienceTests.PumpFixtureTask(model.DisposeAsync().AsTask());
+    }
+
+    [TestMethod]
     public void ActualUiRuntimeDisablesTierPromotionWithoutChangingSensorHostPolicy()
     {
         using var ui = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Nexalyt.runtimeconfig.json")));
@@ -46,7 +80,9 @@ public sealed class ReleaseDistributionTests
     public void ReleaseResponseRequiresConfiguredRepositoryAndStableProductTag()
     {
         static byte[] Response(string tag = "v1.0.0", string? page = null, bool draft = false, bool prerelease = false) => JsonSerializer.SerializeToUtf8Bytes(new
-        { tag_name = tag, html_url = page ?? "https://github.com/owned-fixture/distribution/releases/tag/" + tag, draft, prerelease, body = new string('a', 3000) });
+        { tag_name = tag, html_url = page ?? "https://github.com/owned-fixture/distribution/releases/tag/" + tag, draft, prerelease, body = new string('a', 3000),
+            assets = new[] { "Nexalyt-" + tag.TrimStart('v') + "-win-x64-setup.exe", "SHA256SUMS.txt" }.Select(name => new
+            { name, state = "uploaded", size = 100, browser_download_url = "https://github.com/owned-fixture/distribution/releases/download/" + tag + "/" + name }) });
         var valid = ReleaseDistribution.ParseRelease(Response(), Owned);
         Assert.AreEqual("1.0.0", valid.Version); Assert.AreEqual(2400, valid.Notes.Length);
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Response(page: "https://evil.example/setup.exe"), Owned));
@@ -57,6 +93,10 @@ public sealed class ReleaseDistributionTests
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Encoding.UTF8.GetBytes("{}"), Owned));
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Response(), Owned with { Repository = "" }));
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(new byte[262145], Owned));
+        var missingInstaller = Encoding.UTF8.GetString(Response()).Replace("-setup.exe", "-symbols.pdb", StringComparison.Ordinal);
+        Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Encoding.UTF8.GetBytes(missingInstaller), Owned));
+        var foreignAsset = Encoding.UTF8.GetString(Response()).Replace("/releases/download/", "/foreign/download/", StringComparison.Ordinal);
+        Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Encoding.UTF8.GetBytes(foreignAsset), Owned));
     }
     [TestMethod]
     public void ContactRoutesCannotInjectArgumentsOrAnotherHost()

@@ -8,6 +8,43 @@ namespace Nexalyt.Tests;
 public sealed class MaintenanceTests
 {
     [TestMethod]
+    public void SmallEligibleTempSurvivesCandidateLimitAndOnlyConfirmedOwnedFileIsRemoved()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            for (var i = 0; i < 90; i++) { File.WriteAllBytes(Path.Combine(root, $"keep-{i}.bin"), new byte[1024]); }
+            var old = Path.Combine(root, "old.tmp"); File.WriteAllBytes(old, [71]); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-10));
+            var rows = new List<MaintenanceFile>();
+            var footprint = MaintenanceInspection.Inspect("Temp tài khoản", root, DateTimeOffset.UtcNow, rows, CancellationToken.None);
+            var retained = MaintenanceInspection.CleanupCandidates(rows);
+            Assert.AreEqual(91, footprint.Files); Assert.HasCount(40, retained);
+            Assert.AreEqual("old.tmp", retained[0].Name); Assert.IsTrue(retained[0].CanSelect);
+            Assert.IsTrue(retained.All(row => !row.Selected));
+            var plan = SafeCleaner.PreviewCore([retained[0]], false, _ => root);
+            var result = SafeCleaner.ExecuteCore(plan, Path.Combine(root, "ledger"), _ => root, CancellationToken.None);
+            Assert.AreEqual(1, result.Deleted); Assert.IsFalse(File.Exists(old));
+            Assert.AreEqual(90, Directory.GetFiles(root, "keep-*.bin").Length); Assert.IsTrue(result.JournalVerified);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void CleanerSelectionControlsFollowTheCurrentSnapshotAndSeparateShaderConsent()
+    {
+        using var model = new MaintenanceViewModel();
+        var file = new MaintenanceFile("Temp tài khoản", "owned.tmp", 2048, DateTimeOffset.UtcNow.AddDays(-10));
+        var protectedFile = file with { Name = "keep.bin" };
+        model.AcceptCleanupSnapshot(new(DateTimeOffset.UtcNow, "Z:\\", 10000, 5000, [], [file, protectedFile]));
+        Assert.IsFalse(model.CanCleanTempSelected); Assert.IsFalse(model.CanCleanShaderSelected);
+        model.SelectEligible();
+        Assert.IsTrue(file.Selected); Assert.IsFalse(protectedFile.Selected); Assert.IsTrue(model.CanCleanTempSelected);
+        file.Selected = false; Assert.IsFalse(model.CanCleanTempSelected);
+        model.AcceptCleanupSnapshot(new(DateTimeOffset.UtcNow, "Z:\\", 10000, 5000, [], []));
+        file.Selected = true; Assert.IsFalse(model.CanCleanTempSelected);
+    }
+
+    [TestMethod]
     public async Task ExpandedTempRetainsEligibleSmallFileDespiteMoreThanTwoHundredUnrelatedFiles()
     {
         var root = SafeCleanerTests.CreateFixture();

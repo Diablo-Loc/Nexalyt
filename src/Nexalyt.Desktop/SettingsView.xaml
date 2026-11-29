@@ -8,7 +8,9 @@
     <CheckBox x:Name="Compact" Content="Đặt điều hướng ở phía trên" Margin="0,0,0,10"/>
     <CheckBox x:Name="MinimizeClose" Content="Thu nhỏ xuống thanh tác vụ khi bấm Đóng" Margin="0,0,0,10"/>
     <CheckBox x:Name="ConfirmClose" Content="Hỏi trước khi đóng nếu có dữ liệu chưa lưu hoặc tác vụ đang chạy" Margin="0,0,0,10"/>
-    <CheckBox x:Name="RememberWindow" Content="Ghi nhớ kích thước cửa sổ"/>
+    <CheckBox x:Name="RememberWindow" Content="Ghi nhớ kích thước cửa sổ" Margin="0,0,0,10"/>
+    <CheckBox x:Name="AutomaticUpdates" Content="Thông báo khi có phiên bản mới"/>
+    <TextBlock Text="Kiểm tra GitHub tối đa mỗi 12 giờ khi mở app; không gửi log, tự tải hoặc tự cài đặt." Foreground="{DynamicResource Nexalyt.MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="24,5,0,0"/>
    </StackPanel></GroupBox></StackPanel>
 <StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=SettingsSections}" Value="1"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style><GroupBox Header="Hiển thị &amp; tài nguyên" Padding="18" Margin="0,0,0,12"><StackPanel>
     <ComboBox x:Name="ModeChoice" SelectedValuePath="Tag" Margin="0,0,0,12" SelectionChanged="ModeChanged" MaxWidth="440" HorizontalAlignment="Left" MinWidth="240"><ComboBoxItem Content="Tiêu chuẩn" Tag="standard"/><ComboBoxItem Content="Tiết kiệm · giảm cập nhật giao diện" Tag="economy"/><ComboBoxItem Content="Tùy chỉnh" Tag="custom"/></ComboBox>

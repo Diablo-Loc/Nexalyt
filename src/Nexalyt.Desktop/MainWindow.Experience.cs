@@ -88,7 +88,7 @@ public partial class MainWindow
     private TabItem? _settingsOrigin;
     private TabItem? _maintenanceOrigin;
     private CancellationTokenSource? _maintenanceCloseWait;
-    private bool _maintenanceCloseApproved;
+    private bool _maintenanceCloseQueued;
     public static readonly DependencyProperty WaitingForMaintenanceCloseProperty = DependencyProperty.Register(
         nameof(WaitingForMaintenanceClose), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
     public bool WaitingForMaintenanceClose => (bool)GetValue(WaitingForMaintenanceCloseProperty);
@@ -103,9 +103,9 @@ public partial class MainWindow
         try
         {
             await _maintenance.WaitForIdleAsync(wait.Token);
-            _maintenanceCloseApproved = true;
+            _maintenanceCloseQueued = true;
             // The original Closing event must unwind before the terminal Close.
-            _ = Dispatcher.BeginInvoke(() => { if (!_closing && _maintenanceCloseApproved) { Close(); } });
+            _ = Dispatcher.BeginInvoke(() => { if (!_closing && _maintenanceCloseQueued) { Close(); } });
         }
         catch (OperationCanceledException) when (wait.IsCancellationRequested) { }
         finally
@@ -117,7 +117,7 @@ public partial class MainWindow
     }
     internal void CancelMaintenanceClose()
     {
-        _maintenanceCloseApproved = false;
+        _maintenanceCloseQueued = false;
         _maintenanceCloseWait?.Cancel();
     }
     private void OnCancelMaintenanceClose(object sender, RoutedEventArgs args) { CancelMaintenanceClose(); ActivityFlyout.IsOpen = false; }

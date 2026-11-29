@@ -2,6 +2,64 @@
 
 ## Unreleased RC.8 review
 
+Current integration build is1.0.0-rc.8, **not Stable yet**. Cleanup candidate retention,
+single-click selection/preview, safe-close and drive enumeration fixes reuse existing
+executors. Update notifications reuse the reviewed GitHub lookup: opt-out setting,
+startup deferral,12h attempt throttle, no log upload, no downloader/background installer.
+Only a Stable product Release with its uploaded exact-name installer and SHA256SUMS
+can raise a new-version action. Tag-only/draft/pre-release/foreign assets are rejected.
+The public repository exists; its latest-Stable API currently returns404. A future
+public update roundtrip remains dependent on publishing a qualified Stable release.
+
+### Git and future releases — separate source from distribution
+
+The source checkout already has Git history and phase tags. Do not run `git init`
+again, reset history, or add the public distribution repository as its remote. This
+checkout currently has no remote; GitHub CLI is not installed/authenticated. If backing
+up source, first confirm **Diablo-Loc/Nexalyt is Private**, then add that source repository
+as `origin` and push only when the owner authorizes it. Repository visibility is never
+changed by the application or packaging scripts.
+
+After verifying the source repository is Private, the owner can run from the source
+checkout (these are instructions, not commands executed by this review):
+
+```powershell
+git remote add origin https://github.com/Diablo-Loc/Nexalyt.git
+git remote -v
+git push -u origin HEAD
+```
+
+Keep `Nexalyt-Releases` out of this remote list. If `origin` already exists, inspect
+its destination before making any change; do not blindly replace it. Do not push all
+tags or create a product Stable tag until the corresponding release is qualified.
+
+Users do not need Git, a GitHub account or a remote to receive update notifications.
+The installed app queries `Diablo-Loc/Nexalyt-Releases` through the public GitHub API.
+For each future version, update the three version fields in Directory.Build.props,
+build/test and commit the verified source, then run the existing package-release script.
+Keep packaging inputs (PresentMon and official sensor prerequisite) at their reviewed
+versions/hashes. Test that exact installer; never rename an old RC installer to Stable.
+
+On [Nexalyt-Releases](https://github.com/Diablo-Loc/Nexalyt-Releases/releases), create
+a **draft** product Release such as`v1.0.1`, attach only
+`Nexalyt-1.0.1-win-x64-setup.exe`, `SHA256SUMS.txt` and the reviewed release notes.
+No source checkout or source-history push is needed to upload release assets. Upload
+all assets before publishing, leave Pre-release off for Stable and mark the intended
+Stable as Latest. Phase tags and RC releases are not product Stable updates. GitHub's
+automatically generated Source archives contain the distribution repository's own
+contents, which must remain distribution-only. Verify visibility/files before publishing.
+
+After publication, download the installer back, compare its SHA256 with the locally
+qualified artifact and test an older installed Nexalyt: About → Check for updates must
+show the new version/notes and open the exact official Release page. Close Nexalyt and
+run the new installer; configuration, history and account data should be preserved.
+No automatic installation/rollback daemon or publisher signing certificate is supplied
+by this v1 path. SHA256 detects changed bytes; it is not a publisher signature.
+
+References: [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository),
+[latest Release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release),
+[generated source archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
+
 The second-Windows RC.7 benchmark report contains a later UI-process CPU guard stop
 (207s). Startup qualification alone was insufficient; keep this release blocker open
 until a concrete workload correction and appropriate validation exist. No guard limit

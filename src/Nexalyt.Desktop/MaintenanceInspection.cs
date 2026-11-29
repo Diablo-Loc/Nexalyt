@@ -8,6 +8,7 @@ internal sealed record MaintenanceFile(string Group, string Name, long Bytes, Da
     private bool _selected;
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     public bool Selected { get => _selected; set { if (_selected == value) { return; } _selected = value; PropertyChanged?.Invoke(this, new(nameof(Selected))); } }
+    public bool CanSelect => Eligibility.StartsWith("Có thể", StringComparison.Ordinal);
     public string Eligibility => SafeCleaner.Eligibility(Group, Name, LastWriteUtc, DateTimeOffset.UtcNow);
     public string Size => MaintenanceInspection.Size(Bytes);
     public string Modified => LastWriteUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.CurrentCulture);
@@ -88,7 +89,7 @@ internal static class MaintenanceInspection
         }
         foreach (var root in roots)
         { token.ThrowIfCancellationRequested(); groups.Add(Inspect(root.Name, root.Path, now, files, token, () => clock.Elapsed > TimeSpan.FromSeconds(12), automatic ? file => AutoMaintenance.Candidate(file.Group, file.Name, file.Bytes, file.LastWriteUtc, now) : null)); }
-        return new MaintenanceSnapshot(now, volume, space.Capacity, space.Available, groups, files.OrderByDescending(f => f.Bytes).Take(40).ToArray());
+        return new MaintenanceSnapshot(now, volume, space.Capacity, space.Available, groups, CleanupCandidates(files));
     }, token);
 
     internal static MaintenanceFootprint Inspect(string group, string root, DateTimeOffset now, List<MaintenanceFile> largest,
@@ -128,7 +129,7 @@ internal static class MaintenanceInspection
                             if (at <= now.AddDays(-7)) { older++; olderBytes = checked(olderBytes + length); }
                             var row = new MaintenanceFile(group, Path.GetRelativePath(root, path), length, at);
                             if (collect?.Invoke(row) != false) { largest.Add(row); }
-                            if (largest.Count > 80) { var sorted = largest.OrderByDescending(f => f.Bytes).Take(40).ToArray(); largest.Clear(); largest.AddRange(sorted); }
+                            if (largest.Count > 80) { var sorted = CleanupCandidates(largest); largest.Clear(); largest.AddRange(sorted); }
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                         { skipped++; partial = true; }
@@ -144,6 +145,10 @@ internal static class MaintenanceInspection
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
         { return new(group, files, bytes, older, olderBytes, skipped + 1, true, "Không đọc được nguồn hoặc đường dẫn chuyển hướng; không thay đổi quyền."); }
     }
+    // Retain useful review candidates before larger recent/unsupported files crowd
+    // the bounded list. This does not authorize deletion or change the scan totals.
+    internal static MaintenanceFile[] CleanupCandidates(IEnumerable<MaintenanceFile> files) =>
+        files.OrderByDescending(file => file.CanSelect).ThenByDescending(file => file.Bytes).Take(40).ToArray();
     private static void RequirePlainPath(string path)
     {
         if (!Path.IsPathFullyQualified(path)) { throw new IOException("Đường dẫn không hợp lệ."); }

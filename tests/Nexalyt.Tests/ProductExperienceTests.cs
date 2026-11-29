@@ -9,44 +9,73 @@ public sealed class ProductExperienceTests
     private static void SetMaintenanceBusy(MaintenanceViewModel model, bool value) =>
         typeof(MaintenanceViewModel).GetMethod("SetBusy", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(model, [value]);
 
-    [STATestMethod(UseSTASynchronizationContext = true)]
+    [STATestMethod]
     [DoNotParallelize]
-    public async Task CancellingPendingCloseKeepsMaintenanceAndWindowUsable()
+    public void CancellingPendingCloseKeepsMaintenanceAndWindowUsable()
     {
-        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        using var context = new FixtureDispatcherContext();
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
         var window = new MainWindow(model);
         var maintenance = (MaintenanceViewModel)window.MaintenanceState;
         SetMaintenanceBusy(maintenance, true); // Owned non-cancellable operation, no Windows servicing.
         var waiting = window.RequestMaintenanceCloseAsync();
         Assert.IsTrue(window.WaitingForMaintenanceClose); Assert.IsFalse(waiting.IsCompleted);
         Assert.IsTrue(window.IsEnabled);
-        window.CancelMaintenanceClose(); await waiting;
+        window.CancelMaintenanceClose(); PumpFixtureTask(waiting);
         Assert.IsFalse(window.WaitingForMaintenanceClose);
         SetMaintenanceBusy(maintenance, false);
         Assert.IsTrue(maintenance.CanManage, "Cancelling close must not permanently cancel the maintenance lifetime.");
-        await maintenance.LoadDeepDrivesAsync(() => [new("Z:\\", "Owned drive", 100, 50)]);
+        PumpFixtureTask(maintenance.LoadDeepDrivesAsync(() => [new("Z:\\", "Owned drive", 100, 50)]));
         Assert.HasCount(1, maintenance.DeepDrives);
         CloseFixtureWindow(window);
+        PumpFixtureTask(model.DisposeAsync().AsTask());
     }
 
-    [STATestMethod(UseSTASynchronizationContext = true)]
+    [STATestMethod]
     [DoNotParallelize]
-    public async Task PendingCloseWaitsForOwnedOperationBeforeTerminalShutdown()
+    public void PendingCloseWaitsForOwnedOperationBeforeTerminalShutdown()
     {
-        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        using var context = new FixtureDispatcherContext();
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
         var window = new MainWindow(model);
         var maintenance = (MaintenanceViewModel)window.MaintenanceState;
         var closed = false; window.Closed += (_, _) => closed = true;
         SetMaintenanceBusy(maintenance, true);
         var waiting = window.RequestMaintenanceCloseAsync();
         Assert.IsFalse(closed); Assert.IsFalse(waiting.IsCompleted);
-        SetMaintenanceBusy(maintenance, false); await waiting;
+        SetMaintenanceBusy(maintenance, false); PumpFixtureTask(waiting);
         var frame = new System.Windows.Threading.DispatcherFrame();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         timer.Tick += (_, _) => frame.Continue = false;
         window.Closed += (_, _) => frame.Continue = false;
         timer.Start(); if (!closed) { System.Windows.Threading.Dispatcher.PushFrame(frame); } timer.Stop();
         Assert.IsTrue(closed, "The window must close after the owned operation drains, without force termination.");
+        PumpFixtureTask(model.DisposeAsync().AsTask());
+    }
+
+    // WPF installs its DispatcherSynchronizationContext after a frame is pumped.
+    // MSTest's STA await context does not pump that dispatcher across later tests.
+    // Exercise the real continuation queue with a bounded frame instead of deadlocking
+    // the fixture or extending the hang timeout.
+    internal sealed class FixtureDispatcherContext : IDisposable
+    {
+        private readonly SynchronizationContext? _previous = SynchronizationContext.Current;
+        internal FixtureDispatcherContext() => SynchronizationContext.SetSynchronizationContext(
+            new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
+        public void Dispose() => SynchronizationContext.SetSynchronizationContext(_previous);
+    }
+    internal static void PumpFixtureTask(Task task)
+    {
+        if (!task.IsCompleted)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) };
+            timer.Tick += (_, _) => { if (task.IsCompleted || elapsed.Elapsed > TimeSpan.FromSeconds(3)) { frame.Continue = false; } };
+            timer.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame); timer.Stop();
+        }
+        Assert.IsTrue(task.IsCompleted, "Owned fixture continuation did not drain in three seconds.");
+        task.GetAwaiter().GetResult();
     }
 
     private static void CloseFixtureWindow(MainWindow window)

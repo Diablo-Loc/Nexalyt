@@ -11,7 +11,17 @@ public partial class DistributionView : UserControl
         InitializeComponent(); var contact = ReleaseDistribution.Contact;
         ContactText.Text = contact.Publisher + (contact.HasEmail ? " · " + contact.Email : " · " + UiText.Translate("Kênh hỗ trợ chưa được nhà phát triển công bố."));
         CheckButton.IsEnabled = DownloadButton.IsEnabled = contact.HasRepository; EmailButton.IsEnabled = contact.HasEmail;
-        Status.Text = UiText.Translate(contact.HasRepository ? "Chỉ kết nối GitHub khi bạn bấm kiểm tra. Không tự tải hoặc cài đặt." : "Kênh phát hành chưa được công bố. Bạn vẫn có thể xuất gói báo lỗi trong Hỗ trợ & Góp ý.");
+        Status.Text = UiText.Translate(contact.HasRepository ? "Thông báo bản mới qua GitHub. Bạn tự chọn tải và chạy bộ cài; dữ liệu được giữ khi nâng cấp." : "Kênh phát hành chưa được công bố. Bạn vẫn có thể xuất gói báo lỗi trong Hỗ trợ & Góp ý.");
+        Loaded += (_, _) => { if (ReleaseDistribution.LatestKnown is { } release && !ReferenceEquals(_latest, release)) { Present(release); } };
+    }
+    private void Present(ProductRelease? release)
+    {
+        _latest = release;
+        Status.Text = UiText.Translate(release is null ? "Chưa có bản phát hành chính thức khả dụng; chưa thể xác minh phiên bản mới nhất."
+            : ReleaseDistribution.IsNewer(release.Version, ReleaseDistribution.CurrentVersion) ? "Có bản mới: {0}. Mở trang tải, đóng Nexalyt rồi chạy bộ cài để nâng cấp." : "Không có bản ổn định mới hơn trong kênh chính thức.").Replace("{0}", release?.Version, StringComparison.Ordinal);
+        NotesPanel.Visibility = release is null ? Visibility.Collapsed : Visibility.Visible;
+        Notes.Text = release?.Notes ?? "";
+        if (Window.GetWindow(this) is MainWindow main) { main.PresentProductUpdate(release); }
     }
     private async void Check(object sender, RoutedEventArgs args)
     {
@@ -19,10 +29,7 @@ public partial class DistributionView : UserControl
         Status.Text = UiText.Translate("Đang kiểm tra bản phát hành chính thức…");
         try
         {
-            _latest = await ReleaseDistribution.CheckAsync(ReleaseDistribution.Contact, CancellationToken.None);
-            Status.Text = UiText.Translate(_latest is null ? "Chưa có bản phát hành chính thức khả dụng; chưa thể xác minh phiên bản mới nhất."
-                : ReleaseDistribution.IsNewer(_latest.Version, ReleaseDistribution.CurrentVersion) ? "Có bản mới: {0}. Mở trang tải, đóng Nexalyt rồi chạy bộ cài để nâng cấp." : "Không có bản ổn định mới hơn trong kênh chính thức.").Replace("{0}", _latest?.Version, StringComparison.Ordinal);
-            if (_latest is not null) { Notes.Text = _latest.Notes; NotesPanel.Visibility = Visibility.Visible; }
+            Present(await ReleaseDistribution.CheckAsync(ReleaseDistribution.Contact, CancellationToken.None));
         }
         catch (Exception error) when (error is HttpRequestException or IOException or System.Text.Json.JsonException or InvalidOperationException or TaskCanceledException or ArgumentException)
         { Status.Text = UiText.Translate("Chưa kiểm tra được phiên bản: mạng, giới hạn dịch vụ hoặc thông tin phát hành chưa hợp lệ. Thử lại sau hoặc mở trang tải chính thức."); }

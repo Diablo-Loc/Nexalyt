@@ -27,6 +27,22 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     public bool IncludeNvidia { get; set; }
     public bool CanScan => !_busy && !_lifetime.IsCancellationRequested;
     public bool CanPreview => CanScan && _journalAvailable && !_selectionConsumed && Snapshot is not null;
+    public bool CanCleanTempSelected => CanPreview && Files.Any(f => f.Selected && f.CanSelect && !f.Group.StartsWith("NVIDIA ", StringComparison.Ordinal));
+    public bool CanCleanShaderSelected => CanPreview && Files.Any(f => f.Selected && f.CanSelect && f.Group.StartsWith("NVIDIA ", StringComparison.Ordinal));
+    public string CleanerSelection => Files.Any(f => f.Selected)
+        ? $"Đã chọn {Files.Count(f => f.Selected)} tệp · {MaintenanceInspection.Size(Files.Where(f => f.Selected).Sum(f => f.Bytes))}"
+        : "Chưa chọn tệp · tích vào mục bạn muốn dọn";
+    public string CleanupAvailability => _journalAvailable ? "" : "Dọn tệp đang khóa: chưa xác minh được nhật ký. Xem Lịch sử & Phiên ghi.";
+    internal void AcceptCleanupSnapshot(MaintenanceSnapshot snapshot)
+    {
+        foreach (var file in Files) { file.PropertyChanged -= CleanupSelectionChanged; }
+        Snapshot = snapshot; _selectionConsumed = false;
+        foreach (var file in Files) { file.PropertyChanged += CleanupSelectionChanged; }
+        Notify(); NotifyCleanupSelection();
+    }
+    private void CleanupSelectionChanged(object? sender, PropertyChangedEventArgs args) => NotifyCleanupSelection();
+    private void NotifyCleanupSelection()
+    { Changed(nameof(CleanerSelection)); Changed(nameof(CanCleanTempSelected)); Changed(nameof(CanCleanShaderSelected)); Changed(nameof(CleanupAvailability)); }
     public IReadOnlyList<string> RecycleDrives { get; private set; } = [];
     private string _recycleDrive = Path.GetPathRoot(Environment.SystemDirectory)!;
     public string RecycleDrive { get => _recycleDrive; set { if (value == _recycleDrive) { return; } _recycleDrive = value; Recycle = null; Changed(nameof(RecycleDrive)); Changed(nameof(RecycleStatus)); Changed(nameof(CanEmptyRecycle)); Changed(nameof(CanManage)); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(CanAutoStart)); } }
@@ -59,7 +75,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
             var work = expandedTemp ? MaintenanceInspection.ScanExpandedTempAsync(scan.Token) : MaintenanceInspection.ScanAsync(IncludeNvidia, scan.Token); _active = work;
             var result = await work;
             if (scan.IsCancellationRequested) { Status = "Đã dừng kiểm tra; không thay đổi tệp."; return; }
-            Snapshot = result; _selectionConsumed = false; Status = "Đã kiểm tra. Chọn tệp rồi xem trước; mục không đủ điều kiện sẽ được bỏ qua.";
+            AcceptCleanupSnapshot(result); Status = "Đã kiểm tra. Chọn tệp rồi xem trước; mục không đủ điều kiện sẽ được bỏ qua.";
             Add("Kiểm tra dung lượng / Temp", result.Partial ? "Đọc một phần" : "Đã kiểm kê", $"{result.Groups.Sum(g => g.Files)} tệp; {MaintenanceInspection.Size(result.Groups.Sum(g => g.Bytes))} quan sát. Không có tệp bị xóa.");
         }
         catch (OperationCanceledException) { Status = "Đã dừng kiểm tra; không có tác vụ xóa hay sửa nào chạy."; }
@@ -109,6 +125,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
         { _journalAvailable = false; JournalStatus = "Nhật ký không đọc/xác minh được hoặc quyền ghi chưa an toàn. Đã khóa dọn trực tiếp; không tự sửa quyền. Vẫn có thể quét và dùng công cụ Windows."; }
         Changed(nameof(JournalStatus)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle));
+        NotifyCleanupSelection();
     }
     internal async Task QueryRecycleAsync()
     {
@@ -196,9 +213,9 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     }
     private void Add(string action, string state, string evidence)
     { var row = new MaintenanceHistoryEntry(DateTimeOffset.UtcNow, action, state, evidence); _transient.Insert(0, row); while (_transient.Count > 50) { _transient.RemoveAt(_transient.Count - 1); } History.Insert(0, row); while (History.Count > 100) { History.RemoveAt(History.Count - 1); } }
-    private void SetBusy(bool value) { _busy = value; Changed(nameof(CanScan)); Changed(nameof(CanCancel)); Changed(nameof(CanOpenStorage)); Changed(nameof(CanVerify)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); Changed(nameof(CanManage)); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(CanAutoStart)); Changed(nameof(CanDeepStart)); Changed(nameof(CanDeepPreview)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify(); }
+    private void SetBusy(bool value) { _busy = value; NotifyCleanupSelection(); Changed(nameof(CanScan)); Changed(nameof(CanCancel)); Changed(nameof(CanOpenStorage)); Changed(nameof(CanVerify)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); Changed(nameof(CanManage)); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(CanAutoStart)); Changed(nameof(CanDeepStart)); Changed(nameof(CanDeepPreview)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify(); }
     private void Notify()
     { foreach (var name in new[] { nameof(Files), nameof(Status), nameof(CleanupDetails), nameof(FreeSpace), nameof(Footprint), nameof(Older), nameof(Coverage), nameof(SourceDetails), nameof(Recommendation), nameof(CanOpenStorage), nameof(CanVerify), nameof(CanPreview) }) { Changed(name); } }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
-    public void Dispose() { _lifetime.Cancel(); _lifetime.Dispose(); }
+    public void Dispose() { foreach (var file in Files) { file.PropertyChanged -= CleanupSelectionChanged; } _lifetime.Cancel(); _lifetime.Dispose(); }
 }

@@ -18,6 +18,10 @@ internal sealed record DistributionContact(string Publisher, string Repository, 
 internal sealed record ProductRelease(string Version, string Notes, Uri Page);
 internal static class ReleaseDistribution
 {
+    internal static ProductRelease? LatestKnown { get; private set; }
+    internal static bool ShouldCheckAutomatically(ProductPreferences preferences, DateTimeOffset now) =>
+        preferences.CheckUpdatesAutomatically && (preferences.LastUpdateAttemptUtc is not { } last ||
+            now - last >= TimeSpan.FromHours(12) || last - now > TimeSpan.FromMinutes(5));
     internal static DistributionContact Contact { get; } = LoadContact();
     internal static string CurrentVersion => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion.Split('+')[0] ?? "0.0.0";
     private static DistributionContact LoadContact()
@@ -50,6 +54,18 @@ internal static class ReleaseDistribution
         if (ParseVersion(tag) is not { Rc: null }) { throw new InvalidDataException("NotOfficialStableProductRelease"); }
         var expected = new Uri(contact.Releases!.AbsoluteUri + "/tag/" + tag);
         if (page.GetString() != expected.AbsoluteUri) { throw new InvalidDataException("ForeignReleasePage"); }
+        // A published tag without its uploaded installer/checksum is not a usable
+        // update. Validate routing only; this app never downloads or runs that EXE.
+        if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() > 32)
+        { throw new InvalidDataException("ReleaseAssetsIncomplete"); }
+        bool HasAsset(string name) => assets.EnumerateArray().Any(asset => asset.ValueKind == JsonValueKind.Object &&
+            asset.TryGetProperty("name", out var file) && file.ValueKind == JsonValueKind.String && file.GetString() == name &&
+            asset.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String && state.GetString() == "uploaded" &&
+            asset.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out var bytes) && bytes is > 0 and <= 2147483648 &&
+            asset.TryGetProperty("browser_download_url", out var download) && download.ValueKind == JsonValueKind.String &&
+            download.GetString() == "https://github.com/" + contact.Repository + "/releases/download/" + tag + "/" + name);
+        if (!HasAsset("Nexalyt-" + tag.TrimStart('v') + "-win-x64-setup.exe") || !HasAsset("SHA256SUMS.txt"))
+        { throw new InvalidDataException("ReleaseAssetsIncomplete"); }
         var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
         notes = new string(notes.Take(2400).Where(c => !char.IsControl(c) || c is '\n' or '\r' or '\t').ToArray());
         return new(tag.TrimStart('v'), notes, expected);
@@ -64,7 +80,7 @@ internal static class ReleaseDistribution
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Nexalyt/" + CurrentVersion);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         using var response = await client.GetAsync(new Uri("https://api.github.com/repos/" + contact.Repository + "/releases/latest"), HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound) { return null; }
+        if (response.StatusCode == HttpStatusCode.NotFound) { LatestKnown = null; return null; }
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength is > 262144) { throw new InvalidDataException("ReleaseResponseLimit"); }
         using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -75,7 +91,9 @@ internal static class ReleaseDistribution
             if (output.Length + read > 262144) { throw new InvalidDataException("ReleaseResponseLimit"); }
             output.Write(buffer, 0, read);
         }
-        return ParseRelease(output.ToArray(), contact);
+        var release = ParseRelease(output.ToArray(), contact);
+        LatestKnown = release;
+        return release;
     }
     internal static void Open(Uri uri)
     {

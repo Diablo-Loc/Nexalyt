@@ -6,6 +6,12 @@ Nexalyt hướng đến Observe → Diagnose → Recommend → Apply khi ngườ
 
 ## Nexalyt1.0 Release Candidate
 
+Thông báo cập nhật: bản cài kiểm tra Stable trên GitHub sau khi khởi động, tối đa mỗi
+12 giờ và tránh lúc đang benchmark/bảo trì. Có thể tắt trong Cài đặt. Không gửi log,
+không tự tải/chạy bộ cài; người dùng xem thay đổi rồi nâng cấp từ trang chính thức.
+Các tag phase, bản nháp, Pre-release hoặc Release thiếu bộ cài/SHA256 không được báo
+là bản cập nhật khả dụng. Bản RC hiện tại vẫn cần khép lỗi CPU benchmark trước Stable.
+
 Miễn phí toàn bộ tính năng, không Premium hoặc đăng nhập bắt buộc; source giữ riêng tư. Nhà phát triển Nguyễn Đăk Lộc · nexalyt.support@gmail.com. Kênh phân phối riêng: https://github.com/Diablo-Loc/Nexalyt-Releases (không phải remote của source checkout). Chưa upload/phát hành công khai.
 
 Bộ cài Windows11 x64 có runtime riêng, worker và trình thu Gaming. Nâng cấp bằng bộ cài mới sau khi đóng app; gỡ qua Windows Apps, giữ nguyên dữ liệu tài khoản/tệp xuất. About có kiểm tra bản ổn định mới và mở trang tải. Hỗ trợ cho xem trước và gửi trực tiếp khi người dùng đồng ý; ZIP và email là phương án dự phòng. Không updater nền hoặc tự gửi dữ liệu. [Cách build, phát hành và bằng chứng RC](docs/PHASE07-RELEASE.md).
