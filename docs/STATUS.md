@@ -1,5 +1,15 @@
 # Nexalyt status
 
+## Maintenance follow-up · 03/12/2026
+
+Local Cleanup UX work continues on `feature/nexalyt-maintenance-ux`, reusing the
+existing Cleaner, Deep Storage and performance views. Separate Temp/shader lists
+and previews, bounded suggestions, shorter VI/EN copy and visible cleanup results
+retain confirmation/journaling/held-file checks. Final Release build and 41
+focused tests passed; preceding ReleaseReview passed 1,240 safe tests and 27
+packaging fixtures. Details and runtime limits are in PROJECT_STATUS.md.
+Published 1.0.0 and old tags are unchanged; no merge/push/release in this task.
+
 ## Current direction · 29/11/2026
 
 The owner now approves public source/history at Diablo-Loc/Nexalyt and a free

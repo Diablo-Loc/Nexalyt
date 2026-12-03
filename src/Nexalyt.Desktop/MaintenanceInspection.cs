@@ -129,7 +129,7 @@ internal static class MaintenanceInspection
                             if (at <= now.AddDays(-7)) { older++; olderBytes = checked(olderBytes + length); }
                             var row = new MaintenanceFile(group, Path.GetRelativePath(root, path), length, at);
                             if (collect?.Invoke(row) != false) { largest.Add(row); }
-                            if (largest.Count > 80) { var sorted = CleanupCandidates(largest); largest.Clear(); largest.AddRange(sorted); }
+                            if (largest.Count > 4 * SafeCleaner.MaximumSelected) { var sorted = CleanupCandidates(largest); largest.Clear(); largest.AddRange(sorted); }
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                         { skipped++; partial = true; }
@@ -148,7 +148,11 @@ internal static class MaintenanceInspection
     // Retain useful review candidates before larger recent/unsupported files crowd
     // the bounded list. This does not authorize deletion or change the scan totals.
     internal static MaintenanceFile[] CleanupCandidates(IEnumerable<MaintenanceFile> files) =>
-        files.OrderByDescending(file => file.CanSelect).ThenByDescending(file => file.Bytes).Take(40).ToArray();
+        files.GroupBy(file => file.Group.StartsWith("NVIDIA ", StringComparison.Ordinal))
+            .SelectMany(group => group.OrderByDescending(file => file.CanSelect)
+                .ThenByDescending(file => file.Bytes).Take(SafeCleaner.MaximumSelected))
+            .OrderByDescending(file => file.CanSelect)
+            .ThenByDescending(file => file.Bytes).ToArray();
     private static void RequirePlainPath(string path)
     {
         if (!Path.IsPathFullyQualified(path)) { throw new IOException("Đường dẫn không hợp lệ."); }

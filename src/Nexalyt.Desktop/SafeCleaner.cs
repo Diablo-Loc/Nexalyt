@@ -35,6 +35,7 @@ internal sealed record CleanerResult(int Deleted, int Skipped, int Failed, long 
 }
 internal static class SafeCleaner
 {
+    internal const int MaximumSelected = 40;
     internal static string Root(string group) => group switch
     {
         "Temp tài khoản" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp"),
@@ -82,8 +83,8 @@ internal static class SafeCleaner
     // The UI always uses the fixed-root wrapper. A test can supply owned fixture roots without touching vendor directories.
     internal static CleanerPlan PreviewCore(IEnumerable<MaintenanceFile> selected, bool shader, Func<string, string> resolveRoot)
     {
-        var rows = selected.Take(41).ToArray();
-        if (rows.Length is 0 or > 40) { throw new IOException("Chọn từ 1 đến 40 mục để xem trước."); }
+        var rows = selected.Take(MaximumSelected + 1).ToArray();
+        if (rows.Length is 0 or > MaximumSelected) { throw new IOException("Chọn từ 1 đến 40 mục để xem trước."); }
         var targets = new List<CleanerTarget>(); var skipped = new List<string>(); var now = DateTimeOffset.UtcNow;
         foreach (var row in rows.DistinctBy(r => (r.Group, r.Name)))
         {
@@ -106,7 +107,7 @@ internal static class SafeCleaner
     internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token) => ExecuteCore(plan, journalRoot, Root, token);
     internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null)
     {
-        if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.Targets.Count is 0 or > 40)
+        if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.Targets.Count is 0 or > MaximumSelected)
         { throw new IOException("Bản xem trước hết hạn/đã dùng hoặc không có mục hợp lệ. Hãy kiểm tra lại."); }
         if (plan.Authority != "SelectedPreview" && !AutoMaintenance.ValidAuthority(plan.Authority)) { throw new IOException("CleanerAuthorityUnknown"); }
         var autoScope = plan.Authority == "SelectedPreview" ? null : AutoMaintenance.Load(journalRoot);

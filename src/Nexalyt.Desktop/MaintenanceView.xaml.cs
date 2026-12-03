@@ -19,8 +19,6 @@ public partial class MaintenanceView : UserControl
         Grid.SetColumnSpan(RefreshHero, narrow ? 2 : 1);
         Grid.SetColumnSpan(RefreshScope, narrow ? 2 : 1);
         RefreshHero.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
-        RefreshArtwork.Visibility = RefreshLayout.ActualWidth < 560 ? Visibility.Collapsed : Visibility.Visible;
-        RefreshArtwork.Width = RefreshLayout.ActualWidth < 1120 ? 110 : 154;
         if (FindStepsPanel(RefreshLayout) is { } steps) { steps.Columns = RefreshLayout.ActualWidth < 560 ? 1 : narrow ? 2 : 4; }
     }
     private void CleanerLayoutChanged(object sender, SizeChangedEventArgs args)
@@ -84,6 +82,7 @@ public partial class MaintenanceView : UserControl
     private async void Scan(object sender, RoutedEventArgs args) => await _model.ScanAsync();
     private async void ScanExpandedTemp(object sender, RoutedEventArgs args) => await _model.ScanAsync(true);
     private void OpenDeepStorage(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(0); } }
+    private void OpenPerformance(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(3); } }
     private void OpenAdvancedApps(object sender, RoutedEventArgs args)
     {
         if (!_model.CanManage || Window.GetWindow(this) is not MainWindow main) { return; }

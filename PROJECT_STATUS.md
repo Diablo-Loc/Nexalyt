@@ -1,5 +1,34 @@
 # Nexalyt — current progress
 
+## Maintenance UX follow-up · 03/12/2026
+
+Local branch `feature/nexalyt-maintenance-ux` continues the seven-file draft;
+published 1.0.0, tags and remotes remain unchanged. Cleanup is the initial tab.
+Temp and NVIDIA cache now have separate lists, selected totals and preview scopes;
+each retains up to 40 review candidates so one group cannot crowd out the other.
+Suggestions select eligible large Temp files only, without selecting shader cache.
+The existing 40-file execution limit, held-file revalidation, confirmation,
+protected journal and cancellation remain intact. SafeCleaner's source pin was
+reviewed for the equivalent shared-constant refactor; no native bindings changed.
+
+Shorter labels and collapsed technical detail reuse existing maintenance views.
+Deep Storage and performance links open the existing tools; no duplicate engine,
+RAM purge or unmeasured performance claims. Added English text for changed copy.
+The empty shader table is hidden and the Temp table no longer floats in spare space.
+
+ReleaseReview passed 1,240/1,240 safe tests and 27 packaging fixtures before the
+last XAML spacing/collapse changes. Final Release build has zero warnings/errors;
+repository/source preflight and 41 focused maintenance/cleaner tests passed after
+those changes. Tests cover separate list binding/selection, candidate bounds and
+preview/delete/journal on created fixture files, preserving control files.
+Actual development EXE navigation opened Deep Storage with C:/D:/E: selectors and
+the existing performance page without applying changes. This is an inactive
+development build, not an installed product qualification; unavailable collector/
+journal access was not bypassed. No real cleanup, repair, configuration change or
+support submission was performed. No merge, push, tag or distribution package.
+Evidence: `artifacts/maintenance-ux-verify-final.log`,
+`artifacts/maintenance-ux-focused-final.log` and the focused TRX in test-results.
+
 ## Public website/source handoff and final UX review · 29/11/2026
 
 Published source/history at https://github.com/Diablo-Loc/Nexalyt with the original

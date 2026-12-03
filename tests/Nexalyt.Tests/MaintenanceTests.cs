@@ -84,6 +84,37 @@ public sealed class MaintenanceTests
         }
         finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
     }
+    [TestMethod]
+    public void CleanupSuggestionsPreferLargerTempAndKeepShaderConsentSeparate()
+    {
+        using var model = new MaintenanceViewModel();
+        var modified = DateTimeOffset.UtcNow.AddDays(-10);
+        var temp = Enumerable.Range(0, 43)
+            .Select(i => new MaintenanceFile("Temp tài khoản", $"file-{i}.tmp", i + 1, modified)).ToArray();
+        var shader = new MaintenanceFile("NVIDIA DXCache", "abcdef0123456789.bin", 4096, modified);
+        model.AcceptCleanupSnapshot(new(modified, "Z:\\", 10000, 5000, [], [.. temp, shader]));
+        model.SelectEligible();
+        Assert.IsFalse(shader.Selected);
+        var listed = MaintenanceInspection.CleanupCandidates([.. temp, shader]);
+        Assert.HasCount(SafeCleaner.MaximumSelected + 1, listed);
+        Assert.IsTrue(listed.Contains(shader));
+        Assert.IsFalse(listed.Contains(temp[0]));
+        Assert.HasCount(SafeCleaner.MaximumSelected, model.PreviewSelection(false));
+        Assert.IsFalse(temp[0].Selected);
+        Assert.IsTrue(temp[^1].Selected);
+        Assert.IsTrue(model.CanCleanTempSelected);
+        shader.Selected = true;
+        Assert.HasCount(43, model.TempFiles);
+        Assert.AreSame(shader, model.ShaderFiles.Single());
+        StringAssert.Contains(model.TempSelection, "40 tệp");
+        StringAssert.Contains(model.ShaderSelection, "1 tệp");
+        Assert.AreSame(shader, model.PreviewSelection(true).Single());
+        Assert.IsTrue(model.CanCleanShaderSelected);
+        temp[0].Selected = true;
+        Assert.IsFalse(model.CanCleanTempSelected);
+        Assert.IsTrue(model.CanCleanShaderSelected);
+    }
+
     private static readonly string[] ToolUris = ["ms-settings:storagesense", "ms-settings:appsfeatures", "ms-settings:startupapps", "ms-settings:troubleshoot", "ms-settings:display-advancedgraphics"];
     [TestMethod]
     public void InspectionReadsRealMetadataWithoutChangingFiles()
@@ -131,12 +162,29 @@ public sealed class MaintenanceTests
                 using var model = new MaintenanceViewModel(); var view = new MaintenanceView(model);
                 var sections = (System.Windows.Controls.TabControl)view.FindName("Sections");
                 Assert.AreEqual(4, sections.Items.Count);
+                Assert.AreEqual(1, sections.SelectedIndex);
+                var tempGrid = (System.Windows.Controls.DataGrid)view.FindName("CleanerFileGrid");
+                var shaderGrid = (System.Windows.Controls.DataGrid)view.FindName("ShaderFileGrid");
+                var now = DateTimeOffset.UtcNow;
+                var temp = new MaintenanceFile("Temp tài khoản", "sample.tmp", 2048, now.AddDays(-10));
+                var shader = new MaintenanceFile("NVIDIA DXCache", "abcdef0123456789.bin", 4096, now.AddDays(-10));
+                model.AcceptCleanupSnapshot(new(now, "Z:\\", 10000, 5000, [], [temp, shader]));
+                var initialSize = new System.Windows.Size(1200, 760);
+                view.Measure(initialSize); view.Arrange(new System.Windows.Rect(initialSize)); view.UpdateLayout();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                Assert.AreSame(temp, tempGrid.Items[0]); Assert.AreEqual(1, tempGrid.Items.Count);
+                Assert.AreSame(shader, shaderGrid.Items[0]); Assert.AreEqual(1, shaderGrid.Items.Count);
+                model.SelectEligible(); Assert.IsTrue(temp.Selected); Assert.IsFalse(shader.Selected);
+                Assert.IsTrue(model.CanCleanTempSelected); Assert.IsFalse(model.CanCleanShaderSelected);
+                model.AcceptCleanupSnapshot(new(now, "Z:\\", 10000, 5000, [], []));
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                Assert.AreEqual(0, tempGrid.Items.Count); Assert.AreEqual(0, shaderGrid.Items.Count);
                 Assert.IsFalse(sections.Items.Cast<System.Windows.Controls.TabItem>().Any(tab => tab.Header.ToString()!.Contains("Phase 05", StringComparison.Ordinal)));
                 var autoruns = new ServicesAutorunsView(model); autoruns.ShowAutoruns();
                 Assert.AreEqual(1, ((System.Windows.Controls.TabControl)autoruns.FindName("ServiceSections")).SelectedIndex);
                 var size = new System.Windows.Size(1200, 760); view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
-                Assert.AreEqual(0, model.History.Count); Assert.IsNull(model.Snapshot);
+                Assert.AreEqual(0, model.History.Count); Assert.IsNotNull(model.Snapshot);
             }
             catch (Exception failure) { error = failure; }
         })
