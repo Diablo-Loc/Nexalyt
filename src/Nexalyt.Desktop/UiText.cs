@@ -146,8 +146,9 @@ internal sealed class UiText : INotifyPropertyChanged
         {
             var name = binding.Path?.Path.Split('.').LastOrDefault();
             if (name == "Text" && (e as FrameworkElement)?.DataContext?.GetType().Name is "ChatEntry" or "DiagnosticsChatMessage") { return; }
-            if (name is "Name" or "DisplayName" or "GameName" or "Path" or "FileName" or "Publisher" or "Version" or "Text" ||
-                name == "Title" && (e as FrameworkElement)?.DataContext is not DiagnosticFinding) { return; }
+            var authoredMaintenance = (e as FrameworkElement)?.DataContext is CleanupGroup or RepairChoice;
+            if (name == "Name" && !authoredMaintenance || name is "DisplayName" or "GameName" or "Path" or "FileName" or "Publisher" or "Version" or "Text" ||
+                name == "Title" && (e as FrameworkElement)?.DataContext is not (DiagnosticFinding or AutoStep)) { return; }
             if (binding.Mode == BindingMode.TwoWay || binding.Mode == BindingMode.OneWayToSource) { return; }
         }
         if (BindingOperations.GetMultiBinding(e, property) is not null) { return; }

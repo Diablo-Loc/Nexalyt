@@ -1,33 +1,47 @@
 # Nexalyt — current progress
 
-## Maintenance UX follow-up · 03/12/2026
+## In-app maintenance implementation · 03/12/2026
 
-Local branch `feature/nexalyt-maintenance-ux` continues the seven-file draft;
-published 1.0.0, tags and remotes remain unchanged. Cleanup is the initial tab.
-Temp and NVIDIA cache now have separate lists, selected totals and preview scopes;
-each retains up to 40 review candidates so one group cannot crowd out the other.
-Suggestions select eligible large Temp files only, without selecting shader cache.
-The existing 40-file execution limit, held-file revalidation, confirmation,
-protected journal and cancellation remain intact. SafeCleaner's source pin was
-reviewed for the equivalent shared-constant refactor; no native bindings changed.
+Local branch `feature/nexalyt-maintenance-ux` implements the approved four-tab
+prototype in WPF, retaining the shell, existing engines, histories and expert
+routes. Cleanup has six unselected groups, source-specific details, a Recycle Bin
+volume selector, fixed footer, immutable preview and explicit confirmation.
+Candidate bytes are an upper bound; unknown bytes never become zero or imply
+eligibility. Partial sources remain marked partial.
 
-Shorter labels and collapsed technical detail reuse existing maintenance views.
-Deep Storage and performance links open the existing tools; no duplicate engine,
-RAM purge or unmeasured performance claims. Added English text for changed copy.
-The empty shader table is hidden and the Temp table no longer floats in spare space.
+Manual account/accessible Windows Temp includes recent/non-tmp files within the
+inspected fixed roots: at most 5,000 entries, 256 directories, four sublevels and
+12 seconds per source. One UI approval contains bounded 40-file held-handle plans,
+each with its own unchanged bounded journal. Changed/locked/untrusted/protected
+files and directories remain; automatic old-Temp authority is unchanged.
+System component and unpinned Delivery Optimization cleanup use fixed supported
+commands inside the authenticated installed Repair helper, with UAC, analysis
+recheck, pending servicing/restart blocks and honest unverified-byte results.
+No direct WinSxS/DataStore/SoftwareDistribution/Installer deletion, ResetBase,
+pinned-cache removal, forced servicing termination or security changes.
 
-ReleaseReview passed 1,240/1,240 safe tests and 27 packaging fixtures before the
-last XAML spacing/collapse changes. Final Release build has zero warnings/errors;
-repository/source preflight and 41 focused maintenance/cleaner tests passed after
-those changes. Tests cover separate list binding/selection, candidate bounds and
-preview/delete/journal on created fixture files, preserving control files.
-Actual development EXE navigation opened Deep Storage with C:/D:/E: selectors and
-the existing performance page without applying changes. This is an inactive
-development build, not an installed product qualification; unavailable collector/
-journal access was not bypassed. No real cleanup, repair, configuration change or
-support submission was performed. No merge, push, tag or distribution package.
-Evidence: `artifacts/maintenance-ux-verify-final.log`,
-`artifacts/maintenance-ux-focused-final.log` and the focused TRX in test-results.
+Cross-tab active work supports stop between steps. Repair keeps three read-only
+checks up front, evidence-based repair and manual tools behind an expander.
+Startup restore, installed-app handoff and existing Refresh customization remain.
+VI/EN copy and keyboard focus/selection are maintained. New helper/cleaner hashes
+and the exact source manifest were deliberately reviewed; no native imports added.
+
+Current evidence: zero-warning Release build and 53/53 focused tests on owned
+synthetic files/supplied outputs; all four actual inactive development EXE tabs
+were opened, then the EXE closed normally. ReleaseReview passed 1,247/1,247 safe tests and 27 packaging fixtures.
+The final accessibility/localization polish was then rebuilt and passed 42
+affected UI/maintenance tests plus the 393-file source/repository preflight.
+Actual final UI confirmed readable state/size text, expanding details and matching
+checkbox/detail selection; the earlier four-tab navigation/normal close also passed. Initial restricted-context fixture execution
+could not use Windows profile encryption; rerun in the normal account context
+passed without changing guards or ACLs. The inactive development context still
+cannot validate its real maintenance journal, so live cleanup/servicing/UAC
+qualification is not claimed. No real deletion, Windows change, support send,
+merge, push, tag or package. Published Stable 1.0.0 stays immutable.
+Evidence: `artifacts/maintenance-final-focused.log`, focused TRX and
+`artifacts/maintenance-repository-check.log`,
+`artifacts/maintenance-implementation-verify.log` and
+`artifacts/maintenance-ui-final.log`.
 
 ## Public website/source handoff and final UX review · 29/11/2026
 

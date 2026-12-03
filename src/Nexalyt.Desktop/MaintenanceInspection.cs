@@ -27,7 +27,8 @@ internal static class MaintenanceInspection
     internal const int MaximumDepth = 4;
     internal const int MaximumDirectories = 256;
     internal static string Size(long bytes) => Math.Abs((double)bytes) >= 1024 * 1024 * 1024
-        ? $"{bytes / (1024d * 1024 * 1024):0.##} GiB" : $"{bytes / (1024d * 1024):0.##} MiB";
+        ? $"{bytes / (1024d * 1024 * 1024):0.##} GiB" : Math.Abs((double)bytes) >= 1024 * 1024
+        ? $"{bytes / (1024d * 1024):0.##} MiB" : $"{bytes / 1024d:0.##} KiB";
     internal static (long Capacity, long Available) Space(string volume)
     {
         var drive = new DriveInfo(volume);
@@ -93,7 +94,7 @@ internal static class MaintenanceInspection
     }, token);
 
     internal static MaintenanceFootprint Inspect(string group, string root, DateTimeOffset now, List<MaintenanceFile> largest,
-        CancellationToken token, Func<bool>? expired = null, Func<MaintenanceFile, bool>? collect = null)
+        CancellationToken token, Func<bool>? expired = null, Func<MaintenanceFile, bool>? collect = null, bool retainManual = false)
     {
         var files = 0; var skipped = 0; var older = 0; long bytes = 0, olderBytes = 0; var entries = 0; var directories = 0; var partial = false;
         try
@@ -129,7 +130,7 @@ internal static class MaintenanceInspection
                             if (at <= now.AddDays(-7)) { older++; olderBytes = checked(olderBytes + length); }
                             var row = new MaintenanceFile(group, Path.GetRelativePath(root, path), length, at);
                             if (collect?.Invoke(row) != false) { largest.Add(row); }
-                            if (largest.Count > 4 * SafeCleaner.MaximumSelected) { var sorted = CleanupCandidates(largest); largest.Clear(); largest.AddRange(sorted); }
+                            if (!retainManual && largest.Count > 4 * SafeCleaner.MaximumSelected) { var sorted = CleanupCandidates(largest); largest.Clear(); largest.AddRange(sorted); }
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
                         { skipped++; partial = true; }

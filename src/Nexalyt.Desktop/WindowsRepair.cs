@@ -9,7 +9,7 @@ using System.Text.Json;
 
 namespace Nexalyt.Desktop;
 
-internal enum WindowsRepairTask { CheckHealth, ScanHealth, RestoreHealth, VerifyFiles, RepairFiles }
+internal enum WindowsRepairTask { CheckHealth, ScanHealth, RestoreHealth, VerifyFiles, RepairFiles, AnalyzeComponents, CleanComponents, AnalyzeDelivery, CleanDelivery }
 internal sealed record RepairChoice(WindowsRepairTask Task, string Name, bool Changes, string Description);
 internal sealed record RepairResult(string State, string Summary, int ExitCode, bool Restart, string Output)
 {
@@ -33,10 +33,12 @@ internal static class WindowsRepair
         WindowsRepairTask.RestoreHealth => ("Dism.exe", ["/Online", "/Cleanup-Image", "/RestoreHealth", "/English"]),
         WindowsRepairTask.VerifyFiles => ("sfc.exe", ["/verifyonly"]),
         WindowsRepairTask.RepairFiles => ("sfc.exe", ["/scannow"]),
+        _ when WindowsCleanupTasks.IsTask(task) => WindowsCleanupTasks.Command(task),
         _ => throw new ArgumentOutOfRangeException(nameof(task))
     };
     internal static RepairResult Interpret(WindowsRepairTask task, int code, string output)
     {
+        if (WindowsCleanupTasks.IsTask(task)) { return WindowsCleanupTasks.Interpret(task, code, output); }
         _ = Command(task);
         var restart = code is 3010 or 1641 || output.Contains("restart is required", StringComparison.OrdinalIgnoreCase) || output.Contains("reboot is required", StringComparison.OrdinalIgnoreCase);
         bool Has(string text) => output.Contains(text, StringComparison.OrdinalIgnoreCase);
@@ -85,7 +87,7 @@ internal static class WindowsRepair
         start.ArgumentList.Add("--windows-repair-helper"); start.ArgumentList.Add(id.ToString("N"));
         start.ArgumentList.Add(parent.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         start.ArgumentList.Add(parent.StartTime.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        using var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, id, "Windows Repair · " + task,
+        using var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, id, (WindowsCleanupTasks.IsTask(task) ? "Dọn hệ thống · " : "Windows Repair · ") + task,
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"Repair/v1|{id:N}|{task}"))));
         journal.Append("Authorized", $"Người dùng xác nhận {task}. Chỉ công cụ System32 cố định; UAC riêng; không Undo.");
         Process? child = null;
@@ -113,7 +115,7 @@ internal static class WindowsRepair
             }
             await child.WaitForExitAsync();
             if (child.ExitCode != 0 || result is null) { throw new IOException("Chưa nhận đủ kết quả hoặc helper thoát lỗi."); }
-            journal.Append(result.State is "Completed" or "Partial" or "Failed" ? result.State : "RecoveryRequired",
+            journal.Append(result.State is "Completed" or "Partial" or "Failed" ? result.State : result.State is "Ready" or "NotNeeded" or "Blocked" ? "Skipped" : "RecoveryRequired",
                 $"{result.Summary} Exit={result.ExitCode}; Restart={result.Restart}. {result.NextStep}\n" + result.Output[^Math.Min(result.Output.Length, 1600)..]);
             return result;
         }
@@ -162,6 +164,46 @@ internal static class WindowsRepair
             { throw new IOException("Repair package/tool có quyền ghi không an toàn."); }
         }
     }
+    internal static async Task<RepairResult> RunFixedToolAsync(WindowsRepairTask task, Func<string, Task> report)
+    {
+        var command = Command(task); var path = Path.Combine(Environment.SystemDirectory, command.File);
+        ProtectedPath(path, false);
+        using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { throw new IOException("WindowsToolReparseRejected"); }
+        var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory, RedirectStandardOutput = true, RedirectStandardError = true };
+        if (command.File == "sfc.exe") { start.StandardOutputEncoding = Encoding.Unicode; start.StandardErrorEncoding = Encoding.Unicode; }
+        if (task is WindowsRepairTask.AnalyzeDelivery or WindowsRepairTask.CleanDelivery)
+        {
+            start.StandardOutputEncoding = Encoding.UTF8; start.StandardErrorEncoding = Encoding.UTF8;
+            start.Environment["PSModulePath"] = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
+        }
+        foreach (var argument in command.Arguments) { start.ArgumentList.Add(argument); }
+        using var process = Process.Start(start) ?? throw new IOException("Windows tool failed to start.");
+        var output = new StringBuilder(); var sync = new object(); var last = Stopwatch.GetTimestamp();
+        using var writes = new SemaphoreSlim(1, 1); var connected = true;
+        async Task Drain(StreamReader stream)
+        {
+            var buffer = new char[1024];
+            while (await stream.ReadAsync(buffer) is var count && count > 0)
+            {
+                string? progress = null;
+                lock (sync)
+                {
+                    output.Append(buffer, 0, count); if (output.Length > 48000) { output.Remove(0, output.Length - 48000); }
+                    if (Stopwatch.GetElapsedTime(last).TotalMilliseconds >= 500) { progress = output.ToString(); last = Stopwatch.GetTimestamp(); }
+                }
+                if (progress is not null && connected)
+                {
+                    await writes.WaitAsync();
+                    try { await report(progress).WaitAsync(TimeSpan.FromSeconds(2)); }
+                    catch (Exception error) when (error is IOException or TimeoutException or ObjectDisposedException) { connected = false; }
+                    finally { writes.Release(); }
+                }
+            }
+        }
+        await Task.WhenAll(Drain(process.StandardOutput), Drain(process.StandardError), process.WaitForExitAsync());
+        return Interpret(task, process.ExitCode, output.ToString());
+    }
     internal static async Task<int> HelperAsync(string[] args)
     {
         if (args is not ["--windows-repair-helper", var token, var pidText, var ticksText] || !Guid.TryParseExact(token, "N", out var id) || !int.TryParse(pidText, out var pid) || !long.TryParse(ticksText, out var ticks)) { return 2; }
@@ -181,39 +223,10 @@ internal static class WindowsRepair
         {
         AssertInstalled(Environment.ProcessPath!);
         await writer.WriteLineAsync(JsonSerializer.Serialize(new Wire("Output", "Helper UAC đã nhận đúng tác vụ " + task + "; đang xác minh công cụ System32.")));
-        var command = Command(task); var path = Path.Combine(Environment.SystemDirectory, command.File);
-        ProtectedPath(path, false);
-        using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { return 5; }
-        var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory, RedirectStandardOutput = true, RedirectStandardError = true };
-        if (command.File == "sfc.exe") { start.StandardOutputEncoding = Encoding.Unicode; start.StandardErrorEncoding = Encoding.Unicode; }
-        foreach (var argument in command.Arguments) { start.ArgumentList.Add(argument); }
-        using var process = Process.Start(start) ?? throw new IOException("Windows tool failed to start.");
-        var output = new StringBuilder(); var sync = new object(); var last = Stopwatch.GetTimestamp();
-        using var writes = new SemaphoreSlim(1, 1); var connected = true;
-        async Task Drain(StreamReader stream)
-        {
-            var buffer = new char[1024];
-            while (await stream.ReadAsync(buffer) is var count && count > 0)
-            {
-                string? progress = null;
-                lock (sync)
-                {
-                    output.Append(buffer, 0, count); if (output.Length > 48000) { output.Remove(0, output.Length - 48000); }
-                    if (Stopwatch.GetElapsedTime(last).TotalMilliseconds >= 500) { progress = output.ToString(); last = Stopwatch.GetTimestamp(); }
-                }
-                if (progress is not null && connected)
-                {
-                    await writes.WaitAsync();
-                    try { await writer.WriteLineAsync(JsonSerializer.Serialize(new Wire("Output", progress))).WaitAsync(TimeSpan.FromSeconds(2)); }
-                    catch (Exception error) when (error is IOException or TimeoutException or ObjectDisposedException) { connected = false; pipe.Dispose(); /* Keep draining; never abandon servicing. */ }
-                    finally { writes.Release(); }
-                }
-            }
-        }
-        await Task.WhenAll(Drain(process.StandardOutput), Drain(process.StandardError), process.WaitForExitAsync());
-        var result = Interpret(task, process.ExitCode, output.ToString());
-        if (!connected) { return 6; }
+        Task Report(string text) => writer.WriteLineAsync(JsonSerializer.Serialize(new Wire("Output", text)));
+        var result = WindowsCleanupTasks.IsTask(task)
+            ? await WindowsCleanupTasks.RunHelperAsync(task, Report)
+            : await RunFixedToolAsync(task, Report);
         try { await writer.WriteLineAsync(JsonSerializer.Serialize(new Wire("Result", "", result))).WaitAsync(TimeSpan.FromSeconds(2)); }
         catch (Exception error) when (error is IOException or TimeoutException or ObjectDisposedException) { return 6; }
 

@@ -6,8 +6,17 @@ namespace Nexalyt.Desktop;
 internal sealed partial class MaintenanceViewModel
 {
     public IReadOnlyList<RepairChoice> RepairChoices { get; } = WindowsRepair.Choices;
+    public IReadOnlyList<RepairChoice> RepairChecks => RepairChoices.Where(c => !c.Changes).ToArray();
+    private WindowsRepairTask? _lastRepairTask;
+    private RepairResult? _lastRepairResult;
+    public bool CanSuggestedRepair => CanManage && SuggestedRepairTask is not null;
+    private WindowsRepairTask? SuggestedRepairTask => _lastRepairResult is { State: "Partial", ExitCode: 0, Restart: false } result
+        ? _lastRepairTask is WindowsRepairTask.CheckHealth or WindowsRepairTask.ScanHealth && result.Output.Contains("component store is repairable", StringComparison.OrdinalIgnoreCase)
+            ? WindowsRepairTask.RestoreHealth : null : null;
+    internal RepairChoice? SuggestedRepair => SuggestedRepairTask is { } task ? RepairChoices.Single(c => c.Task == task) : null;
     private RepairChoice _selectedRepair = WindowsRepair.Choices[0];
-    public RepairChoice SelectedRepair { get => _selectedRepair; set { if (RepairActive || !RepairChoices.Contains(value)) { return; } _selectedRepair = value; Changed(); } }
+    public RepairChoice SelectedRepair { get => _selectedRepair; set { if (value is null || RepairActive || !RepairChoices.Contains(value)) { return; } _selectedRepair = value; Changed(); Changed(nameof(CanRunCheck)); } }
+    public bool CanRunCheck => CanManage && !SelectedRepair.Changes;
     public bool RepairActive { get; private set; }
     public bool CanManage => CanScan;
     public string RepairStatus { get; private set; } = "Chọn kiểm tra trước. Mọi thao tác đều cần xác nhận; Windows có thể yêu cầu UAC.";
@@ -53,6 +62,7 @@ internal sealed partial class MaintenanceViewModel
     internal async Task RepairAsync(RepairChoice choice)
     {
         if (!CanManage) { return; }
+        _lastRepairResult = null; _lastRepairTask = null;
         RepairActive = true; SetBusy(true); RepairStatus = "Đang chuẩn bị " + choice.Name;
         RepairNextStep = "Chờ tác vụ hiện tại kết thúc; không tự chạy công cụ tiếp theo."; Changed(nameof(RepairNextStep));
         RepairOutput = "Không cưỡng bức dừng DISM/SFC khi đã bắt đầu. Giữ Nexalyt mở và nguồn điện ổn định."; Changed(nameof(RepairStatus)); Changed(nameof(RepairOutput));
@@ -60,12 +70,13 @@ internal sealed partial class MaintenanceViewModel
         try
         {
             var work = Task.Run(() => WindowsRepair.RunAsync(choice.Task, progress)); _active = work; var result = await work;
+            _lastRepairTask = choice.Task; _lastRepairResult = result;
             RepairOutput = result.Output; RepairStatus = result.State + " · " + result.Summary + (result.Restart ? " Windows yêu cầu khởi động lại; hãy lưu công việc rồi tự khởi động lại." : " Không tự khởi động lại máy.");
             RepairNextStep = result.NextStep; Changed(nameof(RepairNextStep));
         }
         catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         { RepairStatus = "Chưa hoàn tất/xác minh Repair. Không tự thử lại. " + error.Message; RepairNextStep = "Giữ output và xem Lịch sử; chưa xác minh thì không chạy lại hoặc xếp thêm sửa chữa."; Changed(nameof(RepairNextStep)); }
-        finally { _active = null; RepairActive = false; SetBusy(false); Changed(nameof(RepairStatus)); Changed(nameof(RepairOutput)); }
+        finally { _active = null; RepairActive = false; SetBusy(false); Changed(nameof(RepairStatus)); Changed(nameof(RepairOutput)); Changed(nameof(CanSuggestedRepair)); }
         await LoadHistoryAsync();
     }
 }

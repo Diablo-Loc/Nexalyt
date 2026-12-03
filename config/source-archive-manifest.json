@@ -390,6 +390,10 @@
     "website/media/tour-chapters.json",
     "website/media/tour-en.vtt",
     "website/media/tour-vi.vtt",
-    "scripts/test-hosted-ci.ps1"
+    "scripts/test-hosted-ci.ps1",
+    "docs/plans/maintenance-in-app-20261203.md",
+    "src/Nexalyt.Desktop/MaintenanceCleanup.cs",
+    "src/Nexalyt.Desktop/WindowsCleanupTasks.cs",
+    "tests/Nexalyt.Tests/MaintenanceCleanupTests.cs"
   ]
 }

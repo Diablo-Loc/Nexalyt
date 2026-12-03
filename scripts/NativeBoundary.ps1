@@ -90,12 +90,14 @@ function Assert-NexalytNativeSource {
     # No arbitrary command, Run deletion, machine-wide writes, automatic repair or privilege inheritance.
     # Phase05B owner extension: bounded HKCU/HKLM evidence, one selected value, normal UI + authenticated UAC helper, durable backup before COMMIT, state-matched recovery. No real-app key/tree deletion, command execution or security changes. Trial cleanup removes only its own generated HKLM GUID leaf.
     # Owner 28Nov: bounded metadata checkpoints reuse the existing protected journal; 30-minute lifetime and all selected-residue guards retained.
+    # Owner 03Dec: fixed in-app component/DO tasks; same authenticated UAC helper, no raw Windows cache deletion, pinned DO files or ResetBase.
     $repairStartupPins = @{
+        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'B45B99AC700974F61D913B1CB504382413E4C28813EA05EF14FBB378F548F405'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '752D1FB635FE0DB8FC266D7189F1C2FF0BB9EE5CC93D617843B99D2B299B2851'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'DE01A120BF997E010FEB9A72FDCE55CF501DD7D8FAD7D05AFA3ACAF2F474522B'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = '11D368EBC2CEA10197C9F3FFC25C43B839E1CD9FE081E326489B92CA62366F91'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = 'BDEC357AB9AEF7240F27E16DA6B1A241ACD98EB5035A294157BA8AD35A732F25'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'E4DF610340F92FA31D69B4D1F3FDEB6D0DB3593AB6D902BB338DA0DDEA57F136'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = 'B89A5F54A7E825B3D2BBE2C2537CF7AB35EC4980F5B9644758CEF9B92D5296FF'
     }
@@ -111,13 +113,14 @@ function Assert-NexalytNativeSource {
     # separate per-run Power Plan/service confirmation, ordinary UI, no implicit Temp grant; owned fixture key only in tests.
     # Owner Refresh extension: schema3 explicit integrity/conditional repair scope; per-run confirmation, fixed WindowsRepair reuse, scope recheck and no forced servicing termination/reboot. Supplied-output tests only.
     # Maintenance UX: shared constant retains the existing 40-file preview/execution bound; consent, scopes, held handles and journal unchanged.
+    # Owner 03Dec: explicit manual Temp all-types scope in 40-file held/journal batches; automatic grant unchanged.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = 'D3C3A4793D7FF745FAE3710D513FFF07A7068BC2BFA05B586A0C0549E47BDE48'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '0F2EAD355E9A2E5B540F045B24E0E0D028C6516C5551E6952B9DAFC98625D106'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'D328F17A5A8BA865FDBAFA7CC94E168F6D5B0633767C0E6972BBB0D7AC72F961'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'B37CB0B300FD8E669C5E52987D9A4290F3932098095B80B6C309B789AE689CB4'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

@@ -6,7 +6,7 @@ using System.Text;
 namespace Nexalyt.Desktop;
 
 internal sealed record CleanerTarget(string Group, string Name, string RootIdentity, CleanerFileAccess.Facts Facts);
-internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnlyList<string> skipped, bool shader, string authority = "SelectedPreview", bool recoverFiles = false)
+internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnlyList<string> skipped, bool shader, string authority = "SelectedPreview", bool recoverFiles = false, bool manualTemp = false)
 {
     internal Guid Id { get; } = Guid.NewGuid();
     internal DateTimeOffset At { get; } = DateTimeOffset.UtcNow;
@@ -14,16 +14,17 @@ internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnl
     internal IReadOnlyList<string> Skipped { get; } = Array.AsReadOnly(skipped.ToArray());
     internal bool Shader { get; } = shader;
     internal bool RecoverFiles { get; } = recoverFiles;
+    internal bool ManualTemp { get; } = manualTemp;
     internal bool Deep => Targets.Any(t => DeepStorage.IsGroup(t.Group));
     internal string Authority { get; } = authority;
     internal int Used;
     internal string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-        $"Cleaner/v1|{Id:N}|{At:O}|{Shader}|{Authority}|{RecoverFiles}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
+        $"Cleaner/v1|{Id:N}|{At:O}|{Shader}|{Authority}|{RecoverFiles}|{ManualTemp}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
     internal string Preview => $"{Targets.Count} tệp · {MaintenanceInspection.Size(Targets.Sum(t => t.Facts.Length))} nội dung\n" +
         $"{Skipped.Count} mục không đủ điều kiện, sẽ bỏ qua.\n\n" + string.Join('\n', Targets.Select(t => $"• {t.Group} · {t.Name} · {MaintenanceInspection.Size(t.Facts.Length)}")) +
         (RecoverFiles ? "\n\nLưu bản sao mã hóa theo tài khoản trước khi xóa. Sao lưu từng khối, kho tối đa 4 GiB và giữ trống 256 MiB; không lưu/xác minh được thì giữ nguyên tệp. Khôi phục chỉ khi thư mục gốc còn khớp và tên tệp chưa được tạo lại; không khôi phục ứng dụng đã gỡ." : "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo.") + " Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
         (Deep ? "\nDeep Storage: đây có thể là dữ liệu cá nhân; Recommended/Safe chỉ là phân loại ứng viên, không phải bảo đảm có thể xóa." : "") +
-        (Shader ? "\nĐóng game và ứng dụng 3D trước. Shader sẽ cần biên dịch lại, có thể gây khựng tạm thời." : Deep ? "\nChỉ xóa đúng các tệp trong bản xem trước; không xóa thư mục hoặc Protected. Xác nhận này không cấp quyền dọn tự động." : "\nChỉ nhận .tmp/.temp/.cache không đổi ít nhất 7 ngày. Tuổi tệp không bảo đảm ứng dụng không cần nó; chỉ xác nhận mục bạn nhận biết.");
+        (Shader ? "\nĐóng game và ứng dụng 3D trước. Shader sẽ cần biên dịch lại, có thể gây khựng tạm thời." : Deep ? "\nChỉ xóa đúng các tệp trong bản xem trước; không xóa thư mục hoặc Protected. Xác nhận này không cấp quyền dọn tự động." : ManualTemp ? "\nTemp thủ công: gồm mọi loại tệp và tệp mới trong phạm vi đã đọc. Đóng ứng dụng trước; tệp không bị khóa vẫn có thể còn cần. Không cấp quyền tự động và không xóa thư mục." : "\nChỉ nhận .tmp/.temp/.cache không đổi ít nhất 7 ngày. Tuổi tệp không bảo đảm ứng dụng không cần nó; chỉ xác nhận mục bạn nhận biết.");
 }
 internal sealed record CleanerResult(int Deleted, int Skipped, int Failed, long LogicalBytes, long AllocatedBytes, long? FreeDelta,
     bool JournalVerified, string State, string Details)
@@ -36,9 +37,14 @@ internal sealed record CleanerResult(int Deleted, int Skipped, int Failed, long 
 internal static class SafeCleaner
 {
     internal const int MaximumSelected = 40;
+    internal const int MaximumManual = 5000;
+    internal const string ManualTempGroup = "Temp tài khoản · thủ công";
+    internal const string WindowsTempGroup = "Temp Windows · mục đủ quyền";
     internal static string Root(string group) => group switch
     {
         "Temp tài khoản" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp"),
+        ManualTempGroup => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp"),
+        WindowsTempGroup => Path.Combine(Path.GetDirectoryName(Environment.SystemDirectory)!, "Temp"),
         "NVIDIA DXCache" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NVIDIA", "DXCache"),
         "NVIDIA GLCache" => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NVIDIA", "GLCache"),
         _ when DeepStorage.IsGroup(group) => DeepStorage.ResolveRoot(group),
@@ -54,6 +60,7 @@ internal static class SafeCleaner
             return assessment.CanRemove ? "Có thể xem trước · " + assessment.Category : assessment.Reason;
         }
         var extension = Path.GetExtension(name).ToLowerInvariant();
+        if (group is ManualTempGroup or WindowsTempGroup) { return "Có thể xem trước · Temp thủ công, mọi loại tệp"; }
         if (group == "Temp tài khoản")
         {
             if (extension is not (".tmp" or ".temp" or ".cache")) { return "Ngoài loại tệp Temp hỗ trợ"; }
@@ -81,14 +88,18 @@ internal static class SafeCleaner
     }
     internal static CleanerPlan Preview(IEnumerable<MaintenanceFile> selected, bool shader) => PreviewCore(selected, shader, Root);
     // The UI always uses the fixed-root wrapper. A test can supply owned fixture roots without touching vendor directories.
-    internal static CleanerPlan PreviewCore(IEnumerable<MaintenanceFile> selected, bool shader, Func<string, string> resolveRoot)
+    internal static CleanerPlan PreviewCore(IEnumerable<MaintenanceFile> selected, bool shader, Func<string, string> resolveRoot, bool manualTemp = false)
     {
-        var rows = selected.Take(MaximumSelected + 1).ToArray();
-        if (rows.Length is 0 or > MaximumSelected) { throw new IOException("Chọn từ 1 đến 40 mục để xem trước."); }
+        // Each bounded journal has at most 128 records. A manual UI operation can
+        // approve many of these immutable batches without enlarging that journal.
+        var limit = MaximumSelected;
+        var rows = selected.Take(limit + 1).ToArray();
+        if (rows.Length == 0 || rows.Length > limit || manualTemp && (shader || rows.Any(r => r.Group is not (ManualTempGroup or WindowsTempGroup)))) { throw new IOException("Phạm vi xem trước không hợp lệ hoặc vượt giới hạn."); }
+        if (!manualTemp && rows.Any(r => r.Group is ManualTempGroup or WindowsTempGroup)) { throw new IOException("ManualTempConsentRequired"); }
         var targets = new List<CleanerTarget>(); var skipped = new List<string>(); var now = DateTimeOffset.UtcNow;
         foreach (var row in rows.DistinctBy(r => (r.Group, r.Name)))
         {
-            if ((row.Group != "Temp tài khoản" && !DeepStorage.IsGroup(row.Group)) != shader) { skipped.Add(row.Name + ": thuộc tùy chọn khác"); continue; }
+            if (!manualTemp && (row.Group != "Temp tài khoản" && !DeepStorage.IsGroup(row.Group)) != shader) { skipped.Add(row.Name + ": thuộc tùy chọn khác"); continue; }
             try
             {
                 using var root = new CleanerFileAccess(resolveRoot(row.Group)); using var file = root.Leaf(row.Name, false);
@@ -100,14 +111,16 @@ internal static class SafeCleaner
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
             { skipped.Add(row.Name + ": không đọc được hoặc không đủ điều kiện an toàn"); }
         }
-        return new(targets, skipped, shader);
+        return new(targets, skipped, shader, manualTemp: manualTemp);
     }
     internal static bool Regular(CleanerFileAccess.Facts facts) => !facts.Directory && !facts.Pending && facts.Links == 1 &&
         facts.Length >= 0 && facts.Allocation >= facts.Length && (facts.Attributes & ~0x21A0u) == 0;
     internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token) => ExecuteCore(plan, journalRoot, Root, token);
     internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null)
     {
-        if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.Targets.Count is 0 or > MaximumSelected)
+        if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.At > DateTimeOffset.UtcNow || plan.Targets.Count == 0 || plan.Targets.Count > MaximumSelected ||
+            plan.ManualTemp && (plan.Authority != "SelectedPreview" || plan.Shader || plan.RecoverFiles || plan.Targets.Any(t => t.Group is not (ManualTempGroup or WindowsTempGroup))) ||
+            !plan.ManualTemp && plan.Targets.Any(t => t.Group is ManualTempGroup or WindowsTempGroup))
         { throw new IOException("Bản xem trước hết hạn/đã dùng hoặc không có mục hợp lệ. Hãy kiểm tra lại."); }
         if (plan.Authority != "SelectedPreview" && !AutoMaintenance.ValidAuthority(plan.Authority)) { throw new IOException("CleanerAuthorityUnknown"); }
         var autoScope = plan.Authority == "SelectedPreview" ? null : AutoMaintenance.Load(journalRoot);

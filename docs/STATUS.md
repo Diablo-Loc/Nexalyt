@@ -1,14 +1,17 @@
 # Nexalyt status
 
-## Maintenance follow-up · 03/12/2026
+## In-app maintenance · 03/12/2026
 
-Local Cleanup UX work continues on `feature/nexalyt-maintenance-ux`, reusing the
-existing Cleaner, Deep Storage and performance views. Separate Temp/shader lists
-and previews, bounded suggestions, shorter VI/EN copy and visible cleanup results
-retain confirmation/journaling/held-file checks. Final Release build and 41
-focused tests passed; preceding ReleaseReview passed 1,240 safe tests and 27
-packaging fixtures. Details and runtime limits are in PROJECT_STATUS.md.
-Published 1.0.0 and old tags are unchanged; no merge/push/release in this task.
+Approved four-tab WPF implementation on `feature/nexalyt-maintenance-ux`: six
+unselected cleanup groups, broader explicitly manual Temp in held/journal batches,
+fixed in-app system tasks through the installed UAC helper, partial/unknown results
+and stop-between-steps. Existing expert/startup/refresh features remain.
+Zero-warning Release build, 53 focused owned-fixture tests, full ReleaseReview
+(1,247 safe tests + 27 packaging fixtures) and 42 post-polish UI/maintenance tests
+passed. Actual inactive EXE navigation/detail selection/normal close inspected. Real servicing/UAC/complete Temp clearance unqualified.
+See PROJECT_STATUS.md and plans/maintenance-in-app-20261203.md. No real cleanup,
+Windows changes, merge/push/release; public Stable 1.0.0 remains unchanged.
+
 
 ## Current direction · 29/11/2026
 

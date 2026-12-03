@@ -6,62 +6,46 @@ namespace Nexalyt.Desktop;
 public partial class MaintenanceView : UserControl
 {
     private readonly MaintenanceViewModel _model;
-    internal void ShowSection(int index) => Sections.SelectedIndex = index;
-    internal void ShowAutoMaintenance() => Sections.SelectedIndex = 0;
+    internal void ShowSection(int index) => Sections.SelectedIndex = index switch { 0 => 3, 1 => 0, 2 => 1, 3 => 2, _ => 0 };
+    internal void ShowAutoMaintenance() => Sections.SelectedIndex = 3;
     internal MaintenanceView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += LoadAutoScope; }
-    // View-only adaptation: stack the consent card on narrow windows, keep steps readable.
-    private void RefreshLayoutChanged(object sender, SizeChangedEventArgs args)
+    private static void Reflow(Grid grid, FrameworkElement left, FrameworkElement right, double threshold)
     {
-        if (RefreshTop is null || RefreshScope is null || RefreshHero is null) { return; }
-        var narrow = RefreshLayout.ActualWidth < 850;
-        Grid.SetColumn(RefreshScope, narrow ? 0 : 1);
-        Grid.SetRow(RefreshScope, narrow ? 1 : 0);
-        Grid.SetColumnSpan(RefreshHero, narrow ? 2 : 1);
-        Grid.SetColumnSpan(RefreshScope, narrow ? 2 : 1);
-        RefreshHero.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
-        if (FindStepsPanel(RefreshLayout) is { } steps) { steps.Columns = RefreshLayout.ActualWidth < 560 ? 1 : narrow ? 2 : 4; }
+        var narrow = grid.ActualWidth < threshold;
+        Grid.SetColumn(right, narrow ? 0 : 1); Grid.SetRow(right, narrow ? 1 : 0);
+        Grid.SetColumnSpan(left, narrow ? 2 : 1); Grid.SetColumnSpan(right, narrow ? 2 : 1);
+        left.Margin = narrow ? new Thickness(0, 0, 0, 16) : new Thickness(0, 0, 16, 0);
     }
     private void CleanerLayoutChanged(object sender, SizeChangedEventArgs args)
-    {
-        if (CleanerBody is null || CleanerOptions is null || CleanerFilePanel is null) { return; }
-        var narrow = CleanerLayout.ActualWidth < 900;
-        Grid.SetColumn(CleanerOptions, narrow ? 0 : 1);
-        Grid.SetRow(CleanerOptions, narrow ? 1 : 0);
-        Grid.SetColumnSpan(CleanerFilePanel, narrow ? 2 : 1);
-        Grid.SetColumnSpan(CleanerOptions, narrow ? 2 : 1);
-        CleanerFilePanel.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
-        CleanerMetrics.Columns = CleanerLayout.ActualWidth < 540 ? 1 : 3;
-    }
-    private void AppsLayoutChanged(object sender, SizeChangedEventArgs args)
-    {
-        if (AppsBody is null || StartupPanel is null || InstalledAppsPanel is null) { return; }
-        var narrow = AppsLayout.ActualWidth < 950;
-        Grid.SetColumn(InstalledAppsPanel, narrow ? 0 : 1);
-        Grid.SetRow(InstalledAppsPanel, narrow ? 1 : 0);
-        Grid.SetColumnSpan(StartupPanel, narrow ? 2 : 1);
-        Grid.SetColumnSpan(InstalledAppsPanel, narrow ? 2 : 1);
-        StartupPanel.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
-    }
+    { if (CleanerFilePanel is not null && CleanerOptions is not null) { Reflow(CleanerLayout, CleanerFilePanel, CleanerOptions, 850); } }
     private void RepairLayoutChanged(object sender, SizeChangedEventArgs args)
+    { if (RepairChoicePanel is not null && RepairOutputPanel is not null) { Reflow(RepairLayout, RepairChoicePanel, RepairOutputPanel, 800); } }
+    private async void ScanCleanup(object sender, RoutedEventArgs args) => await _model.ScanCleanupAsync();
+    private void CleanupGroupFocused(object sender, RoutedEventArgs args)
+    { if (sender is FrameworkElement { DataContext: CleanupGroup row }) { _model.CleanupSelected = row; } }
+    private async void CleanupAction(object sender, RoutedEventArgs args)
     {
-        if (RepairBody is null || RepairChoicePanel is null || RepairOutputPanel is null) { return; }
-        var narrow = RepairLayout.ActualWidth < 880;
-        Grid.SetColumn(RepairOutputPanel, narrow ? 0 : 1);
-        Grid.SetRow(RepairOutputPanel, narrow ? 1 : 0);
-        Grid.SetColumnSpan(RepairChoicePanel, narrow ? 2 : 1);
-        Grid.SetColumnSpan(RepairOutputPanel, narrow ? 2 : 1);
-        RepairChoicePanel.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 12, 0);
-    }
-    private static System.Windows.Controls.Primitives.UniformGrid? FindStepsPanel(DependencyObject parent)
-    {
-        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
+        if (!_model.CanCleanupAction) { return; }
+        var owner = Window.GetWindow(this);
+        if (_model.CleanupGroups.Any(row => row.Selected && row.NeedsAnalysis))
         {
-            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, index);
-            if (child is System.Windows.Controls.Primitives.UniformGrid grid) { return grid; }
-            if (FindStepsPanel(child) is { } found) { return found; }
+            if (ProductMessage.Show(owner, "Phân tích các nhóm hệ thống đã chọn?\n\nCó thể cần UAC và nhiều phút. Bước này chưa yêu cầu dọn. Không đóng cưỡng bức công cụ Windows đang chạy.", "Phân tích trước khi dọn", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes) { await _model.AnalyzeCleanupAsync(); }
+            return;
         }
-        return null;
+        var preview = await _model.PreviewCleanupAsync(); if (preview is null || !IsLoaded || !owner.IsVisible || !_model.CanScan) { return; }
+        var dialog = new Window { Owner = owner, Title = "Xem trước lượt dọn", Width = Math.Min(780, owner.ActualWidth * .9), Height = Math.Min(680, owner.ActualHeight * .85), WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(13, 20, 32)) };
+        var grid = new Grid { Margin = new Thickness(22) }; grid.RowDefinitions.Add(new()); grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        var text = new TextBox { Text = preview.Text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = System.Windows.Media.Brushes.Transparent, Foreground = System.Windows.Media.Brushes.LightSteelBlue, BorderThickness = new Thickness(0), FontSize = 14, Padding = new Thickness(2, 2, 12, 2) }; grid.Children.Add(text);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+        var cancel = new Button { Content = "Hủy", IsCancel = true, IsDefault = true, Style = (Style)FindResource("Action") };
+        var execute = new Button { Content = "Xác nhận dọn · không Undo", Style = (Style)FindResource("RefreshPrimary"), IsEnabled = preview.Files.Any(p => p.Targets.Count > 0) || preview.Recycle is not null || preview.SystemTasks.Count > 0 };
+        execute.Click += (_, _) => dialog.DialogResult = true; buttons.Children.Add(cancel); buttons.Children.Add(execute); Grid.SetRow(buttons, 1); grid.Children.Add(buttons); dialog.Content = grid; UiText.AttachRoot(dialog);
+        if (dialog.ShowDialog() == true) { await _model.ExecuteCleanupAsync(preview, new System.Windows.Interop.WindowInteropHelper(owner).Handle); }
     }
+    private async void RunSuggestedRepair(object sender, RoutedEventArgs args)
+    { if (_model.CanSuggestedRepair && _model.SuggestedRepair is { } choice) { _model.SelectedRepair = choice; await ConfirmRepairAsync(choice); } }
+    private async void RunCheck(object sender, RoutedEventArgs args)
+    { if (!_model.SelectedRepair.Changes) { await ConfirmRepairAsync(_model.SelectedRepair); } }
     private async void LoadAutoScope(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is not null) { await _model.LoadAutoScopeAsync(); } }
     private async void SaveAutoScope(object sender, RoutedEventArgs args) => await _model.SaveAutoScopeAsync();
     private async void StartAuto(object sender, RoutedEventArgs args)
@@ -92,8 +76,8 @@ public partial class MaintenanceView : UserControl
     private void OpenAdvancedStartup(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(2, true); } }
     private void CancelScan(object sender, RoutedEventArgs args) => _model.CancelScan();
     private void Verify(object sender, RoutedEventArgs args) => _model.VerifyStorage();
-    private void ShowCleanup(object sender, RoutedEventArgs args) => Sections.SelectedIndex = 1;
-    private void ShowApps(object sender, RoutedEventArgs args) => Sections.SelectedIndex = 2;
+    private void ShowCleanup(object sender, RoutedEventArgs args) => Sections.SelectedIndex = 0;
+    private void ShowApps(object sender, RoutedEventArgs args) => Sections.SelectedIndex = 1;
     private void ShowHistory(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenMaintenanceHistory(); } }
     private void ShowDiagnostics(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenSystemDiagnostics(); } }
     private void OpenStorage(object sender, RoutedEventArgs args) => Confirm(MaintenanceTool.Storage);
@@ -158,9 +142,10 @@ public partial class MaintenanceView : UserControl
         if (ProductMessage.Show(Window.GetWindow(this), text, "Xác nhận Startup", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
         { await _model.ChangeStartupAsync(restore); }
     }
-    private async void RunRepair(object sender, RoutedEventArgs args)
+    private async void RunRepair(object sender, RoutedEventArgs args) => await ConfirmRepairAsync(_model.SelectedRepair);
+    private async Task ConfirmRepairAsync(RepairChoice choice)
     {
-        var choice = _model.SelectedRepair;
+        if (!_model.CanManage) { return; }
         if (ProductMessage.Show(Window.GetWindow(this), choice.Name + "\n\n" + choice.Description +
             "\n\nWindows yêu cầu UAC cho helper riêng; Nexalyt vẫn quyền thường. Không tắt cưỡng bức DISM/SFC sau khi bắt đầu. Chỉ chạy đúng thao tác này, không reset mạng/Update hay tự khởi động lại.\n\nTiếp tục?",
             choice.Changes ? "Xác nhận sửa chữa Windows · có thay đổi hệ thống" : "Xác nhận kiểm tra Windows · không yêu cầu sửa",

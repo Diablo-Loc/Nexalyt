@@ -116,6 +116,35 @@ public sealed class ProductExperienceTests
 
     [STATestMethod]
     [DoNotParallelize]
+    public void MaintenanceAuthoredLabelsTranslateWithoutRewritingFileNames()
+    {
+        var language = UiText.Instance.Language;
+        using var model = new MaintenanceViewModel();
+        TextBlock Bound(object row, string path)
+        {
+            var block = new TextBlock { DataContext = row };
+            block.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(path)); UiText.Localize(block); return block;
+        }
+        var group = Bound(model.CleanupGroups[0], "Name");
+        var detail = Bound(model, "CleanupSelected.Label");
+        var choice = Bound(model.RepairChecks[0], "Name");
+        var step = Bound(model.AutoSteps[0], "Title");
+        var file = Bound(new { Name = "Temp tài khoản" }, "Name");
+        try
+        {
+            UiText.SetLanguage("en");
+            Assert.AreEqual("User temporary files", group.Text);
+            Assert.AreEqual("User temporary files", detail.Text);
+            Assert.AreEqual(UiText.Translate(model.RepairChecks[0].Name), choice.Text);
+            Assert.AreNotEqual(model.AutoSteps[0].Title, step.Text);
+            Assert.AreEqual("Temp tài khoản", file.Text);
+            UiText.SetLanguage("vi"); Assert.AreEqual("Temp tài khoản", group.Text);
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
     public void LocalizedHistoricalCellsKeepTypedValuesFormatsAndLaterUpdates()
     {
         var language = UiText.Instance.Language;
