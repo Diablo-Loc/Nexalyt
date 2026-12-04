@@ -64,3 +64,32 @@ DeploymentVerificationFailed code through the fixed privacy allowlist. Current
 EXE metadata confirms a development build; this does not diagnose a historical
 installed-product failure from the generic report alone. Activation is unchanged.
 The 30 focused support/report reliability tests passed locally without sending.
+
+## Cleanup-only corrections · 04/12/2026
+
+Owner approves fixing all six audit findings plus bounded continuation and
+per-file review/results, without Computer Use or real cleanup. DFS continuation
+keeps at most five ancestor enumerators and one pending entry; each part remains
+bounded to 5,000 entries/256 directories/12 seconds/four child levels. Shader
+parts keep at most 40 candidates. Current candidates are replaced, not accumulated
+without limit; new previews/consent are required. New scan resets continuation.
+
+The visible feedback, inspected-page context, current-vs-last-result state,
+English authored copy and Delivery capability wording were corrected. File
+exclusions narrow existing immutable plans without renewing age or changing
+identity/authority checks. Final confirmation lists exact system tasks and leaves
+native Windows confirmation intact. Receipts preserve excluded names and unknown
+effects; raw Copy is retained separately from translated display.
+
+Owned-fixture coverage includes 310 retained directories, 5,007 retained files,
+shader continuation, cancellation/disposal, subset expiry/single-use, pending and
+withheld counts, language changes, overlay lifecycle and paged VI/EN geometry.
+Installed cleanup/UAC remains unqualified; no real user-data or Windows effects.
+The implementation passed 1,283 headless safe tests, website/source checks and 27
+packaging fixtures. The real Power Plan mutation and six visible-window methods
+(seven cases) are excluded to respect the owner's active use of the computer.
+The first full run's kept-vs-deleted expectation failure is preserved in the
+attempt1 evidence; the corrected test asserts the excluded name appears only in
+kept records. A final focused run additionally checks continuation after removing
+an earlier owned synthetic part: 75/75 passed with a zero-warning build and the
+400-file preflight. No product installer or source distribution made.

@@ -1,5 +1,44 @@
 # Nexalyt — current progress
 
+## Cleanup corrections and continuation · 04/12/2026
+
+Owner authorized the six cleanup-review fixes, scan continuation and usable
+preview/results in the Cleanup tab only. No Computer Use, application launch,
+real user-data cleanup, Windows action, push, package or publication in this run.
+
+Manual Temp and recognized shader sources now retain bounded DFS scan cursors.
+Each part keeps the existing entry/directory/time/depth limits; Next resumes past
+retained files and empty directories rather than restarting the same prefix.
+Only the current part's candidates are retained. Continuing explicitly replaces
+that list, invalidates previews and does not select/delete new targets. Scope
+reset/disposal closes cursors; cancellation does not create cleanup authority.
+
+The frame now shows expiry/errors and the next action, separates fresh scan state
+from earlier results, and keeps the inspected group on the visible page. A paged,
+searchable in-frame file review can retain individual files before final consent.
+Narrowing a plan preserves its original age, target facts, bounds and authority;
+it consumes the original plan. Final consent names the immutable system tasks.
+Results show verified/kept/error counts immediately, with unknown Windows effects
+kept distinct. Typed VI/EN display is measured before pagination; Copy and source
+receipts retain original names/output. Delivery capability no longer claims that
+cache candidates or reclaimable bytes were verified.
+
+The SafeCleaner pin was deliberately updated for the narrow-plan method and copy
+only; native bindings, file identity/permission/lock/journal/expiry checks and
+system cleanup commands are preserved. Tests use owned synthetic files and
+unshown WPF controls. Actual cleanup efficacy/UAC on installed Windows remains
+unqualified. The final implementation passed a zero-warning Release build,
+1,283 headless safe tests, website checks, the 400-file source preflight and 27
+packaging fixtures. This scope deliberately excludes the real Power Plan mutation
+and six named methods that show windows (seven cases); those methods were not
+silently marked passed. The final 75/75 focused tests also passed, including
+removing an owned earlier part and then continuing enumeration, with another
+zero-warning build and the 400-file preflight. Evidence:
+artifacts/cleanup-implementation-headless.log, cleanup-implementation-final.log
+and matching TRX; the initial one-assertion failure is preserved in
+the attempt1 log/TRX (an excluded filename is intentionally present in kept-item
+records, not in the deletion list). No product package was built.
+
 ## Maintenance frame and workflow review · 04/12/2026
 
 Owner requires the four Maintenance sections to fit the viewport without page,

@@ -116,7 +116,7 @@ internal static class MaintenanceInspection
                         try
                         {
                             var attr = File.GetAttributes(path);
-                            if ((attr & (FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device)) != 0) { skipped++; partial = true; continue; }
+                            if (!PlainEntry(attr)) { skipped++; partial = true; continue; }
                             if ((attr & FileAttributes.Directory) != 0)
                             {
                                 if (directory.Depth < MaximumDepth && pending.Count < MaximumDirectories) { pending.Push((path, directory.Depth + 1)); }
@@ -154,7 +154,8 @@ internal static class MaintenanceInspection
                 .ThenByDescending(file => file.Bytes).Take(SafeCleaner.MaximumSelected))
             .OrderByDescending(file => file.CanSelect)
             .ThenByDescending(file => file.Bytes).ToArray();
-    private static void RequirePlainPath(string path)
+    internal static bool PlainEntry(FileAttributes attributes) => (attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device)) == 0;
+    internal static void RequirePlainPath(string path)
     {
         if (!Path.IsPathFullyQualified(path)) { throw new IOException("Đường dẫn không hợp lệ."); }
         for (var node = Path.GetFullPath(path); !string.IsNullOrEmpty(node); node = Path.GetDirectoryName(node))
@@ -163,5 +164,133 @@ internal static class MaintenanceInspection
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }
         }
+    }
+}
+
+internal sealed record MaintenanceScanPart(MaintenanceFootprint Footprint, IReadOnlyList<MaintenanceFile> Files);
+
+// A single-consumer, fixed-source scan session. Keep only the DFS ancestor
+// enumerators (root plus four levels), never a queue of the entire directory tree.
+// The owner disposes a paused session when its scope is reset or the view closes.
+internal sealed class MaintenanceScanCursor : IDisposable
+{
+    private sealed class Frame(string path, int depth) : IDisposable
+    {
+        internal string Path { get; } = path;
+        internal int Depth { get; } = depth;
+        internal IEnumerator<string>? Entries { get; set; }
+        internal string? Pending { get; set; }
+        public void Dispose() { Entries?.Dispose(); Entries = null; Pending = null; }
+    }
+    private readonly string _group;
+    private readonly string _root;
+    private readonly bool _manual;
+    private readonly Stack<Frame> _frames = new();
+    private bool _disposed;
+    private bool _incomplete;
+    internal bool HasMore => !_disposed && _frames.Count > 0;
+
+    internal MaintenanceScanCursor(string group, string root, bool manual)
+    {
+        if (manual ? group is not (SafeCleaner.ManualTempGroup or SafeCleaner.WindowsTempGroup)
+            : group is not ("Temp tài khoản" or "NVIDIA DXCache" or "NVIDIA GLCache"))
+        { throw new ArgumentException("ScanSourceNotAllowed", nameof(group)); }
+        if (!Path.IsPathFullyQualified(root)) { throw new ArgumentException("AbsoluteScanRootRequired", nameof(root)); }
+        _group = group; _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)); _manual = manual;
+        _frames.Push(new(_root, 0));
+    }
+
+    internal MaintenanceScanPart ReadNext(CancellationToken token, Func<bool>? expired = null,
+        int maximumEntries = MaintenanceInspection.MaximumEntries, int maximumDirectories = MaintenanceInspection.MaximumDirectories,
+        int maximumCandidates = SafeCleaner.MaximumManual)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        try
+        {
+            if (maximumEntries is < 1 or > MaintenanceInspection.MaximumEntries) { throw new ArgumentOutOfRangeException(nameof(maximumEntries)); }
+            if (maximumDirectories is < 1 or > MaintenanceInspection.MaximumDirectories) { throw new ArgumentOutOfRangeException(nameof(maximumDirectories)); }
+            if (maximumCandidates is < 1 or > SafeCleaner.MaximumManual) { throw new ArgumentOutOfRangeException(nameof(maximumCandidates)); }
+        }
+        catch { Dispose(); throw; }
+        var candidateLimit = Math.Min(maximumCandidates, _manual ? SafeCleaner.MaximumManual : SafeCleaner.MaximumSelected);
+        var files = 0; var entries = 0; var directories = 0; var skipped = 0; var older = 0;
+        long bytes = 0, olderBytes = 0; var partial = false;
+        var rows = new List<MaintenanceFile>(Math.Min(candidateLimit, 128)); var now = DateTimeOffset.UtcNow; var timer = Stopwatch.StartNew();
+        bool Expired() => timer.Elapsed >= TimeSpan.FromSeconds(12) || expired?.Invoke() == true;
+        // A single pending entry may be read ahead at a part boundary. Its metadata
+        // and counters belong to the next part; retaining it avoids duplicate/skipped entries.
+        bool PrepareEntry()
+        {
+            while (_frames.TryPeek(out var frame))
+            {
+                token.ThrowIfCancellationRequested();
+                if (Expired()) { return false; }
+                if (frame.Entries is null)
+                {
+                    if (directories >= maximumDirectories) { return false; }
+                    directories++;
+                }
+                try
+                {
+                    // A cursor may be paused between calls. Revalidate the full
+                    // ancestor chain before resuming a retained enumeration.
+                    MaintenanceInspection.RequirePlainPath(frame.Path);
+                    if (frame.Pending is not null) { return true; }
+                    frame.Entries ??= Directory.EnumerateFileSystemEntries(frame.Path, "*", new EnumerationOptions
+                    { AttributesToSkip = 0, IgnoreInaccessible = false }).GetEnumerator();
+                    if (frame.Entries.MoveNext()) { frame.Pending = frame.Entries.Current; return true; }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+                { skipped++; partial = true; }
+                _frames.Pop().Dispose();
+            }
+            return false;
+        }
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            while (entries < maximumEntries && rows.Count < candidateLimit && !Expired() && PrepareEntry())
+            {
+                var frame = _frames.Peek(); var path = frame.Pending!; frame.Pending = null; entries++;
+                try
+                {
+                    var attributes = File.GetAttributes(path);
+                    if (!MaintenanceInspection.PlainEntry(attributes))
+                    { skipped++; partial = true; continue; }
+                    if ((attributes & FileAttributes.Directory) != 0)
+                    {
+                        if (frame.Depth < MaintenanceInspection.MaximumDepth) { _frames.Push(new(path, frame.Depth + 1)); }
+                        else { skipped++; partial = true; }
+                        continue;
+                    }
+                    var info = new FileInfo(path); var length = info.Length;
+                    if (length < 0 || length > (1L << 50) - bytes) { skipped++; partial = true; continue; }
+                    var at = new DateTimeOffset(DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
+                    files++; bytes = checked(bytes + length);
+                    if (at <= now.AddDays(-7)) { older++; olderBytes = checked(olderBytes + length); }
+                    var row = new MaintenanceFile(_group, Path.GetRelativePath(_root, path), length, at);
+                    if (row.CanSelect) { rows.Add(row); }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+                { skipped++; partial = true; }
+            }
+            // Unwind exhausted ancestors (at most five) and retain at most one
+            // look-ahead entry, so an exact entry/candidate boundary does not
+            // advertise an extra data page when the source is exhausted.
+            _ = PrepareEntry();
+            token.ThrowIfCancellationRequested();
+            var more = HasMore; _incomplete |= partial; partial |= more || _incomplete;
+            var state = more ? "Còn phạm vi chưa đọc · có thể tiếp tục từ vị trí hiện tại."
+                : partial ? "Đã kết thúc phần quét · có mục giữ lại hoặc ngoài phạm vi hỗ trợ."
+                : "Đã đọc hết phạm vi hỗ trợ; chưa xác nhận tệp an toàn để xóa.";
+            return new(new(_group, files, bytes, older, olderBytes, skipped, partial, state), Array.AsReadOnly(rows.ToArray()));
+        }
+        catch { Dispose(); throw; }
+    }
+    public void Dispose()
+    {
+        if (_disposed) { return; }
+        _disposed = true;
+        while (_frames.TryPop(out var frame)) { frame.Dispose(); }
     }
 }

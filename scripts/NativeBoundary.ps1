@@ -120,7 +120,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '0F2EAD355E9A2E5B540F045B24E0E0D028C6516C5551E6952B9DAFC98625D106'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'B37CB0B300FD8E669C5E52987D9A4290F3932098095B80B6C309B789AE689CB4'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '05BF4BE31F52F2D2A3320D9574D42EE00C0493F9677EF445588AD94BEED006D5'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

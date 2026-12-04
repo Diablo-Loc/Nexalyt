@@ -396,6 +396,11 @@
     "src/Nexalyt.Desktop/WindowsCleanupTasks.cs",
     "tests/Nexalyt.Tests/MaintenanceCleanupTests.cs",
     "src/Nexalyt.Desktop/MaintenanceFrame.cs",
-    "tests/Nexalyt.Tests/MaintenanceLayoutTests.cs"
+    "tests/Nexalyt.Tests/MaintenanceLayoutTests.cs",
+    "src/Nexalyt.Desktop/CleanupReview.cs",
+    "tests/Nexalyt.Tests/MaintenanceContinuationTests.cs",
+    "tests/Nexalyt.Tests/MaintenanceReaderTests.cs",
+    "tests/Nexalyt.Tests/CleanerPlanReviewTests.cs",
+    "tests/Nexalyt.Tests/CleanupWorkflowTests.cs"
   ]
 }

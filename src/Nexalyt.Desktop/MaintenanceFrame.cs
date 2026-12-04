@@ -27,7 +27,7 @@ public partial class MaintenanceView
         ReviewPageText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Text") { Source = _reader, Mode = System.Windows.Data.BindingMode.OneWay });
         _model.PropertyChanged += FrameModelChanged;
         Loaded += (_, _) => { _model.PropertyChanged -= FrameModelChanged; _model.PropertyChanged += FrameModelChanged; QueueFrame(); };
-        Unloaded += (_, _) => { _model.PropertyChanged -= FrameModelChanged; FinishReview(false); };
+        Unloaded += (_, _) => { _model.PropertyChanged -= FrameModelChanged; FinishReview(false); FinishFileReview(null); };
         RefreshFrame();
     }
     private void FrameModelChanged(object? sender, PropertyChangedEventArgs args)
@@ -64,7 +64,8 @@ public partial class MaintenanceView
             _cleanupPage = ClampPage(_cleanupPage, _model.CleanupGroups.Count, _cleanupRows);
             var cleanup = _model.CleanupGroups.Skip(_cleanupPage * _cleanupRows).Take(_cleanupRows).ToArray();
             if (!CleanupGroupList.Items.Cast<CleanupGroup>().SequenceEqual(cleanup)) { CleanupGroupList.ItemsSource = cleanup; }
-            CleanupGroupList.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, cleanup.Contains(_model.CleanupSelected) ? _model.CleanupSelected : null);
+            if (!cleanup.Contains(_model.CleanupSelected) && cleanup.Length > 0) { _model.CleanupSelected = cleanup[0]; }
+            CleanupGroupList.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, _model.CleanupSelected);
             SetPager(CleanupPagePosition, CleanupPageBack, CleanupPageNext, _cleanupPage, _model.CleanupGroups.Count, _cleanupRows);
             var installed = AppsMode.SelectedIndex == 1;
             StartupTable.Visibility = installed ? Visibility.Collapsed : Visibility.Visible; InstalledAppsTable.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
@@ -95,10 +96,11 @@ public partial class MaintenanceView
             var steps = _model.AutoSteps.Skip(_refreshPage * _refreshRows).Take(_refreshRows).ToArray();
             if (!RefreshSteps.Items.Cast<AutoStep>().SequenceEqual(steps)) { RefreshSteps.ItemsSource = steps; }
             SetPager(RefreshPagePosition, RefreshBack, RefreshNext, _refreshPage, _model.AutoSteps.Count, _refreshRows);
-            ScanCaption.Text = _model.IsWorking ? "Đang xử lý…" : _model.HasCleanupResult ? "Lượt dọn đã kết thúc" : "Chọn nhóm sau khi quét";
-            CleanupGate.Text = _model.CleanupNotice.StartsWith("Dọn tệp đang khóa", StringComparison.Ordinal) ? "Nhật ký chưa xác minh" : "Xem trước rồi xác nhận";
+            ScanCaption.Text = _model.CleanupCaption;
+            CleanupGate.Text = _model.CleanupNotice.StartsWith("Dọn tệp đang khóa", StringComparison.Ordinal) ? "Nhật ký chưa xác minh" : _model.CleanupFeedback;
             ActiveCaption.Text = _model.RepairActive ? "Đang chờ công cụ Windows" : "Đang xử lý · có thể dừng giữa các bước";
             RepairBrief.Text = _model.RepairActive ? "Đang chờ công cụ Windows." : _model.RepairOutput == "Chưa chạy công cụ Windows." ? "Chưa chạy kiểm tra." : "Đã có kết quả · mở để đọc.";
+            if (_fileReviewCompletion is not null) { RefreshFileReview(); }
             UiText.Schedule(this);
         }
         finally { _updatingPages = false; }
@@ -138,10 +140,12 @@ public partial class MaintenanceView
     private async void ShowCleanupSource(object sender, RoutedEventArgs args)
     {
         var row = _model.CleanupSelected;
-        await ReadInFrame(row.Label, row.Description + "\n\n" + row.Warning + "\n\n" + row.State + " · " + row.Size + "\n\n" + (row.Details.Length == 0 ? "Chưa có kết quả quét hoặc phân tích cho nguồn này." : row.Details));
+        var raw = row.Description + "\n\n" + row.Warning + "\n\n" + row.State + " · " + row.Size + "\n\n" + row.Details;
+        await ReadInFrame(row.Label, raw, displayText: () => CleanupText.T(row.Description) + "\n\n" + CleanupText.T(row.Warning) + "\n\n" + CleanupText.T(row.State) + " · " + CleanupText.T(row.Size) + "\n\n" + CleanupText.T("Nhật ký gốc (giữ nguyên)") + "\n" + row.Details);
     }
-    private async void ShowCleanupState(object sender, RoutedEventArgs args) => await ReadInFrame("Trạng thái dọn dẹp", _model.Status + "\n\n" + _model.CleanupNotice + "\n\n" + _model.JournalStatus);
-    private async void ShowCleanupResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả dọn dẹp", (_model.CleanupWorking ? "Lượt mới đang chạy; đây là kết quả đã hoàn tất gần nhất.\n\n" : "") + _model.CleanupResultSummary + "\n\n" + _model.CleanupDetails);
+    private async void ShowCleanupState(object sender, RoutedEventArgs args) => await ReadInFrame("Trạng thái dọn dẹp", _model.CleanupFeedback + "\n\n" + _model.CleanupNotice + "\n\n" + _model.JournalStatus, displayText: () => CleanupText.T(_model.CleanupFeedback) + "\n\n" + CleanupText.T(_model.CleanupNotice) + "\n\n" + CleanupText.T(_model.JournalStatus));
+    private async void ShowCleanupResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả dọn dẹp", (_model.CleanupWorking ? "Lượt mới đang chạy; đây là kết quả đã hoàn tất gần nhất.\n\n" : "") + _model.CleanupResultSummary + "\n\n" + _model.CleanupDetails,
+        displayText: () => (_model.CleanupWorking ? CleanupText.T("Lượt mới đang chạy; đây là kết quả đã hoàn tất gần nhất.") + "\n\n" : "") + _model.CleanupResultDisplay());
     private async void ShowAppDetails(object sender, RoutedEventArgs args)
     {
         if (AppsMode.SelectedIndex == 1)
@@ -167,17 +171,31 @@ public partial class MaintenanceView
     }
     private void OpenRepairTools(object sender, RoutedEventArgs args) { WorkSurface.IsEnabled = false; RepairToolsOverlay.Visibility = Visibility.Visible; }
     private void CloseRepairTools(object sender, RoutedEventArgs args) { RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; CompactSections.Focus(); }
-    private Task<bool> ReadInFrame(string title, string text, string? confirm = null, bool canAccept = true)
+    private Func<string>? _reviewDisplayText;
+    private Task<bool> ReadInFrame(string title, string text, string? confirm = null, bool canAccept = true, Func<string>? displayText = null)
     {
         if (_reviewCompletion is not null) { return Task.FromResult(false); }
+        // Callers compose translated authored copy separately from source metadata.
+        // Never translate an opaque filename, path or Windows output as a whole.
+        var display = displayText?.Invoke();
         _reviewCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously); _reviewCanAccept = canAccept;
+        _reviewDisplayText = displayText;
+        if (displayText is not null) { UiText.Instance.PropertyChanged += ReviewLanguageChanged; }
         _reviewReturnConfiguration = ConfigOverlay.Visibility; _reviewReturnRepair = RepairToolsOverlay.Visibility;
         ConfigOverlay.Visibility = RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = false;
         ReviewTitle.Text = title; ReviewConsent.IsChecked = false;
         ReviewConsent.Visibility = confirm is null ? Visibility.Collapsed : Visibility.Visible;
         ReviewAccept.Visibility = confirm is null ? Visibility.Collapsed : Visibility.Visible; ReviewAccept.Content = confirm;
-        ReviewOverlay.Visibility = Visibility.Visible; _reader.SetText(text); ReviewOverlay.UpdateLayout(); UpdateReview(); ReviewOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        ReviewOverlay.Visibility = Visibility.Visible; _reader.SetText(text, display); ReviewOverlay.UpdateLayout(); UpdateReview(); ReviewOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
         return _reviewCompletion.Task;
+    }
+    private void ReviewLanguageChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(UiText.Language) || _reviewCompletion is null || _reviewDisplayText is null) { return; }
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => ReviewLanguageChanged(sender, args)); return; }
+        _reader.SetText(_reader.Source, _reviewDisplayText());
+        ReviewConsent.IsChecked = false;
+        UpdateReview();
     }
     private void ReviewResized(object sender, SizeChangedEventArgs args) { if (_frameReady && ReviewOverlay.Visibility == Visibility.Visible) { UpdateReview(); } }
     private void UpdateReview()
@@ -201,6 +219,7 @@ public partial class MaintenanceView
     private void FinishReview(bool accepted)
     {
         if (_reviewCompletion is not { } completion) { return; } _reviewCompletion = null;
+        UiText.Instance.PropertyChanged -= ReviewLanguageChanged; _reviewDisplayText = null;
         ReviewOverlay.Visibility = Visibility.Collapsed; ConfigOverlay.Visibility = _reviewReturnConfiguration; RepairToolsOverlay.Visibility = _reviewReturnRepair;
         WorkSurface.IsEnabled = ConfigOverlay.Visibility != Visibility.Visible && RepairToolsOverlay.Visibility != Visibility.Visible;
         completion.TrySetResult(accepted); CompactSections.Focus();
@@ -209,6 +228,7 @@ public partial class MaintenanceView
     {
         if (args.Key != Key.Escape) { return; }
         if (ReviewOverlay.Visibility == Visibility.Visible) { FinishReview(false); args.Handled = true; }
+        else if (FileReviewOverlay.Visibility == Visibility.Visible) { FinishFileReview(null); args.Handled = true; }
         else if (ConfigOverlay.Visibility == Visibility.Visible) { CloseConfiguration(sender, args); args.Handled = true; }
         else if (RepairToolsOverlay.Visibility == Visibility.Visible) { CloseRepairTools(sender, args); args.Handled = true; }
     }
@@ -228,11 +248,11 @@ internal sealed class MaintenanceTextPages
     internal string Source { get; private set; } = "";
     internal string DisplayText => _text;
     internal bool EncodedUnicode { get; private set; }
-    internal void SetText(string text)
+    internal void SetText(string text, string? display = null)
     {
         Source = text;
-        var rendered = EncodeForDisplay(text, out var encoded); EncodedUnicode = encoded;
-        _text = encoded ? "Unicode kết hợp quá dài được hiển thị bằng mã. Sao chép để lấy bản gốc.\n\n" + rendered : text;
+        var rendered = EncodeForDisplay(display ?? text, out var encoded); EncodedUnicode = encoded;
+        _text = encoded ? UiText.Translate("Unicode kết hợp quá dài được hiển thị bằng mã. Sao chép để lấy bản gốc.") + "\n\n" + rendered : rendered;
         Reset();
     }
     internal static string EncodeForDisplay(string text, out bool encoded)

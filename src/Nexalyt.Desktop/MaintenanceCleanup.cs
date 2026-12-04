@@ -24,6 +24,8 @@ internal sealed class CleanupGroup(CleanupKind kind, string name, string descrip
     public string State { get; internal set; } = "Chưa quét";
     public string Details { get; internal set; } = "";
     internal MaintenanceFile[] Candidates { get; set; } = [];
+    internal List<MaintenanceScanCursor> ScanCursors { get; } = [];
+    public bool HasMore => ScanCursors.Any(cursor => cursor.HasMore);
     internal DateTimeOffset At { get; set; }
     internal bool Ready { get; set; }
     internal bool NeedsAnalysis => Kind is CleanupKind.Components or CleanupKind.Delivery && !Ready && State is not ("Giữ lại" or "Không cần dọn");
@@ -33,14 +35,16 @@ internal sealed class CleanupGroup(CleanupKind kind, string name, string descrip
     public bool Selected { get => _selected; set { if (!CanChoose || value == _selected) { return; } _selected = value; Notify(); SelectionChanged?.Invoke(); } }
     internal event Action? SelectionChanged;
     public event PropertyChangedEventHandler? PropertyChanged;
-    internal void Reset() { _selected = false; Ready = false; Candidates = []; Bytes = null; State = "Chưa quét"; Details = ""; At = default; Refresh(); }
-    internal void Refresh() { if (!Ready && !NeedsAnalysis) { _selected = false; } foreach (var key in new[] { nameof(CanChoose), nameof(Size), nameof(State), nameof(Details), nameof(Selected) }) { Notify(key); } }
+    internal void Reset() { foreach (var cursor in ScanCursors) { cursor.Dispose(); } ScanCursors.Clear(); _selected = false; Ready = false; Candidates = []; Bytes = null; State = "Chưa quét"; Details = ""; At = default; Refresh(); }
+    internal void Refresh() { if (!Ready && !NeedsAnalysis) { _selected = false; } foreach (var key in new[] { nameof(CanChoose), nameof(Size), nameof(State), nameof(Details), nameof(Selected), nameof(HasMore) }) { Notify(key); } }
     private void Notify([CallerMemberName] string? key = null) => PropertyChanged?.Invoke(this, new(key));
 }
 internal sealed record CleanupPreview(long Generation, DateTimeOffset At, IReadOnlyList<CleanerPlan> Files, RecycleSnapshot? Recycle, IReadOnlyList<WindowsRepairTask> SystemTasks, string Text)
 {
     internal IReadOnlyDictionary<Guid, CleanupKind> FileGroups { get; init; } = new System.Collections.ObjectModel.ReadOnlyDictionary<Guid, CleanupKind>(new Dictionary<Guid, CleanupKind>());
+    internal IReadOnlyList<CleanupWithheld> Withheld { get; init; } = [];
 }
+internal sealed record CleanupWithheld(CleanupKind Kind, IReadOnlyList<string> Names, int EarlierSkipped);
 internal sealed record CleanupReportStep(CleanupKind Kind, string Name, int? Files = null, int PreviewSkipped = 0);
 // Aggregates only reported effects. Unstarted work, interrupted work and system
 // tasks without verified byte counts remain separate from confirmed file totals.
@@ -71,49 +75,70 @@ internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
     private int Kept => _entries.Sum(e => e.File?.Skipped ?? (e.Uncertain ? _steps[e.Step].PreviewSkipped : 0));
     private int Failed => _entries.Sum(e => e.File?.Failed ?? 0) + UnknownFiles;
     private bool HasUnverifiedJournal => _entries.Any(e => e.File is { JournalVerified: false } || e.Uncertain);
-    internal string Summary
+    internal string Brief => BuildBrief(false);
+    internal string DisplayBrief => BuildBrief(true);
+    private string BuildBrief(bool display)
     {
-        get
+        if (!_steps.Any(step => step.Files.HasValue))
         {
-            var files = _steps.Any(s => s.Files.HasValue)
-                ? $"Đã xác nhận xóa {Deleted:N0} tệp · {MaintenanceInspection.Size(Bytes)}; giữ lại {Kept:N0}; lỗi/chưa xác minh {Failed:N0}."
-                : "Không có tác vụ xóa tệp trực tiếp trong lượt này.";
-            var external = _entries.Where(e => !_steps[e.Step].Files.HasValue).ToArray();
-            var extra = external.Length == 0 ? "" : $"\n{external.Length} nhóm qua Windows trong báo cáo; chưa xác minh dung lượng thu hồi.";
-            var externalFailures = external.Count(e => e.Uncertain || e.State is "Failed" or "Unverified" or "RecoveryRequired");
-            if (externalFailures > 0) { extra += $" {externalFailures} nhóm có lỗi/chưa xác minh."; }
-            var notes = new List<string>();
-            if (HasUnverifiedJournal) { notes.Add("Có tác động/nhật ký chưa xác minh; xem chi tiết trước khi tiếp tục."); }
-            if (_entries.Any(e => e.State == "Cancelled")) { notes.Add("Đã hủy; các mục chưa xử lý được giữ lại."); }
-            if (PendingGroups > 0) { notes.Add($"Còn {PendingGroups} nhóm chưa thực hiện hết."); }
-            if (notes.Count > 0) { extra += "\n" + string.Join(' ', notes); }
-            return files + extra;
+            var external = _entries.Where(entry => !_steps[entry.Step].Files.HasValue).ToArray();
+            var review = external.Any(entry => entry.Uncertain || entry.State is "Failed" or "Unverified" or "RecoveryRequired");
+            return Format(display, review ? "{0} nhóm Windows · Chưa xác minh dung lượng · Xem kết quả" : "{0} nhóm Windows · Chưa xác minh dung lượng", external.Length);
         }
+        return Format(display, _steps.Any(step => !step.Files.HasValue)
+            ? "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2} · Có tác vụ Windows chưa xác minh"
+            : "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2}", Count(Deleted), Count(Kept), Count(Failed));
     }
-    private string GroupSummary(CleanupKind kind)
+    private static string Text(bool display, string value) => display ? UiText.Translate(value) : value;
+    private static string Format(bool display, string template, params object[] values) =>
+        string.Format(System.Globalization.CultureInfo.CurrentCulture, Text(display, template), values);
+    private static string Count(int value) => value.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+    internal string Summary => BuildSummary(false);
+    internal string DisplaySummary => BuildSummary(true);
+    private string BuildSummary(bool display)
+    {
+        var files = _steps.Any(s => s.Files.HasValue)
+            ? Format(display, "Đã xác nhận xóa {0} tệp · {1}; giữ lại {2}; lỗi/chưa xác minh {3}.", Count(Deleted), MaintenanceInspection.Size(Bytes), Count(Kept), Count(Failed))
+            : Text(display, "Không có tác vụ xóa tệp trực tiếp trong lượt này.");
+        var external = _entries.Where(e => !_steps[e.Step].Files.HasValue).ToArray();
+        var extra = external.Length == 0 ? "" : "\n" + Format(display, "{0} nhóm qua Windows trong báo cáo; chưa xác minh dung lượng thu hồi.", external.Length);
+        var externalFailures = external.Count(e => e.Uncertain || e.State is "Failed" or "Unverified" or "RecoveryRequired");
+        if (externalFailures > 0) { extra += " " + Format(display, "{0} nhóm có lỗi/chưa xác minh.", externalFailures); }
+        var notes = new List<string>();
+        if (HasUnverifiedJournal) { notes.Add(Text(display, "Có tác động/nhật ký chưa xác minh; xem chi tiết trước khi tiếp tục.")); }
+        if (_entries.Any(e => e.State == "Cancelled")) { notes.Add(Text(display, "Đã hủy; các mục chưa xử lý được giữ lại.")); }
+        if (PendingGroups > 0) { notes.Add(Format(display, "Còn {0} nhóm chưa thực hiện hết.", PendingGroups)); }
+        if (notes.Count > 0) { extra += "\n" + string.Join(' ', notes); }
+        return files + extra;
+    }
+    private string GroupSummary(CleanupKind kind, bool display)
     {
         var indexes = Enumerable.Range(0, _steps.Length).Where(i => _steps[i].Kind == kind).ToArray();
         var entries = _entries.Where(e => indexes.Contains(e.Step)).ToArray(); var pending = indexes.Count(i => !_entries.Any(e => e.Step == i));
-        var name = _steps[indexes[0]].Name;
+        var name = Text(display, _steps[indexes[0]].Name);
         if (_steps[indexes[0]].Files.HasValue)
         {
             var deleted = entries.Sum(e => e.File?.Deleted ?? 0); var bytes = entries.Sum(e => e.File?.LogicalBytes ?? 0);
             var kept = entries.Sum(e => e.File?.Skipped ?? (e.Uncertain ? _steps[e.Step].PreviewSkipped : 0));
             var failed = entries.Sum(e => e.File?.Failed ?? (e.Uncertain ? _steps[e.Step].Files ?? 0 : 0));
             var unverified = entries.Any(e => e.Uncertain || e.File is { JournalVerified: false });
-            return $"{name}: đã xác nhận xóa {deleted:N0} tệp · {MaintenanceInspection.Size(bytes)}; giữ lại {kept:N0}; lỗi/chưa xác minh {failed:N0}. " +
-                (entries.Any(e => e.State == "Cancelled") ? "Đã hủy. " : "") +
-                (unverified ? "Nhật ký/tác động chưa xác minh. " : entries.Any(e => e.State != "Skipped") ? "Nhật ký các lô đã thực hiện được xác nhận. " : "Chưa có tác động được yêu cầu. ") +
-                (pending > 0 ? $"Còn {pending} lô chưa thực hiện ({indexes.Where(i => !_entries.Any(e => e.Step == i)).Sum(i => _steps[i].Files ?? 0):N0} tệp trong xem trước)." : "");
+            return Format(display, "{0}: đã xác nhận xóa {1} tệp · {2}; giữ lại {3}; lỗi/chưa xác minh {4}.", name, Count(deleted), MaintenanceInspection.Size(bytes), Count(kept), Count(failed)) + " " +
+                (entries.Any(e => e.State == "Cancelled") ? Text(display, "Đã hủy.") + " " : "") +
+                Text(display, unverified ? "Nhật ký/tác động chưa xác minh." : entries.Any(e => e.State != "Skipped") ? "Nhật ký các lô đã thực hiện được xác nhận." : "Chưa có tác động được yêu cầu.") + " " +
+                (pending > 0 ? Format(display, "Còn {0} lô chưa thực hiện ({1} tệp trong xem trước).", pending, Count(indexes.Where(i => !_entries.Any(e => e.Step == i)).Sum(i => _steps[i].Files ?? 0))) : "");
         }
         var state = entries.LastOrDefault()?.State;
         var label = state switch { "Completed" => "Windows báo hoàn tất", "Partial" => "Kết quả một phần", "Cancelled" => "Đã hủy", "Blocked" or "NotNeeded" or "Skipped" => "Giữ nguyên", "Failed" => "Có lỗi", "Unverified" => "Chưa xác minh", _ => "Chưa thực hiện" };
-        return $"{name}: {label}. " + (entries.Length > 0 ? "Chưa xác minh dung lượng thu hồi." : "Không coi dung lượng chưa biết là 0 byte.");
+        return Format(display, "{0}: {1}.", name, Text(display, label)) + " " + Text(display, entries.Length > 0 ? "Chưa xác minh dung lượng thu hồi." : "Không coi dung lượng chưa biết là 0 byte.");
     }
-    internal string Details => string.Join("\n", _steps.Select(s => s.Kind).Distinct().Select(GroupSummary)) + "\n\n" +
-        string.Join("\n\n", _entries.Select(entry => $"{_steps[entry.Step].Name} · bước {entry.Step + 1}/{_steps.Length}\n{entry.Details}")) +
-        (PendingGroups == 0 ? "" : "\n\nChưa thực hiện:\n" + string.Join("\n", Pending.GroupBy(i => _steps[i].Kind).Select(group =>
-            $"• {_steps[group.First()].Name} · {group.Count()} bước còn chờ" + (_steps[group.First()].Files.HasValue ? $" · {group.Sum(i => _steps[i].Files ?? 0):N0} tệp trong xem trước" : " · dung lượng chưa rõ"))));
+    internal string Details => BuildDetails(false);
+    internal string DisplayDetails => BuildDetails(true);
+    private string BuildDetails(bool display) => string.Join("\n", _steps.Select(s => s.Kind).Distinct().Select(kind => GroupSummary(kind, display))) + "\n\n" +
+        (display && _entries.Count > 0 ? Text(true, "Nhật ký gốc (giữ nguyên)") + "\n\n" : "") +
+        string.Join("\n\n", _entries.Select(entry => Format(display, "{0} · bước {1}/{2}", Text(display, _steps[entry.Step].Name), entry.Step + 1, _steps.Length) + "\n" + entry.Details)) +
+        (PendingGroups == 0 ? "" : "\n\n" + Text(display, "Chưa thực hiện:") + "\n" + string.Join("\n", Pending.GroupBy(i => _steps[i].Kind).Select(group =>
+            Format(display, "• {0} · {1} bước còn chờ", Text(display, _steps[group.First()].Name), group.Count()) +
+            (_steps[group.First()].Files.HasValue ? Format(display, " · {0} tệp trong xem trước", Count(group.Sum(i => _steps[i].Files ?? 0))) : Text(display, " · dung lượng chưa rõ")))));
 }
 
 internal sealed partial class MaintenanceViewModel
@@ -121,6 +146,29 @@ internal sealed partial class MaintenanceViewModel
     private CleanupGroup[]? _cleanupGroups;
     private long _cleanupGeneration;
     private bool _cleanupConsumed;
+    private string _cleanupFeedback = "Quét để bắt đầu.";
+    private bool _cleanupAttention;
+    private bool _cleanupLatestResult;
+    private string _cleanupResultBrief = "";
+    private Func<string>? _cleanupResultDisplay;
+    private Func<string>? _cleanupBriefDisplay;
+    internal MaintenanceViewModel() { UiText.Instance.PropertyChanged += CleanupLanguageChanged; }
+    private void CleanupLanguageChanged(object? sender, PropertyChangedEventArgs args)
+    { if (args.PropertyName == nameof(UiText.Language)) { Changed(nameof(CleanupFooter)); } }
+    public string CleanupFeedback => _cleanupFeedback;
+    public string CleanupFooter => !_journalAvailable ? "Nhật ký chưa xác minh. Xem Trạng thái." : _cleanupLatestResult ? _cleanupBriefDisplay?.Invoke() ?? _cleanupResultBrief : _cleanupAttention ? _cleanupFeedback : CleanupSelectionSummary;
+    public string CleanupCaption { get; private set; } = "Quét để bắt đầu.";
+    public bool CanContinueCleanup => CanScan && CleanupGroups.Any(group => group.HasMore);
+    internal bool NeedsContinueReview => !_cleanupConsumed && CleanupGroups.Any(group => group.HasMore && group.Candidates.Length > 0);
+    internal void CleanupReviewExpired() => CleanupFeedbackChanged("Bản xem trước hết hạn. Quét lại để tiếp tục.", "Cần quét lại", true);
+    internal void CleanupNoTargets() => CleanupFeedbackChanged("Không có tệp đủ điều kiện. Chưa xóa tệp.", "Tệp được giữ lại", true);
+    internal string CleanupResultDisplay() => _cleanupResultDisplay?.Invoke() ?? CleanupText.T(CleanupResultSummary) + "\n\n" + CleanupDetails;
+    private void DisposeCleanupCursors() { if (_cleanupGroups is not null) { foreach (var group in _cleanupGroups) { foreach (var cursor in group.ScanCursors) { cursor.Dispose(); } } } }
+    private void CleanupFeedbackChanged(string text, string caption, bool attention = false, bool result = false)
+    {
+        Status = _cleanupFeedback = text; CleanupCaption = caption; _cleanupAttention = attention; _cleanupLatestResult = result;
+        Changed(nameof(Status)); CleanupNotify();
+    }
     internal bool CleanupQueueActive { get; private set; }
     public string CleanupResultSummary { get; private set; } = "Chưa có lượt dọn.";
     public IReadOnlyList<CleanupGroup> CleanupGroups => _cleanupGroups ??= CreateCleanupGroups();
@@ -160,7 +208,7 @@ internal sealed partial class MaintenanceViewModel
     private void CleanupNotify()
     {
         if (_cleanupGroups is not null) { foreach (var row in _cleanupGroups) { row.Refresh(); } }
-        foreach (var key in new[] { nameof(CanCleanupAction), nameof(CleanupAction), nameof(CleanupSelectionSummary), nameof(CleanupNotice), nameof(CleanupWorking), nameof(CleanupSelected) }) { Changed(key); }
+        foreach (var key in new[] { nameof(CanCleanupAction), nameof(CleanupAction), nameof(CleanupSelectionSummary), nameof(CleanupNotice), nameof(CleanupWorking), nameof(CleanupSelected), nameof(CanContinueCleanup), nameof(CleanupFeedback), nameof(CleanupFooter), nameof(CleanupCaption) }) { Changed(key); }
     }
     internal static (MaintenanceFootprint Footprint, MaintenanceFile[] Files) InspectManual(string group, string root, CancellationToken token)
     {
@@ -181,16 +229,19 @@ internal sealed partial class MaintenanceViewModel
         _cleanupGeneration++;
         _cleanupGroups?.Single(g => g.Kind == CleanupKind.Recycle).Reset(); CleanupNotify();
     }
-    internal async Task ScanCleanupAsync()
+    internal async Task ScanCleanupAsync(bool continueRemaining = false)
     {
-        if (!CanScan) { return; }
-        _cleanupConsumed = false; _cleanupGeneration++; foreach (var row in CleanupGroups) { row.Reset(); }
+        if (!CanScan || continueRemaining && !CanContinueCleanup) { return; }
+        _cleanupConsumed = false; _cleanupGeneration++;
+        if (!continueRemaining) { foreach (var row in CleanupGroups) { row.Reset(); } }
+        var scope = CleanupGroups.Where(row => !continueRemaining || row.HasMore).ToArray();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
-        SetBusy(true); Status = "Đang quét chỉ đọc…"; Changed(nameof(Status));
+        SetBusy(true); CleanupFeedbackChanged("Đang quét chỉ đọc…", continueRemaining ? "Đang quét phần tiếp theo" : "Đang quét");
         try
         {
-            foreach (var row in CleanupGroups)
+            foreach (var row in scope)
             {
+                row.Ready = false; row.Candidates = []; row.Bytes = null; row.Refresh();
                 stop.Token.ThrowIfCancellationRequested(); Status = "Đang đọc " + row.Name; Changed(nameof(Status));
                 if (row.Kind is CleanupKind.Components or CleanupKind.Delivery) { row.State = "Cần phân tích trước"; row.At = DateTimeOffset.UtcNow; continue; }
                 if (row.Kind == CleanupKind.Recycle)
@@ -198,28 +249,38 @@ internal sealed partial class MaintenanceViewModel
                     try { var work = Task.Run(() => RecycleBinAccess.Query(RecycleDrive), stop.Token); _active = work; Recycle = await work; row.Bytes = Recycle.Bytes; row.Ready = Recycle.Items > 0; row.State = row.Ready ? "Có thể xem trước" : "Không có mục"; row.Details = RecycleStatus; }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { row.State = "Giữ lại"; row.Details = "Không đọc được Thùng rác; chưa xác định số mục hoặc dung lượng."; }
                 }
-                else if (row.Kind == CleanupKind.Shader)
-                {
-                    var work = Task.Run(() => InspectShader(stop.Token), stop.Token); _active = work; var snapshot = await work;
-                    row.Candidates = snapshot.Files; var sources = snapshot.Sources;
-                    row.Bytes = sources.All(g => g.Partial && g.Files == 0) ? null : row.Candidates.Sum(g => g.Bytes); row.Ready = row.Candidates.Length > 0; row.State = row.Ready ? sources.Any(g => g.Partial) ? "Có thể xem trước · một phần" : "Có thể xem trước" : sources.Any(g => g.Partial) ? "Giữ lại" : "Không có ứng viên";
-                    row.Details = $"{row.Candidates.Length} ứng viên trong mẫu. Tối đa 40 tệp cache/lượt. " + string.Join("\n", sources.Select(g => g.State));
-                }
                 else
                 {
-                    var source = row.Kind == CleanupKind.UserTemp ? SafeCleaner.ManualTempGroup : SafeCleaner.WindowsTempGroup;
-                    var work = Task.Run(() => InspectManual(source, SafeCleaner.Root(source), stop.Token), stop.Token); _active = work; var result = await work;
-                    row.Candidates = result.Files; row.Bytes = result.Footprint.Files == 0 && result.Footprint.Partial ? null : result.Files.Sum(f => f.Bytes);
-                    row.Ready = row.Candidates.Length > 0; row.State = row.Ready ? result.Footprint.Partial ? "Có thể xem trước · một phần" : "Có thể xem trước" : result.Footprint.Partial ? "Giữ lại" : "Không có ứng viên";
-                    row.Details = $"{result.Footprint.Files:N0} tệp quan sát; {row.Candidates.Length:N0} ứng viên. Tối đa 5.000 mục, 256 thư mục, 4 cấp con, 12 giây/nguồn; thư mục được giữ lại. " + result.Footprint.State;
+                    if (row.ScanCursors.Count == 0)
+                    {
+                        var sources = row.Kind == CleanupKind.Shader ? new[] { "NVIDIA DXCache", "NVIDIA GLCache" } : new[] { row.Kind == CleanupKind.UserTemp ? SafeCleaner.ManualTempGroup : SafeCleaner.WindowsTempGroup };
+                        foreach (var source in sources) { row.ScanCursors.Add(new(source, SafeCleaner.Root(source), row.Kind != CleanupKind.Shader)); }
+                    }
+                    var work = Task.Run(() => ReadCleanupPart(row, stop.Token), stop.Token); _active = work; var result = await work;
+                    row.Candidates = result.Files.ToArray(); row.Bytes = result.Footprint.Files == 0 && result.Footprint.Partial ? null : row.Candidates.Sum(f => f.Bytes);
+                    row.Ready = row.Candidates.Length > 0;
+                    row.State = row.Ready ? row.HasMore || result.Footprint.Partial ? "Có thể xem trước · một phần" : "Có thể xem trước" : row.HasMore ? "Còn phần chưa quét" : result.Footprint.Partial ? "Giữ lại" : "Không có ứng viên";
+                    row.Details = $"{result.Footprint.Files:N0} tệp quan sát trong phần này; {row.Candidates.Length:N0} ứng viên. " + result.Footprint.State + "\n" +
+                        (row.HasMore ? "Còn phần chưa quét. Quét tiếp thay thế ứng viên phần hiện tại; không tự dọn hay chọn thêm tệp." : "Đã hết phần có thể duyệt trong phạm vi hỗ trợ; không có nghĩa toàn bộ máy đã sạch.");
                 }
                 row.At = DateTimeOffset.UtcNow; row.Refresh();
             }
-            Status = "Đã quét. Chọn nhóm để xem trước; kết quả một phần được ghi rõ.";
+            CleanupFeedbackChanged(CleanupGroups.Any(group => group.HasMore) ? "Đã quét một phần. Xem trước phần này hoặc quét tiếp." : "Đã quét trong phạm vi hỗ trợ. Chọn nhóm để xem trước.", "Đã quét");
         }
-        catch (OperationCanceledException) { Status = "Đã dừng quét; không có tệp bị xóa."; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Status = "Không đọc đủ nguồn. Giữ lại mục chưa xác minh."; }
+        catch (OperationCanceledException) { CleanupFeedbackChanged("Đã dừng quét. Chưa xóa tệp.", "Đã dừng", true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { CleanupFeedbackChanged("Quét chưa hoàn tất. Xem Trạng thái.", "Quét chưa hoàn tất", true); }
         finally { _active = null; _scan = null; SetBusy(false); Notify(); CleanupNotify(); Changed(nameof(RecycleStatus)); }
+    }
+    private static MaintenanceScanPart ReadCleanupPart(CleanupGroup row, CancellationToken token)
+    {
+        var files = new List<MaintenanceFile>(); var footprints = new List<MaintenanceFootprint>(); var clock = System.Diagnostics.Stopwatch.StartNew();
+        var maximum = row.Kind == CleanupKind.Shader ? SafeCleaner.MaximumSelected : SafeCleaner.MaximumManual;
+        foreach (var cursor in row.ScanCursors.Where(cursor => cursor.HasMore))
+        {
+            var part = cursor.ReadNext(token, () => clock.Elapsed > TimeSpan.FromSeconds(12), maximumCandidates: maximum - files.Count); files.AddRange(part.Files); footprints.Add(part.Footprint);
+            if (files.Count >= maximum) { break; }
+        }
+        return new(new(row.Name, footprints.Sum(p => p.Files), footprints.Sum(p => p.Bytes), footprints.Sum(p => p.OlderFiles), footprints.Sum(p => p.OlderBytes), footprints.Sum(p => p.Skipped), footprints.Any(p => p.Partial), string.Join("\n", footprints.Select(p => p.State))), files.AsReadOnly());
     }
     private static WindowsRepairTask AnalysisTask(CleanupKind kind) => kind == CleanupKind.Components ? WindowsRepairTask.AnalyzeComponents : WindowsRepairTask.AnalyzeDelivery;
     internal async Task AnalyzeCleanupAsync()
@@ -227,6 +288,7 @@ internal sealed partial class MaintenanceViewModel
         if (!CanCleanupAction) { return; }
         var scope = CleanupGroups.Where(g => g.Selected && g.NeedsAnalysis).ToArray(); if (scope.Length == 0) { return; }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; CleanupQueueActive = true; SetBusy(true);
+        CleanupFeedbackChanged("Đang phân tích các nhóm đã chọn…", "Đang phân tích");
         try
         {
             foreach (var row in scope)
@@ -235,19 +297,25 @@ internal sealed partial class MaintenanceViewModel
                 RepairActive = true; Status = "Đang phân tích " + row.Name; Changed(nameof(Status));
                 var progress = new Progress<string>(text => { row.Details = text; row.Refresh(); });
                 var work = WindowsRepair.RunAsync(AnalysisTask(row.Kind), progress); _active = work; var result = await work;
-                row.Ready = result.State == "Ready" && !result.Restart; row.State = row.Ready ? "Đủ điều kiện dọn · chưa rõ dung lượng" : result.State == "Cancelled" ? "Cần phân tích trước" : result.State == "NotNeeded" ? "Không cần dọn" : "Giữ lại";
+                ApplyCleanupAnalysis(row, result);
                 row.Details = result.Summary + "\n" + result.NextStep + "\n" + result.Output; row.At = DateTimeOffset.UtcNow; row.Refresh();
-                Status = result.Summary; if (result.State is "Cancelled" or "Failed" or "Unverified") { break; }
+                CleanupFeedbackChanged(result.Summary, "Đã phân tích", result.State is "Cancelled" or "Failed" or "Unverified" or "Blocked"); if (result.State is "Cancelled" or "Failed" or "Unverified") { break; }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.Cryptography.CryptographicException or OperationCanceledException)
-        { Status = "Phân tích chưa hoàn tất; không cho phép dọn nhóm hệ thống chưa xác minh."; }
+        { CleanupFeedbackChanged("Phân tích chưa hoàn tất. Xem Trạng thái.", "Chưa hoàn tất", true); }
         finally { _active = null; RepairActive = false; CleanupQueueActive = false; _scan = null; _cleanupGeneration++; SetBusy(false); Notify(); CleanupNotify(); }
         await LoadHistoryAsync();
     }
+    internal static void ApplyCleanupAnalysis(CleanupGroup row, RepairResult result)
+    {
+        row.Ready = result.State == "Ready" && !result.Restart;
+        row.State = row.Ready ? row.Kind == CleanupKind.Delivery ? "Hỗ trợ tác vụ · chưa rõ cache" : "Đủ điều kiện dọn · chưa rõ dung lượng" : result.State == "Cancelled" ? "Cần phân tích trước" : result.State == "NotNeeded" ? "Không cần dọn" : "Giữ lại";
+    }
     internal async Task<CleanupPreview?> PreviewCleanupAsync()
     {
-        if (!CanCleanupAction || CleanupGroups.Any(g => g.Selected && (!g.Ready || g.At > DateTimeOffset.UtcNow || DateTimeOffset.UtcNow - g.At > TimeSpan.FromMinutes(5)))) { Status = "Quét/phân tích lại phạm vi trước khi dọn."; Changed(nameof(Status)); return null; }
+        if (!CanCleanupAction) { return null; }
+        if (CleanupGroups.Any(g => g.Selected && (!g.Ready || g.At > DateTimeOffset.UtcNow || DateTimeOffset.UtcNow - g.At > TimeSpan.FromMinutes(5)))) { CleanupFeedbackChanged("Bản quét hết hạn. Quét lại để tiếp tục.", "Cần quét lại", true); return null; }
         var rows = CleanupGroups.Where(g => g.Selected).ToArray(); var generation = _cleanupGeneration; var plans = new List<CleanerPlan>(); var fileGroups = new Dictionary<Guid, CleanupKind>(); var tasks = new List<WindowsRepairTask>(); RecycleSnapshot? recycle = null;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
         SetBusy(true);
@@ -273,13 +341,14 @@ internal sealed partial class MaintenanceViewModel
             return new(generation, DateTimeOffset.UtcNow, plans.AsReadOnly(), recycle, tasks.AsReadOnly(), text)
             { FileGroups = new System.Collections.ObjectModel.ReadOnlyDictionary<Guid, CleanupKind>(fileGroups) };
         }
-        catch (OperationCanceledException) { Status = "Đã dừng xem trước; chưa có tác động."; return null; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Status = "Không lập được xem trước; chưa có tác động. Quét lại hoặc xem nguồn bị chặn."; return null; }
+        catch (OperationCanceledException) { CleanupFeedbackChanged("Đã dừng xem trước; chưa có tác động.", "Đã dừng", true); return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { CleanupFeedbackChanged("Không lập được xem trước. Quét lại hoặc xem Trạng thái.", "Cần kiểm tra", true); return null; }
         finally { _active = null; _scan = null; SetBusy(false); Notify(); }
     }
     internal async Task ExecuteCleanupAsync(CleanupPreview preview, nint owner)
     {
-        if (!CanCleanupAction || preview.Generation != _cleanupGeneration || preview.At > DateTimeOffset.UtcNow || DateTimeOffset.UtcNow - preview.At > TimeSpan.FromMinutes(5)) { return; }
+        if (!CanCleanupAction || preview.Generation != _cleanupGeneration) { return; }
+        if (preview.At > DateTimeOffset.UtcNow || DateTimeOffset.UtcNow - preview.At > TimeSpan.FromMinutes(5) || preview.Files.Any(plan => plan.Used != 0 || plan.At > DateTimeOffset.UtcNow || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5))) { CleanupReviewExpired(); return; }
         if (preview.FileGroups.Count != preview.Files.Count || preview.Files.Any(p => !preview.FileGroups.TryGetValue(p.Id, out var kind) || kind is not (CleanupKind.UserTemp or CleanupKind.SystemTemp or CleanupKind.Shader)) || preview.SystemTasks.Any(task => task is not (WindowsRepairTask.CleanComponents or WindowsRepairTask.CleanDelivery)))
         { Status = "Không xác minh được nhóm trong bản xem trước; chưa có tác động."; Changed(nameof(Status)); return; }
         string Name(CleanupKind kind) => CleanupGroups.Single(g => g.Kind == kind).Name;
@@ -289,7 +358,8 @@ internal sealed partial class MaintenanceViewModel
             WindowsRepairTask.CleanDelivery => CleanupKind.Delivery,
             _ => throw new IOException("CleanupTaskScopeRejected")
         };
-        var steps = preview.Files.Select(plan => new CleanupReportStep(preview.FileGroups[plan.Id], Name(preview.FileGroups[plan.Id]), plan.Targets.Count, plan.Skipped.Count)).ToList();
+        var steps = preview.Withheld.Select(batch => new CleanupReportStep(batch.Kind, Name(batch.Kind), 0, batch.Names.Count + batch.EarlierSkipped)).ToList();
+        steps.AddRange(preview.Files.Select(plan => new CleanupReportStep(preview.FileGroups[plan.Id], Name(preview.FileGroups[plan.Id]), plan.Targets.Count, plan.Skipped.Count)));
         if (preview.Recycle is not null) { steps.Add(new(CleanupKind.Recycle, Name(CleanupKind.Recycle))); }
         steps.AddRange(preview.SystemTasks.Select(task => new CleanupReportStep(SystemKind(task), Name(SystemKind(task)))));
         var report = new CleanupRunReport(steps); var index = 0; var latestProgress = "";
@@ -297,13 +367,16 @@ internal sealed partial class MaintenanceViewModel
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; SetBusy(true);
         async Task Execute()
         {
+            foreach (var batch in preview.Withheld)
+            { report.NoEligibleFiles(index++, "Giữ lại theo lựa chọn; chưa yêu cầu xóa.\n" + string.Join('\n', batch.Names)); }
             foreach (var plan in preview.Files)
             {
                 if (stop.IsCancellationRequested) { return; }
                 report.Start(index); latestProgress = "";
                 Status = "Đang dọn tệp đã xác nhận…"; Changed(nameof(Status));
                 if (plan.Targets.Count == 0) { report.NoEligibleFiles(index++, "Không có tệp đủ điều kiện; giữ nguyên.\n" + string.Join('\n', plan.Skipped)); continue; }
-                var result = await Task.Run(() => SafeCleaner.Execute(plan, MaintenanceJournal.DefaultRoot, stop.Token)); report.FileFinished(index++, result);
+                var result = await Task.Run(() => SafeCleaner.Execute(plan, MaintenanceJournal.DefaultRoot, stop.Token));
+                report.FileFinished(index++, result with { Details = result.Details + (plan.Skipped.Count > 0 ? "\n\nGiữ lại/bỏ qua từ bản xem trước:\n" + string.Join('\n', plan.Skipped) : "") });
                 if (!result.JournalVerified || result.Failed > 0 || result.State is "RecoveryRequired" or "Cancelled") { stop.Cancel(); return; }
             }
             if (preview.Recycle is { } bin && !stop.IsCancellationRequested)
@@ -327,7 +400,7 @@ internal sealed partial class MaintenanceViewModel
         try { var work = Execute(); _active = work; await work; Status = stop.IsCancellationRequested || report.HasPending ? "Đã dừng. Xem kết quả từng nhóm; không tự chạy lại." : "Lượt dọn kết thúc. Xem kết quả từng nhóm, mục giữ lại và phần chưa xác minh."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException or System.Security.Cryptography.CryptographicException)
         { Status = "Chưa hoàn tất/xác minh lượt dọn. Không tự thử lại; xem lịch sử trước khi tiếp tục."; report.Interrupted(Status + "\n" + e.GetType().Name + ": " + e.Message + "\n" + latestProgress); }
-        finally { CleanupResultSummary = report.Summary; CleanupDetails = report.Details; HasCleanupResult = true; RepairActive = false; CleanupQueueActive = false; _active = null; _scan = null; SetBusy(false); Changed(nameof(CleanupResultSummary)); Changed(nameof(HasCleanupResult)); Notify(); CleanupNotify(); }
+        finally { CleanupResultSummary = report.Summary; CleanupDetails = report.Details; _cleanupResultBrief = report.Brief; _cleanupBriefDisplay = () => report.DisplayBrief; _cleanupResultDisplay = () => report.DisplayDetails; HasCleanupResult = true; RepairActive = false; CleanupQueueActive = false; _active = null; _scan = null; SetBusy(false); CleanupFeedbackChanged(Status, "Lượt dọn đã kết thúc", result: true); Changed(nameof(CleanupResultSummary)); Changed(nameof(HasCleanupResult)); Notify(); CleanupNotify(); }
         await LoadHistoryAsync();
     }
 }

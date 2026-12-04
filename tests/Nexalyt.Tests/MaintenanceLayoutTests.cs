@@ -76,6 +76,13 @@ public sealed class MaintenanceLayoutTests
             var rectangle = row.TransformToAncestor(list).TransformBounds(new Rect(new Size(row.ActualWidth, row.ActualHeight)));
             Assert.IsTrue(rectangle.Top >= -1 && rectangle.Bottom <= list.ActualHeight + 1, $"{scenario}: cleanup row overlaps its viewport: {rectangle}, host={list.ActualHeight}.");
         }
+        var fileList = Named<ListBox>(view, "FileReviewList");
+        foreach (var row in Descendants(fileList).OfType<ListBoxItem>().Where(r => Presented(r, view)))
+        {
+            var rectangle = row.TransformToAncestor(fileList).TransformBounds(new Rect(new Size(row.ActualWidth, row.ActualHeight)));
+            Assert.IsTrue(rectangle.Top >= -1 && rectangle.Bottom <= fileList.ActualHeight + 1,
+                $"{scenario}: reviewed file row overlaps its viewport: {rectangle}, host={fileList.ActualHeight}.");
+        }
         var appHost = Named<Grid>(view, "AppsListHost");
         foreach (var row in Descendants(appHost).OfType<DataGridRow>().Where(r => Presented(r, view)))
         {
@@ -184,6 +191,108 @@ public sealed class MaintenanceLayoutTests
         Assert.IsFalse(Named<Button>(view, "AppsPageNext").IsEnabled); Assert.AreEqual(63, model.InstalledApplications.Count);
     }
 
+    [STATestMethod]
+    public void CleanupInspectionFollowsTheVisiblePageWithoutRevokingCheckedGroups()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var view = CreateView(model); var size = Frames[0];
+        var checkedGroup = model.CleanupGroups[0]; checkedGroup.Ready = true; checkedGroup.Refresh(); Arrange(view, size);
+        var list = Named<ListBox>(view, "CleanupGroupList");
+        Descendants(list).OfType<CheckBox>().Single(check => ReferenceEquals(check.DataContext, checkedGroup)).IsChecked = true;
+        Arrange(view, size); Assert.IsTrue(checkedGroup.Selected);
+        var pages = 0;
+        do
+        {
+            Assert.IsTrue(++pages <= model.CleanupGroups.Count);
+            Assert.IsTrue(list.Items.Cast<CleanupGroup>().Contains(model.CleanupSelected), "The inspected group must belong to the currently visible page.");
+            Assert.AreSame(model.CleanupSelected, list.SelectedItem);
+            Assert.IsTrue(checkedGroup.Selected, "Inspecting another page must not uncheck an approved group.");
+            AssertFits(view, "visible inspected cleanup page " + pages);
+            var next = Named<Button>(view, "CleanupPageNext"); if (!next.IsEnabled) { break; }
+            var before = model.CleanupSelected; Click(next); Arrange(view, size);
+            Assert.AreNotSame(before, model.CleanupSelected);
+        } while (true);
+        Assert.IsTrue(pages > 1, "The compact fixture must exercise more than one group page.");
+        while (Named<Button>(view, "CleanupPageBack").IsEnabled) { Click(Named<Button>(view, "CleanupPageBack")); Arrange(view, size); }
+        Assert.AreSame(checkedGroup, model.CleanupSelected); Assert.IsTrue(checkedGroup.Selected);
+        Assert.IsTrue(Descendants(list).OfType<CheckBox>().Single(check => ReferenceEquals(check.DataContext, checkedGroup)).IsChecked);
+    }
+
+    [STATestMethod]
+    public void FileReviewPagesPreserveExclusionsAndGlobalCountsAcrossSearchResizeAndLanguages()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var language = UiText.Instance.Language;
+        try
+        {
+            foreach (var locale in new[] { "vi", "en" })
+            {
+                UiText.SetLanguage(locale);
+                using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view, Frames[0]);
+                var preview = CleanupWorkflowTests.SuppliedPreview(83);
+                var review = (Task<CleanupPreview?>)Invoke(view, "ReviewCleanupFiles", preview)!;
+                Assert.IsFalse(review.IsCompleted); Assert.IsFalse(Named<Grid>(view, "WorkSurface").IsEnabled);
+                var list = Named<ListBox>(view, "FileReviewList"); var exclusions = new HashSet<string>(StringComparer.Ordinal);
+                try
+                {
+                    foreach (var size in Frames)
+                    {
+                        Arrange(view, size);
+                        // Real windows apply these same authored labels when loaded.
+                        // Localize explicitly here to exercise both layouts without showing a Window.
+                        foreach (var element in Descendants(view).OfType<FrameworkElement>().Where(element => Presented(element, view))) { UiText.Localize(element); }
+                        Arrange(view, size);
+                        var seen = new Dictionary<string, CleanupFileChoice>(StringComparer.Ordinal); var page = 0;
+                        do
+                        {
+                            var visible = list.Items.Cast<CleanupFileChoice>().ToArray(); Assert.IsTrue(visible.Length > 0);
+                            Assert.IsTrue(visible.Contains((CleanupFileChoice)list.SelectedItem), "File details must follow the current review page.");
+                            if (exclusions.Count < 2)
+                            {
+                                var row = visible[0];
+                                Descendants(list).OfType<CheckBox>().Single(check => ReferenceEquals(check.DataContext, row)).IsChecked = false;
+                                exclusions.Add(row.Name); Arrange(view, size);
+                            }
+                            foreach (var row in visible)
+                            {
+                                Assert.IsTrue(seen.TryAdd(row.Name, row), "A file appeared on overlapping review pages.");
+                                Assert.AreEqual(!exclusions.Contains(row.Name), row.Selected, "A file exclusion changed while paging or resizing.");
+                            }
+                            AssertFits(view, $"file review {locale}, {size}, page={page}");
+                            Assert.IsTrue(++page <= 83); var next = Named<Button>(view, "FileReviewNext"); if (!next.IsEnabled) { break; }
+                            Click(next); Arrange(view, size);
+                        } while (true);
+                        Assert.AreEqual(83, seen.Count, "Some preview targets could not be reached without scrolling."); Assert.IsTrue(page > 1);
+                        Assert.AreEqual(83 - exclusions.Count, seen.Values.Count(row => row.Selected));
+                        var search = Named<TextBox>(view, "FileReviewSearch"); search.Text = "supplied-082.data"; Arrange(view, size);
+                        Assert.AreEqual(1, list.Items.Count); Assert.IsFalse(Named<Button>(view, "FileReviewNext").IsEnabled);
+                        var searched = (CleanupFileChoice)list.Items[0]; Assert.AreEqual("supplied-082.data", searched.Name);
+                        Assert.AreEqual(CleanupText.F("Chọn {0} / {1} tệp để xóa", 83 - exclusions.Count, 83), Named<TextBlock>(view, "FileReviewSummary").Text,
+                            "Filtering must not substitute visible-row counts for the whole review selection.");
+                        if (!exclusions.Contains(searched.Name))
+                        {
+                            Descendants(list).OfType<CheckBox>().Single(check => ReferenceEquals(check.DataContext, searched)).IsChecked = false;
+                            exclusions.Add(searched.Name); Arrange(view, size);
+                        }
+                        Assert.IsFalse(searched.Selected); Assert.AreEqual(3, exclusions.Count);
+                        Assert.AreEqual(CleanupText.F("Chọn {0} / {1} tệp để xóa", 80, 83), Named<TextBlock>(view, "FileReviewSummary").Text);
+                        search.Text = ""; Arrange(view, size); Assert.IsFalse(Named<Button>(view, "FileReviewBack").IsEnabled);
+                        foreach (var row in list.Items.Cast<CleanupFileChoice>()) { Assert.AreEqual(!exclusions.Contains(row.Name), row.Selected); }
+                        AssertFits(view, $"cleared file filter {locale}, {size}");
+                    }
+                    Invoke(view, "CloseFileReview", view, new RoutedEventArgs());
+                    Assert.IsTrue(review.IsCompleted); Assert.IsNull(review.GetAwaiter().GetResult());
+                    Assert.AreEqual(Visibility.Collapsed, Named<Border>(view, "FileReviewOverlay").Visibility);
+                    Assert.IsTrue(Named<Grid>(view, "WorkSurface").IsEnabled);
+                    Assert.AreEqual(83, preview.Files.Sum(plan => plan.Targets.Count)); Assert.IsTrue(preview.Files.All(plan => plan.Used == 0));
+                    Assert.IsFalse(model.IsWorking); Assert.IsFalse(model.HasCleanupResult); Assert.IsNull(model.Snapshot); Assert.IsEmpty(model.History);
+                }
+                finally { if (!review.IsCompleted) { Invoke(view, "CloseFileReview", view, new RoutedEventArgs()); } }
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
     private static readonly string ReaderText = string.Concat(Enumerable.Range(0, 140).Select(index =>
         $"{index:D3}: Tệp thử e\u0301, tiếng Việt, 😀 và gia đình 👨‍👩‍👧‍👦. Đường dẫn không khoảng trắng: {new string('z', 90)}\r\n"));
 
@@ -240,7 +349,7 @@ public sealed class MaintenanceLayoutTests
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view, Frames[0]);
-        var review = (Task<bool>)Invoke(view, "ReadInFrame", "Synthetic review", ReaderText, "Confirm synthetic scope", true)!;
+        var review = (Task<bool>)Invoke(view, "ReadInFrame", "Synthetic review", ReaderText, "Confirm synthetic scope", true, null)!;
         Assert.IsFalse(review.IsCompleted); Arrange(view, Frames[0]);
         Assert.AreEqual(Visibility.Visible, Named<Border>(view, "ReviewOverlay").Visibility);
         Assert.IsFalse(Named<Button>(view, "ReviewAccept").IsEnabled);
@@ -273,6 +382,25 @@ public sealed class MaintenanceLayoutTests
         var selected = items.Single(p => p.GetName() == "Dọn dẹp");
         var content = selected.GetChildren(); Assert.IsNotNull(content);
         Assert.IsTrue(content.Any(p => p.GetName() == "Quét"), "The selected section must expose its real controls to assistive tools.");
+    }
+
+    [STATestMethod]
+    public void LeavingDuringFileDetailsReleasesBothReviewsAndDoesNotLockThePage()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view, Frames[0]);
+        var pending = (Task<CleanupPreview?>)Invoke(view, "ReviewCleanupFiles", CleanupWorkflowTests.SuppliedPreview(2))!;
+        Arrange(view, Frames[0]); var list = Named<ListBox>(view, "FileReviewList"); list.SelectedIndex = 0;
+        Invoke(view, "FileReviewDetails", view, new RoutedEventArgs()); Arrange(view, Frames[0]);
+        Assert.AreEqual(Visibility.Visible, Named<Border>(view, "ReviewOverlay").Visibility);
+        view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+        Arrange(view, Frames[0]);
+        Assert.IsTrue(pending.IsCompleted); Assert.IsNull(pending.Result);
+        Assert.IsTrue(Named<Grid>(view, "WorkSurface").IsEnabled);
+        Assert.AreEqual(Visibility.Collapsed, Named<Border>(view, "FileReviewOverlay").Visibility);
+        var reopened = (Task<CleanupPreview?>)Invoke(view, "ReviewCleanupFiles", CleanupWorkflowTests.SuppliedPreview(2))!;
+        Arrange(view, Frames[0]); Invoke(view, "CloseFileReview", view, new RoutedEventArgs());
+        Assert.IsTrue(reopened.IsCompleted); Assert.IsNull(reopened.Result); Assert.IsTrue(Named<Grid>(view, "WorkSurface").IsEnabled);
     }
 
     [STATestMethod]

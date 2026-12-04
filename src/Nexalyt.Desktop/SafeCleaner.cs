@@ -9,7 +9,7 @@ internal sealed record CleanerTarget(string Group, string Name, string RootIdent
 internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnlyList<string> skipped, bool shader, string authority = "SelectedPreview", bool recoverFiles = false, bool manualTemp = false)
 {
     internal Guid Id { get; } = Guid.NewGuid();
-    internal DateTimeOffset At { get; } = DateTimeOffset.UtcNow;
+    internal DateTimeOffset At { get; private init; } = DateTimeOffset.UtcNow;
     internal IReadOnlyList<CleanerTarget> Targets { get; } = Array.AsReadOnly(targets.ToArray());
     internal IReadOnlyList<string> Skipped { get; } = Array.AsReadOnly(skipped.ToArray());
     internal bool Shader { get; } = shader;
@@ -18,10 +18,28 @@ internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnl
     internal bool Deep => Targets.Any(t => DeepStorage.IsGroup(t.Group));
     internal string Authority { get; } = authority;
     internal int Used;
+    // Review may only narrow a current immutable preview. Retire the original so
+    // it cannot restore excluded targets or be executed alongside its replacement.
+    internal CleanerPlan KeepTargets(IReadOnlySet<int> indexes)
+    {
+        ArgumentNullException.ThrowIfNull(indexes);
+        var positions = indexes.Take(SafeCleaner.MaximumSelected + 1).ToArray();
+        var now = DateTimeOffset.UtcNow;
+        if (Targets.Count is 0 or > SafeCleaner.MaximumSelected || positions.Length is 0 or > SafeCleaner.MaximumSelected ||
+            positions.Any(index => index < 0 || index >= Targets.Count) || At > now || now - At > TimeSpan.FromMinutes(5) ||
+            Volatile.Read(ref Used) != 0)
+        { throw new IOException("Bản xem trước hết hạn/đã dùng hoặc lựa chọn không hợp lệ. Hãy kiểm tra lại."); }
+        var keep = positions.ToHashSet();
+        var retained = Targets.Where((_, index) => keep.Contains(index)).ToArray();
+        var omitted = Targets.Where((_, index) => !keep.Contains(index)).Select(target => target.Name + ": giữ lại theo lựa chọn");
+        if (Interlocked.CompareExchange(ref Used, 1, 0) != 0)
+        { throw new IOException("Bản xem trước đã dùng. Hãy kiểm tra lại."); }
+        return new CleanerPlan(retained, Skipped.Concat(omitted).ToArray(), Shader, Authority, RecoverFiles, ManualTemp) { At = At };
+    }
     internal string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         $"Cleaner/v1|{Id:N}|{At:O}|{Shader}|{Authority}|{RecoverFiles}|{ManualTemp}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
     internal string Preview => $"{Targets.Count} tệp · {MaintenanceInspection.Size(Targets.Sum(t => t.Facts.Length))} nội dung\n" +
-        $"{Skipped.Count} mục không đủ điều kiện, sẽ bỏ qua.\n\n" + string.Join('\n', Targets.Select(t => $"• {t.Group} · {t.Name} · {MaintenanceInspection.Size(t.Facts.Length)}")) +
+        $"{Skipped.Count} mục được giữ lại/bỏ qua.\n\n" + string.Join('\n', Targets.Select(t => $"• {t.Group} · {t.Name} · {MaintenanceInspection.Size(t.Facts.Length)}")) +
         (RecoverFiles ? "\n\nLưu bản sao mã hóa theo tài khoản trước khi xóa. Sao lưu từng khối, kho tối đa 4 GiB và giữ trống 256 MiB; không lưu/xác minh được thì giữ nguyên tệp. Khôi phục chỉ khi thư mục gốc còn khớp và tên tệp chưa được tạo lại; không khôi phục ứng dụng đã gỡ." : "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo.") + " Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
         (Deep ? "\nDeep Storage: đây có thể là dữ liệu cá nhân; Recommended/Safe chỉ là phân loại ứng viên, không phải bảo đảm có thể xóa." : "") +
         (Shader ? "\nĐóng game và ứng dụng 3D trước. Shader sẽ cần biên dịch lại, có thể gây khựng tạm thời." : Deep ? "\nChỉ xóa đúng các tệp trong bản xem trước; không xóa thư mục hoặc Protected. Xác nhận này không cấp quyền dọn tự động." : ManualTemp ? "\nTemp thủ công: gồm mọi loại tệp và tệp mới trong phạm vi đã đọc. Đóng ứng dụng trước; tệp không bị khóa vẫn có thể còn cần. Không cấp quyền tự động và không xóa thư mục." : "\nChỉ nhận .tmp/.temp/.cache không đổi ít nhất 7 ngày. Tuổi tệp không bảo đảm ứng dụng không cần nó; chỉ xác nhận mục bạn nhận biết.");

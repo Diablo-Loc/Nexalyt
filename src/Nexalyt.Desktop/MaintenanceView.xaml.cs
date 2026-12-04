@@ -10,6 +10,12 @@ public partial class MaintenanceView : UserControl
     internal void ShowAutoMaintenance() => Sections.SelectedIndex = 3;
     internal MaintenanceView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += LoadAutoScope; ConfigureFrame(); }
     private async void ScanCleanup(object sender, RoutedEventArgs args) => await _model.ScanCleanupAsync();
+    private async void ContinueCleanup(object sender, RoutedEventArgs args)
+    {
+        const string scope = "Quét tiếp thay danh sách ứng viên phần hiện tại. Tệp chưa dọn vẫn được giữ lại. Muốn quay lại phần trước, bấm Quét để bắt đầu lượt mới. Không tự chọn hay xóa tệp.";
+        if (_model.NeedsContinueReview && !await ReadInFrame("Quét tiếp", scope, "Quét tiếp", displayText: () => CleanupText.T(scope))) { return; }
+        await _model.ScanCleanupAsync(true);
+    }
     private void CleanupGroupFocused(object sender, RoutedEventArgs args)
     { if (sender is FrameworkElement { DataContext: CleanupGroup row }) { _model.CleanupSelected = row; } }
     private async void CleanupAction(object sender, RoutedEventArgs args)
@@ -18,13 +24,22 @@ public partial class MaintenanceView : UserControl
         var owner = Window.GetWindow(this);
         if (_model.CleanupGroups.Any(row => row.Selected && row.NeedsAnalysis))
         {
-            if (await ReadInFrame("Phân tích trước khi dọn", "Phân tích các nhóm hệ thống đã chọn?\n\nCó thể cần UAC và nhiều phút. Bước này chưa yêu cầu dọn. Không đóng cưỡng bức công cụ Windows đang chạy.", "Phân tích")) { await _model.AnalyzeCleanupAsync(); }
+            const string analysis = "Phân tích các nhóm hệ thống đã chọn?\n\nCó thể cần UAC và nhiều phút. Bước này chưa yêu cầu dọn. Không đóng cưỡng bức công cụ Windows đang chạy.";
+            if (await ReadInFrame("Phân tích trước khi dọn", analysis, "Phân tích", displayText: () => CleanupText.T(analysis))) { await _model.AnalyzeCleanupAsync(); }
             return;
         }
         var preview = await _model.PreviewCleanupAsync(); if (preview is null || !IsLoaded || !owner.IsVisible || !_model.CanScan || owner is MainWindow { WaitingForMaintenanceClose: true }) { return; }
-        var warnings = string.Join("\n\n", _model.CleanupGroups.Where(r => r.Selected).Select(r => r.Label + "\n" + r.Description + "\n" + r.Warning));
-        if (await ReadInFrame("Xem trước lượt dọn", "Xóa vĩnh viễn các tệp đã xác nhận; không có Undo.\n\n" + warnings + "\n\n" + preview.Text, "Xác nhận dọn", preview.Files.Any(p => p.Targets.Count > 0) || preview.Recycle is not null || preview.SystemTasks.Count > 0))
-        { await _model.ExecuteCleanupAsync(preview, new System.Windows.Interop.WindowInteropHelper(owner).Handle); }
+        if (!preview.Files.Any(plan => plan.Targets.Count > 0) && preview.Recycle is null && preview.SystemTasks.Count == 0)
+        {
+            _model.CleanupNoTargets();
+            await ReadInFrame("Tệp được giữ lại", CleanupText.Preview(preview, false), displayText: () => CleanupText.Preview(preview, true)); return;
+        }
+        if (preview.Files.Any(plan => plan.Targets.Count > 0)) { preview = await ReviewCleanupFiles(preview); if (preview is null) { return; } }
+        var reviewed = preview;
+        string Warnings(bool display) => string.Join("\n\n", _model.CleanupGroups.Where(r => r.Selected).Select(r => display ? CleanupText.T(r.Label) + "\n" + CleanupText.T(r.Description) + "\n" + CleanupText.T(r.Warning) : r.Label + "\n" + r.Description + "\n" + r.Warning));
+        if (await ReadInFrame("Xem trước lượt dọn", Warnings(false) + "\n\n" + CleanupText.Preview(reviewed, false), "Xác nhận dọn", reviewed.Files.Any(p => p.Targets.Count > 0) || reviewed.Recycle is not null || reviewed.SystemTasks.Count > 0,
+            displayText: () => Warnings(true) + "\n\n" + CleanupText.Preview(reviewed, true)))
+        { await _model.ExecuteCleanupAsync(reviewed, new System.Windows.Interop.WindowInteropHelper(owner).Handle); }
     }
 
     private async void RunSuggestedRepair(object sender, RoutedEventArgs args)

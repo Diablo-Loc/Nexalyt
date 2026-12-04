@@ -1,5 +1,18 @@
 # Nexalyt status
 
+## Cleanup continuation and review · 04/12/2026
+
+The six reviewed cleanup issues are corrected with bounded scan continuation,
+per-file exclusions, in-frame previews/results and typed VI/EN copy. Guards and
+system commands remain. Verification uses owned data/unshown controls only;
+no Computer Use, real cleanup, Windows change, package or push. See the latest
+PROJECT_STATUS entry and the existing maintenance plan for scope and evidence.
+The implementation passed 1,283 headless safe tests and 27 packaging fixtures,
+with a zero-warning Release build. Six visible-window methods/seven cases and
+the real Power Plan mutation remain explicitly outside this run's scope.
+Final focused checks passed 75/75, including continuation after deleting only an
+earlier owned synthetic part; source preflight covers 400 files.
+
 ## Maintenance viewport review · 04/12/2026
 
 Four sections now use viewport-based pages and in-frame paged details/confirmation,
