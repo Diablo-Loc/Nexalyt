@@ -1,5 +1,20 @@
 # Nexalyt status
 
+## Maintenance viewport review · 04/12/2026
+
+Four sections now use viewport-based pages and in-frame paged details/confirmation,
+with fixed actions, application search and six-page preferences. Preview close
+cancellation and per-group/pending/unverified reporting were corrected. Guards and
+existing executors stay unchanged. ReleaseReview passed
+1,262 safe tests + 27 packaging fixtures; final template/accessibility changes
+and startup-classification fixes passed 79 affected tests and the 395-file source preflight, with a zero-warning
+Release build. Actual inactive EXE frame/reader/action accessibility inspected. No real Windows
+changes or publication. See PROJECT_STATUS.md for evidence and remaining runtime
+qualification, including inactive development deployment verification.
+Startup diagnostics now preserve the fixed development-not-activated and generic
+failure codes through the privacy projection, without changing activation guards.
+All 30 focused report/reliability tests passed locally; no external report sent.
+
 ## In-app maintenance · 03/12/2026
 
 Approved four-tab WPF implementation on `feature/nexalyt-maintenance-ux`: six

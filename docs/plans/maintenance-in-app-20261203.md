@@ -45,3 +45,22 @@ Windows Temp remains limited to current-account accessible eligible files; no
 elevation fallback. Manual inventories retain directory/depth/time/count bounds.
 The account-bound journal remains blocked in the Codex-launched development
 context; guards were not relaxed. Supplied outputs are not actual servicing proof.
+
+## Owner refinement · 04/12/2026
+
+Fit all four sections without page/list/detail scrolling, preserve full data via
+viewport pages and exact-source copy, keep task actions visible, paginate settings
+and confirmation inside the frame. Cover small/busy states and contain rows within
+their viewport rather than hiding scrollbars over clipped data. Report per-group
+confirmed effects, retained files, unstarted work and unverified system results.
+Keep draft settings until explicit save; no automatic Windows/app changes.
+
+Final 04Dec evidence: 1,262 safe tests + website/27 packaging fixtures passed;
+final frame/accessibility and startup-classification checks passed 79 affected tests/source preflight.
+Actual inactive EXE fixed frame, source reader and accessible controls inspected.
+Real servicing, cleanup, settings changes and reporting were not invoked.
+Startup report classification also preserves PreviewNotActivated and the generic
+DeploymentVerificationFailed code through the fixed privacy allowlist. Current
+EXE metadata confirms a development build; this does not diagnose a historical
+installed-product failure from the generic report alone. Activation is unchanged.
+The 30 focused support/report reliability tests passed locally without sending.

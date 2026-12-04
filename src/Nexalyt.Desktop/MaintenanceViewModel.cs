@@ -131,10 +131,10 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
         {
             var work = Task.Run(() => SafeCleaner.Execute(plan, MaintenanceJournal.DefaultRoot, stop.Token)); _active = work;
             var result = await work; Status = $"{result.State}: đã xóa {result.Deleted} tệp / {MaintenanceInspection.Size(result.LogicalBytes)}; bỏ qua {result.Skipped}, lỗi/chưa xác minh {result.Failed}. Xem kết quả bên dưới.";
-            CleanupDetails = result.Summary + "\n\n" + result.Details; HasCleanupResult = true; Changed(nameof(HasCleanupResult));
+            CleanupDetails = result.Summary + "\n\n" + result.Details; CleanupResultSummary = result.Summary; Changed(nameof(CleanupResultSummary)); HasCleanupResult = true; Changed(nameof(HasCleanupResult));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
-        { Status = "Dọn không hoàn tất hoặc nhật ký chưa xác minh. Đã dừng, không tự nâng quyền/thử lại. Kiểm tra Lịch sử trước khi dọn tiếp."; CleanupDetails = Status; HasCleanupResult = true; Changed(nameof(HasCleanupResult)); }
+        { Status = "Dọn không hoàn tất hoặc nhật ký chưa xác minh. Đã dừng, không tự nâng quyền/thử lại. Kiểm tra Lịch sử trước khi dọn tiếp."; CleanupDetails = Status; CleanupResultSummary = Status; Changed(nameof(CleanupResultSummary)); HasCleanupResult = true; Changed(nameof(HasCleanupResult)); }
         finally { _active = null; _scan = null; SetBusy(false); Notify(); }
         await LoadHistoryAsync();
     }

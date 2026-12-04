@@ -1,0 +1,298 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Xml.Linq;
+using Nexalyt.Desktop;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+[DoNotParallelize]
+public sealed class MaintenanceLayoutTests
+{
+    private static readonly Size[] Frames = [new(425, 317), new(493, 317), new(680, 480), new(1100, 700)];
+    private static readonly BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    private static T Named<T>(MaintenanceView view, string name) where T : class =>
+        view.FindName(name) as T ?? throw new AssertFailedException("Missing maintenance control: " + name);
+
+    private static object? Invoke(object instance, string name, params object?[] args) =>
+        instance.GetType().GetMethod(name, PrivateInstance)!.Invoke(instance, args);
+
+    private static MaintenanceView CreateView(MaintenanceViewModel model)
+    {
+        var view = new MaintenanceView(model);
+        // Match the actual shell's control styles without creating a Window or loading a user profile.
+        var theme = XDocument.Load(System.IO.Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/Themes/Dashboard.xaml"));
+        view.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(theme.ToString()));
+        return view;
+    }
+
+    private static void Arrange(MaintenanceView view, Size size)
+    {
+        // Paging changes the visible item collection after size notifications; let those
+        // queued presentation updates settle before checking the actual visual geometry.
+        for (var turn = 0; turn < 4; turn++)
+        {
+            view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+            Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        }
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        yield return root;
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        { foreach (var descendant in Descendants(VisualTreeHelper.GetChild(root, index))) { yield return descendant; } }
+    }
+
+    private static bool Presented(FrameworkElement element, FrameworkElement root)
+    {
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is FrameworkElement { Visibility: not Visibility.Visible }) { return false; }
+            if (ReferenceEquals(current, root)) { return true; }
+        }
+        return false;
+    }
+
+    private static void AssertFits(MaintenanceView view, string scenario)
+    {
+        var visuals = Descendants(view).OfType<FrameworkElement>().Where(element => Presented(element, view)).ToArray();
+        foreach (var scroll in visuals.OfType<ScrollViewer>())
+        {
+            Assert.IsTrue(scroll.ScrollableHeight <= .01, $"{scenario}: vertical scroll remains ({scroll.Name}, {scroll.ScrollableHeight}).");
+            Assert.IsTrue(scroll.ScrollableWidth <= .01, $"{scenario}: horizontal scroll remains ({scroll.Name}, {scroll.ScrollableWidth}).");
+        }
+        var list = Named<ListBox>(view, "CleanupGroupList");
+        foreach (var row in Descendants(list).OfType<ListBoxItem>().Where(r => Presented(r, view)))
+        {
+            var rectangle = row.TransformToAncestor(list).TransformBounds(new Rect(new Size(row.ActualWidth, row.ActualHeight)));
+            Assert.IsTrue(rectangle.Top >= -1 && rectangle.Bottom <= list.ActualHeight + 1, $"{scenario}: cleanup row overlaps its viewport: {rectangle}, host={list.ActualHeight}.");
+        }
+        var appHost = Named<Grid>(view, "AppsListHost");
+        foreach (var row in Descendants(appHost).OfType<DataGridRow>().Where(r => Presented(r, view)))
+        {
+            var rectangle = row.TransformToAncestor(appHost).TransformBounds(new Rect(new Size(row.ActualWidth, row.ActualHeight)));
+            Assert.IsTrue(rectangle.Top >= -1 && rectangle.Bottom <= appHost.ActualHeight + 1, $"{scenario}: app row overlaps its viewport: {rectangle}, host={appHost.ActualHeight}.");
+        }
+        var config = Named<TabControl>(view, "ConfigPages");
+        foreach (var control in Descendants(config).OfType<FrameworkElement>().Where(e => Presented(e, view) && e is CheckBox or ComboBox or Button or TextBlock))
+        {
+            var rectangle = control.TransformToAncestor(config).TransformBounds(new Rect(new Size(control.ActualWidth, control.ActualHeight)));
+            Assert.IsTrue(rectangle.Top >= -1 && rectangle.Bottom <= config.ActualHeight + 1, $"{scenario}: config control overlaps content: {rectangle}, host={config.ActualHeight}.");
+        }
+        foreach (var element in visuals.Where(element => element is ButtonBase or ComboBox or TextBox or TextBlock or DataGridRow or ListBoxItem))
+        {
+            if (element.ActualWidth <= 0 || element.ActualHeight <= 0) { continue; }
+            var bounds = element.TransformToAncestor(view).TransformBounds(new Rect(new Size(element.ActualWidth, element.ActualHeight)));
+            var identity = element.Name.Length > 0 ? element.Name : element is TextBlock text ? text.Text : element.GetType().Name;
+            Assert.IsTrue(bounds.Left >= -1 && bounds.Top >= -1 && bounds.Right <= view.ActualWidth + 1 && bounds.Bottom <= view.ActualHeight + 1,
+                $"{scenario}: {identity} outside frame {view.ActualWidth}x{view.ActualHeight}: {bounds}.");
+        }
+    }
+
+    private static void Click(Button button)
+    {
+        Assert.IsTrue(button.IsEnabled, "Cannot activate disabled paging control " + button.Name);
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    private static void SupplyApplications(MaintenanceViewModel model)
+    {
+        var startup = Enumerable.Range(0, 57).Select(index => new StartupItem($"Synthetic startup {index:D2}", "HKCU fixture",
+            "fixture-only command " + new string('x', 3800), "Synthetic publisher", "Đang bật", null, false)).ToArray();
+        var installed = Enumerable.Range(0, 63).Select(index => new InstalledApplication($"Synthetic app {index:D2}", "1.0", "Synthetic publisher", "fixture") { EntryId = "fixture-" + index }).ToArray();
+        typeof(MaintenanceViewModel).GetProperty(nameof(model.StartupItems))!.SetValue(model, startup);
+        typeof(MaintenanceViewModel).GetProperty(nameof(model.InstalledApplications))!.SetValue(model, installed);
+        Invoke(model, "Changed", nameof(model.StartupItems)); Invoke(model, "Changed", nameof(model.InstalledApplications));
+    }
+
+    [STATestMethod]
+    public void FourSectionsKeepActionsAndVisibleDataInsideSmallAndLargeFramesWithoutScroll()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        foreach (var frame in Frames)
+        {
+            using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
+            var sections = Named<TabControl>(view, "Sections");
+            foreach (var busy in new[] { false, true })
+            {
+                Invoke(model, "SetBusy", busy);
+                for (var section = 0; section < 4; section++)
+                {
+                    sections.SelectedIndex = section; Arrange(view, frame);
+                    AssertFits(view, $"{frame}, busy={busy}, section={section}");
+                    if (section == 1)
+                    {
+                        Named<ComboBox>(view, "AppsMode").SelectedIndex = 1; Arrange(view, frame);
+                        AssertFits(view, $"{frame}, busy={busy}, installed apps");
+                        Named<ComboBox>(view, "AppsMode").SelectedIndex = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    [STATestMethod]
+    public void CleanupAndApplicationPagingReachesAllItemsAndPreservesCheckedCleanupChoice()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model); var size = Frames[0];
+        var row = model.CleanupGroups[0]; row.Ready = true; row.State = "Có thể xem trước"; row.Refresh();
+        Arrange(view, size);
+        var list = Named<ListBox>(view, "CleanupGroupList");
+        var checkbox = Descendants(list).OfType<CheckBox>().Single(check => ReferenceEquals(check.DataContext, row));
+        checkbox.IsChecked = true; Arrange(view, size); Assert.IsTrue(row.Selected);
+        var seenGroups = new HashSet<CleanupGroup>();
+        do
+        {
+            foreach (var item in list.Items.Cast<CleanupGroup>()) { seenGroups.Add(item); }
+            var next = Named<Button>(view, "CleanupPageNext"); if (!next.IsEnabled) { break; }
+            var previousItems = list.Items.Cast<CleanupGroup>().ToArray(); Click(next); Arrange(view, size);
+            Assert.IsFalse(list.Items.Cast<CleanupGroup>().SequenceEqual(previousItems), "Next cleanup page did not change visible groups.");
+            Assert.IsTrue(row.Selected, "Paging revoked a user's checked cleanup choice."); AssertFits(view, "cleanup page");
+        } while (seenGroups.Count < 6);
+        Assert.AreEqual(model.CleanupGroups.Count, seenGroups.Count);
+        while (Named<Button>(view, "CleanupPageBack").IsEnabled) { Click(Named<Button>(view, "CleanupPageBack")); Arrange(view, size); }
+        Assert.IsTrue(Descendants(list).OfType<CheckBox>().Single(check => ReferenceEquals(check.DataContext, row)).IsChecked);
+
+        Named<TabControl>(view, "Sections").SelectedIndex = 1; Arrange(view, size);
+        for (var mode = 0; mode < 2; mode++)
+        {
+            Named<ComboBox>(view, "AppsMode").SelectedIndex = mode; Arrange(view, size);
+            var grid = Named<DataGrid>(view, mode == 0 ? "StartupTable" : "InstalledAppsTable");
+            var total = mode == 0 ? model.StartupItems.Count : model.InstalledApplications.Count; var seen = new HashSet<object>();
+            for (var page = 0; page < total; page++)
+            {
+                foreach (var item in grid.Items) { Assert.IsTrue(seen.Add(item), "An application appeared on overlapping pages."); }
+                AssertFits(view, $"application mode={mode}, page={page}");
+                var next = Named<Button>(view, "AppsPageNext"); if (!next.IsEnabled) { break; }
+                Click(next); Arrange(view, size);
+            }
+            Assert.AreEqual(total, seen.Count, "Some supplied applications could not be reached without scrolling.");
+        }
+        Named<TextBox>(view, "AppsSearch").Text = "Synthetic app 62"; Arrange(view, size);
+        var filtered = Named<DataGrid>(view, "InstalledAppsTable"); Assert.AreEqual(1, filtered.Items.Count);
+        Assert.AreEqual("Synthetic app 62", ((InstalledApplication)filtered.Items[0]).Name);
+        Assert.IsFalse(Named<Button>(view, "AppsPageNext").IsEnabled); Assert.AreEqual(63, model.InstalledApplications.Count);
+    }
+
+    private static readonly string ReaderText = string.Concat(Enumerable.Range(0, 140).Select(index =>
+        $"{index:D3}: Tệp thử e\u0301, tiếng Việt, 😀 và gia đình 👨‍👩‍👧‍👦. Đường dẫn không khoảng trắng: {new string('z', 90)}\r\n"));
+
+    private static void AssertTextFits(string page, double width, double height, double dpi = 1)
+    {
+        var measured = new TextBlock { Text = page, FontFamily = new FontFamily("Segoe UI"), FontSize = 13, LineHeight = 20, TextWrapping = TextWrapping.Wrap };
+        measured.Measure(new Size(width, double.PositiveInfinity));
+        Assert.IsTrue(measured.DesiredSize.Height <= height + .01, $"Text page needs {measured.DesiredSize.Height}, but only {height} is available.");
+    }
+
+    [STATestMethod]
+    public void TextPagesPreserveEveryUnicodeElementAndFitTheAvailableSpaceAfterResize()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var pager = new MaintenanceTextPages();
+        // A long text element also exercises a page's bounded look-ahead boundary.
+        var original = ReaderText + " 👩🏽‍💻 end";
+        var boundaries = StringInfo.ParseCombiningCharacters(original).Append(original.Length).ToHashSet();
+        foreach (var size in new[] { new Size(110, 80), new Size(390, 180), new Size(710, 410) })
+        {
+            pager.SetText(original); pager.Resize(size.Width, size.Height, 1); var result = new StringBuilder(); var pages = 0;
+            do
+            {
+                var page = pager.Page; Assert.IsTrue(page.Length > 0, "A non-final empty page would prevent progress.");
+                AssertTextFits(page, size.Width - 2, size.Height - 2); result.Append(page);
+                Assert.IsTrue(boundaries.Contains(result.Length), "Paging split a Unicode text element.");
+                Assert.IsTrue(++pages <= original.Length, "Text pagination failed to make progress.");
+                if (!pager.HasNext) { break; } pager.Move(1);
+            } while (true);
+            Assert.AreEqual(original, result.ToString()); Assert.IsTrue(pages > 1);
+            pager.Move(-1); Assert.IsTrue(pager.HasNext); pager.Resize(size.Width + 31, size.Height + 20, 1);
+            Assert.AreEqual(0, pager.Index); Assert.IsFalse(pager.HasPrevious); Assert.IsTrue(original.StartsWith(pager.Page, StringComparison.Ordinal));
+        }
+    }
+
+    [STATestMethod]
+    public void PathologicalUnicodeHasLosslessDisplayEncodingAndRetainsOriginalCopySource()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var original = "fixture: e" + new string('\u0301', 900) + " tail";
+        var pager = new MaintenanceTextPages(); pager.SetText(original); pager.Resize(390, 180, 1);
+        Assert.AreEqual(original, pager.Source); Assert.IsTrue(pager.EncodedUnicode);
+        var cell = new MaintenanceValueText().Convert(original, typeof(string), null!, CultureInfo.InvariantCulture);
+        StringAssert.Contains((string)cell, "\\u0301");
+        StringAssert.Contains(pager.DisplayText, "\\u0301");
+        var encoded = new StringBuilder(); var count = 0;
+        do { AssertTextFits(pager.Page, 388, 178); encoded.Append(pager.Page); Assert.IsTrue(++count < 1000); if (!pager.HasNext) { break; } pager.Move(1); } while (true);
+        Assert.AreEqual(pager.DisplayText, encoded.ToString());
+        pager.SetText("Tiếng Việt 😀 e\u0301"); Assert.IsFalse(pager.EncodedUnicode); Assert.AreEqual(pager.Source, pager.DisplayText);
+    }
+
+    [STATestMethod]
+    public void InFrameReaderPagesAllTextAndCancelReturnsFalseWithoutExecutingAnything()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view, Frames[0]);
+        var review = (Task<bool>)Invoke(view, "ReadInFrame", "Synthetic review", ReaderText, "Confirm synthetic scope", true)!;
+        Assert.IsFalse(review.IsCompleted); Arrange(view, Frames[0]);
+        Assert.AreEqual(Visibility.Visible, Named<Border>(view, "ReviewOverlay").Visibility);
+        Assert.IsFalse(Named<Button>(view, "ReviewAccept").IsEnabled);
+        foreach (var size in new[] { Frames[0], Frames[1], Frames[2] })
+        {
+            Arrange(view, size); var result = new StringBuilder(); var visited = 0;
+            do
+            {
+                var text = Named<TextBlock>(view, "ReviewPageText"); var host = Named<Border>(view, "ReviewPageHost");
+                AssertTextFits(text.Text, host.ActualWidth, host.ActualHeight, VisualTreeHelper.GetDpi(text).PixelsPerDip);
+                result.Append(text.Text); AssertFits(view, "in-frame review " + size);
+                Assert.IsTrue(++visited < ReaderText.Length, "Reader failed to advance.");
+                var next = Named<Button>(view, "ReviewNext"); if (!next.IsEnabled) { break; } Click(next); Arrange(view, size);
+            } while (true);
+            Assert.AreEqual(ReaderText, result.ToString());
+        }
+        Invoke(view, "CloseReview", view, new RoutedEventArgs());
+        Assert.IsTrue(review.IsCompleted); Assert.IsFalse(review.GetAwaiter().GetResult()); Assert.AreEqual(Visibility.Collapsed, Named<Border>(view, "ReviewOverlay").Visibility);
+        Assert.IsTrue(Named<Grid>(view, "WorkSurface").IsEnabled); Assert.IsFalse(model.HasCleanupResult); Assert.IsFalse(model.IsWorking);
+    }
+
+    [STATestMethod]
+    public void CustomSectionPresentationRetainsAccessibleSelectedContent()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view, Frames[^1]);
+        var sections = Named<TabControl>(view, "Sections");
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(sections)!;
+        var items = peer.GetChildren(); Assert.IsNotNull(items); Assert.AreEqual(4, items.Count);
+        var selected = items.Single(p => p.GetName() == "Dọn dẹp");
+        var content = selected.GetChildren(); Assert.IsNotNull(content);
+        Assert.IsTrue(content.Any(p => p.GetName() == "Quét"), "The selected section must expose its real controls to assistive tools.");
+    }
+
+    [STATestMethod]
+    public void ConfigurationAndManualRepairOverlaysKeepAllControlsAndWarningsInsideFrame()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        foreach (var size in Frames)
+        {
+            using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view, size);
+            Invoke(view, "OpenConfiguration", view, new RoutedEventArgs());
+            var pages = Named<TabControl>(view, "ConfigPages");
+            for (var index = 0; index < pages.Items.Count; index++)
+            {
+                pages.SelectedIndex = index; Invoke(view, "UpdateConfigPage"); Arrange(view, size);
+                AssertFits(view, $"configuration page={index}, {size}");
+            }
+            Invoke(view, "CloseConfiguration", view, new RoutedEventArgs());
+            Invoke(view, "OpenRepairTools", view, new RoutedEventArgs()); Arrange(view, size);
+            AssertFits(view, "manual repair tools " + size);
+            Invoke(view, "CloseRepairTools", view, new RoutedEventArgs());
+        }
+    }
+}

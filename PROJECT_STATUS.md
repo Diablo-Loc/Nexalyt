@@ -1,5 +1,53 @@
 # Nexalyt — current progress
 
+## Maintenance frame and workflow review · 04/12/2026
+
+Owner requires the four Maintenance sections to fit the viewport without page,
+list or reader scrolling. Local branch remains `feature/nexalyt-maintenance-ux`;
+no real cleanup, repair, settings change, publish or push is authorized here.
+
+Replaced outer scroll views and expanding details with height-based group/app/
+step pages and an in-frame paged reader/confirmation. Actions stay fixed; small
+frames use a section picker. Preferences use six bounded pages, preserving drafts
+until explicit Save/Run. Search reaches applications without many page clicks.
+The original engines, startup restore, repair tools and expert/history routes
+remain. Existing native Windows/UAC confirmations and all guards remain unchanged.
+
+Review fixed preview cancellation through the actual close-request path. Results
+now aggregate file effects by group, preserve each receipt and distinguish pending
+work from started-but-unverified work and system tasks without verified bytes.
+Last completed results are preserved while the next operation runs.
+
+New geometry fixtures cover 425x317, 493x317, 680x480 and 1100x700 DIP content areas,
+busy/idle, every tab, row containment, all configuration pages, Unicode text,
+search/paging and selection preservation. Text is paginated using actual wrapped
+TextBlock measurement. A synthetic 900-combining-mark cluster stalled WPF shaping;
+clusters above 64 UTF-16 units now use explicit display escapes only, with original
+text retained for copy and every action identifier unchanged. Ordinary Vietnamese,
+emoji and paths retain their text. Temporary diagnostic callbacks were removed.
+
+ReleaseReview passed 1,262/1,262 safe tests, website checks and 27 packaging
+fixtures. Final frame/accessibility and startup-classification fixes passed 79 affected
+tests and the 395-file source preflight; final Release build has zero warnings
+or errors. Actual inactive EXE shows the fixed frame and in-frame reader without
+scrollbars; Quét/groups/actions are exposed to accessibility tools after retaining
+the selected-content template part. The reader was opened/closed normally, with
+no cleanup, repair, settings save or support send. Development startup previously
+reported DeploymentVerificationFailed; Live/Sensors remain inactive and no trust/
+ACL/security check was bypassed. Real system cleanup/UAC remains unqualified.
+
+Startup report review found a separate diagnostic classification bug: the fixed
+PreviewNotActivated code was replaced with DeploymentVerificationFailed, and the
+generic code was dropped by the later report projection. Both now pass the same
+fixed allowlist; unknown input still cannot export exception text. The currently
+inspected DLL is a development build without a product collector catalog, so its
+inactive startup is expected outside the private development deployment. The
+owner's historical generic report alone cannot diagnose an installed product.
+The final 30 local support/report reliability tests also passed; no report sent.
+Evidence: artifacts/maintenance-frame-verify.log, maintenance-frame-final.log,
+maintenance-startup-report.log
+and matching TRX files. No merge, push, tag or distribution package.
+
 ## In-app maintenance implementation · 03/12/2026
 
 Local branch `feature/nexalyt-maintenance-ux` implements the approved four-tab

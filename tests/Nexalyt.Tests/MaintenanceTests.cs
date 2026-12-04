@@ -172,7 +172,9 @@ public sealed class MaintenanceTests
                 view.ShowAutoMaintenance(); Assert.AreEqual(3, sections.SelectedIndex);
                 view.ShowSection(1); Assert.AreEqual(0, sections.SelectedIndex);
                 var narrow = new System.Windows.Size(680, 600); view.Measure(narrow); view.Arrange(new System.Windows.Rect(narrow)); view.UpdateLayout();
-                Assert.AreEqual(1, System.Windows.Controls.Grid.GetRow((System.Windows.FrameworkElement)view.FindName("CleanerOptions")));
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                view.Measure(narrow); view.Arrange(new System.Windows.Rect(narrow)); view.UpdateLayout();
+                Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)view.FindName("CleanerOptions")).Visibility);
                 Assert.IsFalse(sections.Items.Cast<System.Windows.Controls.TabItem>().Any(tab => tab.Header.ToString()!.Contains("Phase 05", StringComparison.Ordinal)));
                 var autoruns = new ServicesAutorunsView(model); autoruns.ShowAutoruns();
                 Assert.AreEqual(1, ((System.Windows.Controls.TabControl)autoruns.FindName("ServiceSections")).SelectedIndex);

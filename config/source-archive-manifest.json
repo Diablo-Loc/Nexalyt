@@ -394,6 +394,8 @@
     "docs/plans/maintenance-in-app-20261203.md",
     "src/Nexalyt.Desktop/MaintenanceCleanup.cs",
     "src/Nexalyt.Desktop/WindowsCleanupTasks.cs",
-    "tests/Nexalyt.Tests/MaintenanceCleanupTests.cs"
+    "tests/Nexalyt.Tests/MaintenanceCleanupTests.cs",
+    "src/Nexalyt.Desktop/MaintenanceFrame.cs",
+    "tests/Nexalyt.Tests/MaintenanceLayoutTests.cs"
   ]
 }

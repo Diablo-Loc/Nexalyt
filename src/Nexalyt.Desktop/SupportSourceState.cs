@@ -38,8 +38,7 @@ internal static class SupportSourceState
         value.Live is "Live" or "Starting" or "Interrupted" or "Paused" or "NotStarted" ? value.Live : "Unavailable",
         value.Sensors is "Starting" or "Ready" or "Partial" or "PermissionDenied" or "DeploymentMissing" or "IntegrityRejected" or "Timeout" or "Failed" or "Stopped" or "NotStarted" ? value.Sensors : "Failed",
         value.SensorReadings is >= 0 and <= 256 ? value.SensorReadings : null, value.Elevated,
-        value.DeploymentFailure is "DeploymentMissing" or "DeploymentAccessDenied" or "UntrustedWriterPermissions" or "UntrustedDeploymentOwner" or
-            "DeploymentLinkRejected" or "DeploymentIntegrityMismatch" or "UnsupportedLaunchContext" or "DeploymentLayoutInvalid" or "DeploymentManifestInvalid" ? value.DeploymentFailure : null,
+        DeploymentState(value.DeploymentFailure),
         value.SensorFailure is { Length: > 0 and <= 80 } code && code.All(char.IsAsciiLetterOrDigit) &&
             (code.StartsWith("Sensor", StringComparison.Ordinal) || code is "IOException" or "Win32Exception" or "UnauthorizedAccessException" or "OperationCanceledException" or "JsonException" or "InvalidOperationException") ? code : null,
         value.Memory is "Starting" or "ReadingsAvailable" or "ModulesWithoutTemperature" or "NoModulesDetected" or "BusUnavailable" or "PermissionRequired" ? value.Memory : null,
@@ -53,6 +52,11 @@ internal static class SupportSourceState
         DiskRead = DiskState(value.DiskRead), DiskWrite = DiskState(value.DiskWrite),
         ResourceGuard = value.ResourceGuard is { Valid: true } guard ? guard with { Points = guard.Points.ToArray() } : null,
     };
+    // Both producers and projections use the same fixed, privacy-safe classification.
+    // A development preview that was never activated is distinct from a failed installation.
+    private static string? DeploymentState(string? value) => value is "PreviewNotActivated" or "DeploymentVerificationFailed" or
+        "DeploymentMissing" or "DeploymentAccessDenied" or "UntrustedWriterPermissions" or "UntrustedDeploymentOwner" or
+        "DeploymentLinkRejected" or "DeploymentIntegrityMismatch" or "UnsupportedLaunchContext" or "DeploymentLayoutInvalid" or "DeploymentManifestInvalid" ? value : null;
     private static string? DiskState(string? value) => value is "Measured" or "AccessDenied" or "PdhCounterUnavailable" or "PdhCounterHandleUnavailable" or "PdhCounterTypeUnsupported" or "PdhCounterValueInvalid" ? value
         : value is { Length: 17 } && value.StartsWith("PdhStatus", StringComparison.Ordinal) && value.Skip(9).All(c => char.IsAsciiHexDigitUpper(c)) ? value : null;
     internal static void UpdateLiveFailure(string? stage, string? cause, string? workerStage, SupportGuardFailure? guard = null) =>
@@ -61,9 +65,7 @@ internal static class SupportSourceState
         Volatile.Write(ref _current, Current with { DiskRead = DiskState(read), DiskWrite = DiskState(write) });
     internal static void StartupFailure(string code)
     {
-        var allowed = code is "DeploymentMissing" or "DeploymentAccessDenied" or "UntrustedWriterPermissions" or "UntrustedDeploymentOwner" or
-            "DeploymentLinkRejected" or "DeploymentIntegrityMismatch" or "UnsupportedLaunchContext" or "DeploymentLayoutInvalid" or "DeploymentManifestInvalid";
-        Volatile.Write(ref _current, Current with { DeploymentFailure = allowed ? code : "DeploymentVerificationFailed" });
+        Volatile.Write(ref _current, Current with { DeploymentFailure = DeploymentState(code) ?? "DeploymentVerificationFailed" });
         SupportSession.Current?.Capture("startup-error");
     }
     internal static void UpdateLive(string status, string? gpuTemperature = null)

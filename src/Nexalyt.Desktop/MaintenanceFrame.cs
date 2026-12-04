@@ -1,0 +1,288 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Nexalyt.Desktop;
+
+// Only viewport presentation. All inspection, consent scopes and executors remain in the model.
+public partial class MaintenanceView
+{
+    private readonly string[] _sections = ["Dọn dẹp", "Ứng dụng & Khởi động", "Sửa chữa Windows", "Làm mới Windows"];
+    private int _cleanupPage, _appsPage, _refreshPage;
+    private int _cleanupRows = 6, _appsRows = 8, _refreshRows = 4;
+    private bool _frameReady, _updatingPages, _updateQueued;
+    private readonly MaintenanceTextPages _reader = new();
+    private TaskCompletionSource<bool>? _reviewCompletion;
+    private bool _reviewCanAccept;
+    private Visibility _reviewReturnConfiguration = Visibility.Collapsed;
+    private Visibility _reviewReturnRepair = Visibility.Collapsed;
+    private void ConfigureFrame()
+    {
+        WideSections.ItemsSource = _sections; CompactSections.ItemsSource = _sections;
+        _frameReady = true; WideSections.SelectedIndex = CompactSections.SelectedIndex = Sections.SelectedIndex = 0;
+        ReviewPageText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Text") { Source = _reader, Mode = System.Windows.Data.BindingMode.OneWay });
+        _model.PropertyChanged += FrameModelChanged;
+        Loaded += (_, _) => { _model.PropertyChanged -= FrameModelChanged; _model.PropertyChanged += FrameModelChanged; QueueFrame(); };
+        Unloaded += (_, _) => { _model.PropertyChanged -= FrameModelChanged; FinishReview(false); };
+        RefreshFrame();
+    }
+    private void FrameModelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(MaintenanceViewModel.StartupItems) or nameof(MaintenanceViewModel.InstalledApplications)) { _appsPage = 0; }
+        QueueFrame();
+    }
+    private void QueueFrame()
+    {
+        if (!_frameReady || _updateQueued || Dispatcher.HasShutdownStarted) { return; }
+        _updateQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { _updateQueued = false; RefreshFrame(); });
+    }
+    private void FrameChanged(object sender, SizeChangedEventArgs args) => QueueFrame();
+    private void ListsChanged(object sender, SizeChangedEventArgs args) => QueueFrame();
+    private void RefreshFrame()
+    {
+        if (!_frameReady || _updatingPages) { return; }
+        _updatingPages = true;
+        try
+        {
+            var narrow = ActualWidth < 760;
+            CleanupToolbar.Visibility = _model.IsWorking ? Visibility.Collapsed : Visibility.Visible;
+            CleanupGate.Visibility = ActualHeight < 410 ? Visibility.Collapsed : Visibility.Visible;
+            RepairResultCard.Padding = new Thickness(ActualHeight < 410 ? 8 : 16);
+            WideSections.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+            CompactSections.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+            PageHeading.Text = ActualWidth < 560 ? "Bảo trì" : "Dọn dẹp & Tối ưu";
+            var detail = ActualWidth >= 920 && CleanerLayout.ActualHeight >= 280;
+            CleanerOptions.Visibility = detail ? Visibility.Visible : Visibility.Collapsed;
+            CleanupDetailColumn.Width = new GridLength(detail ? .65 : 0, GridUnitType.Star);
+            _cleanupRows = Math.Clamp((int)((CleanerLayout.ActualHeight - 40) / 52), 1, 6);
+            CleanerFilePanel.Height = Math.Max(0, Math.Min(CleanerLayout.ActualHeight, _cleanupRows * 52 + 40));
+            _cleanupPage = ClampPage(_cleanupPage, _model.CleanupGroups.Count, _cleanupRows);
+            var cleanup = _model.CleanupGroups.Skip(_cleanupPage * _cleanupRows).Take(_cleanupRows).ToArray();
+            if (!CleanupGroupList.Items.Cast<CleanupGroup>().SequenceEqual(cleanup)) { CleanupGroupList.ItemsSource = cleanup; }
+            CleanupGroupList.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, cleanup.Contains(_model.CleanupSelected) ? _model.CleanupSelected : null);
+            SetPager(CleanupPagePosition, CleanupPageBack, CleanupPageNext, _cleanupPage, _model.CleanupGroups.Count, _cleanupRows);
+            var installed = AppsMode.SelectedIndex == 1;
+            StartupTable.Visibility = installed ? Visibility.Collapsed : Visibility.Visible; InstalledAppsTable.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            StartupChange.Visibility = StartupRestore.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
+            StartupAdvanced.Visibility = !installed && ActualWidth >= 700 ? Visibility.Visible : Visibility.Collapsed;
+            AppUninstall.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            _appsRows = Math.Clamp((int)((AppsListHost.ActualHeight - 34) / 34), 1, 30);
+            var query = AppsSearch.Text.Trim();
+            var startupSource = _model.StartupItems.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var installedSource = _model.InstalledApplications.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var total = installed ? installedSource.Length : startupSource.Length;
+            _appsPage = ClampPage(_appsPage, total, _appsRows);
+            if (installed)
+            {
+                var rows = installedSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
+                if (!InstalledAppsTable.Items.Cast<InstalledApplication>().SequenceEqual(rows)) { InstalledAppsTable.ItemsSource = rows; }
+            }
+            else
+            {
+                var rows = startupSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
+                if (!StartupTable.Items.Cast<StartupItem>().SequenceEqual(rows)) { StartupTable.ItemsSource = rows; }
+            }
+            AppsEmpty.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+            AppsEmpty.Text = query.Length > 0 ? "Không tìm thấy mục phù hợp" : "Tải danh sách hoặc xem chi tiết trạng thái";
+            SetPager(AppsPagePosition, AppsPageBack, AppsPageNext, _appsPage, total, _appsRows);
+            _refreshRows = Math.Clamp((int)(Math.Max(0, RefreshSteps.ActualHeight) / 37), 1, 4);
+            _refreshPage = ClampPage(_refreshPage, _model.AutoSteps.Count, _refreshRows);
+            var steps = _model.AutoSteps.Skip(_refreshPage * _refreshRows).Take(_refreshRows).ToArray();
+            if (!RefreshSteps.Items.Cast<AutoStep>().SequenceEqual(steps)) { RefreshSteps.ItemsSource = steps; }
+            SetPager(RefreshPagePosition, RefreshBack, RefreshNext, _refreshPage, _model.AutoSteps.Count, _refreshRows);
+            ScanCaption.Text = _model.IsWorking ? "Đang xử lý…" : _model.HasCleanupResult ? "Lượt dọn đã kết thúc" : "Chọn nhóm sau khi quét";
+            CleanupGate.Text = _model.CleanupNotice.StartsWith("Dọn tệp đang khóa", StringComparison.Ordinal) ? "Nhật ký chưa xác minh" : "Xem trước rồi xác nhận";
+            ActiveCaption.Text = _model.RepairActive ? "Đang chờ công cụ Windows" : "Đang xử lý · có thể dừng giữa các bước";
+            RepairBrief.Text = _model.RepairActive ? "Đang chờ công cụ Windows." : _model.RepairOutput == "Chưa chạy công cụ Windows." ? "Chưa chạy kiểm tra." : "Đã có kết quả · mở để đọc.";
+            UiText.Schedule(this);
+        }
+        finally { _updatingPages = false; }
+    }
+    private static int ClampPage(int page, int total, int count) => Math.Clamp(page, 0, Math.Max(0, (total - 1) / count));
+    private static void SetPager(TextBlock label, Button back, Button next, int page, int total, int count)
+    {
+        var pages = Math.Max(1, (total + count - 1) / count);
+        label.Text = total == 0 ? "Chưa có mục" : $"{page + 1} / {pages} · {total} mục";
+        back.IsEnabled = page > 0; next.IsEnabled = page + 1 < pages;
+        back.Visibility = next.Visibility = pages > 1 ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private void SectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (!_frameReady || sender is not ListBox && sender is not ComboBox) { return; }
+        var index = sender is ListBox list ? list.SelectedIndex : ((ComboBox)sender).SelectedIndex;
+        if (index < 0) { return; } Sections.SelectedIndex = index; QueueFrame();
+    }
+    private void BodySectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (!_frameReady || !ReferenceEquals(args.Source, Sections)) { return; }
+        WideSections.SelectedIndex = CompactSections.SelectedIndex = Sections.SelectedIndex; QueueFrame();
+    }
+    private void CleanupPageTurn(object sender, RoutedEventArgs args) { _cleanupPage += int.Parse((string)((Button)sender).Tag, CultureInfo.InvariantCulture); RefreshFrame(); }
+    private void AppsPageTurn(object sender, RoutedEventArgs args) { _appsPage += int.Parse((string)((Button)sender).Tag, CultureInfo.InvariantCulture); RefreshFrame(); }
+    private void RefreshPageTurn(object sender, RoutedEventArgs args) { _refreshPage += int.Parse((string)((Button)sender).Tag, CultureInfo.InvariantCulture); RefreshFrame(); }
+    private void AppsSearchChanged(object sender, TextChangedEventArgs args) { _appsPage = 0; QueueFrame(); }
+    private void AppsModeChanged(object sender, SelectionChangedEventArgs args) { if (_frameReady && AppsMode.SelectedIndex == 2) { AppsMode.SelectedIndex = 0; OpenAdvancedStartup(sender, args); return; } _appsPage = 0; QueueFrame(); }
+    private void AppSelectionChanged(object sender, SelectionChangedEventArgs args) { if (!_updatingPages) { QueueFrame(); } }
+    private void CleanupToolChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (!_frameReady || CleanupTools.SelectedIndex <= 0) { return; }
+        var selected = CleanupTools.SelectedIndex; CleanupTools.SelectedIndex = 0;
+        if (selected == 1) { OpenDeepStorage(sender, args); } else { OpenPerformance(sender, args); }
+    }
+    private async void ShowActiveDetails(object sender, RoutedEventArgs args) => await ReadInFrame("Tác vụ đang chạy", _model.ActiveMaintenanceSummary + "\n\nDừng an toàn chỉ áp dụng giữa các bước; không cưỡng bức dừng công cụ Windows đang chạy.");
+    private async void ShowCleanupSource(object sender, RoutedEventArgs args)
+    {
+        var row = _model.CleanupSelected;
+        await ReadInFrame(row.Label, row.Description + "\n\n" + row.Warning + "\n\n" + row.State + " · " + row.Size + "\n\n" + (row.Details.Length == 0 ? "Chưa có kết quả quét hoặc phân tích cho nguồn này." : row.Details));
+    }
+    private async void ShowCleanupState(object sender, RoutedEventArgs args) => await ReadInFrame("Trạng thái dọn dẹp", _model.Status + "\n\n" + _model.CleanupNotice + "\n\n" + _model.JournalStatus);
+    private async void ShowCleanupResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả dọn dẹp", (_model.CleanupWorking ? "Lượt mới đang chạy; đây là kết quả đã hoàn tất gần nhất.\n\n" : "") + _model.CleanupResultSummary + "\n\n" + _model.CleanupDetails);
+    private async void ShowAppDetails(object sender, RoutedEventArgs args)
+    {
+        if (AppsMode.SelectedIndex == 1)
+        { var row = _model.SelectedInstalledApplication; await ReadInFrame("Chi tiết ứng dụng", row is null ? _model.AppsStatus : row.Name + "\n" + row.Version + "\n" + row.Publisher + "\n" + row.EntryId); }
+        else
+        {
+            var row = _model.SelectedStartup;
+            await ReadInFrame("Ứng dụng khởi động", (row?.Name ?? "Chưa chọn mục") + "\n\n" + _model.StartupDetails + "\n\n" + _model.AppsStatus);
+        }
+    }
+    private async void ShowRepairScope(object sender, RoutedEventArgs args) => await ReadInFrame("Phạm vi kiểm tra", _model.SelectedRepair.Name + "\n\n" + _model.SelectedRepair.Description);
+    private async void ShowRepairResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả Windows", _model.RepairStatus + "\n\n" + _model.RepairNextStep + "\n\n" + _model.RepairOutput);
+    private async void ShowRefreshResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả làm mới", _model.AutoStatus + "\n\n" + _model.AutoReport + "\n\n" + _model.AutoMeasurements + "\n\n" + _model.AutoDetails);
+    private async void ReviewConfigScope(object sender, RoutedEventArgs args) => await ReadInFrame("Phạm vi đã chọn", _model.AutoProfileSummary);
+    private void OpenConfiguration(object sender, RoutedEventArgs args) { WorkSurface.IsEnabled = false; ConfigOverlay.Visibility = Visibility.Visible; ConfigPages.SelectedIndex = 0; UpdateConfigPage(); }
+    private void CloseConfiguration(object sender, RoutedEventArgs args) { ConfigOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; CompactSections.Focus(); }
+    private void ConfigPageTurn(object sender, RoutedEventArgs args) { ConfigPages.SelectedIndex += int.Parse((string)((Button)sender).Tag, CultureInfo.InvariantCulture); UpdateConfigPage(); }
+    private void UpdateConfigPage()
+    {
+        ConfigBack.IsEnabled = ConfigPages.SelectedIndex > 0; ConfigNext.IsEnabled = ConfigPages.SelectedIndex < ConfigPages.Items.Count - 1;
+        ConfigPosition.Text = $"{ConfigPages.SelectedIndex + 1} / {ConfigPages.Items.Count}";
+        ConfigTitle.Text = "Tùy chỉnh · " + ((TabItem)ConfigPages.SelectedItem).Header; UiText.Schedule(this);
+    }
+    private void OpenRepairTools(object sender, RoutedEventArgs args) { WorkSurface.IsEnabled = false; RepairToolsOverlay.Visibility = Visibility.Visible; }
+    private void CloseRepairTools(object sender, RoutedEventArgs args) { RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; CompactSections.Focus(); }
+    private Task<bool> ReadInFrame(string title, string text, string? confirm = null, bool canAccept = true)
+    {
+        if (_reviewCompletion is not null) { return Task.FromResult(false); }
+        _reviewCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously); _reviewCanAccept = canAccept;
+        _reviewReturnConfiguration = ConfigOverlay.Visibility; _reviewReturnRepair = RepairToolsOverlay.Visibility;
+        ConfigOverlay.Visibility = RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = false;
+        ReviewTitle.Text = title; ReviewConsent.IsChecked = false;
+        ReviewConsent.Visibility = confirm is null ? Visibility.Collapsed : Visibility.Visible;
+        ReviewAccept.Visibility = confirm is null ? Visibility.Collapsed : Visibility.Visible; ReviewAccept.Content = confirm;
+        ReviewOverlay.Visibility = Visibility.Visible; _reader.SetText(text); ReviewOverlay.UpdateLayout(); UpdateReview(); ReviewOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        return _reviewCompletion.Task;
+    }
+    private void ReviewResized(object sender, SizeChangedEventArgs args) { if (_frameReady && ReviewOverlay.Visibility == Visibility.Visible) { UpdateReview(); } }
+    private void UpdateReview()
+    {
+        var dpi = VisualTreeHelper.GetDpi(ReviewPageText).PixelsPerDip;
+        _reader.Resize(ReviewPageHost.ActualWidth, ReviewPageHost.ActualHeight, dpi);
+        ReviewPageText.GetBindingExpression(TextBlock.TextProperty)?.UpdateTarget(); ReviewPosition.Text = "Trang " + (_reader.Index + 1);
+        ReviewBack.IsEnabled = _reader.HasPrevious; ReviewNext.IsEnabled = _reader.HasNext;
+        ReviewAccept.IsEnabled = _reviewCanAccept && ReviewConsent.IsChecked == true;
+        UiText.Schedule(this);
+    }
+    private void ReviewPageTurn(object sender, RoutedEventArgs args) { _reader.Move(int.Parse((string)((Button)sender).Tag, CultureInfo.InvariantCulture)); UpdateReview(); }
+    private void CopyReview(object sender, RoutedEventArgs args)
+    {
+        try { Clipboard.SetText(_reader.Source); }
+        catch (System.Runtime.InteropServices.COMException) { ReviewTitle.Text = "Chưa sao chép được · thử lại"; }
+    }
+    private void ReviewConsentChanged(object sender, RoutedEventArgs args) { if (_frameReady) { ReviewAccept.IsEnabled = _reviewCanAccept && ReviewConsent.IsChecked == true; } }
+    private void CloseReview(object sender, RoutedEventArgs args) => FinishReview(false);
+    private void AcceptReview(object sender, RoutedEventArgs args) { if (_reviewCanAccept && ReviewConsent.IsChecked == true) { FinishReview(true); } }
+    private void FinishReview(bool accepted)
+    {
+        if (_reviewCompletion is not { } completion) { return; } _reviewCompletion = null;
+        ReviewOverlay.Visibility = Visibility.Collapsed; ConfigOverlay.Visibility = _reviewReturnConfiguration; RepairToolsOverlay.Visibility = _reviewReturnRepair;
+        WorkSurface.IsEnabled = ConfigOverlay.Visibility != Visibility.Visible && RepairToolsOverlay.Visibility != Visibility.Visible;
+        completion.TrySetResult(accepted); CompactSections.Focus();
+    }
+    private void FrameKeyDown(object sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Escape) { return; }
+        if (ReviewOverlay.Visibility == Visibility.Visible) { FinishReview(false); args.Handled = true; }
+        else if (ConfigOverlay.Visibility == Visibility.Visible) { CloseConfiguration(sender, args); args.Handled = true; }
+        else if (RepairToolsOverlay.Visibility == Visibility.Visible) { CloseRepairTools(sender, args); args.Handled = true; }
+    }
+}
+
+// Lazily measure only the next page. Filename/source text is preserved byte-for-byte in UTF-16.
+internal sealed class MaintenanceTextPages
+{
+    private string _text = ""; private double _width, _height, _dpi = 1;
+    private readonly List<int> _starts = [0]; private readonly List<int> _ends = [];
+    private readonly TextBlock _measure = new() { FontFamily = new FontFamily("Segoe UI"), FontSize = 13, LineHeight = 20, TextWrapping = TextWrapping.Wrap };
+    internal int Index { get; private set; }
+    public string Text => Page;
+    internal bool HasPrevious => Index > 0;
+    internal bool HasNext => End() < _text.Length;
+    internal string Page => _text[_starts[Index]..End()];
+    internal string Source { get; private set; } = "";
+    internal string DisplayText => _text;
+    internal bool EncodedUnicode { get; private set; }
+    internal void SetText(string text)
+    {
+        Source = text;
+        var rendered = EncodeForDisplay(text, out var encoded); EncodedUnicode = encoded;
+        _text = encoded ? "Unicode kết hợp quá dài được hiển thị bằng mã. Sao chép để lấy bản gốc.\n\n" + rendered : text;
+        Reset();
+    }
+    internal static string EncodeForDisplay(string text, out bool encoded)
+    {
+        System.Text.StringBuilder? display = null; var elements = StringInfo.GetTextElementEnumerator(text); var previous = 0;
+        void Segment(int start, int end)
+        {
+            if (end - start <= 64) { display?.Append(text, start, end - start); return; }
+            if (display is null) { display = new System.Text.StringBuilder(text.Length); display.Append(text, 0, start); }
+            for (var index = start; index < end; index++) { display.Append("\\u").Append(((int)text[index]).ToString("X4", CultureInfo.InvariantCulture)); }
+        }
+        while (elements.MoveNext()) { var next = elements.ElementIndex; if (next > previous) { Segment(previous, next); previous = next; } }
+        Segment(previous, text.Length); encoded = display is not null; return display?.ToString() ?? text;
+    }
+    private void Reset() { Index = 0; _starts.Clear(); _starts.Add(0); _ends.Clear(); }
+    internal void Resize(double width, double height, double dpi)
+    { width = Math.Max(40, width - 2); height = Math.Max(20, height - 2); if (Math.Abs(width - _width) < .5 && Math.Abs(height - _height) < .5 && dpi == _dpi) { return; } _width = width; _height = height; _dpi = dpi; Reset(); }
+    internal void Move(int direction)
+    { if (direction < 0 && HasPrevious) { Index--; } else if (direction > 0 && HasNext) { var end = End(); if (_starts.Count == Index + 1) { _starts.Add(end); } Index++; } }
+    private int End()
+    {
+        if (_ends.Count > Index) { return _ends[Index]; }
+        var offset = _starts[Index]; if (offset == _text.Length) { _ends.Add(offset); return offset; }
+        var budget = Math.Clamp((int)(Math.Max(1, _height / 20) * Math.Max(1, _width / 5) * 2 + 256), 256, 32768);
+        var points = new List<int> { 0 }; var elements = StringInfo.GetTextElementEnumerator(_text, offset); var capped = false;
+        while (elements.MoveNext())
+        {
+            var boundary = elements.ElementIndex;
+            if (boundary == 0) { continue; } points.Add(boundary);
+            if (boundary >= budget) { capped = true; break; }
+        }
+        if (!capped) { points.Add(_text.Length - offset); }
+        var boundaries = points.ToArray(); var candidate = _text.Substring(offset, boundaries[^1]);
+        var low = 0; var high = boundaries.Length - 1;
+        while (low < high)
+        {
+            var mid = (low + high + 1) / 2;
+            _measure.Text = candidate[..boundaries[mid]]; _measure.Measure(new Size(Math.Max(40, _width), double.PositiveInfinity));
+            var measuredHeight = _measure.DesiredSize.Height;
+            if (measuredHeight <= Math.Max(20, _height)) { low = mid; } else { high = mid - 1; }
+        }
+        var length = boundaries[Math.Max(1, low)];
+        if (length < candidate.Length) { var newline = candidate.LastIndexOf('\n', length - 1, length); if (newline >= length * .7) { length = newline + 1; } }
+        _ends.Add(offset + length); return offset + length;
+    }
+}
+
+// Encode exceptional metadata only for display; actual identifiers and actions retain their original strings.
+public sealed class MaintenanceValueText : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => MaintenanceTextPages.EncodeForDisplay(value as string ?? "", out _);
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
+}

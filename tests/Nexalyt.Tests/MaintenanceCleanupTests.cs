@@ -101,6 +101,155 @@ public sealed class MaintenanceCleanupTests
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
 
+    [STATestMethod]
+    [DoNotParallelize]
+    public void CancellingPreviewUsesTheSameStopRequestAndKeepsMaintenanceUsable()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel();
+        var group = model.CleanupGroups.Single(g => g.Kind == CleanupKind.Components);
+        group.Ready = true; group.At = DateTimeOffset.UtcNow; group.Selected = true;
+        var requested = false;
+        model.PropertyChanged += (_, _) =>
+        {
+            if (requested || !model.IsWorking) { return; }
+            requested = true; Assert.IsTrue(model.CanCancel); model.CancelScan();
+        };
+        var preview = model.PreviewCleanupAsync(); ProductExperienceTests.PumpFixtureTask(preview);
+        Assert.IsTrue(requested); Assert.IsNull(preview.Result);
+        Assert.IsTrue(model.CanScan, "A stop request must not retire the maintenance lifetime.");
+        StringAssert.Contains(model.Status, "Đã dừng xem trước");
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void ActualPendingCloseCancelsPreviewBeforeReturningAnyApproval()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        var main = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(main); var model = (MaintenanceViewModel)window.MaintenanceState;
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        var group = model.CleanupGroups.Single(g => g.Kind == CleanupKind.Components);
+        group.Ready = true; group.At = DateTimeOffset.UtcNow; group.Selected = true;
+        Task? closing = null; var requested = false;
+        model.PropertyChanged += (_, _) =>
+        {
+            if (requested || !model.IsWorking) { return; }
+            requested = true; closing = window.RequestMaintenanceCloseAsync();
+        };
+        try
+        {
+            // Only constructs the prospective fixed task. No helper, Windows command,
+            // journal, scan or real file operation is started by this preview fixture.
+            var preview = model.PreviewCleanupAsync(); ProductExperienceTests.PumpFixtureTask(preview);
+            Assert.IsTrue(requested); Assert.IsNotNull(closing); Assert.IsNull(preview.Result);
+            ProductExperienceTests.PumpFixtureTask(closing); ProductExperienceTests.PumpFixtureTask(closed.Task);
+            Assert.IsFalse(model.IsWorking);
+        }
+        finally
+        {
+            window.CancelMaintenanceClose();
+            if (!closed.Task.IsCompleted) { window.Close(); ProductExperienceTests.PumpFixtureTask(closed.Task); }
+            ProductExperienceTests.PumpFixtureTask(main.DisposeAsync().AsTask());
+        }
+    }
+
+    [TestMethod]
+    public void ReportCombinesFileBatchesByGroupAndRetainsEveryRawReceipt()
+    {
+        var report = new CleanupRunReport([
+            new(CleanupKind.UserTemp, "Temp tài khoản", 40),
+            new(CleanupKind.UserTemp, "Temp tài khoản", 10),
+            new(CleanupKind.SystemTemp, "Temp Windows", 4)
+        ]);
+        report.Start(0); report.FileFinished(0, new(30, 10, 0, 30720, 32768, 10, true, "Partial", "receipt-1"));
+        report.Start(1); report.FileFinished(1, new(8, 1, 1, 8192, 8192, 10, true, "RecoveryRequired", "receipt-2"));
+        report.Start(2); report.FileFinished(2, new(4, 0, 0, 4096, 4096, 10, true, "Completed", "receipt-3"));
+        Assert.IsFalse(report.HasPending);
+        StringAssert.Contains(report.Summary, "xóa 42 tệp"); StringAssert.Contains(report.Summary, "giữ lại 11"); StringAssert.Contains(report.Summary, "chưa xác minh 1");
+        StringAssert.Contains(report.Details, "Temp tài khoản: đã xác nhận xóa 38 tệp");
+        StringAssert.Contains(report.Details, "Temp Windows: đã xác nhận xóa 4 tệp");
+        foreach (var receipt in new[] { "receipt-1", "receipt-2", "receipt-3" }) { StringAssert.Contains(report.Details, receipt); }
+        StringAssert.Contains(report.Details, "Temp tài khoản · bước 1/3");
+    }
+
+    [TestMethod]
+    public void ReportKeepsUnknownSystemBytesSeparateFromVerifiedFileBytes()
+    {
+        var report = new CleanupRunReport([
+            new(CleanupKind.UserTemp, "Temp tài khoản", 2),
+            new(CleanupKind.Components, "Windows Update · thành phần cũ")
+        ]);
+        report.Start(0); report.FileFinished(0, new(2, 0, 0, 2048, 4096, 999999, true, "Completed", "owned-file-receipt"));
+        report.Start(1); report.ExternalFinished(1, "Partial", "Windows command completed; bytes not measured.");
+        StringAssert.Contains(report.Summary, "xóa 2 tệp · 2 KiB");
+        StringAssert.Contains(report.Summary, "1 nhóm qua Windows");
+        StringAssert.Contains(report.Summary, "chưa xác minh dung lượng thu hồi");
+        StringAssert.Contains(report.Details, "Windows Update · thành phần cũ: Kết quả một phần");
+        StringAssert.Contains(report.Details, "owned-file-receipt");
+        Assert.IsFalse(report.Summary.Contains("999999", StringComparison.Ordinal), "Whole-volume free-space deltas must not become confirmed cleanup bytes.");
+    }
+
+    [TestMethod]
+    public void StoppedReportNamesRemainingGroupsAndUnstartedFileBatches()
+    {
+        var report = new CleanupRunReport([
+            new(CleanupKind.UserTemp, "Temp tài khoản", 40),
+            new(CleanupKind.UserTemp, "Temp tài khoản", 17),
+            new(CleanupKind.Components, "Windows Update · thành phần cũ")
+        ]);
+        report.Start(0); report.FileFinished(0, new(35, 5, 0, 35840, 36864, null, true, "Partial", "first completed batch"));
+        Assert.IsTrue(report.HasPending); StringAssert.Contains(report.Summary, "Còn 2 nhóm chưa thực hiện hết");
+        StringAssert.Contains(report.Details, "Temp tài khoản · 1 bước còn chờ · 17 tệp trong xem trước");
+        StringAssert.Contains(report.Details, "Windows Update · thành phần cũ · 1 bước còn chờ · dung lượng chưa rõ");
+        StringAssert.Contains(report.Details, "Chưa thực hiện"); StringAssert.Contains(report.Details, "first completed batch");
+    }
+
+    [TestMethod]
+    public void InterruptedReportRetainsCompletedEvidenceAndDoesNotTreatUncertainWorkAsPendingOrSuccess()
+    {
+        var report = new CleanupRunReport([
+            new(CleanupKind.UserTemp, "Temp tài khoản", 40),
+            new(CleanupKind.UserTemp, "Temp tài khoản", 20, 3),
+            new(CleanupKind.Delivery, "Cache phân phối cập nhật")
+        ]);
+        report.Start(0); report.FileFinished(0, new(38, 2, 0, 38912, 40960, null, true, "Partial", "completed-before-error"));
+        report.Start(1); report.Interrupted("journal-or-executor-error");
+        Assert.IsTrue(report.HasPending);
+        StringAssert.Contains(report.Summary, "xóa 38 tệp"); StringAssert.Contains(report.Summary, "giữ lại 5");
+        StringAssert.Contains(report.Summary, "chưa xác minh 20"); StringAssert.Contains(report.Summary, "Còn 1 nhóm");
+        StringAssert.Contains(report.Details, "Nhật ký/tác động chưa xác minh");
+        StringAssert.Contains(report.Details, "completed-before-error"); StringAssert.Contains(report.Details, "journal-or-executor-error");
+        Assert.IsFalse(report.Details.Contains("Temp tài khoản · 1 bước còn chờ", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void AllRejectedFilesDoNotClaimADeletionJournalAndSystemFailureIsVisibleInSummary()
+    {
+        var report = new CleanupRunReport([
+            new(CleanupKind.SystemTemp, "Temp Windows", 0, 3),
+            new(CleanupKind.Delivery, "Cache phân phối cập nhật")
+        ]);
+        report.Start(0); report.NoEligibleFiles(0, "kept-a\nkept-b\nkept-c");
+        report.Start(1); report.ExternalFinished(1, "Failed", "Windows error details");
+        Assert.IsFalse(report.HasPending); StringAssert.Contains(report.Summary, "xóa 0 tệp");
+        StringAssert.Contains(report.Summary, "giữ lại 3"); StringAssert.Contains(report.Summary, "1 nhóm có lỗi/chưa xác minh");
+        StringAssert.Contains(report.Details, "Temp Windows: đã xác nhận xóa 0 tệp");
+        StringAssert.Contains(report.Details, "Chưa có tác động được yêu cầu"); StringAssert.Contains(report.Details, "Windows error details");
+        Assert.IsFalse(report.Details.Contains("Nhật ký các lô đã thực hiện được xác nhận", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void CancelledLastBatchStillReportsCancellationEvenWithoutUnstartedSteps()
+    {
+        var report = new CleanupRunReport([new(CleanupKind.UserTemp, "Temp tài khoản", 40)]);
+        report.Start(0); report.FileFinished(0, new(0, 40, 0, 0, 0, null, true, "Cancelled", ""));
+        Assert.IsFalse(report.HasPending);
+        StringAssert.Contains(report.Summary, "Đã hủy"); StringAssert.Contains(report.Summary, "giữ lại 40");
+        StringAssert.Contains(report.Details, "Temp tài khoản: đã xác nhận xóa 0 tệp"); StringAssert.Contains(report.Details, "Cancelled");
+    }
+
     [TestMethod]
     public void FixedSystemCleanupNeverAddsResetBasePinnedFilesOrSecurityBypasses()
     {
