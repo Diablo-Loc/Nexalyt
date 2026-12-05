@@ -311,6 +311,7 @@
     "src/Nexalyt.Desktop/ServicesAutorunsView.xaml",
     "src/Nexalyt.Desktop/ServicesAutorunsView.xaml.cs",
     "tests/Nexalyt.Tests/ServicesAutorunsTests.cs",
+    "tests/Nexalyt.Tests/PerformanceTuningLayoutTests.cs",
     "tests/Nexalyt.Tests/PerformanceTuningTests.cs",
     "docs/PHASE05C-SERVICES-AUTORUNS.md",
     "docs/PHASE05D-TWEAKS-PERFORMANCE.md",

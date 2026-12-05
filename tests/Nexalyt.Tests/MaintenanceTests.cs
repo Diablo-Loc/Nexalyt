@@ -7,6 +7,26 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class MaintenanceTests
 {
+    private static readonly string[] AuthorityStates = ["Authorized", "Completed"];
+    [TestMethod]
+    public void SelectedJournalAuthorityRejectsMissingWrongActionAndValidPrefixWithCorruptTail()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var id = Guid.NewGuid();
+            using (var journal = new MaintenanceJournal(root, id, "Owned authority fixture", new string('A', 64)))
+            { journal.Append("Authorized", "Supplied only"); journal.Append("Completed", "Supplied only"); }
+            var records = MaintenanceJournal.ReadOperation(root, id, "Owned authority fixture");
+            CollectionAssert.AreEqual(AuthorityStates, records.Select(record => record.State).ToArray());
+            Assert.ThrowsExactly<FileNotFoundException>(() => MaintenanceJournal.ReadOperation(root, Guid.NewGuid(), "Owned authority fixture"));
+            Assert.ThrowsExactly<IOException>(() => MaintenanceJournal.ReadOperation(root, id, "Wrong action"));
+            File.AppendAllText(Path.Combine(root, id.ToString("N") + ".nxmaint"), "invalid-tail");
+            Assert.ThrowsExactly<IOException>(() => MaintenanceJournal.ReadOperation(root, id, "Owned authority fixture"));
+            Assert.ThrowsExactly<IOException>(() => MaintenanceJournal.ReadOperation(Path.Combine(root, "missing"), id, "Owned authority fixture"));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
     [TestMethod]
     public void SmallEligibleTempSurvivesCandidateLimitAndOnlyConfirmedOwnedFileIsRemoved()
     {

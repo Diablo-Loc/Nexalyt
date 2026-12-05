@@ -176,13 +176,13 @@ internal static class SafeCleaner
             !plan.ManualTemp && plan.Targets.Any(t => IsManualGroup(t.Group)))
         { throw new CleanerPreEffectRejectionException(CleanerPreEffectRejectionReason.InvalidPlan); }
         if (plan.Authority != "SelectedPreview" && !AutoMaintenance.ValidAuthority(plan.Authority)) { throw new IOException("CleanerAuthorityUnknown"); }
-        var autoScope = plan.Authority == "SelectedPreview" ? null : AutoMaintenance.Load(journalRoot);
+        var autoScope = plan.Authority == "SelectedPreview" ? null : AutoMaintenance.ResolveAuthority(plan.Authority, journalRoot);
         if (autoScope is not null && (plan.Shader || plan.Targets.Sum(target => target.Facts.Length) > AutoMaintenance.MaximumBytes || plan.Targets.Any(target => !AutoMaintenance.Candidate(target.Group, target.Name, target.Facts.Length, DateTimeOffset.FromFileTime(target.Facts.Written), DateTimeOffset.UtcNow, autoScope.NestedTemp)))) { throw new IOException("AutoScopeExceeded"); }
         if (plan.RecoverFiles && (!plan.Deep || plan.Authority != "SelectedPreview" || plan.Targets.Any(t => t.Facts.Length > UninstallFileRecovery.MaximumFileBytes) || plan.Targets.Sum(t => t.Facts.Length) > UninstallFileRecovery.MaximumPlanBytes)) { throw new IOException("RecoveryScopeOrBudgetRejected"); }
         var deleted = 0; var skipped = plan.Skipped.Count; var failed = 0; long logical = 0, allocated = 0; var details = new List<string>();
         var timer = Stopwatch.StartNew(); var journalVerified = false;
         using var journal = new MaintenanceJournal(journalRoot, plan.Id, plan.RecoverFiles ? UninstallFileRecovery.Action : plan.Deep ? "Dọn tệp Deep Storage đã chọn" : plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : plan.ManualTemp ? "Dọn tệp thủ công đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint);
-        if (plan.Authority != "SelectedPreview" && !AutoMaintenance.AuthorityCurrent(plan.Authority, journalRoot))
+        if (plan.Authority != "SelectedPreview" && !AutoMaintenance.AuthorityCurrent(plan.Authority, journalRoot, journal))
         {
             journal.Append("Cancelled", "Quyền tự động đã thay đổi; không có tác động. Không dùng quyền đã thu hồi.");
             return new(0, plan.Targets.Count, 0, 0, 0, 0, true, "Cancelled", "Quyền tự động đã thay đổi; không xóa tệp.");

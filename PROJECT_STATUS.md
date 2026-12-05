@@ -1,5 +1,80 @@
 # Nexalyt — current progress
 
+## Optimization functional and UX follow-through · 06/12/2026
+
+Owner authorizes the audited Optimization fixes and simpler UI, preserving guards,
+with no Computer Use, real Windows-setting changes or new tweaks. Work remains on
+the existing maintenance feature branch. Installed Stable payload, version,
+installer, source remotes and public releases are unchanged.
+
+The Optimization tab now distinguishes Suggested maintenance, Run saved and
+Customize. Suggested runs preserve both saved preferences and the unsaved draft.
+They use a fixed explicitly confirmed one-run scope, separate protected authority,
+deterministic CreateNew claim and terminal receipt. Exact-operation reading
+verifies the whole file/chain/action in append order; only held-open missing-name
+status proves an absent terminal file. Partial/corrupt/locked receipts cannot
+grant authority. Claim reuse/parallel use, changed saved scope and expired Temp
+authority stop further effects. Five-minute admission/Temp checks do not forcibly
+interrupt already-started Windows servicing; subsequent tasks still recheck scope
+and use their existing confirmations/UAC. No imports, trusted SIDs, command
+catalogue, deletion catalogue or native flags were added.
+
+Final review reproduced an additional authority defect: a wholly unreadable newer
+profile could be omitted and restore an older Temp grant. Empty, unreadable and
+corrupt-tail revocations now reject authority. Only the same-directory live owned
+journal object can exclude its own in-progress file under the global lock; unknown
+other files still block. This preserves valid saves and actual owned fixture
+cleanup, including interrupted Authorized-only configuration recovery. The original
+failing test is retained in optimization-scope-red.log/TRX; 35 affected cases then
+passed in optimization-scope-green.log/TRX. No old journal was changed or removed.
+
+Draft review lists the actual unsaved choices before saving. Save and Run remain
+separate. Preparation and each new run clear previous details and completed steps;
+results are typed by run. Temp, configuration and Windows have distinct entries
+in six paged steps. Current status is always visible. Basic configuration skips
+inapplicable advanced pages; original profile identifiers remain compatible.
+Recovery navigation points at the actual recovery controls, with original logs
+kept separate from authored VI/EN copy. Overlay focus returns to its opener with
+a visible fallback. Direct focus/UAC/servicing efficacy are not claimed by fixtures.
+
+Startup applies now have operation IDs. Restore records retain the original
+receipt and consume that apply; they cannot become inverse restore authority.
+Matching incomplete records can recover, external changes still conflict, and
+bounded action-specific records remove dependence on the 100-row history page.
+Identified restores are independent of wall-clock rollback. Legacy inverse
+receipts remain supported conservatively; ambiguous matches are not guessed.
+
+Configuration/performance keeps the existing 40 Windows preferences, 20 AC/DC
+settings and per-app GPU route. Windows, Power and Restore have compact in-frame
+pages; long details/consent are paged. Power input follows the selected range,
+clears stale targets and only offers same-plan reactivation in the valid mode.
+Errors are actionable rather than raw codes. Authored catalogue names/impacts and
+power descriptions are translated; actual plan names, paths and raw records stay
+unchanged. Existing original-state, conflict, readback, journal and OS-protection
+guards remain. No FPS/CPU/RAM improvement is inferred from writing a setting.
+The Restore section distinguishes unread, verified-empty and failed reads. Its
+dark-theme hint inherits the readable text style; offscreen tests enforce text
+contrast as well as frame geometry.
+
+Final validation passed 1,383/1,383 in
+artifacts/optimization-fix-headless-gate-03.log and
+artifacts/test-results/optimization-fix-headless-03.trx, including all 86 directly
+affected Optimization cases. No selected test failed or was skipped. Release build
+has zero warnings/errors; source preflight covers 409 files, with 42 boundary
+regressions, eight lifecycle receipt cases, website checks and 27 packaging
+fixtures. Earlier analyzer/binding/geometry failures are retained in
+optimization-fix-build-01/02, focused-01/02 and layout-03 logs/TRX; they were fixed,
+not suppressed. Layout cases cover 425×317 through 1100×700, VI/EN, all preferences,
+filtering, overlays, cancellation, text contrast and changed-language consent.
+Offscreen PNGs in artifacts/optimization-offscreen-preview-20261206-02 (main) and
+optimization-offscreen-preview-20261206-03 (final tuning) use unhosted supplied
+controls; they are not live app screenshots or installed-build acceptance. No real
+user data was cleaned; Registry roundtrips use fresh owned fixture keys. The real
+Power Plan test and six visible-window methods (seven cases) are explicitly
+excluded. Interactive focus, UAC, actual Windows effects and second-machine
+behavior still require their own permitted checks. No product installer was built
+or replaced and no merge, push or release was performed.
+
 ## Cleanup effectiveness re-audit · 05/12/2026
 
 Reopened Cleanup on the owner's request to distinguish useful cleaning from

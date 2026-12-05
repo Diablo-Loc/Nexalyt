@@ -38,6 +38,7 @@ public partial class DeepStorageView : UserControl
         ExpertToolTitle.Text = new[] { "Phân tích ổ đĩa (Deep Storage)", "Gỡ ứng dụng chuyên sâu", "Dịch vụ & Khởi động", "Cấu hình & Hiệu năng" }[index];
     }
     internal void ShowAutoruns() { ShowTool(2); _services?.ShowAutoruns(); }
+    internal void ShowTuningRecovery() { ShowTool(3); _tuning?.ShowRecoverySection(); }
     private async void ToolChanged(object sender, SelectionChangedEventArgs args)
     {
         if (_model is not null && ServicesTab is { IsSelected: true } && _services is null) { _services = new ServicesAutorunsView(_model); ServicesHost.Content = _services; }

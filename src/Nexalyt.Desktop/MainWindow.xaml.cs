@@ -415,6 +415,7 @@ public partial class MainWindow : Window
         if (autoruns && index == 2) { _deepStoragePage?.ShowAutoruns(); }
     }
     internal void OpenHardwareMonitor() => HardwareTab.IsSelected = true;
+    internal void OpenTuningRecovery() { if (!_maintenance.CanManage) { return; } OpenExpertTool(3); _deepStoragePage?.ShowTuningRecovery(); }
     internal void OpenAutoMaintenance()
     {
         OptimizationTab.IsSelected = true;

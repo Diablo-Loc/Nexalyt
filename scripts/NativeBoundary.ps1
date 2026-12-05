@@ -62,7 +62,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'
         'src/Nexalyt.Desktop/WindowsTweaks.cs' = '8ED2275FF1E53ED8169BE3A2750F71CE52A2B5C238E8B24234B01A3BFA4E6BD0'
         'src/Nexalyt.Desktop/PowerPlanTools.cs' = 'EC299BC4C3D586F86E59017B245456078854FFC96AF5473B28529949A9514A06'
-        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '457B96C34FA1DE05EB2F2AB7A6B201BCFDB439021886FBFD808B649905DF7743'
+        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '22609767619B3F1E9A895BA6221024A4364B0F45861F2BEC766BE37D7BBB1F23'
     }
     if ($tuningPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -98,7 +98,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'DE01A120BF997E010FEB9A72FDCE55CF501DD7D8FAD7D05AFA3ACAF2F474522B'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = 'BDEC357AB9AEF7240F27E16DA6B1A241ACD98EB5035A294157BA8AD35A732F25'
-        'src/Nexalyt.Desktop/StartupManager.cs' = 'E4DF610340F92FA31D69B4D1F3FDEB6D0DB3593AB6D902BB338DA0DDEA57F136'
+        'src/Nexalyt.Desktop/StartupManager.cs' = '4AAB2E3C79A25C07AD9094F49222D25D0DF477370146AC84ED7F2497AEC4ECB8'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = 'B89A5F54A7E825B3D2BBE2C2537CF7AB35EC4980F5B9644758CEF9B92D5296FF'
     }
     if ($repairStartupPins.ContainsKey($RelativePath)) {
@@ -126,15 +126,24 @@ function Assert-NexalytNativeSource {
     # Fixed HKCU Downloads read only adds exclusions for configured TEMP;
     # ambiguous/redirected protection and raw short aliases cannot authorize it.
     # No trusted SID, native import, deletion source or Windows setting added.
+    # Optimization follow-through: one-run Recommended consent preserves saved
+    # profiles; exact auth/claim/end receipts, CreateNew ownership, expiry and
+    # current-scope checks. Exact reader rejects partial chains, preserving append
+    # order; only held-open name/path-not-found proves an absent end marker.
+    # Saved authority rejects unknown/corrupt history instead of falling back to
+    # an older grant; only the same-directory live owned journal object is excluded
+    # under its lock. No blanket empty-file/sharing-error tolerance.
+    # Startup restore consumes identified applies, handles incomplete receipts
+    # and reads bounded action records. No Run command/new native effect added.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
-        'src/Nexalyt.Desktop/AutoMaintenance.cs' = 'D3C3A4793D7FF745FAE3710D513FFF07A7068BC2BFA05B586A0C0549E47BDE48'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '183A1E331E07A008539DFB7B95B9ADF510C387E9D84585BE8B8B8C73F7B074C3'
-        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '0F2EAD355E9A2E5B540F045B24E0E0D028C6516C5551E6952B9DAFC98625D106'
+        'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '2D606F7DBDEF987FC5DDDFC4C1D207D534373B9BD956C1E82F3D02E041F75D68'
+        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '279C135095F1EDFC55D739B3A71E136A4F8B244006B129B1F394B2BB7E59BF15'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'DFFBABC9E11775B4F15CB5C7ECE4889E11FB5F4324420AC0298A9A64E1A13743'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'F18639FDFAC645AC589843FDEA7BF2CED8DF8496DEDB15365EBAEA7EA4B97118'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

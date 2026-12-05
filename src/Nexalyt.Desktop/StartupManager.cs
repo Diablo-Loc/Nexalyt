@@ -18,12 +18,21 @@ internal sealed record InstalledApplication(string Name, string Version, string 
     public string DisplayIcon { get; init; } = "";
     public bool RealEntry => EntryId.Length > 0;
 }
-internal sealed record StartupReceipt(string Name, string CommandHash, string Before, string After);
+internal sealed record StartupReceipt(string Name, string CommandHash, string Before, string After)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid Operation { get; init; }
+    // New restore entries preserve the original apply receipt. Old journals
+    // stored an inverse receipt instead; this flag keeps the two unambiguous.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OriginalReceipt { get; init; }
+}
 // Only the current user's existing, recognized StartupApproved state may change. Run commands are never written, deleted or executed.
 internal static class StartupManager
 {
     internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     internal const string ApprovalKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    internal const string EnableAction = "Startup · Bật", DisableAction = "Startup · Tắt", RestoreAction = "Startup · Khôi phục";
     private const string Marker = "NXSTARTUP1:";
     internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     internal static string? Executable(string command)
@@ -102,11 +111,11 @@ internal static class StartupManager
         var command = run.GetValue(selected.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
         var before = approval.GetValue(selected.Name) as byte[];
         if (command != selected.Command || approval.GetValueKind(selected.Name) != RegistryValueKind.Binary || !Recognized(before) || Convert.ToBase64String(before!) != selected.Approval) { throw new IOException("Startup đã đổi; tải lại trước khi xác nhận."); }
-        byte[] after;
+        byte[] after; StartupReceipt? original = null;
         if (restore)
         {
-            var receipt = FindRestore(selected, MaintenanceJournal.Read(journalRoot)) ?? throw new IOException("Không có trạng thái gốc khớp mục hiện tại để khôi phục.");
-            after = Convert.FromBase64String(receipt.Before);
+            original = FindRestore(selected, RecoveryRecords(journalRoot)) ?? throw new IOException("Không có trạng thái gốc khớp mục hiện tại để khôi phục.");
+            after = Convert.FromBase64String(original.Before);
         }
         else
         {
@@ -115,8 +124,10 @@ internal static class StartupManager
             if (after[0] == 3) { BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(after, 4); }
         }
         if (!Recognized(after) || before!.SequenceEqual(after)) { throw new IOException("Startup không cần thay đổi."); }
-        var id = Guid.NewGuid(); var receiptText = Marker + JsonSerializer.Serialize(new StartupReceipt(selected.Name, Hash(command!), Convert.ToBase64String(before!), Convert.ToBase64String(after)));
-        using var journal = new MaintenanceJournal(journalRoot, id, "Startup · " + (restore ? "Khôi phục" : after[0] == 2 ? "Bật" : "Tắt"), Hash(receiptText + id));
+        var id = Guid.NewGuid();
+        var receipt = restore ? original! with { OriginalReceipt = true } : new StartupReceipt(selected.Name, Hash(command!), Convert.ToBase64String(before!), Convert.ToBase64String(after)) { Operation = id };
+        var receiptText = Marker + JsonSerializer.Serialize(receipt);
+        using var journal = new MaintenanceJournal(journalRoot, id, restore ? RestoreAction : after[0] == 2 ? EnableAction : DisableAction, Hash(receiptText + id));
         journal.Append("Authorized", "Giữ nguyên Run command; chỉ đổi trạng thái đã xác nhận. " + receiptText);
         journal.Append("Started", receiptText);
         // Recheck both values immediately before the single fixed REG_BINARY write; no delete/create key or Run mutation.
@@ -133,18 +144,58 @@ internal static class StartupManager
     }
     internal static StartupReceipt? FindRestore(StartupItem selected, IReadOnlyList<MaintenanceHistoryEntry> history)
     {
-        foreach (var entry in history.OrderByDescending(row => row.At))
+        if (!selected.CanToggle || selected.Approval is null || !ReceiptState(selected.Approval)) { return null; }
+        var parsed = history.Select(entry => (Entry: entry, Receipt: ParseReceipt(entry))).Where(item => item.Receipt is not null).ToArray();
+        var applies = parsed.Where(item => item.Entry.Action is EnableAction or DisableAction &&
+            item.Entry.State is "Started" or "Completed" or "RecoveryRequired" && !item.Receipt!.OriginalReceipt)
+            .GroupBy(item => ReceiptKey(item.Receipt!), StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(item => item.Entry.At).First()).ToArray();
+        var retired = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var restore in parsed.Where(item => item.Entry.Action == RestoreAction && item.Entry.State == "Completed"))
         {
-            var offset = entry.Evidence.IndexOf(Marker, StringComparison.Ordinal); if (offset < 0 || entry.State != "Completed") { continue; }
-            try
+            var receipt = restore.Receipt!;
+            var matching = applies.Where(apply => (receipt.OriginalReceipt || apply.Entry.At <= restore.Entry.At) &&
+                apply.Receipt!.Name == receipt.Name && apply.Receipt.CommandHash == receipt.CommandHash &&
+                (receipt.OriginalReceipt
+                    ? apply.Receipt.Before == receipt.Before && apply.Receipt.After == receipt.After && apply.Receipt.Operation == receipt.Operation
+                    : apply.Receipt.Before == receipt.After && apply.Receipt.After == receipt.Before)).ToArray();
+            // A legacy inverse receipt has no operation ID. If several applies
+            // match it, none may be guessed as the remaining restore authority.
+            foreach (var apply in matching) { retired.Add(ReceiptKey(apply.Receipt!)); }
+        }
+        foreach (var apply in applies.OrderByDescending(item => item.Entry.At))
+        {
+            var receipt = apply.Receipt!;
+            if (!retired.Contains(ReceiptKey(receipt)) && receipt.Name == selected.Name &&
+                receipt.CommandHash == Hash(selected.Command) && receipt.After == selected.Approval)
             {
-                var receipt = JsonSerializer.Deserialize<StartupReceipt>(entry.Evidence[(offset + Marker.Length)..]);
-                if (receipt is not null && receipt.Name == selected.Name && receipt.CommandHash == Hash(selected.Command) && receipt.After == selected.Approval && Recognized(Convert.FromBase64String(receipt.Before))) { return receipt; }
+                return receipt;
             }
-            catch (Exception error) when (error is JsonException or FormatException) { }
         }
         return null;
     }
+    private static bool ReceiptState(string value)
+    {
+        try { return Recognized(Convert.FromBase64String(value)); }
+        catch (FormatException) { return false; }
+    }
+    private static StartupReceipt? ParseReceipt(MaintenanceHistoryEntry entry)
+    {
+        var offset = entry.Evidence.IndexOf(Marker, StringComparison.Ordinal); if (offset < 0) { return null; }
+        try
+        {
+            var receipt = JsonSerializer.Deserialize<StartupReceipt>(entry.Evidence[(offset + Marker.Length)..]);
+            return receipt is not null && receipt.Name is { Length: > 0 and <= 255 } && receipt.CommandHash is { Length: 64 } &&
+                receipt.CommandHash.All(char.IsAsciiHexDigit) && receipt.Before is not null && receipt.After is not null &&
+                ReceiptState(receipt.Before) && ReceiptState(receipt.After) &&
+                Convert.FromBase64String(receipt.Before)[0] != Convert.FromBase64String(receipt.After)[0] ? receipt : null;
+        }
+        catch (Exception error) when (error is JsonException or FormatException or ArgumentException) { return null; }
+    }
+    private static string ReceiptKey(StartupReceipt receipt) => Hash(JsonSerializer.Serialize(receipt with { OriginalReceipt = false }));
+    internal static IReadOnlyList<MaintenanceHistoryEntry> RecoveryRecords(string root) =>
+        new[] { EnableAction, DisableAction, RestoreAction }.SelectMany(action => MaintenanceJournal.ReadRecords(root, action))
+            .OrderByDescending(entry => entry.At).Take(1000).ToArray();
     internal static IReadOnlyList<InstalledApplication> Applications(bool preserveSources = false)
     {
         var rows = new List<InstalledApplication>();

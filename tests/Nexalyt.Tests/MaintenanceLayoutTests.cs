@@ -17,6 +17,7 @@ namespace Nexalyt.Tests;
 public sealed class MaintenanceLayoutTests
 {
     private static readonly Size[] Frames = [new(425, 317), new(493, 317), new(680, 480), new(1100, 700)];
+    private static readonly int[] BasicConfigPages = [0, 1, 2, 5], AdvancedConfigPages = [0, 1, 2, 3, 4, 5];
     private static readonly BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
 
     private static T Named<T>(MaintenanceView view, string name) where T : class =>
@@ -475,17 +476,88 @@ public sealed class MaintenanceLayoutTests
         foreach (var size in Frames)
         {
             using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view, size);
-            Invoke(view, "OpenConfiguration", view, new RoutedEventArgs());
-            var pages = Named<TabControl>(view, "ConfigPages");
-            for (var index = 0; index < pages.Items.Count; index++)
+            foreach (var preset in new[] { 0, 3 })
             {
-                pages.SelectedIndex = index; Invoke(view, "UpdateConfigPage"); Arrange(view, size);
-                AssertFits(view, $"configuration page={index}, {size}");
+                model.AutoPreset = preset;
+                Invoke(view, "OpenConfiguration", view, new RoutedEventArgs());
+                var pages = Named<TabControl>(view, "ConfigPages");
+                do
+                {
+                    Arrange(view, size); AssertFits(view, $"configuration preset={preset}, page={pages.SelectedIndex}, {size}");
+                    if (!Named<Button>(view, "ConfigNext").IsEnabled) { break; }
+                    Click(Named<Button>(view, "ConfigNext"));
+                } while (true);
+                Invoke(view, "CloseConfiguration", view, new RoutedEventArgs());
             }
-            Invoke(view, "CloseConfiguration", view, new RoutedEventArgs());
             Invoke(view, "OpenRepairTools", view, new RoutedEventArgs()); Arrange(view, size);
             AssertFits(view, "manual repair tools " + size);
             Invoke(view, "CloseRepairTools", view, new RoutedEventArgs());
         }
+    }
+
+    [STATestMethod]
+    public void OptimizationPaginatesEveryDistinctStepAndKeepsCurrentFailureVisible()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var language = UiText.Instance.Language;
+        try
+        {
+            foreach (var locale in new[] { "vi", "en" })
+            {
+            foreach (var size in Frames)
+            {
+                UiText.SetLanguage(locale);
+                using var model = new MaintenanceViewModel();
+                var supplied = new[] { "Kiểm tra", "Chọn tác vụ", "Dọn Temp", "Cấu hình hiệu năng", "Kiểm tra Windows", "Kết quả & lịch sử" };
+                model.AutoSteps.Clear();
+                for (var index = 0; index < supplied.Length; index++) { model.AutoSteps.Add(new(index, supplied[index], index == 4 ? "Failed" : "Completed", "supplied step")); }
+                typeof(MaintenanceViewModel).GetProperty(nameof(model.AutoStatus))!.SetValue(model, "Chưa hoàn tất/xác minh. Xem lịch sử trước khi chạy lại.");
+                var view = CreateView(model); Named<TabControl>(view, "Sections").SelectedIndex = 3; Arrange(view, size);
+                foreach (var element in Descendants(view).OfType<FrameworkElement>().Where(element => Presented(element, view))) { UiText.Localize(element); }
+                Arrange(view, size);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(Named<TextBlock>(view, "RefreshStatus").Text));
+                Assert.IsTrue(Named<TextBlock>(view, "RefreshStatus").Visibility == Visibility.Visible);
+                var titles = new HashSet<string>();
+                do
+                {
+                    foreach (var step in Named<ItemsControl>(view, "RefreshSteps").Items.Cast<AutoStep>()) { titles.Add(step.Title); }
+                    AssertFits(view, $"optimization {locale}, {size}");
+                    if (!Named<Button>(view, "RefreshNext").IsEnabled) { break; }
+                    Click(Named<Button>(view, "RefreshNext")); Arrange(view, size);
+                } while (true);
+                CollectionAssert.AreEquivalent(supplied, titles.ToArray());
+                Assert.IsTrue(Named<Button>(view, "RefreshRunSuggested").Visibility == Visibility.Visible);
+                Assert.IsTrue(Named<Button>(view, "RefreshRunSaved").Visibility == Visibility.Visible);
+                Assert.IsFalse(Named<Button>(view, "RefreshRunSaved").IsEnabled, "An unverified saved scope cannot run.");
+            }
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
+    [STATestMethod]
+    public void ConfigurationSkipsInapplicableAdvancedPagesAndReviewsUnsavedChoices()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view, Frames[0]);
+        foreach (var preset in new[] { 0, 3 })
+        {
+            model.AutoPreset = preset; Invoke(view, "OpenConfiguration", Named<Button>(view, "RefreshConfigure"), new RoutedEventArgs());
+            var pages = Named<TabControl>(view, "ConfigPages"); var visited = new List<int>();
+            do
+            {
+                visited.Add(pages.SelectedIndex);
+                if (!Named<Button>(view, "ConfigNext").IsEnabled) { break; }
+                Click(Named<Button>(view, "ConfigNext")); Arrange(view, Frames[0]);
+            } while (true);
+            CollectionAssert.AreEqual(preset == 0 ? BasicConfigPages : AdvancedConfigPages, visited.ToArray());
+            Invoke(view, "CloseConfiguration", view, new RoutedEventArgs());
+        }
+        model.AutoAllowTemp = true;
+        Invoke(view, "ReviewConfigScope", view, new RoutedEventArgs()); Arrange(view, Frames[0]);
+        var reader = (MaintenanceTextPages)typeof(MaintenanceView).GetField("_reader", PrivateInstance)!.GetValue(view)!;
+        StringAssert.Contains(reader.Source, ".tmp/.temp");
+        Assert.IsFalse(reader.Source == model.AutoProfileSummary, "A dirty draft must show actual choices rather than the save-first placeholder.");
+        Invoke(view, "FinishReview", false);
     }
 }

@@ -146,6 +146,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
             { RecycleDrives = await Task.Run(() => DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed).Take(26).Select(d => d.Name).ToArray()); Changed(nameof(RecycleDrives)); }
             var entries = await Task.Run(() => MaintenanceJournal.Read(MaintenanceJournal.DefaultRoot));
             _journalAvailable = true; History.Clear(); foreach (var row in entries.Concat(_transient).OrderByDescending(r => r.At).Take(100)) { History.Add(row); }
+            await RefreshStartupRecoveryAsync();
             JournalStatus = "Nhật ký dọn trực tiếp lưu bền và bảo vệ theo tài khoản Windows; hiển thị tối đa 100 thao tác gần nhất. Không có Undo cho xóa vĩnh viễn.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)

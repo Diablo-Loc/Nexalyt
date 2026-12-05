@@ -1,5 +1,14 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Optimization follow-through · 2026-12-06
+
+The owner-authorized maintenance work now preserves saved settings during a
+suggested run, reviews drafts, separates run results, fixes Startup recovery and
+simplifies in-frame configuration UI. Current receipts, tests and remaining real
+interaction/effect limits are in [PROJECT_STATUS](../../PROJECT_STATUS.md) and the
+[maintenance plan](maintenance-in-app-20261203.md). This does not renew sensor,
+benchmark, Windows mutation, deployment or release qualification.
+
 ## Cleanup effectiveness follow-through · 2026-12-05
 
 The owner's re-audit found and corrected an ordinary-file read-only ACL false

@@ -30,7 +30,16 @@ internal sealed partial class MaintenanceViewModel
     public string StartupAction => SelectedStartup?.Action ?? "Bật / tắt mục đã chọn…";
     public string StartupDetails => SelectedStartup is { } row ? $"{row.Source}\n{row.Command}\nNhà phát hành theo thông tin tệp: {row.Publisher}. Không phải xác minh chữ ký số." : "Chọn một mục để xem nguồn và lệnh khởi động. Không chạy lệnh này khi kiểm kê.";
     public bool CanChangeStartup => CanManage && _journalAvailable && SelectedStartup is { CanToggle: true };
-    public bool CanRestoreStartup => CanChangeStartup && StartupManager.FindRestore(SelectedStartup!, History.ToArray()) is not null;
+    private IReadOnlyList<MaintenanceHistoryEntry> _startupRecoveryRecords = [];
+    public bool CanRestoreStartup => CanChangeStartup && StartupManager.FindRestore(SelectedStartup!, _startupRecoveryRecords) is not null;
+    internal void SetStartupRecoveryRecords(IReadOnlyList<MaintenanceHistoryEntry> records)
+    { _startupRecoveryRecords = records.ToArray(); Changed(nameof(CanRestoreStartup)); }
+    internal async Task RefreshStartupRecoveryAsync()
+    {
+        try { SetStartupRecoveryRecords(await Task.Run(() => StartupManager.RecoveryRecords(MaintenanceJournal.DefaultRoot))); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or ArgumentException)
+        { SetStartupRecoveryRecords([]); }
+    }
     public string AppsStatus { get; private set; } = "Chưa đọc danh sách. Không tự gỡ ứng dụng hoặc đổi mục khởi động.";
     internal async Task ReadAppsAsync()
     {

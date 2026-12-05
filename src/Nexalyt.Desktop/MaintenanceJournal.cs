@@ -21,6 +21,7 @@ internal sealed class MaintenanceJournal : IDisposable
     private readonly Guid _operation;
     private readonly string _action;
     private readonly string _fingerprint;
+    private readonly string _directory;
     private string _previous = "";
     private long _sequence;
     private bool _failed;
@@ -53,7 +54,7 @@ internal sealed class MaintenanceJournal : IDisposable
             catch { handle.Dispose(); throw; }
         }
         catch { _lock?.Dispose(); _root.Dispose(); throw; }
-        _operation = operation; _action = action; _fingerprint = fingerprint;
+        _operation = operation; _action = action; _fingerprint = fingerprint; _directory = Path.GetFullPath(directory);
     }
     internal void Append(string state, string evidence)
     {
@@ -72,17 +73,44 @@ internal sealed class MaintenanceJournal : IDisposable
     internal static IReadOnlyList<MaintenanceHistoryEntry> Read(string directory) => ReadCore(directory, null);
     internal static IReadOnlyList<MaintenanceHistoryEntry> ReadAction(string directory, string action) => ReadCore(directory, action);
     internal static IReadOnlyList<MaintenanceHistoryEntry> ReadRecords(string directory, string action) => ReadCore(directory, action, true);
-    private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action, bool records = false)
+    // Unknown/corrupt history may contain a newer revocation. Never fall back to
+    // an older grant. An active operation excludes only its own held writer
+    // while its existing journal lock prevents concurrent configuration changes.
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadAuthorityAction(string directory, string action, MaintenanceJournal? activeJournal = null) =>
+        ReadCore(directory, action, strictAuthority: true, pendingOperation: activeJournal?.ActiveOperation(directory));
+    private Guid ActiveOperation(string directory)
     {
-        if (!Directory.Exists(directory)) { return []; }
+        if (_failed || !_file.CanWrite || !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
+            Path.TrimEndingDirectorySeparator(_directory), StringComparison.OrdinalIgnoreCase)) { throw new IOException("AuthorityJournalOwnershipUnverified"); }
+        return _operation;
+    }
+    // An authority must never infer a missing final record from a partially read
+    // history. Verify the entire exact held file, or reject the selected receipt.
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadOperation(string directory, Guid operation, string action)
+    {
+        if (operation == Guid.Empty || action.Length is 0 or > 80) { throw new IOException("JournalOperationRejected"); }
+        return ReadCore(directory, action, true, operation);
+    }
+    private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action, bool records = false, Guid? selectedOperation = null, bool strictAuthority = false, Guid? pendingOperation = null)
+    {
+        if (!Directory.Exists(directory)) { if (selectedOperation.HasValue) { throw new IOException("JournalOperationUnavailable"); } return []; }
         using var root = new CleanerFileAccess(directory, journalOnly: true); root.ValidatePrivateRoot();
         var rows = new List<MaintenanceHistoryEntry>(); var files = 0; long total = 0;
-        foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+        var paths = selectedOperation is { } selected ? new[] { Path.Combine(directory, selected.ToString("N") + ".nxmaint") } : Directory.EnumerateFileSystemEntries(directory);
+        foreach (var path in paths)
         {
-            if (++files > 1000) { rows.Add(new(DateTimeOffset.UtcNow, action ?? "Lịch sử bảo trì", "Chỉ đọc một phần", "Đạt giới hạn 1.000 mục; chưa tải toàn bộ hồ sơ.")); break; }
+            if (++files > 1000)
+            {
+                if (strictAuthority) { throw new IOException("AuthorityHistoryUnverified"); }
+                rows.Add(new(DateTimeOffset.UtcNow, action ?? "Lịch sử bảo trì", "Chỉ đọc một phần", "Đạt giới hạn 1.000 mục; chưa tải toàn bộ hồ sơ.")); break;
+            }
             var name = Path.GetFileName(path); if (name == ".lock") { continue; }
             if (name.Length != 40 || !name.EndsWith(".nxmaint", StringComparison.Ordinal) || !Guid.TryParseExact(name[..32], "N", out var operation))
-            { rows.Add(new(DateTimeOffset.UtcNow, "Lịch sử bảo trì", "Mục không hợp lệ", "Giữ nguyên mục ngoài định dạng; không tự sửa hoặc xóa.")); continue; }
+            {
+                if (strictAuthority) { throw new IOException("AuthorityHistoryUnverified"); }
+                rows.Add(new(DateTimeOffset.UtcNow, "Lịch sử bảo trì", "Mục không hợp lệ", "Giữ nguyên mục ngoài định dạng; không tự sửa hoặc xóa.")); continue;
+            }
+            if (pendingOperation == operation) { continue; }
             Entry? last = null; var incomplete = false; var verified = new List<Entry>();
             try
             {
@@ -106,14 +134,24 @@ internal sealed class MaintenanceJournal : IDisposable
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException or ArgumentException)
-            { incomplete = true; }
-            if (records) { rows.AddRange(verified.Select(e => new MaintenanceHistoryEntry(e.At, e.Action, e.State, e.Evidence))); continue; }
+            {
+                if (selectedOperation.HasValue && CleanerFileAccess.IsMissing(error)) { throw new FileNotFoundException("JournalOperationAbsent", name); }
+                incomplete = true;
+            }
+            if (strictAuthority && (last is null || incomplete && last.Action == action)) { throw new IOException("AuthorityHistoryUnverified"); }
+            if (records)
+            {
+                if (selectedOperation.HasValue && (incomplete || verified.Count == 0 || last?.Action != action)) { throw new IOException("JournalOperationUnverified"); }
+                rows.AddRange(verified.Select(e => new MaintenanceHistoryEntry(e.At, e.Action, e.State, e.Evidence))); continue;
+            }
             var final = !incomplete && last?.State is "Completed" or "Partial" or "Cancelled" or "Failed" or "Skipped";
             rows.Add(new(last?.At ?? DateTimeOffset.UtcNow, last?.Action ?? "Bảo trì Windows",
                 final ? last!.State : "Cần kiểm tra · chưa xác nhận hoàn tất",
                 final ? last!.Evidence : "Nhật ký bị gián đoạn/không xác minh được; tác động có thể đã xảy ra. Không tự chạy lại và không có Undo. " + (last?.Evidence ?? "")));
         }
+        if (selectedOperation.HasValue) { return rows.ToArray(); } // Exact receipts retain verified append order, independent of wall-clock changes.
         return rows.Where(row => action is null || row.Action == action)
+            .Select(row => action is null && row.Action == AutoMaintenance.RecommendedAction && row.State == "Completed" ? row with { Evidence = AutoMaintenance.RecommendedDescription(row.Evidence) } : row)
             .Select(row => action is null && row.Action == AutoMaintenance.ProfileAction && row.State == "Completed" ? row with { Evidence = AutoMaintenance.ProfileDescription(row.Evidence) } : action is null && row.Action == UninstallCheckpoints.Action && row.State == "Completed" ? row with { Evidence = UninstallCheckpoints.Summary(row.Evidence) } : row).Select(row => action is null && row.Action == MaintenanceFollowups.Action && row.State == "Completed" ? MaintenanceFollowups.HistoryRow(row) : row).OrderByDescending(r => r.At).Take(action is null ? 100 : 1000).ToArray();
     }
     public void Dispose() { _file.Dispose(); _lock.Dispose(); _root.Dispose(); }

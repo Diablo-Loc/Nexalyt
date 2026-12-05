@@ -183,4 +183,35 @@ public sealed class MaintenanceReaderTests
         }
         finally { UiText.SetLanguage(language); }
     }
+
+    [STATestMethod]
+    public void RecommendedConsentLocalizesBeforeAnyWorkAndLanguageChangeRevokesTheCheck()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        var language = UiText.Instance.Language;
+        using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view);
+        try
+        {
+            UiText.SetLanguage("en");
+            typeof(MaintenanceView).GetMethod("StartAuto", PrivateInstance)!.Invoke(view, [view.FindName("RefreshRunSuggested"), new RoutedEventArgs()]);
+            Arrange(view);
+            var reader = (MaintenanceTextPages)typeof(MaintenanceView).GetField("_reader", PrivateInstance)!.GetValue(view)!;
+            Assert.AreEqual(AutoMaintenance.RecommendedPreview, reader.Source);
+            Assert.AreNotEqual(reader.Source, reader.DisplayText, "The recommended authored consent must have an English display.");
+            var consent = (CheckBox)view.FindName("ReviewConsent"); consent.IsChecked = true;
+            UiText.SetLanguage("vi"); Arrange(view);
+            Assert.AreEqual(AutoMaintenance.RecommendedPreview, reader.DisplayText);
+            Assert.IsFalse(consent.IsChecked == true);
+            Assert.IsFalse(((Button)view.FindName("ReviewAccept")).IsEnabled);
+            Assert.IsFalse(model.AutoRunning);
+            typeof(MaintenanceView).GetMethod("FinishReview", PrivateInstance)!.Invoke(view, [false]);
+            Arrange(view);
+            Assert.IsFalse(model.AutoRunning, "Declining the preview must never start a run or write its scope.");
+        }
+        finally
+        {
+            typeof(MaintenanceView).GetMethod("FinishReview", PrivateInstance)!.Invoke(view, [false]);
+            UiText.SetLanguage(language);
+        }
+    }
 }

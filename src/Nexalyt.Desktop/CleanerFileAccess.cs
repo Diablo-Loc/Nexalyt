@@ -161,6 +161,7 @@ internal sealed class CleanerFileAccess : IDisposable
         if (status != 0 || io.Status != 0) { throw new IOException("DeleteRejected"); }
     }
     private sealed class CleanerOpenException(uint status) : IOException("TargetUnavailable") { internal uint Status => status; }
+    internal static bool IsMissing(Exception error) => error is CleanerOpenException { Status: 0xC0000034 or 0xC000003A };
     private static SafeFileHandle Open(SafeFileHandle root, string name, uint access, uint share, uint disposition, bool directory, uint objectFlags = 0x1040)
     {
         if (!Component(name)) { throw new IOException("InvalidComponent"); }

@@ -1,5 +1,43 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Optimization completion · 2026-12-06
+
+The audited Optimization defects are addressed without new tweaks or real Windows
+changes. Suggested one-run authority is separate from saved profiles and has an
+exact protected receipt, sticky claim, scope checks, expiry and terminal revocation.
+The exact journal reader rejects incomplete chains and preserves append order.
+Saved authority also rejects unreadable/empty/corrupt-tail newer history instead
+of reviving older Temp consent. Only the actual same-directory live owned writer
+is excluded during its serialized operation; unrelated unknown files still block.
+The defect was reproduced before correction; interrupted verified scope recovery,
+successful own-writer saves and owned fixture cleanup remain covered.
+Save reviews the actual draft; per-run results clear stale details and steps.
+Six steps retain Temp/configuration/Windows separately. The tab exposes distinct
+suggested, saved and custom actions with status always visible, applicable wizard
+pages, localized consent and links to the actual recovery controls.
+
+Startup recovery consumes its original operation, supports matching interrupted
+effects, rejects conflicts and uses bounded specific records beyond the 100-row
+history view. Legacy ambiguous inverses remain blocked. Power controls validate
+the selected range/mode and preserve all executor guards. The performance workspace
+uses in-frame paging and a separate Restore section; catalogue names/impacts are
+localized while real names and logs remain raw. The catalogue and native surface
+are unchanged. Verification remains setting readback, not proof of higher FPS.
+Restore distinguishes unread, verified-empty and unavailable data; dark-text
+contrast is checked alongside no-scroll frame geometry.
+
+Final broad headless scope passed 1,383/1,383, including 86 affected Optimization
+cases, with no selected failures/skips. Release build has zero warnings/errors;
+409-file source preflight, 42 boundary regressions, eight lifecycle receipt cases,
+website checks and 27 packaging fixtures also pass. Final log/TRX are
+artifacts/optimization-fix-headless-gate-03.log and
+artifacts/test-results/optimization-fix-headless-03.trx. Final offscreen tuning
+views are under artifacts/optimization-offscreen-preview-20261206-03.
+See [current status](../../PROJECT_STATUS.md) for final evidence and exclusions.
+Headless/offscreen fixtures do not certify installed operation, actual setting
+effects, interactive focus/UAC or second-machine behavior. No product package,
+push or release is part of this work.
+
 ## Cleanup effectiveness follow-through · 2026-12-05
 
 Owner reopened the freeze to check actual removability and unnecessary blocking.

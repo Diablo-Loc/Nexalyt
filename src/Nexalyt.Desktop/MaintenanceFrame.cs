@@ -11,7 +11,7 @@ namespace Nexalyt.Desktop;
 // Only viewport presentation. All inspection, consent scopes and executors remain in the model.
 public partial class MaintenanceView
 {
-    private readonly string[] _sections = ["Dọn dẹp", "Ứng dụng & Khởi động", "Sửa chữa Windows", "Làm mới Windows"];
+    private readonly string[] _sections = ["Dọn dẹp", "Ứng dụng & Khởi động", "Sửa chữa Windows", "Tối ưu"];
     private int _cleanupPage, _appsPage, _refreshPage;
     private int _cleanupRows = 6, _appsRows = 8, _refreshRows = 4;
     private bool _frameReady, _updatingPages, _updateQueued;
@@ -20,6 +20,7 @@ public partial class MaintenanceView
     private bool _reviewCanAccept;
     private Visibility _reviewReturnConfiguration = Visibility.Collapsed;
     private Visibility _reviewReturnRepair = Visibility.Collapsed;
+    private IInputElement? _configurationOpener, _repairToolsOpener, _reviewOpener;
     private void ConfigureFrame()
     {
         WideSections.ItemsSource = _sections; CompactSections.ItemsSource = _sections;
@@ -33,6 +34,7 @@ public partial class MaintenanceView
     private void FrameModelChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(MaintenanceViewModel.StartupItems) or nameof(MaintenanceViewModel.InstalledApplications)) { _appsPage = 0; }
+        if (args.PropertyName == nameof(MaintenanceViewModel.AutoExpertOptions) && ConfigOverlay.Visibility == Visibility.Visible) { UpdateConfigPage(); }
         QueueFrame();
     }
     private void QueueFrame()
@@ -91,7 +93,7 @@ public partial class MaintenanceView
             AppsEmpty.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
             AppsEmpty.Text = query.Length > 0 ? "Không tìm thấy mục phù hợp" : "Tải danh sách hoặc xem chi tiết trạng thái";
             SetPager(AppsPagePosition, AppsPageBack, AppsPageNext, _appsPage, total, _appsRows);
-            _refreshRows = Math.Clamp((int)(Math.Max(0, RefreshSteps.ActualHeight) / 37), 1, 4);
+            _refreshRows = Math.Clamp((int)(Math.Max(0, RefreshSteps.ActualHeight) / 37), 1, Math.Max(1, _model.AutoSteps.Count));
             _refreshPage = ClampPage(_refreshPage, _model.AutoSteps.Count, _refreshRows);
             var steps = _model.AutoSteps.Skip(_refreshPage * _refreshRows).Take(_refreshRows).ToArray();
             if (!RefreshSteps.Items.Cast<AutoStep>().SequenceEqual(steps)) { RefreshSteps.ItemsSource = steps; }
@@ -159,19 +161,41 @@ public partial class MaintenanceView
     }
     private async void ShowRepairScope(object sender, RoutedEventArgs args) => await ReadInFrame("Phạm vi kiểm tra", _model.SelectedRepair.Name + "\n\n" + _model.SelectedRepair.Description);
     private async void ShowRepairResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả Windows", _model.RepairStatus + "\n\n" + _model.RepairNextStep + "\n\n" + _model.RepairOutput);
-    private async void ShowRefreshResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả làm mới", _model.AutoStatus + "\n\n" + _model.AutoReport + "\n\n" + _model.AutoMeasurements + "\n\n" + _model.AutoDetails);
-    private async void ReviewConfigScope(object sender, RoutedEventArgs args) => await ReadInFrame("Phạm vi đã chọn", _model.AutoProfileSummary);
-    private void OpenConfiguration(object sender, RoutedEventArgs args) { WorkSurface.IsEnabled = false; ConfigOverlay.Visibility = Visibility.Visible; ConfigPages.SelectedIndex = 0; UpdateConfigPage(); }
-    private void CloseConfiguration(object sender, RoutedEventArgs args) { ConfigOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; CompactSections.Focus(); }
-    private void ConfigPageTurn(object sender, RoutedEventArgs args) { ConfigPages.SelectedIndex += int.Parse((string)((Button)sender).Tag, CultureInfo.InvariantCulture); UpdateConfigPage(); }
+    private async void ShowRefreshResult(object sender, RoutedEventArgs args)
+    {
+        string Report(bool display) => (display ? UiText.Translate(_model.AutoStatus) : _model.AutoStatus) + "\n\n" + _model.BuildAutoReport(display) +
+            "\n\n" + (display ? UiText.Translate("Nhật ký gốc (giữ nguyên)") : "Nhật ký gốc (giữ nguyên)") + "\n" + _model.AutoMeasurements + "\n\n" + _model.AutoDetails;
+        await ReadInFrame("Kết quả tối ưu", Report(false), displayText: () => Report(true));
+    }
+    private async void ReviewConfigScope(object sender, RoutedEventArgs args) => await ReadInFrame("Phạm vi đã chọn", _model.BuildAutoDraftSummary(false), displayText: () => _model.BuildAutoDraftSummary(true));
+    private void OpenConfiguration(object sender, RoutedEventArgs args)
+    { _configurationOpener = sender as IInputElement ?? Keyboard.FocusedElement; WorkSurface.IsEnabled = false; ConfigOverlay.Visibility = Visibility.Visible; ConfigPages.SelectedIndex = 0; UpdateConfigPage(); ConfigOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }
+    private void CloseConfiguration(object sender, RoutedEventArgs args)
+    { ConfigOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; RestoreOpener(_configurationOpener); _configurationOpener = null; }
+    private int[] ConfigurationPages => _model.AutoExpertOptions ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 5];
+    private void ConfigPageTurn(object sender, RoutedEventArgs args)
+    {
+        var pages = ConfigurationPages; var index = Array.IndexOf(pages, ConfigPages.SelectedIndex);
+        ConfigPages.SelectedIndex = pages[Math.Clamp(Math.Max(0, index) + int.Parse((string)((Button)sender).Tag, CultureInfo.InvariantCulture), 0, pages.Length - 1)]; UpdateConfigPage();
+    }
     private void UpdateConfigPage()
     {
-        ConfigBack.IsEnabled = ConfigPages.SelectedIndex > 0; ConfigNext.IsEnabled = ConfigPages.SelectedIndex < ConfigPages.Items.Count - 1;
-        ConfigPosition.Text = $"{ConfigPages.SelectedIndex + 1} / {ConfigPages.Items.Count}";
+        var pages = ConfigurationPages; var index = Array.IndexOf(pages, ConfigPages.SelectedIndex);
+        if (index < 0) { ConfigPages.SelectedIndex = pages[^1]; index = pages.Length - 1; }
+        ConfigBack.IsEnabled = index > 0; ConfigNext.IsEnabled = index < pages.Length - 1;
+        ConfigPosition.Text = $"{index + 1} / {pages.Length}";
         ConfigTitle.Text = "Tùy chỉnh · " + ((TabItem)ConfigPages.SelectedItem).Header; UiText.Schedule(this);
     }
-    private void OpenRepairTools(object sender, RoutedEventArgs args) { WorkSurface.IsEnabled = false; RepairToolsOverlay.Visibility = Visibility.Visible; }
-    private void CloseRepairTools(object sender, RoutedEventArgs args) { RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; CompactSections.Focus(); }
+    private void OpenRepairTools(object sender, RoutedEventArgs args) { _repairToolsOpener = sender as IInputElement ?? Keyboard.FocusedElement; WorkSurface.IsEnabled = false; RepairToolsOverlay.Visibility = Visibility.Visible; RepairToolsOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }
+    private void CloseRepairTools(object sender, RoutedEventArgs args) { RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; RestoreOpener(_repairToolsOpener); _repairToolsOpener = null; }
+    private void RestoreOpener(IInputElement? opener)
+    {
+        if (opener is UIElement { IsVisible: true, IsEnabled: true } element && element.Focus()) { return; }
+        if (ConfigOverlay.Visibility == Visibility.Visible) { ConfigOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }
+        else if (RepairToolsOverlay.Visibility == Visibility.Visible) { RepairToolsOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }
+        else if (FileReviewOverlay.Visibility == Visibility.Visible) { FileReviewList.Focus(); }
+        else { (WideSections.Visibility == Visibility.Visible ? (UIElement)WideSections : CompactSections).Focus(); }
+    }
     private Func<string>? _reviewDisplayText;
     private Task<bool> ReadInFrame(string title, string text, string? confirm = null, bool canAccept = true, Func<string>? displayText = null)
     {
@@ -179,6 +203,7 @@ public partial class MaintenanceView
         // Callers compose translated authored copy separately from source metadata.
         // Never translate an opaque filename, path or Windows output as a whole.
         var display = displayText?.Invoke();
+        _reviewOpener = Keyboard.FocusedElement;
         _reviewCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously); _reviewCanAccept = canAccept;
         _reviewDisplayText = displayText;
         if (displayText is not null) { UiText.Instance.PropertyChanged += ReviewLanguageChanged; }
@@ -223,7 +248,7 @@ public partial class MaintenanceView
         UiText.Instance.PropertyChanged -= ReviewLanguageChanged; _reviewDisplayText = null;
         ReviewOverlay.Visibility = Visibility.Collapsed; ConfigOverlay.Visibility = _reviewReturnConfiguration; RepairToolsOverlay.Visibility = _reviewReturnRepair;
         WorkSurface.IsEnabled = ConfigOverlay.Visibility != Visibility.Visible && RepairToolsOverlay.Visibility != Visibility.Visible;
-        completion.TrySetResult(accepted); CompactSections.Focus();
+        completion.TrySetResult(accepted); RestoreOpener(_reviewOpener); _reviewOpener = null;
     }
     private void FrameKeyDown(object sender, KeyEventArgs args)
     {

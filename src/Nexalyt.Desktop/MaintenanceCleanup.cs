@@ -195,7 +195,7 @@ internal sealed partial class MaintenanceViewModel
     private readonly CleanupCoverage _cleanupCoverage = new();
     internal MaintenanceViewModel() { UiText.Instance.PropertyChanged += CleanupLanguageChanged; }
     private void CleanupLanguageChanged(object? sender, PropertyChangedEventArgs args)
-    { if (args.PropertyName == nameof(UiText.Language)) { Changed(nameof(CleanupFooter)); } }
+    { if (args.PropertyName == nameof(UiText.Language)) { Changed(nameof(CleanupFooter)); AutoLanguageChanged(); } }
     public string CleanupFeedback => _cleanupFeedback;
     internal CleanupCoverageTotals CleanupTotals => _cleanupCoverage.Totals;
     public string CleanupFooter => !_journalAvailable ? "Nhật ký chưa xác minh. Xem Trạng thái." : _cleanupLatestResult ? _cleanupBriefDisplay?.Invoke() ?? _cleanupResultBrief : _cleanupAttention ? _cleanupFeedback : CleanupSelectionSummary;

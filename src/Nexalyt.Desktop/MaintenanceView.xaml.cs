@@ -48,23 +48,38 @@ public partial class MaintenanceView : UserControl
     { if (!_model.SelectedRepair.Changes) { await ConfirmRepairAsync(_model.SelectedRepair); } }
     private async void LoadAutoScope(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is not null) { await _model.LoadAutoScopeAsync(); } }
     private async void SaveAutoScope(object sender, RoutedEventArgs args)
-    { await _model.SaveAutoScopeAsync(); await ReadInFrame("Kết quả lưu phạm vi", _model.AutoStatus + "\n\n" + _model.AutoProfileSummary); }
+    {
+        if (!_model.CanManage || !await ReadInFrame("Xem cấu hình trước khi lưu", _model.BuildAutoDraftSummary(false), "Lưu cấu hình", displayText: () => _model.BuildAutoDraftSummary(true))) { return; }
+        await _model.SaveAutoScopeAsync();
+        if (_model.CanAutoStart) { CloseConfiguration(sender, args); }
+        else { await ReadInFrame("Chưa lưu được cấu hình", _model.AutoStatus, displayText: () => UiText.Translate(_model.AutoStatus)); }
+    }
     private async void StartAuto(object sender, RoutedEventArgs args)
     {
         if (!_model.CanManage) { return; }
-        if (!await ReadInFrame("Làm mới Windows · xác nhận phạm vi", AutoMaintenance.RecommendedPreview, "Bắt đầu")) { return; }
+        if (!await ReadInFrame("Bảo trì đề xuất · phạm vi lượt này", AutoMaintenance.RecommendedPreview, "Bắt đầu bảo trì", displayText: () => UiText.Translate(AutoMaintenance.RecommendedPreview))) { return; }
         await _model.StartRecommendedAsync(true);
     }
     private async void StartConfiguredAuto(object sender, RoutedEventArgs args)
     {
         var approval = await _model.PreviewAutoAsync(); if (approval is null) { return; }
-        if (approval.NeedsConfirmation && !await ReadInFrame("Xem trước Smart Optimize", approval.Notes + "\n\nChỉ thực hiện đúng phạm vi trên, lưu gốc và nhật ký từng tác vụ. Dịch vụ có thể yêu cầu UAC riêng. Không tự khởi động lại; hủy dừng trước mục tiếp theo. Khôi phục theo từng tác vụ, không hứa Undo toàn bộ.", "Chạy tùy chỉnh")) { return; }
+        const string warning = "Chỉ chạy phạm vi đã lưu. Dịch vụ và sửa Windows có xác nhận riêng. Dừng giữa các bước, không tự khởi động lại. Khôi phục từng thay đổi được hỗ trợ.";
+        string Scope(bool display) => _model.BuildAutoDraftSummary(display) + "\n\n" + (display ? UiText.Translate(warning) : warning) + "\n\n" +
+            (display ? UiText.Translate("Phạm vi kiểm tra gốc (giữ nguyên)") : "Phạm vi kiểm tra gốc (giữ nguyên)") + "\n" + approval.Notes;
+        if (approval.NeedsConfirmation && !await ReadInFrame("Xem trước lượt tối ưu", Scope(false), "Chạy đã lưu", displayText: () => Scope(true))) { _model.AutoPreviewCancelled(); return; }
         ConfigOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true;
         await _model.StartAutoAsync(approval with { Confirmed = approval.NeedsConfirmation });
     }
     private async void ReadAutoPower(object sender, RoutedEventArgs args) => await _model.ReadPowerAsync();
     private void OpenDeepStorage(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(0); } }
     private void OpenPerformance(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(3); } }
+    private void RecoveryDestinationChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (!_frameReady || RefreshRecovery.SelectedIndex <= 0) { return; }
+        var destination = RefreshRecovery.SelectedIndex; RefreshRecovery.SelectedIndex = 0;
+        if (Window.GetWindow(this) is not MainWindow main) { return; }
+        if (destination == 1) { main.OpenTuningRecovery(); } else { main.OpenExpertTool(2); }
+    }
     private void OpenAdvancedApps(object sender, RoutedEventArgs args)
     {
         if (!_model.CanManage || Window.GetWindow(this) is not MainWindow main) { return; }
