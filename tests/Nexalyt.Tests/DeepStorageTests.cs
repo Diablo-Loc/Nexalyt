@@ -99,7 +99,7 @@ public sealed class DeepStorageTests
             Assert.AreEqual(1, result.Deleted); Assert.AreEqual(32768L, result.LogicalBytes); Assert.IsTrue(result.JournalVerified);
             Assert.IsFalse(File.Exists(selected)); CollectionAssert.AreEqual(digest, SHA256.HashData(File.ReadAllBytes(keep)));
             StringAssert.Contains(MaintenanceJournal.Read(ledger).Single().Action, "Deep Storage");
-            Assert.ThrowsExactly<IOException>(() => SafeCleaner.Execute(plan, ledger, CancellationToken.None));
+            Assert.AreEqual(CleanerPreEffectRejectionReason.AlreadyUsed, Assert.ThrowsExactly<CleanerPreEffectRejectionException>(() => SafeCleaner.Execute(plan, ledger, CancellationToken.None)).Reason);
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }

@@ -11,6 +11,11 @@ namespace Nexalyt.Desktop;
 internal sealed class CleanerFileAccess : IDisposable
 {
     internal const int MaximumManualComponents = 65;
+    internal enum SecurityPurpose { CleanupTarget, PrivateData }
+    private const uint PrivateAccessMask = 0xF00D011F;
+    // Generic write/all, DELETE, WRITE_DAC/OWNER, file data/append/EA/attributes,
+    // and conservative DELETE_CHILD. A reader cannot mutate a cleanup target.
+    private const uint CleanupMutationMask = 0x500D0156;
     internal sealed record Facts(ulong Volume, ulong Low, ulong High, long Length, long Allocation,
         long Written, long Changed, uint Attributes, uint Links, bool Directory, bool Pending);
     private readonly List<SafeFileHandle> _parents = [];
@@ -49,7 +54,7 @@ internal sealed class CleanerFileAccess : IDisposable
         var file = Open(Root, name, create ? 0x120196u : 0x120081u, create ? 0u : 7u, create ? 2u : 1u, false, 0x40);
         try
         {
-            Validate(file, true); var facts = Query(file);
+            Validate(file, SecurityPurpose.PrivateData); var facts = Query(file);
             if (facts.Directory || facts.Links != 1 || facts.Pending || (facts.Attributes & ~0x21A0u) != 0 || create && facts.Length != 0) { throw new IOException("JournalFileRejected"); }
             return file;
         }
@@ -65,7 +70,7 @@ internal sealed class CleanerFileAccess : IDisposable
         {
             foreach (var part in parts[..^1]) { var dir = Open(parent, part, 0x1200A0, 3, 1, true); held.Add(dir); ValidateDirectory(dir); parent = dir; }
             var file = Open(parent, parts[^1], (delete ? 0x130080u : 0x120080u) | (readData ? 1u : 0u), delete ? 0u : 7u, 1, false);
-            held.Add(file); Validate(file, true); return new(file, parent, parts[^1], held);
+            held.Add(file); Validate(file, SecurityPurpose.CleanupTarget); return new(file, parent, parts[^1], held);
         }
         catch { foreach (var h in held.AsEnumerable().Reverse()) { h.Dispose(); } throw; }
     }
@@ -76,7 +81,7 @@ internal sealed class CleanerFileAccess : IDisposable
         var file = Open(Root, name, create ? 0x12019Fu : 0x120081u, 0, create ? 2u : 1u, false, _journalOnly ? 0x40u : 0x1040u);
         try
         {
-            Validate(file, true); var facts = Query(file);
+            Validate(file, SecurityPurpose.PrivateData); var facts = Query(file);
             if (!SafeCleaner.Regular(facts) || create && facts.Length != 0) { throw new IOException("RecoveryFileRejected"); }
             return file;
         }
@@ -99,12 +104,12 @@ internal sealed class CleanerFileAccess : IDisposable
         internal void CloseFile() => file.Dispose();
         public void Dispose() { foreach (var h in held.AsEnumerable().Reverse()) { h.Dispose(); } }
     }
-    internal void ValidatePrivateRoot() => Validate(Root, true);
+    internal void ValidatePrivateRoot() => Validate(Root, SecurityPurpose.PrivateData);
     internal SafeFileHandle Lock()
     {
         if (!_journalOnly) { throw new IOException("JournalOnlyLock"); }
         var file = Open(Root, ".lock", 0x120080, 0, 3, false, 0x40);
-        try { Validate(file, true); var facts = Query(file); if (facts.Directory || facts.Links != 1 || facts.Length != 0 || facts.Pending || (facts.Attributes & 0x401604) != 0) { throw new IOException("JournalLockRejected"); } return file; }
+        try { Validate(file, SecurityPurpose.PrivateData); var facts = Query(file); if (facts.Directory || facts.Links != 1 || facts.Length != 0 || facts.Pending || (facts.Attributes & 0x401604) != 0) { throw new IOException("JournalLockRejected"); } return file; }
         catch { file.Dispose(); throw; }
     }
     private static void ValidateDirectory(SafeFileHandle handle)
@@ -114,22 +119,27 @@ internal sealed class CleanerFileAccess : IDisposable
         // Every ancestor is held without FILE_SHARE_DELETE. A broader ancestor ACL is not
         // inherited trust: the leaf (and journal root) must pass its own restrictive ACL check.
     }
-    private void Validate(SafeFileHandle handle, bool privateRoot)
+    private void Validate(SafeFileHandle handle, SecurityPurpose purpose)
     {
         _ = GetKernelObjectSecurity(handle, 5, null, 0, out var needed);
         if (Marshal.GetLastPInvokeError() != 122 || needed is < 20 or > 16384) { throw new IOException("SecurityUnavailable"); }
         var bytes = new byte[needed];
         if (GetKernelObjectSecurity(handle, 5, bytes, needed, out var actual) == 0 || actual != needed) { throw new IOException("SecurityUnavailable"); }
-        var sd = new RawSecurityDescriptor(bytes, 0);
-        bool Trusted(SecurityIdentifier sid) => sid.Equals(_user) || sid.Value is "S-1-5-18" or "S-1-5-32-544" ||
-            !privateRoot && sid.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+        ValidateSecurityDescriptor(new RawSecurityDescriptor(bytes, 0), _user, purpose);
+    }
+    // Pure fixture seam; production always supplies the descriptor of the held
+    // handle and the SID from its verified normal account token.
+    internal static void ValidateSecurityDescriptor(RawSecurityDescriptor sd, SecurityIdentifier user, SecurityPurpose purpose)
+    {
+        if (purpose is not (SecurityPurpose.CleanupTarget or SecurityPurpose.PrivateData)) { throw new IOException("UntrustedSecurity"); }
+        bool Trusted(SecurityIdentifier sid) => sid.Equals(user) || sid.Value is "S-1-5-18" or "S-1-5-32-544";
         if (sd.Owner is null || !Trusted(sd.Owner) || sd.DiscretionaryAcl is null || (sd.ControlFlags & ControlFlags.DiscretionaryAclPresent) == 0) { throw new IOException("UntrustedSecurity"); }
+        var disallowedAccess = purpose == SecurityPurpose.PrivateData ? PrivateAccessMask : CleanupMutationMask;
         foreach (var entry in sd.DiscretionaryAcl)
         {
             if (entry is not CommonAce ace || ace.IsCallback) { throw new IOException("UntrustedSecurity"); }
             if ((ace.AceFlags & AceFlags.InheritOnly) != 0) { continue; }
-            var writes = privateRoot ? 0xF00D011Fu : 0x500D0040u;
-            if (ace.AceQualifier == AceQualifier.AccessAllowed && (unchecked((uint)ace.AccessMask) & writes) != 0 && !Trusted(ace.SecurityIdentifier)) { throw new IOException("UntrustedWriter"); }
+            if (ace.AceQualifier == AceQualifier.AccessAllowed && (unchecked((uint)ace.AccessMask) & disallowedAccess) != 0 && !Trusted(ace.SecurityIdentifier)) { throw new IOException("UntrustedWriter"); }
         }
     }
     internal static bool Component(string part) => part.Length is > 0 and <= 255 && part is not "." and not ".." &&

@@ -104,4 +104,31 @@ public sealed class MaintenanceCoverageIntegrationTests
         Assert.AreEqual(0L, model.CleanupTotals.Deleted);
         Assert.AreEqual("Còn ứng viên chưa yêu cầu xử lý", model.CleanupCoverageBrief);
     }
+
+    [TestMethod]
+    public void ExpiredCurrentPartRequiresFreshScanEvenWhenItsCursorHasUnreadEntries()
+    {
+        using var model = new MaintenanceViewModel();
+        var row = model.CleanupGroups.Single(group => group.Kind == CleanupKind.UserTemp);
+        // A not-yet-read cursor needs no filesystem access; HasMore is its held
+        // traversal state, independent of the supplied current-part counters.
+        row.ScanCursors.Add(new(SafeCleaner.ManualTempGroup, @"Q:\SuppliedFixture\Temp", true));
+        Assert.IsTrue(row.HasMore);
+        model.ApplyCleanupPart(row, new(new(row.Name, 3, 30, 3, 30, 0, true, ""),
+            Enumerable.Range(0, 3).Select(index => new MaintenanceFile(SafeCleaner.ManualTempGroup, $"{index}.tmp", 10, DateTimeOffset.UtcNow)).ToArray()));
+        var report = new CleanupRunReport([new(row.Kind, row.Name, 2, 1)]);
+        report.Start(0);
+        report.AdmissionStopped(0, CleanupQueueAdmission.Expired);
+        model.CompleteCleanupCoverage(report, [row.Kind]);
+        Assert.AreEqual("Cần quét lại", row.State);
+        Assert.IsTrue(row.HasMore);
+        Assert.AreEqual(3L, model.CleanupTotals.ApprovedNotRun);
+        Assert.AreEqual(0L, model.CleanupTotals.Failed);
+        Assert.AreEqual(0L, model.CleanupTotals.Deleted);
+        StringAssert.Contains(row.Details, "Ứng viên còn cần xem lại: 3");
+        StringAssert.Contains(row.Details, "Quét lại toàn bộ");
+        StringAssert.Contains(row.Details, "Quét tiếp chỉ đọc phần chưa quét");
+        Assert.IsFalse(row.Ready);
+        Assert.IsEmpty(row.Candidates);
+    }
 }

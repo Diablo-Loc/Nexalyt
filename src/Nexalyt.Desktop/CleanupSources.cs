@@ -1,4 +1,5 @@
 using System.IO;
+using Microsoft.Win32;
 
 namespace Nexalyt.Desktop;
 
@@ -10,20 +11,73 @@ internal static class CleanupSources
     internal static bool IsGroup(string group) => group is ConfiguredTemp or CrashDumps || BrowserCleanupSources.IsGroup(group);
     internal static string Root(string group) => group switch
     {
-        ConfiguredTemp => ValidateConfiguredTemp(Path.GetTempPath(),
-            Path.GetDirectoryName(Environment.SystemDirectory)!,
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            [Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
-             Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")]),
+        ConfiguredTemp => ConfiguredTempRoot(),
         CrashDumps => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps"),
         _ when BrowserCleanupSources.IsGroup(group) => BrowserCleanupSources.Root(group),
         _ => throw new IOException("CleanupSourceNotAllowed")
     };
+    private static string ConfiguredTempRoot()
+    {
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var downloads = CurrentDownloadsProtection(profile);
+        return ValidateConfiguredTemp(Path.GetTempPath(), Path.GetDirectoryName(Environment.SystemDirectory)!, profile,
+            [Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+             Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), .. downloads]);
+    }
+    private static IReadOnlyList<string> CurrentDownloadsProtection(string profile)
+    {
+        // This fixed read only adds exclusions. It never supplies a cleanup root.
+        const string keyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders";
+        const string valueName = "{374DE290-123F-4565-9164-39C4925E467B}";
+        try
+        {
+            using var account = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+            using var key = account.OpenSubKey(keyPath, writable: false) ?? throw new IOException("ConfiguredTempProtectionUnavailable");
+            return DownloadsProtection(key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames),
+                key.GetValueKind(valueName), profile, path => MaintenanceInspection.RequirePlainPath(path));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+        { throw new IOException("ConfiguredTempProtectionUnavailable", error); }
+    }
+    // Raw values and the metadata check are supplied in tests: no registry lookup,
+    // profile resolution or filesystem probe is needed to exercise this policy.
+    internal static IReadOnlyList<string> DownloadsProtection(object? raw, RegistryValueKind kind, string profile, Action<string> inspectProtection)
+    {
+        try
+        {
+            if (raw is not string value || kind is not (RegistryValueKind.String or RegistryValueKind.ExpandString))
+            { throw new IOException("ConfiguredTempProtectionUnavailable"); }
+            var account = ProtectionPath(profile);
+            const string userProfile = "%USERPROFILE%";
+            if (kind == RegistryValueKind.ExpandString && value.StartsWith(userProfile, StringComparison.OrdinalIgnoreCase) &&
+                (value.Length == userProfile.Length || value[userProfile.Length] == '\\'))
+            { value = account + value[userProfile.Length..]; }
+            var actual = ProtectionPath(value);
+            var locations = new[] { Path.Combine(account, "Downloads"), actual }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            foreach (var location in locations) { inspectProtection(location); }
+            return Array.AsReadOnly(locations);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+        { throw new IOException("ConfiguredTempProtectionUnavailable", error); }
+    }
+    private static string ProtectionPath(string path)
+    {
+        // Check raw aliases before GetFullPath: .NET may otherwise query the
+        // filesystem to expand an 8.3 name, and may leave an unresolved alias.
+        if (path.Length is < 3 or > 2048 || !char.IsAsciiLetter(path[0]) || path[1..3] != ":\\" ||
+            path.Any(char.IsControl) || path.Contains('~', StringComparison.Ordinal) || path.Contains('%', StringComparison.Ordinal) ||
+            path[3..].Split('\\', StringSplitOptions.RemoveEmptyEntries).Any(part => !CleanerFileAccess.Component(part)))
+        { throw new IOException("ConfiguredTempProtectionUnavailable"); }
+        var canonical = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (canonical.Length > 2048) { throw new IOException("ConfiguredTempProtectionUnavailable"); }
+        return canonical;
+    }
     internal static string ValidateConfiguredTemp(string path, string windows, string profile, IReadOnlyList<string> protectedTrees)
     {
+        if (path.Contains('~', StringComparison.Ordinal) || windows.Contains('~', StringComparison.Ordinal) || profile.Contains('~', StringComparison.Ordinal) ||
+            protectedTrees.Any(tree => tree.Contains('~', StringComparison.Ordinal))) { throw new IOException("ConfiguredTempUnrecognized"); }
         if (!Path.IsPathFullyQualified(path)) { throw new IOException("ConfiguredTempNotLocal"); }
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         static bool TempName(string value) => value.Equals("Temp", StringComparison.OrdinalIgnoreCase) || value.Equals("Tmp", StringComparison.OrdinalIgnoreCase);
@@ -32,9 +86,13 @@ internal static class CleanupSources
         if (root.Length < 4 || !char.IsAsciiLetter(root[0]) || root[1..3] != ":\\" || root.Length > 2048 ||
             !TempName(leaf) && !sessionTemp)
         { throw new IOException("ConfiguredTempUnrecognized"); }
-        static bool Under(string child, string parent) => !string.IsNullOrEmpty(parent) &&
-            (child.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(parent)), StringComparison.OrdinalIgnoreCase) ||
-             child.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(parent)) + "\\", StringComparison.OrdinalIgnoreCase));
+        static bool Under(string child, string parent)
+        {
+            if (string.IsNullOrEmpty(parent)) { return false; }
+            var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(parent));
+            return child.Equals(directory, StringComparison.OrdinalIgnoreCase) ||
+                child.StartsWith(Path.EndsInDirectorySeparator(directory) ? directory : directory + "\\", StringComparison.OrdinalIgnoreCase);
+        }
         var protectedNames = new[] { ".git", ".ssh", ".aws", ".codex" };
         if (root.Split('\\').Any(part => part.Contains("Nexalyt", StringComparison.OrdinalIgnoreCase) || protectedNames.Contains(part, StringComparer.OrdinalIgnoreCase)) ||
             Under(root, windows) || root.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(profile)), StringComparison.OrdinalIgnoreCase) ||
@@ -43,8 +101,13 @@ internal static class CleanupSources
     }
     internal static bool SeparateTempSource(string configured, string accountTemp, string windowsTemp)
     {
-        static string Canonical(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        static bool Under(string child, string parent) => child.Equals(parent, StringComparison.OrdinalIgnoreCase) || child.StartsWith(parent + "\\", StringComparison.OrdinalIgnoreCase);
+        static string Canonical(string path)
+        {
+            if (path.Contains('~', StringComparison.Ordinal)) { throw new IOException("ConfiguredTempUnrecognized"); }
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        static bool Under(string child, string parent) => child.Equals(parent, StringComparison.OrdinalIgnoreCase) ||
+            child.StartsWith(Path.EndsInDirectorySeparator(parent) ? parent : parent + "\\", StringComparison.OrdinalIgnoreCase);
         var source = Canonical(configured);
         return new[] { Canonical(accountTemp), Canonical(windowsTemp) }.All(existing => !Under(source, existing) && !Under(existing, source));
     }

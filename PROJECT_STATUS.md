@@ -1,5 +1,55 @@
 # Nexalyt — current progress
 
+## Cleanup effectiveness re-audit · 05/12/2026
+
+Reopened Cleanup on the owner's request to distinguish useful cleaning from
+unnecessary blocking. Found and reproduced a real ACL false positive before
+changing production: two owned fixture files shared only for Read/ReadAndExecute
+were rejected as untrusted writers (0 targets instead of 2). The old private-data
+mask had also been used for ordinary cleanup targets. Cleanup now rejects every
+mutation right while permitting pure readers; journal, lock and recovery data keep
+their existing confidentiality mask. Owner trust, standard token, held paths,
+exclusive deletion, identity/time/size/link/attribute checks remain unchanged.
+
+Recognized NVIDIA inventory now accepts up to 5,000 candidates per bounded part,
+instead of imposing the 40-file journal limit on the whole inventory. Owned
+83-file fixtures pass through one part and three separately verified journals.
+The 5,000-entry/256-directory/12-second scan limits, shader layouts/24-hour age,
+four-level shader depth and 40-file deletion plans remain. Optional browser,
+shader and dump roots never observed and absent are distinct from denied or
+disappearing sources; actual gaps still stay incomplete.
+
+Each nonempty queued plan is checked again before starting. Typed pre-effect
+expiry/single-use rejection keeps untouched work pending, rather than inventing
+uncertain effects. It requires a full rescan and fresh review; there is no renewal
+or automatic retry. Retained-only batches do not expire deletion authority because
+they request no deletion; the overall confirmation and every real target batch
+still expire. Pending candidate counts include preview-rejected candidates and
+are labelled as needing review, not all described as approved targets.
+
+Configured TEMP additionally excludes registered relocated Downloads. One fixed
+read-only HKCU value only adds exclusions; missing/ambiguous protection blocks
+that extra TEMP source, not ordinary account/Windows Temp. Raw short aliases are
+rejected before normalization, and the drive-root containment case is covered.
+No new deletion category, native import, trusted SID, permission repair, service
+change or security exemption was added. New registry/protection tests use supplied
+values and metadata callbacks, never the host's registry or personal folders.
+
+Release build passed with zero warnings/errors; focused validation passed 168/168.
+The final explicitly headless safe gate passed 1,351/1,351, 408-file source
+preflight, 42 boundary rejection regressions, eight lifecycle receipt cases,
+website checks and 27 packaging fixtures. The real Power Plan mutation and the
+six named visible-window methods (seven cases) remain outside this filter, not
+silently passed. Final broad evidence is artifacts/cleanup-efficacy-headless-gate-02.log
+and artifacts/test-results/cleanup-efficacy-headless-02.trx.
+Evidence: artifacts/cleanup-permission-red.log, cleanup-efficacy-build-02.log and
+cleanup-efficacy-focused-02.log with matching TRX. The first broad run retained its
+1 obsolete exact-exception expectation failure (1,349/1,350 passed); that assertion
+now checks the specific single-use rejection. No failing evidence was replaced.
+This turn does not claim a fresh interactive UI review, real-data deletion,
+servicing efficacy, installed-build acceptance or second-machine qualification.
+No product package, push or publication was requested or performed.
+
 ## Cleanup v1 direct UI closeout · 05/12/2026
 
 Owner now permits Computer Use to decide whether Cleanup can be frozen before

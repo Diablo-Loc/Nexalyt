@@ -1,5 +1,39 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Cleanup effectiveness follow-through · 2026-12-05
+
+Owner reopened the freeze to check actual removability and unnecessary blocking.
+The reproduced Read/RX ACL false positive is corrected using separate cleanup
+mutation and private-data policies. Owned fixtures prove the positive delete and
+receipt path; independent rights cases preserve rejection of all mutation bits,
+untrusted owners and unsupported descriptors. Private journals/recovery reject
+additional readers as before. No existing user ACL was changed.
+
+Recognized shader inventory uses the existing 5,000-candidate part while keeping
+40-file plans, fixed layouts, ages, depth and time/entry/directory limits. Missing
+optional roots are not confused with denied or disappearing sources. Queue expiry
+is checked per nonempty batch and typed pre-effect rejection reports untouched
+work accurately; overall consent still expires and no timestamp is renewed.
+Both review and execution ignore age only for batches requesting zero deletions.
+Pending work requires a full rescan; Scan next remains the unread traversal tail.
+
+Configured TEMP protection adds the registered Downloads location and rejects raw
+short aliases before normalization. The fixed HKCU read adds only exclusions and
+fails closed for the extra configured source; standard Temp stays independent.
+References: [Microsoft file rights](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants),
+[generic rights](https://learn.microsoft.com/en-us/windows/win32/secauthz/generic-access-rights),
+[Downloads registration](https://learn.microsoft.com/en-us/troubleshoot/windows-client/shell-experience/change-personal-folder-location-fails).
+The registry is not a new deletion source and is never written by this change.
+
+Focused validation: 168/168, final headless safe scope: 1,351/1,351, zero-warning
+Release build, 408-file source preflight and 27 packaging fixtures. Real Power
+Plan mutation and six named visible-window methods (seven cases) stay excluded.
+Full evidence and the
+retained red/initial broad-run failure are recorded in
+[current status](../../PROJECT_STATUS.md). This turn uses owned/supplied fixtures,
+not another real scan/deletion/servicing or UI session. Cleanup retains deliberate
+unsupported-source and safety limits; it cannot certify every file called junk.
+
 ## Direct Cleanup UI review · 2026-12-05
 
 Owner now permits Computer Use. The normal Explorer-launched current development

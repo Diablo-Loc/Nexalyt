@@ -136,7 +136,7 @@ public sealed class MaintenanceOptionsTests
             Assert.AreEqual(0, result.Deleted); Assert.AreEqual(1, result.Skipped); Assert.AreEqual("Partial", result.State);
             CollectionAssert.AreEqual(firstHash, SHA256.HashData(File.ReadAllBytes(Path.Combine(first, name))));
             CollectionAssert.AreEqual(otherHash, SHA256.HashData(File.ReadAllBytes(Path.Combine(other, name))));
-            Assert.ThrowsExactly<IOException>(() => SafeCleaner.ExecuteCore(plan, Path.Combine(root, "ledger"), _ => first, CancellationToken.None));
+            Assert.AreEqual(CleanerPreEffectRejectionReason.AlreadyUsed, Assert.ThrowsExactly<CleanerPreEffectRejectionException>(() => SafeCleaner.ExecuteCore(plan, Path.Combine(root, "ledger"), _ => first, CancellationToken.None)).Reason);
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }

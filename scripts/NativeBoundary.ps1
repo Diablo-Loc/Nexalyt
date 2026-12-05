@@ -120,15 +120,21 @@ function Assert-NexalytNativeSource {
     # reparse, single-use/expiry and durable journal checks remain in force.
     # Direct UI closeout: distinguish source/leaf failures with authored codes;
     # no added trusted writer/SID, permission repair or native flag change.
+    # Efficacy re-audit: cleanup targets reject mutation rights, not read-only
+    # sharing; private journal/recovery retain the original confidentiality mask.
+    # Typed pre-effect rejection preserves expiry/single-use and pending work.
+    # Fixed HKCU Downloads read only adds exclusions for configured TEMP;
+    # ambiguous/redirected protection and raw short aliases cannot authorize it.
+    # No trusted SID, native import, deletion source or Windows setting added.
     $cleanerPins = @{
-        'src/Nexalyt.Desktop/CleanupSources.cs' = '8EA83877EC3910ADED9C808DC24CB6D44A9F69526E3918E7F20EFB2323A90659'
+        'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = 'D3C3A4793D7FF745FAE3710D513FFF07A7068BC2BFA05B586A0C0549E47BDE48'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '060B69B01AADDBEB5E953BA67E5899092B6BA03C1E857B2E95AFB9E3C1A78A74'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '183A1E331E07A008539DFB7B95B9ADF510C387E9D84585BE8B8B8C73F7B074C3'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '0F2EAD355E9A2E5B540F045B24E0E0D028C6516C5551E6952B9DAFC98625D106'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '557C94B0C486220BFDC23CF9DF7EB4B94F07E6D9E3A7751CB878149F2516D50D'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'DFFBABC9E11775B4F15CB5C7ECE4889E11FB5F4324420AC0298A9A64E1A13743'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

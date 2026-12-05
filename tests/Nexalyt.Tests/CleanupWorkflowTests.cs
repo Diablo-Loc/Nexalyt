@@ -64,6 +64,110 @@ public sealed class CleanupWorkflowTests
     }
 
     [TestMethod]
+    public async Task ShaderInventoryCanApproveMoreThanOneJournalWithoutRepeatingTheWholeWorkflow()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            for (var index = 0; index < 83; index++)
+            {
+                var path = Path.Combine(root, $"{index:x16}.bin"); File.WriteAllBytes(path, [71]);
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-2));
+            }
+            using var model = new MaintenanceViewModel();
+            var group = model.CleanupGroups.Single(row => row.Kind == CleanupKind.Shader);
+            group.ScanCursors.Add(new("NVIDIA DXCache", root, manual: false));
+            // Continuation uses only this supplied owned cursor; it must never
+            // discover vendor folders or query unrelated real cleanup sources.
+            await model.ScanCleanupAsync(true);
+            Assert.AreEqual(1L, group.CurrentPart); Assert.HasCount(83, group.Candidates); Assert.IsFalse(group.HasMore);
+            Assert.IsTrue(model.CleanupGroups.Where(row => row.Kind != group.Kind).All(row => row.At == default));
+            var plans = group.Candidates.Chunk(SafeCleaner.MaximumSelected).Select(batch => SafeCleaner.PreviewCore(batch, true, _ => root)).ToArray();
+            Assert.HasCount(3, plans); Assert.IsTrue(plans.All(plan => plan.Shader && plan.Targets.Count <= SafeCleaner.MaximumSelected));
+            Assert.AreEqual(83, plans.Sum(plan => plan.Targets.Count));
+            var deleted = 0;
+            foreach (var plan in plans)
+            {
+                var result = SafeCleaner.ExecuteCore(plan, Path.Combine(root, "Nexalyt-owned-ledger"), _ => root, CancellationToken.None);
+                Assert.IsTrue(result.JournalVerified); Assert.AreEqual(0, result.Failed); deleted += result.Deleted;
+            }
+            Assert.AreEqual(83, deleted); Assert.IsEmpty(Directory.GetFiles(root, "*.bin"));
+            Assert.HasCount(3, MaintenanceJournal.Read(Path.Combine(root, "Nexalyt-owned-ledger")));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void QueueAdmissionPreservesTheFiveMinuteAndSingleUseGuardsWithSuppliedTimes()
+    {
+        var at = new DateTimeOffset(2026, 12, 5, 1, 0, 0, TimeSpan.Zero);
+        Assert.AreEqual(CleanupQueueAdmission.Ready, MaintenanceViewModel.QueueAdmission(at, 0, at));
+        Assert.AreEqual(CleanupQueueAdmission.Ready, MaintenanceViewModel.QueueAdmission(at, 0, at.AddMinutes(5)));
+        Assert.AreEqual(CleanupQueueAdmission.Expired, MaintenanceViewModel.QueueAdmission(at, 0, at.AddMinutes(5).AddTicks(1)));
+        Assert.AreEqual(CleanupQueueAdmission.Expired, MaintenanceViewModel.QueueAdmission(at, 0, at.AddTicks(-1)));
+        Assert.AreEqual(CleanupQueueAdmission.AlreadyUsed, MaintenanceViewModel.QueueAdmission(at, 1, at));
+        Assert.AreEqual(CleanupQueueAdmission.AlreadyUsed, MaintenanceViewModel.QueueAdmission(at, 1, at.AddMinutes(6)));
+    }
+
+    [TestMethod]
+    public void DeadlineAfterAnEarlierBatchKeepsUnstartedApprovedWorkPendingAndRequiresAFreshScan()
+    {
+        var at = new DateTimeOffset(2026, 12, 5, 1, 0, 0, TimeSpan.Zero);
+        var report = new CleanupRunReport([
+            new(CleanupKind.Shader, "NVIDIA Shader Cache", 40),
+            new(CleanupKind.Shader, "NVIDIA Shader Cache", 40, 2),
+            new(CleanupKind.Shader, "NVIDIA Shader Cache", 3)
+        ]);
+        Assert.AreEqual(CleanupQueueAdmission.Ready, MaintenanceViewModel.QueueAdmission(at, 0, at.AddMinutes(4)));
+        report.Start(0); report.FileFinished(0, new(40, 0, 0, 40, 163840, null, true, "Completed", "owned first-batch receipt"));
+        var next = MaintenanceViewModel.QueueAdmission(at, 0, at.AddMinutes(6));
+        report.AdmissionStopped(1, next); report.Interrupted("must not turn an unstarted batch into uncertain effects");
+        Assert.IsTrue(report.NeedsFreshScan); Assert.IsTrue(report.HasPending);
+        Assert.AreEqual(new CleanupPartEffects(40, 40, 0, 0, 45), report.Effects(CleanupKind.Shader));
+        StringAssert.Contains(report.Summary, "hết hạn"); StringAssert.Contains(report.Summary, "Quét lại toàn bộ");
+        StringAssert.Contains(report.Summary, "lỗi/chưa xác minh 0");
+        StringAssert.Contains(report.Details, "2 lô chưa thực hiện (43 tệp trong xem trước)");
+        StringAssert.Contains(report.Details, "owned first-batch receipt");
+        Assert.IsFalse(report.Details.Contains("Nhật ký/tác động chưa xác minh", StringComparison.Ordinal));
+        Assert.IsFalse(report.Details.Contains("must not turn", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void RejectionImmediatelyBeforeExecutionDoesNotClaimUnknownEffectsOrADeletionJournal()
+    {
+        foreach (var reason in new[] { CleanupQueueAdmission.Expired, CleanupQueueAdmission.AlreadyUsed, CleanupQueueAdmission.InvalidPlan })
+        {
+            var report = new CleanupRunReport([new(CleanupKind.UserTemp, "Temp tài khoản", 2, 1)]);
+            report.Start(0); report.AdmissionStopped(0, reason);
+            Assert.AreEqual(new CleanupPartEffects(0, 0, 0, 0, 3), report.Effects(CleanupKind.UserTemp));
+            StringAssert.Contains(report.Brief, "Chưa hoàn tất"); StringAssert.Contains(report.Summary, "Quét lại toàn bộ");
+            StringAssert.Contains(report.Details, "Chưa có tác động được yêu cầu");
+            Assert.IsFalse(report.Details.Contains("Nhật ký các lô đã thực hiện được xác nhận", StringComparison.Ordinal));
+            Assert.IsFalse(report.Details.Contains("Nhật ký/tác động chưa xác minh", StringComparison.Ordinal));
+        }
+    }
+
+    [TestMethod]
+    public void RetainedOnlyBatchesCannotExpireAStillCurrentDeletionReview()
+    {
+        var live = SuppliedPreview(1);
+        var empty = new CleanerPlan([], ["supplied-retained.data: giữ lại"], false, manualTemp: true);
+        var timestamp = typeof(CleanerPlan).GetProperty(nameof(CleanerPlan.At), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        timestamp.SetValue(empty, DateTimeOffset.UtcNow.AddMinutes(-6));
+        var preview = live with { Files = [empty, .. live.Files], FileGroups = new Dictionary<Guid, CleanupKind>(live.FileGroups) { [empty.Id] = CleanupKind.UserTemp } };
+        Assert.IsTrue(preview.HasCurrentAuthority(DateTimeOffset.UtcNow));
+        var approved = new CleanupReviewDraft(preview).Approve();
+        Assert.AreEqual(1, approved.Files.Sum(plan => plan.Targets.Count));
+        Assert.AreSame(empty, approved.Files[0]);
+        var expiredOverall = preview with { At = DateTimeOffset.UtcNow.AddMinutes(-6) };
+        Assert.IsFalse(expiredOverall.HasCurrentAuthority(DateTimeOffset.UtcNow));
+        timestamp.SetValue(live.Files[0], DateTimeOffset.UtcNow.AddMinutes(-6));
+        Assert.IsFalse(preview.HasCurrentAuthority(DateTimeOffset.UtcNow));
+        Assert.ThrowsExactly<IOException>(() => new CleanupReviewDraft(preview).Approve());
+        Assert.AreEqual(0, live.Files[0].Used);
+    }
+
+    [TestMethod]
     public void FileReviewExcludesExactTargetsAcrossBatchesAndPreservesOriginalAge()
     {
         var source = SuppliedPreview(); var draft = new CleanupReviewDraft(source);

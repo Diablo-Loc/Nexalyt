@@ -35,7 +35,7 @@ internal sealed class CleanupReviewDraft
     internal CleanupPreview Approve()
     {
         var now = DateTimeOffset.UtcNow;
-        if (_approved || !CanApprove || now - _preview.At > TimeSpan.FromMinutes(5) || _preview.At > now || _preview.Files.Any(plan => plan.Used != 0 || now - plan.At > TimeSpan.FromMinutes(5) || plan.At > now)) { throw new System.IO.IOException("CleanupReviewExpiredOrEmpty"); }
+        if (_approved || !CanApprove || !_preview.HasCurrentAuthority(now)) { throw new System.IO.IOException("CleanupReviewExpiredOrEmpty"); }
         _approved = true;
         var files = new List<CleanerPlan>(); var groups = new Dictionary<Guid, CleanupKind>(); var withheld = new List<CleanupWithheld>();
         for (var index = 0; index < _preview.Files.Count; index++)

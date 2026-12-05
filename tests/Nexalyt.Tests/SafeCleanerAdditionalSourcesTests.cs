@@ -65,7 +65,7 @@ public sealed class SafeCleanerAdditionalSourcesTests
             Assert.AreEqual("Skipped", history[0].State); Assert.AreEqual(SafeCleaner.BrowserMustClose, history[0].Evidence);
             var records = MaintenanceJournal.ReadRecords(journalRoot, history[0].Action);
             CollectionAssert.AreEqual(BlockedReceiptStates, records.Select(record => record.State).ToArray());
-            Assert.ThrowsExactly<IOException>(() => SafeCleaner.ExecuteCore(plan, journalRoot, _ => root, CancellationToken.None, sourceBusy: _ => false));
+            Assert.AreEqual(CleanerPreEffectRejectionReason.AlreadyUsed, Assert.ThrowsExactly<CleanerPreEffectRejectionException>(() => SafeCleaner.ExecuteCore(plan, journalRoot, _ => root, CancellationToken.None, sourceBusy: _ => false)).Reason);
             Assert.IsTrue(File.Exists(cachePath)); Assert.IsTrue(File.Exists(tempPath));
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
@@ -176,7 +176,7 @@ public sealed class SafeCleanerAdditionalSourcesTests
             var preview = SafeCleaner.PreviewCore([row], false, _ => root, manualTemp: true, sourceBusy: NoBrowser);
             Assert.AreEqual(1, preview.Targets.Count);
             var forgedAuto = new CleanerPlan(preview.Targets, [], false, authority: "AutoTemp", manualTemp: true);
-            Assert.ThrowsExactly<IOException>(() => SafeCleaner.ExecuteCore(forgedAuto, Path.Combine(root, "denied-ledger"), _ => root, CancellationToken.None, sourceBusy: NoBrowser));
+            Assert.AreEqual(CleanerPreEffectRejectionReason.InvalidPlan, Assert.ThrowsExactly<CleanerPreEffectRejectionException>(() => SafeCleaner.ExecuteCore(forgedAuto, Path.Combine(root, "denied-ledger"), _ => root, CancellationToken.None, sourceBusy: NoBrowser)).Reason);
             Assert.IsFalse(Directory.Exists(Path.Combine(root, "denied-ledger")));
             Assert.IsTrue(File.Exists(Path.Combine(root, relative)));
             var result = SafeCleaner.ExecuteCore(preview, Path.Combine(root, "deep-ledger"), _ => root, CancellationToken.None, sourceBusy: NoBrowser);
@@ -231,7 +231,7 @@ public sealed class SafeCleanerAdditionalSourcesTests
             Assert.AreEqual("keep.data: Chưa mở hoặc xác minh được nguồn. Không mở được mục để kiểm tra; giữ nguyên mục này.", plan.Skipped[0]);
             Assert.IsFalse(Directory.Exists(missing));
             CollectionAssert.AreEqual(before, SHA256.HashData(File.ReadAllBytes(Path.Combine(root, keep.Name))));
-            Assert.ThrowsExactly<IOException>(() => SafeCleaner.ExecuteCore(plan, Path.Combine(root, "no-effects-ledger"), _ => missing, CancellationToken.None));
+            Assert.AreEqual(CleanerPreEffectRejectionReason.InvalidPlan, Assert.ThrowsExactly<CleanerPreEffectRejectionException>(() => SafeCleaner.ExecuteCore(plan, Path.Combine(root, "no-effects-ledger"), _ => missing, CancellationToken.None)).Reason);
             Assert.IsFalse(Directory.Exists(Path.Combine(root, "no-effects-ledger")));
         }
         finally { SafeCleanerTests.RemoveFixture(root); }

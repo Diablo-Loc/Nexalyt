@@ -8,6 +8,10 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class MaintenanceContinuationTests
 {
+    private static readonly (string Group, bool Manual)[] OptionalSources = [
+        ("NVIDIA DXCache", false), ("NVIDIA GLCache", false),
+        ("BrowserCache|Chrome|Default|Http", true), ("BrowserCache|Edge|Profile 1|Wasm", true),
+        (CleanupSources.CrashDumps, true)];
     private static MaintenanceScanCursor Cursor(string root) => new(SafeCleaner.ManualTempGroup, root, manual: true);
 
     [TestMethod]
@@ -92,6 +96,49 @@ public sealed class MaintenanceContinuationTests
             Assert.IsTrue(seen.Count >= 84, "Keeping earlier files must not hide later shader candidates.");
             Assert.IsTrue(cursor.Coverage.CandidateLimitReached); Assert.AreEqual((long)seen.Count, cursor.Coverage.EligibleFiles);
             Assert.HasCount(85, Directory.GetFiles(root));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void ShaderDefaultInventoryOffersEightyThreeOwnedFilesInThreeBoundedExecutablePlans()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            for (var index = 0; index < 83; index++)
+            { var path = Path.Combine(root, $"{index:x16}.bin"); File.WriteAllBytes(path, [71]); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-2)); }
+            using var cursor = new MaintenanceScanCursor("NVIDIA DXCache", root, manual: false);
+            var part = cursor.ReadNext(CancellationToken.None);
+            Assert.HasCount(83, part.Files); Assert.IsFalse(cursor.HasMore); Assert.IsFalse(part.Footprint.Partial);
+            Assert.IsFalse(cursor.Coverage.CandidateLimitReached); Assert.AreEqual(83L, cursor.Coverage.EligibleFiles);
+            var plans = part.Files.Chunk(SafeCleaner.MaximumSelected).Select(batch => SafeCleaner.PreviewCore(batch, true, _ => root)).ToArray();
+            Assert.HasCount(3, plans); Assert.IsTrue(plans.All(plan => plan.Targets.Count is > 0 and <= SafeCleaner.MaximumSelected));
+            Assert.AreEqual(83, plans.Sum(plan => plan.Targets.Count));
+            var ledger = Path.Combine(root, "Nexalyt-owned-ledger"); var deleted = 0;
+            foreach (var plan in plans)
+            {
+                var result = SafeCleaner.ExecuteCore(plan, ledger, _ => root, CancellationToken.None);
+                Assert.AreEqual("Completed", result.State, result.Details); Assert.IsTrue(result.JournalVerified); deleted += result.Deleted;
+            }
+            Assert.AreEqual(83, deleted); Assert.IsEmpty(Directory.GetFiles(root, "*.bin"));
+            Assert.HasCount(3, MaintenanceJournal.Read(ledger));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void LegacyTempDefaultCandidatePageStillStopsAtForty()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            for (var index = 0; index < 83; index++)
+            { var path = Path.Combine(root, $"owned-{index:D3}.tmp"); File.WriteAllBytes(path, [71]); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-10)); }
+            using var cursor = new MaintenanceScanCursor("Temp tài khoản", root, manual: false);
+            var part = cursor.ReadNext(CancellationToken.None);
+            Assert.HasCount(SafeCleaner.MaximumSelected, part.Files); Assert.IsTrue(cursor.HasMore);
+            Assert.IsTrue(cursor.Coverage.CandidateLimitReached); Assert.HasCount(83, Directory.GetFiles(root, "*.tmp"));
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
@@ -258,6 +305,10 @@ public sealed class MaintenanceContinuationTests
             Assert.HasCount(1, rows); Assert.IsNotNull(last); Assert.IsTrue(last.Footprint.Partial);
             Assert.AreEqual(1L, cursor.Coverage.ObservedFiles); Assert.AreEqual(2L, cursor.Coverage.ObservedBytes);
             Assert.AreEqual(1L, cursor.Coverage.Inaccessible); Assert.AreEqual(0L, cursor.Coverage.Linked);
+            using var optional = new MaintenanceScanCursor("BrowserCache|Chrome|Default|Http", restricted.FullName, manual: true);
+            var deniedOptional = optional.ReadNext(CancellationToken.None);
+            Assert.IsTrue(deniedOptional.Footprint.Partial); Assert.AreEqual(1L, optional.Coverage.Inaccessible);
+            Assert.IsFalse(optional.Coverage.OptionalAbsent, "An access denial must never become optional absence.");
         }
         finally
         {
@@ -302,8 +353,71 @@ public sealed class MaintenanceContinuationTests
             using var cursor = Cursor(Path.Combine(root, "missing-source"));
             var part = cursor.ReadNext(CancellationToken.None);
             Assert.IsFalse(cursor.HasMore); Assert.IsTrue(part.Footprint.Partial); Assert.IsEmpty(part.Files);
+            Assert.IsFalse(cursor.Coverage.OptionalAbsent);
             Assert.ThrowsExactly<ArgumentException>(() => new MaintenanceScanCursor("Unknown source", root, manual: true));
             Assert.ThrowsExactly<ArgumentException>(() => new MaintenanceScanCursor(SafeCleaner.ManualTempGroup, "relative", manual: true));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void OnlyInitiallyMissingFixedOptionalSourcesAreRecognizedAbsentWithoutAGap()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            foreach (var source in OptionalSources)
+            {
+                using var cursor = new MaintenanceScanCursor(source.Group, Path.Combine(root, "missing-optional-source"), source.Manual);
+                var part = cursor.ReadNext(CancellationToken.None);
+                Assert.IsTrue(cursor.Coverage.OptionalAbsent, source.Group); Assert.IsFalse(cursor.HasMore);
+                Assert.IsFalse(part.Footprint.Partial); Assert.AreEqual(0, part.Footprint.Skipped); Assert.IsEmpty(part.Files);
+                Assert.AreEqual(0L, cursor.Coverage.Inaccessible); Assert.AreEqual(0L, cursor.Coverage.ObservedFiles);
+                StringAssert.Contains(part.Footprint.State, "Nguồn tùy chọn chưa tồn tại");
+            }
+            using var windowsTemp = new MaintenanceScanCursor(SafeCleaner.WindowsTempGroup, Path.Combine(root, "missing-windows-temp"), manual: true);
+            var missing = windowsTemp.ReadNext(CancellationToken.None);
+            Assert.IsTrue(missing.Footprint.Partial); Assert.IsFalse(windowsTemp.Coverage.OptionalAbsent);
+            Assert.AreEqual(1L, windowsTemp.Coverage.Inaccessible);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void OptionalSourceThatDisappearsAfterReadingRemainsIncomplete()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var cache = Path.Combine(root, "owned-cache"); var moved = Path.Combine(root, "owned-cache-moved"); var renamed = false;
+        try
+        {
+            Directory.CreateDirectory(cache);
+            foreach (var name in new[] { "index", "data_0" })
+            { var path = Path.Combine(cache, name); File.WriteAllBytes(path, [71]); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-8)); }
+            using var cursor = new MaintenanceScanCursor("BrowserCache|Chrome|Default|Http", cache, manual: true);
+            Assert.HasCount(1, cursor.ReadNext(CancellationToken.None, maximumCandidates: 1).Files); Assert.IsTrue(cursor.HasMore);
+            Directory.Move(cache, moved); renamed = true;
+            var part = cursor.ReadNext(CancellationToken.None);
+            Assert.IsTrue(part.Footprint.Partial); Assert.IsFalse(cursor.Coverage.OptionalAbsent);
+            Assert.AreEqual(1L, cursor.Coverage.Inaccessible); Assert.AreEqual(1L, cursor.Coverage.ObservedFiles);
+            Assert.IsEmpty(part.Files); Assert.IsFalse(cursor.HasMore); Assert.HasCount(2, Directory.GetFiles(moved));
+        }
+        finally { if (renamed) { Directory.Move(moved, cache); } SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void OptionalChildThatDisappearsDuringTraversalRemainsIncomplete()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var child = Directory.CreateDirectory(Path.Combine(root, "index-dir")).FullName;
+            var file = Path.Combine(child, "the-real-index"); File.WriteAllBytes(file, [71]); File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-8));
+            using var cursor = new MaintenanceScanCursor("BrowserCache|Chrome|Default|Http", root, manual: true);
+            Assert.IsEmpty(cursor.ReadNext(CancellationToken.None, maximumEntries: 1, maximumDirectories: 1).Files);
+            Assert.IsTrue(cursor.HasMore);
+            File.Delete(file); Directory.Delete(child);
+            var part = cursor.ReadNext(CancellationToken.None);
+            Assert.IsTrue(part.Footprint.Partial); Assert.IsFalse(cursor.Coverage.OptionalAbsent);
+            Assert.AreEqual(1L, cursor.Coverage.Inaccessible); Assert.IsEmpty(part.Files); Assert.IsFalse(cursor.HasMore);
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }

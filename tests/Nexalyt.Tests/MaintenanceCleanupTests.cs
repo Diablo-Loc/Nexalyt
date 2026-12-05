@@ -31,7 +31,7 @@ public sealed class MaintenanceCleanupTests
                 Assert.IsTrue(File.Exists(Path.Combine(root, "changed.cache"))); Assert.IsTrue(File.Exists(Path.Combine(root, "locked.data")));
             }
             Assert.IsTrue(File.Exists(Path.Combine(root, "readonly.tmp"))); Assert.IsTrue(Directory.Exists(root));
-            Assert.ThrowsExactly<IOException>(() => SafeCleaner.ExecuteCore(plan, Path.Combine(root, "ledger"), _ => root, CancellationToken.None));
+            Assert.AreEqual(CleanerPreEffectRejectionReason.AlreadyUsed, Assert.ThrowsExactly<CleanerPreEffectRejectionException>(() => SafeCleaner.ExecuteCore(plan, Path.Combine(root, "ledger"), _ => root, CancellationToken.None)).Reason);
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
@@ -70,7 +70,7 @@ public sealed class MaintenanceCleanupTests
             Assert.ThrowsExactly<IOException>(() => SafeCleaner.PreviewCore(rows, true, _ => root, true));
             var preview = SafeCleaner.PreviewCore(rows, false, _ => root, true);
             var forged = new CleanerPlan(preview.Targets, [], false, authority: "AutoTemp", manualTemp: true);
-            Assert.ThrowsExactly<IOException>(() => SafeCleaner.ExecuteCore(forged, Path.Combine(root, "ledger"), _ => root, CancellationToken.None));
+            Assert.AreEqual(CleanerPreEffectRejectionReason.InvalidPlan, Assert.ThrowsExactly<CleanerPreEffectRejectionException>(() => SafeCleaner.ExecuteCore(forged, Path.Combine(root, "ledger"), _ => root, CancellationToken.None)).Reason);
             Assert.IsTrue(File.Exists(Path.Combine(root, "new.data")));
             Assert.IsFalse(AutoMaintenance.Candidate(SafeCleaner.ManualTempGroup, "new.data", 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, true));
         }

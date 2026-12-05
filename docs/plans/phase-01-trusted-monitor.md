@@ -1,5 +1,14 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Cleanup effectiveness follow-through · 2026-12-05
+
+The owner's re-audit found and corrected an ordinary-file read-only ACL false
+positive, unnecessarily small shader inventory and pre-effect queue reporting.
+Configured TEMP protection also covers registered relocated Downloads. Scope,
+owned-fixture evidence and retained limits are in [current status](../../PROJECT_STATUS.md)
+and the [maintenance plan](maintenance-in-app-20261203.md). No renewed sensor,
+installed-cleanup or release qualification follows from this work.
+
 ## Cleanup UI follow-through · 2026-12-05
 
 The owner's later Computer Use approval allowed a non-destructive direct review

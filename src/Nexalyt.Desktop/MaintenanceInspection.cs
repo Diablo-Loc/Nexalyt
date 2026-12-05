@@ -155,16 +155,18 @@ internal static class MaintenanceInspection
             .OrderByDescending(file => file.CanSelect)
             .ThenByDescending(file => file.Bytes).ToArray();
     internal static bool PlainEntry(FileAttributes attributes) => (attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device)) == 0;
-    internal static void RequirePlainPath(string path, Action<FileAttributes>? rejected = null)
+    internal static void RequirePlainPath(string path, Action<FileAttributes>? rejected = null, Action? sourcePresent = null)
     {
         if (!Path.IsPathFullyQualified(path)) { throw new IOException("Đường dẫn không hợp lệ."); }
-        for (var node = Path.GetFullPath(path); !string.IsNullOrEmpty(node); node = Path.GetDirectoryName(node))
+        var source = Path.GetFullPath(path);
+        for (var node = source; !string.IsNullOrEmpty(node); node = Path.GetDirectoryName(node))
         {
             try
             {
                 var attributes = File.GetAttributes(node);
                 if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
                 { rejected?.Invoke(attributes); throw new IOException("Đường dẫn chuyển hướng hoặc ngoại tuyến."); }
+                if (node == source) { sourcePresent?.Invoke(); }
             }
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }
@@ -184,6 +186,7 @@ internal sealed record CursorCoverage(long ObservedFiles, long ObservedBytes, lo
     internal bool CandidateLimitReached { get; init; }
     internal bool TimeLimitReached { get; init; }
     internal bool Interrupted { get; init; }
+    internal bool OptionalAbsent { get; init; }
 }
 
 // A single-consumer, fixed-source scan session. Keep only the DFS ancestor
@@ -203,10 +206,12 @@ internal sealed class MaintenanceScanCursor : IDisposable
     private readonly string _group;
     private readonly string _root;
     private readonly bool _manual;
+    private readonly bool _optionalSource;
     private readonly int _maximumDepth;
     private readonly Stack<Frame> _frames = new();
     private bool _disposed;
     private bool _incomplete;
+    private bool _sourceObserved, _optionalAbsent;
     private long _observedFiles, _observedBytes, _eligibleFiles, _ignoredFiles, _inaccessible, _linked, _offline, _depthLimited, _pathLimited, _unsupported;
     private bool _entryLimitReached, _directoryLimitReached, _candidateLimitReached, _timeLimitReached, _interrupted;
     internal bool HasMore => !_disposed && _frames.Count > 0;
@@ -214,7 +219,8 @@ internal sealed class MaintenanceScanCursor : IDisposable
     {
         EligibleFiles = _eligibleFiles, PathLimited = _pathLimited, Offline = _offline, Unsupported = _unsupported,
         EntryLimitReached = _entryLimitReached, DirectoryLimitReached = _directoryLimitReached,
-        CandidateLimitReached = _candidateLimitReached, TimeLimitReached = _timeLimitReached, Interrupted = _interrupted
+        CandidateLimitReached = _candidateLimitReached, TimeLimitReached = _timeLimitReached, Interrupted = _interrupted,
+        OptionalAbsent = _optionalAbsent
     };
     private static long Add(long current, long value = 1) => value > long.MaxValue - current ? long.MaxValue : current + value;
 
@@ -225,6 +231,7 @@ internal sealed class MaintenanceScanCursor : IDisposable
         { throw new ArgumentException("ScanSourceNotAllowed", nameof(group)); }
         if (!Path.IsPathFullyQualified(root)) { throw new ArgumentException("AbsoluteScanRootRequired", nameof(root)); }
         _group = group; _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)); _manual = manual;
+        _optionalSource = group is "NVIDIA DXCache" or "NVIDIA GLCache" or CleanupSources.CrashDumps || BrowserCleanupSources.IsGroup(group);
         if (_root.Length > 2048) { throw new IOException("ScanRootExceedsHeldPathBound"); }
         _maximumDepth = manual ? CleanerFileAccess.MaximumManualComponents - 1 : MaintenanceInspection.MaximumDepth;
         _frames.Push(new(_root, 0));
@@ -242,7 +249,8 @@ internal sealed class MaintenanceScanCursor : IDisposable
             if (maximumCandidates is < 1 or > SafeCleaner.MaximumManual) { throw new ArgumentOutOfRangeException(nameof(maximumCandidates)); }
         }
         catch { Dispose(); throw; }
-        var candidateLimit = Math.Min(maximumCandidates, _manual ? SafeCleaner.MaximumManual : SafeCleaner.MaximumSelected);
+        var candidateLimit = Math.Min(maximumCandidates, _manual || _group is "NVIDIA DXCache" or "NVIDIA GLCache"
+            ? SafeCleaner.MaximumManual : SafeCleaner.MaximumSelected);
         var files = 0; var entries = 0; var directories = 0; var skipped = 0; var older = 0;
         long bytes = 0, olderBytes = 0; var partial = false;
         var rows = new List<MaintenanceFile>(Math.Min(candidateLimit, 128)); var now = DateTimeOffset.UtcNow; var timer = Stopwatch.StartNew();
@@ -274,14 +282,22 @@ internal sealed class MaintenanceScanCursor : IDisposable
                         classified = true;
                         if ((attributes & FileAttributes.ReparsePoint) != 0) { _linked = Add(_linked); }
                         if ((attributes & FileAttributes.Offline) != 0) { _offline = Add(_offline); }
-                    });
+                    }, frame.Depth == 0 && !_sourceObserved ? () => _sourceObserved = true : null);
                     if (frame.Pending is not null) { return true; }
                     frame.Entries ??= Directory.EnumerateFileSystemEntries(frame.Path, "*", new EnumerationOptions
                     { AttributesToSkip = 0, IgnoreInaccessible = false }).GetEnumerator();
                     if (frame.Entries.MoveNext()) { frame.Pending = frame.Entries.Current; return true; }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
-                { skipped++; partial = true; if (!classified) { _inaccessible = Add(_inaccessible); } }
+                {
+                    // Absence is expected only for a fixed optional root that has
+                    // never been observed. Do not downgrade denied, redirected or
+                    // disappearing sources/branches to an empty successful scan.
+                    if (!classified && _optionalSource && frame.Depth == 0 && !_sourceObserved &&
+                        error is FileNotFoundException or DirectoryNotFoundException)
+                    { _optionalAbsent = true; }
+                    else { skipped++; partial = true; if (!classified) { _inaccessible = Add(_inaccessible); } }
+                }
                 _frames.Pop().Dispose();
             }
             return false;
@@ -294,6 +310,7 @@ internal sealed class MaintenanceScanCursor : IDisposable
             var state = interrupted ? "Đã dừng quét · giữ kết quả đã đọc; quét lại phần chưa đọc."
                 : more ? "Còn phạm vi chưa đọc · có thể tiếp tục từ vị trí hiện tại."
                 : partial ? "Đã kết thúc phần quét · có mục giữ lại hoặc ngoài phạm vi hỗ trợ."
+                : _optionalAbsent ? "Nguồn tùy chọn chưa tồn tại tại vị trí hỗ trợ; chưa có tệp để dọn."
                 : "Đã đọc hết phạm vi hỗ trợ; chưa xác nhận tệp an toàn để xóa.";
             return new(new(_group, files, bytes, older, olderBytes, skipped, partial, state), Array.AsReadOnly(rows.ToArray()));
         }

@@ -6,6 +6,13 @@ using System.Text;
 namespace Nexalyt.Desktop;
 
 internal sealed record CleanerTarget(string Group, string Name, string RootIdentity, CleanerFileAccess.Facts Facts);
+internal enum CleanerPreEffectRejectionReason { Expired, AlreadyUsed, InvalidPlan }
+// Only this preflight may use this exception: no journal or target was opened,
+// so the coordinator can keep the batch pending without inventing uncertain effects.
+internal sealed class CleanerPreEffectRejectionException(CleanerPreEffectRejectionReason reason) : IOException("Bản xem trước hết hạn/đã dùng hoặc không có mục hợp lệ. Hãy kiểm tra lại.")
+{
+    internal CleanerPreEffectRejectionReason Reason { get; } = reason;
+}
 internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnlyList<string> skipped, bool shader, string authority = "SelectedPreview", bool recoverFiles = false, bool manualTemp = false)
 {
     internal Guid Id { get; } = Guid.NewGuid();
@@ -159,10 +166,15 @@ internal static class SafeCleaner
     internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token) => ExecuteCore(plan, journalRoot, Root, token);
     internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null, Func<string, bool>? sourceBusy = null)
     {
-        if (Interlocked.Exchange(ref plan.Used, 1) != 0 || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5) || plan.At > DateTimeOffset.UtcNow || plan.Targets.Count == 0 || plan.Targets.Count > MaximumSelected ||
+        if (Interlocked.Exchange(ref plan.Used, 1) != 0)
+        { throw new CleanerPreEffectRejectionException(CleanerPreEffectRejectionReason.AlreadyUsed); }
+        var admittedAt = DateTimeOffset.UtcNow;
+        if (admittedAt - plan.At > TimeSpan.FromMinutes(5) || plan.At > admittedAt)
+        { throw new CleanerPreEffectRejectionException(CleanerPreEffectRejectionReason.Expired); }
+        if (plan.Targets.Count == 0 || plan.Targets.Count > MaximumSelected ||
             plan.ManualTemp && (plan.Authority != "SelectedPreview" || plan.Shader || plan.RecoverFiles || plan.Targets.Any(t => !IsManualGroup(t.Group))) ||
             !plan.ManualTemp && plan.Targets.Any(t => IsManualGroup(t.Group)))
-        { throw new IOException("Bản xem trước hết hạn/đã dùng hoặc không có mục hợp lệ. Hãy kiểm tra lại."); }
+        { throw new CleanerPreEffectRejectionException(CleanerPreEffectRejectionReason.InvalidPlan); }
         if (plan.Authority != "SelectedPreview" && !AutoMaintenance.ValidAuthority(plan.Authority)) { throw new IOException("CleanerAuthorityUnknown"); }
         var autoScope = plan.Authority == "SelectedPreview" ? null : AutoMaintenance.Load(journalRoot);
         if (autoScope is not null && (plan.Shader || plan.Targets.Sum(target => target.Facts.Length) > AutoMaintenance.MaximumBytes || plan.Targets.Any(target => !AutoMaintenance.Candidate(target.Group, target.Name, target.Facts.Length, DateTimeOffset.FromFileTime(target.Facts.Written), DateTimeOffset.UtcNow, autoScope.NestedTemp)))) { throw new IOException("AutoScopeExceeded"); }

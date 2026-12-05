@@ -45,6 +45,10 @@ internal sealed class CleanupGroup(CleanupKind kind, string name, string descrip
 }
 internal sealed record CleanupPreview(long Generation, DateTimeOffset At, IReadOnlyList<CleanerPlan> Files, RecycleSnapshot? Recycle, IReadOnlyList<WindowsRepairTask> SystemTasks, string Text)
 {
+    // Empty batches contain retained preview facts, not authority to delete.
+    // The overall confirmation and every nonempty batch still expire normally.
+    internal bool HasCurrentAuthority(DateTimeOffset now) => At <= now && now - At <= TimeSpan.FromMinutes(5) &&
+        Files.Where(plan => plan.Targets.Count > 0).All(plan => Volatile.Read(ref plan.Used) == 0 && plan.At <= now && now - plan.At <= TimeSpan.FromMinutes(5));
     internal IReadOnlyDictionary<Guid, CleanupKind> FileGroups { get; init; } = new System.Collections.ObjectModel.ReadOnlyDictionary<Guid, CleanupKind>(new Dictionary<Guid, CleanupKind>());
     internal IReadOnlyList<CleanupWithheld> Withheld { get; init; } = [];
     internal IReadOnlyDictionary<string, string> Locations { get; init; } = new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(new Dictionary<string, string>());
@@ -52,6 +56,7 @@ internal sealed record CleanupPreview(long Generation, DateTimeOffset At, IReadO
 internal sealed record CleanupWithheld(CleanupKind Kind, IReadOnlyList<string> Names, int EarlierSkipped);
 internal sealed record CleanupReportStep(CleanupKind Kind, string Name, int? Files = null, int PreviewSkipped = 0);
 internal sealed record CleanupPartEffects(long Deleted, long DeletedBytes, long Retained, long Failed, long ApprovedNotRun);
+internal enum CleanupQueueAdmission { Ready, Expired, AlreadyUsed, InvalidPlan }
 // Aggregates only reported effects. Unstarted work, interrupted work and system
 // tasks without verified byte counts remain separate from confirmed file totals.
 internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
@@ -60,6 +65,7 @@ internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
     private readonly CleanupReportStep[] _steps = steps.ToArray();
     private readonly List<Entry> _entries = [];
     private int? _active;
+    private CleanupQueueAdmission? _admissionStop;
     internal void Start(int step) => _active = step;
     internal void FileFinished(int step, CleanerResult result) { _entries.Add(new(step, result, result.State, result.State + " · " + result.Summary + "\n" + result.Details)); _active = null; }
     internal void ExternalFinished(int step, string state, string details) { _entries.Add(new(step, null, state, details)); _active = null; }
@@ -72,6 +78,22 @@ internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
     {
         if (_active is { } index) { _entries.Add(new(index, null, "Unverified", details, true)); _active = null; }
     }
+    // Admission failed before any effects or journal were started. Keep this
+    // batch pending rather than attributing unknown effects to untouched files.
+    internal void AdmissionStopped(int step, CleanupQueueAdmission reason)
+    {
+        if (reason is not (CleanupQueueAdmission.Expired or CleanupQueueAdmission.AlreadyUsed or CleanupQueueAdmission.InvalidPlan) || step < 0 || step >= _steps.Length || !_steps[step].Files.HasValue || _entries.Any(entry => entry.Step == step) || _active is { } active && active != step)
+        { throw new InvalidOperationException("CleanupAdmissionStateRejected"); }
+        _active = null; _admissionStop = reason;
+    }
+    internal bool NeedsFreshScan => _admissionStop.HasValue;
+    private string AdmissionDetails(bool display) => Text(display, _admissionStop switch
+    {
+        CleanupQueueAdmission.Expired => "Bản xem trước của lô tiếp theo đã hết hạn; lô này chưa chạy. Quét lại toàn bộ để xem trước và xác nhận phần đã duyệt còn lại.",
+        CleanupQueueAdmission.AlreadyUsed => "Bản xem trước của lô tiếp theo đã được dùng; không chạy lại. Quét lại toàn bộ để xem trước và xác nhận phần còn lại.",
+        CleanupQueueAdmission.InvalidPlan => "Bản xem trước của lô tiếp theo không hợp lệ; lô này chưa chạy. Quét lại toàn bộ để kiểm tra phần còn lại.",
+        _ => ""
+    });
     private IEnumerable<int> Pending => Enumerable.Range(0, _steps.Length).Where(i => !_entries.Any(e => e.Step == i));
     private int PendingGroups => Pending.Select(i => _steps[i].Kind).Distinct().Count();
     internal bool HasPending => PendingGroups > 0;
@@ -103,7 +125,7 @@ internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
         var brief = Format(display, _steps.Any(step => !step.Files.HasValue)
             ? "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2} · Có tác vụ Windows chưa xác minh"
             : "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2}", Count(Deleted), Count(Kept), Count(Failed));
-        return _entries.Any(entry => entry.State is "Blocked" or "Cancelled") || _entries.Count > 0 && HasPending
+        return _entries.Any(entry => entry.State is "Blocked" or "Cancelled") || HasPending
             ? Format(display, "{0} · Chưa hoàn tất · Xem kết quả", brief) : brief;
     }
     private static string Text(bool display, string value) => display ? UiText.Translate(value) : value;
@@ -125,6 +147,7 @@ internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
         if (HasUnverifiedJournal) { notes.Add(Text(display, "Có tác động/nhật ký chưa xác minh; xem chi tiết trước khi tiếp tục.")); }
         if (_entries.Any(e => e.State == "Cancelled")) { notes.Add(Text(display, "Đã hủy; các mục chưa xử lý được giữ lại.")); }
         if (PendingGroups > 0) { notes.Add(Format(display, "Còn {0} nhóm chưa thực hiện hết.", PendingGroups)); }
+        if (NeedsFreshScan) { notes.Add(AdmissionDetails(display)); }
         if (notes.Count > 0) { extra += "\n" + string.Join(' ', notes); }
         return files + extra;
     }
@@ -150,7 +173,7 @@ internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
     }
     internal string Details => BuildDetails(false);
     internal string DisplayDetails => BuildDetails(true);
-    private string BuildDetails(bool display) => string.Join("\n", _steps.Select(s => s.Kind).Distinct().Select(kind => GroupSummary(kind, display))) + "\n\n" +
+    private string BuildDetails(bool display) => (NeedsFreshScan ? AdmissionDetails(display) + "\n\n" : "") + string.Join("\n", _steps.Select(s => s.Kind).Distinct().Select(kind => GroupSummary(kind, display))) + "\n\n" +
         (display && _entries.Count > 0 ? Text(true, "Nhật ký gốc (giữ nguyên)") + "\n\n" : "") +
         string.Join("\n\n", _entries.Select(entry => Format(display, "{0} · bước {1}/{2}", Text(display, _steps[entry.Step].Name), entry.Step + 1, _steps.Length) + "\n" + entry.Details)) +
         (PendingGroups == 0 ? "" : "\n\n" + Text(display, "Chưa thực hiện:") + "\n" + string.Join("\n", Pending.GroupBy(i => _steps[i].Kind).Select(group =>
@@ -194,7 +217,7 @@ internal sealed partial class MaintenanceViewModel
             Text("Phạm vi quét hiện tại"), Text(CleanupCoverageBrief),
             Format("Đã quan sát {0} tệp · {1}. Ứng viên theo chính sách: {2}.", totals.CursorObservedFiles, MaintenanceInspection.Size(totals.CursorObservedBytes), totals.Candidates),
             Format("Đã xóa xác nhận {0} tệp · {1}; giữ lại {2}; lỗi/chưa xác minh {3}.", totals.Deleted, MaintenanceInspection.Size(totals.DeletedBytes), totals.Retained, totals.Failed),
-            Format("Ứng viên chưa yêu cầu xử lý: {0}. Đã duyệt nhưng chưa chạy: {1}.", NotRequested(totals), totals.ApprovedNotRun),
+            Format("Ứng viên chưa yêu cầu xử lý: {0}. Ứng viên còn cần xem lại: {1}.", NotRequested(totals), totals.ApprovedNotRun),
             Format("Mục hoặc nhánh không đọc đủ: {0}. Số này không phải số tệp rác còn lại.", totals.ScanSkippedEntries),
             Text("Quét thủ công tới 64 cấp và giới hạn đường dẫn an toàn; mỗi phần vẫn có giới hạn thời gian và số mục. Không xóa thư mục, không theo liên kết, không đổi quyền."),
             Text("Phạm vi không bao gồm mọi dữ liệu ứng dụng hoặc đường dẫn tùy chỉnh. Mục chưa nhận diện không được coi là rác.")
@@ -334,7 +357,7 @@ internal sealed partial class MaintenanceViewModel
                 sources.Add(SafeCleaner.ManualTempGroup);
                 try
                 {
-                    var configured = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+                    var configured = Path.GetTempPath();
                     if (CleanupSources.SeparateTempSource(configured, SafeCleaner.Root(SafeCleaner.ManualTempGroup), SafeCleaner.Root(SafeCleaner.WindowsTempGroup))) { sources.Add(CleanupSources.ConfiguredTemp); }
                 }
                 catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException) { row.SourceIssues.Add("TEMP được cấu hình chưa xác minh; giữ nguyên."); }
@@ -357,7 +380,9 @@ internal sealed partial class MaintenanceViewModel
     private static MaintenanceScanPart ReadCleanupPart(CleanupGroup row, CancellationToken token)
     {
         var files = new List<MaintenanceFile>(); var footprints = new List<MaintenanceFootprint>(); var clock = System.Diagnostics.Stopwatch.StartNew();
-        var maximum = row.Kind == CleanupKind.Shader ? SafeCleaner.MaximumSelected : SafeCleaner.MaximumManual;
+        // Inventory and consent can span multiple unchanged 40-file journals.
+        // The same entry, directory and time bounds still apply to each part.
+        var maximum = SafeCleaner.MaximumManual;
         foreach (var cursor in row.ScanCursors.Where(cursor => cursor.HasMore))
         {
             var part = cursor.ReadNext(token, () => clock.Elapsed > TimeSpan.FromSeconds(12), maximumCandidates: maximum - files.Count); files.AddRange(part.Files); footprints.Add(part.Footprint);
@@ -434,7 +459,7 @@ internal sealed partial class MaintenanceViewModel
     internal async Task ExecuteCleanupAsync(CleanupPreview preview, nint owner)
     {
         if (!CanCleanupAction || preview.Generation != _cleanupGeneration) { return; }
-        if (preview.At > DateTimeOffset.UtcNow || DateTimeOffset.UtcNow - preview.At > TimeSpan.FromMinutes(5) || preview.Files.Any(plan => plan.Used != 0 || plan.At > DateTimeOffset.UtcNow || DateTimeOffset.UtcNow - plan.At > TimeSpan.FromMinutes(5))) { CleanupReviewExpired(); return; }
+        if (!preview.HasCurrentAuthority(DateTimeOffset.UtcNow)) { CleanupReviewExpired(); return; }
         if (preview.FileGroups.Count != preview.Files.Count || preview.Files.Any(p => !preview.FileGroups.TryGetValue(p.Id, out var kind) || kind is not (CleanupKind.UserTemp or CleanupKind.SystemTemp or CleanupKind.Shader or CleanupKind.BrowserCache or CleanupKind.CrashDumps)) || preview.SystemTasks.Any(task => task is not (WindowsRepairTask.CleanComponents or WindowsRepairTask.CleanDelivery)))
         { Status = "Không xác minh được nhóm trong bản xem trước; chưa có tác động."; Changed(nameof(Status)); return; }
         string Name(CleanupKind kind) => CleanupGroups.Single(g => g.Kind == kind).Name;
@@ -458,9 +483,13 @@ internal sealed partial class MaintenanceViewModel
             foreach (var plan in preview.Files)
             {
                 if (stop.IsCancellationRequested) { return; }
+                // This batch requests no deletion: its retained preview facts
+                // can be reported without consuming or renewing an authority.
+                if (plan.Targets.Count == 0) { report.NoEligibleFiles(index++, "Không có tệp đủ điều kiện; giữ nguyên.\n" + string.Join('\n', plan.Skipped)); continue; }
+                var admission = QueueAdmission(plan.At, Volatile.Read(ref plan.Used), DateTimeOffset.UtcNow);
+                if (admission != CleanupQueueAdmission.Ready) { report.AdmissionStopped(index, admission); return; }
                 report.Start(index); latestProgress = "";
                 Status = "Đang dọn tệp đã xác nhận…"; Changed(nameof(Status));
-                if (plan.Targets.Count == 0) { report.NoEligibleFiles(index++, "Không có tệp đủ điều kiện; giữ nguyên.\n" + string.Join('\n', plan.Skipped)); continue; }
                 var result = await Task.Run(() => SafeCleaner.Execute(plan, MaintenanceJournal.DefaultRoot, stop.Token));
                 report.FileFinished(index++, result with { Details = result.Details + (plan.Skipped.Count > 0 ? "\n\nGiữ lại/bỏ qua từ bản xem trước:\n" + string.Join('\n', plan.Skipped) : "") });
                 if (!result.JournalVerified || result.Failed > 0 || result.State is "RecoveryRequired" or "Cancelled" or "Blocked") { stop.Cancel(); return; }
@@ -483,12 +512,23 @@ internal sealed partial class MaintenanceViewModel
                 RepairActive = false; if (result.State is "Cancelled" or "Failed" or "Unverified" || result.Restart) { stop.Cancel(); return; }
             }
         }
-        try { var work = Execute(); _active = work; await work; Status = stop.IsCancellationRequested || report.HasPending ? "Đã dừng. Xem kết quả từng nhóm; không tự chạy lại." : "Lượt dọn kết thúc. Xem kết quả từng nhóm, mục giữ lại và phần chưa xác minh."; }
+        try { var work = Execute(); _active = work; await work; Status = report.NeedsFreshScan ? "Đã dừng trước lô tiếp theo. Quét lại toàn bộ để xem trước và xác nhận phần còn lại." : stop.IsCancellationRequested || report.HasPending ? "Đã dừng. Xem kết quả từng nhóm; không tự chạy lại." : "Lượt dọn kết thúc. Xem kết quả từng nhóm, mục giữ lại và phần chưa xác minh."; }
+        catch (CleanerPreEffectRejectionException error)
+        {
+            report.AdmissionStopped(index, error.Reason switch
+            {
+                CleanerPreEffectRejectionReason.Expired => CleanupQueueAdmission.Expired,
+                CleanerPreEffectRejectionReason.AlreadyUsed => CleanupQueueAdmission.AlreadyUsed,
+                _ => CleanupQueueAdmission.InvalidPlan
+            });
+            Status = "Đã dừng trước lô tiếp theo. Quét lại toàn bộ để xem trước và xác nhận phần còn lại.";
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException or System.Security.Cryptography.CryptographicException)
         { Status = "Chưa hoàn tất/xác minh lượt dọn. Không tự thử lại; xem lịch sử trước khi tiếp tục."; report.Interrupted(Status + "\n" + e.GetType().Name + ": " + e.Message + "\n" + latestProgress); }
-        finally { CompleteCleanupCoverage(report, steps.Where(step => step.Files.HasValue).Select(step => step.Kind).Distinct()); RecordCleanupResult(report); RepairActive = false; CleanupQueueActive = false; _active = null; _scan = null; SetBusy(false); CleanupFeedbackChanged(Status, "Lượt dọn đã kết thúc", result: true); Changed(nameof(CleanupResultSummary)); Changed(nameof(HasCleanupResult)); Notify(); CleanupNotify(); }
+        finally { CompleteCleanupCoverage(report, steps.Where(step => step.Files.HasValue).Select(step => step.Kind).Distinct()); RecordCleanupResult(report); RepairActive = false; CleanupQueueActive = false; _active = null; _scan = null; SetBusy(false); CleanupFeedbackChanged(Status, report.NeedsFreshScan ? "Cần quét lại" : "Lượt dọn đã kết thúc", result: true); Changed(nameof(CleanupResultSummary)); Changed(nameof(HasCleanupResult)); Notify(); CleanupNotify(); }
         await LoadHistoryAsync();
     }
+    internal static CleanupQueueAdmission QueueAdmission(DateTimeOffset at, int used, DateTimeOffset now) => used != 0 ? CleanupQueueAdmission.AlreadyUsed : at > now || now - at > TimeSpan.FromMinutes(5) ? CleanupQueueAdmission.Expired : CleanupQueueAdmission.Ready;
     internal void RecordCleanupResult(CleanupRunReport report)
     {
         CleanupResultSummary = report.Summary; CleanupDetails = report.Details;
@@ -504,7 +544,8 @@ internal sealed partial class MaintenanceViewModel
             _cleanupCoverage.CompletePart(row.Kind, row.CurrentPart, effects.Deleted, effects.DeletedBytes, effects.Retained, effects.Failed, effects.ApprovedNotRun);
             row.CompletedPart = row.CurrentPart; row.ConfirmedDeletedBytes = effects.DeletedBytes;
             row.Candidates = []; row.Ready = false;
-            row.State = row.HasMore ? "Còn phần chưa quét" : effects.Failed > 0 || effects.ApprovedNotRun > 0 ? "Cần xem kết quả" : effects.Retained > 0 ? "Có tệp giữ lại" : "Phần này đã xử lý";
+            row.State = effects.ApprovedNotRun > 0 ? "Cần quét lại" : row.HasMore ? "Còn phần chưa quét" : effects.Failed > 0 ? "Cần xem kết quả" : effects.Retained > 0 ? "Có tệp giữ lại" : "Phần này đã xử lý";
+            if (effects.ApprovedNotRun > 0) { row.Details += "\n" + CleanupText.F("Ứng viên còn cần xem lại: {0}. Quét lại toàn bộ để xem trước và xác nhận phần còn lại; Quét tiếp chỉ đọc phần chưa quét.", effects.ApprovedNotRun); }
             row.Refresh();
         }
     }
