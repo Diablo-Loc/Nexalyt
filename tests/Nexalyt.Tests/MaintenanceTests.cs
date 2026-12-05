@@ -167,7 +167,7 @@ public sealed class MaintenanceTests
                 var initialSize = new System.Windows.Size(1200, 760);
                 view.Measure(initialSize); view.Arrange(new System.Windows.Rect(initialSize)); view.UpdateLayout();
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
-                Assert.HasCount(6, groups.Items); Assert.IsTrue(model.CleanupGroups.All(g => !g.Selected));
+                Assert.HasCount(model.CleanupGroups.Count, groups.Items); Assert.IsTrue(model.CleanupGroups.All(g => !g.Selected));
                 Assert.IsFalse(model.CanCleanupAction); Assert.IsNull(model.Snapshot);
                 view.ShowAutoMaintenance(); Assert.AreEqual(3, sections.SelectedIndex);
                 view.ShowSection(1); Assert.AreEqual(0, sections.SelectedIndex);

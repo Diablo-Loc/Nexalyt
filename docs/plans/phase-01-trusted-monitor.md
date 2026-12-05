@@ -1,5 +1,14 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Cleanup UI follow-through · 2026-12-05
+
+The owner's later Computer Use approval allowed a non-destructive direct review
+of Cleanup in the current development build. Read-only scan, review/exclusions,
+consent/cancel and normal close were inspected; no real deletion or servicing.
+This does not revise monitor accuracy/endurance or product-install acceptance.
+Current scope, retained-file guard explanations and evidence are in
+[PROJECT_STATUS](../../PROJECT_STATUS.md).
+
 ## Maintenance follow-through · 2026-12-05
 
 The separately authorized cleanup implementation now has bounded deeper manual

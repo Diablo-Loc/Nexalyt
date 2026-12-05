@@ -1,5 +1,48 @@
 # Nexalyt — current progress
 
+## Cleanup v1 direct UI closeout · 05/12/2026
+
+Owner now permits Computer Use to decide whether Cleanup can be frozen before
+work moves to another area. Reviewed the current development build through normal
+Explorer launch, using real metadata for read-only scan/preview and cancelling
+before deletion. The installed older app selected by the initial generic launcher
+was closed normally and was not used as current-build evidence. The development
+build stays inactive for hardware monitoring; no product installer was replaced.
+
+Direct interaction checked VI/EN, normal/maximized frames, source paging, read-only
+scan, file review, exclusions, page changes, captured locations, final consent,
+cancel and normal close. A 40-file shader preview became 39 after one exclusion;
+the count survived paging. The final delete button stayed disabled without the
+consent checkbox; execution was not requested. Vietnamese was restored afterwards.
+The latest layout displays all eight groups when the frame has room, and uses
+pages in smaller frames. File sizes now have readable contrast on the dark list.
+
+Also corrected stale no-target feedback after changing the chosen group, the
+missing English Results label and deletion wording in an all-retained preview.
+Retained-file diagnostics now distinguish opening the source from opening the
+file, using exact authored reason codes without raw exception text. The observed
+Temp sample was retained for an untrusted additional writer on the files, not
+claimed to be locked or disposable. The normal Explorer context read the journal;
+the tool-launched context had been rejected. No ACL, trusted SID, native import,
+file guard, Windows protection or servicing command was changed.
+
+The reviewed desktop DLL SHA256 is
+81FF02055731E2880666A2C5D0BF8C93CFC7AB8475D6E8242A9353BD06E267F9.
+The post-review build preserved that payload. Automatic closeout validation passed:
+98/98 focused tests, then 1,330/1,330 explicitly headless safe tests, zero-warning
+Release build, 408-file source preflight, website checks and 27 packaging fixtures.
+The real Power Plan mutation and six visible-window methods (seven cases) stayed
+outside the broad test filter; direct UI checks above are recorded separately.
+Evidence: artifacts/cleanup-ui-closeout-build-01.log,
+cleanup-ui-closeout-focused.log, cleanup-ui-closeout-gate-02.log and matching TRX.
+The first broad run retained its one obsolete six-row expectation failure;
+the updated test checks all supported groups in the roomy fixture. No failing
+evidence was overwritten. Real user-data deletion, servicing/UAC efficacy and
+second-machine acceptance are separate from this non-destructive UI review.
+Cleanup v1 implementation and this scoped UI review can now be frozen while work
+moves to the next area; reopen for demonstrated defects rather than new sources.
+No push, product package, installer replacement or publication in this closeout.
+
 ## Deeper cleanup and truthful completion · 05/12/2026
 
 Owner requests maximum supported cleanup coverage while preserving safety,

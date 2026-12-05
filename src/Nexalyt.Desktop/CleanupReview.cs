@@ -60,12 +60,12 @@ internal static class CleanupText
     {
         string Text(string text) => display ? T(text) : text;
         string Format(string text, params object[] args) => string.Format(CultureInfo.CurrentCulture, Text(text), args);
-        var lines = new List<string> { Text("Xóa vĩnh viễn các tệp đã chọn; không có Undo."), Text("Tệp thay đổi, đang dùng hoặc thiếu quyền sẽ được giữ lại. Không xóa thư mục.") };
+        var lines = new List<string> { Text(preview.Files.Any(plan => plan.Targets.Count > 0) ? "Xóa vĩnh viễn các tệp đã chọn; không có Undo." : "Không có tệp được yêu cầu xóa trong bản xem trước này."), Text("Tệp thay đổi, đang dùng hoặc thiếu quyền sẽ được giữ lại. Không xóa thư mục.") };
         if (preview.Locations.Count > 0)
         { lines.Add(Text("Vị trí đã xem trước:") + "\n" + string.Join('\n', preview.Locations.Select(source => Source(source.Key, display) + " · " + source.Value))); }
         foreach (var plan in preview.Files)
         {
-            if (plan.ManualTemp) { lines.Add(Text(plan.ManualWarning.Trim())); }
+            if (plan.ManualTemp && plan.Targets.Count > 0) { lines.Add(Text(plan.ManualWarning.Trim())); }
             lines.Add(Format("{0} tệp đã chọn · {1} nội dung", plan.Targets.Count, MaintenanceInspection.Size(plan.Targets.Sum(target => target.Facts.Length))));
             foreach (var target in plan.Targets) { lines.Add("• " + Source(target.Group, display) + " · " + target.Name + " · " + MaintenanceInspection.Size(target.Facts.Length)); }
             lines.Add(Format("{0} mục được giữ lại/bỏ qua.", plan.Skipped.Count));

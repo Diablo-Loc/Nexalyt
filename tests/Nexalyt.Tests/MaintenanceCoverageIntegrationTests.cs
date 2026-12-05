@@ -7,6 +7,17 @@ namespace Nexalyt.Tests;
 public sealed class MaintenanceCoverageIntegrationTests
 {
     [TestMethod]
+    public void AnAllRetainedPreviewDoesNotDescribeADeletionRequest()
+    {
+        var plan = new CleanerPlan([], ["owned.data: giữ lại"], false, manualTemp: true);
+        var preview = new CleanupPreview(1, DateTimeOffset.UtcNow, [plan], null, [], "")
+        { FileGroups = new Dictionary<Guid, CleanupKind> { [plan.Id] = CleanupKind.UserTemp } };
+        var text = CleanupText.Preview(preview, false);
+        StringAssert.Contains(text, "Không có tệp được yêu cầu xóa");
+        Assert.IsFalse(text.Contains("Xóa vĩnh viễn", StringComparison.Ordinal));
+        Assert.IsFalse(text.Contains("Dọn thủ công:", StringComparison.Ordinal));
+    }
+    [TestMethod]
     public void FinalConsentShowsTheCapturedSourceLocationWithoutTranslatingThePath()
     {
         var preview = CleanupWorkflowTests.SuppliedPreview(1) with

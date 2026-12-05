@@ -131,16 +131,26 @@ internal static class SafeCleaner
         foreach (var row in rows.DistinctBy(r => (r.Group, r.Name)))
         {
             if (!manualTemp && (row.Group != "Temp tài khoản" && !DeepStorage.IsGroup(row.Group)) != shader) { skipped.Add(row.Name + ": thuộc tùy chọn khác"); continue; }
+            CleanerFileAccess root;
             try
             {
-                using var root = new CleanerFileAccess(resolveRoot(row.Group)); using var file = root.Leaf(row.Name, false, manualCleanup: manualTemp);
-                var facts = CleanerFileAccess.Query(file.Handle); var reason = Eligibility(row.Group, row.Name, DateTimeOffset.FromFileTime(facts.Written), now);
-                if (!reason.StartsWith("Có thể", StringComparison.Ordinal) || !Regular(facts) || facts.Length != row.Bytes || facts.Written != row.LastWriteUtc.ToFileTime())
-                { skipped.Add(row.Name + ": " + (reason.StartsWith("Có thể", StringComparison.Ordinal) ? "tệp đổi hoặc thuộc tính không an toàn" : reason)); continue; }
-                targets.Add(new(row.Group, row.Name, root.Identity, facts));
+                root = new CleanerFileAccess(resolveRoot(row.Group));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
-            { skipped.Add(row.Name + ": không đọc được hoặc không đủ điều kiện an toàn"); }
+            { skipped.Add(row.Name + ": " + RetainedReason(error, source: true)); continue; }
+            using (root)
+            {
+                try
+                {
+                    using var file = root.Leaf(row.Name, false, manualCleanup: manualTemp);
+                    var facts = CleanerFileAccess.Query(file.Handle); var reason = Eligibility(row.Group, row.Name, DateTimeOffset.FromFileTime(facts.Written), now);
+                    if (!reason.StartsWith("Có thể", StringComparison.Ordinal) || !Regular(facts) || facts.Length != row.Bytes || facts.Written != row.LastWriteUtc.ToFileTime())
+                    { skipped.Add(row.Name + ": " + (reason.StartsWith("Có thể", StringComparison.Ordinal) ? "tệp đổi hoặc thuộc tính không an toàn" : reason)); continue; }
+                    targets.Add(new(row.Group, row.Name, root.Identity, facts));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+                { skipped.Add(row.Name + ": " + RetainedReason(error, source: false)); }
+            }
         }
         return new(targets, skipped, shader, manualTemp: manualTemp);
     }
@@ -184,10 +194,11 @@ internal static class SafeCleaner
         foreach (var target in plan.Targets)
         {
             if (token.IsCancellationRequested || timer.Elapsed > TimeSpan.FromSeconds(30)) { skipped += plan.Targets.Count - processed; cancelled = true; break; }
-            processed++; var attempted = false; var confirmed = false;
+            processed++; var attempted = false; var confirmed = false; var openingSource = true;
             try
             {
-                using var root = new CleanerFileAccess(resolveRoot(target.Group)); using var file = root.Leaf(target.Name, true, plan.RecoverFiles, manualCleanup: plan.ManualTemp);
+                using var root = new CleanerFileAccess(resolveRoot(target.Group)); openingSource = false;
+                using var file = root.Leaf(target.Name, true, plan.RecoverFiles, manualCleanup: plan.ManualTemp);
                 var current = CleanerFileAccess.Query(file.Handle);
                 if (autoScope is not null && !AutoMaintenance.Candidate(target.Group, target.Name, current.Length, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow, autoScope.NestedTemp) || root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow).StartsWith("Có thể", StringComparison.Ordinal))
                 { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); journal.Append("Skipped", details[^1]); continue; }
@@ -204,7 +215,7 @@ internal static class SafeCleaner
             {
                 if (confirmed) { details.Add(target.Name + ": đã xác nhận xóa nhưng nhật ký lỗi; dừng tác vụ"); }
                 else if (attempted) { failed++; details.Add(target.Name + ": lỗi hoặc tác động chưa xác minh; không thử lại"); }
-                else { skipped++; details.Add(target.Name + ": đang dùng/không đọc được/không an toàn; giữ nguyên"); }
+                else { skipped++; details.Add(target.Name + ": " + RetainedReason(error, openingSource)); }
                 try { journal.Append(attempted ? "FileUncertain" : "Skipped", details[^1]); }
                 catch (Exception journalError) when (journalError is IOException or UnauthorizedAccessException or CryptographicException)
                 { return new(deleted, skipped + plan.Targets.Count - processed, failed, logical, allocated, Difference(before, Free(volume)), false, "RecoveryRequired", string.Join('\n', details)); }
@@ -216,6 +227,33 @@ internal static class SafeCleaner
         try { journal.Append(state, provisional.Summary); journalVerified = true; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { state = "RecoveryRequired"; }
         return provisional with { JournalVerified = journalVerified, State = state };
+    }
+    internal static string RetainedReason(Exception error, bool source)
+    {
+        // Only exact codes authored by this boundary become explanations. Never
+        // expose exception text, embedded paths, native status or inner errors.
+        var reason = error switch
+        {
+            FileNotFoundException or DirectoryNotFoundException => "Mục hoặc thư mục chứa không còn tại vị trí đã kiểm tra; giữ nguyên mục này.",
+            UnauthorizedAccessException or System.Security.SecurityException => "Windows từ chối quyền truy cập; giữ nguyên mục này.",
+            ArgumentException => "Đường dẫn vượt giới hạn hoặc có thành phần không được hỗ trợ; giữ nguyên mục này.",
+            IOException => error.Message switch
+            {
+                "AccountUnavailable" or "NormalAccountRequired" => "Hãy mở Nexalyt bằng quyền thường; giữ nguyên mục này.",
+                "LocalPathRequired" or "LocalNtfsRequired" or "ConfiguredTempNotLocal" => "Chỉ hỗ trợ đường dẫn cục bộ trên ổ NTFS cố định; giữ nguyên mục này.",
+                "UntrustedWriter" => "Quyền ghi cho tài khoản hoặc nhóm khác chưa đạt điều kiện an toàn; giữ nguyên mục này.",
+                "UntrustedSecurity" => "Chưa xác minh được chủ sở hữu hoặc cấu trúc quyền; giữ nguyên mục này.",
+                "SecurityUnavailable" => "Chưa đọc được thông tin quyền truy cập; giữ nguyên mục này.",
+                "DirectoryRejected" or "ReparseRejected" => "Đường dẫn hoặc thuộc tính chưa đạt điều kiện an toàn; giữ nguyên mục này.",
+                "InvalidRelativeTarget" or "InvalidComponent" or "ConfiguredTempUnrecognized" => "Đường dẫn vượt giới hạn hoặc có thành phần không được hỗ trợ; giữ nguyên mục này.",
+                "SourceNotAllowed" or "CleanupSourceNotAllowed" or "BrowserCacheSourceNotAllowed" or "ConfiguredTempProtected" => "Nguồn này chưa được hỗ trợ cho dọn trực tiếp; giữ nguyên mục này.",
+                "MetadataUnavailable" => "Không đọc được thông tin nhận dạng hoặc thuộc tính tệp; giữ nguyên mục này.",
+                "TargetUnavailable" or "VolumeOpenFailed" or "BrowserCacheProfileUnavailable" => "Không mở được mục để kiểm tra; giữ nguyên mục này.",
+                _ => "Chưa xác định được lý do chặn; giữ nguyên mục này."
+            },
+            _ => "Chưa xác định được lý do chặn; giữ nguyên mục này."
+        };
+        return (source ? "Chưa mở hoặc xác minh được nguồn." : "Chưa mở hoặc xác minh được tệp.") + " " + reason;
     }
     private static string? BrowserBlockReason(IEnumerable<string> groups, Func<string, bool>? sourceBusy)
     {

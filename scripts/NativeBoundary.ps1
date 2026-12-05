@@ -118,6 +118,8 @@ function Assert-NexalytNativeSource {
     # fixed configured TEMP/dump/browser catalog, closed-browser batch guard.
     # Automatic depth/age/type, native imports, exclusive file/ACL/identity,
     # reparse, single-use/expiry and durable journal checks remain in force.
+    # Direct UI closeout: distinguish source/leaf failures with authored codes;
+    # no added trusted writer/SID, permission repair or native flag change.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/CleanupSources.cs' = '8EA83877EC3910ADED9C808DC24CB6D44A9F69526E3918E7F20EFB2323A90659'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
@@ -126,7 +128,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '060B69B01AADDBEB5E953BA67E5899092B6BA03C1E857B2E95AFB9E3C1A78A74'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '0F2EAD355E9A2E5B540F045B24E0E0D028C6516C5551E6952B9DAFC98625D106'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '7530895CF39C212947CF8775AAE9727C8D8748ED74EB81BAE22F3C7EA8F4AF02'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '557C94B0C486220BFDC23CF9DF7EB4B94F07E6D9E3A7751CB878149F2516D50D'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

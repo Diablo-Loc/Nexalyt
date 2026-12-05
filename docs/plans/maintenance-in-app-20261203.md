@@ -1,5 +1,32 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Direct Cleanup UI review · 2026-12-05
+
+Owner now permits Computer Use. The normal Explorer-launched current development
+build was reviewed in VI/EN and normal/maximized frames. Read-only scan, 40-file
+review, one exclusion retained across pages, final source-location/consent display,
+cancel and normal close were observed. No final deletion or servicing approval.
+The frame now uses room for all eight groups, file sizes have explicit readable
+foreground, changing scope clears a stale no-target message, all-retained previews
+do not request deletion, and Results has an English label. Fixed-code diagnostics
+distinguish source/file validation failures without changing guard or trust.
+
+The sampled Temp files failed the additional-writer check and were retained;
+this is not evidence that they were locked or that every Temp file is disposable.
+The tool context's journal admission failure was absent after normal Explorer
+launch. No permission repair, trusted-SID exception, Windows protection change,
+native import or product installer was introduced. The current status records
+the reviewed payload hash and final validation; prior no-Computer-Use evidence
+below remains historical. Installed servicing/deletion and second-machine tests
+remain separate acceptance work.
+
+Closeout passed: 98/98 focused tests and 1,330/1,330 headless safe tests, zero-warning
+Release build, 408-file source preflight, website and 27 packaging fixtures. The
+reviewed desktop hash was unchanged by the final build. The initial broad-run
+failure expected six visible groups; the roomy fixture now requires every supported
+group. Its failed log/TRX is retained separately from the passing -02 evidence.
+Freeze Cleanup v1 at this scope; no new source catalogue expansion for this task.
+
 ## Supported depth expansion · 2026-12-05
 
 The owner authorizes deeper safe cleanup in the existing tab, without Computer

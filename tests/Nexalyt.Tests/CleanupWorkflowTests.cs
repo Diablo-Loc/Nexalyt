@@ -7,6 +7,18 @@ namespace Nexalyt.Tests;
 [DoNotParallelize]
 public sealed class CleanupWorkflowTests
 {
+    [TestMethod]
+    public void ChangingTheChosenScopeClearsAnEarlierNoTargetsMessageWithoutClaimingDeletion()
+    {
+        using var model = new MaintenanceViewModel();
+        model.CleanupNoTargets(); StringAssert.Contains(model.CleanupFooter, "Không có tệp");
+        var row = model.CleanupGroups.Single(group => group.Kind == CleanupKind.Shader);
+        row.Ready = true; row.Bytes = 4096; row.Selected = true;
+        Assert.AreEqual(model.CleanupSelectionSummary, model.CleanupFooter);
+        Assert.IsFalse(model.CleanupFooter.Contains("Không có tệp", StringComparison.Ordinal));
+        Assert.AreEqual("Chưa có tác động trước khi bạn xem trước và xác nhận.", model.CleanupFeedback);
+        Assert.IsFalse(model.HasCleanupResult);
+    }
     internal static CleanupPreview SuppliedPreview(int files = 83)
     {
         var plans = Enumerable.Range(0, files).Chunk(40).Select(batch => new CleanerPlan(batch.Select(index =>

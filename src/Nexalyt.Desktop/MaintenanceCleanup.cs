@@ -223,7 +223,7 @@ internal sealed partial class MaintenanceViewModel
         CleanupGroup Row(CleanupKind kind, string name, string description, string warning)
         {
             var row = new CleanupGroup(kind, name, description, warning, () => CanScan && !_cleanupConsumed);
-            row.SelectionChanged += () => { _cleanupGeneration++; CleanupNotify(); };
+            row.SelectionChanged += () => { _cleanupGeneration++; _cleanupAttention = _cleanupLatestResult = false; _cleanupFeedback = "Chưa có tác động trước khi bạn xem trước và xác nhận."; CleanupNotify(); };
             return row;
         }
         return [

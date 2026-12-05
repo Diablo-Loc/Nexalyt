@@ -249,6 +249,7 @@ public sealed class MaintenanceLayoutTests
                 var view = CreateView(model); Arrange(view, size);
                 var list = Named<ListBox>(view, "CleanupGroupList");
                 var initialVisibleCount = list.Items.Count;
+                if (size.Width >= 1100 && size.Height >= 700) { Assert.AreEqual(model.CleanupGroups.Count, initialVisibleCount, "Use the available frame for all cleanup groups before adding a page."); }
                 var seen = new HashSet<CleanupGroup>(); var pages = 0;
                 do
                 {
@@ -308,6 +309,8 @@ public sealed class MaintenanceLayoutTests
                         do
                         {
                             var visible = list.Items.Cast<CleanupFileChoice>().ToArray(); Assert.IsTrue(visible.Length > 0);
+                            foreach (var item in Descendants(list).OfType<TextBlock>().Where(text => text.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path.Path == nameof(CleanupFileChoice.Size)))
+                            { Assert.AreEqual(Color.FromRgb(185, 198, 219), ((SolidColorBrush)item.Foreground).Color, "File sizes must remain readable on the dark review background."); }
                             Assert.IsTrue(visible.Contains((CleanupFileChoice)list.SelectedItem), "File details must follow the current review page.");
                             if (exclusions.Count < 2)
                             {

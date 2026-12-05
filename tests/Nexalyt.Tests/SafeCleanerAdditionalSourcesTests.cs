@@ -186,4 +186,87 @@ public sealed class SafeCleanerAdditionalSourcesTests
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
+    [TestMethod]
+    public void PreviewRootFailuresUseFixedSourceReasonsWithoutExposingExceptionText()
+    {
+        MaintenanceFile[] rows = [new(SafeCleaner.ManualTempGroup, "first.data", 1, DateTimeOffset.UtcNow), new(SafeCleaner.ManualTempGroup, "second.data", 1, DateTimeOffset.UtcNow)];
+        (Exception Error, string Reason)[] failures =
+        [
+            (new IOException("NormalAccountRequired"), "Hãy mở Nexalyt bằng quyền thường; giữ nguyên mục này."),
+            (new IOException("LocalNtfsRequired"), "Chỉ hỗ trợ đường dẫn cục bộ trên ổ NTFS cố định; giữ nguyên mục này."),
+            (new IOException("UntrustedWriter"), "Quyền ghi cho tài khoản hoặc nhóm khác chưa đạt điều kiện an toàn; giữ nguyên mục này."),
+            (new IOException("UntrustedSecurity"), "Chưa xác minh được chủ sở hữu hoặc cấu trúc quyền; giữ nguyên mục này."),
+            (new IOException("SecurityUnavailable"), "Chưa đọc được thông tin quyền truy cập; giữ nguyên mục này."),
+            (new IOException("DirectoryRejected"), "Đường dẫn hoặc thuộc tính chưa đạt điều kiện an toàn; giữ nguyên mục này."),
+            (new IOException("InvalidRelativeTarget"), "Đường dẫn vượt giới hạn hoặc có thành phần không được hỗ trợ; giữ nguyên mục này."),
+            (new IOException("SourceNotAllowed"), "Nguồn này chưa được hỗ trợ cho dọn trực tiếp; giữ nguyên mục này."),
+            (new IOException("MetadataUnavailable"), "Không đọc được thông tin nhận dạng hoặc thuộc tính tệp; giữ nguyên mục này."),
+            (new IOException("TargetUnavailable"), "Không mở được mục để kiểm tra; giữ nguyên mục này."),
+            (new DirectoryNotFoundException("fixture-private-directory"), "Mục hoặc thư mục chứa không còn tại vị trí đã kiểm tra; giữ nguyên mục này."),
+            (new UnauthorizedAccessException("fixture-private-account"), "Windows từ chối quyền truy cập; giữ nguyên mục này."),
+            (new IOException("UntrustedWriter\nC:\\fixture-private-token"), "Chưa xác định được lý do chặn; giữ nguyên mục này.")
+        ];
+        foreach (var (error, reason) in failures)
+        {
+            var plan = SafeCleaner.PreviewCore(rows, false, _ => throw error, manualTemp: true);
+            Assert.AreEqual(0, plan.Targets.Count); Assert.AreEqual(2, plan.Skipped.Count);
+            for (var index = 0; index < rows.Length; index++)
+            {
+                Assert.AreEqual(rows[index].Name + ": Chưa mở hoặc xác minh được nguồn. " + reason, plan.Skipped[index]);
+                Assert.IsFalse(plan.Skipped[index].Contains("fixture-private", StringComparison.Ordinal));
+            }
+        }
+    }
+    [TestMethod]
+    public void MissingOwnedRootIsAReadOnlySourceFailureRatherThanAClaimOfLockedFiles()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var keep = Row(root, SafeCleaner.ManualTempGroup, "keep.data");
+            var before = SHA256.HashData(File.ReadAllBytes(Path.Combine(root, keep.Name)));
+            var missing = Path.Combine(root, "missing-source");
+            var plan = SafeCleaner.PreviewCore([keep], false, _ => missing, manualTemp: true);
+            Assert.AreEqual(0, plan.Targets.Count); Assert.AreEqual(1, plan.Skipped.Count);
+            Assert.AreEqual("keep.data: Chưa mở hoặc xác minh được nguồn. Không mở được mục để kiểm tra; giữ nguyên mục này.", plan.Skipped[0]);
+            Assert.IsFalse(Directory.Exists(missing));
+            CollectionAssert.AreEqual(before, SHA256.HashData(File.ReadAllBytes(Path.Combine(root, keep.Name))));
+            Assert.ThrowsExactly<IOException>(() => SafeCleaner.ExecuteCore(plan, Path.Combine(root, "no-effects-ledger"), _ => missing, CancellationToken.None));
+            Assert.IsFalse(Directory.Exists(Path.Combine(root, "no-effects-ledger")));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public void ExecuteRetainsSourceAndLeafFailuresWithDistinctReasonsAndNoEffects()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var row = Row(root, SafeCleaner.ManualTempGroup, "keep.data");
+            var path = Path.Combine(root, row.Name); var before = SHA256.HashData(File.ReadAllBytes(path));
+            CleanerPlan Preview() => SafeCleaner.PreviewCore([row], false, _ => root, manualTemp: true);
+            var sourcePreview = Preview(); Assert.AreEqual(1, sourcePreview.Targets.Count); var resolved = 0;
+            string Resolve(string _) => ++resolved <= 2 ? root : throw new IOException("UntrustedWriter");
+            var sourceResult = SafeCleaner.ExecuteCore(sourcePreview, Path.Combine(root, "source-ledger"), Resolve, CancellationToken.None);
+            Assert.AreEqual(0, sourceResult.Deleted); Assert.AreEqual(1, sourceResult.Skipped); Assert.AreEqual("Partial", sourceResult.State);
+            Assert.AreEqual("keep.data: Chưa mở hoặc xác minh được nguồn. Quyền ghi cho tài khoản hoặc nhóm khác chưa đạt điều kiện an toàn; giữ nguyên mục này.", sourceResult.Details);
+            Assert.IsTrue(sourceResult.JournalVerified);
+            var leafPreview = Preview(); Assert.AreEqual(1, leafPreview.Targets.Count);
+            using (var lease = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var leafResult = SafeCleaner.ExecuteCore(leafPreview, Path.Combine(root, "leaf-ledger"), _ => root, CancellationToken.None);
+                Assert.AreEqual(0, leafResult.Deleted); Assert.AreEqual(1, leafResult.Skipped); Assert.AreEqual("Partial", leafResult.State);
+                Assert.AreEqual("keep.data: Chưa mở hoặc xác minh được tệp. Không mở được mục để kiểm tra; giữ nguyên mục này.", leafResult.Details);
+                Assert.IsTrue(leafResult.JournalVerified);
+            }
+            CollectionAssert.AreEqual(before, SHA256.HashData(File.ReadAllBytes(path)));
+            foreach (var directory in new[] { "source-ledger", "leaf-ledger" })
+            {
+                var history = MaintenanceJournal.Read(Path.Combine(root, directory));
+                Assert.AreEqual("Partial", history.Single().State);
+                Assert.IsFalse(MaintenanceJournal.ReadRecords(Path.Combine(root, directory), history[0].Action).Any(record => record.State is "FileIntent" or "FileDeleted" or "FileUncertain"));
+            }
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
 }

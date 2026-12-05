@@ -59,7 +59,7 @@ public partial class MaintenanceView
             var detail = ActualWidth >= 920 && CleanerLayout.ActualHeight >= 280;
             CleanerOptions.Visibility = detail ? Visibility.Visible : Visibility.Collapsed;
             CleanupDetailColumn.Width = new GridLength(detail ? .65 : 0, GridUnitType.Star);
-            _cleanupRows = Math.Clamp((int)((CleanerLayout.ActualHeight - 40) / 52), 1, 6);
+            _cleanupRows = Math.Clamp((int)((CleanerLayout.ActualHeight - 40) / 52), 1, _model.CleanupGroups.Count);
             CleanerFilePanel.Height = Math.Max(0, Math.Min(CleanerLayout.ActualHeight, _cleanupRows * 52 + 40));
             _cleanupPage = ClampPage(_cleanupPage, _model.CleanupGroups.Count, _cleanupRows);
             var cleanup = _model.CleanupGroups.Skip(_cleanupPage * _cleanupRows).Take(_cleanupRows).ToArray();
