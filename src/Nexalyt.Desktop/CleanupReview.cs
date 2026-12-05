@@ -55,15 +55,19 @@ internal static class CleanupText
 {
     internal static string T(string text) => UiText.Translate(text);
     internal static string F(string text, params object[] values) => string.Format(CultureInfo.CurrentCulture, T(text), values);
+    internal static string Source(string group, bool display) => BrowserCleanupSources.IsGroup(group) ? BrowserCleanupSources.Label(group, display) : display ? T(group) : group;
     internal static string Preview(CleanupPreview preview, bool display)
     {
         string Text(string text) => display ? T(text) : text;
         string Format(string text, params object[] args) => string.Format(CultureInfo.CurrentCulture, Text(text), args);
         var lines = new List<string> { Text("Xóa vĩnh viễn các tệp đã chọn; không có Undo."), Text("Tệp thay đổi, đang dùng hoặc thiếu quyền sẽ được giữ lại. Không xóa thư mục.") };
+        if (preview.Locations.Count > 0)
+        { lines.Add(Text("Vị trí đã xem trước:") + "\n" + string.Join('\n', preview.Locations.Select(source => Source(source.Key, display) + " · " + source.Value))); }
         foreach (var plan in preview.Files)
         {
+            if (plan.ManualTemp) { lines.Add(Text(plan.ManualWarning.Trim())); }
             lines.Add(Format("{0} tệp đã chọn · {1} nội dung", plan.Targets.Count, MaintenanceInspection.Size(plan.Targets.Sum(target => target.Facts.Length))));
-            foreach (var target in plan.Targets) { lines.Add("• " + Text(target.Group) + " · " + target.Name + " · " + MaintenanceInspection.Size(target.Facts.Length)); }
+            foreach (var target in plan.Targets) { lines.Add("• " + Source(target.Group, display) + " · " + target.Name + " · " + MaintenanceInspection.Size(target.Facts.Length)); }
             lines.Add(Format("{0} mục được giữ lại/bỏ qua.", plan.Skipped.Count));
             if (plan.Skipped.Count > 0) { lines.Add(Text("Giữ lại/bỏ qua (nhật ký gốc):") + "\n" + string.Join('\n', plan.Skipped)); }
         }
@@ -124,7 +128,7 @@ public partial class MaintenanceView
     {
         if (FileReviewList.SelectedItem is not CleanupFileChoice row) { return; }
         FileReviewOverlay.IsEnabled = false;
-        try { await ReadInFrame("Chi tiết tệp", row.Name + "\n\n" + row.File.Group + "\n" + row.Size, displayText: () => row.Name + "\n\n" + CleanupText.T(row.File.Group) + "\n" + row.Size); }
+        try { await ReadInFrame("Chi tiết tệp", row.Name + "\n\n" + row.File.Group + "\n" + row.Size, displayText: () => row.Name + "\n\n" + CleanupText.Source(row.File.Group, true) + "\n" + row.Size); }
         finally
         {
             FileReviewOverlay.IsEnabled = true; WorkSurface.IsEnabled = _fileReviewCompletion is null;

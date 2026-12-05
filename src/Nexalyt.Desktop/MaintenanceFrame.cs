@@ -96,7 +96,7 @@ public partial class MaintenanceView
             var steps = _model.AutoSteps.Skip(_refreshPage * _refreshRows).Take(_refreshRows).ToArray();
             if (!RefreshSteps.Items.Cast<AutoStep>().SequenceEqual(steps)) { RefreshSteps.ItemsSource = steps; }
             SetPager(RefreshPagePosition, RefreshBack, RefreshNext, _refreshPage, _model.AutoSteps.Count, _refreshRows);
-            ScanCaption.Text = _model.CleanupCaption;
+            ScanCaption.Text = !_model.CleanupWorking && _model.CleanupGroups.Any(group => group.CurrentPart > 0) ? _model.CleanupCoverageBrief : _model.CleanupCaption;
             CleanupGate.Text = _model.CleanupNotice.StartsWith("Dọn tệp đang khóa", StringComparison.Ordinal) ? "Nhật ký chưa xác minh" : _model.CleanupFeedback;
             ActiveCaption.Text = _model.RepairActive ? "Đang chờ công cụ Windows" : "Đang xử lý · có thể dừng giữa các bước";
             RepairBrief.Text = _model.RepairActive ? "Đang chờ công cụ Windows." : _model.RepairOutput == "Chưa chạy công cụ Windows." ? "Chưa chạy kiểm tra." : "Đã có kết quả · mở để đọc.";
@@ -143,9 +143,10 @@ public partial class MaintenanceView
         var raw = row.Description + "\n\n" + row.Warning + "\n\n" + row.State + " · " + row.Size + "\n\n" + row.Details;
         await ReadInFrame(row.Label, raw, displayText: () => CleanupText.T(row.Description) + "\n\n" + CleanupText.T(row.Warning) + "\n\n" + CleanupText.T(row.State) + " · " + CleanupText.T(row.Size) + "\n\n" + CleanupText.T("Nhật ký gốc (giữ nguyên)") + "\n" + row.Details);
     }
-    private async void ShowCleanupState(object sender, RoutedEventArgs args) => await ReadInFrame("Trạng thái dọn dẹp", _model.CleanupFeedback + "\n\n" + _model.CleanupNotice + "\n\n" + _model.JournalStatus, displayText: () => CleanupText.T(_model.CleanupFeedback) + "\n\n" + CleanupText.T(_model.CleanupNotice) + "\n\n" + CleanupText.T(_model.JournalStatus));
-    private async void ShowCleanupResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả dọn dẹp", (_model.CleanupWorking ? "Lượt mới đang chạy; đây là kết quả đã hoàn tất gần nhất.\n\n" : "") + _model.CleanupResultSummary + "\n\n" + _model.CleanupDetails,
-        displayText: () => (_model.CleanupWorking ? CleanupText.T("Lượt mới đang chạy; đây là kết quả đã hoàn tất gần nhất.") + "\n\n" : "") + _model.CleanupResultDisplay());
+    private async void ShowCleanupState(object sender, RoutedEventArgs args) => await ReadInFrame("Trạng thái dọn dẹp", _model.CleanupFeedback + "\n\n" + _model.CleanupNotice + "\n\n" + _model.CleanupCoverageDetails(false) + "\n\n" + _model.JournalStatus,
+        displayText: () => CleanupText.T(_model.CleanupFeedback) + "\n\n" + CleanupText.T(_model.CleanupNotice) + "\n\n" + _model.CleanupCoverageDetails(true) + "\n\n" + CleanupText.T(_model.JournalStatus));
+    private async void ShowCleanupResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả dọn dẹp", _model.CleanupCoverageDetails(false) + "\n\nBáo cáo lượt dọn gần nhất\n\n" + _model.CleanupResultSummary + "\n\n" + _model.CleanupDetails,
+        displayText: () => _model.CleanupCoverageDetails(true) + "\n\n" + CleanupText.T("Báo cáo lượt dọn gần nhất") + "\n\n" + (_model.CleanupWorking ? CleanupText.T("Lượt mới đang chạy; đây là kết quả đã hoàn tất gần nhất.") + "\n\n" : "") + _model.CleanupResultDisplay());
     private async void ShowAppDetails(object sender, RoutedEventArgs args)
     {
         if (AppsMode.SelectedIndex == 1)

@@ -10,6 +10,7 @@ namespace Nexalyt.Desktop;
 // Fixed-source maintenance only. No pathname Delete/recursive deletion, elevation or control-register access.
 internal sealed class CleanerFileAccess : IDisposable
 {
+    internal const int MaximumManualComponents = 65;
     internal sealed record Facts(ulong Volume, ulong Low, ulong High, long Length, long Allocation,
         long Written, long Changed, uint Attributes, uint Links, bool Directory, bool Pending);
     private readonly List<SafeFileHandle> _parents = [];
@@ -54,11 +55,11 @@ internal sealed class CleanerFileAccess : IDisposable
         }
         catch { file.Dispose(); throw; }
     }
-    internal LeafLease Leaf(string relative, bool delete, bool readData = false)
+    internal LeafLease Leaf(string relative, bool delete, bool readData = false, bool manualCleanup = false)
     {
         if (_journalOnly) { throw new IOException("JournalCannotOpenCleanupTarget"); }
         var parts = relative.Split('\\');
-        if (parts.Length is < 1 or > 5 || parts.Any(p => !Component(p))) { throw new IOException("InvalidRelativeTarget"); }
+        if (parts.Length < 1 || parts.Length > (manualCleanup ? MaximumManualComponents : 5) || relative.Length > 1500 || parts.Any(p => !Component(p))) { throw new IOException("InvalidRelativeTarget"); }
         var held = new List<SafeFileHandle>(); var parent = Root;
         try
         {

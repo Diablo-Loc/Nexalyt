@@ -1,5 +1,14 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Maintenance follow-through · 2026-12-05
+
+The separately authorized cleanup implementation now has bounded deeper manual
+scanning, reviewed additional sources and truthful cumulative results. Scope and
+1,325 headless safe-test evidence are recorded in [current status](../../PROJECT_STATUS.md)
+and the [maintenance plan](maintenance-in-app-20261203.md). These fixtures do not
+renew collector/runtime authority or qualify hardware accuracy, endurance or
+installed cleanup. No app launch, real cleanup, Windows change, push or release.
+
 ## Owner acceptance — 2026-11-28
 
 Owner accepted functional source 2a68e7a as Phase 01 v1 Conditional Complete. New annotated tag phase01-trusted-monitor-v1-conditional-complete marks the documentation-only completion; the old RC tag remains unchanged. Scope, evidence and limitations: [PHASE01-HANDOFF](../PHASE01-HANDOFF.md). No new test/native run or support claim at closure. Per subsequent owner steering, remaining secondary UI polish precedes Phase 06 execution. No push.

@@ -303,4 +303,64 @@ public sealed class MaintenanceCleanupTests
         Assert.IsNull(model.SuggestedRepair); Assert.IsFalse(model.CanSuggestedRepair);
         Assert.AreEqual(3, model.RepairChecks.Count);
     }
+
+    [TestMethod]
+    public void PartEffectsCountWithheldAndPreviewRejectedFilesExactlyOnceAndKeepPendingSeparate()
+    {
+        var report = new CleanupRunReport([
+            new(CleanupKind.UserTemp, "Temp tài khoản", 0, 4),
+            new(CleanupKind.UserTemp, "Temp tài khoản", 3, 2),
+            new(CleanupKind.UserTemp, "Temp tài khoản", 2, 1),
+            new(CleanupKind.BrowserCache, "Cache Chrome và Edge", 2),
+            new(CleanupKind.Components, "Windows Update · thành phần cũ")
+        ]);
+        report.NoEligibleFiles(0, "Withheld whole batch by user choice.");
+        // Skipped already includes two preview rejections plus one target retained at execution.
+        report.Start(1); report.FileFinished(1, new(1, 3, 1, 100, 4096, 999999, true, "Partial", "owned receipt"));
+        report.Start(3); report.FileFinished(3, new(2, 0, 0, 200, 8192, 999999, true, "Completed", "other group"));
+        report.Start(4); report.ExternalFinished(4, "Partial", "Windows effects and reclaimed bytes remain unknown.");
+        Assert.AreEqual(new CleanupPartEffects(1, 100, 7, 1, 3), report.Effects(CleanupKind.UserTemp));
+        Assert.AreEqual(new CleanupPartEffects(2, 200, 0, 0, 0), report.Effects(CleanupKind.BrowserCache));
+        Assert.AreEqual(new CleanupPartEffects(0, 0, 0, 0, 0), report.Effects(CleanupKind.Components));
+        var effects = report.Effects(CleanupKind.UserTemp);
+        Assert.AreEqual(12L, effects.Deleted + effects.Retained + effects.Failed + effects.ApprovedNotRun,
+            "Each metadata candidate must enter only one coverage outcome.");
+    }
+
+    [TestMethod]
+    public void PartEffectsKeepInterruptedTargetsUnverifiedAndUnstartedTargetsPending()
+    {
+        var report = new CleanupRunReport([
+            new(CleanupKind.CrashDumps, "Bản kết xuất lỗi cũ", 2, 1),
+            new(CleanupKind.CrashDumps, "Bản kết xuất lỗi cũ", 4, 2),
+            new(CleanupKind.CrashDumps, "Bản kết xuất lỗi cũ", 3, 1)
+        ]);
+        report.Start(0); report.FileFinished(0, new(1, 2, 0, 100, 4096, null, true, "Partial", "owned completed batch"));
+        report.Start(1); report.Interrupted("Owned fixture: outcome of the current targets is unknown.");
+        Assert.AreEqual(new CleanupPartEffects(1, 100, 4, 4, 4), report.Effects(CleanupKind.CrashDumps));
+        Assert.IsTrue(report.HasPending);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void EveryCleanupGroupHasEnglishNameScopeAndWarningCopy()
+    {
+        var language = UiText.Instance.Language;
+        try
+        {
+            UiText.SetLanguage("en"); using var model = new MaintenanceViewModel();
+            Assert.IsTrue(model.CleanupGroups.Any(group => group.Kind == CleanupKind.BrowserCache));
+            Assert.IsTrue(model.CleanupGroups.Any(group => group.Kind == CleanupKind.CrashDumps));
+            Assert.IsTrue(model.CleanupGroups.All(group => !group.Selected), "New sources must never start selected.");
+            foreach (var group in model.CleanupGroups)
+            {
+                foreach (var copy in new[] { group.Name, group.Description, group.Warning })
+                {
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(copy));
+                    Assert.AreNotEqual(copy, UiText.Translate(copy), $"Missing English cleanup copy for {group.Kind}: {copy}");
+                }
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+    }
 }

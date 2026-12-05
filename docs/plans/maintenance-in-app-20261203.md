@@ -1,5 +1,41 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Supported depth expansion · 2026-12-05
+
+The owner authorizes deeper safe cleanup in the existing tab, without Computer
+Use or real data/Windows changes. This supersedes only the manual four-level
+inventory/file-opening limit below: explicit manual sources now use 64 child
+levels/65 held components, within the existing relative-name bound. Automatic
+cleanup, 5,000-entry/256-directory/12-second parts, 40-file plans, identity/ACL/
+link/lock/expiry/single-use and durable-journal guards remain. Bounded scalar
+coverage distinguishes unrequested, pending, retained, failed and deleted work.
+Stop returns the already observed prefix and marks the unread tail incomplete.
+
+The eight paged groups include recognized configured TEMP (without overlapping
+standard/session roots), standard-profile Chrome/Edge cache (recognized HTTP and
+js/wasm formats, at least seven days old, browser closed before preview/batch),
+and direct supported crash dumps (at least 30 days old). None starts selected.
+These retention ages do not certify that files are no longer needed. Final
+confirmation includes captured source locations; raw names/paths are preserved.
+No credentials, cookies, history, offline site data, arbitrary browser profiles,
+custom dump paths, service changes or direct protected Windows-tree deletion.
+Actual installed efficacy and visible interaction are not claimed by fixtures.
+
+The final implementation passed 93/93 focused tests and 1,325/1,325 explicitly
+headless safe tests, a zero-warning Release build, 408-file source preflight,
+website checks and 27 packaging fixtures. Real Power Plan mutation and the six
+named visible-window methods (seven cases) remain excluded, not silently passed.
+Retained evidence: artifacts/cleanup-depth-focused-02.log and
+artifacts/cleanup-depth-headless-gate.log with matching TRX. No product package,
+actual cleanup, UAC, source push or release was performed.
+
+Reviewed platform references for these fixed scopes (no external code copied):
+[Chromium user data directories](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/docs/user_data_dir.md),
+[Chromium disk cache](https://chromium.googlesource.com/chromium/src/+/main/net/disk_cache/disk_cache.cc),
+[WER local dumps](https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps),
+[DirectX diagnostic dumps](https://learn.microsoft.com/en-us/windows/pix/directx-dump-files/analyze-dump-files-in-pix).
+The seven/thirty-day ages are Nexalyt retention decisions.
+
 Owner approves the reviewed four-tab prototype for real WPF implementation on
 `feature/nexalyt-maintenance-ux`. Keep the shell, existing histories, Auto
 Maintenance, Repair helpers, Startup/Autoruns and Uninstaller. No push, release,

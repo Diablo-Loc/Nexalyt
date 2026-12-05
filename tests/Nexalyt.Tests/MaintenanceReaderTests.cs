@@ -143,9 +143,9 @@ public sealed class MaintenanceReaderTests
             report.Start(0); report.FileFinished(0, new(1, 1, 1, 2048, 4096, 999999, true, "Partial", receipt));
             report.Start(2); report.ExternalFinished(2, "Partial", receipt);
             var sourceSummary = report.Summary; var sourceDetails = report.Details;
-            Assert.AreEqual("Đã xóa 1 · Giữ 1 · Lỗi/chưa xác minh 1 · Có tác vụ Windows chưa xác minh", report.Brief);
+            Assert.AreEqual("Đã xóa 1 · Giữ 1 · Lỗi/chưa xác minh 1 · Có tác vụ Windows chưa xác minh · Chưa hoàn tất · Xem kết quả", report.Brief);
             UiText.SetLanguage("en");
-            Assert.AreEqual("Deleted 1 · Kept 1 · Errors/unverified 1 · Windows tasks have unverified results", report.DisplayBrief);
+            Assert.AreEqual("Deleted 1 · Kept 1 · Errors/unverified 1 · Windows tasks have unverified results · Incomplete · Read results", report.DisplayBrief);
             StringAssert.Contains(report.DisplaySummary, "Confirmed deleted files: 1 · 2 KiB; kept: 1; errors/unverified: 1.");
             StringAssert.Contains(report.DisplaySummary, "Groups with unprocessed work: 1.");
             StringAssert.Contains(report.DisplayDetails, "User temporary files: confirmed deleted files: 1");

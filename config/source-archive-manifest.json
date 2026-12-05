@@ -401,6 +401,14 @@
     "tests/Nexalyt.Tests/MaintenanceContinuationTests.cs",
     "tests/Nexalyt.Tests/MaintenanceReaderTests.cs",
     "tests/Nexalyt.Tests/CleanerPlanReviewTests.cs",
-    "tests/Nexalyt.Tests/CleanupWorkflowTests.cs"
+    "tests/Nexalyt.Tests/CleanupWorkflowTests.cs",
+    "src/Nexalyt.Desktop/BrowserCleanupSources.cs",
+    "src/Nexalyt.Desktop/CleanupCoverage.cs",
+    "src/Nexalyt.Desktop/CleanupSources.cs",
+    "tests/Nexalyt.Tests/BrowserCleanupSourcesTests.cs",
+    "tests/Nexalyt.Tests/CleanupCoverageTests.cs",
+    "tests/Nexalyt.Tests/CleanupSourcesTests.cs",
+    "tests/Nexalyt.Tests/MaintenanceCoverageIntegrationTests.cs",
+    "tests/Nexalyt.Tests/SafeCleanerAdditionalSourcesTests.cs"
   ]
 }

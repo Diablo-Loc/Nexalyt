@@ -114,13 +114,19 @@ function Assert-NexalytNativeSource {
     # Owner Refresh extension: schema3 explicit integrity/conditional repair scope; per-run confirmation, fixed WindowsRepair reuse, scope recheck and no forced servicing termination/reboot. Supplied-output tests only.
     # Maintenance UX: shared constant retains the existing 40-file preview/execution bound; consent, scopes, held handles and journal unchanged.
     # Owner 03Dec: explicit manual Temp all-types scope in 40-file held/journal batches; automatic grant unchanged.
+    # 05Dec manual cleanup: up to65 held components only with SelectedPreview;
+    # fixed configured TEMP/dump/browser catalog, closed-browser batch guard.
+    # Automatic depth/age/type, native imports, exclusive file/ACL/identity,
+    # reparse, single-use/expiry and durable journal checks remain in force.
     $cleanerPins = @{
+        'src/Nexalyt.Desktop/CleanupSources.cs' = '8EA83877EC3910ADED9C808DC24CB6D44A9F69526E3918E7F20EFB2323A90659'
+        'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = 'D3C3A4793D7FF745FAE3710D513FFF07A7068BC2BFA05B586A0C0549E47BDE48'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '060B69B01AADDBEB5E953BA67E5899092B6BA03C1E857B2E95AFB9E3C1A78A74'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '0F2EAD355E9A2E5B540F045B24E0E0D028C6516C5551E6952B9DAFC98625D106'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '05BF4BE31F52F2D2A3320D9574D42EE00C0493F9677EF445588AD94BEED006D5'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '7530895CF39C212947CF8775AAE9727C8D8748ED74EB81BAE22F3C7EA8F4AF02'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

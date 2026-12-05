@@ -1,5 +1,64 @@
 # Nexalyt — current progress
 
+## Deeper cleanup and truthful completion · 05/12/2026
+
+Owner requests maximum supported cleanup coverage while preserving safety,
+with no Computer Use, real user-data cleanup, Windows change, push or release.
+The existing WPF cleanup workflow remains scan, choose, file review, consent,
+results. Eight groups use viewport pagination; technical details remain in the
+paged reader, with source locations captured in the final confirmation.
+
+Explicit manual cleanup now reaches 64 subdirectory levels within the existing
+1,500-character relative-name bound. Held-file opening uses the same deliberate
+65-component bound only for validated manual sources. Automatic cleanup and
+legacy inspection retain their four-level rules. Each part still observes at
+most 5,000 entries, 256 directory openings and 12 seconds; each immutable plan
+and journal remains at most 40 files. Cumulative coverage retains scalar counts,
+not an unbounded target list. Continuing does not authorize deletion or reselect
+files. Cancellation returns the observed bounded prefix, retires its cursor and
+marks the unread tail unverified; a new scan is required to revisit that tail.
+
+Added recognized configured TEMP locations, deduplicated against existing Temp
+trees (including numeric session subdirectories), and two optional groups:
+recognized Chrome/Edge HTTP and JavaScript/WebAssembly cache at least seven days
+old in standard Default/Profile N locations, and direct supported crash dumps
+at least 30 days old. Ages are product retention policies, not proof that a file
+is disposable. Every group starts unselected. Browser preview and each execution
+batch fail closed if the fixed browser process state is busy or unavailable.
+No process is closed; cookies, credentials, history, bookmarks, site storage and
+offline content are outside these cache scopes. Unknown layouts/custom browser
+or dump locations remain untouched. Configured TEMP also requires recognition,
+source-location review and the same held-root protections; its environment
+setting does not prove that all its contents are unwanted.
+
+Coverage separates observed metadata, policy candidates, confirmed deletions,
+retained files, errors/unverified work, approved pending work and candidates not
+requested. Unread branches are not counted as remaining junk files. Last-run
+Windows failures remain visible even after file scanning; stopped batches and
+pending work cannot appear complete. A source initialization failure has unknown
+size. Fixed source scopes, exclusive handles, ACL/identity/reparse/lock checks,
+single-use consent, expiry and durable receipts remain in force. Four executor/
+catalog pins were deliberately reviewed; no new native import or dependency.
+No direct deletion of Windows Update download trees, WinSxS, Windows.old or the
+general DirectX cache was added; fixed supported servicing stays unchanged.
+
+Verification: zero-warning Release build, 93/93 focused cleanup/reader/layout/
+guard tests, then 1,325/1,325 headless safe tests; website, 408-file reviewed source
+preflight, 42 boundary rejection fixtures, eight lifecycle checks and 27 packaging
+fixtures passed. The full run explicitly excludes the real Power Plan mutation
+and six methods that show windows (seven cases), matching the owner's active use
+of the computer. No product package was created. Evidence is retained in
+artifacts/cleanup-depth-build-05.log, cleanup-depth-focused-02.log,
+cleanup-depth-headless-gate.log and corresponding test-results TRX files.
+The initial focused log/TRX is preserved: its owned ACL fixture attempted to
+persist unnecessary security sections, and a receipt assertion expected forward
+order from the newest-first history reader. Both fixture defects were corrected;
+no privilege escalation or production guard relaxation was introduced.
+Earlier evidence below is historical. Actual installed cleanup efficacy/UAC and
+visible interaction remain unqualified under the owner's no-runtime/no-Computer-Use
+scope. This qualifies the implementation/fixture scope, not a claim that all
+unrecognized files on a machine are junk or that the whole machine is clean.
+
 ## Cleanup corrections and continuation · 04/12/2026
 
 Owner authorized the six cleanup-review fixes, scan continuation and usable

@@ -75,6 +75,12 @@ public sealed class MaintenanceLayoutTests
         {
             var rectangle = row.TransformToAncestor(list).TransformBounds(new Rect(new Size(row.ActualWidth, row.ActualHeight)));
             Assert.IsTrue(rectangle.Top >= -1 && rectangle.Bottom <= list.ActualHeight + 1, $"{scenario}: cleanup row overlaps its viewport: {rectangle}, host={list.ActualHeight}.");
+            foreach (var label in Descendants(row).OfType<TextBlock>().Where(text => Presented(text, view)))
+            {
+                var textBounds = label.TransformToAncestor(row).TransformBounds(new Rect(new Size(label.ActualWidth, label.ActualHeight)));
+                Assert.IsTrue(textBounds.Top >= -1 && textBounds.Bottom <= row.ActualHeight + 1,
+                    $"{scenario}: cleanup row text overlaps another row: {label.Text}, {textBounds}, row={row.ActualHeight}.");
+            }
         }
         var fileList = Named<ListBox>(view, "FileReviewList");
         foreach (var row in Descendants(fileList).OfType<ListBoxItem>().Where(r => Presented(r, view)))
@@ -165,7 +171,7 @@ public sealed class MaintenanceLayoutTests
             var previousItems = list.Items.Cast<CleanupGroup>().ToArray(); Click(next); Arrange(view, size);
             Assert.IsFalse(list.Items.Cast<CleanupGroup>().SequenceEqual(previousItems), "Next cleanup page did not change visible groups.");
             Assert.IsTrue(row.Selected, "Paging revoked a user's checked cleanup choice."); AssertFits(view, "cleanup page");
-        } while (seenGroups.Count < 6);
+        } while (seenGroups.Count < model.CleanupGroups.Count);
         Assert.AreEqual(model.CleanupGroups.Count, seenGroups.Count);
         while (Named<Button>(view, "CleanupPageBack").IsEnabled) { Click(Named<Button>(view, "CleanupPageBack")); Arrange(view, size); }
         Assert.IsTrue(Descendants(list).OfType<CheckBox>().Single(check => ReferenceEquals(check.DataContext, row)).IsChecked);
@@ -216,6 +222,62 @@ public sealed class MaintenanceLayoutTests
         while (Named<Button>(view, "CleanupPageBack").IsEnabled) { Click(Named<Button>(view, "CleanupPageBack")); Arrange(view, size); }
         Assert.AreSame(checkedGroup, model.CleanupSelected); Assert.IsTrue(checkedGroup.Selected);
         Assert.IsTrue(Descendants(list).OfType<CheckBox>().Single(check => ReferenceEquals(check.DataContext, checkedGroup)).IsChecked);
+    }
+
+    [STATestMethod]
+    public void EveryCleanupGroupAndItsScopeFitsPagedNarrowAndWideFramesInBothLanguages()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var language = UiText.Instance.Language;
+        try
+        {
+            foreach (var locale in new[] { "vi", "en" })
+            {
+              foreach (var size in Frames)
+              {
+                UiText.SetLanguage(locale);
+                using var model = new MaintenanceViewModel();
+                foreach (var row in model.CleanupGroups)
+                {
+                    row.Ready = true;
+                    row.State = row.Kind is CleanupKind.Components or CleanupKind.Delivery
+                        ? "Đủ điều kiện dọn · chưa rõ dung lượng" : "Có thể xem trước · một phần";
+                    row.Bytes = row.Kind is CleanupKind.Components or CleanupKind.Delivery ? null : 2345678901L;
+                    row.Refresh();
+                }
+                var checkedGroup = model.CleanupGroups[0]; checkedGroup.Selected = true;
+                var view = CreateView(model); Arrange(view, size);
+                var list = Named<ListBox>(view, "CleanupGroupList");
+                var initialVisibleCount = list.Items.Count;
+                var seen = new HashSet<CleanupGroup>(); var pages = 0;
+                do
+                {
+                    var visible = list.Items.Cast<CleanupGroup>().ToArray();
+                    Assert.IsTrue(visible.Length > 0);
+                    foreach (var group in visible)
+                    {
+                        Assert.IsTrue(seen.Add(group), "A cleanup group appeared on overlapping pages.");
+                        list.SetCurrentValue(Selector.SelectedItemProperty, group); Arrange(view, size);
+                        // Exercise real translated copy without showing a Window or loading a profile.
+                        foreach (var element in Descendants(view).OfType<FrameworkElement>().Where(element => Presented(element, view))) { UiText.Localize(element); }
+                        Arrange(view, size);
+                        Assert.AreSame(group, model.CleanupSelected);
+                        Assert.IsTrue(checkedGroup.Selected, "Inspecting group details must not change cleanup consent.");
+                        var container = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(group);
+                        Assert.IsTrue(Descendants(container).OfType<TextBlock>().Any(text => text.Text == UiText.Translate(group.Name)), "The group name was not presented in the selected language.");
+                        AssertFits(view, $"cleanup group={group.Kind}, locale={locale}, frame={size}");
+                    }
+                    Assert.IsTrue(++pages <= model.CleanupGroups.Count);
+                    var next = Named<Button>(view, "CleanupPageNext"); if (!next.IsEnabled) { break; }
+                    Click(next); Arrange(view, size);
+                } while (true);
+                Assert.AreEqual(model.CleanupGroups.Count, seen.Count, "Every supported group must remain reachable without scrolling.");
+                Assert.AreEqual(model.CleanupGroups.Count > initialVisibleCount, pages > 1,
+                    "Pagination must follow the actual viewport capacity rather than a fixed group count.");
+              }
+            }
+        }
+        finally { UiText.SetLanguage(language); }
     }
 
     [STATestMethod]
