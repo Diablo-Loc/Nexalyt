@@ -13,6 +13,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     private readonly Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>> _run;
     private readonly Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? _verify;
     private readonly Func<string>? _contextDetails;
+    private readonly Func<RepairSourceChoice, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? _sourceRun;
     private readonly Stopwatch _elapsed = new();
     private CancellationTokenSource? _stop;
     private RefreshResult? _result;
@@ -25,9 +26,11 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     internal bool Compact { set { if (_compact == value) { return; } _compact = value; Changed(nameof(Scope)); Changed(nameof(Caption)); } }
     private readonly List<RefreshProgress> _latest = [];
     internal WindowsRefreshViewModel(Func<string?> blockReason, Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>> run,
-        Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? verificationRunner = null, Func<string>? contextDetails = null)
+        Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? verificationRunner = null, Func<string>? contextDetails = null,
+        Func<RepairSourceChoice, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? sourceRunner = null)
     {
         _blockReason = blockReason; _run = run; _verify = verificationRunner; _contextDetails = contextDetails;
+        _sourceRun = sourceRunner;
         Steps = new(Enumerable.Range(0, 4).Select(index => new WindowsRefreshStep(index)));
     }
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -36,6 +39,8 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     internal long Generation { get; private set; }
     public bool IsBusy { get; private set; }
     public bool CanRun => !IsBusy;
+    internal bool CanChooseSource => !IsBusy && _sourceRun is not null && _result is { RestartRequired: false, State: "Failed" or "Partial" };
+    internal bool CanFollowup => !IsBusy && _result?.State == "Completed";
     internal bool RecoverySuggested => !IsBusy && _result is { RecoverySuggested: true, RestartRequired: false };
     internal Guid? Operation => _result?.Operation;
     public bool HasDetails => _latest.Count > 0 || _failure is not null || _blocked is not null;
@@ -112,10 +117,12 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         if (IsBusy || _result is not null || generation is { } expected && expected != Generation) { return; }
         _failure = Text("Nhật ký lượt trước chưa đọc được. Xem Lịch sử trước khi chạy lại.", "Previous history could not be read. Review History before running again."); Notify();
     }
-    internal async Task RunAsync()
+    internal Task RunAsync() => RunSelectedAsync(null);
+    internal Task RunSourceAsync(RepairSourceChoice source) { WindowsRepairSource.ValidateChoice(source); return RunSelectedAsync(source); }
+    private async Task RunSelectedAsync(RepairSourceChoice? source)
     {
-        if (IsBusy || RecoverySuggested) { return; }
-        var verification = _result?.RestartRequired == true;
+        if (IsBusy || source is null && RecoverySuggested || source is not null && !CanChooseSource) { return; }
+        var verification = source is null && _result?.RestartRequired == true;
         Generation++;
         _blocked = _blockReason(); _failure = null;
         if (_blocked is not null) { Notify(); return; }
@@ -134,7 +141,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
                 if (context is null || ReferenceEquals(context, SynchronizationContext.Current)) { if (IsBusy && Generation == generation) { Apply(item); } }
                 else { context.Post(_ => { if (IsBusy && Generation == generation) { Apply(item); } }, null); }
             });
-            var work = (verification ? _verify! : _run)(progress, _stop.Token); ActiveTask = work;
+            var work = source is not null ? _sourceRun!(source, progress, _stop.Token) : (verification ? _verify! : _run)(progress, _stop.Token); ActiveTask = work;
             var result = await work;
             _result = result;
             foreach (var item in result.Steps) { Apply(item); }
@@ -158,7 +165,8 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         _latest.Add(progress with { Detail = progress.Detail[..Math.Min(progress.Detail.Length, 48000)] });
         Changed(nameof(Headline)); Changed(nameof(HasDetails));
     }
-    internal string Details => string.Join("\n\n", _latest.Select(item => $"{Steps[item.Step].Title}\n{item.State}\n{item.Detail}")) +
+    internal string Details => (_result?.State == "Completed" ? Text("Thành phần và tệp Windows đã qua kiểm tra trong phạm vi lượt này. Độ mượt của máy cần đối chiếu thao tác thực tế.",
+        "Windows components and protected files passed this run's checks. Responsiveness still needs to be assessed with the actual task.") + "\n\n" : "") + string.Join("\n\n", _latest.Select(item => $"{Steps[item.Step].Title}\n{item.State}\n{item.Detail}")) +
         (_blocked is null ? "" : "\n" + _blocked) + (_failure is null ? "" : "\n" + _failure) + ContextDetails;
     private string ContextDetails
     {
@@ -236,6 +244,12 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
     };
     private string? KnownFailure => Detail switch
     {
+        "RepairSourceBuildMismatch" => WindowsRefreshViewModel.Text("Nguồn khác bản dựng Windows · chưa sửa", "Source Windows build differs · no repair started"),
+        "RepairSourceOlderThanWindows" => WindowsRefreshViewModel.Text("Nguồn cũ hơn bản Windows đang dùng · chưa sửa", "Source is older than installed Windows · no repair started"),
+        "RepairSourceEditionMismatch" => WindowsRefreshViewModel.Text("Index nguồn không khớp edition Windows", "Source index does not match the Windows edition"),
+        "RepairSourceArchitectureMismatch" => WindowsRefreshViewModel.Text("Nguồn khác kiến trúc Windows", "Source architecture differs from Windows"),
+        "RepairSourceLanguagesMismatch" => WindowsRefreshViewModel.Text("Nguồn thiếu ngôn ngữ Windows đang cài", "Source lacks an installed Windows language"),
+        var text when text.StartsWith("RepairSource", StringComparison.Ordinal) || text.StartsWith("RepairHost", StringComparison.Ordinal) => WindowsRefreshViewModel.Text("Chưa xác minh được nguồn sửa · xem Chi tiết", "Repair source could not be verified · see Details"),
         var text when text.StartsWith("Windows chưa tìm được nguồn tệp để sửa", StringComparison.Ordinal) || text.StartsWith("Windows chưa lấy được nguồn sửa chữa cần thiết", StringComparison.Ordinal) => WindowsRefreshViewModel.Text("Thiếu nguồn sửa Windows", "Windows repair source unavailable"),
         var text when text.StartsWith("Windows đang bận một tác vụ cài đặt hoặc bảo trì khác", StringComparison.Ordinal) => WindowsRefreshViewModel.Text("Windows đang cài đặt hoặc bảo trì tác vụ khác", "Another Windows installation or service operation is running"),
         var text when text.StartsWith("Windows từ chối quyền truy cập", StringComparison.Ordinal) => WindowsRefreshViewModel.Text("Windows từ chối quyền truy cập", "Windows denied access"),

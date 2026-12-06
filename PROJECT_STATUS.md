@@ -1,5 +1,55 @@
 # Nexalyt — current progress
 
+## Repair source fallback and actionable conclusions · 06/12/2026
+
+Owner approves the two follow-ups while preserving the one-primary-button goal.
+An optional Repair source action appears only in Details after a failed/partial
+run. The user chooses sources/install.wim on Microsoft installation media mounted
+as a read-only CD/DVD volume and explicitly confirms provenance and repair scope.
+Nexalyt checks compatibility only; it does not authenticate the WIM publisher.
+Standalone/mutable/network/device paths, alternate streams, ESD and custom layouts
+are unsupported. No media mounting, downloading, extracting or source writes occur.
+
+The authenticated existing helper accepts fixed request 242 with at most 512 bytes
+of shape-checked parameters. It holds the WIM read-only without write/delete sharing,
+rejects reparse paths and bounds size at 20 GiB. Fixed English DISM Get-ImageInfo
+queries select an edition automatically from at most 16 unique image indices;
+there is no machine-specific index or drive. Architecture, edition, exact OS build,
+source revision at least the host UBR, and every installed UI language must match.
+Unknown/failed/ambiguous metadata and incompatible media stop before online repair.
+Language evidence comes only from the unique Languages block. Image description
+text cannot supply a missing language. Metadata is not represented as an online
+Windows integrity check or as proof that repair occurred.
+
+At most 17 read-only metadata queries precede the existing at-most-six-call core.
+Cancellation/disconnect is checked between them; an active tool drains normally.
+Only a validated held source can add the fixed WIM Source and LimitAccess arguments
+to RestoreHealth, and only the existing successful repairable-corruption evidence
+can admit that repair. DISM/SFC verification, protected journal, global busy/close
+and benchmark guards remain. Compatibility/index evidence is retained for the
+exact operation. Read-only metadata calls do not mount/apply/export an image.
+No native import, dependency, registry write, policy/network/service reset, forced
+termination or reboot was added. The host version/edition/language registry reads
+and fixed source command builders have an exact reviewed boundary pin.
+
+Completed results explain the Windows integrity scope separately from remaining
+slowness. Fresh low-space evidence directs to Cleanup; CPU/RAM and collected log
+findings direct to existing in-app diagnostics/observation. Load after DISM/SFC is
+qualified, missing samples stay unknown, and RAM use alone does not recommend
+changing startup. The Next step action only navigates after fresh admission; it
+does not scan, delete or change settings. Normal use retains one primary action.
+VI/EN source selection remains inside the same frame down to 425x210.
+
+Release build has zero warnings/errors; focused supplied-source/owned-journal,
+logic, navigation and offscreen UI tests pass 60/60 with zero skips. Source
+preflight covers 420 files. Logs are artifacts/windows-refresh-source-build-05.log,
+artifacts/windows-refresh-source-focused-03.log and matching test-results TRX.
+The build-01 analyzer failure and focused-01 shared WPF package race are retained;
+the test class now serializes shared WPF/language fixtures. No test was removed.
+Actual ISO/media inspection, Windows repair/UAC/cancellation/restart and repair
+efficacy still need qualification on an installed test build. Stable 1.0.0 payload,
+installer and releases are unchanged; no Windows mutation or real cleanup ran.
+
 ## Windows Refresh safe follow-up and BAT comparison · 06/12/2026
 
 Owner requests one primary action for deeper safe Windows recovery and an honest

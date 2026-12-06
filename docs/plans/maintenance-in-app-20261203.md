@@ -1,5 +1,32 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Optional source fallback and next actions · 2026-12-06
+
+Details after an incomplete run now offers explicit source repair using install.wim
+on user-confirmed official read-only installation media. The existing authenticated
+helper owns the held source, bounded metadata inspection and automatic compatible
+edition selection. Up to 16 unique indices, same architecture/edition/build,
+adequate source update level and all installed UI languages are required. Unknown
+or incompatible sources stop before online repair. Metadata compatibility does
+not authenticate publisher provenance. No automatic media download/mount, ESD,
+standalone/network WIM, arbitrary command, registry mutation or reboot is supported.
+
+Fixed request 242 carries at most 512 bytes; existing package/tool/peer/journal
+guards apply. Source validation permits only fixed read-only Get-ImageInfo calls.
+The existing core still requires measured repairable corruption before RestoreHealth
+and rechecks after repair. The source variant uses fixed WIM Source/LimitAccess
+arguments and cannot become a generic privileged command interface. Maximum total
+is 17 metadata queries followed by at most six core calls, with admission checked
+between queries and active-tool drain preserved. Source metadata is preserved as
+compatibility evidence, separately from actual Windows tool outcomes.
+
+Post-run copy separates verified Windows integrity from CPU/RAM/free-space/log
+findings and absent coverage. The optional Next step action navigates to Cleanup
+for fresh low-space evidence, otherwise existing Diagnostics. No cleanup or setting
+change begins from that navigation. Standard use retains one primary button.
+Focused validation passes 60 supplied/owned/offscreen cases; actual mounted-media,
+installed helper, servicing and repair efficacy remain separate qualifications.
+
 ## Safe Refresh follow-up · 2026-12-06
 
 The one-primary-button flow now distinguishes a fresh conditional repair from

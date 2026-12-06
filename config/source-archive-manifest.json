@@ -419,6 +419,8 @@
     "tests/Nexalyt.Tests/WindowsRefreshIntegrationTests.cs",
     "tests/Nexalyt.Tests/WindowsRefreshViewTests.cs",
     "src/Nexalyt.Desktop/WindowsRefreshContext.cs",
-    "tests/Nexalyt.Tests/WindowsRefreshContextTests.cs"
+    "tests/Nexalyt.Tests/WindowsRefreshContextTests.cs",
+    "src/Nexalyt.Desktop/WindowsRepairSource.cs",
+    "tests/Nexalyt.Tests/WindowsRepairSourceTests.cs"
   ]
 }

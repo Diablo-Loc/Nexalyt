@@ -24,12 +24,17 @@ public partial class WindowsRefreshView : UserControl
     private bool _recoveryReview, _recoveryReviewed, _openingRecovery;
     private long _reviewGeneration;
     private string _toolDetails = "";
+    private readonly Action? _followup;
+    private readonly Func<string?> _admission;
+    private string? _selectedSource;
     internal WindowsRefreshView(Func<string?> admissionBlocker, Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? runner = null, bool loadHistory = false,
-        Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? verificationRunner = null, Func<Task>? recoveryOpen = null, Func<string>? contextDetails = null)
+        Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? verificationRunner = null, Func<Task>? recoveryOpen = null, Func<string>? contextDetails = null,
+        Func<RepairSourceChoice, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? sourceRunner = null, Action? followup = null)
     {
         InitializeComponent();
         _loadHistory = loadHistory;
-        Model = new(admissionBlocker, runner ?? WindowsRefresh.RunAsync, verificationRunner ?? (runner is null ? WindowsRefresh.RunVerificationAsync : null), contextDetails); DataContext = Model;
+        Model = new(admissionBlocker, runner ?? WindowsRefresh.RunAsync, verificationRunner ?? (runner is null ? WindowsRefresh.RunVerificationAsync : null), contextDetails, sourceRunner); DataContext = Model;
+        _followup = followup; _admission = admissionBlocker; SourceIndex.ItemsSource = Enumerable.Range(0, 65).ToArray();
         _openRecovery = recoveryOpen;
         _clock = new(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Model.UpdateElapsed(), Dispatcher);
         _clock.Stop();
@@ -56,6 +61,7 @@ public partial class WindowsRefreshView : UserControl
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        SourceOverlay.Visibility = Visibility.Collapsed; _selectedSource = null;
         Model.PropertyChanged -= ModelChanged;
         UiText.Instance.PropertyChanged -= LanguageChanged; AppPreferences.Changed -= PreferencesChanged;
         if (_hostWindow is not null) { _hostWindow.StateChanged -= HostStateChanged; _hostWindow = null; }
@@ -187,6 +193,58 @@ public partial class WindowsRefreshView : UserControl
         OpenRecoveryButton.Content = WindowsRefreshViewModel.Text("Mở phục hồi Windows", "Open Windows recovery");
         RecoveryRetryButton.Content = WindowsRefreshViewModel.Text("Kiểm tra lại", "Check again");
         RecoveryActions.Visibility = _recoveryReview ? Visibility.Visible : Visibility.Collapsed;
+        ChooseSourceButton.Content = WindowsRefreshViewModel.Text("Nguồn sửa", "Repair source");
+        ChooseSourceButton.Visibility = Model.CanChooseSource ? Visibility.Visible : Visibility.Collapsed;
+        FollowupButton.Content = WindowsRefreshViewModel.Text("Xử lý tiếp", "Next step");
+        FollowupButton.Visibility = !_recoveryReview && Model.CanFollowup && _followup is not null ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private void OpenFollowup(object sender, RoutedEventArgs args)
+    {
+        if (!Model.CanFollowup || _admission() is not null) { return; }
+        CloseDetails(sender, args); _followup?.Invoke();
+    }
+    private void ChooseSource(object sender, RoutedEventArgs args)
+    {
+        if (!Model.CanChooseSource || _admission() is not null) { return; }
+        _selectedSource = null; SourceIndex.SelectedIndex = 0; SourceConsent.IsChecked = false;
+        SourceTitle.Text = WindowsRefreshViewModel.Text("Nguồn Windows dự phòng", "Windows repair source");
+        SourceBack.Content = Model.CloseLabel;
+        SourceBrowse.Content = WindowsRefreshViewModel.Text("Chọn install.wim…", "Choose install.wim…");
+        SourcePath.Text = WindowsRefreshViewModel.Text("ISO chính thức đã gắn ổ chỉ đọc", "Official ISO mounted as read-only media");
+        SourceIndexLabel.Text = WindowsRefreshViewModel.Text("Index của edition Windows", "Windows edition index");
+        SourceConsentText.Text = WindowsRefreshViewModel.Text("Tôi lấy bộ cài từ Microsoft. App chỉ kiểm tra tương thích; cho phép sửa nếu phù hợp, không có hoàn tác.",
+            "I obtained the media from Microsoft. The app checks compatibility only; allow repair if compatible, with no undo.");
+        SourceRun.Content = WindowsRefreshViewModel.Text("Kiểm tra nguồn và sửa", "Check source and repair");
+        SourceOverlay.Visibility = Visibility.Visible; SourceBack.Focus(); UpdateSourceAdmission();
+    }
+    private void CloseSource(object sender, RoutedEventArgs args)
+    { SourceOverlay.Visibility = Visibility.Collapsed; _selectedSource = null; ChooseSourceButton.Focus(); }
+    private void BrowseSource(object sender, RoutedEventArgs args)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Windows installation image (install.wim)|install.wim", CheckFileExists = true, Multiselect = false };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
+        _selectedSource = dialog.FileName; SourcePath.Text = dialog.FileName; UpdateSourceAdmission();
+    }
+    private void SourceSelectionChanged(object sender, SelectionChangedEventArgs args) => UpdateSourceAdmission();
+    private void SourceConsentChanged(object sender, RoutedEventArgs args) => UpdateSourceAdmission();
+    private void UpdateSourceAdmission()
+    {
+        if (SourceRun is null) { return; }
+        SourceRun.IsEnabled = _selectedSource is not null && SourceIndex.SelectedItem is int && SourceConsent.IsChecked == true && !Model.IsBusy;
+    }
+    private async void RunSource(object sender, RoutedEventArgs args)
+    {
+        if (!SourceRun.IsEnabled || _selectedSource is null || SourceIndex.SelectedItem is not int index || _admission() is not null) { return; }
+        var choice = new RepairSourceChoice(_selectedSource, index);
+        try { WindowsRepairSource.ValidateChoice(choice); }
+        catch (IOException)
+        {
+            SourceOverlay.Visibility = Visibility.Collapsed; _recoveryReview = false; UpdateOverlayLabels();
+            _reader.SetText(WindowsRefreshViewModel.Text("Chọn sources\\install.wim trên ISO Windows chính thức đã gắn ổ chỉ đọc. Chưa hỗ trợ ESD, WIM rời, ổ mạng hoặc ảnh tự tạo. Không có thao tác sửa nào được bắt đầu.",
+                "Choose sources\\install.wim on mounted, read-only official Windows media. ESD, standalone WIM, network paths and custom images are not supported. No repair was started.")); RefreshDetails(); return;
+        }
+        SourceOverlay.Visibility = Visibility.Collapsed; _recoveryReview = false; CloseDetails(sender, args);
+        await Model.RunSourceAsync(choice);
     }
     private void PrepareRetry(object sender, RoutedEventArgs args) => PrepareRecoveryRetry();
     internal void PrepareRecoveryRetry()
@@ -222,6 +280,8 @@ public partial class WindowsRefreshView : UserControl
     }
     private void FrameKeyDown(object sender, KeyEventArgs args)
     {
+        if (args.Key == Key.Escape && SourceOverlay.Visibility == Visibility.Visible)
+        { CloseSource(sender, args); args.Handled = true; return; }
         if (args.Key == Key.Escape && DetailsOverlay.Visibility == Visibility.Visible)
         { CloseDetails(sender, args); args.Handled = true; }
     }

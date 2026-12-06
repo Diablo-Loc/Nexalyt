@@ -15,7 +15,8 @@ public partial class MaintenanceView : UserControl
         InitializeComponent(); _model = model; DataContext = model;
         RefreshHost.Content = new WindowsRefreshView(RefreshBlockReason, _model.RunWindowsRefreshAsync, loadHistory: true,
             verificationRunner: _model.VerifyWindowsRefreshAsync, recoveryOpen: _model.OpenWindowsRecoveryAsync,
-            contextDetails: () => _model.RefreshContextReport);
+            contextDetails: () => _model.RefreshContextReport, sourceRunner: _model.RepairWindowsFromSourceAsync,
+            followup: () => { if (RefreshBlockReason() is not null) { return; } if (_model.RefreshSuggestsCleanup) { Sections.SelectedIndex = 0; } else if (Window.GetWindow(this) is MainWindow main) { main.OpenSystemDiagnostics(); } });
         Loaded += LoadAutoScope; ConfigureFrame();
     }
     private string? RefreshBlockReason() => !_model.CanManage ? "Một tác vụ bảo trì khác đang chạy." :

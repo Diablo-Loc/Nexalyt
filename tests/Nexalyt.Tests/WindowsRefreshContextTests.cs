@@ -6,9 +6,9 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class WindowsRefreshContextTests
 {
-    private static MetricCard Card(DateTimeOffset at, MeasurementQuality quality, string unit = "%", double value = 99) =>
-        MetricCard.FromObservation(new(Guid.NewGuid(), "cpu", "1", new("cpu.utilization", unit, "supplied", "system"),
-            1, 1, 2, 1000, 1, 0, new("cpu.utilization", value, unit, at, "supplied", quality)));
+    private static MetricCard Card(DateTimeOffset at, MeasurementQuality quality, string unit = "%", double value = 99, string metric = "cpu.utilization") =>
+        MetricCard.FromObservation(new(Guid.NewGuid(), "cpu", "1", new(metric, unit, "supplied", "system"),
+            1, 1, 2, 1000, 1, 0, new(metric, value, unit, at, "supplied", quality)));
 
     [TestMethod]
     public void ContextUsesFreshMeasuredValuesAndPreservesTheirSourceTimes()
@@ -34,6 +34,19 @@ public sealed class WindowsRefreshContextTests
             Card(now, MeasurementQuality.Measured, value: 120)], null, now);
         Assert.HasCount(0, context.Samples); Assert.HasCount(0, context.Findings);
         StringAssert.Contains(WindowsRefreshContext.Describe(context, context, true), "No valid Live sample");
+    }
+
+    [TestMethod]
+    public void ConclusionDistinguishesMissingEvidenceAndPostRepairCpuPressure()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var context = WindowsRefreshContext.Capture([Card(now, MeasurementQuality.Measured)], null, now);
+        StringAssert.Contains(WindowsRefreshContext.Conclusion(context, true), "DISM/SFC may still account for load");
+        StringAssert.Contains(WindowsRefreshContext.Conclusion(null, true), "insufficient");
+        StringAssert.Contains(WindowsRefreshContext.Conclusion(context with { Findings = [] }, true), "does not establish");
+        var disk = WindowsRefreshContext.Capture([Card(now, MeasurementQuality.Measured, "GiB", 100, "storage.volume.capacity"),
+            Card(now, MeasurementQuality.Measured, "GiB", 5, "storage.volume.available")], null, now);
+        StringAssert.Contains(WindowsRefreshContext.Conclusion(disk, true), "Open Cleanup");
     }
 
     [TestMethod]

@@ -171,7 +171,18 @@ internal static class WindowsRepair
     }
     internal static async Task<RepairResult> RunFixedToolAsync(WindowsRepairTask task, Func<string, Task> report)
     {
-        var command = Command(task); var path = Path.Combine(Environment.SystemDirectory, command.File);
+        return await RunToolAsync(task, Command(task), report);
+    }
+    internal static Task<RepairResult> ReadSourceImageAsync(WindowsRepairSource.Lease source, int? index = null) =>
+        RunToolAsync(WindowsRepairTask.ScanHealth, ("Dism.exe", WindowsRepairSource.MetadataArguments(source.Choice with { Index = index ?? source.Choice.Index })), _ => Task.CompletedTask);
+    internal static Task<RepairResult> RepairFromSourceAsync(WindowsRepairSource.Lease source)
+    {
+        if (!source.Validated) { throw new IOException("RepairSourceNotValidated"); }
+        return RunToolAsync(WindowsRepairTask.RestoreHealth, ("Dism.exe", WindowsRepairSource.RepairArguments(source.Choice)), _ => Task.CompletedTask);
+    }
+    private static async Task<RepairResult> RunToolAsync(WindowsRepairTask task, (string File, string[] Arguments) command, Func<string, Task> report)
+    {
+        var path = Path.Combine(Environment.SystemDirectory, command.File);
         ProtectedPath(path, false);
         using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { throw new IOException("WindowsToolReparseRejected"); }
@@ -223,8 +234,20 @@ internal static class WindowsRepair
         using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
         using var handshake = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var input = new byte[1]; await pipe.ReadExactlyAsync(input, handshake.Token);
-        if (input[0] is WindowsRefresh.Request or WindowsRefresh.VerificationRequest)
-        { return await WindowsRefresh.RunHelperAsync(id, parent, pipe, writer, input[0] == WindowsRefresh.VerificationRequest); }
+        if (input[0] is WindowsRefresh.Request or WindowsRefresh.VerificationRequest or WindowsRepairSource.Request)
+        {
+            RepairSourceChoice? source = null;
+            if (input[0] == WindowsRepairSource.Request)
+            {
+                var length = new byte[2]; await pipe.ReadExactlyAsync(length, handshake.Token);
+                var count = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(length);
+                if (count is 0 or > 512) { return 4; }
+                var payload = new byte[count]; await pipe.ReadExactlyAsync(payload, handshake.Token);
+                source = JsonSerializer.Deserialize<RepairSourceChoice>(payload) ?? throw new IOException("RepairSourceRequestInvalid");
+                WindowsRepairSource.ValidateChoice(source);
+            }
+            return await WindowsRefresh.RunHelperAsync(id, parent, pipe, writer, input[0] == WindowsRefresh.VerificationRequest, source);
+        }
         var task = (WindowsRepairTask)input[0]; if (parent.HasExited || !Enum.IsDefined(task)) { return 4; }
         try
         {

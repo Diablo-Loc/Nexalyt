@@ -32,6 +32,13 @@ internal static class WindowsRefresh
 
     internal static Task<RefreshResult> RunAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunModeAsync(progress, false, token);
     internal static Task<RefreshResult> RunVerificationAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunModeAsync(progress, true, token);
+    internal static async Task<RefreshResult> RunWithSourceAsync(RepairSourceChoice source, IProgress<RefreshProgress> progress, CancellationToken token)
+    {
+        WindowsRepairSource.ValidateChoice(source);
+        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) { throw new IOException("WindowsRefreshAlreadyRunning"); }
+        try { return await RunTransportAsync(progress, false, token, source); }
+        finally { Volatile.Write(ref _running, 0); }
+    }
     private static async Task<RefreshResult> RunModeAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token)
     {
         if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) { throw new IOException("WindowsRefreshAlreadyRunning"); }
@@ -81,6 +88,9 @@ internal static class WindowsRefresh
     {
         var records = MaintenanceJournal.ReadOperation(directory ?? MaintenanceJournal.DefaultRoot, operation, Action);
         var details = new StringBuilder(); var count = 0;
+        var sources = records.Where(record => record.State == "SourceValidated").ToArray();
+        if (sources.Length > 1 || sources.Any(record => record.Evidence.Length > 600)) { throw new IOException("WindowsRefreshSourceLogInvalid"); }
+        foreach (var source in sources) { details.AppendLine(source.Evidence); details.AppendLine(); }
         foreach (var record in records.Where(record => record.State == "ToolEvidence"))
         {
             if (++count > 6 || !record.Evidence.StartsWith(ToolLogPrefix, StringComparison.Ordinal)) { throw new IOException("WindowsRefreshLogInvalid"); }
@@ -236,7 +246,7 @@ internal static class WindowsRefresh
     }
 
     internal static Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunTransportAsync(progress, false, token);
-    private static async Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token)
+    private static async Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token, RepairSourceChoice? source = null)
     {
         token.ThrowIfCancellationRequested();
         using var account = WindowsIdentity.GetCurrent();
@@ -261,7 +271,15 @@ internal static class WindowsRefresh
             await pipe.WaitForConnectionAsync(timeout.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("WindowsRefreshPeerUnverified"); }
             token.ThrowIfCancellationRequested();
-            await pipe.WriteAsync(new byte[] { verifyOnly ? VerificationRequest : Request }, CancellationToken.None); await pipe.FlushAsync(CancellationToken.None);
+            if (source is not null) { WindowsRepairSource.ValidateChoice(source); }
+            await pipe.WriteAsync(new byte[] { source is not null ? WindowsRepairSource.Request : verifyOnly ? VerificationRequest : Request }, CancellationToken.None);
+            if (source is not null)
+            {
+                var payload = JsonSerializer.SerializeToUtf8Bytes(source); if (payload.Length > 512) { throw new IOException("RepairSourceRequestLimit"); }
+                var length = new byte[2]; System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(length, checked((ushort)payload.Length));
+                await pipe.WriteAsync(length, CancellationToken.None); await pipe.WriteAsync(payload, CancellationToken.None);
+            }
+            await pipe.FlushAsync(CancellationToken.None);
             stop = SendStopAsync(pipe, token, watcher.Token);
             using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, true);
             RefreshResult? result = null;
@@ -307,7 +325,7 @@ internal static class WindowsRefresh
     private static MaintenanceJournal CreateJournal(Guid operation) => new(MaintenanceJournal.DefaultRoot, operation, Action,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("WindowsRefresh/v1|" + operation.ToString("N")))));
 
-    internal static async Task<int> RunHelperAsync(Guid operation, Process parent, NamedPipeClientStream pipe, StreamWriter writer, bool verifyOnly = false)
+    internal static async Task<int> RunHelperAsync(Guid operation, Process parent, NamedPipeClientStream pipe, StreamWriter writer, bool verifyOnly = false, RepairSourceChoice? source = null)
     {
         WindowsRepair.AssertInstalled(Environment.ProcessPath!);
         using var interrupted = new CancellationTokenSource();
@@ -338,13 +356,47 @@ internal static class WindowsRefresh
             }
             var updates = new List<RefreshProgress>();
             var progress = new InlineRefreshProgress(update => updates.Add(update));
+            WindowsRepairSource.Lease? sourceLease = null;
+            try
+            {
+                if (source is not null)
+                {
+                    if (verifyOnly) { throw new IOException("RepairSourceAdmissionRejected"); }
+                    if (parent.HasExited || interrupted.IsCancellationRequested) { throw new OperationCanceledException(); }
+                    journal.Append("Started", "Explicit one-run source repair consent. Checking selected read-only installation medium before any online check or repair.");
+                    await Send(new("RefreshProgress", "", Progress: new(0, "Running", "Checking selected Windows repair source.")));
+                    sourceLease = new(source);
+                    var host = WindowsRepairSource.ReadHost();
+                    var indices = new[] { source.Index };
+                    if (source.Index == 0)
+                    {
+                        if (parent.HasExited || interrupted.IsCancellationRequested || !connected) { throw new OperationCanceledException(); }
+                        var inventory = await WindowsRepair.ReadSourceImageAsync(sourceLease);
+                        indices = WindowsRepairSource.Indices(inventory.Output, inventory.ExitCode);
+                    }
+                    var selected = await WindowsRepairSource.FindCompatibleAsync(host, indices, index => WindowsRepair.ReadSourceImageAsync(sourceLease, index),
+                        () => !parent.HasExited && !interrupted.IsCancellationRequested && connected);
+                    sourceLease.Confirm(host, selected.Image, selected.Index);
+                    journal.Append("SourceValidated", FormattableString.Invariant($"Compatibility verified: WIM index {selected.Index}; {selected.Image.Version}; {selected.Image.Architecture}; {selected.Image.Edition}. Publisher provenance is user-confirmed, not authenticated by metadata."));
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException or OperationCanceledException)
+            {
+                sourceLease?.Dispose();
+                var state = error is OperationCanceledException ? "Cancelled" : "Failed";
+                var rejected = new RefreshResult(operation, state, false, false,
+                    Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, index == 0 ? state : "Skipped", index == 0 ? error.Message[..Math.Min(error.Message.Length, 240)] : "")).ToArray());
+                Save(journal, rejected); await Send(new("RefreshResult", "", Refresh: rejected)); return connected ? 0 : 6;
+            }
+            using var heldSource = sourceLease;
             async Task<RepairResult> Tool(WindowsRepairTask task)
             {
                 foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); } updates.Clear();
                 // Every transition checks the installed package and parent after journaling.
                 WindowsRepair.AssertInstalled(Environment.ProcessPath!);
                 if (!connected || interrupted.IsCancellationRequested || parent.HasExited) { throw new OperationCanceledException(); }
-                var result = await WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
+                var result = task == WindowsRepairTask.RestoreHealth && heldSource is not null ? await WindowsRepair.RepairFromSourceAsync(heldSource) :
+                    await WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
                 SaveToolLog(journal, task, result);
                 return result;
             }

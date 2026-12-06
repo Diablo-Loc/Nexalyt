@@ -7,11 +7,13 @@ using System.Windows.Controls;
 namespace Nexalyt.Tests;
 
 [TestClass]
+[DoNotParallelize] // WPF resource packages and the UI language singleton are shared across fixture dispatchers.
 public sealed class WindowsRefreshViewTests
 {
     private static readonly string[] ControlNames = ["RunButton", "HeadlineText", "StepList", "DetailsButton"];
     private static readonly string[] Languages = ["vi", "en"];
     private static readonly string[] RecoveryControlNames = ["DetailsOverlay", "OverlayTitle", "CloseDetailsButton", "DetailText", "RecoveryActions", "RecoveryRetryButton", "OpenRecoveryButton", "PreviousPage", "NextPage", "PageLabel"];
+    private static readonly string[] SourceControlNames = ["SourceOverlay", "SourceTitle", "SourceBack", "SourceBrowse", "SourcePath", "SourceConsent", "SourceRun"];
     private static readonly Size[] RefreshViewports = [new(1100, 560), new(900, 420), new(640, 340), new(500, 250), new(425, 210)];
     [STATestMethod]
     public void HiddenRefreshAdoptsTheCurrentLanguageWhenReopened()
@@ -150,6 +152,76 @@ public sealed class WindowsRefreshViewTests
         Assert.IsTrue(view.Model.Steps.All(row => row.State == "Waiting")); Assert.AreEqual("", view.Model.Details);
         view.Model.RunAsync().GetAwaiter().GetResult();
         Assert.AreEqual(1, repairs); Assert.AreEqual(0, opened); view.Model.Dispose();
+    }
+
+    [STATestMethod]
+    public void FollowupRequiresACompletedResultAndFreshAdmissionAndDoesNotRunRepair()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var repairs = 0; var navigations = 0; string? blocker = null;
+        var view = new WindowsRefreshView(() => blocker, (_, _) => { repairs++; return Task.FromResult(Healthy()); }, followup: () => navigations++);
+        view.Model.AcceptLatest(Healthy());
+        ((Button)view.FindName("DetailsButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        blocker = "Benchmark đang ghi";
+        ((Button)view.FindName("FollowupButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual(0, navigations);
+        blocker = null;
+        ((Button)view.FindName("FollowupButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual(1, navigations); Assert.AreEqual(0, repairs);
+        view.Model.AcceptLatest(Healthy() with { State = "Failed" });
+        ((Button)view.FindName("FollowupButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual(1, navigations); view.Model.Dispose();
+    }
+
+    [TestMethod]
+    public async Task SelectedSourceNeedsFreshAdmissionAndUsesOnlyItsExplicitRunner()
+    {
+        var normal = 0; var selected = 0; string? blocked = null;
+        var choice = new RepairSourceChoice(@"R:\sources\install.wim", 6);
+        using var model = new WindowsRefreshViewModel(() => blocked, (_, _) => { normal++; return Task.FromResult(Healthy()); },
+            sourceRunner: (source, _, _) => { Assert.AreEqual(choice, source); selected++; return Task.FromResult(Healthy()); });
+        await model.RunSourceAsync(choice); Assert.AreEqual(0, selected);
+        model.AcceptLatest(Healthy() with { State = "Failed", RecoverySuggested = true });
+        blocked = "Benchmark đang ghi"; await model.RunSourceAsync(choice); Assert.AreEqual(0, selected);
+        blocked = null; await model.RunSourceAsync(choice);
+        Assert.AreEqual(1, selected); Assert.AreEqual(0, normal); Assert.IsFalse(model.CanChooseSource);
+    }
+
+    [STATestMethod]
+    public void SourceSelectionFitsBothLanguagesAndDecliningStartsNothing()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var language = UiText.Instance.Language; var calls = 0;
+        try
+        {
+            foreach (var selectedLanguage in Languages)
+            {
+                UiText.SetLanguage(selectedLanguage);
+                var view = new WindowsRefreshView(() => null, (_, _) => { calls++; return Task.FromResult(Healthy()); },
+                    sourceRunner: (_, _, _) => { calls++; return Task.FromResult(Healthy()); });
+                view.Model.AcceptLatest(Healthy() with { State = "Failed", RecoverySuggested = true });
+                foreach (var size in RefreshViewports)
+                {
+                    view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                    ((Button)view.FindName("DetailsButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    ((Button)view.FindName("ChooseSourceButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                    foreach (var name in SourceControlNames)
+                    {
+                        var element = (FrameworkElement)view.FindName(name);
+                        var bounds = element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+                        Assert.IsTrue(bounds.Left >= -.5 && bounds.Top >= -.5 && bounds.Right <= size.Width + .5 && bounds.Bottom <= size.Height + .5,
+                            $"{selectedLanguage} source {name} does not fit {size}: {bounds}");
+                    }
+                    Assert.IsFalse(((Button)view.FindName("SourceRun")).IsEnabled);
+                    ((Button)view.FindName("SourceBack")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    Assert.IsTrue(view.Model.RecoverySuggested);
+                }
+                view.Model.Dispose();
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+        Assert.AreEqual(0, calls);
     }
 
     [TestMethod]

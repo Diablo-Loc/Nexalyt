@@ -91,15 +91,16 @@ function Assert-NexalytNativeSource {
     # Phase05B owner extension: bounded HKCU/HKLM evidence, one selected value, normal UI + authenticated UAC helper, durable backup before COMMIT, state-matched recovery. No real-app key/tree deletion, command execution or security changes. Trial cleanup removes only its own generated HKLM GUID leaf.
     # Owner 28Nov: bounded metadata checkpoints reuse the existing protected journal; 30-minute lifetime and all selected-residue guards retained.
     # Owner 03Dec: fixed in-app component/DO tasks; same authenticated UAC helper, no raw Windows cache deletion, pinned DO files or ResetBase.
-    # Owner 06Dec: authenticated Refresh 240 or verification-only 241; fixed DISM/SFC, conditional repairs, bounded protected tool evidence, stop between tools.
+    # Owner 06Dec: Refresh 240, verify-only 241, explicit read-only-media source 242; fixed bounded metadata/repair commands, compatibility checks, journal and between-tool cancellation. No new imports.
     $repairStartupPins = @{
-        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '3FB3BB3119108BEDA8D340ADF434C68343C74D22FBA0945F47AC7F886B94CEBE'
+        'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '2C7914D994A573AEAC71A096D85B3B07FFFC4645259AC8BA6EE4BBF031B2B599'
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'B45B99AC700974F61D913B1CB504382413E4C28813EA05EF14FBB378F548F405'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '752D1FB635FE0DB8FC266D7189F1C2FF0BB9EE5CC93D617843B99D2B299B2851'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'DE01A120BF997E010FEB9A72FDCE55CF501DD7D8FAD7D05AFA3ACAF2F474522B'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = 'FD7A17663BD9A34A08E780BA1167F4E0109322EEB14A06EC0DD0602FA50900DB'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = '39EE9B4168617D7CFC4D504D4FE09E7CFBA1FF826ABE0B1232BF28307ACCF58E'
         'src/Nexalyt.Desktop/StartupManager.cs' = '4AAB2E3C79A25C07AD9094F49222D25D0DF477370146AC84ED7F2497AEC4ECB8'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = 'B89A5F54A7E825B3D2BBE2C2537CF7AB35EC4980F5B9644758CEF9B92D5296FF'
     }

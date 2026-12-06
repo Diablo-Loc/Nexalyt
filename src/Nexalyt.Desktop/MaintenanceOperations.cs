@@ -9,6 +9,7 @@ internal sealed partial class MaintenanceViewModel
     internal Func<WindowsRefreshContext>? ReadRefreshContext { get; set; }
     private WindowsRefreshContext? _refreshBefore, _refreshAfter;
     private bool _refreshContextUnavailable;
+    internal bool RefreshSuggestsCleanup => _refreshAfter?.Findings.Any(finding => finding.Rule == "SYS-SPACE-01") == true;
     internal string RefreshContextReport => WindowsRefreshContext.Describe(_refreshBefore, _refreshAfter, UiText.Instance.Language == "en") +
         (_refreshContextUnavailable ? UiText.Instance.Language == "en" ? "\nPerformance context could not be read. The Windows repair result is separate." :
             "\nChưa đọc được bối cảnh hiệu năng. Kết quả sửa Windows được ghi riêng." : "");
@@ -16,6 +17,8 @@ internal sealed partial class MaintenanceViewModel
         RunWindowsRefreshCoreAsync(progress, WindowsRefresh.RunAsync, LoadHistoryAsync, token);
     internal Task<RefreshResult> VerifyWindowsRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) =>
         RunWindowsRefreshCoreAsync(progress, WindowsRefresh.RunVerificationAsync, LoadHistoryAsync, token);
+    internal Task<RefreshResult> RepairWindowsFromSourceAsync(RepairSourceChoice source, IProgress<RefreshProgress> progress, CancellationToken token) =>
+        RunWindowsRefreshCoreAsync(progress, (updates, stop) => WindowsRefresh.RunWithSourceAsync(source, updates, stop), LoadHistoryAsync, token);
     private WindowsRefreshContext? TryReadRefreshContext()
     {
         try { return ReadRefreshContext?.Invoke(); }
