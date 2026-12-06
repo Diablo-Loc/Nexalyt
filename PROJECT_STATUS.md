@@ -1,5 +1,57 @@
 # Nexalyt — current progress
 
+## Unified Refresh tools and reviewed BAT additions · 06/12/2026
+
+Owner approves merging Windows Repair into Refresh and considering useful steps
+from both supplied BAT files. Maintenance now has three visible/body sections:
+Cleanup, Apps & Startup, Refresh Windows. Details is available before any run and
+contains the manual Tools entry. The existing per-task chooser/result/consent and
+saved-profile access moved into a bounded overlay under Refresh. Legacy repair
+deep links open that overlay, not a fourth tab. Saved-profile access, back/Escape,
+focus restoration and result paging are retained. Selecting/synchronizing the
+Refresh section no longer replaces a requested saved-profile view.
+
+Three explicitly selected tools supplement the unchanged automatic action:
+fixed ipconfig /flushdns uses the existing authenticated UAC helper; fixed
+WSReset.exe without arguments and gpresult /scope user /r run unelevated for the
+account running Nexalyt. The elevated helper rejects the latter two, preventing
+another administrator's Store cache or policy scope from being used. Package and
+System32 tool protections remain. Store reset may open Store/use the Internet;
+the visible review explains that effect. Policy report contents may contain account,
+domain and group identifiers; they remain in the current RAM result, while the
+protected journal stores only authored summary/exit/next-step text, not raw output.
+No automatic transmission was added. Manual runs recheck global maintenance,
+benchmark/close admission and the fixed catalogue after their review completes.
+
+No optional tool is accepted by any one-button maintenance/verification mode.
+DNS output needs recognized success to report a completed cache operation, and
+still requires the failing website to be retested. Store exit is not proof Store
+works. Policy output is not proof policies are healthy or repaired. Unknown output,
+failed commands and functional verification remain explicit. VI/EN names, effect
+descriptions and result copy are authored. The core five DISM/SFC choices and their
+numeric identifiers remain; three optional tasks append to the manual catalogue.
+
+BAT review excludes blind TCP/IP/Winsock/service/policy resets, gpupdate /force,
+wsreset -i, direct Installer/PatchCache/SoftwareDistribution deletion, Recent history
+clearing, automatic recycle-bin emptying and hardcoded C: disk repair. Supported
+component cleanup is already in the main action; Temp and file cleanup retain
+the existing preview workflow. These exclusions preserve user configuration/data
+rather than treating a BAT's unconditional completion text as verification.
+
+Release build passes with zero warnings/errors. Affected supplied-result,
+owned-journal and offscreen scope passes 123/123, zero skips, including all three
+sections, manual overlay, saved-profile paging, task isolation, result privacy and
+VI/EN copy. Source preflight covers 424 files. Evidence is
+artifacts/windows-unified-tools-build-02.log and
+artifacts/windows-unified-tools-focused-02.log with matching test-results TRX.
+The first focused run's four failures are retained: two stale section/URI
+expectations, a real medium-width Refresh overflow and a real saved-route selection
+feedback defect. The responsive spacing and section-sync fixes pass the same
+scope without removing cases. No real DNS flush, Store reset, policy query,
+Windows servicing/cleanup or user setting/security change ran. Installed-tool
+behavior, language/encoding coverage, actual resource cost and repair efficacy
+remain unqualified. No installer, push or release was created.
+
 ## Broader one-button Windows maintenance · 06/12/2026
 
 Owner requests safe BAT-inspired maintenance depth while keeping one primary

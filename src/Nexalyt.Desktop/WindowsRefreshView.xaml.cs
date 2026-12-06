@@ -25,16 +25,18 @@ public partial class WindowsRefreshView : UserControl
     private long _reviewGeneration;
     private string _toolDetails = "";
     private readonly Action? _followup;
+    private readonly Action? _toolsOpen;
     private readonly Func<string?> _admission;
     private string? _selectedSource;
     internal WindowsRefreshView(Func<string?> admissionBlocker, Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? runner = null, bool loadHistory = false,
         Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? verificationRunner = null, Func<Task>? recoveryOpen = null, Func<string>? contextDetails = null,
-        Func<RepairSourceChoice, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? sourceRunner = null, Action? followup = null)
+        Func<RepairSourceChoice, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? sourceRunner = null, Action? followup = null, Action? toolsOpen = null)
     {
         InitializeComponent();
         _loadHistory = loadHistory;
         Model = new(admissionBlocker, runner ?? WindowsRefresh.RunAsync, verificationRunner ?? (runner is null ? WindowsRefresh.RunVerificationAsync : null), contextDetails, sourceRunner); DataContext = Model;
         _followup = followup; _admission = admissionBlocker; SourceIndex.ItemsSource = Enumerable.Range(0, 65).ToArray();
+        _toolsOpen = toolsOpen;
         _openRecovery = recoveryOpen;
         _clock = new(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Model.UpdateElapsed(), Dispatcher);
         _clock.Stop();
@@ -122,7 +124,7 @@ public partial class WindowsRefreshView : UserControl
     private void RefreshLayout()
     {
         if (Station is null || Model is null) { return; }
-        var compact = ActualHeight < 365;
+        var compact = ActualHeight < 420 || ActualWidth < 760 && ActualHeight < 560;
         var tight = ActualHeight < 300;
         Surface.Padding = new Thickness(tight ? 4 : compact ? 10 : 24);
         Model.Compact = tight;
@@ -197,6 +199,13 @@ public partial class WindowsRefreshView : UserControl
         ChooseSourceButton.Visibility = Model.CanChooseSource ? Visibility.Visible : Visibility.Collapsed;
         FollowupButton.Content = WindowsRefreshViewModel.Text("Xử lý tiếp", "Next step");
         FollowupButton.Visibility = !_recoveryReview && Model.CanFollowup && _followup is not null ? Visibility.Visible : Visibility.Collapsed;
+        ManualToolsButton.Content = WindowsRefreshViewModel.Text("Công cụ", "Tools");
+        ManualToolsButton.Visibility = !_recoveryReview && _toolsOpen is not null ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private void OpenManualTools(object sender, RoutedEventArgs args)
+    {
+        if (Model.IsBusy || _admission() is not null || _toolsOpen is null) { return; }
+        CloseDetails(sender, args); _toolsOpen();
     }
     private void OpenFollowup(object sender, RoutedEventArgs args)
     {

@@ -9,7 +9,7 @@ using System.Text.Json;
 
 namespace Nexalyt.Desktop;
 
-internal enum WindowsRepairTask { CheckHealth, ScanHealth, RestoreHealth, VerifyFiles, RepairFiles, AnalyzeComponents, CleanComponents, AnalyzeDelivery, CleanDelivery }
+internal enum WindowsRepairTask { CheckHealth, ScanHealth, RestoreHealth, VerifyFiles, RepairFiles, AnalyzeComponents, CleanComponents, AnalyzeDelivery, CleanDelivery, FlushDns, ResetStoreCache, UserPolicyReport }
 internal sealed record RepairChoice(WindowsRepairTask Task, string Name, bool Changes, string Description);
 internal sealed record RepairResult(string State, string Summary, int ExitCode, bool Restart, string Output)
 {
@@ -35,11 +35,13 @@ internal static class WindowsRepair
         WindowsRepairTask.RestoreHealth => ("Dism.exe", ["/Online", "/Cleanup-Image", "/RestoreHealth", "/English"]),
         WindowsRepairTask.VerifyFiles => ("sfc.exe", ["/verifyonly"]),
         WindowsRepairTask.RepairFiles => ("sfc.exe", ["/scannow"]),
+        _ when WindowsOptionalRepairs.IsTask(task) => WindowsOptionalRepairs.Command(task),
         _ when WindowsCleanupTasks.IsTask(task) => WindowsCleanupTasks.Command(task),
         _ => throw new ArgumentOutOfRangeException(nameof(task))
     };
     internal static RepairResult Interpret(WindowsRepairTask task, int code, string output)
     {
+        if (WindowsOptionalRepairs.IsTask(task)) { return WindowsOptionalRepairs.Interpret(task, code, output); }
         if (WindowsCleanupTasks.IsTask(task)) { return WindowsCleanupTasks.Interpret(task, code, output); }
         _ = Command(task);
         var normalized = string.Join(' ', output.Replace("\0", "", StringComparison.Ordinal).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -81,6 +83,7 @@ internal static class WindowsRepair
     internal static async Task<RepairResult> RunAsync(WindowsRepairTask task, IProgress<string> progress)
     {
         _ = Command(task);
+        if (WindowsOptionalRepairs.StandardUser(task)) { return await WindowsOptionalRepairs.RunStandardAsync(task, progress); }
         using var account = WindowsIdentity.GetCurrent();
         using var parent = Process.GetCurrentProcess();
         if (new WindowsPrincipal(account).IsInRole(WindowsBuiltInRole.Administrator)) { throw new IOException("Nexalyt UI phải chạy quyền thường."); }
@@ -171,6 +174,7 @@ internal static class WindowsRepair
     }
     internal static async Task<RepairResult> RunFixedToolAsync(WindowsRepairTask task, Func<string, Task> report)
     {
+        if (WindowsOptionalRepairs.StandardUser(task)) { WindowsOptionalRepairs.AssertStandardContext(task); }
         return await RunToolAsync(task, Command(task), report);
     }
     internal static Task<RepairResult> ReadSourceImageAsync(WindowsRepairSource.Lease source, int? index = null) =>
@@ -249,7 +253,7 @@ internal static class WindowsRepair
             return await WindowsRefresh.RunHelperAsync(id, parent, pipe, writer, input[0] is WindowsRefresh.VerificationRequest or WindowsRefreshMaintenance.VerificationRequest,
                 source, input[0] is WindowsRefreshMaintenance.Request or WindowsRefreshMaintenance.VerificationRequest);
         }
-        var task = (WindowsRepairTask)input[0]; if (parent.HasExited || !Enum.IsDefined(task)) { return 4; }
+        var task = (WindowsRepairTask)input[0]; if (parent.HasExited || !Enum.IsDefined(task) || WindowsOptionalRepairs.StandardUser(task)) { return 4; }
         try
         {
         AssertInstalled(Environment.ProcessPath!);

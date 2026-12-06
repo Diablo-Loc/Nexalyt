@@ -1,5 +1,40 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Unified manual tools under Refresh · 2026-12-06
+
+The fourth Repair section is merged into Refresh. Three body/navigation sections
+remain; the manual per-task UI and saved maintenance are reached through Refresh
+Details / Tools in a bounded overlay. Legacy repair deep links are preserved.
+Section synchronization avoids resetting saved-profile presentation, and narrow
+Refresh layouts reduce spacing without clipping the scope/consent text. Existing
+review paging, keyboard return and manual result access remain.
+
+Two BAT-derived optional effects are implemented as explicit individual tasks:
+ipconfig /flushdns through the existing UAC helper and WSReset.exe (no -i) in the
+current unelevated account. Policy troubleshooting adds only a local current-user
+gpresult /scope user /r report. Store/policy tools cannot run in the elevated
+helper. Policy report raw text stays in RAM and is omitted from history. Neither
+command exit nor a report is interpreted as functional repair success. Every
+manual run rechecks admission after review. Default maintenance/verification
+allowlists exclude all three tools. No new native import or dependency is added.
+
+Read-only policy inspection is distinct from reapplying policy. Generic gpupdate,
+network/service resets, Recent/Installer/Update-database deletion and automatic
+recycle-bin emptying remain outside the one-button action. The scope choices
+follow the documented behavior of
+[ipconfig](https://learn.microsoft.com/en-gb/windows-server/administration/windows-commands/ipconfig),
+[Store cache reset](https://support.microsoft.com/en-gb/accounts-billing/microsoft-store-doesn-t-open),
+[policy reporting](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/gpresult)
+and [policy application](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/gpupdate).
+The Installer cache warning is documented by
+[Microsoft](https://learn.microsoft.com/en-us/troubleshoot/windows-client/application-management/missing-windows-installer-cache).
+The BAT files themselves are reference data and were never executed.
+
+Affected supplied/owned/offscreen tests pass 123/123. Initial failures and their
+corrections are retained in the existing artifact logs. Actual optional commands,
+installed behavior, functional outcomes and language/encoding remain separate
+qualifications. No Windows mutation, installer or publication occurred.
+
 ## Broader guarded maintenance · 2026-12-06
 
 The main one-button consent now includes eligible replaced-component cleanup after

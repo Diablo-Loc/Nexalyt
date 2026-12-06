@@ -45,7 +45,7 @@ internal sealed partial class MaintenanceViewModel
             var first = findings.Count == 0 ? null : findings[0];
             var report = "Windows ghi nhận mốc khởi động mới sau lượt trước. " + space + " " + events.Coverage +
                 (first is null ? " Chưa đủ dữ liệu chẩn đoán." : " " + first.Title + ". " + first.FirstStep) +
-                " Đây chỉ là đối chiếu chỉ đọc, không chứng minh Windows đã hết lỗi. DISM/SFC chưa tự chạy lại; nếu còn chờ kiểm tra toàn vẹn, vào Sửa chữa Windows chọn kiểm tra và xác nhận UAC riêng.";
+                " Đây chỉ là đối chiếu chỉ đọc, không chứng minh Windows đã hết lỗi. DISM/SFC chưa tự chạy lại; nếu còn chờ kiểm tra toàn vẹn, vào Làm mới Windows → Chi tiết → Công cụ, chọn kiểm tra và xác nhận riêng.";
             var save = Task.Run(() => MaintenanceFollowups.Save(MaintenanceJournal.DefaultRoot, record with { Phase = "Rechecked", CheckedBoot = boot, Report = report[..Math.Min(report.Length, 1000)] })); _active = save; await save;
             AutoStatus = "Đã đối chiếu chỉ đọc sau khởi động · không tự tiếp tục dọn/sửa"; AutoDetails = AutoReport + "\n" + report; AutoReport = AutoDetails;
         }

@@ -11,7 +11,7 @@ namespace Nexalyt.Desktop;
 // Only viewport presentation. All inspection, consent scopes and executors remain in the model.
 public partial class MaintenanceView
 {
-    private readonly string[] _sections = ["Dọn dẹp", "Ứng dụng & Khởi động", "Sửa chữa Windows", "Làm mới Windows"];
+    private readonly string[] _sections = ["Dọn dẹp", "Ứng dụng & Khởi động", "Làm mới Windows"];
     private int _cleanupPage, _appsPage, _refreshPage;
     private int _cleanupRows = 6, _appsRows = 8, _refreshRows = 4;
     private bool _frameReady, _updatingPages, _updateQueued;
@@ -119,7 +119,7 @@ public partial class MaintenanceView
     {
         if (!_frameReady || sender is not ListBox && sender is not ComboBox) { return; }
         var index = sender is ListBox list ? list.SelectedIndex : ((ComboBox)sender).SelectedIndex;
-        if (index < 0) { return; } Sections.SelectedIndex = index; QueueFrame();
+        if (index < 0 || index == Sections.SelectedIndex) { return; } if (index == 2) { ShowAutoMaintenance(); } else { Sections.SelectedIndex = index; } QueueFrame();
     }
     private void BodySectionChanged(object sender, SelectionChangedEventArgs args)
     {
@@ -187,13 +187,14 @@ public partial class MaintenanceView
         ConfigTitle.Text = "Tùy chỉnh · " + ((TabItem)ConfigPages.SelectedItem).Header; UiText.Schedule(this);
     }
     private void OpenRepairTools(object sender, RoutedEventArgs args) { _repairToolsOpener = sender as IInputElement ?? Keyboard.FocusedElement; WorkSurface.IsEnabled = false; RepairToolsOverlay.Visibility = Visibility.Visible; RepairToolsOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }
-    private void CloseRepairTools(object sender, RoutedEventArgs args) { RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; RestoreOpener(_repairToolsOpener); _repairToolsOpener = null; }
+    private void CloseRepairTools(object sender, RoutedEventArgs args) { RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = ManualWindowsOverlay.Visibility != Visibility.Visible; RestoreOpener(_repairToolsOpener); _repairToolsOpener = null; }
     private void RestoreOpener(IInputElement? opener)
     {
         if (opener is UIElement { IsVisible: true, IsEnabled: true } element && element.Focus()) { return; }
         if (ConfigOverlay.Visibility == Visibility.Visible) { ConfigOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }
         else if (RepairToolsOverlay.Visibility == Visibility.Visible) { RepairToolsOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }
         else if (FileReviewOverlay.Visibility == Visibility.Visible) { FileReviewList.Focus(); }
+        else if (ManualWindowsOverlay.Visibility == Visibility.Visible) { ManualWindowsOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }
         else { (WideSections.Visibility == Visibility.Visible ? (UIElement)WideSections : CompactSections).Focus(); }
     }
     private Func<string>? _reviewDisplayText;
@@ -247,7 +248,7 @@ public partial class MaintenanceView
         if (_reviewCompletion is not { } completion) { return; } _reviewCompletion = null;
         UiText.Instance.PropertyChanged -= ReviewLanguageChanged; _reviewDisplayText = null;
         ReviewOverlay.Visibility = Visibility.Collapsed; ConfigOverlay.Visibility = _reviewReturnConfiguration; RepairToolsOverlay.Visibility = _reviewReturnRepair;
-        WorkSurface.IsEnabled = ConfigOverlay.Visibility != Visibility.Visible && RepairToolsOverlay.Visibility != Visibility.Visible;
+        WorkSurface.IsEnabled = ConfigOverlay.Visibility != Visibility.Visible && RepairToolsOverlay.Visibility != Visibility.Visible && ManualWindowsOverlay.Visibility != Visibility.Visible;
         completion.TrySetResult(accepted); RestoreOpener(_reviewOpener); _reviewOpener = null;
     }
     private void FrameKeyDown(object sender, KeyEventArgs args)
@@ -257,6 +258,7 @@ public partial class MaintenanceView
         else if (FileReviewOverlay.Visibility == Visibility.Visible) { FinishFileReview(null); args.Handled = true; }
         else if (ConfigOverlay.Visibility == Visibility.Visible) { CloseConfiguration(sender, args); args.Handled = true; }
         else if (RepairToolsOverlay.Visibility == Visibility.Visible) { CloseRepairTools(sender, args); args.Handled = true; }
+        else if (ManualWindowsOverlay.Visibility == Visibility.Visible) { CloseManualWindows(sender, args); args.Handled = true; }
     }
 }
 

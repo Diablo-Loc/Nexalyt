@@ -423,6 +423,8 @@
     "src/Nexalyt.Desktop/WindowsRepairSource.cs",
     "tests/Nexalyt.Tests/WindowsRepairSourceTests.cs",
     "src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs",
-    "tests/Nexalyt.Tests/WindowsRefreshMaintenanceTests.cs"
+    "tests/Nexalyt.Tests/WindowsRefreshMaintenanceTests.cs",
+    "src/Nexalyt.Desktop/WindowsOptionalRepairs.cs",
+    "tests/Nexalyt.Tests/WindowsOptionalRepairsTests.cs"
   ]
 }

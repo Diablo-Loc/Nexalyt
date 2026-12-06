@@ -135,7 +135,7 @@ public sealed class MaintenanceTests
         Assert.IsTrue(model.CanCleanShaderSelected);
     }
 
-    private static readonly string[] ToolUris = ["ms-settings:storagesense", "ms-settings:appsfeatures", "ms-settings:startupapps", "ms-settings:troubleshoot", "ms-settings:display-advancedgraphics"];
+    private static readonly string[] ToolUris = ["ms-settings:storagesense", "ms-settings:appsfeatures", "ms-settings:startupapps", "ms-settings:troubleshoot", "ms-settings:display-advancedgraphics", "ms-settings:recovery"];
     [TestMethod]
     public void InspectionReadsRealMetadataWithoutChangingFiles()
     {
@@ -181,7 +181,8 @@ public sealed class MaintenanceTests
             {
                 using var model = new MaintenanceViewModel(); var view = new MaintenanceView(model);
                 var sections = (System.Windows.Controls.TabControl)view.FindName("Sections");
-                Assert.AreEqual(4, sections.Items.Count);
+                Assert.AreEqual(3, sections.Items.Count);
+                Assert.AreEqual(3, ((System.Windows.Controls.ListBox)view.FindName("WideSections")).Items.Count);
                 Assert.AreEqual(0, sections.SelectedIndex);
                 var groups = (System.Windows.Controls.ListBox)view.FindName("CleanupGroupList");
                 var initialSize = new System.Windows.Size(1200, 760);
@@ -189,7 +190,12 @@ public sealed class MaintenanceTests
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
                 Assert.HasCount(model.CleanupGroups.Count, groups.Items); Assert.IsTrue(model.CleanupGroups.All(g => !g.Selected));
                 Assert.IsFalse(model.CanCleanupAction); Assert.IsNull(model.Snapshot);
-                view.ShowAutoMaintenance(); Assert.AreEqual(3, sections.SelectedIndex);
+                view.ShowAutoMaintenance(); Assert.AreEqual(2, sections.SelectedIndex);
+                view.ShowSection(3);
+                Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)view.FindName("ManualWindowsOverlay")).Visibility);
+                Assert.AreEqual(2, sections.SelectedIndex);
+                ((System.Windows.Controls.Button)view.FindName("ManualWindowsBack")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)view.FindName("ManualWindowsOverlay")).Visibility);
                 view.ShowSection(1); Assert.AreEqual(0, sections.SelectedIndex);
                 var narrow = new System.Windows.Size(680, 600); view.Measure(narrow); view.Arrange(new System.Windows.Rect(narrow)); view.UpdateLayout();
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);

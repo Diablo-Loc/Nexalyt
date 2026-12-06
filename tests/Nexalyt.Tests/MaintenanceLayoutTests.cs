@@ -129,7 +129,7 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
-    public void FourSectionsKeepActionsAndVisibleDataInsideSmallAndLargeFramesWithoutScroll()
+    public void ThreeSectionsAndManualToolsKeepActionsAndVisibleDataInsideFramesWithoutScroll()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         foreach (var frame in Frames)
@@ -139,7 +139,7 @@ public sealed class MaintenanceLayoutTests
             foreach (var busy in new[] { false, true })
             {
                 Invoke(model, "SetBusy", busy);
-                for (var section = 0; section < 4; section++)
+                for (var section = 0; section < 3; section++)
                 {
                     sections.SelectedIndex = section; Arrange(view, frame);
                     AssertFits(view, $"{frame}, busy={busy}, section={section}");
@@ -150,6 +150,11 @@ public sealed class MaintenanceLayoutTests
                         Named<ComboBox>(view, "AppsMode").SelectedIndex = 0;
                     }
                 }
+                Invoke(model, "SetBusy", false);
+                Invoke(view, "ShowManualWindows", view, new RoutedEventArgs()); Arrange(view, frame);
+                Invoke(model, "SetBusy", busy); Arrange(view, frame);
+                AssertFits(view, $"{frame}, manual Windows tools, busy={busy}");
+                Invoke(view, "CloseManualWindows", view, new RoutedEventArgs());
             }
         }
     }
@@ -444,7 +449,7 @@ public sealed class MaintenanceLayoutTests
         using var model = new MaintenanceViewModel(); var view = CreateView(model); Arrange(view, Frames[^1]);
         var sections = Named<TabControl>(view, "Sections");
         var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(sections)!;
-        var items = peer.GetChildren(); Assert.IsNotNull(items); Assert.AreEqual(4, items.Count);
+        var items = peer.GetChildren(); Assert.IsNotNull(items); Assert.AreEqual(3, items.Count);
         var selected = items.Single(p => p.GetName() == "Dọn dẹp");
         var content = selected.GetChildren(); Assert.IsNotNull(content);
         Assert.IsTrue(content.Any(p => p.GetName() == "Quét"), "The selected section must expose its real controls to assistive tools.");
@@ -512,7 +517,7 @@ public sealed class MaintenanceLayoutTests
                 model.AutoSteps.Clear();
                 for (var index = 0; index < supplied.Length; index++) { model.AutoSteps.Add(new(index, supplied[index], index == 4 ? "Failed" : "Completed", "supplied step")); }
                 typeof(MaintenanceViewModel).GetProperty(nameof(model.AutoStatus))!.SetValue(model, "Chưa hoàn tất/xác minh. Xem lịch sử trước khi chạy lại.");
-                var view = CreateView(model); Named<TabControl>(view, "Sections").SelectedIndex = 3; Arrange(view, size);
+                var view = CreateView(model); Invoke(view, "OpenSavedMaintenance", view, new RoutedEventArgs()); Arrange(view, size);
                 foreach (var element in Descendants(view).OfType<FrameworkElement>().Where(element => Presented(element, view))) { UiText.Localize(element); }
                 Arrange(view, size);
                 Assert.IsFalse(string.IsNullOrWhiteSpace(Named<TextBlock>(view, "RefreshStatus").Text));

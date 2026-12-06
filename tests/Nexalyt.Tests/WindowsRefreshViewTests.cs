@@ -208,6 +208,24 @@ public sealed class WindowsRefreshViewTests
         finally { UiText.SetLanguage(language); }
     }
 
+    [STATestMethod]
+    public void DetailsToolsLinkIsAvailableBeforeAnyRunAndRechecksAdmission()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var tools = 0; var runs = 0; string? blocker = null;
+        var view = new WindowsRefreshView(() => blocker, (_, _) => { runs++; return Task.FromResult(Healthy()); }, toolsOpen: () => tools++);
+        var size = new Size(500, 250); view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+        Assert.AreEqual(Visibility.Visible, ((Button)view.FindName("DetailsButton")).Visibility);
+        ((Button)view.FindName("DetailsButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual(Visibility.Visible, ((Button)view.FindName("ManualToolsButton")).Visibility);
+        blocker = "Benchmark đang ghi";
+        ((Button)view.FindName("ManualToolsButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual(0, tools);
+        blocker = null;
+        ((Button)view.FindName("ManualToolsButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual(1, tools); Assert.AreEqual(0, runs); view.Model.Dispose();
+    }
+
     [TestMethod]
     public async Task SelectedSourceNeedsFreshAdmissionAndUsesOnlyItsExplicitRunner()
     {

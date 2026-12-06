@@ -7,23 +7,34 @@ public partial class MaintenanceView : UserControl
 {
     private readonly MaintenanceViewModel _model;
     internal void ShowSection(int index)
-    { if (index == 0) { ShowAutoMaintenance(); } else { Sections.SelectedIndex = index switch { 1 => 0, 2 => 1, 3 => 2, _ => 0 }; } }
+    { if (index == 0) { ShowAutoMaintenance(); } else if (index == 3) { ShowManualWindows(this, new RoutedEventArgs()); } else { Sections.SelectedIndex = index == 2 ? 1 : 0; } }
     internal void ShowAutoMaintenance()
-    { LegacyRefreshPanel.Visibility = Visibility.Collapsed; RefreshHost.Visibility = Visibility.Visible; Sections.SelectedIndex = 3; }
+    { LegacyRefreshPanel.Visibility = Visibility.Collapsed; RefreshHost.Visibility = Visibility.Visible; Sections.SelectedIndex = 2; }
     internal MaintenanceView(MaintenanceViewModel model)
     {
         InitializeComponent(); _model = model; DataContext = model;
         RefreshHost.Content = new WindowsRefreshView(RefreshBlockReason, _model.RunWindowsRefreshAsync, loadHistory: true,
             verificationRunner: _model.VerifyWindowsRefreshAsync, recoveryOpen: _model.OpenWindowsRecoveryAsync,
             contextDetails: () => _model.RefreshContextReport, sourceRunner: _model.RepairWindowsFromSourceAsync,
-            followup: () => { if (RefreshBlockReason() is not null) { return; } if (_model.RefreshSuggestsCleanup) { Sections.SelectedIndex = 0; } else if (Window.GetWindow(this) is MainWindow main) { main.OpenSystemDiagnostics(); } });
+            followup: () => { if (RefreshBlockReason() is not null) { return; } if (_model.RefreshSuggestsCleanup) { Sections.SelectedIndex = 0; } else if (Window.GetWindow(this) is MainWindow main) { main.OpenSystemDiagnostics(); } },
+            toolsOpen: () => ShowManualWindows(this, new RoutedEventArgs()));
         Loaded += LoadAutoScope; ConfigureFrame();
     }
     private string? RefreshBlockReason() => !_model.CanManage ? "Một tác vụ bảo trì khác đang chạy." :
         Window.GetWindow(this) is MainWindow { WaitingForMaintenanceClose: true } ? "Nexalyt đang chờ đóng an toàn." :
         Window.GetWindow(this) is MainWindow { HasActiveBenchmark: true } ? "Kết thúc phiên benchmark trước khi làm mới Windows." : null;
     private void OpenSavedMaintenance(object sender, RoutedEventArgs args)
-    { RefreshHost.Visibility = Visibility.Collapsed; LegacyRefreshPanel.Visibility = Visibility.Visible; Sections.SelectedIndex = 3; }
+    { ManualWindowsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; RefreshHost.Visibility = Visibility.Collapsed; LegacyRefreshPanel.Visibility = Visibility.Visible; Sections.SelectedIndex = 2; }
+    private IInputElement? _manualWindowsOpener;
+    private void ShowManualWindows(object sender, RoutedEventArgs args)
+    {
+        if (RefreshBlockReason() is not null) { return; }
+        ShowAutoMaintenance(); _manualWindowsOpener = System.Windows.Input.Keyboard.FocusedElement;
+        WorkSurface.IsEnabled = false; ManualWindowsOverlay.Visibility = Visibility.Visible;
+        ManualWindowsOverlay.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+    }
+    private void CloseManualWindows(object sender, RoutedEventArgs args)
+    { ManualWindowsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; RestoreOpener(_manualWindowsOpener); _manualWindowsOpener = null; }
     private void ReturnToRefresh(object sender, RoutedEventArgs args) => ShowAutoMaintenance();
     private async void ScanCleanup(object sender, RoutedEventArgs args) => await _model.ScanCleanupAsync();
     private async void ContinueCleanup(object sender, RoutedEventArgs args)
@@ -118,10 +129,10 @@ public partial class MaintenanceView : UserControl
     private async void RunRepair(object sender, RoutedEventArgs args) => await ConfirmRepairAsync(_model.SelectedRepair);
     private async Task ConfirmRepairAsync(RepairChoice choice)
     {
-        if (!_model.CanManage) { return; }
+        if (RefreshBlockReason() is not null) { return; }
         if (await ReadInFrame(choice.Changes ? "Xác nhận sửa Windows" : "Xác nhận kiểm tra Windows", choice.Name + "\n\n" + choice.Description +
-            "\n\nWindows yêu cầu UAC cho helper riêng; Nexalyt vẫn quyền thường. Không tắt cưỡng bức DISM/SFC sau khi bắt đầu. Chỉ chạy đúng thao tác này, không reset mạng/Update hay tự khởi động lại.\n\nTiếp tục?",
+            "\n\nChỉ chạy đúng tác vụ đã chọn. Công cụ cần quyền quản trị dùng helper UAC riêng; Nexalyt giữ quyền thường. Chờ công cụ kết thúc, không cưỡng bức dừng hoặc tự khởi động lại.\n\nTiếp tục?",
             choice.Changes ? "Xác nhận sửa" : "Chạy kiểm tra"))
-        { RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; await _model.RepairAsync(choice); }
+        { if (RefreshBlockReason() is not null || !_model.RepairChoices.Contains(choice)) { return; } RepairToolsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = ManualWindowsOverlay.Visibility != Visibility.Visible; await _model.RepairAsync(choice); }
     }
 }

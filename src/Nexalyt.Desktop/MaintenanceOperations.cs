@@ -56,7 +56,7 @@ internal sealed partial class MaintenanceViewModel
             Changed(nameof(ActiveMaintenanceSummary));
         }
     }
-    public IReadOnlyList<RepairChoice> RepairChoices { get; } = WindowsRepair.Choices;
+    public IReadOnlyList<RepairChoice> RepairChoices { get; } = WindowsRepair.Choices.Concat(WindowsOptionalRepairs.Choices).ToArray();
     public IReadOnlyList<RepairChoice> RepairChecks => RepairChoices.Where(c => !c.Changes).ToArray();
     private WindowsRepairTask? _lastRepairTask;
     private RepairResult? _lastRepairResult;
@@ -121,7 +121,7 @@ internal sealed partial class MaintenanceViewModel
     }
     internal async Task RepairAsync(RepairChoice choice)
     {
-        if (!CanManage) { return; }
+        if (!CanManage || !RepairChoices.Contains(choice)) { return; }
         _lastRepairResult = null; _lastRepairTask = null;
         RepairActive = true; SetBusy(true); RepairStatus = "Đang chuẩn bị " + choice.Name;
         RepairNextStep = "Chờ tác vụ hiện tại kết thúc; không tự chạy công cụ tiếp theo."; Changed(nameof(RepairNextStep));
