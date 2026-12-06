@@ -427,6 +427,7 @@
     "src/Nexalyt.Desktop/WindowsOptionalRepairs.cs",
     "tests/Nexalyt.Tests/WindowsOptionalRepairsTests.cs",
     "src/Nexalyt.Desktop/WindowsRefreshPlan.cs",
-    "tests/Nexalyt.Tests/WindowsRefreshPlanTests.cs"
+    "tests/Nexalyt.Tests/WindowsRefreshPlanTests.cs",
+    "tests/Nexalyt.Tests/MaintenanceApplicationsTests.cs"
   ]
 }

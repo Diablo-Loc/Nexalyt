@@ -129,6 +129,45 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
+    public void ApplicationActionsFollowVisibleSelectionAndFitBothLanguages()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
+        try
+        {
+            foreach (var selectedLanguage in new[] { "vi", "en" })
+            {
+                UiText.SetLanguage(selectedLanguage);
+                foreach (var frame in Frames)
+                {
+                    using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
+                    Named<TabControl>(view, "Sections").SelectedIndex = 1; Arrange(view, frame);
+                    Assert.AreEqual(2, Named<ComboBox>(view, "AppsMode").Items.Count);
+                    Assert.AreEqual(3, Named<ComboBox>(view, "AppsMore").Items.Count);
+                    for (var mode = 0; mode < 2; mode++)
+                    {
+                        Named<ComboBox>(view, "AppsMode").SelectedIndex = mode; Arrange(view, frame);
+                        foreach (var control in Descendants(view).OfType<FrameworkElement>().ToArray()) { UiText.Localize(control); }
+                        view.Measure(frame); view.Arrange(new Rect(frame)); view.UpdateLayout();
+                        AssertFits(view, $"{selectedLanguage} application mode={mode} {frame}");
+                    }
+                    var grid = Named<DataGrid>(view, "InstalledAppsTable");
+                    Assert.IsTrue(grid.CanUserSortColumns);
+                    Invoke(view, "SortApps", grid, new DataGridSortingEventArgs(grid.Columns[0])); Arrange(view, frame);
+                    Invoke(view, "SortApps", grid, new DataGridSortingEventArgs(grid.Columns[0])); Arrange(view, frame);
+                    Assert.AreEqual("Synthetic app 62", ((InstalledApplication)grid.Items[0]).Name, "Descending sort must include the entire inventory before paging.");
+                    Assert.IsFalse(Named<Button>(view, "AppUninstall").IsEnabled);
+                    grid.SelectedItem = grid.Items[0]; Arrange(view, frame);
+                    Assert.IsTrue(Named<Button>(view, "AppUninstall").IsEnabled);
+                    Named<TextBox>(view, "AppsSearch").Text = "No supplied item matches this"; Arrange(view, frame);
+                    Assert.IsNull(model.SelectedInstalledApplication); Assert.IsFalse(Named<Button>(view, "AppUninstall").IsEnabled);
+                    Assert.AreEqual(0, grid.Items.Count); AssertFits(view, $"{selectedLanguage} empty filter {frame}");
+                }
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
+    [STATestMethod]
     public void ThreeSectionsAndManualToolsKeepActionsAndVisibleDataInsideFramesWithoutScroll()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();

@@ -1,5 +1,28 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Apps & Startup and parent naming · 2026-12-06
+
+The owner-approved remaining-tab review renames the parent to Bảo trì hệ thống /
+System maintenance while preserving existing routes and three body sections.
+Apps now separates actual startup/desktop inventories from advanced-tool
+navigation. Status, source warnings, search, sorting and paging are concise;
+global sorting precedes paging and hidden inventories are not repeatedly sorted.
+Source-specific app identities remain distinct. Unread sources are not apps or
+proof of an empty inventory. Failed reloads retain view-only evidence, revoke
+actions and require a fresh snapshot. Selected actions track visible rows.
+
+Startup reviews bind to the exact reviewed row and recheck close/benchmark/busy
+admission. Original backend state/command/protected-target/recovery guards remain.
+No new tweak or actual user application/startup mutation is authorized for this
+review. Reader coverage remains bounded desktop/Run/folder inventory rather than
+every Windows package, task or service; no measured boot-time benefit is claimed.
+
+Build05 is clean, focused02 passes 93 cases and final safe01 passes 1,469 cases
+with no skips/failures (real power-plan mutation excluded). Source preflight covers
+427 files; the compact/busy overflow's original failure is retained. Current
+PROJECT_STATUS records evidence and distinguishes fixture/UI geometry proof from
+real installed application/startup behavior.
+
 ## One-button selected follow-through · 2026-12-06
 
 The owner-approved Scope overlay adds per-run DNS/Store/policy selections to the

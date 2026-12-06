@@ -14,6 +14,8 @@ public partial class MaintenanceView
     private readonly string[] _sections = ["Dọn dẹp", "Ứng dụng & Khởi động", "Làm mới Windows"];
     private int _cleanupPage, _appsPage, _refreshPage;
     private int _cleanupRows = 6, _appsRows = 8, _refreshRows = 4;
+    private string _appsSortKey = "Name";
+    private bool _appsSortDescending;
     private bool _frameReady, _updatingPages, _updateQueued;
     private readonly MaintenanceTextPages _reader = new();
     private TaskCompletionSource<bool>? _reviewCompletion;
@@ -57,7 +59,7 @@ public partial class MaintenanceView
             RepairResultCard.Padding = new Thickness(ActualHeight < 410 ? 8 : 16);
             WideSections.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
             CompactSections.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
-            PageHeading.Text = ActualWidth < 560 ? "Bảo trì" : "Dọn dẹp & Tối ưu";
+            PageHeading.Text = ActualWidth < 560 ? "Bảo trì" : "Bảo trì hệ thống";
             var detail = ActualWidth >= 920 && CleanerLayout.ActualHeight >= 280;
             CleanerOptions.Visibility = detail ? Visibility.Visible : Visibility.Collapsed;
             CleanupDetailColumn.Width = new GridLength(detail ? .65 : 0, GridUnitType.Star);
@@ -69,30 +71,40 @@ public partial class MaintenanceView
             if (!cleanup.Contains(_model.CleanupSelected) && cleanup.Length > 0) { _model.CleanupSelected = cleanup[0]; }
             CleanupGroupList.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, _model.CleanupSelected);
             SetPager(CleanupPagePosition, CleanupPageBack, CleanupPageNext, _cleanupPage, _model.CleanupGroups.Count, _cleanupRows);
+            // Hidden tabs do not filter or sort their inventories on unrelated progress updates.
+            if (Sections.SelectedIndex == 1)
+            {
             var installed = AppsMode.SelectedIndex == 1;
+            AppsSummary.Visibility = _model.IsWorking && ActualHeight < 360 ? Visibility.Collapsed : Visibility.Visible;
             StartupTable.Visibility = installed ? Visibility.Collapsed : Visibility.Visible; InstalledAppsTable.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
             StartupChange.Visibility = StartupRestore.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
-            StartupAdvanced.Visibility = !installed && ActualWidth >= 700 ? Visibility.Visible : Visibility.Collapsed;
+            StartupHintLine.Visibility = !installed && ActualHeight >= 360 ? Visibility.Visible : Visibility.Collapsed;
             AppUninstall.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
             _appsRows = Math.Clamp((int)((AppsListHost.ActualHeight - 34) / 34), 1, 30);
             var query = AppsSearch.Text.Trim();
-            var startupSource = _model.StartupItems.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-            var installedSource = _model.InstalledApplications.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var startupSource = installed ? Array.Empty<StartupItem>() : SortAppRows(_model.StartupItems.Where(row => !MaintenanceViewModel.IsStartupSourceIssue(row) && (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))),
+                row => _appsSortKey == "State" ? UiText.Translate(row.State) : row.Name);
+            var installedSource = !installed ? Array.Empty<InstalledApplication>() : SortAppRows(_model.InstalledApplications.Where(row => row.RealEntry && (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))),
+                row => _appsSortKey switch { "Version" => row.Version, "Publisher" => UiText.Translate(row.Publisher), _ => row.Name });
+            InstalledPublisherColumn.Visibility = ActualWidth >= 700 ? Visibility.Visible : Visibility.Collapsed;
             var total = installed ? installedSource.Length : startupSource.Length;
             _appsPage = ClampPage(_appsPage, total, _appsRows);
             if (installed)
             {
                 var rows = installedSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
+                if (_model.SelectedInstalledApplication is { } selectedApp && !rows.Contains(selectedApp)) { _model.SelectedInstalledApplication = null; }
                 if (!InstalledAppsTable.Items.Cast<InstalledApplication>().SequenceEqual(rows)) { InstalledAppsTable.ItemsSource = rows; }
             }
             else
             {
                 var rows = startupSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
+                if (_model.SelectedStartup is { } selectedStartup && !rows.Contains(selectedStartup)) { _model.SelectedStartup = null; }
                 if (!StartupTable.Items.Cast<StartupItem>().SequenceEqual(rows)) { StartupTable.ItemsSource = rows; }
             }
             AppsEmpty.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
-            AppsEmpty.Text = query.Length > 0 ? "Không tìm thấy mục phù hợp" : "Tải danh sách hoặc xem chi tiết trạng thái";
+            AppsEmpty.Text = query.Length > 0 ? "Không tìm thấy mục phù hợp" : "Chưa có mục để hiển thị. Xem trạng thái hoặc tải lại.";
             SetPager(AppsPagePosition, AppsPageBack, AppsPageNext, _appsPage, total, _appsRows);
+            }
             _refreshRows = Math.Clamp((int)(Math.Max(0, RefreshSteps.ActualHeight) / 37), 1, Math.Max(1, _model.AutoSteps.Count));
             _refreshPage = ClampPage(_refreshPage, _model.AutoSteps.Count, _refreshRows);
             var steps = _model.AutoSteps.Skip(_refreshPage * _refreshRows).Take(_refreshRows).ToArray();
@@ -130,7 +142,23 @@ public partial class MaintenanceView
     private void AppsPageTurn(object sender, RoutedEventArgs args) { _appsPage += int.Parse((string)((Button)sender).Tag, CultureInfo.InvariantCulture); RefreshFrame(); }
     private void RefreshPageTurn(object sender, RoutedEventArgs args) { _refreshPage += int.Parse((string)((Button)sender).Tag, CultureInfo.InvariantCulture); RefreshFrame(); }
     private void AppsSearchChanged(object sender, TextChangedEventArgs args) { _appsPage = 0; QueueFrame(); }
-    private void AppsModeChanged(object sender, SelectionChangedEventArgs args) { if (_frameReady && AppsMode.SelectedIndex == 2) { AppsMode.SelectedIndex = 0; OpenAdvancedStartup(sender, args); return; } _appsPage = 0; QueueFrame(); }
+    private T[] SortAppRows<T>(IEnumerable<T> rows, Func<T, string> value) =>
+        (_appsSortDescending ? rows.OrderByDescending(value, StringComparer.CurrentCultureIgnoreCase) : rows.OrderBy(value, StringComparer.CurrentCultureIgnoreCase)).ToArray();
+    private void SortApps(object sender, DataGridSortingEventArgs args)
+    {
+        args.Handled = true;
+        if (!_model.CanManage || sender is not DataGrid grid || args.Column.SortMemberPath is not ("Name" or "State" or "Publisher" or "Version")) { return; }
+        _appsSortKey = args.Column.SortMemberPath; _appsSortDescending = args.Column.SortDirection == ListSortDirection.Ascending;
+        foreach (var column in grid.Columns) { column.SortDirection = null; }
+        args.Column.SortDirection = _appsSortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        _appsPage = 0; RefreshFrame();
+    }
+    private void AppsModeChanged(object sender, SelectionChangedEventArgs args)
+    {
+        _appsPage = 0; _appsSortKey = "Name"; _appsSortDescending = false;
+        if (_frameReady) { foreach (var column in StartupTable.Columns.Concat(InstalledAppsTable.Columns)) { column.SortDirection = null; } }
+        QueueFrame();
+    }
     private void AppSelectionChanged(object sender, SelectionChangedEventArgs args) { if (!_updatingPages) { QueueFrame(); } }
     private void CleanupToolChanged(object sender, SelectionChangedEventArgs args)
     {
@@ -152,11 +180,11 @@ public partial class MaintenanceView
     private async void ShowAppDetails(object sender, RoutedEventArgs args)
     {
         if (AppsMode.SelectedIndex == 1)
-        { var row = _model.SelectedInstalledApplication; await ReadInFrame("Chi tiết ứng dụng", row is null ? _model.AppsStatus : row.Name + "\n" + row.Version + "\n" + row.Publisher + "\n" + row.EntryId); }
+        { var row = _model.SelectedInstalledApplication; await ReadInFrame("Chi tiết ứng dụng", row is null ? _model.AppsStatus : row.Name + "\n" + row.Version + "\n" + row.Publisher + "\n" + row.Source + "\n\n" + _model.AppsStatus); }
         else
         {
             var row = _model.SelectedStartup;
-            await ReadInFrame("Ứng dụng khởi động", (row?.Name ?? "Chưa chọn mục") + "\n\n" + _model.StartupDetails + "\n\n" + _model.AppsStatus);
+            await ReadInFrame("Ứng dụng khởi động", (row?.Name ?? "Chưa chọn mục") + "\n\n" + _model.StartupHint + "\n\n" + _model.StartupDetails + "\n\n" + _model.AppsStatus);
         }
     }
     private async void ShowRepairScope(object sender, RoutedEventArgs args) => await ReadInFrame("Phạm vi kiểm tra", _model.SelectedRepair.Name + "\n\n" + _model.SelectedRepair.Description);

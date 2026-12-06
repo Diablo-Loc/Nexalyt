@@ -152,6 +152,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
         { _journalAvailable = false; JournalStatus = "Nhật ký không đọc/xác minh được hoặc quyền ghi chưa an toàn. Đã khóa dọn trực tiếp; không tự sửa quyền. Vẫn có thể quét và dùng công cụ Windows."; }
         Changed(nameof(JournalStatus)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); CleanupNotify();
+        Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(StartupHint));
         NotifyCleanupSelection();
     }
     internal async Task QueryRecycleAsync()
@@ -241,7 +242,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     }
     private void Add(string action, string state, string evidence)
     { var row = new MaintenanceHistoryEntry(DateTimeOffset.UtcNow, action, state, evidence); _transient.Insert(0, row); while (_transient.Count > 50) { _transient.RemoveAt(_transient.Count - 1); } History.Insert(0, row); while (History.Count > 100) { History.RemoveAt(History.Count - 1); } }
-    private void SetBusy(bool value) { _busy = value; NotifyCleanupSelection(); CleanupNotify(); Changed(nameof(CanRunCheck)); Changed(nameof(CanSuggestedRepair)); Changed(nameof(CanScan)); Changed(nameof(CanCancel)); Changed(nameof(CanOpenStorage)); Changed(nameof(CanVerify)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); Changed(nameof(CanManage)); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(CanAutoStart)); Changed(nameof(CanDeepStart)); Changed(nameof(CanDeepPreview)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify(); }
+    private void SetBusy(bool value) { _busy = value; NotifyCleanupSelection(); CleanupNotify(); Changed(nameof(CanRunCheck)); Changed(nameof(CanSuggestedRepair)); Changed(nameof(CanScan)); Changed(nameof(CanCancel)); Changed(nameof(CanOpenStorage)); Changed(nameof(CanVerify)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); Changed(nameof(CanManage)); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(CanAutoStart)); Changed(nameof(CanDeepStart)); Changed(nameof(CanDeepPreview)); Changed(nameof(CanOpenSelectedApp)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify(); }
     private void Notify()
     { foreach (var name in new[] { nameof(Files), nameof(TempFiles), nameof(ShaderFiles), nameof(TempEmptyState), nameof(ShaderEmptyState), nameof(Status), nameof(CleanupDetails), nameof(FreeSpace), nameof(Footprint), nameof(Older), nameof(Coverage), nameof(SourceDetails), nameof(Recommendation), nameof(CanOpenStorage), nameof(CanVerify), nameof(CanPreview) }) { Changed(name); } }
     private void Changed([CallerMemberName] string? name = null)

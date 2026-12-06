@@ -1,5 +1,58 @@
 # Nexalyt — current progress
 
+## System maintenance / Apps and Startup review · 06/12/2026
+
+Owner moves focus to the remaining Apps & Startup tab and asks for a more accurate
+parent name. The shell, body heading and History entry now say System maintenance
+(Bảo trì hệ thống); internal routes and the three existing sections are preserved.
+No released installer/site payload is changed. Apps has two actual inventory modes
+and a separate Tools menu for the existing advanced startup/removal surfaces.
+Search, global column sorting and viewport paging remain in-frame. Sort occurs
+before paging; hidden modes/tabs do not filter/sort inventory on unrelated progress.
+Publisher is available in the wide installed-app table and source details remain
+available at all sizes. Compact busy views omit the duplicate status line so the
+global active-operation bar and at least one app row fit without scrolling.
+
+Basic app inventory now preserves distinct registration sources instead of merging
+same-name/version/publisher entries. Identified unavailable-source rows are counted
+as source warnings, not applications, and do not enter selectable rows. Counts are
+not proof of exhaustive enumeration: the existing bounded Run/Startup-folder and
+Win32 uninstall-key readers do not cover every task, service or Store package.
+Fresh/stale/loading states are visible. A failed reload preserves prior rows as
+evidence but clears selection and revokes change/removal handoff until a fresh
+snapshot succeeds. The selected removal target must be a real entry still in the
+current snapshot. Filtering/paging away clears the actionable selection.
+
+Startup confirmation now checks benchmark/close/busy admission before and after
+review, and passes the exact reviewed row to the model. A changed selection cannot
+silently become the applied target. Unknown/protected/machine/folder startup items
+retain the existing read-only rules; original command/state revalidation and
+account-protected recovery are unchanged. Journal availability changes also notify
+startup availability/hints. Unverified effects require reload rather than leaving
+the same action enabled. Existing executors/native APIs/source pins and effect
+scopes are unchanged; no bulk disable, auto uninstall, settings tweak, dependency,
+shell command, permission repair, Windows repair or measurement claim is added.
+
+Release build05 passes with zero warnings/errors. Affected focused02 passed
+93/93; the final safe suite passed 1,469/1,469 with zero failures/skips, explicitly
+excluding the real power-plan mutation case. Tests cover two same-name app sources,
+unavailable-source counts, stale evidence after failed reload, concurrency, exact
+reviewed target, global sorting across pages, selection cleared by filtering, and
+VI/EN offscreen bounds down to 425x317 including busy state. The first focused
+run's real compact/busy row overflow remains in its failed artifact; omitting the
+duplicate compact status line fixes it without removing the case. The initial
+test-source compilation error is also retained. Source preflight covers 427 files;
+tooling passes 42 rejection cases and 8 lifecycle receipts, and packaging fixtures
+pass 27 checks. Logs: artifacts/apps-maintenance-build-05.log,
+apps-maintenance-focused-02.log, apps-maintenance-safe-01.log and matching TRX.
+No interactive installed-app run or native efficacy/performance claim is inferred
+from these supplied-data and owned-fixture tests. No Computer Use was needed.
+
+Supplied inventory/read-failure/concurrency/selection tests and offscreen VI/EN
+frame tests cover the update. No installed application has been removed and no
+real Windows StartupApproved, Run command or system setting has been changed.
+Artifacts remain local; no merge, push, installer or release is requested here.
+
 ## One-button selected troubleshooting plan · 06/12/2026
 
 Owner approves one Check and maintain action with a small in-frame Scope selector.

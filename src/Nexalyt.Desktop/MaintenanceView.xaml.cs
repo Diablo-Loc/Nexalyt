@@ -109,7 +109,7 @@ public partial class MaintenanceView : UserControl
     }
     private void OpenAdvancedApps(object sender, RoutedEventArgs args)
     {
-        if (!_model.CanManage || Window.GetWindow(this) is not MainWindow main) { return; }
+        if (!_model.CanOpenSelectedApp || Window.GetWindow(this) is not MainWindow main) { return; }
         _model.RequestUninstallSelection(_model.SelectedInstalledApplication);
         main.OpenExpertTool(1);
     }
@@ -121,10 +121,19 @@ public partial class MaintenanceView : UserControl
     private async void RestoreStartup(object sender, RoutedEventArgs args) => await ConfirmStartupAsync(true);
     private async Task ConfirmStartupAsync(bool restore)
     {
-        if (!_model.CanChangeStartup || _model.SelectedStartup is not { } row) { return; }
+        if (!StartupAdmission(restore) || _model.SelectedStartup is not { } row) { return; }
         var text = $"{(restore ? "Khôi phục trạng thái trước" : row.Action)}\n\n{row.Name}\n{row.Publisher}\n{row.Source}\n\nChỉ đổi trạng thái khởi động, áp dụng lần đăng nhập sau. Không tắt ứng dụng đang chạy hoặc xóa lệnh. Không tiếp tục nếu đây là ứng dụng bảo mật hoặc thành phần máy cần. Nhật ký giữ trạng thái gốc để khôi phục khi còn khớp.";
-        if (await ReadInFrame("Xác nhận Startup", text, "Xác nhận thay đổi"))
-        { await _model.ChangeStartupAsync(restore); }
+        if (await ReadInFrame("Xác nhận Startup", text, "Xác nhận thay đổi") && StartupAdmission(restore))
+        { await _model.ChangeStartupAsync(restore, row); }
+    }
+    private bool StartupAdmission(bool restore) => _model.CanChangeStartup && (!restore || _model.CanRestoreStartup) &&
+        Window.GetWindow(this) is not MainWindow { WaitingForMaintenanceClose: true } && Window.GetWindow(this) is not MainWindow { HasActiveBenchmark: true };
+    private void AppsMoreChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (!_frameReady || AppsMore.SelectedIndex <= 0 || !_model.CanManage) { return; }
+        var choice = AppsMore.SelectedIndex; AppsMore.SelectedIndex = 0;
+        if (choice == 1) { OpenAdvancedStartup(sender, args); }
+        else if (Window.GetWindow(this) is MainWindow main) { _model.RequestUninstallSelection(null); main.OpenExpertTool(1); }
     }
     private async void RunRepair(object sender, RoutedEventArgs args) => await ConfirmRepairAsync(_model.SelectedRepair);
     private async Task ConfirmRepairAsync(RepairChoice choice)

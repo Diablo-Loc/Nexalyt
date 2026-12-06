@@ -1,5 +1,15 @@
 # Nexalyt status
 
+## System maintenance / Apps & Startup · 06/12/2026
+
+The parent is renamed Bảo trì hệ thống / System maintenance in the shell, page
+and History link. Apps & Startup retains safe per-entry actions and advanced
+surfaces, with visible inventory status, source-specific identities, stale-data
+guards, global sorting before paging, and in-frame VI/EN presentation. A confirmed
+startup action cannot silently apply to a different selected row. No actual app
+removal/startup/settings change, new tweak, installer or publication is performed.
+Current verification and remaining coverage limits are in PROJECT_STATUS.
+
 ## Selected one-button scope · 06/12/2026
 
 Check and maintain now accepts explicit one-run DNS/Store/user-policy selections
