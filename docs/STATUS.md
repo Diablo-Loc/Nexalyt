@@ -1,5 +1,16 @@
 # Nexalyt status
 
+## Selected one-button scope · 06/12/2026
+
+Check and maintain now accepts explicit one-run DNS/Store/user-policy selections
+through an in-frame Scope overlay. Windows remains default; selecting scope runs
+nothing. The fixed helper and original standard-user phases share durable pending
+results and the existing busy/close guard. Store success is not inferred from
+process exit; policy output remains RAM-only and is not a health judgment. Legacy
+verification/source modes never replay the selections. No real Windows repair,
+network/cache/policy operation, installer, push or release occurs in this task.
+See PROJECT_STATUS for verification evidence and actual-runtime limitations.
+
 ## Windows Refresh · 06/12/2026
 
 The approved one-button fourth tab now coordinates a single authenticated UAC

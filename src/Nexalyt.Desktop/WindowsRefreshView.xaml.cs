@@ -30,11 +30,13 @@ public partial class WindowsRefreshView : UserControl
     private string? _selectedSource;
     internal WindowsRefreshView(Func<string?> admissionBlocker, Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? runner = null, bool loadHistory = false,
         Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? verificationRunner = null, Func<Task>? recoveryOpen = null, Func<string>? contextDetails = null,
-        Func<RepairSourceChoice, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? sourceRunner = null, Action? followup = null, Action? toolsOpen = null)
+        Func<RepairSourceChoice, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? sourceRunner = null, Action? followup = null, Action? toolsOpen = null,
+        Func<RefreshPlan, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? plannedRunner = null)
     {
         InitializeComponent();
         _loadHistory = loadHistory;
-        Model = new(admissionBlocker, runner ?? WindowsRefresh.RunAsync, verificationRunner ?? (runner is null ? WindowsRefresh.RunVerificationAsync : null), contextDetails, sourceRunner); DataContext = Model;
+        Model = new(admissionBlocker, runner ?? WindowsRefresh.RunAsync, verificationRunner ?? (runner is null ? WindowsRefresh.RunVerificationAsync : null), contextDetails, sourceRunner,
+            plannedRunner ?? (runner is null ? WindowsRefresh.RunPlannedAsync : null)); DataContext = Model;
         _followup = followup; _admission = admissionBlocker; SourceIndex.ItemsSource = Enumerable.Range(0, 65).ToArray();
         _toolsOpen = toolsOpen;
         _openRecovery = recoveryOpen;
@@ -51,7 +53,7 @@ public partial class WindowsRefreshView : UserControl
         if (_hostWindow is not null) { _hostWindow.StateChanged -= HostStateChanged; }
         _hostWindow = Window.GetWindow(this);
         if (_hostWindow is not null) { _hostWindow.StateChanged += HostStateChanged; }
-        Model.RefreshLanguage();
+        Model.RefreshLanguage(); UpdatePlanLabels();
         RefreshLayout(); UpdateMotion();
         // Offscreen controls and supplied-runner fixtures never inspect account history.
         if (_historyRead || !_loadHistory || Window.GetWindow(this) is null) { return; }
@@ -63,7 +65,7 @@ public partial class WindowsRefreshView : UserControl
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
-        SourceOverlay.Visibility = Visibility.Collapsed; _selectedSource = null;
+        SourceOverlay.Visibility = Visibility.Collapsed; _selectedSource = null; PlanOverlay.Visibility = Visibility.Collapsed;
         Model.PropertyChanged -= ModelChanged;
         UiText.Instance.PropertyChanged -= LanguageChanged; AppPreferences.Changed -= PreferencesChanged;
         if (_hostWindow is not null) { _hostWindow.StateChanged -= HostStateChanged; _hostWindow = null; }
@@ -90,7 +92,7 @@ public partial class WindowsRefreshView : UserControl
     private void LanguageChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName != nameof(UiText.Language)) { return; }
-        Model.RefreshLanguage();
+        Model.RefreshLanguage(); UpdatePlanLabels();
         AutomationProperties.SetName(PreviousPage, WindowsRefreshViewModel.Text("Trang chi tiết trước", "Previous details page"));
         AutomationProperties.SetName(NextPage, WindowsRefreshViewModel.Text("Trang chi tiết tiếp", "Next details page"));
         if (DetailsOverlay.Visibility == Visibility.Visible)
@@ -140,6 +142,8 @@ public partial class WindowsRefreshView : UserControl
         Station.Padding = new(ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12, ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12);
         ActivityPanel.Margin = new(ActualWidth < 650 ? 12 : 28, tight ? 8 : compact ? 10 : 18, 12, tight ? 6 : compact ? 8 : 16);
         DetailsButton.MinHeight = compact ? 28 : 34; DetailsButton.Padding = new(12, compact ? 4 : 8, 12, compact ? 4 : 8);
+        PlanButton.Visibility = ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible;
+        PlanButton.MinHeight = compact ? 28 : 34; PlanButton.Padding = DetailsButton.Padding;
         RefreshStepPage();
         RefreshDetails();
     }
@@ -199,6 +203,7 @@ public partial class WindowsRefreshView : UserControl
         ChooseSourceButton.Visibility = Model.CanChooseSource ? Visibility.Visible : Visibility.Collapsed;
         FollowupButton.Content = WindowsRefreshViewModel.Text("Xử lý tiếp", "Next step");
         FollowupButton.Visibility = !_recoveryReview && Model.CanFollowup && _followup is not null ? Visibility.Visible : Visibility.Collapsed;
+        DetailsPlanButton.Visibility = _recoveryReview ? Visibility.Collapsed : Visibility.Visible;
         ManualToolsButton.Content = WindowsRefreshViewModel.Text("Công cụ", "Tools");
         ManualToolsButton.Visibility = !_recoveryReview && _toolsOpen is not null ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -206,6 +211,28 @@ public partial class WindowsRefreshView : UserControl
     {
         if (Model.IsBusy || _admission() is not null || _toolsOpen is null) { return; }
         CloseDetails(sender, args); _toolsOpen();
+    }
+    private void UpdatePlanLabels()
+    {
+        DetailsPlanButton.Content = WindowsRefreshViewModel.Text("Phạm vi", "Scope");
+        PlanTitle.Text = WindowsRefreshViewModel.Text("Windows + mục đang gặp lỗi", "Windows + affected areas");
+        PlanBack.Content = Model.CloseLabel;
+        NetworkLabel.Text = WindowsRefreshViewModel.Text("Website lỗi · làm mới cache DNS, giữ cấu hình mạng", "Website issue · refresh DNS cache, keep settings");
+        StoreLabel.Text = WindowsRefreshViewModel.Text("Store lỗi · xử lý cache, có thể mở Store/dùng Internet", "Store issue · reset cache, may open Store/use Internet");
+        PolicyLabel.Text = WindowsRefreshViewModel.Text("Chính sách · chỉ đọc kết quả áp dụng, không sửa", "Policies · read applied results, no changes");
+        PlanNote.Text = WindowsRefreshViewModel.Text("Windows luôn được kiểm tra; chỉ dùng lựa chọn cho lượt này. Báo cáo chính sách có thể chứa tài khoản/miền, chỉ giữ trong phiên, không lưu/gửi. Quay lại rồi bấm Kiểm tra và bảo trì.",
+            "Windows is always checked; selections apply to this run only. Policy output may identify accounts/domains; kept in this session, never saved/sent. Go back, then press Check and maintain.");
+        AutomationProperties.SetName(NetworkChoice, NetworkLabel.Text); AutomationProperties.SetName(StoreChoice, StoreLabel.Text); AutomationProperties.SetName(PolicyChoice, PolicyLabel.Text);
+    }
+    private void OpenPlan(object sender, RoutedEventArgs args)
+    {
+        if (!Model.CanChoosePlan || _recoveryReview) { return; }
+        UpdatePlanLabels(); Workspace.IsEnabled = false; PlanOverlay.Visibility = Visibility.Visible; PlanBack.Focus();
+    }
+    private void ClosePlan(object sender, RoutedEventArgs args)
+    {
+        PlanOverlay.Visibility = Visibility.Collapsed; Workspace.IsEnabled = DetailsOverlay.Visibility != Visibility.Visible;
+        (DetailsOverlay.Visibility == Visibility.Visible ? DetailsPlanButton : PlanButton.IsVisible ? PlanButton : DetailsButton).Focus();
     }
     private void OpenFollowup(object sender, RoutedEventArgs args)
     {
@@ -289,6 +316,8 @@ public partial class WindowsRefreshView : UserControl
     }
     private void FrameKeyDown(object sender, KeyEventArgs args)
     {
+        if (args.Key == Key.Escape && PlanOverlay.Visibility == Visibility.Visible)
+        { ClosePlan(sender, args); args.Handled = true; return; }
         if (args.Key == Key.Escape && SourceOverlay.Visibility == Visibility.Visible)
         { CloseSource(sender, args); args.Handled = true; return; }
         if (args.Key == Key.Escape && DetailsOverlay.Visibility == Visibility.Visible)

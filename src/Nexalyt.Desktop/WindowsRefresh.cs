@@ -16,6 +16,7 @@ internal sealed record RefreshResult(Guid Operation, string State, bool RestartR
     public bool VerificationOnly { get; init; }
     public bool RecoverySuggested { get; init; }
     public RefreshMaintenance? Maintenance { get; init; }
+    public RefreshFollowthrough? Followthrough { get; init; }
 }
 
 // A single user-authorized sequence. The UI cannot submit commands or additional tasks.
@@ -37,6 +38,8 @@ internal static class WindowsRefresh
         maintenance && !verificationOnly && task == WindowsRepairTask.CleanComponents;
 
     internal static Task<RefreshResult> RunAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunModeAsync(progress, false, token, true);
+    internal static Task<RefreshResult> RunPlannedAsync(RefreshPlan plan, IProgress<RefreshProgress> progress, CancellationToken token) =>
+        RunModeAsync(progress, false, token, true, plan.Mask == 0 ? null : RefreshPlan.Decode(plan.Mask));
     internal static Task<RefreshResult> RunVerificationAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunModeAsync(progress, true, token, true);
     internal static async Task<RefreshResult> RunWithSourceAsync(RepairSourceChoice source, IProgress<RefreshProgress> progress, CancellationToken token)
     {
@@ -45,10 +48,10 @@ internal static class WindowsRefresh
         try { return await RunTransportAsync(progress, false, token, source); }
         finally { Volatile.Write(ref _running, 0); }
     }
-    private static async Task<RefreshResult> RunModeAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token, bool maintenance = false)
+    private static async Task<RefreshResult> RunModeAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token, bool maintenance = false, RefreshPlan? plan = null)
     {
         if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) { throw new IOException("WindowsRefreshAlreadyRunning"); }
-        try { return await RunTransportAsync(progress, verifyOnly, token, maintenance: maintenance); }
+        try { return await RunTransportAsync(progress, verifyOnly, token, maintenance: maintenance, plan: plan); }
         finally { Volatile.Write(ref _running, 0); }
     }
 
@@ -67,8 +70,8 @@ internal static class WindowsRefresh
         if (!evidence.StartsWith(ReceiptPrefix, StringComparison.Ordinal)) { throw new IOException("WindowsRefreshReceiptUnverified"); }
         var result = JsonSerializer.Deserialize<RefreshResult>(evidence[ReceiptPrefix.Length..]) ?? throw new IOException("WindowsRefreshReceiptInvalid");
         Validate(result);
-        return interrupted || result.State == "Running" ? result with { State = "Unverified", RecoverySuggested = false,
-            Maintenance = result.Maintenance is null ? null : result.Maintenance with { State = "Unverified", Detail = "Previous maintenance was interrupted; completion not verified." } } : result;
+        return interrupted || result.State == "Running" ? WindowsRefreshPlan.Interrupted(result with { State = "Unverified", RecoverySuggested = false,
+            Maintenance = result.Maintenance is null || result.Followthrough?.WindowsState == "Completed" ? result.Maintenance : result.Maintenance with { State = "Unverified", Detail = "Previous maintenance was interrupted; completion not verified." } }) : result;
     }
 
     internal static void Save(MaintenanceJournal journal, RefreshResult result)
@@ -94,6 +97,23 @@ internal static class WindowsRefresh
     internal static string ReadDetails(Guid operation, string? directory = null)
     {
         var records = MaintenanceJournal.ReadOperation(directory ?? MaintenanceJournal.DefaultRoot, operation, Action);
+        var receipt = records.FirstOrDefault(record => record.Evidence.StartsWith(ReceiptPrefix, StringComparison.Ordinal));
+        if (receipt is not null)
+        {
+            var saved = JsonSerializer.Deserialize<RefreshResult>(receipt.Evidence[ReceiptPrefix.Length..]) ?? throw new IOException("WindowsRefreshReceiptInvalid");
+            Validate(saved);
+            if (saved.Followthrough is { CoreOperation: var core } && core != operation)
+            {
+                // Exactly one follow-through journal can reference the helper journal. Never follow a chain.
+                var coreRecords = MaintenanceJournal.ReadOperation(directory ?? MaintenanceJournal.DefaultRoot, core, Action);
+                var coreReceipt = coreRecords.FirstOrDefault(record => record.Evidence.StartsWith(ReceiptPrefix, StringComparison.Ordinal));
+                var coreSaved = coreReceipt is null ? null : JsonSerializer.Deserialize<RefreshResult>(coreReceipt.Evidence[ReceiptPrefix.Length..]);
+                if (coreSaved?.Operation != core || coreSaved.Followthrough?.CoreOperation != core || coreSaved.Followthrough.Plan != saved.Followthrough.Plan ||
+                    coreSaved.Followthrough.WindowsState != saved.Followthrough.WindowsState) { throw new IOException("RefreshCoreReceiptMismatch"); }
+                Validate(coreSaved);
+                return ReadDetails(core, directory);
+            }
+        }
         var details = new StringBuilder(); var count = 0;
         var sources = records.Where(record => record.State == "SourceValidated").ToArray();
         if (sources.Length > 1 || sources.Any(record => record.Evidence.Length > 600)) { throw new IOException("WindowsRefreshSourceLogInvalid"); }
@@ -118,6 +138,7 @@ internal static class WindowsRefresh
 
     private static void Validate(RefreshResult result)
     {
+        WindowsRefreshPlan.Validate(result);
         if (result.Operation == Guid.Empty || result.Steps is null || result.Steps.Count != 4 ||
             result.Maintenance is { } maintenance && (maintenance.Detail is null || maintenance.Detail.Length > 240 ||
                 maintenance.State is not ("Pending" or "Running" or "NotNeeded" or "Verified" or "Partial" or "Failed" or "Unverified" or "Blocked" or "Skipped" or "RestartRequired") ||
@@ -260,7 +281,7 @@ internal static class WindowsRefresh
     }
 
     internal static Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunTransportAsync(progress, false, token);
-    private static async Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token, RepairSourceChoice? source = null, bool maintenance = false)
+    private static async Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token, RepairSourceChoice? source = null, bool maintenance = false, RefreshPlan? plan = null)
     {
         token.ThrowIfCancellationRequested();
         using var account = WindowsIdentity.GetCurrent();
@@ -286,7 +307,8 @@ internal static class WindowsRefresh
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("WindowsRefreshPeerUnverified"); }
             token.ThrowIfCancellationRequested();
             if (source is not null) { WindowsRepairSource.ValidateChoice(source); }
-            await pipe.WriteAsync(new byte[] { source is not null ? WindowsRepairSource.Request : maintenance ? verifyOnly ? WindowsRefreshMaintenance.VerificationRequest : WindowsRefreshMaintenance.Request : verifyOnly ? VerificationRequest : Request }, CancellationToken.None);
+            await pipe.WriteAsync(new byte[] { plan is not null ? WindowsRefreshPlan.Request : source is not null ? WindowsRepairSource.Request : maintenance ? verifyOnly ? WindowsRefreshMaintenance.VerificationRequest : WindowsRefreshMaintenance.Request : verifyOnly ? VerificationRequest : Request }, CancellationToken.None);
+            if (plan is not null) { await pipe.WriteAsync(new[] { plan.Mask }, CancellationToken.None); }
             if (source is not null)
             {
                 var payload = JsonSerializer.SerializeToUtf8Bytes(source); if (payload.Length > 512) { throw new IOException("RepairSourceRequestLimit"); }
@@ -303,12 +325,28 @@ internal static class WindowsRefresh
                 var message = JsonSerializer.Deserialize<WindowsRepair.Wire>(line) ?? throw new IOException("WindowsRefreshReplyInvalid");
                 if (message.Kind == "RefreshProgress" && message.Progress is { Step: >= 0 and < 4 } update) { progress.Report(update); }
                 else if (message.Kind == "RefreshResult" && message.Refresh is { } final)
-                { Validate(final); if (final.Operation != operation || final.VerificationOnly != verifyOnly || (final.Maintenance is not null) != maintenance) { throw new IOException("WindowsRefreshOperationMismatch"); } result = final; }
+                { Validate(final); if (final.Operation != operation || final.VerificationOnly != verifyOnly || (final.Maintenance is not null) != maintenance ||
+                    final.Followthrough?.Plan != plan || plan is not null && final.Followthrough?.CoreOperation != operation) { throw new IOException("WindowsRefreshOperationMismatch"); } result = final; }
                 else if (message.Kind == "Error") { throw new IOException("WindowsRefreshHelperFailure: " + message.Text); }
                 else { throw new IOException("WindowsRefreshMessageInvalid"); }
             }
             await child.WaitForExitAsync(CancellationToken.None);
             if (child.ExitCode != 0 || result is null) { throw new IOException("WindowsRefreshResultUnverified"); }
+            if (plan is not null && result.State == "Running")
+            {
+                // The helper has closed its journal and drained. Continue under the original standard user,
+                // with a fresh protected journal; the helper receipt remains nonterminal until this point.
+                var followOperation = Guid.NewGuid();
+                using var journal = CreateJournal(followOperation);
+                var planned = result with { Operation = followOperation };
+                Save(journal, planned);
+                return await WindowsRefreshPlan.RunPhaseAsync(planned, false, task =>
+                {
+                    WindowsOptionalRepairs.AssertStandardContext(task); WindowsRepair.AssertInstalled(exe);
+                    return WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
+                }, value => Save(journal, value), progress, () => !token.IsCancellationRequested,
+                    WindowsCleanupTasks.ReadServicingState, token);
+            }
             return result;
         }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
@@ -316,6 +354,7 @@ internal static class WindowsRefresh
             var cancelled = new RefreshResult(operation, "Cancelled", false, false,
                 Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, index == 0 ? "Cancelled" : "Skipped", "")).ToArray()) { VerificationOnly = verifyOnly,
                     Maintenance = maintenance ? new("Skipped", "Windows confirmation was declined; no maintenance performed.", false) : null };
+            if (plan is not null) { cancelled = WindowsRefreshPlan.Attach(cancelled, plan); }
             using var journal = CreateJournal(operation); Save(journal, cancelled); return cancelled;
         }
         finally
@@ -340,7 +379,7 @@ internal static class WindowsRefresh
     private static MaintenanceJournal CreateJournal(Guid operation) => new(MaintenanceJournal.DefaultRoot, operation, Action,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("WindowsRefresh/v1|" + operation.ToString("N")))));
 
-    internal static async Task<int> RunHelperAsync(Guid operation, Process parent, NamedPipeClientStream pipe, StreamWriter writer, bool verifyOnly = false, RepairSourceChoice? source = null, bool maintenance = false)
+    internal static async Task<int> RunHelperAsync(Guid operation, Process parent, NamedPipeClientStream pipe, StreamWriter writer, bool verifyOnly = false, RepairSourceChoice? source = null, bool maintenance = false, RefreshPlan? plan = null)
     {
         WindowsRepair.AssertInstalled(Environment.ProcessPath!);
         using var interrupted = new CancellationTokenSource();
@@ -417,10 +456,24 @@ internal static class WindowsRefresh
                 SaveToolLog(journal, task, result);
                 return result;
             }
-            var result = maintenance ? await WindowsRefreshMaintenance.RunAsync(operation, Tool, result => Save(journal, result), progress,
+            void SaveCore(RefreshResult value) => Save(journal, plan is null ? value : WindowsRefreshPlan.Attach(value, plan));
+            var result = maintenance ? await WindowsRefreshMaintenance.RunAsync(operation, Tool, SaveCore, progress,
                 () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, WindowsCleanupTasks.ReadServicingState, verifyOnly, interrupted.Token) :
-                await RunCoreAsync(operation, Tool, result => Save(journal, result), progress,
+                await RunCoreAsync(operation, Tool, SaveCore, progress,
                 () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, verifyOnly, interrupted.Token);
+            if (plan is not null)
+            {
+                result = WindowsRefreshPlan.Attach(result, plan);
+                result = await WindowsRefreshPlan.RunPhaseAsync(result, true, async task =>
+                {
+                    if (task != WindowsRepairTask.FlushDns || !plan.Network) { throw new IOException("RefreshPlanTaskRejected"); }
+                    foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); } updates.Clear();
+                    WindowsRepair.AssertInstalled(Environment.ProcessPath!);
+                    if (!connected || interrupted.IsCancellationRequested || parent.HasExited) { throw new OperationCanceledException(); }
+                    return await WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
+                }, value => Save(journal, value), progress, () => connected && !interrupted.IsCancellationRequested && !parent.HasExited,
+                    WindowsCleanupTasks.ReadServicingState, interrupted.Token);
+            }
             foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); }
             await Send(new("RefreshResult", "", Refresh: result));
             return connected ? 0 : 6;

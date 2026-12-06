@@ -1,5 +1,72 @@
 # Nexalyt — current progress
 
+## One-button selected troubleshooting plan · 06/12/2026
+
+Owner approves one Check and maintain action with a small in-frame Scope selector.
+Windows integrity/conditional repair/eligible component maintenance remains the
+default. DNS cache refresh, Store cache processing and a current-user policy report
+are explicitly selected symptoms/tools for this run only; selecting or leaving
+Scope starts nothing. All selections are consumed at admission, not saved as a
+future grant. Restart verification and source repair keep their narrower scopes
+and never replay selected tools. Manual tools remain available under Details.
+
+New exact helper request 245 carries a three-bit reviewed selection mask. Legacy
+requests 240–244 retain their old authority. The held authenticated helper runs
+Windows first, then selected DNS only after verified maintenance and fresh
+restart/busy/parent/cancellation checks. No arbitrary command, network setting,
+TCP/IP/Winsock reset, gpupdate or policy mutation is accepted. Store and policy
+tools run after helper exit, under the original unelevated user, within a fresh
+protected follow-through journal and the same maintenance busy/close lifecycle.
+They reuse fixed trusted System32 commands, not scripts or another account's UAC
+identity. No additional native import or dependency is introduced.
+
+Core success is saved as nonterminal while selected tools remain pending. Typed
+per-tool checkpoints precede effects, and cancellation drains an active tool before
+preventing later ones. Restart, busy, disconnected, failed, skipped, unknown and
+functional verification states stay explicit. Interrupted selected work reopens
+unverified rather than inheriting Windows integrity success. A follow-through
+journal references exactly one same-plan core journal for its bounded tool log;
+old receipts remain readable. Store process exit stays NeedsCheck; policy text is
+Read, not a policy-health or repair result. DNS completion certifies cache refresh
+only, not restored Internet access. Policy text is capped at 8,000 characters with
+a visible truncation note, kept in current RAM results and excluded from JSON,
+history and automatic reports. Only fixed task/state/exit metadata is persisted.
+
+Verification: Release build06 has zero warnings/errors. Safe suite02 passed
+1,463/1,463, zero skips; the real power-plan mutation test was explicitly excluded,
+not executed. After correcting an observed stale accessibility name on Scope,
+final focused02 passed 135/135, zero skips, including VI/EN frame bounds down to
+425x210, one-run immutable selections, narrower restart verification, failures,
+cancellation/drain, exact tasks and durable/private follow-through. Preflight
+covers 426 source files; tooling checks pass 42 boundary rejection reasons and
+8 lifecycle receipts, and source-packaging fixtures pass 27 cases. Evidence is
+artifacts/windows-refresh-plan-build-06.log, windows-refresh-plan-safe-02.log,
+windows-refresh-plan-focused-02.log and matching TRX files under test-results.
+Safe suite01's one failed stale 3-vs-4 read-only-tool expectation is retained;
+the fixed expectation includes the new policy report and still requires every
+choice to be nonmutating. No test or failing case was removed.
+
+Interactive review observed Scope open, one checkbox selection, Windows + 1
+updating without execution, Back and normal window close. Final build06 is open
+in Refresh / Scope with all added choices unselected; the primary action was
+never clicked. The existing tool-launch context still reports unavailable prior
+maintenance history/configuration; its guard was not weakened or bypassed. This
+is UI navigation evidence, not qualification of real repair or historical data.
+
+Release review output uses BaseOutputPath=bin/RefreshPlanReview/ because a prior
+tool-launched process without a targetable window holds the ordinary build DLLs.
+No process was force-closed and no Windows protection/ACL was changed to release
+that lock. The initial locked-output build and the subsequent analyzer finding are
+retained in artifacts/windows-refresh-plan-build-01/02.log; reviewed builds use
+the isolated output, not a hidden replacement of the installed product. This task
+does not package, push, merge or change the immutable 1.0.0 release payload.
+
+All effect sequencing tests use supplied results; protected history tests use
+owned synthetic journals. No Windows servicing, real DNS flush, Store reset,
+policy query, user-data cleanup or Windows setting mutation has been executed.
+Actual installed UAC/servicing/Store behavior, output language/encoding coverage,
+hardware compatibility and real repair efficacy remain unqualified.
+
 ## Unified Refresh tools and reviewed BAT additions · 06/12/2026
 
 Owner approves merging Windows Repair into Refresh and considering useful steps

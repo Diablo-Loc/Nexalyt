@@ -84,13 +84,14 @@
         <Button x:Name="NextSteps" Content="→" Tag="1" Click="TurnStepPage" Style="{StaticResource Action}" Padding="8,3" MinHeight="28"/>
        </StackPanel>
        <Button x:Name="DetailsButton" Content="{Binding DetailsLabel}" Click="OpenDetails" Style="{StaticResource Action}" HorizontalAlignment="Left"/>
+       <Button x:Name="PlanButton" Content="{Binding PlanLabel}" AutomationProperties.Name="{Binding PlanLabel}" Click="OpenPlan" IsEnabled="{Binding CanChoosePlan}" Style="{StaticResource Action}" HorizontalAlignment="Left" DockPanel.Dock="Left" Margin="8,0,0,0"/>
       </DockPanel>
      </Grid>
     </Border>
    </Grid>
    <Border x:Name="DetailsOverlay" Background="#1A2A41" BorderBrush="#405775" BorderThickness="1" CornerRadius="12" Padding="16" Visibility="Collapsed">
     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <DockPanel Margin="0,0,0,12"><Button x:Name="CloseDetailsButton" Content="{Binding CloseLabel}" Click="CloseDetails" Style="{StaticResource Action}" DockPanel.Dock="Right"/><Button x:Name="ManualToolsButton" Content="Công cụ" Click="OpenManualTools" Style="{StaticResource Action}" DockPanel.Dock="Right" Margin="0,0,8,0" Visibility="Collapsed"/><TextBlock x:Name="OverlayTitle" Text="{Binding DetailsLabel}" FontSize="20" Foreground="#EDF2FA" VerticalAlignment="Center"/></DockPanel>
+     <DockPanel Margin="0,0,0,12"><Button x:Name="CloseDetailsButton" Content="{Binding CloseLabel}" Click="CloseDetails" Style="{StaticResource Action}" DockPanel.Dock="Right"/><Button x:Name="ManualToolsButton" Content="Công cụ" Click="OpenManualTools" Style="{StaticResource Action}" DockPanel.Dock="Right" Margin="0,0,8,0" Visibility="Collapsed"/><Button x:Name="DetailsPlanButton" Content="Phạm vi" Click="OpenPlan" IsEnabled="{Binding CanChoosePlan}" Style="{StaticResource Action}" DockPanel.Dock="Right" Margin="0,0,8,0"/><TextBlock x:Name="OverlayTitle" Text="{Binding DetailsLabel}" FontSize="20" Foreground="#EDF2FA" VerticalAlignment="Center"/></DockPanel>
      <TextBlock Grid.Row="1" x:Name="DetailText" TextWrapping="Wrap" LineHeight="20" SizeChanged="DetailsSizeChanged"/>
      <DockPanel x:Name="RecoveryActions" Grid.Row="2" Margin="0,8,0,0" Visibility="Collapsed" LastChildFill="False"><Button x:Name="OpenRecoveryButton" Content="Mở phục hồi Windows" Click="AcceptRecovery" Style="{StaticResource Action}" Background="{DynamicResource Nexalyt.PrimaryBrush}" Foreground="#FFFFFF" DockPanel.Dock="Right" Margin="8,0,0,0"/><Button x:Name="RecoveryRetryButton" Content="Kiểm tra lại" Click="PrepareRetry" Style="{StaticResource Action}" DockPanel.Dock="Left"/></DockPanel>
      <DockPanel Grid.Row="3" Margin="0,8,0,0"><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button x:Name="PreviousPage" Content="←" Click="TurnPage" Tag="-1" Style="{StaticResource Action}" Margin="0,0,8,0"/><Button x:Name="NextPage" Content="→" Click="TurnPage" Tag="1" Style="{StaticResource Action}"/></StackPanel><Button x:Name="ChooseSourceButton" Content="Nguồn sửa" Click="ChooseSource" Style="{StaticResource Action}" Visibility="Collapsed" DockPanel.Dock="Left" Margin="0,0,8,0"/><Button x:Name="FollowupButton" Content="Xử lý tiếp" Click="OpenFollowup" Style="{StaticResource Action}" Visibility="Collapsed" DockPanel.Dock="Left" Margin="0,0,8,0"/><TextBlock x:Name="PageLabel" VerticalAlignment="Center"/></DockPanel>
@@ -103,6 +104,15 @@
      <DockPanel Grid.Row="2" Visibility="Collapsed"><TextBlock x:Name="SourceIndexLabel"/><ComboBox x:Name="SourceIndex" Width="64" HorizontalAlignment="Left" SelectionChanged="SourceSelectionChanged" Style="{DynamicResource Nexalyt.MetricSelector}"/></DockPanel>
      <CheckBox x:Name="SourceConsent" Grid.Row="3" Checked="SourceConsentChanged" Unchecked="SourceConsentChanged" Margin="0,0,0,4" Foreground="#EDF2FA"><TextBlock x:Name="SourceConsentText" Text="Tôi xác nhận nguồn Windows chính thức. Cho phép kiểm tra nguồn và sửa nếu phù hợp; không có hoàn tác." FontSize="11"/></CheckBox>
      <Button x:Name="SourceRun" Grid.Row="4" Content="Kiểm tra nguồn và sửa" Click="RunSource" IsEnabled="False" Style="{StaticResource Action}" Background="{DynamicResource Nexalyt.PrimaryBrush}" Foreground="#FFFFFF" MinHeight="32" Padding="8,4"/>
+    </Grid>
+   </Border>
+   <Border x:Name="PlanOverlay" Background="#1A2A41" BorderBrush="#405775" BorderThickness="1" CornerRadius="12" Padding="8" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+    <Grid VerticalAlignment="Center" MaxWidth="680"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel Margin="0,0,0,6"><Button x:Name="PlanBack" Content="Quay lại" Click="ClosePlan" DockPanel.Dock="Right" Style="{StaticResource Action}" Padding="8,4" MinHeight="28"/><TextBlock x:Name="PlanTitle" Text="Windows + mục đang gặp lỗi" FontSize="16" Foreground="#EDF2FA" VerticalAlignment="Center"/></DockPanel>
+     <CheckBox Grid.Row="1" x:Name="NetworkChoice" IsChecked="{Binding Network, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="NetworkLabel" FontSize="12"/></CheckBox>
+     <CheckBox Grid.Row="2" x:Name="StoreChoice" IsChecked="{Binding Store, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="StoreLabel" FontSize="12"/></CheckBox>
+     <CheckBox Grid.Row="3" x:Name="PolicyChoice" IsChecked="{Binding Policies, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="PolicyLabel" FontSize="12"/></CheckBox>
+     <TextBlock Grid.Row="4" x:Name="PlanNote" FontSize="11" LineHeight="15" Margin="0,6,0,0"/>
     </Grid>
    </Border>
   </Grid>

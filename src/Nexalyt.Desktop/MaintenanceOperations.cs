@@ -15,6 +15,8 @@ internal sealed partial class MaintenanceViewModel
             "\nChưa đọc được bối cảnh hiệu năng. Kết quả sửa Windows được ghi riêng." : "");
     internal Task<RefreshResult> RunWindowsRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) =>
         RunWindowsRefreshCoreAsync(progress, WindowsRefresh.RunAsync, LoadHistoryAsync, token);
+    internal Task<RefreshResult> RunWindowsRefreshPlanAsync(RefreshPlan plan, IProgress<RefreshProgress> progress, CancellationToken token) =>
+        RunWindowsRefreshCoreAsync(progress, (updates, stop) => WindowsRefresh.RunPlannedAsync(plan, updates, stop), LoadHistoryAsync, token);
     internal Task<RefreshResult> VerifyWindowsRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) =>
         RunWindowsRefreshCoreAsync(progress, WindowsRefresh.RunVerificationAsync, LoadHistoryAsync, token);
     internal Task<RefreshResult> RepairWindowsFromSourceAsync(RepairSourceChoice source, IProgress<RefreshProgress> progress, CancellationToken token) =>

@@ -1,5 +1,34 @@
 # In-app maintenance implementation · 2026-12-03
 
+## One-button selected follow-through · 2026-12-06
+
+The owner-approved Scope overlay adds per-run DNS/Store/policy selections to the
+existing Check and maintain action. Choosing scope executes nothing; Windows is
+always included. Selected grants are not saved or replayed after restart. The new
+exact request245 mask is distinct from legacy maintenance/verification/source
+modes. Only DNS may follow verified Windows maintenance in the UAC helper. Store
+and local user-policy reporting remain under the original standard-user token.
+
+The complete operation keeps the maintenance busy/close guard until all selected
+work drains. Durable nonterminal core receipts cover the hand-off to the fresh
+standard-user journal; interrupted or unverified extras cannot look like overall
+success. Restart/busy/cancellation/disconnect checks recur before each effect.
+No forced stop, reset of network settings, policy application, settings change,
+service reset, automatic retry, background schedule or new executable is added.
+
+Store execution still requires functional retesting; a policy report is not a
+policy diagnosis. Report contents remain RAM-only, bounded and explicitly marked
+when truncated; fixed result metadata alone is durable. No real maintenance or
+user-data cleanup is authorized for this UI/code review. The installed product
+and public release remain unchanged.
+
+Safe suite02 passed 1,463 cases (the real power-plan mutation case excluded), and
+final focused02 passed 135 cases after the Scope accessibility-name correction.
+Build06 has no warnings/errors; preflight covers 426 source files. Interactive
+Scope/select/Back navigation did not execute tools. Prior history remains
+unavailable in the tool-launch context; no guard is bypassed. Evidence and retained
+failed attempts are recorded in the current PROJECT_STATUS entry.
+
 ## Unified manual tools under Refresh · 2026-12-06
 
 The fourth Repair section is merged into Refresh. Three body/navigation sections

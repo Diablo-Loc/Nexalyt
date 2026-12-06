@@ -301,7 +301,9 @@ public sealed class MaintenanceCleanupTests
         var blocked = model.CleanupGroups.Single(g => g.Kind == CleanupKind.SystemTemp); blocked.State = "Giữ lại";
         blocked.Selected = true; Assert.IsFalse(blocked.Selected);
         Assert.IsNull(model.SuggestedRepair); Assert.IsFalse(model.CanSuggestedRepair);
-        Assert.AreEqual(3, model.RepairChecks.Count);
+        Assert.AreEqual(4, model.RepairChecks.Count);
+        Assert.IsTrue(model.RepairChecks.All(choice => !choice.Changes));
+        Assert.IsTrue(model.RepairChecks.Any(choice => choice.Task == WindowsRepairTask.UserPolicyReport));
     }
 
     [TestMethod]

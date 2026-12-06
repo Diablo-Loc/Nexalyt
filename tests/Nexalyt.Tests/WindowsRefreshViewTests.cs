@@ -17,6 +17,49 @@ public sealed class WindowsRefreshViewTests
     private static readonly string[] MaintenanceControlNames = ["RunButton", "HeadlineText", "StepList", "CaptionText", "ScopeText"];
     private static readonly Size[] RefreshViewports = [new(1100, 560), new(900, 420), new(640, 340), new(500, 250), new(425, 210)];
     [STATestMethod]
+    public void PlanSelectionFitsBothLanguagesWithoutRunningAnyTool()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var language = UiText.Instance.Language; var runs = 0;
+        try
+        {
+            foreach (var selectedLanguage in Languages)
+            {
+                UiText.SetLanguage(selectedLanguage);
+                var view = new WindowsRefreshView(() => null, (_, _) => { runs++; return Task.FromResult(Healthy()); },
+                    plannedRunner: (_, _, _) => { runs++; return Task.FromResult(Healthy()); });
+                foreach (var size in RefreshViewports)
+                {
+                    view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                    ((Button)view.FindName("DetailsButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    ((Button)view.FindName("DetailsPlanButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                    Assert.AreEqual(Visibility.Visible, ((FrameworkElement)view.FindName("PlanOverlay")).Visibility);
+                    foreach (var name in new[] { "PlanOverlay", "PlanBack", "PlanTitle", "NetworkChoice", "StoreChoice", "PolicyChoice", "PlanNote" })
+                    {
+                        var element = (FrameworkElement)view.FindName(name);
+                        var bounds = element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+                        Assert.IsTrue(bounds.Left >= -.5 && bounds.Top >= -.5 && bounds.Right <= size.Width + .5 && bounds.Bottom <= size.Height + .5,
+                            $"{selectedLanguage} scope {name} does not fit {size}: {bounds}");
+                    }
+                    ((CheckBox)view.FindName("NetworkChoice")).IsChecked = true;
+                    ((CheckBox)view.FindName("StoreChoice")).IsChecked = true;
+                    ((CheckBox)view.FindName("PolicyChoice")).IsChecked = true;
+                    Assert.IsTrue(view.Model.Network && view.Model.Store && view.Model.Policies);
+                    Assert.AreEqual(view.Model.PlanLabel, System.Windows.Automation.AutomationProperties.GetName((Button)view.FindName("PlanButton")));
+                    ((Button)view.FindName("PlanBack")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    Assert.AreEqual(Visibility.Visible, ((FrameworkElement)view.FindName("DetailsOverlay")).Visibility);
+                    Assert.IsFalse(((FrameworkElement)view.FindName("Workspace")).IsEnabled);
+                    ((Button)view.FindName("CloseDetailsButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    Assert.IsTrue(((FrameworkElement)view.FindName("Workspace")).IsEnabled);
+                }
+                view.Model.Dispose();
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+        Assert.AreEqual(0, runs);
+    }
+    [STATestMethod]
     public void HiddenRefreshAdoptsTheCurrentLanguageWhenReopened()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
