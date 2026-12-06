@@ -1,5 +1,67 @@
 # Nexalyt — current progress
 
+## Windows Refresh safe follow-up and BAT comparison · 06/12/2026
+
+Owner requests one primary action for deeper safe Windows recovery and an honest
+comparison with the supplied Fix_Optimize_Windows.bat. The fixed repair action now
+has a separate authenticated verification-only request (241), limited to ScanHealth
+and SFC verification. A saved restart-required result selects this mode on the next
+explicit run. This does not prove the user has physically restarted and never
+replays a repair grant. Source-unavailable, nonrepairable and known residual
+corruption evidence can suggest deeper recovery; denial, busy, unknown output and
+cancellation cannot. DISM source errors also match exact signed exit codes when
+printed output is absent or localized.
+
+Deep recovery is an in-frame VI/EN review followed by explicitly confirmed fixed
+Recovery Settings navigation. It identifies the Windows 11 Windows Update repair
+reinstall option and its preservation, Internet, power and restart requirements.
+Opening the page is recorded only as a request, never installation success. Back
+preserves the result. Check again prepares a fresh normal run without starting
+tools; the primary button requires a new press. No Reset-this-PC automation,
+silent reinstall, arbitrary source/image selection or automatic reboot was added.
+
+Exact protected per-operation tool details retain exit code, restart state,
+summary, next step and a bounded raw output tail. At most six tool-log entries
+are accepted, each at most 2,800 characters, with a 16K details limit. Interrupted
+or unreadable newer evidence cannot revive an older success. Optional before/after
+context uses only existing fresh measured CPU/RAM/monitored-volume samples and
+diagnostic events. It starts no collector and preserves source times and missing
+coverage. Context failures cannot block or replace the repair result. A change
+between two snapshots is not a performance benchmark or proof of a faster PC.
+
+The BAT runs SFC before DISM, stops/starts four services without restoring original
+states, resets TCP/IP and Winsock, flushes DNS, runs component cleanup/analysis,
+uses WMIC, optionally invokes hardcoded C: CHKDSK and reapplies Group Policy. It
+prints several unconditional success messages. MSI repair is commented out and
+ResetBase is absent. Nexalyt improves conditional repair, DISM-before-SFC ordering,
+verification, durable results and follow-up. The BAT covers more unrelated effects;
+this action does not copy them. Component cleanup remains a separate explicitly
+confirmed Cleanup task. Neither code review nor supplied tests establishes that
+Nexalyt removes every cause of lag or reproduces a clean/reset Windows installation.
+
+Final Release build has zero warnings/errors. Focused supplied-output, protected
+owned-journal, integration and offscreen UI scope passed 51/51 with zero skips.
+Deep review/actions fit VI/EN at five viewports down to 425x210 without invoking
+repair or Settings. Source preflight covers 418 files; 42 boundary regressions
+and eight lifecycle cases pass. Logs are artifacts/windows-refresh-followup-build-05.log,
+artifacts/windows-refresh-followup-focused-03.log and matching test-results TRX.
+The initial locale-format build failure and generic no-evidence-context assertion
+failure remain in build-01 and focused-01; both are corrected. No full suite was
+repeated for this bounded follow-up. Actual installed servicing/UAC/disconnect,
+physical reboot, repair reinstall, efficacy and second-machine behavior remain
+unqualified. No real Windows setting, security control or user data was changed;
+Stable 1.0.0 payload, installer, source remotes and public releases are unchanged.
+
+## Windows Refresh visual revision · 06/12/2026
+
+Owner requests a brighter, coherent UI and quick build/open review, without another
+test-suite run. The initial pale/white proposal was rejected for mismatching the
+application. Refresh now retains bounded centered content and the repair-window
+illustration while using Nexalyt's blue-gray surfaces, text colors and shared
+primary-action brush. Status, focus and detail colors follow the same dark context.
+The data-template foreground assertion tracks the palette. This increment uses
+build/visual review only. The existing repair flow is unchanged.
+
 ## Windows Refresh implementation · 06/12/2026
 
 The owner approved the two-column one-button Windows Refresh design and its real

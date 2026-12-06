@@ -1,5 +1,30 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Safe Refresh follow-up · 2026-12-06
+
+The one-primary-button flow now distinguishes a fresh conditional repair from
+explicit verification after a restart-required result. The latter has a separate
+fixed helper request and cannot invoke repair tasks. Protected bounded tool logs
+support exact-operation diagnosis. Optional already-collected Live context remains
+advisory, cannot alter repair admission and cannot mask the actual repair result.
+
+Known source/unrepairable/residual-corruption outcomes offer a paged recovery
+review. The explicitly confirmed fixed Windows Recovery page handoff explains
+the Windows Update repair reinstall that preserves apps/files/settings. Windows
+still owns consent and the installation; Nexalyt records no recovery success from
+opening Settings. Back preserves the prior result; Check again prepares fresh
+ordinary consent without invoking tools. No broad network/service/policy reset,
+disk repair, hardcoded drive, silent reinstall or reboot was added.
+
+Supplied BAT inspection shows broader effects but no per-step verification and
+several unconditional success messages. Nexalyt adds verification and controlled
+follow-up, without claiming universal performance gains or full-reset equivalence.
+The Microsoft repair order and reinstall behavior are documented in
+[System File Checker guidance](https://support.microsoft.com/en-us/windows/experience/backup-recovery/use-the-system-file-checker-tool-to-repair-missing-or-corrupted-system-files)
+and [current-version repair reinstall](https://support.microsoft.com/en-us/windows/deployment/install-upgrade/fix-issues-by-reinstalling-the-current-version-of-windows).
+See PROJECT_STATUS for the 51-case focused gate, zero-warning build, bounds,
+retained failures and actual-Windows qualification limits.
+
 ## Approved Windows Refresh implementation · 2026-12-06
 
 The owner-approved one-button layout now replaces the default fourth tab. The

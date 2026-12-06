@@ -26,6 +26,79 @@ public sealed class WindowsRefreshTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task VerificationOnlyIsBoundedToTwoChecksEvenWhenCorruptionRemains(bool corrupt)
+    {
+        var tasks = new List<WindowsRepairTask>(); var saved = new List<RefreshResult>();
+        var result = await WindowsRefresh.RunCoreAsync(Guid.NewGuid(), task =>
+        {
+            tasks.Add(task);
+            Assert.IsTrue(task is WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles);
+            return Task.FromResult(!corrupt ? Healthy(task) : Supplied(task, task == WindowsRepairTask.ScanHealth
+                ? "The component store is repairable." : "Windows Resource Protection found integrity violations."));
+        }, saved.Add, new Updates(), () => true, true, CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles }, tasks);
+        Assert.IsTrue(result.VerificationOnly); Assert.IsFalse(result.RepairAttempted);
+        Assert.AreEqual(corrupt ? "Partial" : "Completed", result.State); Assert.IsFalse(result.RecoverySuggested, "Read-only findings alone do not establish that normal repair has failed.");
+        Assert.IsTrue(saved.All(row => row.VerificationOnly && !row.RepairAttempted));
+    }
+
+    [TestMethod]
+    public async Task VerificationOnlyNeverReportsPositiveCompletionWhenRestartIsPending()
+    {
+        var tasks = new List<WindowsRepairTask>(); var saved = new List<RefreshResult>();
+        var result = await WindowsRefresh.RunCoreAsync(Guid.NewGuid(), task =>
+        {
+            tasks.Add(task); return Task.FromResult(task == WindowsRepairTask.ScanHealth ? Healthy(task) :
+                Supplied(task, "Windows Resource Protection did not find any integrity violations. Reboot\r\nis required.", 0));
+        }, saved.Add, new Updates(), () => true, true, CancellationToken.None);
+        Assert.AreEqual("RestartRequired", result.State); Assert.IsTrue(result.RestartRequired); Assert.IsTrue(result.VerificationOnly);
+        Assert.IsFalse(result.RecoverySuggested); Assert.IsFalse(result.RepairAttempted);
+        Assert.IsTrue(saved.Any(row => row.State == "Running" && row.RestartRequired));
+        Assert.IsFalse(saved.Any(row => row.State == "Completed")); Assert.AreEqual(2, tasks.Count);
+    }
+
+    [TestMethod]
+    public async Task RecoverySuggestionRequiresKnownSourceOrUnrepairedCorruption()
+    {
+        foreach (var pair in new[] {
+            (Supplied(WindowsRepairTask.ScanHealth, "The component store cannot be repaired."), true),
+            (Supplied(WindowsRepairTask.ScanHealth, "0x800f081f The source files could not be found."), true),
+            (Supplied(WindowsRepairTask.ScanHealth, "Unknown language / result"), false),
+            (Supplied(WindowsRepairTask.ScanHealth, "0x80070005 Access denied", 5), false),
+            (Healthy(WindowsRepairTask.ScanHealth), false) })
+        {
+            var result = await WindowsRefresh.RunCoreAsync(Guid.NewGuid(), task => Task.FromResult(task == WindowsRepairTask.ScanHealth ? pair.Item1 : Healthy(task)),
+                _ => { }, new Updates(), () => true, CancellationToken.None);
+            Assert.AreEqual(pair.Item2, result.RecoverySuggested);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(unchecked((int)0x800f081f), "")]
+    [DataRow(unchecked((int)0x800f0906), "Windows chưa tải được tệp cần thiết.")]
+    [DataRow(unchecked((int)0x800f0954), "")]
+    public async Task ExactSourceExitCodesRemainActionableWithoutEnglishOutput(int exitCode, string output)
+    {
+        var source = Supplied(WindowsRepairTask.RestoreHealth, output, exitCode);
+        Assert.AreEqual("Failed", source.State); Assert.AreEqual(RepairEvidence.SourceUnavailable, source.Evidence);
+        Assert.IsFalse(source.Restart);
+        Assert.AreEqual(RepairEvidence.Unknown, Supplied(WindowsRepairTask.VerifyFiles, "", exitCode).Evidence,
+            "A DISM-specific exit code must not invent a source diagnosis for SFC.");
+        var tasks = new List<WindowsRepairTask>();
+        var result = await WindowsRefresh.RunCoreAsync(Guid.NewGuid(), task =>
+        {
+            tasks.Add(task);
+            return Task.FromResult(task == WindowsRepairTask.ScanHealth
+                ? Supplied(task, "The component store is repairable.") : source);
+        }, _ => { }, new Updates(), () => true, CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { WindowsRepairTask.ScanHealth, WindowsRepairTask.RestoreHealth }, tasks);
+        Assert.AreEqual("Partial", result.State); Assert.IsTrue(result.RecoverySuggested);
+        Assert.IsFalse(result.RestartRequired); Assert.IsTrue(result.RepairAttempted);
+    }
+
+    [TestMethod]
     public async Task BothKindsOfCorruptionAreRepairedOnceAndMustPassFreshVerification()
     {
         var expected = new Queue<(WindowsRepairTask Task, string Text)>([
@@ -57,6 +130,7 @@ public sealed class WindowsRefreshTests
             });
         }, _ => { }, new Updates(), () => true, default);
         Assert.AreEqual(4, calls); Assert.AreEqual("Partial", result.State); Assert.AreEqual("Partial", result.Steps[3].State);
+        Assert.IsTrue(result.RecoverySuggested);
     }
 
     [TestMethod]
@@ -87,6 +161,7 @@ public sealed class WindowsRefreshTests
         { calls++; started.SetResult(); await finish.Task; return Healthy(task); }, _ => { }, new Updates(), () => true, cancel.Token);
         await started.Task; cancel.Cancel(); Assert.IsFalse(pending.IsCompleted); finish.SetResult();
         var result = await pending; Assert.AreEqual(1, calls); Assert.AreEqual("Cancelled", result.State);
+        Assert.IsFalse(result.RecoverySuggested);
         var connected = true; calls = 0;
         result = await WindowsRefresh.RunCoreAsync(Guid.NewGuid(), task =>
         { calls++; connected = false; return Task.FromResult(Healthy(task)); }, _ => { }, new Updates(), () => connected, default);
@@ -135,6 +210,39 @@ public sealed class WindowsRefreshTests
             using (var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), WindowsRefresh.Action, new string('B', 64)))
             { journal.Append("Started", "Unfinished unknown format"); }
             Assert.ThrowsExactly<IOException>(() => WindowsRefresh.ReadLatest(ledger));
+        }
+        finally { SafeCleanerTests.RemoveFixture(fixture); }
+    }
+
+    [TestMethod]
+    public void OldReceiptsDefaultToFullRunAndToolLogsRemainBoundedInTheExactProtectedOperation()
+    {
+        var operation = Guid.NewGuid();
+        var steps = Enumerable.Range(0, 4).Select(step => new RefreshProgress(step, "Completed", "Owned test evidence")).ToArray();
+        var oldJson = System.Text.Json.JsonSerializer.Serialize(new { Operation = operation, State = "Completed", RestartRequired = false, RepairAttempted = false, Steps = steps });
+        var oldResult = System.Text.Json.JsonSerializer.Deserialize<RefreshResult>(oldJson)!;
+        Assert.IsFalse(oldResult.VerificationOnly); Assert.IsFalse(oldResult.RecoverySuggested);
+        var fixture = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(fixture, "refresh-detail-log");
+            using (var journal = new MaintenanceJournal(ledger, operation, WindowsRefresh.Action, new string('A', 64)))
+            {
+                Assert.ThrowsExactly<IOException>(() => WindowsRefresh.Save(journal, oldResult with { VerificationOnly = true, RepairAttempted = true }));
+                Assert.ThrowsExactly<IOException>(() => WindowsRefresh.Save(journal, oldResult with { RecoverySuggested = true }));
+                WindowsRefresh.SaveToolLog(journal, WindowsRepairTask.VerifyFiles,
+                    new("Unverified", "Owned supplied failure", 42, false, new string('\\', 12000) + "\r\nNX-ERROR-42"));
+                WindowsRefresh.Save(journal, oldResult with { VerificationOnly = true });
+            }
+            var reopened = WindowsRefresh.ReadLatest(ledger)!;
+            Assert.IsTrue(reopened.VerificationOnly); Assert.AreEqual("Completed", reopened.State);
+            var details = WindowsRefresh.ReadDetails(operation, ledger);
+            StringAssert.Contains(details, "NX-ERROR-42"); StringAssert.Contains(details, "Exit=42");
+            StringAssert.Contains(details, "Bounded tail"); Assert.IsTrue(details.Length < 4000);
+            Assert.ThrowsExactly<FileNotFoundException>(() => WindowsRefresh.ReadDetails(Guid.NewGuid(), ledger));
+            using (var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), WindowsRefresh.Action, new string('B', 64)))
+            { WindowsRefresh.SaveToolLog(journal, WindowsRepairTask.ScanHealth, Healthy(WindowsRepairTask.ScanHealth)); }
+            Assert.ThrowsExactly<IOException>(() => WindowsRefresh.ReadLatest(ledger), "A final tool log alone must not select an older successful snapshot.");
         }
         finally { SafeCleanerTests.RemoveFixture(fixture); }
     }

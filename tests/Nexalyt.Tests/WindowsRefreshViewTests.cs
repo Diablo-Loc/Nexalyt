@@ -11,6 +11,8 @@ public sealed class WindowsRefreshViewTests
 {
     private static readonly string[] ControlNames = ["RunButton", "HeadlineText", "StepList", "DetailsButton"];
     private static readonly string[] Languages = ["vi", "en"];
+    private static readonly string[] RecoveryControlNames = ["DetailsOverlay", "OverlayTitle", "CloseDetailsButton", "DetailText", "RecoveryActions", "RecoveryRetryButton", "OpenRecoveryButton", "PreviousPage", "NextPage", "PageLabel"];
+    private static readonly Size[] RefreshViewports = [new(1100, 560), new(900, 420), new(640, 340), new(500, 250), new(425, 210)];
     [STATestMethod]
     public void HiddenRefreshAdoptsTheCurrentLanguageWhenReopened()
     {
@@ -78,6 +80,134 @@ public sealed class WindowsRefreshViewTests
     }
 
     [TestMethod]
+    public async Task RestartResultUsesVerificationRunnerAndKeepsReadOnlyResultMeaning()
+    {
+        var repairs = 0; var verifications = 0;
+        using var model = new WindowsRefreshViewModel(() => null,
+            (_, _) => { repairs++; return Task.FromResult(Healthy()); },
+            (_, _) => { verifications++; return Task.FromResult(Healthy() with { VerificationOnly = true }); });
+        model.AcceptLatest(Healthy() with { State = "RestartRequired", RestartRequired = true, RepairAttempted = true });
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Kiểm tra sau khởi động lại", "Check after restart"), model.ButtonLabel);
+        await model.RunAsync();
+        Assert.AreEqual(0, repairs); Assert.AreEqual(1, verifications);
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Kiểm tra lại đã đạt", "Verification passed"), model.Headline);
+    }
+
+    [TestMethod]
+    public async Task RecoverySuggestionCannotRunTheRepairSequenceAgain()
+    {
+        var repairs = 0;
+        using var model = new WindowsRefreshViewModel(() => null, (_, _) => { repairs++; return Task.FromResult(Healthy()); });
+        model.AcceptLatest(Healthy() with { State = "Partial", RecoverySuggested = true });
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Xem phục hồi sâu", "Review deep recovery"), model.ButtonLabel);
+        await model.RunAsync(); Assert.AreEqual(0, repairs);
+        model.AcceptLatest(Healthy()); Assert.IsFalse(model.RecoverySuggested);
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Kiểm tra và tự sửa", "Check and repair"), model.ButtonLabel);
+    }
+
+    [STATestMethod]
+    public void DeepRecoveryReviewRequiresItsExplicitButtonAndPreservesResultOnDecline()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var opened = 0; var repairs = 0; string? blocked = null;
+        var view = new WindowsRefreshView(() => blocked, (_, _) => { repairs++; return Task.FromResult(Healthy()); },
+            recoveryOpen: () => { opened++; return Task.CompletedTask; });
+        view.Model.AcceptLatest(Healthy() with { State = "Partial", RecoverySuggested = true });
+        var size = new Size(900, 420); view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+        var headline = view.Model.Headline;
+        view.ReviewRecovery(); view.UpdateLayout();
+        Assert.AreEqual(Visibility.Visible, ((FrameworkElement)view.FindName("DetailsOverlay")).Visibility);
+        Assert.IsTrue(WindowsRefreshView.RecoveryReviewText.Contains("Windows Update", StringComparison.Ordinal));
+        ((Button)view.FindName("CloseDetailsButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual(0, opened); Assert.AreEqual(0, repairs); Assert.AreEqual(headline, view.Model.Headline);
+        view.ReviewRecovery(); view.UpdateLayout();
+        var next = (Button)view.FindName("NextPage");
+        for (var page = 0; next.IsEnabled && page < 100; page++) { next.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
+        blocked = "Benchmark đang ghi";
+        view.OpenReviewedRecoveryAsync().GetAwaiter().GetResult(); Assert.AreEqual(0, opened);
+        blocked = null;
+        view.OpenReviewedRecoveryAsync().GetAwaiter().GetResult(); Assert.AreEqual(1, opened); Assert.AreEqual(0, repairs);
+        view.OpenReviewedRecoveryAsync().GetAwaiter().GetResult(); Assert.AreEqual(1, opened);
+        view.Model.Dispose();
+    }
+
+    [STATestMethod]
+    public void RecoveryRetryReturnsToFreshConsentWithoutRunningToolsOrOpeningSettings()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var repairs = 0; var opened = 0;
+        var view = new WindowsRefreshView(() => null, (_, _) => { repairs++; return Task.FromResult(Healthy()); },
+            recoveryOpen: () => { opened++; return Task.CompletedTask; });
+        view.Model.AcceptLatest(Healthy() with { State = "Partial", RecoverySuggested = true });
+        var oldGeneration = view.Model.Generation;
+        var size = new Size(900, 420); view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+        view.ReviewRecovery(); view.UpdateLayout();
+        ((Button)view.FindName("RecoveryRetryButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.AreEqual(0, repairs); Assert.AreEqual(0, opened);
+        Assert.IsFalse(view.Model.RecoverySuggested); Assert.IsTrue(view.Model.Generation > oldGeneration);
+        Assert.AreEqual(Visibility.Collapsed, ((FrameworkElement)view.FindName("DetailsOverlay")).Visibility);
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Kiểm tra và tự sửa", "Check and repair"), view.Model.ButtonLabel);
+        Assert.IsTrue(view.Model.Steps.All(row => row.State == "Waiting")); Assert.AreEqual("", view.Model.Details);
+        view.Model.RunAsync().GetAwaiter().GetResult();
+        Assert.AreEqual(1, repairs); Assert.AreEqual(0, opened); view.Model.Dispose();
+    }
+
+    [TestMethod]
+    public async Task ResultContextIsClearedBetweenRunsAndRendersInTheCurrentLanguage()
+    {
+        var context = "CPU trước 20%; sau 10%. Chưa kết luận cải thiện.";
+        using var model = new WindowsRefreshViewModel(() => null, (_, _) => Task.FromResult(Healthy()), contextDetails: () => context);
+        await model.RunAsync(); Assert.IsTrue(model.Details.Contains(context, StringComparison.Ordinal));
+        context = "Before CPU 20%; after 10%. Improvement not established.";
+        Assert.IsTrue(model.Details.Contains(context, StringComparison.Ordinal));
+        model.AcceptLatest(Healthy()); Assert.IsFalse(model.Details.Contains(context, StringComparison.Ordinal));
+    }
+
+    [STATestMethod]
+    public void DeepRecoveryReviewAndItsActionsFitBothLanguagesWithoutLaunchingAnything()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var previousLanguage = UiText.Instance.Language; var calls = 0;
+        try
+        {
+            foreach (var language in Languages)
+            {
+                UiText.SetLanguage(language);
+                var view = new WindowsRefreshView(() => null, (_, _) => { calls++; return Task.FromResult(Healthy()); },
+                    recoveryOpen: () => { calls++; return Task.CompletedTask; });
+                try
+                {
+                    view.Model.AcceptLatest(Healthy() with { State = "Partial", RecoverySuggested = true });
+                    foreach (var size in RefreshViewports)
+                    {
+                        view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                        view.ReviewRecovery();
+                        view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                        foreach (var name in RecoveryControlNames)
+                        {
+                            var element = (FrameworkElement)view.FindName(name);
+                            var bounds = element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+                            Assert.IsTrue(bounds.Left >= -.5 && bounds.Top >= -.5 && bounds.Right <= size.Width + .5 && bounds.Bottom <= size.Height + .5,
+                                $"{language} recovery {name} does not fit {size}: {bounds}");
+                        }
+                        var retry = (FrameworkElement)view.FindName("RecoveryRetryButton");
+                        var open = (FrameworkElement)view.FindName("OpenRecoveryButton");
+                        var retryBounds = retry.TransformToAncestor(view).TransformBounds(new Rect(retry.RenderSize));
+                        var openBounds = open.TransformToAncestor(view).TransformBounds(new Rect(open.RenderSize));
+                        Assert.IsTrue(retryBounds.Right <= openBounds.Left + .5, "Recovery choices must have separate targets.");
+                        var text = (TextBlock)view.FindName("DetailText");
+                        Assert.IsTrue(text.ActualHeight >= 20, "The paged review needs at least one readable line.");
+                        Assert.IsFalse(string.IsNullOrWhiteSpace(text.Text));
+                    }
+                }
+                finally { view.Model.Dispose(); }
+            }
+            Assert.AreEqual(0, calls);
+        }
+        finally { UiText.SetLanguage(previousLanguage); }
+    }
+
+    [TestMethod]
     public void BeforeAfterDescriptionsDistinguishInitialHealthFromVerifiedRepair()
     {
         var row = new WindowsRefreshStep(1);
@@ -97,7 +227,7 @@ public sealed class WindowsRefreshViewTests
             {
                 var calls = 0;
                 var view = new WindowsRefreshView(() => null, (_, _) => { calls++; return Task.FromResult(Healthy()); });
-                foreach (var size in new[] { new Size(1100, 560), new Size(900, 420), new Size(640, 340), new Size(500, 250), new Size(425, 210) })
+                foreach (var size in RefreshViewports)
                 {
                     view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
                     view.Model.AcceptLatest(Healthy());
@@ -115,7 +245,7 @@ public sealed class WindowsRefreshViewTests
                     while (pending.TryPop(out var element))
                     {
                         if (element is TextBlock text && text.Text == view.Model.Steps[1].Description)
-                        { Assert.AreEqual("#FFACBACD", text.Foreground.ToString(System.Globalization.CultureInfo.InvariantCulture)); foundDescription = true; }
+                        { Assert.AreEqual("#FFB3C3D9", text.Foreground.ToString(System.Globalization.CultureInfo.InvariantCulture)); foundDescription = true; }
                         for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(element); index++)
                         { pending.Push(System.Windows.Media.VisualTreeHelper.GetChild(element, index)); }
                     }

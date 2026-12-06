@@ -223,6 +223,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
         MaintenanceTool.Applications => "Ứng dụng trong Windows",
         MaintenanceTool.Startup => "Startup trong Windows",
         MaintenanceTool.Troubleshooting => "Khắc phục sự cố Windows",
+        MaintenanceTool.Recovery => "Phục hồi Windows",
         _ => "Không hỗ trợ"
     };
     internal void VerifyStorage()

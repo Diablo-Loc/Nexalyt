@@ -11,22 +11,31 @@ using System.Text.Unicode;
 namespace Nexalyt.Desktop;
 
 internal sealed record RefreshProgress(int Step, string State, string Detail, WindowsRepairTask? Task = null);
-internal sealed record RefreshResult(Guid Operation, string State, bool RestartRequired, bool RepairAttempted, IReadOnlyList<RefreshProgress> Steps);
+internal sealed record RefreshResult(Guid Operation, string State, bool RestartRequired, bool RepairAttempted, IReadOnlyList<RefreshProgress> Steps)
+{
+    public bool VerificationOnly { get; init; }
+    public bool RecoverySuggested { get; init; }
+}
 
 // A single user-authorized sequence. The UI cannot submit commands or additional tasks.
 internal static class WindowsRefresh
 {
     internal const byte Request = 240;
+    internal const byte VerificationRequest = 241;
     internal const string Action = "Windows Refresh";
     private const string ReceiptPrefix = "NXREFRESH1:";
+    private const string ToolLogPrefix = "NXREFRESHLOG1:";
+    private sealed record ToolLog(WindowsRepairTask Task, int ExitCode, bool Restart, string Summary, string NextStep, string OutputTail, bool Truncated);
     private static readonly JsonSerializerOptions ReceiptJson = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
     private static int _running;
     internal static bool IsRunning => Volatile.Read(ref _running) != 0;
 
-    internal static async Task<RefreshResult> RunAsync(IProgress<RefreshProgress> progress, CancellationToken token)
+    internal static Task<RefreshResult> RunAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunModeAsync(progress, false, token);
+    internal static Task<RefreshResult> RunVerificationAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunModeAsync(progress, true, token);
+    private static async Task<RefreshResult> RunModeAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token)
     {
         if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) { throw new IOException("WindowsRefreshAlreadyRunning"); }
-        try { return await WindowsRepair.RunRefreshAsync(progress, token); }
+        try { return await RunTransportAsync(progress, verifyOnly, token); }
         finally { Volatile.Write(ref _running, 0); }
     }
 
@@ -45,7 +54,7 @@ internal static class WindowsRefresh
         if (!evidence.StartsWith(ReceiptPrefix, StringComparison.Ordinal)) { throw new IOException("WindowsRefreshReceiptUnverified"); }
         var result = JsonSerializer.Deserialize<RefreshResult>(evidence[ReceiptPrefix.Length..]) ?? throw new IOException("WindowsRefreshReceiptInvalid");
         Validate(result);
-        return interrupted || result.State == "Running" ? result with { State = "Unverified" } : result;
+        return interrupted || result.State == "Running" ? result with { State = "Unverified", RecoverySuggested = false } : result;
     }
 
     internal static void Save(MaintenanceJournal journal, RefreshResult result)
@@ -55,10 +64,45 @@ internal static class WindowsRefresh
             result.State == "Running" ? "Started" : "Partial", ReceiptPrefix + JsonSerializer.Serialize(result, ReceiptJson));
     }
 
+    internal static void SaveToolLog(MaintenanceJournal journal, WindowsRepairTask task, RepairResult result)
+    {
+        if (task is not (WindowsRepairTask.ScanHealth or WindowsRepairTask.RestoreHealth or WindowsRepairTask.VerifyFiles or WindowsRepairTask.RepairFiles))
+        { throw new IOException("WindowsRefreshLogTaskRejected"); }
+        var tail = result.Output[^Math.Min(result.Output.Length, 1800)..];
+        string Serialize() => ToolLogPrefix + JsonSerializer.Serialize(new ToolLog(task, result.ExitCode, result.Restart,
+            result.Summary[..Math.Min(result.Summary.Length, 240)], result.NextStep[..Math.Min(result.NextStep.Length, 400)], tail, tail.Length != result.Output.Length), ReceiptJson);
+        var evidence = Serialize();
+        while (evidence.Length > 2800 && tail.Length > 0) { tail = tail[((tail.Length + 1) / 2)..]; evidence = Serialize(); }
+        if (evidence.Length > 2800) { throw new IOException("WindowsRefreshLogLimit"); }
+        journal.Append("ToolEvidence", evidence);
+    }
+
+    internal static string ReadDetails(Guid operation, string? directory = null)
+    {
+        var records = MaintenanceJournal.ReadOperation(directory ?? MaintenanceJournal.DefaultRoot, operation, Action);
+        var details = new StringBuilder(); var count = 0;
+        foreach (var record in records.Where(record => record.State == "ToolEvidence"))
+        {
+            if (++count > 6 || !record.Evidence.StartsWith(ToolLogPrefix, StringComparison.Ordinal)) { throw new IOException("WindowsRefreshLogInvalid"); }
+            var log = JsonSerializer.Deserialize<ToolLog>(record.Evidence[ToolLogPrefix.Length..]) ?? throw new IOException("WindowsRefreshLogInvalid");
+            if (log.Task is not (WindowsRepairTask.ScanHealth or WindowsRepairTask.RestoreHealth or WindowsRepairTask.VerifyFiles or WindowsRepairTask.RepairFiles) ||
+                log.Summary is null || log.Summary.Length > 240 || log.NextStep is null || log.NextStep.Length > 400 || log.OutputTail is null || log.OutputTail.Length > 1800)
+            { throw new IOException("WindowsRefreshLogInvalid"); }
+            details.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{record.At:O} · {log.Task} · Exit={log.ExitCode} · Restart={log.Restart}");
+            details.AppendLine(log.Summary); details.AppendLine(log.NextStep); details.AppendLine(log.OutputTail);
+            if (log.Truncated) { details.AppendLine("[Bounded tail of Windows tool output]"); }
+            details.AppendLine();
+            if (details.Length > 16000) { throw new IOException("WindowsRefreshLogLimit"); }
+        }
+        return details.ToString();
+    }
+
     private static void Validate(RefreshResult result)
     {
         if (result.Operation == Guid.Empty || result.Steps is null || result.Steps.Count != 4 ||
             result.State is not ("Running" or "Completed" or "Partial" or "Cancelled" or "Failed" or "Unverified" or "RestartRequired") ||
+            result.VerificationOnly && (result.RepairAttempted || result.Steps.Any(step => step?.Task is WindowsRepairTask.RestoreHealth or WindowsRepairTask.RepairFiles)) ||
+            result.RecoverySuggested && (result.RestartRequired || result.State is not ("Partial" or "Failed")) ||
             result.State == "RestartRequired" && !result.RestartRequired ||
             result.State == "Completed" && (result.RestartRequired || result.Steps.Take(3).Any(step => step is null || step.State != "Completed") || result.Steps[3] is not { State: "Completed" or "Skipped" }) ||
             result.Steps.Where((step, index) => step is null || step.Step != index || step.Detail is null || step.Detail.Length > 240 ||
@@ -69,17 +113,23 @@ internal static class WindowsRefresh
 
     // The delegate is the only test seam. Production supplies the held, fixed System32 tools.
     // An already-started servicing process always drains before another task is considered.
+    internal static Task<RefreshResult> RunCoreAsync(Guid operation,
+        Func<WindowsRepairTask, Task<RepairResult>> run, Action<RefreshResult> persist,
+        IProgress<RefreshProgress> progress, Func<bool> canContinue, CancellationToken token) =>
+        RunCoreAsync(operation, run, persist, progress, canContinue, false, token);
+
     internal static async Task<RefreshResult> RunCoreAsync(Guid operation,
         Func<WindowsRepairTask, Task<RepairResult>> run, Action<RefreshResult> persist,
-        IProgress<RefreshProgress> progress, Func<bool> canContinue, CancellationToken token)
+        IProgress<RefreshProgress> progress, Func<bool> canContinue, bool verifyOnly, CancellationToken token)
     {
         var steps = Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, "Pending", "")).ToArray();
         var attempted = false;
+        var recoverySuggested = false;
         void Update(int index, string state, string detail, WindowsRepairTask? task = null)
         {
             steps[index] = new(index, state, detail[..Math.Min(detail.Length, 240)], task);
             // Durable state precedes starting the next tool. Progress delivery is best effort.
-            persist(new(operation, "Running", false, attempted, steps.ToArray()));
+            persist(new(operation, "Running", steps.Any(step => step.State == "RestartRequired"), attempted, steps.ToArray()) { VerificationOnly = verifyOnly });
             progress.Report(steps[index]);
         }
         RefreshResult Finish(string state, bool restart = false)
@@ -88,13 +138,15 @@ internal static class WindowsRefresh
             {
                 if (steps[index].State == "Pending") { steps[index] = steps[index] with { State = "Skipped" }; progress.Report(steps[index]); }
             }
-            var final = new RefreshResult(operation, state, restart, attempted, steps.ToArray());
+            var final = new RefreshResult(operation, state, restart, attempted, steps.ToArray())
+            { VerificationOnly = verifyOnly, RecoverySuggested = recoverySuggested && state is "Partial" or "Failed" };
             persist(final); return final;
         }
         async Task<RepairResult> Invoke(int step, WindowsRepairTask task)
         {
             token.ThrowIfCancellationRequested();
             if (!canContinue()) { throw new OperationCanceledException("WindowsRefreshParentUnavailable"); }
+            if (verifyOnly && task is not (WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles)) { throw new IOException("WindowsVerificationTaskRejected"); }
             if (task is WindowsRepairTask.RestoreHealth or WindowsRepairTask.RepairFiles) { attempted = true; }
             Update(step, "Running", task.ToString(), task);
             return await run(task);
@@ -103,14 +155,35 @@ internal static class WindowsRefresh
         RefreshResult Stop(int index, RepairResult result, WindowsRepairTask task)
         {
             var state = result.Restart ? "RestartRequired" : result.State is "Failed" or "Cancelled" or "Partial" ? result.State : "Unverified";
+            recoverySuggested = !result.Restart && (result.Evidence is RepairEvidence.SourceUnavailable or RepairEvidence.NonRepairable ||
+                attempted && result.Evidence is RepairEvidence.Violations or RepairEvidence.Repairable);
             Update(index, state, Evidence(result), task);
             return Finish(attempted && state is "Failed" or "Cancelled" ? "Partial" : state, result.Restart);
         }
         try
         {
-            Update(0, "Completed", "Authorized fixed Windows integrity check and conditional repair.");
+            Update(0, "Completed", verifyOnly ? "Authorized verification only; no repair tasks." : "Authorized fixed Windows integrity check and conditional repair.");
             var store = await Invoke(1, WindowsRepairTask.ScanHealth);
             if (store.Restart) { return Stop(1, store, WindowsRepairTask.ScanHealth); }
+            if (verifyOnly)
+            {
+                var storeHealthy = store.State == "Completed" && store.ExitCode == 0 && store.Evidence == RepairEvidence.Healthy;
+                var storeCorrupt = store.State == "Partial" && store.ExitCode == 0 && store.Evidence is RepairEvidence.Repairable or RepairEvidence.NonRepairable;
+                if (!storeHealthy && !storeCorrupt)
+                { return Stop(1, store, WindowsRepairTask.ScanHealth); }
+                Update(1, storeHealthy ? "Completed" : "Partial", storeHealthy ? "Component store passed initial scan." : Evidence(store), WindowsRepairTask.ScanHealth);
+                var verifiedFiles = await Invoke(2, WindowsRepairTask.VerifyFiles);
+                if (verifiedFiles.Restart) { return Stop(2, verifiedFiles, WindowsRepairTask.VerifyFiles); }
+                var filesHealthy = verifiedFiles.State == "Completed" && verifiedFiles.ExitCode == 0 && verifiedFiles.Evidence == RepairEvidence.Healthy;
+                var filesCorrupt = verifiedFiles.State == "Partial" && verifiedFiles.ExitCode == 0 && verifiedFiles.Evidence == RepairEvidence.Violations;
+                if (!filesHealthy && !filesCorrupt)
+                { return Stop(2, verifiedFiles, WindowsRepairTask.VerifyFiles); }
+                Update(2, filesHealthy ? "Completed" : "Partial", filesHealthy ? "Protected files passed initial verification." : Evidence(verifiedFiles), WindowsRepairTask.VerifyFiles);
+                var remaining = !storeHealthy || !filesHealthy;
+                recoverySuggested = store.Evidence == RepairEvidence.NonRepairable;
+                Update(3, remaining ? "Partial" : "Completed", remaining ? "Verification found remaining Windows corruption." : "Windows integrity verification passed; no repair performed.");
+                return Finish(remaining ? "Partial" : "Completed");
+            }
             var repairedStore = false;
             if (store.State == "Partial" && store.ExitCode == 0 && store.Evidence == RepairEvidence.Repairable)
             {
@@ -162,7 +235,8 @@ internal static class WindowsRefresh
         }
     }
 
-    internal static async Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, CancellationToken token)
+    internal static Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunTransportAsync(progress, false, token);
+    private static async Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         using var account = WindowsIdentity.GetCurrent();
@@ -187,7 +261,7 @@ internal static class WindowsRefresh
             await pipe.WaitForConnectionAsync(timeout.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("WindowsRefreshPeerUnverified"); }
             token.ThrowIfCancellationRequested();
-            await pipe.WriteAsync(new byte[] { Request }, CancellationToken.None); await pipe.FlushAsync(CancellationToken.None);
+            await pipe.WriteAsync(new byte[] { verifyOnly ? VerificationRequest : Request }, CancellationToken.None); await pipe.FlushAsync(CancellationToken.None);
             stop = SendStopAsync(pipe, token, watcher.Token);
             using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, true);
             RefreshResult? result = null;
@@ -197,7 +271,7 @@ internal static class WindowsRefresh
                 var message = JsonSerializer.Deserialize<WindowsRepair.Wire>(line) ?? throw new IOException("WindowsRefreshReplyInvalid");
                 if (message.Kind == "RefreshProgress" && message.Progress is { Step: >= 0 and < 4 } update) { progress.Report(update); }
                 else if (message.Kind == "RefreshResult" && message.Refresh is { } final)
-                { Validate(final); if (final.Operation != operation) { throw new IOException("WindowsRefreshOperationMismatch"); } result = final; }
+                { Validate(final); if (final.Operation != operation || final.VerificationOnly != verifyOnly) { throw new IOException("WindowsRefreshOperationMismatch"); } result = final; }
                 else if (message.Kind == "Error") { throw new IOException("WindowsRefreshHelperFailure: " + message.Text); }
                 else { throw new IOException("WindowsRefreshMessageInvalid"); }
             }
@@ -208,7 +282,7 @@ internal static class WindowsRefresh
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
         {
             var cancelled = new RefreshResult(operation, "Cancelled", false, false,
-                Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, index == 0 ? "Cancelled" : "Skipped", "")).ToArray());
+                Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, index == 0 ? "Cancelled" : "Skipped", "")).ToArray()) { VerificationOnly = verifyOnly };
             using var journal = CreateJournal(operation); Save(journal, cancelled); return cancelled;
         }
         finally
@@ -233,7 +307,7 @@ internal static class WindowsRefresh
     private static MaintenanceJournal CreateJournal(Guid operation) => new(MaintenanceJournal.DefaultRoot, operation, Action,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("WindowsRefresh/v1|" + operation.ToString("N")))));
 
-    internal static async Task<int> RunHelperAsync(Guid operation, Process parent, NamedPipeClientStream pipe, StreamWriter writer)
+    internal static async Task<int> RunHelperAsync(Guid operation, Process parent, NamedPipeClientStream pipe, StreamWriter writer, bool verifyOnly = false)
     {
         WindowsRepair.AssertInstalled(Environment.ProcessPath!);
         using var interrupted = new CancellationTokenSource();
@@ -270,10 +344,12 @@ internal static class WindowsRefresh
                 // Every transition checks the installed package and parent after journaling.
                 WindowsRepair.AssertInstalled(Environment.ProcessPath!);
                 if (!connected || interrupted.IsCancellationRequested || parent.HasExited) { throw new OperationCanceledException(); }
-                return await WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
+                var result = await WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
+                SaveToolLog(journal, task, result);
+                return result;
             }
             var result = await RunCoreAsync(operation, Tool, result => Save(journal, result), progress,
-                () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, interrupted.Token);
+                () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, verifyOnly, interrupted.Token);
             foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); }
             await Send(new("RefreshResult", "", Refresh: result));
             return connected ? 0 : 6;

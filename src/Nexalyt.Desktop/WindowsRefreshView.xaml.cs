@@ -20,11 +20,17 @@ public partial class WindowsRefreshView : UserControl
     private Window? _hostWindow;
     private int _stepPage;
     private readonly bool _loadHistory;
-    internal WindowsRefreshView(Func<string?> admissionBlocker, Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? runner = null, bool loadHistory = false)
+    private readonly Func<Task>? _openRecovery;
+    private bool _recoveryReview, _recoveryReviewed, _openingRecovery;
+    private long _reviewGeneration;
+    private string _toolDetails = "";
+    internal WindowsRefreshView(Func<string?> admissionBlocker, Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? runner = null, bool loadHistory = false,
+        Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? verificationRunner = null, Func<Task>? recoveryOpen = null, Func<string>? contextDetails = null)
     {
         InitializeComponent();
         _loadHistory = loadHistory;
-        Model = new(admissionBlocker, runner ?? WindowsRefresh.RunAsync); DataContext = Model;
+        Model = new(admissionBlocker, runner ?? WindowsRefresh.RunAsync, verificationRunner ?? (runner is null ? WindowsRefresh.RunVerificationAsync : null), contextDetails); DataContext = Model;
+        _openRecovery = recoveryOpen;
         _clock = new(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Model.UpdateElapsed(), Dispatcher);
         _clock.Stop();
         PreviousPage.SetCurrentValue(AutomationProperties.NameProperty, "Trang chi tiết trước");
@@ -54,20 +60,24 @@ public partial class WindowsRefreshView : UserControl
         UiText.Instance.PropertyChanged -= LanguageChanged; AppPreferences.Changed -= PreferencesChanged;
         if (_hostWindow is not null) { _hostWindow.StateChanged -= HostStateChanged; _hostWindow = null; }
         StopMotion(); _clock.Stop();
+        if (_recoveryReview) { _recoveryReview = false; DetailsOverlay.Visibility = Visibility.Collapsed; Workspace.IsEnabled = true; }
     }
     private async void Run(object sender, RoutedEventArgs args)
-    { await Model.RunAsync(); }
+    {
+        if (Model.RecoverySuggested) { ReviewRecovery(); return; }
+        await Model.RunAsync();
+    }
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(WindowsRefreshViewModel.IsBusy)) { UpdateMotion(); }
+        if (args.PropertyName == nameof(WindowsRefreshViewModel.IsBusy)) { if (Model.IsBusy) { _toolDetails = ""; } UpdateMotion(); }
         if (args.PropertyName == nameof(WindowsRefreshViewModel.Headline))
         {
             var active = Model.Steps.LastOrDefault(row => row.State == "Running");
             if (active is not null) { _stepPage = active.Index / 2; }
             RefreshStepPage();
         }
-        if (args.PropertyName == nameof(WindowsRefreshViewModel.HasDetails) && DetailsOverlay.Visibility == Visibility.Visible)
-        { _reader.SetText(Model.Details); RefreshDetails(); }
+        if (args.PropertyName == nameof(WindowsRefreshViewModel.HasDetails) && DetailsOverlay.Visibility == Visibility.Visible && !_recoveryReview)
+        { _reader.SetText(Model.Details + _toolDetails); RefreshDetails(); }
     }
     private void LanguageChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -75,7 +85,11 @@ public partial class WindowsRefreshView : UserControl
         Model.RefreshLanguage();
         AutomationProperties.SetName(PreviousPage, WindowsRefreshViewModel.Text("Trang chi tiết trước", "Previous details page"));
         AutomationProperties.SetName(NextPage, WindowsRefreshViewModel.Text("Trang chi tiết tiếp", "Next details page"));
-        if (DetailsOverlay.Visibility == Visibility.Visible) { _reader.SetText(Model.Details); RefreshDetails(); }
+        if (DetailsOverlay.Visibility == Visibility.Visible)
+        {
+            _reader.SetText(_recoveryReview ? RecoveryReviewText : Model.Details + _toolDetails); _recoveryReviewed = false;
+            UpdateOverlayLabels(); RefreshDetails();
+        }
     }
     private void PreferencesChanged() => UpdateMotion();
     private void HostStateChanged(object? sender, EventArgs args) => UpdateMotion();
@@ -104,10 +118,11 @@ public partial class WindowsRefreshView : UserControl
         if (Station is null || Model is null) { return; }
         var compact = ActualHeight < 365;
         var tight = ActualHeight < 300;
+        Surface.Padding = new Thickness(tight ? 4 : compact ? 10 : 24);
         Model.Compact = tight;
         Resources["RefreshStepMargin"] = new Thickness(0, 0, 0, compact ? 6 : 16);
         Resources["RefreshStepTitleSize"] = tight ? 12d : 14d; Resources["RefreshStepDetailSize"] = tight ? 11d : 12d;
-        SymbolArt.Height = tight ? 20 : compact ? 72 : 112; SymbolArt.Margin = new(0, 0, 0, tight ? 2 : compact ? 7 : 16);
+        SymbolArt.Height = tight ? 16 : compact ? 66 : 120; SymbolArt.Margin = new(0, 0, 0, tight ? 2 : compact ? 7 : 16);
         TitleText.FontSize = tight ? 18 : compact || ActualWidth < 650 ? 22 : 28; TitleText.Margin = new(0, 0, 0, tight ? 5 : 10);
         HeadlineText.FontSize = tight ? 16 : compact ? 18 : 23;
         ScopeText.FontSize = tight ? 12 : 13; ScopeText.LineHeight = tight ? 18 : 20;
@@ -135,13 +150,63 @@ public partial class WindowsRefreshView : UserControl
         AutomationProperties.SetName(PreviousSteps, WindowsRefreshViewModel.Text("Hai bước trước", "Previous two steps"));
         AutomationProperties.SetName(NextSteps, WindowsRefreshViewModel.Text("Hai bước tiếp", "Next two steps"));
     }
-    private void OpenDetails(object sender, RoutedEventArgs args)
+    private async void OpenDetails(object sender, RoutedEventArgs args)
     {
-        _reader.SetText(Model.Details); Workspace.IsEnabled = false;
+        _recoveryReview = false; UpdateOverlayLabels();
+        _reader.SetText(Model.Details + _toolDetails); Workspace.IsEnabled = false;
         DetailsOverlay.Visibility = Visibility.Visible; RefreshDetails(); CloseDetailsButton.Focus();
+        if (!_loadHistory || Window.GetWindow(this) is null || Model.IsBusy || Model.Operation is not { } operation || operation == Guid.Empty) { return; }
+        var generation = Model.Generation;
+        string details;
+        try { details = await Task.Run(() => WindowsRefresh.ReadDetails(operation)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException)
+        { details = WindowsRefreshViewModel.Text("Chưa đọc được nhật ký công cụ của lượt này.", "Tool history for this run could not be read."); }
+        if (generation != Model.Generation || Model.Operation != operation || _recoveryReview || DetailsOverlay.Visibility != Visibility.Visible) { return; }
+        _toolDetails = details.Length == 0 ? "" : "\n\n" + details;
+        _reader.SetText(Model.Details + _toolDetails); RefreshDetails();
     }
     private void CloseDetails(object sender, RoutedEventArgs args)
-    { DetailsOverlay.Visibility = Visibility.Collapsed; Workspace.IsEnabled = true; DetailsButton.Focus(); }
+    {
+        var recovery = _recoveryReview; _recoveryReview = false;
+        DetailsOverlay.Visibility = Visibility.Collapsed; Workspace.IsEnabled = true;
+        (recovery ? RunButton : DetailsButton).Focus();
+    }
+    internal static string RecoveryReviewText => WindowsRefreshViewModel.Text(
+        "Windows có thể cài lại phiên bản hiện tại qua Windows Update, giữ ứng dụng, tệp và cài đặt.\n\nCần kết nối Internet, nguồn điện và khởi động lại. Một số máy do cơ quan quản lý hoặc bản Windows cũ có thể chưa có tùy chọn này.\n\nTrong Phục hồi, chọn đúng mục “Khắc phục sự cố bằng Windows Update / Fix problems using Windows Update”, rồi “Cài đặt lại ngay / Reinstall now”.\n\n“Mở phục hồi Windows” mở trang để bạn xác nhận việc cài lại. “Kiểm tra lại” chuẩn bị lượt mới; sau đó bấm “Kiểm tra và tự sửa” để bắt đầu.",
+        "Windows can reinstall the current version through Windows Update while keeping your apps, files and settings.\n\nAn Internet connection, power and a restart are required. This option may be unavailable on managed devices or older Windows versions.\n\nIn Recovery, select “Fix problems using Windows Update”, then “Reinstall now”.\n\n“Open Windows recovery” opens the page where you confirm reinstallation. “Check again” prepares a fresh run; then press “Check and repair” to start.");
+    internal void ReviewRecovery()
+    {
+        if (!Model.CheckRecoveryAdmission(Model.Generation)) { return; }
+        _reviewGeneration = Model.Generation; _recoveryReview = true; _recoveryReviewed = false;
+        _reader.SetText(RecoveryReviewText); Workspace.IsEnabled = false; DetailsOverlay.Visibility = Visibility.Visible;
+        UpdateOverlayLabels(); RefreshDetails(); CloseDetailsButton.Focus();
+    }
+    private void UpdateOverlayLabels()
+    {
+        OverlayTitle.Text = _recoveryReview ? WindowsRefreshViewModel.Text("Phục hồi sâu bằng Windows Update", "Deep recovery through Windows Update") : Model.DetailsLabel;
+        OpenRecoveryButton.Content = WindowsRefreshViewModel.Text("Mở phục hồi Windows", "Open Windows recovery");
+        RecoveryRetryButton.Content = WindowsRefreshViewModel.Text("Kiểm tra lại", "Check again");
+        RecoveryActions.Visibility = _recoveryReview ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private void PrepareRetry(object sender, RoutedEventArgs args) => PrepareRecoveryRetry();
+    internal void PrepareRecoveryRetry()
+    {
+        if (_openingRecovery || !_recoveryReview || !Model.PrepareRecoveryRetry(_reviewGeneration)) { return; }
+        _toolDetails = ""; _stepPage = 0; RefreshStepPage(); CloseDetails(this, new RoutedEventArgs());
+    }
+    private async void AcceptRecovery(object sender, RoutedEventArgs args) => await OpenReviewedRecoveryAsync();
+    internal async Task OpenReviewedRecoveryAsync()
+    {
+        if (_openingRecovery || !_recoveryReview || !_recoveryReviewed || _openRecovery is null || !Model.CheckRecoveryAdmission(_reviewGeneration)) { return; }
+        _openingRecovery = true; OpenRecoveryButton.IsEnabled = false;
+        try { await _openRecovery(); CloseDetails(this, new RoutedEventArgs()); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _recoveryReview = false; UpdateOverlayLabels();
+            _reader.SetText(WindowsRefreshViewModel.Text("Chưa mở được Phục hồi Windows. Bạn có thể mở Cài đặt → Hệ thống → Phục hồi.", "Windows Recovery settings could not be opened. Open Settings → System → Recovery.")); RefreshDetails();
+        }
+        finally { _openingRecovery = false; }
+    }
     private void DetailsSizeChanged(object sender, SizeChangedEventArgs args) => RefreshDetails();
     private void TurnPage(object sender, RoutedEventArgs args)
     { _reader.Move((sender as FrameworkElement)?.Tag as string == "-1" ? -1 : 1); RefreshDetails(false); }
@@ -150,6 +215,9 @@ public partial class WindowsRefreshView : UserControl
         if (DetailText is null || DetailsOverlay.Visibility != Visibility.Visible) { return; }
         if (resize) { _reader.Resize(DetailText.ActualWidth, DetailText.ActualHeight, VisualTreeHelper.GetDpi(this).PixelsPerDip); }
         DetailText.Text = _reader.Text; PreviousPage.IsEnabled = _reader.HasPrevious; NextPage.IsEnabled = _reader.HasNext;
+        _recoveryReviewed |= _recoveryReview && !_reader.HasNext;
+        OpenRecoveryButton.IsEnabled = _recoveryReviewed && _openRecovery is not null && !_openingRecovery;
+        RecoveryRetryButton.IsEnabled = !_openingRecovery;
         PageLabel.Text = WindowsRefreshViewModel.Text("Trang ", "Page ") + (_reader.Index + 1).ToString(System.Globalization.CultureInfo.CurrentCulture);
     }
     private void FrameKeyDown(object sender, KeyEventArgs args)

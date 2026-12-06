@@ -6,8 +6,30 @@ namespace Nexalyt.Desktop;
 internal sealed partial class MaintenanceViewModel
 {
     internal bool WindowsRefreshRunning { get; private set; }
+    internal Func<WindowsRefreshContext>? ReadRefreshContext { get; set; }
+    private WindowsRefreshContext? _refreshBefore, _refreshAfter;
+    private bool _refreshContextUnavailable;
+    internal string RefreshContextReport => WindowsRefreshContext.Describe(_refreshBefore, _refreshAfter, UiText.Instance.Language == "en") +
+        (_refreshContextUnavailable ? UiText.Instance.Language == "en" ? "\nPerformance context could not be read. The Windows repair result is separate." :
+            "\nChưa đọc được bối cảnh hiệu năng. Kết quả sửa Windows được ghi riêng." : "");
     internal Task<RefreshResult> RunWindowsRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) =>
         RunWindowsRefreshCoreAsync(progress, WindowsRefresh.RunAsync, LoadHistoryAsync, token);
+    internal Task<RefreshResult> VerifyWindowsRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) =>
+        RunWindowsRefreshCoreAsync(progress, WindowsRefresh.RunVerificationAsync, LoadHistoryAsync, token);
+    private WindowsRefreshContext? TryReadRefreshContext()
+    {
+        try { return ReadRefreshContext?.Invoke(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or
+            System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
+        { _refreshContextUnavailable = true; return null; }
+    }
+    internal Task OpenWindowsRecoveryAsync()
+    {
+        if (!CanManage) { throw new InvalidOperationException("MaintenanceBusy"); }
+        WindowsMaintenanceTools.Open(MaintenanceTool.Recovery);
+        Add("Phục hồi Windows", "Đã yêu cầu mở", "Mở trang Recovery. Việc cài lại cần được người dùng xác nhận trong Windows; chưa có kết quả phục hồi.");
+        return Task.CompletedTask;
+    }
     internal async Task<RefreshResult> RunWindowsRefreshCoreAsync(IProgress<RefreshProgress> progress,
         Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>> run, Func<Task> reloadHistory, CancellationToken token)
     {
@@ -17,6 +39,7 @@ internal sealed partial class MaintenanceViewModel
         Changed(nameof(ActiveMaintenanceSummary));
         try
         {
+            _refreshContextUnavailable = false; _refreshBefore = TryReadRefreshContext(); _refreshAfter = null;
             var work = Task.Run(() => run(progress, stop.Token));
             _active = work;
             var result = await work;
@@ -25,6 +48,7 @@ internal sealed partial class MaintenanceViewModel
         }
         finally
         {
+            _refreshAfter = TryReadRefreshContext();
             _active = null; _scan = null; WindowsRefreshRunning = false; SetBusy(false);
             Changed(nameof(ActiveMaintenanceSummary));
         }

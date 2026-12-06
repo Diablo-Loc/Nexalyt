@@ -16,7 +16,7 @@ internal sealed record RepairResult(string State, string Summary, int ExitCode, 
     public string NextStep { get; init; } = "Giữ kết quả gốc; chỉ thực hiện bước tiếp theo sau khi xem xét và xác nhận.";
     public RepairEvidence Evidence { get; init; }
 }
-internal enum RepairEvidence { Unknown, Healthy, Repairable, NonRepairable, Violations, RepairReported, PendingRestart }
+internal enum RepairEvidence { Unknown, Healthy, Repairable, NonRepairable, Violations, RepairReported, PendingRestart, SourceUnavailable }
 // One fixed Windows tool per explicit consent. No shell, arbitrary arguments, driver or forced servicing termination.
 internal static class WindowsRepair
 {
@@ -42,20 +42,21 @@ internal static class WindowsRepair
     {
         if (WindowsCleanupTasks.IsTask(task)) { return WindowsCleanupTasks.Interpret(task, code, output); }
         _ = Command(task);
-        var restart = code is 3010 or 1641 || output.Contains("restart is required", StringComparison.OrdinalIgnoreCase) || output.Contains("reboot is required", StringComparison.OrdinalIgnoreCase);
         var normalized = string.Join(' ', output.Replace("\0", "", StringComparison.Ordinal).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         bool Has(string text) => normalized.Contains(text, StringComparison.OrdinalIgnoreCase);
+        var restart = code is 3010 or 1641 || Has("restart is required") || Has("reboot is required");
+        var dism = task is WindowsRepairTask.CheckHealth or WindowsRepairTask.ScanHealth or WindowsRepairTask.RestoreHealth;
         RepairResult Result(string state, string summary, string next, RepairEvidence evidence = RepairEvidence.Unknown) => new(state, summary, code, restart, output) { NextStep = next, Evidence = evidence };
         if (code == 740 || code == 5 || Has("Error: 740") || Has("0x80070005"))
         { return Result("Failed", "Windows từ chối quyền truy cập; chưa hoàn tất tác vụ.", "Xem output và xác nhận đúng UAC cho helper. Không đổi ACL, tắt bảo mật hoặc tự nâng quyền toàn bộ Nexalyt để vượt lỗi."); }
         if (code == 1618 || Has("0x800f0902") || Has("another servicing") || Has("another installation is already in progress"))
         { return Result("Failed", "Windows đang bận một tác vụ cài đặt hoặc bảo trì khác.", "Đợi tác vụ Windows hiện tại hoàn tất rồi chủ động kiểm tra lại. Không dừng cưỡng bức servicing hay reset Windows Update."); }
-        if (Has("0x800f0906") || Has("0x800f0954"))
-        { return Result("Failed", "Windows chưa lấy được nguồn sửa chữa cần thiết.", "Đối chiếu kết nối và chính sách nguồn sửa trong môi trường của bạn; quản trị viên có thể cần cung cấp nguồn phù hợp. Không tự đổi proxy, chính sách Windows Update hoặc chạy sửa lại."); }
+        if (dism && (code == unchecked((int)0x800f0906) || code == unchecked((int)0x800f0954)) || Has("0x800f0906") || Has("0x800f0954"))
+        { return Result("Failed", "Windows chưa lấy được nguồn sửa chữa cần thiết.", "Đối chiếu kết nối và chính sách nguồn sửa trong môi trường của bạn; quản trị viên có thể cần cung cấp nguồn phù hợp. Không tự đổi proxy, chính sách Windows Update hoặc chạy sửa lại.", RepairEvidence.SourceUnavailable); }
         if (Has("0x800f0831"))
         { return Result("Failed", "Windows báo thiếu hoặc hỏng gói thành phần liên quan.", "Giữ mã lỗi và CBS.log/DISM.log để đối chiếu gói thiếu với hướng dẫn Microsoft; chưa đủ căn cứ chọn nguồn sửa hay xóa gói thủ công."); }
-        if (Has("0x800f081f") || Has("The source files could not be found"))
-        { return Result("Failed", "Windows chưa tìm được nguồn tệp để sửa; chưa khắc phục lỗi.", "Cần nguồn Windows phù hợp phiên bản/build hoặc quản trị viên hỗ trợ. Giữ output; không tự reset Windows Update hoặc thử nguồn không rõ."); }
+        if (dism && code == unchecked((int)0x800f081f) || Has("0x800f081f") || Has("The source files could not be found"))
+        { return Result("Failed", "Windows chưa tìm được nguồn tệp để sửa; chưa khắc phục lỗi.", "Cần nguồn Windows phù hợp phiên bản/build hoặc quản trị viên hỗ trợ. Giữ output; không tự reset Windows Update hoặc thử nguồn không rõ.", RepairEvidence.SourceUnavailable); }
         if (Has("repair pending") || Has("restart your computer to complete the repair"))
         { restart = true; return Result("Partial", "Windows báo có sửa chữa đang chờ hoàn tất.", "Lưu công việc rồi chủ động khởi động lại khi thuận tiện; sau đó kiểm tra lại.", RepairEvidence.PendingRestart); }
         if (code is not (0 or 3010 or 1641))
@@ -222,8 +223,8 @@ internal static class WindowsRepair
         using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
         using var handshake = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var input = new byte[1]; await pipe.ReadExactlyAsync(input, handshake.Token);
-        if (input[0] == WindowsRefresh.Request)
-        { return await WindowsRefresh.RunHelperAsync(id, parent, pipe, writer); }
+        if (input[0] is WindowsRefresh.Request or WindowsRefresh.VerificationRequest)
+        { return await WindowsRefresh.RunHelperAsync(id, parent, pipe, writer, input[0] == WindowsRefresh.VerificationRequest); }
         var task = (WindowsRepairTask)input[0]; if (parent.HasExited || !Enum.IsDefined(task)) { return 4; }
         try
         {

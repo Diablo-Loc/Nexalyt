@@ -13,7 +13,9 @@ public partial class MaintenanceView : UserControl
     internal MaintenanceView(MaintenanceViewModel model)
     {
         InitializeComponent(); _model = model; DataContext = model;
-        RefreshHost.Content = new WindowsRefreshView(RefreshBlockReason, _model.RunWindowsRefreshAsync, loadHistory: true);
+        RefreshHost.Content = new WindowsRefreshView(RefreshBlockReason, _model.RunWindowsRefreshAsync, loadHistory: true,
+            verificationRunner: _model.VerifyWindowsRefreshAsync, recoveryOpen: _model.OpenWindowsRecoveryAsync,
+            contextDetails: () => _model.RefreshContextReport);
         Loaded += LoadAutoScope; ConfigureFrame();
     }
     private string? RefreshBlockReason() => !_model.CanManage ? "Một tác vụ bảo trì khác đang chạy." :

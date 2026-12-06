@@ -15,6 +15,22 @@ public sealed class WindowsRefreshIntegrationTests
         Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, "Skipped", "Owned supplied result")).ToArray());
 
     [TestMethod]
+    public async Task OptionalContextFailureCannotBlockOrReplaceTheRealRepairResult()
+    {
+        using var model = new MaintenanceViewModel();
+        var contextReads = 0;
+        model.ReadRefreshContext = () => { contextReads++; throw new InvalidOperationException("Owned supplied context unavailable"); };
+        var expected = Result();
+        var actual = await model.RunWindowsRefreshCoreAsync(new IgnoreProgress(),
+            (_, _) => Task.FromResult(expected), () => Task.CompletedTask, CancellationToken.None);
+        Assert.AreSame(expected, actual);
+        Assert.AreEqual(2, contextReads);
+        Assert.IsFalse(model.IsWorking);
+        Assert.IsTrue(model.CanManage);
+        StringAssert.Contains(model.RefreshContextReport, UiText.Instance.Language == "en" ? "could not be read" : "Chưa đọc được");
+    }
+
+    [TestMethod]
     public async Task RefreshExcludesOtherMaintenanceAndCloseCancellationWaitsForCurrentToolToDrain()
     {
         using var model = new MaintenanceViewModel();

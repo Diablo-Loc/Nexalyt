@@ -11,18 +11,23 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
 {
     private readonly Func<string?> _blockReason;
     private readonly Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>> _run;
+    private readonly Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? _verify;
+    private readonly Func<string>? _contextDetails;
     private readonly Stopwatch _elapsed = new();
     private CancellationTokenSource? _stop;
     private RefreshResult? _result;
     private string? _blocked, _failure;
     private bool _restored;
+    private bool _verificationMode;
+    private bool _hasContext;
     private string _language = UiText.Instance.Language;
     private bool _compact;
     internal bool Compact { set { if (_compact == value) { return; } _compact = value; Changed(nameof(Scope)); Changed(nameof(Caption)); } }
     private readonly List<RefreshProgress> _latest = [];
-    internal WindowsRefreshViewModel(Func<string?> blockReason, Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>> run)
+    internal WindowsRefreshViewModel(Func<string?> blockReason, Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>> run,
+        Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? verificationRunner = null, Func<string>? contextDetails = null)
     {
-        _blockReason = blockReason; _run = run;
+        _blockReason = blockReason; _run = run; _verify = verificationRunner; _contextDetails = contextDetails;
         Steps = new(Enumerable.Range(0, 4).Select(index => new WindowsRefreshStep(index)));
     }
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -31,19 +36,25 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     internal long Generation { get; private set; }
     public bool IsBusy { get; private set; }
     public bool CanRun => !IsBusy;
+    internal bool RecoverySuggested => !IsBusy && _result is { RecoverySuggested: true, RestartRequired: false };
+    internal Guid? Operation => _result?.Operation;
     public bool HasDetails => _latest.Count > 0 || _failure is not null || _blocked is not null;
     public string Title => Local("Làm mới Windows", "Refresh Windows");
-    public string Scope => _compact ? Local("Sửa lỗi Windows, giữ tệp và ứng dụng.", "Repair Windows. Keep files and apps.") : Local("Tự sửa thành phần và tệp Windows bị hỏng. Giữ ứng dụng và tệp cá nhân.", "Repair damaged Windows components and system files. Keep your apps and personal files.");
+    public string Scope => _result?.RestartRequired == true || IsBusy && _verificationMode ?
+        Local("Kiểm tra lại thành phần và tệp Windows sau khởi động lại.", "Check Windows components and system files after restarting.") :
+        _compact ? Local("Sửa lỗi Windows, giữ tệp và ứng dụng.", "Repair Windows. Keep files and apps.") : Local("Tự sửa thành phần và tệp Windows bị hỏng. Giữ ứng dụng và tệp cá nhân.", "Repair damaged Windows components and system files. Keep your apps and personal files.");
     public string Activity => Local("Hoạt động", "Activity");
     public string DetailsLabel => Local("Chi tiết", "Details");
     public string CloseLabel => Local("Quay lại", "Back");
-    public string ButtonLabel => IsBusy ? Text("Đang thực hiện…", "Working…") : Text("Kiểm tra và tự sửa", "Check and repair");
+    public string ButtonLabel => IsBusy ? Text("Đang thực hiện…", "Working…") :
+        _result?.RestartRequired == true ? Text("Kiểm tra sau khởi động lại", "Check after restart") :
+        RecoverySuggested ? Text("Xem phục hồi sâu", "Review deep recovery") : Text("Kiểm tra và tự sửa", "Check and repair");
     public string Elapsed => _elapsed.Elapsed.TotalSeconds > 0 ? _elapsed.Elapsed.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture) : "—";
     public string Symbol => IsBusy ? "···" : _result?.State == "Completed" ? "✓" : _result is not null || _failure is not null || _blocked is not null ? "!" : "↻";
     public string Headline => _blocked is not null ? UiText.Translate(_blocked) : (_failure is not null ? Text("Chưa xác minh được kết quả", "Result could not be verified") :
         IsBusy ? CurrentHeadline() : _result is { RestartRequired: true } ? Text("Cần khởi động lại để xác minh", "Restart needed to verify") : _result?.State switch
         {
-            "Completed" => _result.RepairAttempted ? Text("Đã sửa và xác minh", "Repaired and verified") : Text("Chưa phát hiện lỗi hệ thống", "No system corruption detected"),
+            "Completed" => _result.VerificationOnly ? Text("Kiểm tra lại đã đạt", "Verification passed") : _result.RepairAttempted ? Text("Đã sửa và xác minh", "Repaired and verified") : Text("Chưa phát hiện lỗi hệ thống", "No system corruption detected"),
             "Cancelled" => Text("Đã dừng lượt này", "This run was stopped"),
             "Partial" => Text("Hoàn tất một phần", "Partially completed"),
             "Failed" => Text("Chưa hoàn tất sửa chữa", "Repair did not complete"),
@@ -54,6 +65,8 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         });
     public string Caption => IsBusy ? Text("Tiến trình được cập nhật ở mục Hoạt động.", "Follow the current step in Activity.") :
         _result is { RestartRequired: true } ? Text("Lưu công việc, khởi động lại rồi kiểm tra lại tại đây.", "Save your work, restart, then check again here.") :
+        RecoverySuggested ? Text("Sửa thông thường chưa hoàn tất. Xem phương án phục hồi của Windows.", "Standard repair is incomplete. Review the Windows recovery option.") :
+        !_restored && _result?.State == "Completed" && _hasContext ? Text("Nếu vẫn chậm, xem bối cảnh trong Chi tiết.", "If the PC is still slow, review the context in Details.") :
         _compact && _restored ? Text("Xem kết quả và chi tiết lượt trước.", "Review the previous result and details.") : _restored ? _result?.State is "Running" or "Pending" or "Unverified" ?
             Text("Lượt trước chưa xác minh. Xem chi tiết trước khi chạy lại.", "The previous run is unverified. Review its details before running again.") :
             Text("Kết quả lượt trước đã lưu. Bấm để kiểm tra mới.", "Saved result from the previous run. Press to check again.") :
@@ -68,6 +81,20 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         Notify();
     }
     internal void RequestStop() => _stop?.Cancel();
+    internal bool CheckRecoveryAdmission(long generation)
+    {
+        if (generation != Generation || !RecoverySuggested) { return false; }
+        _blocked = _blockReason(); Changed(nameof(Headline));
+        return _blocked is null;
+    }
+    internal bool PrepareRecoveryRetry(long generation)
+    {
+        if (generation != Generation || !RecoverySuggested) { return false; }
+        Generation++; _result = null; _restored = false; _hasContext = false; _verificationMode = false;
+        _blocked = _failure = null; _latest.Clear(); _elapsed.Reset();
+        foreach (var step in Steps) { step.Update("Waiting", "", null); }
+        Notify(); return true;
+    }
     public void Dispose()
     {
         RequestStop();
@@ -76,7 +103,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     internal void AcceptLatest(RefreshResult? result, long? generation = null)
     {
         if (IsBusy || result is null || generation is { } expected && expected != Generation) { return; }
-        _result = result; _restored = true; _latest.Clear();
+        _result = result; _restored = true; _hasContext = false; _latest.Clear();
         foreach (var progress in result.Steps) { Apply(progress.State == "Running" ? progress with { State = "Unverified" } : progress); }
         Notify();
     }
@@ -87,11 +114,14 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     }
     internal async Task RunAsync()
     {
-        if (IsBusy) { return; }
+        if (IsBusy || RecoverySuggested) { return; }
+        var verification = _result?.RestartRequired == true;
         Generation++;
         _blocked = _blockReason(); _failure = null;
         if (_blocked is not null) { Notify(); return; }
-        _result = null; _restored = false; _latest.Clear();
+        if (verification && _verify is null) { _failure = "WindowsRefreshVerificationUnavailable"; Notify(); return; }
+        _verificationMode = verification;
+        _result = null; _restored = false; _hasContext = false; _latest.Clear();
         foreach (var step in Steps) { step.Update("Waiting", "", null); }
         IsBusy = true; _elapsed.Restart(); _stop = new(); Notify();
         var generation = Generation;
@@ -104,10 +134,11 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
                 if (context is null || ReferenceEquals(context, SynchronizationContext.Current)) { if (IsBusy && Generation == generation) { Apply(item); } }
                 else { context.Post(_ => { if (IsBusy && Generation == generation) { Apply(item); } }, null); }
             });
-            var work = _run(progress, _stop.Token); ActiveTask = work;
+            var work = (verification ? _verify! : _run)(progress, _stop.Token); ActiveTask = work;
             var result = await work;
             _result = result;
             foreach (var item in result.Steps) { Apply(item); }
+            _hasContext = !string.IsNullOrWhiteSpace(ReadContext());
         }
         catch (OperationCanceledException) { _result = new(Guid.Empty, "Cancelled", false, false, _latest.ToArray()); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or InvalidOperationException)
@@ -128,7 +159,22 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         Changed(nameof(Headline)); Changed(nameof(HasDetails));
     }
     internal string Details => string.Join("\n\n", _latest.Select(item => $"{Steps[item.Step].Title}\n{item.State}\n{item.Detail}")) +
-        (_blocked is null ? "" : "\n" + _blocked) + (_failure is null ? "" : "\n" + _failure);
+        (_blocked is null ? "" : "\n" + _blocked) + (_failure is null ? "" : "\n" + _failure) + ContextDetails;
+    private string ContextDetails
+    {
+        get
+        {
+            if (!_hasContext || _restored || _result is null) { return ""; }
+            var text = ReadContext();
+            return text.Length == 0 ? "" : "\n\n" + text[..Math.Min(text.Length, 16000)];
+        }
+    }
+    private string ReadContext()
+    {
+        try { return _contextDetails?.Invoke() ?? ""; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        { return Text("Bối cảnh hiệu năng chưa đọc được.", "Performance context could not be read."); }
+    }
     private string CurrentHeadline()
     {
         if (_stop?.IsCancellationRequested == true) { return Text("Đang chờ bước hiện tại kết thúc", "Waiting for the current step to finish"); }
@@ -170,10 +216,13 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
         _ => WindowsRefreshViewModel.Text("Kiểm tra lại", "Verification")
     };
     public string Glyph => State switch { "Running" => "•", "Completed" => "✓", "Waiting" or "Pending" => "", "Skipped" => "–", _ => "!" };
-    public string Color => State switch { "Running" => "#B9ADFF", "Completed" => "#72DBB2", "Waiting" or "Pending" or "Skipped" => "#8C9BB0", _ => "#EDBB79" };
+    public string Color => State switch { "Running" => "#BA91FF", "Completed" => "#70D6B3", "Waiting" or "Pending" or "Skipped" => "#9AADC6", _ => "#E8B97A" };
     public string Description => Detail switch
     {
         "Authorized fixed Windows integrity check and conditional repair." => WindowsRefreshViewModel.Text("Đủ điều kiện", "Ready"),
+        "Authorized verification only; no repair tasks." => WindowsRefreshViewModel.Text("Đã cho phép kiểm tra lại", "Verification authorized"),
+        "Verification found remaining Windows corruption." => WindowsRefreshViewModel.Text("Kiểm tra lại vẫn còn lỗi Windows", "Windows corruption remains after verification"),
+        "Windows integrity verification passed; no repair performed." => WindowsRefreshViewModel.Text("Đã qua kiểm tra toàn vẹn", "Integrity verification passed"),
         "Waiting for Windows administrator confirmation." => WindowsRefreshViewModel.Text("Chờ xác nhận quyền quản trị của Windows", "Waiting for Windows administrator confirmation"),
         "Corrupt component store repaired and verified." => WindowsRefreshViewModel.Text("Có lỗi → Đã sửa và xác minh", "Corrupted → Repaired and verified"),
         "Component store passed initial scan." => WindowsRefreshViewModel.Text("Toàn vẹn ngay từ lần quét đầu", "Passed the initial scan"),
