@@ -1,5 +1,28 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Approved Windows Refresh implementation · 2026-12-06
+
+The owner-approved one-button layout now replaces the default fourth tab. The
+left action and active-only scan icon accompany four live step results on the
+right. Compact frames use pages within the same viewport, including technical
+details. VI/EN app copy explains conditional repair, possible Windows downloads
+and absent Undo. Previous saved profiles remain available from manual repair.
+
+The fixed sequence uses one authenticated existing UAC helper session and the
+protected journal lock, with no additional command input, native imports or
+dependencies. Initial DISM ScanHealth and SFC verification admit only measured,
+successful repairable-corruption results. DISM repair is followed by ScanHealth;
+SFC repair is followed by verification. Every transition persists a bounded
+checkpoint before the next tool. Restart, unknown output, cancellation, failed
+verification or unavailable history cannot claim full success. UI loss drains the
+active tool and prevents subsequent work; helper evidence remains durable.
+No Temp deletion or configuration profile is run by this action. The maintenance
+busy/close path and both benchmark-start/capture admissions share the new state.
+
+Actual installed UAC, servicing, disconnection, reboot and Windows-output-language
+qualification remain distinct from the supplied-output/owned-fixture gate.
+See the latest PROJECT_STATUS entry for exact evidence and exclusions.
+
 ## Optimization completion · 2026-12-06
 
 The audited Optimization defects are addressed without new tweaks or real Windows

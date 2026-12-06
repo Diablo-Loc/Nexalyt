@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private MaintenanceView? _maintenancePage;
     private DeepStorageView? _deepStoragePage;
     private readonly MaintenanceViewModel _maintenance = new();
+    internal bool HasActiveBenchmark => _gamingLabPage is { IsCapturing: true } or { IsStartingBenchmark: true };
     public System.Collections.IEnumerable MaintenanceHistory => _maintenance.History;
     public object MaintenanceState => _maintenance;
     private readonly WindowChrome _windowChrome;
@@ -387,6 +388,7 @@ public partial class MainWindow : Window
             if (GamingTab.IsSelected && _gamingLabPage is null)
             {
                 _gamingLabPage = new GamingLabView();
+                _gamingLabPage.MaintenanceRunning = () => _maintenance.IsWorking;
                 _gamingLabPage.Connect(_viewModel);
                 if (_powerSubscribed) { _gamingLabPage.EnableCapture(); }
                 GamingTab.Content = _gamingLabPage;
@@ -428,7 +430,7 @@ public partial class MainWindow : Window
         // Build the existing page without starting capture; keep the selected archive in memory.
         if (_gamingLabPage is null)
         {
-            _gamingLabPage = new GamingLabView(); _gamingLabPage.Connect(_viewModel);
+            _gamingLabPage = new GamingLabView { MaintenanceRunning = () => _maintenance.IsWorking }; _gamingLabPage.Connect(_viewModel);
             if (_powerSubscribed) { _gamingLabPage.EnableCapture(); }
             GamingTab.Content = _gamingLabPage;
         }

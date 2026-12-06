@@ -5,6 +5,30 @@ namespace Nexalyt.Desktop;
 
 internal sealed partial class MaintenanceViewModel
 {
+    internal bool WindowsRefreshRunning { get; private set; }
+    internal Task<RefreshResult> RunWindowsRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) =>
+        RunWindowsRefreshCoreAsync(progress, WindowsRefresh.RunAsync, LoadHistoryAsync, token);
+    internal async Task<RefreshResult> RunWindowsRefreshCoreAsync(IProgress<RefreshProgress> progress,
+        Func<IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>> run, Func<Task> reloadHistory, CancellationToken token)
+    {
+        if (!CanManage) { throw new InvalidOperationException("MaintenanceBusy"); }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, token);
+        _scan = stop; WindowsRefreshRunning = true; SetBusy(true);
+        Changed(nameof(ActiveMaintenanceSummary));
+        try
+        {
+            var work = Task.Run(() => run(progress, stop.Token));
+            _active = work;
+            var result = await work;
+            await reloadHistory();
+            return result;
+        }
+        finally
+        {
+            _active = null; _scan = null; WindowsRefreshRunning = false; SetBusy(false);
+            Changed(nameof(ActiveMaintenanceSummary));
+        }
+    }
     public IReadOnlyList<RepairChoice> RepairChoices { get; } = WindowsRepair.Choices;
     public IReadOnlyList<RepairChoice> RepairChecks => RepairChoices.Where(c => !c.Changes).ToArray();
     private WindowsRepairTask? _lastRepairTask;

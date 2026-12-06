@@ -1,5 +1,17 @@
 # Nexalyt status
 
+## Windows Refresh · 06/12/2026
+
+The approved one-button fourth tab now coordinates a single authenticated UAC
+session for fixed Windows checks, conditional repairs and verification. The WPF
+layout has live step results, active-only scan motion, VI/EN copy and compact
+in-frame paging. Durable helper receipts preserve interrupted or reboot-required
+work. Maintenance close and benchmark admission share its active state.
+Release build is clean; 1,401 headless tests, 46 focused cases, source/boundary
+checks and 27 packaging fixtures pass. Actual installed UAC/servicing/reboot and
+non-English Windows SFC output remain unqualified. See PROJECT_STATUS for evidence,
+preserved failures and explicit test exclusions. Product release remains unchanged.
+
 ## Cleanup continuation and review · 04/12/2026
 
 The six reviewed cleanup issues are corrected with bounded scan continuation,

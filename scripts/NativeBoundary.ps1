@@ -91,13 +91,15 @@ function Assert-NexalytNativeSource {
     # Phase05B owner extension: bounded HKCU/HKLM evidence, one selected value, normal UI + authenticated UAC helper, durable backup before COMMIT, state-matched recovery. No real-app key/tree deletion, command execution or security changes. Trial cleanup removes only its own generated HKLM GUID leaf.
     # Owner 28Nov: bounded metadata checkpoints reuse the existing protected journal; 30-minute lifetime and all selected-residue guards retained.
     # Owner 03Dec: fixed in-app component/DO tasks; same authenticated UAC helper, no raw Windows cache deletion, pinned DO files or ResetBase.
+    # Owner 06Dec: one authenticated Windows Refresh session; fixed DISM/SFC sequence, conditional repairs, journal checkpoints, stop between tools.
     $repairStartupPins = @{
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = 'D1FBA0EDEA727F607EAAB64969DD9A5532FE6B4E27F95E68F7BFFF9B94273CB4'
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'B45B99AC700974F61D913B1CB504382413E4C28813EA05EF14FBB378F548F405'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '752D1FB635FE0DB8FC266D7189F1C2FF0BB9EE5CC93D617843B99D2B299B2851'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'DE01A120BF997E010FEB9A72FDCE55CF501DD7D8FAD7D05AFA3ACAF2F474522B'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = 'BDEC357AB9AEF7240F27E16DA6B1A241ACD98EB5035A294157BA8AD35A732F25'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = '0CFD3782DB64834F62FC52F2AAE724A3E0D2513A4727F9EF2F276E939BD1A25B'
         'src/Nexalyt.Desktop/StartupManager.cs' = '4AAB2E3C79A25C07AD9094F49222D25D0DF477370146AC84ED7F2497AEC4ECB8'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = 'B89A5F54A7E825B3D2BBE2C2537CF7AB35EC4980F5B9644758CEF9B92D5296FF'
     }

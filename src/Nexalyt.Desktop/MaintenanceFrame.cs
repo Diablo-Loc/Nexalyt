@@ -11,7 +11,7 @@ namespace Nexalyt.Desktop;
 // Only viewport presentation. All inspection, consent scopes and executors remain in the model.
 public partial class MaintenanceView
 {
-    private readonly string[] _sections = ["Dọn dẹp", "Ứng dụng & Khởi động", "Sửa chữa Windows", "Tối ưu"];
+    private readonly string[] _sections = ["Dọn dẹp", "Ứng dụng & Khởi động", "Sửa chữa Windows", "Làm mới Windows"];
     private int _cleanupPage, _appsPage, _refreshPage;
     private int _cleanupRows = 6, _appsRows = 8, _refreshRows = 4;
     private bool _frameReady, _updatingPages, _updateQueued;

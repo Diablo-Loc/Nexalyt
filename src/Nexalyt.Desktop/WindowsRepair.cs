@@ -14,7 +14,9 @@ internal sealed record RepairChoice(WindowsRepairTask Task, string Name, bool Ch
 internal sealed record RepairResult(string State, string Summary, int ExitCode, bool Restart, string Output)
 {
     public string NextStep { get; init; } = "Giữ kết quả gốc; chỉ thực hiện bước tiếp theo sau khi xem xét và xác nhận.";
+    public RepairEvidence Evidence { get; init; }
 }
+internal enum RepairEvidence { Unknown, Healthy, Repairable, NonRepairable, Violations, RepairReported, PendingRestart }
 // One fixed Windows tool per explicit consent. No shell, arbitrary arguments, driver or forced servicing termination.
 internal static class WindowsRepair
 {
@@ -41,8 +43,9 @@ internal static class WindowsRepair
         if (WindowsCleanupTasks.IsTask(task)) { return WindowsCleanupTasks.Interpret(task, code, output); }
         _ = Command(task);
         var restart = code is 3010 or 1641 || output.Contains("restart is required", StringComparison.OrdinalIgnoreCase) || output.Contains("reboot is required", StringComparison.OrdinalIgnoreCase);
-        bool Has(string text) => output.Contains(text, StringComparison.OrdinalIgnoreCase);
-        RepairResult Result(string state, string summary, string next) => new(state, summary, code, restart, output) { NextStep = next };
+        var normalized = string.Join(' ', output.Replace("\0", "", StringComparison.Ordinal).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        bool Has(string text) => normalized.Contains(text, StringComparison.OrdinalIgnoreCase);
+        RepairResult Result(string state, string summary, string next, RepairEvidence evidence = RepairEvidence.Unknown) => new(state, summary, code, restart, output) { NextStep = next, Evidence = evidence };
         if (code == 740 || code == 5 || Has("Error: 740") || Has("0x80070005"))
         { return Result("Failed", "Windows từ chối quyền truy cập; chưa hoàn tất tác vụ.", "Xem output và xác nhận đúng UAC cho helper. Không đổi ACL, tắt bảo mật hoặc tự nâng quyền toàn bộ Nexalyt để vượt lỗi."); }
         if (code == 1618 || Has("0x800f0902") || Has("another servicing") || Has("another installation is already in progress"))
@@ -54,25 +57,26 @@ internal static class WindowsRepair
         if (Has("0x800f081f") || Has("The source files could not be found"))
         { return Result("Failed", "Windows chưa tìm được nguồn tệp để sửa; chưa khắc phục lỗi.", "Cần nguồn Windows phù hợp phiên bản/build hoặc quản trị viên hỗ trợ. Giữ output; không tự reset Windows Update hoặc thử nguồn không rõ."); }
         if (Has("repair pending") || Has("restart your computer to complete the repair"))
-        { return Result("Failed", "Windows báo có sửa chữa đang chờ hoàn tất.", "Lưu công việc rồi chủ động khởi động lại khi thuận tiện; sau đó kiểm tra lại. Nexalyt không tự restart hoặc xóa pending state."); }
+        { restart = true; return Result("Partial", "Windows báo có sửa chữa đang chờ hoàn tất.", "Lưu công việc rồi chủ động khởi động lại khi thuận tiện; sau đó kiểm tra lại.", RepairEvidence.PendingRestart); }
         if (code is not (0 or 3010 or 1641))
         { return Result("Failed", "Công cụ Windows báo lỗi; chưa xác nhận hoàn tất.", "Giữ mã lỗi và output gốc; chưa chạy sửa chữa khác hoặc thay đổi quyền chỉ để bỏ qua lỗi này."); }
         var sfc = task is WindowsRepairTask.VerifyFiles or WindowsRepairTask.RepairFiles;
         if (sfc && Has("Windows Resource Protection could not perform the requested operation"))
         { return Result("Failed", "SFC không hoàn tất được lượt kiểm tra/sửa chữa.", "Xem CBS.log và hướng dẫn SFC của Microsoft để chọn bước tiếp; không suy ra tệp hệ thống đã ổn và không tự đổi quyền thư mục Windows."); }
         if (!sfc && Has("component store cannot be repaired"))
-        { return Result("Partial", "Windows báo kho thành phần không thể sửa bằng lượt kiểm tra này.", "Sao lưu dữ liệu cần thiết; đối chiếu nguồn sửa chữa chính thức hoặc nhờ hỗ trợ. Không tự lặp RestoreHealth hay reset Windows."); }
+        { return Result("Partial", "Windows báo kho thành phần không thể sửa bằng lượt kiểm tra này.", "Sao lưu dữ liệu cần thiết; đối chiếu nguồn sửa chữa chính thức hoặc nhờ hỗ trợ. Không tự lặp RestoreHealth hay reset Windows.", RepairEvidence.NonRepairable); }
         if (!sfc && Has("component store is repairable"))
-        { return Result("Partial", "Windows đã ghi nhận hỏng kho thành phần có thể sửa.", "Có thể chọn RestoreHealth sau khi đọc cảnh báo và xác nhận riêng; sau sửa cần chạy ScanHealth rồi đối chiếu triệu chứng."); }
+        { return Result("Partial", "Windows đã ghi nhận hỏng kho thành phần có thể sửa.", "Có thể chọn RestoreHealth sau khi đọc cảnh báo và xác nhận riêng; sau sửa cần chạy ScanHealth rồi đối chiếu triệu chứng.", RepairEvidence.Repairable); }
         if (sfc && (Has("found corrupt files but was unable") || Has("found integrity violations")))
-        { return Result("Partial", "SFC phát hiện vấn đề; chưa xác nhận đã sửa hết.", "Kiểm tra ảnh Windows bằng DISM; chỉ chọn sửa chữa sau xác nhận. Giữ CBS.log để đối chiếu tệp lỗi; sau đó chạy SFC kiểm tra lại."); }
+        { return Result("Partial", "SFC phát hiện vấn đề; chưa xác nhận đã sửa hết.", "Kiểm tra ảnh Windows bằng DISM; chỉ chọn sửa chữa sau xác nhận. Giữ CBS.log để đối chiếu tệp lỗi; sau đó chạy SFC kiểm tra lại.", RepairEvidence.Violations); }
         if (task == WindowsRepairTask.RestoreHealth && Has("The restore operation completed successfully.") || task == WindowsRepairTask.RepairFiles && Has("successfully repaired them"))
-        { return Result("Partial", "Windows báo đã sửa; hiệu quả còn cần kiểm chứng.", "Chọn ScanHealth hoặc SFC chỉ kiểm tra, rồi thử lại thao tác từng gây lỗi. Không coi thông báo sửa xong là bằng chứng mọi lỗi đã hết."); }
+        { return Result("Partial", "Windows báo đã sửa; hiệu quả còn cần kiểm chứng.", "Chọn ScanHealth hoặc SFC chỉ kiểm tra, rồi thử lại thao tác từng gây lỗi. Không coi thông báo sửa xong là bằng chứng mọi lỗi đã hết.", RepairEvidence.RepairReported); }
         if (!sfc && Has("No component store corruption detected.") || sfc && Has("Windows Resource Protection did not find any integrity violations."))
-        { return Result("Completed", "Windows không ghi nhận hỏng trong phạm vi kiểm tra này; không kết luận toàn bộ máy không có lỗi.", task == WindowsRepairTask.CheckHealth ? "CheckHealth chỉ đọc trạng thái đã ghi nhận. Nếu vẫn có lỗi, chọn ScanHealth để quét sâu hơn; không cần sửa khi chưa có căn cứ." : "Nếu triệu chứng vẫn còn, đối chiếu Diagnostics và ứng dụng liên quan. Kết quả này không loại trừ mọi lỗi driver/phần cứng/ứng dụng."); }
+        { return Result("Completed", "Windows không ghi nhận hỏng trong phạm vi kiểm tra này; không kết luận toàn bộ máy không có lỗi.", task == WindowsRepairTask.CheckHealth ? "CheckHealth chỉ đọc trạng thái đã ghi nhận. Nếu vẫn có lỗi, chọn ScanHealth để quét sâu hơn; không cần sửa khi chưa có căn cứ." : "Nếu triệu chứng vẫn còn, đối chiếu Diagnostics và ứng dụng liên quan. Kết quả này không loại trừ mọi lỗi driver/phần cứng/ứng dụng.", RepairEvidence.Healthy); }
         return Result("Unverified", "Công cụ đã kết thúc nhưng chưa diễn giải chắc chắn kết quả (có thể do ngôn ngữ).", "Giữ output và mã thoát gốc; đối chiếu tài liệu công cụ trước bước tiếp theo. Không suy ra thành công từ mã thoát.");
     }
-    internal sealed record Wire(string Kind, string Text, RepairResult? Result = null);
+    internal sealed record Wire(string Kind, string Text, RepairResult? Result = null, RefreshProgress? Progress = null, RefreshResult? Refresh = null);
+    internal static Task<RefreshResult> RunRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) => WindowsRefresh.RunTransportAsync(progress, token);
     internal static async Task<RepairResult> RunAsync(WindowsRepairTask task, IProgress<string> progress)
     {
         _ = Command(task);
@@ -218,6 +222,8 @@ internal static class WindowsRepair
         using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
         using var handshake = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var input = new byte[1]; await pipe.ReadExactlyAsync(input, handshake.Token);
+        if (input[0] == WindowsRefresh.Request)
+        { return await WindowsRefresh.RunHelperAsync(id, parent, pipe, writer); }
         var task = (WindowsRepairTask)input[0]; if (parent.HasExited || !Enum.IsDefined(task)) { return 4; }
         try
         {

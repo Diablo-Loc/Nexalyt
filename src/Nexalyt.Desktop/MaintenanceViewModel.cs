@@ -65,9 +65,9 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     internal RecycleSnapshot? Recycle { get; private set; }
     public string RecycleStatus => Recycle is { } s ? $"{s.Drive} · {s.Items:N0} mục · {MaintenanceInspection.Size(s.Bytes)} · {s.At.ToLocalTime():HH:mm:ss}" : "Chưa kiểm tra Recycle Bin của ổ đã chọn.";
     public bool CanEmptyRecycle => CanScan && _journalAvailable && Recycle is { Items: > 0 };
-    public bool CanCancel => _busy && _scan is { IsCancellationRequested: false } && (!RepairActive || CleanupQueueActive || AutoRunning);
-    internal void CancelScan() { if (!RepairActive || CleanupQueueActive || AutoRunning) { _scan?.Cancel(); Changed(nameof(ActiveMaintenanceSummary)); Changed(nameof(CanCancel)); Changed(nameof(CanAutoCancel)); Changed(nameof(CanProfileCancel)); } }
-    public string ActiveMaintenanceSummary => _scan?.IsCancellationRequested == true ? "Đã yêu cầu dừng · chờ bước hiện tại kết thúc." : AutoRunning ? AutoStatus : CleanupQueueActive ? Status : RepairActive ? RepairStatus : Status;
+    public bool CanCancel => _busy && _scan is { IsCancellationRequested: false } && (!RepairActive || CleanupQueueActive || AutoRunning || WindowsRefreshRunning);
+    internal void CancelScan() { if (!RepairActive || CleanupQueueActive || AutoRunning || WindowsRefreshRunning) { _scan?.Cancel(); Changed(nameof(ActiveMaintenanceSummary)); Changed(nameof(CanCancel)); Changed(nameof(CanAutoCancel)); Changed(nameof(CanProfileCancel)); } }
+    public string ActiveMaintenanceSummary => _scan?.IsCancellationRequested == true ? "Đã yêu cầu dừng · chờ bước hiện tại kết thúc." : WindowsRefreshRunning ? "Đang kiểm tra và sửa Windows; chờ công cụ hiện tại kết thúc." : AutoRunning ? AutoStatus : CleanupQueueActive ? Status : RepairActive ? RepairStatus : Status;
     public bool CanOpenStorage => CanScan && Snapshot is not null && DateTimeOffset.UtcNow - Snapshot.At < TimeSpan.FromMinutes(10) && _pendingStorage is null;
     public bool CanVerify => !_busy && _pendingStorage is not null;
     public string Status { get; private set; } = "Quét để xem tệp có thể dọn.";

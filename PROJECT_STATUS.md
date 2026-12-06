@@ -1,5 +1,54 @@
 # Nexalyt — current progress
 
+## Windows Refresh implementation · 06/12/2026
+
+The owner approved the two-column one-button Windows Refresh design and its real
+implementation. The fourth maintenance tab is now Làm mới Windows / Refresh Windows.
+The left action authorizes only the fixed Windows integrity check, conditional
+DISM/SFC repairs and verification for that run. Download/no-Undo implications are
+visible with the action. Four live activity rows, elapsed time, bounded in-frame
+details, compact paging and active-only scan motion replace the former default
+profile workflow. Existing saved maintenance remains reachable from the manual
+repair section. No cleanup, startup, services, network or power changes are part
+of the new action.
+
+One existing authenticated UAC helper owns the sequence and protected journal lock.
+It checkpoints before each tool and independently saves terminal evidence after
+UI disconnect. Only successful typed corruption evidence admits repair. Every
+repaired component is rechecked, at most six fixed tool calls occur, and healthy
+systems need only the initial two checks. Cancellation, disconnect or parent loss
+blocks subsequent tools while active servicing drains. Pending reboot is a distinct
+result. Reopening displays saved historical evidence, including interrupted and
+unverified states, without replaying effects. Installed package, System32 tool,
+peer, ACL and journal validation remain. The native import catalogue is unchanged.
+
+The new run participates in the existing global maintenance busy/close lifecycle.
+Benchmark startup and capture block Refresh, and maintenance blocks a new benchmark.
+VI/EN app copy is authored. Unknown SFC output, including unqualified non-English
+Windows output, remains Unverified and cannot authorize repair or report health.
+Current validation uses supplied tool output and owned synthetic journals, not
+actual DISM/SFC, UAC, physical reboot, repair efficacy or a second Windows machine.
+The installed Stable payload, version and release artifacts are unchanged.
+
+Release build passed with zero warnings/errors. Final headless gate passed
+1,401/1,401 selected tests, zero selected failures/skips, the 416-file source
+preflight, 42 boundary regressions, eight lifecycle receipt cases, website checks
+and 27 packaging fixtures. Focused post-fix validation passed 46/46. Logs and TRX
+are artifacts/windows-refresh-build-08.log,
+artifacts/windows-refresh-focused-04.log and
+artifacts/windows-refresh-headless-gate-02.log, with matching test-results TRX.
+VI/EN ready/repaired/compact WPF renders are under artifacts/windows-refresh-preview.
+Viewport assertions cover the actual maintenance host and standalone sizes down
+to 425×210. Hidden-tab language refresh and data-template foreground are covered.
+
+The original tool-context DPAPI failures, interrupted-receipt reopen failure and
+smallest busy-frame overflow are retained in focused-01/02 and headless-gate-01
+logs. The reopen reader now accepts only the exact verified journal presentation
+wrapper and keeps interruption unverified; the busy frame spacing is corrected.
+The final scope excludes the real Power Plan mutation and six visible-window
+methods (seven cases). Installed UAC/servicing, physical reboot and broad Windows
+language/hardware coverage remain unqualified. No installer or release was built.
+
 ## Optimization functional and UX follow-through · 06/12/2026
 
 Owner authorizes the audited Optimization fixes and simpler UI, preserving guards,

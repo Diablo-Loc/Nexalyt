@@ -2179,5 +2179,11 @@
   "Bấm Đọc bản khôi phục để kiểm tra.": "Select Read recovery records to check.",
   "Đang đọc bản khôi phục…": "Reading recovery records…",
   "Không có bản khôi phục đã xác minh để hiển thị.": "No verified recovery records to display.",
-  "Chưa đọc được bản khôi phục. Bấm đọc lại; chưa thay đổi cấu hình.": "Recovery records could not be read. Read them again; no settings were changed."
+  "Chưa đọc được bản khôi phục. Bấm đọc lại; chưa thay đổi cấu hình.": "Recovery records could not be read. Read them again; no settings were changed.",
+  "← Làm mới Windows": "← Refresh Windows",
+  "Hồ sơ bảo trì": "Saved maintenance",
+  "Một tác vụ bảo trì khác đang chạy.": "Another maintenance operation is running.",
+  "Nexalyt đang chờ đóng an toàn.": "Nexalyt is waiting to close safely.",
+  "Kết thúc phiên benchmark trước khi làm mới Windows.": "Finish the benchmark before refreshing Windows.",
+  "Chờ tác vụ bảo trì hoàn tất trước khi bắt đầu benchmark.": "Wait for maintenance to finish before starting a benchmark."
 }

@@ -6,9 +6,22 @@ namespace Nexalyt.Desktop;
 public partial class MaintenanceView : UserControl
 {
     private readonly MaintenanceViewModel _model;
-    internal void ShowSection(int index) => Sections.SelectedIndex = index switch { 0 => 3, 1 => 0, 2 => 1, 3 => 2, _ => 0 };
-    internal void ShowAutoMaintenance() => Sections.SelectedIndex = 3;
-    internal MaintenanceView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += LoadAutoScope; ConfigureFrame(); }
+    internal void ShowSection(int index)
+    { if (index == 0) { ShowAutoMaintenance(); } else { Sections.SelectedIndex = index switch { 1 => 0, 2 => 1, 3 => 2, _ => 0 }; } }
+    internal void ShowAutoMaintenance()
+    { LegacyRefreshPanel.Visibility = Visibility.Collapsed; RefreshHost.Visibility = Visibility.Visible; Sections.SelectedIndex = 3; }
+    internal MaintenanceView(MaintenanceViewModel model)
+    {
+        InitializeComponent(); _model = model; DataContext = model;
+        RefreshHost.Content = new WindowsRefreshView(RefreshBlockReason, _model.RunWindowsRefreshAsync, loadHistory: true);
+        Loaded += LoadAutoScope; ConfigureFrame();
+    }
+    private string? RefreshBlockReason() => !_model.CanManage ? "Một tác vụ bảo trì khác đang chạy." :
+        Window.GetWindow(this) is MainWindow { WaitingForMaintenanceClose: true } ? "Nexalyt đang chờ đóng an toàn." :
+        Window.GetWindow(this) is MainWindow { HasActiveBenchmark: true } ? "Kết thúc phiên benchmark trước khi làm mới Windows." : null;
+    private void OpenSavedMaintenance(object sender, RoutedEventArgs args)
+    { RefreshHost.Visibility = Visibility.Collapsed; LegacyRefreshPanel.Visibility = Visibility.Visible; Sections.SelectedIndex = 3; }
+    private void ReturnToRefresh(object sender, RoutedEventArgs args) => ShowAutoMaintenance();
     private async void ScanCleanup(object sender, RoutedEventArgs args) => await _model.ScanCleanupAsync();
     private async void ContinueCleanup(object sender, RoutedEventArgs args)
     {

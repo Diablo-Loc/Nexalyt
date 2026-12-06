@@ -410,6 +410,13 @@
     "tests/Nexalyt.Tests/CleanupCoverageTests.cs",
     "tests/Nexalyt.Tests/CleanupSourcesTests.cs",
     "tests/Nexalyt.Tests/MaintenanceCoverageIntegrationTests.cs",
-    "tests/Nexalyt.Tests/SafeCleanerAdditionalSourcesTests.cs"
+    "tests/Nexalyt.Tests/SafeCleanerAdditionalSourcesTests.cs",
+    "src/Nexalyt.Desktop/WindowsRefresh.cs",
+    "src/Nexalyt.Desktop/WindowsRefreshView.xaml",
+    "src/Nexalyt.Desktop/WindowsRefreshView.xaml.cs",
+    "src/Nexalyt.Desktop/WindowsRefreshViewModel.cs",
+    "tests/Nexalyt.Tests/WindowsRefreshTests.cs",
+    "tests/Nexalyt.Tests/WindowsRefreshIntegrationTests.cs",
+    "tests/Nexalyt.Tests/WindowsRefreshViewTests.cs"
   ]
 }

@@ -46,6 +46,8 @@ public partial class GamingLabView : UserControl
     }
     internal GamingTarget? CaptureTarget => _model?.IsCapturing == true ? _model.Target : null;
     internal bool IsCapturing => _model?.IsCapturing == true;
+    internal bool IsStartingBenchmark => _startingBenchmark;
+    internal Func<bool>? MaintenanceRunning { get; set; }
 
     private readonly System.Windows.Threading.DispatcherTimer _captureTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     public GamingLabView()
@@ -454,6 +456,12 @@ public partial class GamingLabView : UserControl
     private async Task StartBenchmarkAsync()
     {
         if (_startingBenchmark || _model is not { CanStart: true } model) { return; }
+        if (MaintenanceRunning?.Invoke() == true)
+        {
+            ProductMessage.Show(Window.GetWindow(this), "Chờ tác vụ bảo trì hoàn tất trước khi bắt đầu benchmark.",
+                "Benchmark", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         _startingBenchmark = true;
         var previousSession = model.Session;
         _captureTimer.Start();

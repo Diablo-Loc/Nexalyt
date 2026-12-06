@@ -1,0 +1,163 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Desktop;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class WindowsRefreshViewTests
+{
+    private static readonly string[] ControlNames = ["RunButton", "HeadlineText", "StepList", "DetailsButton"];
+    private static readonly string[] Languages = ["vi", "en"];
+    [STATestMethod]
+    public void HiddenRefreshAdoptsTheCurrentLanguageWhenReopened()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var language = UiText.Instance.Language;
+        UiText.SetLanguage("vi");
+        var view = new WindowsRefreshView(() => null, (_, _) => Task.FromResult(Healthy()));
+        try
+        {
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            Assert.AreEqual("Làm mới Windows", view.Model.Title);
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            UiText.SetLanguage("en");
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            Assert.AreEqual("Refresh Windows", view.Model.Title);
+        }
+        finally
+        {
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            view.Model.Dispose(); UiText.SetLanguage(language);
+        }
+    }
+    private static RefreshResult Healthy() => new(Guid.NewGuid(), "Completed", false, false,
+        [new(0, "Completed", "Authorized fixed Windows integrity check and conditional repair."), new(1, "Completed", "Component store passed initial scan."),
+         new(2, "Completed", "Protected files passed initial verification."), new(3, "Skipped", "Both integrity checks passed without repair.")]);
+
+    [TestMethod]
+    public async Task BlockedAdmissionDoesNotCallRepairRunnerOrPresentPreviousSuccess()
+    {
+        var calls = 0;
+        using var model = new WindowsRefreshViewModel(() => "Benchmark đang ghi", (_, _) => { calls++; return Task.FromResult(Healthy()); });
+        model.AcceptLatest(Healthy());
+        await model.RunAsync();
+        Assert.AreEqual(0, calls); Assert.AreEqual("Benchmark đang ghi", model.Headline); Assert.IsFalse(model.IsBusy);
+    }
+
+    [TestMethod]
+    public async Task OneActiveRunClearsOldResultsAndRejectsLateRestore()
+    {
+        var done = new TaskCompletionSource<RefreshResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        using var model = new WindowsRefreshViewModel(() => null, (progress, _) =>
+        { calls++; progress.Report(new(0, "Running", "Waiting for Windows administrator confirmation.")); return done.Task; });
+        model.AcceptLatest(Healthy()); var oldGeneration = model.Generation;
+        var run = model.RunAsync();
+        Assert.IsTrue(model.IsBusy); Assert.IsFalse(model.CanRun);
+        Assert.AreEqual("Waiting", model.Steps[1].State);
+        await model.RunAsync(); Assert.AreEqual(1, calls);
+        done.SetResult(Healthy()); await run;
+        var finishedHeadline = model.Headline;
+        model.AcceptLatest(new(Guid.NewGuid(), "Unverified", false, false, Healthy().Steps), oldGeneration);
+        Assert.AreEqual(finishedHeadline, model.Headline); Assert.IsTrue(model.CanRun);
+    }
+
+    [TestMethod]
+    public void RestoringInterruptedReceiptDoesNotShowRunningOrVerifiedSuccess()
+    {
+        using var model = new WindowsRefreshViewModel(() => null, (_, _) => Task.FromResult(Healthy()));
+        var latest = Healthy();
+        model.AcceptLatest(latest with { State = "Running", Steps = [new(0, "Completed", ""), new(1, "Running", ""), new(2, "Pending", ""), new(3, "Pending", "")] });
+        Assert.AreEqual("Unverified", model.Steps[1].State);
+        Assert.AreEqual("", model.Steps[2].Glyph);
+        Assert.IsFalse(model.Headline.Contains("Sẵn sàng", StringComparison.Ordinal));
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Lượt trước chưa xác minh. Xem chi tiết trước khi chạy lại.", "The previous run is unverified. Review its details before running again."), model.Caption);
+    }
+
+    [TestMethod]
+    public void BeforeAfterDescriptionsDistinguishInitialHealthFromVerifiedRepair()
+    {
+        var row = new WindowsRefreshStep(1);
+        row.Update("Completed", "Component store passed initial scan.", WindowsRepairTask.ScanHealth);
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Toàn vẹn ngay từ lần quét đầu", "Passed the initial scan"), row.Description);
+        row.Update("Completed", "Corrupt component store repaired and verified.", WindowsRepairTask.ScanHealth);
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Có lỗi → Đã sửa và xác minh", "Corrupted → Repaired and verified"), row.Description);
+    }
+
+    [TestMethod]
+    public void StandaloneRefreshFitsNormalAndCompactViewportWithoutStartingAnyTools()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var calls = 0;
+                var view = new WindowsRefreshView(() => null, (_, _) => { calls++; return Task.FromResult(Healthy()); });
+                foreach (var size in new[] { new Size(1100, 560), new Size(900, 420), new Size(640, 340), new Size(500, 250), new Size(425, 210) })
+                {
+                    view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                    view.Model.AcceptLatest(Healthy());
+                    view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                    foreach (var name in ControlNames)
+                    {
+                        var element = (FrameworkElement)view.FindName(name);
+                        var bounds = element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+                        Assert.IsTrue(bounds.Left >= -.5 && bounds.Top >= -.5 && bounds.Right <= size.Width + .5 && bounds.Bottom <= size.Height + .5, $"{name} does not fit {size}: {bounds}");
+                    }
+                    Assert.HasCount(size.Height < 330 ? 2 : 4, ((ItemsControl)view.FindName("StepList")).Items);
+                    var list = (ItemsControl)view.FindName("StepList");
+                    var foundDescription = false;
+                    var pending = new Stack<System.Windows.DependencyObject>(); pending.Push(list);
+                    while (pending.TryPop(out var element))
+                    {
+                        if (element is TextBlock text && text.Text == view.Model.Steps[1].Description)
+                        { Assert.AreEqual("#FFACBACD", text.Foreground.ToString(System.Globalization.CultureInfo.InvariantCulture)); foundDescription = true; }
+                        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(element); index++)
+                        { pending.Push(System.Windows.Media.VisualTreeHelper.GetChild(element, index)); }
+                    }
+                    Assert.IsTrue(foundDescription, "The component-store result must be visible.");
+                }
+                Assert.AreEqual(0, calls); Assert.IsFalse(view.IsBusy); view.Model.Dispose();
+                var output = Environment.GetEnvironmentVariable("NEXALYT_REFRESH_PREVIEW_DIR");
+                if (!string.IsNullOrWhiteSpace(output))
+                {
+                    Directory.CreateDirectory(output);
+                    var originalLanguage = UiText.Instance.Language;
+                    try
+                    {
+                        foreach (var language in Languages)
+                        {
+                            UiText.SetLanguage(language);
+                            var preview = new WindowsRefreshView(() => null, (_, _) => Task.FromResult(Healthy()));
+                            preview.Model.RefreshLanguage();
+                            var size = new Size(900, 420);
+                            void Capture(string state)
+                            {
+                                preview.Measure(size); preview.Arrange(new Rect(size)); preview.UpdateLayout();
+                                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                                bitmap.Render(preview);
+                                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                                using var stream = new FileStream(Path.Combine(output, language + "-" + state + ".png"), FileMode.Create, FileAccess.Write);
+                                encoder.Save(stream);
+                            }
+                            Capture("ready");
+                            preview.Model.AcceptLatest(Healthy() with { RepairAttempted = true, Steps =
+                            [new(0, "Completed", "Authorized fixed Windows integrity check and conditional repair."), new(1, "Completed", "Component store passed initial scan."),
+                             new(2, "Completed", "Corrupt protected files repaired and verified.", WindowsRepairTask.RepairFiles), new(3, "Completed", "Protected files passed verification after repair.", WindowsRepairTask.VerifyFiles)] });
+                            Capture("repaired"); size = new(640, 340); Capture("compact"); preview.Model.Dispose();
+                        }
+                    }
+                    finally { UiText.SetLanguage(originalLanguage); }
+                }
+            }
+            catch (Exception error) { failure = error; }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(15))); Assert.IsNull(failure, failure?.ToString());
+    }
+}

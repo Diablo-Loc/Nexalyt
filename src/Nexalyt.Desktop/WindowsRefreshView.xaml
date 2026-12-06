@@ -1,0 +1,53 @@
+<UserControl x:Class="Nexalyt.Desktop.WindowsRefreshView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Loaded="OnLoaded" Unloaded="OnUnloaded" IsVisibleChanged="VisibilityChanged" SizeChanged="FrameChanged" PreviewKeyDown="FrameKeyDown">
+ <UserControl.Resources>
+  <Thickness x:Key="RefreshStepMargin">0,0,0,16</Thickness>
+  <sys:Double x:Key="RefreshStepTitleSize" xmlns:sys="clr-namespace:System;assembly=System.Runtime">14</sys:Double>
+  <sys:Double x:Key="RefreshStepDetailSize" xmlns:sys="clr-namespace:System;assembly=System.Runtime">12</sys:Double>
+  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#ACBACD"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style x:Key="Action" TargetType="Button"><Setter Property="Foreground" Value="#EEF1F8"/><Setter Property="Background" Value="#202C3E"/><Setter Property="Padding" Value="12,8"/><Setter Property="MinHeight" Value="34"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="#3D4960" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#AFA3F5"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#E9DFFF"/><Setter TargetName="Frame" Property="BorderThickness" Value="2"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".55"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+  <BooleanToVisibilityConverter x:Key="Visible"/>
+ </UserControl.Resources>
+ <Grid Background="#0C1421">
+  <Grid x:Name="Workspace">
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="StationColumn" Width=".88*"/><ColumnDefinition Width="1.15*"/></Grid.ColumnDefinitions>
+   <Border x:Name="Station" Background="#101B2B" BorderBrush="#2A374A" BorderThickness="0,0,1,0" Padding="24,12">
+    <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <StackPanel Grid.Row="1" HorizontalAlignment="Center" MaxWidth="330">
+      <Viewbox x:Name="SymbolArt" Width="158" Height="112" Margin="0,0,0,16" HorizontalAlignment="Center" Stretch="Uniform">
+       <Canvas Width="158" Height="112" IsHitTestVisible="False">
+        <Path Data="M34,36 L95,18 Q101,16 107,20 L137,44 Q142,49 136,53 L72,89 Q67,92 60,88 L24,64 Q18,59 24,54 Z" Fill="#333052" Stroke="#827BB6" StrokeThickness="1.2"/>
+        <Path Data="M34,25 L95,7 Q101,5 107,9 L137,33 Q142,38 136,42 L72,78 Q67,81 60,77 L24,53 Q18,48 24,43 Z" Fill="#514C76" Stroke="#827BB6" StrokeThickness="1.2"/>
+        <Path Data="M34,14 L95,-4 Q101,-6 107,-2 L137,22 Q142,27 136,31 L72,67 Q67,70 60,66 L24,42 Q18,37 24,32 Z" Fill="#35334D" Stroke="#A49BCB" StrokeThickness="1.2"/>
+        <Path Data="M57,22 L78,15 L89,24 L69,35 Z M82,14 L101,8 L113,18 L94,29 Z M72,39 L92,28 L105,38 L84,50 Z M97,26 L116,22 L127,29 L109,36 Z" Fill="#C2BAFF"/>
+        <Canvas x:Name="ScanArt" Visibility="Collapsed" ClipToBounds="True" Width="119" Height="75" Canvas.Left="20" Canvas.Top="0"><Canvas.Clip><PathGeometry Figures="M14,14 L75,-4 Q81,-6 87,-2 L117,22 Q122,27 116,31 L52,67 Q47,70 40,66 L4,42 Q-2,37 4,32 Z"/></Canvas.Clip><Rectangle x:Name="ScanStripe" Width="150" Height="10" Fill="#4492EBE5"><Rectangle.RenderTransform><TranslateTransform x:Name="SweepPosition"/></Rectangle.RenderTransform></Rectangle><Line X1="0" X2="150" Y1="10" Y2="10" Stroke="#92EBE5" StrokeThickness="2"><Line.RenderTransform><TranslateTransform x:Name="SweepLinePosition"/></Line.RenderTransform></Line></Canvas>
+        <Border Canvas.Left="111" Canvas.Top="69" Width="32" Height="32" CornerRadius="10" Background="#282840" BorderBrush="#101B2B" BorderThickness="2"><TextBlock Text="{Binding Symbol}" FontFamily="Segoe UI Symbol" FontSize="18" Foreground="#D8D2FF" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border>
+       </Canvas>
+      </Viewbox>
+      <TextBlock x:Name="TitleText" Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" Foreground="#EDF0F7" TextAlignment="Center" Margin="0,0,0,10"/>
+      <TextBlock x:Name="ScopeText" Text="{Binding Scope}" TextAlignment="Center" LineHeight="20" Margin="0,0,0,22"/>
+      <Button x:Name="RunButton" Content="{Binding ButtonLabel}" IsEnabled="{Binding CanRun}" Click="Run" Style="{StaticResource Action}" Background="#6650CC" FontSize="14" FontWeight="SemiBold" MinHeight="44"/>
+      <TextBlock x:Name="CaptionText" Text="{Binding Caption}" TextAlignment="Center" FontSize="12" LineHeight="18" Margin="0,10,0,0"/>
+     </StackPanel>
+    </Grid>
+   </Border>
+   <Grid Grid.Column="1" x:Name="ActivityPanel" Margin="28,18,24,16">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <DockPanel><TextBlock Text="{Binding Elapsed}" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"/><TextBlock Text="{Binding Activity}" FontSize="14" FontWeight="SemiBold" Foreground="#EDF0F7"/></DockPanel>
+    <TextBlock Grid.Row="1" x:Name="HeadlineText" Text="{Binding Headline}" FontSize="23" FontWeight="SemiBold" Foreground="#EDF0F7" Margin="0,20,0,18" AutomationProperties.LiveSetting="Polite"/>
+    <ItemsControl Grid.Row="2" x:Name="StepList" ItemsSource="{Binding Steps}" VerticalAlignment="Top"><ItemsControl.ItemTemplate><DataTemplate>
+     <Grid Margin="{DynamicResource RefreshStepMargin}"><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions><Border CornerRadius="10" Width="20" Height="20" BorderThickness="1" BorderBrush="{Binding Color}" VerticalAlignment="Top" Margin="0,1,0,0"><TextBlock Text="{Binding Glyph}" Foreground="{Binding Color}" FontFamily="Segoe UI Symbol" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border><StackPanel Grid.Column="1" Margin="10,0,0,0"><TextBlock Text="{Binding Title}" Foreground="#EDF0F7" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="{DynamicResource RefreshStepTitleSize}"/><TextBlock Text="{Binding Description}" Foreground="#ACBACD" TextWrapping="Wrap" FontSize="{DynamicResource RefreshStepDetailSize}" Margin="0,3,0,0"/></StackPanel></Grid>
+    </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    <DockPanel Grid.Row="3" Margin="0,4,0,0"><StackPanel x:Name="StepPager" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed"><Button x:Name="PreviousSteps" Content="←" Tag="-1" Click="TurnStepPage" Style="{StaticResource Action}" Padding="8,3" MinHeight="28"/><TextBlock x:Name="StepPageLabel" VerticalAlignment="Center" Margin="6,0"/><Button x:Name="NextSteps" Content="→" Tag="1" Click="TurnStepPage" Style="{StaticResource Action}" Padding="8,3" MinHeight="28"/></StackPanel><Button x:Name="DetailsButton" Content="{Binding DetailsLabel}" Click="OpenDetails" Visibility="{Binding HasDetails,Converter={StaticResource Visible}}" Style="{StaticResource Action}" HorizontalAlignment="Left"/></DockPanel>
+   </Grid>
+  </Grid>
+  <Border x:Name="DetailsOverlay" Background="#101B2B" BorderBrush="#39475B" BorderThickness="1" CornerRadius="8" Padding="16" Visibility="Collapsed">
+   <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,12"><Button x:Name="CloseDetailsButton" Content="{Binding CloseLabel}" Click="CloseDetails" Style="{StaticResource Action}" DockPanel.Dock="Right"/><TextBlock Text="{Binding DetailsLabel}" FontSize="20" Foreground="#EDF0F7" VerticalAlignment="Center"/></DockPanel>
+    <TextBlock Grid.Row="1" x:Name="DetailText" TextWrapping="Wrap" LineHeight="20" SizeChanged="DetailsSizeChanged"/>
+    <DockPanel Grid.Row="2" Margin="0,12,0,0"><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button x:Name="PreviousPage" Content="←" Click="TurnPage" Tag="-1" Style="{StaticResource Action}" Margin="0,0,8,0"/><Button x:Name="NextPage" Content="→" Click="TurnPage" Tag="1" Style="{StaticResource Action}"/></StackPanel><TextBlock x:Name="PageLabel" VerticalAlignment="Center"/></DockPanel>
+   </Grid>
+  </Border>
+ </Grid>
+</UserControl>
