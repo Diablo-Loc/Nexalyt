@@ -157,7 +157,7 @@ public partial class PerformanceTuningView : UserControl
     private async void OpenTweakSettings(object sender, RoutedEventArgs args)
     {
         if (!_model.CanOpenTweakSettings || _model.TweakSelected is not { } row) { return; }
-        try { if (row.Definition.Id == "background-apps") { WindowsMaintenanceTools.Open(MaintenanceTool.Applications); } else { WindowsTweaks.OpenSettings(row.Definition.Id); } }
+        try { if (row.Definition.Id == "background-apps") { FinishReader(false); CloseEditor(sender, args); if (Window.GetWindow(this) is MainWindow main) { main.OpenMaintenanceApplications(true); } } else { WindowsTweaks.OpenSettings(row.Definition.Id); } }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
         { const string message = "Chưa mở được Windows Settings; chưa thay đổi cấu hình."; await ReadInFrame("Trạng thái", message, () => T(message)); }
     }

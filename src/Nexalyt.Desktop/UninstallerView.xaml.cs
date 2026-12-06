@@ -10,6 +10,32 @@ public partial class UninstallerView : UserControl
     private readonly Func<CleanerPlan, bool> _confirm;
     private bool _loadedApps;
     private bool _cancelBegin;
+    private UninstallLaunch.Plan? _launchPlan;
+    private readonly MaintenanceTextPages _launchPages = new();
+    private bool LaunchAdmission => _model.CanUninstallOpen && Window.GetWindow(this) is not MainWindow { WaitingForMaintenanceClose: true } && Window.GetWindow(this) is not MainWindow { HasActiveBenchmark: true };
+    private async Task ShowLaunchReviewAsync()
+    {
+        if (!LaunchAdmission) { return; }
+        var plan = await _model.PreviewUninstallLaunchAsync();
+        if (plan is null || !LaunchAdmission || _model.UninstallSelected is not { } app || !UninstallAnalysis.SameEntry(app, plan.Registration.App)) { return; }
+        _launchPlan = plan;
+        _launchPages.SetText(plan.Registration.App.Name + "\n" + plan.Registration.App.Publisher + "\n\n" + UiText.Translate("Trình gỡ đã đăng ký:") + "\n" + plan.File + "\n" + plan.Arguments + "\n\n" + UiText.Translate("Trình gỡ của nhà cung cấp có thể mở cửa sổ riêng và hỏi UAC. Có thể xóa dữ liệu ứng dụng; Nexalyt không thể hoàn tác việc gỡ. Không chạy im lặng, không ép khởi động lại. Hoàn tất trình gỡ rồi kiểm tra sau gỡ tại đây.") + "\n\nSHA256: " + plan.BinaryHash);
+        LaunchReview.Visibility = Visibility.Visible; UpdateLaunchReview(); LaunchBack.Focus();
+    }
+    private void LaunchReviewSized(object sender, SizeChangedEventArgs args) => UpdateLaunchReview();
+    private void UpdateLaunchReview()
+    {
+        if (LaunchBody is null || LaunchReview.Visibility != Visibility.Visible) { return; }
+        _launchPages.Resize(LaunchBody.ActualWidth, LaunchBody.ActualHeight, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        LaunchBody.Text = _launchPages.Page; LaunchPrevious.IsEnabled = _launchPages.HasPrevious; LaunchNext.IsEnabled = _launchPages.HasNext;
+    }
+    private void LaunchPage(object sender, RoutedEventArgs args) { _launchPages.Move(ReferenceEquals(sender, LaunchPrevious) ? -1 : 1); UpdateLaunchReview(); }
+    private void CancelLaunch(object sender, RoutedEventArgs args) { _launchPlan = null; LaunchReview.Visibility = Visibility.Collapsed; }
+    private async void ConfirmLaunch(object sender, RoutedEventArgs args)
+    {
+        var plan = _launchPlan; CancelLaunch(sender, args);
+        if (plan is not null && LaunchAdmission) { await _model.ExecuteUninstallLaunchAsync(plan); }
+    }
     private void PageLayoutChanged(object sender, SizeChangedEventArgs args)
     {
         if (AppDetailColumn is null || sender is not Grid grid) { return; }
@@ -34,7 +60,7 @@ public partial class UninstallerView : UserControl
         if (!_model.CanUninstallPrepare || _model.UninstallSelected is not { } app) { return; }
         _cancelBegin = false;
         await _model.PrepareUninstallAsync();
-        if (!_cancelBegin && ReferenceEquals(app, _model.UninstallSelected) && _model.CanUninstallOpen) { await _model.OpenUninstallSettingsAsync(); }
+        if (!_cancelBegin && ReferenceEquals(app, _model.UninstallSelected) && LaunchAdmission) { await ShowLaunchReviewAsync(); }
     }
     internal UninstallerView(MaintenanceViewModel model, Func<CleanerPlan, bool> confirm)
     {
@@ -49,7 +75,7 @@ public partial class UninstallerView : UserControl
     }
     private async void ReadApps(object sender, RoutedEventArgs e) { _loadedApps = true; await _model.ReadUninstallAppsAsync(); UpdateEmptyState(); }
     private async void Prepare(object sender, RoutedEventArgs e) => await _model.PrepareUninstallAsync();
-    private async void OpenWindows(object sender, RoutedEventArgs e) => await _model.OpenUninstallSettingsAsync();
+    private async void OpenWindows(object sender, RoutedEventArgs e) { UninstallDetailPopup.IsOpen = false; await ShowLaunchReviewAsync(); }
     private async void Review(object sender, RoutedEventArgs e) { ShowResidue(sender, e); await _model.ReviewUninstallAsync(); }
     private void Cancel(object sender, RoutedEventArgs e) { _cancelBegin = true; _model.CancelUninstall(); }
     private async void Preview(object sender, RoutedEventArgs e)

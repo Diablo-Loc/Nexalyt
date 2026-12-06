@@ -54,7 +54,8 @@ public partial class ServicesAutorunsView : UserControl
     }
     private async void ToggleAutorun(object sender, RoutedEventArgs e) { if (_model.CanAutorunChange && Confirm(_model.AutorunDetails + "\n\nĐổi trạng thái bật/tắt HKCU đã nhận diện. Giữ nguyên Run command và lưu bản gốc trước khi ghi.", "Xem trước Autoruns")) { await _model.ChangeAutorunAsync(false); } }
     private async void RestoreAutorun(object sender, RoutedEventArgs e) { if (_model.CanAutorunRestore && Confirm(_model.AutorunDetails + "\n\nKhôi phục trạng thái được lưu, chỉ khi trạng thái hiện tại còn khớp.", "Khôi phục Autoruns")) { await _model.ChangeAutorunAsync(true); } }
-    private void OpenStartup(object sender, RoutedEventArgs e) => _model.OpenTool(MaintenanceTool.Startup);
+    private void OpenStartup(object sender, RoutedEventArgs e)
+    { if (_model.CanManage && Window.GetWindow(this) is MainWindow main) { main.OpenMaintenanceApplications(false); } }
     private async void StartService(object sender, RoutedEventArgs e) => await ControlService("Start");
     private async void StopService(object sender, RoutedEventArgs e) => await ControlService("Stop");
     private async Task ControlService(string operation)

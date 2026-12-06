@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "purpose": "Reviewed source-only allowlist; no runtime authorization",
   "files": [
+    "src/Nexalyt.Desktop/Themes/Applications.xaml",
+    "src/Nexalyt.Desktop/UninstallLaunch.cs",
+    "tests/Nexalyt.Tests/UninstallLaunchTests.cs",
     "src/Nexalyt.Desktop/SentryReportClient.cs",
     "src/Nexalyt.Desktop/SupportIncident.cs",
     "src/Nexalyt.Desktop/SupportPrompt.cs",

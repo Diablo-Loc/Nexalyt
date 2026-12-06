@@ -1,5 +1,40 @@
 # Nexalyt — current progress
 
+## Apps & Startup UI and direct in-app actions · 06/12/2026
+
+The owner-requested Apps & Startup polish uses independently authored Fluent-inspired
+scoped rows/cells/headers, readable contrast and selection, semantic startup badges,
+name/publisher rows, compact geometry, search and global sort before bounded paging.
+The loaded read-only list was inspected (8 startup / 384 registration entries);
+the old native white-row defect no longer appeared. Owner explicitly declined a
+final interactive UI pass; subsequent final alignment/consent is fixture-tested.
+
+App removal now has a Nexalyt review/confirmation flow for supported registered
+interactive MSI/vendor EXEs, with exact selection, fresh metadata/command/hash,
+short-lived one-use review, normal UI, protected installed deployment and flushed
+journal before launch. No Windows Settings handoff or automatic cleanup. Vendor
+wizard/UAC can still open separately; it is not embedded. Exit 0 does not establish
+removal: finish all vendor windows, then explicitly check after uninstalling.
+Unsupported/protected registrations remain blocked; no universal Store/portable
+coverage or vendor-uninstall Undo is claimed. Existing startup guards remain;
+advanced startup and background-app shortcuts now return to Nexalyt inventories.
+
+No actual uninstall/startup change, cleanup, Windows repair/protection change,
+installer update, push or release. Evidence and preserved intermediate failures:
+artifacts/apps-visual-*. See the current entry in
+[maintenance plan](docs/plans/maintenance-in-app-20261203.md) for trust and runtime limits.
+
+
+Validation: Release build07 has zero warnings/errors; build06 safe suite 1477/1477 passed
+(no skips; ExplicitOwnedInactivePlanRoundtrip explicitly excluded). New tests
+cover unthemed row contrast/selection, compact geometry, paged consent and exact
+selection/journal admission; launch tests use supplied registrations only, never
+Process.Start. Repository/source-manifest 430, tooling 42 boundary + 8 lifecycle,
+and 27 packaging regressions passed. The initial geometry and pin-edit failures
+remain in artifacts; they were corrected and the affected checks rerun. Final
+preview error handling also catches unsupported-path/cryptographic failures;
+focused validation after that defensive catch passed 31/31 (apps-visual-focus07).
+
 ## System maintenance / Apps and Startup review · 06/12/2026
 
 Owner moves focus to the remaining Apps & Startup tab and asks for a more accurate
@@ -860,7 +895,7 @@ reads, retaining all protocol, source-time, identity, timeout, guard and cleanup
 safe suite1239/1239 passed with zero skips; the real Power Plan mutation test remains
 excluded explicitly. WPF fixture teardown now pumps its dispatcher under a bounded
 deadline instead of blocking UI continuations; no product assertion/timeout is removed.
-361-file source preflight and27 packaging regressions passed. Exact final installer
+361-file source preflight and 27 packaging regressions passed. Exact final installer
 acceptance is recorded in the final handoff when complete.
 
 The preceding installed source c4a3118 completed a real 60s PresentMon capture of the

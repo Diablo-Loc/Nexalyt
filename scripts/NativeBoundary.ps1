@@ -93,7 +93,9 @@ function Assert-NexalytNativeSource {
     # Owner 03Dec: fixed in-app component/DO tasks; same authenticated UAC helper, no raw Windows cache deletion, pinned DO files or ResetBase.
     # Owner 06Dec: fixed repair/maintenance modes; optional manually reviewed DNS flush, standard-user Store reset and local user-policy report. Legacy automatic modes exclude these tools; explicit request245 allows the selected follow-through below. No new imports, shell input, network/policy setting resets or account switching.
     # Owner one-button extension: request245 + exact symptom mask; DNS in held helper, Store/policy under original standard token. Pending receipts span both phases, no automatic retry or policy/network setting reset.
+    # Owner-directed in-app uninstall: exact registration, interactive local EXE/MSI, reviewed hash, normal UI, installed deployment and protected journal. No real uninstall in fixture tests.
     $repairStartupPins = @{
+        'src/Nexalyt.Desktop/UninstallLaunch.cs' = 'AAF678C99B8E48D7F2CF7FB251B8292F284EDE51304DE080C6480A06B6904AD5'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '2B8A212E1A9D08592D7D93C266A096EFC076861111F63326C5318ADB375C5F7E'
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '2F23B38E676234B4E47951A7FD92CF8E6E1E1AC5FA0FEB06297CD31509DABBDD'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '815F87D67DF5A8B53F7BE081E4AA2D589C227522610896B543A506857DEDB5F2'

@@ -2226,5 +2226,20 @@
   "Mục đã thay đổi sau khi xem trước. Chọn lại và xác nhận lại.": "The selection changed after review. Select and confirm it again.",
   "Chưa có mục để hiển thị. Xem trạng thái hoặc tải lại.": "No entries to display. Review the status or reload.",
   "Chỉ khôi phục bản ghi còn khớp với mục hiện tại.": "Restore is available only while the saved record matches the current entry.",
-  "Chưa xác minh thay đổi startup. Đã dừng; xem lịch sử và tải lại trước khi thử tiếp.": "The startup change is unverified. Stopped; review history and reload before trying again."
+  "Chưa xác minh thay đổi startup. Đã dừng; xem lịch sử và tải lại trước khi thử tiếp.": "The startup change is unverified. Stopped; review history and reload before trying again.",
+  "Trình gỡ đã trả quyền điều khiển. Đợi mọi cửa sổ trình gỡ đóng rồi bấm Kiểm tra sau gỡ; chưa kết luận gỡ thành công.": "The uninstaller returned control. Wait until all its windows close, then check after uninstalling; successful removal is not yet confirmed.",
+  "Xem trước, xác nhận trình gỡ của ứng dụng, rồi kiểm tra phần dư tại đây.": "Review and confirm the app uninstaller, then check leftovers here.",
+  "Trình gỡ của nhà cung cấp có thể mở cửa sổ riêng và hỏi UAC. Có thể xóa dữ liệu ứng dụng; Nexalyt không thể hoàn tác việc gỡ. Không chạy im lặng, không ép khởi động lại. Hoàn tất trình gỡ rồi kiểm tra sau gỡ tại đây.": "The vendor uninstaller may open its own window and request UAC. It may delete app data; Nexalyt cannot undo uninstalling. No silent mode or forced restart is requested. Finish the uninstaller, then check removal here.",
+  "Xem trước gỡ": "Review uninstall",
+  "Đang chờ trình gỡ của ứng dụng. Hoàn tất hoặc hủy trong cửa sổ của nhà cung cấp; Nexalyt không cưỡng bức đóng.": "Waiting for the app uninstaller. Finish or cancel in the vendor window; Nexalyt will not force it to close.",
+  "Xác nhận gỡ ứng dụng": "Confirm uninstall",
+  "Xem trước trình gỡ đã đăng ký của đúng ứng dụng; chưa gỡ ngay.": "Review the registered uninstaller for this app; removal has not started.",
+  "Chưa có trình gỡ tương tác hợp lệ hoặc nguồn đã đổi. Không chạy lệnh và không chuyển sang Windows Settings.": "No valid interactive uninstaller is available, or the source changed. No command ran and Windows Settings was not opened.",
+  "Trình gỡ yêu cầu khởi động lại. Lưu công việc và tự khởi động lại khi thuận tiện; chưa kết luận đã gỡ xong.": "The uninstaller requires a restart. Save your work and restart when convenient; removal is not yet confirmed.",
+  "Đã ghi nhận trước gỡ. Xem trước trình gỡ của ứng dụng để tiếp tục.": "Before-uninstall record saved. Review the app uninstaller to continue.",
+  "Trình gỡ đã đăng ký:": "Registered uninstaller:",
+  "Trình gỡ báo đã hủy. Chưa xác nhận ứng dụng đã gỡ; kiểm tra sau gỡ để đối chiếu.": "The uninstaller reported cancellation. Removal is unverified; check after uninstalling to compare.",
+  "Chọn ứng dụng → xem trước → xác nhận gỡ → kiểm tra phần dư.": "Select an app → review → confirm uninstall → check leftovers.",
+  "Không bắt đầu hoặc chưa xác minh được việc gỡ. Có thể quyền bị từ chối, bản cài/nguồn đã đổi hoặc nhật ký không hợp lệ. Không tự chạy lại; kiểm tra sau gỡ nếu trình gỡ đã mở.": "Uninstalling did not start or remains unverified. Access may have been denied, the installation/source changed, or the journal is invalid. No automatic retry; check removal if the uninstaller opened.",
+  "Khởi động trong Nexalyt": "Startup in Nexalyt"
 }

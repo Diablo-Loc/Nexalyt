@@ -1,5 +1,55 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Apps & Startup visual and direct-action implementation · 2026-12-06
+
+Owner requests modern, consistent VI/EN UI and application/startup actions inside
+Nexalyt. Reference-only research: [Fluent 2 Color](https://fluent2.microsoft.design/color) and the [MIT WPF UI repository](https://github.com/lepoco/wpfui);
+independently authored scoped styles, no new package or copied controls/assets.
+The app inventory now owns row/cell/header backgrounds and selection styles,
+uses two-line name/publisher rows, compact rows at small heights, semantic startup
+badges, mode choices, bounded viewport paging and global sorting. The prior real
+white-row defect was observed and corrected; the loaded read-only inventory
+showed 8 startup / 384 registration entries with readable rows. The owner then
+explicitly declined another final interactive UI review. Final alignment/overlay
+is checked by supplied-data geometry tests; it is not final visual acceptance.
+
+Removal now previews the exact selected registration's supported interactive
+MSI/vendor EXE within Nexalyt and requires explicit confirmation. Metadata,
+registered command and executable hash are rechecked, review is short-lived and
+single use, and the protected journal is flushed before launch. Execution requires
+normal UI and an installed protected Nexalyt deployment. Fixed System32 MSI /x
+uses the actual product GUID and /norestart; vendor EXEs use their registered
+command, local non-reparse paths and supported app roots. No command interpreter,
+QuietUninstallString, added quiet flags, automatic retry, Settings fallback,
+forced vendor-process termination or automatic residue cleanup. New source is
+exact-pinned; the production native import inventory is unchanged.
+
+Trust/limits: registry metadata and the vendor binary are not proof of publisher
+identity or safety after same-account compromise. The shown hash binds review to
+launch; it is not Authenticode certification. A vendor's wizard/UAC can open its
+own window and remove app data. The held process is awaited, but a vendor can
+spawn a child; exit 0 is never reported as verified removal. The user must finish
+all vendor windows and explicitly check after removal. No Undo of the vendor's
+uninstall is promised. Unsupported/protected registrations stay blocked. Store /
+portable inventories are not newly implemented. Existing selected residue backup,
+restore, exact-registration and file guards remain intact.
+
+The advanced startup shortcut and the background-app shortcut now navigate to
+Nexalyt's own inventories. Recognized HKCU startup changes still use the existing
+protected reversible executor; unknown/protected sources remain view-only.
+No real uninstall/startup change, cleanup, repair, protection change, installer,
+push or release is performed. Gate receipts are under artifacts/apps-visual-*.
+
+Validation: Release build07 has zero warnings/errors; build06 safe suite 1477/1477 passed
+(no skips; ExplicitOwnedInactivePlanRoundtrip explicitly excluded). New tests
+cover unthemed row contrast/selection, compact geometry, paged consent and exact
+selection/journal admission; launch tests use supplied registrations only, never
+Process.Start. Repository/source-manifest 430, tooling 42 boundary + 8 lifecycle,
+and 27 packaging regressions passed. The initial geometry and pin-edit failures
+remain in artifacts; they were corrected and the affected checks rerun. Final
+preview error handling also catches unsupported-path/cryptographic failures;
+focused validation after that defensive catch passed 31/31 (apps-visual-focus07).
+
 ## Apps & Startup and parent naming · 2026-12-06
 
 The owner-approved remaining-tab review renames the parent to Bảo trì hệ thống /

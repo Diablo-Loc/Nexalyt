@@ -10,6 +10,8 @@ public partial class MaintenanceView : UserControl
     { if (index == 0) { ShowAutoMaintenance(); } else if (index == 3) { ShowManualWindows(this, new RoutedEventArgs()); } else { Sections.SelectedIndex = index == 2 ? 1 : 0; } }
     internal void ShowAutoMaintenance()
     { LegacyRefreshPanel.Visibility = Visibility.Collapsed; RefreshHost.Visibility = Visibility.Visible; Sections.SelectedIndex = 2; }
+    internal void ShowApplications(bool installed)
+    { Sections.SelectedIndex = 1; AppsMode.SelectedIndex = installed ? 1 : 0; QueueFrame(); }
     internal MaintenanceView(MaintenanceViewModel model)
     {
         InitializeComponent(); _model = model; DataContext = model;

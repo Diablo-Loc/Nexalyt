@@ -129,6 +129,55 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
+    public void UninstallConsentRemainsPagedInsideTheAppFrame()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        foreach (var size in Frames)
+        {
+            using var model = new MaintenanceViewModel(); var view = new UninstallerView(model, _ => false);
+            var overlay = (Border)view.FindName("LaunchReview"); overlay.Visibility = Visibility.Visible;
+            var pages = (MaintenanceTextPages)typeof(UninstallerView).GetField("_launchPages", PrivateInstance)!.GetValue(view)!;
+            var source = string.Concat(Enumerable.Repeat("Supplied registered uninstaller path and arguments · cần xác nhận.\n", 100)); pages.SetText(source);
+            for (var turn = 0; turn < 4; turn++) { view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout(); }
+            var body = (TextBlock)view.FindName("LaunchBody");
+            Assert.IsTrue(body.ActualHeight >= 20 && body.ActualWidth >= 40);
+            Assert.IsTrue(pages.HasNext); var joined = new StringBuilder();
+            do
+            {
+                joined.Append(pages.Page);
+                var measured = new TextBlock { Text = pages.Page, FontFamily = new FontFamily("Segoe UI"), FontSize = 13, LineHeight = 20, TextWrapping = TextWrapping.Wrap };
+                measured.Measure(new Size(body.ActualWidth, double.PositiveInfinity));
+                Assert.IsTrue(measured.DesiredSize.Height <= body.ActualHeight + 1, "Consent text must not overflow its review pane.");
+                if (!pages.HasNext) { break; } pages.Move(1);
+            } while (true);
+            Assert.AreEqual(source, joined.ToString());
+            var bounds = overlay.TransformToAncestor(view).TransformBounds(new Rect(overlay.RenderSize));
+            Assert.IsTrue(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= size.Width + 1 && bounds.Bottom <= size.Height + 1);
+        }
+    }
+
+    [STATestMethod]
+    public void ApplicationRowsRetainReadableBackgroundsAndSelectionWithoutShellTheme()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); SupplyApplications(model);
+        var view = new MaintenanceView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1;
+        Arrange(view, Frames[^1]);
+        var grid = Named<DataGrid>(view, "StartupTable");
+        var rows = Descendants(grid).OfType<DataGridRow>().ToArray(); Assert.IsTrue(rows.Length >= 2);
+        foreach (var row in rows)
+        {
+            Assert.IsInstanceOfType<SolidColorBrush>(row.Background);
+            var background = ((SolidColorBrush)row.Background).Color;
+            Assert.IsTrue(background.R < 90 && background.G < 90 && background.B < 110, "System white row background must never leak into the dark inventory.");
+            foreach (var cell in Descendants(row).OfType<DataGridCell>())
+            { var color = ((SolidColorBrush)cell.Foreground).Color; Assert.IsTrue(color.R > 200 && color.G > 200 && color.B > 200); }
+        }
+        grid.SelectedItem = grid.Items[0]; Arrange(view, Frames[^1]);
+        Assert.IsTrue(rows[0].IsSelected); Assert.AreEqual(Color.FromRgb(56, 55, 93), ((SolidColorBrush)rows[0].Background).Color);
+    }
+
+    [STATestMethod]
     public void ApplicationActionsFollowVisibleSelectionAndFitBothLanguages()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;

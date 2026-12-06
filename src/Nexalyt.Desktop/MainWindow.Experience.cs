@@ -163,6 +163,11 @@ public partial class MainWindow
         OptimizationTab.IsSelected = true;
         _maintenancePage?.ShowSection(index);
     }
+    internal void OpenMaintenanceApplications(bool installed)
+    {
+        if (!_maintenance.CanManage || WaitingForMaintenanceClose || HasActiveBenchmark) { return; }
+        OptimizationTab.IsSelected = true; _maintenancePage?.ShowApplications(installed);
+    }
     private async void OnExportSystemRecording(object sender, RoutedEventArgs args)
     {
         if (!_viewModel.CanExportSystemRecording) { return; }

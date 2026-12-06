@@ -80,13 +80,19 @@ public partial class MaintenanceView
             StartupChange.Visibility = StartupRestore.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
             StartupHintLine.Visibility = !installed && ActualHeight >= 360 ? Visibility.Visible : Visibility.Collapsed;
             AppUninstall.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
-            _appsRows = Math.Clamp((int)((AppsListHost.ActualHeight - 34) / 34), 1, 30);
+            var compactApps = ActualHeight < 420;
+            AppsSearch.Height = compactApps ? 26 : 30; AppsSearchLayout.Margin = new Thickness(0, compactApps ? 4 : 8, 0, compactApps ? 4 : 8);
+            AppsModeChoices.Visibility = ActualWidth >= 600 ? Visibility.Visible : Visibility.Collapsed;
+            AppsMode.Visibility = ActualWidth < 600 ? Visibility.Visible : Visibility.Collapsed;
+            StartupTable.RowHeight = InstalledAppsTable.RowHeight = compactApps ? 26 : 46;
+            StartupTable.ColumnHeaderHeight = InstalledAppsTable.ColumnHeaderHeight = compactApps ? 24 : 34;
+            _appsRows = Math.Clamp((int)((AppsListHost.ActualHeight - StartupTable.ColumnHeaderHeight - 8) / (StartupTable.RowHeight + 2)), 1, 30);
             var query = AppsSearch.Text.Trim();
             var startupSource = installed ? Array.Empty<StartupItem>() : SortAppRows(_model.StartupItems.Where(row => !MaintenanceViewModel.IsStartupSourceIssue(row) && (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))),
                 row => _appsSortKey == "State" ? UiText.Translate(row.State) : row.Name);
             var installedSource = !installed ? Array.Empty<InstalledApplication>() : SortAppRows(_model.InstalledApplications.Where(row => row.RealEntry && (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))),
                 row => _appsSortKey switch { "Version" => row.Version, "Publisher" => UiText.Translate(row.Publisher), _ => row.Name });
-            InstalledPublisherColumn.Visibility = ActualWidth >= 700 ? Visibility.Visible : Visibility.Collapsed;
+            InstalledPublisherColumn.Visibility = compactApps && ActualWidth >= 700 ? Visibility.Visible : Visibility.Collapsed;
             var total = installed ? installedSource.Length : startupSource.Length;
             _appsPage = ClampPage(_appsPage, total, _appsRows);
             if (installed)
@@ -153,10 +159,14 @@ public partial class MaintenanceView
         args.Column.SortDirection = _appsSortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending;
         _appsPage = 0; RefreshFrame();
     }
+    private void AppsChoiceChanged(object sender, RoutedEventArgs args)
+    {
+        if (_frameReady && sender is RadioButton { Tag: string mode }) { AppsMode.SelectedIndex = int.Parse(mode, CultureInfo.InvariantCulture); }
+    }
     private void AppsModeChanged(object sender, SelectionChangedEventArgs args)
     {
         _appsPage = 0; _appsSortKey = "Name"; _appsSortDescending = false;
-        if (_frameReady) { foreach (var column in StartupTable.Columns.Concat(InstalledAppsTable.Columns)) { column.SortDirection = null; } }
+        if (_frameReady) { AppsStartupChoice.IsChecked = AppsMode.SelectedIndex == 0; AppsInstalledChoice.IsChecked = AppsMode.SelectedIndex == 1; foreach (var column in StartupTable.Columns.Concat(InstalledAppsTable.Columns)) { column.SortDirection = null; } }
         QueueFrame();
     }
     private void AppSelectionChanged(object sender, SelectionChangedEventArgs args) { if (!_updatingPages) { QueueFrame(); } }
@@ -360,5 +370,11 @@ internal sealed class MaintenanceTextPages
 public sealed class MaintenanceValueText : System.Windows.Data.IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => MaintenanceTextPages.EncodeForDisplay(value as string ?? "", out _);
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
+}
+
+public sealed class StartupStateText : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => UiText.Translate((value as string) switch { "Đang bật" => "Đang bật", "Đang tắt" => "Đang tắt", _ => "Chưa xác minh" });
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
 }

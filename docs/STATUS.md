@@ -1,5 +1,29 @@
 # Nexalyt status
 
+## Apps & Startup visual/direct-action implementation · 06/12/2026
+
+Scoped Fluent-inspired inventory styling fixes the observed white-row defect;
+startup/app modes, compact geometry, semantic state, selection, search and paging
+remain inside Nexalyt. Supported registered MSI/vendor uninstalls now require an
+in-app exact-target review and consent, fresh command/hash and a protected journal;
+no Installed Apps/Startup Settings handoff. Vendor wizard/UAC remains external and
+is never claimed as embedded or fully verified by exit code alone. Normal installed
+UI only; no silent/forced retry or automatic residue cleanup. Known protected or
+unsupported targets stay blocked. No actual uninstall/startup/Windows change,
+installer, push or release. Owner declined the final interactive UI review.
+See [current implementation plan](plans/maintenance-in-app-20261203.md).
+
+
+Validation: Release build07 has zero warnings/errors; build06 safe suite 1477/1477 passed
+(no skips; ExplicitOwnedInactivePlanRoundtrip explicitly excluded). New tests
+cover unthemed row contrast/selection, compact geometry, paged consent and exact
+selection/journal admission; launch tests use supplied registrations only, never
+Process.Start. Repository/source-manifest 430, tooling 42 boundary + 8 lifecycle,
+and 27 packaging regressions passed. The initial geometry and pin-edit failures
+remain in artifacts; they were corrected and the affected checks rerun. Final
+preview error handling also catches unsupported-path/cryptographic failures;
+focused validation after that defensive catch passed 31/31 (apps-visual-focus07).
+
 ## System maintenance / Apps & Startup · 06/12/2026
 
 The parent is renamed Bảo trì hệ thống / System maintenance in the shell, page
