@@ -46,18 +46,18 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     public bool HasDetails => _latest.Count > 0 || _failure is not null || _blocked is not null;
     public string Title => Local("Làm mới Windows", "Refresh Windows");
     public string Scope => _result?.RestartRequired == true || IsBusy && _verificationMode ?
-        Local("Kiểm tra lại thành phần và tệp Windows sau khởi động lại.", "Check Windows components and system files after restarting.") :
-        _compact ? Local("Sửa lỗi Windows, giữ tệp và ứng dụng.", "Repair Windows. Keep files and apps.") : Local("Tự sửa thành phần và tệp Windows bị hỏng. Giữ ứng dụng và tệp cá nhân.", "Repair damaged Windows components and system files. Keep your apps and personal files.");
+        Local("Kiểm tra lại Windows và trạng thái bảo trì.", "Recheck Windows and maintenance status.") :
+        _compact ? Local("Sửa Windows, dọn thành phần thay thế.", "Repair Windows. Clean replaced components.") : Local("Kiểm tra, tự sửa Windows và dọn thành phần thay thế khi đủ điều kiện. Giữ ứng dụng và tệp cá nhân.", "Check and repair Windows, then clean replaced components when eligible. Keep your apps and personal files.");
     public string Activity => Local("Hoạt động", "Activity");
     public string DetailsLabel => Local("Chi tiết", "Details");
     public string CloseLabel => Local("Quay lại", "Back");
     public string ButtonLabel => IsBusy ? Text("Đang thực hiện…", "Working…") :
         _result?.RestartRequired == true ? Text("Kiểm tra sau khởi động lại", "Check after restart") :
-        RecoverySuggested ? Text("Xem phục hồi sâu", "Review deep recovery") : Text("Kiểm tra và tự sửa", "Check and repair");
+        RecoverySuggested ? Text("Xem phục hồi sâu", "Review deep recovery") : Text("Kiểm tra và bảo trì", "Check and maintain");
     public string Elapsed => _elapsed.Elapsed.TotalSeconds > 0 ? _elapsed.Elapsed.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture) : "—";
     public string Symbol => IsBusy ? "···" : _result?.State == "Completed" ? "✓" : _result is not null || _failure is not null || _blocked is not null ? "!" : "↻";
     public string Headline => _blocked is not null ? UiText.Translate(_blocked) : (_failure is not null ? Text("Chưa xác minh được kết quả", "Result could not be verified") :
-        IsBusy ? CurrentHeadline() : _result is { RestartRequired: true } ? Text("Cần khởi động lại để xác minh", "Restart needed to verify") : _result?.State switch
+        IsBusy ? CurrentHeadline() : _result is { RestartRequired: true } ? Text("Cần khởi động lại để xác minh", "Restart needed to verify") : _result is { Maintenance: not null, State: "Completed" } ? Text("Hoàn tất bảo trì Windows", "Windows maintenance completed") : _result?.State switch
         {
             "Completed" => _result.VerificationOnly ? Text("Kiểm tra lại đã đạt", "Verification passed") : _result.RepairAttempted ? Text("Đã sửa và xác minh", "Repaired and verified") : Text("Chưa phát hiện lỗi hệ thống", "No system corruption detected"),
             "Cancelled" => Text("Đã dừng lượt này", "This run was stopped"),
@@ -70,12 +70,21 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         });
     public string Caption => IsBusy ? Text("Tiến trình được cập nhật ở mục Hoạt động.", "Follow the current step in Activity.") :
         _result is { RestartRequired: true } ? Text("Lưu công việc, khởi động lại rồi kiểm tra lại tại đây.", "Save your work, restart, then check again here.") :
+        _result?.Maintenance is { } maintenance && !_restored ? MaintenanceSummary(maintenance) :
         RecoverySuggested ? Text("Sửa thông thường chưa hoàn tất. Xem phương án phục hồi của Windows.", "Standard repair is incomplete. Review the Windows recovery option.") :
         !_restored && _result?.State == "Completed" && _hasContext ? Text("Nếu vẫn chậm, xem bối cảnh trong Chi tiết.", "If the PC is still slow, review the context in Details.") :
         _compact && _restored ? Text("Xem kết quả và chi tiết lượt trước.", "Review the previous result and details.") : _restored ? _result?.State is "Running" or "Pending" or "Unverified" ?
             Text("Lượt trước chưa xác minh. Xem chi tiết trước khi chạy lại.", "The previous run is unverified. Review its details before running again.") :
             Text("Kết quả lượt trước đã lưu. Bấm để kiểm tra mới.", "Saved result from the previous run. Press to check again.") :
-        _compact ? Text("Có thể tải tệp. Sửa chữa không có hoàn tác.", "May download files. Repairs cannot be undone.") : Text("Bấm để cho phép sửa. Có thể tải tệp từ Windows; không có hoàn tác trong Nexalyt.", "Press to allow repair. Windows may download files; Nexalyt cannot undo these repairs.");
+        _compact ? Text("Có thể tải tệp, bỏ thành phần cũ. Không hoàn tác.", "May download files and remove old components. No undo.") : Text("Bấm để cho phép sửa và dọn thành phần cũ đủ điều kiện. Có thể tải tệp từ Windows; Nexalyt không có hoàn tác.", "Press to allow repair and eligible old-component cleanup. Windows may download files; Nexalyt has no undo.");
+    private static string MaintenanceSummary(RefreshMaintenance value) => value.State switch
+    {
+        "Verified" => Text("Đã dọn thành phần và kiểm tra lại Windows.", "Components cleaned; Windows rechecked."),
+        "NotNeeded" => Text("Windows đạt kiểm tra. Không cần dọn thành phần.", "Windows checks passed. No component cleanup needed."),
+        "Blocked" => Text("Windows đang bận. Chưa chạy phần bảo trì còn lại.", "Windows is busy. Remaining maintenance was not started."),
+        "Skipped" => Text("Chưa đủ điều kiện chạy phần bảo trì. Xem Chi tiết.", "Maintenance requirements were not met. See Details."),
+        _ => Text("Bảo trì chưa được xác minh đầy đủ. Xem Chi tiết.", "Maintenance is not fully verified. See Details.")
+    };
     internal static string Text(string vietnamese, string english) => UiText.Instance.Language == "en" ? english : vietnamese;
     private string Local(string vietnamese, string english) => _language == "en" ? english : vietnamese;
     internal void UpdateElapsed() => Changed(nameof(Elapsed));
@@ -165,7 +174,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         _latest.Add(progress with { Detail = progress.Detail[..Math.Min(progress.Detail.Length, 48000)] });
         Changed(nameof(Headline)); Changed(nameof(HasDetails));
     }
-    internal string Details => (_result?.State == "Completed" ? Text("Thành phần và tệp Windows đã qua kiểm tra trong phạm vi lượt này. Độ mượt của máy cần đối chiếu thao tác thực tế.",
+    internal string Details => (_result?.Maintenance is { } maintenance ? MaintenanceSummary(maintenance) + "\n" + maintenance.State + "\n" + maintenance.Detail + "\n\n" : "") + (_result?.State == "Completed" ? Text("Thành phần và tệp Windows đã qua kiểm tra trong phạm vi lượt này. Độ mượt của máy cần đối chiếu thao tác thực tế.",
         "Windows components and protected files passed this run's checks. Responsiveness still needs to be assessed with the actual task.") + "\n\n" : "") + string.Join("\n\n", _latest.Select(item => $"{Steps[item.Step].Title}\n{item.State}\n{item.Detail}")) +
         (_blocked is null ? "" : "\n" + _blocked) + (_failure is null ? "" : "\n" + _failure) + ContextDetails;
     private string ContextDetails
@@ -191,6 +200,8 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         {
             WindowsRepairTask.RestoreHealth => Text("Đang sửa kho thành phần", "Repairing the component store"),
             WindowsRepairTask.RepairFiles => Text("Đang sửa tệp hệ thống", "Repairing system files"),
+            WindowsRepairTask.AnalyzeComponents => Text("Đang phân tích thành phần", "Analyzing component cleanup"),
+            WindowsRepairTask.CleanComponents => Text("Đang dọn thành phần cũ", "Cleaning replaced components"),
             _ => running?.Index switch
             {
                 1 => Text("Đang quét kho thành phần", "Scanning the component store"),
@@ -227,6 +238,18 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
     public string Color => State switch { "Running" => "#BA91FF", "Completed" => "#70D6B3", "Waiting" or "Pending" or "Skipped" => "#9AADC6", _ => "#E8B97A" };
     public string Description => Detail switch
     {
+        "Windows requires a restart before maintenance." => WindowsRefreshViewModel.Text("Windows còn công việc cần khởi động lại", "Windows has pending restart work"),
+        "Another Windows servicing or installation task is active." => WindowsRefreshViewModel.Text("Có cập nhật hoặc cài đặt khác đang chạy", "Another update or installation is running"),
+        "Component cleanup and subsequent Windows integrity checks passed." => WindowsRefreshViewModel.Text("Đã dọn và kiểm tra lại Windows", "Cleanup and Windows rechecks passed"),
+        "Windows integrity passed; component cleanup is not recommended." => WindowsRefreshViewModel.Text("Không cần dọn thành phần", "Component cleanup is not needed"),
+        "Windows integrity passed; another servicing task prevents component maintenance." => WindowsRefreshViewModel.Text("Windows đạt · bảo trì đang chờ", "Windows passed · maintenance is waiting"),
+        "Windows became busy; component cleanup was not started." => WindowsRefreshViewModel.Text("Windows đang bận · chưa dọn", "Windows is busy · no cleanup started"),
+        "Windows integrity passed; component cleanup eligibility could not be verified." => WindowsRefreshViewModel.Text("Chưa xác định được có cần dọn", "Cleanup eligibility is unknown"),
+        "Windows integrity passed; component cleanup is still recommended. No cleanup performed in verification mode." => WindowsRefreshViewModel.Text("Chỉ kiểm tra · vẫn có thành phần cần dọn", "Checked only · cleanup still recommended"),
+        "Component cleanup did not produce a verified result; keep the tool log." => WindowsRefreshViewModel.Text("Dọn thành phần chưa có kết quả xác minh", "Component cleanup has no verified result"),
+        "Component cleanup was attempted; the recheck did not confirm completion." => WindowsRefreshViewModel.Text("Đã thử dọn · kết quả chưa rõ", "Cleanup attempted · result unclear"),
+        "Windows integrity was not verified after component maintenance." => WindowsRefreshViewModel.Text("Windows chưa qua kiểm tra cuối", "Windows did not pass the final checks"),
+        "Run stopped between tools; completion was not verified." => WindowsRefreshViewModel.Text("Đã dừng · giữ kết quả chưa xác minh", "Stopped · completion remains unverified"),
         "Authorized fixed Windows integrity check and conditional repair." => WindowsRefreshViewModel.Text("Đủ điều kiện", "Ready"),
         "Authorized verification only; no repair tasks." => WindowsRefreshViewModel.Text("Đã cho phép kiểm tra lại", "Verification authorized"),
         "Verification found remaining Windows corruption." => WindowsRefreshViewModel.Text("Kiểm tra lại vẫn còn lỗi Windows", "Windows corruption remains after verification"),
@@ -263,6 +286,8 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
         {
             WindowsRepairTask.RestoreHealth => WindowsRefreshViewModel.Text("Đã phát hiện hỏng · đang sửa", "Corruption detected · repairing"),
             WindowsRepairTask.RepairFiles => WindowsRefreshViewModel.Text("Phát hiện tệp hỏng · đang thay thế", "Damaged files found · replacing"),
+            WindowsRepairTask.AnalyzeComponents => WindowsRefreshViewModel.Text("Đang phân tích thành phần thay thế", "Analyzing replaced components"),
+            WindowsRepairTask.CleanComponents => WindowsRefreshViewModel.Text("Đang dọn thành phần thay thế", "Cleaning replaced components"),
             _ => WindowsRefreshViewModel.Text("Đang kiểm tra…", "Checking…")
         },
         "Completed" => WindowsRefreshViewModel.Text("Đã qua kiểm tra", "Check passed"),

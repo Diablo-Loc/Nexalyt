@@ -14,6 +14,7 @@ public sealed class WindowsRefreshViewTests
     private static readonly string[] Languages = ["vi", "en"];
     private static readonly string[] RecoveryControlNames = ["DetailsOverlay", "OverlayTitle", "CloseDetailsButton", "DetailText", "RecoveryActions", "RecoveryRetryButton", "OpenRecoveryButton", "PreviousPage", "NextPage", "PageLabel"];
     private static readonly string[] SourceControlNames = ["SourceOverlay", "SourceTitle", "SourceBack", "SourceBrowse", "SourcePath", "SourceConsent", "SourceRun"];
+    private static readonly string[] MaintenanceControlNames = ["RunButton", "HeadlineText", "StepList", "CaptionText", "ScopeText"];
     private static readonly Size[] RefreshViewports = [new(1100, 560), new(900, 420), new(640, 340), new(500, 250), new(425, 210)];
     [STATestMethod]
     public void HiddenRefreshAdoptsTheCurrentLanguageWhenReopened()
@@ -104,7 +105,7 @@ public sealed class WindowsRefreshViewTests
         Assert.AreEqual(WindowsRefreshViewModel.Text("Xem phục hồi sâu", "Review deep recovery"), model.ButtonLabel);
         await model.RunAsync(); Assert.AreEqual(0, repairs);
         model.AcceptLatest(Healthy()); Assert.IsFalse(model.RecoverySuggested);
-        Assert.AreEqual(WindowsRefreshViewModel.Text("Kiểm tra và tự sửa", "Check and repair"), model.ButtonLabel);
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Kiểm tra và bảo trì", "Check and maintain"), model.ButtonLabel);
     }
 
     [STATestMethod]
@@ -148,7 +149,7 @@ public sealed class WindowsRefreshViewTests
         Assert.AreEqual(0, repairs); Assert.AreEqual(0, opened);
         Assert.IsFalse(view.Model.RecoverySuggested); Assert.IsTrue(view.Model.Generation > oldGeneration);
         Assert.AreEqual(Visibility.Collapsed, ((FrameworkElement)view.FindName("DetailsOverlay")).Visibility);
-        Assert.AreEqual(WindowsRefreshViewModel.Text("Kiểm tra và tự sửa", "Check and repair"), view.Model.ButtonLabel);
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Kiểm tra và bảo trì", "Check and maintain"), view.Model.ButtonLabel);
         Assert.IsTrue(view.Model.Steps.All(row => row.State == "Waiting")); Assert.AreEqual("", view.Model.Details);
         view.Model.RunAsync().GetAwaiter().GetResult();
         Assert.AreEqual(1, repairs); Assert.AreEqual(0, opened); view.Model.Dispose();
@@ -171,6 +172,40 @@ public sealed class WindowsRefreshViewTests
         view.Model.AcceptLatest(Healthy() with { State = "Failed" });
         ((Button)view.FindName("FollowupButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Assert.AreEqual(1, navigations); view.Model.Dispose();
+    }
+
+    [STATestMethod]
+    public void MaintenanceOutcomesFitBothLanguagesWithoutChangingTheOneButtonFrame()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var language = UiText.Instance.Language;
+        try
+        {
+            foreach (var selectedLanguage in Languages)
+            {
+                UiText.SetLanguage(selectedLanguage);
+                var supplied = Healthy();
+                var view = new WindowsRefreshView(() => null, (_, _) => Task.FromResult(supplied));
+                foreach (var maintenance in new[] { new RefreshMaintenance("NotNeeded", "No cleanup recommended", false), new("Verified", "Cleanup verified", true), new("Unverified", "Cleanup not verified", true) })
+                {
+                    supplied = Healthy() with { State = maintenance.State == "Unverified" ? "Partial" : "Completed", Maintenance = maintenance };
+                    view.Model.RunAsync().GetAwaiter().GetResult();
+                    foreach (var size in RefreshViewports)
+                    {
+                        view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                        foreach (var name in MaintenanceControlNames)
+                        {
+                            var element = (FrameworkElement)view.FindName(name);
+                            var bounds = element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+                            Assert.IsTrue(bounds.Left >= -.5 && bounds.Top >= -.5 && bounds.Right <= size.Width + .5 && bounds.Bottom <= size.Height + .5,
+                                $"{selectedLanguage} maintenance {maintenance.State} {name} does not fit {size}: {bounds}");
+                        }
+                    }
+                }
+                view.Model.Dispose();
+            }
+        }
+        finally { UiText.SetLanguage(language); }
     }
 
     [TestMethod]

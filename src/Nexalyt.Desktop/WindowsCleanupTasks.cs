@@ -4,6 +4,8 @@ using Microsoft.Win32;
 
 namespace Nexalyt.Desktop;
 
+internal sealed record WindowsServicingState(bool RestartRequired, bool ActiveTask);
+
 // Fixed in-app tasks reuse the authenticated WindowsRepair helper and its journal.
 // No shell input, caller paths, service stops, registry writes, ResetBase or direct cache deletion.
 internal static class WindowsCleanupTasks
@@ -74,19 +76,20 @@ internal static class WindowsCleanupTasks
             WindowsRepair.ProtectedPath(directory, true);
         }
     }
-    internal static bool ServicingPending()
+    internal static bool ServicingPending() => ReadServicingState() is { RestartRequired: true } or { ActiveTask: true };
+    internal static WindowsServicingState ReadServicingState()
     {
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var reboot = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
         using var update = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
-        if (reboot is not null || update is not null) { return true; }
+        if (reboot is not null || update is not null) { return new(true, false); }
         foreach (var name in new[] { "TiWorker", "MoUsoCoreWorker", "msiexec" })
         {
             var processes = Process.GetProcessesByName(name);
-            try { if (processes.Length > 0) { return true; } }
+            try { if (processes.Length > 0) { return new(false, true); } }
             finally { foreach (var process in processes) { process.Dispose(); } }
         }
-        return false;
+        return new(false, false);
     }
     internal static async Task<RepairResult> RunHelperAsync(WindowsRepairTask task, Func<string, Task> progress)
     {

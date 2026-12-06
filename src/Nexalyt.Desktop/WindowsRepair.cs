@@ -234,7 +234,7 @@ internal static class WindowsRepair
         using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
         using var handshake = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var input = new byte[1]; await pipe.ReadExactlyAsync(input, handshake.Token);
-        if (input[0] is WindowsRefresh.Request or WindowsRefresh.VerificationRequest or WindowsRepairSource.Request)
+        if (input[0] is WindowsRefresh.Request or WindowsRefresh.VerificationRequest or WindowsRepairSource.Request or WindowsRefreshMaintenance.Request or WindowsRefreshMaintenance.VerificationRequest)
         {
             RepairSourceChoice? source = null;
             if (input[0] == WindowsRepairSource.Request)
@@ -246,7 +246,8 @@ internal static class WindowsRepair
                 source = JsonSerializer.Deserialize<RepairSourceChoice>(payload) ?? throw new IOException("RepairSourceRequestInvalid");
                 WindowsRepairSource.ValidateChoice(source);
             }
-            return await WindowsRefresh.RunHelperAsync(id, parent, pipe, writer, input[0] == WindowsRefresh.VerificationRequest, source);
+            return await WindowsRefresh.RunHelperAsync(id, parent, pipe, writer, input[0] is WindowsRefresh.VerificationRequest or WindowsRefreshMaintenance.VerificationRequest,
+                source, input[0] is WindowsRefreshMaintenance.Request or WindowsRefreshMaintenance.VerificationRequest);
         }
         var task = (WindowsRepairTask)input[0]; if (parent.HasExited || !Enum.IsDefined(task)) { return 4; }
         try

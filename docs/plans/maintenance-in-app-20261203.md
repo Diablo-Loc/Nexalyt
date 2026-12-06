@@ -1,5 +1,35 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Broader guarded maintenance · 2026-12-06
+
+The main one-button consent now includes eligible replaced-component cleanup after
+verified Windows integrity. Fixed requests 243/244 explicitly distinguish the full
+run and readonly verification. Typed pending-restart/busy preflight reuses existing
+registry/process sources. A positive zero-exit AnalyzeComponentStore recommendation
+and another servicing-state check are required before StartComponentCleanup. The
+recommendation and both Windows integrity sources are checked afterwards. The full
+path is at most 11 tools, without a retry/repair loop; a healthy/no-cleanup path is
+three checks. Readonly mode never repairs or deletes. Source repair retains its
+separate existing scope rather than silently gaining cleanup authority.
+
+Protected snapshots keep core integrity success nonterminal until follow-through
+finishes. A bounded optional maintenance result preserves legacy receipts and the
+four-row UI. Unknown, interrupted and partial maintenance cannot claim completion.
+Tool evidence has 11-entry/16K display bounds; no reclaimed bytes or performance
+gain is inferred. The main action's authored VI/EN copy includes cleanup effects
+and absent Undo. All five tested viewports retain in-frame controls/results.
+
+The BAT comparison adds the supported missing Windows component-maintenance step,
+without blind service/network/policy changes, WMIC or hardcoded disk repair. Temp
+and other file cleanup remain in their existing consented preview workflow. The
+Microsoft behavior and TCP/IP configuration effects were checked against
+[component cleanup guidance](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/clean-up-the-winsxs-folder?view=windows-11)
+and [TCP/IP reset guidance](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/reset-tcp-ip-net-shell).
+Focused supplied/owned/offscreen validation passes 75/75. Explicit mode allowlists
+and interrupted maintenance receipt recovery are included. Actual servicing, resource
+cost, installed helper/UAC/reboot/disconnect and repair efficacy remain separate
+qualification work. No package, push or release is part of this increment.
+
 ## Optional source fallback and next actions · 2026-12-06
 
 Details after an incomplete run now offers explicit source repair using install.wim

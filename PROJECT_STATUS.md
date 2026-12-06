@@ -1,5 +1,58 @@
 # Nexalyt — current progress
 
+## Broader one-button Windows maintenance · 06/12/2026
+
+Owner requests safe BAT-inspired maintenance depth while keeping one primary
+action and all existing guards. The main action is now Check and maintain. Its
+visible scope authorizes conditional Windows repair and eligible replaced-component
+cleanup, with download/removal/no-Undo implications. No scheduled/background run
+was added. The source-specific action retains its narrower prior repair consent.
+
+New fixed authenticated helper requests 243 and 244 distinguish full maintenance
+from verification-only. Preflight reuses the existing CBS/Windows Update restart
+keys and named servicing/installer process checks, now returning typed restart/busy
+states. Pending restart or an active Windows servicing task stops before tools.
+After verified integrity, AnalyzeComponentStore must positively recommend cleanup
+with exit zero before the existing fixed StartComponentCleanup can run. Servicing
+state is rechecked before cleanup. Afterwards the recommendation is read again,
+followed by ScanHealth and SFC verification. No automatic repair loop is introduced
+by a failed final recheck. Healthy Windows with no recommendation uses three checks;
+the full worst case is bounded at 11 tools. Verification-only uses only ScanHealth,
+SFC verification and component analysis, never cleanup/repair. Active tools drain
+on cancellation/disconnect; subsequent tools are prevented.
+
+The protected receipt adds a bounded typed maintenance result without changing the
+legacy four-row format. Integrity success is kept nonterminal until the authorized
+maintenance follow-through finishes. Declined UAC, busy, restart, skipped, failed
+analysis, interrupted cleanup and unverified outcomes remain distinct. Legacy
+repair/source requests and old receipts remain readable and never acquire cleanup
+authority. Tool logs accept at most 11 fixed-task entries and allocate bounded
+tails within the existing 16K details limit. No fake reclaimed-byte or speed-gain
+figure is produced. Fresh results and VI/EN frame bounds cover both successful and
+incomplete maintenance, down to 425x210, without changing the visual design.
+
+The reusable Windows servicing-state reader preserves the old cleanup guard's
+behavior. No import, dependency, new native command, direct WinSxS/cache deletion,
+ResetBase, network reset, service start/stop, policy application, security change,
+forced process termination or reboot was added. TCP/IP/service/policy BAT effects
+remain outside the automatic scope because their changes need a specific problem
+and separate review/consent. WMIC and hardcoded C: CHKDSK were not copied. General
+Temp/browser/cache cleanup remains in the existing previewed Cleanup workflow.
+
+Release build has zero warnings/errors. Focused maintenance/repair/source,
+protected owned-journal and offscreen UI scope passed 75/75 with zero skips.
+Tests cover the 11-tool bound, readonly mode, restart/busy preflight and transitions,
+pre-effect persistence failure, active-cleanup cancellation, remaining cleanup
+recommendations, failed final integrity, bounded history and all five VI/EN frame
+sizes. Explicit per-mode task allowlists reject unrelated cleanup tasks; a saved
+integrity-success/maintenance-pending receipt reopens as unverified rather than
+reviving an older success. Evidence is artifacts/windows-maintenance-build-04.log
+and artifacts/windows-maintenance-focused-03.log with matching test-results TRX.
+Earlier 68/74-case focused runs also passed; no failure or test was hidden.
+No real Windows servicing/cleanup/settings/security change or performance trial
+was run. Installed/UAC/reboot/disconnect behavior and actual CPU/RAM/I/O/efficacy
+remain unqualified. Stable 1.0.0 payload, installer and public releases are unchanged.
+
 ## Repair source fallback and actionable conclusions · 06/12/2026
 
 Owner approves the two follow-ups while preserving the one-primary-button goal.
