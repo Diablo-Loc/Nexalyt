@@ -118,13 +118,24 @@ public sealed class PerformanceTuningLayoutTests
                 foreach (var frame in Frames)
                 {
                     using var model = SuppliedModel(); var view = CreateView(model);
-                    var navigation = Named<ComboBox>(view, "Navigation");
+                    var navigation = Named<ListBox>(view, "Navigation");
                     view.ShowRecoverySection(); Assert.AreEqual(2, navigation.SelectedIndex);
                     for (var section = 0; section < 3; section++)
                     {
                         navigation.SelectedIndex = section; Arrange(view, frame); Localize(view); Arrange(view, frame);
                         Assert.AreEqual(section, Named<TabControl>(view, "TuningSections").SelectedIndex);
                         AssertFits(view, $"{locale}, {frame}, section={section}");
+                        if (locale == "vi" && frame.Width == 1100)
+                        {
+                            var image = new System.Windows.Media.Imaging.RenderTargetBitmap(1100, 700, 96, 96, PixelFormats.Pbgra32);
+                            image.Render(view);
+                            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                            var root = System.IO.Path.Combine(ConfigurationValidationTests.FindRoot(), "artifacts", "tuning-ui");
+                            System.IO.Directory.CreateDirectory(root);
+                            using var file = System.IO.File.Create(System.IO.Path.Combine(root, $"section-{section}.png"));
+                            encoder.Save(file);
+                        }
                     }
                     navigation.SelectedIndex = 1; model.PowerOperation = 1;
                     model.PowerSetting = PowerPlanTools.Setting("cpu-boost-ac"); Arrange(view, frame); Localize(view); Arrange(view, frame);

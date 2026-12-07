@@ -48,7 +48,8 @@ public partial class PerformanceTuningView : UserControl
             if (!Navigation.Items.Cast<string>().SequenceEqual(labels))
             { _ready = false; Navigation.ItemsSource = labels; Navigation.SelectedIndex = Math.Clamp(TuningSections.SelectedIndex, 0, 2); _ready = true; }
             var source = _model.VisibleTweakRows;
-            var rows = Math.Clamp((int)Math.Floor((Math.Max(62, TweakTable.ActualHeight) - 28) / 34), 1, 40);
+            TweakTable.RowHeight = ActualHeight < 380 ? 34 : 44;
+            var rows = Math.Clamp((int)Math.Floor((Math.Max(62, TweakTable.ActualHeight) - 28) / TweakTable.RowHeight), 1, 40);
             if (rows != _rows && _model.TweakSelected is { } selected)
             { var index = source.ToList().IndexOf(selected); if (index >= 0) { _page = index / rows; } }
             _rows = rows; _page = Math.Clamp(_page, 0, Math.Max(0, (source.Count - 1) / _rows));
@@ -57,6 +58,7 @@ public partial class PerformanceTuningView : UserControl
             TweakTable.SelectedItem = page.Contains(_model.TweakSelected) ? _model.TweakSelected : null;
             TweakPageLabel.Text = source.Count == 0 ? T("Chưa có mục") : $"{_page + 1} / {Math.Max(1, (source.Count + _rows - 1) / _rows)} · {source.Count}";
             TweakBack.IsEnabled = _page > 0; TweakNext.IsEnabled = (_page + 1) * _rows < source.Count;
+            PowerPlanLabel.Visibility = PowerActionLabel.Visibility = ActualHeight < 380 ? Visibility.Collapsed : Visibility.Visible;
             PowerEditor.Visibility = _model.PowerOperation == 1 ? Visibility.Visible : Visibility.Collapsed;
             PowerChoice.Visibility = _model.PowerChoices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             PowerNumeric.Visibility = _model.PowerChoices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
