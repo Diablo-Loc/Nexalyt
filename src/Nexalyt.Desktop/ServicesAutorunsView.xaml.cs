@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -24,7 +25,17 @@ public partial class ServicesAutorunsView : UserControl
     private void ShowServiceProfile(object sender, RoutedEventArgs args) => ServiceProfilePopup.IsOpen = !ServiceProfilePopup.IsOpen;
     private void ShowServiceRecovery(object sender, RoutedEventArgs args) => ServiceRecoveryPopup.IsOpen = !ServiceRecoveryPopup.IsOpen;
     private void ShowTaskRecovery(object sender, RoutedEventArgs args) => TaskRecoveryPopup.IsOpen = !TaskRecoveryPopup.IsOpen;
-    internal ServicesAutorunsView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += async (_, _) => await LoadSectionAsync(); }
+    internal ServicesAutorunsView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += async (_, _) =>
+        {
+            _model.PropertyChanged -= AvailabilityChanged;
+            _model.PropertyChanged += AvailabilityChanged;
+            await LoadSectionAsync();
+        };
+        Unloaded += (_, _) => _model.PropertyChanged -= AvailabilityChanged; }
+    private async void AvailabilityChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(MaintenanceViewModel.CanManage) && _model.CanManage) { await LoadSectionAsync(); }
+    }
     private async void ReadServices(object sender, RoutedEventArgs e) => await _model.ReadServicesAsync();
     private async void ProfileChanged(object sender, SelectionChangedEventArgs e) { if (_model is not null && _model.CanManage) { await _model.LoadServiceProfileAsync(); } }
     private void AddProfile(object sender, RoutedEventArgs e) => _model.AddProfileService();

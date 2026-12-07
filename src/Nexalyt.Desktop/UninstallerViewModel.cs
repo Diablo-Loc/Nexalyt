@@ -67,7 +67,8 @@ internal sealed partial class MaintenanceViewModel
     public IReadOnlyList<StorageEntry> UninstallFiles => _uninstallReview?.Files ?? [];
     public IReadOnlyList<StorageEntry> UninstallFolders => _uninstallReview?.After?.Directories ?? [];
     public IReadOnlyList<RegistryResidue> UninstallRegistry => _uninstallReview?.Registrations ?? [];
-    public bool CanUninstallRegistry => CanManage && _journalAvailable && UninstallRegistry.Any(r => r.Eligible);
+    public bool CanUninstallRegistry => CanManage && _journalAvailable && UninstallRegistry.Count(row => row.Selected && row.Eligible) == 1;
+    public string UninstallReviewLabel => _uninstallBaseline is { } baseline ? "Kiểm tra phần dư · " + baseline.App.Name : "Kiểm tra sau gỡ";
     public bool CanRestoreUninstallRegistry => CanManage && _journalAvailable && UninstallRegistryRestore is not null;
     private DeepRegistryReceipt? _uninstallRecovery;
     public IReadOnlyList<DeepRegistryReceipt> UninstallRecoveries => DeepRegistry.Recoveries(History.ToArray());
@@ -93,7 +94,7 @@ internal sealed partial class MaintenanceViewModel
     public bool CanUninstallCancel => _uninstallScanning && _scan is { IsCancellationRequested: false };
     private void UninstallNotify()
     {
-        foreach (var name in new[] { nameof(CanRestoreUninstallFile), nameof(UninstallRecoveries), nameof(UninstallRecovery), nameof(UninstallStatus), nameof(UninstallScope), nameof(UninstallTrackedName), nameof(UninstallSelectedDetails), nameof(UninstallFiles), nameof(UninstallFolders), nameof(UninstallRegistry), nameof(UninstallEvidence), nameof(UninstallRegistryCoverage), nameof(CanUninstallPrepare), nameof(CanUninstallOpen), nameof(CanUninstallReview), nameof(CanUninstallDelete), nameof(CanUninstallCancel), nameof(CanUninstallRegistry), nameof(CanRestoreUninstallRegistry) }) { Changed(name); }
+        foreach (var name in new[] { nameof(CanRestoreUninstallFile), nameof(UninstallRecoveries), nameof(UninstallRecovery), nameof(UninstallStatus), nameof(UninstallScope), nameof(UninstallTrackedName), nameof(UninstallReviewLabel), nameof(UninstallSelectedDetails), nameof(UninstallFiles), nameof(UninstallFolders), nameof(UninstallRegistry), nameof(UninstallEvidence), nameof(UninstallRegistryCoverage), nameof(CanUninstallPrepare), nameof(CanUninstallOpen), nameof(CanUninstallReview), nameof(CanUninstallDelete), nameof(CanUninstallCancel), nameof(CanUninstallRegistry), nameof(CanRestoreUninstallRegistry) }) { Changed(name); }
     }
     internal async Task ReadUninstallAppsAsync()
     {

@@ -55,6 +55,7 @@ public partial class DeepStorageView : UserControl
     }
     // Bounded presentation of the existing retained scan result; no extra traversal or collector.
     private IReadOnlyList<StorageEntry> _storageRows = [];
+    private StorageScanResult? _chartedSnapshot;
     private static readonly string[] MapColors = ["#6434C8", "#125DB8", "#008D9F", "#997012", "#17784D", "#375267"];
     private void StorageLayoutChanged(object sender, SizeChangedEventArgs args)
     {
@@ -76,7 +77,10 @@ public partial class DeepStorageView : UserControl
     {
         _storagePlan = null; StorageDeleteButton.IsEnabled = false;
         var selected = _storageRows.Where(r => r.Selected && r.CanSelect).ToArray();
-        StorageSelected.Text = selected.Length == 0 ? "Chưa chọn tệp" : $"Đã chọn {selected.Length} tệp · {MaintenanceInspection.Size(selected.Sum(r => r.Bytes))}";
+        var temp = selected.Count(row => row.Category is "Safe" or "Recommended");
+        var manual = selected.Length - temp;
+        StorageSelected.Text = selected.Length == 0 ? "Chưa chọn tệp" :
+            $"{temp} ứng viên Temp · {manual} tệp tự chọn · {MaintenanceInspection.Size(selected.Sum(row => row.Bytes))}";
     }
     private void RefreshStoragePresentation()
     {
@@ -86,7 +90,13 @@ public partial class DeepStorageView : UserControl
 
         UpdateStorageTable();
 
-        RefreshStorageSelection(); DrawStorageRing(); DrawStorageMap();
+        RefreshStorageSelection();
+        if (StorageRing.Children.Count == 0 || !ReferenceEquals(_chartedSnapshot, _model.DeepVisualSnapshot))
+        {
+            _chartedSnapshot = _model.DeepVisualSnapshot;
+            DrawStorageRing();
+            DrawStorageMap();
+        }
     }
     private static TextBlock ChartText(string text, double size = 12) => new() { Text = text, FontSize = size, Foreground = Brushes.LightSteelBlue, TextWrapping = TextWrapping.Wrap };
     private void DrawStorageRing()
@@ -310,7 +320,7 @@ public partial class DeepStorageView : UserControl
         else
         {
             var cutoff = (scan?.At ?? DateTimeOffset.UtcNow).AddDays(-30);
-            var files = _storageTree.Values.Where(r => !r.Directory && r.HasMeasurement && (_model.DeepCategory == "Tất cả" || r.Category == _model.DeepCategory) && (query.Length == 0 || r.Path.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            var files = (scan?.Files ?? []).Select(entry => new StorageDisplayRow(entry.Path, entry, scan!.Bytes)).Where(r => !r.Directory && r.HasMeasurement && (_model.DeepCategory == "Tất cả" || r.Category == _model.DeepCategory) && (query.Length == 0 || r.Path.Contains(query, StringComparison.OrdinalIgnoreCase)))
                 .Where(r => _storageFilter switch { "large" => r.Bytes >= 1024L * 1024 * 1024, "old" => r.Modified <= cutoff, "temp" => r.Category is "Safe" or "Recommended", _ => true });
             foreach (var row in Order(files)) { row.Depth = 0; visible.Add(row); }
         }
@@ -341,7 +351,7 @@ public sealed class StorageCategoryConverter : IValueConverter
 {
     public bool Labels { get; set; }
     public bool Icons { get; set; }
-    internal static string Label(string category) => category switch { "Protected" => "Được bảo vệ", "Recommended" => "Ứng viên Temp", "Safe" => "Temp cần xem", "Context" => "Chưa đo tổng", _ => "Cần xem lại" };
+    internal static string Label(string category) => category switch { "Protected" => "Được bảo vệ", "Recommended" => "Ứng viên Temp", "Safe" => "Temp cần xem", "Context" => "Chưa đo tổng", _ => "Tệp tự chọn" };
     internal static Brush Brush(string category) => (Brush)new BrushConverter().ConvertFromString(category switch { "Protected" => "#A23E55", "Recommended" => "#087B69", "Safe" => "#187C90", "Context" => "#3A5369", _ => "#A07A25" })!;
     internal static Geometry Symbol(string category) => Geometry.Parse(category switch
     {

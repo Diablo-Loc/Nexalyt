@@ -7,6 +7,33 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class DeepStorageTests
 {
+    [STATestMethod]
+    public void FileFilterKeepsRetainedFilesBeyondTheTreeLimitAndPreservesSelection()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel();
+        var files = Enumerable.Range(0, 100).Select(index => new StorageEntry(
+            @"C:\Fixture\" + string.Join("\\", Enumerable.Range(0, 60).Select(level => $"branch{index}_{level}")) + "\\data.bin",
+            false, 2048, DateTimeOffset.UtcNow, new("Review", "Supplied personal file", true))).ToArray();
+        files[^1].Selected = true;
+        var snapshot = new StorageScanResult(DateTimeOffset.UtcNow, [@"C:\Fixture"], files, [],
+            100, 100, 204800, 0, false, false, "", TimeSpan.Zero, []);
+        typeof(MaintenanceViewModel).GetField("_deepResult", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, snapshot);
+        var view = new DeepStorageView(model);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(DeepStorageView).GetField("_storageFilter", flags)!.SetValue(view, "files");
+        typeof(DeepStorageView).GetMethod("RefreshStoragePresentation", flags)!.Invoke(view, null);
+        var table = (System.Windows.Controls.DataGrid)view.FindName("DeepStorageViewTable1");
+        Assert.AreEqual(100, table.Items.Count);
+        Assert.IsTrue(table.Items.Cast<StorageDisplayRow>().Single(row => row.Path == files[^1].Path).Selected);
+        Assert.IsTrue((bool)typeof(DeepStorageView).GetField("_storageTreeTruncated", flags)!.GetValue(view)!);
+        var ring = (System.Windows.Controls.Panel)view.FindName("StorageRing");
+        var chart = ring.Children[0];
+        model.DeepSearch = "data.bin";
+        typeof(DeepStorageView).GetMethod("RefreshStoragePresentation", flags)!.Invoke(view, null);
+        Assert.AreSame(chart, ring.Children[0]);
+        Assert.IsTrue(files[^1].Selected);
+    }
     [TestMethod]
     public void FolderNavigationRejectsNetworkMissingAndAmbiguousSourcesWithoutLaunchingAnything()
     {

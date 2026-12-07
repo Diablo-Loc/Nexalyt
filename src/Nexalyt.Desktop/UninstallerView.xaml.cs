@@ -46,12 +46,28 @@ public partial class UninstallerView : UserControl
     private void ShowResidue(object sender, RoutedEventArgs args) { ApplicationsPane.Visibility = Visibility.Collapsed; ResiduePane.Visibility = Visibility.Visible; ResidueChoice.IsChecked = true; }
     private void ShowRecovery(object sender, RoutedEventArgs args) => RecoveryPopup.IsOpen = !RecoveryPopup.IsOpen;
     private void ShowDetails(object sender, RoutedEventArgs args) => UninstallDetailPopup.IsOpen = !UninstallDetailPopup.IsOpen;
+    private RegistryResidue[] _observedResidues = [];
+    private void ObserveResidueSelection()
+    {
+        foreach (var row in _observedResidues) { row.PropertyChanged -= ResidueSelectionChanged; }
+        _observedResidues = _model.UninstallRegistry.ToArray();
+        foreach (var row in _observedResidues) { row.PropertyChanged += ResidueSelectionChanged; }
+    }
+    private void ResidueSelectionChanged(object? sender, PropertyChangedEventArgs args) =>
+        System.Windows.Data.BindingOperations.GetBindingExpressionBase(RegistryPreviewButton, IsEnabledProperty)?.UpdateTarget();
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MaintenanceViewModel.CanManage) && IsLoaded && _model.CanManage && !_loadedApps)
+        {
+            _loadedApps = true;
+            _ = _model.ReadUninstallAppsAsync();
+        }
+        if (args.PropertyName == nameof(MaintenanceViewModel.UninstallRegistry)) { ObserveResidueSelection(); }
         if (args.PropertyName is nameof(MaintenanceViewModel.UninstallApps) or nameof(MaintenanceViewModel.UninstallStatus)) { UpdateEmptyState(); }
     }
     private void UpdateEmptyState()
     {
+        ObserveResidueSelection();
         AppEmptyText.Visibility = _model.UninstallApps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         AppEmptyText.Text = !_loadedApps ? "Tải danh sách để xem ứng dụng." : string.IsNullOrWhiteSpace(_model.UninstallSearch) ? "Chưa có mục để hiển thị. Xem trạng thái bên dưới hoặc bấm Làm mới." : "Không có ứng dụng khớp tìm kiếm.";
     }
@@ -71,7 +87,12 @@ public partial class UninstallerView : UserControl
             if (!_loadedApps && _model.CanManage) { _loadedApps = true; await _model.ReadUninstallAppsAsync(); }
             UpdateEmptyState();
         };
-        Unloaded += (_, _) => _model.PropertyChanged -= ModelChanged;
+        Unloaded += (_, _) =>
+        {
+            _model.PropertyChanged -= ModelChanged;
+            foreach (var row in _observedResidues) { row.PropertyChanged -= ResidueSelectionChanged; }
+            _observedResidues = [];
+        };
     }
     private async void ReadApps(object sender, RoutedEventArgs e) { _loadedApps = true; await _model.ReadUninstallAppsAsync(); UpdateEmptyState(); }
     private async void Prepare(object sender, RoutedEventArgs e) => await _model.PrepareUninstallAsync();

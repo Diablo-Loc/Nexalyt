@@ -1,5 +1,21 @@
 # Nexalyt — current progress
 
+## Advanced optimization usability corrections · 07/12/2026
+
+Retained-file filters now use the scan's file list independently of the 4096-node
+tree limit. Charts retain their children during search; selection distinguishes
+Temp candidates from manually selected user files. Scope/deletion guards stay in
+the existing executors. Background-app editing no longer links to uninstall.
+Post-uninstall review names the tracked app; Registry preview requires exactly
+one eligible selection. Busy first-load views retry inventory admission when idle.
+The shared refresh shortcut now names its Windows Refresh destination.
+
+advanced-ux-build05: zero warnings/errors. advanced-ux02: 59/59 related cases,
+zero failed/skipped. Includes supplied scan beyond tree limit and stable charts
+and selection. The real power-plan case is explicitly excluded. Initial test
+expected sorted files in input order; corrected to match by path. Runtime UI,
+real uninstall, services/tasks and Windows changes were not exercised.
+
 ## Maintenance handoff to advanced optimization · 07/12/2026
 
 Closing the scope panel during navigation now restores the underlying workspace
