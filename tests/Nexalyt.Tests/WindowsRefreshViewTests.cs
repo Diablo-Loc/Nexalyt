@@ -81,6 +81,56 @@ public sealed class WindowsRefreshViewTests
             view.Model.Dispose(); UiText.SetLanguage(language);
         }
     }
+    [STATestMethod]
+    public void ActiveStepMotionTracksReportedWorkAndStopsWithItsRow()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        IProgress<RefreshProgress>? progress = null;
+        var completion = new TaskCompletionSource<RefreshResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var view = new WindowsRefreshView(() => null, (updates, _) => { progress = updates; return completion.Task; });
+        var run = view.Model.RunAsync();
+        var list = (ItemsControl)view.FindName("StepList");
+        var size = new Size(1100, 560);
+        void Layout()
+        {
+            view.Measure(size);
+            view.Arrange(new Rect(size));
+            view.UpdateLayout();
+            view.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        }
+        try
+        {
+            progress!.Report(new(1, "Running", "Supplied component check"));
+            Layout();
+            var row = (ContentPresenter)list.ItemContainerGenerator.ContainerFromIndex(1);
+            var arc = (System.Windows.Shapes.Path)list.ItemTemplate.FindName("ActiveArc", row);
+            Assert.AreEqual(Visibility.Collapsed, arc.Visibility);
+            StringAssert.Contains(view.Model.Activity, "2/4");
+            view.SetRunningMotion(true);
+            Layout();
+            Assert.AreEqual(Visibility.Visible, arc.Visibility);
+            Assert.IsTrue(arc.RenderTransform.HasAnimatedProperties);
+            view.SetRunningMotion(false);
+            Layout();
+            Assert.AreEqual(Visibility.Collapsed, arc.Visibility);
+            Assert.IsFalse(arc.RenderTransform.HasAnimatedProperties);
+            Assert.IsTrue(view.Model.Steps[1].IsRunning);
+            view.SetRunningMotion(true);
+            progress.Report(new(1, "Completed", "Supplied result"));
+            progress.Report(new(2, "Running", "Supplied file check"));
+            Layout();
+            Assert.AreEqual(Visibility.Collapsed, arc.Visibility);
+            Assert.IsFalse(arc.RenderTransform.HasAnimatedProperties);
+            StringAssert.Contains(view.Model.Activity, "3/4");
+        }
+        finally
+        {
+            completion.SetResult(Healthy());
+            ProductExperienceTests.PumpFixtureTask(run);
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            view.Model.Dispose();
+        }
+    }
     private static RefreshResult Healthy() => new(Guid.NewGuid(), "Completed", false, false,
         [new(0, "Completed", "Authorized fixed Windows integrity check and conditional repair."), new(1, "Completed", "Component store passed initial scan."),
          new(2, "Completed", "Protected files passed initial verification."), new(3, "Skipped", "Both integrity checks passed without repair.")]);

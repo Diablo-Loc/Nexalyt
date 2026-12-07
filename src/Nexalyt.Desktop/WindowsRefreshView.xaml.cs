@@ -14,6 +14,10 @@ public partial class WindowsRefreshView : UserControl
 {
     internal WindowsRefreshViewModel Model { get; }
     internal bool IsBusy => Model.IsBusy;
+    private static readonly DependencyPropertyKey MotionEnabledKey = DependencyProperty.RegisterReadOnly(
+        nameof(MotionEnabled), typeof(bool), typeof(WindowsRefreshView), new PropertyMetadata(false));
+    public static readonly DependencyProperty MotionEnabledProperty = MotionEnabledKey.DependencyProperty;
+    public bool MotionEnabled => (bool)GetValue(MotionEnabledProperty);
     private readonly DispatcherTimer _clock;
     private readonly MaintenanceTextPages _reader = new();
     private bool _historyRead;
@@ -54,6 +58,8 @@ public partial class WindowsRefreshView : UserControl
         _hostWindow = Window.GetWindow(this);
         if (_hostWindow is not null) { _hostWindow.StateChanged += HostStateChanged; }
         Model.RefreshLanguage(); UpdatePlanLabels();
+        SystemParameters.StaticPropertyChanged -= SystemMotionChanged;
+        SystemParameters.StaticPropertyChanged += SystemMotionChanged;
         RefreshLayout(); UpdateMotion();
         // Offscreen controls and supplied-runner fixtures never inspect account history.
         if (_historyRead || !_loadHistory || Window.GetWindow(this) is null) { return; }
@@ -69,6 +75,7 @@ public partial class WindowsRefreshView : UserControl
         Model.PropertyChanged -= ModelChanged;
         UiText.Instance.PropertyChanged -= LanguageChanged; AppPreferences.Changed -= PreferencesChanged;
         if (_hostWindow is not null) { _hostWindow.StateChanged -= HostStateChanged; _hostWindow = null; }
+        SystemParameters.StaticPropertyChanged -= SystemMotionChanged;
         StopMotion(); _clock.Stop();
         if (_recoveryReview) { _recoveryReview = false; DetailsOverlay.Visibility = Visibility.Collapsed; Workspace.IsEnabled = true; }
     }
@@ -101,23 +108,42 @@ public partial class WindowsRefreshView : UserControl
             UpdateOverlayLabels(); RefreshDetails();
         }
     }
+    private void SystemMotionChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) { UpdateMotion(); }
+    }
     private void PreferencesChanged() => UpdateMotion();
     private void HostStateChanged(object? sender, EventArgs args) => UpdateMotion();
     private void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs args) => UpdateMotion();
     private void UpdateMotion()
     {
         if (_clock is null) { return; }
+        if (!IsVisible || !Workspace.IsEnabled || _hostWindow?.WindowState == WindowState.Minimized || !Model.IsBusy)
+        {
+            StopMotion();
+            _clock.Stop();
+            return;
+        }
+        _clock.Start();
+        SetRunningMotion(SystemParameters.ClientAreaAnimation && AppPreferences.Current.Performance != "economy");
+    }
+    internal void SetRunningMotion(bool animate)
+    {
         StopMotion();
-        if (!IsVisible || _hostWindow?.WindowState == WindowState.Minimized || !Model.IsBusy) { _clock.Stop(); return; }
-        _clock.Start(); ScanArt.Visibility = Visibility.Visible;
-        if (!SystemParameters.ClientAreaAnimation || AppPreferences.Current.Performance == "economy")
-        { SweepPosition.Y = SweepLinePosition.Y = 34; return; }
+        ScanArt.Visibility = Visibility.Visible;
+        if (!animate)
+        {
+            SweepPosition.Y = SweepLinePosition.Y = 34;
+            return;
+        }
+        SetValue(MotionEnabledKey, true);
         var animation = new DoubleAnimation(0, 62, TimeSpan.FromSeconds(1.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
         SweepPosition.BeginAnimation(TranslateTransform.YProperty, animation);
         SweepLinePosition.BeginAnimation(TranslateTransform.YProperty, animation);
     }
     private void StopMotion()
     {
+        SetValue(MotionEnabledKey, false);
         SweepPosition.BeginAnimation(TranslateTransform.YProperty, null);
         SweepLinePosition.BeginAnimation(TranslateTransform.YProperty, null);
         ScanArt.Visibility = Visibility.Collapsed;

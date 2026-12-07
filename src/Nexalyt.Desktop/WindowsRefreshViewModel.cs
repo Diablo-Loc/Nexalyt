@@ -58,7 +58,9 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     public string Scope => _result?.RestartRequired == true || IsBusy && _verificationMode ?
         Local("Kiểm tra lại Windows và trạng thái bảo trì.", "Recheck Windows and maintenance status.") :
         _compact ? Local("Sửa Windows, dọn thành phần thay thế.", "Repair Windows. Clean replaced components.") : Local("Kiểm tra, tự sửa Windows và dọn thành phần thay thế khi đủ điều kiện. Giữ ứng dụng và tệp cá nhân.", "Check and repair Windows, then clean replaced components when eligible. Keep your apps and personal files.");
-    public string Activity => Local("Hoạt động", "Activity");
+    public string Activity => IsBusy && Steps.LastOrDefault(step => step.IsRunning) is { } current
+        ? $"{Local("Bước", "Step")} {current.Index + 1}/{Steps.Count}"
+        : Local("Hoạt động", "Activity");
     public string DetailsLabel => Local("Chi tiết", "Details");
     public string CloseLabel => Local("Quay lại", "Back");
     public string ButtonLabel => IsBusy ? Text("Đang thực hiện…", "Working…") :
@@ -192,7 +194,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         Steps[progress.Step].Update(progress.State, progress.Detail, progress.Task);
         _latest.RemoveAll(item => item.Step == progress.Step && item.Task == progress.Task);
         _latest.Add(progress with { Detail = progress.Detail[..Math.Min(progress.Detail.Length, 48000)] });
-        Changed(nameof(Headline)); Changed(nameof(HasDetails));
+        Changed(nameof(Activity)); Changed(nameof(Headline)); Changed(nameof(HasDetails));
     }
     internal string Details => FollowthroughDetails + (_result?.Maintenance is { } maintenance ? MaintenanceSummary(maintenance) + "\n" + maintenance.State + "\n" + maintenance.Detail + "\n\n" : "") + (_result?.State == "Completed" ? Text("Thành phần và tệp Windows đã qua kiểm tra trong phạm vi lượt này. Độ mượt của máy cần đối chiếu thao tác thực tế.",
         "Windows components and protected files passed this run's checks. Responsiveness still needs to be assessed with the actual task.") + "\n\n" : "") + string.Join("\n\n", _latest.Select(item => $"{Steps[item.Step].Title}\n{item.State}\n{item.Detail}")) +
@@ -273,6 +275,7 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
         2 => WindowsRefreshViewModel.Text("Tệp hệ thống", "System files"),
         _ => WindowsRefreshViewModel.Text("Kiểm tra lại", "Verification")
     };
+    public bool IsRunning => State == "Running";
     public string Glyph => State switch { "Running" => "•", "Completed" => "✓", "Waiting" or "Pending" => "", "Skipped" => "–", _ => "!" };
     public string Color => State switch { "Running" => "#BA91FF", "Completed" => "#70D6B3", "Waiting" or "Pending" or "Skipped" => "#9AADC6", _ => "#E8B97A" };
     public string Description => Detail switch
@@ -343,5 +346,5 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
     internal void Update(string state, string detail, WindowsRepairTask? task)
     { State = state; Detail = detail; Task = task; RefreshLanguage(); }
     internal void RefreshLanguage()
-    { foreach (var name in new[] { nameof(Title), nameof(Glyph), nameof(Color), nameof(Description) }) { PropertyChanged?.Invoke(this, new(name)); } }
+    { foreach (var name in new[] { nameof(Title), nameof(IsRunning), nameof(Glyph), nameof(Color), nameof(Description) }) { PropertyChanged?.Invoke(this, new(name)); } }
 }

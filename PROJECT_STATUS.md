@@ -1,5 +1,15 @@
 # Nexalyt — current progress
 
+## Windows Refresh activity display · 07/12/2026
+
+The activity header follows the reported step. An arc marks the running row and
+stops at completion. Reduced motion and economy mode retain the static indicator.
+Hidden, minimized or covered views stop their visual clocks. Release build04
+passed with zero warnings/errors. All 75 selected refresh/maintenance cases
+passed in refresh-motion03.trx, including the offscreen motion lifecycle.
+Feature development is frozen for review. Installed Product UAC, machine startup
+apply/restore and real servicing qualification below remain open.
+
 ## Whole maintenance audit and closeout limits · 07/12/2026
 
 Scope: all three System Maintenance sections, including command admission, progress,
