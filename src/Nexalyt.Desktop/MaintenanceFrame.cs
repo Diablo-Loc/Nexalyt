@@ -35,6 +35,7 @@ public partial class MaintenanceView
     }
     private void FrameModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MaintenanceViewModel.CanManage) && _model.CanManage && _appsReadWaiting) { QueueAppsRead(); }
         if (args.PropertyName is nameof(MaintenanceViewModel.StartupItems) or nameof(MaintenanceViewModel.InstalledApplications)) { _appsPage = 0; }
         if (args.PropertyName == nameof(MaintenanceViewModel.AutoExpertOptions) && ConfigOverlay.Visibility == Visibility.Visible) { UpdateConfigPage(); }
         QueueFrame();
@@ -92,12 +93,12 @@ public partial class MaintenanceView
             AppsActions.Orientation = Orientation.Horizontal;
             foreach (var button in AppsActions.Children.OfType<Button>()) { button.Margin = new Thickness(0, 0, 8, 0); }
             var columns = Math.Clamp((int)(AppsListHost.ActualWidth / 280), 1, 3);
-            var cardHeight = compactApps ? 66d : 172d;
+            var cardHeight = compactApps ? 66d : 128d;
             var cardRows = Math.Clamp((int)(AppsListHost.ActualHeight / cardHeight), 1, 4);
             _appsRows = columns * cardRows;
             StartupCards.Tag = InstalledAppCards.Tag = columns;
             StartupCards.FontSize = InstalledAppCards.FontSize = compactApps ? 12 : 13;
-            StartupCards.Height = InstalledAppCards.Height = Math.Min(AppsListHost.ActualHeight, cardRows * cardHeight);
+
             var query = AppsSearch.Text.Trim();
             var startupSource = installed ? Array.Empty<StartupItem>() : SortAppRows(_model.StartupItems.Where(row => !MaintenanceViewModel.IsStartupSourceIssue(row) && (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))),
                 row => _appsSortKey switch { "State" => UiText.Translate(row.State), "Publisher" => row.Publisher, _ => row.Name });
@@ -106,6 +107,9 @@ public partial class MaintenanceView
 
             var total = installed ? installedSource.Length : startupSource.Length;
             _appsPage = ClampPage(_appsPage, total, _appsRows);
+            var visibleCount = Math.Min(_appsRows, Math.Max(0, total - _appsPage * _appsRows));
+            var filledRows = Math.Max(1, (visibleCount + columns - 1) / columns);
+            StartupCards.Height = InstalledAppCards.Height = Math.Min(AppsListHost.ActualHeight, filledRows * cardHeight);
             if (installed)
             {
                 var rows = installedSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
@@ -191,7 +195,7 @@ public partial class MaintenanceView
     {
         _appsPage = 0; _appsSortKey = "Name"; _appsSortDescending = false;
         if (_frameReady) { AppsStartupChoice.IsChecked = AppsMode.SelectedIndex == 0; AppsInstalledChoice.IsChecked = AppsMode.SelectedIndex == 1; AppsSort.SelectedIndex = 0; }
-        QueueFrame();
+        QueueFrame(); QueueAppsRead();
     }
     private void AppSelectionChanged(object sender, SelectionChangedEventArgs args) { if (!_updatingPages) { QueueFrame(); } }
     private void CleanupToolChanged(object sender, SelectionChangedEventArgs args)
@@ -396,6 +400,7 @@ public sealed class MaintenanceValueText : System.Windows.Data.IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         var text = value as string ?? "";
+        if (parameter is "publisher" && string.IsNullOrWhiteSpace(text)) { return UiText.Translate("Chưa xác định"); }
         if (parameter is "monogram")
         {
             text = text.Trim(); if (text.Length == 0) { return "?"; }

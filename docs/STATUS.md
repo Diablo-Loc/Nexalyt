@@ -1,5 +1,17 @@
 # Nexalyt status
 
+## App cards · status/auto refresh · 07/12/2026
+
+Fixed the localized nested-content binding that emptied startup badges. Cards are
+shorter and short pages retain their real row height. Refresh is an icon; advanced
+tools use a clear three-dot menu. Opening/returning to the section or switching
+mode refreshes read-only inventory, with one shared task and no hidden polling or
+failure retry. No Computer Use or real Windows operations. Build05, 45 scoped tests
+and 3 final affected checks pass; source/tooling checks pass. New manual-review EXE:
+Desktop `bin/AppsAutoScanReview/Release/net10.0-windows/Nexalyt.exe`.
+See [maintenance plan](plans/maintenance-in-app-20261203.md) for the evidence scope.
+
+
 ## Apps & Startup · sample C · 07/12/2026
 
 Approved sample C is implemented as a responsive, paginated card grid, top search

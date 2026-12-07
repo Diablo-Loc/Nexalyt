@@ -20,7 +20,32 @@ public partial class MaintenanceView : UserControl
             contextDetails: () => _model.RefreshContextReport, sourceRunner: _model.RepairWindowsFromSourceAsync,
             followup: () => { if (RefreshBlockReason() is not null) { return; } if (_model.RefreshSuggestsCleanup) { Sections.SelectedIndex = 0; } else if (Window.GetWindow(this) is MainWindow main) { main.OpenSystemDiagnostics(); } },
             toolsOpen: () => ShowManualWindows(this, new RoutedEventArgs()), plannedRunner: _model.RunWindowsRefreshPlanAsync);
-        Loaded += LoadAutoScope; ConfigureFrame();
+        Loaded += LoadAutoScope; Loaded += (_, _) => QueueAppsRead(); ConfigureFrame();
+    }
+    private bool _appsReadQueued;
+    private bool _appsReadWaiting;
+    private Task? _appsEntryRead;
+    private void AppsVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
+    { if (args.NewValue is true) { QueueAppsRead(); } else { _appsReadWaiting = false; } }
+    private void QueueAppsRead()
+    {
+        if (!_frameReady || !IsLoaded || !AppsWorkspace.IsVisible || Sections.SelectedIndex != 1 || _appsReadQueued) { return; }
+        _appsReadQueued = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(async () =>
+        {
+            _appsReadQueued = false;
+            await ReadAppsForEntryAsync(IsLoaded && AppsWorkspace.IsVisible && Sections.SelectedIndex == 1, _model.ReadAppsAsync);
+        }));
+    }
+    // Coalesce the Loaded/visibility/mode notifications for one visible entry; no timer or retry loop.
+    // An explicit supplied reader tests this boundary without opening real inventory or a Window.
+    internal Task ReadAppsForEntryAsync(bool visible, Func<Task> read)
+    {
+        if (!visible || Window.GetWindow(this) is MainWindow { WaitingForMaintenanceClose: true }) { _appsReadWaiting = false; return Task.CompletedTask; }
+        if (_appsEntryRead is { IsCompleted: false }) { return _appsEntryRead; }
+        if (!_model.CanManage) { _appsReadWaiting = true; return Task.CompletedTask; }
+        _appsReadWaiting = false;
+        _appsEntryRead = read(); return _appsEntryRead;
     }
     private string? RefreshBlockReason() => !_model.CanManage ? "Một tác vụ bảo trì khác đang chạy." :
         Window.GetWindow(this) is MainWindow { WaitingForMaintenanceClose: true } ? "Nexalyt đang chờ đóng an toàn." :
@@ -118,7 +143,8 @@ public partial class MaintenanceView : UserControl
     private void OpenAdvancedStartup(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(2, true); } }
     private void CancelScan(object sender, RoutedEventArgs args) => _model.CancelScan();
     private void ShowHistory(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenMaintenanceHistory(); } }
-    private async void ReadApps(object sender, RoutedEventArgs args) => await _model.ReadAppsAsync();
+    private async void ReadApps(object sender, RoutedEventArgs args) =>
+        await ReadAppsForEntryAsync(IsLoaded && AppsWorkspace.IsVisible, _model.ReadAppsAsync);
     private async void ChangeStartup(object sender, RoutedEventArgs args) => await ConfirmStartupAsync(false);
     private async void RestoreStartup(object sender, RoutedEventArgs args) => await ConfirmStartupAsync(true);
     private async Task ConfirmStartupAsync(bool restore)
@@ -130,12 +156,18 @@ public partial class MaintenanceView : UserControl
     }
     private bool StartupAdmission(bool restore) => _model.CanChangeStartup && (!restore || _model.CanRestoreStartup) &&
         Window.GetWindow(this) is not MainWindow { WaitingForMaintenanceClose: true } && Window.GetWindow(this) is not MainWindow { HasActiveBenchmark: true };
-    private void AppsMoreChanged(object sender, SelectionChangedEventArgs args)
+    private void OpenAppsTools(object sender, RoutedEventArgs args)
     {
-        if (!_frameReady || AppsMore.SelectedIndex <= 0 || !_model.CanManage) { return; }
-        var choice = AppsMore.SelectedIndex; AppsMore.SelectedIndex = 0;
+        if (!_model.CanManage) { return; }
+        foreach (var item in AppsMoreButton.ContextMenu.Items.OfType<MenuItem>())
+        { item.Header = UiText.Translate(item.Tag is "1" ? "Khởi động nâng cao…" : "Danh sách gỡ ứng dụng…"); }
+        AppsMoreButton.ContextMenu.PlacementTarget = AppsMoreButton; AppsMoreButton.ContextMenu.IsOpen = true;
+    }
+    private void AppsToolChosen(object sender, RoutedEventArgs args)
+    {
+        if (!_model.CanManage || sender is not MenuItem { Tag: string tag } || !int.TryParse(tag, out var choice)) { return; }
         if (choice == 1) { OpenAdvancedStartup(sender, args); }
-        else if (Window.GetWindow(this) is MainWindow main) { _model.RequestUninstallSelection(null); main.OpenExpertTool(1); }
+        else if (choice == 2 && Window.GetWindow(this) is MainWindow main) { _model.RequestUninstallSelection(null); main.OpenExpertTool(1); }
     }
     private async void RunRepair(object sender, RoutedEventArgs args) => await ConfirmRepairAsync(_model.SelectedRepair);
     private async Task ConfirmRepairAsync(RepairChoice choice)

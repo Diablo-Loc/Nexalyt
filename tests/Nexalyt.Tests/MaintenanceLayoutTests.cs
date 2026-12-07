@@ -129,6 +129,56 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
+    public void StartupStatesRemainVisibleAfterLocalizationAndShortPagesDoNotStretchCards()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
+        try
+        {
+            foreach (var selectedLanguage in new[] { "vi", "en" })
+            {
+                UiText.SetLanguage(selectedLanguage); using var model = new MaintenanceViewModel();
+                var states = new[] { "Đang bật", "Đang tắt", "Windows quản lý · chưa xác minh trạng thái" };
+                var rows = states.Select((state, index) => new StartupItem("Fixture " + index, "Supplied", "No execution", "", state, null, false)).ToArray();
+                typeof(MaintenanceViewModel).GetProperty(nameof(model.StartupItems))!.SetValue(model, rows);
+                var view = CreateView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1; Named<ComboBox>(view, "AppsMode").SelectedIndex = 0;
+                Arrange(view, Frames[^1]);
+                foreach (var control in Descendants(view).OfType<FrameworkElement>().ToArray()) { UiText.Localize(control); }
+                Arrange(view, Frames[^1]);
+                var cards = Named<ListBox>(view, "StartupCards");
+                Assert.IsTrue(cards.ActualHeight <= 128.1, "Three entries on a wide viewport occupy one compact card row, not the whole available height.");
+                foreach (var item in Descendants(cards).OfType<ListBoxItem>())
+                {
+                    var row = (StartupItem)item.DataContext;
+                    var label = Descendants(item).OfType<TextBlock>().Single(text => text.Name == "StartupStateLabel");
+                    var expected = UiText.Translate(row.State == states[2] ? "Chưa xác minh" : row.State);
+                    Assert.AreEqual(expected, label.Text); Assert.IsTrue(label.ActualWidth > 20);
+                    var publisher = Descendants(item).OfType<TextBlock>().Single(text => text.Name == "CardPublisher");
+                    Assert.AreEqual(UiText.Translate("Chưa xác định"), publisher.Text);
+                }
+                AssertFits(view, selectedLanguage + " localized startup states");
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
+    [STATestMethod]
+    public async Task AppEntryRefreshIsVisibleOnlyCoalescedAndFreshOnReentry()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var view = CreateView(model); var calls = 0;
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task Read() { calls++; return pending.Task; }
+        await view.ReadAppsForEntryAsync(false, Read); Assert.AreEqual(0, calls);
+        var first = view.ReadAppsForEntryAsync(true, Read); var duplicate = view.ReadAppsForEntryAsync(true, Read);
+        Assert.AreSame(first, duplicate); Assert.AreEqual(1, calls);
+        pending.SetResult(); await first;
+        await view.ReadAppsForEntryAsync(true, () => { calls++; return Task.CompletedTask; }); Assert.AreEqual(2, calls);
+        Invoke(model, "SetBusy", true);
+        await view.ReadAppsForEntryAsync(true, () => { calls++; return Task.CompletedTask; }); Assert.AreEqual(2, calls);
+        Invoke(model, "SetBusy", false);
+    }
+
+    [STATestMethod]
     public void AppWorkspaceUsesCardsAndTopSearchWithSelectedActionsBelow()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
@@ -229,7 +279,8 @@ public sealed class MaintenanceLayoutTests
                     using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
                     Named<TabControl>(view, "Sections").SelectedIndex = 1; Arrange(view, frame);
                     Assert.AreEqual(2, Named<ComboBox>(view, "AppsMode").Items.Count);
-                    Assert.AreEqual(3, Named<ComboBox>(view, "AppsMore").Items.Count);
+                    Assert.AreEqual(2, Named<Button>(view, "AppsMoreButton").ContextMenu.Items.Count);
+                    Assert.IsInstanceOfType<System.Windows.Shapes.Path>(Named<Button>(view, "AppsReload").Content);
                     for (var mode = 0; mode < 2; mode++)
                     {
                         Named<ComboBox>(view, "AppsMode").SelectedIndex = mode; Arrange(view, frame);

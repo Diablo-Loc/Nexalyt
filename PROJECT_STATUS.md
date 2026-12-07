@@ -1,5 +1,35 @@
 # Nexalyt — current progress
 
+## App-card status and entry refresh correction · 07/12/2026
+
+The owner screenshot exposed empty startup badges and inflated short pages. The
+nested ContentControl bound to the entire StartupItem was localized as string
+content; its nested State binding then lost the structured item. Startup cards
+now bind state directly in their own template. Regression checks localize visible
+cards in VI/EN and assert on/off/unknown labels and missing-publisher fallback.
+Cards are 128 DIP (66 compact) and page height follows the actual visible row count,
+so fewer items do not stretch to fill unused space. Version footer is explicit.
+
+Refresh is an accessible icon button. The clipped 48DIP ComboBox is replaced by a
+three-dot button with localized in-app advanced-tool menu. No tools are removed.
+Loaded/visible section entry, parent-tab return and mode switches request fresh
+read-only inventory. Queued notifications and manual refresh share one task; an
+entry blocked by another maintenance job waits until available while still visible.
+Leaving the tab clears that waiting intent. No hidden polling or automatic retry
+after a failed read; existing partial/stale data and action guards remain intact.
+
+No Computer Use, application launch, real inventory invocation, startup/uninstall/
+cleanup/Windows change, installer, push or release was performed by the agent.
+Fixtures supply readers explicitly; the inspected WPF PNG is rendered offscreen,
+not a desktop capture. Artifact receipts: apps-autoscan-build05 (zero warnings/
+errors), apps-autoscan-focus04 (45/45), apps-autoscan-final05 (3/3 affected flows
+after final refresh coalescing), apps-autoscan-repository/tooling (430 source files,
+42 boundary and 8 lifecycle fixtures). This is scoped validation, not a new full
+release/runtime qualification. Manual review build:
+`src/Nexalyt.Desktop/bin/AppsAutoScanReview/Release/net10.0-windows/Nexalyt.exe`.
+Existing running/installed binaries are unchanged.
+
+
 ## Apps & Startup · approved sample C card grid · 07/12/2026
 
 Owner selects mockup C and explicitly forbids Computer Use. The actual tab now
