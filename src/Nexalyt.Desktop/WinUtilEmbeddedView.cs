@@ -8,6 +8,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
 
 namespace Nexalyt.Desktop;
 
@@ -16,25 +18,45 @@ namespace Nexalyt.Desktop;
 internal sealed class WinUtilEmbeddedView : UserControl
 {
     internal const string Version = "26.11.13";
-    internal const string ScriptHash = "A41AE1C2ACD4E0F0509C1977C46989BF15AEE67CB04F9D95161FC271B2CFF161";
+    internal const string ScriptHash = "8DB6BADC4B161D872A26A737F08D8B949A9ED7FF8D196C89AF46B72FE019CDB1";
     private readonly MaintenanceViewModel _model;
     private readonly Grid _surface = new();
-    private readonly StackPanel _welcome = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 600 };
+    private readonly StackPanel _welcome = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 960, Margin = new Thickness(20) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 12, 0, 0) };
-    private readonly Button _open = new() { Content = "Mở WinUtil " + Version, Padding = new Thickness(20, 10, 20, 10), Margin = new Thickness(0, 16, 0, 0) };
+    private readonly UniformGrid _tools = new() { Columns = 2, Margin = new Thickness(-5, 14, -5, 12) };
     private bool _opening;
 
     internal WinUtilEmbeddedView(MaintenanceViewModel model)
     {
         _model = model;
-        _welcome.Children.Add(new TextBlock { Text = "Chris Titus Tech · WinUtil", FontSize = 24, Foreground = Brushes.White });
-        _welcome.Children.Add(new TextBlock { Text = "Install · Tweaks · Config · Updates · Win11ISO · AppX", Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap });
-        _welcome.Children.Add(new TextBlock { Text = "WinUtil yêu cầu UAC. Các thay đổi Windows được thực hiện theo lựa chọn trong công cụ gốc. Đóng WinUtil trước khi đóng Nexalyt.", Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap });
-        _welcome.Children.Add(_open);
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Nexalyt;component/Themes/Maintenance.xaml", UriKind.Relative) });
+        _welcome.Children.Add(new TextBlock { Text = "Công cụ Windows", FontSize = 24, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Maintenance.Text") });
+        _welcome.Children.Add(new TextBlock { Text = "Mở một khu vực, rồi chọn thao tác trong công cụ.", Foreground = (Brush)FindResource("Maintenance.Muted"), Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap });
+        var labels = new[] { ("Cài ứng dụng", "Install · Tìm, cài và cập nhật phần mềm", "\uE896"), ("Tinh chỉnh", "Tweaks · Chọn thay đổi theo nhu cầu", "\uE713"), ("Công cụ hệ thống", "Config · Tính năng và tiện ích Windows", "\uE90F"), ("Windows Update", "Updates · Quản lý chế độ cập nhật", "\uE895"), ("Tạo ISO Windows", "Win11ISO · Chuẩn bị bộ cài Windows 11", "\uE958"), ("Ứng dụng hệ thống", "AppX · Quản lý gói ứng dụng Windows", "\uE71D") };
+        for (var section = 0; section < labels.Length; section++)
+        {
+            var (title, description, glyph) = labels[section];
+            var content = new Grid();
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+            content.ColumnDefinitions.Add(new ColumnDefinition());
+            content.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 22, Foreground = (Brush)FindResource("Maintenance.Spectrum"), VerticalAlignment = VerticalAlignment.Center });
+            var text = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
+            text.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 15 });
+            text.Children.Add(new TextBlock { Text = description, Foreground = (Brush)FindResource("Maintenance.Muted"), FontSize = 12, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
+            Grid.SetColumn(text, 1);
+            content.Children.Add(text);
+            var button = new Button { Content = content, Tag = section, Style = (Style)FindResource("Maintenance.Button"), Margin = new Thickness(5), Padding = new Thickness(16, 14, 16, 14), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(button, title);
+            button.Click += Open;
+            _tools.Children.Add(button);
+        }
+        _welcome.Children.Add(_tools);
+        _welcome.Children.Add(new TextBlock { Text = "Cần xác nhận UAC khi mở. Các thao tác do bạn chọn trong WinUtil; đóng công cụ sau khi tác vụ hoàn tất.", Foreground = (Brush)FindResource("Maintenance.Muted"), TextWrapping = TextWrapping.Wrap });
+        _welcome.Children.Add(new TextBlock { Text = "Chris Titus Tech · WinUtil " + Version + " · MIT", Foreground = (Brush)FindResource("Maintenance.Muted"), FontSize = 11, Margin = new Thickness(0, 12, 0, 0) });
         _welcome.Children.Add(_status);
         _surface.Children.Add(_welcome);
         Content = _surface;
-        _open.Click += Open;
+        SizeChanged += (_, _) => _tools.Columns = ActualWidth < 620 ? 1 : 2;
     }
 
     internal static void VerifyScript(string path)
@@ -42,19 +64,6 @@ internal sealed class WinUtilEmbeddedView : UserControl
         using var file = File.OpenRead(path);
         if (!string.Equals(Convert.ToHexString(SHA256.HashData(file)), ScriptHash, StringComparison.Ordinal))
         { throw new IOException("WinUtil payload changed."); }
-    }
-
-    internal static ProcessStartInfo StartInfo(string script, nint handle, int parentId, long parentTicks)
-    {
-        if (handle == 0 || parentId <= 0 || parentTicks <= 0) { throw new ArgumentException("Invalid embedding identity."); }
-        var executable = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        var start = new ProcessStartInfo(executable) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(script)! };
-        foreach (var value in new[] { "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", script,
-            "-NexalytParentId", parentId.ToString(CultureInfo.InvariantCulture),
-            "-NexalytParentTicks", parentTicks.ToString(CultureInfo.InvariantCulture),
-            "-NexalytParentHandle", handle.ToInt64().ToString(CultureInfo.InvariantCulture) })
-        { start.ArgumentList.Add(value); }
-        return start;
     }
 
     internal string SessionStatus => _status.Text;
@@ -88,38 +97,42 @@ internal sealed class WinUtilEmbeddedView : UserControl
         if (!_model.CanManage || _opening) { return; }
         _opening = true;
         WinUtilWindowHost? host = null;
-        _open.IsEnabled = false;
+        _tools.IsEnabled = false;
         try
         {
-            // Both the script and all ancestors must be protected against replacement
-            // between integrity validation and the elevated child opening its file.
-            WindowsRepair.AssertInstalled(Path.Combine(AppContext.BaseDirectory, "Nexalyt.exe"));
             var script = Path.Combine(AppContext.BaseDirectory, "ThirdParty", "WinUtil", "winutil.nexalyt.ps1");
-            for (var path = script; path is not null && path.Length > 3; path = Path.GetDirectoryName(path))
-            {
-                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { throw new IOException("WinUtil package redirects a path."); }
-                WindowsRepair.ProtectedPath(path, Directory.Exists(path));
-            }
-            VerifyScript(script);
+            var bytes = WinUtilLaunchTransport.ReadPayload(script);
             host = new WinUtilWindowHost { Visibility = Visibility.Hidden };
             _surface.Children.Add(host);
             _surface.UpdateLayout();
             using var parent = Process.GetCurrentProcess();
-            var start = StartInfo(script, host.Handle, parent.Id, parent.StartTime.ToUniversalTime().Ticks);
+            var pipeName = Guid.NewGuid().ToString("N");
+            using var pipe = WinUtilLaunchTransport.CreatePipe(pipeName);
+            var section = (int)((Button)sender).Tag;
+            var start = WinUtilLaunchTransport.StartInfo(WinUtilLaunchTransport.Loader(pipeName, ScriptHash, host.Handle, parent.Id, parent.StartTime.ToUniversalTime().Ticks, section));
             await _model.RunEmbeddedWinUtilAsync(async () =>
             {
+                _status.Text = "Đang chờ xác nhận UAC…";
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
                 using var child = Process.Start(start) ?? throw new IOException("WinUtil did not start.");
+                try { await WinUtilLaunchTransport.SendAsync(pipe, child, bytes); }
+                catch
+                {
+                    pipe.Dispose();
+                    await child.WaitForExitAsync();
+                    throw;
+                }
                 await ObserveSessionAsync(child, host);
             });
         }
         catch (Win32Exception error) when (error.NativeErrorCode == 1223) { _status.Text = "Đã hủy UAC."; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException or OperationCanceledException)
         { _status.Text = "Chưa mở được WinUtil. " + error.Message; }
         finally
         {
             if (host is not null) { _surface.Children.Remove(host); host.Dispose(); host = null; }
             _welcome.Visibility = Visibility.Visible;
-            _open.IsEnabled = true;
+            _tools.IsEnabled = true;
             _opening = false;
         }
     }

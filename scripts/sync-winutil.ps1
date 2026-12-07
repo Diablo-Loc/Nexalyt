@@ -14,10 +14,11 @@ $changes = [ordered]@{
     '    [switch]$Offline' = '    [int]$NexalytParentId,
     [long]$NexalytParentTicks,
     [long]$NexalytParentHandle,
+    [ValidateRange(0,5)][int]$NexalytSection = 0,
     [switch]$Offline'
     'function Test-WinUtilOwnsFileProcess {' = $adapter + 'function Test-WinUtilOwnsFileProcess {'
     '$sync.version = "26.11.13"' = '$sync.version = "26.11.13"
-$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle }'
+$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection }'
     '    $sync["Form"].ShowDialog() | Out-Null' = '    Initialize-NexalytEmbedding
     $sync["Form"].ShowDialog() | Out-Null'
 }

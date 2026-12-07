@@ -1,5 +1,48 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## WinUtil UI and verified memory launch · 07/12/2026
+
+The old development-copy launcher rejected WinUtil with a Windows Repair
+Program Files requirement. That gate was inappropriate for this route and is
+replaced by a bounded verified-memory launch: read at most 2 MiB, validate the
+compiled SHA256, send the captured bytes over a random CurrentUserOnly pipe to
+the exact owned child PID, validate SHA256 again in the fixed elevated loader,
+then parse and run. No mutable script path is executed with elevation. UAC is
+still explicit and same-account; different-account credentials are not supported
+by the private pipe. No machine execution-policy setting is changed.
+
+The native entry view exposes all six sections with Nexalyt maintenance surfaces,
+icons, focus/hover states and short descriptions. The original embedded WinUtil
+gets Nexalyt UI brush resources and Segoe UI, preserving semantic error/progress
+colors. Section selection navigates only; no preset/config/apply request is
+passed. Original controls/catalogs/actions stay upstream, including upstream
+English labels and logging/recovery behavior. This is theming and hosting, not
+a rewrite of every upstream workflow into Nexalyt controls.
+
+Build03 has zero warnings/errors. Focus02 passed 8/8 before final loader-exit and
+fixture assertions; the final safe suite/result is recorded below. The private
+pipe fixtures execute only a harmless supplied script without UAC, including
+hash mismatch rejection. The hidden embedding fixture uses only the adapter,
+checks section 6 navigation and Nexalyt colors, and retains normal-exit handling.
+Repository preflight: 450 source files; tooling: 42 boundary/8 lifecycle checks;
+packaging: 27 fixture checks. Windows PowerShell 5.1 parses the full generated
+payload without executing it. Original source hash remains unchanged; the
+four-anchor inverse test still compares the entire upstream text.
+
+Final verification: Build04 zero warnings/errors. Safe broad Build03 run:
+1516/1517 passed, one owned collector restart fixture timed out at its existing
+5-second read deadline. An isolated rerun on Build04 plus all final WinUtil tests
+passed 10/10 (9 WinUtil cases + that restart case), without extending deadlines
+or modifying the collector. This does not erase the broad-run timeout evidence.
+The broad run explicitly excluded the real Power Plan mutation and six visible-
+window methods (one has two data rows) to honor no desktop interaction. Offscreen
+VI/EN picker PNGs are retained at artifacts/winutil-ui/native-picker-{vi,en}.png.
+Actual UAC/elevated WinUtil startup, cross-integrity DPI/input behavior and real
+Windows operations remain untested. No Computer Use, actual WinUtil actions,
+Windows changes, merge, push or publication occurred. Earlier protected-file
+launch design below is superseded by this section; historical evidence remains.
+
+
 ## Optimization follow-through · 2026-12-06
 
 The owner-authorized maintenance work now preserves saved settings during a

@@ -4,6 +4,7 @@
   "files": [
     "tests/Nexalyt.Tests/WinUtilEmbeddingFixture.ps1",
     "src/Nexalyt.Desktop/WinUtilEmbeddedView.cs",
+    "src/Nexalyt.Desktop/WinUtilLaunchTransport.cs",
     "src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.upstream.ps1",
     "src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.nexalyt.ps1",
     "src/Nexalyt.Desktop/ThirdParty/WinUtil/embedding.ps1",

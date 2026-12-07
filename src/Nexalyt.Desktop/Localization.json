@@ -2321,5 +2321,19 @@
   "Quản trị": "Administration",
   "Bản quét": "Scan",
   "Đã đọc": "Read",
-  "Chưa đọc": "Not read"
+  "Chưa đọc": "Not read",
+  "Công cụ Windows": "Windows tools",
+  "Mở một khu vực, rồi chọn thao tác trong công cụ.": "Open a section, then choose an action in the tool.",
+  "Cài ứng dụng": "Install apps",
+  "Install · Tìm, cài và cập nhật phần mềm": "Install · Find, install and update software",
+  "Tinh chỉnh": "Tweaks",
+  "Tweaks · Chọn thay đổi theo nhu cầu": "Tweaks · Choose changes for your needs",
+  "Công cụ hệ thống": "System tools",
+  "Config · Tính năng và tiện ích Windows": "Config · Windows features and utilities",
+  "Updates · Quản lý chế độ cập nhật": "Updates · Manage update policies",
+  "Tạo ISO Windows": "Create Windows ISO",
+  "Win11ISO · Chuẩn bị bộ cài Windows 11": "Win11ISO · Prepare Windows 11 installation media",
+  "Ứng dụng hệ thống": "System apps",
+  "AppX · Quản lý gói ứng dụng Windows": "AppX · Manage Windows app packages",
+  "Cần xác nhận UAC khi mở. Các thao tác do bạn chọn trong WinUtil; đóng công cụ sau khi tác vụ hoàn tất.": "UAC confirmation is required to open. Choose actions in WinUtil; close the tool after its tasks finish."
 }

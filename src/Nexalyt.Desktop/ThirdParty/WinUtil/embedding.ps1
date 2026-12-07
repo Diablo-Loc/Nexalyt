@@ -1,3 +1,30 @@
+function Set-NexalytWinUtilAppearance {
+    param([Windows.Window]$Window)
+    # UI resources only. Never change the Windows theme or upstream action catalog.
+    $palette = @{
+        MainBackgroundColor = '#132237'; MainForegroundColor = '#EDF2FA'
+        MainGradientTopColor = '#132237'; MainGradientBottomColor = '#0B1524'
+        SurfaceBackgroundColor = '#1B2D43'; ToolTipBackgroundColor = '#1B2D43'
+        LabelboxForegroundColor = '#B3C3D9'; BorderColor = '#38516D'
+        ButtonBackgroundColor = '#22364F'; ButtonForegroundColor = '#EDF2FA'
+        ButtonBackgroundMouseoverColor = '#2C4662'; ButtonBackgroundSelectedColor = '#205977'
+        ButtonBackgroundPressedColor = '#205977'; LinkForegroundColor = '#6BD5D9'
+        LinkHoverForegroundColor = '#A5EBEE'
+    }
+    foreach ($section in @('Install','Tweaks','Config','Updates','Win11ISO','Appx')) {
+        $palette["Button${section}BackgroundColor"] = '#22364F'
+        $palette["Button${section}ForegroundColor"] = '#EDF2FA'
+    }
+    foreach ($key in $palette.Keys) {
+        $Window.Resources[$key] = [Windows.Media.SolidColorBrush]::new([Windows.Media.ColorConverter]::ConvertFromString($palette[$key]))
+    }
+    $Window.Resources['CBorderColor'] = [Windows.Media.ColorConverter]::ConvertFromString('#38516D')
+    $Window.Resources['CMainGradientTopColor'] = [Windows.Media.ColorConverter]::ConvertFromString('#132237')
+    $Window.Resources['CMainGradientBottomColor'] = [Windows.Media.ColorConverter]::ConvertFromString('#0B1524')
+    $Window.Resources['CButtonBackgroundMouseoverColor'] = [Windows.Media.ColorConverter]::ConvertFromString('#2C4662')
+    $Window.FontFamily = [Windows.Media.FontFamily]::new('Segoe UI')
+}
+
 function Initialize-NexalytEmbedding {
     if (-not $sync.NexalytHost) { throw "Nexalyt host identity is required." }
     $hostIdentity = $sync.NexalytHost
@@ -6,6 +33,11 @@ function Initialize-NexalytEmbedding {
         if ($parent.StartTime.ToUniversalTime().Ticks -ne $hostIdentity.Ticks -or
             $parent.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId) { throw "Nexalyt host changed." }
     } finally { $parent.Dispose() }
+    Set-NexalytWinUtilAppearance -Window $sync.Form
+    if ($hostIdentity.ContainsKey('Section')) {
+        # Navigation only: no preset, installation or tweak is selected/applied.
+        Invoke-WPFTab ("WPFTab" + ([int]$hostIdentity.Section + 1) + "BT")
+    }
 
     if (-not ("Nexalyt.WinUtilWindow" -as [type])) {
         Add-Type -TypeDefinition @"

@@ -3,7 +3,9 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework
 . $Adapter
 $sync = [hashtable]::Synchronized(@{})
-$sync.NexalytHost = @{ Id=$ParentId; Ticks=$ParentTicks; Handle=$ParentHandle }
+$sync.NexalytHost = @{ Id=$ParentId; Ticks=$ParentTicks; Handle=$ParentHandle; Section=5 }
+# Supplied navigation target only; the actual WinUtil source is never loaded.
+function Invoke-WPFTab { param([string]$ClickedTab) $sync.FixtureSelectedTab = $ClickedTab }
 $sync.Form = [Windows.Window]::new()
 $sync.Form.Content = [Windows.Controls.Grid]::new()
 $sync.Form.Width = 50
@@ -18,6 +20,9 @@ if ($RejectAttach) {
     exit 0
 }
 Initialize-NexalytEmbedding
+if ($sync.FixtureSelectedTab -ne 'WPFTab6BT' -or $sync.Form.Resources['MainBackgroundColor'].Color.ToString() -ne '#FF132237') {
+    throw 'Selected section or Nexalyt appearance was not applied.'
+}
 $check = [Windows.Threading.DispatcherTimer]::new()
 $check.Interval = [TimeSpan]::FromMilliseconds(800)
 $check.Add_Tick({

@@ -10,8 +10,6 @@ namespace Nexalyt.Tests;
 [DoNotParallelize]
 public sealed class WinUtilEmbeddingTests
 {
-    private static readonly string[] ExpectedArguments = new[] { "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File",
-            @"C:\Program Files\Nexalyt\ui\ThirdParty\WinUtil\winutil.nexalyt.ps1", "-NexalytParentId", "456", "-NexalytParentTicks", "789", "-NexalytParentHandle", "123" };
     private static string DirectoryPath => Path.Combine(ConfigurationValidationTests.FindRoot(), "src", "Nexalyt.Desktop", "ThirdParty", "WinUtil");
 
     [TestMethod]
@@ -22,8 +20,8 @@ public sealed class WinUtilEmbeddingTests
         WinUtilEmbeddedView.VerifyScript(Path.Combine(DirectoryPath, "winutil.nexalyt.ps1"));
         var adapter = File.ReadAllText(Path.Combine(DirectoryPath, "embedding.ps1")).Replace("\r\n", "\n");
         hosted = hosted.Replace(adapter, "", StringComparison.Ordinal)
-            .Replace("    [int]$NexalytParentId,\n    [long]$NexalytParentTicks,\n    [long]$NexalytParentHandle,\n", "", StringComparison.Ordinal)
-            .Replace("\n$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle }", "", StringComparison.Ordinal)
+            .Replace("    [int]$NexalytParentId,\n    [long]$NexalytParentTicks,\n    [long]$NexalytParentHandle,\n    [ValidateRange(0,5)][int]$NexalytSection = 0,\n", "", StringComparison.Ordinal)
+            .Replace("\n$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection }", "", StringComparison.Ordinal)
             .Replace("    Initialize-NexalytEmbedding\n", "", StringComparison.Ordinal);
         Assert.AreEqual(upstream, hosted, "Every original UI, function, catalog, preset and asset must remain intact.");
     }
@@ -31,11 +29,106 @@ public sealed class WinUtilEmbeddingTests
     [TestMethod]
     public void HostLaunchPassesOnlyTheFixedUiScriptAndWindowIdentityWithoutSelectingOperations()
     {
-        var start = WinUtilEmbeddedView.StartInfo(@"C:\Program Files\Nexalyt\ui\ThirdParty\WinUtil\winutil.nexalyt.ps1", 123, 456, 789);
+        var loader = WinUtilLaunchTransport.Loader(Guid.NewGuid().ToString("N"), WinUtilEmbeddedView.ScriptHash, 123, 456, 789, 4);
+        var start = WinUtilLaunchTransport.StartInfo(loader);
         Assert.AreEqual("runas", start.Verb);
         Assert.IsTrue(start.UseShellExecute);
-        CollectionAssert.AreEqual(ExpectedArguments, start.ArgumentList.ToArray());
-        Assert.Throws<ArgumentException>(() => WinUtilEmbeddedView.StartInfo("unused", 0, 456, 789));
+        Assert.AreEqual("-EncodedCommand", start.ArgumentList[2]);
+        Assert.AreEqual(loader, System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(start.ArgumentList[3])));
+        StringAssert.Contains(loader, "-NexalytSection 4");
+        Assert.IsFalse(loader.Contains("Program Files", StringComparison.Ordinal));
+        Assert.Throws<ArgumentException>(() => WinUtilLaunchTransport.Loader("invalid", WinUtilEmbeddedView.ScriptHash, 123, 456, 789, 0));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task PrivatePipeExecutesOnlyMatchingHarmlessPayloadWithoutUac(bool tamper)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes("param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)\nWrite-Output ('FIXTURE-SECTION-'+$NexalytSection)");
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        if (tamper) { bytes[^1] ^= 1; }
+        using var parent = System.Diagnostics.Process.GetCurrentProcess();
+        var name = Guid.NewGuid().ToString("N");
+        using var pipe = WinUtilLaunchTransport.CreatePipe(name);
+        var loader = WinUtilLaunchTransport.Loader(name, digest, 123, parent.Id, parent.StartTime.ToUniversalTime().Ticks, 5);
+        using var child = System.Diagnostics.Process.Start(WinUtilLaunchTransport.StartInfo(loader, elevated: false))!;
+        var output = child.StandardOutput.ReadToEndAsync();
+        var error = child.StandardError.ReadToEndAsync();
+        await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(35));
+        if (tamper)
+        {
+            Assert.AreNotEqual(0, child.ExitCode);
+            Assert.IsFalse((await output).Contains("FIXTURE-SECTION-", StringComparison.Ordinal));
+            StringAssert.Contains(await error, "integrity validation failed");
+        }
+        else
+        {
+            Assert.AreEqual(0, child.ExitCode, await error);
+            StringAssert.Contains(await output, "FIXTURE-SECTION-5");
+        }
+    }
+
+    [STATestMethod]
+    [DataRow("vi")]
+    [DataRow("en")]
+    public void NativePickerUsesSharedStylesAndExposesAllSixSectionsWithoutStartingTools(string language)
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var previous = UiText.Instance.Language;
+        UiText.SetLanguage(language);
+        try
+        {
+        using var model = new MaintenanceViewModel();
+        var view = new WinUtilEmbeddedView(model);
+        foreach (var size in new[] { new Size(950, 650), new Size(700, 600), new Size(500, 850) })
+        {
+            view.Measure(size);
+            view.Arrange(new Rect(size));
+            view.UpdateLayout();
+            foreach (var element in Elements(view).OfType<FrameworkElement>()) { UiText.Localize(element); }
+            view.UpdateLayout();
+            var buttons = FindButtons(view).ToArray();
+            Assert.HasCount(6, buttons);
+            foreach (var button in buttons)
+            {
+                Assert.IsNotNull(button.Style);
+                Assert.IsTrue(button.ActualWidth > 100);
+                var origin = button.TranslatePoint(new Point(), view);
+                Assert.IsTrue(origin.Y >= 0 && origin.Y + button.ActualHeight <= size.Height + 1);
+            }
+        }
+        Assert.IsFalse(model.IsWorking);
+        var frame = new Size(950, 650);
+        view.Measure(frame); view.Arrange(new Rect(frame)); view.UpdateLayout();
+        Assert.IsTrue(Elements(view).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == (language == "en" ? "Windows tools" : "Công cụ Windows")));
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(950, 650, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(view);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        var directory = Path.Combine(ConfigurationValidationTests.FindRoot(), "artifacts", "winutil-ui");
+        Directory.CreateDirectory(directory);
+        using var image = File.Create(Path.Combine(directory, "native-picker-" + language + ".png"));
+        encoder.Save(image);
+        }
+        finally { UiText.SetLanguage(previous); }
+    }
+
+    private static IEnumerable<DependencyObject> Elements(DependencyObject root)
+    {
+        yield return root;
+        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); index++)
+        { foreach (var child in Elements(System.Windows.Media.VisualTreeHelper.GetChild(root, index))) { yield return child; } }
+    }
+
+    private static IEnumerable<System.Windows.Controls.Button> FindButtons(DependencyObject root)
+    {
+        if (root is System.Windows.Controls.Button button) { yield return button; yield break; }
+        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            foreach (var child in FindButtons(System.Windows.Media.VisualTreeHelper.GetChild(root, index))) { yield return child; }
+        }
     }
 
     [STATestMethod]
