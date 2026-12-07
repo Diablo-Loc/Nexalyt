@@ -88,10 +88,14 @@ function Assert-NexalytNativeSource {
     # fixed UI lifecycle bytes (idle close / explicit upstream stop-and-close).
     # No arbitrary command/argument, new native binding, tree kill or Windows
     # servicing termination. Parent waits for confirmed normal child exit.
+    # Close correction: carry the pipe through the upstream shared sync table,
+    # not a main-runspace global invisible to the separate UI runspace. Serialize
+    # admitted one-byte exchanges through acknowledgement, even if the UI wait
+    # is cancelled; failed channels are not reused. No new native/Windows effect.
     $servicePins = @{
-        'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'FF8295F97EEFAC761A3B2992B0B6BC43443825B37D78A4C7CD31B4E757B3C801'
-        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = '505694BE3C984747991B3A5CCFD14B5A99022355B561DEE862F7CAE9D11EFDB6'
-        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = 'EC55D2C40C87EAE03B9537B2DD6C55CF7B61EA03F21E0B88BD854DBF18BE8301'
+        'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'A3A2EF6D6657421C5F310B10FB05DCC330A11FF9FB5309FFD6894DCA5EDF1631'
+        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'CA6F183189F4EB27465C61FE80A82BB1CBF805DE58C293685609B1884EC3804E'
+        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = 'F00DAF0B3E8B066318205D5168D5DEFDF5A62DEC12AD317CAD6D4B6EA257B748'
         'src/Nexalyt.Desktop/AdministrationSession.cs' = '8E0FF25002CCD7F4842198B8C5549E914BBE58E1C3F649E25FEEC99DEF2CF1B4'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '2917B9B7939BC14C74F0C993130C95C3AF3056FA6AC1F1E874EBA70F08E76C57'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'

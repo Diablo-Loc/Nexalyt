@@ -319,15 +319,15 @@ function Invoke-NexalytDragMove {
 }
 
 function Receive-NexalytCloseRequest {
-    if (-not $global:NexalytControlPipe) { return }
+    if (-not $sync.NexalytControlPipe) { return }
     try {
         if (-not $sync.NexalytCloseRead) {
             $sync.NexalytCloseBuffer = [byte[]]::new(1)
-            $sync.NexalytCloseRead = $global:NexalytControlPipe.ReadAsync($sync.NexalytCloseBuffer,0,1)
+            $sync.NexalytCloseRead = $sync.NexalytControlPipe.ReadAsync($sync.NexalytCloseBuffer,0,1)
         }
         if (-not $sync.NexalytCloseRead.IsCompleted) { return }
         if ($sync.NexalytCloseRead.GetAwaiter().GetResult() -ne 1) {
-            $global:NexalytControlPipe = $null
+            $sync.NexalytControlPipe = $null
             return
         }
         $sync.NexalytCloseRead = $null
@@ -346,10 +346,10 @@ function Receive-NexalytCloseRequest {
             $sync.Form.Close()
             $accepted = -not $sync.Form.IsVisible
         }
-        $global:NexalytControlPipe.WriteByte([byte][int]$accepted)
-        $global:NexalytControlPipe.Flush()
-    } catch [IO.IOException] { $global:NexalytControlPipe = $null }
-      catch [ObjectDisposedException] { $global:NexalytControlPipe = $null }
+        $sync.NexalytControlPipe.WriteByte([byte][int]$accepted)
+        $sync.NexalytControlPipe.Flush()
+    } catch [IO.IOException] { $sync.NexalytControlPipe = $null }
+      catch [ObjectDisposedException] { $sync.NexalytControlPipe = $null }
 }
 
 function Initialize-NexalytEmbedding {
@@ -645,6 +645,7 @@ if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]:
 $sync = [Hashtable]::Synchronized(@{})
 $sync.version = "26.11.13"
 $sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection }
+$sync.NexalytControlPipe = $global:NexalytControlPipe
 $sync.IsLocalCompile = "false" -eq "true"
 $sync.configs = @{}
 $sync.Buttons = [System.Collections.Generic.List[PSObject]]::new()

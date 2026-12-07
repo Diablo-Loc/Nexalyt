@@ -12,16 +12,16 @@ foreach ($state in @('idle','active','queued','cancelled')) {
     $sync = @{ Form = $form; ActiveJob = $null; JobQueue = [Collections.Queue]::new() }
     if ($state -eq 'active') { $sync.ActiveJob = 'supplied job' }
     if ($state -eq 'queued') { $sync.JobQueue.Enqueue('supplied job') }
-    $global:NexalytControlPipe = [IO.MemoryStream]::new()
-    $global:NexalytControlPipe.WriteByte($(if ($stop) { 2 } else { 1 }))
-    $global:NexalytControlPipe.Position = 0
+    $sync.NexalytControlPipe = [IO.MemoryStream]::new()
+    $sync.NexalytControlPipe.WriteByte($(if ($stop) { 2 } else { 1 }))
+    $sync.NexalytControlPipe.Position = 0
     Receive-NexalytCloseRequest
-    $reply = $global:NexalytControlPipe.ToArray()[1]
+    $reply = $sync.NexalytControlPipe.ToArray()[1]
     if (($reply -eq 1) -ne ($state -eq 'idle' -or ($stop -and $state -ne 'cancelled'))) { throw "Unsafe close reply: $state" }
     if (-not $stop -and $state -in @('active','queued') -and $form.Calls -ne 0) { throw 'Wait must not interrupt jobs.' }
     if (($script:stopCalls -eq 1) -ne $stop) { throw 'Stop requires the explicit stop command.' }
-    $global:NexalytControlPipe.Dispose()
-    $global:NexalytControlPipe = $null
+    $sync.NexalytControlPipe.Dispose()
+    $sync.NexalytControlPipe = $null
 }
 }
 $script:dragCalls = 0

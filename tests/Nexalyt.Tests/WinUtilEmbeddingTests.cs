@@ -51,6 +51,7 @@ public sealed class WinUtilEmbeddingTests
         WinUtilEmbeddedView.VerifyScript(Path.Combine(DirectoryPath, "winutil.nexalyt.ps1"));
         var adapter = File.ReadAllText(Path.Combine(DirectoryPath, "embedding.ps1")).Replace("\r\n", "\n");
         hosted = hosted.Replace(adapter, "", StringComparison.Ordinal)
+            .Replace("\n$sync.NexalytControlPipe = $global:NexalytControlPipe", "", StringComparison.Ordinal)
             .Replace("    [int]$NexalytParentId,\n    [long]$NexalytParentTicks,\n    [long]$NexalytParentHandle,\n    [ValidateRange(0,5)][int]$NexalytSection = 0,\n", "", StringComparison.Ordinal)
             .Replace("\n$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection }", "", StringComparison.Ordinal)
             .Replace("    Initialize-NexalytEmbedding\n", "", StringComparison.Ordinal)
@@ -126,6 +127,126 @@ public sealed class WinUtilEmbeddingTests
         await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.AreEqual(0, child.ExitCode, await error);
         await output;
+    }
+
+    [TestMethod]
+    public async Task CancellingWaitCannotConsumeTheNextStopChoicesAcknowledgement()
+    {
+        var payload = "param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)\n" +
+            "$p=$global:NexalytControlPipe; if($p.ReadByte() -ne 1){throw 'First must wait'}; " +
+            "Start-Sleep -Milliseconds 250; $p.WriteByte(0); $p.Flush(); " +
+            "if($p.ReadByte() -ne 2){throw 'Second must stop'}; $p.WriteByte(1); $p.Flush()";
+        var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var name = Guid.NewGuid().ToString("N");
+        using var pipe = WinUtilLaunchTransport.CreatePipe(name);
+        var loader = WinUtilLaunchTransport.Loader(name, digest, 123, self.Id, self.StartTime.ToUniversalTime().Ticks, 0);
+        using var child = System.Diagnostics.Process.Start(WinUtilLaunchTransport.StartInfo(loader, elevated: false))!;
+        var output = child.StandardOutput.ReadToEndAsync(); var errors = child.StandardError.ReadToEndAsync();
+        await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
+        using var cancel = new CancellationTokenSource(50);
+        Assert.AreEqual(-1, await WinUtilLaunchTransport.RequestCloseAsync(pipe, false, cancel.Token));
+        Assert.AreEqual(1, await WinUtilLaunchTransport.RequestCloseAsync(pipe, true, CancellationToken.None));
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(0, child.ExitCode, await errors); await output;
+    }
+
+    [STATestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void BothCloseChoicesReachTheSeparateUiRunspaceAndActuallyCloseTheParent(bool stopTasks)
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        var upstream = File.ReadAllText(Path.Combine(DirectoryPath, "winutil.upstream.ps1"));
+        var stateFunction = Regex.Match(upstream, @"^function New-WinUtilSessionState \{[\s\S]*?^\}", RegexOptions.Multiline);
+        Assert.IsTrue(stateFunction.Success);
+        static string Quote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+        var adapter = File.ReadAllText(Path.Combine(DirectoryPath, "embedding.ps1"));
+        var payload = "param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)\n" +
+            ". ([scriptblock]::Create(" + Quote(adapter) + "))\n" +
+            ". ([scriptblock]::Create(" + Quote(stateFunction.Value) + "))\n" + """
+            $ErrorActionPreference='Stop'
+            $sync=[hashtable]::Synchronized(@{ ActiveJob='supplied work'; JobQueue=[Collections.Queue]::new(); Closed=$false; StopCalled=$false })
+            $sync.NexalytControlPipe=$global:NexalytControlPipe
+            $sync.MainThread=[Threading.Thread]::CurrentThread.ManagedThreadId
+            function Stop-WinUtilQueuedWork { $sync.StopCalled=$true; $sync.JobQueue.Clear() }
+            $ui=[runspacefactory]::CreateRunspace((New-WinUtilSessionState))
+            $ui.ApartmentState='STA'; $ui.ThreadOptions='ReuseThread'; $ui.Open()
+            $shell=[powershell]::Create(); $shell.Runspace=$ui
+            [void]$shell.AddScript({
+                $ErrorActionPreference='Stop'
+                if ($global:NexalytControlPipe) { throw 'Fixture must cross the real runspace boundary.' }
+                if ([Threading.Thread]::CurrentThread.ManagedThreadId -eq $sync.MainThread) { throw 'UI must be on a separate thread.' }
+                Add-Type -AssemblyName PresentationFramework
+                $sync.Form=[pscustomobject]@{ IsVisible=$true }
+                $sync.Form | Add-Member ScriptMethod Close { $this.IsVisible=$false; $sync.Closed=$true }
+                $sync.Clock=[Diagnostics.Stopwatch]::StartNew()
+                $sync.Frame=[Windows.Threading.DispatcherFrame]::new()
+                $timer=[Windows.Threading.DispatcherTimer]::new()
+                $timer.Interval=[TimeSpan]::FromMilliseconds(25)
+                $timer.Add_Tick({
+                    try {
+                        Receive-NexalytCloseRequest
+                        if ($sync.Clock.ElapsedMilliseconds -gt 700) { $sync.ActiveJob=$null }
+                        if ($sync.Closed -or $sync.Clock.Elapsed.TotalSeconds -gt 8) { $sync.Frame.Continue=$false }
+                    } catch { $sync.UiError=$_.ToString(); $sync.Frame.Continue=$false }
+                })
+                $timer.Start()
+                try { [Windows.Threading.Dispatcher]::PushFrame($sync.Frame) } finally { $timer.Stop() }
+                if ($sync.UiError -or -not $sync.Closed) { throw ('Close did not reach UI: '+$sync.UiError) }
+            })
+            try {
+                $handle=$shell.BeginInvoke(); $shell.EndInvoke($handle) | Out-Null
+                if ($shell.HadErrors) { throw ($shell.Streams.Error | Out-String) }
+                Start-Sleep -Milliseconds 250
+                Write-Output ('SEPARATE-UI-CLOSED;STOP='+$sync.StopCalled)
+            } finally { $shell.Dispose(); $ui.Dispose() }
+            """;
+        var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var name = Guid.NewGuid().ToString("N");
+        using var pipe = WinUtilLaunchTransport.CreatePipe(name);
+        var loader = WinUtilLaunchTransport.Loader(name, digest, 123, self.Id, self.StartTime.ToUniversalTime().Ticks, 0);
+        using var child = System.Diagnostics.Process.Start(WinUtilLaunchTransport.StartInfo(loader, elevated: false))!;
+        var output = child.StandardOutput.ReadToEndAsync();
+        var errors = child.StandardError.ReadToEndAsync();
+        var main = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(main);
+        var model = (MaintenanceViewModel)window.MaintenanceState;
+        var preferenceProperty = typeof(AppPreferences).GetProperty("Current", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var previous = AppPreferences.Current;
+        var enabled = typeof(MainWindow).GetField("_experienceEnabled", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        preferenceProperty.SetValue(null, previous with { MinimizeOnClose = true, RememberWindow = false });
+        enabled.SetValue(window, true); // Close policy only; no app activation, settings write or update check.
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => { Assert.IsTrue(child.HasExited, "Parent cannot close before its child exits."); closed.TrySetResult(); };
+        var run = model.RunEmbeddedWinUtilAsync(async () =>
+        {
+            await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
+            model.WinUtilCloseRequest = (stop, token) => WinUtilLaunchTransport.RequestCloseAsync(pipe, stop, token);
+            try { await child.WaitForExitAsync(); }
+            finally { model.WinUtilCloseRequest = null; }
+        });
+        try
+        {
+            var closing = window.RequestMaintenanceCloseAsync(stopTasks);
+            ProductExperienceTests.PumpFixtureTask(Task.WhenAll(run, closing), TimeSpan.FromSeconds(15));
+            ProductExperienceTests.PumpFixtureTask(closed.Task);
+            Assert.AreEqual(0, child.ExitCode, errors.GetAwaiter().GetResult());
+            StringAssert.Contains(output.GetAwaiter().GetResult(), "SEPARATE-UI-CLOSED;STOP=" + stopTasks);
+            Assert.IsFalse(window.IsVisible);
+        }
+        finally
+        {
+            window.CancelMaintenanceClose();
+            ProductExperienceTests.PumpFixtureTask(run, TimeSpan.FromSeconds(15));
+            enabled.SetValue(window, false);
+            if (!closed.Task.IsCompleted) { window.Close(); }
+            preferenceProperty.SetValue(null, previous);
+            ProductExperienceTests.PumpFixtureTask(main.DisposeAsync().AsTask());
+        }
     }
 
     [STATestMethod]

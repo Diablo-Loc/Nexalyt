@@ -85,6 +85,9 @@ public partial class MainWindow
     private bool ConfirmProductClose(out bool stopTasks)
     {
         stopTasks = _maintenanceCloseQueued && _stopTasksOnClose;
+        // This is the terminal retry of a close the user already approved.
+        // It must not turn into Minimize or reopen confirmation after draining.
+        if (_maintenanceCloseQueued) { return true; }
         if (!_experienceEnabled) { return true; }
         if (AppPreferences.Current.MinimizeOnClose && !_explicitExit) { SystemCommands.MinimizeWindow(this); return false; }
         if (!_maintenanceCloseQueued && (_maintenance.IsWorking || _gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording ||
@@ -125,5 +128,5 @@ public partial class MainWindow
         finally { _supportPromptOpen = false; }
     }
     internal void ExitProduct() => OnExitApplication(this, new RoutedEventArgs());
-    private void OnExitApplication(object sender, RoutedEventArgs args) { _explicitExit = true; Close(); if (!_closing) { _explicitExit = false; } }
+    private void OnExitApplication(object sender, RoutedEventArgs args) { _explicitExit = true; Close(); if (!_closing && !WaitingForMaintenanceClose && !_maintenanceCloseQueued) { _explicitExit = false; } }
 }

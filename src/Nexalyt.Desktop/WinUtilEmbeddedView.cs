@@ -16,7 +16,7 @@ namespace Nexalyt.Desktop;
 internal sealed class WinUtilEmbeddedView : UserControl
 {
     internal const string Version = "26.11.13";
-    internal const string ScriptHash = "27E2865FB92670494A2E870DE7437757AB46BF77E4FFDFF97C7116D42404A42A";
+    internal const string ScriptHash = "030B9E3167FBC7270746D0D19DE8621CD24A4BC4FC59A69640E74CC9C69379F4";
     private readonly MaintenanceViewModel _model;
     private readonly Grid _surface = new();
     private readonly StackPanel _welcome = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 960, Margin = new Thickness(20) };

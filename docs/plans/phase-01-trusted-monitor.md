@@ -1,5 +1,45 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Corrected cross-runspace close lifecycle · 07/12/2026
+
+Owner reports that a7092e4 still cannot close even with Stop selected. Its prior
+single-runspace fixtures and passing broad suite did not qualify the actual
+embedded close route. This entry supersedes that close qualification.
+
+Confirmed defect: upstream New-WinUtilSessionState exports the shared sync table
+and fixed variables into a separate STA UI runspace, not arbitrary main-runspace
+globals. Receive-NexalytCloseRequest therefore never saw the loader's global
+control pipe. Generation now stores that exact authenticated stream in sync
+before session-state construction; only the UI timer consumes it. Original
+upstream functions, operational controls and job shutdown semantics are retained.
+
+A pending approved close now bypasses MinimizeOnClose on its terminal retry.
+Explicit Exit intent survives the async wait and is cleared by Keep open.
+Per-pipe one-byte exchanges stay serialized until their own acknowledgement,
+even when the caller cancels its wait; a late reply cannot become the next Stop
+choice's acknowledgement. Failed channels are not reused. The caption identifies
+maintenance, measurements, sensors, recording or helper shutdown phases.
+No native binding, process-tree kill, Windows operation or guard bypass added.
+
+New regression fixtures execute the pinned upstream session-state builder and
+the real adapter inside a separate STA runspace in an owned normal-token child.
+They assert that the main-runspace global is absent from that UI, simulate work,
+run Wait and Stop, then assert child normal exit before the actual MainWindow
+Closed event with MinimizeOnClose enabled. Another real private-pipe fixture
+cancels Wait, receives its delayed reply, then confirms the following Stop reply.
+No upstream executor, visible window, UAC, collector or Windows change runs.
+Build03 has zero warnings/errors; regression02 passed 3/3 and focused03 passed
+23/23. Source/tooling/packaging checks pass. Actual interactive Nexalyt/UAC and
+Windows-mutating close behavior remain untested; fixtures are not proof for all
+Windows workloads. Review folder: artifacts/review/Nexalyt-Close-Fix-20261207.
+
+Final03 broad safe coverage passed in two fresh testhost processes: 18/18
+DashboardHistory cases plus 1511/1511 remaining cases (1529 total), no failed or
+skipped tests. Logs: artifacts/close-runspace-dashboard03.log and
+artifacts/close-runspace-remainder03.log. The delivered 13 output files match
+the tested build; Desktop DLL SHA256:
+A8D373038E38A92DF6D94F6F7B1BF769997717E727F6386A3DBA92FADD40BFF0.
+
 ## Advanced navigation and close choices · 07/12/2026
 
 Advanced subnavigation now uses plain labels, muted selection and a thin active

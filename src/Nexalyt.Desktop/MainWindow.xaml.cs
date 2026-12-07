@@ -1265,6 +1265,7 @@ public partial class MainWindow : Window
         }
         _maintenanceCloseQueued = false;
         _closing = true;
+        SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất bảo trì");
         _diagnosticsPage?.Dispose();
         var maintenanceStop = _maintenance.StopForCloseAsync();
         var gamingStop = _gamingLabPage?.StopForCloseAsync() ?? Task.CompletedTask;
@@ -1276,6 +1277,7 @@ public partial class MainWindow : Window
         try
         {
             await maintenanceStop;
+            SetValue(ActivityLabelProperty, "Đang đóng · dừng bộ đo");
             var stop = _viewModel.StopAsync();
             if (_intelUhdWorker is { } optional)
             {
@@ -1293,9 +1295,12 @@ public partial class MainWindow : Window
             _closing = false;
             return;
         }
+        SetValue(ActivityLabelProperty, "Đang đóng · chờ cảm biến kết thúc");
         await cpuStop;
+        SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất phiên ghi");
         await gamingStop;
         if (_portableSensorExitUnconfirmed) { _closing = false; return; }
+        SetValue(ActivityLabelProperty, "Đang đóng · chờ helper kết thúc");
         var acerExited = await StopAcerSnapshotAsync();
         if (!acerExited)
         {
@@ -1303,7 +1308,7 @@ public partial class MainWindow : Window
             _closing = false;
             return;
         }
-        if (_developmentTrialTask is { } trial) { await trial; }
+        if (_developmentTrialTask is { } trial) { SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất phiên kiểm tra"); await trial; }
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
         _allowClose = true;

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -74,19 +75,42 @@ internal static class WinUtilLaunchTransport
         PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
     // Fixed UI lifecycle messages only; no script, executable or arguments from the host.
-    internal static async Task<int> RequestCloseAsync(NamedPipeServerStream pipe, bool stopTasks, CancellationToken token)
+    private static readonly ConditionalWeakTable<NamedPipeServerStream, CloseChannel> CloseChannels = new();
+    internal static Task<int> RequestCloseAsync(NamedPipeServerStream pipe, bool stopTasks, CancellationToken token) =>
+        CloseChannels.GetValue(pipe, stream => new CloseChannel(stream)).RequestAsync(stopTasks, token);
+
+    private sealed class CloseChannel(NamedPipeServerStream pipe)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
-        try
+        private readonly object _queueLock = new();
+        private Task<int> _pending = Task.FromResult(0);
+        private bool _failed;
+        internal async Task<int> RequestAsync(bool stopTasks, CancellationToken token)
         {
-            await pipe.WriteAsync(new byte[] { stopTasks ? (byte)2 : (byte)1 }, timeout.Token);
-            await pipe.FlushAsync(timeout.Token);
-            var reply = new byte[1];
-            await pipe.ReadExactlyAsync(reply, timeout.Token);
-            return reply[0] is 0 or 1 ? reply[0] : -1;
+            // Cancelling the host's wait cannot leave an unread acknowledgement
+            // for the next close choice. An admitted exchange owns its reply.
+            Task<int> exchange;
+            lock (_queueLock) { exchange = _pending = ExchangeAsync(_pending, stopTasks, token); }
+            try { return await exchange.WaitAsync(token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return -1; }
         }
-        catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { return -1; }
+        private async Task<int> ExchangeAsync(Task<int> previous, bool stopTasks, CancellationToken admission)
+        {
+            await previous;
+            try
+            {
+                if (_failed || admission.IsCancellationRequested) { return -1; }
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await pipe.WriteAsync(new byte[] { stopTasks ? (byte)2 : (byte)1 }, timeout.Token);
+                await pipe.FlushAsync(timeout.Token);
+                var reply = new byte[1];
+                await pipe.ReadExactlyAsync(reply, timeout.Token);
+                if (reply[0] is 0 or 1) { return reply[0]; }
+                _failed = true;
+                return -1;
+            }
+            catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+            { _failed = true; return -1; }
+        }
     }
 
     internal static async Task SendAsync(NamedPipeServerStream pipe, Process child, byte[] bytes)
