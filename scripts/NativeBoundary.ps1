@@ -85,9 +85,9 @@ function Assert-NexalytNativeSource {
     # Owner authorizes full pinned WinUtil embedding on 07Dec; code/fixture only.
     # Fixed hash-verified in-memory payload over a current-user pipe, attested child PID, owned HWND and normal exit.
     $servicePins = @{
-        'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'D67F1068EF8CD64890BDDAB79AFAE9F036F77BE780F4FDAB4DDCD3FAC9774CB7'
-        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = '51E21E86DD533989BFEE8B1B0E59A0D15D23FF8B296C2A8D38BA3874332F85BB'
-        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = '7BA405F0F4E75A8CC831F0543B5718FAEE58D4762B356CEECFBAFBDC85E9BE7B'
+        'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = '70CD93A5DF9EFCF7F8C4CF7EF1D0BFAE79BB8485DC98F07C4CFBB20878A2E929'
+        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = '814FB842366FAB84772595A96BE7CAF8208FCB78B666A90F7E169DC4E39E7ECE'
+        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = '3C56BEEF9BE6A3DA432FBD6733F4EBC109C6ED8DCF3F5371E4587BF1938E1ABC'
         'src/Nexalyt.Desktop/AdministrationSession.cs' = '8E0FF25002CCD7F4842198B8C5549E914BBE58E1C3F649E25FEEC99DEF2CF1B4'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '2917B9B7939BC14C74F0C993130C95C3AF3056FA6AC1F1E874EBA70F08E76C57'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'

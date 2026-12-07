@@ -3,6 +3,7 @@
   "purpose": "Reviewed source-only allowlist; no runtime authorization",
   "files": [
     "tests/Nexalyt.Tests/WinUtilEmbeddingFixture.ps1",
+    "tests/Nexalyt.Tests/WinUtilPresentationFixture.ps1",
     "src/Nexalyt.Desktop/WinUtilEmbeddedView.cs",
     "src/Nexalyt.Desktop/WinUtilLaunchTransport.cs",
     "src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.upstream.ps1",

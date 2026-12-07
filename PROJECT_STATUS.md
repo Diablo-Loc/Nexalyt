@@ -1,5 +1,60 @@
 # Nexalyt — current progress
 
+## Direct embedded WinUtil workspace and DPI · 07/12/2026
+
+Owner requests the full inner WinUtil UI to match Nexalyt, without the six-card
+launcher, with automatic tab entry/loading feedback. The workspace now makes
+one automatic launch attempt when actually visible inside a Window. UAC remains
+required; cancellation, child exit and tab revisits do not cause a prompt loop.
+An explicit Reopen button handles later attempts. The spinner stops when hidden,
+unloaded or ready, and appears while initialization/remaining work is pending.
+No UAC or actual upstream Windows executor is run by these development checks.
+
+The adapter transforms only presentation: all original operational control names
+are retained, navigation wraps on its own row, search/actions use a separate row,
+and AppX has a direct sixth toggle using the existing upstream tab dispatcher.
+Rounded button templates, keyboard focus, selected cards, panel surfaces, combo
+boxes and Segoe UI headers share Nexalyt's palette. Original function bodies,
+catalogs, preset keys and handlers remain upstream. Six inverse generator patches
+recover the entire pinned original text. Template-internal paint element names
+are intentionally replaced; they are not operational controls.
+
+DPI correction matches the dedicated child UI thread to the verified parent HWND
+before constructing the WPF Window, and rejects unequal contexts before SetParent.
+Only four DPI-context bindings are added in the pinned PowerShell adapter:
+GetWindowDpiAwarenessContext, GetThreadDpiAwarenessContext,
+SetThreadDpiAwarenessContext, AreDpiAwarenessContextsEqual. They concern only owned
+UI HWNDs/the child UI thread. No display scaling, registry, compatibility flags
+or Windows configuration is modified. WindowChrome is removed from the hosted
+client. Native pixels size the HWND; TransformFromDevice converts to WPF DIPs.
+Initial size is set before showing, then the existing bounded timer tracks size.
+Reference: https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent
+
+Build02: zero warnings/errors. Focus02: 10/10 passed, including 24 supplied-data
+viewports (six original surfaces at 100/125/150/200% equivalent available space),
+operational-name retention, unclipped toolbar labels, private-pipe tamper rejection,
+one-shot automatic admission and owned hidden-window attachment/current-DPI size
+agreement. The presentation fixture reads only XAML/theme JSON and supplies dummy
+cards; it never loads upstream executors or inventories. These are simulated
+scaled viewports, not real monitor switching. Actual elevated cross-integrity,
+multi-monitor DPI/input/popups and Windows operations remain unqualified. Full
+safe regression outcome is recorded below.
+
+Final evidence: safe broad Build02 run passed 1519/1519 in
+artifacts/test-results/winutil-interior-full02.trx. Its exclusions remain the
+real Power Plan mutation and the six visible-window methods documented in the
+previous section; no actual WinUtil Windows operations were admitted.
+Build03 adds early child-process WPF DPI-switch initialization before upstream
+resources can cache it, and a matching harmless-loader assertion. It also adds
+an owned hidden parent in Per-Monitor V2, using a fixture-only
+SetThreadDpiAwarenessContext call with finally-restoration of that thread's
+original context. Final03 passes 11/11 related cases, including both native
+parent contexts. Build03 has zero warnings/errors. No screen scaling or other
+Windows setting was modified. Source preflight: 451 files; tooling: 42 boundary
+and 8 lifecycle checks; packaging: 27 fixtures. No Computer Use, UAC trial,
+actual Windows tweak, merge, push or publication occurred.
+
+
 ## WinUtil UI and verified memory launch · 07/12/2026
 
 The old development-copy launcher rejected WinUtil with a Windows Repair

@@ -8,8 +8,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Automation;
-using System.Windows.Controls.Primitives;
 
 namespace Nexalyt.Desktop;
 
@@ -18,45 +16,68 @@ namespace Nexalyt.Desktop;
 internal sealed class WinUtilEmbeddedView : UserControl
 {
     internal const string Version = "26.11.13";
-    internal const string ScriptHash = "8DB6BADC4B161D872A26A737F08D8B949A9ED7FF8D196C89AF46B72FE019CDB1";
+    internal const string ScriptHash = "518C5953D40E3CE97BC50472549C61CCA71ADEC2E629DA7BFC171F0C955A1B51";
     private readonly MaintenanceViewModel _model;
     private readonly Grid _surface = new();
     private readonly StackPanel _welcome = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 960, Margin = new Thickness(20) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 12, 0, 0) };
-    private readonly UniformGrid _tools = new() { Columns = 2, Margin = new Thickness(-5, 14, -5, 12) };
+    private readonly Button _retry = new() { Content = "Mở lại WinUtil", Margin = new Thickness(0, 16, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly System.Windows.Shapes.Path _spinner = new()
+    {
+        Data = Geometry.Parse("M 23,3 A 20,20 0 1 1 3,23"), Width = 46, Height = 46,
+        StrokeThickness = 3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        RenderTransformOrigin = new Point(.5, .5), RenderTransform = new RotateTransform(), Stretch = Stretch.Uniform
+    };
     private bool _opening;
+    private bool _attempted;
+    private bool _loading = true;
 
     internal WinUtilEmbeddedView(MaintenanceViewModel model)
     {
         _model = model;
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Nexalyt;component/Themes/Maintenance.xaml", UriKind.Relative) });
-        _welcome.Children.Add(new TextBlock { Text = "Công cụ Windows", FontSize = 24, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Maintenance.Text") });
-        _welcome.Children.Add(new TextBlock { Text = "Mở một khu vực, rồi chọn thao tác trong công cụ.", Foreground = (Brush)FindResource("Maintenance.Muted"), Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap });
-        var labels = new[] { ("Cài ứng dụng", "Install · Tìm, cài và cập nhật phần mềm", "\uE896"), ("Tinh chỉnh", "Tweaks · Chọn thay đổi theo nhu cầu", "\uE713"), ("Công cụ hệ thống", "Config · Tính năng và tiện ích Windows", "\uE90F"), ("Windows Update", "Updates · Quản lý chế độ cập nhật", "\uE895"), ("Tạo ISO Windows", "Win11ISO · Chuẩn bị bộ cài Windows 11", "\uE958"), ("Ứng dụng hệ thống", "AppX · Quản lý gói ứng dụng Windows", "\uE71D") };
-        for (var section = 0; section < labels.Length; section++)
-        {
-            var (title, description, glyph) = labels[section];
-            var content = new Grid();
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
-            content.ColumnDefinitions.Add(new ColumnDefinition());
-            content.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 22, Foreground = (Brush)FindResource("Maintenance.Spectrum"), VerticalAlignment = VerticalAlignment.Center });
-            var text = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
-            text.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 15 });
-            text.Children.Add(new TextBlock { Text = description, Foreground = (Brush)FindResource("Maintenance.Muted"), FontSize = 12, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
-            Grid.SetColumn(text, 1);
-            content.Children.Add(text);
-            var button = new Button { Content = content, Tag = section, Style = (Style)FindResource("Maintenance.Button"), Margin = new Thickness(5), Padding = new Thickness(16, 14, 16, 14), HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            AutomationProperties.SetName(button, title);
-            button.Click += Open;
-            _tools.Children.Add(button);
-        }
-        _welcome.Children.Add(_tools);
-        _welcome.Children.Add(new TextBlock { Text = "Cần xác nhận UAC khi mở. Các thao tác do bạn chọn trong WinUtil; đóng công cụ sau khi tác vụ hoàn tất.", Foreground = (Brush)FindResource("Maintenance.Muted"), TextWrapping = TextWrapping.Wrap });
-        _welcome.Children.Add(new TextBlock { Text = "Chris Titus Tech · WinUtil " + Version + " · MIT", Foreground = (Brush)FindResource("Maintenance.Muted"), FontSize = 11, Margin = new Thickness(0, 12, 0, 0) });
+        _spinner.Stroke = (Brush)FindResource("Maintenance.Spectrum");
+        _retry.Style = (Style)FindResource("Maintenance.Button");
+        _status.Text = "Đang mở WinUtil…";
+        _status.TextAlignment = TextAlignment.Center;
+        _welcome.MaxWidth = 480;
+        _welcome.Children.Add(_spinner);
         _welcome.Children.Add(_status);
+        _welcome.Children.Add(_retry);
+        _welcome.Children.Add(new TextBlock { Text = "Chris Titus Tech · WinUtil " + Version + " · MIT", Foreground = (Brush)FindResource("Maintenance.Muted"), FontSize = 11, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 20, 0, 0) });
         _surface.Children.Add(_welcome);
         Content = _surface;
-        SizeChanged += (_, _) => _tools.Columns = ActualWidth < 620 ? 1 : 2;
+        _retry.Click += async (_, _) => await OpenAsync();
+        Loaded += (_, _) => { _model.PropertyChanged -= ModelChanged; _model.PropertyChanged += ModelChanged; OnVisible(this, EventArgs.Empty); };
+        Unloaded += (_, _) => { _model.PropertyChanged -= ModelChanged; UpdateSpinner(); };
+        IsVisibleChanged += (_, _) => OnVisible(this, EventArgs.Empty);
+    }
+
+    // Opening a tab admits one automatic attempt, never a UAC retry loop.
+    internal bool AdmitAutomaticOpen(bool visible, bool hasOwner)
+    {
+        if (!visible || !hasOwner || _attempted || !_model.CanManage) { return false; }
+        _attempted = true;
+        return true;
+    }
+
+    private async void OnVisible(object? sender, EventArgs args)
+    {
+        UpdateSpinner();
+        if (AdmitAutomaticOpen(IsLoaded && IsVisible, Window.GetWindow(this) is not null)) { await OpenAsync(); }
+    }
+
+    private void ModelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(MaintenanceViewModel.CanManage)) { OnVisible(this, EventArgs.Empty); }
+    }
+
+    private void UpdateSpinner()
+    {
+        _spinner.Visibility = _loading ? Visibility.Visible : Visibility.Collapsed;
+        ((RotateTransform)_spinner.RenderTransform).BeginAnimation(RotateTransform.AngleProperty,
+            _loading && IsVisible && IsLoaded ? new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.1))
+            { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever } : null);
     }
 
     internal static void VerifyScript(string path)
@@ -77,6 +98,8 @@ internal sealed class WinUtilEmbeddedView : UserControl
             if (host.ContainsChildFrom(child.Id))
             {
                 hadWindow = true;
+                _loading = false;
+                UpdateSpinner();
                 _welcome.Visibility = Visibility.Collapsed;
                 host.Visibility = Visibility.Visible;
             }
@@ -84,7 +107,7 @@ internal sealed class WinUtilEmbeddedView : UserControl
             {
                 host.Visibility = Visibility.Hidden;
                 _welcome.Visibility = Visibility.Visible;
-                if (hadWindow) { _status.Text = "Giao diện WinUtil đã đóng; còn tác vụ đang kết thúc. Chờ tiến trình hoàn tất."; }
+                if (hadWindow) { _loading = true; UpdateSpinner(); _status.Text = "Giao diện WinUtil đã đóng; còn tác vụ đang kết thúc. Chờ tiến trình hoàn tất."; }
             }
             await Task.WhenAny(exit, Task.Delay(250));
         }
@@ -92,12 +115,14 @@ internal sealed class WinUtilEmbeddedView : UserControl
         _status.Text = "WinUtil đã kết thúc. Mã thoát " + child.ExitCode.ToString(CultureInfo.InvariantCulture) +
             ". Xem nhật ký WinUtil để kiểm tra từng tác vụ.";
     }
-    private async void Open(object sender, RoutedEventArgs args)
+    private async Task OpenAsync()
     {
         if (!_model.CanManage || _opening) { return; }
         _opening = true;
         WinUtilWindowHost? host = null;
-        _tools.IsEnabled = false;
+        _retry.Visibility = Visibility.Collapsed;
+        _loading = true;
+        UpdateSpinner();
         try
         {
             var script = Path.Combine(AppContext.BaseDirectory, "ThirdParty", "WinUtil", "winutil.nexalyt.ps1");
@@ -108,7 +133,7 @@ internal sealed class WinUtilEmbeddedView : UserControl
             using var parent = Process.GetCurrentProcess();
             var pipeName = Guid.NewGuid().ToString("N");
             using var pipe = WinUtilLaunchTransport.CreatePipe(pipeName);
-            var section = (int)((Button)sender).Tag;
+            const int section = 0;
             var start = WinUtilLaunchTransport.StartInfo(WinUtilLaunchTransport.Loader(pipeName, ScriptHash, host.Handle, parent.Id, parent.StartTime.ToUniversalTime().Ticks, section));
             await _model.RunEmbeddedWinUtilAsync(async () =>
             {
@@ -132,7 +157,9 @@ internal sealed class WinUtilEmbeddedView : UserControl
         {
             if (host is not null) { _surface.Children.Remove(host); host.Dispose(); host = null; }
             _welcome.Visibility = Visibility.Visible;
-            _tools.IsEnabled = true;
+            _loading = false;
+            UpdateSpinner();
+            _retry.Visibility = Visibility.Visible;
             _opening = false;
         }
     }

@@ -48,6 +48,8 @@ internal static class WinUtilLaunchTransport
             try {$actual=([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-','')} finally {$sha.Dispose()}
             if($actual -cne '{{digest}}'){throw 'WinUtil integrity validation failed.'}
             $source=[Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xFEFF)
+            # Configure WPF before any upstream assembly/resource initialization can cache this switch.
+            [AppContext]::SetSwitch('Switch.System.Windows.DoNotScaleForDpiChanges',$false)
             $global:LASTEXITCODE=0
             & ([scriptblock]::Create($source)) -NexalytParentId {{parentId.ToString(CultureInfo.InvariantCulture)}} -NexalytParentTicks {{parentTicks.ToString(CultureInfo.InvariantCulture)}} -NexalytParentHandle {{handle.ToInt64().ToString(CultureInfo.InvariantCulture)}} -NexalytSection {{section.ToString(CultureInfo.InvariantCulture)}}
             exit $global:LASTEXITCODE

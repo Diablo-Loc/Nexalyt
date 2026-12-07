@@ -22,7 +22,9 @@ public sealed class WinUtilEmbeddingTests
         hosted = hosted.Replace(adapter, "", StringComparison.Ordinal)
             .Replace("    [int]$NexalytParentId,\n    [long]$NexalytParentTicks,\n    [long]$NexalytParentHandle,\n    [ValidateRange(0,5)][int]$NexalytSection = 0,\n", "", StringComparison.Ordinal)
             .Replace("\n$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection }", "", StringComparison.Ordinal)
-            .Replace("    Initialize-NexalytEmbedding\n", "", StringComparison.Ordinal);
+            .Replace("    Initialize-NexalytEmbedding\n", "", StringComparison.Ordinal)
+            .Replace("    Initialize-NexalytUiThread\n", "", StringComparison.Ordinal)
+            .Replace("    [xml]$XAML = ConvertTo-NexalytWinUtilXaml $inputXML", "    [xml]$XAML = $inputXML", StringComparison.Ordinal);
         Assert.AreEqual(upstream, hosted, "Every original UI, function, catalog, preset and asset must remain intact.");
     }
 
@@ -45,7 +47,7 @@ public sealed class WinUtilEmbeddingTests
     [DataRow(true)]
     public async Task PrivatePipeExecutesOnlyMatchingHarmlessPayloadWithoutUac(bool tamper)
     {
-        var bytes = System.Text.Encoding.UTF8.GetBytes("param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)\nWrite-Output ('FIXTURE-SECTION-'+$NexalytSection)");
+        var bytes = System.Text.Encoding.UTF8.GetBytes("param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)\n$enabled=$true; if(-not [AppContext]::TryGetSwitch('Switch.System.Windows.DoNotScaleForDpiChanges',[ref]$enabled) -or $enabled){throw 'DPI switch not configured'}\nWrite-Output ('FIXTURE-SECTION-'+$NexalytSection)");
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
         if (tamper) { bytes[^1] ^= 1; }
         using var parent = System.Diagnostics.Process.GetCurrentProcess();
@@ -73,46 +75,55 @@ public sealed class WinUtilEmbeddingTests
     [STATestMethod]
     [DataRow("vi")]
     [DataRow("en")]
-    public void NativePickerUsesSharedStylesAndExposesAllSixSectionsWithoutStartingTools(string language)
+    public void WorkspaceStartsWithCompactLoadingInsteadOfSixLaunchCards(string language)
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         var previous = UiText.Instance.Language;
         UiText.SetLanguage(language);
         try
         {
-        using var model = new MaintenanceViewModel();
-        var view = new WinUtilEmbeddedView(model);
-        foreach (var size in new[] { new Size(950, 650), new Size(700, 600), new Size(500, 850) })
-        {
-            view.Measure(size);
-            view.Arrange(new Rect(size));
-            view.UpdateLayout();
-            foreach (var element in Elements(view).OfType<FrameworkElement>()) { UiText.Localize(element); }
-            view.UpdateLayout();
-            var buttons = FindButtons(view).ToArray();
-            Assert.HasCount(6, buttons);
-            foreach (var button in buttons)
+            using var model = new MaintenanceViewModel();
+            var view = new WinUtilEmbeddedView(model);
+            foreach (var size in new[] { new Size(950, 650), new Size(700, 600), new Size(500, 850), new Size(320, 240) })
             {
-                Assert.IsNotNull(button.Style);
-                Assert.IsTrue(button.ActualWidth > 100);
-                var origin = button.TranslatePoint(new Point(), view);
-                Assert.IsTrue(origin.Y >= 0 && origin.Y + button.ActualHeight <= size.Height + 1);
+                view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                foreach (var element in Elements(view).OfType<FrameworkElement>()) { UiText.Localize(element); }
+                view.UpdateLayout();
+                var buttons = FindButtons(view).ToArray();
+                Assert.HasCount(1, buttons);
+                Assert.IsNotNull(buttons[0].Style);
+                Assert.AreEqual(Visibility.Collapsed, buttons[0].Visibility);
+                Assert.HasCount(1, Elements(view).OfType<System.Windows.Shapes.Path>().ToArray());
+                Assert.IsFalse(view.AdmitAutomaticOpen(visible: false, hasOwner: true));
+                Assert.IsFalse(view.AdmitAutomaticOpen(visible: true, hasOwner: false));
             }
-        }
-        Assert.IsFalse(model.IsWorking);
-        var frame = new Size(950, 650);
-        view.Measure(frame); view.Arrange(new Rect(frame)); view.UpdateLayout();
-        Assert.IsTrue(Elements(view).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == (language == "en" ? "Windows tools" : "Công cụ Windows")));
-        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(950, 650, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-        bitmap.Render(view);
-        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-        var directory = Path.Combine(ConfigurationValidationTests.FindRoot(), "artifacts", "winutil-ui");
-        Directory.CreateDirectory(directory);
-        using var image = File.Create(Path.Combine(directory, "native-picker-" + language + ".png"));
-        encoder.Save(image);
+            Assert.IsFalse(model.IsWorking, "Offscreen rendering must never start PowerShell or UAC.");
+            Assert.IsTrue(Elements(view).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == (language == "en" ? "Opening WinUtil…" : "Đang mở WinUtil…")));
+            Assert.IsTrue(view.AdmitAutomaticOpen(visible: true, hasOwner: true));
+            Assert.IsFalse(view.AdmitAutomaticOpen(visible: true, hasOwner: true), "No automatic re-prompt after cancellation, close, or tab revisit.");
         }
         finally { UiText.SetLanguage(previous); }
+    }
+
+    [TestMethod]
+    public async Task OriginalInnerUiRetainsOperationalControlsAndFitsAllSixTabsAtScaledViewports()
+    {
+        var root = ConfigurationValidationTests.FindRoot();
+        static string Quote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+        var fixture = Path.Combine(root, "tests", "Nexalyt.Tests", "WinUtilPresentationFixture.ps1");
+        var command = "& ([scriptblock]::Create([IO.File]::ReadAllText(" + Quote(fixture) + "))) -Adapter " +
+            Quote(Path.Combine(DirectoryPath, "embedding.ps1")) + " -Upstream " + Quote(Path.Combine(DirectoryPath, "winutil.upstream.ps1")) +
+            " -Output " + Quote(Path.Combine(root, "artifacts", "winutil-interior-ui"));
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in new[] { "-NoProfile", "-STA", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command)) })
+        { start.ArgumentList.Add(argument); }
+        using var child = System.Diagnostics.Process.Start(start)!;
+        var output = child.StandardOutput.ReadToEndAsync();
+        var error = child.StandardError.ReadToEndAsync();
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(35));
+        Assert.AreEqual(0, child.ExitCode, await error);
+        StringAssert.Contains(await output, "PRESENTATION-FIXTURE-OK 24");
     }
 
     private static IEnumerable<DependencyObject> Elements(DependencyObject root)
@@ -147,9 +158,15 @@ public sealed class WinUtilEmbeddingTests
     }
 
     [STATestMethod]
-    public void OwnedHiddenWindowsAttachAndResizeWithoutRunningWinUtilOrRequestingUac()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void OwnedHiddenWindowsAttachAndResizeWithoutRunningWinUtilOrRequestingUac(bool perMonitor)
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var previousDpi = perMonitor ? SetThreadDpiAwarenessContext(-4) : 0;
+        if (perMonitor) { Assert.AreNotEqual(0, previousDpi); }
+        try
+        {
         var parameters = new System.Windows.Interop.HwndSourceParameters("Nexalyt owned hidden embedding fixture")
         { Width = 240, Height = 160, WindowStyle = 0 };
         using var parentWindow = new System.Windows.Interop.HwndSource(parameters);
@@ -209,7 +226,15 @@ public sealed class WinUtilEmbeddingTests
         Assert.IsTrue(retained, "Removing and restoring the visual must retain the host and child.");
         Assert.AreEqual(0, child.ExitCode, error.GetAwaiter().GetResult());
         StringAssert.Contains(output.GetAwaiter().GetResult(), "EMBEDDED-FIXTURE-OK");
+        }
+        finally
+        {
+            if (perMonitor) { Assert.AreNotEqual(0, SetThreadDpiAwarenessContext(previousDpi), "Restore only this fixture thread's prior context."); }
+        }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern nint SetThreadDpiAwarenessContext(nint context);
     [TestMethod]
     public async Task AdministrationWorkKeepsNexalytBusyUntilTheEmbeddedProcessFinishes()
     {
