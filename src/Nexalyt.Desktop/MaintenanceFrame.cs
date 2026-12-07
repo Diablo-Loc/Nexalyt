@@ -76,39 +76,57 @@ public partial class MaintenanceView
             {
             var installed = AppsMode.SelectedIndex == 1;
             AppsSummary.Visibility = _model.IsWorking && ActualHeight < 360 ? Visibility.Collapsed : Visibility.Visible;
-            StartupTable.Visibility = installed ? Visibility.Collapsed : Visibility.Visible; InstalledAppsTable.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            StartupCards.Visibility = installed ? Visibility.Collapsed : Visibility.Visible; InstalledAppCards.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
             StartupChange.Visibility = StartupRestore.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
-            StartupHintLine.Visibility = !installed && ActualHeight >= 360 ? Visibility.Visible : Visibility.Collapsed;
+            StartupHintLine.Visibility = Visibility.Collapsed;
             AppUninstall.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
             var compactApps = ActualHeight < 420;
-            AppsSearch.Height = compactApps ? 26 : 30; AppsSearchLayout.Margin = new Thickness(0, compactApps ? 4 : 8, 0, compactApps ? 4 : 8);
-            AppsModeChoices.Visibility = ActualWidth >= 600 ? Visibility.Visible : Visibility.Collapsed;
+            AppsSearch.Height = compactApps ? 26 : 34; AppsSearch.Padding = compactApps ? new Thickness(0, 3, 8, 2) : new Thickness(0, 6, 8, 4); AppsSearchLayout.Margin = new Thickness(0, 0, 0, compactApps ? 5 : 10);
+            AppsModeChoicesFrame.Visibility = ActualWidth >= 600 ? Visibility.Visible : Visibility.Collapsed;
             AppsMode.Visibility = ActualWidth < 600 ? Visibility.Visible : Visibility.Collapsed;
-            StartupTable.RowHeight = InstalledAppsTable.RowHeight = compactApps ? 26 : 46;
-            StartupTable.ColumnHeaderHeight = InstalledAppsTable.ColumnHeaderHeight = compactApps ? 24 : 34;
-            _appsRows = Math.Clamp((int)((AppsListHost.ActualHeight - StartupTable.ColumnHeaderHeight - 8) / (StartupTable.RowHeight + 2)), 1, 30);
+            AppsSort.Height = AppsSearch.Height;
+            AppsDetailColumn.Width = new GridLength(0);
+            AppsActionPanel.Visibility = _model.IsWorking && ActualHeight < 360 ? Visibility.Collapsed : Visibility.Visible;
+            AppsActionPanel.Padding = compactApps ? new Thickness(6) : new Thickness(14, 10, 14, 10);
+            AppsSelectionHeading.Visibility = ActualWidth >= 700 && !compactApps ? Visibility.Visible : Visibility.Collapsed;
+            AppsActions.Orientation = Orientation.Horizontal;
+            foreach (var button in AppsActions.Children.OfType<Button>()) { button.Margin = new Thickness(0, 0, 8, 0); }
+            var columns = Math.Clamp((int)(AppsListHost.ActualWidth / 280), 1, 3);
+            var cardHeight = compactApps ? 66d : 172d;
+            var cardRows = Math.Clamp((int)(AppsListHost.ActualHeight / cardHeight), 1, 4);
+            _appsRows = columns * cardRows;
+            StartupCards.Tag = InstalledAppCards.Tag = columns;
+            StartupCards.FontSize = InstalledAppCards.FontSize = compactApps ? 12 : 13;
+            StartupCards.Height = InstalledAppCards.Height = Math.Min(AppsListHost.ActualHeight, cardRows * cardHeight);
             var query = AppsSearch.Text.Trim();
             var startupSource = installed ? Array.Empty<StartupItem>() : SortAppRows(_model.StartupItems.Where(row => !MaintenanceViewModel.IsStartupSourceIssue(row) && (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))),
-                row => _appsSortKey == "State" ? UiText.Translate(row.State) : row.Name);
+                row => _appsSortKey switch { "State" => UiText.Translate(row.State), "Publisher" => row.Publisher, _ => row.Name });
             var installedSource = !installed ? Array.Empty<InstalledApplication>() : SortAppRows(_model.InstalledApplications.Where(row => row.RealEntry && (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))),
                 row => _appsSortKey switch { "Version" => row.Version, "Publisher" => UiText.Translate(row.Publisher), _ => row.Name });
-            InstalledPublisherColumn.Visibility = compactApps && ActualWidth >= 700 ? Visibility.Visible : Visibility.Collapsed;
+
             var total = installed ? installedSource.Length : startupSource.Length;
             _appsPage = ClampPage(_appsPage, total, _appsRows);
             if (installed)
             {
                 var rows = installedSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
                 if (_model.SelectedInstalledApplication is { } selectedApp && !rows.Contains(selectedApp)) { _model.SelectedInstalledApplication = null; }
-                if (!InstalledAppsTable.Items.Cast<InstalledApplication>().SequenceEqual(rows)) { InstalledAppsTable.ItemsSource = rows; }
+                if (!InstalledAppCards.Items.Cast<InstalledApplication>().SequenceEqual(rows)) { InstalledAppCards.ItemsSource = rows; }
             }
             else
             {
                 var rows = startupSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
                 if (_model.SelectedStartup is { } selectedStartup && !rows.Contains(selectedStartup)) { _model.SelectedStartup = null; }
-                if (!StartupTable.Items.Cast<StartupItem>().SequenceEqual(rows)) { StartupTable.ItemsSource = rows; }
+                if (!StartupCards.Items.Cast<StartupItem>().SequenceEqual(rows)) { StartupCards.ItemsSource = rows; }
             }
-            AppsEmpty.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
-            AppsEmpty.Text = query.Length > 0 ? "Không tìm thấy mục phù hợp" : "Chưa có mục để hiển thị. Xem trạng thái hoặc tải lại.";
+            AppsEmptyText.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+            AppsEmptyText.Text = query.Length > 0 ? "Không tìm thấy mục phù hợp" : "Chưa có mục để hiển thị. Xem trạng thái hoặc tải lại.";
+            string Display(string? value) => MaintenanceTextPages.EncodeForDisplay(value ?? "", out _);
+            var selectedName = installed ? _model.SelectedInstalledApplication?.Name : _model.SelectedStartup?.Name;
+            object? selectedMetadata = installed ? _model.SelectedInstalledApplication : _model.SelectedStartup;
+            AppsSelectionHeading.DataContext = selectedMetadata;
+            AppsSelectionPlaceholder.Visibility = selectedName is null ? Visibility.Visible : Visibility.Collapsed;
+            AppsSelectionName.Visibility = selectedName is null ? Visibility.Collapsed : Visibility.Visible;
+            AppsSelectionName.ToolTip = Display(selectedName);
             SetPager(AppsPagePosition, AppsPageBack, AppsPageNext, _appsPage, total, _appsRows);
             }
             _refreshRows = Math.Clamp((int)(Math.Max(0, RefreshSteps.ActualHeight) / 37), 1, Math.Max(1, _model.AutoSteps.Count));
@@ -150,14 +168,20 @@ public partial class MaintenanceView
     private void AppsSearchChanged(object sender, TextChangedEventArgs args) { _appsPage = 0; QueueFrame(); }
     private T[] SortAppRows<T>(IEnumerable<T> rows, Func<T, string> value) =>
         (_appsSortDescending ? rows.OrderByDescending(value, StringComparer.CurrentCultureIgnoreCase) : rows.OrderBy(value, StringComparer.CurrentCultureIgnoreCase)).ToArray();
-    private void SortApps(object sender, DataGridSortingEventArgs args)
+    private void AppsSortChanged(object sender, SelectionChangedEventArgs args)
     {
-        args.Handled = true;
-        if (!_model.CanManage || sender is not DataGrid grid || args.Column.SortMemberPath is not ("Name" or "State" or "Publisher" or "Version")) { return; }
-        _appsSortKey = args.Column.SortMemberPath; _appsSortDescending = args.Column.SortDirection == ListSortDirection.Ascending;
-        foreach (var column in grid.Columns) { column.SortDirection = null; }
-        args.Column.SortDirection = _appsSortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending;
-        _appsPage = 0; RefreshFrame();
+        if (!_frameReady) { return; }
+        _appsSortDescending = AppsSort.SelectedIndex == 1;
+        _appsSortKey = AppsSort.SelectedIndex switch { 2 => "Publisher", 3 => AppsMode.SelectedIndex == 1 ? "Version" : "State", _ => "Name" };
+        _appsPage = 0; QueueFrame();
+    }
+    private void ShowCardDetails(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button button) { return; }
+        if (button.Tag is InstalledApplication app && InstalledAppCards.Items.Contains(app)) { InstalledAppCards.SelectedItem = app; }
+        else if (button.Tag is StartupItem startup && StartupCards.Items.Contains(startup)) { StartupCards.SelectedItem = startup; }
+        else { return; }
+        ShowAppDetails(sender, args);
     }
     private void AppsChoiceChanged(object sender, RoutedEventArgs args)
     {
@@ -166,7 +190,7 @@ public partial class MaintenanceView
     private void AppsModeChanged(object sender, SelectionChangedEventArgs args)
     {
         _appsPage = 0; _appsSortKey = "Name"; _appsSortDescending = false;
-        if (_frameReady) { AppsStartupChoice.IsChecked = AppsMode.SelectedIndex == 0; AppsInstalledChoice.IsChecked = AppsMode.SelectedIndex == 1; foreach (var column in StartupTable.Columns.Concat(InstalledAppsTable.Columns)) { column.SortDirection = null; } }
+        if (_frameReady) { AppsStartupChoice.IsChecked = AppsMode.SelectedIndex == 0; AppsInstalledChoice.IsChecked = AppsMode.SelectedIndex == 1; AppsSort.SelectedIndex = 0; }
         QueueFrame();
     }
     private void AppSelectionChanged(object sender, SelectionChangedEventArgs args) { if (!_updatingPages) { QueueFrame(); } }
@@ -369,7 +393,16 @@ internal sealed class MaintenanceTextPages
 // Encode exceptional metadata only for display; actual identifiers and actions retain their original strings.
 public sealed class MaintenanceValueText : System.Windows.Data.IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => MaintenanceTextPages.EncodeForDisplay(value as string ?? "", out _);
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var text = value as string ?? "";
+        if (parameter is "monogram")
+        {
+            text = text.Trim(); if (text.Length == 0) { return "?"; }
+            var element = StringInfo.GetNextTextElement(text); return element.Length <= 4 ? element.ToUpperInvariant() : "A";
+        }
+        return MaintenanceTextPages.EncodeForDisplay(text, out _);
+    }
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
 }
 

@@ -1,5 +1,16 @@
 # Nexalyt status
 
+## Apps & Startup · sample C · 07/12/2026
+
+Approved sample C is implemented as a responsive, paginated card grid, top search
+and sort, selected-target footer and preserved in-app consent/guard flows. Safe
+monograms replace guessed vendor logos; unsupported sizes/installed claims from
+the concept image are not invented. Build03 and 43 targeted fixtures pass; offscreen
+supplied-data PNG inspected, no Computer Use or real Windows actions. New EXE:
+Desktop `bin/AppsGridCReview/Release/net10.0-windows/Nexalyt.exe`. No packaging/push.
+See [maintenance plan](plans/maintenance-in-app-20261203.md) for scoped evidence.
+
+
 ## Startup incident classification · 07/12/2026
 
 Inactive UI previews no longer manufacture startup errors or automatically repeat

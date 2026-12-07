@@ -2249,5 +2249,14 @@
   "Không đủ quyền đọc các tệp giám sát": "Monitoring files could not be read with normal permissions",
   "Ngữ cảnh mở Nexalyt không được hỗ trợ": "This Nexalyt launch context is unsupported",
   "Quyền hoặc chủ sở hữu bộ cài chưa được xác minh": "Installation permissions or ownership could not be verified",
-  "Bản xem giao diện chưa kích hoạt giám sát": "Monitoring is not activated in this UI preview"
+  "Bản xem giao diện chưa kích hoạt giám sát": "Monitoring is not activated in this UI preview",
+  "Chọn một mục trong danh sách để xem thông tin và thao tác.": "Select an entry to see its details and available actions.",
+  "Chọn một ứng dụng": "Select an app",
+  "Gỡ bằng trình gỡ của ứng dụng. Bạn xem trước và xác nhận ở bước tiếp theo.": "Use the app uninstaller. Review and confirm the next step.",
+  "Thẻ ứng dụng khởi động": "Startup app cards",
+  "Thẻ ứng dụng desktop": "Desktop app cards",
+  "Trạng thái / phiên bản": "State / version",
+  "Tên Z–A": "Name Z–A",
+  "Sắp xếp ứng dụng": "Sort apps",
+  "Chi tiết mục khởi động": "Startup entry details"
 }

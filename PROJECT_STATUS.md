@@ -1,5 +1,38 @@
 # Nexalyt — current progress
 
+## Apps & Startup · approved sample C card grid · 07/12/2026
+
+Owner selects mockup C and explicitly forbids Computer Use. The actual tab now
+uses selectable app/startup cards, a top search/sort row and a fixed selected-item
+action strip below. It defaults to desktop apps. Grid adapts to 1/2/3 columns and
+finite pages; compact startup cards retain state text. Global name/publisher or
+state/version sorting and search run before paging. Filtering/paging away from a
+selection clears that selection and disables its action. Registration sources,
+partial-source markers, consent, stale-data and reversible startup guards remain.
+No sidebar inspector or hidden legacy table drives this UI.
+
+Cards show registered name/publisher/version or observed startup state. The image
+mockup's guessed app sizes/installed-proof badges are not adopted. Icons are safe
+name monograms; no vendor EXE is loaded/executed for its icon, no new dependency,
+native import, file probe or network call. Supported removal still goes through
+Nexalyt's existing exact-target review and explicit consent; vendor wizard/UAC can
+remain separate. No actual removal/startup/cleanup/Windows change or app launch.
+
+Release build03: zero warnings/errors. Relevant layout/reader/options/uninstall
+admission fixtures 43/43 passed (VI/EN, 425x317,493x317,680x480,1100x700, empty/busy,
+filter/sort/paging, selection and frame bounds). Offscreen WPF PNG inspection used
+supplied data only: artifacts/apps-grid-c-ui/f444b50b18384f2882ef647cc9846f5d.png.
+No Window.Show, desktop screenshot/input or Computer Use was used for that image.
+Repository/source manifest 430, tooling 42 boundary + 8 lifecycle checks passed.
+Earlier draft/migration failures are retained under artifacts/apps-layout-* and
+apps-grid-c-build01.log. This is targeted validation, not a new whole-app runtime
+or release qualification. Existing nine product areas/outer shell remain unchanged.
+
+New manual-review EXE:
+`src/Nexalyt.Desktop/bin/AppsGridCReview/Release/net10.0-windows/Nexalyt.exe`.
+Previously opened/installed binaries are not overwritten. No installer/push/release.
+
+
 ## Startup incident classification and preview reminders · 07/12/2026
 
 The supplied legacy startup fingerprint exactly matches the former generic key

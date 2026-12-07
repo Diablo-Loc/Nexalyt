@@ -91,7 +91,7 @@ public sealed class MaintenanceLayoutTests
                 $"{scenario}: reviewed file row overlaps its viewport: {rectangle}, host={fileList.ActualHeight}.");
         }
         var appHost = Named<Grid>(view, "AppsListHost");
-        foreach (var row in Descendants(appHost).OfType<DataGridRow>().Where(r => Presented(r, view)))
+        foreach (var row in Descendants(appHost).OfType<ListBoxItem>().Where(r => Presented(r, view)))
         {
             var rectangle = row.TransformToAncestor(appHost).TransformBounds(new Rect(new Size(row.ActualWidth, row.ActualHeight)));
             Assert.IsTrue(rectangle.Top >= -1 && rectangle.Bottom <= appHost.ActualHeight + 1, $"{scenario}: app row overlaps its viewport: {rectangle}, host={appHost.ActualHeight}.");
@@ -129,6 +129,45 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
+    public void AppWorkspaceUsesCardsAndTopSearchWithSelectedActionsBelow()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
+        try
+        {
+            UiText.SetLanguage("vi");
+            using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
+            Named<TabControl>(view, "Sections").SelectedIndex = 1; Named<ComboBox>(view, "AppsMode").SelectedIndex = 1;
+            Arrange(view, Frames[^1]);
+            var grid = Named<ListBox>(view, "InstalledAppCards"); grid.SelectedItem = grid.Items[0]; Arrange(view, Frames[^1]);
+            var selected = (InstalledApplication)grid.SelectedItem;
+            Assert.AreEqual(selected.Name, Named<TextBlock>(view, "AppsSelectionName").Text);
+            var list = Named<Grid>(view, "AppsListHost"); var panel = Named<Border>(view, "AppsActionPanel");
+            var listBounds = list.TransformToAncestor(view).TransformBounds(new Rect(list.RenderSize));
+            var panelBounds = panel.TransformToAncestor(view).TransformBounds(new Rect(panel.RenderSize));
+            Assert.IsTrue(panelBounds.Top >= listBounds.Bottom, "Sample C places selected actions below the card grid.");
+            Assert.AreEqual(3, (int)grid.Tag); Assert.IsTrue(Descendants(grid).OfType<ListBoxItem>().Count() >= 3);
+            var search = Named<Grid>(view, "AppsSearchLayout");
+            Assert.IsTrue(search.TransformToAncestor(view).TransformBounds(new Rect(search.RenderSize)).Bottom <= listBounds.Top + 1);
+            Assert.AreEqual(Orientation.Horizontal, Named<StackPanel>(view, "AppsActions").Orientation);
+            // Offscreen, supplied-data QA only: no Window.Show, desktop capture or input automation.
+            var visual = new DrawingVisual();
+            using (var drawing = visual.RenderOpen())
+            { drawing.DrawRectangle(new SolidColorBrush(Color.FromRgb(12, 20, 36)), null, new Rect(Frames[^1])); drawing.DrawRectangle(new VisualBrush(view), null, new Rect(Frames[^1])); }
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Frames[^1].Width, (int)Frames[^1].Height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(visual);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            var previewRoot = System.IO.Path.Combine(ConfigurationValidationTests.FindRoot(), "artifacts", "apps-grid-c-ui"); System.IO.Directory.CreateDirectory(previewRoot);
+            using (var preview = new System.IO.FileStream(System.IO.Path.Combine(previewRoot, Guid.NewGuid().ToString("N") + ".png"), System.IO.FileMode.CreateNew)) { encoder.Save(preview); }
+            Arrange(view, Frames[0]);
+            listBounds = list.TransformToAncestor(view).TransformBounds(new Rect(list.RenderSize));
+            panelBounds = panel.TransformToAncestor(view).TransformBounds(new Rect(panel.RenderSize));
+            Assert.IsTrue(panelBounds.Top >= listBounds.Bottom, "Compact actions move below the inventory without a second narrow column.");
+            Assert.AreEqual(Orientation.Horizontal, Named<StackPanel>(view, "AppsActions").Orientation);
+            AssertFits(view, "compact selected-app workspace");
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
+    [STATestMethod]
     public void UninstallConsentRemainsPagedInsideTheAppFrame()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
@@ -161,20 +200,19 @@ public sealed class MaintenanceLayoutTests
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         using var model = new MaintenanceViewModel(); SupplyApplications(model);
-        var view = new MaintenanceView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1;
+        var view = new MaintenanceView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1; Named<ComboBox>(view, "AppsMode").SelectedIndex = 0;
         Arrange(view, Frames[^1]);
-        var grid = Named<DataGrid>(view, "StartupTable");
-        var rows = Descendants(grid).OfType<DataGridRow>().ToArray(); Assert.IsTrue(rows.Length >= 2);
+        var grid = Named<ListBox>(view, "StartupCards");
+        var rows = Descendants(grid).OfType<ListBoxItem>().ToArray(); Assert.IsTrue(rows.Length >= 2);
         foreach (var row in rows)
         {
             Assert.IsInstanceOfType<SolidColorBrush>(row.Background);
             var background = ((SolidColorBrush)row.Background).Color;
             Assert.IsTrue(background.R < 90 && background.G < 90 && background.B < 110, "System white row background must never leak into the dark inventory.");
-            foreach (var cell in Descendants(row).OfType<DataGridCell>())
-            { var color = ((SolidColorBrush)cell.Foreground).Color; Assert.IsTrue(color.R > 200 && color.G > 200 && color.B > 200); }
+
         }
         grid.SelectedItem = grid.Items[0]; Arrange(view, Frames[^1]);
-        Assert.IsTrue(rows[0].IsSelected); Assert.AreEqual(Color.FromRgb(56, 55, 93), ((SolidColorBrush)rows[0].Background).Color);
+        Assert.IsTrue(rows[0].IsSelected); Assert.AreEqual(Color.FromRgb(52, 52, 82), ((SolidColorBrush)rows[0].Background).Color);
     }
 
     [STATestMethod]
@@ -199,10 +237,9 @@ public sealed class MaintenanceLayoutTests
                         view.Measure(frame); view.Arrange(new Rect(frame)); view.UpdateLayout();
                         AssertFits(view, $"{selectedLanguage} application mode={mode} {frame}");
                     }
-                    var grid = Named<DataGrid>(view, "InstalledAppsTable");
-                    Assert.IsTrue(grid.CanUserSortColumns);
-                    Invoke(view, "SortApps", grid, new DataGridSortingEventArgs(grid.Columns[0])); Arrange(view, frame);
-                    Invoke(view, "SortApps", grid, new DataGridSortingEventArgs(grid.Columns[0])); Arrange(view, frame);
+                    var grid = Named<ListBox>(view, "InstalledAppCards");
+                    Assert.AreEqual(4, Named<ComboBox>(view, "AppsSort").Items.Count);
+                    Named<ComboBox>(view, "AppsSort").SelectedIndex = 1; Arrange(view, frame);
                     Assert.AreEqual("Synthetic app 62", ((InstalledApplication)grid.Items[0]).Name, "Descending sort must include the entire inventory before paging.");
                     Assert.IsFalse(Named<Button>(view, "AppUninstall").IsEnabled);
                     grid.SelectedItem = grid.Items[0]; Arrange(view, frame);
@@ -274,7 +311,7 @@ public sealed class MaintenanceLayoutTests
         for (var mode = 0; mode < 2; mode++)
         {
             Named<ComboBox>(view, "AppsMode").SelectedIndex = mode; Arrange(view, size);
-            var grid = Named<DataGrid>(view, mode == 0 ? "StartupTable" : "InstalledAppsTable");
+            var grid = Named<ListBox>(view, mode == 0 ? "StartupCards" : "InstalledAppCards");
             var total = mode == 0 ? model.StartupItems.Count : model.InstalledApplications.Count; var seen = new HashSet<object>();
             for (var page = 0; page < total; page++)
             {
@@ -286,7 +323,7 @@ public sealed class MaintenanceLayoutTests
             Assert.AreEqual(total, seen.Count, "Some supplied applications could not be reached without scrolling.");
         }
         Named<TextBox>(view, "AppsSearch").Text = "Synthetic app 62"; Arrange(view, size);
-        var filtered = Named<DataGrid>(view, "InstalledAppsTable"); Assert.AreEqual(1, filtered.Items.Count);
+        var filtered = Named<ListBox>(view, "InstalledAppCards"); Assert.AreEqual(1, filtered.Items.Count);
         Assert.AreEqual("Synthetic app 62", ((InstalledApplication)filtered.Items[0]).Name);
         Assert.IsFalse(Named<Button>(view, "AppsPageNext").IsEnabled); Assert.AreEqual(63, model.InstalledApplications.Count);
     }
