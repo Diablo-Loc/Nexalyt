@@ -111,8 +111,7 @@ public partial class MainWindow
         if (!_experienceEnabled || !_loaded || _closing || _supportPromptOpen || _supportPromptsShown.Count >= 3 || !IsActive || !IsEnabled ||
             WindowState == WindowState.Minimized || _maintenance.IsWorking || _gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording ||
             SupportSession.Current is not { } session) { return; }
-        var incident = session.Incidents.LastOrDefault(i => !_supportPromptsShown.Contains(i.Id) &&
-            i.Disposition is "pending" or "deferred" && (i.RemindUtc is null || i.RemindUtc <= DateTimeOffset.UtcNow));
+        var incident = session.PendingIncident(DateTimeOffset.UtcNow, _supportPromptsShown);
         if (incident is null) { return; }
         _supportPromptOpen = true; _supportPromptsShown.Add(incident.Id);
         try

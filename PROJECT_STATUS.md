@@ -1,5 +1,25 @@
 # Nexalyt — current progress
 
+## Startup incident classification and preview reminders · 07/12/2026
+
+The supplied legacy startup fingerprint exactly matches the former generic key
+`startup-error|NotRecorded|||1.0.0`. Different deployment causes were merged and
+repeats retained the first empty snapshot. The UI-only build also reported its
+expected PreviewNotActivated state as an error. Fixed: no false preview capture;
+context-aware automatic reminders retain manual legacy history; real errors use
+separate fixed causes and fresh failed snapshots while preserving user choices.
+No inference about all 22 historical causes, journal rewrite, guard relaxation,
+collector activation, Computer Use, send, Windows change, installer or publication.
+Details and receipts: [maintenance plan](docs/plans/maintenance-in-app-20261203.md).
+Corrected UI review EXE is under `bin/StartupIncidentReview/Release/net10.0-windows`
+in the Desktop project; previously opened/installed builds are not overwritten.
+Build03 and 27 focused support/privacy/classification tests passed; repository 430,
+tooling 42 boundary + 8 lifecycle checks passed. Full safe validation is recorded
+in artifacts/startup-incident-safe03.log; the initial 45s streaming-fixture abort
+is retained in startup-incident-safe02.log and is not counted as a full pass.
+
+Final full safe suite (build03): 1479/1479 passed, zero failures/skips; actual power-plan mutation test explicitly excluded. The 65 MiB streaming fixture passed with the test-only 120s allowance. Receipt: artifacts/startup-incident-safe03.log. No Computer Use, real journal edit or outgoing report.
+
 ## Apps & Startup UI and direct in-app actions · 06/12/2026
 
 The owner-requested Apps & Startup polish uses independently authored Fluent-inspired
@@ -1021,7 +1041,7 @@ No external report submission, public release, tag or push authorized by this ch
 
 Prepackaging verification: Release0warnings/0errors; focused122/122passed and safe
 full suite1226/1226passed with no skips inside those filters (real Power Plan
-mutation remains excluded);361-file repository preflight and27packaging safety
+mutation remains excluded);361-file repository preflight and 27packaging safety
 fixtures passed. The regression reads the actual generated runtimeconfigs, not a
 hand-authored mock. Installer and ordinary unprofiled installed smoke are next.
 
@@ -1246,7 +1266,7 @@ safe-suite/installer/actual results are recorded in the Phase07 handoff as avail
 the real Power Plan mutation test is not authorized or run in this review.
 
 Final safe suite1205passed/0failed/0skipped; one explicit real inactive-plan test is
-outside this run, not removed or marked passed. Source361/preflight and27packaging
+outside this run, not removed or marked passed. Source361/preflight and 27packaging
 regressions pass. Initial failed evidence is preserved; production worker/deadlines
 remain unchanged. Final support-only check follows the modal localization hook.
 

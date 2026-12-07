@@ -101,13 +101,19 @@ internal sealed class SupportSession : IDisposable
         if (index >= 0)
         {
             var old = _incidents[index];
-            _incidents[index] = old.Disposition == "sent" ? value : old with { Count = Math.Min(65535, old.Count + 1), LastUtc = value.LastUtc };
+            _incidents[index] = old.Disposition == "sent" ? value : old with
+            {
+                Count = Math.Min(65535, old.Count + 1), LastUtc = value.LastUtc,
+                // This snapshot is from this same classified failure at LastUtc, never a later healthy session.
+                SourcesAtFailure = value.Category == "startup-error" ? value.SourcesAtFailure : old.SourcesAtFailure,
+            };
         }
         else { if (_incidents.Count == 8) { _incidents.RemoveAt(0); } _incidents.Add(value); }
     }
-    internal SupportIncident? PendingIncident(DateTimeOffset now)
+    internal SupportIncident? PendingIncident(DateTimeOffset now, IReadOnlySet<string>? shown = null)
     {
-        lock (_gate) { return _incidents.LastOrDefault(i => i.Disposition is "pending" or "deferred" && (i.RemindUtc is null || i.RemindUtc <= now)); }
+        lock (_gate) { return _incidents.LastOrDefault(i => i.Disposition is "pending" or "deferred" &&
+            (i.RemindUtc is null || i.RemindUtc <= now) && shown?.Contains(i.Id) != true && i.CanPrompt(SupportSourceState.Current)); }
     }
     internal void SetDisposition(string id, string disposition)
     {

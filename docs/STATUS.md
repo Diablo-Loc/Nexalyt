@@ -1,5 +1,17 @@
 # Nexalyt status
 
+## Startup incident classification · 07/12/2026
+
+Inactive UI previews no longer manufacture startup errors or automatically repeat
+legacy unclassified reminders. Real deployment failures remain reportable with
+distinct safe causes and current failed snapshots. Original legacy evidence,
+consent/reminders and receipts stay intact; no Computer Use, send, native start,
+Windows mutation or release. Build03 and 27 focused tests pass. Full safe test and
+streaming-fixture timeout evidence: [maintenance plan](plans/maintenance-in-app-20261203.md).
+New preview: Desktop `bin/StartupIncidentReview/Release/net10.0-windows/Nexalyt.exe`.
+
+Final full safe suite (build03): 1479/1479 passed, zero failures/skips; actual power-plan mutation test explicitly excluded. The 65 MiB streaming fixture passed with the test-only 120s allowance. Receipt: artifacts/startup-incident-safe03.log. No Computer Use, real journal edit or outgoing report.
+
 ## Apps & Startup visual/direct-action implementation · 06/12/2026
 
 Scoped Fluent-inspired inventory styling fixes the observed white-row defect;

@@ -1,5 +1,47 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Startup incident classification and preview reminders · 07/12/2026
+
+Owner reports a legacy startup incident,
+count 22, with no exception/frames/deployment cause, and requires no Computer Use.
+The supplied fingerprint exactly matches SHA256 of the former generic key
+`startup-error|NotRecorded|||1.0.0`. That key omitted deployment classification,
+and repeat merging kept the first missing source snapshot. It cannot establish
+which causes occurred across the 22 historical occurrences; original evidence is
+not relabelled or deleted.
+
+The plain UI-review executable is a non-product build outside the activated
+private deployment. Its existing path guard classifies this as PreviewNotActivated;
+Live stays disabled. The reporting producer previously captured this expected
+inactive state as startup-error on every launch. It now retains the capability
+state/guidance without creating an error. Automatic reminders for legacy unknown
+or preview-only startup incidents are ineligible only in this intentionally
+inactive preview context; manual history/report export remains available, and
+classified real deployment failures remain eligible. MainWindow and the session
+use the same reminder predicate (including already-shown IDs, defer and consent).
+
+Real startup incident fingerprints include the fixed privacy-safe deployment
+cause; repeats of that same cause freeze the latest failed snapshot at LastUtc
+while preserving FirstUtc, count, identity, disposition/reminder and receipts.
+Summaries now explain missing files, denied access, integrity/ownership/layout or
+unsupported context. No raw exception messages, paths, stack dumps or new telemetry.
+No guard relaxation, collector activation, actual AppData journal edit, Windows
+change, application launch, Computer Use, send, packaging, push or release.
+
+Corrected UI review build:
+`src/Nexalyt.Desktop/bin/StartupIncidentReview/Release/net10.0-windows/Nexalyt.exe`.
+Existing running/installed executables and released 1.0.0 payload are untouched.
+Build03: zero warnings/errors. Focused classification/support/privacy tests 27/27;
+repository/source manifest 430 and tooling 42 boundary + 8 lifecycle checks passed.
+Full safe-suite retry: artifacts/startup-incident-safe03.log. The first full run
+(startup-incident-safe02.log) aborted at the existing 65 MiB streaming recovery fixture
+after 45s inactivity; 1030 completed tests passed, but that run is NOT a full pass.
+The retry allows 120s test-host inactivity only; product guards are unchanged.
+Fixture incident identifiers/timestamps are synthetic. The initial test
+analyzer failure is preserved under artifacts/startup-incident-build01.log.
+
+Final full safe suite (build03): 1479/1479 passed, zero failures/skips; actual power-plan mutation test explicitly excluded. The 65 MiB streaming fixture passed with the test-only 120s allowance. Receipt: artifacts/startup-incident-safe03.log. No Computer Use, real journal edit or outgoing report.
+
 ## Apps & Startup visual and direct-action implementation · 2026-12-06
 
 Owner requests modern, consistent VI/EN UI and application/startup actions inside

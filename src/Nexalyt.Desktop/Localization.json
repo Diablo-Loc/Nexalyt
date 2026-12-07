@@ -2241,5 +2241,13 @@
   "Trình gỡ báo đã hủy. Chưa xác nhận ứng dụng đã gỡ; kiểm tra sau gỡ để đối chiếu.": "The uninstaller reported cancellation. Removal is unverified; check after uninstalling to compare.",
   "Chọn ứng dụng → xem trước → xác nhận gỡ → kiểm tra phần dư.": "Select an app → review → confirm uninstall → check leftovers.",
   "Không bắt đầu hoặc chưa xác minh được việc gỡ. Có thể quyền bị từ chối, bản cài/nguồn đã đổi hoặc nhật ký không hợp lệ. Không tự chạy lại; kiểm tra sau gỡ nếu trình gỡ đã mở.": "Uninstalling did not start or remains unverified. Access may have been denied, the installation/source changed, or the journal is invalid. No automatic retry; check removal if the uninstaller opened.",
-  "Khởi động trong Nexalyt": "Startup in Nexalyt"
+  "Khởi động trong Nexalyt": "Startup in Nexalyt",
+  "Đường dẫn bộ cài có liên kết không được hỗ trợ": "The installation path contains an unsupported link",
+  "Bộ tệp hoặc cấu hình giám sát chưa hợp lệ": "Monitoring files or configuration are invalid",
+  "Tệp giám sát không khớp bản đã xác minh": "Monitoring files do not match the verified build",
+  "Thiếu tệp cần thiết để khởi tạo giám sát": "Required monitoring files are missing",
+  "Không đủ quyền đọc các tệp giám sát": "Monitoring files could not be read with normal permissions",
+  "Ngữ cảnh mở Nexalyt không được hỗ trợ": "This Nexalyt launch context is unsupported",
+  "Quyền hoặc chủ sở hữu bộ cài chưa được xác minh": "Installation permissions or ownership could not be verified",
+  "Bản xem giao diện chưa kích hoạt giám sát": "Monitoring is not activated in this UI preview"
 }

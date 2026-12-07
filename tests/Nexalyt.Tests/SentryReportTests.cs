@@ -155,6 +155,59 @@ public sealed class SentryReportTests
     }
 
     [TestMethod]
+    public void StartupIncidentsKeepDistinctSafeCausesAndTheLatestFailedSnapshot()
+    {
+        using var owned = new OwnedSession();
+        SupportSourceState.StartupFailure("DeploymentMissing", owned.Session);
+        var missing = owned.Session.Incidents.Single();
+        SupportSourceState.StartupFailure("DeploymentAccessDenied", owned.Session);
+        Assert.HasCount(2, owned.Session.Incidents);
+        var denied = owned.Session.Incidents[^1]; Assert.AreNotEqual(missing.Fingerprint, denied.Fingerprint);
+        owned.Session.SetDisposition(missing.Id, "deferred");
+        var deferred = owned.Session.Incidents.Single(i => i.Id == missing.Id);
+        SupportSourceState.UpdateSensors("Ready");
+        SupportSourceState.StartupFailure("DeploymentMissing", owned.Session);
+        var repeated = owned.Session.Incidents.Single(i => i.Id == missing.Id);
+        Assert.AreEqual(2, repeated.Count); Assert.AreEqual(missing.FirstUtc, repeated.FirstUtc);
+        Assert.AreEqual("Ready", repeated.SourcesAtFailure!.Sensors);
+        Assert.AreEqual("DeploymentMissing", repeated.SourcesAtFailure.DeploymentFailure);
+        Assert.AreEqual(deferred.Disposition, repeated.Disposition); Assert.AreEqual(deferred.RemindUtc, repeated.RemindUtc);
+        SupportSourceState.UpdateSensors("Failed");
+        Assert.AreEqual("Ready", repeated.SourcesAtFailure.Sensors, "Subsequent state is not substituted into a captured failure.");
+        owned.Session.Record("closed"); owned.Reopen();
+        Assert.AreEqual("DeploymentMissing", owned.Session.Incidents.Single(i => i.Id == missing.Id).SourcesAtFailure!.DeploymentFailure);
+        var payload = Encoding.UTF8.GetString(SupportReport.IncidentLog(repeated, 1).Bytes);
+        StringAssert.Contains(payload, "DeploymentMissing"); Assert.IsFalse(payload.Contains("PRIVATE-CANARY", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void InactiveUiPreviewDoesNotRepeatTheSuppliedLegacyStartupIncidentOrEraseItsHistory()
+    {
+        using var owned = new OwnedSession();
+        var legacy = new SupportIncident("00112233445566778899aabbccddeeff", "414C9124EC3DEDE6FC82DEE55E2A83502F1245447718F6568053A328FA3992A9",
+            "startup-error", "NotRecorded", 0, [], DateTimeOffset.Parse("2026-01-01T00:00:00+00:00", System.Globalization.CultureInfo.InvariantCulture),
+            DateTimeOffset.Parse("2026-01-02T00:00:00+00:00", System.Globalization.CultureInfo.InvariantCulture), "1.0.0", 22, "deferred",
+            DateTimeOffset.Parse("2026-01-01T12:00:00+00:00", System.Globalization.CultureInfo.InvariantCulture))
+        { SourcesAtFailure = new("NotStarted", "NotStarted", null, null) };
+        Assert.IsTrue(legacy.Valid);
+        owned.Session.Dispose();
+        File.WriteAllText(Path.Combine(owned.Root.FullName, "support-session-v1.json"), JsonSerializer.Serialize(new SupportState(1, "closed", []) { Incidents = [legacy] }));
+        owned.Reopen();
+        SupportSourceState.StartupFailure("PreviewNotActivated", owned.Session);
+        Assert.IsNull(owned.Session.PendingIncident(DateTimeOffset.UtcNow.AddDays(2)));
+        var preserved = owned.Session.Incidents.Single();
+        Assert.AreEqual(legacy.Id, preserved.Id); Assert.AreEqual(legacy.Fingerprint, preserved.Fingerprint); Assert.AreEqual(22, preserved.Count);
+        Assert.AreEqual(legacy.FirstUtc, preserved.FirstUtc); Assert.AreEqual(legacy.LastUtc, preserved.LastUtc);
+        Assert.AreEqual(legacy.Disposition, preserved.Disposition); Assert.AreEqual(legacy.RemindUtc, preserved.RemindUtc);
+        Assert.IsNull(preserved.SourcesAtFailure!.DeploymentFailure, "Do not re-label an old unknown failure as a proven preview state.");
+        Assert.IsTrue(SupportReport.IncidentLog(owned.Session.Incidents.Single(), 1).Bytes.Length > 0, "Manual reporting remains available.");
+        SupportSourceState.StartupFailure("DeploymentMissing", owned.Session);
+        var actual = owned.Session.PendingIncident(DateTimeOffset.UtcNow.AddDays(2)); Assert.IsNotNull(actual);
+        Assert.AreNotEqual(legacy.Id, actual.Id); Assert.AreEqual("DeploymentMissing", actual.SourcesAtFailure!.DeploymentFailure);
+        Assert.IsNull(owned.Session.PendingIncident(DateTimeOffset.UtcNow.AddDays(2), owned.Session.Incidents.Select(i => i.Id).ToHashSet()));
+    }
+
+    [TestMethod]
     public void CrashMarkerPromptsAfterReopenAndNeverStoresRawErrorOrSendsAnything()
     {
         using var owned = new OwnedSession();

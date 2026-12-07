@@ -63,10 +63,12 @@ internal static class SupportSourceState
         Volatile.Write(ref _current, Sanitize(Current with { LiveFailureStage = stage, LiveFailureCause = cause, WorkerStage = workerStage, ResourceGuard = guard }));
     internal static void UpdateDisks(string? read, string? write) =>
         Volatile.Write(ref _current, Current with { DiskRead = DiskState(read), DiskWrite = DiskState(write) });
-    internal static void StartupFailure(string code)
+    internal static void StartupFailure(string code, SupportSession? session = null)
     {
         Volatile.Write(ref _current, Current with { DeploymentFailure = DeploymentState(code) ?? "DeploymentVerificationFailed" });
-        SupportSession.Current?.Capture("startup-error");
+        // A deliberately inactive development preview is a capability state, not a failed installation.
+        // Keep Live disabled and its guidance visible; do not manufacture a recurring error report.
+        if (Current.DeploymentFailure != "PreviewNotActivated") { (session ?? SupportSession.Current)?.Capture("startup-error"); }
     }
     internal static void UpdateLive(string status, string? gpuTemperature = null)
     {
