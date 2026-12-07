@@ -226,7 +226,7 @@ internal static class MachineTweakHelper
         journal.Append("Authorized", evidence);
         try
         {
-            using var child = System.Diagnostics.Process.Start(start) ?? throw new IOException("MachineHelperStartFailed");
+            using var child = await AdministrationSession.StartHelperAsync(start);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await pipe.WaitForConnectionAsync(timeout.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("MachineHelperPeerMismatch"); }

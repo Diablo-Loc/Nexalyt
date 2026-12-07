@@ -129,6 +129,44 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
+    public void StartupSelectionKeepsViewportContainersAndIconsStableAcrossPresentationUpdates()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
+        try
+        {
+            foreach (var locale in new[] { "vi", "en" })
+            {
+                UiText.SetLanguage(locale);
+                foreach (var size in new[] { new Size(425, 317), new Size(680, 419), new Size(920, 480), new Size(1100, 700) })
+                {
+                    using var model = new MaintenanceViewModel(); SupplyApplications(model);
+                    var supplied = model.StartupItems.Select(row => row with { CanToggle = true, Command = @"C:\Supplied\App.exe", Approval = Convert.ToBase64String([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }).ToArray();
+                    typeof(MaintenanceViewModel).GetProperty(nameof(model.StartupItems))!.SetValue(model, supplied);
+                    var view = CreateView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1; Arrange(view, size);
+                    var list = Named<ListBox>(view, "StartupCards"); var last = list.Items[^1];
+                    var height = Named<Border>(view, "AppsActionPanel").ActualHeight;
+                    list.SelectedItem = last; Arrange(view, size);
+                    Assert.AreSame(last, model.SelectedStartup); Assert.AreEqual(height, Named<Border>(view, "AppsActionPanel").ActualHeight, .01);
+                    var items = list.ItemsSource; var container = list.ItemContainerGenerator.ContainerFromItem(last);
+                    var icons = (int)typeof(MaintenanceView).GetField("_appIconGeneration", PrivateInstance)!.GetValue(view)!;
+                    var page = Named<TextBlock>(view, "AppsPagePosition").Text;
+                    for (var turn = 0; turn < 12; turn++)
+                    {
+                        Invoke(view, "RefreshFrame");
+                        foreach (var control in Descendants(view).OfType<FrameworkElement>().ToArray()) { UiText.Localize(control); }
+                        Arrange(view, size);
+                        Assert.AreSame(last, model.SelectedStartup, "Last-row selection must not disappear when actions appear.");
+                        Assert.AreSame(items, list.ItemsSource); Assert.AreSame(container, list.ItemContainerGenerator.ContainerFromItem(last));
+                        Assert.AreEqual(icons, (int)typeof(MaintenanceView).GetField("_appIconGeneration", PrivateInstance)!.GetValue(view)!);
+                        Assert.AreEqual(page, Named<TextBlock>(view, "AppsPagePosition").Text); AssertFits(view, "stable " + locale + size);
+                    }
+                }
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
+    [STATestMethod]
     public void ApprovedStartupGroupsKeepSourcesSeparateAndRevokeStaleSelection()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
@@ -206,7 +244,7 @@ public sealed class MaintenanceLayoutTests
                     var expected = UiText.Translate(row.State == states[2] ? "Chưa xác minh" : row.State);
                     Assert.AreEqual(expected, label.Text); Assert.IsTrue(label.ActualWidth > 20);
                     var readonlyLabel = Descendants(item).OfType<TextBlock>().Single(text => text.Name == "StartupReadonlyLabel");
-                    Assert.AreEqual(selectedLanguage == "en" ? "Read only" : "Chỉ xem", readonlyLabel.Text);
+                    Assert.AreEqual(selectedLanguage == "en" ? "Unverified" : "Chưa xác minh", readonlyLabel.Text);
                     var publisher = Descendants(item).OfType<TextBlock>().Single(text => text.Name == "CardPublisher");
                     Assert.AreEqual(row.Publisher, publisher.Text);
                 }

@@ -32,6 +32,8 @@ public partial class MaintenanceView
         ReviewPageText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Text") { Source = _reader, Mode = System.Windows.Data.BindingMode.OneWay });
         _model.PropertyChanged += FrameModelChanged;
         Loaded += (_, _) => { _model.PropertyChanged -= FrameModelChanged; _model.PropertyChanged += FrameModelChanged; QueueFrame(); };
+        Loaded += (_, _) => { AdministrationSession.Changed -= AdministrationChanged; AdministrationSession.Changed += AdministrationChanged; AdministrationChanged(); };
+        Unloaded += (_, _) => AdministrationSession.Changed -= AdministrationChanged;
         Unloaded += (_, _) => { RetireAppIcons(); _model.PropertyChanged -= FrameModelChanged; FinishReview(false); FinishFileReview(null); };
         RefreshFrame();
     }
@@ -63,6 +65,8 @@ public partial class MaintenanceView
             CompactSections.Height = shortFrame ? 26 : 34;
             PageHeading.FontSize = shortFrame ? 20 : 23;
             MaintenanceHistory.MinHeight = shortFrame ? 28 : 32;
+            ManagementAccess.MinHeight = ManagementAccess.Height = shortFrame ? 28 : 32;
+            ManagementAccess.Padding = shortFrame ? new Thickness(6, 3, 6, 3) : new Thickness(8, 5, 8, 5);
             MaintenanceHistory.Padding = new Thickness(shortFrame ? 10 : 12, shortFrame ? 4 : 7, shortFrame ? 10 : 12, shortFrame ? 4 : 7);
             ActiveOperationStrip.Padding = new Thickness(8, shortFrame ? 2 : 5, 8, shortFrame ? 2 : 5);
             CleanupToolbar.Visibility = _model.IsWorking ? Visibility.Collapsed : Visibility.Visible;
@@ -70,7 +74,7 @@ public partial class MaintenanceView
             RepairResultCard.Padding = new Thickness(ActualHeight < 410 ? 8 : 16);
             WideSections.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
             CompactSections.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
-            PageHeading.Text = ActualWidth < 560 ? "Bảo trì" : "Bảo trì hệ thống";
+            PageHeading.Text = UiText.Translate(ActualWidth < 560 ? "Bảo trì" : "Bảo trì hệ thống");
             var detail = ActualWidth >= 920 && CleanerLayout.ActualHeight >= 280;
             CleanerOptions.Visibility = detail ? Visibility.Visible : Visibility.Collapsed;
             CleanupDetailColumn.Width = new GridLength(detail ? .65 : 0, GridUnitType.Star);
@@ -97,7 +101,9 @@ public partial class MaintenanceView
             AppsSort.Height = AppsSearch.Height;
             AppsDetailColumn.Width = new GridLength(0);
             AppsActionPanel.Visibility = _model.IsWorking && ActualHeight < 360 ? Visibility.Collapsed : Visibility.Visible;
-            AppsActionPanel.MinHeight = compactApps ? 44 : 84;
+            // Reserve the same geometry before/after selection. Otherwise a last-row
+            // selection can change page capacity, discard its container and reload icons.
+            AppsActionPanel.Height = compactApps ? 56 : 84;
             AppsActionPanel.Padding = compactApps ? new Thickness(6) : new Thickness(14, 10, 14, 10);
             AppsSelectionHeading.Visibility = Visibility.Visible;
             AppsActions.Orientation = Orientation.Horizontal;
@@ -135,20 +141,25 @@ public partial class MaintenanceView
             object? selectedMetadata = _model.SelectedStartup;
             AppsSelectionHeading.DataContext = selectedMetadata;
             AppsSelectionPlaceholder.Visibility = selectedName is null ? Visibility.Visible : Visibility.Collapsed;
+            AppsSelectionPlaceholder.Text = UiText.Translate(_model.StartupOutcome.Length == 0 ? "Chọn một mục khởi động" : _model.StartupOutcome);
+            AppsSelectionPlaceholder.ToolTip = _model.AppsStatus;
             AppsSelectionName.Visibility = selectedName is null ? Visibility.Collapsed : Visibility.Visible;
             AppsSelectionName.ToolTip = Display(selectedName);
-            SetPager(AppsPagePosition, AppsPageBack, AppsPageNext, _appsPage, total, _appsRows);
             var pages = Math.Max(1, (total + _appsRows - 1) / _appsRows);
             AppsPagePosition.Text = $"{_appsPage + 1} / {pages}";
+            AppsPageBack.IsEnabled = _appsPage > 0; AppsPageNext.IsEnabled = _appsPage + 1 < pages;
+            AppsPageBack.Visibility = AppsPageNext.Visibility = pages > 1 ? Visibility.Visible : Visibility.Collapsed;
             AppsPager.Visibility = pages > 1 ? Visibility.Visible : Visibility.Hidden;
             AppsVisibleRange.Text = total == 0 ? "0" : $"{_appsPage * _appsRows + 1}–{_appsPage * _appsRows + visibleCount} / {total}";
             AppsVisibleRange.Visibility = ActualWidth >= 600 ? Visibility.Visible : Visibility.Collapsed;
             AppsActions.Visibility = selectedMetadata is null ? Visibility.Collapsed : Visibility.Visible;
             AppsSelectionPublisher.Visibility = selectedMetadata is null || compactApps ? Visibility.Collapsed : Visibility.Visible;
-            StartupSelectionHint.Text = UiText.Translate(_model.StartupHint);
+            StartupSelectionHint.Text = UiText.Translate(_model.StartupOutcome.Length == 0 ? _model.StartupHint : _model.StartupOutcome);
+            StartupSelectionHint.ToolTip = _model.AppsStatus;
             StartupSelectionHint.Visibility = selectedMetadata is null || compactApps ? Visibility.Collapsed : Visibility.Visible;
             AppsSummary.Text = UiText.Translate(_startupGroup switch { 0 => "Khi đăng nhập", 1 => "Chạy một lần", _ => "Thành phần hệ thống" }) + " · " + total + " " + UiText.Translate("mục") + (_model.StartupItems.Any(MaintenanceViewModel.IsStartupSourceIssue) ? " · " + UiText.Translate("Có nguồn chưa đọc đủ") : "");
             AppsSummary.ToolTip = _model.AppsStatus;
+            AppsSummary.Text += " · " + startupSource.Count(row => row.CanToggle) + " " + UiText.Translate("Có thể bật/tắt");
             if (_model.StartupInventoryStale) { AppsSummary.Text = UiText.Translate("Dữ liệu cũ · chỉ xem"); }
             else if (_model.IsWorking) { AppsSummary.Text = UiText.Translate(_model.AppsStatusLine); }
             }
@@ -163,8 +174,8 @@ public partial class MaintenanceView
             SetPager(RefreshPagePosition, RefreshBack, RefreshNext, _refreshPage, _model.AutoSteps.Count, _refreshRows);
             ScanCaption.Text = !_model.CleanupWorking && _model.CleanupGroups.Any(group => group.CurrentPart > 0) ? _model.CleanupCoverageBrief : _model.CleanupCaption;
             CleanupGate.Text = _model.CleanupNotice.StartsWith("Dọn tệp đang khóa", StringComparison.Ordinal) ? "Nhật ký chưa xác minh" : _model.CleanupFeedback;
-            ActiveCaption.Text = _model.RepairActive ? "Đang chờ công cụ Windows" : "Đang xử lý · có thể dừng giữa các bước";
-            RepairBrief.Text = _model.RepairActive ? "Đang chờ công cụ Windows." : _model.RepairOutput == "Chưa chạy công cụ Windows." ? "Chưa chạy kiểm tra." : "Đã có kết quả · mở để đọc.";
+            ActiveCaption.Text = UiText.Translate(_model.RepairActive ? "Đang chờ công cụ Windows" : "Đang xử lý · có thể dừng giữa các bước");
+            RepairBrief.Text = UiText.Translate(_model.RepairActive ? "Đang chờ công cụ Windows." : _model.RepairOutput == "Chưa chạy công cụ Windows." ? "Chưa chạy kiểm tra." : "Đã có kết quả · mở để đọc.");
             if (_fileReviewCompletion is not null) { RefreshFileReview(); }
             UiText.Schedule(this);
         }
@@ -227,6 +238,14 @@ public partial class MaintenanceView
         _ => false
     };
     private void AppSelectionChanged(object sender, SelectionChangedEventArgs args) { if (!_updatingPages) { QueueFrame(); } }
+    private void AdministrationChanged()
+    {
+        if (!Dispatcher.CheckAccess()) { if (!Dispatcher.HasShutdownStarted) { Dispatcher.BeginInvoke(AdministrationChanged); } return; }
+        ManagementAccess.Content = UiText.Translate(AdministrationSession.Ready ? "Quản trị sẵn sàng" : "Kết nối quản trị");
+        ManagementAccess.ToolTip = UiText.Translate(AdministrationSession.Status);
+    }
+    private async void ConnectAdministration(object sender, RoutedEventArgs args)
+    { await AdministrationSession.ConnectAsync(); AdministrationChanged(); }
     private void CleanupToolChanged(object sender, SelectionChangedEventArgs args)
     {
         if (!_frameReady || CleanupTools.SelectedIndex <= 0) { return; }
@@ -447,6 +466,6 @@ public sealed class StartupStateText : System.Windows.Data.IValueConverter
 public sealed class StartupPresentationText : System.Windows.Data.IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is StartupItem row ?
-        UiText.Translate(parameter as string == "readonly" ? "Chỉ xem" : StartupCatalog.Describe(row).Trigger) : "—";
+        UiText.Translate(parameter as string == "readonly" ? StartupCatalog.AccessLabel(row) : StartupCatalog.Describe(row).Trigger) : "—";
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
 }

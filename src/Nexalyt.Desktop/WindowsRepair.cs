@@ -102,7 +102,7 @@ internal static class WindowsRepair
         try
         {
             progress.Report("Chờ bạn xác nhận UAC của Windows…");
-            child = Process.Start(start) ?? throw new IOException("Không mở được helper.");
+            child = await AdministrationSession.StartHelperAsync(start);
             using var connect = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await pipe.WaitForConnectionAsync(connect.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("Repair helper không khớp tiến trình đã mở."); }

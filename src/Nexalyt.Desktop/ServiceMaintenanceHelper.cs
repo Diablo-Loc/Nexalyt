@@ -28,7 +28,7 @@ internal static class ServiceMaintenanceHelper
         Process? child = null;
         try
         {
-            child = Process.Start(start) ?? throw new IOException("ServiceHelperStartFailed");
+            child = await AdministrationSession.StartHelperAsync(start);
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30)); await pipe.WaitForConnectionAsync(stop.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("ServiceHelperPeerMismatch"); }
             await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Request(receipt, restore, identity.User!.Value)), stop.Token);

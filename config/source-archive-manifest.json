@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "purpose": "Reviewed source-only allowlist; no runtime authorization",
   "files": [
+    "src/Nexalyt.Desktop/AdministrationSession.cs",
+    "src/Nexalyt.Desktop/StartupMachineHelper.cs",
+    "tests/Nexalyt.Tests/AdministrationSessionTests.cs",
     "src/Nexalyt.Desktop/Themes/Maintenance.xaml",
     "src/Nexalyt.Desktop/Themes/Applications.xaml",
     "src/Nexalyt.Desktop/UninstallLaunch.cs",

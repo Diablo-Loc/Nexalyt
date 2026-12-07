@@ -13,6 +13,23 @@ internal sealed record StartupPresentation(StartupCategory Category, StartupGrou
 // signature/health inference or writes. These registrations do not prove execution.
 internal static class StartupCatalog
 {
+    internal static string AccessLabel(StartupItem row)
+    {
+        if (row.CanToggle) { return "Có thể bật/tắt"; }
+        if (Describe(row).Group == StartupGroup.System) { return "Thành phần hệ thống"; }
+        if (Describe(row).Group == StartupGroup.Once || row.Source is "Startup" or "CommonStartup") { return "Chưa hỗ trợ bật/tắt"; }
+        if (row.Approval is null || row.Publisher is "" or "Chưa xác định") { return "Chưa xác minh"; }
+        return StartupManager.Protected(row.Name, row.Command, row.Publisher) ? "Được bảo vệ" : "Chưa hỗ trợ bật/tắt";
+    }
+    internal static string AccessReason(StartupItem row) => row.CanToggle ?
+        (StartupManager.MachineSource(row.Source) ? "Bật/tắt qua bộ quản trị; giữ nguyên lệnh, có khôi phục." : "Áp dụng lần đăng nhập sau; không đóng ứng dụng đang chạy.") :
+        Describe(row).Group == StartupGroup.System ? "Nguồn hệ thống chỉ xem; không thay đổi tại đây." :
+        Describe(row).Group == StartupGroup.Once ? "Windows xử lý mục chạy một lần; chỉ xem." :
+        row.Source is "Startup" or "CommonStartup" ? "Mục từ thư mục Startup; chưa có bộ bật/tắt và khôi phục an toàn cho nguồn này." :
+        row.Approval is null ? "Chưa nhận diện trạng thái StartupApproved của Windows; không đoán bật/tắt hoặc tự tạo giá trị." :
+        row.Publisher is "" or "Chưa xác định" ? "Chưa xác minh được nhà phát hành từ tệp; giữ nguyên mục này." :
+        StartupManager.Protected(row.Name, row.Command, row.Publisher) ? "Thành phần Windows hoặc bảo mật được bảo vệ; không cho phép tắt tại đây." :
+        "Nguồn này chưa có bộ thay đổi an toàn trong Nexalyt.";
     // Compatibility adapter for the existing readonly source records. UI never
     // infers a source from arbitrary substrings or treats unknown sources as Logon.
     internal static StartupPresentation Describe(StartupItem row)

@@ -71,7 +71,7 @@ internal static class RegistryMaintenanceHelper
         Process? child = null;
         try
         {
-            child = Process.Start(start) ?? throw new IOException("RegistryHelperStartFailed");
+            child = await AdministrationSession.StartHelperAsync(start);
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await pipe.WaitForConnectionAsync(stop.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("RegistryHelperPeerMismatch"); }

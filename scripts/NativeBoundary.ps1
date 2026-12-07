@@ -60,7 +60,7 @@ function Assert-NexalytNativeSource {
         'tests/Nexalyt.Tests/AppGpuPreferenceTests.cs' = 'BEE67335C724A47F20A5A63812359A08B0ECFA581B4146C7F49CF106AACE99A3'
         'src/Nexalyt.Desktop/AppGpuPreferences.cs' = 'DCEF38868BF3C31E1A0F076F2D3737E5AF606AEE0B8E9DD7B7CF27667BEA5699'
         'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'
-        'src/Nexalyt.Desktop/WindowsTweaks.cs' = '8ED2275FF1E53ED8169BE3A2750F71CE52A2B5C238E8B24234B01A3BFA4E6BD0'
+        'src/Nexalyt.Desktop/WindowsTweaks.cs' = '29F944A1F18B4BDFC0B87258148AA057FA57471684412B77603D79D12DB05066'
         'src/Nexalyt.Desktop/PowerPlanTools.cs' = 'EC299BC4C3D586F86E59017B245456078854FFC96AF5473B28529949A9514A06'
         'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '22609767619B3F1E9A895BA6221024A4364B0F45861F2BEC766BE37D7BBB1F23'
     }
@@ -74,12 +74,21 @@ function Assert-NexalytNativeSource {
     # Ten System32 advapi32 imports; no service create/delete/security or driver operation. Existing UAC/framing/history reused.
     # Owner 07Dec startup correction: typed presentation adapter only; existing registry probes and readonly rules unchanged.
     # Owner 07Dec Autoruns-depth request: fixed local registry inventory only, bounded rows/time/strings; deep entries always read-only. No new bindings or mutations.
+    # Owner 07Dec explicitly chooses UAC-at-open same-account administration broker.
+    # Fixed five helper modes only, existing peer PID/start/session/SID/install checks;
+    # 16KiB frames, replay rejection, 4 children/128 requests/8h and 30min idle bounds.
+    # HKLM Run/Run32 only: recognized existing approval, protected publisher/paths,
+    # original-source receipts, normal-user journal, explicit prepare/COMMIT/readback.
+    # No default Windows changes, shell arguments, new binding, broad admin UI/data,
+    # missing-state creation, Run command mutation, security/driver toggles or actual UAC trial.
     $servicePins = @{
-        'src/Nexalyt.Desktop/StartupCatalog.cs' = '9845683AD282BA672BE8CE3670FD3B88DEC012DE32A0A4D293F3CBE19B515D9A'
+        'src/Nexalyt.Desktop/AdministrationSession.cs' = 'D3C8CEA0E0D9603C91376CEB59F77580645338946ED703F82796DEE794D4966F'
+        'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '2917B9B7939BC14C74F0C993130C95C3AF3056FA6AC1F1E874EBA70F08E76C57'
+        'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'B0C93E415C1012145D855DD0829A9ED584A0849BA26A2886617C20E92C285374'
         'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'CDFD1E8269E32DDA97902D3D76E6FEDB32468750C71C38F84292F82F782F1724'
         'src/Nexalyt.Desktop/ServiceCatalog.cs' = 'F631FEE6D61E00BB190F5BABD94C73CC8BFB079227690C0B9C2D405203CDB479'
-        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '21BD7723E1CD6BF33BB5893AD47F28CB393F1EE1E7DF38EBB339A5491228DEC2'
+        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '7945E1D50110AAD3D798D5005E2F350B67A3A2301117747265FDABDEBFDF1583'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
         'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '45CC33D65EB401F89D99B6ADEA22092061CA6DEFA8F9484195D9009CBDFDF5AC'
     }
@@ -106,14 +115,14 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '2F23B38E676234B4E47951A7FD92CF8E6E1E1AC5FA0FEB06297CD31509DABBDD'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '815F87D67DF5A8B53F7BE081E4AA2D589C227522610896B543A506857DEDB5F2'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
-        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '6BFF8CB062855287A7CD4C0F885B585639ED81C605F854237864B7D851645A52'
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '1C9EA46E3BAF0A51BC25CBFBFD69AD5D5B29900EA850BD6D7E525F544825B0B7'
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'F5539DC825EFD49E5DA15324ADC12B9FC8EB26E026031A32BD59558592117DCE'
-        'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '752D1FB635FE0DB8FC266D7189F1C2FF0BB9EE5CC93D617843B99D2B299B2851'
+        'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '05E118EE0BEE52E9B081ED857FEEE5A78AD148B47A86CCBC1FFA2CFDB0EF9F68'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'DE01A120BF997E010FEB9A72FDCE55CF501DD7D8FAD7D05AFA3ACAF2F474522B'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = 'ECC87E041212F1902B3013E5D4E6271AB6EA9F34D9921AF21FF1F355E4832D6C'
-        'src/Nexalyt.Desktop/StartupManager.cs' = '4AAB2E3C79A25C07AD9094F49222D25D0DF477370146AC84ED7F2497AEC4ECB8'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = '3F8941915F5C760724544877D66FC2ECE61D6CF9902C8F12D2573868CF60905C'
+        'src/Nexalyt.Desktop/StartupManager.cs' = '32C8BF6BAEBB9BF7A6F40221BFAE3C4ADF19E9F5EAFB3FCC2DB43F10FAB5FA5B'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
     }
     if ($repairStartupPins.ContainsKey($RelativePath)) {

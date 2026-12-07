@@ -301,7 +301,7 @@ internal static class WindowsRefresh
         try
         {
             progress.Report(new(0, "Running", "Waiting for Windows administrator confirmation."));
-            child = Process.Start(start) ?? throw new IOException("WindowsRefreshHelperNotStarted");
+            child = await AdministrationSession.StartHelperAsync(start);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await pipe.WaitForConnectionAsync(timeout.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("WindowsRefreshPeerUnverified"); }

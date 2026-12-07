@@ -786,3 +786,71 @@ mutation, installer, merge, push or release. Fixture rendering is not qualificat
 of actual user-system mutations. A separate hash-verified review folder is created
 from the tested StartupRowsReview output for the owner to open manually; Live is
 not activated by this development build.
+
+## Split administration session and functional Startup correction · 07/12/2026
+
+Owner explicitly selects UAC-at-open for the administration component while UI,
+Live, capture, recording, per-user cleanup and data remain under the original
+standard token. This supersedes the earlier no-startup-UAC preference only for
+this fixed same-account administration launcher, not the native/data guards.
+The application manifest stays asInvoker; no SYSTEM/TrustedInstaller impersonation,
+security-policy changes or whole-UI elevation were introduced.
+
+AdministrationSession starts only from the verified protected Product installation.
+A review/dev copy reports that requirement instead of bypassing it. Normal default
+launch establishes the session before the main window is shown; cancellation leaves
+the ordinary UI available. The maintenance header shows status/reconnect. Five
+fixed helper modes only: repair/refresh, services/tasks, selected app Registry,
+existing machine tweaks, selected machine Startup. Every helper keeps its original
+PID/start/session/SID peer, preview/COMMIT, journal and readback protocol. Broker
+passes no arbitrary executable, script, path, command or tool argument. Existing
+helper launch sites use the broker when ready, or their explicit per-task UAC when
+no session is available; an uncertain broker launch never retries via fallback.
+
+Broker bounds: current-user-only 16KiB framed pipe, exact peer PID plus same-account
+handshake, fixed installed executable/parent identity, unique request IDs, four
+active children/128 launches/eight hours maximum, 30-minute idle maximum capped by
+remaining lifetime. EOF stops admission; already-consented children finish naturally.
+No force-kill, auto-reconnect, Windows changes or servicing occurs just by opening
+it. Sensor-specific privilege/qualification paths are unchanged. Other-account UAC
+credentials cannot become authority over the original user's data.
+
+Startup now supports recognized existing HKLM Run and Run32 approval values through
+its dedicated helper, alongside existing HKCU Run. Run32 approval is read/written
+in the 64-bit StartupApproved/Run32 location; distinct HKLM registrations are not
+collapsed. Helpers require known bytes, unchanged command/publisher, protected
+Registry ancestors, normal-user durable journal, explicit prepare/COMMIT and exact
+readback. No key/value creation/deletion, Run command changes, unknown-state guess,
+RunOnce/Startup-folder/driver/security toggles. Receipts include source scope;
+legacy HKCU receipts cannot authorize HKLM or the other Registry view.
+
+UI labels now distinguish actionable, protected, unverified and unsupported sources,
+show actionable counts and explain the selected reason. Results/cancellation and
+unverified rereads remain visible instead of disappearing into the coverage tooltip.
+The selected-action region reserves its height; page labels are assigned once;
+authored headings are translated before assignment. The fixture repeatedly selects
+last rows across VI/EN and compact/boundary/wide sizes, retaining the same selection,
+ItemsSource, row container, page and icon generation through twelve presentation
+cycles. This is evidence against the identified layout/container churn; real desktop
+flicker and actual UAC/HKLM effects remain unqualified in this no-Computer-Use scope.
+
+Evidence: admin-startup-build06.log: zero warnings/errors. related04: 192/192 related
+cases pass, none skipped. Includes actual byte transition/readback/restore on a new
+owned HKCU fixture (never actual HKLM/startup), wrong-scope recovery rejection,
+unknown/protected target rejection, fixed-launch/replay/quota bounds, oversized wire
+rejection, two-ended owned pipe PID checks and bidirectional framing without any
+process launch/elevation, and UI stability/related maintenance regression tests.
+ExplicitOwnedInactivePlanRoundtrip is excluded because it changes a real power plan.
+Repository04: 439 files; tooling04/03: 42 boundary/eight lifecycle fixtures; doctor
+passes. Initial focus01 exposed compact header overflow; corrected. related02's
+new pipe fixture initially awaited flushing before starting its reader; corrected
+to exercise concurrent peers without relaxing its three-second timeout. Evidence
+is preserved. No Computer Use, real inventory probe, real UAC, install, real Windows
+setting change, merge, push, release or overwrite of immutable 1.0.0 distribution.
+
+Current limitation: end-to-end Product broker launch, consent cancellation, helper
+completion and real HKLM startup effects still require a verified installed-build
+qualification under separately permitted runtime scope. Do not label these fixture
+results a completed administrator deployment qualification. The new review folder
+contains the exact tested development output for manual UI/HKCU-scope review; it
+does not activate the protected Product administration channel or Live.

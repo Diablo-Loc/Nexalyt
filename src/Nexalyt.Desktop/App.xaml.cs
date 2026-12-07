@@ -13,6 +13,20 @@ public partial class App : Application
         // Setup/uninstall detect a live UI or authenticated servicing helper; never force-close it.
         var installLease = new Mutex(false, @"Global\Nexalyt.Install.Active");
         Exit += (_, _) => installLease.Dispose();
+        if (e.Args.Length > 0 && e.Args[0] == "--startup-machine-helper")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await StartupMachineHelper.HelperAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args.Length > 0 && e.Args[0] == "--administration-session")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await AdministrationSession.HelperAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--install-sensor-component"] && DevelopmentLab.IsProductBuild)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -194,6 +208,7 @@ public partial class App : Application
         };
         window.EnableProductExperience();
         MainWindow = window;
+        if (e.Args.Length == 0) { await AdministrationSession.ConnectAsync(); }
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }
         if (lab is { AutomatedTrial: true }) { await window.RunDevelopmentTrialAsync(); }
@@ -234,6 +249,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        AdministrationSession.Close();
         SupportSession.Current?.Dispose();
         _lab?.Dispose();
         base.OnExit(e);
