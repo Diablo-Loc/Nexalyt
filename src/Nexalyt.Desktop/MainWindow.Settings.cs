@@ -82,14 +82,16 @@ public partial class MainWindow
             System.Diagnostics.Stopwatch.GetElapsedTime(_lastPresentationAt, now).TotalSeconds < AppPreferences.Current.UiSeconds) { return false; }
         _lastPresentationAt = now; return true;
     }
-    private bool ConfirmProductClose()
+    private bool ConfirmProductClose(out bool stopTasks)
     {
+        stopTasks = _maintenanceCloseQueued && _stopTasksOnClose;
         if (!_experienceEnabled) { return true; }
         if (AppPreferences.Current.MinimizeOnClose && !_explicitExit) { SystemCommands.MinimizeWindow(this); return false; }
-        if (AppPreferences.Current.ConfirmUnsaved && (_gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording || _viewModel.HasUnsavedSystemRecordings))
+        if (!_maintenanceCloseQueued && (_maintenance.IsWorking || _gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording ||
+            (AppPreferences.Current.ConfirmUnsaved && _viewModel.HasUnsavedSystemRecordings)))
         {
-            if (ProductMessage.Show(this, UiText.Translate("Tác vụ đang chạy hoặc có dữ liệu trong bộ nhớ chưa lưu. Đóng sẽ dừng an toàn và mất dữ liệu tạm. Bạn vẫn muốn thoát?"),
-                UiText.Translate("Đóng Nexalyt"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return false; }
+            if (ProductMessage.ChooseClose(this) is not { } choice) { return false; }
+            stopTasks = choice == ProductCloseChoice.StopAndClose;
         }
         if (AppPreferences.Current.RememberWindow)
         {

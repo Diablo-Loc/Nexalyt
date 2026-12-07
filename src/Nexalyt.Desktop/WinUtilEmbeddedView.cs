@@ -16,7 +16,7 @@ namespace Nexalyt.Desktop;
 internal sealed class WinUtilEmbeddedView : UserControl
 {
     internal const string Version = "26.11.13";
-    internal const string ScriptHash = "1F721A1A5F329EE7D0646F2065A7D9F570FD7D2A6C481A0E4521B3FAF231EE0B";
+    internal const string ScriptHash = "27E2865FB92670494A2E870DE7437757AB46BF77E4FFDFF97C7116D42404A42A";
     private readonly MaintenanceViewModel _model;
     private readonly Grid _surface = new();
     private readonly StackPanel _welcome = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 960, Margin = new Thickness(20) };
@@ -147,7 +147,9 @@ internal sealed class WinUtilEmbeddedView : UserControl
                     await child.WaitForExitAsync();
                     throw;
                 }
-                await ObserveSessionAsync(child, host);
+                _model.WinUtilCloseRequest = (stopTasks, token) => WinUtilLaunchTransport.RequestCloseAsync(pipe, stopTasks, token);
+                try { await ObserveSessionAsync(child, host); }
+                finally { _model.WinUtilCloseRequest = null; }
             });
         }
         catch (Win32Exception error) when (error.NativeErrorCode == 1223) { _status.Text = "Đã hủy UAC."; }
@@ -197,9 +199,28 @@ internal sealed class WinUtilWindowHost : HwndHost
 
 internal sealed partial class MaintenanceViewModel
 {
+    internal Func<bool, CancellationToken, Task<int>>? WinUtilCloseRequest { get; set; }
+    internal bool EmbeddedWinUtilOpen { get; private set; }
+    internal async Task<bool> CloseEmbeddedWinUtilAsync(bool stopTasks, CancellationToken token)
+    {
+        // Startup/UAC admission may still be finishing when the host is closed.
+        for (var attempt = 0; EmbeddedWinUtilOpen && WinUtilCloseRequest is null && attempt < 20; attempt++)
+        { await Task.Delay(250, token); }
+        while (EmbeddedWinUtilOpen)
+        {
+            if (WinUtilCloseRequest is not { } close) { return false; }
+            var reply = await close(stopTasks, token);
+            token.ThrowIfCancellationRequested();
+            if (reply < 0) { return !EmbeddedWinUtilOpen; }
+            if (reply == 1) { return true; }
+            await Task.Delay(250, token);
+        }
+        return true;
+    }
     internal async Task RunEmbeddedWinUtilAsync(Func<Task> run)
     {
         if (!CanManage) { return; }
+        EmbeddedWinUtilOpen = true;
         SetBusy(true);
         Status = "WinUtil đang mở. Đóng cửa sổ WinUtil khi các tác vụ đã kết thúc.";
         Changed(nameof(Status));
@@ -207,6 +228,7 @@ internal sealed partial class MaintenanceViewModel
         finally
         {
             _active = null;
+            EmbeddedWinUtilOpen = false;
             Status = "Phiên WinUtil đã kết thúc. Xem nhật ký của công cụ để kiểm tra tác vụ.";
             Changed(nameof(Status));
             SetBusy(false);

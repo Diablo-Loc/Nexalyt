@@ -104,6 +104,30 @@ public sealed class WinUtilEmbeddingTests
         }
     }
 
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public async Task PrivatePipeCarriesOnlyIdleCloseRequestAndAcknowledgement(bool stopTasks, bool accepted)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes("param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)\n" +
+            "$request=$global:NexalytControlPipe.ReadByte(); if($request -ne " + (stopTasks ? "2" : "1") + "){throw 'Unexpected command'}; " +
+            "$global:NexalytControlPipe.WriteByte(" + (accepted ? "1" : "0") + "); $global:NexalytControlPipe.Flush()");
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        using var parent = System.Diagnostics.Process.GetCurrentProcess();
+        var name = Guid.NewGuid().ToString("N");
+        using var pipe = WinUtilLaunchTransport.CreatePipe(name);
+        var loader = WinUtilLaunchTransport.Loader(name, digest, 123, parent.Id, parent.StartTime.ToUniversalTime().Ticks, 0);
+        using var child = System.Diagnostics.Process.Start(WinUtilLaunchTransport.StartInfo(loader, elevated: false))!;
+        var output = child.StandardOutput.ReadToEndAsync();
+        var error = child.StandardError.ReadToEndAsync();
+        await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
+        Assert.AreEqual(accepted ? 1 : 0, await WinUtilLaunchTransport.RequestCloseAsync(pipe, stopTasks, CancellationToken.None));
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(0, child.ExitCode, await error);
+        await output;
+    }
+
     [STATestMethod]
     [DataRow("vi")]
     [DataRow("en")]
@@ -263,7 +287,7 @@ public sealed class WinUtilEmbeddingTests
             { host.Width = 180; host.Height = 120; ArrangeSurface(); resizeStage = 2; }
         };
         timer.Start();
-        try { ProductExperienceTests.PumpFixtureTask(observed.WaitAsync(TimeSpan.FromSeconds(25))); }
+        try { ProductExperienceTests.PumpFixtureTask(observed.WaitAsync(TimeSpan.FromSeconds(25)), TimeSpan.FromSeconds(26)); }
         finally { timer.Stop(); }
         Assert.IsTrue(drained, "Closing the child window must show remaining-work status until process exit.");
         Assert.IsTrue(attached, "The owned child must attach to the real HwndHost.");
@@ -287,10 +311,21 @@ public sealed class WinUtilEmbeddingTests
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var run = model.RunEmbeddedWinUtilAsync(() => done.Task);
         Assert.IsTrue(model.IsWorking);
+        Assert.IsTrue(model.EmbeddedWinUtilOpen);
         Assert.IsFalse(model.CanManage);
+        model.WinUtilCloseRequest = (_, _) => Task.FromResult(0);
+        using var cancel = new CancellationTokenSource(50);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => model.CloseEmbeddedWinUtilAsync(false, cancel.Token));
+        Assert.IsTrue(model.IsWorking, "A refused idle-close request must keep ownership of the running process.");
+        var stopRequested = false;
+        model.WinUtilCloseRequest = (stop, _) => { stopRequested = stop; return Task.FromResult(1); };
+        Assert.IsTrue(await model.CloseEmbeddedWinUtilAsync(true, CancellationToken.None));
+        Assert.IsTrue(stopRequested);
+        Assert.IsTrue(model.IsWorking, "An accepted close still waits for normal process exit.");
         done.SetResult();
         await run;
         Assert.IsFalse(model.IsWorking);
+        Assert.IsFalse(model.EmbeddedWinUtilOpen);
         Assert.IsTrue(model.CanManage);
     }
 }

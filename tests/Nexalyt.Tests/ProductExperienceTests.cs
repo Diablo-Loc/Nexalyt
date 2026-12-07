@@ -11,6 +11,47 @@ public sealed class ProductExperienceTests
         typeof(MaintenanceViewModel).GetMethod("SetBusy", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(model, [value]);
 
     [STATestMethod]
+    public void CloseDialogDefaultsToWaitAndExplainsStopWithoutShowingAnyWindow()
+    {
+        using var context = new FixtureDispatcherContext();
+        var dialog = ProductMessage.CreateCloseDialog(null);
+        var panel = (StackPanel)dialog.Content;
+        var selector = panel.Children.OfType<ComboBox>().Single();
+        var description = panel.Children.OfType<TextBlock>().Single(item => item.Name == "CloseDescription");
+        Assert.HasCount(2, selector.Items);
+        Assert.AreEqual(0, selector.SelectedIndex);
+        Assert.AreEqual(ProductCloseChoice.Wait, dialog.Tag);
+        selector.SelectedIndex = 1;
+        Assert.AreEqual(ProductCloseChoice.StopAndClose, dialog.Tag);
+        StringAssert.Contains(description.Text, "kết thúc an toàn");
+        dialog.Measure(new System.Windows.Size(360, 650));
+        dialog.Arrange(new System.Windows.Rect(0, 0, 360, 650));
+        Assert.IsFalse(dialog.IsVisible, "The fixture must never open a dialog on the user's desktop.");
+        dialog.Close();
+    }
+
+    [STATestMethod]
+    public void KeepOpenCancelsTheWaitForBusyWinUtilWithoutStoppingItsWork()
+    {
+        using var context = new FixtureDispatcherContext();
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(model);
+        var maintenance = (MaintenanceViewModel)window.MaintenanceState;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = maintenance.RunEmbeddedWinUtilAsync(() => done.Task);
+        var commands = 0;
+        maintenance.WinUtilCloseRequest = (stop, _) => { Assert.IsFalse(stop); commands++; return Task.FromResult(0); };
+        var waiting = window.RequestMaintenanceCloseAsync();
+        Assert.IsTrue(window.WaitingForMaintenanceClose);
+        Assert.AreEqual(1, commands);
+        window.CancelMaintenanceClose(); PumpFixtureTask(waiting);
+        Assert.IsFalse(window.WaitingForMaintenanceClose);
+        Assert.IsTrue(maintenance.IsWorking);
+        done.SetResult(); PumpFixtureTask(run);
+        CloseFixtureWindow(window); PumpFixtureTask(model.DisposeAsync().AsTask());
+    }
+
+    [STATestMethod]
     [DoNotParallelize]
     public void CancellingPendingCloseKeepsMaintenanceAndWindowUsable()
     {
@@ -65,17 +106,17 @@ public sealed class ProductExperienceTests
             new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
         public void Dispose() => SynchronizationContext.SetSynchronizationContext(_previous);
     }
-    internal static void PumpFixtureTask(Task task)
+    internal static void PumpFixtureTask(Task task, TimeSpan? timeout = null)
     {
         if (!task.IsCompleted)
         {
             var frame = new System.Windows.Threading.DispatcherFrame();
             var elapsed = System.Diagnostics.Stopwatch.StartNew();
             var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) };
-            timer.Tick += (_, _) => { if (task.IsCompleted || elapsed.Elapsed > TimeSpan.FromSeconds(3)) { frame.Continue = false; } };
+            timer.Tick += (_, _) => { if (task.IsCompleted || elapsed.Elapsed > (timeout ?? TimeSpan.FromSeconds(3))) { frame.Continue = false; } };
             timer.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame); timer.Stop();
         }
-        Assert.IsTrue(task.IsCompleted, "Owned fixture continuation did not drain in three seconds.");
+        Assert.IsTrue(task.IsCompleted, "Owned fixture continuation did not drain within its declared bound.");
         task.GetAwaiter().GetResult();
     }
 

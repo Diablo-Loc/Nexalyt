@@ -2,6 +2,28 @@ param([string]$Adapter, [string]$Upstream, [string]$Output)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework
 . ([scriptblock]::Create([IO.File]::ReadAllText($Adapter)))
+# Only supplied state and a memory stream: no visible window or upstream job.
+function Stop-WinUtilQueuedWork { $script:stopCalls++; $sync.JobQueue.Clear() }
+foreach ($stop in @($false,$true)) {
+foreach ($state in @('idle','active','queued','cancelled')) {
+    $script:stopCalls = 0
+    $form = [pscustomobject]@{ IsVisible = $true; Calls = 0; Refuse = $state -eq 'cancelled' }
+    $form | Add-Member ScriptMethod Close { $this.Calls++; if (-not $this.Refuse) { $this.IsVisible = $false } }
+    $sync = @{ Form = $form; ActiveJob = $null; JobQueue = [Collections.Queue]::new() }
+    if ($state -eq 'active') { $sync.ActiveJob = 'supplied job' }
+    if ($state -eq 'queued') { $sync.JobQueue.Enqueue('supplied job') }
+    $global:NexalytControlPipe = [IO.MemoryStream]::new()
+    $global:NexalytControlPipe.WriteByte($(if ($stop) { 2 } else { 1 }))
+    $global:NexalytControlPipe.Position = 0
+    Receive-NexalytCloseRequest
+    $reply = $global:NexalytControlPipe.ToArray()[1]
+    if (($reply -eq 1) -ne ($state -eq 'idle' -or ($stop -and $state -ne 'cancelled'))) { throw "Unsafe close reply: $state" }
+    if (-not $stop -and $state -in @('active','queued') -and $form.Calls -ne 0) { throw 'Wait must not interrupt jobs.' }
+    if (($script:stopCalls -eq 1) -ne $stop) { throw 'Stop requires the explicit stop command.' }
+    $global:NexalytControlPipe.Dispose()
+    $global:NexalytControlPipe = $null
+}
+}
 $script:dragCalls = 0
 $mock = [pscustomobject]@{}
 $mock | Add-Member -MemberType ScriptMethod -Name DragMove -Value { $script:dragCalls++ }

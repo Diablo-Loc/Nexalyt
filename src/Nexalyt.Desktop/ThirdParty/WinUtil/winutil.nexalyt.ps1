@@ -318,6 +318,40 @@ function Invoke-NexalytDragMove {
     if ($sync.NexalytDetached) { $sync.Form.DragMove() }
 }
 
+function Receive-NexalytCloseRequest {
+    if (-not $global:NexalytControlPipe) { return }
+    try {
+        if (-not $sync.NexalytCloseRead) {
+            $sync.NexalytCloseBuffer = [byte[]]::new(1)
+            $sync.NexalytCloseRead = $global:NexalytControlPipe.ReadAsync($sync.NexalytCloseBuffer,0,1)
+        }
+        if (-not $sync.NexalytCloseRead.IsCompleted) { return }
+        if ($sync.NexalytCloseRead.GetAwaiter().GetResult() -ne 1) {
+            $global:NexalytControlPipe = $null
+            return
+        }
+        $sync.NexalytCloseRead = $null
+        $command = $sync.NexalytCloseBuffer[0]
+        $accepted = $command -eq 1 -and -not $sync.ActiveJob -and $sync.JobQueue.Count -eq 0
+        if ($command -eq 2) {
+            # Match upstream's explicit "stop work and close" choice. Its main
+            # thread owns pool shutdown after ShowDialog, avoiding a UI deadlock.
+            $null = Stop-WinUtilQueuedWork
+            $sync.FinishInConsole = $false
+            $sync.ForceClose = $true
+            $accepted = $true
+        }
+        # Never bypass the original Closing handler or kill a process tree.
+        if ($accepted) {
+            $sync.Form.Close()
+            $accepted = -not $sync.Form.IsVisible
+        }
+        $global:NexalytControlPipe.WriteByte([byte][int]$accepted)
+        $global:NexalytControlPipe.Flush()
+    } catch [IO.IOException] { $global:NexalytControlPipe = $null }
+      catch [ObjectDisposedException] { $global:NexalytControlPipe = $null }
+}
+
 function Initialize-NexalytEmbedding {
     if (-not $sync.NexalytHost) { throw "Nexalyt host identity is required." }
     $hostIdentity = $sync.NexalytHost
@@ -357,6 +391,8 @@ function Initialize-NexalytEmbedding {
         $timer = [Windows.Threading.DispatcherTimer]::new()
         $timer.Interval = [TimeSpan]::FromMilliseconds(250)
         $timer.Add_Tick({
+            Receive-NexalytCloseRequest
+            if ($sync.NexalytWindowClosed) { return }
             $hostIdentity = $sync.NexalytHost
             $parentAlive = $false
             try {

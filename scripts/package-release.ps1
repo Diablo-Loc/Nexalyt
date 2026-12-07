@@ -69,7 +69,7 @@ foreach ($role in @('ui','collector')) {
 foreach ($name in @('winutil.nexalyt.ps1','LICENSE')) {
     Copy-RegularFile (Join-Path $publish "ui/ThirdParty/WinUtil/$name") (Join-Path $payload "ui/ThirdParty/WinUtil/$name")
 }
-if ((Get-FileHash (Join-Path $payload 'ui/ThirdParty/WinUtil/winutil.nexalyt.ps1')).Hash -cne '1F721A1A5F329EE7D0646F2065A7D9F570FD7D2A6C481A0E4521B3FAF231EE0B') { throw 'WinUtil distribution changed.' }
+if ((Get-FileHash (Join-Path $payload 'ui/ThirdParty/WinUtil/winutil.nexalyt.ps1')).Hash -cne '27E2865FB92670494A2E870DE7437757AB46BF77E4FFDFF97C7116D42404A42A') { throw 'WinUtil distribution changed.' }
 $desktopAssembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $payload 'ui/Nexalyt.dll')))
 $catalog = [IO.StreamReader]::new($desktopAssembly.GetManifestResourceStream('Nexalyt.ProductCollector.sha256'))
 try {

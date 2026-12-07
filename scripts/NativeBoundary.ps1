@@ -84,10 +84,14 @@ function Assert-NexalytNativeSource {
     # missing-state creation, Run command mutation, security/driver toggles or actual UAC trial.
     # Owner authorizes full pinned WinUtil embedding on 07Dec; code/fixture only.
     # Fixed hash-verified in-memory payload over a current-user pipe, attested child PID, owned HWND and normal exit.
+    # Owner 07Dec requests close choices: retain that authenticated pipe for two
+    # fixed UI lifecycle bytes (idle close / explicit upstream stop-and-close).
+    # No arbitrary command/argument, new native binding, tree kill or Windows
+    # servicing termination. Parent waits for confirmed normal child exit.
     $servicePins = @{
-        'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = '70CD93A5DF9EFCF7F8C4CF7EF1D0BFAE79BB8485DC98F07C4CFBB20878A2E929'
-        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'F274867707714B0D5126EBF60A1598AA0A475F1AF267142B7F90F97335600832'
-        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = 'CF1A419FECD745AB26C4C2D14AB0C90420751C6C5442035655555BF6A2413011'
+        'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'FF8295F97EEFAC761A3B2992B0B6BC43443825B37D78A4C7CD31B4E757B3C801'
+        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = '505694BE3C984747991B3A5CCFD14B5A99022355B561DEE862F7CAE9D11EFDB6'
+        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = 'EC55D2C40C87EAE03B9537B2DD6C55CF7B61EA03F21E0B88BD854DBF18BE8301'
         'src/Nexalyt.Desktop/AdministrationSession.cs' = '8E0FF25002CCD7F4842198B8C5549E914BBE58E1C3F649E25FEEC99DEF2CF1B4'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '2917B9B7939BC14C74F0C993130C95C3AF3056FA6AC1F1E874EBA70F08E76C57'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'

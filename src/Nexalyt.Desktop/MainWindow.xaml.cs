@@ -1254,13 +1254,13 @@ public partial class MainWindow : Window
         }
 
         if (WaitingForMaintenanceClose) { return; }
-        if (!ConfirmProductClose()) { return; }
-        if (_maintenance.IsWorking)
+        if (!ConfirmProductClose(out var stopTasks)) { return; }
+        if (_maintenance.IsWorking || (!stopTasks && (_gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording)))
         {
             // Closing requests cancellation between steps, not permission for a new
             // system change. Do not open a blocking dialog for background metadata
             // or servicing; keep the pending-close status and Keep open action visible.
-            await RequestMaintenanceCloseAsync();
+            await RequestMaintenanceCloseAsync(stopTasks);
             return;
         }
         _maintenanceCloseQueued = false;

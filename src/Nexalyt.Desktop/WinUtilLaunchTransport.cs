@@ -35,7 +35,7 @@ internal static class WinUtilLaunchTransport
                 if($parent.StartTime.ToUniversalTime().Ticks -ne {{parentTicks.ToString(CultureInfo.InvariantCulture)}} -or
                    $parent.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId){throw 'Nexalyt launch identity changed.'}
             } finally {$parent.Dispose()}
-            $pipe=[IO.Pipes.NamedPipeClientStream]::new('.','Nexalyt-WinUtil-{{pipeName}}',[IO.Pipes.PipeDirection]::In)
+            $pipe=[IO.Pipes.NamedPipeClientStream]::new('.','Nexalyt-WinUtil-{{pipeName}}',[IO.Pipes.PipeDirection]::InOut,[IO.Pipes.PipeOptions]::Asynchronous)
             try {
                 $pipe.Connect(30000)
                 $reader=[IO.BinaryReader]::new($pipe)
@@ -43,7 +43,7 @@ internal static class WinUtilLaunchTransport
                 if($length -le 0 -or $length -gt 2097152){throw 'WinUtil payload size is invalid.'}
                 $bytes=$reader.ReadBytes($length)
                 if($bytes.Length -ne $length){throw 'WinUtil payload is incomplete.'}
-            } finally {$pipe.Dispose()}
+            } catch {$pipe.Dispose(); throw}
             $sha=[Security.Cryptography.SHA256]::Create()
             try {$actual=([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-','')} finally {$sha.Dispose()}
             if($actual -cne '{{digest}}'){throw 'WinUtil integrity validation failed.'}
@@ -51,7 +51,10 @@ internal static class WinUtilLaunchTransport
             # Configure WPF before any upstream assembly/resource initialization can cache this switch.
             [AppContext]::SetSwitch('Switch.System.Windows.DoNotScaleForDpiChanges',$false)
             $global:LASTEXITCODE=0
-            & ([scriptblock]::Create($source)) -NexalytParentId {{parentId.ToString(CultureInfo.InvariantCulture)}} -NexalytParentTicks {{parentTicks.ToString(CultureInfo.InvariantCulture)}} -NexalytParentHandle {{handle.ToInt64().ToString(CultureInfo.InvariantCulture)}} -NexalytSection {{section.ToString(CultureInfo.InvariantCulture)}}
+            $global:NexalytControlPipe=$pipe
+            try {
+                & ([scriptblock]::Create($source)) -NexalytParentId {{parentId.ToString(CultureInfo.InvariantCulture)}} -NexalytParentTicks {{parentTicks.ToString(CultureInfo.InvariantCulture)}} -NexalytParentHandle {{handle.ToInt64().ToString(CultureInfo.InvariantCulture)}} -NexalytSection {{section.ToString(CultureInfo.InvariantCulture)}}
+            } finally {$global:NexalytControlPipe=$null; $pipe.Dispose()}
             exit $global:LASTEXITCODE
             """;
     }
@@ -67,8 +70,24 @@ internal static class WinUtilLaunchTransport
         return start;
     }
 
-    internal static NamedPipeServerStream CreatePipe(string name) => new("Nexalyt-WinUtil-" + name, PipeDirection.Out, 1,
+    internal static NamedPipeServerStream CreatePipe(string name) => new("Nexalyt-WinUtil-" + name, PipeDirection.InOut, 1,
         PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+
+    // Fixed UI lifecycle messages only; no script, executable or arguments from the host.
+    internal static async Task<int> RequestCloseAsync(NamedPipeServerStream pipe, bool stopTasks, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            await pipe.WriteAsync(new byte[] { stopTasks ? (byte)2 : (byte)1 }, timeout.Token);
+            await pipe.FlushAsync(timeout.Token);
+            var reply = new byte[1];
+            await pipe.ReadExactlyAsync(reply, timeout.Token);
+            return reply[0] is 0 or 1 ? reply[0] : -1;
+        }
+        catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { return -1; }
+    }
 
     internal static async Task SendAsync(NamedPipeServerStream pipe, Process child, byte[] bytes)
     {

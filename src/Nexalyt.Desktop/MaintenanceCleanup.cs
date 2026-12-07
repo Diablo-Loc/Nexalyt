@@ -424,12 +424,14 @@ internal sealed partial class MaintenanceViewModel
         row.Ready = result.State == "Ready" && !result.Restart;
         row.State = row.Ready ? row.Kind == CleanupKind.Delivery ? "Hỗ trợ tác vụ · chưa rõ cache" : "Đủ điều kiện dọn · chưa rõ dung lượng" : result.State == "Cancelled" ? "Cần phân tích trước" : result.State == "NotNeeded" ? "Không cần dọn" : "Giữ lại";
     }
+    internal bool CleanupPreviewRunning { get; private set; }
     internal async Task<CleanupPreview?> PreviewCleanupAsync()
     {
         if (!CanCleanupAction) { return null; }
         if (CleanupGroups.Any(g => g.Selected && (!g.Ready || g.At > DateTimeOffset.UtcNow || DateTimeOffset.UtcNow - g.At > TimeSpan.FromMinutes(5)))) { CleanupFeedbackChanged("Bản quét hết hạn. Quét lại để tiếp tục.", "Cần quét lại", true); return null; }
         var rows = CleanupGroups.Where(g => g.Selected).ToArray(); var generation = _cleanupGeneration; var plans = new List<CleanerPlan>(); var fileGroups = new Dictionary<Guid, CleanupKind>(); var locations = new Dictionary<string, string>(StringComparer.Ordinal); var tasks = new List<WindowsRepairTask>(); RecycleSnapshot? recycle = null;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
+        CleanupPreviewRunning = true;
         SetBusy(true);
         try
         {
@@ -458,7 +460,7 @@ internal sealed partial class MaintenanceViewModel
         catch (OperationCanceledException) { CleanupFeedbackChanged("Đã dừng xem trước; chưa có tác động.", "Đã dừng", true); return null; }
         catch (IOException e) when (e.Message is SafeCleaner.BrowserMustClose or SafeCleaner.BrowserStateUnavailable) { CleanupFeedbackChanged(e.Message, "Cần đóng trình duyệt", true); return null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { CleanupFeedbackChanged("Không lập được xem trước. Quét lại hoặc xem Trạng thái.", "Cần kiểm tra", true); return null; }
-        finally { _active = null; _scan = null; SetBusy(false); Notify(); }
+        finally { CleanupPreviewRunning = false; _active = null; _scan = null; SetBusy(false); Notify(); }
     }
     internal async Task ExecuteCleanupAsync(CleanupPreview preview, nint owner)
     {

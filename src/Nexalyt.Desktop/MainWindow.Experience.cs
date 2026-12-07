@@ -89,20 +89,40 @@ public partial class MainWindow
     private TabItem? _maintenanceOrigin;
     private CancellationTokenSource? _maintenanceCloseWait;
     private bool _maintenanceCloseQueued;
+    private bool _stopTasksOnClose;
+    private bool _winUtilCloseBlocked;
     public static readonly DependencyProperty WaitingForMaintenanceCloseProperty = DependencyProperty.Register(
         nameof(WaitingForMaintenanceClose), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
     public bool WaitingForMaintenanceClose => (bool)GetValue(WaitingForMaintenanceCloseProperty);
-    internal async Task RequestMaintenanceCloseAsync()
+    internal async Task RequestMaintenanceCloseAsync(bool stopTasks = false)
     {
         if (WaitingForMaintenanceClose || _closing) { return; }
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
         _maintenanceCloseWait = wait;
+        _stopTasksOnClose = stopTasks;
         SetValue(WaitingForMaintenanceCloseProperty, true);
-        _maintenance.CancelScan(); // Stops before the next step; never kills Windows servicing.
+        _winUtilCloseBlocked = false;
+        // A closing window must never receive a new cleanup approval, in either mode.
+        if (stopTasks || _maintenance.CleanupPreviewRunning) { _maintenance.CancelScan(); }
         RefreshActivity();
         try
         {
+            if (_maintenance.EmbeddedWinUtilOpen && !await _maintenance.CloseEmbeddedWinUtilAsync(stopTasks, wait.Token))
+            {
+                wait.Token.ThrowIfCancellationRequested();
+                // A refusal, lost connection or timeout never permits abandoning a child.
+                _expertToolIndex = 3;
+                ExpertOptimizationTab.IsSelected = true;
+                _deepStoragePage?.ShowTool(3);
+                _winUtilCloseBlocked = true;
+                return;
+            }
             await _maintenance.WaitForIdleAsync(wait.Token);
+            if (!stopTasks)
+            {
+                while (_gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording)
+                { await Task.Delay(250, wait.Token); }
+            }
             _maintenanceCloseQueued = true;
             // The original Closing event must unwind before the terminal Close.
             _ = Dispatcher.BeginInvoke(() => { if (!_closing && _maintenanceCloseQueued) { Close(); } });
@@ -118,6 +138,7 @@ public partial class MainWindow
     internal void CancelMaintenanceClose()
     {
         _maintenanceCloseQueued = false;
+        _stopTasksOnClose = false;
         _maintenanceCloseWait?.Cancel();
     }
     private void OnCancelMaintenanceClose(object sender, RoutedEventArgs args) { CancelMaintenanceClose(); ActivityFlyout.IsOpen = false; }
@@ -125,7 +146,7 @@ public partial class MainWindow
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => TrackMaintenanceOrigin(sender, args)); return; }
         if (_closing) { return; }
-        if (!_maintenance.IsWorking) { _maintenanceOrigin = null; }
+        if (!_maintenance.IsWorking) { _maintenanceOrigin = null; _winUtilCloseBlocked = false; }
         else { _maintenanceOrigin ??= DashboardTabs.SelectedItem as TabItem; }
         RefreshActivity();
     }
@@ -138,7 +159,8 @@ public partial class MainWindow
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshActivity); return; }
         if (_closing) { return; }
         var interrupted = _viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted;
-        var text = WaitingForMaintenanceClose ? "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở" : interrupted ? "Live đã dừng · xem lý do" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
+        var text = WaitingForMaintenanceClose ? "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở" : _winUtilCloseBlocked ? "WinUtil chưa thể đóng · chờ công việc hoàn tất rồi đóng lại" : interrupted ? "Live đã dừng · xem lý do" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
+            : _maintenance.EmbeddedWinUtilOpen ? "WinUtil đang mở"
             : _maintenance.IsWorking ? "Đang bảo trì"
             : _viewModel.CanStopRecording ? "Đang ghi số liệu" : SupportSession.Current?.PreviousInterrupted == true ? "Có báo cáo phiên trước" : "";
         SetValue(ActivityLabelProperty, text);

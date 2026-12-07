@@ -1,5 +1,49 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Advanced navigation and close choices · 07/12/2026
+
+Advanced subnavigation now uses plain labels, muted selection and a thin active
+marker; all four destinations remain available. The previous close hang came
+from treating an idle embedded WinUtil session as maintenance work while never
+requesting its window to close.
+
+The existing private, current-user, child-PID-attested payload pipe now stays
+open for two fixed lifecycle bytes: close when idle, or explicitly stop work and
+close. No script, executable or arguments are accepted on this channel. Busy,
+unknown replies, disconnects and acknowledgement timeouts cannot authorize
+abandoning a child. Nexalyt still awaits its actual normal process exit.
+
+When work or unsaved recordings exist, a themed combo dialog defaults to Wait.
+Wait leaves scans/recordings running and closes after they finish. Stop and close
+cancels cancellable maintenance between steps and uses upstream WinUtil's own
+stop-queue/ForceClose workflow; its main thread owns worker-pool shutdown.
+Keep open cancels the pending wait. Already-applied changes are not rolled back.
+This is not an unconditional force-kill: servicing and installers that cannot
+stop must finish safely. The dialog states this limitation explicitly.
+
+Release build has zero warnings/errors. Focused final03: 20/20 passed, including
+unshown dialog selection, cancellation, real private-pipe harmless payloads,
+supplied idle/active/queued/refused close states, retained process ownership,
+full upstream parity and 336 presentation combinations. An initial offscreen
+fixture incorrectly assigned an unshown Window owner; it now builds an unowned
+dialog without displaying a real window. Repository/tooling/packaging checks
+pass. No computer use, actual UAC/WinUtil launch, Windows mutation, merge, push
+or release occurred. Actual elevated embedding and Windows effects remain
+unqualified. Review output is artifacts/review/Nexalyt-Close-Options-20261207-03;
+13 copied output files match the tested build, including the Desktop DLL.
+Closing also cancels cleanup-preview preparation in Wait mode, so it cannot
+return a fresh approval to a closing window. Ordinary scans/recordings retain
+Wait semantics. The hidden WinUtil fixture now pumps within its already-declared
+25-second observation bound (26-second outer pump), rather than the unrelated
+3-second default; production deadlines are unchanged. Earlier mixed-run hang
+and preview/fixture failures are preserved in artifacts/close-ui-full-final.log
+and artifacts/close-ui-final-remainder.log, not presented as passing evidence.
+
+Final03 safe broad coverage: 18/18 DashboardHistory cases and 1508/1508
+remaining cases passed in separate fresh testhost processes (1526 total). This
+is split-process coverage, not a claimed all-in-one-process pass. Final logs:
+artifacts/close-ui-final03-dashboard.log and artifacts/close-ui-final03-remainder.log.
+
 ## Compact window polish and maximized startup · 07/12/2026
 
 Owner approves opening maximized by default while preserving a usable restored
