@@ -5,11 +5,46 @@ using Microsoft.Win32;
 namespace Nexalyt.Desktop;
 
 internal sealed record StartupProbe(string Category, RegistryHive Hive, RegistryView View, string Path, string[] Names, bool Children = false);
+internal enum StartupCategory { Unknown, Logon, RunOnce, Explorer, Winlogon, AppInit, ImageHijack, ActiveSetup, BootExecute, AppCertDlls, Lsa, PrintMonitor, Driver }
+internal enum StartupGroup { Logon, Once, System, Unclassified }
+internal sealed record StartupPresentation(StartupCategory Category, StartupGroup Group, string Trigger);
 
 // Fixed, local read-only catalog. No shell/COM activation, code loading, driver access,
 // signature/health inference or writes. These registrations do not prove execution.
 internal static class StartupCatalog
 {
+    // Compatibility adapter for the existing readonly source records. UI never
+    // infers a source from arbitrary substrings or treats unknown sources as Logon.
+    internal static StartupPresentation Describe(StartupItem row)
+    {
+        var parts = row.Source.Split(" · ", StringSplitOptions.None);
+        var category = row.Source is "Startup" or "CommonStartup" ? StartupCategory.Logon : StartupCategory.Unknown;
+        if (parts.Length >= 2 && parts[0] is "CurrentUser" or "LocalMachine")
+        {
+            category = parts[1] switch { "Run" => StartupCategory.Logon, "RunOnce" => StartupCategory.RunOnce, _ => StartupCategory.Unknown };
+        }
+        else if (parts.Length >= 2)
+        {
+            category = parts[0] switch
+            {
+                "Explorer" => StartupCategory.Explorer, "Winlogon" => StartupCategory.Winlogon,
+                "AppInit" => StartupCategory.AppInit, "IFEO" => StartupCategory.ImageHijack,
+                "Active Setup" => StartupCategory.ActiveSetup, "BootExecute" => StartupCategory.BootExecute,
+                "AppCertDlls" => StartupCategory.AppCertDlls, "LSA" => StartupCategory.Lsa,
+                "Print Monitors" => StartupCategory.PrintMonitor, "Drivers" => StartupCategory.Driver,
+                _ => StartupCategory.Unknown
+            };
+        }
+        return category switch
+        {
+            StartupCategory.Logon => new(category, StartupGroup.Logon, "Khi đăng nhập"),
+            StartupCategory.RunOnce => new(category, StartupGroup.Once, "Một lần khi đăng nhập"),
+            StartupCategory.Unknown => new(category, StartupGroup.Unclassified, "Chưa xác định"),
+            StartupCategory.ImageHijack => new(category, StartupGroup.System, "Khi mở chương trình tương ứng"),
+            StartupCategory.BootExecute => new(category, StartupGroup.System, "Khi khởi động Windows"),
+            _ => new(category, StartupGroup.System, "Theo cơ chế của Windows")
+        };
+    }
     internal const int MaximumRows = 2048, MaximumNames = 128;
     internal static IReadOnlyList<StartupProbe> Probes { get; } = CreateProbes();
     private static StartupProbe[] CreateProbes()

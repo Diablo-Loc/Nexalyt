@@ -14,7 +14,7 @@ public partial class MaintenanceView
     private readonly string[] _sections = ["Dọn dẹp", "Khởi động", "Làm mới Windows"];
     private int _cleanupPage, _appsPage, _refreshPage;
     private int _cleanupRows = 6, _appsRows = 8, _refreshRows = 4;
-    private static readonly string[] DeepStartupSources = ["Winlogon", "AppInit", "IFEO", "Active Setup", "BootExecute", "AppCertDlls", "LSA", "Print Monitors", "Drivers"];
+    private static readonly StartupCategory[] DeepStartupSources = [StartupCategory.Winlogon, StartupCategory.AppInit, StartupCategory.ImageHijack, StartupCategory.ActiveSetup, StartupCategory.BootExecute, StartupCategory.AppCertDlls, StartupCategory.Lsa, StartupCategory.PrintMonitor, StartupCategory.Driver];
     private string _appsSortKey = "Name";
     private bool _appsSortDescending;
     private bool _frameReady, _updatingPages, _updateQueued;
@@ -192,9 +192,9 @@ public partial class MaintenanceView
     private void StartupSourceChanged(object sender, SelectionChangedEventArgs args) { _appsPage = 0; QueueFrame(); }
     internal static bool MatchesStartupSource(StartupItem row, int index) => index switch
     {
-        0 => true, 1 => row.Source.Contains(" · Run ·", StringComparison.Ordinal) || row.Source is "Startup" or "CommonStartup",
-        2 => row.Source.Contains("RunOnce", StringComparison.Ordinal), 3 => row.Source.StartsWith("Explorer", StringComparison.Ordinal),
-        >= 4 and <= 12 => row.Source.StartsWith(DeepStartupSources[index - 4], StringComparison.Ordinal),
+        0 => true, 1 => StartupCatalog.Describe(row).Group == StartupGroup.Logon,
+        2 => StartupCatalog.Describe(row).Group == StartupGroup.Once, 3 => StartupCatalog.Describe(row).Category == StartupCategory.Explorer,
+        >= 4 and <= 12 => StartupCatalog.Describe(row).Category == DeepStartupSources[index - 4],
         _ => false
     };
     private void AppSelectionChanged(object sender, SelectionChangedEventArgs args) { if (!_updatingPages) { QueueFrame(); } }

@@ -72,9 +72,10 @@ function Assert-NexalytNativeSource {
     }
     # Owner Phase05C: bounded local SCM, confirmed third-party start type and Start/Stop with dependency checks and exact recovery.
     # Ten System32 advapi32 imports; no service create/delete/security or driver operation. Existing UAC/framing/history reused.
+    # Owner 07Dec startup correction: typed presentation adapter only; existing registry probes and readonly rules unchanged.
     # Owner 07Dec Autoruns-depth request: fixed local registry inventory only, bounded rows/time/strings; deep entries always read-only. No new bindings or mutations.
     $servicePins = @{
-        'src/Nexalyt.Desktop/StartupCatalog.cs' = 'A320DB38FD52C52F6BB1C85EEE6C8306ACAC54CC4D5C1DA8A4EB872F8908D91F'
+        'src/Nexalyt.Desktop/StartupCatalog.cs' = '9845683AD282BA672BE8CE3670FD3B88DEC012DE32A0A4D293F3CBE19B515D9A'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'B0C93E415C1012145D855DD0829A9ED584A0849BA26A2886617C20E92C285374'
         'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'CDFD1E8269E32DDA97902D3D76E6FEDB32468750C71C38F84292F82F782F1724'
         'src/Nexalyt.Desktop/ServiceCatalog.cs' = 'F631FEE6D61E00BB190F5BABD94C73CC8BFB079227690C0B9C2D405203CDB479'

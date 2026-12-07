@@ -32,6 +32,42 @@ public sealed class StartupSeparationTests
     private static ScheduledItem TaskItem => new("\\SuppliedTask", "Supplied task", true, 3, "Supplied user", "Not executed", new string('A', 64), true, "Supplied", "—", "—", 0);
 
     [TestMethod]
+    public void StartupClassificationUsesExactSourceBoundariesAndDoesNotMergeRegistrations()
+    {
+        Assert.AreEqual(StartupGroup.Logon, StartupCatalog.Describe(Startup).Group);
+        Assert.AreEqual(StartupGroup.Logon, StartupCatalog.Describe(Startup with { Source = "CommonStartup" }).Group);
+        Assert.AreEqual(StartupGroup.Once, StartupCatalog.Describe(Startup with { Source = "LocalMachine · RunOnce · Registry32" }).Group);
+        foreach (var source in new[] { "Vendor · Run · unknown", "FakeRunOnce", "DriversFake · LocalMachine", "ExplorerFake · CurrentUser" })
+        {
+            var row = Startup with { Source = source };
+            Assert.AreEqual(StartupGroup.Unclassified, StartupCatalog.Describe(row).Group, source);
+            Assert.IsFalse(MaintenanceView.MatchesStartupSource(row, 1));
+            Assert.IsFalse(MaintenanceView.MatchesStartupSource(row, 2));
+            Assert.IsFalse(MaintenanceView.MatchesStartupSource(row, 3));
+            Assert.IsFalse(MaintenanceView.MatchesStartupSource(row, 12));
+        }
+        var driver = Startup with { Source = "Drivers · LocalMachine · Registry64\\SYSTEM", CanToggle = false, Approval = null };
+        Assert.AreEqual(StartupGroup.System, StartupCatalog.Describe(driver).Group);
+        var sameName = Startup with { Source = "LocalMachine · Run · 64-bit", CanToggle = false, Approval = null };
+        var rows = StartupCatalog.Collect([Startup, sameName], (_, _) => [], CancellationToken.None);
+        Assert.AreEqual(2, rows.Count); Assert.AreEqual(1, rows.Count(row => row.CanToggle));
+    }
+
+    [TestMethod]
+    public async Task InvalidStartupDataKeepsOldRowsReadonlyAndStartupOnlyDiscardsInstalledRows()
+    {
+        using var model = Model();
+        await model.ReadAppsCoreAsync(() => ([Startup], [new InstalledApplication("Supplied", "1", "Supplied", "Fixture") { EntryId = "Fixture" }]), startupOnly: true);
+        Assert.AreEqual(0, model.InstalledApplications.Count);
+        model.SelectedStartup = Startup; Assert.IsTrue(model.CanChangeStartup);
+        await model.ReadAppsCoreAsync(() => throw new InvalidDataException("Supplied malformed inventory"), startupOnly: true);
+        Assert.AreEqual(1, model.StartupItems.Count); Assert.IsNull(model.SelectedStartup);
+        model.SelectedStartup = Startup;
+        Assert.IsFalse(model.CanChangeStartup); Assert.IsFalse(model.CanRestoreStartup);
+        StringAssert.Contains(model.AppsStatus, "dữ liệu cũ");
+    }
+
+    [TestMethod]
     public void DeepInventoryIsFixedBoundedAndCannotEnableMutations()
     {
         var rows = StartupCatalog.Collect([Startup], (probe, _) => [Startup with { Name = probe.Category, Source = probe.Category }], CancellationToken.None);

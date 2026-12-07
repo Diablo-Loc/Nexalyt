@@ -1,5 +1,32 @@
 # Nexalyt — current progress
 
+## Startup correction and proposed grouped UI · 07/12/2026
+
+Owner requests startup bug fixes first, then a UI proposal before replacing the
+actual view. StartupCatalog now exposes typed category/group/trigger metadata via
+one compatibility adapter over existing source records. Existing UI filters use
+exact category boundaries rather than arbitrary Contains/StartsWith checks;
+unknown sources stay unclassified. No registry probes, mutation targets, native
+bindings or permissions were added. Only the catalog presentation pin changed.
+
+InvalidDataException from inventory now retains old rows readonly and revokes
+selection/actions. Post-change reread also contains malformed data, argument and
+cancellation failures, clears selection and requires a fresh read. Startup-only
+reads forcibly discard installed-application rows even if supplied by a reader.
+No claim that these code findings diagnose every reported real-machine failure.
+
+Build01: zero warnings/errors. Focus01: 97/97 related tests pass, none skipped,
+including exact-source false positives, distinct registrations, malformed data,
+old-snapshot action gates and installed-row exclusion. Repository/tooling and
+prerequisite checks recorded under artifacts/startup-grouping-*. No Computer Use,
+real inventory invocation, startup mutation, installer, push or release.
+
+The chat mockup proposes Logon / Run once / System components, dense rows, selected
+item details and preview-before-confirmation. It uses supplied illustrative rows;
+seven local interaction assertions and script syntax passed without a browser.
+It has not been visually inspected or integrated into the WPF view. Existing WPF
+UI remains until owner reviews the proposal. Full Autoruns parity is not claimed.
+
 ## Startup separation and guarded source inventory · 07/12/2026
 
 Owner narrows maintenance to Startup; installed applications/uninstall stay in
