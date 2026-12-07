@@ -17,6 +17,34 @@ public sealed class WindowsRefreshViewTests
     private static readonly string[] MaintenanceControlNames = ["RunButton", "HeadlineText", "StepList", "CaptionText", "ScopeText"];
     private static readonly Size[] RefreshViewports = [new(1100, 560), new(900, 420), new(640, 340), new(500, 250), new(425, 210)];
     [STATestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ReturningAfterOpenScopeKeepsVisibleActionsUsable(bool fromDetails)
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var view = new WindowsRefreshView(() => null, (_, _) => throw new AssertFailedException("Unexpected maintenance run"));
+        void Click(string name) => ((Button)view.FindName(name)).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        try
+        {
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            if (fromDetails) { Click("DetailsButton"); }
+            Click(fromDetails ? "DetailsPlanButton" : "PlanButton");
+            Assert.AreEqual(Visibility.Visible, view.PlanOverlay.Visibility);
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            Assert.AreEqual(Visibility.Collapsed, view.PlanOverlay.Visibility);
+            Assert.AreEqual(fromDetails, view.DetailsOverlay.Visibility == Visibility.Visible);
+            Assert.AreEqual(!fromDetails, view.Workspace.IsEnabled);
+            if (fromDetails) { Click("CloseDetailsButton"); }
+            Assert.IsTrue(view.RunButton.IsEnabled);
+        }
+        finally
+        {
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            view.Model.Dispose();
+        }
+    }
+    [STATestMethod]
     public void PlanSelectionFitsBothLanguagesWithoutRunningAnyTool()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();

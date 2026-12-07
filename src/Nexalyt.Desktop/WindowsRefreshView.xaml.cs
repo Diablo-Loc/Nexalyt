@@ -77,7 +77,8 @@ public partial class WindowsRefreshView : UserControl
         if (_hostWindow is not null) { _hostWindow.StateChanged -= HostStateChanged; _hostWindow = null; }
         SystemParameters.StaticPropertyChanged -= SystemMotionChanged;
         StopMotion(); _clock.Stop();
-        if (_recoveryReview) { _recoveryReview = false; DetailsOverlay.Visibility = Visibility.Collapsed; Workspace.IsEnabled = true; }
+        if (_recoveryReview) { _recoveryReview = false; DetailsOverlay.Visibility = Visibility.Collapsed; }
+        Workspace.IsEnabled = DetailsOverlay.Visibility != Visibility.Visible;
     }
     private async void Run(object sender, RoutedEventArgs args)
     {

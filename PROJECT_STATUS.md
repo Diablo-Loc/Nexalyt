@@ -1,5 +1,13 @@
 # Nexalyt — current progress
 
+## Maintenance handoff to advanced optimization · 07/12/2026
+
+Closing the scope panel during navigation now restores the underlying workspace
+when returning from the main refresh page; returning through Details keeps that
+overlay interactive until dismissed. The safe regression suite passed 1506/1506
+on 13df8a0. The final Release build passed 77/77 affected cases including both
+navigation paths. Installed Product UAC and real servicing qualification remain open.
+
 ## Windows Refresh activity display · 07/12/2026
 
 The activity header follows the reported step. An arc marks the running row and
