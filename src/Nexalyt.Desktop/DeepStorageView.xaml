@@ -224,7 +224,7 @@
       <TabItem x:Name="UninstallerTab" Header="Gỡ ứng dụng">
         <ContentControl x:Name="UninstallerHost" />
       </TabItem>
-      <TabItem x:Name="ServicesTab" Header="Dịch vụ &amp; Khởi động">
+      <TabItem x:Name="ServicesTab" Header="Dịch vụ &amp; Tác vụ">
         <ContentControl x:Name="ServicesHost" />
       </TabItem>
       <TabItem x:Name="TuningTab" Header="Cấu hình &amp; Hiệu năng">

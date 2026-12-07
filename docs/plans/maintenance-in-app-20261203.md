@@ -692,3 +692,30 @@ attempt1 evidence; the corrected test asserts the excluded name appears only in
 kept records. A final focused run additionally checks continuation after removing
 an earlier owned synthetic part: 75/75 passed with a zero-warning build and the
 400-file preflight. No product installer or source distribution made.
+
+## Startup separation and guarded source inventory · 07/12/2026
+
+Owner narrows maintenance to Startup; installed applications/uninstall stay in
+advanced tools. Advanced Services & Tasks has two sections, with legacy startup
+routes redirected to maintenance. Shared spectrum navigation is retained. Startup
+has 13 source filters, source labels, a coverage report, pagination and automatic
+entry refresh; no duplicate application inventory is queried by this page.
+
+StartupCatalog extends existing Run/RunOnce/Startup inventory with fixed readonly
+Registry metadata for Explorer paths/policies, Winlogon, AppInit, IFEO, Active Setup,
+BootExecute, AppCertDlls, LSA, Print Monitors and driver registrations. Added rows
+cannot mutate Windows. Missing rights and bounds remain explicit gaps. Limits:
+2048 rows plus gap, 128 names/children per source, bounded strings; the extension
+stage checks an eight-second budget between probes, not a hard total OS deadline.
+This is not full Sysinternals Autoruns parity or proof that a registration runs.
+
+Failed/cancelled inventory refresh revokes selection, preview, apply and recovery
+at UI and executor boundaries; retained old rows are explicitly readonly. Profile
+apply/recovery also requires a fresh snapshot. Supported startup changes keep the
+existing confirmation, journal, exact-target and verification restrictions.
+
+Evidence: startup-only-build08.log has zero warnings/errors; focus02 passes all
+95 relevant tests, none skipped. Repository04 checks 436 source files; tooling04
+passes 42 boundary and eight lifecycle fixtures. VI/EN layouts rendered offscreen
+using supplied data. No Computer Use, real inventory probe, Windows modification,
+installer, merge, push or release. Actual user-system actions remain untested.

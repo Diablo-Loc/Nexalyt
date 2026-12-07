@@ -38,7 +38,7 @@
    <TextBlock Grid.Column="1" Text="{Binding}" Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
   </Grid>
   <DataTemplate.Triggers>
-   <DataTrigger Binding="{Binding (ItemsControl.AlternationIndex),RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="1"><Setter TargetName="SectionGlyph" Property="Data" Value="M1,1 H7 V7 H1 Z M11,1 H17 V7 H11 Z M1,11 H7 V17 H1 Z M11,11 H17 V17 H11 Z"/></DataTrigger>
+   <DataTrigger Binding="{Binding (ItemsControl.AlternationIndex),RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="1"><Setter TargetName="SectionGlyph" Property="Data" Value="M10,1 L3,10 H9 L7,19 L16,7 H10 Z"/></DataTrigger>
    <DataTrigger Binding="{Binding (ItemsControl.AlternationIndex),RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="2"><Setter TargetName="SectionGlyph" Property="Data" Value="M16,7 A7,7 0 1 0 17,13 M12,7 H18 V1"/></DataTrigger>
   </DataTemplate.Triggers>
  </DataTemplate>

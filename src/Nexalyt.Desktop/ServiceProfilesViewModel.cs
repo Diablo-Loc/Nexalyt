@@ -15,9 +15,9 @@ internal sealed partial class MaintenanceViewModel
     public string ProfileOperation { get; set; } = "Kiểu khởi động";
     public string ProfileStatus { get; private set; } = "Đọc dịch vụ để tải profile đã lưu. Mặc định chưa chọn dịch vụ nào.";
     public bool CanProfileEdit => CanManage && _journalAvailable && ServiceProfilePlans.Known(ServiceProfile);
-    public bool CanProfileAdd => CanProfileEdit && ServiceSelected is { CanChange: true };
-    public bool CanProfileApply => CanProfileEdit && !_profileDirty && _servicePlan is { Entries.Length: > 0 };
-    public bool CanProfileRestore => CanProfileEdit && ProfilePending().Length > 0;
+    public bool CanProfileAdd => CanProfileEdit && _servicesFresh && ServiceSelected is { CanChange: true } service && _services.Contains(service);
+    public bool CanProfileApply => CanProfileEdit && _servicesFresh && !_profileDirty && _servicePlan is { Entries.Length: > 0 };
+    public bool CanProfileRestore => CanProfileEdit && _servicesFresh && ProfilePending().Length > 0;
     public bool CanProfileCancel => _profileRunning && _scan is { IsCancellationRequested: false };
     public string ProfileRecoveryPreview => string.Join("\n", ProfilePending().Select(r => r.Before.Display + ": " + (r.Operation == "Configure" ? ServiceCatalog.Mode(r.Before.Start) : r.Before.State == 4 ? "Khởi động lại" : "Dừng")));
     private ServiceReceipt[] ProfilePending()
@@ -80,7 +80,7 @@ internal sealed partial class MaintenanceViewModel
     }
     internal async Task RunServiceProfileAsync(ServiceProfilePreview? preview, bool restore)
     {
-        if (!CanProfileEdit || (!restore && (preview is null || preview.Profile != ServiceProfile || _profileDirty))) { return; }
+        if (!CanProfileEdit || !_servicesFresh || (!restore && (preview is null || preview.Profile != ServiceProfile || _profileDirty))) { return; }
         var receipts = restore ? ProfilePending() : preview!.Receipts;
         if (receipts.Length == 0) { return; }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; _profileRunning = true; SetBusy(true); var done = 0; var state = "Completed";

@@ -7,15 +7,15 @@ public partial class ServicesAutorunsView : UserControl
 {
     private readonly MaintenanceViewModel _model;
     private readonly HashSet<int> _loadedSections = [];
-    internal void ShowAutoruns() => ServiceSections.SelectedIndex = 1;
+    internal void ShowAutoruns() => OpenStartup(this, new RoutedEventArgs());
     private async Task LoadSectionAsync()
     {
         if (_model is null || !IsLoaded || !_model.CanManage) { return; }
         var index = ServiceSections.SelectedIndex;
         if (!_loadedSections.Add(index)) { return; }
         if (index == 0) { await _model.ReadServicesAsync(); }
-        else if (index == 1) { await _model.ReadAutorunsAsync(); }
-        else if (index == 2) { await _model.ReadTasksAsync(); }
+        else if (index == 1) { await _model.ReadTasksAsync(); }
+
     }
     private async void SectionChanged(object sender, SelectionChangedEventArgs args)
     {
@@ -26,7 +26,6 @@ public partial class ServicesAutorunsView : UserControl
     private void ShowTaskRecovery(object sender, RoutedEventArgs args) => TaskRecoveryPopup.IsOpen = !TaskRecoveryPopup.IsOpen;
     internal ServicesAutorunsView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += async (_, _) => await LoadSectionAsync(); }
     private async void ReadServices(object sender, RoutedEventArgs e) => await _model.ReadServicesAsync();
-    private async void ReadAutoruns(object sender, RoutedEventArgs e) => await _model.ReadAutorunsAsync();
     private async void ProfileChanged(object sender, SelectionChangedEventArgs e) { if (_model is not null && _model.CanManage) { await _model.LoadServiceProfileAsync(); } }
     private void AddProfile(object sender, RoutedEventArgs e) => _model.AddProfileService();
     private void RemoveProfile(object sender, RoutedEventArgs e) => _model.RemoveProfileService();
@@ -41,7 +40,9 @@ public partial class ServicesAutorunsView : UserControl
     {
         if (_model.CanProfileRestore && Confirm("Khôi phục lượt " + _model.ServiceProfile + " gần nhất, theo thứ tự ngược:\n\n" + _model.ProfileRecoveryPreview + "\n\nChỉ ghi khi định danh/cấu hình còn khớp. Có thể Start lại dịch vụ đã dừng; UAC riêng từng mục. Không khôi phục công việc dịch vụ đã thực hiện.", "Xem trước khôi phục profile")) { await _model.RunServiceProfileAsync(null, true); }
     }
-    private bool Confirm(string text, string title) => ProductMessage.Show(Window.GetWindow(this), text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    private bool Confirm(string text, string title) => _model.CanManage && Window.GetWindow(this) is not MainWindow { WaitingForMaintenanceClose: true } &&
+        Window.GetWindow(this) is not MainWindow { HasActiveBenchmark: true } &&
+        ProductMessage.Show(Window.GetWindow(this), text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     private async void PreviewService(object sender, RoutedEventArgs e)
     {
         var receipt = _model.PreviewService(); if (receipt is null) { return; }
@@ -52,8 +53,6 @@ public partial class ServicesAutorunsView : UserControl
         var receipt = _model.ServiceRecovery; if (receipt is null) { return; }
         if (Confirm(receipt.Label + "\n\nKhôi phục về " + ServiceCatalog.Mode(receipt.Before.Start) + ". Chỉ ghi khi cấu hình và định danh còn khớp; không ghi đè chỉnh sửa mới. Cần UAC. Với Start/Stop, khôi phục yêu cầu dịch vụ trở về trạng thái trước đó; không hoàn tác công việc đã chạy.", "Xem trước khôi phục dịch vụ")) { await _model.ChangeServiceAsync(receipt, true); }
     }
-    private async void ToggleAutorun(object sender, RoutedEventArgs e) { if (_model.CanAutorunChange && Confirm(_model.AutorunDetails + "\n\nĐổi trạng thái bật/tắt HKCU đã nhận diện. Giữ nguyên Run command và lưu bản gốc trước khi ghi.", "Xem trước Autoruns")) { await _model.ChangeAutorunAsync(false); } }
-    private async void RestoreAutorun(object sender, RoutedEventArgs e) { if (_model.CanAutorunRestore && Confirm(_model.AutorunDetails + "\n\nKhôi phục trạng thái được lưu, chỉ khi trạng thái hiện tại còn khớp.", "Khôi phục Autoruns")) { await _model.ChangeAutorunAsync(true); } }
     private void OpenStartup(object sender, RoutedEventArgs e)
     { if (_model.CanManage && Window.GetWindow(this) is MainWindow main) { main.OpenMaintenanceApplications(false); } }
     private async void StartService(object sender, RoutedEventArgs e) => await ControlService("Start");

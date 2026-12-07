@@ -87,12 +87,12 @@ internal sealed partial class MaintenanceViewModel
         "Chọn ứng dụng để xem trạng thái và thao tác phù hợp." : !SelectedStartup.CanToggle ? "Mục này chỉ xem; chưa hỗ trợ thay đổi an toàn tại đây." :
         "Áp dụng lần đăng nhập sau; không đóng ứng dụng đang chạy.";
     public string StartupDetails => SelectedStartup is { } row ? $"{row.Source}\n{row.Command}\nNhà phát hành theo thông tin tệp: {row.Publisher}. Không phải xác minh chữ ký số." : "Chọn một mục để xem nguồn và lệnh khởi động. Không chạy lệnh này khi kiểm kê.";
-    public bool CanChangeStartup => CanManage && !_appsReadFailed && _journalAvailable && SelectedStartup is { CanToggle: true };
+    public bool CanChangeStartup => CanManage && !_appsReadFailed && _journalAvailable && SelectedStartup is { CanToggle: true } startup && StartupItems.Contains(startup);
     public bool CanOpenSelectedApp => CanManage && !_appsReadFailed && SelectedInstalledApplication is { RealEntry: true } app && InstalledApplications.Contains(app);
     private bool _appsReadFailed, _appsAttempted;
     public string AppsReadLabel => _appsAttempted ? "Tải lại" : "Tải danh sách";
     public string AppsStatusLine => AppsStatus.Split('\n')[0];
-    internal static bool IsStartupSourceIssue(StartupItem row) => row.Command.Length == 0 && !row.CanToggle && row.Publisher == "—" && row.Name is "Không đọc được nguồn" or "Không đọc được thư mục Startup";
+    internal static bool IsStartupSourceIssue(StartupItem row) => row.Command.Length == 0 && !row.CanToggle && row.Publisher == "—" && row.Name is "Không đọc được nguồn" or "Không đọc được thư mục Startup" or "Nguồn chưa đọc đủ" or "Nguồn chưa đọc được" or "Nguồn vượt giới hạn" or "Giới hạn kiểm kê";
     private IReadOnlyList<MaintenanceHistoryEntry> _startupRecoveryRecords = [];
     public bool CanRestoreStartup => CanChangeStartup && StartupManager.FindRestore(SelectedStartup!, _startupRecoveryRecords) is not null;
     internal void SetStartupRecoveryRecords(IReadOnlyList<MaintenanceHistoryEntry> records)
@@ -105,8 +105,9 @@ internal sealed partial class MaintenanceViewModel
     }
     public string AppsStatus { get; private set; } = "Chưa đọc danh sách. Không tự gỡ ứng dụng hoặc đổi mục khởi động.";
     internal Task ReadAppsAsync() => ReadAppsCoreAsync(() => (StartupManager.Read(), StartupManager.Applications(preserveSources: true)));
+    internal Task ReadStartupAsync() => ReadAppsCoreAsync(() => (StartupCatalog.Read(_lifetime.Token), Array.Empty<InstalledApplication>()), startupOnly: true);
     // Supplied snapshots exercise partial/stale inventory without reading real apps or changing Windows.
-    internal async Task ReadAppsCoreAsync(Func<(IReadOnlyList<StartupItem> Startup, IReadOnlyList<InstalledApplication> Installed)> read)
+    internal async Task ReadAppsCoreAsync(Func<(IReadOnlyList<StartupItem> Startup, IReadOnlyList<InstalledApplication> Installed)> read, bool startupOnly = false)
     {
         if (!CanManage) { return; } SetBusy(true);
         _appsAttempted = true; Changed(nameof(AppsReadLabel));
@@ -119,8 +120,13 @@ internal sealed partial class MaintenanceViewModel
             var issues = StartupItems.Count(IsStartupSourceIssue) + InstalledApplications.Count(row => !row.RealEntry);
             AppsStatus = $"{StartupItems.Count(row => !IsStartupSourceIssue(row))} mục khởi động · {InstalledApplications.Count(row => row.RealEntry)} mục ứng dụng desktop · {issues} cảnh báo nguồn.\n" +
                 "Danh sách có giới hạn, không gồm mọi tác vụ, dịch vụ hoặc ứng dụng Store. Bản cài cùng tên được giữ riêng theo nguồn. Không tự gỡ hoặc tắt mục khởi động.";
+            if (startupOnly)
+            {
+                AppsStatus = $"{StartupItems.Count(row => !IsStartupSourceIssue(row))} mục khởi động · {issues} cảnh báo nguồn.\n" +
+                    "Run/RunOnce/Startup, Explorer Policies, Winlogon, AppInit, IFEO, Active Setup, BootExecute, AppCertDlls, LSA, Print Monitors và đăng ký driver trong phạm vi hỗ trợ. Đăng ký không chứng minh đang chạy. Nguồn hệ thống chỉ xem; đăng ký 32/64-bit có thể là alias. Dịch vụ và tác vụ ở Nâng cao. Giới hạn 2.048 mục; không phải mọi nguồn của Autoruns.";
+            }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or OperationCanceledException)
         { _appsReadFailed = true; SelectedStartup = null; SelectedInstalledApplication = null; AppsStatus = "Tải chưa hoàn tất · dữ liệu cũ chỉ để xem.\nKhông coi nguồn bị chặn là danh sách rỗng. Tải lại trước khi thay đổi."; }
         finally { _active = null; SetBusy(false); Changed(nameof(StartupItems)); Changed(nameof(InstalledApplications)); Changed(nameof(AppsStatus)); Changed(nameof(AppsStatusLine)); Changed(nameof(StartupHint)); Changed(nameof(CanOpenSelectedApp)); }
     }
@@ -133,7 +139,7 @@ internal sealed partial class MaintenanceViewModel
         try
         {
             var work = Task.Run(() => StartupManager.Change(row, restore)); _active = work; var result = await work; AppsStatus = result.Evidence.Split('\n')[0];
-            StartupItems = await Task.Run(StartupManager.Read); SelectedStartup = StartupItems.FirstOrDefault(item => item.Name == row.Name && item.Source == row.Source);
+            StartupItems = await Task.Run(() => StartupCatalog.Read(_lifetime.Token)); SelectedStartup = StartupItems.FirstOrDefault(item => item.Name == row.Name && item.Source == row.Source);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
         { _appsReadFailed = true; AppsStatus = "Chưa xác minh thay đổi startup. Đã dừng; xem lịch sử và tải lại trước khi thử tiếp.\n" + error.Message; }

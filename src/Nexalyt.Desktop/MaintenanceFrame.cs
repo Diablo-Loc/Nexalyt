@@ -11,9 +11,10 @@ namespace Nexalyt.Desktop;
 // Only viewport presentation. All inspection, consent scopes and executors remain in the model.
 public partial class MaintenanceView
 {
-    private readonly string[] _sections = ["Dọn dẹp", "Ứng dụng & Khởi động", "Làm mới Windows"];
+    private readonly string[] _sections = ["Dọn dẹp", "Khởi động", "Làm mới Windows"];
     private int _cleanupPage, _appsPage, _refreshPage;
     private int _cleanupRows = 6, _appsRows = 8, _refreshRows = 4;
+    private static readonly string[] DeepStartupSources = ["Winlogon", "AppInit", "IFEO", "Active Setup", "BootExecute", "AppCertDlls", "LSA", "Print Monitors", "Drivers"];
     private string _appsSortKey = "Name";
     private bool _appsSortDescending;
     private bool _frameReady, _updatingPages, _updateQueued;
@@ -83,16 +84,9 @@ public partial class MaintenanceView
             // Hidden tabs do not filter or sort their inventories on unrelated progress updates.
             if (Sections.SelectedIndex == 1)
             {
-            var installed = AppsMode.SelectedIndex == 1;
             AppsSummary.Visibility = _model.IsWorking && ActualHeight < 360 ? Visibility.Collapsed : Visibility.Visible;
-            StartupCards.Visibility = installed ? Visibility.Collapsed : Visibility.Visible; InstalledAppCards.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
-            StartupChange.Visibility = StartupRestore.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
-            StartupHintLine.Visibility = Visibility.Collapsed;
-            AppUninstall.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
             var compactApps = ActualHeight < 420;
             AppsSearch.Height = compactApps ? 26 : 34; AppsSearch.Padding = compactApps ? new Thickness(0, 3, 8, 2) : new Thickness(0, 6, 8, 4); AppsSearchLayout.Margin = new Thickness(0, 0, 0, compactApps ? 5 : 10);
-            AppsModeChoicesFrame.Visibility = ActualWidth >= 600 ? Visibility.Visible : Visibility.Collapsed;
-            AppsMode.Visibility = ActualWidth < 600 ? Visibility.Visible : Visibility.Collapsed;
             AppsSort.Height = AppsSearch.Height;
             AppsDetailColumn.Width = new GridLength(0);
             AppsActionPanel.Visibility = _model.IsWorking && ActualHeight < 360 ? Visibility.Collapsed : Visibility.Visible;
@@ -105,37 +99,26 @@ public partial class MaintenanceView
             var cardHeight = compactApps ? 66d : 128d;
             var cardRows = Math.Clamp((int)(AppsListHost.ActualHeight / cardHeight), 1, 4);
             _appsRows = columns * cardRows;
-            StartupCards.Tag = InstalledAppCards.Tag = columns;
-            StartupCards.FontSize = InstalledAppCards.FontSize = compactApps ? 12 : 13;
+            StartupCards.Tag = columns;
+            StartupCards.FontSize = compactApps ? 12 : 13;
 
             var query = AppsSearch.Text.Trim();
-            var startupSource = installed ? Array.Empty<StartupItem>() : SortAppRows(_model.StartupItems.Where(row => !MaintenanceViewModel.IsStartupSourceIssue(row) && (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))),
-                row => _appsSortKey switch { "State" => UiText.Translate(row.State), "Publisher" => row.Publisher, _ => row.Name });
-            var installedSource = !installed ? Array.Empty<InstalledApplication>() : SortAppRows(_model.InstalledApplications.Where(row => row.RealEntry && (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))),
-                row => _appsSortKey switch { "Version" => row.Version, "Publisher" => UiText.Translate(row.Publisher), _ => row.Name });
-
-            var total = installed ? installedSource.Length : startupSource.Length;
+            var startupSource = SortAppRows(_model.StartupItems.Where(row => !MaintenanceViewModel.IsStartupSourceIssue(row) &&
+                (row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Source.Contains(query, StringComparison.OrdinalIgnoreCase)) &&
+                MatchesStartupSource(row, StartupSources.SelectedIndex)), row => _appsSortKey switch { "State" => UiText.Translate(row.State), "Publisher" => row.Publisher, _ => row.Name });
+            var total = startupSource.Length;
             _appsPage = ClampPage(_appsPage, total, _appsRows);
             var visibleCount = Math.Min(_appsRows, Math.Max(0, total - _appsPage * _appsRows));
             var filledRows = Math.Max(1, (visibleCount + columns - 1) / columns);
-            StartupCards.Height = InstalledAppCards.Height = Math.Min(AppsListHost.ActualHeight, filledRows * cardHeight);
-            if (installed)
-            {
-                var rows = installedSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
-                if (_model.SelectedInstalledApplication is { } selectedApp && !rows.Contains(selectedApp)) { _model.SelectedInstalledApplication = null; }
-                if (!InstalledAppCards.Items.Cast<InstalledApplication>().SequenceEqual(rows)) { RetireAppIcons(); InstalledAppCards.ItemsSource = rows; }
-            }
-            else
-            {
-                var rows = startupSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
-                if (_model.SelectedStartup is { } selectedStartup && !rows.Contains(selectedStartup)) { _model.SelectedStartup = null; }
-                if (!StartupCards.Items.Cast<StartupItem>().SequenceEqual(rows)) { RetireAppIcons(); StartupCards.ItemsSource = rows; }
-            }
+            StartupCards.Height = Math.Min(AppsListHost.ActualHeight, filledRows * cardHeight);
+            var rows = startupSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
+            if (_model.SelectedStartup is { } selectedStartup && !rows.Contains(selectedStartup)) { _model.SelectedStartup = null; }
+            if (!StartupCards.Items.Cast<StartupItem>().SequenceEqual(rows)) { RetireAppIcons(); StartupCards.ItemsSource = rows; }
             AppsEmptyText.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
-            AppsEmptyText.Text = query.Length > 0 ? "Không tìm thấy mục phù hợp" : "Chưa có mục để hiển thị. Xem trạng thái hoặc tải lại.";
+            AppsEmptyText.Text = query.Length > 0 || StartupSources.SelectedIndex > 0 ? "Không tìm thấy mục phù hợp" : "Chưa có mục để hiển thị. Xem trạng thái hoặc tải lại.";
             string Display(string? value) => MaintenanceTextPages.EncodeForDisplay(value ?? "", out _);
-            var selectedName = installed ? _model.SelectedInstalledApplication?.Name : _model.SelectedStartup?.Name;
-            object? selectedMetadata = installed ? _model.SelectedInstalledApplication : _model.SelectedStartup;
+            var selectedName = _model.SelectedStartup?.Name;
+            object? selectedMetadata = _model.SelectedStartup;
             AppsSelectionHeading.DataContext = selectedMetadata;
             AppsSelectionPlaceholder.Visibility = selectedName is null ? Visibility.Visible : Visibility.Collapsed;
             AppsSelectionName.Visibility = selectedName is null ? Visibility.Collapsed : Visibility.Visible;
@@ -196,27 +179,24 @@ public partial class MaintenanceView
     {
         if (!_frameReady) { return; }
         _appsSortDescending = AppsSort.SelectedIndex == 1;
-        _appsSortKey = AppsSort.SelectedIndex switch { 2 => "Publisher", 3 => AppsMode.SelectedIndex == 1 ? "Version" : "State", _ => "Name" };
+        _appsSortKey = AppsSort.SelectedIndex switch { 2 => "Publisher", 3 => "State", _ => "Name" };
         _appsPage = 0; QueueFrame();
     }
     private void ShowCardDetails(object sender, RoutedEventArgs args)
     {
         if (sender is not Button button) { return; }
-        if (button.Tag is InstalledApplication app && InstalledAppCards.Items.Contains(app)) { InstalledAppCards.SelectedItem = app; }
-        else if (button.Tag is StartupItem startup && StartupCards.Items.Contains(startup)) { StartupCards.SelectedItem = startup; }
+        if (button.Tag is StartupItem startup && StartupCards.Items.Contains(startup)) { StartupCards.SelectedItem = startup; }
         else { return; }
         ShowAppDetails(sender, args);
     }
-    private void AppsChoiceChanged(object sender, RoutedEventArgs args)
+    private void StartupSourceChanged(object sender, SelectionChangedEventArgs args) { _appsPage = 0; QueueFrame(); }
+    internal static bool MatchesStartupSource(StartupItem row, int index) => index switch
     {
-        if (_frameReady && sender is RadioButton { Tag: string mode }) { AppsMode.SelectedIndex = int.Parse(mode, CultureInfo.InvariantCulture); }
-    }
-    private void AppsModeChanged(object sender, SelectionChangedEventArgs args)
-    {
-        _appsPage = 0; _appsSortKey = "Name"; _appsSortDescending = false;
-        if (_frameReady) { AppsStartupChoice.IsChecked = AppsMode.SelectedIndex == 0; AppsInstalledChoice.IsChecked = AppsMode.SelectedIndex == 1; AppsSort.SelectedIndex = 0; }
-        QueueFrame(); QueueAppsRead();
-    }
+        0 => true, 1 => row.Source.Contains(" · Run ·", StringComparison.Ordinal) || row.Source is "Startup" or "CommonStartup",
+        2 => row.Source.Contains("RunOnce", StringComparison.Ordinal), 3 => row.Source.StartsWith("Explorer", StringComparison.Ordinal),
+        >= 4 and <= 12 => row.Source.StartsWith(DeepStartupSources[index - 4], StringComparison.Ordinal),
+        _ => false
+    };
     private void AppSelectionChanged(object sender, SelectionChangedEventArgs args) { if (!_updatingPages) { QueueFrame(); } }
     private void CleanupToolChanged(object sender, SelectionChangedEventArgs args)
     {
@@ -237,14 +217,10 @@ public partial class MaintenanceView
         displayText: () => _model.CleanupCoverageDetails(true) + "\n\n" + CleanupText.T("Báo cáo lượt dọn gần nhất") + "\n\n" + (_model.CleanupWorking ? CleanupText.T("Lượt mới đang chạy; đây là kết quả đã hoàn tất gần nhất.") + "\n\n" : "") + _model.CleanupResultDisplay());
     private async void ShowAppDetails(object sender, RoutedEventArgs args)
     {
-        if (AppsMode.SelectedIndex == 1)
-        { var row = _model.SelectedInstalledApplication; await ReadInFrame("Chi tiết ứng dụng", row is null ? _model.AppsStatus : row.Name + "\n" + row.Version + "\n" + row.Publisher + "\n" + row.Source + "\n\n" + _model.AppsStatus); }
-        else
-        {
-            var row = _model.SelectedStartup;
-            await ReadInFrame("Ứng dụng khởi động", (row?.Name ?? "Chưa chọn mục") + "\n\n" + _model.StartupHint + "\n\n" + _model.StartupDetails + "\n\n" + _model.AppsStatus);
-        }
+        var row = _model.SelectedStartup;
+        await ReadInFrame("Ứng dụng khởi động", (row?.Name ?? "Chưa chọn mục") + "\n\n" + _model.StartupHint + "\n\n" + _model.StartupDetails + "\n\n" + _model.AppsStatus);
     }
+    private async void ShowStartupCoverage(object sender, RoutedEventArgs args) => await ReadInFrame("Phạm vi khởi động", _model.AppsStatus);
     private async void ShowRepairScope(object sender, RoutedEventArgs args) => await ReadInFrame("Phạm vi kiểm tra", _model.SelectedRepair.Name + "\n\n" + _model.SelectedRepair.Description);
     private async void ShowRepairResult(object sender, RoutedEventArgs args) => await ReadInFrame("Kết quả Windows", _model.RepairStatus + "\n\n" + _model.RepairNextStep + "\n\n" + _model.RepairOutput);
     private async void ShowRefreshResult(object sender, RoutedEventArgs args)
@@ -428,6 +404,6 @@ public sealed class MaintenanceValueText : System.Windows.Data.IValueConverter
 
 public sealed class StartupStateText : System.Windows.Data.IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => UiText.Translate((value as string) switch { "Đang bật" => "Đang bật", "Đang tắt" => "Đang tắt", _ => "Chưa xác minh" });
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => UiText.Translate((value as string) switch { "Đang bật" => "Đang bật", "Đang tắt" => "Đang tắt", "Cấu hình · chỉ xem" => "Cấu hình", "Chạy một lần · chỉ đọc" => "Chạy một lần", _ => "Chưa xác minh" });
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
 }

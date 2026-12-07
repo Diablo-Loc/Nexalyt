@@ -2259,5 +2259,13 @@
   "Tên Z–A": "Name Z–A",
   "Sắp xếp ứng dụng": "Sort apps",
   "Chi tiết mục khởi động": "Startup entry details",
-  "Làm mới danh sách": "Refresh list"
+  "Làm mới danh sách": "Refresh list",
+  "Dịch vụ & Tác vụ": "Services & tasks",
+  "⚙   Dịch vụ & Tác vụ": "⚙   Services & tasks",
+  "Tất cả nguồn": "All sources",
+  "Đăng nhập": "Logon",
+  "Chạy một lần": "Run once",
+  "Tìm tên, nhà phát hành hoặc nguồn": "Find name, publisher or source",
+  "Chọn một mục khởi động": "Select a startup entry",
+  "Phạm vi khởi động": "Startup coverage"
 }

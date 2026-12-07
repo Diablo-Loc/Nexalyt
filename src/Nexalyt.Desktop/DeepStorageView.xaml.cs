@@ -35,7 +35,7 @@ public partial class DeepStorageView : UserControl
     {
         if (index is < 0 or > 3) { return; }
         ExpertTools.SelectedIndex = index;
-        ExpertToolTitle.Text = new[] { "Phân tích ổ đĩa (Deep Storage)", "Gỡ ứng dụng chuyên sâu", "Dịch vụ & Khởi động", "Cấu hình & Hiệu năng" }[index];
+        ExpertToolTitle.Text = new[] { "Phân tích ổ đĩa (Deep Storage)", "Gỡ ứng dụng chuyên sâu", "Dịch vụ & Tác vụ", "Cấu hình & Hiệu năng" }[index];
     }
     internal void ShowAutoruns() { ShowTool(2); _services?.ShowAutoruns(); }
     internal void ShowTuningRecovery() { ShowTool(3); _tuning?.ShowRecoverySection(); }

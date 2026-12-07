@@ -413,6 +413,7 @@ public partial class MainWindow : Window
     internal void OpenExpertTool(int index, bool autoruns = false)
     {
         if (!_maintenance.CanManage || index is < 0 or > 3) { return; }
+        if (index == 2 && autoruns) { OpenMaintenanceApplications(false); return; }
         _expertToolIndex = index; ExpertOptimizationTab.IsSelected = true;
         if (ExpertOptimizationTab.Template.FindName("ExpertTool" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), ExpertOptimizationTab) is RadioButton selected) { selected.IsChecked = true; }
         _deepStoragePage?.ShowTool(index);

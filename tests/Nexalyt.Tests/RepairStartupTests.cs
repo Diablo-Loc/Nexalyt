@@ -26,7 +26,7 @@ public sealed class RepairStartupTests
         new(new DateTimeOffset(2026, 12, 5, 10, 0, second, TimeSpan.Zero), action, state, "Supplied evidence\nNXSTARTUP1:" + JsonSerializer.Serialize(receipt));
 
     [TestMethod]
-    public void CompletedStartupRestoreRetiresTheOriginalApplyAndCannotUndoItself()
+    public async Task CompletedStartupRestoreRetiresTheOriginalApplyAndCannotUndoItself()
     {
         var apply = SuppliedReceipt(Guid.NewGuid());
         var history = new[] {
@@ -36,7 +36,8 @@ public sealed class RepairStartupTests
         };
         Assert.IsNull(StartupManager.FindRestore(SuppliedStartup(apply.Before), history), "A restore is never a new apply receipt.");
         Assert.IsNull(StartupManager.FindRestore(SuppliedStartup(apply.After), history), "Completed restoration consumes that specific apply even if bytes later coincide.");
-        using var model = new MaintenanceViewModel(); model.SelectedStartup = SuppliedStartup(apply.After);
+        using var model = new MaintenanceViewModel(); var selected = SuppliedStartup(apply.After);
+        await model.ReadAppsCoreAsync(() => ([selected], [])); model.SelectedStartup = selected;
         model.SetStartupRecoveryRecords(history[..2]); Assert.IsTrue(model.CanRestoreStartup);
         model.SetStartupRecoveryRecords(history); Assert.IsFalse(model.CanRestoreStartup);
     }
@@ -130,7 +131,8 @@ public sealed class RepairStartupTests
             var specific = StartupManager.RecoveryRecords(ledger);
             Assert.HasCount(2, specific); Assert.AreEqual(apply, StartupManager.FindRestore(SuppliedStartup(apply.After), specific));
             using var model = new MaintenanceViewModel(); foreach (var item in general) { model.History.Add(item); }
-            model.SelectedStartup = SuppliedStartup(apply.After); model.SetStartupRecoveryRecords(specific);
+            var selected = SuppliedStartup(apply.After);
+            model.ReadAppsCoreAsync(() => ([selected], [])).GetAwaiter().GetResult(); model.SelectedStartup = selected; model.SetStartupRecoveryRecords(specific);
             Assert.IsTrue(model.CanRestoreStartup);
         }
         finally { SafeCleanerTests.RemoveFixture(root); }

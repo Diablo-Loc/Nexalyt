@@ -11,7 +11,7 @@ public partial class MaintenanceView : UserControl
     internal void ShowAutoMaintenance()
     { LegacyRefreshPanel.Visibility = Visibility.Collapsed; RefreshHost.Visibility = Visibility.Visible; Sections.SelectedIndex = 2; }
     internal void ShowApplications(bool installed)
-    { Sections.SelectedIndex = 1; AppsMode.SelectedIndex = installed ? 1 : 0; QueueFrame(); }
+    { if (installed && Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(1); return; } Sections.SelectedIndex = 1; QueueFrame(); }
     internal MaintenanceView(MaintenanceViewModel model)
     {
         InitializeComponent(); _model = model; DataContext = model;
@@ -34,7 +34,7 @@ public partial class MaintenanceView : UserControl
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(async () =>
         {
             _appsReadQueued = false;
-            await ReadAppsForEntryAsync(IsLoaded && AppsWorkspace.IsVisible && Sections.SelectedIndex == 1, _model.ReadAppsAsync);
+            await ReadAppsForEntryAsync(IsLoaded && AppsWorkspace.IsVisible && Sections.SelectedIndex == 1, _model.ReadStartupAsync);
         }));
     }
     // Coalesce the Loaded/visibility/mode notifications for one visible entry; no timer or retry loop.
@@ -134,17 +134,10 @@ public partial class MaintenanceView : UserControl
         if (Window.GetWindow(this) is not MainWindow main) { return; }
         if (destination == 1) { main.OpenTuningRecovery(); } else { main.OpenExpertTool(2); }
     }
-    private void OpenAdvancedApps(object sender, RoutedEventArgs args)
-    {
-        if (!_model.CanOpenSelectedApp || Window.GetWindow(this) is not MainWindow main) { return; }
-        _model.RequestUninstallSelection(_model.SelectedInstalledApplication);
-        main.OpenExpertTool(1);
-    }
-    private void OpenAdvancedStartup(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(2, true); } }
     private void CancelScan(object sender, RoutedEventArgs args) => _model.CancelScan();
     private void ShowHistory(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenMaintenanceHistory(); } }
     private async void ReadApps(object sender, RoutedEventArgs args) =>
-        await ReadAppsForEntryAsync(IsLoaded && AppsWorkspace.IsVisible, _model.ReadAppsAsync);
+        await ReadAppsForEntryAsync(IsLoaded && AppsWorkspace.IsVisible, _model.ReadStartupAsync);
     private async void ChangeStartup(object sender, RoutedEventArgs args) => await ConfirmStartupAsync(false);
     private async void RestoreStartup(object sender, RoutedEventArgs args) => await ConfirmStartupAsync(true);
     private async Task ConfirmStartupAsync(bool restore)
@@ -156,19 +149,6 @@ public partial class MaintenanceView : UserControl
     }
     private bool StartupAdmission(bool restore) => _model.CanChangeStartup && (!restore || _model.CanRestoreStartup) &&
         Window.GetWindow(this) is not MainWindow { WaitingForMaintenanceClose: true } && Window.GetWindow(this) is not MainWindow { HasActiveBenchmark: true };
-    private void OpenAppsTools(object sender, RoutedEventArgs args)
-    {
-        if (!_model.CanManage) { return; }
-        foreach (var item in AppsMoreButton.ContextMenu.Items.OfType<MenuItem>())
-        { item.Header = UiText.Translate(item.Tag is "1" ? "Khởi động nâng cao…" : "Danh sách gỡ ứng dụng…"); }
-        AppsMoreButton.ContextMenu.PlacementTarget = AppsMoreButton; AppsMoreButton.ContextMenu.IsOpen = true;
-    }
-    private void AppsToolChosen(object sender, RoutedEventArgs args)
-    {
-        if (!_model.CanManage || sender is not MenuItem { Tag: string tag } || !int.TryParse(tag, out var choice)) { return; }
-        if (choice == 1) { OpenAdvancedStartup(sender, args); }
-        else if (choice == 2 && Window.GetWindow(this) is MainWindow main) { _model.RequestUninstallSelection(null); main.OpenExpertTool(1); }
-    }
     private async void RunRepair(object sender, RoutedEventArgs args) => await ConfirmRepairAsync(_model.SelectedRepair);
     private async Task ConfirmRepairAsync(RepairChoice choice)
     {

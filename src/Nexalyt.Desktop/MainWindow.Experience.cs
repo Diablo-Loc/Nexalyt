@@ -166,6 +166,7 @@ public partial class MainWindow
     internal void OpenMaintenanceApplications(bool installed)
     {
         if (!_maintenance.CanManage || WaitingForMaintenanceClose || HasActiveBenchmark) { return; }
+        if (installed) { OpenExpertTool(1); return; }
         OptimizationTab.IsSelected = true; _maintenancePage?.ShowApplications(installed);
     }
     private async void OnExportSystemRecording(object sender, RoutedEventArgs args)

@@ -120,7 +120,7 @@ public sealed class MaintenanceLayoutTests
 
     private static void SupplyApplications(MaintenanceViewModel model)
     {
-        var startup = Enumerable.Range(0, 57).Select(index => new StartupItem($"Synthetic startup {index:D2}", "HKCU fixture",
+        var startup = Enumerable.Range(0, 57).Select(index => new StartupItem($"Synthetic startup {index:D2}", "CurrentUser · Run · 64-bit",
             "fixture-only command " + new string('x', 3800), "Synthetic publisher", "Đang bật", null, false)).ToArray();
         var installed = Enumerable.Range(0, 63).Select(index => new InstalledApplication($"Synthetic app {index:D2}", "1.0", "Synthetic publisher", "fixture") { EntryId = "fixture-" + index }).ToArray();
         typeof(MaintenanceViewModel).GetProperty(nameof(model.StartupItems))!.SetValue(model, startup);
@@ -140,7 +140,7 @@ public sealed class MaintenanceLayoutTests
                 var states = new[] { "Đang bật", "Đang tắt", "Windows quản lý · chưa xác minh trạng thái" };
                 var rows = states.Select((state, index) => new StartupItem("Fixture " + index, "Supplied", "No execution", "", state, null, false)).ToArray();
                 typeof(MaintenanceViewModel).GetProperty(nameof(model.StartupItems))!.SetValue(model, rows);
-                var view = CreateView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1; Named<ComboBox>(view, "AppsMode").SelectedIndex = 0;
+                var view = CreateView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1;
                 Arrange(view, Frames[^1]);
                 foreach (var control in Descendants(view).OfType<FrameworkElement>().ToArray()) { UiText.Localize(control); }
                 Arrange(view, Frames[^1]);
@@ -153,7 +153,7 @@ public sealed class MaintenanceLayoutTests
                     var expected = UiText.Translate(row.State == states[2] ? "Chưa xác minh" : row.State);
                     Assert.AreEqual(expected, label.Text); Assert.IsTrue(label.ActualWidth > 20);
                     var publisher = Descendants(item).OfType<TextBlock>().Single(text => text.Name == "CardPublisher");
-                    Assert.AreEqual(UiText.Translate("Chưa xác định"), publisher.Text);
+                    Assert.AreEqual(row.Source, publisher.Text);
                 }
                 AssertFits(view, selectedLanguage + " localized startup states");
             }
@@ -179,22 +179,22 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
-    public void AppWorkspaceUsesCardsAndTopSearchWithSelectedActionsBelow()
+    public void StartupWorkspaceUsesCardsAndTopSearchWithSelectedActionsBelow()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
         try
         {
             UiText.SetLanguage("vi");
             using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
-            Named<TabControl>(view, "Sections").SelectedIndex = 1; Named<ComboBox>(view, "AppsMode").SelectedIndex = 1;
+            Named<TabControl>(view, "Sections").SelectedIndex = 1;
             Arrange(view, Frames[^1]);
             Assert.AreEqual(Visibility.Hidden, Named<StackPanel>(view, "AppsActions").Visibility, "Do not display disabled actions before selection.");
             var navigation = Named<Grid>(view, "AppsNavigation"); var pager = Named<Border>(view, "AppsPager");
             var pagerBounds = pager.TransformToAncestor(navigation).TransformBounds(new Rect(pager.RenderSize));
             Assert.AreEqual(navigation.ActualWidth / 2, pagerBounds.Left + pagerBounds.Width / 2, 1, "Pagination stays centered independently of status and range text.");
             Assert.IsFalse(Named<TextBlock>(view, "AppsPagePosition").Text.Contains('·'));
-            var grid = Named<ListBox>(view, "InstalledAppCards"); grid.SelectedItem = grid.Items[0]; Arrange(view, Frames[^1]);
-            var selected = (InstalledApplication)grid.SelectedItem;
+            var grid = Named<ListBox>(view, "StartupCards"); grid.SelectedItem = grid.Items[0]; Arrange(view, Frames[^1]);
+            var selected = (StartupItem)grid.SelectedItem;
             Assert.AreEqual(selected.Name, Named<TextBlock>(view, "AppsSelectionName").Text);
             var list = Named<Grid>(view, "AppsListHost"); var panel = Named<Border>(view, "AppsActionPanel");
             var listBounds = list.TransformToAncestor(view).TransformBounds(new Rect(list.RenderSize));
@@ -297,7 +297,7 @@ public sealed class MaintenanceLayoutTests
                                 new Typeface(label.FontFamily, label.FontStyle, label.FontWeight, label.FontStretch), label.FontSize, label.Foreground, VisualTreeHelper.GetDpi(label).PixelsPerDip).WidthIncludingTrailingWhitespace;
                             Assert.IsTrue(label.ActualWidth + 1 >= needed, "Section label must fit without an ellipsis: " + label.Text);
                         }
-                        CollectionAssert.AreEqual(new[] { UiText.Translate("Dọn dẹp"), UiText.Translate("Ứng dụng & Khởi động"), UiText.Translate("Làm mới Windows") },
+                        CollectionAssert.AreEqual(new[] { UiText.Translate("Dọn dẹp"), UiText.Translate("Khởi động"), UiText.Translate("Làm mới Windows") },
                             Descendants(selector).OfType<TextBlock>().Select(label => label.Text).ToArray());
                         if (size != Frames[^1]) { continue; }
                         // Supplied-data offscreen rendering; no desktop capture, Window.Show or input automation.
@@ -321,7 +321,7 @@ public sealed class MaintenanceLayoutTests
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         using var model = new MaintenanceViewModel(); SupplyApplications(model);
-        var view = new MaintenanceView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1; Named<ComboBox>(view, "AppsMode").SelectedIndex = 0;
+        var view = new MaintenanceView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1;
         Arrange(view, Frames[^1]);
         var grid = Named<ListBox>(view, "StartupCards");
         var rows = Descendants(grid).OfType<ListBoxItem>().ToArray(); Assert.IsTrue(rows.Length >= 2);
@@ -338,7 +338,7 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
-    public void ApplicationActionsFollowVisibleSelectionAndFitBothLanguages()
+    public void StartupActionsFollowVisibleSelectionAndFitBothLanguages()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
         try
@@ -350,25 +350,25 @@ public sealed class MaintenanceLayoutTests
                 {
                     using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
                     Named<TabControl>(view, "Sections").SelectedIndex = 1; Arrange(view, frame);
-                    Assert.AreEqual(2, Named<ComboBox>(view, "AppsMode").Items.Count);
-                    Assert.AreEqual(2, Named<Button>(view, "AppsMoreButton").ContextMenu.Items.Count);
+                    Assert.IsNull(view.FindName("AppsMode")); Assert.IsNull(view.FindName("InstalledAppCards")); Assert.IsNull(view.FindName("AppUninstall"));
+                    Assert.AreEqual(13, Named<ComboBox>(view, "StartupSources").Items.Count);
                     Assert.IsInstanceOfType<System.Windows.Shapes.Path>(Named<Button>(view, "AppsReload").Content);
                     for (var mode = 0; mode < 2; mode++)
                     {
-                        Named<ComboBox>(view, "AppsMode").SelectedIndex = mode; Arrange(view, frame);
+                        Named<ComboBox>(view, "StartupSources").SelectedIndex = mode; Arrange(view, frame);
                         foreach (var control in Descendants(view).OfType<FrameworkElement>().ToArray()) { UiText.Localize(control); }
                         view.Measure(frame); view.Arrange(new Rect(frame)); view.UpdateLayout();
                         AssertFits(view, $"{selectedLanguage} application mode={mode} {frame}");
                     }
-                    var grid = Named<ListBox>(view, "InstalledAppCards");
+                    var grid = Named<ListBox>(view, "StartupCards");
                     Assert.AreEqual(4, Named<ComboBox>(view, "AppsSort").Items.Count);
                     Named<ComboBox>(view, "AppsSort").SelectedIndex = 1; Arrange(view, frame);
-                    Assert.AreEqual("Synthetic app 62", ((InstalledApplication)grid.Items[0]).Name, "Descending sort must include the entire inventory before paging.");
-                    Assert.IsFalse(Named<Button>(view, "AppUninstall").IsEnabled);
+                    Assert.AreEqual("Synthetic startup 56", ((StartupItem)grid.Items[0]).Name, "Descending sort must include the entire inventory before paging.");
+                    Assert.IsNull(model.SelectedStartup);
                     grid.SelectedItem = grid.Items[0]; Arrange(view, frame);
-                    Assert.IsTrue(Named<Button>(view, "AppUninstall").IsEnabled);
+                    Assert.IsNotNull(model.SelectedStartup);
                     Named<TextBox>(view, "AppsSearch").Text = "No supplied item matches this"; Arrange(view, frame);
-                    Assert.IsNull(model.SelectedInstalledApplication); Assert.IsFalse(Named<Button>(view, "AppUninstall").IsEnabled);
+                    Assert.IsNull(model.SelectedStartup); Assert.IsFalse(Named<Button>(view, "StartupChange").IsEnabled);
                     Assert.AreEqual(0, grid.Items.Count); AssertFits(view, $"{selectedLanguage} empty filter {frame}");
                 }
             }
@@ -392,10 +392,8 @@ public sealed class MaintenanceLayoutTests
                     sections.SelectedIndex = section; Arrange(view, frame);
                     AssertFits(view, $"{frame}, busy={busy}, section={section}");
                     if (section == 1)
-                    {
-                        Named<ComboBox>(view, "AppsMode").SelectedIndex = 1; Arrange(view, frame);
+                    { Arrange(view, frame);
                         AssertFits(view, $"{frame}, busy={busy}, installed apps");
-                        Named<ComboBox>(view, "AppsMode").SelectedIndex = 0;
                     }
                 }
                 Invoke(model, "SetBusy", false);
@@ -433,9 +431,9 @@ public sealed class MaintenanceLayoutTests
         Named<TabControl>(view, "Sections").SelectedIndex = 1; Arrange(view, size);
         for (var mode = 0; mode < 2; mode++)
         {
-            Named<ComboBox>(view, "AppsMode").SelectedIndex = mode; Arrange(view, size);
-            var grid = Named<ListBox>(view, mode == 0 ? "StartupCards" : "InstalledAppCards");
-            var total = mode == 0 ? model.StartupItems.Count : model.InstalledApplications.Count; var seen = new HashSet<object>();
+            Named<ComboBox>(view, "StartupSources").SelectedIndex = mode; Arrange(view, size);
+            var grid = Named<ListBox>(view, "StartupCards");
+            var total = model.StartupItems.Count; var seen = new HashSet<object>();
             for (var page = 0; page < total; page++)
             {
                 foreach (var item in grid.Items) { Assert.IsTrue(seen.Add(item), "An application appeared on overlapping pages."); }
@@ -445,10 +443,10 @@ public sealed class MaintenanceLayoutTests
             }
             Assert.AreEqual(total, seen.Count, "Some supplied applications could not be reached without scrolling.");
         }
-        Named<TextBox>(view, "AppsSearch").Text = "Synthetic app 62"; Arrange(view, size);
-        var filtered = Named<ListBox>(view, "InstalledAppCards"); Assert.AreEqual(1, filtered.Items.Count);
-        Assert.AreEqual("Synthetic app 62", ((InstalledApplication)filtered.Items[0]).Name);
-        Assert.IsFalse(Named<Button>(view, "AppsPageNext").IsEnabled); Assert.AreEqual(63, model.InstalledApplications.Count);
+        Named<TextBox>(view, "AppsSearch").Text = "Synthetic startup 56"; Arrange(view, size);
+        var filtered = Named<ListBox>(view, "StartupCards"); Assert.AreEqual(1, filtered.Items.Count);
+        Assert.AreEqual("Synthetic startup 56", ((StartupItem)filtered.Items[0]).Name);
+        Assert.IsFalse(Named<Button>(view, "AppsPageNext").IsEnabled); Assert.AreEqual(57, model.StartupItems.Count);
     }
 
     [STATestMethod]
