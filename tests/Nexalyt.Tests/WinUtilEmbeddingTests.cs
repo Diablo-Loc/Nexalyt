@@ -24,7 +24,8 @@ public sealed class WinUtilEmbeddingTests
             .Replace("\n$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection }", "", StringComparison.Ordinal)
             .Replace("    Initialize-NexalytEmbedding\n", "", StringComparison.Ordinal)
             .Replace("    Initialize-NexalytUiThread\n", "", StringComparison.Ordinal)
-            .Replace("    [xml]$XAML = ConvertTo-NexalytWinUtilXaml $inputXML", "    [xml]$XAML = $inputXML", StringComparison.Ordinal);
+            .Replace("    [xml]$XAML = ConvertTo-NexalytWinUtilXaml $inputXML", "    [xml]$XAML = $inputXML", StringComparison.Ordinal)
+            .Replace("        Invoke-NexalytDragMove", "        $sync[\"Form\"].DragMove()", StringComparison.Ordinal);
         Assert.AreEqual(upstream, hosted, "Every original UI, function, catalog, preset and asset must remain intact.");
     }
 
@@ -123,7 +124,7 @@ public sealed class WinUtilEmbeddingTests
         var error = child.StandardError.ReadToEndAsync();
         await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(35));
         Assert.AreEqual(0, child.ExitCode, await error);
-        StringAssert.Contains(await output, "PRESENTATION-FIXTURE-OK 24");
+        StringAssert.Contains(await output, "PRESENTATION-FIXTURE-OK 336");
     }
 
     private static IEnumerable<DependencyObject> Elements(DependencyObject root)
@@ -168,13 +169,18 @@ public sealed class WinUtilEmbeddingTests
         try
         {
         var parameters = new System.Windows.Interop.HwndSourceParameters("Nexalyt owned hidden embedding fixture")
-        { Width = 240, Height = 160, WindowStyle = 0 };
+        { Width = 1000, Height = 700, PositionX = perMonitor ? -1400 : 380, PositionY = perMonitor ? 90 : -200, WindowStyle = 0 };
         using var parentWindow = new System.Windows.Interop.HwndSource(parameters);
-        using var host = new WinUtilWindowHost { Visibility = Visibility.Hidden };
-        parentWindow.RootVisual = host;
-        host.Measure(new Size(240, 160));
-        host.Arrange(new Rect(0, 0, 240, 160));
-        host.UpdateLayout();
+        using var host = new WinUtilWindowHost { Visibility = Visibility.Hidden, Width = 240, Height = 160,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(73, 41, 0, 0) };
+        var surface = new System.Windows.Controls.Grid();
+        surface.Children.Add(host);
+        void ArrangeSurface()
+        {
+            surface.Measure(new Size(1000, 700)); surface.Arrange(new Rect(0, 0, 1000, 700)); surface.UpdateLayout();
+        }
+        parentWindow.RootVisual = surface;
+        ArrangeSurface();
         Assert.AreNotEqual(0, host.Handle);
         using var parentProcess = System.Diagnostics.Process.GetCurrentProcess();
         var fixture = Path.Combine(ConfigurationValidationTests.FindRoot(), "tests", "Nexalyt.Tests", "WinUtilEmbeddingFixture.ps1");
@@ -204,19 +210,26 @@ public sealed class WinUtilEmbeddingTests
         var drained = false;
         var attached = false;
         var retained = false;
+        var resizeStage = 0;
+        var resizeClock = new System.Diagnostics.Stopwatch();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         timer.Tick += (_, _) =>
         {
             drained |= view.SessionStatus.Contains("còn tác vụ", StringComparison.Ordinal);
-            if (attached || !host.ContainsChildFrom(child.Id)) { return; }
-            attached = true;
-            var handle = host.Handle;
-            parentWindow.RootVisual = null;
-            parentWindow.RootVisual = host;
-            host.Measure(new Size(240, 160));
-            host.Arrange(new Rect(0, 0, 240, 160));
-            host.UpdateLayout();
-            retained = handle == host.Handle && host.ContainsChildFrom(child.Id);
+            if (!attached && host.ContainsChildFrom(child.Id))
+            {
+                attached = true;
+                var handle = host.Handle;
+                parentWindow.RootVisual = null;
+                parentWindow.RootVisual = surface;
+                ArrangeSurface();
+                retained = handle == host.Handle && host.ContainsChildFrom(child.Id);
+                resizeClock.Start();
+            }
+            if (attached && resizeStage == 0 && resizeClock.ElapsedMilliseconds >= 200)
+            { host.Width = 420; host.Height = 260; ArrangeSurface(); resizeStage = 1; }
+            if (attached && resizeStage == 1 && resizeClock.ElapsedMilliseconds >= 500)
+            { host.Width = 180; host.Height = 120; ArrangeSurface(); resizeStage = 2; }
         };
         timer.Start();
         try { ProductExperienceTests.PumpFixtureTask(observed.WaitAsync(TimeSpan.FromSeconds(25))); }
@@ -224,6 +237,7 @@ public sealed class WinUtilEmbeddingTests
         Assert.IsTrue(drained, "Closing the child window must show remaining-work status until process exit.");
         Assert.IsTrue(attached, "The owned child must attach to the real HwndHost.");
         Assert.IsTrue(retained, "Removing and restoring the visual must retain the host and child.");
+        Assert.AreEqual(2, resizeStage, "Owned host must grow and shrink before geometry verification.");
         Assert.AreEqual(0, child.ExitCode, error.GetAwaiter().GetResult());
         StringAssert.Contains(output.GetAwaiter().GetResult(), "EMBEDDED-FIXTURE-OK");
         }

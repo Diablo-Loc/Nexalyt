@@ -11,6 +11,7 @@ $sync.Form = [Windows.Window]::new()
 $sync.Form.Content = [Windows.Controls.Grid]::new()
 $sync.Form.Width = 50
 $sync.Form.Height = 50
+$sync.Form.WindowStartupLocation = [Windows.WindowStartupLocation]::CenterScreen
 if ($RejectAttach) {
     $sync.NexalytHost.Handle = 1
     $rejected = $false
@@ -25,7 +26,17 @@ if ($sync.FixtureSelectedTab -ne 'WPFTab6BT' -or $sync.Form.Resources['MainBackg
     throw 'Selected section or Nexalyt appearance was not applied.'
 }
 $check = [Windows.Threading.DispatcherTimer]::new()
-$check.Interval = [TimeSpan]::FromMilliseconds(800)
+$check.Interval = [TimeSpan]::FromMilliseconds(1100)
+$drift = [Windows.Threading.DispatcherTimer]::new()
+$drift.Interval = [TimeSpan]::FromMilliseconds(400)
+$drift.Add_Tick({
+    $drift.Stop()
+    $rect = [Nexalyt.WinUtilWindow+Rect]::new()
+    if (-not [Nexalyt.WinUtilWindow]::GetClientRect([IntPtr]$ParentHandle,[ref]$rect)) { throw 'Fixture parent disappeared.' }
+    # Inject only a position drift: size remains unchanged, as in the reported regression.
+    if (-not [Nexalyt.WinUtilWindow]::MoveWindow($sync.NexalytChildHandle,121,87,$rect.Right,$rect.Bottom,$false)) { throw 'Cannot inject owned fixture drift.' }
+})
+$drift.Start()
 $check.Add_Tick({
     $check.Stop()
     try {
@@ -35,6 +46,8 @@ $check.Add_Tick({
         $valid = $valid -and [Nexalyt.WinUtilWindow]::GetClientRect($sync.NexalytChildHandle, [ref]$rect)
         $valid = $valid -and [Nexalyt.WinUtilWindow]::GetClientRect([IntPtr]$ParentHandle, [ref]$parentRect)
         $valid = $valid -and $rect.Right -eq $parentRect.Right -and $rect.Bottom -eq $parentRect.Bottom
+        $bounds = [Nexalyt.WinUtilWindow]::BoundsInParent($sync.NexalytChildHandle,[IntPtr]$ParentHandle,[uint32]$ParentId)
+        $valid = $valid -and $bounds.Left -eq 0 -and $bounds.Top -eq 0 -and $bounds.Right -eq $parentRect.Right -and $bounds.Bottom -eq $parentRect.Bottom
         $valid = $valid -and [Nexalyt.WinUtilWindow]::SameDpi($sync.NexalytChildHandle,[IntPtr]$ParentHandle)
         $source = [Windows.Interop.HwndSource]::FromHwnd($sync.NexalytChildHandle)
         $dip = $source.CompositionTarget.TransformFromDevice.Transform([Windows.Vector]::new($parentRect.Right,$parentRect.Bottom))
@@ -45,6 +58,6 @@ $check.Add_Tick({
 $check.Start()
 # Parent was created without WS_VISIBLE, so this child remains invisible too.
 $sync.Form.ShowDialog() | Out-Null
-if (-not $sync.FixtureValid) { throw 'Owned hidden-window attachment/size failed.' }
 Start-Sleep -Milliseconds 700
+if (-not $sync.FixtureValid) { throw 'Owned hidden-window geometry failed: origin must be 0,0 and all four edges must match the host.' }
 Write-Output 'EMBEDDED-FIXTURE-OK'

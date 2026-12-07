@@ -2,6 +2,15 @@ param([string]$Adapter, [string]$Upstream, [string]$Output)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework
 . ([scriptblock]::Create([IO.File]::ReadAllText($Adapter)))
+$script:dragCalls = 0
+$mock = [pscustomobject]@{}
+$mock | Add-Member -MemberType ScriptMethod -Name DragMove -Value { $script:dragCalls++ }
+$sync = @{ Form = $mock; NexalytDetached = $false }
+Invoke-NexalytDragMove
+if ($script:dragCalls -ne 0) { throw 'Embedded workspace must not initiate a window drag.' }
+$sync.NexalytDetached = $true
+Invoke-NexalytDragMove
+if ($script:dragCalls -ne 1) { throw 'Detached fallback lost its window drag behavior.' }
 $source = [IO.File]::ReadAllText($Upstream)
 $match = [regex]::Match($source,"(?ms)^\`$inputXML = @'\r?\n(.*?)^'@")
 if (-not $match.Success) { throw 'Original XAML was not found.' }
@@ -33,6 +42,8 @@ try {
         }
     }
     Set-NexalytWinUtilAppearance $window
+    $sync = [hashtable]::Synchronized(@{ Form = $window })
+    Initialize-NexalytClientSurface -Window $window
     $tabs = $window.FindName('WPFTabNav')
     $visual = $window.Content
     $visual.UseLayoutRounding = $true
@@ -53,11 +64,18 @@ try {
     }
     [void]$window.FindName('appspanel').Children.Add($panel)
     $viewportCount = 0
-    foreach ($scale in @(1.0,1.25,1.5,2.0)) {
-        $frame = [Windows.Size]::new(1280/$scale,800/$scale)
+    foreach ($pixels in @(@(800,600),@(3840,2160),@(1280,720),@(1366,768),@(1920,1080),@(2560,1440),@(3440,1440),@(1080,1920))) {
+    foreach ($scale in @(1.0,1.25,1.5,1.75,2.0,2.5,3.0)) {
+        $frame = [Windows.Size]::new($pixels[0]/$scale,$pixels[1]/$scale)
         foreach ($section in 0..5) {
             $tabs.SelectedIndex = $section
+            Set-NexalytCanvasSize -Width $frame.Width -Height $frame.Height
             $visual.Measure($frame); $visual.Arrange([Windows.Rect]::new($frame)); $visual.UpdateLayout()
+            Set-NexalytCanvasSize -Width $frame.Width -Height $frame.Height
+            $visual.UpdateLayout()
+            if ($visual.ViewportWidth -gt $frame.Width + 1 -or $visual.ViewportHeight -gt $frame.Height + 1) { throw 'Native viewport exceeds available frame.' }
+            if ($frame.Width -lt $sync.NexalytCanvasMinimumWidth -and $visual.ScrollableWidth -le 0) { throw 'Narrow viewport has no horizontal access to remaining controls.' }
+            if ($frame.Height -lt $sync.NexalytCanvasMinimumHeight -and $visual.ScrollableHeight -le 0) { throw 'Short viewport has no vertical access to remaining controls.' }
             foreach ($button in $window.FindName('NavDockPanel').Children) {
                 if ($button -is [Windows.Controls.Primitives.ToggleButton] -and $button.Content -is [Windows.Controls.TextBlock]) {
                     $label = $button.Content
@@ -68,13 +86,13 @@ try {
             foreach ($name in @('NavDockPanel','GridBesideNavDockPanel','SearchBar','WPFCloseButton','SettingsButton','WPFTabNav')) {
                 $control = $window.FindName($name)
                 if (-not $control -or $control.Visibility -ne 'Visible') { continue }
-                $point = $control.TranslatePoint([Windows.Point]::new(0,0),$visual)
-                if ($point.X -lt -1 -or $point.Y -lt -1 -or $point.X + $control.ActualWidth -gt $frame.Width + 1 -or $point.Y + $control.ActualHeight -gt $frame.Height + 1) {
+                $point = $control.TranslatePoint([Windows.Point]::new(0,0),$sync.NexalytCanvas)
+                if ($point.X -lt -1 -or $point.Y -lt -1 -or $point.X + $control.ActualWidth -gt $sync.NexalytCanvas.Width + 1 -or $point.Y + $control.ActualHeight -gt $sync.NexalytCanvas.Height + 1) {
                     throw "UI overflows at scale $scale / tab $section / $name : $point / $($control.ActualWidth)x$($control.ActualHeight) / $frame"
                 }
             }
             $viewportCount++
-            if ($scale -eq 1 -and $section -eq 0) {
+            if ($pixels[0] -eq 1280 -and $scale -eq 1 -and $section -eq 0) {
                 [void][IO.Directory]::CreateDirectory($Output)
                 $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new(1280,800,96,96,[Windows.Media.PixelFormats]::Pbgra32)
                 $bitmap.Render($visual)
@@ -84,6 +102,7 @@ try {
                 try { $encoder.Save($file) } finally { $file.Dispose() }
             }
         }
+    }
     }
     if ($window.IsVisible) { throw 'Fixture must never show a desktop window.' }
     Write-Output "PRESENTATION-FIXTURE-OK $viewportCount"

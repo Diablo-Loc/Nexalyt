@@ -86,8 +86,8 @@ function Assert-NexalytNativeSource {
     # Fixed hash-verified in-memory payload over a current-user pipe, attested child PID, owned HWND and normal exit.
     $servicePins = @{
         'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = '70CD93A5DF9EFCF7F8C4CF7EF1D0BFAE79BB8485DC98F07C4CFBB20878A2E929'
-        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = '814FB842366FAB84772595A96BE7CAF8208FCB78B666A90F7E169DC4E39E7ECE'
-        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = '3C56BEEF9BE6A3DA432FBD6733F4EBC109C6ED8DCF3F5371E4587BF1938E1ABC'
+        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'B342E9C57E07295DC54F271045A55BF0D8726D7BF9BD6F103DB6E987FD939A8B'
+        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = '81E95E7F9CF4D96A1BA39F8B4B50CACC2AB3D360C19C367031707775C5F3AE2E'
         'src/Nexalyt.Desktop/AdministrationSession.cs' = '8E0FF25002CCD7F4842198B8C5549E914BBE58E1C3F649E25FEEC99DEF2CF1B4'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '2917B9B7939BC14C74F0C993130C95C3AF3056FA6AC1F1E874EBA70F08E76C57'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'

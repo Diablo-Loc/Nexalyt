@@ -29,6 +29,8 @@ namespace Nexalyt {
         [DllImport("user32.dll", SetLastError=true)] public static extern IntPtr SetParent(IntPtr child, IntPtr parent);
         [DllImport("user32.dll", SetLastError=true)] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
         [DllImport("user32.dll", SetLastError=true)] public static extern bool GetClientRect(IntPtr window, out Rect rect);
+        [DllImport("user32.dll", SetLastError=true)] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+        [DllImport("user32.dll", SetLastError=true)] public static extern int MapWindowPoints(IntPtr from, IntPtr to, ref Rect rect, uint points);
         [DllImport("user32.dll", SetLastError=true)] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
         [DllImport("user32.dll", EntryPoint="SetWindowLongPtrW", SetLastError=true)] public static extern IntPtr SetStyle(IntPtr window, int index, IntPtr value);
         [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW", SetLastError=true)] public static extern IntPtr GetStyle(IntPtr window, int index);
@@ -48,6 +50,14 @@ namespace Nexalyt {
         [DllImport("user32.dll")] public static extern bool AreDpiAwarenessContextsEqual(IntPtr first, IntPtr second);
         public static bool SameDpi(IntPtr first, IntPtr second) {
             return AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(first),GetWindowDpiAwarenessContext(second));
+        }
+        public static Rect BoundsInParent(IntPtr child, IntPtr parent, uint expectedPid) {
+            uint actual;
+            Rect rect;
+            if(GetParent(child)!=parent || GetWindowThreadProcessId(parent,out actual)==0 || actual!=expectedPid ||
+               !GetWindowRect(child,out rect)) throw new InvalidOperationException("WinUtil geometry owner changed.");
+            MapWindowPoints(IntPtr.Zero,parent,ref rect,2);
+            return rect;
         }
         public static void PrepareThread(IntPtr parent, uint expectedPid) {
             uint actual;
@@ -190,21 +200,80 @@ function Set-NexalytWinUtilAppearance {
     $Window.Resources['AppEntryMargin'] = [Windows.Thickness]::new(4)
 }
 
+function Initialize-NexalytClientSurface {
+    param([Windows.Window]$Window)
+    if ($sync.NexalytCanvas) { return }
+    $sync.NexalytCanvas = $Window.Content
+    # Preserve the upstream authored minimum as a scrollable canvas, not an offscreen HWND.
+    $sync.NexalytCanvasMinimumWidth = if ($Window.MinWidth -gt 0) { $Window.MinWidth } else { 800.0 }
+    $sync.NexalytCanvasMinimumHeight = if ($Window.MinHeight -gt 0) { $Window.MinHeight } else { 600.0 }
+    $scroll = [Windows.Controls.ScrollViewer]::new()
+    $scroll.HorizontalScrollBarVisibility = [Windows.Controls.ScrollBarVisibility]::Auto
+    $scroll.VerticalScrollBarVisibility = [Windows.Controls.ScrollBarVisibility]::Auto
+    $scroll.CanContentScroll = $false
+    $scroll.SetResourceReference([Windows.Controls.Control]::BackgroundProperty,'MainBackgroundColor')
+    $Window.Content = $null
+    $scroll.Content = $sync.NexalytCanvas
+    $Window.Content = $scroll
+    $sync.NexalytClientScroll = $scroll
+}
+
+function Set-NexalytCanvasSize {
+    param([double]$Width,[double]$Height)
+    $sync.NexalytCanvas.Width = [Math]::Max($sync.NexalytCanvasMinimumWidth,$Width)
+    $sync.NexalytCanvas.Height = [Math]::Max($sync.NexalytCanvasMinimumHeight,$Height)
+    # Finite dimensions retain the original inner list virtualization. Tiny viewports
+    # scroll this canvas rather than discarding controls or expanding lists to infinity.
+    foreach ($pass in 0..1) {
+        $sync.Form.UpdateLayout()
+        if ($sync.NexalytClientScroll.ViewportWidth -gt 0 -and $sync.NexalytClientScroll.ViewportHeight -gt 0) {
+            $sync.NexalytCanvas.Width = [Math]::Max($sync.NexalytCanvasMinimumWidth,$sync.NexalytClientScroll.ViewportWidth)
+            $sync.NexalytCanvas.Height = [Math]::Max($sync.NexalytCanvasMinimumHeight,$sync.NexalytClientScroll.ViewportHeight)
+        }
+    }
+}
+
 function Set-NexalytViewport {
     param([int]$Width,[int]$Height)
-            $width = [Math]::Max(1, $Width)
-            $height = [Math]::Max(1, $Height)
-            $source = [Windows.Interop.HwndSource]::FromHwnd($sync.NexalytChildHandle)
-            $dip = $source.CompositionTarget.TransformFromDevice.Transform([Windows.Vector]::new($width,$height))
-            $size = "$width/$height/$($dip.X)/$($dip.Y)"
-            if ($sync.NexalytSize -ne $size) {
-                if (-not [Nexalyt.WinUtilWindow]::MoveWindow($sync.NexalytChildHandle, 0, 0, $width, $height, $true)) { throw "WinUtil resize failed." }
-                # Native pixels size the HWND; DIPs size WPF's client tree. Never reuse one as the other.
-                $sync.Form.Width = $dip.X
-                $sync.Form.Height = $dip.Y
-                $sync.Form.UpdateLayout()
-                $sync.NexalytSize = $size
-            }
+    $width = [Math]::Max(1,$Width)
+    $height = [Math]::Max(1,$Height)
+    $source = [Windows.Interop.HwndSource]::FromHwnd($sync.NexalytChildHandle)
+    $dip = $source.CompositionTarget.TransformFromDevice.Transform([Windows.Vector]::new($width,$height))
+    $size = "$width/$height/$($dip.X)/$($dip.Y)"
+    $bounds = [Nexalyt.WinUtilWindow]::BoundsInParent($sync.NexalytChildHandle,[IntPtr]$sync.NexalytHost.Handle,[uint32]$sync.NexalytHost.Id)
+    $drifted = $bounds.Left -ne 0 -or $bounds.Top -ne 0 -or $bounds.Right -ne $width -or $bounds.Bottom -ne $height
+    $logicalChanged = [Math]::Abs($sync.Form.Width-$dip.X) -gt .01 -or [Math]::Abs($sync.Form.Height-$dip.Y) -gt .01
+    if ($sync.NexalytSize -ne $size -or $drifted -or $logicalChanged) {
+        # WPF setters can reposition a reparented Window. Apply them first; native
+        # geometry is the final authority, checked even when dimensions stay unchanged.
+        $sync.Form.Left = 0
+        $sync.Form.Top = 0
+        $sync.Form.Width = $dip.X
+        $sync.Form.Height = $dip.Y
+        Set-NexalytCanvasSize -Width $dip.X -Height $dip.Y
+        $sync.Form.UpdateLayout()
+        if (-not [Nexalyt.WinUtilWindow]::MoveWindow($sync.NexalytChildHandle,0,0,$width,$height,$true)) { throw 'WinUtil resize failed.' }
+        $sync.NexalytSize = $size
+    }
+}
+
+function Request-NexalytViewport {
+    if ($sync.NexalytViewportPending -or $sync.NexalytWindowClosed) { return }
+    $sync.NexalytViewportPending = $true
+    [void]$sync.Form.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Loaded,[action]{
+        $sync.NexalytViewportPending = $false
+        if ($sync.NexalytWindowClosed) { return }
+        $rect = [Nexalyt.WinUtilWindow+Rect]::new()
+        if ([Nexalyt.WinUtilWindow]::GetClientRect([IntPtr]$sync.NexalytHost.Handle,[ref]$rect)) {
+            Set-NexalytViewport -Width $rect.Right -Height $rect.Bottom
+        }
+    })
+}
+
+function Invoke-NexalytDragMove {
+    # Embedded content is not a second title bar. Keep drag for the standalone
+    # fallback only, after its host has actually disappeared.
+    if ($sync.NexalytDetached) { $sync.Form.DragMove() }
 }
 
 function Initialize-NexalytEmbedding {
@@ -223,6 +292,10 @@ function Initialize-NexalytEmbedding {
 
     Initialize-NexalytWindowInterop
     [Windows.Shell.WindowChrome]::SetWindowChrome($sync.Form,$null)
+    Initialize-NexalytClientSurface -Window $sync.Form
+    $sync.Form.WindowStartupLocation = [Windows.WindowStartupLocation]::Manual
+    $sync.Form.Left = 0
+    $sync.Form.Top = 0
     $sync.Form.SizeToContent = [Windows.SizeToContent]::Manual
     $sync.Form.WindowStyle = [Windows.WindowStyle]::None
     $sync.Form.ResizeMode = [Windows.ResizeMode]::NoResize
@@ -254,6 +327,7 @@ function Initialize-NexalytEmbedding {
                 # Keep WinUtil's active-job close workflow available if its host exits.
                 $sync.NexalytTimer.Stop()
                 [Nexalyt.WinUtilWindow]::Detach($sync.NexalytChildHandle)
+                $sync.NexalytDetached = $true
                 $sync.Form.ShowInTaskbar = $true
                 $sync.Form.WindowStyle = [Windows.WindowStyle]::SingleBorderWindow
                 $sync.Form.ResizeMode = [Windows.ResizeMode]::CanResize
@@ -266,6 +340,10 @@ function Initialize-NexalytEmbedding {
         })
         $sync.NexalytTimer = $timer
         $timer.Start()
+    $sync.Form.Add_Loaded({ Request-NexalytViewport })
+    $sync.Form.Add_SizeChanged({ Request-NexalytViewport })
+    $sync.Form.Add_LocationChanged({ Request-NexalytViewport })
+    $sync.Form.Add_DpiChanged({ Request-NexalytViewport })
     $sync.Form.Add_StateChanged({
         if ($sync.Form.WindowState -ne [Windows.WindowState]::Normal) {
             $minimize = $sync.Form.WindowState -eq [Windows.WindowState]::Minimized
@@ -274,7 +352,7 @@ function Initialize-NexalytEmbedding {
             [Nexalyt.WinUtilWindow]::HostState([IntPtr]$sync.NexalytHost.Handle, [uint32]$sync.NexalytHost.Id, $minimize)
         }
     })
-    $sync.Form.Add_Closed({ if ($sync.NexalytTimer) { $sync.NexalytTimer.Stop() } })
+    $sync.Form.Add_Closed({ $sync.NexalytWindowClosed = $true; if ($sync.NexalytTimer) { $sync.NexalytTimer.Stop() } })
 }
 function Test-WinUtilOwnsFileProcess {
     <#
@@ -8806,7 +8884,7 @@ function Start-WinUtilUserInterface {
 
     $sync["Form"].Add_MouseLeftButtonDown({
         Invoke-WPFPopup -Action "Hide" -Popups @("Settings", "Theme", "FontScaling")
-        $sync["Form"].DragMove()
+        Invoke-NexalytDragMove
     })
 
     $sync["Form"].Add_MouseDoubleClick({

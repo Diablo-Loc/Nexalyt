@@ -1,5 +1,51 @@
 # Nexalyt status
 
+## WinUtil child origin and screen coverage correction · 07/12/2026
+
+The owner screenshot exposed a gap in the prior qualification: size and DPI
+matching did not prove that the child stayed at parent-client origin 0,0.
+The old resize cache ignored position-only changes, applied native geometry
+before WPF setters, retained centered startup placement and retained upstream
+DragMove on embedded content. A white captioned STATIC host then exposed the
+misplaced child and clipped the opposite edges.
+
+The adapter now disables centered startup, sets WPF geometry first and native
+geometry last, and checks the actual child rectangle mapped into its verified
+parent client space even when dimensions stay unchanged. Two read-only bindings
+are added in the pinned adapter: GetWindowRect and MapWindowPoints, operating on
+owned child/parent HWNDs with parent PID and relationship checks. Loaded, size,
+location and DPI changes request coalesced correction; the existing timer remains
+a fallback. Embedded DragMove is suppressed while popup handling and standalone
+fallback dragging are retained. The generator now uses seven inverse-verified
+anchors, preserving the complete original source apart from scoped UI adapters.
+The host is a caption-free clipped black rectangle, not a white text control.
+
+When the viewport cannot fit the upstream authored 800x600 minimum canvas, a
+finite inner ScrollViewer retains access to controls. It does not enlarge the
+native child beyond its host. No machine-specific scale/resolution is hardcoded.
+The existing body lists keep their bounded viewport layout and scrolling.
+
+Before-fix owned fixtures: 0/2 passed after injecting a position-only 121,87 drift;
+artifacts/test-results/winutil-position-reproduced.trx records the origin/edge
+failure. After correction both passed. Final Build03: zero warnings/errors;
+11/11 related cases passed in winutil-geometry-final03.trx, including negative
+screen coordinates, an inset host, visual detach/restore, grow/shrink, drift after
+show and matching default/Per-Monitor V2 contexts. The presentation fixture checks
+336 combinations: eight physical frame shapes (800x600 through 4K, ultrawide and
+portrait), seven scales 100-300%, six tabs; scroll access is asserted for short
+and narrow frames. Mock drag checks preserve the standalone-only behavior.
+
+The fixture source/XAML/theme data are supplied; no upstream executor, inventory,
+UAC or real Windows task runs. Actual elevated multi-monitor movement, mixed DPI
+hardware and popups still need interactive owner qualification. The earlier broad
+1519/1519 result belongs to its prior snapshot; this change uses the complete
+relevant module gate. Original upstream hash remains unchanged. No Computer Use,
+Windows settings change, merge, push or release publication occurred.
+
+Geometry semantics follow [MoveWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-movewindow)
+and [MapWindowPoints](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mapwindowpoints).
+
+
 ## Direct embedded WinUtil workspace and DPI · 07/12/2026
 
 Owner requests the full inner WinUtil UI to match Nexalyt, without the six-card

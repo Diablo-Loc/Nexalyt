@@ -16,7 +16,7 @@ namespace Nexalyt.Desktop;
 internal sealed class WinUtilEmbeddedView : UserControl
 {
     internal const string Version = "26.11.13";
-    internal const string ScriptHash = "518C5953D40E3CE97BC50472549C61CCA71ADEC2E629DA7BFC171F0C955A1B51";
+    internal const string ScriptHash = "A7FA10B99F52EC3FAA3A58BA304FFE1488811574F7966531D4DE102EF1F1D967";
     private readonly MaintenanceViewModel _model;
     private readonly Grid _surface = new();
     private readonly StackPanel _welcome = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 960, Margin = new Thickness(20) };
@@ -169,7 +169,8 @@ internal sealed class WinUtilWindowHost : HwndHost
 {
     protected override HandleRef BuildWindowCore(HandleRef parent)
     {
-        var handle = CreateWindowExW(0, "static", "Nexalyt WinUtil host", 0x50000000, 0, 0, 1, 1, parent.Handle, 0, 0, 0);
+        // A clipped, caption-free dark host must never expose a white STATIC label.
+        var handle = CreateWindowExW(0, "static", "", 0x56000004, 0, 0, 1, 1, parent.Handle, 0, 0, 0);
         if (handle == 0) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
         return new HandleRef(this, handle);
     }

@@ -22,6 +22,7 @@ $sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handl
     '    $buildClock = [System.Diagnostics.Stopwatch]::StartNew()' = '    Initialize-NexalytUiThread
     $buildClock = [System.Diagnostics.Stopwatch]::StartNew()'
     '    [xml]$XAML = $inputXML' = '    [xml]$XAML = ConvertTo-NexalytWinUtilXaml $inputXML'
+    '        $sync["Form"].DragMove()' = '        Invoke-NexalytDragMove'
     '    $sync["Form"].ShowDialog() | Out-Null' = '    Initialize-NexalytEmbedding
     $sync["Form"].ShowDialog() | Out-Null'
 }
