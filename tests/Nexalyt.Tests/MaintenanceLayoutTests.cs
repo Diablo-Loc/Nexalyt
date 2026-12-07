@@ -203,6 +203,10 @@ public sealed class MaintenanceLayoutTests
             Assert.IsTrue(navigation.TransformToAncestor(view).TransformBounds(new Rect(navigation.RenderSize)).Bottom <= panelBounds.Top + 1, "Navigation is separate from selected-target actions.");
             Assert.AreEqual(Visibility.Visible, Named<StackPanel>(view, "AppsActions").Visibility);
             Assert.AreEqual(3, (int)grid.Tag); Assert.IsTrue(Descendants(grid).OfType<ListBoxItem>().Count() >= 3);
+            var fallback = Descendants(grid).OfType<System.Windows.Shapes.Path>().Where(path => path.Name == "FallbackIcon").ToArray();
+            Assert.AreEqual(grid.Items.Count, fallback.Length, "Unavailable app icons use a neutral application glyph, not invented initials or logos.");
+            foreach (var tile in fallback.Select(path => (Border)((FrameworkElement)path.Parent).Parent))
+            { Assert.AreEqual(Color.FromRgb(25, 42, 61), ((SolidColorBrush)tile.Background).Color); }
             var search = Named<Grid>(view, "AppsSearchLayout");
             Assert.IsTrue(search.TransformToAncestor(view).TransformBounds(new Rect(search.RenderSize)).Bottom <= listBounds.Top + 1);
             Assert.AreEqual(Orientation.Horizontal, Named<StackPanel>(view, "AppsActions").Orientation);

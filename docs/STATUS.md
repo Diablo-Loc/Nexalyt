@@ -1,5 +1,45 @@
 # Nexalyt status
 
+## Icon crash correction · 07/12/2026
+
+Owner screenshots show a real crash in Apps/Startup. Read-only Windows Application
+event (.NET Runtime, 07Dec 09:02:39 local) identifies InvalidDataException:
+IconDirectoryExpected, through ApplicationIcons.Read, ReadAppIconAsync and the
+async Loaded handler. InvalidDataException was absent from the optional-icon
+catch filter; previous parser-only tests expected it to throw and did not cover
+the public read/await boundary. The earlier 55 fixtures were not proof of this
+runtime path.
+
+A copy of the owned built apphost with its icon-group type removed reproduces the
+same exception before the fix (apps-iconfix-red02). Optional-icon parsing and
+expected codec failures now resolve to null at the reader and worker boundary,
+preserving the global fatal-error policy and resource-exhaustion behavior. No
+global unhandled exception suppression or Windows protection change.
+
+Real images no longer have random colored tiles behind them; missing icons use
+a neutral outlined application glyph, not a letter or invented vendor logo.
+Frame choice prefers a suitable larger frame to downsample, keeps DIB bit depth
+instead of forcing 32-bit, avoids decoder upscaling of small sources, and uses
+high-quality WPF image scaling. Registered-path and file/resource/cache budgets
+remain unchanged. Missing metadata and unsupported shortcut icons still fall
+back; no folder scan, Shell/code loading, new import, dependency or web lookup.
+
+Build03 passes with zero warnings/errors; focus02 passes 58/58. New checks cover
+the public malformed-PE and malformed-ICO read through await, expected codec
+failures through the actual view worker, subsequent successful read, fatal
+resource-exhaustion propagation, frame selection, 24-bit preservation, small-icon
+sizing and the neutral fallback at tested VI/EN geometries. Supplied-data WPF PNG
+inspected offscreen. Repository 433 files; tooling 42 boundary/8 lifecycle checks.
+The first focus01 used stale test output after a failed compile; excluded from
+qualification. Only build03/focus02 are the current fix evidence.
+
+No Computer Use, UI launch, user app/icon inventory probe, real uninstall/startup/
+cleanup/Windows change, packaging, push or release. Real interactive qualification
+of the corrected build remains for the owner. New manual-review executable:
+src/Nexalyt.Desktop/bin/AppsIconFixReview/Release/net10.0-windows/Nexalyt.exe.
+Use this path, not the superseded AppsIconsReview output.
+
+
 ## App cards · centered navigation and real icons · 07/12/2026
 
 Pagination now has an independent centered previous/current/next group above the

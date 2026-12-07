@@ -9,6 +9,60 @@ public sealed class ApplicationIconTests
 {
     private static byte[] OwnedIcon() => File.ReadAllBytes(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/Assets/Nexalyt.ico"));
     [STATestMethod]
+    public void ViewIconWorkerContainsParserAndCodecFailuresAndCanReadAgain()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var view = new MaintenanceView(model);
+        var source = new ApplicationIconSource(@"C:\SuppliedFixture\icon.exe", 0);
+        foreach (var error in new Exception[] { new InvalidDataException("IconDirectoryExpected"), System.Runtime.InteropServices.Marshal.GetExceptionForHR(unchecked((int)0x88982F50))!, new NotSupportedException(), new ArgumentException(), new NotImplementedException() })
+        {
+            var failed = view.ReadAppIconAsync(source, 0, (_, _) => throw error);
+            ProductExperienceTests.PumpFixtureTask(failed); Assert.IsNull(failed.GetAwaiter().GetResult());
+        }
+        var expected = ApplicationIcons.Decode(ApplicationIcons.SingleIcon(OwnedIcon()));
+        var recovered = view.ReadAppIconAsync(source, 0, (_, _) => expected);
+        ProductExperienceTests.PumpFixtureTask(recovered); Assert.AreSame(expected, recovered.GetAwaiter().GetResult());
+        var fatal = System.Runtime.InteropServices.Marshal.GetExceptionForHR(unchecked((int)0x8007000E))!;
+        var exhausted = view.ReadAppIconAsync(source, 0, (_, _) => throw fatal);
+        Assert.ThrowsExactly<OutOfMemoryException>(() => ProductExperienceTests.PumpFixtureTask(exhausted));
+    }
+    [STATestMethod]
+    public void FrameChoicePrefersDownsamplingAndPreservesBitmapBitDepth()
+    {
+        var ico = ApplicationIcons.SingleIcon(Ico(Dib(32, 32), Dib(64, 32)));
+        Assert.AreEqual((byte)64, ico[6]); Assert.AreEqual(48, ApplicationIcons.Decode(ico).PixelWidth);
+        var small = ApplicationIcons.SingleIcon(Ico(Dib(16, 24)));
+        Assert.AreEqual((ushort)24, BinaryPrimitives.ReadUInt16LittleEndian(small.AsSpan(12)));
+        Assert.AreEqual(16, ApplicationIcons.Decode(small).PixelWidth, "Do not upscale a small vendor icon inside the decoder.");
+    }
+    [TestMethod]
+    public async Task MissingIconGroupFallsBackAcrossTheAwaitBoundary()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var bytes = File.ReadAllBytes(Path.ChangeExtension(typeof(App).Assembly.Location, ".exe"));
+            using var pe = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(bytes));
+            var directory = pe.PEHeaders.PEHeader!.ResourceTableDirectory;
+            var section = pe.PEHeaders.SectionHeaders.Single(s => directory.RelativeVirtualAddress >= s.VirtualAddress && directory.RelativeVirtualAddress < s.VirtualAddress + s.SizeOfRawData);
+            var start = section.PointerToRawData + directory.RelativeVirtualAddress - section.VirtualAddress;
+            var count = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(start + 12)) + BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(start + 14));
+            var removed = false;
+            for (var i = 0; i < count; i++)
+            {
+                var entry = start + 16 + i * 8;
+                if (BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(entry)) != 14) { continue; }
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(entry), 15); removed = true;
+            }
+            Assert.IsTrue(removed, "Owned apphost fixture must originally contain an icon group.");
+            var path = Path.Combine(root, "missing-group.exe"); File.WriteAllBytes(path, bytes);
+            Assert.IsNull(await Task.Run(() => ApplicationIcons.Read(new(path, 0), CancellationToken.None)));
+            path = Path.Combine(root, "bad-image.ico"); File.WriteAllBytes(path, new byte[22]);
+            Assert.IsNull(await Task.Run(() => ApplicationIcons.Read(new(path, 0), CancellationToken.None)));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+    [STATestMethod]
     public void OwnedIcoAndManagedResourceDecodeToFrozenBoundedThumbnail()
     {
         var ico = ApplicationIcons.SingleIcon(OwnedIcon());
@@ -64,5 +118,27 @@ public sealed class ApplicationIconTests
         U32(128, 4256); U32(132, 20); U32(144, 4276); U32(148, (uint)image.Length);
         U16(162, 1); U16(164, 1); data[166] = 48; data[167] = 48; U16(170, 1); U16(172, 32); U32(174, (uint)image.Length); U16(178, 1);
         image.CopyTo(data, 180); return data;
+    }
+    private static byte[] Dib(int width, ushort bits)
+    {
+        var stride = (width * bits + 31) / 32 * 4; var mask = (width + 31) / 32 * 4;
+        var data = new byte[40 + (stride + mask) * width];
+        BinaryPrimitives.WriteInt32LittleEndian(data, 40); BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(4), width);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), width * 2); BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(12), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(14), bits); return data;
+    }
+    private static byte[] Ico(params byte[][] images)
+    {
+        var at = 6 + images.Length * 16; var data = new byte[at + images.Sum(image => image.Length)];
+        data[2] = 1; BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(4), (ushort)images.Length);
+        for (var i = 0; i < images.Length; i++)
+        {
+            var image = images[i]; var entry = data.AsSpan(6 + i * 16, 16);
+            entry[0] = entry[1] = (byte)BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(4)); entry[4] = 1;
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[6..], BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(14)));
+            BinaryPrimitives.WriteInt32LittleEndian(entry[8..], image.Length); BinaryPrimitives.WriteInt32LittleEndian(entry[12..], at);
+            image.CopyTo(data, at); at += image.Length;
+        }
+        return data;
     }
 }

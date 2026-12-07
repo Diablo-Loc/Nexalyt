@@ -405,22 +405,10 @@ internal sealed class MaintenanceTextPages
 // Encode exceptional metadata only for display; actual identifiers and actions retain their original strings.
 public sealed class MaintenanceValueText : System.Windows.Data.IValueConverter
 {
-    private static readonly Brush[] AppAccents = new[] { "#53457F", "#285C75", "#286A61", "#735438", "#70475E" }
-        .Select(value => { var brush = (Brush)new BrushConverter().ConvertFromInvariantString(value)!; brush.Freeze(); return brush; }).ToArray();
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         var text = value as string ?? "";
         if (parameter is "publisher" && string.IsNullOrWhiteSpace(text)) { return UiText.Translate("Chưa xác định"); }
-        if (parameter is "accent")
-        {
-            uint hash = 2166136261; foreach (var ch in text) { hash = unchecked((hash ^ ch) * 16777619); }
-            return AppAccents[hash % AppAccents.Length];
-        }
-        if (parameter is "monogram")
-        {
-            text = text.Trim(); if (text.Length == 0) { return "?"; }
-            var element = StringInfo.GetNextTextElement(text); return element.Length <= 4 ? element.ToUpperInvariant() : "A";
-        }
         return MaintenanceTextPages.EncodeForDisplay(text, out _);
     }
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;

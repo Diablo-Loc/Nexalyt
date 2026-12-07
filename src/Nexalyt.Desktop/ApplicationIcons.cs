@@ -32,29 +32,35 @@ internal static class ApplicationIcons
         return new(value, index);
     }
     internal static BitmapSource? Read(ApplicationIconSource source, CancellationToken token)
+        => Optional(() => ReadCore(source, token));
+    // Icon absence, malformed resources and codec rejection are decoration failures,
+    // never fatal application failures. Keep resource exhaustion fatal.
+    internal static BitmapSource? Optional(Func<BitmapSource?> read)
     {
-        try
-        {
-            token.ThrowIfCancellationRequested();
-            if (Source(new InstalledApplication("", "", "", "") { DisplayIcon = '"' + source.Path + "\"," + source.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) }) != source) { return null; }
-            if (new DriveInfo(System.IO.Path.GetPathRoot(source.Path)!).DriveType != DriveType.Fixed) { return null; }
-            for (var path = source.Path; !string.IsNullOrEmpty(path); path = System.IO.Path.GetDirectoryName(path))
-            { if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) { return null; } }
-            using var file = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (file.Length is < 6 or > 536870912) { return null; }
-            byte[] ico;
-            if (System.IO.Path.GetExtension(source.Path).Equals(".ico", StringComparison.OrdinalIgnoreCase))
-            {
-                if (source.Index != 0 || file.Length > MaximumImageBytes) { return null; }
-                var bytes = new byte[(int)file.Length]; file.ReadExactly(bytes); ico = SingleIcon(bytes);
-            }
-            else { ico = FromPortableExecutable(file, source.Index, token); }
-            token.ThrowIfCancellationRequested(); return Decode(ico);
-        }
+        try { return read(); }
         catch (OperationCanceledException) { return null; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or
-            NotSupportedException or FormatException or BadImageFormatException or OverflowException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or
+            ArgumentException or NotSupportedException or FormatException or BadImageFormatException or OverflowException or InvalidOperationException or
+            System.Runtime.InteropServices.ExternalException or NotImplementedException)
         { return null; }
+    }
+    private static BitmapSource? ReadCore(ApplicationIconSource source, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (Source(new InstalledApplication("", "", "", "") { DisplayIcon = '"' + source.Path + "\"," + source.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) }) != source) { return null; }
+        if (new DriveInfo(System.IO.Path.GetPathRoot(source.Path)!).DriveType != DriveType.Fixed) { return null; }
+        for (var path = source.Path; !string.IsNullOrEmpty(path); path = System.IO.Path.GetDirectoryName(path))
+        { if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) { return null; } }
+        using var file = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (file.Length is < 6 or > 536870912) { return null; }
+        byte[] ico;
+        if (System.IO.Path.GetExtension(source.Path).Equals(".ico", StringComparison.OrdinalIgnoreCase))
+        {
+            if (source.Index != 0 || file.Length > MaximumImageBytes) { return null; }
+            var bytes = new byte[(int)file.Length]; file.ReadExactly(bytes); ico = SingleIcon(bytes);
+        }
+        else { ico = FromPortableExecutable(file, source.Index, token); }
+        token.ThrowIfCancellationRequested(); return Decode(ico);
     }
     internal static byte[] FromPortableExecutable(Stream file, int index, CancellationToken token)
     {
@@ -107,7 +113,8 @@ internal static class ApplicationIcons
         { throw new InvalidDataException("IconGroupInvalid"); }
         var count = BinaryPrimitives.ReadUInt16LittleEndian(description.AsSpan(4));
         if (count is 0 or > 64 || description.Length < 6 + count * 14) { throw new InvalidDataException("IconGroupBudget"); }
-        var chosen = Enumerable.Range(0, count).OrderBy(i => Math.Abs((description[6 + i * 14] == 0 ? 256 : description[6 + i * 14]) - 48)).First();
+        var chosen = Enumerable.Range(0, count).OrderBy(i => FrameScore(description[6 + i * 14]))
+            .ThenByDescending(i => BinaryPrimitives.ReadUInt16LittleEndian(description.AsSpan(12 + i * 14))).First();
         var entry = description.AsSpan(6 + chosen * 14, 14);
         var icons = Entries(Directory(types.FirstOrDefault(e => e.Name == 3).Target));
         var id = BinaryPrimitives.ReadUInt16LittleEndian(entry[12..]);
@@ -121,15 +128,18 @@ internal static class ApplicationIcons
         { throw new InvalidDataException("IconHeaderInvalid"); }
         var count = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(4));
         if (count is 0 or > 64 || 6 + count * 16 > data.Length) { throw new InvalidDataException("IconEntryBudget"); }
-        var chosen = Enumerable.Range(0, count).OrderBy(i => Math.Abs((data[6 + i * 16] == 0 ? 256 : data[6 + i * 16]) - 48)).First();
+        var chosen = Enumerable.Range(0, count).OrderBy(i => FrameScore(data[6 + i * 16]))
+            .ThenByDescending(i => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(12 + i * 16))).First();
         var entry = data.AsSpan(6 + chosen * 16, 16);
         var size = BinaryPrimitives.ReadUInt32LittleEndian(entry[8..]); var at = BinaryPrimitives.ReadUInt32LittleEndian(entry[12..]);
         if (size is 0 or > MaximumImageBytes || (long)at + size > data.Length) { throw new InvalidDataException("IconEntryBounds"); }
         return WrapImage(data.AsSpan((int)at, (int)size).ToArray());
     }
+    private static int FrameScore(byte value)
+    { var size = value == 0 ? 256 : value; return size >= 48 ? size - 48 : 1024 - size; }
     private static byte[] WrapImage(byte[] image)
     {
-        int width, height;
+        int width, height; ushort bits = 32;
         if (image.Length >= 33 && image.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
         {
             if (BinaryPrimitives.ReadInt32BigEndian(image.AsSpan(8)) != 13 || !image.AsSpan(12, 4).SequenceEqual("IHDR"u8)) { throw new InvalidDataException("IconPngHeader"); }
@@ -140,15 +150,19 @@ internal static class ApplicationIcons
             if (image.Length < 40 || BinaryPrimitives.ReadInt32LittleEndian(image) is not (40 or 108 or 124)) { throw new InvalidDataException("IconBitmapHeader"); }
             width = BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(4)); var doubled = BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(8));
             if (doubled <= 0 || doubled % 2 != 0) { throw new InvalidDataException("IconBitmapHeight"); } height = doubled / 2;
+            bits = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(14));
+            if (image.Length < BinaryPrimitives.ReadInt32LittleEndian(image) || BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(12)) != 1 || bits is not (1 or 4 or 8 or 16 or 24 or 32))
+            { throw new InvalidDataException("IconBitmapFormat"); }
         }
         if (width is < 1 or > 256 || height is < 1 or > 256 || image.Length > MaximumImageBytes) { throw new InvalidDataException("IconPixelBudget"); }
         var ico = new byte[22 + image.Length]; ico[2] = 1; ico[4] = 1; ico[6] = (byte)(width == 256 ? 0 : width); ico[7] = (byte)(height == 256 ? 0 : height);
-        ico[10] = 1; ico[12] = 32; BinaryPrimitives.WriteInt32LittleEndian(ico.AsSpan(14), image.Length); ico[18] = 22; image.CopyTo(ico, 22); return ico;
+        ico[10] = 1; BinaryPrimitives.WriteUInt16LittleEndian(ico.AsSpan(12), bits); BinaryPrimitives.WriteInt32LittleEndian(ico.AsSpan(14), image.Length); ico[18] = 22; image.CopyTo(ico, 22); return ico;
     }
     internal static BitmapSource Decode(byte[] ico)
     {
         using var bytes = new MemoryStream(ico, false);
-        var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.DecodePixelWidth = 48;
+        var width = ico[6] == 0 ? 256 : ico[6];
+        var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.DecodePixelWidth = Math.Min(48, width);
         image.StreamSource = bytes; image.EndInit();
         if (image.PixelWidth > 48 || image.PixelHeight > 48 || image.PixelWidth < 1 || image.PixelHeight < 1) { throw new InvalidDataException("IconDecodedBudget"); }
         image.Freeze(); return image;

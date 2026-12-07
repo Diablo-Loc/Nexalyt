@@ -37,15 +37,19 @@ public partial class MaintenanceView
         if (icon is null || generation != _appIconGeneration || !image.IsLoaded || !ReferenceEquals(item, image.DataContext)) { return; }
         image.Source = icon;
         if (image.Parent is Grid tile)
-        { foreach (var fallback in tile.Children.OfType<TextBlock>()) { fallback.Visibility = Visibility.Collapsed; } }
+        {
+            foreach (var fallback in tile.Children.OfType<System.Windows.Shapes.Path>()) { fallback.Visibility = Visibility.Collapsed; }
+            if (tile.Parent is Border border) { border.Background = System.Windows.Media.Brushes.Transparent; }
+        }
     }
-    private async Task<BitmapSource?> ReadAppIconAsync(ApplicationIconSource source, int generation)
+    internal async Task<BitmapSource?> ReadAppIconAsync(ApplicationIconSource source, int generation,
+        Func<ApplicationIconSource, CancellationToken, BitmapSource?>? reader = null)
     {
         _appIconPending++;
         try
         {
             await AppIconReaders.WaitAsync();
-            try { return generation != _appIconGeneration ? null : await Task.Run(() => ApplicationIcons.Read(source, CancellationToken.None)); }
+            try { return generation != _appIconGeneration ? null : await Task.Run(() => ApplicationIcons.Optional(() => (reader ?? ApplicationIcons.Read)(source, CancellationToken.None))); }
             finally { AppIconReaders.Release(); }
         }
         catch (OperationCanceledException) { return null; }
