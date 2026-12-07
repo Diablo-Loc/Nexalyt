@@ -188,6 +188,11 @@ public sealed class MaintenanceLayoutTests
             using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
             Named<TabControl>(view, "Sections").SelectedIndex = 1; Named<ComboBox>(view, "AppsMode").SelectedIndex = 1;
             Arrange(view, Frames[^1]);
+            Assert.AreEqual(Visibility.Hidden, Named<StackPanel>(view, "AppsActions").Visibility, "Do not display disabled actions before selection.");
+            var navigation = Named<Grid>(view, "AppsNavigation"); var pager = Named<Border>(view, "AppsPager");
+            var pagerBounds = pager.TransformToAncestor(navigation).TransformBounds(new Rect(pager.RenderSize));
+            Assert.AreEqual(navigation.ActualWidth / 2, pagerBounds.Left + pagerBounds.Width / 2, 1, "Pagination stays centered independently of status and range text.");
+            Assert.IsFalse(Named<TextBlock>(view, "AppsPagePosition").Text.Contains('·'));
             var grid = Named<ListBox>(view, "InstalledAppCards"); grid.SelectedItem = grid.Items[0]; Arrange(view, Frames[^1]);
             var selected = (InstalledApplication)grid.SelectedItem;
             Assert.AreEqual(selected.Name, Named<TextBlock>(view, "AppsSelectionName").Text);
@@ -195,6 +200,8 @@ public sealed class MaintenanceLayoutTests
             var listBounds = list.TransformToAncestor(view).TransformBounds(new Rect(list.RenderSize));
             var panelBounds = panel.TransformToAncestor(view).TransformBounds(new Rect(panel.RenderSize));
             Assert.IsTrue(panelBounds.Top >= listBounds.Bottom, "Sample C places selected actions below the card grid.");
+            Assert.IsTrue(navigation.TransformToAncestor(view).TransformBounds(new Rect(navigation.RenderSize)).Bottom <= panelBounds.Top + 1, "Navigation is separate from selected-target actions.");
+            Assert.AreEqual(Visibility.Visible, Named<StackPanel>(view, "AppsActions").Visibility);
             Assert.AreEqual(3, (int)grid.Tag); Assert.IsTrue(Descendants(grid).OfType<ListBoxItem>().Count() >= 3);
             var search = Named<Grid>(view, "AppsSearchLayout");
             Assert.IsTrue(search.TransformToAncestor(view).TransformBounds(new Rect(search.RenderSize)).Bottom <= listBounds.Top + 1);
@@ -256,9 +263,9 @@ public sealed class MaintenanceLayoutTests
         var rows = Descendants(grid).OfType<ListBoxItem>().ToArray(); Assert.IsTrue(rows.Length >= 2);
         foreach (var row in rows)
         {
-            Assert.IsInstanceOfType<SolidColorBrush>(row.Background);
-            var background = ((SolidColorBrush)row.Background).Color;
-            Assert.IsTrue(background.R < 90 && background.G < 90 && background.B < 110, "System white row background must never leak into the dark inventory.");
+            Assert.IsInstanceOfType<LinearGradientBrush>(row.Background);
+            foreach (var stop in ((LinearGradientBrush)row.Background).GradientStops)
+            { Assert.IsTrue(stop.Color.R < 90 && stop.Color.G < 90 && stop.Color.B < 110, "System white row background must never leak into the dark inventory."); }
 
         }
         grid.SelectedItem = grid.Items[0]; Arrange(view, Frames[^1]);

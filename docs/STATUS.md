@@ -1,5 +1,45 @@
 # Nexalyt status
 
+## App cards · centered navigation and real icons · 07/12/2026
+
+Pagination now has an independent centered previous/current/next group above the
+selected-target action strip, with status left and visible range right. One-page
+navigation stays hidden while reserving geometry; unselected actions are hidden
+and the action strip has stable minimum height. Narrow layouts omit range text.
+Subtle surface shading and five stable, muted monogram accents retain the shell.
+
+Visible cards asynchronously read their registered DisplayIcon or startup EXE
+resources as decoration only. Managed PE/ICO parsing never executes or loads the
+application, follows shortcuts, searches folders or fetches network images.
+Fixed local non-reparse/offline paths only; file <=512MiB, resource <=4MiB,
+image <=512KiB/256px and frozen decoded thumbnail <=48px. Two shared readers,
+twelve pending requests per view and ninety-six cached outcomes. Paging/unloading
+retires queued generation; an already started bounded read may finish without
+updating a retired card. Missing/blocked/malformed/over-budget icons keep a
+monogram; icon/publisher metadata is never action or trust evidence.
+
+Flow audit: stale/failed inventory revokes changing actions; visible selection
+routes the exact registration into the existing in-app uninstall workspace.
+Protected checkpoint, explicit preview/consent, TTL/one-shot/hash/registration
+checks, installed normal-UI admission and post-uninstall verification remain.
+Vendor uninstall can open its own UI/UAC; exit zero is not proof of full removal.
+Inventory is desktop registrations, not complete Store/portable coverage.
+Only supported recognized startup states can change/restore; other sources remain
+read-only. Development preview cannot bypass protected installed-deployment guards.
+
+Build05: zero warnings/errors. Focus02: 55/55 icon, geometry VI/EN, inventory,
+uninstall and startup fixtures pass. The first run exposed three fixture
+expectation mistakes (resource leaf offset, canonical Windows test path, old
+solid-brush assertion); corrected, with production parser guards retained.
+Owned ICO and built apphost are read as bytes only, never launched. Offscreen
+supplied-data PNG inspected; no Computer Use, real inventory invocation, actual
+uninstall/startup/Windows changes, installer, push or release. This is scoped
+code/fixture validation, not real end-to-end Windows qualification.
+Repository checks: 433 files; tooling: 42 boundary/8 lifecycle fixtures; doctor OK.
+Manual-review EXE: src/Nexalyt.Desktop/bin/AppsIconsReview/Release/net10.0-windows/Nexalyt.exe.
+Existing installed/running binaries remain unchanged.
+
+
 ## App cards · status/auto refresh · 07/12/2026
 
 Fixed the localized nested-content binding that emptied startup badges. Cards are

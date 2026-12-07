@@ -26,7 +26,7 @@ public partial class MaintenanceView : UserControl
     private bool _appsReadWaiting;
     private Task? _appsEntryRead;
     private void AppsVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
-    { if (args.NewValue is true) { QueueAppsRead(); } else { _appsReadWaiting = false; } }
+    { if (args.NewValue is true) { QueueAppsRead(); } else { _appsReadWaiting = false; RetireAppIcons(); } }
     private void QueueAppsRead()
     {
         if (!_frameReady || !IsLoaded || !AppsWorkspace.IsVisible || Sections.SelectedIndex != 1 || _appsReadQueued) { return; }

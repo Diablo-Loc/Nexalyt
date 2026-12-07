@@ -30,7 +30,7 @@ public partial class MaintenanceView
         ReviewPageText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Text") { Source = _reader, Mode = System.Windows.Data.BindingMode.OneWay });
         _model.PropertyChanged += FrameModelChanged;
         Loaded += (_, _) => { _model.PropertyChanged -= FrameModelChanged; _model.PropertyChanged += FrameModelChanged; QueueFrame(); };
-        Unloaded += (_, _) => { _model.PropertyChanged -= FrameModelChanged; FinishReview(false); FinishFileReview(null); };
+        Unloaded += (_, _) => { RetireAppIcons(); _model.PropertyChanged -= FrameModelChanged; FinishReview(false); FinishFileReview(null); };
         RefreshFrame();
     }
     private void FrameModelChanged(object? sender, PropertyChangedEventArgs args)
@@ -88,6 +88,7 @@ public partial class MaintenanceView
             AppsSort.Height = AppsSearch.Height;
             AppsDetailColumn.Width = new GridLength(0);
             AppsActionPanel.Visibility = _model.IsWorking && ActualHeight < 360 ? Visibility.Collapsed : Visibility.Visible;
+            AppsActionPanel.MinHeight = compactApps ? 44 : 64;
             AppsActionPanel.Padding = compactApps ? new Thickness(6) : new Thickness(14, 10, 14, 10);
             AppsSelectionHeading.Visibility = ActualWidth >= 700 && !compactApps ? Visibility.Visible : Visibility.Collapsed;
             AppsActions.Orientation = Orientation.Horizontal;
@@ -114,13 +115,13 @@ public partial class MaintenanceView
             {
                 var rows = installedSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
                 if (_model.SelectedInstalledApplication is { } selectedApp && !rows.Contains(selectedApp)) { _model.SelectedInstalledApplication = null; }
-                if (!InstalledAppCards.Items.Cast<InstalledApplication>().SequenceEqual(rows)) { InstalledAppCards.ItemsSource = rows; }
+                if (!InstalledAppCards.Items.Cast<InstalledApplication>().SequenceEqual(rows)) { RetireAppIcons(); InstalledAppCards.ItemsSource = rows; }
             }
             else
             {
                 var rows = startupSource.Skip(_appsPage * _appsRows).Take(_appsRows).ToArray();
                 if (_model.SelectedStartup is { } selectedStartup && !rows.Contains(selectedStartup)) { _model.SelectedStartup = null; }
-                if (!StartupCards.Items.Cast<StartupItem>().SequenceEqual(rows)) { StartupCards.ItemsSource = rows; }
+                if (!StartupCards.Items.Cast<StartupItem>().SequenceEqual(rows)) { RetireAppIcons(); StartupCards.ItemsSource = rows; }
             }
             AppsEmptyText.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
             AppsEmptyText.Text = query.Length > 0 ? "Không tìm thấy mục phù hợp" : "Chưa có mục để hiển thị. Xem trạng thái hoặc tải lại.";
@@ -132,6 +133,13 @@ public partial class MaintenanceView
             AppsSelectionName.Visibility = selectedName is null ? Visibility.Collapsed : Visibility.Visible;
             AppsSelectionName.ToolTip = Display(selectedName);
             SetPager(AppsPagePosition, AppsPageBack, AppsPageNext, _appsPage, total, _appsRows);
+            var pages = Math.Max(1, (total + _appsRows - 1) / _appsRows);
+            AppsPagePosition.Text = $"{_appsPage + 1} / {pages}";
+            AppsPager.Visibility = pages > 1 ? Visibility.Visible : Visibility.Hidden;
+            AppsVisibleRange.Text = total == 0 ? "0" : $"{_appsPage * _appsRows + 1}–{_appsPage * _appsRows + visibleCount} / {total}";
+            AppsVisibleRange.Visibility = ActualWidth >= 600 ? Visibility.Visible : Visibility.Collapsed;
+            AppsActions.Visibility = selectedMetadata is null ? Visibility.Hidden : Visibility.Visible;
+            AppsSelectionPublisher.Visibility = selectedMetadata is null ? Visibility.Collapsed : Visibility.Visible;
             }
             _refreshRows = Math.Clamp((int)(Math.Max(0, RefreshSteps.ActualHeight) / 37), 1, Math.Max(1, _model.AutoSteps.Count));
             _refreshPage = ClampPage(_refreshPage, _model.AutoSteps.Count, _refreshRows);
@@ -397,10 +405,17 @@ internal sealed class MaintenanceTextPages
 // Encode exceptional metadata only for display; actual identifiers and actions retain their original strings.
 public sealed class MaintenanceValueText : System.Windows.Data.IValueConverter
 {
+    private static readonly Brush[] AppAccents = new[] { "#53457F", "#285C75", "#286A61", "#735438", "#70475E" }
+        .Select(value => { var brush = (Brush)new BrushConverter().ConvertFromInvariantString(value)!; brush.Freeze(); return brush; }).ToArray();
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         var text = value as string ?? "";
         if (parameter is "publisher" && string.IsNullOrWhiteSpace(text)) { return UiText.Translate("Chưa xác định"); }
+        if (parameter is "accent")
+        {
+            uint hash = 2166136261; foreach (var ch in text) { hash = unchecked((hash ^ ch) * 16777619); }
+            return AppAccents[hash % AppAccents.Length];
+        }
         if (parameter is "monogram")
         {
             text = text.Trim(); if (text.Length == 0) { return "?"; }
