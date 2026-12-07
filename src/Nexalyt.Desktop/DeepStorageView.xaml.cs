@@ -17,6 +17,7 @@ public partial class DeepStorageView : UserControl
     private UninstallerView? _uninstaller;
     private ServicesAutorunsView? _services;
     private PerformanceTuningView? _tuning;
+    private WinUtilEmbeddedView? _winUtil;
     // Presentation only: selected-item workspace stacks without changing task state.
     internal static void ArrangeWorkspace(Grid layout, bool header = false)
     {
@@ -35,14 +36,22 @@ public partial class DeepStorageView : UserControl
     {
         if (index is < 0 or > 3) { return; }
         ExpertTools.SelectedIndex = index;
-        ExpertToolTitle.Text = new[] { "Phân tích ổ đĩa (Deep Storage)", "Gỡ ứng dụng chuyên sâu", "Dịch vụ & Tác vụ", "Cấu hình & Hiệu năng" }[index];
+        if (index == 3) { _winUtil ??= new WinUtilEmbeddedView(_model); TuningHost.Content = _winUtil; }
+        ExpertToolTitle.Text = new[] { "Phân tích ổ đĩa (Deep Storage)", "Gỡ ứng dụng chuyên sâu", "Dịch vụ & Tác vụ", "WinUtil" }[index];
     }
     internal void ShowAutoruns() { ShowTool(2); _services?.ShowAutoruns(); }
-    internal void ShowTuningRecovery() { ShowTool(3); _tuning?.ShowRecoverySection(); }
+    internal void ShowTuningRecovery()
+    {
+        ShowTool(3);
+        _tuning ??= new PerformanceTuningView(_model);
+        TuningHost.Content = _tuning;
+        _tuning.ShowRecoverySection();
+    }
     private async void ToolChanged(object sender, SelectionChangedEventArgs args)
     {
         if (_model is not null && ServicesTab is { IsSelected: true } && _services is null) { _services = new ServicesAutorunsView(_model); ServicesHost.Content = _services; }
-        if (_model is not null && TuningTab is { IsSelected: true } && _tuning is null) { _tuning = new PerformanceTuningView(_model); TuningHost.Content = _tuning; }
+        if (_model is not null && TuningTab is { IsSelected: true })
+        { _winUtil ??= new WinUtilEmbeddedView(_model); TuningHost.Content = _winUtil; }
         if (_model is not null && IsLoaded && ExpertTools.SelectedIndex == 0 && !_model.DeepDrivesLoaded) { await _model.LoadDeepDrivesAsync(_readDrives); }
         if (_model is null || UninstallerTab is null || !UninstallerTab.IsSelected || _uninstaller is not null) { return; }
         _uninstaller = new UninstallerView(_model, ConfirmCleanup); UninstallerHost.Content = _uninstaller;

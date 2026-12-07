@@ -82,7 +82,11 @@ function Assert-NexalytNativeSource {
     # original-source receipts, normal-user journal, explicit prepare/COMMIT/readback.
     # No default Windows changes, shell arguments, new binding, broad admin UI/data,
     # missing-state creation, Run command mutation, security/driver toggles or actual UAC trial.
+    # Owner authorizes full pinned WinUtil embedding on 07Dec; code/fixture only.
+    # Fixed installed script, hash/protected ancestors, owned child HWND and normal exit.
     $servicePins = @{
+        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = '54EFC8E7A80ACAA969D266CEA660BB14458E05864A5FDDA0B75AEE5BC44AC70C'
+        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = 'FD94ED1F6310A4199677CDEB61B663B083B4BDA87737A0692553AEE8E97C8BDF'
         'src/Nexalyt.Desktop/AdministrationSession.cs' = '8E0FF25002CCD7F4842198B8C5549E914BBE58E1C3F649E25FEEC99DEF2CF1B4'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '2917B9B7939BC14C74F0C993130C95C3AF3056FA6AC1F1E874EBA70F08E76C57'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'

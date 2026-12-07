@@ -64,3 +64,12 @@ The installer bundles Microsoft .NET runtime10.0.15 (NETCore + WindowsDesktop + 
 PresentMon2.6.0 x64 is shipped unchanged with its exact LICENSE.txt and THIRD_PARTY.txt under ui/gaming/. SHA256 B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF. The Nexalyt ETW relay is the existing reviewed application helper. No LHM/PawnIO driver, IntelMSR/Smbus module or external optimization script is redistributed by this RC; qualified optional sensors require their separately reviewed pre-existing prerequisites. No driver is installed or removed.
 
 Installer compiled with the existing official Inno Setup6, Jordan Russell / Martijn Laan, https://jrsoftware.org/. Inno permits commercial and free distribution under its bundled license. No Inno implementation source was copied or modified. The installer retains its upstream notices.
+
+## Chris Titus Tech WinUtil 26.11.13
+
+WinUtil is copyright (c) 2022 CT Tech Group LLC and contributors, MIT licensed.
+Source: https://github.com/ChrisTitusTech/winutil/releases/tag/26.11.13
+The complete MIT notice is shipped at ui/ThirdParty/WinUtil/LICENSE.
+Nexalyt adds an embedding adapter; WinUtil's functions, catalogs and assets remain
+from the pinned upstream release. Nexalyt is an independent integration.
+Third-party packages downloaded by WinUtil retain their respective licenses.

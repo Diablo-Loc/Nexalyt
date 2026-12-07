@@ -65,6 +65,11 @@ foreach ($role in @('ui','collector')) {
         throw 'UI startup compilation policy missing; do not package a build with unqualified background tier promotion.'
     }
 }
+# Full pinned WinUtil payload and its MIT notice travel together.
+foreach ($name in @('winutil.nexalyt.ps1','LICENSE')) {
+    Copy-RegularFile (Join-Path $publish "ui/ThirdParty/WinUtil/$name") (Join-Path $payload "ui/ThirdParty/WinUtil/$name")
+}
+if ((Get-FileHash (Join-Path $payload 'ui/ThirdParty/WinUtil/winutil.nexalyt.ps1')).Hash -cne 'A41AE1C2ACD4E0F0509C1977C46989BF15AEE67CB04F9D95161FC271B2CFF161') { throw 'WinUtil distribution changed.' }
 $desktopAssembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $payload 'ui/Nexalyt.dll')))
 $catalog = [IO.StreamReader]::new($desktopAssembly.GetManifestResourceStream('Nexalyt.ProductCollector.sha256'))
 try {

@@ -227,7 +227,7 @@
       <TabItem x:Name="ServicesTab" Header="Dịch vụ &amp; Tác vụ">
         <ContentControl x:Name="ServicesHost" />
       </TabItem>
-      <TabItem x:Name="TuningTab" Header="Cấu hình &amp; Hiệu năng">
+      <TabItem x:Name="TuningTab" Header="WinUtil">
         <ContentControl x:Name="TuningHost" />
       </TabItem>
     </TabControl>

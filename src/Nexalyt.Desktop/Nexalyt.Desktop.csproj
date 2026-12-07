@@ -19,6 +19,10 @@
     <ProjectReference Include="../Nexalyt.Domain/Nexalyt.Domain.csproj" />
     <ProjectReference Include="../Nexalyt.Modules.Telemetry/Nexalyt.Modules.Telemetry.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="ThirdParty/WinUtil/winutil.nexalyt.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="ThirdParty/WinUtil/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup><EmbeddedResource Include="Localization.json" LogicalName="Nexalyt.Localization.json"/></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Distribution.json" LogicalName="Nexalyt.Distribution.json"/></ItemGroup>
   <ItemGroup><Resource Include="Assets/Nexalyt.ico" /></ItemGroup>

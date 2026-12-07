@@ -10,7 +10,18 @@ $legacyPattern = 'Laptop' + '\s*Health' + '\s*Lab'
 foreach ($file in $files) {
     if ($file.Name -match $legacyPattern) { throw "Legacy brand path: $($file.FullName)" }
     if ($file.Extension -notin $textExtensions -and $file.Name -notin @('.editorconfig','.gitattributes','.gitignore')) { continue }
+    # Keep the upstream release byte-identical, including its authored whitespace.
+    # Only this exact vendor blob has a formatting exemption; application code
+    # and the embedding adapter continue through the ordinary checks.
+    if ([IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/') -ceq 'src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.upstream.ps1') {
+        if ((Get-FileHash -LiteralPath $file.FullName).Hash -cne 'E9D05A59D564B4FBB61FCFA1A594504A0F81E8D27C787119E72A99B57DDBE66D') { throw 'Upstream WinUtil release changed.' }
+        continue
+    }
     $content = [IO.File]::ReadAllText($file.FullName)
+    if ([IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/') -ceq 'src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.nexalyt.ps1') {
+        if ((Get-FileHash -LiteralPath $file.FullName).Hash -cne 'A41AE1C2ACD4E0F0509C1977C46989BF15AEE67CB04F9D95161FC271B2CFF161') { throw 'Hosted WinUtil release changed.' }
+        $content = [regex]::Replace($content, '(?m)[	 ]+$', '')
+    }
     if ($content -match $legacyPattern) { throw "Legacy brand content: $($file.FullName)" }
     if ($content -match '(?m)[\t ]+$') { throw "Trailing whitespace: $($file.FullName)" }
     # NuGet owns lock-file serialization and does not add a final newline.

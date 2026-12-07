@@ -1,5 +1,48 @@
 # Nexalyt — current progress
 
+## Full pinned WinUtil embedding · 07/12/2026
+
+Owner requests the whole WinUtil interface inside Nexalyt, including all upstream
+tools. The advanced configuration route now opens the embedded WinUtil workspace.
+Legacy Nexalyt tuning recovery stays reachable through its existing history route.
+
+Pinned upstream release 26.11.13, SHA256
+E9D05A59D564B4FBB61FCFA1A594504A0F81E8D27C787119E72A99B57DDBE66D.
+The original source and MIT notice are retained. scripts/sync-winutil.ps1 generates
+the derivative from four checked anchors. Reversing those four modifications
+recovers the entire upstream text exactly. AST inspection retains 207 original
+functions and 164 authored named controls; all six original tab surfaces parse.
+Dynamically generated catalogs, presets, UI builders and embedded assets remain
+within that byte/text parity assertion, not inferred from the named-control count.
+
+Runtime design: fixed protected installed script, integrity check, explicit UAC,
+a dedicated Windows PowerShell 5.1 process and a WPF HwndHost. The child checks
+parent PID/start time/session and window owner before attaching itself. The
+adapter resizes the embedded UI, maps minimize/maximize to the Nexalyt window,
+and keeps WinUtil's normal job-aware close behavior. Nexalyt tracks the process
+through normal exit and shows remaining-work status after its window closes.
+No preset/config action is passed by the launcher. Window hosting is the only
+adapter change; upstream Windows actions retain upstream behavior and logging.
+Those actions do not acquire the guarantees of Nexalyt's old tuning executors.
+
+Evidence: Release build11 has zero warnings/errors. The broad safe regression
+on build09 passes 1514/1514 cases in winutil-embed-full-final.trx. A subsequent
+presentation refinement for post-window job drain passes all five related cases
+on build11 in winutil-embed-delivery.trx, including invalid-parent rejection
+before any child window is shown. The real-power-plan test and six
+visible-window methods remain explicitly excluded. The new owned hidden fixture
+uses a normal-user child, never loads WinUtil itself, and verifies parentage,
+size, detach/reattach and process-drain status. Complete payload parses with
+Windows PowerShell 5.1.22621.6133. Packaging fixtures pass 27/27.
+
+Limits: elevated cross-integrity embedding, real WinUtil startup/network/provider
+behavior, keyboard/DPI/sleep/close qualification and each real Windows action
+remain unqualified. No Computer Use, actual UAC, installer execution, real
+WinUtil actions, merge, push or publication occurred. Opening the administration
+workspace requires the existing protected Program Files installation. The review
+output is a development copy and cannot activate that installed path. This is
+a source/fixture checkpoint, not release or 100-percent runtime acceptance.
+
 ## Advanced optimization usability corrections · 07/12/2026
 
 Retained-file filters now use the scan's file list independently of the 4096-node
