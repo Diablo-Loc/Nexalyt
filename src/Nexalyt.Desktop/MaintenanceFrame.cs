@@ -55,6 +55,14 @@ public partial class MaintenanceView
         try
         {
             var narrow = ActualWidth < 760;
+            var shortFrame = ActualHeight < 420;
+            MaintenanceHeading.Margin = new Thickness(0, 0, 0, shortFrame ? 2 : 10);
+            MaintenanceNavRow.Margin = new Thickness(0, 0, 0, shortFrame ? 4 : 12);
+            CompactSections.Height = shortFrame ? 26 : 34;
+            PageHeading.FontSize = shortFrame ? 20 : 23;
+            MaintenanceHistory.MinHeight = shortFrame ? 28 : 32;
+            MaintenanceHistory.Padding = new Thickness(shortFrame ? 10 : 12, shortFrame ? 4 : 7, shortFrame ? 10 : 12, shortFrame ? 4 : 7);
+            ActiveOperationStrip.Padding = new Thickness(8, shortFrame ? 2 : 5, 8, shortFrame ? 2 : 5);
             CleanupToolbar.Visibility = _model.IsWorking ? Visibility.Collapsed : Visibility.Visible;
             CleanupGate.Visibility = ActualHeight < 410 ? Visibility.Collapsed : Visibility.Visible;
             RepairResultCard.Padding = new Thickness(ActualHeight < 410 ? 8 : 16);
@@ -141,7 +149,11 @@ public partial class MaintenanceView
             AppsActions.Visibility = selectedMetadata is null ? Visibility.Hidden : Visibility.Visible;
             AppsSelectionPublisher.Visibility = selectedMetadata is null ? Visibility.Collapsed : Visibility.Visible;
             }
-            _refreshRows = Math.Clamp((int)(Math.Max(0, RefreshSteps.ActualHeight) / 37), 1, Math.Max(1, _model.AutoSteps.Count));
+            // Page capacity follows the viewport, not the height of its current page.
+            // A short final page must not change the page size and skip earlier steps.
+            var refreshHeight = Math.Max(0, RefreshStepsViewport.ActualHeight - RefreshStepsViewport.Padding.Top - RefreshStepsViewport.Padding.Bottom -
+                RefreshStepsViewport.BorderThickness.Top - RefreshStepsViewport.BorderThickness.Bottom);
+            _refreshRows = Math.Clamp((int)(refreshHeight / 37), 1, Math.Max(1, _model.AutoSteps.Count));
             _refreshPage = ClampPage(_refreshPage, _model.AutoSteps.Count, _refreshRows);
             var steps = _model.AutoSteps.Skip(_refreshPage * _refreshRows).Take(_refreshRows).ToArray();
             if (!RefreshSteps.Items.Cast<AutoStep>().SequenceEqual(steps)) { RefreshSteps.ItemsSource = steps; }

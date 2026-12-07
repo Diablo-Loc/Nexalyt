@@ -257,6 +257,66 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
+    public void MaintenanceNavigationIsConsistentLocalizedAndFitsWithoutRunningTasks()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
+        try
+        {
+            foreach (var selectedLanguage in new[] { "vi", "en" })
+            {
+                UiText.SetLanguage(selectedLanguage);
+                using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
+                var selector = Named<ListBox>(view, "WideSections"); var compact = Named<ComboBox>(view, "CompactSections");
+                foreach (var size in new[] { Frames[0], new Size(760, 480), Frames[^1] })
+                {
+                    Arrange(view, size);
+                    for (var section = 0; section < 3; section++)
+                    {
+                        if (size.Width < 760) { compact.SelectedIndex = section; } else { selector.SelectedIndex = section; }
+                        Arrange(view, size);
+                        // The offscreen fixture has no Loaded event; apply the shell's
+                        // localization explicitly before measuring visible labels.
+                        foreach (var element in Descendants(view).OfType<FrameworkElement>().Where(element => Presented(element, view)).ToArray()) { UiText.Localize(element); }
+                        view.UpdateLayout();
+                        Assert.AreEqual(section, Named<TabControl>(view, "Sections").SelectedIndex);
+                        Assert.AreEqual(section, selector.SelectedIndex); Assert.AreEqual(section, compact.SelectedIndex);
+                        AssertFits(view, $"shared maintenance {selectedLanguage}, section={section}, {size}");
+                        if (size.Width < 760) { Assert.AreEqual(Visibility.Collapsed, Named<Border>(view, "MaintenanceNavigation").Visibility); continue; }
+                        var rows = Descendants(selector).OfType<ListBoxItem>().ToArray(); Assert.AreEqual(3, rows.Length);
+                        Assert.IsTrue(rows[section].IsSelected);
+                        var frame = Descendants(rows[section]).OfType<Border>().Single(border => border.Name == "Frame");
+                        Assert.IsInstanceOfType<LinearGradientBrush>(frame.BorderBrush);
+                        Assert.AreEqual(7, ((LinearGradientBrush)frame.BorderBrush).GradientStops.Count);
+                        Assert.AreEqual(rows[0].ActualWidth, rows[2].ActualWidth, 1);
+                        var glyphs = Descendants(selector).OfType<System.Windows.Shapes.Path>().Where(path => path.Name == "SectionGlyph").Select(path => path.Data.ToString(CultureInfo.InvariantCulture)).ToArray();
+                        Assert.AreEqual(3, glyphs.Distinct().Count(), "Section icons must survive both UI languages.");
+                        foreach (var label in Descendants(selector).OfType<TextBlock>())
+                        {
+                            Assert.IsFalse(string.IsNullOrWhiteSpace(label.Text));
+                            var needed = new FormattedText(label.Text, CultureInfo.CurrentUICulture, label.FlowDirection,
+                                new Typeface(label.FontFamily, label.FontStyle, label.FontWeight, label.FontStretch), label.FontSize, label.Foreground, VisualTreeHelper.GetDpi(label).PixelsPerDip).WidthIncludingTrailingWhitespace;
+                            Assert.IsTrue(label.ActualWidth + 1 >= needed, "Section label must fit without an ellipsis: " + label.Text);
+                        }
+                        CollectionAssert.AreEqual(new[] { UiText.Translate("Dọn dẹp"), UiText.Translate("Ứng dụng & Khởi động"), UiText.Translate("Làm mới Windows") },
+                            Descendants(selector).OfType<TextBlock>().Select(label => label.Text).ToArray());
+                        if (size != Frames[^1]) { continue; }
+                        // Supplied-data offscreen rendering; no desktop capture, Window.Show or input automation.
+                        var visual = new DrawingVisual();
+                        using (var drawing = visual.RenderOpen())
+                        { drawing.DrawRectangle(new SolidColorBrush(Color.FromRgb(11, 18, 30)), null, new Rect(size)); drawing.DrawRectangle(new VisualBrush(view), null, new Rect(size)); }
+                        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(visual);
+                        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                        var folder = System.IO.Path.Combine(ConfigurationValidationTests.FindRoot(), "artifacts", "maintenance-spectrum-ui"); System.IO.Directory.CreateDirectory(folder);
+                        using var output = new System.IO.FileStream(System.IO.Path.Combine(folder, selectedLanguage + "-section-" + section + "-" + Guid.NewGuid().ToString("N") + ".png"), System.IO.FileMode.CreateNew);
+                        encoder.Save(output);
+                    }
+                }
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
+    [STATestMethod]
     public void ApplicationRowsRetainReadableBackgroundsAndSelectionWithoutShellTheme()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
@@ -273,7 +333,8 @@ public sealed class MaintenanceLayoutTests
 
         }
         grid.SelectedItem = grid.Items[0]; Arrange(view, Frames[^1]);
-        Assert.IsTrue(rows[0].IsSelected); Assert.AreEqual(Color.FromRgb(52, 52, 82), ((SolidColorBrush)rows[0].Background).Color);
+        Assert.IsTrue(rows[0].IsSelected); Assert.AreEqual(Color.FromRgb(32, 56, 78), ((SolidColorBrush)rows[0].Background).Color);
+        Assert.IsInstanceOfType<LinearGradientBrush>(rows[0].BorderBrush);
     }
 
     [STATestMethod]

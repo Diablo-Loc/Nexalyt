@@ -1,5 +1,42 @@
 # Nexalyt — current progress
 
+## Maintenance UI · approved spectrum accents · 07/12/2026
+
+Owner approved the segmented navigation mockup and then the static spectrum edge
+treatment. A shared maintenance resource dictionary now defines dark blue surfaces,
+readable text, secondary/primary buttons, hover/pressed/keyboard focus states and
+the seven-stop decorative border. All three sections use the same navigation,
+spacing and control language. Apps mode and selected cards use the same accents;
+Windows Refresh no longer uses a separate solid-purple action style. No added
+animation, timer, package or new executable/Windows capability. Semantic result,
+failure and safety colors remain separate.
+
+Navigation has equal clickable segments with icons and localized labels; small
+windows retain the compact selector. Section icons use stable item indices so
+localization cannot replace their identity. Compact margins/title/history/notice
+padding preserve room for content, including the busy state. Legacy maintenance
+results now derive page capacity from the viewport, not the height of the current
+page; the prior feedback could skip a step after the style/spacing change.
+
+Build06/07: zero warnings/errors. Focus04: 77/77 related layout, Windows Refresh
+view, inventory, icon-crash, uninstall and startup fixtures pass. Localized05
+rechecks the strengthened navigation fixture after explicitly applying shell
+localization to the offscreen tree: translated labels, distinct icons, text fit,
+selection and all three sections at narrow/boundary/wide sizes. Six supplied-data
+WPF PNGs rendered offscreen and VI/EN examples inspected. No Window.Show, desktop
+capture, Computer Use, real inventory invocation or actual maintenance task.
+Repository: 434 files; tooling: 42 boundary/8 lifecycle fixtures; doctor passed.
+Earlier focus01/02/03 exposed compact overflow and legacy page-size feedback;
+these were corrected rather than suppressing or skipping checks.
+
+This is UI/code/fixture validation, not real Windows mutation or release acceptance.
+Icon failure isolation from c90ffd9 is retained. No source reset, deployment guard
+change, installer, merge, push or release. Manual-review build:
+src/Nexalyt.Desktop/bin/MaintenanceSpectrumReview/Release/net10.0-windows/Nexalyt.exe.
+A separately named review copy under artifacts/review is verified against the
+tested Desktop DLL and every source output file before handoff.
+
+
 ## Icon crash correction · 07/12/2026
 
 Owner screenshots show a real crash in Apps/Startup. Read-only Windows Application
