@@ -156,7 +156,8 @@ public partial class WindowsRefreshView : UserControl
         if (StepList is null || Model is null) { return; }
         var paged = ActualHeight < 330;
         StepPager.Visibility = paged ? Visibility.Visible : Visibility.Collapsed;
-        StepList.ItemsSource = paged ? Model.Steps.Skip(_stepPage * 2).Take(2).ToArray() : Model.Steps;
+        var visible = paged ? Model.Steps.Skip(_stepPage * 2).Take(2).ToArray() : Model.Steps.ToArray();
+        if (!StepList.Items.Cast<WindowsRefreshStep>().SequenceEqual(visible)) { StepList.ItemsSource = paged ? visible : Model.Steps; }
         StepPageLabel.Text = (_stepPage + 1).ToString(System.Globalization.CultureInfo.CurrentCulture) + "/2";
         PreviousSteps.IsEnabled = _stepPage > 0; NextSteps.IsEnabled = _stepPage < 1;
         AutomationProperties.SetName(PreviousSteps, WindowsRefreshViewModel.Text("Hai bước trước", "Previous two steps"));

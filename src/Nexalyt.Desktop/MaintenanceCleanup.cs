@@ -391,7 +391,8 @@ internal sealed partial class MaintenanceViewModel
         return new(new(row.Name, footprints.Sum(p => p.Files), footprints.Sum(p => p.Bytes), footprints.Sum(p => p.OlderFiles), footprints.Sum(p => p.OlderBytes), footprints.Sum(p => p.Skipped), HasCoverageGaps(row) || footprints.Any(p => p.Partial), string.Join("\n", footprints.Select(p => p.State))), files.AsReadOnly());
     }
     private static WindowsRepairTask AnalysisTask(CleanupKind kind) => kind == CleanupKind.Components ? WindowsRepairTask.AnalyzeComponents : WindowsRepairTask.AnalyzeDelivery;
-    internal async Task AnalyzeCleanupAsync()
+    internal Task AnalyzeCleanupAsync() => AnalyzeCleanupCoreAsync(WindowsRepair.RunAsync, LoadHistoryAsync);
+    internal async Task AnalyzeCleanupCoreAsync(Func<WindowsRepairTask, IProgress<string>, Task<RepairResult>> run, Func<Task> history)
     {
         if (!CanCleanupAction) { return; }
         var scope = CleanupGroups.Where(g => g.Selected && g.NeedsAnalysis).ToArray(); if (scope.Length == 0) { return; }
@@ -403,8 +404,11 @@ internal sealed partial class MaintenanceViewModel
             {
                 if (stop.IsCancellationRequested) { Status = "Đã dừng trước nhóm tiếp theo."; break; }
                 RepairActive = true; Status = "Đang phân tích " + row.Name; Changed(nameof(Status));
-                var progress = new Progress<string>(text => { row.Details = text; row.Refresh(); });
-                var work = WindowsRepair.RunAsync(AnalysisTask(row.Kind), progress); _active = work; var result = await work;
+                var accepting = true;
+                var progress = new MaintenanceOperationProgress(text => { row.Details = text; row.Refresh(); }, () => accepting);
+                RepairResult result;
+                try { var work = run(AnalysisTask(row.Kind), progress); _active = work; result = await work; }
+                finally { accepting = false; }
                 ApplyCleanupAnalysis(row, result);
                 row.Details = result.Summary + "\n" + result.NextStep + "\n" + result.Output; row.At = DateTimeOffset.UtcNow; row.Refresh();
                 CleanupFeedbackChanged(result.Summary, "Đã phân tích", result.State is "Cancelled" or "Failed" or "Unverified" or "Blocked"); if (result.State is "Cancelled" or "Failed" or "Unverified") { break; }
@@ -413,7 +417,7 @@ internal sealed partial class MaintenanceViewModel
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.Cryptography.CryptographicException or OperationCanceledException)
         { CleanupFeedbackChanged("Phân tích chưa hoàn tất. Xem Trạng thái.", "Chưa hoàn tất", true); }
         finally { _active = null; RepairActive = false; CleanupQueueActive = false; _scan = null; _cleanupGeneration++; SetBusy(false); Notify(); CleanupNotify(); }
-        await LoadHistoryAsync();
+        await history();
     }
     internal static void ApplyCleanupAnalysis(CleanupGroup row, RepairResult result)
     {
@@ -507,7 +511,8 @@ internal sealed partial class MaintenanceViewModel
                 report.Start(index); latestProgress = "";
                 RepairActive = true; Status = "Đang chạy tác vụ hệ thống · dừng sau bước hiện tại"; Changed(nameof(Status));
                 // Keep the previous completed report available while the next task runs.
-                var progress = new Progress<string>(text => latestProgress = text);
+                var taskIndex = index;
+                var progress = new MaintenanceOperationProgress(text => latestProgress = text, () => RepairActive && index == taskIndex);
                 var result = await WindowsRepair.RunAsync(task, progress); report.ExternalFinished(index++, result.State, result.State + " · " + result.Summary + "\n" + result.NextStep + "\n" + result.Output);
                 RepairActive = false; if (result.State is "Cancelled" or "Failed" or "Unverified" || result.Restart) { stop.Cancel(); return; }
             }

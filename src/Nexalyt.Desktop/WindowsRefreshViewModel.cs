@@ -167,17 +167,17 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
                 else { context.Post(_ => { if (IsBusy && Generation == generation) { Apply(item); } }, null); }
             });
             var selected = _plan; // Immutable for this run; edits are blocked until the complete sequence drains.
+            _plan = new(); PlanChanged(); // Consume even when a runner throws synchronously before returning a Task.
             var work = source is not null ? _sourceRun!(source, progress, _stop.Token) : verification ? _verify!(progress, _stop.Token) :
                 _plannedRun is not null ? _plannedRun(selected, progress, _stop.Token) : selected.Mask == 0 ? _run(progress, _stop.Token) :
                 throw new InvalidOperationException("RefreshPlanRunnerUnavailable"); ActiveTask = work;
-            _plan = new(); PlanChanged(); // Never retain permission for symptom tools for the next run.
             var result = await work;
             _result = result;
             foreach (var item in result.Steps) { Apply(item); }
             _hasContext = !string.IsNullOrWhiteSpace(ReadContext());
         }
         catch (OperationCanceledException) { _result = new(Guid.Empty, "Cancelled", false, false, _latest.ToArray()); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or Win32Exception)
         { _failure = error.GetType().Name + ": " + error.Message; }
         finally
         {

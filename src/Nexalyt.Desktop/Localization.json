@@ -2315,5 +2315,11 @@
   "Đã thay đổi và xác minh trạng thái khởi động.": "Startup state changed and readback verified.",
   "Đã hủy · chưa thay đổi khởi động.": "Cancelled · startup was not changed.",
   "Chưa xác nhận hoàn tất · xem chi tiết.": "Completion unverified · read details.",
-  "Chưa xác minh thay đổi · tải lại trước khi thao tác tiếp.": "Change unverified · refresh before another operation."
+  "Chưa xác minh thay đổi · tải lại trước khi thao tác tiếp.": "Change unverified · refresh before another operation.",
+  "Nhật ký thay đổi": "Change journal",
+  "Bật/tắt chỉ áp dụng nguồn có bộ thực thi. Quản trị không tự mở quyền sửa nguồn chưa được hỗ trợ.": "Enable/disable applies only to supported executors. Admin access does not add an editor for unsupported sources.",
+  "Quản trị": "Administration",
+  "Bản quét": "Scan",
+  "Đã đọc": "Read",
+  "Chưa đọc": "Not read"
 }

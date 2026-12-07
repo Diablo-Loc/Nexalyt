@@ -19,7 +19,12 @@ internal static class AdministrationSession
     private static NamedPipeServerStream? _pipe;
     private static Process? _broker;
     internal static event Action? Changed;
-    internal static bool Ready => _pipe is { IsConnected: true } && _broker is { HasExited: false };
+    internal static bool Ready => ConnectionReady(_pipe, _broker);
+    internal static bool ConnectionReady(PipeStream? pipe, Process? broker)
+    {
+        try { return pipe is { IsConnected: true } && broker is { HasExited: false }; }
+        catch (Exception error) when (error is ObjectDisposedException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+    }
     internal static string Status { get; private set; } = "Chưa kết nối quản trị";
     private static void State(string status) { Status = status; Changed?.Invoke(); }
     internal static bool Allowed(Launch launch) => launch.Nonce != Guid.Empty && launch.Mode is

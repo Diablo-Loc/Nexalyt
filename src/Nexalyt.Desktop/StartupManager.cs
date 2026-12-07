@@ -193,7 +193,7 @@ internal static class StartupManager
         {
             var receipt = JsonSerializer.Deserialize<StartupReceipt>(entry.Evidence[(offset + Marker.Length)..]);
             return receipt is not null && receipt.Name is { Length: > 0 and <= 255 } && receipt.CommandHash is { Length: 64 } &&
-                receipt.CommandHash.All(char.IsAsciiHexDigit) && receipt.Before is not null && receipt.After is not null &&
+                receipt.CommandHash.All(char.IsAsciiHexDigit) && receipt.Scope is { Length: <= 128 } && receipt.Before is not null && receipt.After is not null &&
                 ReceiptState(receipt.Before) && ReceiptState(receipt.After) &&
                 Convert.FromBase64String(receipt.Before)[0] != Convert.FromBase64String(receipt.After)[0] ? receipt : null;
         }

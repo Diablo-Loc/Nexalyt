@@ -47,6 +47,10 @@ public sealed class AdministrationSessionTests
         Assert.IsTrue(IntelCpuLiveSession.IsOwnedPipePeer(server, Environment.ProcessId));
         Assert.IsFalse(IntelCpuLiveSession.IsOwnedPipePeer(server, -1));
         Assert.IsTrue(RegistryMaintenanceHelper.GetNamedPipeServerProcessId(client.SafePipeHandle, out var peer)); Assert.AreEqual((uint)Environment.ProcessId, peer);
+        using var live = System.Diagnostics.Process.GetCurrentProcess();
+        Assert.IsTrue(AdministrationSession.ConnectionReady(server, live));
+        var disposed = System.Diagnostics.Process.GetCurrentProcess(); disposed.Dispose();
+        Assert.IsFalse(AdministrationSession.ConnectionReady(server, disposed), "An already-disposed broker handle must not crash the management UI.");
         var request = new AdministrationSession.Launch("--service-maintenance-helper", Guid.NewGuid());
         var receive = RegistryMaintenanceHelper.ReadAsync(client, stop.Token);
         await RegistryMaintenanceHelper.WriteAsync(server, JsonSerializer.Serialize(request), stop.Token);

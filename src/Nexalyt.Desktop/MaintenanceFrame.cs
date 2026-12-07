@@ -272,7 +272,7 @@ public partial class MaintenanceView
     private async void ShowStartupCoverage(object sender, RoutedEventArgs args)
     {
         var gaps = _model.StartupItems.Where(MaintenanceViewModel.IsStartupSourceIssue).ToArray();
-        var report = _model.AppsStatus + (gaps.Length == 0 ? "" : "\n\n" + string.Join("\n\n", gaps.Take(64).Select(row => row.Source + "\n" + row.State)));
+        var report = _model.StartupAvailabilityReport() + "\n\n" + _model.AppsStatus + (gaps.Length == 0 ? "" : "\n\n" + string.Join("\n\n", gaps.Take(64).Select(row => row.Source + "\n" + row.State)));
         if (gaps.Length > 64) { report += "\n\n" + UiText.Translate("Còn cảnh báo nguồn khác; tải lại để kiểm tra."); }
         await ReadInFrame("Phạm vi khởi động", report);
     }

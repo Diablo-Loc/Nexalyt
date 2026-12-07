@@ -202,8 +202,13 @@ public sealed class MaintenanceTests
                 view.Measure(narrow); view.Arrange(new System.Windows.Rect(narrow)); view.UpdateLayout();
                 Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)view.FindName("CleanerOptions")).Visibility);
                 Assert.IsFalse(sections.Items.Cast<System.Windows.Controls.TabItem>().Any(tab => tab.Header.ToString()!.Contains("Phase 05", StringComparison.Ordinal)));
-                var autoruns = new ServicesAutorunsView(model); autoruns.ShowAutoruns();
-                Assert.AreEqual(1, ((System.Windows.Controls.TabControl)autoruns.FindName("ServiceSections")).SelectedIndex);
+                var autoruns = new ServicesAutorunsView(model);
+                var advancedSections = (System.Windows.Controls.TabControl)autoruns.FindName("ServiceSections");
+                var previousSection = advancedSections.SelectedIndex; autoruns.ShowAutoruns();
+                Assert.AreEqual(2, advancedSections.Items.Count, "Advanced maintenance contains only services and tasks.");
+                Assert.AreEqual(previousSection, advancedSections.SelectedIndex, "Detached legacy startup navigation must not select a task tab or start inventory.");
+                Assert.IsNull(autoruns.FindName("ServicesAutorunsViewTable2"));
+                Assert.AreEqual(0, model.StartupItems.Count); Assert.AreEqual(0, model.Services.Count); Assert.AreEqual(0, model.ScheduledRows.Count);
                 var size = new System.Windows.Size(1200, 760); view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
                 Assert.AreEqual(0, model.History.Count); Assert.IsNull(model.Snapshot);

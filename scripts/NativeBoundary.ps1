@@ -74,6 +74,7 @@ function Assert-NexalytNativeSource {
     # Ten System32 advapi32 imports; no service create/delete/security or driver operation. Existing UAC/framing/history reused.
     # Owner 07Dec startup correction: typed presentation adapter only; existing registry probes and readonly rules unchanged.
     # Owner 07Dec Autoruns-depth request: fixed local registry inventory only, bounded rows/time/strings; deep entries always read-only. No new bindings or mutations.
+    # Owner 07Dec full maintenance audit: disposed broker readiness fails closed; malformed receipt scope rejected. No new authority/effects.
     # Owner 07Dec explicitly chooses UAC-at-open same-account administration broker.
     # Fixed five helper modes only, existing peer PID/start/session/SID/install checks;
     # 16KiB frames, replay rejection, 4 children/128 requests/8h and 30min idle bounds.
@@ -82,7 +83,7 @@ function Assert-NexalytNativeSource {
     # No default Windows changes, shell arguments, new binding, broad admin UI/data,
     # missing-state creation, Run command mutation, security/driver toggles or actual UAC trial.
     $servicePins = @{
-        'src/Nexalyt.Desktop/AdministrationSession.cs' = 'D3C8CEA0E0D9603C91376CEB59F77580645338946ED703F82796DEE794D4966F'
+        'src/Nexalyt.Desktop/AdministrationSession.cs' = '8E0FF25002CCD7F4842198B8C5549E914BBE58E1C3F649E25FEEC99DEF2CF1B4'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '2917B9B7939BC14C74F0C993130C95C3AF3056FA6AC1F1E874EBA70F08E76C57'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'B0C93E415C1012145D855DD0829A9ED584A0849BA26A2886617C20E92C285374'
@@ -122,7 +123,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'DE01A120BF997E010FEB9A72FDCE55CF501DD7D8FAD7D05AFA3ACAF2F474522B'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = '3F8941915F5C760724544877D66FC2ECE61D6CF9902C8F12D2573868CF60905C'
-        'src/Nexalyt.Desktop/StartupManager.cs' = '32C8BF6BAEBB9BF7A6F40221BFAE3C4ADF19E9F5EAFB3FCC2DB43F10FAB5FA5B'
+        'src/Nexalyt.Desktop/StartupManager.cs' = '3D24DDE2F38CA3BC1E6758C556C2C3F4E52C6EC64E20EAF02AC28B0AE4420A7E'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
     }
     if ($repairStartupPins.ContainsKey($RelativePath)) {

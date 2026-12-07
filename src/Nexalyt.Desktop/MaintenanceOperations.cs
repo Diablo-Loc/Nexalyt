@@ -92,6 +92,16 @@ internal sealed partial class MaintenanceViewModel
     public string AppsReadLabel => _appsAttempted ? "Tải lại" : "Tải danh sách";
     public string AppsStatusLine => AppsStatus.Split('\n')[0];
     internal bool StartupInventoryStale => _appsReadFailed;
+    internal string StartupAvailabilityReport()
+    {
+        string T(string value) => UiText.Translate(value);
+        var rows = StartupItems.Where(row => !IsStartupSourceIssue(row)).ToArray();
+        return T("Nhật ký thay đổi") + ": " + T(_journalAvailable ? "Sẵn sàng" : "Chưa xác minh") + "\n" +
+            T("Quản trị") + ": " + T(AdministrationSession.Status) + "\n" +
+            T("Bản quét") + ": " + T(_appsReadFailed ? "Dữ liệu cũ · chỉ xem" : _appsAttempted ? "Đã đọc" : "Chưa đọc") + "\n\n" +
+            string.Join("\n", rows.GroupBy(StartupCatalog.AccessLabel).OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => T(group.Key) + ": " + group.Count().ToString(System.Globalization.CultureInfo.CurrentCulture))) +
+            "\n\n" + T("Bật/tắt chỉ áp dụng nguồn có bộ thực thi. Quản trị không tự mở quyền sửa nguồn chưa được hỗ trợ.");
+    }
     public string StartupOutcome { get; private set; } = "";
     internal static bool IsStartupSourceIssue(StartupItem row) => row.Command.Length == 0 && !row.CanToggle && row.Publisher == "—" && row.Name is "Không đọc được nguồn" or "Không đọc được thư mục Startup" or "Nguồn chưa đọc đủ" or "Nguồn chưa đọc được" or "Nguồn vượt giới hạn" or "Giới hạn kiểm kê";
     private IReadOnlyList<MaintenanceHistoryEntry> _startupRecoveryRecords = [];
@@ -155,24 +165,41 @@ internal sealed partial class MaintenanceViewModel
         finally { _active = null; SetBusy(false); Changed(nameof(StartupItems)); Changed(nameof(AppsStatus)); Changed(nameof(AppsStatusLine)); Changed(nameof(StartupHint)); Changed(nameof(StartupOutcome)); }
         await history(); Changed(nameof(CanRestoreStartup));
     }
-    internal async Task RepairAsync(RepairChoice choice)
+    internal Task RepairAsync(RepairChoice choice) => RepairCoreAsync(choice, WindowsRepair.RunAsync, LoadHistoryAsync);
+    internal async Task RepairCoreAsync(RepairChoice choice, Func<WindowsRepairTask, IProgress<string>, Task<RepairResult>> run, Func<Task> history)
     {
         if (!CanManage || !RepairChoices.Contains(choice)) { return; }
         _lastRepairResult = null; _lastRepairTask = null;
         RepairActive = true; SetBusy(true); RepairStatus = "Đang chuẩn bị " + choice.Name;
         RepairNextStep = "Chờ tác vụ hiện tại kết thúc; không tự chạy công cụ tiếp theo."; Changed(nameof(RepairNextStep));
         RepairOutput = "Không cưỡng bức dừng DISM/SFC khi đã bắt đầu. Giữ Nexalyt mở và nguồn điện ổn định."; Changed(nameof(RepairStatus)); Changed(nameof(RepairOutput));
-        var progress = new Progress<string>(text => { RepairOutput = text; RepairStatus = "Đang chạy " + choice.Name + " · chờ công cụ Windows kết thúc an toàn"; Changed(nameof(RepairOutput)); Changed(nameof(RepairStatus)); });
+        var accepting = true;
+        var progress = new MaintenanceOperationProgress(text => { RepairOutput = text; RepairStatus = "Đang chạy " + choice.Name + " · chờ công cụ Windows kết thúc an toàn"; Changed(nameof(RepairOutput)); Changed(nameof(RepairStatus)); }, () => accepting);
         try
         {
-            var work = Task.Run(() => WindowsRepair.RunAsync(choice.Task, progress)); _active = work; var result = await work;
+            var work = Task.Run(() => run(choice.Task, progress)); _active = work; var result = await work;
+            accepting = false;
             _lastRepairTask = choice.Task; _lastRepairResult = result;
             RepairOutput = result.Output; RepairStatus = result.State + " · " + result.Summary + (result.Restart ? " Windows yêu cầu khởi động lại; hãy lưu công việc rồi tự khởi động lại." : " Không tự khởi động lại máy.");
             RepairNextStep = result.NextStep; Changed(nameof(RepairNextStep));
         }
-        catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        catch (Exception error) when (error is IOException or InvalidDataException or Win32Exception or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
         { RepairStatus = "Chưa hoàn tất/xác minh Repair. Không tự thử lại. " + error.Message; RepairNextStep = "Giữ output và xem Lịch sử; chưa xác minh thì không chạy lại hoặc xếp thêm sửa chữa."; Changed(nameof(RepairNextStep)); }
-        finally { _active = null; RepairActive = false; SetBusy(false); Changed(nameof(RepairStatus)); Changed(nameof(RepairOutput)); Changed(nameof(CanSuggestedRepair)); }
-        await LoadHistoryAsync();
+        finally { accepting = false; _active = null; RepairActive = false; SetBusy(false); Changed(nameof(RepairStatus)); Changed(nameof(RepairOutput)); Changed(nameof(CanSuggestedRepair)); }
+        await history();
+    }
+}
+
+// Progress queued on a UI context is optional presentation, never new authority.
+// Recheck its operation lifetime on delivery so late posts cannot replace a final
+// result or leak output from one selected task into the following task.
+internal sealed class MaintenanceOperationProgress(Action<string> apply, Func<bool> active) : IProgress<string>
+{
+    private readonly SynchronizationContext? _context = SynchronizationContext.Current;
+    public void Report(string value)
+    {
+        if (!active()) { return; }
+        if (_context is null || ReferenceEquals(_context, SynchronizationContext.Current)) { if (active()) { apply(value); } }
+        else { _context.Post(_ => { if (active()) { apply(value); } }, null); }
     }
 }

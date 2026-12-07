@@ -854,3 +854,59 @@ qualification under separately permitted runtime scope. Do not label these fixtu
 results a completed administrator deployment qualification. The new review folder
 contains the exact tested development output for manual UI/HKCU-scope review; it
 does not activate the protected Product administration channel or Live.
+
+## Whole maintenance audit and closeout limits · 07/12/2026
+
+Scope: all three System Maintenance sections, including command admission, progress,
+preview, results, journal/recovery and the split administrator session. No Computer
+Use, app/window launch, real cleanup, Windows configuration changes, UAC trial,
+installation, merge, push or release was performed in this audit.
+
+Verification for this checkpoint: maintenance-audit-build03.log reports zero
+warnings/errors. maintenance-audit-headless02.trx passes 1505/1505 cases, zero
+failed/skipped in the selected safe suite. The explicitly excluded real-power-plan
+case and six visible-window methods (seven cases) remain unrun, not counted as
+passing. Headless chart visibility was forced off for this test process only.
+maintenance-audit-repository03 checks 440 reviewed source files; tooling03 passes
+42 boundary/eight lifecycle fixtures; doctor03 passes prerequisites only. The
+packaging01 suite passes 27 packaging fixtures, not an actual installer release.
+Earlier headless01 retained one obsolete advanced-tab expectation failure; that
+fixture now asserts the correct detached legacy route and the final gate passes.
+Corrections in this checkpoint:
+- A disposed administrator process/pipe now reports unavailable instead of throwing
+  when readiness is queried. The protected installed-Product requirement is intact.
+- Null or oversized startup receipt scope is rejected before recovery lookup;
+  recognized legacy HKCU receipts remain compatible, never machine authority.
+- Repair and cleanup analysis ignore progress posted after their operation ends.
+  Output from a former cleanup task cannot replace the following task's context.
+- Per-run optional refresh choices are consumed before invoking the runner, including
+  synchronous initialization failures. Such failures produce a visible result.
+- Compact refresh progress keeps the visible step collection/containers when the
+  rows have not changed. This addresses identified presentation churn, not a claim
+  of visually qualified on-screen animation.
+- Startup coverage includes journal/admin/read freshness and actionable/protected/
+  unverified/unsupported counts. Administrator authority does not invent missing
+  source-specific editors. An obsolete detached-view fixture was updated for the
+  removed advanced Autoruns tab, retaining no-scan/no-launch assertions.
+
+Implemented feature inventory:
+
+| Section | Supported work | Material limits |
+| --- | --- | --- |
+| Cleanup | Eight groups: account Temp, permitted Windows Temp, selected-drive account Recycle Bin, NVIDIA DX/GL cache, superseded update components, unpinned Delivery Optimization cache, recognized Chrome/Edge HTTP/code cache, old account crash dumps. Scan/continue, select, preview, explicit confirmation, per-group result and history. | Locked/changed/unsafe files are retained; ordinary-user file access remains. Browser cache is age-gated at seven days, crash dumps at thirty days. Component/cache servicing requires confirmed eligibility. Recycle/cleanup/servicing are not whole-machine Undo operations. |
+| Startup | Grouped Logon/RunOnce/System inventory, source filters, search/sort/paging/details, optional true icons; preview, consent, journal and exact readback/restore for recognized existing HKCU Run64 and HKLM Run64/Run32 approval states. | Protected/unverified entries cannot be toggled. Startup-folder and RunOnce editors are not implemented. Deep Explorer/Winlogon/AppInit/IFEO/Active Setup/BootExecute/AppCertDLLs/LSA/print/driver sources are inspection, not full Autoruns parity. |
+| Refresh Windows | One-button servicing/reboot checks, DISM/SFC diagnosis and conditional repair, verification, conditional component cleanup; explicit per-run DNS cache/Store cache/policy report options; compatible install.wim source route, verification after reboot, history/details and safe between-tool stop. | No generic policy/network reset, ResetBase, forced servicing termination or automatic reboot. Policy work is a read report. Repair and deleting files cannot guarantee faster Windows or a reset-equivalent result. |
+
+Closeout decision: feature scope can be frozen for qualification; this audit does
+not establish final branch/merge/release or installed administrator acceptance.
+Before closing: qualify the verified Product installation's UAC accept/cancel and
+same-account helper completion; qualify supported startup apply/readback/restore;
+exercise approved cleanup and servicing success/failure/reboot/stop/close paths in
+an explicitly authorized disposable Windows environment; inspect the actual UI,
+keyboard/accessibility and second-Windows compatibility. Fixture output is not
+permission to perform those real effects on the owner's machine.
+
+Potential later work, not silently included: reversible Startup-folder/RunOnce
+management with source-specific review and recovery; additional well-defined cache
+providers only after coverage, ownership and deletion rules are specified. No RAM
+purge, blind security/policy edits, indiscriminate disk sweep or speculative tweaks.
