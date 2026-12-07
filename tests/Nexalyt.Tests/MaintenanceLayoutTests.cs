@@ -129,6 +129,59 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
+    public void ApprovedStartupGroupsKeepSourcesSeparateAndRevokeStaleSelection()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
+        try
+        {
+            foreach (var selectedLanguage in new[] { "vi", "en" })
+            {
+            foreach (var frame in Frames)
+            {
+                UiText.SetLanguage(selectedLanguage); using var model = new MaintenanceViewModel();
+                var logon = new StartupItem("Supplied logon", "CurrentUser · Run · 64-bit", "Not executed", "Supplied vendor", "Đang bật", null, false);
+                var once = logon with { Name = "Supplied once", Source = "CurrentUser · RunOnce · Registry64", State = "Chạy một lần · chỉ đọc" };
+                var system = logon with { Name = "Supplied system", Source = "Winlogon · LocalMachine · Registry64", State = "Cấu hình · chỉ xem" };
+                var unknown = logon with { Name = "Supplied unknown", Source = "Unclassified fixture" };
+                ProductExperienceTests.PumpFixtureTask(model.ReadAppsCoreAsync(() => ([logon, once, system, unknown], []), startupOnly: true));
+                var view = CreateView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1; Arrange(view, frame);
+                foreach (var control in Descendants(view).OfType<FrameworkElement>().ToArray()) { UiText.Localize(control); }
+                var list = Named<ListBox>(view, "StartupCards");
+                CollectionAssert.AreEqual(new[] { logon }, list.Items.Cast<StartupItem>().ToArray());
+                list.SelectedItem = logon; Arrange(view, frame);
+                Named<ComboBox>(view, "CompactStartupGroups").SelectedIndex = 1; Arrange(view, frame);
+                Assert.IsNull(model.SelectedStartup); CollectionAssert.AreEqual(new[] { once }, list.Items.Cast<StartupItem>().ToArray());
+                Assert.AreEqual(1, Named<ListBox>(view, "StartupGroups").SelectedIndex);
+                Assert.AreEqual(Visibility.Collapsed, Named<ComboBox>(view, "StartupSources").Visibility);
+                AssertFits(view, "run once " + selectedLanguage + frame);
+                Named<ListBox>(view, "StartupGroups").SelectedIndex = 2; Arrange(view, frame);
+                Assert.AreEqual(2, model.StartupItems.Count(row => MaintenanceView.MatchesStartupGroup(row, 2)));
+                Assert.IsTrue(list.Items.Cast<StartupItem>().All(row => row == system || row == unknown));
+                Assert.IsTrue(list.Items.Count > 0); Assert.AreEqual(2, Named<ComboBox>(view, "CompactStartupGroups").SelectedIndex);
+                Assert.AreEqual(Visibility.Visible, Named<ComboBox>(view, "StartupSources").Visibility);
+                Named<ComboBox>(view, "StartupSources").SelectedIndex = 2; Arrange(view, frame);
+                CollectionAssert.AreEqual(new[] { system }, list.Items.Cast<StartupItem>().ToArray());
+                list.SelectedItem = system; Arrange(view, frame); Assert.IsFalse(Named<Button>(view, "StartupChange").IsEnabled);
+                AssertFits(view, "system source " + selectedLanguage + frame);
+                Named<ComboBox>(view, "StartupSources").SelectedIndex = 11; Arrange(view, frame);
+                Assert.IsNull(model.SelectedStartup); CollectionAssert.AreEqual(new[] { unknown }, list.Items.Cast<StartupItem>().ToArray());
+                ProductExperienceTests.PumpFixtureTask(model.ReadAppsCoreAsync(() => throw new System.IO.InvalidDataException("Supplied failed refresh"), startupOnly: true));
+                Arrange(view, frame); Assert.AreEqual(UiText.Translate("Dữ liệu cũ · chỉ xem"), Named<TextBlock>(view, "AppsSummary").Text);
+                Assert.IsFalse(Named<Button>(view, "StartupChange").IsEnabled); Assert.IsFalse(Named<Button>(view, "StartupRestore").IsEnabled);
+                AssertFits(view, "failed refresh " + selectedLanguage + frame);
+                var gap = new StartupItem("Nguồn chưa đọc đủ", "Supplied inaccessible source", "", "—", "Supplied access denied", null, false);
+                ProductExperienceTests.PumpFixtureTask(model.ReadAppsCoreAsync(() => ([unknown, gap], []), startupOnly: true));
+                Arrange(view, frame); Invoke(view, "ShowStartupCoverage", view, new RoutedEventArgs()); Arrange(view, frame);
+                var reader = (MaintenanceTextPages)typeof(MaintenanceView).GetField("_reader", PrivateInstance)!.GetValue(view)!;
+                StringAssert.Contains(reader.Source, gap.Source); StringAssert.Contains(reader.Source, gap.State);
+                AssertFits(view, "source coverage " + selectedLanguage + frame); Invoke(view, "FinishReview", false);
+            }
+            }
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+
+    [STATestMethod]
     public void StartupStatesRemainVisibleAfterLocalizationAndShortPagesDoNotStretchCards()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;
@@ -138,22 +191,24 @@ public sealed class MaintenanceLayoutTests
             {
                 UiText.SetLanguage(selectedLanguage); using var model = new MaintenanceViewModel();
                 var states = new[] { "Đang bật", "Đang tắt", "Windows quản lý · chưa xác minh trạng thái" };
-                var rows = states.Select((state, index) => new StartupItem("Fixture " + index, "Supplied", "No execution", "", state, null, false)).ToArray();
+                var rows = states.Select((state, index) => new StartupItem("Fixture " + index, "CurrentUser · Run · 64-bit", "No execution", "Supplied vendor", state, null, false)).ToArray();
                 typeof(MaintenanceViewModel).GetProperty(nameof(model.StartupItems))!.SetValue(model, rows);
                 var view = CreateView(model); Named<TabControl>(view, "Sections").SelectedIndex = 1;
                 Arrange(view, Frames[^1]);
                 foreach (var control in Descendants(view).OfType<FrameworkElement>().ToArray()) { UiText.Localize(control); }
                 Arrange(view, Frames[^1]);
                 var cards = Named<ListBox>(view, "StartupCards");
-                Assert.IsTrue(cards.ActualHeight <= 128.1, "Three entries on a wide viewport occupy one compact card row, not the whole available height.");
+                Assert.IsTrue(cards.ActualHeight <= 180.1, "Three entries occupy three compact rows instead of stretching to fill the viewport.");
                 foreach (var item in Descendants(cards).OfType<ListBoxItem>())
                 {
                     var row = (StartupItem)item.DataContext;
                     var label = Descendants(item).OfType<TextBlock>().Single(text => text.Name == "StartupStateLabel");
                     var expected = UiText.Translate(row.State == states[2] ? "Chưa xác minh" : row.State);
                     Assert.AreEqual(expected, label.Text); Assert.IsTrue(label.ActualWidth > 20);
+                    var readonlyLabel = Descendants(item).OfType<TextBlock>().Single(text => text.Name == "StartupReadonlyLabel");
+                    Assert.AreEqual(selectedLanguage == "en" ? "Read only" : "Chỉ xem", readonlyLabel.Text);
                     var publisher = Descendants(item).OfType<TextBlock>().Single(text => text.Name == "CardPublisher");
-                    Assert.AreEqual(row.Source, publisher.Text);
+                    Assert.AreEqual(row.Publisher, publisher.Text);
                 }
                 AssertFits(view, selectedLanguage + " localized startup states");
             }
@@ -188,7 +243,7 @@ public sealed class MaintenanceLayoutTests
             using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
             Named<TabControl>(view, "Sections").SelectedIndex = 1;
             Arrange(view, Frames[^1]);
-            Assert.AreEqual(Visibility.Hidden, Named<StackPanel>(view, "AppsActions").Visibility, "Do not display disabled actions before selection.");
+            Assert.AreEqual(Visibility.Collapsed, Named<StackPanel>(view, "AppsActions").Visibility, "Do not display disabled actions before selection.");
             var navigation = Named<Grid>(view, "AppsNavigation"); var pager = Named<Border>(view, "AppsPager");
             var pagerBounds = pager.TransformToAncestor(navigation).TransformBounds(new Rect(pager.RenderSize));
             Assert.AreEqual(navigation.ActualWidth / 2, pagerBounds.Left + pagerBounds.Width / 2, 1, "Pagination stays centered independently of status and range text.");
@@ -202,7 +257,7 @@ public sealed class MaintenanceLayoutTests
             Assert.IsTrue(panelBounds.Top >= listBounds.Bottom, "Sample C places selected actions below the card grid.");
             Assert.IsTrue(navigation.TransformToAncestor(view).TransformBounds(new Rect(navigation.RenderSize)).Bottom <= panelBounds.Top + 1, "Navigation is separate from selected-target actions.");
             Assert.AreEqual(Visibility.Visible, Named<StackPanel>(view, "AppsActions").Visibility);
-            Assert.AreEqual(3, (int)grid.Tag); Assert.IsTrue(Descendants(grid).OfType<ListBoxItem>().Count() >= 3);
+            Assert.AreEqual(1, (int)grid.Tag); Assert.IsTrue(Descendants(grid).OfType<ListBoxItem>().Count() >= 3);
             var fallback = Descendants(grid).OfType<System.Windows.Shapes.Path>().Where(path => path.Name == "FallbackIcon").ToArray();
             Assert.AreEqual(grid.Items.Count, fallback.Length, "Unavailable app icons use a neutral application glyph, not invented initials or logos.");
             foreach (var tile in fallback.Select(path => (Border)((FrameworkElement)path.Parent).Parent))
@@ -327,14 +382,16 @@ public sealed class MaintenanceLayoutTests
         var rows = Descendants(grid).OfType<ListBoxItem>().ToArray(); Assert.IsTrue(rows.Length >= 2);
         foreach (var row in rows)
         {
-            Assert.IsInstanceOfType<LinearGradientBrush>(row.Background);
-            foreach (var stop in ((LinearGradientBrush)row.Background).GradientStops)
-            { Assert.IsTrue(stop.Color.R < 90 && stop.Color.G < 90 && stop.Color.B < 110, "System white row background must never leak into the dark inventory."); }
+            Assert.IsInstanceOfType<SolidColorBrush>(row.Background);
+            Assert.AreEqual(Color.FromRgb(17, 31, 48), ((SolidColorBrush)row.Background).Color, "System white must never leak into startup rows.");
 
         }
         grid.SelectedItem = grid.Items[0]; Arrange(view, Frames[^1]);
-        Assert.IsTrue(rows[0].IsSelected); Assert.AreEqual(Color.FromRgb(32, 56, 78), ((SolidColorBrush)rows[0].Background).Color);
-        Assert.IsInstanceOfType<LinearGradientBrush>(rows[0].BorderBrush);
+        Assert.IsTrue(rows[0].IsSelected);
+        var selectedFrame = Descendants(rows[0]).OfType<Border>().Single(border => border.Name == "Frame");
+        Assert.AreEqual(Color.FromRgb(32, 59, 81), ((SolidColorBrush)selectedFrame.Background).Color);
+        var selectionMark = Descendants(rows[0]).OfType<Border>().Single(border => border.Name == "SelectionMark");
+        Assert.AreEqual(Color.FromRgb(128, 207, 255), ((SolidColorBrush)selectionMark.BorderBrush).Color);
     }
 
     [STATestMethod]
@@ -351,7 +408,7 @@ public sealed class MaintenanceLayoutTests
                     using var model = new MaintenanceViewModel(); SupplyApplications(model); var view = CreateView(model);
                     Named<TabControl>(view, "Sections").SelectedIndex = 1; Arrange(view, frame);
                     Assert.IsNull(view.FindName("AppsMode")); Assert.IsNull(view.FindName("InstalledAppCards")); Assert.IsNull(view.FindName("AppUninstall"));
-                    Assert.AreEqual(13, Named<ComboBox>(view, "StartupSources").Items.Count);
+                    Assert.AreEqual(12, Named<ComboBox>(view, "StartupSources").Items.Count);
                     Assert.IsInstanceOfType<System.Windows.Shapes.Path>(Named<Button>(view, "AppsReload").Content);
                     for (var mode = 0; mode < 2; mode++)
                     {

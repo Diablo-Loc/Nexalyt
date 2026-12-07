@@ -44,7 +44,7 @@ public sealed class StartupSeparationTests
             Assert.IsFalse(MaintenanceView.MatchesStartupSource(row, 1));
             Assert.IsFalse(MaintenanceView.MatchesStartupSource(row, 2));
             Assert.IsFalse(MaintenanceView.MatchesStartupSource(row, 3));
-            Assert.IsFalse(MaintenanceView.MatchesStartupSource(row, 12));
+            Assert.IsFalse(MaintenanceView.MatchesStartupSource(row, 10));
         }
         var driver = Startup with { Source = "Drivers · LocalMachine · Registry64\\SYSTEM", CanToggle = false, Approval = null };
         Assert.AreEqual(StartupGroup.System, StartupCatalog.Describe(driver).Group);
@@ -90,7 +90,7 @@ public sealed class StartupSeparationTests
         Assert.AreEqual(StartupCatalog.Probes.Count, queries); Assert.AreEqual(1, rows.Count);
         Assert.IsTrue(MaintenanceViewModel.IsStartupSourceIssue(rows[0]));
         var once = StartupCatalog.ToStartup(new("Supplied once", "CurrentUser · RunOnce", "Not executed", "Supplied", "Chạy một lần · chỉ đọc", "Supplied"));
-        Assert.IsFalse(once.CanToggle); Assert.IsNull(once.Approval); Assert.IsTrue(MaintenanceView.MatchesStartupSource(once, 2));
+        Assert.IsFalse(once.CanToggle); Assert.IsNull(once.Approval); Assert.IsTrue(MaintenanceView.MatchesStartupGroup(once, 1));
     }
     [TestMethod]
     public async Task ServiceRefreshFailureRevokesSelectionPreviewProfileAndExecution()
@@ -134,7 +134,7 @@ public sealed class StartupSeparationTests
         Assert.AreEqual(0, model.InstalledApplications.Count); Assert.IsFalse(model.AppsStatusLine.Contains("desktop", StringComparison.Ordinal));
         model.SelectedStartup = Startup; Assert.IsTrue(model.CanChangeStartup);
         model.SelectedStartup = Startup with { Source = "Different registration" }; Assert.IsFalse(model.CanChangeStartup);
-        Assert.IsTrue(MaintenanceView.MatchesStartupSource(model.StartupItems[1], 8));
+        Assert.IsTrue(MaintenanceView.MatchesStartupSource(model.StartupItems[1], 6));
         Assert.IsFalse(MaintenanceView.MatchesStartupSource(model.StartupItems[1], 1));
     }
 }

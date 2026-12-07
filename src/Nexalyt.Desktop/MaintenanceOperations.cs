@@ -82,16 +82,23 @@ internal sealed partial class MaintenanceViewModel
     { get => _selectedInstalledApplication; set { if (Equals(_selectedInstalledApplication, value)) { return; } _selectedInstalledApplication = value; Changed(); Changed(nameof(CanOpenSelectedApp)); } }
     private StartupItem? _selectedStartup;
     public StartupItem? SelectedStartup { get => _selectedStartup; set { _selectedStartup = value; Changed(); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(StartupAction)); Changed(nameof(StartupDetails)); Changed(nameof(StartupHint)); } }
-    public string StartupAction => SelectedStartup is null ? "Chọn một mục" : !SelectedStartup.CanToggle ? "Chỉ xem" : SelectedStartup.State == "Đang bật" ? "Tắt khởi động" : "Bật khởi động";
+    public string StartupAction => SelectedStartup is null ? "Chọn một mục" : !SelectedStartup.CanToggle ? "Chỉ xem" : SelectedStartup.State == "Đang bật" ? "Xem trước tắt" : "Xem trước bật";
     public string StartupHint => _appsReadFailed ? "Dữ liệu cũ chỉ để xem. Tải lại trước khi thay đổi." : !_journalAvailable ? "Nhật ký chưa xác minh; chưa cho phép thay đổi." : SelectedStartup is null ?
-        "Chọn ứng dụng để xem trạng thái và thao tác phù hợp." : !SelectedStartup.CanToggle ? "Mục này chỉ xem; chưa hỗ trợ thay đổi an toàn tại đây." :
+        "Chọn ứng dụng để xem trạng thái và thao tác phù hợp." : !SelectedStartup.CanToggle ? StartupCatalog.Describe(SelectedStartup).Group switch
+        {
+            StartupGroup.System => "Nguồn hệ thống chỉ xem; không thay đổi tại đây.",
+            StartupGroup.Once => "Windows xử lý mục chạy một lần; chỉ xem.",
+            StartupGroup.Unclassified => "Chưa xác định nguồn; giữ nguyên để kiểm tra.",
+            _ => "Mục này chỉ xem; chưa hỗ trợ thay đổi an toàn tại đây."
+        } :
         "Áp dụng lần đăng nhập sau; không đóng ứng dụng đang chạy.";
-    public string StartupDetails => SelectedStartup is { } row ? $"{row.Source}\n{row.Command}\nNhà phát hành theo thông tin tệp: {row.Publisher}. Không phải xác minh chữ ký số." : "Chọn một mục để xem nguồn và lệnh khởi động. Không chạy lệnh này khi kiểm kê.";
+    public string StartupDetails => SelectedStartup is { } row ? $"{StartupCatalog.Describe(row).Trigger}\n{row.Source}\n{row.Command}\nNhà phát hành theo thông tin tệp: {row.Publisher}. Không phải xác minh chữ ký số.\nĐăng ký không chứng minh đang chạy; không đo tác động khởi động từ danh sách này." : "Chọn một mục để xem nguồn và lệnh khởi động. Không chạy lệnh này khi kiểm kê.";
     public bool CanChangeStartup => CanManage && !_appsReadFailed && _journalAvailable && SelectedStartup is { CanToggle: true } startup && StartupItems.Contains(startup);
     public bool CanOpenSelectedApp => CanManage && !_appsReadFailed && SelectedInstalledApplication is { RealEntry: true } app && InstalledApplications.Contains(app);
     private bool _appsReadFailed, _appsAttempted;
     public string AppsReadLabel => _appsAttempted ? "Tải lại" : "Tải danh sách";
     public string AppsStatusLine => AppsStatus.Split('\n')[0];
+    internal bool StartupInventoryStale => _appsReadFailed;
     internal static bool IsStartupSourceIssue(StartupItem row) => row.Command.Length == 0 && !row.CanToggle && row.Publisher == "—" && row.Name is "Không đọc được nguồn" or "Không đọc được thư mục Startup" or "Nguồn chưa đọc đủ" or "Nguồn chưa đọc được" or "Nguồn vượt giới hạn" or "Giới hạn kiểm kê";
     private IReadOnlyList<MaintenanceHistoryEntry> _startupRecoveryRecords = [];
     public bool CanRestoreStartup => CanChangeStartup && StartupManager.FindRestore(SelectedStartup!, _startupRecoveryRecords) is not null;

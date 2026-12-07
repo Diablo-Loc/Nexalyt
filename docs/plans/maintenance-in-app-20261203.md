@@ -746,3 +746,43 @@ item details and preview-before-confirmation. It uses supplied illustrative rows
 seven local interaction assertions and script syntax passed without a browser.
 It has not been visually inspected or integrated into the WPF view. Existing WPF
 UI remains until owner reviews the proposal. Full Autoruns parity is not claimed.
+
+## Approved grouped Startup UI implemented · 07/12/2026
+
+Owner approves the grouped mockup. The WPF maintenance page now defaults to Logon,
+with Run once and System components as separate groups. System source filters are
+only visible in System components; unknown sources remain a distinct filter there.
+Wide views use three equal group choices; compact views use a synchronized selector.
+Single-column rows show neutral/available icons, publisher, trigger and state;
+compact rows retain state and selected-target details without scrolling. The same
+existing guarded source catalog remains; no full Autoruns parity is claimed.
+
+Paging is centered and derives capacity from the viewport, up to 18 compact rows.
+Selection clears on group/source/page/filter changes when no longer visible.
+Selected details distinguish source registration from current execution. Change
+is labelled Preview; readonly entries omit mutation buttons, and recovery appears
+only when a matching receipt exists. Existing consent, current-target, freshness,
+journal, protected-item, close and benchmark guards remain. No executor/native
+source, Windows target, package or privilege changes. Automatic visible-entry
+inventory/coalescing is retained with no timer or hidden rescan on group changes.
+
+Coverage keeps source gaps separate from normal rows and lists up to 64 source
+warnings; selected-entry details no longer repeat the full coverage report.
+Stale snapshots show a visible readonly warning. VI/EN labels and offscreen layouts
+are checked at 425x317, 493x317, 680x480 and 1100x700. Rendered VI/EN wide PNGs were
+inspected; the missed English read-only/count labels were corrected before handoff.
+
+Evidence: startup-rows-build08.log has zero warnings/errors. focus02 passes 98/98,
+none skipped, including source separation, compact pagination, stale revocation,
+coverage, localization, icon-crash, startup recovery and related maintenance views.
+Repository04 validates 436 source files; tooling03 passes 42 boundary and eight
+lifecycle fixtures; prerequisite check passes. Earlier layout01 was interrupted
+because a new test awaited a WPF continuation without pumping; it now uses the
+existing bounded fixture dispatcher pump. Layout02's expected-two-rows assertion
+was corrected to respect small-screen pagination. No failure was suppressed.
+
+No Computer Use, visible app launch, real inventory probe, real startup/Windows
+mutation, installer, merge, push or release. Fixture rendering is not qualification
+of actual user-system mutations. A separate hash-verified review folder is created
+from the tested StartupRowsReview output for the owner to open manually; Live is
+not activated by this development build.
