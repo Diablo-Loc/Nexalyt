@@ -1,5 +1,36 @@
 # Nexalyt status
 
+## Advanced tools runtime audit and accessibility correction · 07/12/2026
+
+Actual UI review exposed missing selected-workspace automation descendants in
+the headerless TabControl. It now exposes the selected visual workspace, with a
+regression test and actual UIA confirmation. Native pages disclose journal failure
+inline; journal refresh notifies advanced action gates. The storage chart labels
+Temp by location instead of implying all those bytes are cleanup candidates.
+No executor, native import/pin, deletion guard or Windows policy changed.
+
+Actual owned-folder scan: 3 files/70656 logical bytes/0 gaps. Inventory read 384
+Win32 entries, 316 services plus 13 limited entries, and 176 scheduled tasks.
+WinUtil opened its real child; owner changed to Tweaks and clicked the parent X.
+Both parent and WinUtil process exit were verified. Elevated automated input was
+inconclusive, not treated as an application hang or a successful operation test.
+No user-file deletion, uninstall, service/task change or Windows tweak executed.
+An unrelated private-desktop owned test UI was forcibly retired only after exact
+owner approval and PID/start/path validation; this is not normal-close evidence.
+
+Not ready for complete real-use sign-off: installed UI is older than the review,
+the actual maintenance journal fails private-writer validation, narrow-window
+Uninstaller/WinUtil content still needs runtime layout work, and installed native
+executors/Windows-mutating WinUtil paths are not qualified by this audit. Full
+findings, limits and recovery priorities: artifacts/advanced-audit-20261207-01/AUDIT.md.
+No ACL repair, deployment replacement, merge, push or release performed.
+
+Release build 0 warnings/errors; 9 focused and 73 advanced tests passed. Broad
+safe selected regression: 18+1512=1530 passed, excluding real power-plan mutation
+and six outside-scope UI fixtures; not an all-tests claim. Doctor, repository,
+tooling/boundary and packaging gates passed. Review:
+artifacts/review/Nexalyt-Advanced-Audit-20261207 (non-product UI only).
+
 ## Corrected cross-runspace close lifecycle · 07/12/2026
 
 Owner reports that a7092e4 still cannot close even with Stop selected. Its prior

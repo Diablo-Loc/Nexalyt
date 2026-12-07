@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Windows.Automation.Peers;
 using System.Globalization;
 using System.IO;
 using System.Windows.Data;
@@ -9,6 +10,13 @@ using System.Windows.Controls;
 using Microsoft.Win32;
 
 namespace Nexalyt.Desktop;
+
+// Navigation lives in the shell. Expose the selected visual workspace even though
+// this control's template deliberately contains no tab-header item presenter.
+public sealed class ExpertWorkspaceTabs : TabControl
+{
+    protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
+}
 
 public partial class DeepStorageView : UserControl
 {
@@ -143,7 +151,7 @@ public partial class DeepStorageView : UserControl
         var assigned = bytes.Sum();
         if (assigned > scan.Bytes) { Array.Clear(bytes); assigned = 0; ObservedBytes.Text += " · chưa đủ căn cứ phân nhóm"; }
         bytes[4] = scan.Bytes - assigned;
-        string[] names = ["Ứng dụng", "Hệ thống Windows", "Người dùng (Users)", "Temp đã nhận diện", "Khác / chưa phân nhóm"];
+        string[] names = ["Ứng dụng", "Hệ thống Windows", "Người dùng (Users)", "Trong thư mục Temp", "Khác / chưa phân nhóm"];
         string[] colors = ["#9748F2", "#258BEA", "#0DCCD8", "#F1BE38", "#44BB92"];
         double angle = -90;
         for (var i = 0; i < bytes.Length; i++)

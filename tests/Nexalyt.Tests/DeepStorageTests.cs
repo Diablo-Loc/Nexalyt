@@ -8,6 +8,29 @@ namespace Nexalyt.Tests;
 public sealed class DeepStorageTests
 {
     [STATestMethod]
+    public void ShellWorkspaceExposesSelectedControlsToAccessibility()
+    {
+        using var model = new MaintenanceViewModel();
+        var view = new DeepStorageView(model);
+        var size = new System.Windows.Size(1200, 760);
+        view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
+        var tabs = (ExpertWorkspaceTabs)view.FindName("ExpertTools");
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(tabs)!;
+        static IEnumerable<System.Windows.Automation.Peers.AutomationPeer> Descendants(System.Windows.Automation.Peers.AutomationPeer parent)
+        {
+            foreach (var child in parent.GetChildren() ?? [])
+            {
+                yield return child;
+                foreach (var descendant in Descendants(child)) { yield return descendant; }
+            }
+        }
+        var peers = Descendants(peer).ToArray();
+        Assert.IsTrue(peers.Any(p => p.GetAutomationId() == "DeepStorageViewTable1"), "The selected result table must be accessible without a header item presenter.");
+        Assert.IsTrue(peers.Any(p => p.GetName() == "Xem trước"));
+        Assert.IsFalse(peers.Any(p => p.GetAutomationId() == "ServiceSections"), "Inactive tool controls must not be exposed.");
+    }
+
+    [STATestMethod]
     public void FileFilterKeepsRetainedFilesBeyondTheTreeLimitAndPreservesSelection()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();

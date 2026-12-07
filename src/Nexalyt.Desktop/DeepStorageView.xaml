@@ -104,8 +104,12 @@
         </Button>
       </WrapPanel>
     </Grid>
-    <TabControl x:Name="ExpertTools" Grid.Row="1" Grid.RowSpan="2" SelectionChanged="ToolChanged" Background="Transparent" BorderThickness="0">
-      <TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/></ControlTemplate></TabControl.Template>
+    <Border Grid.Row="1" Margin="0,0,0,8" Padding="10,6" Background="#302A1D" CornerRadius="6">
+      <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasJournalProblem}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding SelectedIndex,ElementName=ExpertTools}" Value="3"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+      <DockPanel><Button Content="Chi tiết" DockPanel.Dock="Right" Click="ShowHistory" Style="{StaticResource Action}" Padding="10,3" Margin="10,0,0,0"/><TextBlock Text="{Binding AdvancedAvailability}" Foreground="#EDBF65" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/></DockPanel>
+    </Border>
+    <local:ExpertWorkspaceTabs x:Name="ExpertTools" Grid.Row="2" SelectionChanged="ToolChanged" Background="Transparent" BorderThickness="0">
+      <local:ExpertWorkspaceTabs.Template><ControlTemplate TargetType="local:ExpertWorkspaceTabs"><ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/></ControlTemplate></local:ExpertWorkspaceTabs.Template>
       <TabItem Header="Phân tích ổ đĩa" IsSelected="True">
         <Grid x:Name="StorageLayout" SizeChanged="StorageLayoutChanged" Margin="0,4,0,0" ClipToBounds="True">
           <Grid.RowDefinitions>
@@ -231,6 +235,6 @@
       <TabItem x:Name="TuningTab" Header="WinUtil">
         <ContentControl x:Name="TuningHost" />
       </TabItem>
-    </TabControl>
+    </local:ExpertWorkspaceTabs>
   </Grid>
 </UserControl>

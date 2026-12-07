@@ -3585,3 +3585,15 @@ Cause not established; not fixed or silently excluded. Restart follow-up passes
 this trial, overall Live reliability still open. Full evidence/limits in Phase04
 handoff and artifacts/phase04-real-restart-20261128/POST_RESTART_RESULT.md.
 No source change/build/repeated tests/new tag/push or phase closure in this review.
+
+## Advanced tools audit · 07/12/2026
+
+Actual review of the current Advanced Optimization UI is not complete real-use
+acceptance. Corrected selected-workspace accessibility, visible native journal
+failure and action-state refresh, and clarified Temp chart attribution. Owned
+scan/inventory and idle WinUtil opening/owner-assisted close have actual evidence;
+native modifications and all WinUtil operations do not. Installed UI mismatch,
+private-journal admission and compact layouts remain priorities. Safe selected
+regression 1530 passed; see docs/STATUS.md and
+artifacts/advanced-audit-20261207-01/AUDIT.md for exact scope and exclusions.
+No Windows tweak, ACL repair, product replacement, merge, push or release.

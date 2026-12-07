@@ -72,6 +72,8 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     public bool CanVerify => !_busy && _pendingStorage is not null;
     public string Status { get; private set; } = "Quét để xem tệp có thể dọn.";
     public string CleanupDetails { get; private set; } = "Chưa thực hiện dọn trực tiếp. Không có Undo cho xóa vĩnh viễn.";
+    public bool HasJournalProblem => !_journalAvailable;
+    public string AdvancedAvailability => _journalAvailable ? "" : "Chưa xác minh được nhật ký bảo trì. Vẫn có thể quét và kiểm kê; các thao tác thay đổi của Nexalyt đang tạm khóa.";
     public string JournalStatus { get; private set; } = "Thao tác dọn trực tiếp có nhật ký lưu bền, bảo vệ theo tài khoản Windows. Các lần quét/mở công cụ chỉ giữ trong RAM.";
     public string FreeSpace => Snapshot is { } s ? MaintenanceInspection.Size(s.Available) : "—";
     public string Footprint => Snapshot is { } s ? MaintenanceInspection.Size(s.Groups.Sum(g => g.Bytes)) : "—";
@@ -151,7 +153,9 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
         { _journalAvailable = false; JournalStatus = "Nhật ký không đọc/xác minh được hoặc quyền ghi chưa an toàn. Đã khóa dọn trực tiếp; không tự sửa quyền. Vẫn có thể quét và dùng công cụ Windows."; }
-        Changed(nameof(JournalStatus)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); CleanupNotify();
+        Changed(nameof(JournalStatus)); Changed(nameof(HasJournalProblem)); Changed(nameof(AdvancedAvailability));
+        Changed(nameof(CanDeepPreview)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify();
+        Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); CleanupNotify();
         Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(StartupHint));
         NotifyCleanupSelection();
     }
