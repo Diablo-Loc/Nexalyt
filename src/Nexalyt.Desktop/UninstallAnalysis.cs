@@ -17,6 +17,7 @@ internal sealed record UninstallReview(bool RegistrationMissing, bool CoverageCo
 // Evidence-led analysis only. Never executes UninstallString, uses Win32_Product, deletes registry or guesses publisher folders.
 internal static class UninstallAnalysis
 {
+    internal const int RetainedFiles = 4096;
     internal static bool SameEntry(InstalledApplication a, InstalledApplication b) => a.EntryId == b.EntryId && a.Name == b.Name && a.Version == b.Version && a.Publisher == b.Publisher && a.InstallLocation == b.InstallLocation;
     internal static bool Complete(IReadOnlyList<InstalledApplication> apps) => !apps.Any(a => !a.RealEntry);
     internal static bool Absent(InstalledApplication app, IReadOnlyList<InstalledApplication> apps) => Complete(apps) && !apps.Any(a => a.EntryId == app.EntryId);
@@ -88,25 +89,25 @@ internal static class UninstallAnalysis
         }
         return matches;
     }
-    internal static Task<UninstallBaseline> PrepareAsync(InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token) =>
-        PrepareCoreAsync(DeepRegistry.Discover(app, token), app, inventory, token);
+    internal static Task<UninstallBaseline> PrepareAsync(InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null) =>
+        PrepareCoreAsync(DeepRegistry.Discover(app, token), app, inventory, token, progress);
     // Supplied registry evidence keeps owned fixtures independent from host application inventory.
-    internal static async Task<UninstallBaseline> PrepareCoreAsync(IReadOnlyList<AppRegistration> registrations, InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token)
+    internal static async Task<UninstallBaseline> PrepareCoreAsync(IReadOnlyList<AppRegistration> registrations, InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null)
     {
         if (!app.RealEntry || !inventory.Any(a => SameEntry(a, app))) { throw new IOException("ApplicationChanged"); }
         var root = InstallRoot(app); StorageScanResult? before = null;
-        if (root is not null && Directory.Exists(root)) { before = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(3), null, token, 10000).ConfigureAwait(false); }
+        if (root is not null && Directory.Exists(root)) { before = await DeepStorage.ScanAsync([root], TimeSpan.FromMinutes(3), progress, token, 200000, retainedFiles: RetainedFiles).ConfigureAwait(false); }
         token.ThrowIfCancellationRequested();
         return new(app, DateTimeOffset.UtcNow, before, registrations, root is null ? "Thiếu InstallLocation hợp lệ; không đoán thư mục từ tên/nhà phát hành." : Exclusive(app, inventory) ? "Nguồn: InstallLocation; chưa thấy ứng dụng khác đăng ký thư mục chồng lặp. Không chứng minh quyền sở hữu mọi tệp." : "Phạm vi chồng lặp/kiểm kê thiếu; chỉ xem, không cho dọn từ luồng này.");
     }
-    internal static Task<UninstallReview> ReviewAsync(UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token) =>
-        ReviewCoreAsync(ConfirmedAbsent(baseline.App, apps), baseline, apps, token);
+    internal static Task<UninstallReview> ReviewAsync(UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null) =>
+        ReviewCoreAsync(ConfirmedAbsent(baseline.App, apps), baseline, apps, token, progress);
     // Supplied registration-presence evidence is used only by isolated tests; production always reads the exact key above.
-    internal static async Task<UninstallReview> ReviewCoreAsync(bool registrationMissing, UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token)
+    internal static async Task<UninstallReview> ReviewCoreAsync(bool registrationMissing, UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null)
     {
         if (DateTimeOffset.UtcNow - baseline.At > TimeSpan.FromMinutes(30)) { throw new IOException("BaselineExpired"); }
         var app = baseline.App; var missing = registrationMissing && Absent(app, apps); var exclusive = Exclusive(app, apps); var root = InstallRoot(app); StorageScanResult? after = null;
-        if (baseline.Before is not null && root is not null && Directory.Exists(root)) { after = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(3), null, token, 10000).ConfigureAwait(false); }
+        if (baseline.Before is not null && root is not null && Directory.Exists(root)) { after = await DeepStorage.ScanAsync([root], TimeSpan.FromMinutes(3), progress, token, 200000, retainedFiles: RetainedFiles).ConfigureAwait(false); }
         token.ThrowIfCancellationRequested();
         var originals = baseline.Before?.Files.ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase) ?? [];
         var candidates = after?.Files.Select(f =>
@@ -135,7 +136,7 @@ internal static class UninstallCheckpoints
 {
     internal const string Action = "Ứng dụng · bản ghi trước gỡ";
     private const string Marker = "NXAPPSNAPSHOT1:";
-    private const int MaximumBytes = 128 * 1024, ChunkBytes = 1600;
+    private const int MaximumBytes = 2 * 1024 * 1024, ChunkBytes = 1600;
     private static readonly System.Text.Json.JsonSerializerOptions Json = new() { MaxDepth = 8, UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
     private sealed record FileSample(string Path, long Bytes, DateTimeOffset Modified);
     private sealed record Document(int Version, InstalledApplication App, DateTimeOffset At, bool Observed, long FileCount, FileSample[] Files, AppRegistration[] Registrations, string Note);
@@ -146,8 +147,8 @@ internal static class UninstallCheckpoints
         {
             if (!row.Evidence.StartsWith(Marker, StringComparison.Ordinal)) { throw new IOException("UninstallCheckpointFormat"); }
             var segment = System.Text.Json.JsonSerializer.Deserialize<Segment>(row.Evidence[Marker.Length..], Json) ?? throw new IOException("UninstallCheckpointFormat");
-            if (segment.Version != 1 || segment.Id == Guid.Empty || segment.Sequence <= 0 || segment.Sequence == long.MaxValue || segment.Count is < 1 or > 82 || segment.Index < 0 || segment.Index > segment.Count ||
-                segment.Digest is not { Length: 64 } || !segment.Digest.All(char.IsAsciiHexDigit) || segment.Data is null || segment.Data.Length > 2200 || row.State is not ("Started" or "SnapshotPart" or "Completed"))
+            if (segment.Version != 1 || segment.Id == Guid.Empty || segment.Sequence <= 0 || segment.Sequence == long.MaxValue || segment.Count is < 1 or > 1311 || segment.Index < 0 || segment.Index > segment.Count ||
+                segment.Digest is not { Length: 64 } || !segment.Digest.All(char.IsAsciiHexDigit) || segment.Data is null || segment.Data.Length > 2200 || row.State is not ("Started" or "SnapshotPart" or "Completed" or "Partial"))
             { throw new IOException("UninstallCheckpointInvalid"); }
             return (row, segment);
         }).ToArray();
@@ -155,7 +156,7 @@ internal static class UninstallCheckpoints
     private static void Validate(Document document)
     {
         if (document.Version != 1 || document.App is null || !document.App.RealEntry || document.App.Name is not { Length: > 0 and <= 500 } || document.App.EntryId is not { Length: > 0 and <= 1500 } || document.App.InstallLocation is null || document.App.Version is null || document.App.Publisher is null || document.App.Source is null ||
-            document.Files is null || document.Files.Length > DeepStorage.TopLimit || document.Registrations is null || document.Registrations.Length > 512 || document.FileCount < document.Files.Length ||
+            document.Files is null || document.Files.Length > UninstallAnalysis.RetainedFiles || document.Registrations is null || document.Registrations.Length > 512 || document.FileCount < document.Files.Length ||
             document.Note is null || document.Note.Length > 3000 || document.At > DateTimeOffset.UtcNow.AddSeconds(10) || !document.Observed && (document.Files.Length != 0 || document.FileCount != 0))
         { throw new IOException("UninstallCheckpointRejected"); }
         var install = UninstallAnalysis.InstallRoot(document.App);
@@ -180,18 +181,25 @@ internal static class UninstallCheckpoints
         }
         if (data.Length > MaximumBytes) { throw new IOException("UninstallCheckpointSizeLimit"); }
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)); var id = Guid.NewGuid();
-        using var journal = new MaintenanceJournal(root, id, Action, digest);
         var rows = Records(root); var generation = checked(rows.Length == 0 ? 1 : rows.Max(r => r.Segment.Sequence) + 1);
         var count = (data.Length + ChunkBytes - 1) / ChunkBytes;
         var header = new Segment(1, id, generation, 0, count, digest, "");
-        journal.Append("Started", Marker + System.Text.Json.JsonSerializer.Serialize(header, Json));
-        for (var index = 0; index < count; index++)
+        // Each file keeps the journal's 128-record bound. One final commit covers
+        // the whole digest; a crash/missing chunk never revives an older baseline.
+        for (var offset = 0; offset < count; offset += 120)
         {
-            var chunk = header with { Index = index + 1, Data = Convert.ToBase64String(data, index * ChunkBytes, Math.Min(ChunkBytes, data.Length - index * ChunkBytes)).Replace('+', '-').Replace('/', '_').TrimEnd('=') };
-            journal.Append("SnapshotPart", Marker + System.Text.Json.JsonSerializer.Serialize(chunk, Json));
+            using var journal = new MaintenanceJournal(root, offset == 0 ? id : Guid.NewGuid(), Action, digest);
+            if (offset == 0) { journal.Append("Started", Marker + System.Text.Json.JsonSerializer.Serialize(header, Json)); }
+            for (var index = offset; index < Math.Min(count, offset + 120); index++)
+            {
+                var chunk = header with { Index = index + 1, Data = Convert.ToBase64String(data, index * ChunkBytes, Math.Min(ChunkBytes, data.Length - index * ChunkBytes)).Replace('+', '-').Replace('/', '_').TrimEnd('=') };
+                journal.Append("SnapshotPart", Marker + System.Text.Json.JsonSerializer.Serialize(chunk, Json));
+            }
+            journal.Append(offset + 120 >= count ? "Completed" : "Partial", Marker + System.Text.Json.JsonSerializer.Serialize(header with { Data = baseline.App.Name.Length > 160 ? baseline.App.Name[..160] + "…" : baseline.App.Name }, Json));
         }
-        journal.Append("Completed", Marker + System.Text.Json.JsonSerializer.Serialize(header with { Data = baseline.App.Name.Length > 160 ? baseline.App.Name[..160] + "…" : baseline.App.Name }, Json));
-        return baseline with { ScopeNote = document.Note };
+        var paths = document.Files.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var retained = baseline.Before?.Files.Where(file => paths.Contains(file.Path)).ToArray() ?? [];
+        return baseline with { ScopeNote = document.Note, Before = baseline.Before is { } before ? before with { Files = retained } : null };
     }
     internal static string Summary(string evidence)
     {

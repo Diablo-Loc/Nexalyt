@@ -267,7 +267,7 @@ public sealed class WinUtilEmbeddingTests
                 foreach (var element in Elements(view).OfType<FrameworkElement>()) { UiText.Localize(element); }
                 view.UpdateLayout();
                 var buttons = FindButtons(view).ToArray();
-                Assert.HasCount(1, buttons);
+                Assert.HasCount(2, buttons); // Retry plus the persistent in-app scope/log action.
                 Assert.IsNotNull(buttons[0].Style);
                 Assert.AreEqual(Visibility.Collapsed, buttons[0].Visibility);
                 Assert.HasCount(1, Elements(view).OfType<System.Windows.Shapes.Path>().ToArray());

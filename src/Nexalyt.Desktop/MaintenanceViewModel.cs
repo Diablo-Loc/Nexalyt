@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Security.Cryptography;
 using System.Runtime.CompilerServices;
 
 namespace Nexalyt.Desktop;
@@ -73,6 +74,17 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     public string Status { get; private set; } = "Quét để xem tệp có thể dọn.";
     public string CleanupDetails { get; private set; } = "Chưa thực hiện dọn trực tiếp. Không có Undo cho xóa vĩnh viễn.";
     public bool HasJournalProblem => !_journalAvailable;
+    public bool CanRecoverJournal => CanManage && HasJournalProblem && !Directory.Exists(MaintenanceJournal.RecoveryRoot) && !File.Exists(MaintenanceJournal.RecoveryRoot);
+    internal async Task RecoverJournalAsync()
+    {
+        if (!CanRecoverJournal) { return; }
+        SetBusy(true);
+        try { _active = Task.Run(() => MaintenanceJournal.StartFresh(MaintenanceJournal.LegacyRoot, MaintenanceJournal.RecoveryRoot)); await _active; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or CryptographicException)
+        { JournalStatus = "Chưa khởi tạo được nhật ký mới. Giữ nguyên dữ liệu cũ và mọi mục tạo dở; không tự thử lại hoặc sửa quyền."; }
+        finally { _active = null; SetBusy(false); }
+        await LoadHistoryAsync();
+    }
     public string AdvancedAvailability => _journalAvailable ? "" : "Chưa xác minh được nhật ký bảo trì. Vẫn có thể quét và kiểm kê; các thao tác thay đổi của Nexalyt đang tạm khóa.";
     public string JournalStatus { get; private set; } = "Thao tác dọn trực tiếp có nhật ký lưu bền, bảo vệ theo tài khoản Windows. Các lần quét/mở công cụ chỉ giữ trong RAM.";
     public string FreeSpace => Snapshot is { } s ? MaintenanceInspection.Size(s.Available) : "—";
@@ -150,10 +162,12 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
             _journalAvailable = true; History.Clear(); foreach (var row in entries.Concat(_transient).OrderByDescending(r => r.At).Take(100)) { History.Add(row); }
             await RefreshStartupRecoveryAsync();
             JournalStatus = "Nhật ký dọn trực tiếp lưu bền và bảo vệ theo tài khoản Windows; hiển thị tối đa 100 thao tác gần nhất. Không có Undo cho xóa vĩnh viễn.";
+            if (MaintenanceJournal.DefaultRoot == MaintenanceJournal.RecoveryRoot)
+            { JournalStatus += " Đang dùng nhật ký mới. Dữ liệu cũ giữ nguyên riêng; không tự dùng bản ghi cũ để khôi phục hay cấp quyền thay đổi."; }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
         { _journalAvailable = false; JournalStatus = "Nhật ký không đọc/xác minh được hoặc quyền ghi chưa an toàn. Đã khóa dọn trực tiếp; không tự sửa quyền. Vẫn có thể quét và dùng công cụ Windows."; }
-        Changed(nameof(JournalStatus)); Changed(nameof(HasJournalProblem)); Changed(nameof(AdvancedAvailability));
+        Changed(nameof(JournalStatus)); Changed(nameof(HasJournalProblem)); Changed(nameof(AdvancedAvailability)); Changed(nameof(CanRecoverJournal));
         Changed(nameof(CanDeepPreview)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify();
         Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); CleanupNotify();
         Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(StartupHint));
@@ -246,7 +260,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     }
     private void Add(string action, string state, string evidence)
     { var row = new MaintenanceHistoryEntry(DateTimeOffset.UtcNow, action, state, evidence); _transient.Insert(0, row); while (_transient.Count > 50) { _transient.RemoveAt(_transient.Count - 1); } History.Insert(0, row); while (History.Count > 100) { History.RemoveAt(History.Count - 1); } }
-    private void SetBusy(bool value) { _busy = value; NotifyCleanupSelection(); CleanupNotify(); Changed(nameof(CanRunCheck)); Changed(nameof(CanSuggestedRepair)); Changed(nameof(CanScan)); Changed(nameof(CanCancel)); Changed(nameof(CanOpenStorage)); Changed(nameof(CanVerify)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); Changed(nameof(CanManage)); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(CanAutoStart)); Changed(nameof(CanDeepStart)); Changed(nameof(CanDeepPreview)); Changed(nameof(CanOpenSelectedApp)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify(); }
+    private void SetBusy(bool value) { _busy = value; Changed(nameof(CanDeepNext)); Changed(nameof(CanDeepPrevious)); Changed(nameof(CanRecoverJournal)); NotifyCleanupSelection(); CleanupNotify(); Changed(nameof(CanRunCheck)); Changed(nameof(CanSuggestedRepair)); Changed(nameof(CanScan)); Changed(nameof(CanCancel)); Changed(nameof(CanOpenStorage)); Changed(nameof(CanVerify)); Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); Changed(nameof(CanManage)); Changed(nameof(CanChangeStartup)); Changed(nameof(CanRestoreStartup)); Changed(nameof(CanAutoStart)); Changed(nameof(CanDeepStart)); Changed(nameof(CanDeepPreview)); Changed(nameof(CanOpenSelectedApp)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify(); }
     private void Notify()
     { foreach (var name in new[] { nameof(Files), nameof(TempFiles), nameof(ShaderFiles), nameof(TempEmptyState), nameof(ShaderEmptyState), nameof(Status), nameof(CleanupDetails), nameof(FreeSpace), nameof(Footprint), nameof(Older), nameof(Coverage), nameof(SourceDetails), nameof(Recommendation), nameof(CanOpenStorage), nameof(CanVerify), nameof(CanPreview) }) { Changed(name); } }
     private void Changed([CallerMemberName] string? name = null)

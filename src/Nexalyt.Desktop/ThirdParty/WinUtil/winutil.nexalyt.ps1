@@ -248,7 +248,12 @@ function Initialize-NexalytClientSurface {
 '@)
     $scroll.Resources.Add([Windows.Controls.Primitives.ScrollBar],$barStyle)
     $Window.Content = $null
-    $scroll.Content = $sync.NexalytCanvas
+    $fit = [Windows.Controls.Viewbox]::new()
+    $fit.Stretch = [Windows.Media.Stretch]::Uniform
+    $fit.StretchDirection = [Windows.Controls.StretchDirection]::DownOnly
+    $fit.Child = $sync.NexalytCanvas
+    $sync.NexalytCanvasFit = $fit
+    $scroll.Content = $fit
     $Window.Content = $scroll
     $sync.NexalytClientScroll = $scroll
     $tabs = $Window.FindName('WPFTabNav')
@@ -264,15 +269,11 @@ function Set-NexalytCanvasSize {
     param([double]$Width,[double]$Height)
     $sync.NexalytCanvas.Width = [Math]::Max($sync.NexalytCanvasMinimumWidth,$Width)
     $sync.NexalytCanvas.Height = [Math]::Max($sync.NexalytCanvasMinimumHeight,$Height)
-    # Finite dimensions retain the original inner list virtualization. Tiny viewports
-    # scroll this canvas rather than discarding controls or expanding lists to infinity.
-    foreach ($pass in 0..1) {
-        $sync.Form.UpdateLayout()
-        if ($sync.NexalytClientScroll.ViewportWidth -gt 0 -and $sync.NexalytClientScroll.ViewportHeight -gt 0) {
-            $sync.NexalytCanvas.Width = [Math]::Max($sync.NexalytCanvasMinimumWidth,$sync.NexalytClientScroll.ViewportWidth)
-            $sync.NexalytCanvas.Height = [Math]::Max($sync.NexalytCanvasMinimumHeight,$sync.NexalytClientScroll.ViewportHeight)
-        }
-    }
+    # Keep every action inside a finite native viewport. Inner lists still scroll;
+    # only the authored canvas scales down when the host is below its minimum.
+    $sync.NexalytCanvasFit.Width = [Math]::Max(1,$Width)
+    $sync.NexalytCanvasFit.Height = [Math]::Max(1,$Height)
+    $sync.Form.UpdateLayout()
 }
 
 function Set-NexalytViewport {

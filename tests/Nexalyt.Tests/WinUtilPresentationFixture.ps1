@@ -103,8 +103,9 @@ try {
             Set-NexalytCanvasSize -Width $frame.Width -Height $frame.Height
             $visual.UpdateLayout()
             if ($visual.ViewportWidth -gt $frame.Width + 1 -or $visual.ViewportHeight -gt $frame.Height + 1) { throw 'Native viewport exceeds available frame.' }
-            if ($frame.Width -lt $sync.NexalytCanvasMinimumWidth -and $visual.ScrollableWidth -le 0) { throw 'Narrow viewport has no horizontal access to remaining controls.' }
-            if ($frame.Height -lt $sync.NexalytCanvasMinimumHeight -and $visual.ScrollableHeight -le 0) { throw 'Short viewport has no vertical access to remaining controls.' }
+            $canvas = $sync.NexalytCanvas
+            $bounds = $canvas.TransformToAncestor($visual).TransformBounds([Windows.Rect]::new(0,0,$canvas.ActualWidth,$canvas.ActualHeight))
+            if ($bounds.Left -lt -1 -or $bounds.Top -lt -1 -or $bounds.Right -gt $frame.Width+1 -or $bounds.Bottom -gt $frame.Height+1) { throw 'Fitted canvas leaves actions outside the native viewport.' }
             foreach ($axis in @('Horizontal','Vertical')) {
                 $bar = $visual.Template.FindName("PART_${axis}ScrollBar",$visual)
                 if ($bar -and $bar.Visibility -eq 'Visible') {

@@ -19,7 +19,7 @@ foreach ($file in $files) {
     }
     $content = [IO.File]::ReadAllText($file.FullName)
     if ([IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/') -ceq 'src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.nexalyt.ps1') {
-        if ((Get-FileHash -LiteralPath $file.FullName).Hash -cne '030B9E3167FBC7270746D0D19DE8621CD24A4BC4FC59A69640E74CC9C69379F4') { throw 'Hosted WinUtil release changed.' }
+        if ((Get-FileHash -LiteralPath $file.FullName).Hash -cne 'FB8B30EA86C5995A31D99F0F77D1CC513C99E1948B8E7AE984FF40BBD9AC2706') { throw 'Hosted WinUtil release changed.' }
         $content = [regex]::Replace($content, '(?m)[	 ]+$', '')
     }
     if ($content -match $legacyPattern) { throw "Legacy brand content: $($file.FullName)" }

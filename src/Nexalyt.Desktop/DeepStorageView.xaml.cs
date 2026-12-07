@@ -77,7 +77,9 @@ public partial class DeepStorageView : UserControl
     private void StorageLayoutChanged(object sender, SizeChangedEventArgs args)
     {
         // Only the result table/detail scroll. Compress secondary charts first on short windows.
-        StorageChartRow.Height = new GridLength(StorageLayout.ActualHeight < 460 ? 0 : StorageLayout.ActualHeight < 600 ? 132 : 172);
+        var occupied = StorageLayout.RowDefinitions.Where((_, index) => index is not (1 or 3)).Sum(row => row.ActualHeight);
+        var available = StorageLayout.ActualHeight - occupied;
+        StorageChartRow.Height = new GridLength(available < 300 ? 0 : available < 390 ? 112 : 172);
     }
     private void ShowStorageOptions(object sender, RoutedEventArgs args) => StorageOptions.IsOpen = !StorageOptions.IsOpen;
     private void ShowStorageEvidence(object sender, RoutedEventArgs args) => StorageEvidence.IsOpen = !StorageEvidence.IsOpen;
@@ -232,6 +234,8 @@ public partial class DeepStorageView : UserControl
     }
     private async void ReadDrives(object sender, RoutedEventArgs args) => await _model.LoadDeepDrivesAsync(_readDrives);
     private async void ScanDrives(object sender, RoutedEventArgs args) => await _model.StartDeepAsync();
+    private void PreviousStoragePage(object sender, RoutedEventArgs args) => _model.PreviousDeepPage();
+    private async void NextStoragePage(object sender, RoutedEventArgs args) => await _model.NextDeepPageAsync();
     private void CancelDeep(object sender, RoutedEventArgs args) => _model.CancelDeep();
     private async void ScanFolder(object sender, RoutedEventArgs args)
     {
@@ -241,6 +245,13 @@ public partial class DeepStorageView : UserControl
         if (dialog.ShowDialog(Window.GetWindow(this)) == true) { await _model.StartDeepRootsAsync([dialog.FolderName]); }
     }
     private void ShowHistory(object sender, RoutedEventArgs args) { if (Window.GetWindow(this) is MainWindow main) { main.OpenMaintenanceHistory(); } }
+    private async void RecoverJournal(object sender, RoutedEventArgs args)
+    {
+        if (_model.CanRecoverJournal && ProductMessage.Show(Window.GetWindow(this),
+            "Tạo nhật ký an toàn mới cho các thao tác tiếp theo?\n\nGiữ nguyên toàn bộ nhật ký và bản sao cũ. Không tự dùng bản ghi cũ để khôi phục hoặc cấp quyền thay đổi. Không xóa dữ liệu, không sửa quyền nhật ký cũ.\n\nCác thay đổi mới được ghi vào nhật ký mới và vẫn cần xem trước, xác nhận.",
+            "Khôi phục khả năng ghi nhật ký", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+        { await _model.RecoverJournalAsync(); }
+    }
     private CleanerPlan? _storagePlan;
     private async void PreviewDeep(object sender, RoutedEventArgs args)
     {

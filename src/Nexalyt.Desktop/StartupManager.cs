@@ -210,6 +210,8 @@ internal static class StartupManager
         {
         foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         {
+            // HKCU Software/Uninstall is shared on supported Windows x64.
+            if (hive == RegistryHive.CurrentUser && view == RegistryView.Registry32) { continue; }
             try
             {
                 using var root = RegistryKey.OpenBaseKey(hive, view); using var uninstall = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");

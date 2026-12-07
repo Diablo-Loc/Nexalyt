@@ -5,8 +5,69 @@ using Nexalyt.Desktop;
 namespace Nexalyt.Tests;
 
 [TestClass]
+[DoNotParallelize]
 public sealed class DeepStorageTests
 {
+    [STATestMethod]
+    public void WrappedDriveChoicesLeaveRoomForResultsInACompactWorkspace()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel();
+        ProductExperienceTests.PumpFixtureTask(model.LoadDeepDrivesAsync(() => [new("C:\\", "Owned C", 100, 50), new("D:\\", "Owned D", 100, 50), new("E:\\", "Owned E", 100, 50)]));
+        var view = new DeepStorageView(model);
+        var size = new System.Windows.Size(850, 600);
+        view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
+        var table = (System.Windows.Controls.DataGrid)view.FindName("DeepStorageViewTable1");
+        Assert.IsTrue(table.ActualHeight >= 100, $"Result height was {table.ActualHeight}; secondary charts must yield space to results.");
+    }
+    [STATestMethod]
+    public void AdditionalPagesReachFilesBeyondTheFirstSampleWithoutDuplicates()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            for (var i = 0; i < 450; i++) { File.WriteAllBytes(Path.Combine(root, i + ".bin"), new byte[i + 1]); }
+            using var model = new MaintenanceViewModel();
+            ProductExperienceTests.PumpFixtureTask(model.StartDeepRootsAsync([root]));
+            var first = model.DeepVisualSnapshot!.Files.Select(f => f.Path).ToArray();
+            Assert.AreEqual(200, first.Length); Assert.IsTrue(model.CanDeepNext);
+            ProductExperienceTests.PumpFixtureTask(model.NextDeepPageAsync());
+            var second = model.DeepVisualSnapshot!.Files.Select(f => f.Path).ToArray();
+            Assert.AreEqual(200, second.Length); Assert.AreEqual(0, first.Intersect(second).Count());
+            ProductExperienceTests.PumpFixtureTask(model.NextDeepPageAsync());
+            Assert.AreEqual(50, model.DeepVisualSnapshot!.Files.Count);
+            Assert.IsFalse(model.CanDeepNext); Assert.IsTrue(model.CanDeepPrevious);
+            model.PreviousDeepPage(); Assert.AreEqual(200, model.DeepVisualSnapshot!.Files.Count);
+            typeof(MaintenanceViewModel).GetField("_deepConsumed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, true);
+            Assert.IsFalse(model.CanDeepPrevious); Assert.IsFalse(model.CanDeepNext, "Cached page navigation cannot revive a consumed cleanup snapshot.");
+            ProductExperienceTests.PumpFixtureTask(model.StartDeepRootsAsync([root, Path.Combine(root, "nested")]));
+            StringAssert.Contains(model.DeepStatus, "Không đọc được phạm vi", "A rejected new scan must not be described as success using the old result.");
+            Assert.IsFalse(model.CanDeepPreview); Assert.IsFalse(model.CanDeepNext);
+            Assert.AreEqual(450, Directory.GetFiles(root).Length);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void FreshJournalPreservesOldStoreAndDoesNotImportOldAuthority()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        var oldRoot = Path.Combine(root, "old"); var newRoot = Path.Combine(root, "fresh");
+        try
+        {
+            using (var old = new MaintenanceJournal(oldRoot, Guid.NewGuid(), "OldAuthority", new string('A', 64)))
+            { old.Append("Started", "owned fixture"); old.Append("Completed", "old grant"); }
+            var file = Directory.GetFiles(oldRoot, "*.nxmaint").Single();
+            var hash = SHA256.HashData(File.ReadAllBytes(file));
+            MaintenanceJournal.StartFresh(oldRoot, newRoot);
+            Assert.AreEqual(1, MaintenanceJournal.Read(newRoot).Count);
+            Assert.AreEqual(0, MaintenanceJournal.ReadAuthorityAction(newRoot, "OldAuthority").Count);
+            CollectionAssert.AreEqual(hash, SHA256.HashData(File.ReadAllBytes(file)));
+            Assert.Throws<IOException>(() => MaintenanceJournal.StartFresh(oldRoot, newRoot));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
     [STATestMethod]
     public void ShellWorkspaceExposesSelectedControlsToAccessibility()
     {
@@ -70,22 +131,13 @@ public sealed class DeepStorageTests
         }
         finally { SafeCleanerTests.RemoveFixture(fixture); }
     }
-    [TestMethod]
+    [STATestMethod]
     public void DeepPageInitializesWithoutWindowResourcesOrStartingAScan()
     {
-        Exception? error = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                using var model = new MaintenanceViewModel(); var view = new DeepStorageView(model);
-                var size = new System.Windows.Size(1200, 760); view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
-                Assert.IsFalse(model.DeepRunning); Assert.AreEqual(0, model.DeepRows.Count); Assert.IsNull(model.Snapshot);
-            }
-            catch (Exception failure) { error = failure; }
-        }) { IsBackground = true };
-        thread.SetApartmentState(ApartmentState.STA); thread.Start();
-        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(5))); Assert.IsNull(error, error?.ToString());
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var view = new DeepStorageView(model);
+        var size = new System.Windows.Size(1200, 760); view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
+        Assert.IsFalse(model.DeepRunning); Assert.AreEqual(0, model.DeepRows.Count); Assert.IsNull(model.Snapshot);
     }
     [TestMethod]
     public async Task StreamingRanksAndDirectoryTotalsAreBoundedAndDoNotChangeFiles()

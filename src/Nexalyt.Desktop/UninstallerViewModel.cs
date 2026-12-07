@@ -62,7 +62,7 @@ internal sealed partial class MaintenanceViewModel
     }
     public string UninstallStatus { get; private set; } = "Chọn ứng dụng → xem trước → xác nhận gỡ → kiểm tra phần dư.";
     public string UninstallTrackedName => _uninstallBaseline is { } tracked ? "Đang theo dõi: " + tracked.App.Name : "Chưa ghi nhận ứng dụng để kiểm tra sau gỡ";
-    public string UninstallScope => _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; hết hạn sau 30 phút; có thể tiếp tục sau mở lại app trong thời hạn này. Mẫu: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp; giữ tối đa 200 tệp lớn, 10.000 mục/3 giây. Không quét toàn bộ AppData/Registry, không sao lưu dữ liệu ứng dụng.\nNguồn Registry giới hạn / thiếu quyền (tối đa 32 ví dụ):\n{string.Join('\n', b.Registrations.Where(r => r.DeepKey.Length == 0).Select(r => r.Key).Take(32))}" : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
+    public string UninstallScope => _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; hết hạn sau 30 phút; có thể tiếp tục sau mở lại app trong thời hạn này. Mẫu: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp; giữ tối đa 4.096 tệp lớn, đọc tối đa 200.000 mục trong 3 phút; có thể dừng giữa các lần đọc. Không quét toàn bộ AppData/Registry, không sao lưu dữ liệu ứng dụng.\nNguồn Registry giới hạn / thiếu quyền (tối đa 32 ví dụ):\n{string.Join('\n', b.Registrations.Where(r => r.DeepKey.Length == 0).Select(r => r.Key).Take(32))}" : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
     public string UninstallSelectedDetails => UninstallSelected is { } a ? $"{a.Name} · {a.Version}\n{a.Publisher} · {a.Source}\nInstallLocation: {(a.InstallLocation.Length == 0 ? "chưa cung cấp" : a.InstallLocation)}" : "Chọn ứng dụng để xem nguồn cài đặt.";
     public IReadOnlyList<StorageEntry> UninstallFiles => _uninstallReview?.Files ?? [];
     public IReadOnlyList<StorageEntry> UninstallFolders => _uninstallReview?.After?.Directories ?? [];
@@ -118,18 +118,26 @@ internal sealed partial class MaintenanceViewModel
     internal async Task PrepareUninstallAsync()
     {
         if (!CanUninstallPrepare || UninstallSelected is not { } app) { return; }
+        var progress = UninstallProgress();
         await UninstallWorkAsync(async token =>
         {
             var apps = StartupManager.Applications(true);
-            var baseline = await UninstallAnalysis.PrepareAsync(app, apps, token).ConfigureAwait(false);
+            var baseline = await UninstallAnalysis.PrepareAsync(app, apps, token, progress).ConfigureAwait(false);
             return (baseline, (UninstallReview?)null);
         }, prepare: true);
     }
     internal async Task ReviewUninstallAsync()
     {
         if (!CanUninstallReview || _uninstallBaseline is not { } baseline) { return; }
-        await UninstallWorkAsync(async token => (baseline, (UninstallReview?)await UninstallAnalysis.ReviewAsync(baseline, StartupManager.Applications(true), token).ConfigureAwait(false)), prepare: false);
+        var progress = UninstallProgress();
+        await UninstallWorkAsync(async token => (baseline, (UninstallReview?)await UninstallAnalysis.ReviewAsync(baseline, StartupManager.Applications(true), token, progress).ConfigureAwait(false)), prepare: false);
     }
+    private Progress<StorageScanProgress> UninstallProgress() => new(p =>
+    {
+        if (!_uninstallScanning) { return; }
+        UninstallStatus = $"Đang kiểm kê · {p.Files:N0} tệp · {MaintenanceInspection.Size(p.Bytes)} · {p.Skipped:N0} mục bỏ qua · {p.Elapsed.TotalSeconds:0}s. Có thể dừng; chưa gỡ hoặc xóa tệp.";
+        Changed(nameof(UninstallStatus));
+    });
     private async Task UninstallWorkAsync(Func<CancellationToken, Task<(UninstallBaseline, UninstallReview?)>> action, bool prepare)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; _uninstallScanning = true; SetBusy(true); UninstallNotify();

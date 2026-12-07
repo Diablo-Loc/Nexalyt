@@ -1,5 +1,45 @@
 # Nexalyt status
 
+## Advanced tools completion candidate · 07/12/2026
+
+Owner approved a fresh private maintenance journal while preserving the old
+store. The actual UI created Nexalyt.Maintenance.Recovered; the old 171 children
+and their permissions were not changed or imported as recovery authority.
+The journal blocker is cleared for the new store, not repaired retroactively.
+
+Storage now reads additional bounded groups (20 × 200 retained files); each group
+re-reads current metadata, is not a snapshot and must not be summed with earlier
+group totals. A failed new scan cannot re-authorize or describe stale results as
+success. Uninstall before/after observation now uses 3 minutes / 200,000 entries /
+4,096 retained files with progress and cancellation. Private multipart checkpoints
+retain up to 2 MiB and reject incomplete latest generations rather than falling
+back to older deletion evidence. Generic journal history remains newest-first.
+
+Small-window storage gives results priority over secondary charts. Uninstaller
+columns adapt while details retain full metadata. Actual 1153×733 UI inspection
+confirmed accessible results/actions and normal close. Shared HKCU uninstall
+view is read once; HKLM 32/64 remains separate. The actual inventory now shows
+366 Win32 rows rather than duplicate shared HKCU entries. Individual supported
+service changes no longer require the Expert profile; all existing policy,
+identity, dependency, confirmation, journal and UAC guards remain. WinUtil keeps
+all upstream functions, fits its authored canvas to the finite viewport, retains
+inner scrolling and exposes its own scope/log/Undo limitations.
+
+Final code: focused07 61/61, focused10 22/22; broad11 in two fresh processes passed
+18 + 1,517 = 1,535 tests, with zero failed/skipped within the explicitly safe
+selection. Excludes the real power-plan mutation and six outside-scope WPF cases;
+not an all-tests claim. Doctor, repository (451 files), tooling/native boundary
+and 27 packaging regressions pass. No new native binding/dependency or guard
+bypass. Earlier failed focused runs are retained and not reported as passes.
+
+Not yet a full runtime sign-off: protected installed UI still needs the reviewed
+candidate update, backup and hash verification. Fresh owned service/task and fake
+uninstaller fixtures are prepared but have not run. Existing Windows services,
+tasks, apps and user files were not changed; no WinUtil tweak executed. No merge,
+push or release. Concrete review, receipts and bounded runtime plan:
+artifacts/advanced-completion-20261207-01/REVIEW.md.
+
+
 ## Advanced tools runtime audit and accessibility correction · 07/12/2026
 
 Actual UI review exposed missing selected-workspace automation descendants in

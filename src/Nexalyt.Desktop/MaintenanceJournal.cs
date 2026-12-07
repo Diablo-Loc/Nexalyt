@@ -11,7 +11,20 @@ namespace Nexalyt.Desktop;
 // One append-only, account-protected file per consented operation. No key or arbitrary executable/command is stored.
 internal sealed class MaintenanceJournal : IDisposable
 {
-    internal static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nexalyt.Maintenance");
+    internal static string LegacyRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nexalyt.Maintenance");
+    internal static string RecoveryRoot => LegacyRoot + ".Recovered";
+    internal static string DefaultRoot => Directory.Exists(RecoveryRoot) ? RecoveryRoot : LegacyRoot;
+    // Explicitly consented new authority. Old files/ACLs are never changed or
+    // imported as grants: an unsafe old store may be missing newer revocations.
+    internal static void StartFresh(string oldRoot, string newRoot)
+    {
+        if (Path.GetFullPath(oldRoot).Equals(Path.GetFullPath(newRoot), StringComparison.OrdinalIgnoreCase) ||
+            Directory.Exists(newRoot) || File.Exists(newRoot)) { throw new IOException("FreshJournalDestinationExists"); }
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(oldRoot))));
+        using var journal = new MaintenanceJournal(newRoot, Guid.NewGuid(), "Khởi tạo nhật ký an toàn", fingerprint);
+        journal.Append("Started", "Chủ máy xác nhận bắt đầu nhật ký mới; không sửa hoặc xóa nhật ký cũ.");
+        journal.Append("Completed", "Nhật ký mới có quyền riêng theo tài khoản. Dữ liệu cũ giữ nguyên, không nhập quyền thao tác/khôi phục cũ. Các thay đổi mới cần xác nhận mới.");
+    }
     private static readonly byte[] Entropy = "Nexalyt.Maintenance.Journal/v1"u8.ToArray();
     internal sealed record Entry(int Version, long Sequence, string Previous, Guid Operation, DateTimeOffset At, long Tick,
         string Action, string State, string Evidence, string Fingerprint);
@@ -150,6 +163,11 @@ internal sealed class MaintenanceJournal : IDisposable
                 final ? last!.Evidence : "Nhật ký bị gián đoạn/không xác minh được; tác động có thể đã xảy ra. Không tự chạy lại và không có Undo. " + (last?.Evidence ?? "")));
         }
         if (selectedOperation.HasValue) { return rows.ToArray(); } // Exact receipts retain verified append order, independent of wall-clock changes.
+        if (records)
+        {
+            if (rows.Count > 8192) { throw new IOException("JournalRecordReadQuota"); }
+            return rows.OrderByDescending(row => row.At).ToArray(); // Preserve newest-first consumers without truncating multipart checkpoints.
+        }
         return rows.Where(row => action is null || row.Action == action)
             .Select(row => action is null && row.Action == AutoMaintenance.RecommendedAction && row.State == "Completed" ? row with { Evidence = AutoMaintenance.RecommendedDescription(row.Evidence) } : row)
             .Select(row => action is null && row.Action == AutoMaintenance.ProfileAction && row.State == "Completed" ? row with { Evidence = AutoMaintenance.ProfileDescription(row.Evidence) } : action is null && row.Action == UninstallCheckpoints.Action && row.State == "Completed" ? row with { Evidence = UninstallCheckpoints.Summary(row.Evidence) } : row).Select(row => action is null && row.Action == MaintenanceFollowups.Action && row.State == "Completed" ? MaintenanceFollowups.HistoryRow(row) : row).OrderByDescending(r => r.At).Take(action is null ? 100 : 1000).ToArray();

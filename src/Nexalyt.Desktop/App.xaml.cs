@@ -100,8 +100,15 @@ public partial class App : Application
         if (e.Args is ["--advanced-service-trial", var advancedServiceTrialId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            try { await ServiceMaintenanceHelper.AdvancedTrialAsync(advancedServiceTrialId); Shutdown(0); }
+            try
+            {
+                if (!Guid.TryParseExact(advancedServiceTrialId, "N", out _)) { throw new IOException("OwnedTrialIdRequired"); }
+                await AdministrationSession.ConnectAsync();
+                if (!AdministrationSession.Ready) { throw new IOException("OwnedTrialAdministrationUnavailable"); }
+                await ServiceMaintenanceHelper.AdvancedTrialAsync(advancedServiceTrialId); Shutdown(0);
+            }
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            finally { AdministrationSession.Close(); }
             return;
         }
         if (e.Args is ["--service-profile-trial", var profileTrialId])

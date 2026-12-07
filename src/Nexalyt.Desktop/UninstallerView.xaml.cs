@@ -40,7 +40,7 @@ public partial class UninstallerView : UserControl
     {
         if (AppDetailColumn is null || sender is not Grid grid) { return; }
         AppDetailColumn.Width = new GridLength(grid.ActualWidth < 950 ? 275 : 320);
-        if (UninstallerViewTable1.Columns.Count > 3) { UninstallerViewTable1.Columns[3].Visibility = grid.ActualWidth < 1050 ? Visibility.Collapsed : Visibility.Visible; }
+        if (UninstallerViewTable1.Columns.Count > 3) { UninstallerViewTable1.Columns[3].Visibility = grid.ActualWidth < 1050 ? Visibility.Collapsed : Visibility.Visible; UninstallerViewTable1.Columns[2].Visibility = grid.ActualWidth < 820 ? Visibility.Collapsed : Visibility.Visible; UninstallerViewTable1.Columns[1].Visibility = grid.ActualWidth < 650 ? Visibility.Collapsed : Visibility.Visible; }
     }
     private void ShowApps(object sender, RoutedEventArgs args) { ApplicationsPane.Visibility = Visibility.Visible; ResiduePane.Visibility = Visibility.Collapsed; ApplicationsChoice.IsChecked = true; }
     private void ShowResidue(object sender, RoutedEventArgs args) { ApplicationsPane.Visibility = Visibility.Collapsed; ResiduePane.Visibility = Visibility.Visible; ResidueChoice.IsChecked = true; }

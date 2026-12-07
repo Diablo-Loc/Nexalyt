@@ -7,6 +7,18 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class ServicesAutorunsTests
 {
+    [STATestMethod]
+    public void SupportedIndividualActionDoesNotRequireAnExpertProfile()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel();
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => [Owned]));
+        model.ServiceSelected = model.Services.Single();
+        model.ServiceMode = model.ServiceModes.Single(mode => mode.Value == 4);
+        Assert.AreEqual("Cân bằng", model.ServiceProfile);
+        Assert.IsTrue(model.CanServiceChange);
+        Assert.IsNotNull(model.PreviewService());
+    }
     [TestMethod]
     public void ProfilesOrderOnlySelectedStopsAndRejectChangedOrUnselectedDependents()
     {

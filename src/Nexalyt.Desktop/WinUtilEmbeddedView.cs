@@ -16,7 +16,7 @@ namespace Nexalyt.Desktop;
 internal sealed class WinUtilEmbeddedView : UserControl
 {
     internal const string Version = "26.11.13";
-    internal const string ScriptHash = "030B9E3167FBC7270746D0D19DE8621CD24A4BC4FC59A69640E74CC9C69379F4";
+    internal const string ScriptHash = "FB8B30EA86C5995A31D99F0F77D1CC513C99E1948B8E7AE984FF40BBD9AC2706";
     private readonly MaintenanceViewModel _model;
     private readonly Grid _surface = new();
     private readonly StackPanel _welcome = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 960, Margin = new Thickness(20) };
@@ -46,6 +46,15 @@ internal sealed class WinUtilEmbeddedView : UserControl
         _welcome.Children.Add(_retry);
         _welcome.Children.Add(new TextBlock { Text = "Chris Titus Tech · WinUtil " + Version + " · MIT", Foreground = (Brush)FindResource("Maintenance.Muted"), FontSize = 11, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 20, 0, 0) });
         _surface.Children.Add(_welcome);
+        _surface.RowDefinitions.Add(new RowDefinition());
+        _surface.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var notes = new DockPanel { Margin = new Thickness(0, 7, 0, 0) };
+        var logs = new Button { Content = "Phạm vi & nhật ký", Style = (Style)FindResource("Maintenance.Button"), Padding = new Thickness(12, 5, 12, 5) };
+        DockPanel.SetDock(logs, Dock.Right);
+        logs.Click += (_, _) => ShowScopeAndLog();
+        notes.Children.Add(logs);
+        notes.Children.Add(new TextBlock { Text = "WinUtil · chọn từng thao tác. Nhật ký và Undo riêng của công cụ.", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("Maintenance.Muted"), FontSize = 11, Margin = new Thickness(0, 0, 12, 0) });
+        Grid.SetRow(notes, 1); _surface.Children.Add(notes);
         Content = _surface;
         _retry.Click += async (_, _) => await OpenAsync();
         Loaded += (_, _) => { _model.PropertyChanged -= ModelChanged; _model.PropertyChanged += ModelChanged; OnVisible(this, EventArgs.Empty); };
@@ -88,6 +97,34 @@ internal sealed class WinUtilEmbeddedView : UserControl
     }
 
     internal string SessionStatus => _status.Text;
+
+    private void ShowScopeAndLog()
+    {
+        var text = "Install / AppX: cài, cập nhật hoặc gỡ ứng dụng; dữ liệu ứng dụng có thể bị ảnh hưởng.\nTweaks / Config / Updates: thay đổi cấu hình, dịch vụ hoặc chính sách; một số thao tác cần khởi động lại.\nWin11 Creator: sửa bộ cài ISO được chọn, không làm mới Windows đang chạy.\n\nNexalyt giữ đầy đủ thao tác WinUtil. Chọn theo mục tiêu; không chạy mọi preset cùng lúc. Dọn dẹp, Gỡ ứng dụng và Dịch vụ của Nexalyt có luồng xác nhận/kiểm chứng riêng.\n\nUndo / Restore Defaults có thể đưa về mặc định, không bảo đảm khôi phục mọi giá trị trước đó. Không xem việc đóng phiên hay mã thoát 0 là bằng chứng mọi tác vụ đã thành công.\n\nNhật ký WinUtil gần nhất:\n";
+        try
+        {
+            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinUtil", "logs");
+            var folder = new DirectoryInfo(root);
+            if (!folder.Exists || (folder.Attributes & FileAttributes.ReparsePoint) != 0) { text += "Chưa có nhật ký đọc được."; }
+            else
+            {
+                var file = folder.EnumerateFiles("*.log", SearchOption.TopDirectoryOnly).Take(1000).Where(file => (file.Attributes & FileAttributes.ReparsePoint) == 0).MaxBy(file => file.LastWriteTimeUtc);
+                if (file is null) { text += "Chưa có nhật ký đọc được."; }
+                else
+                {
+                    using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    using var reader = new StreamReader(input, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                    var chars = new char[128 * 1024]; var count = reader.ReadBlock(chars, 0, chars.Length);
+                    text += file.Name + "\n" + new string(chars, 0, count) + (reader.Peek() >= 0 ? "\n[Đã đạt giới hạn hiển thị 128K ký tự]" : "");
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { text += "Không đọc được nhật ký; không suy ra tác vụ thành công."; }
+        var background = new SolidColorBrush(Color.FromRgb(12, 27, 43));
+        var body = new TextBox { Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(16), Background = background, Foreground = Brushes.LightSteelBlue, BorderThickness = new Thickness(0) };
+        var dialog = new Window { Title = "WinUtil · phạm vi và nhật ký", Owner = Window.GetWindow(this), Width = 740, Height = 540, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = body, ShowInTaskbar = false, Background = background, FontFamily = new FontFamily("Segoe UI"), FontSize = 13 };
+        dialog.ShowDialog();
+    }
     internal async Task ObserveSessionAsync(Process child, WinUtilWindowHost host)
     {
         _status.Text = "Đang khởi tạo WinUtil…";

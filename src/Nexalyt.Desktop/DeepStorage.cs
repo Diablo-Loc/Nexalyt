@@ -84,9 +84,9 @@ internal static class DeepStorage
         public void Dispose() => Items.Dispose();
     }
     internal static Task<StorageScanResult> ScanAsync(IReadOnlyList<string> roots, TimeSpan budget, IProgress<StorageScanProgress>? progress,
-        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null) => Task.Run(async () =>
+        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null, int retainedFiles = TopLimit) => Task.Run(async () =>
     {
-        if (roots.Count is < 1 or > 26 || budget < TimeSpan.FromMilliseconds(1) || budget > TimeSpan.FromMinutes(30) || entryLimit is < 1 or > EntryLimit) { throw new IOException("InvalidScanScope"); }
+        if (roots.Count is < 1 or > 26 || budget < TimeSpan.FromMilliseconds(1) || budget > TimeSpan.FromMinutes(30) || entryLimit is < 1 or > EntryLimit || retainedFiles is < 1 or > 4096) { throw new IOException("InvalidScanScope"); }
         var scope = roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         for (var i = 0; i < scope.Length; i++)
         {
@@ -100,7 +100,7 @@ internal static class DeepStorage
         var clock = Stopwatch.StartNew(); var nextProgress = TimeSpan.Zero;
         long entries = 0, files = 0, bytes = 0, skipped = 0; var partial = false; var cancelled = false; var limit = "";
         var gaps = new List<string>(); var topFiles = new PriorityQueue<StorageEntry, long>(); var topDirectories = new PriorityQueue<StorageEntry, long>();
-        static void Rank(PriorityQueue<StorageEntry, long> queue, StorageEntry entry) { queue.Enqueue(entry, entry.Bytes); if (queue.Count > TopLimit) { queue.Dequeue(); } }
+        static void Rank(PriorityQueue<StorageEntry, long> queue, StorageEntry entry, int maximum = TopLimit) { queue.Enqueue(entry, entry.Bytes); if (queue.Count > maximum) { queue.Dequeue(); } }
         void Gap(string path, string reason) { skipped++; partial = true; if (gaps.Count < 32) { gaps.Add(path + " · " + reason); } }
         foreach (var root in scope)
         {
@@ -148,7 +148,7 @@ internal static class DeepStorage
                             var length = file.Length; if (length < 0) { throw new IOException("InvalidLength"); }
                             var modified = new DateTimeOffset(file.LastWriteTimeUtc); files++; bytes = checked(bytes + length); frame.Bytes = checked(frame.Bytes + length);
                             // Filtering changes only the retained sample; inventory totals still include all observed files.
-                            if ((retainFile is null || retainFile(file.FullName, length, modified)) && (topFiles.Count < TopLimit || topFiles.TryPeek(out _, out var smallest) && length > smallest)) { Rank(topFiles, new(file.FullName, false, length, modified, Classify(file.FullName, false, attributes, modified, DateTimeOffset.UtcNow))); }
+                            if ((retainFile is null || retainFile(file.FullName, length, modified)) && (topFiles.Count < retainedFiles || topFiles.TryPeek(out _, out var smallest) && length > smallest)) { Rank(topFiles, new(file.FullName, false, length, modified, Classify(file.FullName, false, attributes, modified, DateTimeOffset.UtcNow)), retainedFiles); }
                         }
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)

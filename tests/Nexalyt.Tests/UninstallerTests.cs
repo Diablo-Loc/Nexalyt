@@ -7,6 +7,29 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class UninstallerTests
 {
+    [TestMethod]
+    public async Task LargeCheckpointSurvivesRestartAndMissingPartNeverFallsBack()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var app = App(root);
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            UninstallCheckpoints.Save(baseline, ledger);
+            var oldFiles = Directory.GetFiles(ledger, "*.nxmaint").ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var files = Enumerable.Range(0, 1500).Select(i => new StorageEntry(Path.Combine(root, "data-" + i + "-" + new string('x', 90) + ".bin"), false, i, baseline.At, new("Review", "fixture", true))).ToArray();
+            var larger = baseline with { Before = new StorageScanResult(baseline.At, [root], files, [], files.Length, files.Length, files.Sum(f => f.Bytes), 0, false, false, "", TimeSpan.Zero, []) };
+            var saved = UninstallCheckpoints.Save(larger, ledger);
+            Assert.AreEqual(1500, saved.Before!.Files.Count);
+            Assert.AreEqual(1500, UninstallCheckpoints.Load(ledger)!.Before!.Files.Count);
+            var parts = Directory.GetFiles(ledger, "*.nxmaint").Where(path => !oldFiles.Contains(path)).ToArray();
+            Assert.IsTrue(parts.Length > 1, "The checkpoint must cross a journal-file boundary.");
+            File.Delete(parts[0]);
+            try { Assert.IsNull(UninstallCheckpoints.Load(ledger)); }
+            catch (IOException) { /* Missing owned fixture part fails closed, never returns an older baseline. */ }
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
     private static InstalledApplication App(string root, string id = "fixture") => new("Owned Trial", "1", "Fixture", "Supplied fixture") { EntryId = id, InstallLocation = root };
     [TestMethod]
     public async Task ProtectedCheckpointReloadsMetadataAndRevalidatesChangedFiles()
@@ -35,7 +58,7 @@ public sealed class UninstallerTests
             var largerRegistry = Enumerable.Range(0, 200).Select(index => new AppRegistration("Supplied " + index, "") { RawValue = new string('x', 1500) }).ToArray();
             UninstallCheckpoints.Save(larger with { Registrations = largerRegistry }, ledger);
             var reduced = UninstallCheckpoints.Load(ledger)!;
-            Assert.IsTrue(reduced.Registrations.Count < 200); StringAssert.Contains(reduced.ScopeNote, "rút gọn");
+            Assert.AreEqual(200, reduced.Registrations.Count, "Multipart checkpoints retain this registry evidence instead of reducing it to fit one file.");
             UninstallCheckpoints.Save(before with { At = DateTimeOffset.UtcNow.AddMinutes(-31) }, ledger);
             Assert.IsNull(UninstallCheckpoints.Load(ledger));
         }
