@@ -12,6 +12,37 @@ public sealed class WinUtilEmbeddingTests
 {
     private static string DirectoryPath => Path.Combine(ConfigurationValidationTests.FindRoot(), "src", "Nexalyt.Desktop", "ThirdParty", "WinUtil");
 
+    [STATestMethod]
+    public void RestoredShellSeparatesFooterFromNavigationAndKeepsWinUtilHeaderCompact()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var resources = (ResourceDictionary)Application.LoadComponent(new Uri("/Nexalyt;component/Themes/Dashboard.xaml", UriKind.Relative));
+        var tabs = new System.Windows.Controls.TabControl { Style = (Style)resources["Nexalyt.Navigation"] };
+        tabs.Resources.MergedDictionaries.Add(resources);
+        for (var index = 0; index < 16; index++)
+        {
+            tabs.Items.Add(new System.Windows.Controls.TabItem { Header = "Fixture navigation " + index,
+                Style = (Style)resources["Nexalyt.NavigationTab"], Content = new System.Windows.Controls.Grid() });
+        }
+        using var model = new MaintenanceViewModel();
+        var view = new DeepStorageView(model);
+        view.ShowTool(3);
+        foreach (var frame in new[] { new Size(560, 420), new Size(900, 600), new Size(1200, 720), new Size(1920, 1080) })
+        {
+            tabs.Measure(frame); tabs.Arrange(new Rect(frame)); tabs.UpdateLayout();
+            var navigation = (System.Windows.Controls.ScrollViewer)tabs.Template.FindName("NavigationScroll", tabs);
+            var footer = (FrameworkElement)tabs.Template.FindName("NavigationDecor", tabs);
+            var navEnd = navigation.TranslatePoint(new Point(0, navigation.ActualHeight), tabs).Y;
+            var footerStart = footer.TranslatePoint(new Point(), tabs).Y;
+            Assert.IsTrue(navEnd <= footerStart + 1, "Footer must have its own layout row, never paint behind menu entries.");
+            Assert.IsTrue(navigation.ViewportHeight > 0);
+            view.Measure(frame); view.Arrange(new Rect(frame)); view.UpdateLayout();
+            var host = (FrameworkElement)view.FindName("TuningHost");
+            Assert.IsTrue(host.TranslatePoint(new Point(), view).Y <= 75, "WinUtil must not lose a second header row to duplicate maintenance links.");
+        }
+        Assert.IsFalse(model.IsWorking, "This fixture never shows a Window, starts WinUtil or requests UAC.");
+    }
+
     [TestMethod]
     public void CompiledAdapterRetainsTheEntirePinnedUpstreamAfterRemovingOnlyEmbeddingPatches()
     {

@@ -132,10 +132,24 @@ function ConvertTo-NexalytWinUtilXaml {
     foreach ($style in $document.SelectNodes('//p:Window.Resources/p:Style[@TargetType="Button" or @x:Key="TabToggleButton"]',$ns)) {
         $toggle = $style.GetAttribute('Key','http://schemas.microsoft.com/winfx/2006/xaml') -eq 'TabToggleButton'
         $target = if ($toggle) { 'ToggleButton' } else { 'Button' }
+        if (-not $toggle) {
+            # Padding and scaled text determine height. A fixed row height clips
+            # update-profile buttons whose local Padding is larger than the default.
+            $height = $style.SelectSingleNode('p:Setter[@Property="Height"]',$ns)
+            if ($height) { $height.SetAttribute('Value','Auto') }
+            $minimum = $document.CreateElement('Setter',$style.NamespaceURI)
+            $minimum.SetAttribute('Property','MinHeight'); $minimum.SetAttribute('Value','32')
+            [void]$style.PrependChild($minimum)
+            if ($style.GetAttribute('Key','http://schemas.microsoft.com/winfx/2006/xaml') -eq 'SearchBarClearButtonStyle') {
+                $width = $document.CreateElement('Setter',$style.NamespaceURI)
+                $width.SetAttribute('Property','MinWidth'); $width.SetAttribute('Value','24')
+                [void]$style.PrependChild($width)
+            }
+        }
         $checked = if ($toggle) { '<Trigger Property="IsChecked" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource ButtonBackgroundSelectedColor}"/><Setter TargetName="Frame" Property="BorderBrush" Value="#6BD5D9"/></Trigger>' } else { '' }
         $fragment = $document.CreateDocumentFragment()
         $fragment.InnerXml = @"
-<Setter xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Property="Template"><Setter.Value><ControlTemplate TargetType="$target"><Border Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource BorderColor}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,0"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource ButtonBackgroundMouseoverColor}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#DCF0FF"/><Setter TargetName="Frame" Property="BorderThickness" Value="2"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".78"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".4"/></Trigger>$checked</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+<Setter xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Property="Template"><Setter.Value><ControlTemplate TargetType="$target"><Border Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource BorderColor}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource ButtonBackgroundMouseoverColor}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#DCF0FF"/><Setter TargetName="Frame" Property="BorderThickness" Value="2"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".78"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".4"/></Trigger>$checked</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
 "@
         $old = $style.SelectSingleNode('p:Setter[@Property="Template"]',$ns)
         if ($old) { [void]$style.ReplaceChild($fragment.FirstChild,$old) }
@@ -193,10 +207,38 @@ function Initialize-NexalytClientSurface {
     $scroll.VerticalScrollBarVisibility = [Windows.Controls.ScrollBarVisibility]::Auto
     $scroll.CanContentScroll = $false
     $scroll.SetResourceReference([Windows.Controls.Control]::BackgroundProperty,'MainBackgroundColor')
+    # The upstream scrollbar template rotates a fixed-width track. Use a local
+    # orientation-aware template so narrow-window access remains visibly usable.
+    $barStyle = [Windows.Markup.XamlReader]::Parse(@'
+<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="{x:Type ScrollBar}">
+ <Setter Property="Width" Value="12"/><Setter Property="Height" Value="Auto"/><Setter Property="Background" Value="#0B1524"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type ScrollBar}">
+  <Grid Background="{TemplateBinding Background}"><Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}" Value="{Binding Value,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+   <Track.DecreaseRepeatButton><RepeatButton x:Name="Before" Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+   <Track.Thumb><Thumb x:Name="Grip" MinHeight="24" Background="#557A96"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{TemplateBinding Background}" CornerRadius="5" Margin="2"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+   <Track.IncreaseRepeatButton><RepeatButton x:Name="After" Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+  </Track></Grid>
+  <ControlTemplate.Triggers>
+   <Trigger Property="Orientation" Value="Horizontal"><Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/><Setter TargetName="Grip" Property="MinHeight" Value="0"/><Setter TargetName="Grip" Property="MinWidth" Value="24"/><Setter TargetName="Before" Property="Command" Value="{x:Static ScrollBar.PageLeftCommand}"/><Setter TargetName="After" Property="Command" Value="{x:Static ScrollBar.PageRightCommand}"/></Trigger>
+   <Trigger SourceName="Grip" Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="#79BDC5"/></Trigger>
+   <Trigger SourceName="Grip" Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Background" Value="#6BD5D9"/></Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate></Setter.Value></Setter>
+ <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="12"/></Trigger></Style.Triggers>
+</Style>
+'@)
+    $scroll.Resources.Add([Windows.Controls.Primitives.ScrollBar],$barStyle)
     $Window.Content = $null
     $scroll.Content = $sync.NexalytCanvas
     $Window.Content = $scroll
     $sync.NexalytClientScroll = $scroll
+    $tabs = $Window.FindName('WPFTabNav')
+    if ($tabs) {
+        $tabs.Add_SelectionChanged({
+            param($sender,$eventArgs)
+            if ([object]::ReferenceEquals($sender,$eventArgs.OriginalSource)) { $sync.NexalytClientScroll.ScrollToHome() }
+        })
+    }
 }
 
 function Set-NexalytCanvasSize {

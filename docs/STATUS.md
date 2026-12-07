@@ -1,5 +1,48 @@
 # Nexalyt status
 
+## Compact window polish and maximized startup · 07/12/2026
+
+Owner approves opening maximized by default while preserving a usable restored
+window. App startup now sets MainWindow.WindowState to Maximized; saved dimensions
+still serve the Restore size. This is normal maximization, not F11 fullscreen,
+and does not change the display configuration. Constructor-only/offscreen tests
+still create unshown normal windows; no startup/UAC trial is performed here.
+
+WinUtil buttons now use content-driven height plus a 32-DIP minimum so local
+Padding=10 on update-profile actions cannot clip their text. Tiny clear/icon
+controls retain usable width. The outer viewport uses an orientation-aware
+12-DIP scrollbar with a nonzero thumb instead of the upstream rotated fixed-width
+track. Switching the actual main WinUtil tab resets the outer scroll to Home;
+bubbled selection events inside a page do not reset its scroll. Original
+operational controls, functions, catalogs, presets and handlers remain intact.
+
+The Nexalyt navigation footer now owns a separate 64-DIP row instead of painting
+behind scrolling menu entries. WinUtil hides duplicate maintenance/history hero
+shortcuts to retain content height at narrow widths; those destinations remain
+in the main navigation. Activity status in the caption sizes to its text instead
+of squeezing a label into an icon-sized button. Other page workflows and guards
+are unchanged.
+
+Build03: zero warnings/errors. The strengthened supplied-data presentation fixture
+passes 336 viewport/tab combinations and now checks visible scroll thumbs and
+vertical bounds of all presented button labels, including the authored Updates
+and ISO surfaces. The unshown restored-shell fixture checks footer/menu separation
+and compact WinUtil header at 560x420, 900x600, 1200x720 and 1920x1080. Its first
+attempt exposed test-only relative resource URI initialization; Application.LoadComponent
+fixed the fixture and its isolated check passes. Focus02 passed the other 11 cases;
+final safe broad results are recorded below.
+
+Final safe broad Build03: 1521/1521 passed in
+artifacts/test-results/winutil-compact-full03.trx, with the same explicit
+exclusions for real Power Plan mutation and six visible-window methods (one
+has two data rows). This includes the restored-shell case and all WinUtil
+cases. No tests were silently skipped and no Windows executors were admitted.
+The new review directory has 13 files verified against the tested output. All fixture windows are unshown or
+owned hidden native parents; no Computer Use, UAC, real WinUtil operations, Windows
+settings change, merge, push or publication. Interactive elevated resize/multi-
+monitor qualification remains outstanding.
+
+
 ## WinUtil child origin and screen coverage correction · 07/12/2026
 
 The owner screenshot exposed a gap in the prior qualification: size and DPI

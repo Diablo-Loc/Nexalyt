@@ -199,6 +199,7 @@ public partial class App : Application
         if (product) { LiveChartPreferences.Attach(model.LiveTrend); }
         var window = new MainWindow(model, developmentLab: lab is not null)
         {
+            WindowState = WindowState.Maximized,
             EnablePortableSensors = defaultProductLaunch && lab is not null,
             WriteOverviewEvidence = evidence && integrated && lab is not null,
             IntelUhdDeployment = lab?.IntelUhdDeployment,

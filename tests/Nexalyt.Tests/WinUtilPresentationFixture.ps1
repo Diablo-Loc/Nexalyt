@@ -64,6 +64,13 @@ try {
     }
     [void]$window.FindName('appspanel').Children.Add($panel)
     $viewportCount = 0
+    function Get-VisualDescendants {
+        param([Windows.DependencyObject]$Root)
+        $Root
+        for ($index=0; $index -lt [Windows.Media.VisualTreeHelper]::GetChildrenCount($Root); $index++) {
+            Get-VisualDescendants ([Windows.Media.VisualTreeHelper]::GetChild($Root,$index))
+        }
+    }
     foreach ($pixels in @(@(800,600),@(3840,2160),@(1280,720),@(1366,768),@(1920,1080),@(2560,1440),@(3440,1440),@(1080,1920))) {
     foreach ($scale in @(1.0,1.25,1.5,1.75,2.0,2.5,3.0)) {
         $frame = [Windows.Size]::new($pixels[0]/$scale,$pixels[1]/$scale)
@@ -76,6 +83,20 @@ try {
             if ($visual.ViewportWidth -gt $frame.Width + 1 -or $visual.ViewportHeight -gt $frame.Height + 1) { throw 'Native viewport exceeds available frame.' }
             if ($frame.Width -lt $sync.NexalytCanvasMinimumWidth -and $visual.ScrollableWidth -le 0) { throw 'Narrow viewport has no horizontal access to remaining controls.' }
             if ($frame.Height -lt $sync.NexalytCanvasMinimumHeight -and $visual.ScrollableHeight -le 0) { throw 'Short viewport has no vertical access to remaining controls.' }
+            foreach ($axis in @('Horizontal','Vertical')) {
+                $bar = $visual.Template.FindName("PART_${axis}ScrollBar",$visual)
+                if ($bar -and $bar.Visibility -eq 'Visible') {
+                    if ($bar.ActualWidth -lt 10 -or $bar.ActualHeight -lt 10) { throw "Unusable $axis scrollbar" }
+                    $track = $bar.Template.FindName('PART_Track',$bar)
+                    if (-not $track -or $track.Thumb.ActualWidth -le 0 -or $track.Thumb.ActualHeight -le 0) { throw "Missing $axis scroll thumb" }
+                }
+            }
+            foreach ($button in @(Get-VisualDescendants $tabs | Where-Object { $_ -is [Windows.Controls.Button] -and $_.ActualHeight -gt 0 })) {
+                foreach ($label in @(Get-VisualDescendants $button | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.Text.Length -gt 0 -and $_.ActualHeight -gt 0 })) {
+                    $position = $label.TranslatePoint([Windows.Point]::new(0,0),$button)
+                    if ($position.Y -lt -1 -or $position.Y + $label.ActualHeight -gt $button.ActualHeight + 1) { throw "Button label is clipped: $($button.Name) / $($label.Text)" }
+                }
+            }
             foreach ($button in $window.FindName('NavDockPanel').Children) {
                 if ($button -is [Windows.Controls.Primitives.ToggleButton] -and $button.Content -is [Windows.Controls.TextBlock]) {
                     $label = $button.Content
