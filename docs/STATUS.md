@@ -1548,3 +1548,12 @@ the pending final-review status above. See [completion handoff](PHASE05-HANDOFF.
 and [roadmap](ROADMAP.md). Existing Phase01–04 tags remain unchanged; no push.
 Next active work returns to Phase04 maintenance depth, with existing consent and
 safety boundaries. This does not start Phase06 or grant real system mutations.
+
+Local installation follow-up: source checkpoint `30005a5` was published as local
+`1.0.1-rc.23` and applied with the existing reviewed ten-entry UI/manifest update
+plan. Previous bytes are retained under the exact update-backups ID. The complete
+installed manifest was independently hash-checked; collector/sensor/gaming payloads
+were preserved and no product/collector was launched. Installed UI DLL SHA256:
+`5CCA83E6295BD554BD64CC6D577DC3B096C3193065CAB4C77FD79ACD093765A1`.
+The owned app trial remains backend-only; installed visual interaction and the
+full installed vendor-uninstall/cleanup UI path are not claimed tested.
