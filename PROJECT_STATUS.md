@@ -1,5 +1,34 @@
 # Nexalyt — current progress
 
+## Detailed map, pre-scan chooser and CPU work reduction · 08/12/2026
+
+The owner rejected rc.16's coarse immediate-child map and empty pre-scan view,
+and supplied a CpuBudgetExceeded incident (three adjacent intervals above 2%,
+UI-process CPU dominant; no memory-budget failure). Current changes retain the
+2-percent/three-interval/350-MiB guards and the existing deletion boundary.
+
+A bounded descendant-file map now groups unshown files by extension with exact
+observed-byte accounting. Group tiles cannot authorize deletion. One retained
+WPF drawing replaces thousands of interactive/styled elements; hit testing and
+keyboard selection use that same geometry. The pre-scan state offers only source
+selection, Scan and folder choice, switching to results afterward; assessment
+badges distinguish protected entries, Temp candidates and user choice.
+
+Session-only directory checkpoints and a bounded last-page/map cache avoid
+unrelated full-index reads. Non-contiguous append invalidates the range shortcut.
+Only retained file rows receive deletion-policy assessment; scan/query work yields
+against measured CPU of the current process rather than arbitrary I/O waiting.
+Guard-triggered cancellation is reported as ResourceGuard, not a reader failure.
+
+Verification so far: focused 31/31 and ReleaseReview 1564/1564, no skips;
+repository/tooling/native-boundary/website and packaging 27 passed, zero build
+warnings/errors. New regressions verify two branch records instead of >3000,
+cache invalidation, a >200-cell descendant map with exact area/bytes, landing
+accessibility and existing selected-file/folder consent behavior. Installed
+captures, own-process CPU observation and combined Live qualification remain
+pending for the new build; do not claim the supplied incident is fully resolved.
+
+
 ## Direct-action tree · installed rc.16 qualification · 08/12/2026
 
 Installed 1.0.1-rc.16+f60a629d62242a40072d248d6d3e3a055cdc31d2;

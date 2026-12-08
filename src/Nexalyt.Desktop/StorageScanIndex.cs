@@ -10,6 +10,7 @@ internal sealed class StorageIndexLimitException() : IOException("StorageIndexQu
 internal sealed record StorageIndexPage(IReadOnlyList<StorageEntry> Files, long Matches, bool HasMore)
 {
     internal IReadOnlyList<StorageEntry> MapRows { get; init; } = [];
+    internal IReadOnlyList<StorageMapNode> MapNodes { get; init; } = [];
     internal long ObservedBytes { get; init; }
     internal long ObservedFiles { get; init; }
 }
@@ -31,6 +32,46 @@ internal sealed class StorageScanIndex : IDisposable
     private bool _appendMode = true;
     private string _previousPath = "";
     private string[] _roots = [];
+    private sealed class DirectorySpan(string path, string previous, long offset, long record)
+    {
+        internal readonly string Path = path, Prefix = path.TrimEnd('\\') + "\\", Previous = previous;
+        internal readonly long Offset = offset, Record = record;
+        internal long? End;
+    }
+    private readonly Dictionary<string, DirectorySpan> _spans = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Stack<DirectorySpan> _openSpans = new();
+    private readonly HashSet<string> _nonContiguous = new(StringComparer.OrdinalIgnoreCase);
+    private string _lastDirectory = "";
+    private long _deepSpanBytes, _shallowSpanBytes;
+    internal long LastReadRecords { get; private set; }
+    private (string? Folder, int Order, string? Anchor, long Records, string Roots, StorageIndexPage Page)? _browseCache;
+    private (string? Folder, long Records, string Roots, IReadOnlyList<StorageMapNode> Nodes)? _mapCache;
+    private void Checkpoint(string path, bool directory)
+    {
+        var slash = path.LastIndexOf('\\');
+        if (slash > 1 && !path.AsSpan(0, slash).Equals(_lastDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastDirectory = path[..slash];
+            for (var parent = _lastDirectory; parent.Length >= 3; parent = Path.GetDirectoryName(parent) ?? "")
+            {
+                if (_spans.TryGetValue(parent, out var closed) && closed.End is not null) { _spans.Remove(parent); _nonContiguous.Add(parent); }
+            }
+        }
+        while (_openSpans.TryPeek(out var open) && !path.StartsWith(open.Prefix, StringComparison.OrdinalIgnoreCase)) { open.End = _records; _openSpans.Pop(); }
+        if (!directory || _spans.ContainsKey(path) || _nonContiguous.Contains(path)) { return; }
+        var shallow = _roots.Any(root => path.StartsWith(root, StringComparison.OrdinalIgnoreCase) && path[root.Length..].Count(c => c == '\\') <= 3);
+        var cost = 256L + 4L * path.Length + 2L * _previousPath.Length;
+        if (_spans.Count >= 20000 || (shallow ? _shallowSpanBytes + cost > 2 * 1024 * 1024 : _deepSpanBytes + cost > 6 * 1024 * 1024)) { return; }
+        var span = new DirectorySpan(path, _previousPath, _writtenBytes, _records); _spans.Add(path, span); _openSpans.Push(span);
+        if (shallow) { _shallowSpanBytes += cost; } else { _deepSpanBytes += cost; }
+    }
+    private (string Previous, long First, long End) BeginRead(string? folder)
+    {
+        LastReadRecords = 0;
+        if (folder is not null && _spans.TryGetValue(folder, out var span))
+        { _file.Position = span.Offset; return (span.Previous, span.Record, span.End ?? _records); }
+        _file.Position = 0; return ("", 0, _records);
+    }
     private readonly object _summaryLock = new();
     private readonly Dictionary<string, (long Bytes, long Files, bool Directory, DateTimeOffset Modified)> _summary = new(StringComparer.OrdinalIgnoreCase);
     internal void SetRoots(IReadOnlyList<string> roots) => _roots = roots.Select(Path.GetFullPath).ToArray();
@@ -96,6 +137,7 @@ internal sealed class StorageScanIndex : IDisposable
     internal void Append(string path, long bytes, DateTimeOffset modified, FileAttributes attributes)
     {
         if (path.Length is 0 or > 1500 || bytes < 0) { throw new IOException("StorageIndexRecordRejected"); }
+        Checkpoint(path, (attributes & FileAttributes.Directory) != 0);
         var common = 0;
         while (common < _previousPath.Length && common < path.Length && _previousPath[common] == path[common]) { common++; }
         // Share only complete directory components; Unicode surrogate pairs cannot be split.
@@ -125,7 +167,7 @@ internal sealed class StorageScanIndex : IDisposable
         {
         _writer.Flush(); _file.Position = 0; _appendMode = false;
         using var reader = new BinaryReader(_file, Encoding.Unicode, true);
-        var previousPath = "";
+        var range = BeginRead(within); var previousPath = range.Previous; using var pacer = new StorageWorkPacer();
         int Compare(Row a, Row b)
         {
             var primary = order switch { 1 => a.Bytes.CompareTo(b.Bytes), 2 => 0, 3 => b.Modified.CompareTo(a.Modified), _ => b.Bytes.CompareTo(a.Bytes) };
@@ -135,9 +177,11 @@ internal sealed class StorageScanIndex : IDisposable
         var queue = new PriorityQueue<Row, Row>(Comparer<Row>.Create((a, b) => Compare(b, a)));
         var anchor = after is null ? null : new Row(after.Path, after.Bytes, after.Modified, 0);
         var cutoff = DateTimeOffset.UtcNow.AddDays(-30); long matches = 0, observedBytes = 0, observedFiles = 0;
-        for (long index = 0; index < _records; index++)
+        for (long index = range.First; index < range.End; index++)
         {
             token.ThrowIfCancellationRequested();
+            LastReadRecords++;
+            if ((index & 255) == 0) { await pacer.YieldAsync(token).ConfigureAwait(false); }
             var row = ReadRow(reader, ref previousPath);
             if ((row.Attributes & FileAttributes.Directory) != 0 || within is not null && !row.Path.StartsWith(within.TrimEnd((char)92) + "\\", StringComparison.OrdinalIgnoreCase)) { continue; }
             if (row.Bytes < 0) { throw new IOException("StorageIndexCorrupt"); }
@@ -156,7 +200,6 @@ internal sealed class StorageScanIndex : IDisposable
                     }
                 }
             }
-            if ((index & 2047) == 0) { await Task.Delay(1, token).ConfigureAwait(false); }
         }
         var ordered = queue.UnorderedItems.Select(item => item.Element).Order(comparer).ToArray();
         return new StorageIndexPage(ordered.Take(DeepStorage.TopLimit).Select(row => new StorageEntry(row.Path, false, row.Bytes, row.Modified,
@@ -167,14 +210,19 @@ internal sealed class StorageScanIndex : IDisposable
 
     // Aggregates every observed descendant for the immediate children of a folder.
     // Only child directories are retained (bounded); direct files use a top-page heap.
-    internal Task<StorageIndexPage> BrowseAsync(IReadOnlyList<string> roots, string? folder, int order, StorageEntry? after, CancellationToken token) => Task.Run(async () =>
+    internal Task<StorageIndexPage> BrowseAsync(IReadOnlyList<string> roots, string? folder, int order, StorageEntry? after, CancellationToken token, bool includeMap = true) => Task.Run(async () =>
     {
         await _queryGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
+        token.ThrowIfCancellationRequested();
+        var cacheAnchor = after is null ? null : $"{after.Directory}|{after.Path}|{after.Bytes}|{after.Modified.UtcTicks}";
+        var rootKey = string.Join('\0', roots);
+        if (_browseCache is { } cached && cached.Folder == folder && cached.Order == order && cached.Anchor == cacheAnchor && cached.Records == _records && cached.Roots == rootKey && (!includeMap || cached.Page.MapNodes.Count > 0 || cached.Page.ObservedBytes == 0))
+        { LastReadRecords = 0; return cached.Page; }
         _writer.Flush(); _file.Position = 0; _appendMode = false;
         using var reader = new BinaryReader(_file, Encoding.Unicode, true);
-        var previousPath = "";
+        var range = BeginRead(folder); var previousPath = range.Previous; using var pacer = new StorageWorkPacer();
         var directories = new Dictionary<string, (long Bytes, long Files, DateTimeOffset Modified)>(StringComparer.OrdinalIgnoreCase);
         int Compare(StorageEntry a, StorageEntry b)
         {
@@ -183,8 +231,13 @@ internal sealed class StorageScanIndex : IDisposable
             return primary != 0 ? primary : StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path);
         }
         var comparer = Comparer<StorageEntry>.Create(Compare);
-        var files = new PriorityQueue<StorageEntry, StorageEntry>(Comparer<StorageEntry>.Create((a, b) => Compare(b, a)));
-        var mapFiles = new PriorityQueue<StorageEntry, long>();
+        int CompareFile(Row a, Row b)
+        { var primary = order switch { 1 => a.Bytes.CompareTo(b.Bytes), 2 => 0, 3 => b.Modified.CompareTo(a.Modified), _ => b.Bytes.CompareTo(a.Bytes) }; return primary != 0 ? primary : StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path); }
+        var files = new PriorityQueue<Row, Row>(Comparer<Row>.Create((a, b) => CompareFile(b, a)));
+        var mapFiles = new PriorityQueue<Row, long>();
+        var mapCached = _mapCache is { } prior && prior.Folder == folder && prior.Records == _records && prior.Roots == rootKey;
+        var map = includeMap && !mapCached ? new StorageMapBuilder() : null;
+        var anchor = after is null ? null : new Row(after.Path, after.Bytes, after.Modified, 0);
         var prefix = folder?.TrimEnd((char)92) + "\\";
         long matches = 0, observedBytes = 0, observedFiles = 0;
         void DirectoryRow(string path, Row row, bool exact)
@@ -193,45 +246,52 @@ internal sealed class StorageScanIndex : IDisposable
             var isFile = (row.Attributes & FileAttributes.Directory) == 0;
             directories[path] = (checked(total.Bytes + (isFile ? row.Bytes : 0)), total.Files + (isFile ? 1 : 0), exact ? row.Modified : total.Modified);
         }
-        for (long index = 0; index < _records; index++)
+        for (long index = range.First; index < range.End; index++)
         {
             token.ThrowIfCancellationRequested();
+            LastReadRecords++;
+            if ((index & 255) == 0) { await pacer.YieldAsync(token).ConfigureAwait(false); }
             var row = ReadRow(reader, ref previousPath);
             if (row.Bytes < 0) { throw new IOException("StorageIndexCorrupt"); }
             var directory = (row.Attributes & FileAttributes.Directory) != 0;
+            string mapRoot;
             if (folder is null)
             {
                 var root = roots.FirstOrDefault(root => row.Path.TrimEnd((char)92).Equals(root.TrimEnd((char)92), StringComparison.OrdinalIgnoreCase) || row.Path.StartsWith(root.TrimEnd((char)92) + "\\", StringComparison.OrdinalIgnoreCase));
                 if (root is null) { continue; }
+                mapRoot = root;
                 DirectoryRow(root, row, row.Path.TrimEnd((char)92).Equals(root.TrimEnd((char)92), StringComparison.OrdinalIgnoreCase));
             }
             else
             {
                 if (!row.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { continue; }
                 var relative = row.Path[prefix.Length..]; var separator = relative.IndexOf((char)92);
+                mapRoot = separator >= 0 ? prefix + relative[..separator] : folder!;
                 if (separator >= 0) { DirectoryRow(prefix + relative[..separator], row, false); }
                 else if (directory) { DirectoryRow(row.Path, row, true); }
                 else
                 {
                     matches++;
-                    var file = new StorageEntry(row.Path, false, row.Bytes, row.Modified, StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow));
-                    mapFiles.Enqueue(file, file.Bytes); if (mapFiles.Count > 200) { mapFiles.Dequeue(); }
-                    if (after is null || Compare(file, after) > 0)
+                    if (mapFiles.Count < 200 || row.Bytes > mapFiles.Peek().Bytes) { mapFiles.Enqueue(row, row.Bytes); if (mapFiles.Count > 200) { mapFiles.Dequeue(); } }
+                    if (after is null || after.Directory || CompareFile(row, anchor!) > 0)
                     {
-                        if (files.Count < DeepStorage.TopLimit + 1) { files.Enqueue(file, file); }
-                        else if (Compare(file, files.Peek()) < 0) { files.Dequeue(); files.Enqueue(file, file); }
+                        if (files.Count < DeepStorage.TopLimit + 1) { files.Enqueue(row, row); }
+                        else if (CompareFile(row, files.Peek()) < 0) { files.Dequeue(); files.Enqueue(row, row); }
                     }
                 }
             }
-            if (!directory) { observedBytes = checked(observedBytes + row.Bytes); observedFiles++; }
-            if ((index & 2047) == 0) { await Task.Delay(1, token).ConfigureAwait(false); }
+            if (!directory) { observedBytes = checked(observedBytes + row.Bytes); observedFiles++; map?.Observe(mapRoot, row.Path, row.Bytes, row.Modified, row.Attributes); }
         }
         matches += directories.Count;
         var folderRows = directories.Select(pair => new StorageEntry(pair.Key, true, pair.Value.Bytes, pair.Value.Modified,
             StorageDeletionPolicy.Assess(pair.Key, true, 0, pair.Value.Modified, DateTimeOffset.UtcNow)) { FileCount = pair.Value.Files }).ToArray();
+        static StorageEntry FileEntry(Row row) => new(row.Path, false, row.Bytes, row.Modified, StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow));
         var children = folderRows
-            .Concat(files.UnorderedItems.Select(item => item.Element)).Where(row => after is null || Compare(row, after) > 0).Order(comparer).Take(DeepStorage.TopLimit + 1).ToArray();
-        return new StorageIndexPage(children.Take(DeepStorage.TopLimit).ToArray(), matches, children.Length > DeepStorage.TopLimit) { ObservedBytes = observedBytes, ObservedFiles = observedFiles, MapRows = folderRows.Concat(mapFiles.UnorderedItems.Select(item => item.Element)).OrderByDescending(row => row.Bytes).Take(200).ToArray() };
+            .Concat(files.UnorderedItems.Select(item => FileEntry(item.Element))).Where(row => after is null || Compare(row, after) > 0).Order(comparer).Take(DeepStorage.TopLimit + 1).ToArray();
+        var nodes = includeMap ? mapCached ? _mapCache!.Value.Nodes : map!.Complete(folderRows, folder, observedBytes, observedFiles) : [];
+        if (includeMap) { _mapCache = (folder, _records, rootKey, nodes); }
+        var result = new StorageIndexPage(children.Take(DeepStorage.TopLimit).ToArray(), matches, children.Length > DeepStorage.TopLimit) { ObservedBytes = observedBytes, ObservedFiles = observedFiles, MapRows = folderRows.Concat(mapFiles.UnorderedItems.Select(item => FileEntry(item.Element))).OrderByDescending(row => row.Bytes).Take(200).ToArray(), MapNodes = nodes };
+        _browseCache = (folder, order, cacheAnchor, _records, rootKey, result); return result;
         }
         finally { _queryGate.Release(); }
     }, token);

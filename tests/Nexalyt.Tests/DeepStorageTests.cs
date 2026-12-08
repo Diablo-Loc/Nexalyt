@@ -8,11 +8,51 @@ namespace Nexalyt.Tests;
 [DoNotParallelize]
 public sealed class DeepStorageTests
 {
+    [TestMethod]
+    public async Task BranchCheckpointsAvoidUnrelatedReadsAndRemainExactAfterAppend()
+    {
+        using var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow; const string root = @"C:\Owned";
+        index.SetRoots([root]); index.Append(root, 0, now, FileAttributes.Directory);
+        index.Append(root + @"\A", 0, now, FileAttributes.Directory);
+        for (var i = 0; i < 3000; i++) { index.Append(root + @"\A\f" + i + ".zip", 1, now, 0); }
+        index.Append(root + @"\B", 0, now, FileAttributes.Directory); index.Append(root + @"\B\one.tiff", 7, now, 0);
+        var page = await index.BrowseAsync([root], root + @"\B", 0, null, CancellationToken.None);
+        Assert.AreEqual(7L, page.ObservedBytes); Assert.AreEqual(2L, index.LastReadRecords);
+        var cached = await index.BrowseAsync([root], root + @"\B", 0, null, CancellationToken.None, includeMap: false);
+        Assert.AreEqual(7L, cached.ObservedBytes); Assert.AreEqual(0L, index.LastReadRecords);
+        index.Append(root + @"\A\later.dat", 11, now, 0);
+        var appended = await index.BrowseAsync([root], root + @"\A", 0, null, CancellationToken.None);
+        Assert.AreEqual(3011L, appended.ObservedBytes); Assert.AreEqual(3001L, appended.ObservedFiles);
+        var found = await index.QueryAsync("later.dat", "Tất cả", "files", 0, null, CancellationToken.None, root + @"\A");
+        Assert.AreEqual(11L, found.Files.Single().Bytes);
+    }
+    [TestMethod]
+    public async Task HierarchicalMapReachesFilesInsideFoldersAndAccountsForEveryObservedByte()
+    {
+        using var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow; const string root = @"C:\Owned";
+        index.SetRoots([root]); index.Append(root, 0, now, FileAttributes.Directory);
+        foreach (var group in new[] { "Images", "Archives", "Videos" })
+        {
+            var directory = root + "\\" + group; index.Append(directory, 0, now, FileAttributes.Directory);
+            for (var i = 0; i < 2000; i++) { index.Append(directory + "\\f" + i + (group == "Images" ? ".tiff" : group == "Archives" ? ".zip" : ".mp4"), i + 1, now, 0); }
+        }
+        var page = await index.BrowseAsync([root], root, 0, null, CancellationToken.None);
+        Assert.AreEqual(3, page.Files.Count); Assert.AreEqual(page.ObservedBytes, page.MapNodes.Sum(node => node.Bytes));
+        var cells = StorageTreemap.Hierarchy(page.MapNodes, 1200, 320);
+        Assert.IsTrue(cells.Count > 200, "The map must show descendant files, not only the three top-level folder rectangles.");
+        Assert.AreEqual(1200d * 320, cells.Sum(cell => cell.Bounds.Width * cell.Bounds.Height), .01);
+        Assert.IsTrue(cells.Any(cell => cell.Node.Entry is { Directory: false }));
+        Assert.IsTrue(cells.Any(cell => cell.Node.Aggregate && cell.Node.Entry is null), "Unshown small files must be explicit non-deletable groups.");
+        Assert.IsTrue(cells.All(cell => cell.Bounds.X >= 0 && cell.Bounds.Right <= 1200.001 && cell.Bounds.Bottom <= 320.001));
+    }
     [STATestMethod]
     public void MapAboveSingleTreeStaysInsideCompactAndScaledWorkspaces()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         using var model = new MaintenanceViewModel();
+        var sampleEntry = new StorageEntry(@"C:\Owned\sample.zip", false, 100, DateTimeOffset.UtcNow, new("Review", "Supplied", true));
+        var supplied = new StorageScanResult(DateTimeOffset.UtcNow, [@"C:\Owned"], [sampleEntry], [], 1, 1, 100, 0, false, false, "", TimeSpan.Zero, []);
+        typeof(MaintenanceViewModel).GetField("_deepResult", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, supplied);
         foreach (var sample in new[] { (1280d, 800d, 1d), (960d, 650d, 1d), (720d, 600d, 1d), (560d, 420d, 1d), (440d, 320d, 1d), (1280d, 800d, 1.5d), (960d, 800d, 1.25d) })
         {
             var view = new DeepStorageView(model) { LayoutTransform = new System.Windows.Media.ScaleTransform(sample.Item3, sample.Item3) };
@@ -242,8 +282,12 @@ public sealed class DeepStorageTests
         var view = new DeepStorageView(model);
         var size = new System.Windows.Size(850, 600);
         view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
-        var table = (System.Windows.Controls.DataGrid)view.FindName("DeepStorageViewTable1");
-        Assert.IsTrue(table.ActualHeight >= 100, $"Result height was {table.ActualHeight}; secondary charts must yield space to results.");
+        var landing = (System.Windows.FrameworkElement)view.FindName("StorageLanding");
+        var results = (System.Windows.FrameworkElement)view.FindName("StorageResultsSplit");
+        var chooser = (System.Windows.Controls.ComboBox)view.FindName("StorageLandingDrive");
+        Assert.AreEqual(System.Windows.Visibility.Visible, landing.Visibility);
+        Assert.AreEqual(System.Windows.Visibility.Collapsed, results.Visibility, "Do not show an empty result workspace before scanning.");
+        Assert.AreEqual(3, chooser.Items.Count); Assert.AreSame(model.DeepDrive, chooser.SelectedItem);
     }
     [STATestMethod]
     public void AdditionalPagesReachFilesBeyondTheFirstSampleWithoutDuplicates()
@@ -333,8 +377,9 @@ public sealed class DeepStorageTests
             }
         }
         var peers = Descendants(peer).ToArray();
-        Assert.IsTrue(peers.Any(p => p.GetAutomationId() == "DeepStorageViewTable1"), "The selected result table must be accessible without a header item presenter.");
-        Assert.IsTrue(peers.Any(p => p.GetName() == "Xóa…"));
+        Assert.IsTrue(peers.Any(p => p.GetAutomationId() == "StorageLandingDrive"), "Expose the source chooser before scanning.");
+        Assert.IsTrue(peers.Any(p => p.GetAutomationId() == "StorageLandingScan"));
+        Assert.IsTrue(peers.Where(p => p.GetName() == "Xóa…").All(p => p.IsOffscreen()), "Deletion must not be offered in the pre-scan landing state.");
         Assert.IsFalse(peers.Any(p => p.GetAutomationId() == "ServiceSections"), "Inactive tool controls must not be exposed.");
     }
 

@@ -40,6 +40,33 @@ internal sealed record StorageScanResult(DateTimeOffset At, IReadOnlyList<string
     IReadOnlyList<StorageEntry> Directories, long Entries, long FileCount, long Bytes, long Skipped, bool Partial,
     bool Cancelled, string Limit, TimeSpan Elapsed, IReadOnlyList<string> Gaps);
 
+// Cooperative metadata work: pace measured CPU of our own process instead of
+// raising the Live budget or slowing every filesystem I/O wait unconditionally.
+internal sealed class StorageWorkPacer : IDisposable
+{
+    private readonly Process _process = Process.GetCurrentProcess();
+    private long _started = Stopwatch.GetTimestamp();
+    private double? _cpu;
+    internal async ValueTask YieldAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var elapsed = Stopwatch.GetElapsedTime(_started).TotalMilliseconds;
+        if (elapsed < 100) { return; }
+        double current;
+        try { current = _process.TotalProcessorTime.TotalMilliseconds; }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        { await Task.Delay(30, token).ConfigureAwait(false); _started = Stopwatch.GetTimestamp(); return; }
+        if (_cpu is null) { _cpu = current; _started = Stopwatch.GetTimestamp(); return; }
+        // Account for the whole UI process, leaving headroom for the existing
+        // collector and sensors. I/O wait is not incorrectly treated as CPU.
+        var duty = Math.Clamp(Environment.ProcessorCount * .0075, .015, .3);
+        var debt = (current - _cpu.Value) / duty - elapsed;
+        if (debt > 1) { await Task.Delay((int)Math.Min(debt, 50), token).ConfigureAwait(false); }
+        else if (elapsed >= 500) { _cpu = current; _started = Stopwatch.GetTimestamp(); }
+    }
+    public void Dispose() => _process.Dispose();
+}
+
 // Managed, metadata-only traversal. No content reads, UAC, links, driver or new native import.
 internal static class DeepStorage
 {
@@ -120,7 +147,7 @@ internal static class DeepStorage
             if (traversal.Scope is null) { traversal.Scope = scope; }
             else if (!scope.SequenceEqual(traversal.Scope, StringComparer.OrdinalIgnoreCase)) { throw new IOException("ScanContinuationScopeChanged"); }
         }
-        var clock = Stopwatch.StartNew(); var nextProgress = TimeSpan.Zero;
+        var clock = Stopwatch.StartNew(); var nextProgress = TimeSpan.Zero; using var pacer = new StorageWorkPacer();
         long entries = 0, files = 0, bytes = 0, skipped = 0; var partial = false; var cancelled = false; var limit = "";
         var gaps = new List<string>(); var topFiles = new PriorityQueue<StorageEntry, long>(); var topDirectories = new PriorityQueue<StorageEntry, long>();
         static void Rank(PriorityQueue<StorageEntry, long> queue, StorageEntry entry, int maximum = TopLimit) { queue.Enqueue(entry, entry.Bytes); if (queue.Count > maximum) { queue.Dequeue(); } }
@@ -203,7 +230,7 @@ internal static class DeepStorage
                     catch (Exception error) when (error is not (StorageIndexLimitException or StorageIndexWriteException) && error is (IOException or UnauthorizedAccessException or System.Security.SecurityException))
                     { Gap(item.FullName, "Không truy cập được hoặc đã thay đổi"); frame.Partial = true; }
                     if (clock.Elapsed >= nextProgress) { progress?.Report(new(entries, files, bytes, skipped, clock.Elapsed)); nextProgress = clock.Elapsed + TimeSpan.FromMilliseconds(500); }
-                    if ((entries & 255) == 0) { await Task.Delay(1, CancellationToken.None).ConfigureAwait(false); }
+                    if ((entries & 255) == 0 && !token.IsCancellationRequested) { await pacer.YieldAsync(CancellationToken.None).ConfigureAwait(false); }
                 }
                 if (paused)
                 {

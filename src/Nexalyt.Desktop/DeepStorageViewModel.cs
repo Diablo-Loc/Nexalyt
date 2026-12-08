@@ -32,13 +32,14 @@ internal sealed partial class MaintenanceViewModel
     public string DeepLocation => DeepFolder ?? (_deepInventory is null ? "Chưa quét" : string.Join(" · ", _deepInventory.Roots));
     public IReadOnlyList<StorageEntry> DeepBrowseRows { get; private set; } = [];
     internal IReadOnlyList<StorageEntry> DeepMapRows { get; private set; } = [];
+    internal IReadOnlyList<StorageMapNode> DeepMapNodes { get; private set; } = [];
     internal async Task<StorageIndexPage?> ReadDeepBranchAsync(string path, StorageEntry? after = null)
     {
         if (!CanManage || DeepRunning || _deepIndex is null || _deepInventory is null || !_deepInventory.Roots.Any(root => StorageDeletionPolicy.Within(path, root))) { return null; }
         SetBusy(true);
         try
         {
-            var work = _deepIndex.BrowseAsync(_deepInventory.Roots, path, _deepOrder, after, _lifetime.Token); _active = work;
+            var work = _deepIndex.BrowseAsync(_deepInventory.Roots, path, _deepOrder, after, _lifetime.Token, includeMap: false); _active = work;
             var page = await work;
             foreach (var entry in page.Files) { entry.Selected = _deepSelection.ContainsKey(entry.Path); }
             return page;
@@ -47,7 +48,8 @@ internal sealed partial class MaintenanceViewModel
     }
     public long DeepBrowseBytes { get; private set; }
     public bool CanDeepUp => CanManage && DeepFolder is not null;
-    public StorageDriveChoice? DeepDrive { get; set; }
+    private StorageDriveChoice? _deepDrive;
+    public StorageDriveChoice? DeepDrive { get => _deepDrive; set { _deepDrive = value; Changed(); } }
     internal void ChooseDeepFolder(string path)
     {
         if (!CanManage) { return; }
@@ -149,6 +151,7 @@ internal sealed partial class MaintenanceViewModel
             if (page.HasMore) { _deepAnchors.Add(page.Files[^1]); }
             DeepBrowseRows = page.Files; DeepBrowseBytes = page.ObservedBytes;
             DeepMapRows = page.MapRows.Count > 0 ? page.MapRows : page.Files;
+            DeepMapNodes = page.MapNodes;
             foreach (var row in page.Files) { row.Selected = _deepSelection.ContainsKey(row.Path); }
             _deepResult = _deepInventory! with { Files = page.Files.Where(row => !row.Directory).ToArray(), Directories = browsing ? page.Files.Where(row => row.Directory).ToArray() : _deepInventory!.Directories };
             DeepStatus = $"{page.Matches:N0} mục · {_deepIndex.Count:N0} tệp đã đọc" + (_deepTraversal is { HasMore: true } ? " · còn phạm vi để quét tiếp" : _deepInventory!.Partial ? " · có vùng chưa đọc (xem ⓘ)" : " · đọc xong phạm vi quét");
@@ -196,7 +199,7 @@ internal sealed partial class MaintenanceViewModel
             if (selected.Count == 0 && drives.Length > 0)
             { (drives.FirstOrDefault(d => string.Equals(d.Root, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase)) ?? drives[0]).Selected = true; }
             DeepDrives = drives; DeepDrive = drives.FirstOrDefault(d => d.Selected) ?? drives.FirstOrDefault(); Changed(nameof(DeepDrives)); Changed(nameof(DeepDrive));
-            DeepStatus = DeepDrives.Count == 0 ? "Chưa đọc được ổ cục bộ. Có thể chọn thư mục; không tự nâng quyền." : "Chọn một hoặc nhiều ổ rồi bấm Phân tích. Không có thao tác xóa trong lúc quét.";
+            if (_deepResult is null) { DeepStatus = DeepDrives.Count == 0 ? "Chưa đọc được danh sách ổ. Bạn có thể chọn thư mục." : "Quét chỉ đọc · chưa thay đổi tệp hoặc thư mục."; }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { DeepStatus = "Không đọc được danh sách ổ; có thể chọn thư mục cục bộ, không tự nâng quyền."; }
         finally { DeepDrivesLoaded = true; _active = null; SetBusy(false); Changed(nameof(DeepStatus)); }
@@ -216,7 +219,7 @@ internal sealed partial class MaintenanceViewModel
                 _deepSelection.Clear();
                 _deepTraversal?.Dispose(); _deepIndex?.Dispose(); _deepIndex = new(); _deepTraversal = new();
                 _deepIndex.SetRoots(roots);
-                _deepResult = null; _deepInventory = null; DeepFolder = null; DeepBrowseRows = []; _deepPage = 0; _deepAnchors.Clear(); _deepAnchors.Add(null);
+                _deepResult = null; _deepInventory = null; DeepFolder = null; DeepBrowseRows = []; DeepMapNodes = []; _deepPage = 0; _deepAnchors.Clear(); _deepAnchors.Add(null);
             }
             var progress = new Progress<StorageScanProgress>(p =>
             {

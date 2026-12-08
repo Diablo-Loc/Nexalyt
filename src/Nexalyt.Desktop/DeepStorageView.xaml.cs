@@ -27,6 +27,10 @@ public partial class DeepStorageView : UserControl
     private WinUtilEmbeddedView? _winUtil;
     private bool _synchronizingStorageSelection, _storageMapHidden;
     private int _storageColorMode;
+    private readonly StorageMapDrawing _mapDrawing = new();
+    private IReadOnlyList<StorageEntry>? _legacyMapRows;
+    private IReadOnlyList<StorageMapNode> _legacyMapNodes = [];
+    private int _legendMode = -1;
     private void StorageColorChanged(object sender, SelectionChangedEventArgs args)
     { _storageColorMode = Math.Max(0, StorageColorMode.SelectedIndex); if (_model is not null) { DrawStorageMap(); } }
     private void StorageAssessmentChanged(object sender, RoutedEventArgs args)
@@ -73,6 +77,16 @@ public partial class DeepStorageView : UserControl
         StorageOptions.Child.SetCurrentValue(FrameworkElement.MaxWidthProperty, Math.Max(200, width));
         StorageEvidence.Child.SetCurrentValue(FrameworkElement.MaxWidthProperty, Math.Max(240, width));
     }
+    private bool UpdateStorageStage()
+    {
+        var landing = _model.DeepVisualSnapshot is null;
+        StorageLanding.Visibility = landing ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var part in new FrameworkElement[] { StorageToolbar, StorageResultsSplit, StorageSelectionBar, StorageFooter }) { part.Visibility = landing ? Visibility.Collapsed : Visibility.Visible; }
+        StorageLandingTitle.Text = _model.DeepRunning ? "Đang đọc dung lượng" : "Xem thứ gì đang chiếm dung lượng";
+        StorageLandingProgress.Visibility = StorageLandingStop.Visibility = _model.DeepRunning ? Visibility.Visible : Visibility.Collapsed;
+        StorageLandingScan.Visibility = StorageLandingFolder.Visibility = _model.DeepRunning ? Visibility.Collapsed : Visibility.Visible;
+        return landing;
+    }
     // Presentation only: selected-item workspace stacks without changing task state.
     internal static void ArrangeWorkspace(Grid layout, bool header = false)
     {
@@ -107,6 +121,9 @@ public partial class DeepStorageView : UserControl
     internal DeepStorageView(MaintenanceViewModel model, Func<StorageDriveChoice[]>? readDrives = null, Func<StorageDeletePlan, bool>? confirmStorage = null)
     {
         InitializeComponent(); _model = model; _model.DeepTreeMode = true; _readDrives = readDrives; _confirmStorage = confirmStorage ?? ConfirmStorageDelete; DataContext = model;
+        _mapDrawing.Activated += StorageMapActivated;
+        System.Windows.Automation.AutomationProperties.SetName(_mapDrawing, "Bản đồ tệp theo dung lượng; dùng phím mũi tên và Enter để chọn");
+        RefreshStoragePresentation();
         Loaded += async (_, _) => { _model.PropertyChanged -= StorageModelChanged; _model.PropertyChanged += StorageModelChanged; RefreshStoragePresentation(); if (Window.GetWindow(this) is not null && ExpertTools.SelectedIndex == 0 && !_model.DeepDrivesLoaded) { await _model.LoadDeepDrivesAsync(_readDrives); } };
         Unloaded += (_, _) => { _model.PropertyChanged -= StorageModelChanged; foreach (var row in _storageRows) { row.PropertyChanged -= StorageFileChanged; } foreach (var row in _treeRows.Values) { row.Dispose(); if (row.Entry is { } entry) { entry.PropertyChanged -= StorageFileChanged; } } _treeRows.Clear(); StorageTree.Items.Clear(); _treeScope = null; _storageRows = []; };
     }
@@ -240,62 +257,58 @@ public partial class DeepStorageView : UserControl
     }
     private void StorageCategoryChanged(object sender, SelectionChangedEventArgs args)
     { if (_model is not null && StorageCategory.SelectedItem is ComboBoxItem { Tag: string category }) { _model.DeepCategory = category; } }
+    private async void StorageMapActivated(StorageMapNode node, bool zoom)
+    {
+        if (!_model.CanManage || _model.DeepRunning) { return; }
+        if (node.Entry is null || zoom && node.Entry.Directory)
+        {
+            StorageItemReason.Text = node.Aggregate ? $"Nhóm {node.Files:N0} tệp · mở thư mục để chọn từng mục." : "Mở thư mục của nhóm đang xem.";
+            if (node.Path.Length > 0) { await _model.OpenDeepFolderAsync(node.Path); }
+            return;
+        }
+        var entry = node.Entry;
+        if (entry.CanSelect) { entry.Selected = true; _model.SelectStorage(entry); SynchronizeStorageSelection(entry); }
+        await FocusStorageMapEntryAsync(entry); RefreshStorageSelection();
+    }
     private void DrawStorageMap()
     {
         if (StorageMapCanvas is null || _model is null) { return; }
-        StorageMapCanvas.Children.Clear(); StorageMapLegend.Children.Clear();
         StorageMapCaption.Text = _model.DeepLocation;
-        StorageMapCaption.ToolTip = _model.DeepLocation + " · dung lượng logic đã đọc";
-        (string Label, string Color)[] legend = _storageColorMode switch
+        StorageMapCaption.ToolTip = _model.DeepLocation + " · dung lượng logic đã đọc; nhóm tệp nhỏ được ghi rõ";
+        if (_legendMode != _storageColorMode)
         {
-            1 => [("Lớn hơn", "#AB6756"), ("Nhỏ hơn", "#466E93")],
-            2 => [("Tự xem xét", "#8C7246"), ("Ứng viên Temp", "#348875"), ("Temp cần xem", "#417F92"), ("Được bảo vệ", "#665F79")],
-            _ => [("Tệp nén", "#4676BB"), ("Ảnh", "#368D7C"), ("Ảnh đĩa", "#A47549"), ("Video", "#A05994"), ("Khác", "#536B8F")]
-        };
-        foreach (var item in legend)
-        {
-            var group = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 0) };
-            group.Children.Add(new System.Windows.Shapes.Rectangle { Width = 8, Height = 8, RadiusX = 2, RadiusY = 2, Fill = StorageAppearance.Brush(item.Color), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
-            group.Children.Add(new TextBlock { Text = item.Label, FontSize = 11, Foreground = StorageAppearance.Brush("#B3C4D8"), VerticalAlignment = VerticalAlignment.Center }); StorageMapLegend.Children.Add(group);
-        }
-        if (_storageColorMode == 0) { StorageMapLegend.Children.Add(new TextBlock { Text = "Thư mục: màu nhận diện riêng", Foreground = StorageAppearance.Brush("#B3C4D8"), FontSize = 11 }); }
-        if (_storageMapHidden) { return; }
-        foreach (var tile in StorageTreemap.Layout(_model.DeepMapRows.Count > 0 ? _model.DeepMapRows : _storageRows, _model.DeepBrowseBytes, StorageMapCanvas.ActualWidth, StorageMapCanvas.ActualHeight))
-        {
-            var entry = tile.Entry;
-            var label = entry is null ? "Các mục nhỏ còn lại" : Path.GetFileName(Path.TrimEndingDirectorySeparator(entry.Path));
-            if (label.Length == 0) { label = entry?.Path ?? ""; }
-            var content = new Grid { ClipToBounds = true }; content.RowDefinitions.Add(new() { Height = GridLength.Auto }); content.RowDefinitions.Add(new());
-            if (tile.Bounds.Width > 80 && tile.Bounds.Height > 42)
+            _legendMode = _storageColorMode; StorageMapLegend.Children.Clear();
+            (string Label, string Color)[] legend = _storageColorMode switch
             {
-                content.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, FontWeight = FontWeights.SemiBold });
-                var size = new TextBlock { Text = StorageEntry.FormatSize(tile.Bytes), FontSize = tile.Bounds.Height > 85 && tile.Bounds.Width > 130 ? 18 : 12, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 5, 0, 0) };
-                Grid.SetRow(size, 1); content.Children.Add(size);
-            }
-            var button = new Button { Tag = entry, Width = tile.Bounds.Width, Height = tile.Bounds.Height, Padding = new Thickness(tile.Bounds.Width > 90 ? 10 : 2), BorderThickness = new Thickness(2), BorderBrush = StorageAppearance.Brush("#0F1928"), Background = StorageAppearance.Brush(StorageAppearance.MapColor(entry, _storageColorMode, _model.DeepBrowseBytes)), Foreground = Brushes.White,
-                Content = content, ToolTip = (entry?.Path ?? "Các mục nhỏ còn lại") + "\n" + StorageEntry.FormatSize(tile.Bytes) + "\n" + (entry?.Reason ?? "Mở nhánh để xem các mục còn lại.") };
-            System.Windows.Automation.AutomationProperties.SetName(button, label + " · " + StorageEntry.FormatSize(tile.Bytes));
-            button.Template = new ControlTemplate(typeof(Button)) { VisualTree = MapButtonTemplate() };
-            if (entry is not null)
+                1 => [("Lớn hơn", "#AB6756"), ("Nhỏ hơn", "#466E93")],
+                2 => [("Bạn tự chọn", "#8C7246"), ("Ứng viên Temp", "#348875"), ("Được bảo vệ", "#665F79"), ("Nhóm nhiều tệp", "#566B7C")],
+                _ => [("Tệp nén", "#4676BB"), ("Ảnh", "#368D7C"), ("Ảnh đĩa", "#A47549"), ("Video", "#A05994"), ("Khác", "#536B8F")]
+            };
+            foreach (var item in legend)
             {
-                button.Click += async (_, _) => { if (!_model.DeepRunning && entry.CanSelect) { entry.Selected = true; _model.SelectStorage(entry); SynchronizeStorageSelection(entry); } await FocusStorageMapEntryAsync(entry); RefreshStorageSelection(); };
-                button.MouseDoubleClick += async (_, _) => { if (entry.Directory) { await _model.OpenDeepFolderAsync(entry.Path); } };
+                var group = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 0) };
+                group.Children.Add(new System.Windows.Shapes.Rectangle { Width = 8, Height = 8, RadiusX = 2, RadiusY = 2, Fill = StorageAppearance.Brush(item.Color), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+                group.Children.Add(new TextBlock { Text = item.Label, FontSize = 11, Foreground = StorageAppearance.Brush("#B3C4D8"), VerticalAlignment = VerticalAlignment.Center }); StorageMapLegend.Children.Add(group);
             }
-            Canvas.SetLeft(button, tile.Bounds.X); Canvas.SetTop(button, tile.Bounds.Y); StorageMapCanvas.Children.Add(button);
         }
-        UpdateMapSelection();
-    }
-    private static FrameworkElementFactory MapButtonTemplate()
-    {
-        var border = new FrameworkElementFactory(typeof(Border));
-        foreach (var pair in new[] { (Border.BackgroundProperty, Control.BackgroundProperty), (Border.BorderBrushProperty, Control.BorderBrushProperty), (Border.BorderThicknessProperty, Control.BorderThicknessProperty), (Border.PaddingProperty, Control.PaddingProperty) })
-        { border.SetValue(pair.Item1, new TemplateBindingExtension(pair.Item2)); }
-        var content = new FrameworkElementFactory(typeof(ContentPresenter)); content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch); border.AppendChild(content); return border;
+        if (_storageMapHidden || _model.DeepRunning) { return; }
+        IReadOnlyList<StorageMapNode> nodes = _model.DeepMapNodes;
+        if (nodes.Count == 0)
+        {
+            var rows = _model.DeepMapRows.Count > 0 ? _model.DeepMapRows : _storageRows;
+            if (!ReferenceEquals(rows, _legacyMapRows))
+            { _legacyMapRows = rows; _legacyMapNodes = rows.Select(entry => new StorageMapNode(entry.Path, Path.GetFileName(Path.TrimEndingDirectorySeparator(entry.Path)), entry.Bytes, entry, [], Files: entry.FileCount)).ToArray(); }
+            nodes = _legacyMapNodes;
+        }
+        _mapDrawing.Width = Math.Max(0, StorageMapCanvas.ActualWidth); _mapDrawing.Height = Math.Max(0, StorageMapCanvas.ActualHeight);
+        if (StorageMapCanvas.Children.Count == 0) { StorageMapCanvas.Children.Add(_mapDrawing); }
+        _mapDrawing.SetNodes(nodes, _storageColorMode); UpdateMapSelection();
     }
     private void ShowStorageOptions(object sender, RoutedEventArgs args) => StorageOptions.IsOpen = !StorageOptions.IsOpen;
     private void ShowStorageEvidence(object sender, RoutedEventArgs args) => StorageEvidence.IsOpen = !StorageEvidence.IsOpen;
     private void StorageModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MaintenanceViewModel.DeepStatus)) { UpdateStorageStage(); }
         if (args.PropertyName == nameof(MaintenanceViewModel.CanDeepStart) && _model.CanDeepStart && !_model.DeepRunning && StorageTree is not null)
         {
             foreach (var root in StorageTree.Items.OfType<StorageTreeRow>().Where(root => root.Expanded && !root.Loaded && !root.Loading).ToArray()) { _ = LoadStorageTreeAsync(root); }
@@ -319,15 +332,7 @@ public partial class DeepStorageView : UserControl
         }
         finally { _synchronizingStorageSelection = false; }
     }
-    private void UpdateMapSelection()
-    {
-        if (StorageMapCanvas is null) { return; }
-        foreach (var button in StorageMapCanvas.Children.OfType<Button>())
-        {
-            var selected = button.Tag is StorageEntry entry && (StorageDeletionPolicy.Same(entry.Path, _focusedStoragePath ?? "") || _model.DeepSelection.Any(chosen => StorageDeletionPolicy.Same(chosen.Path, entry.Path) || chosen.Directory && StorageDeletionPolicy.Within(entry.Path, chosen.Path)));
-            button.BorderThickness = new Thickness(selected ? 2 : 1); button.BorderBrush = selected ? Brushes.LightCyan : (Brush)new BrushConverter().ConvertFromString("#0A1420")!;
-        }
-    }
+    private void UpdateMapSelection() => _mapDrawing.SetSelection(_model.DeepSelection.ToArray(), _focusedStoragePath);
     private void RefreshStorageSelection()
     {
         var selected = _model.DeepSelection.ToArray();
@@ -339,6 +344,7 @@ public partial class DeepStorageView : UserControl
     }
     private void RefreshStoragePresentation()
     {
+        if (UpdateStorageStage()) { return; }
         foreach (var row in _storageRows) { row.PropertyChanged -= StorageFileChanged; }
         _storageRows = _model.DeepBrowseRows;
         foreach (var row in _storageRows) { row.PropertyChanged += StorageFileChanged; }
@@ -497,17 +503,25 @@ public sealed class StorageCategoryConverter : IValueConverter
 {
     public bool Labels { get; set; }
     public bool Icons { get; set; }
-    internal static string Label(string category) => category switch { "Protected" => "Được bảo vệ", "Recommended" => "Ứng viên Temp", "Safe" => "Temp cần xem", "Context" => "Chưa đo tổng", _ => "Tự xem xét" };
-    internal static Brush Brush(string category) => (Brush)new BrushConverter().ConvertFromString(category switch { "Protected" => "#B2A5CD", "Recommended" => "#70CFAC", "Safe" => "#7CBFD3", "Context" => "#91A5BB", _ => "#DDBD83" })!;
+    public bool Backgrounds { get; set; }
+    internal static string Label(string category) => category switch { "Protected" => "Giữ lại", "Recommended" => "Ứng viên Temp", "Safe" => "Temp cần xem", "Context" => "Chưa đo tổng", _ => "Bạn chọn" };
+    internal static Brush Brush(string category) => StorageAppearance.Brush(category switch { "Protected" => "#ACB4C6", "Recommended" => "#70CFAC", "Safe" => "#7CBFD3", "Context" => "#91A5BB", _ => "#A8C8E4" });
     internal static Geometry Symbol(string category) => Geometry.Parse(category switch
     {
         "Protected" => "M4,7 V4 A4,4 0 0 1 12,4 V7 M2,7 H14 V15 H2 Z M8,10 V12",
         "Recommended" => "M2,14 Q1,2 14,1 Q15,13 3,13 M2,14 L11,5",
         "Safe" => "M8,1 L14,4 V8 Q14,12 8,15 Q2,12 2,8 V4 Z M8,5 V9 L10,10",
         "Context" => "M8,1 A7,7 0 1 1 8,15 A7,7 0 1 1 8,1 M6,5 Q6,3 8,3 Q11,3 10,6 L8,8 V9 M8,11 V12",
-        _ => "M8,1 L15,14 H1 Z M8,5 V9 M8,11 V12"
+        _ => "M2,1 L13,9 L8,10 L6,15 Z M8,10 L11,15"
     });
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Icons ? Symbol(value as string ?? "Context") : Labels ? Label(value as string ?? "") : Brush(value as string ?? "");
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var category = value as string ?? "Context";
+        if (Icons) { return Symbol(category); } if (Labels) { return Label(category); }
+        var brush = Brush(category);
+        if (!Backgrounds || brush is not SolidColorBrush solid) { return brush; }
+        var color = solid.Color; color.A = 24; var background = new SolidColorBrush(color); background.Freeze(); return background;
+    }
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 

@@ -9,7 +9,7 @@ namespace Nexalyt.Desktop;
 internal static class AdvancedFilesTrial
 {
 
-    internal const string BrowserId = "6053890b47954beb874e95133903a8e0";
+    internal const string BrowserId = "786ece5d323940b9a08e0d5acdf24b47";
     internal static async Task RunBrowserAsync(string id)
     {
         if (id != BrowserId) { throw new IOException("OwnedBrowserTrialScopeRejected"); }
@@ -128,21 +128,32 @@ internal static class AdvancedFilesTrial
         while (!model.CanManage && clock.Elapsed < TimeSpan.FromSeconds(15)) { await Task.Delay(20); }
         if (!model.CanManage) { throw new IOException("OwnedStorageUIReadDidNotDrain"); }
     }
-    internal const string CReadId = "86adc13454164f4da774cb0ed2556aa7";
+    internal const string CReadId = "f47d777870d24d9d876f8d44677d322f";
     internal static async Task ReadCAsync(string id)
     {
         if (id != CReadId) { throw new IOException("ReadCQualificationScopeRejected"); }
         WindowsRepair.AssertInstalled(Environment.ProcessPath!);
         var at = DateTimeOffset.UtcNow; var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var budget = new DevelopmentLab.ResourceBudget(Environment.ProcessorCount, rolling: true);
+        double peakCpu = 0; long peakPrivate = 0;
         var snapshots = 0; var hasResult = false; string? failure = null;
         using var model = new MaintenanceViewModel { DeepTreeMode = true };
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) =>
+        {
+            process.Refresh();
+            budget.Add(clock.Elapsed.TotalMilliseconds, new(process.TotalProcessorTime.TotalMilliseconds, process.WorkingSet64, process.PrivateMemorySize64, process.HandleCount), null);
+            peakCpu = Math.Max(peakCpu, budget.Points.Count > 0 ? budget.Points[^1].ObservedCapacityCpuPercent ?? 0 : 0); peakPrivate = Math.Max(peakPrivate, process.PrivateMemorySize64);
+            if (budget.FailureCode is not null) { model.CancelDeep(); }
+        };
         var view = new DeepStorageView(model, () => [new(@"C:\", "C:") { Selected = true }]);
         var window = new System.Windows.Window { Title = "Nexalyt · kiểm tra quét C chỉ đọc", Content = view, Width = 1200, Height = 800, WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen, Background = System.Windows.Media.Brushes.Black };
         model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(MaintenanceViewModel.DeepRows) && model.DeepRunning && model.DeepBrowseRows.Count > 0) { snapshots++; } };
         try
         {
             await model.LoadHistoryAsync(); await model.LoadDeepDrivesAsync(() => [new(@"C:\", "C:") { Selected = true }]);
-            window.Show(); await model.StartDeepRootsAsync([@"C:\"]);
+            window.Show(); timer.Start(); await model.StartDeepRootsAsync([@"C:\"]);
             await window.Dispatcher.InvokeAsync(() => window.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             await WaitStorageReadyAsync(model);
             view.ShowStorageTree(); await model.RefreshDeepQueryAsync();
@@ -152,10 +163,10 @@ internal static class AdvancedFilesTrial
             image.Render(view); var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
             using (var picture = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-ReadC-" + id + ".png"), FileMode.CreateNew, FileAccess.Write)) { encoder.Save(picture); }
             using var output = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-ReadC-" + id + ".json"), FileMode.CreateNew, FileAccess.Write);
-            JsonSerializer.Serialize(output, new { At = at, ElapsedSeconds = clock.Elapsed.TotalSeconds, HasResult = hasResult, LiveSnapshots = snapshots, TreeMode = model.DeepTreeMode, Files = scan?.FileCount, LogicalBytes = scan?.Bytes, Partial = scan?.Partial, Skipped = scan?.Skipped, More = model.CanDeepContinue, model.DeepStatus, NoUserDataDeleted = true, DllSHA256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Nexalyt.dll")))) });
+            JsonSerializer.Serialize(output, new { At = at, ElapsedSeconds = clock.Elapsed.TotalSeconds, HasResult = hasResult, LiveSnapshots = snapshots, TreeMode = model.DeepTreeMode, Files = scan?.FileCount, LogicalBytes = scan?.Bytes, Partial = scan?.Partial, Skipped = scan?.Skipped, More = model.CanDeepContinue, model.DeepStatus, UiOnlyResourceGuard = budget.FailureCode, PeakUiCpuPercent = peakCpu, PeakUiPrivateBytes = peakPrivate, ResourcePoints = budget.Points, MapCells = StorageTreemap.Hierarchy(model.DeepMapNodes, 1200, 250).Count, NoUserDataDeleted = true, DllSHA256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Nexalyt.dll")))) });
         }
         catch (Exception error) when (error is not OutOfMemoryException) { failure = error.ToString(); }
-        finally { window.Content = null; window.Close(); }
+        finally { timer.Stop(); window.Content = null; window.Close(); }
         if (failure is not null) { using var output = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-ReadC-Failed-" + id + ".json"), FileMode.CreateNew, FileAccess.Write); JsonSerializer.Serialize(output, new { Failure = failure }); }
     }
     internal const string Id = "76b09fc96bcd44b59a3178f8285f691e";

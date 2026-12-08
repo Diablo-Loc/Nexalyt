@@ -59,7 +59,7 @@ public partial class MainWindow
         {
             _loggedLiveFailure = true; var collector = _viewModel.IsolatedCollector; var failure = collector?.LastReadFailure;
             SupportSourceState.UpdateLive("Giám sát bị gián đoạn");
-            SupportSourceState.UpdateLiveFailure(failure?.Stage, failure?.Cause ?? (_viewModel.HasRetainedGuardFailure ? "ResourceGuard" : null), collector?.WorkerReadStage, _viewModel.GuardFailureSnapshot);
+            SupportSourceState.UpdateLiveFailure(failure?.Stage, _viewModel.HasRetainedGuardFailure ? "ResourceGuard" : failure?.Cause, collector?.WorkerReadStage, _viewModel.GuardFailureSnapshot);
             SupportSession.Current?.Record("live-interrupted"); SupportSession.Current?.Capture("live-interrupted");
         }
     }
