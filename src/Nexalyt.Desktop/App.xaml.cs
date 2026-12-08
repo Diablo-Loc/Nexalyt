@@ -107,7 +107,7 @@ public partial class App : Application
         if (e.Args is ["--advanced-files-trial", var advancedFilesTrialId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            try { await AdvancedFilesTrial.RunAsync(advancedFilesTrialId); Shutdown(0); }
+            try { await AdministrationSession.ConnectAsync(); if (!AdministrationSession.Ready) { throw new IOException("OwnedTrialAdministrationUnavailable"); } await AdvancedFilesTrial.RunAsync(advancedFilesTrialId); Shutdown(0); }
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
