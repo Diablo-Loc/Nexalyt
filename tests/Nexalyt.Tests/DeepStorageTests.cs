@@ -8,6 +8,53 @@ namespace Nexalyt.Tests;
 [DoNotParallelize]
 public sealed class DeepStorageTests
 {
+    [STATestMethod]
+    public void ExpandedTreeCanSelectAnEntireNestedFolderAndPreviewWithoutDeleting()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, "Folder")).FullName;
+            var nested = Directory.CreateDirectory(Path.Combine(folder, "Nested")).FullName;
+            File.WriteAllBytes(Path.Combine(nested, "owned.dat"), [1, 2]);
+            using var model = new MaintenanceViewModel { DeepTreeMode = true };
+            typeof(MaintenanceViewModel).GetField("_journalAvailable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, true);
+            ProductExperienceTests.PumpFixtureTask(model.StartDeepRootsAsync([root]));
+            StorageDeletePlan? observed = null;
+            var view = new DeepStorageView(model, confirmStorage: plan => { observed = plan; return false; });
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(DeepStorageView).GetMethod("RefreshStoragePresentation", flags)!.Invoke(view, null);
+            var tree = (System.Windows.Controls.TreeView)view.FindName("StorageTree");
+            var top = (StorageTreeRow)tree.Items[0];
+            ProductExperienceTests.PumpFixtureTask((Task)typeof(DeepStorageView).GetMethod("LoadStorageTreeAsync", flags)!.Invoke(view, [top, false])!);
+            var selected = top.Children.Single(row => row.Path == folder); selected.Selected = true;
+            Assert.AreEqual(folder, model.DeepSelection.Single().Path);
+            ProductExperienceTests.PumpFixtureTask(view.DeleteStorageSelectionAsync());
+            Assert.IsNotNull(observed); Assert.AreEqual(1, observed.Targets.Count); Assert.AreEqual(3, observed.Targets[0].Entries.Count);
+            Assert.IsTrue(File.Exists(Path.Combine(nested, "owned.dat")));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public async Task CompactIndexKeepsUnicodeAndMapIndependentOfPagination()
+    {
+        using var index = new StorageScanIndex();
+        var root = @"C:\Owned\" + string.Join("\\", Enumerable.Repeat("thư-mục-dài-🗂", 12));
+        index.SetRoots([root]); var now = DateTimeOffset.UtcNow;
+        for (var i = 0; i < 20000; i++) { index.Append(root + "\\" + i.ToString("D6", System.Globalization.CultureInfo.InvariantCulture) + ".bin", i + 1, now, 0); }
+        Assert.IsLessThan(1_500_000L, index.WrittenBytes);
+        var live = index.LiveSummary(); Assert.IsTrue(live.Count > 0); Assert.IsTrue(live.All(row => !row.CanSelect));
+        var first = await index.BrowseAsync([root], root, 0, null, CancellationToken.None);
+        var second = await index.BrowseAsync([root], root, 0, first.Files[^1], CancellationToken.None);
+        CollectionAssert.AreEqual(first.MapRows.Select(row => row.Path).ToArray(), second.MapRows.Select(row => row.Path).ToArray());
+        Assert.AreEqual(20000L, second.Matches); Assert.AreEqual(200010000L, second.ObservedBytes);
+        var query = await index.QueryAsync("019999.bin", "Tất cả", "files", 0, null, CancellationToken.None);
+        Assert.AreEqual(root + "\\019999.bin", query.Files.Single().Path);
+        index.Append(root + "\\after-query.dat", 3, now, 0);
+        var appended = await index.QueryAsync("after-query.dat", "Tất cả", "files", 0, null, CancellationToken.None);
+        Assert.AreEqual(3L, appended.Files.Single().Bytes);
+    }
 
     [TestMethod]
     public async Task IndexQueriesAllObservedRowsAndPagesInGlobalOrderWithoutReopeningSources()

@@ -100,7 +100,7 @@ internal static class DeepStorage
         }
     }
     internal static Task<StorageScanResult> ScanAsync(IReadOnlyList<string> roots, TimeSpan budget, IProgress<StorageScanProgress>? progress,
-        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null, int retainedFiles = TopLimit, Traversal? traversal = null, Action<string, long, DateTimeOffset, FileAttributes>? observeFile = null, Action<string, DateTimeOffset, FileAttributes>? observeDirectory = null) => Task.Run(async () =>
+        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null, int retainedFiles = TopLimit, Traversal? traversal = null, Action<string, long, DateTimeOffset, FileAttributes>? observeFile = null, Action<string, DateTimeOffset, FileAttributes>? observeDirectory = null, Func<string, bool>? exclude = null) => Task.Run(async () =>
     {
         if (roots.Count is < 1 or > 26 || budget < TimeSpan.FromMilliseconds(1) || budget > TimeSpan.FromMinutes(30) || entryLimit is < 1 or > EntryLimit || retainedFiles is < 1 or > 4096) { throw new IOException("InvalidScanScope"); }
         var scope = roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -177,6 +177,7 @@ internal static class DeepStorage
                     try { if (!frame.Items.MoveNext()) { Finish(); continue; } item = frame.Items.Current; }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Gap(frame.Path, "Không đọc hết thư mục"); frame.Partial = true; Finish(); continue; }
                     entries++;
+                    if (exclude?.Invoke(item.FullName) == true) { continue; }
                     try
                     {
                         var attributes = item.Attributes;

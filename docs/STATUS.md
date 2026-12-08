@@ -1,5 +1,17 @@
 # Nexalyt status
 
+## Disk workspace revision after owner rejection · 08/12/2026
+
+The owner rejected rc.10 usability; its finite owned deletion receipts remain
+historical, not UI acceptance. Current work replaces drill-only browsing with
+a lazy inline tree and a side-by-side scope map independent of list pagination.
+Compact prefix/UTF-8 session metadata removes repeated directory text and
+per-record length/seek calls. Bounded live root summaries populate during scan;
+stop/quota retain readable results, with full fresh deletion admission unchanged.
+System C: scanning is a read-only qualification scope; deletion remains owned
+fixtures only. No 100-percent/commercial completion claim is made.
+
+
 ## Disk browser and selected deletion · verified installed rc.10 · 08/12/2026
 
 Installed 1.0.1-rc.10, functional source e4298b0c7bf3b590c6cad510d3d1511f765a7bc1,

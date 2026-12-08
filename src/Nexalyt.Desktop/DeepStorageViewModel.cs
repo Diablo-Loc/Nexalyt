@@ -31,6 +31,20 @@ internal sealed partial class MaintenanceViewModel
     public string? DeepFolder { get; private set; }
     public string DeepLocation => DeepFolder ?? (_deepInventory is null ? "Chưa quét" : string.Join(" · ", _deepInventory.Roots));
     public IReadOnlyList<StorageEntry> DeepBrowseRows { get; private set; } = [];
+    internal IReadOnlyList<StorageEntry> DeepMapRows { get; private set; } = [];
+    internal async Task<StorageIndexPage?> ReadDeepBranchAsync(string path, StorageEntry? after = null)
+    {
+        if (!CanManage || DeepRunning || _deepIndex is null || _deepInventory is null || !_deepInventory.Roots.Any(root => StorageDeletionPolicy.Within(path, root))) { return null; }
+        SetBusy(true);
+        try
+        {
+            var work = _deepIndex.BrowseAsync(_deepInventory.Roots, path, _deepOrder, after, _lifetime.Token); _active = work;
+            var page = await work;
+            foreach (var entry in page.Files) { entry.Selected = _deepSelection.ContainsKey(entry.Path); }
+            return page;
+        }
+        finally { _active = null; SetBusy(false); }
+    }
     public long DeepBrowseBytes { get; private set; }
     public bool CanDeepUp => CanManage && DeepFolder is not null;
     public StorageDriveChoice? DeepDrive { get; set; }
@@ -90,7 +104,7 @@ internal sealed partial class MaintenanceViewModel
     }
     public bool CanDeepStart => CanManage;
     public bool CanDeepCancel => (DeepRunning || _deepQueryRunning) && _scan is { IsCancellationRequested: false };
-    public bool CanDeepPreview => CanManage && !_deepConsumed && !_deepQueryCancelled && _journalAvailable && _deepResult is { Cancelled: false };
+    public bool CanDeepPreview => CanManage && !_deepConsumed && !_deepQueryCancelled && _journalAvailable && _deepResult is not null;
     public string DeepStatus { get; private set; } = "Chọn ổ hoặc thư mục để phân tích.";
     public string DeepSummary { get; private set; } = "Dung lượng logic đã đọc; chỉ mục tạm riêng theo tài khoản.";
     public string DeepDetails { get; private set; } = "Chưa quét. Chỉ mục chỉ giữ metadata trong phiên và được xóa khi đóng.";
@@ -134,6 +148,7 @@ internal sealed partial class MaintenanceViewModel
             if (_deepAnchors.Count > _deepPage + 1) { _deepAnchors.RemoveRange(_deepPage + 1, _deepAnchors.Count - _deepPage - 1); }
             if (page.HasMore) { _deepAnchors.Add(page.Files[^1]); }
             DeepBrowseRows = page.Files; DeepBrowseBytes = page.ObservedBytes;
+            DeepMapRows = page.MapRows.Count > 0 ? page.MapRows : page.Files;
             foreach (var row in page.Files) { row.Selected = _deepSelection.ContainsKey(row.Path); }
             _deepResult = _deepInventory! with { Files = page.Files.Where(row => !row.Directory).ToArray(), Directories = browsing ? page.Files.Where(row => row.Directory).ToArray() : _deepInventory!.Directories };
             DeepStatus = $"{page.Matches:N0} mục · {_deepIndex.Count:N0} tệp đã đọc" + (_deepTraversal is { HasMore: true } ? " · còn phạm vi để quét tiếp" : " · đọc xong phạm vi quét");
@@ -200,27 +215,44 @@ internal sealed partial class MaintenanceViewModel
             {
                 _deepSelection.Clear();
                 _deepTraversal?.Dispose(); _deepIndex?.Dispose(); _deepIndex = new(); _deepTraversal = new();
+                _deepIndex.SetRoots(roots);
                 _deepResult = null; _deepInventory = null; DeepFolder = null; DeepBrowseRows = []; _deepPage = 0; _deepAnchors.Clear(); _deepAnchors.Add(null);
             }
             var progress = new Progress<StorageScanProgress>(p =>
             {
-                if (DeepRunning && generation == _deepGeneration) { DeepStatus = $"Đang phân tích · {_deepIndex!.Count:N0} tệp · {p.Skipped:N0} mục/vùng bỏ qua"; Changed(nameof(DeepStatus)); }
+                if (DeepRunning && generation == _deepGeneration)
+                {
+                    DeepStatus = $"Đang quét · {p.Files:N0} tệp · {MaintenanceInspection.Size(p.Bytes)} · {p.Skipped:N0} vùng chưa đọc";
+                    DeepBrowseRows = _deepIndex!.LiveSummary(); DeepBrowseBytes = p.Bytes;
+                    DeepMapRows = DeepBrowseRows;
+                    if (roots.Count == 1) { DeepFolder = roots[0]; }
+                    Changed(nameof(DeepStatus)); Changed(nameof(DeepLocation)); Changed(nameof(DeepRows));
+                }
             });
             var minutes = DeepBudgets.Any(b => b.Minutes == DeepBudget.Minutes) ? DeepBudget.Minutes : 3;
-            var work = DeepStorage.ScanAsync(roots, TimeSpan.FromMinutes(minutes), progress, stop.Token, traversal: _deepTraversal, observeFile: _deepIndex!.Append, observeDirectory: (path, modified, attributes) => _deepIndex!.Append(path, 0, modified, attributes | FileAttributes.Directory)); _active = work;
+            var work = DeepStorage.ScanAsync(roots, TimeSpan.FromMinutes(minutes), progress, stop.Token, traversal: _deepTraversal, observeFile: _deepIndex!.Append, observeDirectory: (path, modified, attributes) => _deepIndex!.Append(path, 0, modified, attributes | FileAttributes.Directory), exclude: _deepIndex!.IsPrivatePath); _active = work;
             var result = await work;
             var directories = (_deepInventory?.Directories ?? []).Concat(result.Directories).GroupBy(d => d.Path, StringComparer.OrdinalIgnoreCase)
                 .Select(group => new StorageEntry(group.Key, true, group.Sum(d => d.Bytes), DateTimeOffset.MinValue, group.First().Assessment, group.Any(d => d.Partial))).OrderByDescending(d => d.Bytes).Take(200).ToArray();
             _deepInventory = result with { Files = [], Directories = directories, FileCount = _deepIndex.Count, Bytes = _deepIndex.Bytes };
             if (!continueScan && DeepTreeMode && result.Roots.Count == 1) { DeepFolder = result.Roots[0]; }
             _deepResult = _deepInventory;
-            _deepConsumed = result.Cancelled;
-            DeepStatus = result.Cancelled ? "Đã dừng quét; kết quả một phần chỉ để xem." : "Đã đọc dữ liệu, đang chuẩn bị kết quả.";
+            _deepConsumed = false;
+            DeepStatus = result.Cancelled ? "Đã dừng · giữ phần đã đọc. Xem trước luôn kiểm tra lại toàn bộ lựa chọn." : "Đã đọc dữ liệu, đang chuẩn bị kết quả.";
             DeepDetails = $"Nguồn .NET DirectoryInfo/FileInfo, quyền tài khoản hiện tại. {_deepIndex.Count:N0} tệp được ghi vào chỉ mục riêng trong phiên. Phạm vi chưa đọc và lỗi truy cập được nêu dưới đây. Không theo liên kết/offline; độ sâu 128, mỗi lượt tối đa {DeepStorage.EntryLimit:N0} mục, có quét tiếp. Dung lượng logic không phải dung lượng thu hồi; hard link có thể đếm nhiều tên. Thư mục chỉ xem.\n{result.Limit}\n" + string.Join('\n', result.Gaps);
             Add("Deep Storage · phân tích chỉ đọc", result.Cancelled ? "Đã hủy" : result.Partial ? "Đọc một phần" : "Đã kiểm kê", $"{_deepIndex.Count:N0} tệp trong chỉ mục tạm; chưa xóa dữ liệu.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
-        { _deepTraversal?.Dispose(); DeepStatus = error is StorageIndexLimitException ? "Chỉ mục đạt 512 MiB. Chọn phạm vi nhỏ hơn rồi quét lại; chưa xóa dữ liệu." : "Không đọc được phạm vi hoặc chỉ mục. Quét lại trước khi dọn."; }
+        {
+            _deepTraversal?.Dispose();
+            if (error is StorageIndexLimitException && _deepIndex is { } retained)
+            {
+                _deepInventory = new(DateTimeOffset.UtcNow, roots, [], [], retained.Count, retained.Count, retained.Bytes, 0, true, false, "Chỉ mục đạt 512 MiB; chỉ gồm phần đã đọc.", TimeSpan.Zero, []);
+                _deepResult = _deepInventory; _deepConsumed = false; if (roots.Count == 1) { DeepFolder = roots[0]; }
+                DeepStatus = "Đạt giới hạn chỉ mục · giữ kết quả đã đọc. Chọn nhánh nhỏ hơn để quét tiếp.";
+            }
+            else { DeepStatus = "Không đọc được phạm vi hoặc chỉ mục. Quét lại trước khi dọn."; }
+        }
         finally
         {
             DeepRunning = false; _scan = null; _active = null; SetBusy(false);

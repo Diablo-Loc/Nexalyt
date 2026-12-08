@@ -461,6 +461,7 @@
     "src/Nexalyt.Desktop/StorageShellRecycle.cs",
     "src/Nexalyt.Desktop/StorageTreemap.cs",
     "tests/Nexalyt.Tests/StorageDeleteTests.cs",
-    "docs/STORAGE-DELETE-REVIEW.md"
+    "docs/STORAGE-DELETE-REVIEW.md",
+    "src/Nexalyt.Desktop/StorageTreeRow.cs"
   ]
 }
