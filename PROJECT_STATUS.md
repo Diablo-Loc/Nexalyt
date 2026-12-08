@@ -1,5 +1,49 @@
 # Nexalyt — current progress
 
+## Disk browser and selected deletion · verified installed rc.10 · 08/12/2026
+
+Installed 1.0.1-rc.10, functional source e4298b0c7bf3b590c6cad510d3d1511f765a7bc1,
+DLL SHA256 B246BA1F86FB84DC699E9480C92031BB886EAC2B04EB9C7CC3AB28F2F86CF0EE.
+Fresh installed qualification AllConfirmed=true; held trial process exited 0.
+Full-index browsing reached 451 unique direct children and correct nested totals
+(452 files/4502 logical bytes). Actual view/model/executor cancellation preserved
+the selected file; confirmed selected-file permanent deletion, complete nested
+folder preview/default Shell recycling with identity proof, and separately
+explicit permanent folder deletion (including an empty child) all passed.
+All 451 unselected original file hashes and retained directories were preserved.
+No real user data, ACLs or Windows settings were changed.
+
+Installed page captures at 1280x800 and 960x650 verified map presence and filter
+non-overlap; a visual follow-up fixed category/order overlap and missing local
+selector styling found in rc.9. The normal installed shell opened the correct
+page; all controls fit the observed workspace, normal close left no Nexalyt
+processes/helpers. Default Live was paused before inspecting the page.
+No delete effect was triggered through Computer Use.
+
+Related regression suite: 161 passed; final focused storage/layout suite: 45
+passed, zero skipped. Build zero warnings/errors; doctor, source/repository,
+tooling and packaging 27 passed. Receipts and layout captures:
+artifacts/storage-browser-rc10-20261208-01/qualification-summary.json and
+installed-trial-result.json. rc.9 evidence is retained separately, not rewritten.
+
+Product behavior: files and whole folders are selectable; unknown data stays
+Review, Temp recommendation levels require existing evidence. One Xóa… route
+shows the full subtree and lets the user choose Recycle (default) or explicit
+Permanent. No silent permanent fallback. Subtree digest/identity recheck,
+single-use five-minute consent, private journal and stop-on-conflict remain.
+The map shows observed logical sizes for this page plus an explicit remainder;
+it is not an NTFS MFT reader or proof that all disk space is accounted for.
+
+Limits: 40 selected roots, 100000 entries/64 MiB accounted metadata/depth128/two
+minutes per inspected subtree; fixed local NTFS, ordinary account permissions.
+Inaccessible/unsupported/linked targets report a reason without ACL repair or
+implicit privilege escalation. Recycling does not immediately free disk space.
+A failure during permanent folder removal can leave a partially processed
+subtree; no automatic rollback is claimed. Same-account races and full
+compatibility/endurance/commercial acceptance remain outside this finite proof.
+Review: docs/STORAGE-DELETE-REVIEW.md.
+
+
 ## Disk browser and selected-folder deletion · implementation 08/12/2026
 
 Approved compact browser/treemap is implemented. Full-index folder navigation,
