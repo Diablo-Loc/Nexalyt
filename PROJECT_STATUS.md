@@ -2,6 +2,28 @@
 
 ## Detailed map, pre-scan chooser and CPU work reduction · 08/12/2026
 
+Installed rc.17 qualification (08/12/2026): official UI file version
+1.0.1-rc.17+6e3d3aecf6f8f40e5319d4c3b9135e50487012a7; Nexalyt.dll SHA256
+4FEDDC0C024F23BA312F7A7EBA69C35490F5C9BB72E39410CD4B11CC963FF1D1.
+Scoped ten-file update completed, backup retained; no process killed/settings changed.
+Owned installed fixture receipt AllConfirmed=true: select/preview/cancel, exact file
+permanent delete, folder Recycle identity and permanent folder removal; all 451
+unselected hashes preserved. Layout captures at 1280x800, 960x650 and 720x600 retained.
+Read-only installed C: trial completed normally in 74.24s: 918,252 files,
+329,502,815,879 logical bytes, 6,694 map cells. Partial=true with 357 skipped regions;
+not an all-access/MFT/complete-volume claim. UI-only 2s sampling peak CPU 1.049%,
+peak private 241,500,160 bytes, resource guard null. This trial did not start Live or
+sensors and cannot establish combined-process performance. Ordinary installed
+product was separately opened, its existing Live/sensor flow started normally,
+and C: scanned read-only (918,255 observed files); Users/account branches expanded.
+Overview still displayed Live and current sensor values at 00:02:40, then returned
+to Storage for owner review. No recurrence was observed during this finite run.
+External 65-point/130s observation captured UI + CollectorHost only (elevated
+SensorHost was not included): peak 1.7135%, mean 0.5050%, peak private 196,980,736
+bytes across those two processes. These are NOT combined sensor/admin figures.
+Internal unchanged resource guard remained active; no endurance/universal fix claim.
+Receipts: artifacts/storage-map-detail-rc17-20261208-01/.
+
 The owner rejected rc.16's coarse immediate-child map and empty pre-scan view,
 and supplied a CpuBudgetExceeded incident (three adjacent intervals above 2%,
 UI-process CPU dominant; no memory-budget failure). Current changes retain the
