@@ -96,6 +96,37 @@ public sealed class ProductExperienceTests
     }
 
     // WPF installs its DispatcherSynchronizationContext after a frame is pumped.
+    [STATestMethod]
+    public void WaitForBenchmarkKeepsItsLiveHardwareStreamAndKeepOpenDoesNotStopCapture()
+    {
+        using var context = new FixtureDispatcherContext();
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), enableMonitoring: true, extendedSessions: true);
+        var window = new MainWindow(model); var game = new GamingLabView(); var capture = new GamingLabViewModel();
+        var captureStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        // Supplied lifecycle flags only: no collector or ETW capture is started.
+        typeof(MainViewModel).GetField("_monitoringPreparation", flags)!.SetValue(model, true);
+        typeof(GamingLabViewModel).GetField("_captureStop", flags)!.SetValue(capture, captureStop);
+        typeof(GamingLabView).GetField("_model", flags)!.SetValue(game, capture);
+        typeof(MainWindow).GetField("_gamingLabPage", flags)!.SetValue(window, game);
+        var waiting = window.RequestMaintenanceCloseAsync();
+        try
+        {
+            Assert.IsTrue(window.WaitingForMaintenanceClose); Assert.IsFalse(waiting.IsCompleted);
+            Assert.IsTrue(model.CanStopMonitoring, "Wait must preserve the benchmark's supporting Live stream.");
+            Assert.IsTrue(game.IsCapturing); Assert.IsFalse(captureStop.Task.IsCompleted);
+            window.CancelMaintenanceClose(); PumpFixtureTask(waiting);
+            Assert.IsTrue(model.CanStopMonitoring); Assert.IsTrue(game.IsCapturing);
+            Assert.IsFalse(captureStop.Task.IsCompleted);
+        }
+        finally
+        {
+            window.CancelMaintenanceClose(); PumpFixtureTask(waiting);
+            typeof(GamingLabViewModel).GetField("_captureStop", flags)!.SetValue(capture, null);
+            CloseFixtureWindow(window); PumpFixtureTask(model.DisposeAsync().AsTask());
+        }
+    }
+
     // MSTest's STA await context does not pump that dispatcher across later tests.
     // Exercise the real continuation queue with a bounded frame instead of deadlocking
     // the fixture or extending the hang timeout.

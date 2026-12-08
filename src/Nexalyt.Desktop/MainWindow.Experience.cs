@@ -91,12 +91,19 @@ public partial class MainWindow
     private bool _maintenanceCloseQueued;
     private bool _stopTasksOnClose;
     private bool _winUtilCloseBlocked;
+    private TaskCompletionSource? _pendingCloseAdmission;
+    private void ResolvePendingLiveAdmission()
+    {
+        var pending = _pendingCloseAdmission; _pendingCloseAdmission = null;
+        pending?.TrySetResult();
+    }
     public static readonly DependencyProperty WaitingForMaintenanceCloseProperty = DependencyProperty.Register(
         nameof(WaitingForMaintenanceClose), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
     public bool WaitingForMaintenanceClose => (bool)GetValue(WaitingForMaintenanceCloseProperty);
     internal async Task RequestMaintenanceCloseAsync(bool stopTasks = false)
     {
         if (WaitingForMaintenanceClose || _closing) { return; }
+        _pendingCloseAdmission ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
         _maintenanceCloseWait = wait;
         _stopTasksOnClose = stopTasks;
@@ -104,9 +111,22 @@ public partial class MainWindow
         _winUtilCloseBlocked = false;
         // A closing window must never receive a new cleanup approval, in either mode.
         if (stopTasks || _maintenance.CleanupPreviewRunning) { _maintenance.CancelScan(); }
+        // Live is continuous, not a maintenance task to wait out. Pause it now,
+        // retaining history/session ownership if the user later keeps the app open.
+        // Wait mode still lets a recording/benchmark and its hardware stream finish.
+        var liveStop = Task.CompletedTask; var guardStop = Task.CompletedTask;
+        if (_viewModel.CanStopMonitoring && (stopTasks || !_viewModel.CanStopRecording && _gamingLabPage?.IsCapturing != true))
+        {
+            _closeLiveStopRequested = true;
+            liveStop = _viewModel.StopMonitoringAsync();
+            guardStop = _cancelDevelopmentTrial?.Invoke() ?? Task.CompletedTask;
+        }
         RefreshActivity();
         try
         {
+            await guardStop;
+            await liveStop;
+            wait.Token.ThrowIfCancellationRequested();
             if (_maintenance.EmbeddedWinUtilOpen && !await _maintenance.CloseEmbeddedWinUtilAsync(stopTasks, wait.Token))
             {
                 wait.Token.ThrowIfCancellationRequested();
@@ -128,10 +148,12 @@ public partial class MainWindow
             _ = Dispatcher.BeginInvoke(() => { if (!_closing && _maintenanceCloseQueued) { Close(); } });
         }
         catch (OperationCanceledException) when (wait.IsCancellationRequested) { }
+        catch (System.IO.IOException) { SupportSession.Current?.Record("close-pending"); }
         finally
         {
             _maintenanceCloseWait = null;
             SetValue(WaitingForMaintenanceCloseProperty, false);
+            if (!_maintenanceCloseQueued) { ResolvePendingLiveAdmission(); }
             RefreshActivity();
         }
     }
@@ -141,6 +163,7 @@ public partial class MainWindow
         _stopTasksOnClose = false;
         if (!_closing) { _explicitExit = false; }
         _maintenanceCloseWait?.Cancel();
+        ResolvePendingLiveAdmission();
     }
     private void OnCancelMaintenanceClose(object sender, RoutedEventArgs args) { CancelMaintenanceClose(); ActivityFlyout.IsOpen = false; }
     private void TrackMaintenanceOrigin(object? sender, System.ComponentModel.PropertyChangedEventArgs args)

@@ -258,13 +258,14 @@ public sealed class DashboardHistoryTests
             new Timer(callback, state, TimeSpan.FromMilliseconds(1), Timeout.InfiniteTimeSpan);
     }
 
-    [STATestMethod(UseSTASynchronizationContext = true)]
+    [STATestMethod]
     [DoNotParallelize] // WPF markup/resources are process-shared; isolate actual control tests from parallel fixtures.
-    public async Task RealMetricCardTemplateKeepsQualityVisibleAndTechnicalDetailsCollapsed()
+    public void RealMetricCardTemplateKeepsQualityVisibleAndTechnicalDetailsCollapsed()
     {
-        // Load on MSTest's STA context before WPF template initialization; no pending UI work is needed by this template test.
-        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
-        await model.LoadAsync(CancellationToken.None);
+        // Pump the actual WPF continuation queue; MSTest STA awaits do not pump it.
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        ProductExperienceTests.PumpFixtureTask(model.LoadAsync(CancellationToken.None));
         var document = XDocument.Load(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/MainWindow.xaml"));
         var fragment = document.Descendants().Single(element => element.Name.LocalName == "DataTemplate" &&
             element.Attribute("DataType")?.Value == "{x:Type local:MetricCard}");
@@ -311,6 +312,7 @@ public sealed class DashboardHistoryTests
             foreach (var block in text.Concat(details)) { BindingOperations.ClearAllBindings(block); }
             BindingOperations.ClearAllBindings(view);
             view.DataContext = null;
+            ProductExperienceTests.PumpFixtureTask(model.DisposeAsync().AsTask());
             view.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
         }
     }

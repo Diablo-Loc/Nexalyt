@@ -1151,142 +1151,185 @@ public sealed class MonitoringSessionTests
         finally { window.Close(); await PumpTrialAsync(closed.Task); }
     }
 
-    [STATestMethod(UseSTASynchronizationContext = true)]
+    [STATestMethod]
     [DoNotParallelize]
     [DataRow("pause")]
     [DataRow("read-fault")]
     [DataRow("resource-fault")]
     [DataRow("cpu-fault")]
     [DataRow("close-preparing")]
+    [DataRow("close-preparing-drain")]
+    [DataRow("close-preparing-wait")]
     [DataRow("close-reading")]
-    public async Task PreviewLoadedAutoStartsOnceRecordingCannotControlLiveAndCloseDrains(string scenario)
+    public void PreviewLoadedAutoStartsOnceRecordingCannotControlLiveAndCloseDrains(string scenario)
     {
-        var clock = new FastDelayClock();
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var provider = new SuppliedProvider
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        ProductExperienceTests.PumpFixtureTask(RunAsync(), TimeSpan.FromSeconds(10));
+        async Task RunAsync()
         {
-            Quality = MeasurementQuality.Measured,
-            FaultAfter = scenario == "read-fault" ? 2 : int.MaxValue
-        };
-        if (scenario == "close-reading")
-        {
-            provider.BeforeRead = async _ => { if (provider.Calls == 2) { entered.TrySetResult(); await release.Task; } };
-        }
-        await using var model = new MainViewModel(provider, clock, enableMonitoring: true, extendedSessions: true, privatePreview: true);
-        var captures = 0;
-        var resourceOrigin = clock.GetTimestamp();
-        var window = new MainWindow(model, true, async () =>
-        {
-            captures++;
-            if (scenario == "close-preparing" && captures == 1) { entered.TrySetResult(); await release.Task; }
-            return new DevelopmentLab.ProcessResources(scenario == "cpu-fault" && captures > 6
-                ? clock.GetElapsedTime(resourceOrigin).TotalMilliseconds * Environment.ProcessorCount * .1 : 0, 1,
-                scenario == "resource-fault" && captures > 6 ? DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1 : 1, 1);
-        }, clock, () => true); // Nonshown compiled Window; all measurements supplied, no OS power subscription.
-        window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
-        var toggle = (CheckBox)window.FindName("DiagnosticsToggle");
-        Assert.IsFalse(model.DiagnosticsEnabled);
-        toggle.IsChecked = scenario != "cpu-fault";
-        Assert.AreEqual(scenario != "cpu-fault", model.DiagnosticsEnabled);
-        var closed = false;
-        var closeCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        window.Closed += (_, _) => { closed = true; closeCompleted.TrySetResult(); };
-        var recording = (Button)window.FindName("StartRecordingButton");
-        var stopRecording = (Button)window.FindName("StopRecordingButton");
-        var pause = (Button)window.FindName("PauseLiveButton");
-        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
-        {
-            if (scenario != "pause" || args.PropertyName != nameof(MainViewModel.MonitoringSamples)) { return; }
-            if (model.MonitoringSamples == 2)
+            var clock = new FastDelayClock();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var maintenanceDrain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var captureReturning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            MaintenanceViewModel? pendingMaintenance = null;
+            var provider = new SuppliedProvider
             {
-                recording.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                stopRecording.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Quality = MeasurementQuality.Measured,
+                FaultAfter = scenario == "read-fault" ? 2 : int.MaxValue
+            };
+            if (scenario == "close-reading")
+            {
+                provider.BeforeRead = async _ => { if (provider.Calls == 2) { entered.TrySetResult(); await release.Task; } };
             }
-            if (model.MonitoringSamples == 5) { pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
-        }
-        model.PropertyChanged += Changed;
-        var prior = Console.Out;
-        using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
-        Console.SetOut(output);
-        try
-        {
-            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
-            Assert.IsFalse(recording.IsEnabled);
-            Assert.IsFalse(stopRecording.IsEnabled);
-            Assert.IsFalse(((Button)window.FindName("StartMonitoringButton")).IsVisible);
-            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-            var run = window.StartPrivatePreviewAsync();
-            Assert.AreSame(run, window.StartPrivatePreviewAsync());
-            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent)); // Repeated Loaded must not create another run.
-            if (scenario.StartsWith("close-", StringComparison.Ordinal))
+            await using var model = new MainViewModel(provider, clock, enableMonitoring: true, extendedSessions: true, privatePreview: true);
+            var captures = 0;
+            var resourceOrigin = clock.GetTimestamp();
+            var window = new MainWindow(model, true, async () =>
             {
-                await PumpTrialAsync(entered.Task);
-                window.Close();
-                Assert.IsFalse(closed, "Close retains ownership while a resource/read callback is pending.");
-                release.TrySetResult();
-            }
-            await PumpTrialAsync(run);
+                captures++;
+                if (scenario.StartsWith("close-preparing", StringComparison.Ordinal) && captures == 1) { entered.TrySetResult(); await release.Task; captureReturning.TrySetResult(); }
+                return new DevelopmentLab.ProcessResources(scenario == "cpu-fault" && captures > 6
+                    ? clock.GetElapsedTime(resourceOrigin).TotalMilliseconds * Environment.ProcessorCount * .1 : 0, 1,
+                    scenario == "resource-fault" && captures > 6 ? DevelopmentLab.ResourceBudget.MaximumPrivateBytes + 1 : 1, 1);
+            }, clock, () => true); // Nonshown compiled Window; all measurements supplied, no OS power subscription.
             window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
-            Assert.AreEqual(DashboardState.Stopped, model.State);
-            Assert.IsFalse(model.CanStartMonitoring, "No automatic or manual budget reset in this Preview.");
-            Assert.AreSame(run, window.StartPrivatePreviewAsync());
-            Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
-            Assert.IsFalse(model.CanStartRecording);
-            Assert.IsFalse(model.CanStopRecording);
-            model.ExpireDiagnostics();
-            window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
-            Assert.AreEqual(model.DiagnosticsText, ((TextBox)window.FindName("DiagnosticsReport")).Text);
-            Assert.AreEqual(string.Empty, output.ToString(), "Preview must not emit the lab telemetry trace.");
-            if (scenario == "pause")
+            var toggle = (CheckBox)window.FindName("DiagnosticsToggle");
+            Assert.IsFalse(model.DiagnosticsEnabled);
+            toggle.IsChecked = scenario != "cpu-fault";
+            Assert.AreEqual(scenario != "cpu-fault", model.DiagnosticsEnabled);
+            var closed = false;
+            var closeCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => { closed = true; closeCompleted.TrySetResult(); };
+            var recording = (Button)window.FindName("StartRecordingButton");
+            var stopRecording = (Button)window.FindName("StopRecordingButton");
+            var pause = (Button)window.FindName("PauseLiveButton");
+            void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
             {
-                Assert.AreEqual(5, provider.Calls, "Recording controls must not stop Live at sample2.");
-                Assert.AreEqual(5, model.HistoryFrameCount);
-                Assert.AreEqual(5, ((DataGrid)window.FindName("HistoryGrid")).Items.Count);
-                Assert.IsFalse(closed, "Pause retains inspectable history and the Window.");
-            }
-            else if (scenario == "close-preparing") { Assert.AreEqual(0, provider.Calls); }
-            else if (scenario == "close-reading") { Assert.AreEqual(2, provider.Calls); Assert.AreEqual(0, model.HistoryFrameCount); }
-            else { Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A")); }
-            if (scenario == "read-fault") { Assert.IsTrue(model.Cards.All(card => card.Reason == "ObservationReadFailed"), "The guard must preserve the source failure instead of replacing it with MonitoringFaulted."); }
-            if (scenario == "resource-fault") { Assert.IsTrue(model.Cards.All(card => card.Reason == "PrivateMemoryBudgetExceeded"), "A resource safety cause must still take precedence when it stops the run."); }
-            if (scenario is "cpu-fault" or "resource-fault")
-            {
-                var reason = scenario == "cpu-fault" ? "CpuBudgetExceeded" : "PrivateMemoryBudgetExceeded";
-                Assert.IsTrue(model.Cards.All(card => card.Reason == reason));
-                StringAssert.Contains(model.GuardFailureDetails, reason);
-                Assert.AreEqual(model.GuardFailureDetails, ((TextBox)window.FindName("GuardFailureContext")).Text);
-                Assert.IsTrue(model.GuardFailureDetails.Length <= DevelopmentLab.ResourceBudget.MaximumFailureDetailsCharacters);
-                if (scenario == "cpu-fault")
+                if (scenario != "pause" || args.PropertyName != nameof(MainViewModel.MonitoringSamples)) { return; }
+                if (model.MonitoringSamples == 2)
                 {
-                    Assert.IsFalse(model.DiagnosticsEnabled); StringAssert.Contains(model.RefreshGuidance, "Nexalyt exceeded");
-                    toggle.IsChecked = true; model.ExpireDiagnostics();
-                    StringAssert.Contains(model.DiagnosticsText, "CpuBudgetExceeded");
+                    recording.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    stopRecording.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 }
+                if (model.MonitoringSamples == 5) { pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
             }
-            else { Assert.IsFalse(model.GuardFailureDetails.Contains("Historical resource guard decision", StringComparison.Ordinal)); }
-            Assert.IsTrue(model.HistoryFrameCount <= 300);
+            model.PropertyChanged += Changed;
+            var prior = Console.Out;
+            using var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+            Console.SetOut(output);
+            try
+            {
+                window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+                Assert.IsFalse(recording.IsEnabled);
+                Assert.IsFalse(stopRecording.IsEnabled);
+                Assert.IsFalse(((Button)window.FindName("StartMonitoringButton")).IsVisible);
+                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                var run = window.StartPrivatePreviewAsync();
+                Assert.AreSame(run, window.StartPrivatePreviewAsync());
+                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent)); // Repeated Loaded must not create another run.
+                if (scenario.StartsWith("close-", StringComparison.Ordinal))
+                {
+                    await PumpTrialAsync(entered.Task);
+                    if (scenario is "close-preparing-drain" or "close-preparing-wait")
+                    {
+                        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                        var maintenance = (MaintenanceViewModel)typeof(MainWindow).GetField("_maintenance", flags)!.GetValue(window)!;
+                        pendingMaintenance = maintenance;
+                        typeof(MaintenanceViewModel).GetField("_busy", flags)!.SetValue(maintenance, scenario == "close-preparing-wait");
+                        typeof(MaintenanceViewModel).GetField("_active", flags)!.SetValue(maintenance, maintenanceDrain.Task);
+                    }
+                    window.Close();
+                    if (scenario == "close-preparing-drain")
+                    {
+                        Assert.IsTrue((bool)typeof(MainViewModel).GetField("_shutdown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(model)!, "Live admission must be fenced before maintenance drain yields.");
+                    }
+                    Assert.IsFalse(closed, "Close retains ownership while a resource/read callback is pending.");
+                    release.TrySetResult();
+                    if (scenario == "close-preparing-wait")
+                    {
+                        Assert.IsTrue(window.WaitingForMaintenanceClose);
+                        await PumpTrialAsync(captureReturning.Task);
+                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                        Assert.AreEqual(0, provider.Calls, "Pending close must pause admission without cancelling the maintenance choice.");
+                        Assert.IsTrue(window.WaitingForMaintenanceClose); Assert.IsFalse(closed);
+                        maintenanceDrain.TrySetResult();
+                        typeof(MaintenanceViewModel).GetMethod("SetBusy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(pendingMaintenance, [false]);
+                    }
+                }
+                await PumpTrialAsync(run);
+                if (scenario.StartsWith("close-", StringComparison.Ordinal))
+                {
+                    Assert.AreEqual(scenario == "close-reading" ? 2 : 0, provider.Calls, "Closing must admit no new read while maintenance drains.");
+                    maintenanceDrain.TrySetResult();
+                    await PumpTrialAsync(closeCompleted.Task);
+                    Assert.IsTrue(closed, "Check terminal history only after the owned window actually closes.");
+                    Assert.IsFalse((bool)typeof(MainWindow).GetField("_trialStopRequested", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!, "Close must not be reported as a Stop-button qualification.");
+                }
+                window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+                Assert.AreEqual(DashboardState.Stopped, model.State);
+                Assert.IsFalse(model.CanStartMonitoring, "No automatic or manual budget reset in this Preview.");
+                Assert.AreSame(run, window.StartPrivatePreviewAsync());
+                Assert.ThrowsExactly<InvalidOperationException>(() => model.StartMonitoringAsync());
+                Assert.IsFalse(model.CanStartRecording);
+                Assert.IsFalse(model.CanStopRecording);
+                model.ExpireDiagnostics();
+                window.Dispatcher.Invoke(static () => { }, DispatcherPriority.ApplicationIdle);
+                Assert.AreEqual(model.DiagnosticsText, ((TextBox)window.FindName("DiagnosticsReport")).Text);
+                Assert.AreEqual(string.Empty, output.ToString(), "Preview must not emit the lab telemetry trace.");
+                if (scenario == "pause")
+                {
+                    Assert.AreEqual(5, provider.Calls, "Recording controls must not stop Live at sample2.");
+                    Assert.AreEqual(5, model.HistoryFrameCount);
+                    Assert.AreEqual(5, ((DataGrid)window.FindName("HistoryGrid")).Items.Count);
+                    Assert.IsFalse(closed, "Pause retains inspectable history and the Window.");
+                }
+                else if (scenario.StartsWith("close-preparing", StringComparison.Ordinal)) { Assert.AreEqual(0, provider.Calls); }
+                else if (scenario == "close-reading") { Assert.AreEqual(2, provider.Calls); Assert.AreEqual(0, model.HistoryFrameCount); }
+                else { Assert.IsTrue(model.Cards.All(card => card.ValueText == "N/A")); }
+                if (scenario == "read-fault") { Assert.IsTrue(model.Cards.All(card => card.Reason == "ObservationReadFailed"), "The guard must preserve the source failure instead of replacing it with MonitoringFaulted."); }
+                if (scenario == "resource-fault") { Assert.IsTrue(model.Cards.All(card => card.Reason == "PrivateMemoryBudgetExceeded"), "A resource safety cause must still take precedence when it stops the run."); }
+                if (scenario is "cpu-fault" or "resource-fault")
+                {
+                    var reason = scenario == "cpu-fault" ? "CpuBudgetExceeded" : "PrivateMemoryBudgetExceeded";
+                    Assert.IsTrue(model.Cards.All(card => card.Reason == reason));
+                    StringAssert.Contains(model.GuardFailureDetails, reason);
+                    Assert.AreEqual(model.GuardFailureDetails, ((TextBox)window.FindName("GuardFailureContext")).Text);
+                    Assert.IsTrue(model.GuardFailureDetails.Length <= DevelopmentLab.ResourceBudget.MaximumFailureDetailsCharacters);
+                    if (scenario == "cpu-fault")
+                    {
+                        Assert.IsFalse(model.DiagnosticsEnabled); StringAssert.Contains(model.RefreshGuidance, "Nexalyt exceeded");
+                        toggle.IsChecked = true; model.ExpireDiagnostics();
+                        StringAssert.Contains(model.DiagnosticsText, "CpuBudgetExceeded");
+                    }
+                }
+                else { Assert.IsFalse(model.GuardFailureDetails.Contains("Historical resource guard decision", StringComparison.Ordinal)); }
+                Assert.IsTrue(model.HistoryFrameCount <= 300);
+            }
+            finally
+            {
+                maintenanceDrain.TrySetResult();
+                if (pendingMaintenance is not null) { typeof(MaintenanceViewModel).GetMethod("SetBusy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(pendingMaintenance, [false]); }
+                release.TrySetResult();
+                model.PropertyChanged -= Changed;
+                await model.StopAsync();
+                window.Close();
+                await PumpTrialAsync(closeCompleted.Task);
+                Console.SetOut(prior);
+            }
+            Assert.IsTrue(closed);
+            Assert.IsFalse(model.GuardFailureDetails.Contains("Historical resource guard decision", StringComparison.Ordinal));
+            StringAssert.Contains(model.DiagnosticsText, "WindowClosed");
+            StringAssert.Contains(model.DiagnosticsText, "ShutdownRequested");
+            Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(model.DiagnosticsText) <= 16384);
+            Assert.IsFalse(model.DiagnosticsText.Contains("SuppliedMonitoringFault", StringComparison.Ordinal));
+            if (scenario == "read-fault") { StringAssert.Contains(model.DiagnosticsText, "ObservationReadFailed"); }
+            if (scenario == "resource-fault") { StringAssert.Contains(model.DiagnosticsText, "PrivateMemoryBudgetExceeded"); }
+            var report = (TextBox)window.FindName("DiagnosticsReport");
+            Assert.IsTrue(report.IsReadOnly);
+            Assert.IsFalse(report.IsUndoEnabled);
+
         }
-        finally
-        {
-            release.TrySetResult();
-            model.PropertyChanged -= Changed;
-            await model.StopAsync();
-            window.Close();
-            await PumpTrialAsync(closeCompleted.Task);
-            Console.SetOut(prior);
-        }
-        Assert.IsTrue(closed);
-        Assert.IsFalse(model.GuardFailureDetails.Contains("Historical resource guard decision", StringComparison.Ordinal));
-        StringAssert.Contains(model.DiagnosticsText, "WindowClosed");
-        StringAssert.Contains(model.DiagnosticsText, "ShutdownRequested");
-        Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(model.DiagnosticsText) <= 16384);
-        Assert.IsFalse(model.DiagnosticsText.Contains("SuppliedMonitoringFault", StringComparison.Ordinal));
-        if (scenario == "read-fault") { StringAssert.Contains(model.DiagnosticsText, "ObservationReadFailed"); }
-        if (scenario == "resource-fault") { StringAssert.Contains(model.DiagnosticsText, "PrivateMemoryBudgetExceeded"); }
-        var report = (TextBox)window.FindName("DiagnosticsReport");
-        Assert.IsTrue(report.IsReadOnly);
-        Assert.IsFalse(report.IsUndoEnabled);
     }
 
     [STATestMethod]

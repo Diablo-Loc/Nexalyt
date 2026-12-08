@@ -71,6 +71,7 @@ public partial class MainWindow : Window
     private Func<Task>? _cancelDevelopmentTrial;
     private bool _trialStarting;
     private bool _trialStopRequested;
+    private bool _closeLiveStopRequested;
 
     public static readonly DependencyProperty NarrowLayoutProperty = DependencyProperty.Register(
         nameof(NarrowLayout), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
@@ -338,7 +339,7 @@ public partial class MainWindow : Window
         {
             if (_developmentTrialTask is { IsCompleted: false }) { return; }
             _developmentTrialTask = null; // A new actual Start owns a new guard, never an automatic retry.
-            _trialStopRequested = false;
+            _trialStopRequested = false; _closeLiveStopRequested = false;
             await RunDevelopmentTrialAsync(automatedTrial: false);
             return;
         }
@@ -510,7 +511,7 @@ public partial class MainWindow : Window
     {
         if (!_viewModel.CanResumePreview || _developmentTrialTask?.IsCompleted == false) { return; }
         _developmentTrialTask = null;
-        _trialStopRequested = false;
+        _trialStopRequested = false; _closeLiveStopRequested = false;
         await StopPortableSensorsAsync();
         if (_portableSensorExitUnconfirmed || _closing) { return; }
         _portableSensorTask = null;
@@ -802,6 +803,10 @@ public partial class MainWindow : Window
             }
             token.ThrowIfCancellationRequested();
             phase = "StartReadiness";
+            // Wait/Keep open is reversible, but a pending close must not admit
+            // the first Live read while maintenance is still draining.
+            while (_pendingCloseAdmission is { } decision) { await decision.Task.WaitAsync(token); }
+            token.ThrowIfCancellationRequested();
             visibleBeforeStart = _labVisible();
             if (!failed) { _viewModel.ConfirmMonitoringGuardReady(); }
             await Dispatcher.Yield(DispatcherPriority.DataBind);
@@ -854,7 +859,7 @@ public partial class MainWindow : Window
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             var operatorStop = error is OperationCanceledException && token.IsCancellationRequested &&
-                _trialStopRequested && !failed && failureCode is null;
+                (_trialStopRequested || _closeLiveStopRequested) && !failed && failureCode is null;
             failed = !operatorStop;
             failureCode ??= token.IsCancellationRequested ? (_trialStopRequested ? "OperatorStop" : "WindowClosed") : "TrialOperationFailed";
             try
@@ -1275,6 +1280,12 @@ public partial class MainWindow : Window
         }
         _maintenanceCloseQueued = false;
         _closing = true;
+        _closeLiveStopRequested = true;
+        // Fence new Live admission synchronously, before any maintenance/optional
+        // cleanup can yield. Keep the returned task owned until all drains finish.
+        var stop = _viewModel.StopAsync();
+        var trialCancel = _cancelDevelopmentTrial?.Invoke() ?? Task.CompletedTask;
+        ResolvePendingLiveAdmission();
         SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất bảo trì");
         _diagnosticsPage?.Dispose();
         var maintenanceStop = _maintenance.StopForCloseAsync();
@@ -1286,20 +1297,21 @@ public partial class MainWindow : Window
         // Close/publication fence must precede guard cancellation; keep ownership while both drain.
         try
         {
+            await trialCancel;
             await maintenanceStop;
             SetValue(ActivityLabelProperty, "Đang đóng · dừng bộ đo");
-            var stop = _viewModel.StopAsync();
             if (_intelUhdWorker is { } optional)
             {
                 try { await optional.StopAsync(); }
                 catch (System.IO.IOException) { _intelUhdFailed = true; }
                 if (optional.CleanupPending) { throw new System.IO.IOException("IntelUhdCleanupUnconfirmed"); }
             }
-            if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
             await stop;
         }
         catch (System.IO.IOException)
         {
+            // Even a failed maintenance drain must observe the already-owned Live stop.
+            try { await stop; } catch (System.IO.IOException) { }
             // A failed owned-collector cleanup stays visible; do not claim shutdown or abandon its worker.
             SupportSession.Current?.Record("close-pending");
             _closing = false;

@@ -1,5 +1,32 @@
 # Nexalyt — current progress
 
+## Live close lifecycle and WPF fixture closeout · 08/12/2026
+
+Resolved the prior combined-host failures. WPF fixture continuations now run on
+an explicitly pumped/restored dispatcher for Dashboard markup, decoded NVMe and
+the close-lifecycle fixture; assertions retained, no hang timeout increase. Live
+stop/admission is fenced before maintenance/optional drains can yield. Pending
+close pauses non-recording Live and its guard while preserving owned work/history;
+Keep open remains available. Wait preserves active recording/benchmark hardware
+streams; Stop-and-close requests a safe stop. Startup admission waits for the close
+decision; terminal close cancels/observes its guard and owned stop. Close is not
+misreported as Stop-button runtime qualification. Failed cleanup keeps UI ownership.
+
+Final safe ReleaseReview:1581/1581 passed,0failed/0skipped, compiler0warnings/errors,
+3m12s test duration. Same-host full run; not substituted by isolated groups. Includes
+new preparing-with-drain, preparing-while-waiting and benchmark/Keep-open cases.
+Prior1580/1580 broad pass and all earlier failed/interrupted evidence retained.
+Static lifecycle contract now checks the stop fence before cancellation invocation
+and maintenance drain. Website27packaging/source461/boundary42/lifecycle8 checks
+passed (website asset inventory21). Real Power Plan mutation remains explicitly
+outside the safe gate, not silently skipped. No guard/import/dependency changes.
+
+Local rc.22 UI-only update is prepared next; installed rc.21 has not yet changed.
+Collector/sensor binaries will be retained and verified against embedded catalogs.
+No real user deletion, Windows setting/tweak or native qualification claim. Evidence:
+artifacts/live-close-wpf-rc22-20261208-01, including full-1581-pass.trx.
+
+
 ## Storage preview ownership, map navigation and delete outcome · 08/12/2026
 
 Implemented all three owner-requested Storage fixes. Preview/execute now own a

@@ -388,8 +388,12 @@ public sealed partial class ConfigurationValidationTests
         var closing = lifecycle[lifecycle.IndexOf("private async void OnClosing", StringComparison.Ordinal)..];
         StringAssert.Contains(closing, "var stop = _viewModel.StopAsync();");
         StringAssert.Contains(closing, "await stop;");
+        StringAssert.Contains(closing, "_cancelDevelopmentTrial?.Invoke()");
+        StringAssert.Contains(closing, "await trialCancel;");
         Assert.IsTrue(closing.IndexOf("var stop = _viewModel.StopAsync();", StringComparison.Ordinal) <
-            closing.IndexOf("await cancelTrial();", StringComparison.Ordinal), "Close must fence Live before awaiting guard cancellation.");
+            closing.IndexOf("_cancelDevelopmentTrial?.Invoke()", StringComparison.Ordinal), "Close must fence Live before invoking guard cancellation.");
+        Assert.IsTrue(closing.IndexOf("var stop = _viewModel.StopAsync();", StringComparison.Ordinal) <
+            closing.IndexOf("_maintenance.StopForCloseAsync();", StringComparison.Ordinal), "Close must fence Live before maintenance drain can yield.");
         StringAssert.Contains(lifecycle, "await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);");
         StringAssert.Contains(lifecycle, "if (_viewModel.RequiresPowerNotifications)");
         StringAssert.Contains(lifecycle, "SystemEvents.PowerModeChanged += OnPowerModeChanged;");

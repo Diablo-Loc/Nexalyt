@@ -119,12 +119,14 @@ public sealed class NvmeHealthTests
             new(id, value, unit, DateTimeOffset.UnixEpoch, NvmeHealthDecoder.ProviderId, MeasurementQuality.Synthetic)));
     }
 
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    public async Task DecodedHealthRoundtripsExistingIpcAndReachesCompiledCardsAndRamHistory()
+    [STATestMethod]
+    [DoNotParallelize]
+    public void DecodedHealthRoundtripsExistingIpcAndReachesCompiledCardsAndRamHistory()
     {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         var clock = new Clock(); var source = new SuppliedSource(clock);
-        await using var model = new MainViewModel(source, clock);
-        await model.LoadAsync(default);
+        var model = new MainViewModel(source, clock);
+        ProductExperienceTests.PumpFixtureTask(model.LoadAsync(default));
         Assert.AreEqual(DashboardState.Ready, model.State); Assert.HasCount(8, model.Cards);
         Assert.AreEqual("NVMe controller temperature", model.Cards[0].Title); Assert.AreEqual("36.85", model.Cards[0].ValueText);
         Assert.AreEqual("101", model.Cards[3].ValueText); Assert.AreEqual("% rated", model.Cards[3].Unit);
@@ -132,9 +134,10 @@ public sealed class NvmeHealthTests
         Assert.HasCount(1, model.HistoryReadings); Assert.AreEqual(101d, model.HistoryReadings[0].Measurement.Value);
         var original = model.Cards.Select(item => item.Observation!).ToArray();
         using var stream = new MemoryStream();
-        await CollectorProtocol.WriteReplyAsync(stream, new(CollectorProtocol.Version, Guid.NewGuid(), original), default);
+        ProductExperienceTests.PumpFixtureTask(CollectorProtocol.WriteReplyAsync(stream, new(CollectorProtocol.Version, Guid.NewGuid(), original), default));
         Assert.IsTrue(stream.Length <= CollectorProtocol.MaximumMessageBytes + 4); stream.Position = 0;
-        var reply = await CollectorProtocol.ReadReplyAsync(stream, default);
+        var replyTask = CollectorProtocol.ReadReplyAsync(stream, default);
+        ProductExperienceTests.PumpFixtureTask(replyTask); var reply = replyTask.Result;
         Assert.HasCount(8, reply.Observations); Assert.AreEqual(101d, reply.Observations[3].Measurement.Value);
         Assert.AreEqual(MeasurementQuality.Synthetic, reply.Observations[3].Measurement.Quality);
         var window = new MainWindow(model); var closed = false; var frame = new DispatcherFrame();
@@ -158,6 +161,7 @@ public sealed class NvmeHealthTests
             window.DataContext = null; window.Close();
             if (!closed) { timeout.Start(); Dispatcher.PushFrame(frame); }
             timeout.Stop(); Assert.IsTrue(closed);
+            ProductExperienceTests.PumpFixtureTask(model.DisposeAsync().AsTask());
         }
     }
 
