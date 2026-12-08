@@ -46,8 +46,64 @@ public sealed class DeepStorageTests
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
+
+
     [STATestMethod]
-    public void WrappedDriveChoicesLeaveRoomForResultsInACompactWorkspace()
+    public void OneDeleteActionPreviewsTheExactSelectionAndCancellationKeepsTheFile()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var file = Path.Combine(root, "owned.dat"); File.WriteAllBytes(file, [4, 5]);
+            using var model = new MaintenanceViewModel();
+            typeof(MaintenanceViewModel).GetField("_journalAvailable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, true);
+            ProductExperienceTests.PumpFixtureTask(model.StartDeepRootsAsync([root]));
+            model.ChooseDeepFolder(root); Assert.AreEqual(Path.GetFullPath(root), model.DeepDrive!.Root);
+            var entry = model.DeepVisualSnapshot!.Files.Single(); entry.Selected = true;
+            StorageDeletePlan? observed = null;
+            var view = new DeepStorageView(model, confirmStorage: plan => { observed = plan; return false; });
+            ProductExperienceTests.PumpFixtureTask(view.DeleteStorageSelectionAsync());
+            Assert.IsNotNull(observed); Assert.AreEqual(1, observed.Targets.Count);
+            Assert.AreEqual("owned.dat", Path.GetFileName(observed.Targets[0].Path)); Assert.IsTrue(File.Exists(file)); Assert.IsTrue(model.CanDeepPreview);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [STATestMethod]
+    public void FolderBrowserAggregatesAllFilesAndReachesEmptyAndNestedDirectories()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var data = Directory.CreateDirectory(Path.Combine(root, "Data")).FullName;
+            var empty = Directory.CreateDirectory(Path.Combine(root, "Empty")).FullName;
+            var nested = Directory.CreateDirectory(Path.Combine(data, "Nested")).FullName;
+            for (var i = 0; i < 450; i++) { File.WriteAllBytes(Path.Combine(data, i + ".dat"), new byte[10]); }
+            File.WriteAllBytes(Path.Combine(nested, "tiny.dat"), [1]);
+            using var model = new MaintenanceViewModel { DeepTreeMode = true };
+            ProductExperienceTests.PumpFixtureTask(model.StartDeepRootsAsync([root]));
+            ProductExperienceTests.PumpFixtureTask(model.OpenDeepFolderAsync(null));
+            Assert.AreEqual(1, model.DeepBrowseRows.Count); Assert.AreEqual(4501L, model.DeepBrowseRows[0].Bytes);
+            Assert.AreEqual(451L, model.DeepBrowseRows[0].FileCount);
+            ProductExperienceTests.PumpFixtureTask(model.OpenDeepFolderAsync(root));
+            Assert.AreEqual(2, model.DeepBrowseRows.Count);
+            Assert.AreEqual(4501L, model.DeepBrowseRows.Single(row => row.Path == data).Bytes);
+            Assert.AreEqual(0L, model.DeepBrowseRows.Single(row => row.Path == empty).Bytes);
+            ProductExperienceTests.PumpFixtureTask(model.OpenDeepFolderAsync(data));
+            Assert.IsTrue(model.DeepBrowseRows.Any(row => row.Path == nested)); Assert.IsTrue(model.CanDeepNext);
+            ProductExperienceTests.PumpFixtureTask(model.OpenDeepFolderAsync(nested));
+            Assert.AreEqual("tiny.dat", Path.GetFileName(model.DeepVisualSnapshot!.Files.Single().Path));
+            Assert.IsTrue(model.DeepVisualSnapshot.Files.Single().CanSelect);
+            ProductExperienceTests.PumpFixtureTask(model.UpDeepFolderAsync()); Assert.AreEqual(data, model.DeepFolder);
+            ProductExperienceTests.PumpFixtureTask(model.OpenDeepFolderAsync(empty)); Assert.AreEqual(0, model.DeepBrowseRows.Count);
+            ProductExperienceTests.PumpFixtureTask(model.OpenDeepFolderAsync(Path.GetPathRoot(root))); Assert.AreEqual(empty, model.DeepFolder, "Navigation cannot leave the scanned scope.");
+            Assert.AreEqual(451, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [STATestMethod]
+    public void SourceChooserLeavesRoomForResultsInACompactWorkspace()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         using var model = new MaintenanceViewModel();
@@ -147,12 +203,12 @@ public sealed class DeepStorageTests
         }
         var peers = Descendants(peer).ToArray();
         Assert.IsTrue(peers.Any(p => p.GetAutomationId() == "DeepStorageViewTable1"), "The selected result table must be accessible without a header item presenter.");
-        Assert.IsTrue(peers.Any(p => p.GetName() == "Xem trước"));
+        Assert.IsTrue(peers.Any(p => p.GetName() == "Xóa…"));
         Assert.IsFalse(peers.Any(p => p.GetAutomationId() == "ServiceSections"), "Inactive tool controls must not be exposed.");
     }
 
     [STATestMethod]
-    public void FileFilterKeepsRetainedFilesBeyondTheTreeLimitAndPreservesSelection()
+    public void FileViewPreservesEvidenceSelectionWithoutRebuildingASampleTree()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         using var model = new MaintenanceViewModel();
@@ -170,12 +226,10 @@ public sealed class DeepStorageTests
         var table = (System.Windows.Controls.DataGrid)view.FindName("DeepStorageViewTable1");
         Assert.AreEqual(100, table.Items.Count);
         Assert.IsTrue(table.Items.Cast<StorageDisplayRow>().Single(row => row.Path == files[^1].Path).Selected);
-        Assert.IsTrue((bool)typeof(DeepStorageView).GetField("_storageTreeTruncated", flags)!.GetValue(view)!);
-        var ring = (System.Windows.Controls.Panel)view.FindName("StorageRing");
-        var chart = ring.Children[0];
+        Assert.IsNull(view.FindName("StorageRing"), "The old decorative analysis chart must not consume workspace.");
         model.DeepSearch = "data.bin";
         typeof(DeepStorageView).GetMethod("RefreshStoragePresentation", flags)!.Invoke(view, null);
-        Assert.AreSame(chart, ring.Children[0]);
+        Assert.AreEqual(100, table.Items.Count);
         Assert.IsTrue(files[^1].Selected);
     }
     [TestMethod]

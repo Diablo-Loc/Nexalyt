@@ -13,6 +13,7 @@ internal sealed class StorageEntry(string path, bool directory, long bytes, Date
     public bool Directory { get; } = directory;
     public long Bytes { get; } = bytes;
     public DateTimeOffset Modified { get; } = modified;
+    public long FileCount { get; init; }
     public string Size => MaintenanceInspection.Size(Bytes);
     public string Category => Assessment.Category;
     public string ActionHint => Directory ? "Xem tệp bên trong" : CanSelect ? "Chọn → xem trước" : "Giữ lại · xem lý do";
@@ -20,7 +21,7 @@ internal sealed class StorageEntry(string path, bool directory, long bytes, Date
     public string Reason => Assessment.Reason + (Partial ? " Tổng thư mục chưa đầy đủ." : "");
     internal StorageAssessment Assessment { get; } = assessment;
     public bool Partial { get; } = partial;
-    public bool CanSelect => !Directory && Assessment.CanRemove;
+    public bool CanSelect => Assessment.CanRemove;
     public bool Selected { get => _selected; set { var selected = value && CanSelect; if (_selected == selected) { return; } _selected = selected; PropertyChanged?.Invoke(this, new(nameof(Selected))); } }
 }
 internal sealed class StorageDriveChoice(string root, string label, long total = 0, long available = 0, string volumeLabel = "")
@@ -99,7 +100,7 @@ internal static class DeepStorage
         }
     }
     internal static Task<StorageScanResult> ScanAsync(IReadOnlyList<string> roots, TimeSpan budget, IProgress<StorageScanProgress>? progress,
-        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null, int retainedFiles = TopLimit, Traversal? traversal = null, Action<string, long, DateTimeOffset, FileAttributes>? observeFile = null) => Task.Run(async () =>
+        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null, int retainedFiles = TopLimit, Traversal? traversal = null, Action<string, long, DateTimeOffset, FileAttributes>? observeFile = null, Action<string, DateTimeOffset, FileAttributes>? observeDirectory = null) => Task.Run(async () =>
     {
         if (roots.Count is < 1 or > 26 || budget < TimeSpan.FromMilliseconds(1) || budget > TimeSpan.FromMinutes(30) || entryLimit is < 1 or > EntryLimit || retainedFiles is < 1 or > 4096) { throw new IOException("InvalidScanScope"); }
         var scope = roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -133,6 +134,9 @@ internal static class DeepStorage
             {
                 var info = new DirectoryInfo(path);
                 if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) { throw new IOException("LinkOrOfflineDirectory"); }
+                try { observeDirectory?.Invoke(info.FullName, new DateTimeOffset(info.LastWriteTimeUtc), info.Attributes); }
+                catch (StorageIndexLimitException) { throw; }
+                catch (IOException error) { throw new StorageIndexWriteException(error); }
                 stack.Push(new(path, info.EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = false, IgnoreInaccessible = false, AttributesToSkip = 0, ReturnSpecialDirectories = false, BufferSize = 16384 }).GetEnumerator(), depth));
             }
             void Finish()
@@ -152,7 +156,7 @@ internal static class DeepStorage
                     if (stack.Count == 0) { Enter(root, 0); }
                     else { foreach (var open in stack) { MaintenanceInspection.RequirePlainPath(open.Path); } }
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                catch (Exception error) when (error is not (StorageIndexLimitException or StorageIndexWriteException) && error is (IOException or UnauthorizedAccessException or System.Security.SecurityException))
                 {
                     Gap(root, "Không truy cập được hoặc là liên kết/offline");
                     while (stack.TryPop(out var rejected)) { rejected.Dispose(); }

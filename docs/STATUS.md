@@ -1,5 +1,25 @@
 # Nexalyt status
 
+## Disk browser and selected-folder deletion · implementation 08/12/2026
+
+Approved compact browser/treemap is implemented. Full-index folder navigation,
+proportional map with explicit out-of-page remainder, persistent selected roots,
+Temp candidate filters and a single preview/confirmation route replace the old
+read-only-folder/sample presentation. Complete subtree metadata admission permits
+ordinary files/folders while protecting actual system/security roots. Default
+Shell recycling has a callback veto against permanent fallback; permanent mode
+is separately explicit. Complete digest recheck, five-minute single-use consent,
+held identities, cancellation and private operation journal remain mandatory.
+
+Build has zero warnings/errors; related regression suite passed 161 cases.
+Doctor, repository/source-manifest, tooling and 27 packaging checks passed.
+Fresh installed qualification is still pending at this checkpoint; installed
+product remains rc.8 until the scoped candidate update. No real user data or
+Windows setting was changed. Native/effect review: docs/STORAGE-DELETE-REVIEW.md.
+Ordinary account access failures and unsupported filesystems are reported rather
+than bypassed; this is not an atomic filesystem snapshot or commercial sign-off.
+
+
 ## Advanced depth verified local candidate · 08/12/2026
 
 Installed 1.0.1-rc.8, functional source 7c23c601e9fc00f2ddc0faae5e6cf6805d83048b,

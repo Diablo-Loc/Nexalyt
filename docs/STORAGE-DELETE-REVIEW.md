@@ -1,0 +1,69 @@
+# Selected disk items: review and qualification
+
+Owner scope, 08 December 2026: implement the approved disk browser/treemap and
+explicit selected file/folder deletion; qualify on the installed build using
+fresh owned fixtures only. No real user-data deletion or Windows tweak trial.
+
+## Effect boundary
+
+`StorageDeletionPolicy` applies only to the disk manager. The existing cleaner
+and uninstall recovery policies remain unchanged. A normal executable or an
+ordinary specific AppData/ProgramData folder is not automatically system trash
+or automatically prohibited. Protected paths cover Windows, boot/recovery,
+system-volume metadata, credential stores, account/shared roots and current
+Nexalyt stores. System/reparse/offline/device targets are rejected. Unknown is
+Review, never Safe. Existing Temp evidence supplies the two candidate levels.
+
+Every selected root receives a complete metadata walk before consent, bounded
+to 100,000 entries, 64 MiB accounted path metadata, depth 128 and two minutes.
+Any inaccessible/unsafe descendant rejects the whole root. Duplicate roots and
+children of selected folders are collapsed. No top-200 list authorizes a folder
+effect. Reinspect the complete digest before starting; consent expires in five
+minutes and is single-use. A private append-only journal precedes each effect.
+
+`CleanerFileAccess.StorageNode` reuses relative NT opens, ACL/identity/tag/type
+validation and held ancestors without SHARE_DELETE. Its exact target shares
+read/write/delete so Shell can recycle it. Files with multiple hard links are
+rejected. Permanent deletion uses the existing fixed class-13 held disposition,
+children before parent. Directory length/allocation/timestamps necessarily
+change as children disappear; volume/file identity, type, attributes, links and
+parent chain still must match. New children prevent the final directory removal.
+An error after starting may leave a partial subtree; report unverified/partial,
+do not claim rollback, and do not automatically retry.
+
+## Shell ABI and fallback rejection
+
+`StorageShellRecycle` adds one fixed System32 `SHCreateItemFromParsingName`
+binding. Fixed CLSID FileOperation and documented IFileOperation/IShellItem/
+IFileOperationProgressSink vtable order; HRESULTs use PreserveSig, native BOOL
+uses four-byte marshaling, Shell-allocated names use CoTaskMemFree. Owned RCWs
+are released after the synchronous STA operation. No shell command, script,
+copy/move/new/rename queue or arbitrary COM activation is exposed.
+
+Flags require RECYCLEONDELETE, undo record, early failure/no error UI, no copy
+hooks/connected elements and nuke warning. The sink vetoes deletion without
+TSF_DELETE_RECYCLE_IF_POSSIBLE (0x80), cancelled work and unknown/changed paths.
+No SHFileOperation/VB deletion fallback. A successful PerformOperations result
+alone is insufficient: no aborted operation, successful root PostDelete,
+non-null recycled item, Shell-returned same-volume $Recycle.Bin path with the
+same file identity, and absent original are required. Never enumerate or empty
+the user's bin. Unsupported recycling is a failure, not permanent deletion.
+
+References: [flags](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifileoperation-setoperationflags),
+[pre-delete](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifileoperationprogresssink-predeleteitem),
+[post-delete](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifileoperationprogresssink-postdeleteitem),
+[transfer flags](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/ne-shobjidl_core-_transfer_source_flags).
+
+## Limits and evidence
+
+This is same-account maintenance, not isolation from a compromised equivalent
+account. Preview is not a filesystem transaction. A same-account actor can race
+between checks; Shell traverses a folder using paths. The full recheck, held
+parent chain and callbacks reduce ordinary conflicts but do not guarantee an
+atomic snapshot. Hard quotas may require selecting smaller subfolders. Logical
+bytes are not a promise of free-space recovery; recycling retains data on disk.
+The current executor uses the ordinary account, does not repair ACLs, and reports
+actual access denial rather than pretending permission was granted.
+
+Qualification results belong in the current candidate receipt and status files;
+source review and unit fixtures alone do not establish installed/UI acceptance.

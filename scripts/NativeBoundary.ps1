@@ -178,12 +178,18 @@ function Assert-NexalytNativeSource {
     # under its lock. No blanket empty-file/sharing-error tolerance.
     # Startup restore consumes identified applies, handles incomplete receipts
     # and reads bounded action records. No Run command/new native effect added.
+    # Owner 08Dec selected file/folder effect; fixed Shell recycle, no permanent fallback.
+    # Concrete ABI, held target, complete preview, quotas and account-race review: docs/STORAGE-DELETE-REVIEW.md.
     $cleanerPins = @{
+        'src/Nexalyt.Desktop/StorageDelete.cs' = '0AF2089B097D7DD5B465995C62F7454A6C032CC9A695F513457CCD762679DFFE'
+        'src/Nexalyt.Desktop/StorageDeletionPolicy.cs' = '588E85BE6147A59C7EFDE35451335DE00836AFA05921C391B0B9A1B4DEAC76AA'
+        'src/Nexalyt.Desktop/StorageShellRecycle.cs' = '855CC08A7A5602F5ED1307C0D28DC846CDC0E2D77AA99026A996A536ECABF20F'
+
         'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '86291E04457F219C028307896C59323A4AB495C0873C9FABE4763556E0648E90'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'BADE561FAFA31DC6621E8CB3A787FA6349D7DFD789FF1A10AD22825271CA55C4'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '315BF0B61DBAE861930F4412482D93C2593FC1C044AF42B3BEA8AD06B09DB518'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '2AF3C0C952FE5CACE3771AEFF4DCF74FF333C511ABF8EDA5E1E6B8220DAD4B6E'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
         'src/Nexalyt.Desktop/SafeCleaner.cs' = '70EFDE0362883CCBE101CD70D1116CAA278BD4ED579723B33BAC22A9BDF506F0'

@@ -7,7 +7,11 @@ namespace Nexalyt.Desktop;
 
 internal sealed class StorageIndexWriteException(Exception inner) : IOException("StorageIndexWriteFailed", inner);
 internal sealed class StorageIndexLimitException() : IOException("StorageIndexQuotaReached");
-internal sealed record StorageIndexPage(IReadOnlyList<StorageEntry> Files, long Matches, bool HasMore);
+internal sealed record StorageIndexPage(IReadOnlyList<StorageEntry> Files, long Matches, bool HasMore)
+{
+    internal long ObservedBytes { get; init; }
+    internal long ObservedFiles { get; init; }
+}
 
 // Session-only metadata index. The owner-only CreateNew file is deleted by its
 // held handle on close. Queries never revisit the user's filesystem.
@@ -17,6 +21,7 @@ internal sealed class StorageScanIndex : IDisposable
     private readonly FileStream _file;
     private readonly BinaryWriter _writer;
     private readonly string _directory;
+    private long _records;
     internal long Count { get; private set; }
     internal long Bytes { get; private set; }
     internal StorageScanIndex()
@@ -45,10 +50,10 @@ internal sealed class StorageScanIndex : IDisposable
         _file.Position = _file.Length;
         _writer.Write(path.Length); _writer.Write(Encoding.Unicode.GetBytes(path));
         _writer.Write(bytes); _writer.Write(modified.ToFileTime()); _writer.Write((uint)attributes);
-        Count++; Bytes = checked(Bytes + bytes);
+        _records++; if ((attributes & FileAttributes.Directory) == 0) { Count++; Bytes = checked(Bytes + bytes); }
     }
     private sealed record Row(string Path, long Bytes, DateTimeOffset Modified, FileAttributes Attributes);
-    internal Task<StorageIndexPage> QueryAsync(string search, string category, string filter, int order, StorageEntry? after, CancellationToken token) => Task.Run(async () =>
+    internal Task<StorageIndexPage> QueryAsync(string search, string category, string filter, int order, StorageEntry? after, CancellationToken token, string? within = null) => Task.Run(async () =>
     {
         _writer.Flush(); _file.Position = 0;
         using var reader = new BinaryReader(_file, Encoding.Unicode, true);
@@ -60,18 +65,20 @@ internal sealed class StorageScanIndex : IDisposable
         var comparer = Comparer<Row>.Create(Compare);
         var queue = new PriorityQueue<Row, Row>(Comparer<Row>.Create((a, b) => Compare(b, a)));
         var anchor = after is null ? null : new Row(after.Path, after.Bytes, after.Modified, 0);
-        var cutoff = DateTimeOffset.UtcNow.AddDays(-30); long matches = 0;
-        for (long index = 0; index < Count; index++)
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-30); long matches = 0, observedBytes = 0, observedFiles = 0;
+        for (long index = 0; index < _records; index++)
         {
             token.ThrowIfCancellationRequested();
             var characters = reader.ReadInt32(); if (characters is < 1 or > 1500) { throw new IOException("StorageIndexCorrupt"); }
             var text = reader.ReadBytes(characters * 2); if (text.Length != characters * 2) { throw new EndOfStreamException(); }
             var row = new Row(Encoding.Unicode.GetString(text), reader.ReadInt64(), DateTimeOffset.FromFileTime(reader.ReadInt64()), (FileAttributes)reader.ReadUInt32());
+            if ((row.Attributes & FileAttributes.Directory) != 0 || within is not null && !row.Path.StartsWith(within.TrimEnd((char)92) + "\\", StringComparison.OrdinalIgnoreCase)) { continue; }
             if (row.Bytes < 0) { throw new IOException("StorageIndexCorrupt"); }
+            observedBytes = checked(observedBytes + row.Bytes); observedFiles++;
             if (row.Path.Contains(search, StringComparison.OrdinalIgnoreCase) && (filter != "large" || row.Bytes >= 1024L * 1024 * 1024) && (filter != "old" || row.Modified <= cutoff))
             {
                 StorageAssessment? assessment = null;
-                if (category != "Tất cả" || filter == "temp") { assessment = DeepStorage.Classify(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow); }
+                if (category != "Tất cả" || filter == "temp") { assessment = StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow); }
                 if ((category == "Tất cả" || assessment!.Category == category) && (filter != "temp" || assessment!.Category is "Safe" or "Recommended"))
                 {
                     matches++;
@@ -86,7 +93,71 @@ internal sealed class StorageScanIndex : IDisposable
         }
         var ordered = queue.UnorderedItems.Select(item => item.Element).Order(comparer).ToArray();
         return new StorageIndexPage(ordered.Take(DeepStorage.TopLimit).Select(row => new StorageEntry(row.Path, false, row.Bytes, row.Modified,
-            DeepStorage.Classify(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow))).ToArray(), matches, ordered.Length > DeepStorage.TopLimit);
+            StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow))).ToArray(), matches, ordered.Length > DeepStorage.TopLimit) { ObservedBytes = observedBytes, ObservedFiles = observedFiles };
+    }, token);
+
+    // Aggregates every observed descendant for the immediate children of a folder.
+    // Only child directories are retained (bounded); direct files use a top-page heap.
+    internal Task<StorageIndexPage> BrowseAsync(IReadOnlyList<string> roots, string? folder, int order, StorageEntry? after, CancellationToken token) => Task.Run(async () =>
+    {
+        _writer.Flush(); _file.Position = 0;
+        using var reader = new BinaryReader(_file, Encoding.Unicode, true);
+        var directories = new Dictionary<string, (long Bytes, long Files, DateTimeOffset Modified)>(StringComparer.OrdinalIgnoreCase);
+        int Compare(StorageEntry a, StorageEntry b)
+        {
+            var kind = b.Directory.CompareTo(a.Directory); if (kind != 0) { return kind; }
+            var primary = order switch { 1 => a.Bytes.CompareTo(b.Bytes), 2 => 0, 3 => b.Modified.CompareTo(a.Modified), _ => b.Bytes.CompareTo(a.Bytes) };
+            return primary != 0 ? primary : StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path);
+        }
+        var comparer = Comparer<StorageEntry>.Create(Compare);
+        var files = new PriorityQueue<StorageEntry, StorageEntry>(Comparer<StorageEntry>.Create((a, b) => Compare(b, a)));
+        var prefix = folder?.TrimEnd((char)92) + "\\";
+        long matches = 0, observedBytes = 0, observedFiles = 0;
+        void DirectoryRow(string path, Row row, bool exact)
+        {
+            if (!directories.TryGetValue(path, out var total) && directories.Count >= 16384) { throw new IOException("DirectoryFanoutLimit"); }
+            var isFile = (row.Attributes & FileAttributes.Directory) == 0;
+            directories[path] = (checked(total.Bytes + (isFile ? row.Bytes : 0)), total.Files + (isFile ? 1 : 0), exact ? row.Modified : total.Modified);
+        }
+        for (long index = 0; index < _records; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            var characters = reader.ReadInt32(); if (characters is < 1 or > 1500) { throw new IOException("StorageIndexCorrupt"); }
+            var text = reader.ReadBytes(characters * 2); if (text.Length != characters * 2) { throw new EndOfStreamException(); }
+            var row = new Row(Encoding.Unicode.GetString(text), reader.ReadInt64(), DateTimeOffset.FromFileTime(reader.ReadInt64()), (FileAttributes)reader.ReadUInt32());
+            if (row.Bytes < 0) { throw new IOException("StorageIndexCorrupt"); }
+            var directory = (row.Attributes & FileAttributes.Directory) != 0;
+            if (folder is null)
+            {
+                var root = roots.FirstOrDefault(root => row.Path.TrimEnd((char)92).Equals(root.TrimEnd((char)92), StringComparison.OrdinalIgnoreCase) || row.Path.StartsWith(root.TrimEnd((char)92) + "\\", StringComparison.OrdinalIgnoreCase));
+                if (root is null) { continue; }
+                DirectoryRow(root, row, row.Path.TrimEnd((char)92).Equals(root.TrimEnd((char)92), StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                if (!row.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { continue; }
+                var relative = row.Path[prefix.Length..]; var separator = relative.IndexOf((char)92);
+                if (separator >= 0) { DirectoryRow(prefix + relative[..separator], row, false); }
+                else if (directory) { DirectoryRow(row.Path, row, true); }
+                else
+                {
+                    matches++;
+                    var file = new StorageEntry(row.Path, false, row.Bytes, row.Modified, StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow));
+                    if (after is null || Compare(file, after) > 0)
+                    {
+                        if (files.Count < DeepStorage.TopLimit + 1) { files.Enqueue(file, file); }
+                        else if (Compare(file, files.Peek()) < 0) { files.Dequeue(); files.Enqueue(file, file); }
+                    }
+                }
+            }
+            if (!directory) { observedBytes = checked(observedBytes + row.Bytes); observedFiles++; }
+            if ((index & 2047) == 0) { await Task.Delay(1, token).ConfigureAwait(false); }
+        }
+        matches += directories.Count;
+        var children = directories.Select(pair => new StorageEntry(pair.Key, true, pair.Value.Bytes, pair.Value.Modified,
+            StorageDeletionPolicy.Assess(pair.Key, true, 0, pair.Value.Modified, DateTimeOffset.UtcNow)) { FileCount = pair.Value.Files })
+            .Concat(files.UnorderedItems.Select(item => item.Element)).Where(row => after is null || Compare(row, after) > 0).Order(comparer).Take(DeepStorage.TopLimit + 1).ToArray();
+        return new StorageIndexPage(children.Take(DeepStorage.TopLimit).ToArray(), matches, children.Length > DeepStorage.TopLimit) { ObservedBytes = observedBytes, ObservedFiles = observedFiles };
     }, token);
     public void Dispose()
     {

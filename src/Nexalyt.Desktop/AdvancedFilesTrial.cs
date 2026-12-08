@@ -8,6 +8,108 @@ namespace Nexalyt.Desktop;
 // fixtures created for this trial can enter the real application executors.
 internal static class AdvancedFilesTrial
 {
+
+    internal const string BrowserId = "a9560ef64ead4f7a9189dcfd3871b736";
+    internal static async Task RunBrowserAsync(string id)
+    {
+        if (id != BrowserId) { throw new IOException("OwnedBrowserTrialScopeRejected"); }
+        WindowsRepair.AssertInstalled(Environment.ProcessPath!);
+        var root = Path.Combine(Path.GetTempPath(), "StorageBrowserTrial_" + id);
+        using var parent = new CleanerFileAccess(Path.GetTempPath(), journalOnly: true);
+        if (Directory.Exists(root) || File.Exists(root)) { throw new IOException("FreshOwnedBrowserTrialRequired"); }
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var acl = new System.Security.AccessControl.DirectorySecurity(); acl.SetAccessRuleProtection(true, false); acl.SetOwner(identity.User!);
+        foreach (var sid in new[] { identity.User!, new System.Security.Principal.SecurityIdentifier("S-1-5-18"), new System.Security.Principal.SecurityIdentifier("S-1-5-32-544") })
+        { acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(sid, System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow)); }
+        new DirectoryInfo(root).Create(acl);
+        var events = new List<string>(); var completed = false;
+        try
+        {
+            var data = Directory.CreateDirectory(Path.Combine(root, "Data")).FullName;
+            var empty = Directory.CreateDirectory(Path.Combine(root, "Empty")).FullName;
+            var nested = Directory.CreateDirectory(Path.Combine(data, "Nested")).FullName;
+            static void Create(string file, byte[] bytes) { using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write); output.Write(bytes); output.Flush(true); }
+            for (var i = 0; i < 450; i++) { Create(Path.Combine(data, i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".dat"), new byte[10]); }
+            var selectedPath = Path.Combine(nested, "owned-selected.dat"); Create(selectedPath, [7]);
+            var readOnly = Path.Combine(nested, "owned-readonly.dat"); Create(readOnly, [8]); File.SetAttributes(readOnly, FileAttributes.ReadOnly);
+            var original = Directory.GetFiles(root, "*", SearchOption.AllDirectories).ToDictionary(file => file, file => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))), StringComparer.OrdinalIgnoreCase);
+            using var model = new MaintenanceViewModel { DeepTreeMode = true };
+            await model.LoadHistoryAsync(); await model.StartDeepRootsAsync([root]);
+            if (model.DeepBrowseRows.Count != 2 || model.DeepBrowseRows.Single(row => row.Path == data).Bytes != 4502 || model.DeepBrowseRows.Single(row => row.Path == empty).Bytes != 0) { throw new IOException("OwnedBrowserFolderTotalsIncorrect"); }
+            await model.OpenDeepFolderAsync(data);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var page = 0; page < 4; page++)
+            {
+                foreach (var row in model.DeepBrowseRows) { if (!seen.Add(row.Path)) { throw new IOException("OwnedBrowserDuplicate"); } }
+                if (!model.CanDeepNext) { break; } await model.NextDeepPageAsync();
+            }
+            if (seen.Count != 451) { throw new IOException("OwnedBrowserPagingIncomplete"); }
+            var layoutView = new DeepStorageView(model);
+            var layoutWindow = new System.Windows.Window { Title = "Nexalyt · kiểm tra bố cục bằng dữ liệu thử", Content = layoutView, Width = 1280, Height = 800, WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen, Background = System.Windows.Media.Brushes.Black };
+            try
+            {
+                layoutWindow.Show();
+                foreach (var size in new[] { (Width: 1280d, Height: 800d), (Width: 960d, Height: 650d) })
+                {
+                    layoutWindow.Width = size.Width; layoutWindow.Height = size.Height;
+                    await layoutWindow.Dispatcher.InvokeAsync(() => layoutWindow.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    var map = (System.Windows.Controls.Canvas)layoutView.FindName("StorageMapCanvas");
+                    if (map.ActualHeight <= 0 || map.ActualWidth <= 0 || map.Children.Count == 0) { throw new IOException("OwnedTreemapLayoutMissing"); }
+                    var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(layoutView.ActualWidth), (int)Math.Ceiling(layoutView.ActualHeight), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    image.Render(layoutView); var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                    var screenshot = Path.Combine(Path.GetTempPath(), $"Nexalyt-StorageLayout-{id}-{size.Width:0}.png");
+                    using var output = new FileStream(screenshot, FileMode.CreateNew, FileAccess.Write); encoder.Save(output); events.Add("Owned installed layout capture: " + screenshot);
+                }
+            }
+            finally { layoutWindow.Content = null; layoutWindow.Close(); }
+            await model.OpenDeepFolderAsync(nested);
+            var target = model.DeepVisualSnapshot!.Files.Single(row => row.Path == selectedPath);
+            if (!model.DeepVisualSnapshot.Files.Single(row => row.Path == readOnly).CanSelect) { throw new IOException("OwnedBrowserReadOnlyBlanketBan"); }
+            target.Selected = true; var cancelled = false;
+            bool Scope(StorageDeletePlan plan) => plan.Targets.Count == 1 && plan.Targets[0].Path == selectedPath && plan.Targets[0].Bytes == 1;
+            var cancelView = new DeepStorageView(model, confirmStorage: plan => { if (!Scope(plan)) { throw new IOException("OwnedBrowserSelectionChanged"); } cancelled = true; return false; });
+            await cancelView.DeleteStorageSelectionAsync();
+            if (!cancelled || !File.Exists(selectedPath)) { throw new IOException("OwnedBrowserCancellationFailed"); }
+            var deleteView = new DeepStorageView(model, confirmStorage: plan => { if (!Scope(plan)) { throw new IOException("OwnedBrowserSelectionChanged"); } plan.Mode = StorageDeleteMode.Permanent; return true; });
+            await deleteView.DeleteStorageSelectionAsync();
+            if (File.Exists(selectedPath) || model.CanDeepPreview) { throw new IOException("OwnedBrowserDeletionUnverified"); }
+            foreach (var file in original.Where(pair => pair.Key != selectedPath))
+            { if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file.Key))) != file.Value) { throw new IOException("OwnedBrowserUnselectedFileChanged"); } }
+            if (!Directory.Exists(empty) || !Directory.Exists(nested)) { throw new IOException("OwnedBrowserFolderChanged"); }
+            var recycleFolder = Directory.CreateDirectory(Path.Combine(root, "RecycleSelected")).FullName;
+            var recycleNested = Directory.CreateDirectory(Path.Combine(recycleFolder, "Nested")).FullName;
+            Create(Path.Combine(recycleNested, "owned-recycle.dat"), [3, 4]);
+            await model.StartDeepRootsAsync([root]);
+            var selectedFolder = model.DeepBrowseRows.Single(row => row.Path == recycleFolder);
+            selectedFolder.Selected = true;
+            var folderView = new DeepStorageView(model, confirmStorage: plan =>
+            {
+                if (plan.Mode != StorageDeleteMode.Recycle || plan.Targets.Count != 1 || plan.Targets[0].Path != recycleFolder || plan.Targets[0].Entries.Count != 3) { throw new IOException("OwnedFolderPreviewChanged"); }
+                return true;
+            });
+            await folderView.DeleteStorageSelectionAsync();
+            if (Directory.Exists(recycleFolder) || !model.DeepStatus.Contains("Đã xử lý 1 mục", StringComparison.Ordinal)) { throw new IOException("OwnedFolderRecycleUnverified: " + model.DeepDetails); }
+            var permanentFolder = Directory.CreateDirectory(Path.Combine(root, "PermanentSelected")).FullName;
+            Directory.CreateDirectory(Path.Combine(permanentFolder, "Empty")); Create(Path.Combine(permanentFolder, "owned.exe"), [5, 6]);
+            await model.StartDeepRootsAsync([root]); model.DeepBrowseRows.Single(row => row.Path == permanentFolder).Selected = true;
+            var permanentView = new DeepStorageView(model, confirmStorage: plan => { if (plan.Targets.Count != 1 || plan.Targets[0].Path != permanentFolder) { throw new IOException("OwnedPermanentScopeChanged"); } plan.Mode = StorageDeleteMode.Permanent; return true; });
+            await permanentView.DeleteStorageSelectionAsync();
+            if (Directory.Exists(permanentFolder) || !model.DeepStatus.Contains("Đã xử lý 1 mục", StringComparison.Ordinal)) { throw new IOException("OwnedPermanentFolderUnverified: " + model.DeepDetails); }
+            foreach (var file in original.Where(pair => pair.Key != selectedPath))
+            { if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file.Key))) != file.Value) { throw new IOException("OwnedBrowserUnselectedFileChangedAfterFolders"); } }
+            events.Add("Full-index child totals: Data=4502 bytes/452 files, Empty=0; 451 direct child rows across pages without duplicates");
+            events.Add("Readonly is selectable, not blanket-prohibited; unselected content preserved. One-button cancellation kept target; confirmed exact selected-file deletion through actual view/model/executor");
+            events.Add("Full folder preview (including nested/empty directories); default recycle verified Shell identity and original absence; explicit permanent folder removal verified absence through actual view/model/executor");
+            events.Add("All 451 unselected file hashes and directories preserved; no Windows settings or real user files changed");
+            completed = true;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException) { events.Add(error.ToString()); }
+        finally
+        {
+            using var output = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-StorageBrowserTrial-" + Guid.NewGuid().ToString("N") + ".json"), FileMode.CreateNew, FileAccess.Write);
+            JsonSerializer.Serialize(output, new { AllConfirmed = completed, Events = events, SourceDllSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Nexalyt.dll")))) });
+        }
+    }
     internal const string Id = "76b09fc96bcd44b59a3178f8285f691e";
     internal static async Task RunAsync(string id)
     {

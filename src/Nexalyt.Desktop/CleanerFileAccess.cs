@@ -74,6 +74,23 @@ internal sealed class CleanerFileAccess : IDisposable
         }
         catch { foreach (var h in held.AsEnumerable().Reverse()) { h.Dispose(); } throw; }
     }
+    // Explicit disk-manager target. Ancestors remain held without SHARE_DELETE;
+    // this exact leaf permits Shell rename/recycle and never follows a reparse point.
+    internal LeafLease StorageNode(string name, bool directory, bool delete = false)
+    {
+        if (_journalOnly || !Component(name)) { throw new IOException("InvalidRelativeTarget"); }
+        var access = directory ? 0x1200A1u : 0x120080u;
+        if (delete) { access |= 0x10000; }
+        var file = Open(Root, name, access, 7, 1, directory);
+        try
+        {
+            Validate(file, SecurityPurpose.CleanupTarget);
+            var facts = Query(file);
+            if (facts.Directory != directory || facts.Pending || (facts.Attributes & 0x401404) != 0) { throw new IOException("StorageTargetRejected"); }
+            return new(file, Root, name, [file]);
+        }
+        catch { file.Dispose(); throw; }
+    }
     // Recovery uses held-relative CreateNew only; no overwrite/pathname fallback or directory creation.
     internal SafeFileHandle RecoveryFile(string name, bool create)
     {

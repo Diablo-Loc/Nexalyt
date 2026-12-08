@@ -455,6 +455,12 @@
     "tests/Nexalyt.Tests/MaintenanceApplicationsTests.cs",
     "src/Nexalyt.Desktop/AdvancedFilesTrial.cs",
     "src/Nexalyt.Desktop/StorageScanIndex.cs",
-    "src/Nexalyt.Desktop/UninstallFileHelper.cs"
+    "src/Nexalyt.Desktop/UninstallFileHelper.cs",
+    "src/Nexalyt.Desktop/StorageDelete.cs",
+    "src/Nexalyt.Desktop/StorageDeletionPolicy.cs",
+    "src/Nexalyt.Desktop/StorageShellRecycle.cs",
+    "src/Nexalyt.Desktop/StorageTreemap.cs",
+    "tests/Nexalyt.Tests/StorageDeleteTests.cs",
+    "docs/STORAGE-DELETE-REVIEW.md"
   ]
 }
