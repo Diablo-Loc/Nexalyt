@@ -56,13 +56,23 @@ internal sealed partial class MaintenanceViewModel
     }
     private IReadOnlyList<FileRecoveryReceipt> _uninstallFileBackups = [];
     public IReadOnlyList<FileRecoveryReceipt> UninstallFileBackups => _uninstallFileBackups;
+    public string UninstallFileBackupStatus { get; private set; } = "Chưa tải danh sách bản sao tệp.";
     public FileRecoveryReceipt? UninstallFileBackup { get; set; }
     public bool CanRestoreUninstallFile => CanManage && _journalAvailable && _uninstallFileBackups.Count > 0;
-    internal async Task RefreshFileBackupsAsync()
+    internal async Task RefreshFileBackupsAsync(Func<IReadOnlyList<FileRecoveryReceipt>>? read = null)
     {
-        try { _uninstallFileBackups = await Task.Run(() => UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot)); UninstallFileBackup = _uninstallFileBackups.Count > 0 ? _uninstallFileBackups[0] : null; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { _uninstallFileBackups = []; UninstallFileBackup = null; }
-        Changed(nameof(UninstallFileBackups)); Changed(nameof(UninstallFileBackup)); Changed(nameof(CanRestoreUninstallFile));
+        try
+        {
+            _uninstallFileBackups = await Task.Run(read ?? (() => UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot)));
+            UninstallFileBackup = _uninstallFileBackups.Count > 0 ? _uninstallFileBackups[0] : null;
+            UninstallFileBackupStatus = _uninstallFileBackups.Count > 0 ? $"{_uninstallFileBackups.Count:N0} bản sao tệp đã ghi nhận." : "Chưa có bản sao tệp đã dọn.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or System.Security.SecurityException)
+        {
+            _uninstallFileBackups = []; UninstallFileBackup = null;
+            UninstallFileBackupStatus = "Không đọc được danh sách bản sao tệp; chưa xác minh khả năng khôi phục. Dữ liệu được giữ nguyên. Bấm Làm mới để thử đọc lại.";
+        }
+        Changed(nameof(UninstallFileBackups)); Changed(nameof(UninstallFileBackup)); Changed(nameof(UninstallFileBackupStatus)); Changed(nameof(CanRestoreUninstallFile));
     }
     internal async Task RestoreUninstallFileAsync(FileRecoveryReceipt receipt)
     {

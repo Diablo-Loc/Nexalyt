@@ -1,5 +1,21 @@
 # Nexalyt — current progress
 
+## Uninstaller backend foundation and next scope · 08/12/2026
+
+Owner now prioritizes backend/business behavior before UI redesign and explicitly
+includes Win32/MSI plus Microsoft Store. Revo public workflow is a behavioral
+reference only; no proprietary code/assets. Store support and full residue indexing
+are pending implementation; the existing Win32 sample limits are not full coverage.
+Foundation fixes implemented: recheck close/benchmark admission before/after residue
+preview and after confirmation; apply the same interaction gate to restoration and
+Registry confirmations. Backup-list read errors now show unknown/unreadable status
+instead of implying no backups, including handled security errors; next refresh can
+recover. No layout/style redesign. Supplied seven-case regression passed; same-host
+safe ReleaseReview1588/1588,0failed/0skipped, build0warnings/errors,3m10s. New tests use
+supplied plans/effect callbacks, not real uninstall/deletion/Registry mutation.
+Installed rc.22 unchanged. Evidence:artifacts/uninstaller-backend-v2-20261208-01.
+
+
 ## Live close lifecycle and WPF fixture closeout · 08/12/2026
 
 Resolved the prior combined-host failures. WPF fixture continuations now run on

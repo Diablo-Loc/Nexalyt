@@ -7,6 +7,84 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class UninstallerTests
 {
+    [STATestMethod]
+    [DoNotParallelize]
+    [DataRow("normal")]
+    [DataRow("cancel")]
+    [DataRow("already-closing")]
+    [DataRow("closes-during-preview")]
+    [DataRow("closes-during-confirmation")]
+    [DataRow("benchmark-during-preview")]
+    public void ResidueApprovalIsRecheckedAcrossAwaitAndConfirmation(string scenario)
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var main = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(main); var model = (MaintenanceViewModel)window.MaintenanceState;
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var entry = new StorageEntry(@"C:\Supplied\owned.dat", false, 1, DateTimeOffset.UtcNow, new("Review", "Supplied metadata", true));
+        typeof(MaintenanceViewModel).GetField("_journalAvailable", flags)!.SetValue(model, true);
+        typeof(MaintenanceViewModel).GetField("_uninstallReview", flags)!.SetValue(model, new UninstallReview(true, true, true, null, [entry], [], "Supplied"));
+        typeof(MaintenanceViewModel).GetField("_uninstallReviewedAt", flags)!.SetValue(model, DateTimeOffset.UtcNow);
+        var preview = new TaskCompletionSource<CleanerPlan?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var confirms = 0; var effects = 0; var reads = 0;
+        var view = new UninstallerView(model, _ =>
+        {
+            confirms++;
+            if (scenario == "closes-during-confirmation") { window.SetValue(MainWindow.WaitingForMaintenanceCloseProperty, true); }
+            return scenario != "cancel";
+        });
+        window.Content = view;
+        GamingLabViewModel? capture = null;
+        try
+        {
+            if (scenario == "already-closing") { window.SetValue(MainWindow.WaitingForMaintenanceCloseProperty, true); }
+            var work = view.PreviewCleanupAsync(() => { reads++; return preview.Task; }, _ => { effects++; return Task.CompletedTask; });
+            if (scenario == "closes-during-preview") { window.SetValue(MainWindow.WaitingForMaintenanceCloseProperty, true); }
+            if (scenario == "benchmark-during-preview")
+            {
+                var game = new GamingLabView(); capture = new GamingLabViewModel();
+                typeof(GamingLabViewModel).GetField("_captureStop", flags)!.SetValue(capture, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+                typeof(GamingLabView).GetField("_model", flags)!.SetValue(game, capture);
+                typeof(MainWindow).GetField("_gamingLabPage", flags)!.SetValue(window, game);
+            }
+            // This plan is supplied metadata only; the apply delegate never opens a file/journal.
+            preview.SetResult(new CleanerPlan([new("supplied", "owned.dat", "supplied-parent", new(1, 2, 0, 1, 4096, 0, 0, 0, 1, false, false))], [], false));
+            ProductExperienceTests.PumpFixtureTask(work);
+            Assert.AreEqual(scenario == "already-closing" ? 0 : 1, reads);
+            Assert.AreEqual(scenario is "normal" or "cancel" or "closes-during-confirmation" ? 1 : 0, confirms);
+            Assert.AreEqual(scenario == "normal" ? 1 : 0, effects);
+        }
+        finally
+        {
+            window.SetValue(MainWindow.WaitingForMaintenanceCloseProperty, false);
+            if (capture is not null) { typeof(GamingLabViewModel).GetField("_captureStop", flags)!.SetValue(capture, null); }
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult(); window.Close();
+            ProductExperienceTests.PumpFixtureTask(closed.Task); ProductExperienceTests.PumpFixtureTask(main.DisposeAsync().AsTask());
+        }
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void UnreadableBackupInventoryIsNotReportedAsNoBackupsAndCanRecoverOnRefresh()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel();
+        typeof(MaintenanceViewModel).GetField("_journalAvailable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, true);
+        foreach (var error in new Exception[] { new IOException("private-fixture"), new UnauthorizedAccessException("private-fixture"), new System.Security.Cryptography.CryptographicException("private-fixture"), new System.Security.SecurityException("private-fixture") })
+        {
+            ProductExperienceTests.PumpFixtureTask(model.RefreshFileBackupsAsync(() => throw error));
+            Assert.AreEqual(0, model.UninstallFileBackups.Count); Assert.IsNull(model.UninstallFileBackup);
+            Assert.IsFalse(model.CanRestoreUninstallFile); Assert.Contains("Không đọc được", model.UninstallFileBackupStatus);
+            Assert.DoesNotContain("private-fixture", model.UninstallFileBackupStatus);
+        }
+        ProductExperienceTests.PumpFixtureTask(model.RefreshFileBackupsAsync(() => []));
+        Assert.AreEqual("Chưa có bản sao tệp đã dọn.", model.UninstallFileBackupStatus);
+        var receipt = new FileRecoveryReceipt(2, Guid.NewGuid(), DeepStorage.Group(Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar)), "owned.dat", "supplied-parent", 1, DateTime.UtcNow.ToFileTimeUtc(), new string('A', 64));
+        ProductExperienceTests.PumpFixtureTask(model.RefreshFileBackupsAsync(() => [receipt]));
+        Assert.AreSame(receipt, model.UninstallFileBackup); Assert.IsTrue(model.CanRestoreUninstallFile);
+        Assert.Contains("1 bản sao", model.UninstallFileBackupStatus);
+    }
 
     [TestMethod]
     public async Task ExplicitDataScopeSurvivesCheckpointAndChangedOrNewFilesArePreserved()

@@ -12,7 +12,8 @@ public partial class UninstallerView : UserControl
     private bool _cancelBegin;
     private UninstallLaunch.Plan? _launchPlan;
     private readonly MaintenanceTextPages _launchPages = new();
-    private bool LaunchAdmission => _model.CanUninstallOpen && Window.GetWindow(this) is not MainWindow { WaitingForMaintenanceClose: true } && Window.GetWindow(this) is not MainWindow { HasActiveBenchmark: true };
+    private bool InteractionAdmission => Window.GetWindow(this) is not MainWindow { WaitingForMaintenanceClose: true } && Window.GetWindow(this) is not MainWindow { HasActiveBenchmark: true };
+    private bool LaunchAdmission => _model.CanUninstallOpen && InteractionAdmission;
     private async Task ShowLaunchReviewAsync()
     {
         if (!LaunchAdmission) { return; }
@@ -73,7 +74,7 @@ public partial class UninstallerView : UserControl
     }
     private async void BeginUninstall(object sender, RoutedEventArgs args)
     {
-        if (!_model.CanUninstallPrepare || _model.UninstallSelected is not { } app) { return; }
+        if (!InteractionAdmission || !_model.CanUninstallPrepare || _model.UninstallSelected is not { } app) { return; }
         _cancelBegin = false;
         await _model.PrepareUninstallAsync();
         if (!_cancelBegin && ReferenceEquals(app, _model.UninstallSelected) && LaunchAdmission) { await ShowLaunchReviewAsync(); }
@@ -99,10 +100,13 @@ public partial class UninstallerView : UserControl
     private async void OpenWindows(object sender, RoutedEventArgs e) { UninstallDetailPopup.IsOpen = false; await ShowLaunchReviewAsync(); }
     private async void Review(object sender, RoutedEventArgs e) { ShowResidue(sender, e); await _model.ReviewUninstallAsync(); }
     private void Cancel(object sender, RoutedEventArgs e) { _cancelBegin = true; _model.CancelUninstall(); }
-    private async void Preview(object sender, RoutedEventArgs e)
+    private async void Preview(object sender, RoutedEventArgs e) => await PreviewCleanupAsync();
+    internal async Task PreviewCleanupAsync(Func<Task<CleanerPlan?>>? preview = null, Func<CleanerPlan, Task>? apply = null)
     {
-        var plan = await _model.PreviewUninstallAsync();
-        if (plan is { Targets.Count: > 0 } && _confirm(plan)) { await _model.ExecuteUninstallCleanupAsync(plan); }
+        if (!InteractionAdmission || !_model.CanUninstallDelete) { return; }
+        var plan = await (preview?.Invoke() ?? _model.PreviewUninstallAsync());
+        if (plan is { Targets.Count: > 0 } && InteractionAdmission && _model.CanUninstallDelete && _confirm(plan) && InteractionAdmission && _model.CanUninstallDelete)
+        { await (apply?.Invoke(plan) ?? _model.ExecuteUninstallCleanupAsync(plan)); }
     }
     private void ClearDataFolders(object sender, RoutedEventArgs e) => _model.ClearUninstallDataRoots();
     private void AddDataFolder(object sender, RoutedEventArgs args)
@@ -114,20 +118,23 @@ public partial class UninstallerView : UserControl
     }
     private async void RestoreFile(object sender, RoutedEventArgs e)
     {
+        if (!InteractionAdmission) { return; }
         RecoveryPopup.IsOpen = false;
         var receipt = _model.UninstallFileBackup; if (receipt is null) { return; }
-        if (ProductMessage.Show(Window.GetWindow(this), receipt.Label + "\n\nKhôi phục từ bản sao được bảo vệ theo tài khoản. Chỉ tạo mới ở đúng thư mục gốc còn khớp; không ghi đè tệp hiện có. Không khôi phục ứng dụng đã gỡ.", "Xem trước khôi phục tệp", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) { await _model.RestoreUninstallFileAsync(receipt); }
+        if (ProductMessage.Show(Window.GetWindow(this), receipt.Label + "\n\nKhôi phục từ bản sao được bảo vệ theo tài khoản. Chỉ tạo mới ở đúng thư mục gốc còn khớp; không ghi đè tệp hiện có. Không khôi phục ứng dụng đã gỡ.", "Xem trước khôi phục tệp", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes && InteractionAdmission) { await _model.RestoreUninstallFileAsync(receipt); }
     }
     private async void PreviewRegistry(object sender, RoutedEventArgs e)
     {
+        if (!InteractionAdmission) { return; }
         var row = _model.SelectedUninstallRegistry(); if (row is null) { return; }
         var message = row.Key + "\nGiá trị: " + (row.Registration.ValueName.Length == 0 ? "(Default)" : row.Registration.ValueName) + "\nĐường dẫn liên quan: " + row.Registration.Executable + "\n\n" + row.Reason + "\n\nĐóng ứng dụng và chờ trình gỡ kết thúc trước khi tiếp tục. Chỉ xóa đúng giá trị đã chọn, không xóa khóa hoặc giá trị khác. HKLM cần bạn xác nhận UAC riêng. Lưu bản khôi phục bảo vệ theo tài khoản trước khi đổi. Khôi phục chỉ khi trạng thái còn khớp; không bảo đảm Undo trình gỡ ứng dụng.";
-        if (ProductMessage.Show(Window.GetWindow(this), message, "Xem trước dọn đăng ký ứng dụng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) { await _model.ChangeUninstallRegistryAsync(row, null); }
+        if (ProductMessage.Show(Window.GetWindow(this), message, "Xem trước dọn đăng ký ứng dụng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes && InteractionAdmission) { await _model.ChangeUninstallRegistryAsync(row, null); }
     }
     private async void RestoreRegistry(object sender, RoutedEventArgs e)
     {
+        if (!InteractionAdmission) { return; }
         RecoveryPopup.IsOpen = false;
         var receipt = _model.UninstallRegistryRestore; if (receipt is null) { return; }
-        if (ProductMessage.Show(Window.GetWindow(this), receipt.Name + " · " + receipt.View + "\n\nKhôi phục đúng giá trị Registry đã lưu: " + receipt.Value + "\nChỉ thực hiện khi khóa còn nguyên và giá trị đã dọn chưa được tạo lại. Không ghi đè dữ liệu mới.", "Khôi phục đăng ký đã dọn", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) { await _model.ChangeUninstallRegistryAsync(null, receipt); }
+        if (ProductMessage.Show(Window.GetWindow(this), receipt.Name + " · " + receipt.View + "\n\nKhôi phục đúng giá trị Registry đã lưu: " + receipt.Value + "\nChỉ thực hiện khi khóa còn nguyên và giá trị đã dọn chưa được tạo lại. Không ghi đè dữ liệu mới.", "Khôi phục đăng ký đã dọn", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes && InteractionAdmission) { await _model.ChangeUninstallRegistryAsync(null, receipt); }
     }
 }
