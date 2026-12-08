@@ -43,7 +43,7 @@ internal sealed partial class MaintenanceViewModel
         if (!_deepConsumed && _deepResult is { } result)
         {
             DeepStatus = result.Cancelled ? "Đã dừng · kết quả một phần, không xóa tệp" : _deepTraversal is { HasMore: true } ? "Đã đọc nhóm · bấm › để đọc tiếp" : result.Partial ? "Nhóm kết quả có vùng bỏ qua; xem Phạm vi & kết quả" : "Đã đọc hết phạm vi chọn trong phiên quét";
-            DeepSummary = $"Nhóm {_deepPage + 1} · {result.Files.Count} tệp giữ lại / {result.FileCount:N0} tệp quan sát · {MaintenanceInspection.Size(result.Bytes)} logic · {result.Skipped:N0} mục/vùng bỏ qua · {result.At.ToLocalTime():HH:mm:ss}. Tối đa 20 nhóm trong RAM; mỗi nhóm là phần đọc tiếp, tìm kiếm chỉ trong nhóm đang xem; dữ liệu có thể đổi khi quét.";
+            DeepSummary = $"Nhóm {_deepPage + 1} · {result.Files.Count} tệp giữ lại / {result.FileCount:N0} tệp quan sát · {MaintenanceInspection.Size(result.Bytes)} logic · {result.Skipped:N0} mục/vùng bỏ qua · {result.At.ToLocalTime():HH:mm:ss}. Tối đa 20 nhóm trong RAM; giữ các tệp lớn nhất của lượt đã đọc. Tìm kiếm chỉ trong nhóm đang xem; tổng dung lượng lặp giữa các nhóm cùng lượt, không cộng các trang.";
         }
         foreach (var name in new[] { nameof(DeepStatus), nameof(DeepSummary), nameof(DeepRows), nameof(CanDeepPreview), nameof(DeepPageLabel), nameof(CanDeepPrevious), nameof(CanDeepNext) }) { Changed(name); }
     }
@@ -110,12 +110,18 @@ internal sealed partial class MaintenanceViewModel
         {
             var minutes = DeepBudgets.Any(b => b.Minutes == DeepBudget.Minutes) ? DeepBudget.Minutes : 3;
             var work = DeepStorage.ScanAsync(roots, TimeSpan.FromMinutes(minutes), progress, stop.Token,
-                traversal: _deepTraversal); _active = work;
-            var result = await work; _deepResult = result; _deepConsumed = false;
-            _deepPages.Add(result); _deepPage = _deepPages.Count - 1;
+                retainedFiles: (20 - _deepPages.Count) * DeepStorage.TopLimit, traversal: _deepTraversal); _active = work;
+            var result = await work; _deepConsumed = false;
+            _deepPage = _deepPages.Count;
+            if (result.Files.Count == 0) { _deepPages.Add(result); }
+            else
+            {
+                foreach (var files in result.Files.Chunk(DeepStorage.TopLimit)) { _deepPages.Add(result with { Files = files }); }
+            }
+            _deepResult = _deepPages[_deepPage];
             if (_deepPages.Count >= 20) { _deepTraversal?.Dispose(); }
             DeepStatus = result.Cancelled ? "Đã hủy · giữ phần đã quan sát, không có tệp bị xóa" : result.Partial ? "Kết quả một phần · có vùng bỏ qua hoặc chạm giới hạn" : "Đã đọc hết các nguồn được chọn trong lượt này";
-            DeepSummary = $"{result.FileCount:N0} tệp · {MaintenanceInspection.Size(result.Bytes)} logic đã quan sát · {result.Skipped:N0} mục/vùng bỏ qua · {result.Elapsed.TotalSeconds:0.0}s · {result.At.ToLocalTime():HH:mm:ss}. Nhóm {_deepPage + 1}: tối đa {DeepStorage.TopLimit} tệp theo thứ tự duyệt, sắp theo dung lượng trong nhóm. Đọc tiếp từ vị trí đã dừng; tìm kiếm và bộ lọc trong nhóm đang xem. Tối đa 20 nhóm trong RAM. Có thể chọn thư mục nhỏ hơn để đi sâu tiếp.";
+            DeepSummary = $"{result.FileCount:N0} tệp · {MaintenanceInspection.Size(result.Bytes)} logic đã quan sát · {result.Skipped:N0} mục/vùng bỏ qua · {result.Elapsed.TotalSeconds:0.0}s · {result.At.ToLocalTime():HH:mm:ss}. Giữ tối đa 4.000 tệp lớn, chia 20 nhóm trong RAM. Khi chạm giới hạn thời gian/mục, quét tiếp từ vị trí đã dừng. Tìm kiếm và bộ lọc chỉ trong nhóm đang xem. Tổng lượt quét lặp ở các trang cùng lượt, không cộng các trang. Có thể chọn thư mục nhỏ hơn để đi sâu tiếp.";
             DeepDetails = $"Nguồn: .NET DirectoryInfo/FileInfo · quyền tài khoản hiện tại\nPhạm vi: {string.Join("; ", result.Roots)}\n{result.Limit}\nGiới hạn: {DeepStorage.EntryLimit:N0} mục, độ sâu 128, tối đa 32 ví dụ bỏ qua; hủy phối hợp giữa các lần đọc. Không đọc nội dung hoặc tự nâng quyền. Không là snapshot nguyên tử; không bảo đảm phát hiện mọi thay thế đường dẫn trong lúc kiểm kê.\nDung lượng logic, không phải allocation hay dung lượng có thể dọn. Hard link có thể đếm trùng; tổng thư mục cha/con chồng lặp. Phân loại không chứng minh tệp là rác; Protected/thư mục chỉ xem.\n" + string.Join('\n', result.Gaps);
             Add("Deep Storage · phân tích chỉ đọc", result.Cancelled ? "Đã hủy" : result.Partial ? "Đọc một phần" : "Đã kiểm kê", DeepSummary + " Không xóa tệp; chi tiết đường dẫn chỉ giữ trong RAM.");
         }

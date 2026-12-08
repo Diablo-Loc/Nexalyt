@@ -159,10 +159,10 @@ internal static class DeepStorage
                 }
                 while (stack.TryPeek(out var frame))
                 {
-                    if (token.IsCancellationRequested || entries >= entryLimit || clock.Elapsed >= budget || traversal is not null && files >= retainedFiles)
+                    if (token.IsCancellationRequested || entries >= entryLimit || clock.Elapsed >= budget)
                     {
                         cancelled = token.IsCancellationRequested; partial = true;
-                        limit = cancelled ? "Đã hủy theo yêu cầu" : entries >= entryLimit ? "Đạt giới hạn mục" : traversal is not null && files >= retainedFiles ? "Đã đọc một nhóm; tiếp tục từ vị trí hiện tại" : "Đạt thời gian đã chọn";
+                        limit = cancelled ? "Đã hủy theo yêu cầu" : entries >= entryLimit ? "Đạt giới hạn mục" : "Đạt thời gian đã chọn";
                         paused = traversal is not null && !cancelled;
                         foreach (var open in stack) { open.Partial = true; }
                         break;
