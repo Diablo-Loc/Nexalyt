@@ -36,6 +36,11 @@ internal static class UninstallAnalysis
         baseline.Before is { Cancelled: false } before && before.Files.Any(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase) && f.Bytes == bytes && f.Modified == modified);
     internal static string[] EvidenceRoots(InstalledApplication app, IReadOnlyList<string>? dataRoots = null)
     {
+        if (UninstallStore.IsStore(app))
+        {
+            if (dataRoots is { Count: > 0 }) { throw new IOException("StorePackageDataManagedByWindows"); }
+            return [];
+        }
         if (dataRoots is { Count: > 8 }) { throw new IOException("TooManyApplicationDataRoots"); }
         var roots = new List<string>();
         if (InstallRoot(app) is { } install) { roots.Add(install); }
@@ -53,11 +58,13 @@ internal static class UninstallAnalysis
         return roots.ToArray();
     }
     internal static string? RootFor(UninstallBaseline baseline, string path) => EvidenceRoots(baseline.App, baseline.DataRoots).FirstOrDefault(root => Within(path, root));
-    internal static bool SameEntry(InstalledApplication a, InstalledApplication b) => a.EntryId == b.EntryId && a.Name == b.Name && a.Version == b.Version && a.Publisher == b.Publisher && a.InstallLocation == b.InstallLocation;
+    internal static bool SameEntry(InstalledApplication a, InstalledApplication b) => a.EntryId == b.EntryId && a.Name == b.Name && a.Version == b.Version && a.Publisher == b.Publisher && a.InstallLocation == b.InstallLocation && a.Store == b.Store;
     internal static bool Complete(IReadOnlyList<InstalledApplication> apps) => !apps.Any(a => !a.RealEntry);
-    internal static bool Absent(InstalledApplication app, IReadOnlyList<InstalledApplication> apps) => Complete(apps) && !apps.Any(a => a.EntryId == app.EntryId);
+    internal static bool CompleteFor(InstalledApplication app, IReadOnlyList<InstalledApplication> apps) => Complete(apps.Where(a => UninstallStore.IsStore(a) == UninstallStore.IsStore(app)).ToArray());
+    internal static bool Absent(InstalledApplication app, IReadOnlyList<InstalledApplication> apps) => CompleteFor(app, apps) && !apps.Any(a => a.EntryId == app.EntryId);
     internal static bool ConfirmedAbsent(InstalledApplication app, IReadOnlyList<InstalledApplication> apps)
     {
+        if (UninstallStore.IsStore(app)) { return false; } // Store absence comes only from a fresh Appx inventory, never Registry/file inference.
         if (!Absent(app, apps)) { return false; }
         var parts = app.EntryId.Split('|');
         if (parts.Length != 3 || !Enum.TryParse<RegistryHive>(parts[0], out var hive) || hive is not (RegistryHive.CurrentUser or RegistryHive.LocalMachine) || !Enum.TryParse<RegistryView>(parts[1], out var view) || view is not (RegistryView.Registry64 or RegistryView.Registry32) || parts[2].Length is 0 or > 255 || parts[2].IndexOfAny(['\\', '/']) >= 0) { return false; }
@@ -71,12 +78,13 @@ internal static class UninstallAnalysis
     }
     internal static string? InstallRoot(InstalledApplication app)
     {
+        if (UninstallStore.IsStore(app)) { return null; }
         try
         {
             var raw = app.InstallLocation.Trim().Trim('"');
             if (raw.Length is < 4 or > 1500 || raw.Contains('~', StringComparison.Ordinal) || raw.StartsWith(@"\\", StringComparison.Ordinal) || !Path.IsPathFullyQualified(raw)) { return null; }
             var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw));
-            if (root.Split('\\').Any(p => p.Contains('~', StringComparison.Ordinal)) || root.Length <= 3 || root.Split('\\', StringSplitOptions.RemoveEmptyEntries).Length < 3) { return null; }
+            if (root.Split('\\').Any(p => p.Contains('~', StringComparison.Ordinal) || new[] { "WindowsApps", "WpSystem", "SystemApps" }.Contains(p, StringComparer.OrdinalIgnoreCase)) || root.Length <= 3 || root.Split('\\', StringSplitOptions.RemoveEmptyEntries).Length < 3) { return null; }
             var sensitive = new[] { Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFilesX86) };
             if (sensitive.Where(s => s.Length > 0).Any(s => Within(root, s))) { return null; }
             var boundaries = new[] { Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 };
@@ -88,7 +96,7 @@ internal static class UninstallAnalysis
     internal static bool Within(string path, string root) => (Path.TrimEndingDirectorySeparator(path) + "\\").StartsWith(Path.TrimEndingDirectorySeparator(root) + "\\", StringComparison.OrdinalIgnoreCase);
     internal static bool Exclusive(InstalledApplication selected, IReadOnlyList<InstalledApplication> apps, IReadOnlyList<string>? dataRoots = null)
     {
-        var roots = EvidenceRoots(selected, dataRoots); if (roots.Length == 0 || !Complete(apps)) { return false; }
+        var roots = EvidenceRoots(selected, dataRoots); if (roots.Length == 0 || !CompleteFor(selected, apps)) { return false; }
         return !apps.Where(a => a.RealEntry && a.EntryId != selected.EntryId).Select(InstallRoot).OfType<string>().Any(other => roots.Any(root => Within(root, other) || Within(other, root)));
     }
     internal static string? IconExecutable(string value)
@@ -125,18 +133,29 @@ internal static class UninstallAnalysis
         return matches;
     }
     internal static Task<UninstallBaseline> PrepareAsync(InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null, IReadOnlyList<string>? dataRoots = null) =>
-        PrepareCoreAsync(DeepRegistry.Discover(app, token), app, inventory, token, progress, dataRoots);
+        PrepareCoreAsync(UninstallStore.IsStore(app) ? [] : DeepRegistry.Discover(app, token), app, inventory, token, progress, dataRoots);
     // Supplied registry evidence keeps owned fixtures independent from host application inventory.
     internal static async Task<UninstallBaseline> PrepareCoreAsync(IReadOnlyList<AppRegistration> registrations, InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null, IReadOnlyList<string>? dataRoots = null)
     {
         if (!app.RealEntry || !inventory.Any(a => SameEntry(a, app))) { throw new IOException("ApplicationChanged"); }
+        if (UninstallStore.IsStore(app))
+        {
+            token.ThrowIfCancellationRequested();
+            if (app.Store is not { } package || !UninstallStore.CanRemove(package) || !CompleteFor(app, inventory) || dataRoots is { Count: > 0 }) { throw new IOException("StoreSelectionUnverified"); }
+            return new(app, DateTimeOffset.UtcNow, null, [], "Microsoft Store · gỡ đúng gói của người dùng hiện tại qua Windows. Có thể xóa dữ liệu ứng dụng; không cam kết hoàn tác. Không xóa tay WindowsApps hoặc Registry; không gỡ cho tài khoản khác.");
+        }
         var root = InstallRoot(app); var roots = EvidenceRoots(app, dataRoots); StorageScanResult? before = null;
         if (roots.Length > 0) { before = await DeepStorage.ScanAsync(roots, TimeSpan.FromMinutes(3), progress, token, 200000, retainedFiles: RetainedFiles).ConfigureAwait(false); }
         token.ThrowIfCancellationRequested();
         return new(app, DateTimeOffset.UtcNow, before, registrations, root is null ? "Thiếu InstallLocation hợp lệ; không đoán thư mục từ tên/nhà phát hành." : Exclusive(app, inventory, dataRoots) ? "Nguồn: InstallLocation và thư mục dữ liệu đã xác nhận; chưa thấy ứng dụng khác đăng ký thư mục chồng lặp. Không chứng minh quyền sở hữu mọi tệp." : "Phạm vi chồng lặp/kiểm kê thiếu; chỉ xem, không cho dọn từ luồng này.") { DataRoots = Array.AsReadOnly((dataRoots ?? []).ToArray()) };
     }
-    internal static Task<UninstallReview> ReviewAsync(UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null) =>
-        ReviewCoreAsync(ConfirmedAbsent(baseline.App, apps), baseline, apps, token, progress);
+    internal static Task<UninstallReview> ReviewAsync(UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null)
+    {
+        if (!UninstallStore.IsStore(baseline.App)) { return ReviewCoreAsync(ConfirmedAbsent(baseline.App, apps), baseline, apps, token, progress); }
+        token.ThrowIfCancellationRequested();
+        var complete = CompleteFor(baseline.App, apps); var absent = Absent(baseline.App, apps);
+        return Task.FromResult(new UninstallReview(absent, complete, false, null, [], [], !complete ? "Chưa đọc đủ ứng dụng Store; chưa xác minh việc gỡ." : absent ? "Windows không còn đăng ký gói Store này cho người dùng hiện tại. Không kết luận về tài khoản khác hay phần dư bên ngoài gói; không xóa tay dữ liệu gói." : "Gói Store vẫn còn đăng ký cho người dùng hiện tại, có thể đã cập nhật phiên bản. Chưa xác minh đã gỡ."));
+    }
     // Supplied registration-presence evidence is used only by isolated tests; production always reads the exact key above.
     internal static async Task<UninstallReview> ReviewCoreAsync(bool registrationMissing, UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null)
     {
@@ -158,8 +177,8 @@ internal static class UninstallAnalysis
             var observed = baseline.Before?.Files.Any(f => f.Path.Equals(r.Executable, StringComparison.OrdinalIgnoreCase)) == true;
             var eligible = r.DeepKey.Length > 0 ? DeepRegistry.Eligible(r, current, baseline, missing, exclusive) : missing && exclusive && observed && current is not null && r.Hive == RegistryHive.CurrentUser && UninstallRegistry.ValidName(r.Name) && UninstallRegistry.MissingExecutable(r.Executable);
             return new RegistryResidue(r, eligible, eligible ? "Giá trị khớp đường dẫn cài đặt đã ghi nhận; khóa/giá trị không đổi, ứng dụng không còn đăng ký. Chỉ dọn đúng giá trị; có bản khôi phục. HKLM cần UAC." : "Chỉ xem: chưa đủ bằng chứng, executable còn tồn tại/không đọc được, khóa đã đổi hoặc phạm vi dùng chung/hệ thống. Không xóa khóa/cây Registry.");
-        }).ToArray(); var status = !Complete(apps) ? "Kiểm kê ứng dụng chưa đầy đủ; chưa xác minh gỡ." : missing ? "Không còn mục đăng ký cũ trong các nguồn đã đọc; chưa chứng minh đã gỡ sạch." : "Ứng dụng vẫn còn mục đăng ký; có thể chưa gỡ, đã hủy hoặc đăng ký còn sót. Không tự xóa Registry.";
-        return new(missing, Complete(apps), exclusive, after, candidates, registrationRows,
+        }).ToArray(); var status = !CompleteFor(app, apps) ? "Kiểm kê ứng dụng chưa đầy đủ; chưa xác minh gỡ." : missing ? "Không còn mục đăng ký cũ trong các nguồn đã đọc; chưa chứng minh đã gỡ sạch." : "Ứng dụng vẫn còn mục đăng ký; có thể chưa gỡ, đã hủy hoặc đăng ký còn sót. Không tự xóa Registry.";
+        return new(missing, CompleteFor(app, apps), exclusive, after, candidates, registrationRows,
             status + $" {candidates.Length} tệp trong mẫu lớn nhất; thư mục chỉ xem; Registry có phạm vi chọn riêng. Không có tệp bị xóa.");
     }
 }
@@ -193,6 +212,11 @@ internal static class UninstallCheckpoints
             document.Files is null || document.Files.Length > UninstallAnalysis.RetainedFiles || document.Registrations is null || document.Registrations.Length > 512 || document.FileCount < document.Files.Length ||
             document.Note is null || document.Note.Length > 3000 || document.At > DateTimeOffset.UtcNow.AddSeconds(10) || !document.Observed && (document.Files.Length != 0 || document.FileCount != 0))
         { throw new IOException("UninstallCheckpointRejected"); }
+        if (UninstallStore.IsStore(document.App))
+        {
+            if (document.App.Store is not { } package || !UninstallAnalysis.SameEntry(document.App, UninstallStore.Application(package)) || document.App.StoreInventoryGap || document.Observed || document.Files.Length != 0 || document.Registrations.Length != 0 || document.DataRoots is { Length: > 0 })
+            { throw new IOException("StoreCheckpointScopeRejected"); }
+        }
         var scopes = UninstallAnalysis.EvidenceRoots(document.App, document.DataRoots);
         if (document.Files.Any(file => file is null || file.Path is not { Length: > 0 and <= 1500 } || file.Bytes < 0 || scopes.Length == 0 || !Path.IsPathFullyQualified(file.Path) || !Path.GetFullPath(file.Path).Equals(file.Path, StringComparison.OrdinalIgnoreCase) || !scopes.Any(root => UninstallAnalysis.Within(file.Path, root))) ||
             document.Files.Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Files.Length ||

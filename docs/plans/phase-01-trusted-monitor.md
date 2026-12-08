@@ -1,5 +1,37 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Current-user Store uninstaller implementation · 08/12/2026
+
+Owner selected Win32/MSI plus Microsoft Store, backend before UI; Revo's public
+manual is a workflow reference only. New Store adapter is CODE/FIXTURE, not a real
+host removal qualification: fixed protected System32 Windows PowerShell 5.1/Appx
+module; no profile, policy bypass, remote script or user-interpolated command.
+Bounded JSON stdin/stdout, nonce/SID, required metadata/flags, current standard user
+only; bundle preferred per family, exact full-name/version/flags rechecked inside
+the operation. Family identity survives updates. One fresh one-use confirmation;
+no all-user/provisioned removal, forced app shutdown, system/shared package removal,
+WindowsApps/Registry deletion, automatic retry/restart or application Undo promise.
+Inventory has a 30s whole exchange deadline and bounded drains. Only its exact held
+read-only child may be retired; servicing removal is never killed and is awaited.
+Unconfirmed cleanup retains ownership and blocks further exchanges. Existing private
+journal/checkpoint is reused. Store and Win32 source gaps stay distinct and do not
+masquerade as empty successful inventories or unnecessarily disable the other type.
+Store results distinguish verified current-user registration absence from external
+residue/other accounts; MSI 0/1602/1605/1618/1641/3010 interpretation is source-specific,
+never applied to arbitrary vendor EXE codes. No UI layout/style redesign.
+Focused 28 supplied cases passed, including real fixed PowerShell workflow against a
+process-local mock Appx module (the sole system-module import is replaced and asserted
+before running), no host Appx invocation/removal. Required source flags, ambiguity,
+protected/changed package, bundle selection, removal/no-change, Store/Win32 coverage
+isolation, preview timeout/process failure recovery and no raw package cleanup covered.
+Final safe ReleaseReview1610/1610,0failed/0skipped; build0warnings/errors,2m37s tests;
+463 source preflight,42 boundary+ordinary,8 lifecycle,21 website assets,27 packaging passed. Existing
+Win32 4,096-file sampled residue evidence remains a known gap; full persisted indexing
+is NOT implemented or claimed. Installed rc.22 unchanged; no real app removed, user
+data deleted, Windows setting changed, deployment, merge or publication.
+Evidence: artifacts/uninstaller-backend-v2-20261208-01/store-final-focused.trx and
+store-final-full-1610-pass.trx. Prior1608 evidence retained separately.
+
 ## Uninstaller backend foundation and next scope · 08/12/2026
 
 Owner now prioritizes backend/business behavior before UI redesign and explicitly

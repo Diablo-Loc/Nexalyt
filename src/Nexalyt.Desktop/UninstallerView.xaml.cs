@@ -20,7 +20,9 @@ public partial class UninstallerView : UserControl
         var plan = await _model.PreviewUninstallLaunchAsync();
         if (plan is null || !LaunchAdmission || _model.UninstallSelected is not { } app || !UninstallAnalysis.SameEntry(app, plan.Registration.App)) { return; }
         _launchPlan = plan;
-        _launchPages.SetText(plan.Registration.App.Name + "\n" + plan.Registration.App.Publisher + "\n\n" + UiText.Translate("Trình gỡ đã đăng ký:") + "\n" + plan.File + "\n" + plan.Arguments + "\n\n" + UiText.Translate("Trình gỡ của nhà cung cấp có thể mở cửa sổ riêng và hỏi UAC. Có thể xóa dữ liệu ứng dụng; Nexalyt không thể hoàn tác việc gỡ. Không chạy im lặng, không ép khởi động lại. Hoàn tất trình gỡ rồi kiểm tra sau gỡ tại đây.") + "\n\nSHA256: " + plan.BinaryHash);
+        _launchPages.SetText(plan.Registration.App.Store is { } package
+            ? plan.Registration.App.Name + "\n" + package.FullName + "\n\nGỡ gói Microsoft Store cho người dùng hiện tại qua Windows. Dữ liệu và thiết lập của ứng dụng có thể bị xóa; Nexalyt không thể hoàn tác việc gỡ. Không gỡ cho tài khoản khác, không xóa tay WindowsApps, không ép khởi động lại. Sau khi xác nhận, chờ Windows hoàn tất rồi kiểm tra sau gỡ.\n\nSHA256: " + plan.BinaryHash
+            : plan.Registration.App.Name + "\n" + plan.Registration.App.Publisher + "\n\n" + UiText.Translate("Trình gỡ đã đăng ký:") + "\n" + plan.File + "\n" + plan.Arguments + "\n\n" + UiText.Translate("Trình gỡ của nhà cung cấp có thể mở cửa sổ riêng và hỏi UAC. Có thể xóa dữ liệu ứng dụng; Nexalyt không thể hoàn tác việc gỡ. Không chạy im lặng, không ép khởi động lại. Hoàn tất trình gỡ rồi kiểm tra sau gỡ tại đây.") + "\n\nSHA256: " + plan.BinaryHash);
         LaunchReview.Visibility = Visibility.Visible; UpdateLaunchReview(); LaunchBack.Focus();
     }
     private void LaunchReviewSized(object sender, SizeChangedEventArgs args) => UpdateLaunchReview();

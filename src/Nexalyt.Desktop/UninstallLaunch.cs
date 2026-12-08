@@ -107,6 +107,12 @@ internal static class UninstallLaunch
     }
     internal static Plan Preview(InstalledApplication app)
     {
+        if (UninstallStore.IsStore(app))
+        {
+            var package = UninstallStore.CurrentAsync(app).GetAwaiter().GetResult();
+            using var tool = Open(UninstallStore.Tool);
+            return new(new(UninstallStore.Application(package), "", false, false), UninstallStore.Tool, "", Convert.ToHexString(SHA256.HashData(tool)));
+        }
         var registration = Read(app); var command = Command(registration);
         using var file = Open(command.File);
         return new(registration, command.File, command.Arguments, Convert.ToHexString(SHA256.HashData(file)));
@@ -116,6 +122,28 @@ internal static class UninstallLaunch
         using var identity = WindowsIdentity.GetCurrent();
         if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) { throw new IOException("UninstallNormalUiRequired"); }
         WindowsRepair.AssertInstalled(Environment.ProcessPath ?? "");
+        if (UninstallStore.IsStore(plan.Registration.App))
+        {
+            var package = await UninstallStore.CurrentAsync(plan.Registration.App).ConfigureAwait(false);
+            using (var tool = Open(UninstallStore.Tool))
+            {
+                if (plan.File != UninstallStore.Tool || plan.Arguments.Length != 0) { throw new IOException("StorePlanChanged"); }
+                plan.Claim(new(UninstallStore.Application(package), "", false, false), Convert.ToHexString(SHA256.HashData(tool)));
+            }
+            using var storeJournal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, plan.Id, "Ứng dụng · gỡ Store đã xác nhận", StartupManager.Hash(package.FullName));
+            storeJournal.Append("Started", "Đã xác nhận gỡ gói Store cho người dùng hiện tại; dữ liệu ứng dụng có thể bị xóa, không cam kết hoàn tác.");
+            try
+            {
+                var removed = await UninstallStore.RemoveAsync(package).ConfigureAwait(false);
+                storeJournal.Append(removed ? "Verified" : "ExternalUnverified", removed ? "Windows không còn đăng ký gói Store này cho người dùng hiện tại; chưa xác minh tài khoản khác hay dữ liệu ngoài gói." : "Gói Store vẫn còn đăng ký; không tự chạy lại.");
+                return removed ? 0 : 1;
+            }
+            catch
+            {
+                storeJournal.Append("ExternalUnverified", "Chưa xác minh kết quả gỡ Store; kiểm tra lại, không tự chạy lại.");
+                throw;
+            }
+        }
         var current = Read(plan.Registration.App); var command = Command(current);
         if (command.File != plan.File || command.Arguments != plan.Arguments) { throw new IOException("UninstallCommandChanged"); }
         using var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, plan.Id, "Ứng dụng · gỡ đã xác nhận", StartupManager.Hash(current.App.EntryId + plan.BinaryHash));
@@ -136,5 +164,29 @@ internal static class UninstallLaunch
             journal.Append("ExternalUnverified", "Trình gỡ đã thoát, mã " + code + ". Chờ mọi cửa sổ trình gỡ đóng rồi kiểm tra sau gỡ; chưa kết luận gỡ thành công.");
             return code;
         }
+    }
+    internal static string ExitSummary(Registration registration, int? code)
+    {
+        if (UninstallStore.IsStore(registration.App))
+        {
+            return code == 0 ? "Windows không còn đăng ký gói Store này cho người dùng hiện tại. Kiểm tra sau gỡ để đối chiếu lại; không kết luận đã sạch dữ liệu ngoài gói hoặc tài khoản khác." : "Gói Store vẫn còn đăng ký hoặc chưa xác minh được kết quả. Không tự gỡ lại; bấm Kiểm tra sau gỡ.";
+        }
+        if (registration.Msi)
+        {
+            var message = code switch
+            {
+                0 => "Windows Installer báo đã hoàn tất.",
+                1602 => "Windows Installer báo bạn đã hủy.",
+                1605 => "Windows Installer không tìm thấy sản phẩm đã đăng ký.",
+                1618 => "Một tác vụ Windows Installer khác đang chạy. Đợi tác vụ đó hoàn tất; Nexalyt không tự thử lại.",
+                1641 => "Windows Installer báo đã khởi động quy trình khởi động lại.",
+                3010 => "Windows Installer yêu cầu khởi động lại. Lưu công việc và tự khởi động lại khi thuận tiện.",
+                null => "Chưa nhận được mã kết quả từ Windows Installer.",
+                _ => "Windows Installer báo lỗi " + code + ". Không tự thử lại."
+            };
+            return message + " Chưa kết luận đã gỡ sạch; bấm Kiểm tra sau gỡ để đối chiếu.";
+        }
+        // Vendor EXE exit codes are vendor-defined; MSI codes cannot be inferred here.
+        return "Trình gỡ đã trả quyền điều khiển" + (code is null ? "; chưa nhận được mã kết quả" : ", mã " + code) + ". Đợi mọi cửa sổ trình gỡ đóng rồi bấm Kiểm tra sau gỡ; chưa kết luận gỡ thành công.";
     }
 }
