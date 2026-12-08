@@ -94,7 +94,7 @@ internal static class RegistryMaintenanceHelper
                 await WriteAsync(pipe, "FINISH", stop.Token); reply = JsonSerializer.Deserialize<Reply>(await ReadAsync(pipe, stop.Token));
             }
             await AdministrationSession.WaitForHelperExitAsync(child, stop.Token);
-            if (reply?.Kind != "Completed" || child.ExitCode != 0) { throw new IOException("RegistryHelperNotVerified:" + (reply?.Text ?? "missing reply")); }
+            if (reply?.Kind != "Completed" || AdministrationSession.HelperExitCode(child) != 0) { throw new IOException("RegistryHelperNotVerified:" + (reply?.Text ?? "missing reply")); }
             if (trial)
             {
                 using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64); using var remaining = root.OpenSubKey(receipt.KeyPath, false);
@@ -110,7 +110,7 @@ internal static class RegistryMaintenanceHelper
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
         { journal.Append("Cancelled", "Người dùng từ chối UAC; helper chưa chạy. " + Evidence(receipt)); return new(DateTimeOffset.UtcNow, "Registry HKLM", "Cancelled", "Đã hủy UAC; không có thay đổi Registry."); }
         catch (Exception error) when (error is IOException or TimeoutException or OperationCanceledException or System.ComponentModel.Win32Exception)
-        { journal.Append("RecoveryRequired", Evidence(receipt)); throw new IOException("Registry chưa xác minh: " + error.Message + "; HelperExit=" + (child is { HasExited: true } ? child.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture) : "pending"), error); }
+        { journal.Append("RecoveryRequired", Evidence(receipt)); throw new IOException("Registry chưa xác minh: " + error.Message + "; HelperExit=" + (child is { HasExited: true } ? AdministrationSession.HelperExitCode(child).ToString(System.Globalization.CultureInfo.InvariantCulture) : "pending"), error); }
         finally
         {
             pipe.Dispose();

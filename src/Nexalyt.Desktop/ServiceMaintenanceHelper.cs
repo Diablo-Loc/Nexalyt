@@ -38,7 +38,7 @@ internal static class ServiceMaintenanceHelper
             journal.Append("Started", evidence); await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", stop.Token);
             var reply = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token));
             await AdministrationSession.WaitForHelperExitAsync(child, stop.Token);
-            if (reply is not { Kind: "Completed" } || reply.Digest != digest || child.ExitCode != 0) { throw new IOException("ServiceHelperNotVerified"); }
+            if (reply is not { Kind: "Completed" } || reply.Digest != digest || AdministrationSession.HelperExitCode(child) != 0) { throw new IOException("ServiceHelperNotVerified"); }
             using var scm = ServiceCatalog.OpenManager(); using var service = ServiceCatalog.Open(scm, receipt.Before.Name, false);
             var after = ServiceCatalog.Query(service, receipt.Before.Name);
             ServiceCatalog.VerifyResult(after, receipt, restore);

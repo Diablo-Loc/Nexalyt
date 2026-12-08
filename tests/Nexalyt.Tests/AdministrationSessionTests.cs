@@ -14,7 +14,7 @@ public sealed class AdministrationSessionTests
         var admission = new AdministrationSession.Admission(); var id = Guid.NewGuid();
         var launch = new AdministrationSession.Launch("--startup-machine-helper", id);
         Assert.IsTrue(admission.Accept(launch, 0, TimeSpan.Zero)); Assert.IsFalse(admission.Accept(launch, 0, TimeSpan.Zero));
-        foreach (var mode in new[] { "cmd.exe", "--administration-session", "--service-maintenance-trial", "powershell -Command anything", "--install-sensor-component" })
+        foreach (var mode in new[] { "cmd.exe", "--wait-for-child", "--administration-session", "--service-maintenance-trial", "powershell -Command anything", "--install-sensor-component" })
         { Assert.IsFalse(AdministrationSession.Allowed(new(mode, Guid.NewGuid())), mode); }
         Assert.IsFalse(AdministrationSession.Allowed(new("--windows-repair-helper", Guid.Empty)));
         Assert.IsFalse(admission.Accept(launch with { Nonce = Guid.NewGuid() }, 4, TimeSpan.Zero));

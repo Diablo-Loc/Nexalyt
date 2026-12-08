@@ -15,6 +15,15 @@ internal static class AdministrationSession
     internal sealed record Launch(string Mode, Guid Nonce);
     private sealed record Hello(string User, int Version);
     private sealed record Started(int Pid, long Ticks);
+    private sealed record Exited(int Pid, long Ticks, int ExitCode);
+    private sealed class ChildResult(Guid nonce, long ticks)
+    {
+        internal Guid Nonce { get; } = nonce;
+        internal long Ticks { get; } = ticks;
+        internal int? ExitCode;
+        internal bool ConnectionLost;
+    }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Process, ChildResult> Results = new();
     private static readonly SemaphoreSlim Gate = new(1);
     private static NamedPipeServerStream? _pipe;
     private static Process? _broker;
@@ -112,6 +121,7 @@ internal static class AdministrationSession
                 try
                 {
                     if (child.StartTime.ToUniversalTime().Ticks != reply.Ticks || child.SessionId != parent.SessionId) { throw new IOException("AdminChildIdentityMismatch"); }
+                    Results.Add(child, new(nonce, reply.Ticks));
                     return child; // Operation-specific pipe still checks this exact PID and its own preview/COMMIT.
                 }
                 catch { child.Dispose(); throw; }
@@ -121,14 +131,47 @@ internal static class AdministrationSession
         }
         finally { Gate.Release(); }
     }
-    // Broker-created children are attached by PID after authenticated peer/start-time
-    // checks. Event-based WaitForExitAsync opens that attached process with broader
-    // rights than the ordinary UI has. A zero-time signal wait requests only
-    // synchronization and still confirms kernel exit before the caller proceeds.
+    // The broker retains the original process handle it created. It confirms
+    // kernel exit and returns the exit code over the authenticated existing pipe.
+    // The ordinary UI never requests full access to an elevated process.
+    internal static int HelperExitCode(Process child) => Results.TryGetValue(child, out var result)
+        ? result.ExitCode ?? throw new IOException("AdminChildExitNotVerified") : child.ExitCode;
     internal static async Task WaitForHelperExitAsync(Process child, CancellationToken token = default)
     {
-        token.ThrowIfCancellationRequested();
-        while (!child.WaitForExit(0)) { await Task.Delay(50, token); }
+        if (!Results.TryGetValue(child, out var result))
+        {
+            await child.WaitForExitAsync(token);
+            return;
+        }
+        if (result.ExitCode is not null) { return; }
+        await Gate.WaitAsync(token);
+        try
+        {
+            if (result.ExitCode is not null) { return; }
+            if (!result.ConnectionLost && Ready)
+            {
+                try
+                {
+                    await RegistryMaintenanceHelper.WriteAsync(_pipe!, JsonSerializer.Serialize(new Launch("--wait-for-child", result.Nonce)), token);
+                    var exited = JsonSerializer.Deserialize<Exited>(await RegistryMaintenanceHelper.ReadAsync(_pipe!, token)) ?? throw new IOException("AdminChildExitMissing");
+                    if (exited.Pid != child.Id || exited.Ticks != result.Ticks) { throw new IOException("AdminChildExitIdentityMismatch"); }
+                    result.ExitCode = exited.ExitCode;
+                    return;
+                }
+                catch (Exception error) when (error is IOException or OperationCanceledException or JsonException)
+                {
+                    result.ConnectionLost = true;
+                    _pipe?.Dispose(); _pipe = null;
+                    State("Phiên quản trị mất kết nối · cần kiểm tra kết quả");
+                    throw new IOException("AdminChildExitUnverified", error);
+                }
+            }
+            // On connection loss, retain the close guard until the exact child
+            // signals exit. Its exit code remains unverified; never invent success.
+            result.ConnectionLost = true;
+            while (!child.WaitForExit(0)) { await Task.Delay(50, token); }
+        }
+        finally { Gate.Release(); }
     }
     internal static async Task<int> HelperAsync(string[] args)
     {
@@ -140,7 +183,7 @@ internal static class AdministrationSession
         using var parent = Process.GetProcessById(pid); using var self = Process.GetCurrentProcess();
         if (parent.StartTime.ToUniversalTime().Ticks != ticks || parent.SessionId != self.SessionId || !string.Equals(parent.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) { return 4; }
         using var pipe = new NamedPipeClientStream(".", "Nexalyt-Admin-" + id.ToString("N"), PipeDirection.InOut, PipeOptions.Asynchronous);
-        var children = new List<Process>(); var admission = new Admission();
+        var children = new Dictionary<Guid, Process>(); var admission = new Admission();
         try
         {
             using var handshake = new CancellationTokenSource(TimeSpan.FromSeconds(30)); await pipe.ConnectAsync(10000, handshake.Token);
@@ -155,10 +198,18 @@ internal static class AdministrationSession
                 using var idle = new CancellationTokenSource(remaining < TimeSpan.FromMinutes(30) ? remaining : TimeSpan.FromMinutes(30));
                 var request = JsonSerializer.Deserialize<Launch>(await RegistryMaintenanceHelper.ReadAsync(pipe, idle.Token)) ?? throw new IOException("AdminLaunchRejected");
                 parent.Refresh(); if (parent.HasExited) { return 7; }
-                foreach (var done in children.Where(child => child.HasExited).ToArray()) { children.Remove(done); done.Dispose(); }
-                if (!admission.Accept(request, children.Count, started.Elapsed)) { return 8; }
+                if (request.Mode == "--wait-for-child")
+                {
+                    if (!children.TryGetValue(request.Nonce, out var owned)) { return 8; }
+                    var childId = owned.Id; var childTicks = owned.StartTime.ToUniversalTime().Ticks;
+                    await owned.WaitForExitAsync();
+                    await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Exited(childId, childTicks, owned.ExitCode)), idle.Token);
+                    children.Remove(request.Nonce); owned.Dispose();
+                    continue;
+                }
+                if (!admission.Accept(request, children.Values.Count(child => !child.HasExited), started.Elapsed)) { return 8; }
                 WindowsRepair.AssertInstalled(exe);
-                var child = Process.Start(ChildStart(exe, request, pid, ticks)) ?? throw new IOException("AdminChildStartFailed"); children.Add(child);
+                var child = Process.Start(ChildStart(exe, request, pid, ticks)) ?? throw new IOException("AdminChildStartFailed"); children.Add(request.Nonce, child);
                 await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Started(child.Id, child.StartTime.ToUniversalTime().Ticks)), idle.Token);
             }
             return 0;
@@ -167,7 +218,7 @@ internal static class AdministrationSession
         finally
         {
             pipe.Dispose(); // No new work after parent EOF. Already-consented servicing must finish naturally.
-            foreach (var child in children) { try { await child.WaitForExitAsync(); } finally { child.Dispose(); } }
+            foreach (var child in children.Values) { try { await child.WaitForExitAsync(); } finally { child.Dispose(); } }
         }
     }
     internal static void Close() { _pipe?.Dispose(); _pipe = null; }

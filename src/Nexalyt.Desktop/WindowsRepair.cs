@@ -122,7 +122,7 @@ internal static class WindowsRepair
                 else { throw new IOException("Repair message không hợp lệ."); }
             }
             await AdministrationSession.WaitForHelperExitAsync(child);
-            if (child.ExitCode != 0 || result is null) { throw new IOException("Chưa nhận đủ kết quả hoặc helper thoát lỗi."); }
+            if (AdministrationSession.HelperExitCode(child) != 0 || result is null) { throw new IOException("Chưa nhận đủ kết quả hoặc helper thoát lỗi."); }
             journal.Append(result.State is "Completed" or "Partial" or "Failed" ? result.State : result.State is "Ready" or "NotNeeded" or "Blocked" ? "Skipped" : "RecoveryRequired",
                 $"{result.Summary} Exit={result.ExitCode}; Restart={result.Restart}. {result.NextStep}\n" + result.Output[^Math.Min(result.Output.Length, 1600)..]);
             return result;
@@ -132,7 +132,7 @@ internal static class WindowsRepair
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); }
-            var details = $"{error.Message} HelperExit={(child is null ? "not started" : child.ExitCode)}.";
+            var details = $"{error.Message} HelperExit={(child is null ? "not started" : AdministrationSession.HelperExitCode(child))}.";
             journal.Append("RecoveryRequired", "Chưa xác minh kết quả; không tự chạy lại/dừng servicing. " + details[..Math.Min(details.Length, 1000)]);
             throw new IOException(details, error);
         }

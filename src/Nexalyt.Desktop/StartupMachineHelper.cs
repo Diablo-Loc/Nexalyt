@@ -54,7 +54,7 @@ internal static class StartupMachineHelper
             journal.Append("Started", evidence); committed = true;
             await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", stop.Token);
             var completed = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token)); await AdministrationSession.WaitForHelperExitAsync(child, stop.Token);
-            if (completed is not { Kind: "Completed" } || completed.Digest != digest || child.ExitCode != 0) { throw new IOException("MachineStartupUnverified"); }
+            if (completed is not { Kind: "Completed" } || completed.Digest != digest || AdministrationSession.HelperExitCode(child) != 0) { throw new IOException("MachineStartupUnverified"); }
             journal.Append("Completed", evidence);
             return new(DateTimeOffset.UtcNow, "Startup", "Completed", "Đã đọc lại trạng thái khởi động khớp; giữ nguyên Run command.\n" + evidence);
         }
