@@ -74,7 +74,7 @@ internal static class DeepStorage
         }
         return new("Review", "Chưa có bằng chứng là rác; có thể là dữ liệu cá nhân/game. Chỉ chọn nếu bạn nhận biết và chấp nhận xóa vĩnh viễn.", true);
     }
-    private sealed class Frame(string path, IEnumerator<FileSystemInfo> items, int depth) : IDisposable
+    internal sealed class Frame(string path, IEnumerator<FileSystemInfo> items, int depth) : IDisposable
     {
         internal string Path { get; } = path;
         internal IEnumerator<FileSystemInfo> Items { get; } = items;
@@ -83,8 +83,21 @@ internal static class DeepStorage
         internal bool Partial;
         public void Dispose() => Items.Dispose();
     }
+    internal sealed class Traversal : IDisposable
+    {
+        internal Stack<Frame> Frames { get; } = new();
+        internal int RootIndex;
+        internal bool Ended;
+        internal string[]? Scope;
+        internal bool HasMore => !Ended;
+        public void Dispose()
+        {
+            while (Frames.TryPop(out var frame)) { frame.Dispose(); }
+            Ended = true;
+        }
+    }
     internal static Task<StorageScanResult> ScanAsync(IReadOnlyList<string> roots, TimeSpan budget, IProgress<StorageScanProgress>? progress,
-        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null, int retainedFiles = TopLimit) => Task.Run(async () =>
+        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null, int retainedFiles = TopLimit, Traversal? traversal = null) => Task.Run(async () =>
     {
         if (roots.Count is < 1 or > 26 || budget < TimeSpan.FromMilliseconds(1) || budget > TimeSpan.FromMinutes(30) || entryLimit is < 1 or > EntryLimit || retainedFiles is < 1 or > 4096) { throw new IOException("InvalidScanScope"); }
         var scope = roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -97,14 +110,23 @@ internal static class DeepStorage
             }
             if (scope.Where((_, index) => index != i).Any(other => (scope[i].TrimEnd('\\') + "\\").StartsWith(other.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))) { throw new IOException("OverlappingScanRoots"); }
         }
+        if (traversal is not null)
+        {
+            ObjectDisposedException.ThrowIf(traversal.Ended, traversal);
+            if (traversal.Scope is null) { traversal.Scope = scope; }
+            else if (!scope.SequenceEqual(traversal.Scope, StringComparer.OrdinalIgnoreCase)) { throw new IOException("ScanContinuationScopeChanged"); }
+        }
         var clock = Stopwatch.StartNew(); var nextProgress = TimeSpan.Zero;
         long entries = 0, files = 0, bytes = 0, skipped = 0; var partial = false; var cancelled = false; var limit = "";
         var gaps = new List<string>(); var topFiles = new PriorityQueue<StorageEntry, long>(); var topDirectories = new PriorityQueue<StorageEntry, long>();
         static void Rank(PriorityQueue<StorageEntry, long> queue, StorageEntry entry, int maximum = TopLimit) { queue.Enqueue(entry, entry.Bytes); if (queue.Count > maximum) { queue.Dequeue(); } }
         void Gap(string path, string reason) { skipped++; partial = true; if (gaps.Count < 32) { gaps.Add(path + " · " + reason); } }
-        foreach (var root in scope)
+        for (var rootIndex = traversal?.RootIndex ?? 0; rootIndex < scope.Length; rootIndex++)
         {
-            var stack = new Stack<Frame>();
+            var root = scope[rootIndex];
+            var stack = traversal?.Frames ?? new Stack<Frame>();
+            var paused = false;
+            if (traversal is not null) { traversal.RootIndex = rootIndex; }
             void Enter(string path, int depth)
             {
                 var info = new DirectoryInfo(path);
@@ -123,12 +145,28 @@ internal static class DeepStorage
             }
             try
             {
-                try { Enter(root, 0); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Gap(root, "Không truy cập được hoặc là liên kết/offline"); continue; }
+                try
+                {
+                    if (stack.Count == 0) { Enter(root, 0); }
+                    else { foreach (var open in stack) { MaintenanceInspection.RequirePlainPath(open.Path); } }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                {
+                    Gap(root, "Không truy cập được hoặc là liên kết/offline");
+                    while (stack.TryPop(out var rejected)) { rejected.Dispose(); }
+                    if (traversal is not null) { traversal.RootIndex = rootIndex + 1; }
+                    continue;
+                }
                 while (stack.TryPeek(out var frame))
                 {
-                    if (token.IsCancellationRequested || entries >= entryLimit || clock.Elapsed >= budget)
-                    { cancelled = token.IsCancellationRequested; partial = true; limit = cancelled ? "Đã hủy theo yêu cầu" : entries >= entryLimit ? "Đạt giới hạn mục" : "Đạt thời gian đã chọn"; foreach (var open in stack) { open.Partial = true; } break; }
+                    if (token.IsCancellationRequested || entries >= entryLimit || clock.Elapsed >= budget || traversal is not null && files >= retainedFiles)
+                    {
+                        cancelled = token.IsCancellationRequested; partial = true;
+                        limit = cancelled ? "Đã hủy theo yêu cầu" : entries >= entryLimit ? "Đạt giới hạn mục" : traversal is not null && files >= retainedFiles ? "Đã đọc một nhóm; tiếp tục từ vị trí hiện tại" : "Đạt thời gian đã chọn";
+                        paused = traversal is not null && !cancelled;
+                        foreach (var open in stack) { open.Partial = true; }
+                        break;
+                    }
                     FileSystemInfo? item;
                     try { if (!frame.Items.MoveNext()) { Finish(); continue; } item = frame.Items.Current; }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Gap(frame.Path, "Không đọc hết thư mục"); frame.Partial = true; Finish(); continue; }
@@ -156,11 +194,24 @@ internal static class DeepStorage
                     if (clock.Elapsed >= nextProgress) { progress?.Report(new(entries, files, bytes, skipped, clock.Elapsed)); nextProgress = clock.Elapsed + TimeSpan.FromMilliseconds(500); }
                     if ((entries & 255) == 0) { await Task.Delay(1, CancellationToken.None).ConfigureAwait(false); }
                 }
-                while (stack.Count > 0) { Finish(); }
+                if (paused)
+                {
+                    long nestedBytes = 0;
+                    foreach (var open in stack)
+                    {
+                        nestedBytes = checked(nestedBytes + open.Bytes);
+                        Rank(topDirectories, new(open.Path, true, nestedBytes, DateTimeOffset.MinValue,
+                            Classify(open.Path, true, FileAttributes.Directory, DateTimeOffset.MinValue, DateTimeOffset.UtcNow), true));
+                        open.Bytes = 0;
+                    }
+                }
+                else { while (stack.Count > 0) { Finish(); } }
+                if (traversal is not null && !paused) { traversal.RootIndex = rootIndex + 1; }
             }
-            finally { while (stack.TryPop(out var remaining)) { remaining.Dispose(); } }
+            finally { if (!paused) { while (stack.TryPop(out var remaining)) { remaining.Dispose(); } } }
             if (cancelled || limit.Length > 0) { break; }
         }
+        if (traversal is not null && (cancelled || traversal.RootIndex >= scope.Length)) { traversal.Dispose(); }
         return new StorageScanResult(DateTimeOffset.UtcNow, scope, topFiles.UnorderedItems.Select(x => x.Element).OrderByDescending(x => x.Bytes).ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToArray(),
             topDirectories.UnorderedItems.Select(x => x.Element).OrderByDescending(x => x.Bytes).ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToArray(), entries, files, bytes, skipped, partial, cancelled, limit, clock.Elapsed, gaps);
     }, CancellationToken.None);

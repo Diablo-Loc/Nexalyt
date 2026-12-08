@@ -18,6 +18,10 @@ public sealed class ServicesAutorunsTests
         Assert.AreEqual("Cân bằng", model.ServiceProfile);
         Assert.IsTrue(model.CanServiceChange);
         Assert.IsNotNull(model.PreviewService());
+        model.ServiceMode = model.ServiceModes.Single(mode => mode.Value == model.ServiceSelected.Start);
+        Assert.IsFalse(model.CanServiceChange);
+        Assert.IsTrue(model.CanServiceStart);
+        Assert.IsNotNull(model.PreviewService("Start"));
     }
     [TestMethod]
     public void ProfilesOrderOnlySelectedStopsAndRejectChangedOrUnselectedDependents()

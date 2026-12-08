@@ -45,8 +45,13 @@ internal static class ServiceCatalog
     internal static string Block(ServiceItem item)
     {
         if (item.Limit.Length > 0) { return item.Limit; }
-        if (item.Type != 0x10 || item.Start is < 2 or > 4 || item.Error > 1 || item.State is not (1 or 4)) { return "Chỉ xem: loại hệ thống/dùng chung hoặc dịch vụ chưa dừng. Không tự dừng tiến trình."; }
-        if (item.Protection != 0 || item.Delayed || item.Group.Length > 0 || item.Dependencies.Split("; ", StringSplitOptions.RemoveEmptyEntries).Any(d => d.StartsWith('+')) || item.Triggers > 0 && item.TriggerDefinition.Length != 64) { return "Chỉ xem: nhóm phụ thuộc, bảo vệ, khởi động trễ hoặc chưa đọc đủ định nghĩa trigger."; }
+        if (item.Type != 0x10) { return "Dịch vụ hệ thống/dùng chung tiến trình; chỉ hỗ trợ thay đổi dịch vụ ứng dụng có tiến trình riêng."; }
+        if (item.Start is < 2 or > 4 || item.Error > 1) { return "Cấu hình khởi động/khôi phục lỗi thuộc phạm vi hệ thống cần giữ nguyên."; }
+        if (item.State is not (1 or 4)) { return "Dịch vụ đang chuyển trạng thái hoặc tạm dừng. Tải lại sau khi trạng thái ổn định."; }
+        if (item.Protection != 0) { return "Dịch vụ có mức bảo vệ Windows; giữ nguyên."; }
+        if (item.Delayed) { return "Khởi động trễ chưa có luồng khôi phục tương ứng; giữ nguyên."; }
+        if (item.Group.Length > 0 || item.Dependencies.Split("; ", StringSplitOptions.RemoveEmptyEntries).Any(d => d.StartsWith('+'))) { return "Có nhóm tải/phụ thuộc nhóm chưa hỗ trợ khôi phục; giữ nguyên."; }
+        if (item.Triggers > 0 && item.TriggerDefinition.Length != 64) { return "Chưa đọc đủ định nghĩa trigger; tải lại trước khi thay đổi."; }
         if (StartupManager.Protected(item.Name, item.Binary, item.Publisher)) { return "Chỉ xem: Windows/bảo mật hoặc chưa xác minh nhà phát hành và đường dẫn."; }
         return "";
     }

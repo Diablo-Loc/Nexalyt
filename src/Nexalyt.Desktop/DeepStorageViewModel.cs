@@ -15,10 +15,11 @@ internal sealed partial class MaintenanceViewModel
     private StorageScanResult? _deepResult;
     private readonly List<StorageScanResult> _deepPages = [];
     private int _deepPage;
+    private DeepStorage.Traversal? _deepTraversal;
     public string DeepPageLabel => _deepPages.Count == 0 ? "" : $"Nhóm {_deepPage + 1} · {_deepResult?.Files.Count ?? 0} tệp";
     public bool CanDeepPrevious => CanManage && !_deepConsumed && _deepPage > 0;
     public bool CanDeepNext => CanManage && !_deepConsumed && _deepResult is { Cancelled: false } result &&
-        (_deepPage + 1 < _deepPages.Count || result.Files.Count == DeepStorage.TopLimit && _deepPages.Count < 20);
+        (_deepPage + 1 < _deepPages.Count || _deepTraversal is { HasMore: true } && _deepPages.Count < 20);
     internal void PreviousDeepPage()
     {
         if (!CanDeepPrevious) { return; }
@@ -35,22 +36,21 @@ internal sealed partial class MaintenanceViewModel
             foreach (var row in _deepResult.Files) { row.Selected = false; }
             NotifyDeepPage(); return;
         }
-        var excluded = _deepPages.SelectMany(page => page.Files).Select(row => row.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        await StartDeepRootsAsync(_deepResult.Roots, excluded);
+        await StartDeepRootsAsync(_deepResult.Roots, continueScan: true);
     }
     private void NotifyDeepPage()
     {
         if (!_deepConsumed && _deepResult is { } result)
         {
-            DeepStatus = result.Cancelled ? "Đã dừng · kết quả một phần, không xóa tệp" : result.Partial ? "Nhóm kết quả có vùng bỏ qua; xem Phạm vi & kết quả" : "Đã đọc phạm vi chọn; mỗi nhóm tiếp theo đọc lại dữ liệu hiện tại";
-            DeepSummary = $"Nhóm {_deepPage + 1} · {result.Files.Count} tệp giữ lại / {result.FileCount:N0} tệp quan sát · {MaintenanceInspection.Size(result.Bytes)} logic · {result.Skipped:N0} mục/vùng bỏ qua · {result.At.ToLocalTime():HH:mm:ss}. Tối đa 20 nhóm trong RAM; không phải snapshot, không cộng tổng dung lượng giữa các nhóm.";
+            DeepStatus = result.Cancelled ? "Đã dừng · kết quả một phần, không xóa tệp" : _deepTraversal is { HasMore: true } ? "Đã đọc nhóm · bấm › để đọc tiếp" : result.Partial ? "Nhóm kết quả có vùng bỏ qua; xem Phạm vi & kết quả" : "Đã đọc hết phạm vi chọn trong phiên quét";
+            DeepSummary = $"Nhóm {_deepPage + 1} · {result.Files.Count} tệp giữ lại / {result.FileCount:N0} tệp quan sát · {MaintenanceInspection.Size(result.Bytes)} logic · {result.Skipped:N0} mục/vùng bỏ qua · {result.At.ToLocalTime():HH:mm:ss}. Tối đa 20 nhóm trong RAM; mỗi nhóm là phần đọc tiếp, tìm kiếm chỉ trong nhóm đang xem; dữ liệu có thể đổi khi quét.";
         }
         foreach (var name in new[] { nameof(DeepStatus), nameof(DeepSummary), nameof(DeepRows), nameof(CanDeepPreview), nameof(DeepPageLabel), nameof(CanDeepPrevious), nameof(CanDeepNext) }) { Changed(name); }
     }
     internal StorageScanResult? DeepVisualSnapshot => _deepResult;
     public bool CanDeepStart => CanManage;
     public bool CanDeepCancel => DeepRunning && _scan is { IsCancellationRequested: false };
-    public bool CanDeepPreview => CanManage && !_deepConsumed && _journalAvailable && _deepResult is not null;
+    public bool CanDeepPreview => CanManage && !_deepConsumed && _journalAvailable && _deepResult is { Cancelled: false };
     public string DeepStatus { get; private set; } = "Chọn ổ hoặc thư mục để phân tích chỉ đọc. Chưa quét dữ liệu.";
     public string DeepSummary { get; private set; } = "Dung lượng logic đã đọc; không phải dung lượng có thể thu hồi.";
     public string DeepDetails { get; private set; } = "API .NET DirectoryInfo/FileInfo, quyền thường. Không đọc nội dung, không theo liên kết đã nhận diện, không hydrate tệp offline. Thư mục có thể thay đổi trong khi quét; đây không phải snapshot nguyên tử. Hard link có thể được tính theo nhiều tên; sparse/compressed không tương đương allocation. Bảng thư mục chồng lặp cha/con, không cộng các hàng để ra tổng.";
@@ -92,11 +92,11 @@ internal sealed partial class MaintenanceViewModel
         finally { DeepDrivesLoaded = true; _active = null; SetBusy(false); Changed(nameof(DeepStatus)); }
     }
     internal Task StartDeepAsync() => StartDeepRootsAsync(DeepDrives.Where(d => d.Selected).Select(d => d.Root).ToArray());
-    internal async Task StartDeepRootsAsync(IReadOnlyList<string> roots, IReadOnlySet<string>? excluded = null)
+    internal async Task StartDeepRootsAsync(IReadOnlyList<string> roots, bool continueScan = false)
     {
         if (!CanManage) { return; }
         if (roots.Count == 0) { DeepStatus = "Chọn ít nhất một ổ, hoặc dùng Phân tích thư mục…"; Changed(nameof(DeepStatus)); return; }
-        if (excluded is null) { _deepPages.Clear(); _deepPage = 0; }
+        if (!continueScan) { _deepTraversal?.Dispose(); _deepTraversal = new(); _deepPages.Clear(); _deepPage = 0; }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
         DeepRunning = true; _deepConsumed = true; SetBusy(true); Changed(nameof(CanDeepCancel));
         var generation = ++_deepGeneration;
@@ -110,16 +110,17 @@ internal sealed partial class MaintenanceViewModel
         {
             var minutes = DeepBudgets.Any(b => b.Minutes == DeepBudget.Minutes) ? DeepBudget.Minutes : 3;
             var work = DeepStorage.ScanAsync(roots, TimeSpan.FromMinutes(minutes), progress, stop.Token,
-                retainFile: excluded is null ? null : (path, _, _) => !excluded.Contains(path)); _active = work;
+                traversal: _deepTraversal); _active = work;
             var result = await work; _deepResult = result; _deepConsumed = false;
             _deepPages.Add(result); _deepPage = _deepPages.Count - 1;
+            if (_deepPages.Count >= 20) { _deepTraversal?.Dispose(); }
             DeepStatus = result.Cancelled ? "Đã hủy · giữ phần đã quan sát, không có tệp bị xóa" : result.Partial ? "Kết quả một phần · có vùng bỏ qua hoặc chạm giới hạn" : "Đã đọc hết các nguồn được chọn trong lượt này";
-            DeepSummary = $"{result.FileCount:N0} tệp · {MaintenanceInspection.Size(result.Bytes)} logic đã quan sát · {result.Skipped:N0} mục/vùng bỏ qua · {result.Elapsed.TotalSeconds:0.0}s · {result.At.ToLocalTime():HH:mm:ss}. Nhóm {_deepPage + 1}: tối đa {DeepStorage.TopLimit} tệp chưa hiện ở nhóm trước. Mỗi nhóm đọc lại nguồn hiện tại, không phải snapshot; tối đa 20 nhóm trong RAM. Có thể chọn thư mục nhỏ hơn để đi sâu tiếp.";
+            DeepSummary = $"{result.FileCount:N0} tệp · {MaintenanceInspection.Size(result.Bytes)} logic đã quan sát · {result.Skipped:N0} mục/vùng bỏ qua · {result.Elapsed.TotalSeconds:0.0}s · {result.At.ToLocalTime():HH:mm:ss}. Nhóm {_deepPage + 1}: tối đa {DeepStorage.TopLimit} tệp theo thứ tự duyệt, sắp theo dung lượng trong nhóm. Đọc tiếp từ vị trí đã dừng; tìm kiếm và bộ lọc trong nhóm đang xem. Tối đa 20 nhóm trong RAM. Có thể chọn thư mục nhỏ hơn để đi sâu tiếp.";
             DeepDetails = $"Nguồn: .NET DirectoryInfo/FileInfo · quyền tài khoản hiện tại\nPhạm vi: {string.Join("; ", result.Roots)}\n{result.Limit}\nGiới hạn: {DeepStorage.EntryLimit:N0} mục, độ sâu 128, tối đa 32 ví dụ bỏ qua; hủy phối hợp giữa các lần đọc. Không đọc nội dung hoặc tự nâng quyền. Không là snapshot nguyên tử; không bảo đảm phát hiện mọi thay thế đường dẫn trong lúc kiểm kê.\nDung lượng logic, không phải allocation hay dung lượng có thể dọn. Hard link có thể đếm trùng; tổng thư mục cha/con chồng lặp. Phân loại không chứng minh tệp là rác; Protected/thư mục chỉ xem.\n" + string.Join('\n', result.Gaps);
             Add("Deep Storage · phân tích chỉ đọc", result.Cancelled ? "Đã hủy" : result.Partial ? "Đọc một phần" : "Đã kiểm kê", DeepSummary + " Không xóa tệp; chi tiết đường dẫn chỉ giữ trong RAM.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
-        { DeepStatus = "Không đọc được phạm vi. Không coi lỗi là ổ rỗng; kết quả cũ (nếu có) không còn dùng để dọn."; }
+        { _deepTraversal?.Dispose(); DeepStatus = "Không đọc được phạm vi. Không coi lỗi là ổ rỗng; kết quả cũ (nếu có) không còn dùng để dọn."; }
         finally
         {
             DeepRunning = false; _scan = null; _active = null; SetBusy(false);
@@ -145,7 +146,7 @@ internal sealed partial class MaintenanceViewModel
     }
     internal async Task ExecuteDeepAsync(CleanerPlan plan)
     {
-        if (!plan.Deep) { throw new IOException("DeepPlanRequired"); }
+        if (!plan.Deep || !CanDeepPreview) { throw new IOException("FreshDeepPlanRequired"); }
         _deepConsumed = true; Changed(nameof(CanDeepPreview));
         await ExecuteAsync(plan); DeepStatus = Status + " Quét lại trước khi dọn tiếp."; Changed(nameof(DeepStatus));
     }

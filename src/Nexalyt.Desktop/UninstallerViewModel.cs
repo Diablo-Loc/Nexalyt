@@ -9,6 +9,7 @@ internal sealed partial class MaintenanceViewModel
     private InstalledApplication? _uninstallSelected;
     private UninstallBaseline? _uninstallBaseline;
     private UninstallReview? _uninstallReview;
+    private DateTimeOffset _uninstallReviewedAt;
     private string _uninstallSearch = "";
     private bool _uninstallScanning;
     private string? _requestedUninstallEntry;
@@ -62,12 +63,12 @@ internal sealed partial class MaintenanceViewModel
     }
     public string UninstallStatus { get; private set; } = "Chọn ứng dụng → xem trước → xác nhận gỡ → kiểm tra phần dư.";
     public string UninstallTrackedName => _uninstallBaseline is { } tracked ? "Đang theo dõi: " + tracked.App.Name : "Chưa ghi nhận ứng dụng để kiểm tra sau gỡ";
-    public string UninstallScope => _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; hết hạn sau 30 phút; có thể tiếp tục sau mở lại app trong thời hạn này. Mẫu: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp; giữ tối đa 4.096 tệp lớn, đọc tối đa 200.000 mục trong 3 phút; có thể dừng giữa các lần đọc. Không quét toàn bộ AppData/Registry, không sao lưu dữ liệu ứng dụng.\nNguồn Registry giới hạn / thiếu quyền (tối đa 32 ví dụ):\n{string.Join('\n', b.Registrations.Where(r => r.DeepKey.Length == 0).Select(r => r.Key).Take(32))}" : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
+    public string UninstallScope => _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; có thể mở lại để đối chiếu. Mở trình gỡ cần bản ghi trong 30 phút; dọn tệp cần kiểm tra sau gỡ mới trong 5 phút. Mẫu: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp; giữ tối đa 4.096 tệp lớn, đọc tối đa 200.000 mục trong 3 phút; có thể dừng giữa các lần đọc. Không quét toàn bộ AppData/Registry, không sao lưu dữ liệu ứng dụng.\nNguồn Registry giới hạn / thiếu quyền (tối đa 32 ví dụ):\n{string.Join('\n', b.Registrations.Where(r => r.DeepKey.Length == 0).Select(r => r.Key).Take(32))}" : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
     public string UninstallSelectedDetails => UninstallSelected is { } a ? $"{a.Name} · {a.Version}\n{a.Publisher} · {a.Source}\nInstallLocation: {(a.InstallLocation.Length == 0 ? "chưa cung cấp" : a.InstallLocation)}" : "Chọn ứng dụng để xem nguồn cài đặt.";
     public IReadOnlyList<StorageEntry> UninstallFiles => _uninstallReview?.Files ?? [];
     public IReadOnlyList<StorageEntry> UninstallFolders => _uninstallReview?.After?.Directories ?? [];
     public IReadOnlyList<RegistryResidue> UninstallRegistry => _uninstallReview?.Registrations ?? [];
-    public bool CanUninstallRegistry => CanManage && _journalAvailable && UninstallRegistry.Count(row => row.Selected && row.Eligible) == 1;
+    public bool CanUninstallRegistry => DateTimeOffset.UtcNow - _uninstallReviewedAt <= TimeSpan.FromMinutes(5) && CanManage && _journalAvailable && UninstallRegistry.Count(row => row.Selected && row.Eligible) == 1;
     public string UninstallReviewLabel => _uninstallBaseline is { } baseline ? "Kiểm tra phần dư · " + baseline.App.Name : "Kiểm tra sau gỡ";
     public bool CanRestoreUninstallRegistry => CanManage && _journalAvailable && UninstallRegistryRestore is not null;
     private DeepRegistryReceipt? _uninstallRecovery;
@@ -90,7 +91,7 @@ internal sealed partial class MaintenanceViewModel
     public bool CanUninstallPrepare => CanManage && _journalAvailable && UninstallSelected is { RealEntry: true };
     public bool CanUninstallOpen => CanManage && _journalAvailable && _uninstallBaseline is { } baseline && UninstallSelected is { } app && UninstallAnalysis.SameEntry(app, baseline.App) && DateTimeOffset.UtcNow - baseline.At <= TimeSpan.FromMinutes(30);
     public bool CanUninstallReview => CanManage && _uninstallBaseline is not null;
-    public bool CanUninstallDelete => CanManage && _journalAvailable && _uninstallReview is { RegistrationMissing: true, CoverageComplete: true, ExclusiveScope: true } && UninstallFiles.Any(f => f.CanSelect);
+    public bool CanUninstallDelete => DateTimeOffset.UtcNow - _uninstallReviewedAt <= TimeSpan.FromMinutes(5) && CanManage && _journalAvailable && _uninstallReview is { RegistrationMissing: true, CoverageComplete: true, ExclusiveScope: true } && UninstallFiles.Any(f => f.CanSelect);
     public bool CanUninstallCancel => _uninstallScanning && _scan is { IsCancellationRequested: false };
     private void UninstallNotify()
     {
@@ -149,7 +150,7 @@ internal sealed partial class MaintenanceViewModel
                 if (prepare) { stop.Token.ThrowIfCancellationRequested(); result = (UninstallCheckpoints.Save(result.Item1, MaintenanceJournal.DefaultRoot), result.Item2); }
                 return result;
             }); _active = work; var (baseline, review) = await work;
-            _uninstallBaseline = baseline; _uninstallReview = review;
+            _uninstallBaseline = baseline; _uninstallReview = review; _uninstallReviewedAt = DateTimeOffset.UtcNow;
             UninstallStatus = prepare ? "Đã ghi nhận trước gỡ. Xem trước trình gỡ của ứng dụng để tiếp tục." : review!.Summary;
             if (!prepare && _journalAvailable)
             {
@@ -203,10 +204,10 @@ internal sealed partial class MaintenanceViewModel
             var work = Task.Run(() =>
             {
                 var apps = StartupManager.Applications(true);
-                if (!UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - baseline.At > TimeSpan.FromMinutes(30)) { throw new IOException("UninstallEvidenceChanged"); }
-                var preview = SafeCleaner.Preview(selected.Select(f => new MaintenanceFile(DeepStorage.Group(Path.GetDirectoryName(f.Path)!), Path.GetFileName(f.Path), f.Bytes, f.Modified)), false);
+                if (!UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - _uninstallReviewedAt > TimeSpan.FromMinutes(5)) { throw new IOException("UninstallEvidenceChanged"); }
+                var preview = SafeCleaner.Preview(selected.Select(f => new MaintenanceFile(DeepStorage.Group(Path.GetDirectoryName(f.Path)!), Path.GetFileName(f.Path), f.Bytes, f.Modified)), false, residueScope: baseline);
                 if (preview.Targets.Any(t => t.Facts.Length > UninstallFileRecovery.MaximumFileBytes) || preview.Targets.Sum(t => t.Facts.Length) > UninstallFileRecovery.MaximumPlanBytes) { throw new IOException("FileBackupBudgetExceeded"); }
-                return new CleanerPlan(preview.Targets, preview.Skipped, false, recoverFiles: true);
+                return new CleanerPlan(preview.Targets, preview.Skipped, false, recoverFiles: true, residueScope: baseline);
             }); _active = work; return await work;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { UninstallStatus = "Bằng chứng đã đổi hoặc không lập được bản xem trước an toàn. Không xóa."; return null; }
@@ -218,7 +219,7 @@ internal sealed partial class MaintenanceViewModel
         SetBusy(true);
         try
         {
-            var work = Task.Run(() => { var apps = StartupManager.Applications(true); return UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) && UninstallAnalysis.Exclusive(baseline.App, apps) && DateTimeOffset.UtcNow - baseline.At <= TimeSpan.FromMinutes(30); }); _active = work;
+            var work = Task.Run(() => { var apps = StartupManager.Applications(true); return UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) && UninstallAnalysis.Exclusive(baseline.App, apps) && DateTimeOffset.UtcNow - _uninstallReviewedAt <= TimeSpan.FromMinutes(5); }); _active = work;
             if (!await work) { UninstallStatus = "Ứng dụng/nguồn đã đổi sau xác nhận; không xóa. Kiểm tra lại."; return; }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { UninstallStatus = "Không kiểm tra lại được nguồn ứng dụng; không xóa."; _uninstallReview = null; UninstallNotify(); return; }
@@ -246,7 +247,7 @@ internal sealed partial class MaintenanceViewModel
                 var prepare = Task.Run(() =>
                 {
                     var apps = StartupManager.Applications(true);
-                    if (!selected.Eligible || !UninstallRegistry.Contains(selected) || !UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - baseline.At > TimeSpan.FromMinutes(30)) { throw new IOException("RegistryEvidenceChanged"); }
+                    if (!selected.Eligible || !UninstallRegistry.Contains(selected) || !UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - _uninstallReviewedAt > TimeSpan.FromMinutes(5)) { throw new IOException("RegistryEvidenceChanged"); }
                     return DeepRegistry.Prepare(selected.Registration, baseline);
                 }); _active = prepare; var receipt = await prepare; transition = receipt;
                 _lifetime.Token.ThrowIfCancellationRequested();
@@ -260,7 +261,7 @@ internal sealed partial class MaintenanceViewModel
                     if (restore is not null) { return Nexalyt.Desktop.UninstallRegistry.Restore(restore); }
                     if (baseline is null || !selected!.Eligible || !UninstallRegistry.Contains(selected)) { throw new IOException("RegistrySelectionChanged"); }
                     var apps = StartupManager.Applications(true);
-                    if (!UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - baseline.At > TimeSpan.FromMinutes(30)) { throw new IOException("RegistryEvidenceChanged"); }
+                    if (!UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps) || DateTimeOffset.UtcNow - _uninstallReviewedAt > TimeSpan.FromMinutes(5)) { throw new IOException("RegistryEvidenceChanged"); }
                     return Nexalyt.Desktop.UninstallRegistry.Apply(selected.Registration);
                 });
             }

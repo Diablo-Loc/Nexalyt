@@ -18,6 +18,19 @@ internal sealed record UninstallReview(bool RegistrationMissing, bool CoverageCo
 internal static class UninstallAnalysis
 {
     internal const int RetainedFiles = 4096;
+    internal static bool ResiduePathAllowed(string path, string root, FileAttributes attributes = 0)
+    {
+        if (!Within(path, root) || path.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+            InstallRoot(new InstalledApplication("Scope", "", "", "") { InstallLocation = root }) != root ||
+            (attributes & (FileAttributes.System | FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Encrypted | FileAttributes.ReadOnly)) != 0) { return false; }
+        var parts = path.Split('\\');
+        var protectedNames = new[] { "Windows", "Common Files", "WindowsApps", "$Recycle.Bin", "System Volume Information", "Recovery", ".git", ".ssh", ".aws", ".codex" };
+        if (parts.Any(part => part.Contains('~') || part.Contains("Nexalyt", StringComparison.OrdinalIgnoreCase) || protectedNames.Contains(part, StringComparer.OrdinalIgnoreCase))) { return false; }
+        return Path.GetExtension(path).ToLowerInvariant() is ".dat" or ".bin" or ".json" or ".log" or ".txt" or ".tmp" or ".cache" or ".xml" or ".ini" or ".cfg" or ".db" or ".sqlite" or ".bak" or ".old";
+    }
+    internal static bool ResidueMatches(UninstallBaseline baseline, string path, long bytes, DateTimeOffset modified) =>
+        InstallRoot(baseline.App) is { } root && ResiduePathAllowed(path, root) &&
+        baseline.Before is { Cancelled: false } before && before.Files.Any(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase) && f.Bytes == bytes && f.Modified == modified);
     internal static bool SameEntry(InstalledApplication a, InstalledApplication b) => a.EntryId == b.EntryId && a.Name == b.Name && a.Version == b.Version && a.Publisher == b.Publisher && a.InstallLocation == b.InstallLocation;
     internal static bool Complete(IReadOnlyList<InstalledApplication> apps) => !apps.Any(a => !a.RealEntry);
     internal static bool Absent(InstalledApplication app, IReadOnlyList<InstalledApplication> apps) => Complete(apps) && !apps.Any(a => a.EntryId == app.EntryId);
@@ -105,7 +118,6 @@ internal static class UninstallAnalysis
     // Supplied registration-presence evidence is used only by isolated tests; production always reads the exact key above.
     internal static async Task<UninstallReview> ReviewCoreAsync(bool registrationMissing, UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null)
     {
-        if (DateTimeOffset.UtcNow - baseline.At > TimeSpan.FromMinutes(30)) { throw new IOException("BaselineExpired"); }
         var app = baseline.App; var missing = registrationMissing && Absent(app, apps); var exclusive = Exclusive(app, apps); var root = InstallRoot(app); StorageScanResult? after = null;
         if (baseline.Before is not null && root is not null && Directory.Exists(root)) { after = await DeepStorage.ScanAsync([root], TimeSpan.FromMinutes(3), progress, token, 200000, retainedFiles: RetainedFiles).ConfigureAwait(false); }
         token.ThrowIfCancellationRequested();
@@ -113,7 +125,7 @@ internal static class UninstallAnalysis
         var candidates = after?.Files.Select(f =>
         {
             var same = originals.TryGetValue(f.Path, out var old) && old.Bytes == f.Bytes && old.Modified == f.Modified;
-            var removable = missing && exclusive && same && f.CanSelect;
+            var removable = missing && exclusive && same && after is { Cancelled: false } && ResidueMatches(baseline, f.Path, f.Bytes, f.Modified) && ResiduePathAllowed(f.Path, root!, File.GetAttributes(f.Path));
             var reason = !missing ? "Ứng dụng còn đăng ký hoặc chưa đọc đủ nguồn; không dọn." : !exclusive ? "Nguồn thiếu/chồng lặp với ứng dụng khác; chỉ xem." : !same ? "Mới xuất hiện/đã đổi/ngoài mẫu trước gỡ; chưa đủ bằng chứng." : "Đã quan sát trước gỡ tại InstallLocation; không đổi kích thước/thời gian. Có thể là dữ liệu cá nhân, chỉ xóa sau xác nhận.";
             return new StorageEntry(f.Path, false, f.Bytes, f.Modified, new(removable ? "Review" : "Protected", removable ? reason : reason + " " + f.Reason, removable));
         }).ToArray() ?? [];
@@ -131,7 +143,7 @@ internal static class UninstallAnalysis
 }
 
 // Protected metadata checkpoint, not a backup of an application or permission to remove residue.
-// Reuses MaintenanceJournal/DPAPI and the same 30-minute admission; no new persistence engine.
+// Reuses MaintenanceJournal/DPAPI and fresh per-operation admission; no new persistence engine.
 internal static class UninstallCheckpoints
 {
     internal const string Action = "Ứng dụng · bản ghi trước gỡ";
@@ -199,14 +211,14 @@ internal static class UninstallCheckpoints
         }
         var paths = document.Files.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var retained = baseline.Before?.Files.Where(file => paths.Contains(file.Path)).ToArray() ?? [];
-        return baseline with { ScopeNote = document.Note, Before = baseline.Before is { } before ? before with { Files = retained } : null };
+        return baseline with { ScopeNote = document.Note, Registrations = document.Registrations, Before = baseline.Before is { } before ? before with { Files = retained } : null };
     }
     internal static string Summary(string evidence)
     {
         try
         {
             var header = System.Text.Json.JsonSerializer.Deserialize<Segment>(evidence[Marker.Length..], Json);
-            return "Đã lưu mẫu trước gỡ có bảo vệ: " + header?.Data + ". Hết hạn sau 30 phút kể từ ghi nhận; không phải bản sao ứng dụng hay xác nhận gỡ.";
+            return "Đã lưu mẫu trước gỡ có bảo vệ: " + header?.Data + ". Có thể mở lại để đối chiếu; mỗi thao tác dọn cần kiểm tra mới và xác nhận riêng.";
         }
         catch (Exception error) when (error is System.Text.Json.JsonException or ArgumentException) { return "Bản ghi trước gỡ chưa đọc được; không dùng làm quyền xóa."; }
     }
@@ -230,7 +242,6 @@ internal static class UninstallCheckpoints
         var payload = stream.ToArray();
         if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)) != header.Digest) { throw new IOException("UninstallCheckpointHashMismatch"); }
         var document = System.Text.Json.JsonSerializer.Deserialize<Document>(payload, Json) ?? throw new IOException("UninstallCheckpointInvalid"); Validate(document);
-        if (DateTimeOffset.UtcNow - document.At > TimeSpan.FromMinutes(30)) { return null; }
         var files = document.Files.Select(file => new StorageEntry(file.Path, false, file.Bytes, file.Modified, new("Protected", "Mẫu trước gỡ đã lưu; chỉ dùng đối chiếu, không cấp quyền xóa.", false))).ToArray();
         var before = document.Observed ? new StorageScanResult(document.At, [document.App.InstallLocation], files, [], document.FileCount, document.FileCount, files.Sum(file => file.Bytes), 0, true, false, "Mẫu trước gỡ; không phải toàn bộ dữ liệu ứng dụng", TimeSpan.Zero, []) : null;
         return new(document.App, document.At, before, document.Registrations, document.Note);

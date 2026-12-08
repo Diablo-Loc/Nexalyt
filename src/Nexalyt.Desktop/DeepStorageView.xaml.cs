@@ -24,7 +24,6 @@ public partial class DeepStorageView : UserControl
     private readonly Func<StorageDriveChoice[]>? _readDrives;
     private UninstallerView? _uninstaller;
     private ServicesAutorunsView? _services;
-    private PerformanceTuningView? _tuning;
     private WinUtilEmbeddedView? _winUtil;
     // Presentation only: selected-item workspace stacks without changing task state.
     internal static void ArrangeWorkspace(Grid layout, bool header = false)
@@ -48,13 +47,6 @@ public partial class DeepStorageView : UserControl
         ExpertToolTitle.Text = new[] { "Phân tích ổ đĩa (Deep Storage)", "Gỡ ứng dụng chuyên sâu", "Dịch vụ & Tác vụ", "WinUtil" }[index];
     }
     internal void ShowAutoruns() { ShowTool(2); _services?.ShowAutoruns(); }
-    internal void ShowTuningRecovery()
-    {
-        ShowTool(3);
-        _tuning ??= new PerformanceTuningView(_model);
-        TuningHost.Content = _tuning;
-        _tuning.ShowRecoverySection();
-    }
     private async void ToolChanged(object sender, SelectionChangedEventArgs args)
     {
         if (_model is not null && ServicesTab is { IsSelected: true } && _services is null) { _services = new ServicesAutorunsView(_model); ServicesHost.Content = _services; }

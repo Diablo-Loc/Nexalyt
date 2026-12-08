@@ -3637,3 +3637,17 @@ private-journal admission and compact layouts remain priorities. Safe selected
 regression 1530 passed; see docs/STATUS.md and
 artifacts/advanced-audit-20261207-01/AUDIT.md for exact scope and exclusions.
 No Windows tweak, ACL repair, product replacement, merge, push or release.
+
+## Advanced Optimization closeout fixes · 08/12/2026
+
+Owner requests fixes for the five audit findings and qualification on the installed
+product using isolated owned items. Storage now resumes a bounded traversal rather
+than restarting the same prefix, clearly labels current-group search, and rejects
+cleanup after cancellation. Uninstall comparison checkpoints remain readable after
+30 minutes, with fresh five-minute post-uninstall review and per-file backup before
+scoped data residue deletion. Generic Program Files cleanup stays protected.
+Service Configure availability now reflects an actual mode difference independently
+of Start/Stop. Legacy tuning recovery is hosted under Maintenance History, without
+opening WinUtil. No native binding/dependency added. Focused tests 68/68 passed;
+final source checks and installed owned-item qualification are in progress.
+Evidence: artifacts/advanced-closeout-20261208-01. No release/tag/push.

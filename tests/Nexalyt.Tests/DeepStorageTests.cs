@@ -50,6 +50,28 @@ public sealed class DeepStorageTests
     }
 
     [TestMethod]
+    public async Task ContinuationMovesPastEntryBudgetAndCancellationClosesCursor()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            for (var i = 0; i < 12; i++) { File.WriteAllBytes(Path.Combine(root, i + ".dat"), [1]); }
+            using var cursor = new DeepStorage.Traversal();
+            var paths = new HashSet<string>();
+            for (var page = 0; cursor.HasMore && page < 10; page++)
+            {
+                var result = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(2), null, CancellationToken.None, entryLimit: 3, traversal: cursor);
+                foreach (var row in result.Files) { Assert.IsTrue(paths.Add(row.Path), "Continuation reread a previous item."); }
+            }
+            Assert.AreEqual(12, paths.Count); Assert.IsFalse(cursor.HasMore);
+            using var cancelled = new DeepStorage.Traversal();
+            using var stop = new CancellationTokenSource(); stop.Cancel();
+            var partial = await DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(2), null, stop.Token, traversal: cancelled);
+            Assert.IsTrue(partial.Cancelled); Assert.IsFalse(cancelled.HasMore); Assert.AreEqual(0, cancelled.Frames.Count);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
     public void FreshJournalPreservesOldStoreAndDoesNotImportOldAuthority()
     {
         var root = SafeCleanerTests.CreateFixture();

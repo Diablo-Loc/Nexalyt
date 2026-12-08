@@ -417,10 +417,20 @@ public partial class MainWindow : Window
         _expertToolIndex = index; ExpertOptimizationTab.IsSelected = true;
         if (ExpertOptimizationTab.Template.FindName("ExpertTool" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), ExpertOptimizationTab) is RadioButton selected) { selected.IsChecked = true; }
         _deepStoragePage?.ShowTool(index);
-        if (autoruns && index == 2) { _deepStoragePage?.ShowAutoruns(); }
     }
     internal void OpenHardwareMonitor() => HardwareTab.IsSelected = true;
-    internal void OpenTuningRecovery() { if (!_maintenance.CanManage) { return; } OpenExpertTool(3); _deepStoragePage?.ShowTuningRecovery(); }
+    private PerformanceTuningView? _legacyRecovery;
+    internal void OpenTuningRecovery()
+    {
+        if (!_maintenance.CanManage) { return; }
+        OpenMaintenanceHistory();
+        _legacyRecovery ??= new PerformanceTuningView(_maintenance);
+        LegacyRecoveryHost.Content = _legacyRecovery;
+        LegacyRecoverySection.IsExpanded = true;
+        _legacyRecovery.ShowRecoverySection();
+        Dispatcher.BeginInvoke(() => LegacyRecoverySection.BringIntoView());
+    }
+    private void OpenLegacyRecovery(object sender, RoutedEventArgs args) => OpenTuningRecovery();
     internal void OpenAutoMaintenance()
     {
         OptimizationTab.IsSelected = true;

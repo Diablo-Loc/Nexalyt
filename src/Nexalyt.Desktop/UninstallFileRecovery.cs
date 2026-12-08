@@ -9,6 +9,7 @@ namespace Nexalyt.Desktop;
 
 internal sealed record FileRecoveryReceipt(int Version, Guid Id, string Group, string Name, string ParentIdentity, long Bytes, long Written, string Sha256)
 {
+    public string? InstallRoot { get; init; }
     public string Label => $"{Name} · {MaintenanceInspection.Size(Bytes)} · {DeepStorage.ResolveRoot(Group)}";
 }
 // Adjunct protected payload store; the existing MaintenanceJournal remains the only action/history ledger.
@@ -27,7 +28,7 @@ internal static class UninstallFileRecovery
     private static string Evidence(FileRecoveryReceipt r) => Marker + JsonSerializer.Serialize(r);
     private static void Validate(FileRecoveryReceipt r)
     {
-        if (r.Version is not (1 or 2) || r.Id == Guid.Empty || !DeepStorage.IsGroup(r.Group) || !CleanerFileAccess.Component(r.Name) || r.Bytes is < 0 or > MaximumFileBytes || r.Sha256.Length != 64 || !r.Sha256.All(char.IsAsciiHexDigit) || r.ParentIdentity.Length is 0 or > 1800 || Evidence(r).Length > 2800 || !DeepStorage.Classify(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), false, 0, DateTimeOffset.FromFileTime(r.Written), DateTimeOffset.UtcNow).CanRemove)
+        if (r.Version is not (1 or 2) || r.Id == Guid.Empty || !DeepStorage.IsGroup(r.Group) || !CleanerFileAccess.Component(r.Name) || r.Bytes is < 0 or > MaximumFileBytes || r.Sha256.Length != 64 || !r.Sha256.All(char.IsAsciiHexDigit) || r.ParentIdentity.Length is 0 or > 1800 || Evidence(r).Length > 2800 || !(r.InstallRoot is { } install ? UninstallAnalysis.ResiduePathAllowed(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), install) : DeepStorage.Classify(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), false, 0, DateTimeOffset.FromFileTime(r.Written), DateTimeOffset.UtcNow).CanRemove))
         { throw new IOException("FileRecoveryReceiptRejected"); }
     }
     private static CleanerFileAccess OpenStore(string directory)
@@ -43,7 +44,7 @@ internal static class UninstallFileRecovery
         var root = new CleanerFileAccess(directory, journalOnly: true);
         try { root.ValidatePrivateRoot(); return root; } catch { root.Dispose(); throw; }
     }
-    internal static FileRecoveryReceipt Capture(CleanerTarget target, SafeFileHandle source, CancellationToken token, string? store = null, string? ledger = null, MaintenanceJournal? journal = null)
+    internal static FileRecoveryReceipt Capture(CleanerTarget target, SafeFileHandle source, CancellationToken token, string? store = null, string? ledger = null, MaintenanceJournal? journal = null, string? installRoot = null)
     {
         token.ThrowIfCancellationRequested(); var current = CleanerFileAccess.Query(source);
         if (!DeepStorage.IsGroup(target.Group) || current != target.Facts || !SafeCleaner.Regular(current) || current.Length > MaximumFileBytes) { throw new IOException("FileBackupTargetChangedOrTooLarge"); }
@@ -60,7 +61,7 @@ internal static class UninstallFileRecovery
                 hash.AppendData(buffer, 0, count); offset += count;
             }
             if (CleanerFileAccess.Query(source) != current) { throw new IOException("FileChangedDuringBackup"); }
-            var receipt = new FileRecoveryReceipt(2, Guid.NewGuid(), target.Group, target.Name, target.RootIdentity, current.Length, current.Written, Convert.ToHexString(hash.GetHashAndReset())); Validate(receipt);
+            var receipt = new FileRecoveryReceipt(2, Guid.NewGuid(), target.Group, target.Name, target.RootIdentity, current.Length, current.Written, Convert.ToHexString(hash.GetHashAndReset())) { InstallRoot = installRoot }; Validate(receipt);
             using var root = OpenStore(store ?? DefaultRoot); using var heldLock = root.Lock();
             long total = 0; var entries = 0;
             var required = checked(current.Length + (current.Length / ChunkBytes + 1) * 4096 + 4096);

@@ -30,6 +30,18 @@ public sealed class UninstallerTests
         }
         finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
     }
+    [TestMethod]
+    public void ProgramFilesResidueUsesSpecificDataScopeWithoutOpeningGeneralDeletion()
+    {
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "OwnedTrial");
+        var data = Path.Combine(root, "data.dat");
+        Assert.IsTrue(UninstallAnalysis.ResiduePathAllowed(data, root));
+        Assert.IsFalse(DeepStorage.Classify(data, false, 0, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow).CanRemove);
+        Assert.IsFalse(UninstallAnalysis.ResiduePathAllowed(Path.Combine(root, "app.exe"), root));
+        Assert.IsFalse(UninstallAnalysis.ResiduePathAllowed(data, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)));
+        Assert.IsFalse(UninstallAnalysis.ResiduePathAllowed(data, root, FileAttributes.ReparsePoint));
+        Assert.IsFalse(UninstallAnalysis.ResiduePathAllowed(Path.Combine(root, "Common Files", "data.dat"), root));
+    }
     private static InstalledApplication App(string root, string id = "fixture") => new("Owned Trial", "1", "Fixture", "Supplied fixture") { EntryId = id, InstallLocation = root };
     [TestMethod]
     public async Task ProtectedCheckpointReloadsMetadataAndRevalidatesChangedFiles()
@@ -60,7 +72,7 @@ public sealed class UninstallerTests
             var reduced = UninstallCheckpoints.Load(ledger)!;
             Assert.AreEqual(200, reduced.Registrations.Count, "Multipart checkpoints retain this registry evidence instead of reducing it to fit one file.");
             UninstallCheckpoints.Save(before with { At = DateTimeOffset.UtcNow.AddMinutes(-31) }, ledger);
-            Assert.IsNull(UninstallCheckpoints.Load(ledger));
+            Assert.IsNotNull(UninstallCheckpoints.Load(ledger), "Older comparison metadata remains available; cleanup requires a fresh review.");
         }
         finally { SafeCleanerTests.RemoveFixture(fixture); SafeCleanerTests.RemoveFixture(ledger); }
     }
@@ -105,7 +117,7 @@ public sealed class UninstallerTests
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
     [TestMethod]
-    public async Task OverlapUnknownSourceAndExpiredBaselineBlockCleanup()
+    public async Task OverlapAndUnknownSourceBlockCleanupButOlderEvidenceCanBeReviewed()
     {
         var root = SafeCleanerTests.CreateFixture();
         try
@@ -118,7 +130,8 @@ public sealed class UninstallerTests
             var unknown = new InstalledApplication("Source unavailable", "", "", "fixture");
             var partial = await UninstallAnalysis.ReviewCoreAsync(true, before, [unknown], CancellationToken.None);
             Assert.IsFalse(partial.RegistrationMissing); Assert.IsFalse(partial.CoverageComplete); Assert.IsFalse(partial.Files.Single().CanSelect);
-            await Assert.ThrowsExactlyAsync<IOException>(() => UninstallAnalysis.ReviewCoreAsync(true, before with { At = DateTimeOffset.UtcNow.AddMinutes(-31) }, [], CancellationToken.None));
+            var later = await UninstallAnalysis.ReviewCoreAsync(true, before with { At = DateTimeOffset.UtcNow.AddMinutes(-31) }, [], CancellationToken.None);
+            Assert.IsTrue(later.Files.Single().CanSelect, "A fresh review must be available after a slow vendor uninstall.");
             using var stop = new CancellationTokenSource(); stop.Cancel();
             await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => UninstallAnalysis.PrepareCoreAsync([], app, [app], stop.Token));
         }

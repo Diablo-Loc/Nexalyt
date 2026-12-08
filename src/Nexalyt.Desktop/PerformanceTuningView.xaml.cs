@@ -30,7 +30,7 @@ public partial class PerformanceTuningView : UserControl
         RefreshFrame();
     }
     private static string T(string text) => UiText.Translate(text);
-    internal void ShowRecoverySection() => Navigation.SelectedIndex = 2;
+    internal void ShowRecoverySection() { Navigation.SelectedIndex = 2; ((UIElement)Navigation.Parent).Visibility = Visibility.Collapsed; }
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     { if (args.PropertyName == nameof(MaintenanceViewModel.VisibleTweakRows)) { _page = 0; } QueueFrame(); }
     private void FrameChanged(object sender, SizeChangedEventArgs args) => QueueFrame();
