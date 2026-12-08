@@ -5,6 +5,9 @@ namespace Nexalyt.Desktop;
 // Disk-manager scope only. Existing cleanup/uninstaller admission is unchanged.
 internal static class StorageDeletionPolicy
 {
+    private static readonly string[] VolumeFiles = ["pagefile.sys", "swapfile.sys", "hiberfil.sys", "bootmgr", "BOOTNXT"];
+    private static bool VolumeFileName(ReadOnlySpan<char> name)
+    { foreach (var candidate in VolumeFiles) { if (name.Equals(candidate.AsSpan(), StringComparison.OrdinalIgnoreCase)) { return true; } } return false; }
     // A query snapshots only well-known policy roots, never a deletion admission.
     // Preview/execution still call the regular path/identity/ACL checks afresh.
     internal sealed class QueryContext
@@ -18,8 +21,46 @@ internal static class StorageDeletionPolicy
         internal readonly string Common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         internal readonly string Temp = SafeCleaner.Root("Temp tài khoản");
         private readonly Dictionary<string, string[]> _roots = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, bool> _parents = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Queue<string> _parentOrder = new();
+        private readonly Dictionary<string, HashSet<string>> _exactRoots = new(StringComparer.OrdinalIgnoreCase);
+        private long _parentBytes;
         internal string[] Roots(string volume, Func<string[]> create)
         { if (!_roots.TryGetValue(volume, out var roots)) { roots = create(); _roots.Add(volume, roots); } return roots; }
+        internal string Category(string path, FileAttributes attributes, DateTimeOffset modified, DateTimeOffset now)
+        {
+            const FileAttributes blocked = FileAttributes.System | FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device;
+            if ((attributes & blocked) != 0) { return "Protected"; }
+            var parent = Path.GetDirectoryName(path); var name = Path.GetFileName(path);
+            // Unusual/ambiguous spellings and volume-root files use the full rule.
+            if (parent is null || !Path.IsPathFullyQualified(path) || path.Length > 1500 || VolumeFileName(Path.GetFileName(parent.AsSpan())) ||
+                Same(parent, Path.GetPathRoot(path) ?? "") || name.Contains('~', StringComparison.Ordinal) || !CleanerFileAccess.Component(name) ||
+                path.Length != parent.Length + name.Length + 1 || path[parent.Length] != Path.DirectorySeparatorChar ||
+                !path.AsSpan(0, parent.Length).Equals(parent.AsSpan(), StringComparison.OrdinalIgnoreCase))
+            { return Assess(path, false, attributes, modified, now, this).Category; }
+            if (!_parents.TryGetValue(parent, out var protectedParent))
+            {
+                protectedParent = ProtectedReason(parent, false, 0, this) is not null;
+                var cost = 128L + parent.Length * 2L;
+                while (_parents.Count >= 4096 || _parentBytes + cost > 4 * 1024 * 1024)
+                { var old = _parentOrder.Dequeue(); _parents.Remove(old); _parentBytes -= 128L + old.Length * 2L; }
+                _parents.Add(parent, protectedParent); _parentOrder.Enqueue(parent); _parentBytes += cost;
+            }
+            if (protectedParent) { return "Protected"; }
+            var volume = Path.GetPathRoot(path)!;
+            if (!_exactRoots.TryGetValue(volume, out var exact))
+            {
+                // A successful full parent check initialized the exact same roots.
+                if (!_roots.TryGetValue(volume, out var roots)) { return Assess(path, false, attributes, modified, now, this).Category; }
+                exact = roots.Where(root => root.Length > 3).Select(Path.TrimEndingDirectorySeparator).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                _exactRoots.Add(volume, exact);
+            }
+            if (exact.Contains(path)) { return "Protected"; }
+            // Only the original classifier decides Temp eligibility/age/attributes.
+            if (Path.GetExtension(path).ToLowerInvariant() is ".tmp" or ".temp" or ".cache" && Within(path, Temp))
+            { return Assess(path, false, attributes, modified, now, this).Category; }
+            return "Review";
+        }
     }
     internal static StorageAssessment Assess(string path, bool directory, FileAttributes attributes, DateTimeOffset modified, DateTimeOffset now, QueryContext? context = null)
     {
@@ -73,7 +114,7 @@ internal static class StorageDeletionPolicy
             context?.ProgramFiles ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), context?.ProgramFilesX86 ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) };
         if (directory && boundaries.Where(root => root.Length > 3).Any(root => Same(path, root)))
         { return "Đây là gốc hồ sơ hoặc vùng dùng chung. Chọn thư mục con cụ thể để tránh xóa hàng loạt dữ liệu hệ thống/ứng dụng."; }
-        if (Same(Path.GetDirectoryName(path) ?? "", volume) && new[] { "pagefile.sys", "swapfile.sys", "hiberfil.sys", "bootmgr", "BOOTNXT" }.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
+        if (Same(Path.GetDirectoryName(path) ?? "", volume) && VolumeFileName(Path.GetFileName(path).AsSpan()))
         { return "Tệp bộ nhớ hoặc khởi động của Windows; không xóa."; }
         return null;
     }

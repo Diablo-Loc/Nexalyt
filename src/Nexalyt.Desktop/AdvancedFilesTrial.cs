@@ -9,7 +9,7 @@ namespace Nexalyt.Desktop;
 internal static class AdvancedFilesTrial
 {
 
-    internal const string BrowserId = "ab4c96533a154a26b0414cc6551ec8e1";
+    internal const string BrowserId = "9f074318c4da4036b8dc8693b998c747";
     internal static async Task RunBrowserAsync(string id)
     {
         if (id != BrowserId) { throw new IOException("OwnedBrowserTrialScopeRejected"); }
@@ -140,7 +140,7 @@ internal static class AdvancedFilesTrial
         while (!model.CanManage && clock.Elapsed < TimeSpan.FromSeconds(15)) { await Task.Delay(20); }
         if (!model.CanManage) { throw new IOException("OwnedStorageUIReadDidNotDrain"); }
     }
-    internal const string CReadId = "431a9d58758e466cb3774ac2c91bf002";
+    internal const string CReadId = "99a73825daf944c9a0a565cb2ca806cc";
     internal static async Task ReadCAsync(string id)
     {
         if (id != CReadId) { throw new IOException("ReadCQualificationScopeRejected"); }

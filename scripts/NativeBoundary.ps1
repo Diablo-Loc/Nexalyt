@@ -182,7 +182,7 @@ function Assert-NexalytNativeSource {
     # Concrete ABI, held target, complete preview, quotas and account-race review: docs/STORAGE-DELETE-REVIEW.md.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/StorageDelete.cs' = '2360D64440DE7C56C0AE5BE0FA2C72BACA8451120AA795C7EBB9397ECC360944'
-        'src/Nexalyt.Desktop/StorageDeletionPolicy.cs' = 'AC5493C58A5DE7F9F33305AFC9406E363E01DC2DE97AD0A06FEDCCE67F5FBE32'
+        'src/Nexalyt.Desktop/StorageDeletionPolicy.cs' = '3EDEBF0AC068F575C914F91F36843526119E114898E097CB9306A2C930C9787D'
         'src/Nexalyt.Desktop/StorageShellRecycle.cs' = '855CC08A7A5602F5ED1307C0D28DC846CDC0E2D77AA99026A996A536ECABF20F'
 
         'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'

@@ -89,3 +89,16 @@ StorageDelete and Shell executor pins are unchanged.
 The follow-up StorageScanIndex label cache is capped at4MiB, root/TTL/Temp-age invalidated, and never read by deletion preview/execution. It stores no identities, handles or consent. Index metadata labels do not authorize an effect. The effect executors/pins are unchanged.
 
 Same/Within now compare spans to avoid constructing a root-plus-separator string for every path check. Prefix length plus the exact separator boundary preserves the former expression, including root equality/trailing separators/case behavior. A cross-product regression covers empty, drive, sibling-prefix, UNC, Unicode and trailing/duplicate separator inputs; no canonicalization or admission rule is relaxed. NativeBoundary pin reviewed for this exact source.
+
+Query-only parent memo review (08Dec2026): metadata classifier caches the result
+of the full parent rule for recent4096 parents/4MiB-accounted keys, using the exact
+critical-root array already built by that rule. Each leaf still validates a single
+normal component/spelling, checks its own blocked attributes and exact critical
+path, and sends Temp candidates back through full classification. Volume-root
+files, potential volume-file parents and unusual spellings use the full rule.
+Parent memo/cache labels are never read by preview/execution. Cross-product
+regression compares full/fast decisions for protected/profile/Temp/UNC/alias/dot
+paths, ordinary and critical-looking leaf names, attributes and three ages;
+5000-parent eviction is included. Volume-file name list is shared without changing
+its boundary. Exact NativeBoundary pin reviewed; no executor/native import/ACL or
+consent change. The query optimization is not new deletion permission.

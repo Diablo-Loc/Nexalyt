@@ -50,7 +50,7 @@ internal sealed class StorageScanIndex : IDisposable
     private string AssessmentCategory(Row row, long index, StorageDeletionPolicy.QueryContext context, DateTimeOffset now)
     {
         if (index < _assessmentCategories.Length && _assessmentCategories[index] is > 0 and <= 4) { return AssessmentNames[_assessmentCategories[index]]; }
-        var category = StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, now, context).Category;
+        var category = context.Category(row.Path, row.Attributes, row.Modified, now);
         LastAssessmentEvaluations++;
         if (index < _assessmentCategories.Length) { _assessmentCategories[index] = (byte)Array.IndexOf(AssessmentNames, category); }
         // Invalidate when the immutable file timestamp crosses either Temp age boundary.

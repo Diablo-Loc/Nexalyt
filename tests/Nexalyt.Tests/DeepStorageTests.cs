@@ -23,6 +23,28 @@ public sealed class DeepStorageTests
         }
     }
     [TestMethod]
+    public void QueryParentMemoMatchesFullAssessmentForValidAmbiguousAndProtectedPaths()
+    {
+        var now = DateTimeOffset.UtcNow; var context = new StorageDeletionPolicy.QueryContext();
+        var parents = new[] { @"C:\Owned", @"C:\", @"C:\pagefile.sys", @"C:\UsersElse", @"C:\Owned\..\Other", @"C:\Owned\\More", @"C:\BAD~1", @"\\server\share\folder", Environment.SystemDirectory,
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"), SafeCleaner.Root("Temp tài khoản") };
+        foreach (var parent in parents)
+        {
+            foreach (var name in new[] { "data.pak", "old.tmp", "bad~1.tmp", ".ssh", "Windows", "file.dll", "Änh.cache", "bad.", "pagefile.sys" })
+            {
+                var path = parent.TrimEnd('\\') + "\\" + name;
+                foreach (var attributes in new[] { (FileAttributes)0, FileAttributes.System, FileAttributes.ReparsePoint, FileAttributes.ReadOnly, FileAttributes.Encrypted, FileAttributes.Offline })
+                {
+                    foreach (var age in new[] { 0, 8, 31 })
+                    { Assert.AreEqual(StorageDeletionPolicy.Assess(path, false, attributes, now.AddDays(-age), now).Category, context.Category(path, attributes, now.AddDays(-age), now), path); }
+                }
+            }
+        }
+        for (var i = 0; i < 5000; i++)
+        { var path = @"C:\Owned\branch" + i + @"\file.dat"; Assert.AreEqual("Review", context.Category(path, 0, now, now)); }
+        Assert.AreEqual("Review", context.Category(@"C:\Owned\file.dat", 0, now, now), "Eviction must preserve results.");
+    }
+    [TestMethod]
     public async Task EveryAssessmentFilterAndMapUseOnlyMatchingFilesAcrossPages()
     {
         using var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow;

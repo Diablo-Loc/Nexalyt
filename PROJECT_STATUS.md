@@ -45,6 +45,22 @@ Span containment preserves the old expression (cross-product test); Temp filters
 skip impossible non-Temp candidates before policy classification. Scope/identity/
 ACL/consent/native executors are unchanged. Filter/cache/progress source is ready
 for fresh installed rc.19 qualification; no efficacy/parity/endurance claim yet.
+
+Installed rc.19 passed the owned fixture (all451 unselected hashes preserved).
+Read-only C:896709files,326331360597logical bytes,partial=true,356skipped,More=true.
+UI-only guard null; peak3.138% in a finite interval (not3consecutive high intervals),
+private265183232bytes. Temp4.229s/Safe3.551s; coldReview46.943s/894833evaluations;
+warmProtected5.595s/0evaluations. These datasets differ from rc.18; not a controlled
+speedup ratio. ColdReview latency is still judged unacceptable, so rc.19 is not
+claimed final. Further query-only parent memo keeps4096/4MiB recent parent results,
+validates each leaf spelling/attributes/exact critical root, and falls back to the
+full rule for ambiguous/volume-root/Temp cases. Full-vs-fast category cross-product
+plus5000-parent eviction tests passed in focused29/29. No preview/executor reads
+this memo. Full gate and installed rc.20 qualification pending.
+
+Parent memo source gate passed1568/1568,0skipped,0warnings/errors;27packaging checks
+passed. Exact source/policy/native checks passed. rc.20 fresh installed qualification
+is pending; all code changes are now frozen for that verification.
 ## Detailed map, pre-scan chooser and CPU work reduction · 08/12/2026
 
 Installed rc.17 qualification (08/12/2026): official UI file version
