@@ -26,8 +26,14 @@ existing expiry/ownership/backup guards, fix feedback rather than bypass admissi
 Explicit AppData/ProgramData scope, no raw WindowsApps cleanup, selected file-only
 cleanup (up to 40), one Registry value per confirmation and conditional restore are
 current supported boundaries, not universal Revo parity or complete-trace removal.
-Evidence: artifacts/uninstaller-final-audit-20261208. Final selective UI cleanup
-and restore verification is pending the action-time confirmation in this chat.
+Evidence: artifacts/uninstaller-final-audit-20261208. After action-time approval,
+the installed UI backed up and deleted exactly owned-residue.dat (76 bytes),
+reported one deletion/zero errors, and kept SHA256 of all 5,008 other original
+fixture files unchanged. History restored the exact file; content SHA256 matched
+the original. Actual UI launcher/scan/paging/preview/cancel/delete/result/history/
+restore passed for this Win32 fixture. Other Store/MSI and Registry UI mutation
+paths remain fixture/source verified, not host-removal qualified. Left rc.24 open
+on the normal app list, Live paused for this isolated check.
 
 ## Uninstaller display cleanup · 08/12/2026
 
