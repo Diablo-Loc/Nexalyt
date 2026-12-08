@@ -1,5 +1,61 @@
 # Nexalyt status
 
+## Disk workspace · installed rc.14 verified scope · 08/12/2026
+
+Installed 1.0.1-rc.14, functional source 14911d5a530d1ebe9b9041723306c64ff9e70317,
+DLL SHA256 19691ACF4FC480586D8B803E6F694E4D840300D2FEAF06F3CABE1169E74D7EC0.
+The owner's rejection of rc.10 remains valid; this is a rebuilt workspace, not
+a retroactive UI acceptance. Layout references are the official WizTree and
+WinDirStat tree/map interaction descriptions; no upstream implementation copied.
+
+Read-only C: qualification on this exact installed DLL produced 916362 files,
+329424580208 observed logical bytes (306.8 GiB), 133 live result updates and
+a rendered expanded tree plus map. Elapsed 91.24 seconds is one finite run, not
+a performance guarantee. Traversal has no continuation left; 357 skipped
+items/regions make coverage explicitly partial. Permission/link/offline gaps
+are not counted as fully scanned, and logical bytes are not reclaimable space.
+No real user file was deleted or Windows setting changed.
+
+The fresh installed owned trial completed AllConfirmed=true and held-process
+exit 0: full-index navigation/paging, correct folder totals, cancellation, exact
+selected-file deletion, complete subtree preview, default Shell recycling with
+identity proof and separately explicit permanent folder deletion. All 451
+unselected original hashes survived. Source regressions: 163 related passed;
+62 final focused passed, no skips. Doctor, 461-source repository/manifest,
+tooling and 27 packaging checks passed; builds have zero warnings/errors.
+
+Actual normal-shell UI in rc.12 exercised the native folder picker, selected
+folder preview and file-only preview, and cancelled both; the owned file hash
+remained unchanged. That observation found stale checkbox display after clear
+and tiny sizes rounding to zero. Follow-up fixes forward entry notifications
+to actual WPF checkbox bindings (regression-tested), detach unloaded tree
+subscriptions, retain exact sub-KiB bytes, expose/copy full preview paths, and
+remove stale progress hints. rc.14 repeats installed fixture and C: checks.
+
+Scope map is independent of list pages. The lazy tree opens in place, releases
+collapsed branches and keeps selected paths. Large preview uses virtualized
+rows. Prefix/UTF-8 session indexing preserves exact UTF-16 names, including
+unpaired-surrogate fallback; no per-file end-seek/length probes. A bounded live
+root summary appears during scan. Stop and index quota retain readable results;
+every deletion still requires complete fresh target admission and consent.
+
+Receipts/captures: artifacts/storage-workspace-rc14-20261208-01/qualification-summary.json,
+installed-trial-result.json and read-c-result.json/png. Earlier rc.11-13 evidence
+is retained separately. All new qualification UI/helper processes exited.
+The one old invisible UI PID14536 was force-stopped only after separate owner
+consent; its collector19812 exited normally 0, receipt under rc.11.
+
+Limits remain explicit: ordinary account, local fixed NTFS deletion, 40 selected
+roots, complete inspection bounded to 100000 entries/64 MiB/depth128/two minutes
+per root, 512 MiB session index, 10000 expanded tree nodes with collapse/reload.
+The map groups the largest immediate children plus explicit smaller remainder;
+it does not render a million native file rectangles or implement MFT scanning.
+System/security roots and unsafe linked/changed targets stay protected. No ACL
+repair, implicit privilege escalation, atomic-snapshot/rollback guarantee,
+full-device coverage, commercial sign-off or 100-percent perfection claim.
+Owner visual acceptance remains pending.
+
+
 ## Disk workspace revision after owner rejection · 08/12/2026
 
 The owner rejected rc.10 usability; its finite owned deletion receipts remain
