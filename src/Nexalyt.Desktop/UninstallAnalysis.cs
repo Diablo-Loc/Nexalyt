@@ -242,7 +242,8 @@ internal static class UninstallCheckpoints
         if (document.Version == 2 && (document.Index is null || document.Files.Length != 0 || !document.Observed || document.Index.Count != document.FileCount || document.Index.Bytes != document.ObservedBytes || document.Skipped < 0 || document.Gaps is null || document.Gaps.Length > 32) || document.Version == 1 && document.Index is not null) { throw new IOException("UninstallCheckpointIndexRejected"); }
         if (UninstallStore.IsStore(document.App))
         {
-            if (document.App.Store is not { } package || !UninstallAnalysis.SameEntry(document.App, UninstallStore.Application(package)) || document.App.StoreInventoryGap || document.Observed || document.Files.Length != 0 || document.Registrations.Length != 0 || document.DataRoots is { Length: > 0 })
+            // Display names/publishers are decoration; canonical package/version/location remain exact.
+            if (document.App.Store is not { } package || !UninstallAnalysis.SameEntry(document.App, UninstallStore.Application(package) with { Name = document.App.Name, Publisher = document.App.Publisher }) || document.App.StoreInventoryGap || document.Observed || document.Files.Length != 0 || document.Registrations.Length != 0 || document.DataRoots is { Length: > 0 })
             { throw new IOException("StoreCheckpointScopeRejected"); }
         }
         var scopes = UninstallAnalysis.EvidenceRoots(document.App, document.DataRoots);

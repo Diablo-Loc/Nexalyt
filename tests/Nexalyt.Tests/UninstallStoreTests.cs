@@ -90,6 +90,25 @@ public sealed class UninstallStoreTests
     }
 
     [TestMethod]
+    public async Task FriendlyStoreCheckpointRoundTripsWithoutWeakeningPackageIdentity()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var app = UninstallStore.Decorate(Package, new(Package.Family, "Friendly fixture app", "Fixture Company", "Assets\\App.png"));
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            UninstallCheckpoints.Save(baseline, root);
+            var loaded = UninstallCheckpoints.Load(root)!;
+            Assert.AreEqual(app.Name, loaded.App.Name);
+            Assert.AreEqual(app.Publisher, loaded.App.Publisher);
+            Assert.AreEqual(Package, loaded.App.Store);
+            foreach (var changed in new[] { app with { EntryId = "Store|CurrentUser|Other_abcdefghijklm" }, app with { Version = "9.0" }, app with { InstallLocation = @"C:\Other" } })
+            { Assert.ThrowsExactly<IOException>(() => UninstallCheckpoints.Save(baseline with { App = changed }, root)); }
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public async Task PackagePreviewFailureReturnsToUsableStateWithoutStartingRemoval(bool timeout)

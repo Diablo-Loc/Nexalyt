@@ -1,5 +1,34 @@
 # Nexalyt status
 
+## Uninstaller closeout audit · 08/12/2026
+
+Status: NOT closed. Installed rc.24 exact-owned Win32 trial used fresh ID
+82a6356744e945dcbfcad38fe1f626d1. UI recorded 5,009 initial files, reviewed the
+exact SHA256/registered command, launched the owned vendor EXE and verified the
+single HKCU registration absent. Vendor receipt records zero user files removed.
+Fresh post-uninstall scan observed 5,010 files over 51 pages; one selected owned
+residue survived changing pages. UI cancellation preserved its original SHA256.
+No real app uninstalled; Store/MSI host removals are not qualified by this trial.
+
+Audit reproduced StoreCheckpointScopeRejected with friendly Store presentation.
+Fixed only checkpoint comparison of display Name/Publisher; canonical package,
+family entry ID, version, location and flags remain exact. Regression roundtrips
+friendly metadata and rejects altered ID/version/location. Full safe ReleaseReview
+1630/1630 passed, zero skipped/failed; build zero warnings/errors. Initial focused
+72/72 passed. Fix is source-verified, not yet installed; owner still has rc.24.
+
+Open UI issues observed: app-list reload overwrites vendor outcome with inventory
+counts; empty Registry stage lacks visible coverage/empty explanation; long full
+paths hide residue filenames; shared cleanup confirmation still uses MidnightBlue
+and Deep Storage terminology; five-minute evidence expiry can leave a visually
+enabled button silently returning with no in-wizard refresh instruction. Keep
+existing expiry/ownership/backup guards, fix feedback rather than bypass admission.
+Explicit AppData/ProgramData scope, no raw WindowsApps cleanup, selected file-only
+cleanup (up to 40), one Registry value per confirmation and conditional restore are
+current supported boundaries, not universal Revo parity or complete-trace removal.
+Evidence: artifacts/uninstaller-final-audit-20261208. Final selective UI cleanup
+and restore verification is pending the action-time confirmation in this chat.
+
 ## Uninstaller display cleanup · 08/12/2026
 
 Owner requests the approved simple list/inspector UI, friendly Store names and
