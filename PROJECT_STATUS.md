@@ -1,5 +1,36 @@
 # Nexalyt — current progress
 
+## Direct-action tree · installed rc.16 qualification · 08/12/2026
+
+Installed 1.0.1-rc.16+f60a629d62242a40072d248d6d3e3a055cdc31d2;
+UI DLL SHA256 B043D3136EACBD9AD4323647F00C0BEA76B3964F76FA630D18E71DBFEC0E76F4.
+The manifest/source revision and informational version agree; rc.15's stale
+informational suffix was corrected without changing the selected-delete boundary.
+Both update backups and earlier qualification/draft evidence are retained.
+
+Fresh installed fixture 6053890b47954beb874e95133903a8e0 completed AllConfirmed=true,
+normal process exit 0: 451 direct children across pages, full folder totals,
+actual view/model/executor preview cancellation, exact selected-file permanent
+delete, full nested-folder default Shell recycle with identity proof, and explicit
+permanent folder deletion including an empty child. All 451 unselected original
+hashes survived. No real user file or Windows setting was changed. Every installed
+UI inventory hash matches the manifest; no qualification UI process remains.
+
+Actual installed component captures/layout checks passed 1280x800, 960x650 and
+720x600. The separate final 30-case regression covers 440x320 through 1280x800,
+125/150-percent layout transforms, 24 nested levels and complete cancelled folder
+previews. The earlier complete ReleaseReview passed 1562/1562, zero skips, plus
+27 packaging checks; final responsive refinements then passed the focused suite.
+These are finite component/fixture observations, not physical mixed-monitor DPI,
+full-device coverage, MFT parity, universal performance or owner visual acceptance.
+Source effects/consent/journal protections remain unchanged.
+
+Evidence: artifacts/storage-tree-ui-rc16-20261208-01/qualification-summary.json,
+installed-trial-result.json, owned-trial-exit.json and owned-layout-1280/960/720.png.
+Full/focused TRX evidence and the localization failure preceding its fix remain
+under artifacts/storage-tree-ui-rc15-20261208-01. Owner UI review is still pending.
+
+
 ## Map above the direct-action tree · 08/12/2026
 
 Implemented the owner-approved map-above/tree-below layout. The lazy tree remains
