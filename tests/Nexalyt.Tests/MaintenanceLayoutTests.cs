@@ -350,6 +350,55 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
+    public void UninstallerMainHasNoPermanentResidueTabAndPostUninstallStepsFitTheFrame()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        foreach (var size in Frames)
+        {
+            using var model = new MaintenanceViewModel(); var view = new UninstallerView(model, _ => false);
+            Assert.IsNull(view.FindName("ResidueChoice"));
+            Assert.AreEqual(Visibility.Collapsed, ((Border)view.FindName("ResiduePane")).Visibility);
+            for (var step = 0; step < 4; step++)
+            {
+                view.OpenPostUninstall(); Invoke(view, "SetWizardStep", step);
+                for (var turn = 0; turn < 3; turn++) { view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout(); Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle); }
+                var next = (Button)view.FindName("WizardNext"); var pane = (Border)view.FindName("ResiduePane");
+                var bounds = pane.TransformToAncestor(view).TransformBounds(new Rect(pane.RenderSize));
+                Assert.IsTrue(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= size.Width + 1 && bounds.Bottom <= size.Height + 1);
+                if (next.IsVisible) { var button = next.TransformToAncestor(view).TransformBounds(new Rect(next.RenderSize)); Assert.IsTrue(button.Bottom <= size.Height + 1 && button.Right <= size.Width + 1); }
+                Assert.IsTrue(((DataGrid)view.FindName("UninstallerViewTable2")).CanUserSortColumns == false, "Disk-backed residue is paged on workers, never WPF-sorted.");
+            }
+        }
+    }
+
+    [STATestMethod]
+    public void UninstallerSuppliedDataRendersMainAndPostUninstallWithoutLaunchingAnApplication()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var view = new UninstallerView(model, _ => false);
+        var theme = XDocument.Load(System.IO.Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/Themes/Dashboard.xaml"));
+        view.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(theme.ToString()));
+        var apps = new[] { new InstalledApplication("Owned Trial Desktop", "1.0", "Owned Validation", "Desktop") { EntryId = "Owned-supplied" }, new InstalledApplication("Owned Editor", "2.1", "Owned Validation", "Desktop") { EntryId = "Owned-editor" } };
+        typeof(MaintenanceViewModel).GetField("_uninstallPage", PrivateInstance)!.SetValue(model, apps); model.UninstallSelected = apps[0];
+        view.DataContext = null; view.DataContext = model;
+        var folder = System.IO.Path.Combine(ConfigurationValidationTests.FindRoot(), "artifacts/uninstaller-revo-ui-20261208"); System.IO.Directory.CreateDirectory(folder);
+        foreach (var width in new[] { 425, 680, 1100 })
+        {
+            foreach (var step in new[] { -1, 0, 1, 2, 3 })
+            {
+                if (step >= 0) { view.OpenPostUninstall(); Invoke(view, "SetWizardStep", step); }
+                else { ((Border)view.FindName("ResiduePane")).Visibility = Visibility.Collapsed; }
+                var height = width == 425 ? 317 : 700; var size = new Size(width, height);
+                for (var turn = 0; turn < 3; turn++) { view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout(); Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle); }
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(view);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using var output = new System.IO.FileStream(System.IO.Path.Combine(folder, $"layout-{width}-{step}.png"), System.IO.FileMode.Create); encoder.Save(output);
+                var list = (DataGrid)view.FindName("UninstallerViewTable1"); Assert.IsTrue(list.EnableRowVirtualization && list.EnableColumnVirtualization && !list.CanUserSortColumns);
+            }
+        }
+    }
+
+    [STATestMethod]
     public void MaintenanceNavigationIsConsistentLocalizedAndFitsWithoutRunningTasks()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); var language = UiText.Instance.Language;

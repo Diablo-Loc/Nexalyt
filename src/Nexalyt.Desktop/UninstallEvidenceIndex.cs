@@ -135,6 +135,21 @@ internal sealed class UninstallEvidenceIndex : IReadOnlyList<StorageEntry>, ILis
             }
         }
     }
+    // Page reads run on a worker: one held reader for the page, never WPF sorting/enumerating the disk-backed index.
+    internal StorageEntry[] ReadPage(int skip, int take, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(skip); ArgumentOutOfRangeException.ThrowIfNegative(take);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(take, 200);
+        lock (_gate)
+        {
+            token.ThrowIfCancellationRequested();
+            using var reader = new Reader(Receipt);
+            var rows = new List<StorageEntry>(take);
+            for (var i = skip; i < Count && rows.Count < take; i++)
+            { token.ThrowIfCancellationRequested(); rows.Add(Materialize(i, Read(reader.Data, Receipt, Offset(reader.Order, i), i))); }
+            return rows.ToArray();
+        }
+    }
     internal sealed class Lookup : IDisposable
     {
         private readonly Reader _reader;

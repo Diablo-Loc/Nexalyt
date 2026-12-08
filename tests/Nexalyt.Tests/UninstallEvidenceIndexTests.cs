@@ -36,6 +36,11 @@ public sealed class UninstallEvidenceIndexTests
             rows[Path.GetFileName(smallest)].Selected = true;
             var resultIndex = (UninstallEvidenceIndex)review.Files;
             Assert.AreEqual(1, resultIndex.Selected.Count); Assert.AreEqual(smallest, resultIndex.Selected[0].Path);
+            var page = resultIndex.ReadPage(4900, 100, CancellationToken.None);
+            Assert.AreEqual(100, page.Length);
+            CollectionAssert.AreEqual(Enumerable.Range(4900, 100).Select(i => resultIndex[i].Path).ToArray(), page.Select(row => row.Path).ToArray());
+            Assert.AreSame(rows[Path.GetFileName(smallest)], resultIndex.ReadPage(Array.FindIndex(review.Files.Select(row => row.Path).ToArray(), path => path == smallest), 1, CancellationToken.None).Single(), "Selected identity survives page/cache retirement.");
+            Assert.Throws<ArgumentOutOfRangeException>(() => resultIndex.ReadPage(0, 201, CancellationToken.None));
             Assert.IsTrue(File.Exists(smallest)); Assert.AreEqual(5003, Directory.GetFiles(root).Length, "Review/checkpoint never deletes application files.");
         }
         finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(evidence); SafeCleanerTests.RemoveFixture(ledger); }

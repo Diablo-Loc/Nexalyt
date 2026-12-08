@@ -1422,3 +1422,7 @@ The approved hardware-cards-preview-v1 has the existing common core and a read-o
 ## Exact adapter power and optional thermal source — 2026-11-21
 
 The worker binds PnP power solely through the DXCore adapter LUID, its display interface and the local PCI devnode. It shows the last Windows D-state and keeps NVML sensor identities independent. The optional local WMI bridge restricts reads to package temperature, package power and exact DIMM temperature channels, with duplicate/validity checks and stable DIMM aliases. No post-run native retry. Qualification artifacts/full-cards-qualification-20261121 includes the eight actual rows and PnP enumeration. LHM >=0.9.5 removed WMI. A current supported thermal publisher or separately evaluated sensor library/driver path remains a dependency for real CPU/RAM thermal values; no legacy version is recommended.
+
+## Advanced Uninstaller UI follow-through · 08/12/2026
+
+Owner-approved wizard/list changes preserve Live/collector APIs, lifecycle and resource guards. No new collector, hardware source, native declaration or Windows tweak. Own-app fixture and UI checks are recorded in docs/STATUS.md and artifacts/uninstaller-revo-ui-20261208; they do not qualify hardware accuracy, long-session resources or Phase01 acceptance.

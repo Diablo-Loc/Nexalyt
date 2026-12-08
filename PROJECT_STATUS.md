@@ -4253,3 +4253,16 @@ of Start/Stop. Legacy tuning recovery is hosted under Maintenance History, witho
 opening WinUtil. No native binding/dependency added. Focused tests 68/68 passed;
 final source checks and installed owned-item qualification are in progress.
 Evidence: artifacts/advanced-closeout-20261208-01. No release/tag/push.
+
+## Advanced Uninstaller UI · 08/12/2026
+
+Implemented the owner-approved list/inspector and post-uninstall wizard, without a
+permanent residue tab. Global app search/sort runs off the UI with bounded pages;
+authenticated file evidence is read by page on workers, never WPF-sorted. Registry
+and file actions retain existing fresh proof/consent/backup guards; current-user
+Store verification does not expose raw package deletion. Full safe gate 1625 passed;
+final UI follow-up is recorded in docs/STATUS.md. The fresh self-authored vendor
+trial removed its own GUID registration and one backed-up residue roundtrip, with
+hash/control verified. Installed UI/launcher path is not qualified by that harness.
+No real app, existing user data, Windows settings, tags or remote repository changed.
+Evidence: artifacts/uninstaller-revo-ui-20261208; no universal Revo parity claim.

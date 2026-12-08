@@ -335,4 +335,35 @@ public sealed class UninstallerTests
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
+
+    [TestMethod]
+    public void LargeApplicationQueriesSearchAndSortGloballyBeforeTakingBoundedPages()
+    {
+        var apps = Enumerable.Range(0, 100_001).Select(i => new InstalledApplication($"Owned fixture {i:D6}", "1", i == 99999 ? "Unique publisher" : "Fixture", "Supplied") { EntryId = "owned-" + i }).ToArray();
+        var last = MaintenanceViewModel.QueryApplications(apps, "", "Tất cả", "Tên A–Z", 500, CancellationToken.None);
+        Assert.AreEqual(100001, last.Count); Assert.AreEqual(1, last.Page.Length); Assert.AreEqual("owned-100000", last.Page[0].EntryId);
+        var found = MaintenanceViewModel.QueryApplications(apps, "Unique publisher", "Desktop", "Tên Z–A", 0, CancellationToken.None);
+        Assert.AreEqual(1, found.Count); Assert.AreSame(apps[99999], found.Page.Single());
+        var descending = MaintenanceViewModel.QueryApplications(apps, "", "Tất cả", "Tên Z–A", 0, CancellationToken.None);
+        Assert.AreEqual(200, descending.Page.Length); Assert.AreSame(apps[^1], descending.Page[0]);
+        using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MaintenanceViewModel.QueryApplications(apps, "", "Tất cả", "Tên A–Z", 0, cancelled.Token));
+    }
+
+    [TestMethod]
+    public async Task SupersededApplicationQueriesAndDisposalCannotRepublishOldFilters()
+    {
+        using var model = new MaintenanceViewModel();
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var apps = Enumerable.Range(0, 2001).Select(i => new InstalledApplication($"Owned {i:D4}", "1", "Fixture", "Supplied") { EntryId = "owned-" + i }).ToArray();
+        typeof(MaintenanceViewModel).GetField("_uninstallApps", flags)!.SetValue(model, apps);
+        model.UninstallSelected = apps[1500];
+        model.UninstallSearch = "0001"; model.UninstallSearch = "2000";
+        await model.QueryUninstallAppsAsync();
+        Assert.AreEqual(1, model.UninstallApps.Count); Assert.AreSame(apps[2000], model.UninstallApps[0]);
+        Assert.AreSame(apps[1500], model.UninstallSelected, "Filtering does not silently retarget the selected uninstaller.");
+        model.UninstallSelected = null; Assert.AreSame(apps[1500], model.UninstallSelected, "Virtualized row retirement must not clear the action target.");
+        var retired = new MaintenanceViewModel(); var pending = retired.QueryUninstallAppsAsync(debounce: true); retired.Dispose(); await pending;
+        Assert.AreEqual(0, retired.UninstallApps.Count);
+    }
 }

@@ -130,9 +130,10 @@ function Assert-NexalytNativeSource {
     # Successful current-instance transient metadata retires only exact held private leaves after hash
     # verification with existing DeleteHeld; persisted baselines and failed/corrupt metadata stay intact.
     # Existing held-relative Cleaner/DPAPI journal authority; selected helper facts remain <=40.
+    # 08Dec approved Revo-style UI: background page reader <=200 rows; unchanged encrypted metadata, selection cap and deletion authority.
     $repairStartupPins = @{
-        'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = 'BA17A111B869BE5EC05225A647AE87E3DE02DC24A586D86EA5F69ACCCECA22C9'
-        'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = '23C11ECA68A40BDD0246DA8D443B3594088AB0AD5C7C1CF288DABDFB7DD92D60'
+        'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = '389FCF9F5F23EBF2F6A3440A9F8B3EE97F2D9D3C52AFADA133FCC602EAB899EC'
+        'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = 'F73A51BC4C1FEC1DDDA6F8CF26DC0911D08A1595BB9B90B1541A839D60F7376A'
         'src/Nexalyt.Desktop/UninstallStore.cs' = '88BF2C6CD12B41D65675BA68436C3172BDDAD9495B463D3C47019215B2563E05'
         'tests/Nexalyt.Tests/UninstallStoreTests.cs' = '78601F56903CA18D427BFC860CFD14D8C5E188BEF9224520FC06B3AF5EF56707'
         'src/Nexalyt.Desktop/UninstallFileHelper.cs' = '5ACCAB9D05DBF755A1A801A227BDE27911348FCD23C81444BB8598802D9DD6EE'

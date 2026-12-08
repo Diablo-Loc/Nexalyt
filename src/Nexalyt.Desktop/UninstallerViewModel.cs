@@ -94,12 +94,111 @@ internal sealed partial class MaintenanceViewModel
         finally { _active = null; _scan = null; _uninstallScanning = false; SetBusy(false); }
         await LoadHistoryAsync(); await RefreshFileBackupsAsync(); UninstallNotify();
     }
-    public string UninstallSearch { get => _uninstallSearch; set { _uninstallSearch = value; Changed(); Changed(nameof(UninstallApps)); } }
-    public IReadOnlyList<InstalledApplication> UninstallApps => _uninstallApps.Where(a => string.IsNullOrWhiteSpace(_uninstallSearch) || (a.Name + " " + a.Publisher).Contains(_uninstallSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+    private IReadOnlyList<InstalledApplication> _uninstallPage = [];
+    private string _uninstallSource = "Tất cả", _uninstallSort = "Tên A–Z";
+    private int _uninstallPageNumber, _uninstallMatches, _uninstallQueryGeneration;
+    private CancellationTokenSource? _uninstallQueryCancellation;
+    public string UninstallSearch { get => _uninstallSearch; set { if (_uninstallSearch == value) { return; } _uninstallSearch = value; Changed(); QueueUninstallQuery(); } }
+    public string UninstallSource { get => _uninstallSource; set { if (_uninstallSource == value) { return; } _uninstallSource = value; Changed(); QueueUninstallQuery(); } }
+    public string UninstallSort { get => _uninstallSort; set { if (_uninstallSort == value) { return; } _uninstallSort = value; Changed(); QueueUninstallQuery(); } }
+    public IReadOnlyList<InstalledApplication> UninstallApps => _uninstallPage;
+    public bool UninstallQueryBusy { get; private set; }
+    public string UninstallPageSummary => UninstallQueryBusy ? "Đang tìm trong toàn bộ danh sách…" : $"{_uninstallMatches:N0} mục · trang {_uninstallPageNumber + 1:N0}/{Math.Max(1, (_uninstallMatches + 199) / 200):N0}";
+    public bool CanUninstallPrevious => !UninstallQueryBusy && _uninstallPageNumber > 0;
+    public bool CanUninstallNext => !UninstallQueryBusy && (_uninstallPageNumber + 1) * 200 < _uninstallMatches;
+    private void QueueUninstallQuery() { _uninstallPageNumber = 0; _ = QueryUninstallAppsAsync(debounce: true); }
+    internal async Task QueryUninstallAppsAsync(bool debounce = false)
+    {
+        if (_lifetime.IsCancellationRequested) { return; }
+        _uninstallQueryCancellation?.Cancel();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _uninstallQueryCancellation = stop; var token = stop.Token;
+        var generation = ++_uninstallQueryGeneration;
+        var apps = _uninstallApps; var search = _uninstallSearch; var source = _uninstallSource; var sort = _uninstallSort; var page = _uninstallPageNumber;
+        UninstallQueryBusy = true; UninstallQueryNotify();
+        try
+        {
+            if (debounce) { await Task.Delay(150, token); }
+            if (generation != _uninstallQueryGeneration) { return; }
+            var result = await Task.Run(() => QueryApplications(apps, search, source, sort, page, token), token);
+            if (generation != _uninstallQueryGeneration || _lifetime.IsCancellationRequested) { return; }
+            _uninstallPage = result.Page; _uninstallMatches = result.Count;
+        }
+        catch (OperationCanceledException) { /* Retired view/query must not publish stale data. */ }
+        finally
+        {
+            if (ReferenceEquals(_uninstallQueryCancellation, stop)) { _uninstallQueryCancellation = null; }
+            if (generation == _uninstallQueryGeneration) { UninstallQueryBusy = false; UninstallQueryNotify(); }
+        }
+    }
+    internal static (InstalledApplication[] Page, int Count) QueryApplications(IReadOnlyList<InstalledApplication> apps, string search, string source, string sort, int page, CancellationToken token)
+    {
+        var matches = new List<InstalledApplication>();
+        foreach (var app in apps)
+        {
+            token.ThrowIfCancellationRequested();
+            if ((source == "Tất cả" || UninstallStore.IsStore(app) == (source == "Microsoft Store")) &&
+                (string.IsNullOrWhiteSpace(search) || (app.Name + " " + app.Publisher).Contains(search, StringComparison.OrdinalIgnoreCase))) { matches.Add(app); }
+        }
+        var comparer = StringComparer.CurrentCultureIgnoreCase;
+        try
+        {
+            matches.Sort((a, b) => { token.ThrowIfCancellationRequested(); var n = sort == "Nhà phát hành" ? comparer.Compare(a.Publisher, b.Publisher) : comparer.Compare(a.Name, b.Name); if (n == 0) { n = StringComparer.Ordinal.Compare(a.EntryId, b.EntryId); } return sort == "Tên Z–A" ? -n : n; });
+        }
+        catch (InvalidOperationException error) when (error.InnerException is OperationCanceledException) { throw new OperationCanceledException(token); }
+        token.ThrowIfCancellationRequested();
+        return (matches.Skip(Math.Max(0, page) * 200).Take(200).ToArray(), matches.Count);
+    }
+    internal async Task MoveUninstallPageAsync(int offset)
+    {
+        if (offset < 0 ? !CanUninstallPrevious : !CanUninstallNext) { return; }
+        _uninstallPageNumber += Math.Sign(offset); await QueryUninstallAppsAsync();
+    }
+    private void UninstallQueryNotify()
+    { foreach (var name in new[] { nameof(UninstallApps), nameof(UninstallQueryBusy), nameof(UninstallPageSummary), nameof(CanUninstallPrevious), nameof(CanUninstallNext) }) { Changed(name); } }
+    public bool UninstallHasBaseline => _uninstallBaseline is not null;
+    public IReadOnlyList<MaintenanceHistoryEntry> UninstallRecentHistory => History.Where(row => row.Action.StartsWith("Ứng dụng ·", StringComparison.Ordinal)).Take(12).ToArray();
+    public bool UninstallVerifiedAbsent => _uninstallReview is { RegistrationMissing: true, CoverageComplete: true };
+    public bool UninstallStoreReview => _uninstallBaseline?.App.Store is not null;
+    public string UninstallWorkflowName => _uninstallBaseline?.App.Name ?? "Kiểm tra sau gỡ";
+    public IReadOnlyList<StorageEntry> UninstallFilePage { get; private set; } = [];
+    private int _uninstallFilePageNumber, _uninstallFileQueryGeneration;
+    public bool UninstallFilePageBusy { get; private set; }
+    public string UninstallFilePageSummary => $"{UninstallFiles.Count:N0} tệp · trang {_uninstallFilePageNumber + 1:N0}/{Math.Max(1, (UninstallFiles.Count + 99) / 100):N0}";
+    public bool CanUninstallFilePrevious => !UninstallFilePageBusy && _uninstallFilePageNumber > 0;
+    public bool CanUninstallFileNext => !UninstallFilePageBusy && (_uninstallFilePageNumber + 1) * 100 < UninstallFiles.Count;
+    internal async Task LoadUninstallFilePageAsync(int offset = 0, bool reset = false)
+    {
+        if (_lifetime.IsCancellationRequested) { return; }
+        var token = _lifetime.Token;
+        if (offset < 0 && !CanUninstallFilePrevious || offset > 0 && !CanUninstallFileNext) { return; }
+        var generation = ++_uninstallFileQueryGeneration; if (reset) { _uninstallFilePageNumber = 0; } else { _uninstallFilePageNumber += Math.Sign(offset); }
+        var source = UninstallFiles; var skip = _uninstallFilePageNumber * 100; UninstallFilePageBusy = true;
+        Changed(nameof(UninstallFilePageBusy));
+        try
+        {
+            var rows = await Task.Run(() => source is UninstallEvidenceIndex index ? index.ReadPage(skip, 100, token) : source.Skip(skip).Take(100).ToArray(), token);
+            if (generation == _uninstallFileQueryGeneration && ReferenceEquals(source, UninstallFiles) && !_lifetime.IsCancellationRequested) { UninstallFilePage = rows; }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or System.Security.SecurityException)
+        {
+            if (generation == _uninstallFileQueryGeneration && ReferenceEquals(source, UninstallFiles))
+            { UninstallFilePage = []; _uninstallReview = null; UninstallStatus = "Không đọc được chỉ mục đối chiếu. Giữ nguyên dữ liệu; quét lại trước khi dọn."; UninstallNotify(); }
+        }
+        finally
+        {
+            if (generation == _uninstallFileQueryGeneration)
+            {
+                UninstallFilePageBusy = false;
+                foreach (var name in new[] { nameof(UninstallFilePage), nameof(UninstallFilePageSummary), nameof(UninstallFilePageBusy), nameof(CanUninstallFilePrevious), nameof(CanUninstallFileNext) }) { Changed(name); }
+            }
+        }
+    }
     public InstalledApplication? UninstallSelected
     {
         get => _uninstallSelected;
-        set { if (_busy || ReferenceEquals(_uninstallSelected, value)) { return; } _uninstallSelected = value; _uninstallDataRoots = []; Changed(); Changed(nameof(UninstallDataScope)); UninstallNotify(); }
+        set { if (_busy || value is null || ReferenceEquals(_uninstallSelected, value)) { return; } _uninstallSelected = value; _uninstallDataRoots = []; Changed(); Changed(nameof(UninstallDataScope)); UninstallNotify(); }
     }
     public string UninstallStatus { get; private set; } = "Chọn ứng dụng → xem trước → xác nhận gỡ → kiểm tra phần dư.";
     public string UninstallTrackedName => _uninstallBaseline is { } tracked ? "Đang theo dõi: " + tracked.App.Name : "Chưa ghi nhận ứng dụng để kiểm tra sau gỡ";
@@ -133,9 +232,13 @@ internal sealed partial class MaintenanceViewModel
     public bool CanUninstallReview => CanManage && _uninstallBaseline is not null;
     public bool CanUninstallDelete => DateTimeOffset.UtcNow - _uninstallReviewedAt <= TimeSpan.FromMinutes(5) && CanManage && _journalAvailable && _uninstallReview is { RegistrationMissing: true, CoverageComplete: true, ExclusiveScope: true } && (UninstallFiles is UninstallEvidenceIndex index ? index.HasRemovable : UninstallFiles.Any(f => f.CanSelect));
     public bool CanUninstallCancel => _uninstallScanning && _scan is { IsCancellationRequested: false };
+    public bool CanUninstallSelectedFiles => CanUninstallDelete && (UninstallFiles is UninstallEvidenceIndex index ? index.Selected.Count > 0 : UninstallFiles.Any(f => f.Selected && f.CanSelect));
+    public string UninstallSelectedFileSummary => $"{(UninstallFiles is UninstallEvidenceIndex index ? index.Selected.Count : UninstallFiles.Count(f => f.Selected && f.CanSelect)):N0} tệp đã chọn · tối đa 40 tệp mỗi lượt";
+    internal void NotifyUninstallFileSelection() { Changed(nameof(CanUninstallSelectedFiles)); Changed(nameof(UninstallSelectedFileSummary)); }
     private void UninstallNotify()
     {
         ReleaseUninstallReviewIndexes(all: _lifetime.IsCancellationRequested);
+        Changed(nameof(UninstallHasBaseline)); Changed(nameof(UninstallWorkflowName)); Changed(nameof(UninstallRecentHistory)); NotifyUninstallFileSelection();
         foreach (var name in new[] { nameof(CanRestoreUninstallFile), nameof(UninstallRecoveries), nameof(UninstallRecovery), nameof(UninstallStatus), nameof(UninstallScope), nameof(UninstallTrackedName), nameof(UninstallReviewLabel), nameof(UninstallSelectedDetails), nameof(UninstallFiles), nameof(UninstallFolders), nameof(UninstallRegistry), nameof(UninstallEvidence), nameof(UninstallRegistryCoverage), nameof(CanUninstallPrepare), nameof(CanUninstallOpen), nameof(CanUninstallReview), nameof(CanUninstallDelete), nameof(CanUninstallCancel), nameof(CanUninstallRegistry), nameof(CanRestoreUninstallRegistry) }) { Changed(name); }
     }
     private static async Task<IReadOnlyList<InstalledApplication>> UninstallInventoryAsync()
@@ -150,7 +253,8 @@ internal sealed partial class MaintenanceViewModel
         SetBusy(true);
         try
         {
-            var work = Task.Run(UninstallInventoryAsync); _active = work; _uninstallApps = await work; _uninstallSelected = null;
+            var work = Task.Run(UninstallInventoryAsync); _active = work; _uninstallApps = await work;
+            if (_uninstallSelected is { } selected) { _uninstallSelected = MatchUninstallEntry(_uninstallApps, selected.EntryId); }
             var resumed = false; var resumeNote = "";
             if (_uninstallBaseline is null)
             {
@@ -161,7 +265,7 @@ internal sealed partial class MaintenanceViewModel
             UninstallStatus = resumeNote + (resumed ? "Đã tiếp tục bản ghi trước gỡ: " + _uninstallBaseline!.App.Name + ". Đối chiếu lại trước khi dọn. " : "") + $"{_uninstallApps.Count(a => a.RealEntry && !UninstallStore.IsStore(a)):N0} mục Win32/MSI · {_uninstallApps.Count(a => a.RealEntry && UninstallStore.IsStore(a)):N0} gói Store của người dùng hiện tại · {(UninstallAnalysis.Complete(_uninstallApps) ? "đã đọc các nguồn hỗ trợ" : "kiểm kê một phần; xem dòng nguồn chưa xác minh")}. Không kiểm kê ứng dụng portable hay tài khoản khác; không tự gỡ.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { UninstallStatus = "Không đọc đủ ứng dụng; không coi lỗi là danh sách rỗng."; }
-        finally { _active = null; SetBusy(false); ApplyRequestedUninstallSelection(); _requestedUninstallEntry = null; Changed(nameof(UninstallApps)); Changed(nameof(UninstallSelected)); await RefreshFileBackupsAsync(); UninstallNotify(); }
+        finally { _active = null; SetBusy(false); ApplyRequestedUninstallSelection(); _requestedUninstallEntry = null; _uninstallPageNumber = 0; await QueryUninstallAppsAsync(); Changed(nameof(UninstallSelected)); await RefreshFileBackupsAsync(); UninstallNotify(); }
     }
     internal async Task PrepareUninstallAsync()
     {

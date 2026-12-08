@@ -1,5 +1,34 @@
 # Nexalyt status
 
+## Revo-style uninstaller UI and bounded background lists · 08/12/2026
+
+Owner approved the list/inspector mockup and post-uninstall wizard. Removed the
+permanent residue workspace. The explicit uninstall flow still records pre-state,
+reviews the exact registered interactive command and waits for the vendor. Only
+then does the in-app wizard offer a scan; exit codes do not authorize cleanup.
+Fresh registration/coverage/ownership checks admit Registry then file review.
+Store stays current-user Appx verification, without raw WindowsApps cleanup.
+Individual preview, confirmation, protected backup, 40-file/one-value limits and
+conditional recovery are retained. Result text comes from actual operations;
+unknown/partial states are not labelled clean. Prior checkpoints remain resumable.
+Main app queries debounce/cancel stale generations, search/sort the full snapshot
+on workers and publish at most 200 rows; stable target identities survive paging.
+Residue pages read at most 100 authenticated rows with one held reader off the UI;
+WPF cannot sort/enumerate the entire disk-backed index. Visible-only managed icon
+reads reuse the guarded parser, two readers, 12 pending/96 cached decorations.
+Compact layouts move actions below the list and retain filters in a small menu.
+
+Verification: full safe ReleaseReview 1625/1625, no skipped cases; later UI-only
+resource/responsive changes passed 69 focused checks and the final compact-layout/query follow-up passed 5/5. WPF render inspection includes 425x317, 680x700 and 1100x700; this is not a full physical DPI/device matrix. Owned executable trial
+`e5a5fbfa49804b668ed497d722b7cae1` removed only its generated HKCU registration;
+fresh production analysis verified absence/exclusive scope, backed up/deleted one
+owned residue and restored matching SHA256, with control intact. This separate
+harness uses the reviewed exact test plan/child, not the installed RunAsync wrapper
+or an end-to-end installed UI trial. No real application uninstalled, user data
+cleaned or Windows setting changed. Evidence: artifacts/uninstaller-revo-ui-20261208.
+Revo documentation informed UX; no Revo proprietary code or dependency was copied.
+No merge/push/tag/release or universal Revo parity/complete-trace removal claim.
+
 ## Full Win32 residue evidence · 08/12/2026
 
 Owner authorizes backend full-file evidence, private fixtures only; no UI redesign,
