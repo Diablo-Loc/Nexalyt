@@ -166,7 +166,7 @@ public partial class DeepStorageView : UserControl
         if (row.IsMore && row.Parent is { } parent) { await LoadStorageTreeAsync(parent, true); return; }
         if (row.Entry is null) { return; }
         _focusedStoragePath = row.Path;
-        StorageItemReason.Text = row.Entry.Reason; CopyStorageButton.IsEnabled = true;
+        StorageItemReason.Text = row.Entry.Reason; CopyStorageButton.IsEnabled = true; CopyStorageButton.Visibility = Visibility.Visible;
         if (row.Entry.Directory) { await LoadStorageTreeAsync(row); await _model.OpenDeepFolderAsync(row.Path); }
         else { UpdateMapSelection(); }
     }
@@ -193,7 +193,8 @@ public partial class DeepStorageView : UserControl
     {
         if (StorageMapCanvas is null || _model is null) { return; }
         StorageMapCanvas.Children.Clear();
-        StorageMapCaption.Text = "Bản đồ · " + _model.DeepLocation + " · dung lượng logic đã đọc";
+        StorageMapCaption.Text = "Bản đồ · " + (Path.GetFileName(Path.TrimEndingDirectorySeparator(_model.DeepLocation)) is { Length: > 0 } name ? name : _model.DeepLocation);
+        StorageMapCaption.ToolTip = _model.DeepLocation + " · dung lượng logic đã đọc";
         foreach (var tile in StorageTreemap.Layout(_model.DeepMapRows.Count > 0 ? _model.DeepMapRows : _storageRows, _model.DeepBrowseBytes, StorageMapCanvas.ActualWidth, StorageMapCanvas.ActualHeight))
         {
             var entry = tile.Entry; var ext = entry is null ? "" : Path.GetExtension(entry.Path).ToLowerInvariant();
@@ -214,7 +215,7 @@ public partial class DeepStorageView : UserControl
     {
         uint hash = 2166136261;
         foreach (var character in path) { hash = unchecked((hash ^ char.ToUpperInvariant(character)) * 16777619); }
-        string[] colors = ["#325A6A", "#48644A", "#6C5A40", "#56537A", "#7A4F52", "#3C6574"];
+        string[] colors = ["#305B70", "#356659", "#72633E", "#555A7D", "#4C6A78", "#68734F"];
         return colors[hash % colors.Length];
     }
     private static FrameworkElementFactory MapButtonTemplate()
@@ -262,9 +263,10 @@ public partial class DeepStorageView : UserControl
     }
     private void StorageRowChanged(object sender, SelectionChangedEventArgs args)
     {
+        if (StorageTree.Visibility == Visibility.Visible) { return; }
         var row = DeepStorageViewTable1.SelectedItem as StorageDisplayRow;
         StorageItemReason.Text = row is null ? "Mở thư mục để xem bên trong. Chọn tệp rồi bấm Xóa…" : row.ActionHint + " · " + row.Reason;
-        CopyStorageButton.IsEnabled = row is not null; CopyStorageButton.Content = "Sao chép đường dẫn";
+        CopyStorageButton.IsEnabled = row is not null; CopyStorageButton.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible; CopyStorageButton.Content = "Sao chép đường dẫn";
     }
     private async void StorageRowActivated(object sender, System.Windows.Input.MouseButtonEventArgs args)
     {
@@ -326,8 +328,13 @@ public partial class DeepStorageView : UserControl
         var options = new StackPanel(); var recycle = new RadioButton { Content = "Chuyển vào Thùng rác · mặc định", IsChecked = true, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 0, 0, 10) };
         var permanent = new RadioButton { Content = "Xóa vĩnh viễn · không có bản sao khôi phục", Foreground = Brushes.LightSalmon, Margin = new Thickness(0, 0, 0, 14) };
         options.Children.Add(recycle); options.Children.Add(permanent); Grid.SetRow(options, 1); grid.Children.Add(options);
-        var text = new TextBox { IsReadOnly = true, Background = Brushes.Transparent, Foreground = Brushes.LightSteelBlue, BorderThickness = new Thickness(0), TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Text = "Danh sách đầy đủ · thư mục gồm toàn bộ mục con bên dưới.\n\n" + string.Join("\n\n", plan.Targets.Select(target => $"{target.Path}\n{target.Files:N0} tệp · {target.Folders:N0} thư mục · {MaintenanceInspection.Size(target.Bytes)}\n" + string.Join('\n', target.Entries.Select(entry => "  " + entry.Path)))) + (plan.Skipped.Count > 0 ? "\n\nGiữ lại:\n" + string.Join('\n', plan.Skipped) : "") + "\n\nNội dung sẽ được kiểm tra lại trước khi xử lý. Không chuyển vào Thùng rác được thì dừng, không tự xóa vĩnh viễn." };
+        var text = new DataGrid { IsReadOnly = true, CanUserAddRows = false, CanUserDeleteRows = false, AutoGenerateColumns = false, EnableRowVirtualization = true, EnableColumnVirtualization = true, RowHeight = 30, Style = (Style)FindResource("ExpertTable"),
+            ItemsSource = plan.Targets.SelectMany(target => target.Entries.Select(entry => new { Kind = entry.Directory ? "Thư mục" : "Tệp", Path = entry.Path, Size = entry.Directory ? "—" : MaintenanceInspection.Size(entry.Facts.Length) }))
+                .Concat(plan.Skipped.Select(reason => new { Kind = "Giữ lại", Path = reason, Size = "—" })).ToArray() };
+        text.Columns.Add(new DataGridTextColumn { Header = "Loại", Binding = new Binding("Kind"), Width = 85 });
+        text.Columns.Add(new DataGridTextColumn { Header = "Đường dẫn đầy đủ", Binding = new Binding("Path"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        text.Columns.Add(new DataGridTextColumn { Header = "Dung lượng", Binding = new Binding("Size"), Width = 100 });
+        ScrollViewer.SetCanContentScroll(text, true); VirtualizingPanel.SetIsVirtualizing(text, true);
         Grid.SetRow(text, 2); grid.Children.Add(text);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         var cancel = new Button { Content = "Hủy", IsCancel = true, IsDefault = true, Style = (Style)FindResource("Action") };
@@ -359,6 +366,8 @@ public partial class DeepStorageView : UserControl
         var useTree = _storageFilter == "tree" && _model.DeepSearch.Length == 0 && _model.DeepCategory == "Tất cả" && !_model.DeepRunning && _model.DeepVisualSnapshot is not null;
         StorageTree.Visibility = useTree ? Visibility.Visible : Visibility.Collapsed;
         DeepStorageViewTable1.Visibility = useTree ? Visibility.Collapsed : Visibility.Visible;
+        StoragePageBar.Visibility = useTree ? Visibility.Collapsed : Visibility.Visible;
+        ContinueStorageButton.Visibility = _model.CanDeepContinue ? Visibility.Visible : Visibility.Collapsed;
         var before = (DeepStorageViewTable1.SelectedItem as StorageDisplayRow)?.Path;
         var scan = _model.DeepVisualSnapshot;
         var rows = _model.DeepBrowseRows.Count > 0 && _storageFilter is "tree" or "files" ? _model.DeepBrowseRows : scan?.Files ?? [];

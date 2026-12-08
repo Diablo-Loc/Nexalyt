@@ -151,7 +151,7 @@ internal sealed partial class MaintenanceViewModel
             DeepMapRows = page.MapRows.Count > 0 ? page.MapRows : page.Files;
             foreach (var row in page.Files) { row.Selected = _deepSelection.ContainsKey(row.Path); }
             _deepResult = _deepInventory! with { Files = page.Files.Where(row => !row.Directory).ToArray(), Directories = browsing ? page.Files.Where(row => row.Directory).ToArray() : _deepInventory!.Directories };
-            DeepStatus = $"{page.Matches:N0} mục · {_deepIndex.Count:N0} tệp đã đọc" + (_deepTraversal is { HasMore: true } ? " · còn phạm vi để quét tiếp" : " · đọc xong phạm vi quét");
+            DeepStatus = $"{page.Matches:N0} mục · {_deepIndex.Count:N0} tệp đã đọc" + (_deepTraversal is { HasMore: true } ? " · còn phạm vi để quét tiếp" : _deepInventory!.Partial ? " · có vùng chưa đọc (xem ⓘ)" : " · đọc xong phạm vi quét");
             DeepSummary = $"{_deepIndex.Count:N0} tệp · {MaintenanceInspection.Size(_deepIndex.Bytes)} logic. Tìm kiếm, phân loại và sắp xếp trên toàn bộ chỉ mục đã đọc; mỗi trang 200 tệp. Chỉ mục tạm tối đa 512 MiB, không giữ toàn bộ đường dẫn trong RAM. Dữ liệu có thể đổi trong lúc quét; tổng thư mục cha/con chồng lặp.";
         }
         catch (OperationCanceledException) { if (generation == _deepQueryGeneration) { _deepQueryCancelled = true; DeepStatus = "Đã dừng tìm kiếm. Đổi bộ lọc hoặc tìm lại để tiếp tục."; } }
@@ -234,12 +234,16 @@ internal sealed partial class MaintenanceViewModel
             var result = await work;
             var directories = (_deepInventory?.Directories ?? []).Concat(result.Directories).GroupBy(d => d.Path, StringComparer.OrdinalIgnoreCase)
                 .Select(group => new StorageEntry(group.Key, true, group.Sum(d => d.Bytes), DateTimeOffset.MinValue, group.First().Assessment, group.Any(d => d.Partial))).OrderByDescending(d => d.Bytes).Take(200).ToArray();
-            _deepInventory = result with { Files = [], Directories = directories, FileCount = _deepIndex.Count, Bytes = _deepIndex.Bytes };
+            var previousSkipped = continueScan ? _deepInventory?.Skipped ?? 0 : 0;
+            var previousGaps = continueScan ? _deepInventory?.Gaps ?? [] : [];
+            _deepInventory = result with { Files = [], Directories = directories, FileCount = _deepIndex.Count, Bytes = _deepIndex.Bytes,
+                Skipped = checked(previousSkipped + result.Skipped), Partial = result.Partial || previousSkipped > 0,
+                Gaps = previousGaps.Concat(result.Gaps).Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToArray() };
             if (!continueScan && DeepTreeMode && result.Roots.Count == 1) { DeepFolder = result.Roots[0]; }
             _deepResult = _deepInventory;
             _deepConsumed = false;
             DeepStatus = result.Cancelled ? "Đã dừng · giữ phần đã đọc. Xem trước luôn kiểm tra lại toàn bộ lựa chọn." : "Đã đọc dữ liệu, đang chuẩn bị kết quả.";
-            DeepDetails = $"Nguồn .NET DirectoryInfo/FileInfo, quyền tài khoản hiện tại. {_deepIndex.Count:N0} tệp được ghi vào chỉ mục riêng trong phiên. Phạm vi chưa đọc và lỗi truy cập được nêu dưới đây. Không theo liên kết/offline; độ sâu 128, mỗi lượt tối đa {DeepStorage.EntryLimit:N0} mục, có quét tiếp. Dung lượng logic không phải dung lượng thu hồi; hard link có thể đếm nhiều tên. Thư mục chỉ xem.\n{result.Limit}\n" + string.Join('\n', result.Gaps);
+            DeepDetails = $"{_deepIndex.Count:N0} tệp · {_deepInventory.Skipped:N0} mục/vùng chưa đọc. Dung lượng logic, không phải dung lượng thu hồi; hard link có thể được đếm theo nhiều tên. Không theo liên kết/offline. Xem trước xóa kiểm tra đầy đủ lựa chọn.\n{result.Limit}\n" + string.Join('\n', _deepInventory.Gaps);
             Add("Deep Storage · phân tích chỉ đọc", result.Cancelled ? "Đã hủy" : result.Partial ? "Đọc một phần" : "Đã kiểm kê", $"{_deepIndex.Count:N0} tệp trong chỉ mục tạm; chưa xóa dữ liệu.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)

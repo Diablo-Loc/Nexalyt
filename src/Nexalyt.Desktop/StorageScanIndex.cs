@@ -62,9 +62,12 @@ internal sealed class StorageScanIndex : IDisposable
     private static Row ReadRow(BinaryReader reader, ref string previous)
     {
         var shared = reader.ReadInt32(); var length = reader.ReadInt32();
-        if (shared < 0 || shared > previous.Length || length is < 1 or > 6000) { throw new IOException("StorageIndexCorrupt"); }
-        var data = reader.ReadBytes(length); if (data.Length != length) { throw new EndOfStreamException(); }
-        var path = previous[..shared] + Utf8.GetString(data);
+        if (shared < 0 || shared > previous.Length || length is < -3000 or > 6000 || length < 0 && (length & 1) != 0) { throw new IOException("StorageIndexCorrupt"); }
+        var size = Math.Abs(length); var data = reader.ReadBytes(size); if (data.Length != size) { throw new EndOfStreamException(); }
+        string suffix;
+        if (length >= 0) { suffix = Utf8.GetString(data); }
+        else { var raw = new char[size / 2]; for (var i = 0; i < raw.Length; i++) { raw[i] = (char)(data[i * 2] | data[i * 2 + 1] << 8); } suffix = new string(raw); }
+        var path = previous[..shared] + suffix;
         if (path.Length is < 1 or > 1500) { throw new IOException("StorageIndexCorrupt"); }
         previous = path;
         return new(path, reader.ReadInt64(), DateTimeOffset.FromFileTime(reader.ReadInt64()), (FileAttributes)reader.ReadUInt32());
@@ -97,10 +100,18 @@ internal sealed class StorageScanIndex : IDisposable
         while (common < _previousPath.Length && common < path.Length && _previousPath[common] == path[common]) { common++; }
         // Share only complete directory components; Unicode surrogate pairs cannot be split.
         while (common > 0 && path[common - 1] != Path.DirectorySeparatorChar) { common--; }
-        var suffix = Encoding.UTF8.GetBytes(path[common..]);
+        byte[] suffix; var rawUtf16 = false;
+        try { suffix = Utf8.GetBytes(path[common..]); }
+        catch (EncoderFallbackException)
+        {
+            // NTFS names are UTF-16 code units. Preserve an unpaired surrogate
+            // exactly rather than silently indexing a different replacement name.
+            rawUtf16 = true; var tail = path[common..]; suffix = new byte[tail.Length * 2];
+            for (var i = 0; i < tail.Length; i++) { suffix[i * 2] = (byte)tail[i]; suffix[i * 2 + 1] = (byte)(tail[i] >> 8); }
+        }
         if (_writtenBytes + suffix.Length + 28 > MaximumBytes) { throw new StorageIndexLimitException(); }
         if (!_appendMode) { _file.Seek(0, SeekOrigin.End); _appendMode = true; }
-        _writer.Write(common); _writer.Write(suffix.Length); _writer.Write(suffix); _previousPath = path;
+        _writer.Write(common); _writer.Write(rawUtf16 ? -suffix.Length : suffix.Length); _writer.Write(suffix); _previousPath = path;
         _writer.Write(bytes); _writer.Write(modified.ToFileTime()); _writer.Write((uint)attributes);
         _writtenBytes += suffix.Length + 28;
         _records++; if ((attributes & FileAttributes.Directory) == 0) { Count++; Bytes = checked(Bytes + bytes); }

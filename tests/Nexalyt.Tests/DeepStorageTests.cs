@@ -54,6 +54,10 @@ public sealed class DeepStorageTests
         index.Append(root + "\\after-query.dat", 3, now, 0);
         var appended = await index.QueryAsync("after-query.dat", "Tất cả", "files", 0, null, CancellationToken.None);
         Assert.AreEqual(3L, appended.Files.Single().Bytes);
+        var unusual = root + "\\exact-" + '\uD800' + ".dat";
+        index.Append(unusual, 7, now, 0);
+        var exact = await index.QueryAsync("exact-", "Tất cả", "files", 0, null, CancellationToken.None);
+        Assert.AreEqual(unusual, exact.Files.Single().Path);
     }
 
     [TestMethod]
