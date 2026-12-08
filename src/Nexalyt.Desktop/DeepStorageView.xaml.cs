@@ -372,6 +372,13 @@ public partial class DeepStorageView : UserControl
         var useTree = _storageFilter == "tree" && _model.DeepSearch.Length == 0 && _model.DeepCategory == "Tất cả" && !_model.DeepRunning && _model.DeepVisualSnapshot is not null;
         StorageTree.Visibility = useTree ? Visibility.Visible : Visibility.Collapsed;
         DeepStorageViewTable1.Visibility = useTree ? Visibility.Collapsed : Visibility.Visible;
+        if (useTree)
+        {
+            var focused = StorageTree.SelectedItem as StorageTreeRow;
+            StorageItemReason.Text = focused?.Entry?.Reason ?? "Chọn tệp hoặc thư mục để xem trước.";
+            CopyStorageButton.IsEnabled = focused?.Entry is not null;
+            CopyStorageButton.Visibility = focused?.Entry is not null ? Visibility.Visible : Visibility.Collapsed;
+        }
         StoragePageBar.Visibility = useTree ? Visibility.Collapsed : Visibility.Visible;
         ContinueStorageButton.Visibility = _model.CanDeepContinue ? Visibility.Visible : Visibility.Collapsed;
         var before = (DeepStorageViewTable1.SelectedItem as StorageDisplayRow)?.Path;
