@@ -1,5 +1,21 @@
 # Nexalyt status
 
+## Storage assessment glyph fix and stronger role colors · 08/12/2026
+
+Owner rc.20 screenshots expose a File View template bug: Geometry-valued icon
+converter was bound to TextBlock.Text with Segoe Fluent Icons. Its serialized path
+rendered as missing-glyph boxes and displaced the real label. Replace it with a
+fixed-size vector Path and a separate Segoe UI label/grid column. Both tree/file
+badges use green(Recommended),blue(Safe),amber(Review),violet(Protected), subtle
+background/border, a color rail and semibold labels; width148. Role-colored map
+and legend use the same hue meanings. Categories, eligibility, filters and delete
+executors are unchanged; Temp remains a candidate, not a guarantee of junk.
+New supplied-data WPF test instantiates the real File View template for all four
+categories, asserts one geometry Path/readable Vietnamese/font/reason tooltip and
+bounds, and captures a PNG. Focused30/30 passed; no real scan/deletion/Windows
+settings. UI-only scope: the prior1568 full core gate is a baseline, not a new full
+run for this render-only fix. Fresh rc.21 publish/local update pending.
+
 ## Installed rc.20 storage filter verification · 08/12/2026
 
 Current installed UI:1.0.1-rc.20+9178b7d0c45489b3e4924c89e5c7b4cf5031eb41.

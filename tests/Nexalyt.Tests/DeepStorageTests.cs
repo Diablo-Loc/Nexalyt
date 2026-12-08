@@ -8,6 +8,46 @@ namespace Nexalyt.Tests;
 [DoNotParallelize]
 public sealed class DeepStorageTests
 {
+    private static readonly string[] BadgeCategories = ["Recommended", "Safe", "Review", "Protected"];
+    [STATestMethod]
+    public void FileAssessmentBadgesRenderGeometryAndReadableVietnameseSeparately()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var now = DateTimeOffset.UtcNow;
+        var entries = BadgeCategories.Select((category, i) => new StorageEntry(@"C:\Supplied\file" + i + ".tmp", false, 100, now, new(category, "Supplied badge reason", category != "Protected"))).ToArray();
+        var snapshot = new StorageScanResult(now, [@"C:\Supplied"], entries, [], 4, 4, 400, 0, false, false, "", TimeSpan.Zero, []);
+        typeof(MaintenanceViewModel).GetField("_deepResult", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, snapshot);
+        var view = new DeepStorageView(model, () => []);
+        ((System.Windows.Controls.RadioButton)view.FindName("StorageFilesMode")).IsChecked = true;
+        var window = new System.Windows.Window { Content = view, Width = 1200, Height = 800 };
+        static IEnumerable<System.Windows.DependencyObject> Visuals(System.Windows.DependencyObject root)
+        {
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            { var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i); yield return child; foreach (var descendant in Visuals(child)) { yield return descendant; } }
+        }
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            var table = (System.Windows.Controls.DataGrid)view.FindName("DeepStorageViewTable1");
+            foreach (var item in table.Items.Cast<StorageDisplayRow>())
+            {
+                var cell = table.Columns[4].GetCellContent(item)!;
+                Assert.IsNotNull(cell);
+                var visuals = Visuals(cell).ToArray();
+                Assert.AreEqual(1, visuals.OfType<System.Windows.Shapes.Path>().Count(path => path.Data is not null), "Icons must be vector paths, never geometry converted into icon-font text.");
+                var label = visuals.OfType<System.Windows.Controls.TextBlock>().Single();
+                Assert.AreEqual(StorageCategoryConverter.Label(item.Category), label.Text);
+                Assert.AreEqual("Segoe UI", label.FontFamily.Source);
+                Assert.AreEqual("Supplied badge reason", label.ToolTip);
+                Assert.IsTrue(label.ActualWidth > 30); Assert.IsTrue(label.ActualWidth < cell.ActualWidth);
+            }
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)view.ActualWidth, (int)view.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); bitmap.Render(view);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            var picture = Path.Combine(Path.GetTempPath(), "Nexalyt-AssessmentBadges-" + Guid.NewGuid().ToString("N") + ".png");
+            using var output = new FileStream(picture, FileMode.CreateNew, FileAccess.Write); encoder.Save(output); Console.WriteLine("Supplied-data badge capture: " + picture);
+        }
+        finally { window.Content = null; window.Close(); }
+    }
     [TestMethod]
     public void PolicyContainmentOptimizationPreservesExactBoundarySemantics()
     {

@@ -114,7 +114,7 @@ internal static class StorageAppearance
     internal static string MapColor(StorageEntry? entry, int mode, long scopeBytes)
     {
         if (entry is null) { return "#34485D"; }
-        if (mode == 2) { return entry.Category switch { "Protected" => "#665F79", "Recommended" => "#348875", "Safe" => "#417F92", _ => "#8C7246" }; }
+        if (mode == 2) { return entry.Category switch { "Protected" => "#8169B8", "Recommended" => "#388B66", "Safe" => "#3E7FA8", _ => "#A7833F" }; }
         if (mode == 1)
         {
             var share = scopeBytes > 0 ? (double)entry.Bytes / scopeBytes : 0;

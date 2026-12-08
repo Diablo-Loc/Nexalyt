@@ -54,7 +54,7 @@ public partial class DeepStorageView : UserControl
         StoragePopupFolder.Visibility = width < 620 ? Visibility.Visible : Visibility.Collapsed;
         Resources["Storage.SizeWidth"] = new GridLength(width < 520 ? 84 : 100);
         Resources["Storage.ShareWidth"] = new GridLength(width < 680 ? 0 : 115);
-        Resources["Storage.AssessmentWidth"] = new GridLength(StorageAssessmentToggle.IsChecked == true && width >= 520 ? 128 : 0);
+        Resources["Storage.AssessmentWidth"] = new GridLength(StorageAssessmentToggle.IsChecked == true && width >= 520 ? 148 : 0);
         var stacked = width < 420;
         Grid.SetRow(StorageSelectionActions, stacked ? 1 : 0); Grid.SetColumn(StorageSelectionActions, stacked ? 0 : 1);
         Grid.SetColumnSpan(StorageSelectionActions, stacked ? 2 : 1);
@@ -287,7 +287,7 @@ public partial class DeepStorageView : UserControl
             (string Label, string Color)[] legend = _storageColorMode switch
             {
                 1 => [("Lớn hơn", "#AB6756"), ("Nhỏ hơn", "#466E93")],
-                2 => [("Tự xem xét", "#8C7246"), ("Ứng viên Temp", "#348875"), ("Giữ lại", "#665F79"), ("Nhóm nhiều tệp", "#566B7C")],
+                2 => [("Tự xem xét", "#A7833F"), ("Ứng viên Temp", "#388B66"), ("Temp cần xem", "#3E7FA8"), ("Giữ lại", "#8169B8"), ("Nhóm nhiều tệp", "#566B7C")],
                 _ => [("Tệp nén", "#4676BB"), ("Ảnh", "#368D7C"), ("Ảnh đĩa", "#A47549"), ("Video", "#A05994"), ("Khác", "#536B8F")]
             };
             if (_storageColorMode == 0 && _model.DeepMapNodes.Count > 0)
@@ -532,8 +532,9 @@ public sealed class StorageCategoryConverter : IValueConverter
     public bool Labels { get; set; }
     public bool Icons { get; set; }
     public bool Backgrounds { get; set; }
+    public bool Borders { get; set; }
     internal static string Label(string category) => category switch { "Protected" => "Giữ lại", "Recommended" => "Ứng viên Temp", "Safe" => "Temp cần xem", "Context" => "Chưa đo tổng", _ => "Tự xem xét" };
-    internal static Brush Brush(string category) => StorageAppearance.Brush(category switch { "Protected" => "#ACB4C6", "Recommended" => "#70CFAC", "Safe" => "#7CBFD3", "Context" => "#91A5BB", _ => "#A8C8E4" });
+    internal static Brush Brush(string category) => StorageAppearance.Brush(category switch { "Protected" => "#C0A6F5", "Recommended" => "#70D8A7", "Safe" => "#72C5F4", "Context" => "#91A5BB", _ => "#F1C774" });
     internal static Geometry Symbol(string category) => Geometry.Parse(category switch
     {
         "Protected" => "M4,7 V4 A4,4 0 0 1 12,4 V7 M2,7 H14 V15 H2 Z M8,10 V12",
@@ -547,8 +548,8 @@ public sealed class StorageCategoryConverter : IValueConverter
         var category = value as string ?? "Context";
         if (Icons) { return Symbol(category); } if (Labels) { return Label(category); }
         var brush = Brush(category);
-        if (!Backgrounds || brush is not SolidColorBrush solid) { return brush; }
-        var color = solid.Color; color.A = 24; var background = new SolidColorBrush(color); background.Freeze(); return background;
+        if ((!Backgrounds && !Borders) || brush is not SolidColorBrush solid) { return brush; }
+        var color = solid.Color; color.A = Borders ? (byte)80 : (byte)36; var background = new SolidColorBrush(color); background.Freeze(); return background;
     }
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
