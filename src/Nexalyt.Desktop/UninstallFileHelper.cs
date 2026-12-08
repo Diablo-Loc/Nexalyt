@@ -42,7 +42,9 @@ internal static class UninstallFileHelper
         using var identity = WindowsIdentity.GetCurrent();
         var paths = selected.Select(row => row.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return new(operation, identity.User!.Value, plan?.At ?? DateTimeOffset.UtcNow, baseline.App, baseline.DataRoots.ToArray(),
-            baseline.Before?.Files.Where(row => paths.Contains(row.Path)).Select(Evidence).ToArray() ?? [], selected.Select(Evidence).ToArray(), plan?.Targets.ToArray() ?? [], null);
+            baseline.Before?.Files is UninstallEvidenceIndex index
+                ? selected.Where(row => index.Matches(row.Path, row.Bytes, row.Modified)).Select(Evidence).ToArray()
+                : baseline.Before?.Files.Where(row => paths.Contains(row.Path)).Select(Evidence).ToArray() ?? [], selected.Select(Evidence).ToArray(), plan?.Targets.ToArray() ?? [], null);
     }
     internal static bool NeedsAdministrator(IEnumerable<StorageEntry> selected)
     {

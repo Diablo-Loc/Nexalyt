@@ -1,5 +1,42 @@
 # Nexalyt — current progress
 
+## Full Win32 residue evidence · 08/12/2026
+
+Owner authorizes backend full-file evidence, private fixtures only; no UI redesign,
+real application uninstallation, user-data deletion, Windows changes or deployment.
+Replaced the largest4,096 Win32 sample with an encrypted disk-backed complete observed
+file inventory before and after uninstall. Existing scanner streams every file into
+AES-GCM authenticated metadata rows; fixed on-disk hash chains/ordinal offsets keep
+path inventories out of RAM. Raw UTF-16 name units preserved. Private held-relative
+CreateNew NTFS metadata uses existing Cleaner APIs and current-user/SYSTEM/Admin ACLs;
+no native declarations/dependencies added, old permissions never repaired. Checkpoint
+v2 binds index IDs, key, counts, source coverage and both digests inside existing DPAPI
+journal. Restart verifies the newest complete index; missing/corrupt evidence rejects,
+never silently falls back. Legacy v1 sampled checkpoints remain readable and labelled.
+Scans continue traversal across cooperative30min/10million-entry slices until complete
+or cancellation; disk quota512MiB/index,2GiB/store,4096 metadata-file store entries and
+64MiB initial/32MiB ongoing free reserve remain safety bounds, not a largest-file cut.
+Quota/write/cancel failures preserve uncommitted metadata and cannot seal as complete.
+Permission/link/offline/depth/path gaps are explicit partial coverage, never 'all clean'.
+Existing file safeguards/registry checks/40-file consent and backup budget unchanged.
+Selected administrator requests carry only matched selected facts, not a whole index.
+Existing grid consumes lazy IList with128-row cache and <=40 retained selections;
+initial view realization stays lazy and preserves existing WPF sorting/filter/group capabilities.
+Explicit WPF sorting can materialize its view; UI sorting optimization is outside this backend phase.
+Successful current-instance transient result indexes retire on replacement/close via exact held
+private leaves plus digest/default-stream checks; persisted baselines, failures, altered metadata
+and application files are retained. No layout/style
+changes. Existing status/coverage text now describes complete observed files accurately.
+Focused67 cases passed (final targeted slice), including5,002 real owned fixture files,
+smallest/zero-byte residue, restart, changed/new files, corruption/missing newest index,
+selection retention, unchanged WPF capabilities, quota/cancel, raw UTF-16 and exact transient
+retirement/corruption preservation. Final safe ReleaseReview1621/1621,0failed/0skipped;
+build0warnings/errors,3m7s tests;465-source preflight,42boundary+ordinary,8lifecycle,
+21website assets,27packaging passed. Installed rc.22 unchanged; no real application
+uninstallation, user-data deletion or Windows setting change. No universal Revo parity, atomic filesystem snapshot or '100% clean' claim.
+Evidence:artifacts/uninstaller-full-index-20261208-01/full-index-complete-focused.trx,
+full-index-final-safe-1621.trx and verification.json; prior gate evidence retained.
+
 ## Current-user Store uninstaller implementation · 08/12/2026
 
 Owner selected Win32/MSI plus Microsoft Store, backend before UI; Revo's public

@@ -2,6 +2,8 @@
   "schemaVersion": 1,
   "purpose": "Reviewed source-only allowlist; no runtime authorization",
   "files": [
+    "src/Nexalyt.Desktop/UninstallEvidenceIndex.cs",
+    "tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs",
     "src/Nexalyt.Desktop/UninstallStore.cs",
     "tests/Nexalyt.Tests/UninstallStoreTests.cs",
     "tests/Nexalyt.Tests/WinUtilEmbeddingFixture.ps1",

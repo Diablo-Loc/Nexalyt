@@ -41,7 +41,9 @@ public sealed class DeepRegistryTests
         {
             var file = Path.Combine(root, "owned.dat"); File.WriteAllText(file, "control");
             var app = new InstalledApplication("Owned fixture", "1", "Fixture", "Supplied") { EntryId = "owned", InstallLocation = root };
-            var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            var evidence = SafeCleanerTests.CreateFixture();
+            UninstallBaseline before;
+            try { before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence); } finally { SafeCleanerTests.RemoveFixture(evidence); }
             var target = new AppRegistration("Owned reference", file, RegistryHive.CurrentUser, RegistryView.Registry64, "", new string('A', 64))
             { DeepKey = @"Software\OwnedVendor\OwnedApp", ValueName = "InstallFile", RawValue = file };
             Assert.IsFalse(DeepRegistry.Eligible(target, target, before, true, true));

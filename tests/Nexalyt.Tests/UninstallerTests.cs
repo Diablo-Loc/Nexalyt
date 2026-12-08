@@ -7,6 +7,14 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class UninstallerTests
 {
+    private readonly List<string> _indexFixtures = [];
+    private Task<UninstallBaseline> PrepareFullAsync(IReadOnlyList<AppRegistration> registrations, InstalledApplication app, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null, IReadOnlyList<string>? dataRoots = null)
+    {
+        var evidence = SafeCleanerTests.CreateFixture(); _indexFixtures.Add(evidence);
+        return UninstallAnalysis.PrepareCoreAsync(registrations, app, apps, token, progress, dataRoots, evidence);
+    }
+    [TestCleanup]
+    public void RemoveOwnedIndexes() { foreach (var root in _indexFixtures) { SafeCleanerTests.RemoveFixture(root); } }
     [STATestMethod]
     [DoNotParallelize]
     [DataRow("normal")]
@@ -94,7 +102,7 @@ public sealed class UninstallerTests
         {
             var file = Path.Combine(data, "settings.json"); File.WriteAllText(file, "owned settings");
             var app = App(root);
-            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, dataRoots: [data]);
+            var baseline = await PrepareFullAsync([], app, [app], CancellationToken.None, dataRoots: [data]);
             UninstallCheckpoints.Save(baseline, ledger); var loaded = UninstallCheckpoints.Load(ledger)!;
             CollectionAssert.AreEqual(new[] { data }, loaded.DataRoots.ToArray());
             var review = await UninstallAnalysis.ReviewCoreAsync(true, loaded, [], CancellationToken.None);
@@ -120,7 +128,7 @@ public sealed class UninstallerTests
         try
         {
             var app = App(root);
-            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            var baseline = await PrepareFullAsync([], app, [app], CancellationToken.None);
             UninstallCheckpoints.Save(baseline, ledger);
             var oldFiles = Directory.GetFiles(ledger, "*.nxmaint").ToHashSet(StringComparer.OrdinalIgnoreCase);
             var files = Enumerable.Range(0, 1500).Select(i => new StorageEntry(Path.Combine(root, "data-" + i + "-" + new string('x', 90) + ".bin"), false, i, baseline.At, new("Review", "fixture", true))).ToArray();
@@ -156,7 +164,7 @@ public sealed class UninstallerTests
         try
         {
             var file = Path.Combine(fixture, "owned.dat"); File.WriteAllBytes(file, [1, 2, 3]);
-            var app = App(fixture); var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            var app = App(fixture); var before = await PrepareFullAsync([], app, [app], CancellationToken.None);
             UninstallCheckpoints.Save(before, ledger);
             var loaded = UninstallCheckpoints.Load(ledger); Assert.IsNotNull(loaded);
             Assert.AreEqual(before.App, loaded.App); Assert.AreEqual(before.At, loaded.At);
@@ -189,7 +197,7 @@ public sealed class UninstallerTests
         try
         {
             File.WriteAllText(Path.Combine(fixture, "owned.dat"), "owned");
-            var app = App(fixture); var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            var app = App(fixture); var baseline = await PrepareFullAsync([], app, [app], CancellationToken.None);
             UninstallCheckpoints.Save(baseline, ledger); Assert.IsNotNull(UninstallCheckpoints.Load(ledger));
             var id = Guid.NewGuid();
             using (var journal = new MaintenanceJournal(ledger, id, UninstallCheckpoints.Action, new string('A', 64)))
@@ -210,7 +218,7 @@ public sealed class UninstallerTests
         try
         {
             var file = Path.Combine(root, "owned.dat"); File.WriteAllBytes(file, [1, 2, 3]);
-            var app = App(root); var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            var app = App(root); var before = await PrepareFullAsync([], app, [app], CancellationToken.None);
             var installed = await UninstallAnalysis.ReviewCoreAsync(true, before, [app], CancellationToken.None);
             Assert.IsFalse(installed.RegistrationMissing); Assert.IsFalse(installed.Files.Single().CanSelect); Assert.IsTrue(File.Exists(file));
             var removed = await UninstallAnalysis.ReviewCoreAsync(true, before, [], CancellationToken.None);
@@ -229,7 +237,7 @@ public sealed class UninstallerTests
         try
         {
             File.WriteAllBytes(Path.Combine(root, "owned.dat"), [3]); var app = App(root);
-            var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            var before = await PrepareFullAsync([], app, [app], CancellationToken.None);
             var overlap = App(Path.Combine(root, "shared"), "other");
             Assert.IsFalse(UninstallAnalysis.Exclusive(app, [overlap]));
             var shared = await UninstallAnalysis.ReviewCoreAsync(true, before, [overlap], CancellationToken.None); Assert.IsFalse(shared.Files.Single().CanSelect);
@@ -239,7 +247,7 @@ public sealed class UninstallerTests
             var later = await UninstallAnalysis.ReviewCoreAsync(true, before with { At = DateTimeOffset.UtcNow.AddMinutes(-31) }, [], CancellationToken.None);
             Assert.IsTrue(later.Files.Single().CanSelect, "A fresh review must be available after a slow vendor uninstall.");
             using var stop = new CancellationTokenSource(); stop.Cancel();
-            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => UninstallAnalysis.PrepareCoreAsync([], app, [app], stop.Token));
+            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => PrepareFullAsync([], app, [app], stop.Token));
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
@@ -320,7 +328,7 @@ public sealed class UninstallerTests
         try
         {
             var app = App(root); var gap = new AppRegistration("Source depth limit · not a residue", "");
-            var before = await UninstallAnalysis.PrepareCoreAsync([gap], app, [app], CancellationToken.None);
+            var before = await PrepareFullAsync([gap], app, [app], CancellationToken.None);
             var after = await UninstallAnalysis.ReviewCoreAsync(true, before, [], CancellationToken.None);
             Assert.AreEqual(1, before.Registrations.Count); Assert.AreEqual(0, after.Registrations.Count);
             Assert.AreEqual("Source depth limit · not a residue", before.Registrations[0].Key);
