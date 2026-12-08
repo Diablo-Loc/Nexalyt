@@ -65,7 +65,7 @@
               <DataGridTemplateColumn Header="" Width="40"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding Selected,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
               <DataGridTextColumn Header="Tệp" Binding="{Binding Path}" Width="*" MinWidth="140" IsReadOnly="True"/>
               <DataGridTextColumn Header="Dung lượng" Binding="{Binding Size}" Width="110" IsReadOnly="True"/>
-              <DataGridTextColumn Header="Thao tác" Binding="{Binding ActionHint}" Width="155" IsReadOnly="True"/><DataGridTextColumn Header="Bằng chứng" Binding="{Binding Reason}" Width="*" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Thao tác &amp; bằng chứng" Binding="{Binding ActionDetails}" Width="*" IsReadOnly="True"/>
             </DataGrid.Columns></DataGrid>
             <TextBlock Text="Chưa có tệp phần dư được xác nhận" Foreground="#88A8BE" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="16,40,16,0" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding UninstallFiles.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
             <Button Grid.Row="1" Content="Xem trước &amp; dọn tệp…" Click="Preview" IsEnabled="{Binding CanUninstallDelete}" Style="{DynamicResource ExpertPrimary}" HorizontalAlignment="Right" Margin="0,10,0,0"/>

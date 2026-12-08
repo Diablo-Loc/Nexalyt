@@ -16,6 +16,7 @@ internal sealed class StorageEntry(string path, bool directory, long bytes, Date
     public string Size => MaintenanceInspection.Size(Bytes);
     public string Category => Assessment.Category;
     public string ActionHint => Directory ? "Xem tệp bên trong" : CanSelect ? "Chọn → xem trước" : "Giữ lại · xem lý do";
+    public string ActionDetails => ActionHint + " · " + Reason;
     public string Reason => Assessment.Reason + (Partial ? " Tổng thư mục chưa đầy đủ." : "");
     internal StorageAssessment Assessment { get; } = assessment;
     public bool Partial { get; } = partial;

@@ -8,7 +8,7 @@ namespace Nexalyt.Desktop;
 // fixtures created for this trial can enter the real application executors.
 internal static class AdvancedFilesTrial
 {
-    internal const string Id = "9e82b13fe6f84d2d85bf8114afc09217";
+    internal const string Id = "76b09fc96bcd44b59a3178f8285f691e";
     internal static async Task RunAsync(string id)
     {
         if (id != Id) { throw new IOException("OwnedFilesTrialScopeRejected"); }
