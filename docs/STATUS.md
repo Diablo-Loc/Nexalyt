@@ -27,6 +27,13 @@ machine. No removal request, real app uninstall or Windows setting change.
 Full safe verification and local candidate update are recorded in
 artifacts/uninstaller-display-20261208. This is not universal icon/locale/DPI
 coverage or qualification of third-party uninstallers. No push/tag/release.
+Installed follow-up: rc.24 from source 37a25c89ad8e3582ba585dbc77df1f974fede6df;
+all 520 installed manifest entries hash-verified. Installed UI DLL SHA256:
+64CDD22C87E7C0A030D78FC12CF3FC979EE7E2D58A8005DE928C97A6BF4A721F.
+Opened the exact installed app and maximized the Uninstaller: 402 default apps
+(367 Desktop + 35 Store), friendly Acer Store name/publisher with real icon,
+Desktop/Store badges, and one History action observed. No uninstall, residue
+cleanup or Windows setting action. Left the installed tab open for owner review.
 ## Revo-style uninstaller UI and bounded background lists · 08/12/2026
 
 Owner approved the list/inspector mockup and post-uninstall wizard. Removed the
