@@ -131,14 +131,16 @@ function Assert-NexalytNativeSource {
     # verification with existing DeleteHeld; persisted baselines and failed/corrupt metadata stay intact.
     # Existing held-relative Cleaner/DPAPI journal authority; selected helper facts remain <=40.
     # 08Dec approved Revo-style UI: background page reader <=200 rows; unchanged encrypted metadata, selection cap and deletion authority.
+    # Store presentation: optional protected StartLayout names and Appx manifest PNG assets; bounded managed decoding only.
+    # Raw package fields/flags still control every removal; decoration never grants authority. No new native binding.
     $repairStartupPins = @{
         'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = '389FCF9F5F23EBF2F6A3440A9F8B3EE97F2D9D3C52AFADA133FCC602EAB899EC'
         'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = 'F73A51BC4C1FEC1DDDA6F8CF26DC0911D08A1595BB9B90B1541A839D60F7376A'
-        'src/Nexalyt.Desktop/UninstallStore.cs' = '88BF2C6CD12B41D65675BA68436C3172BDDAD9495B463D3C47019215B2563E05'
-        'tests/Nexalyt.Tests/UninstallStoreTests.cs' = '78601F56903CA18D427BFC860CFD14D8C5E188BEF9224520FC06B3AF5EF56707'
+        'src/Nexalyt.Desktop/UninstallStore.cs' = '0AFE7E5863745C419AF0C9E19CAB084C16A72A7A38A5869C0E11AC39A77D128F'
+        'tests/Nexalyt.Tests/UninstallStoreTests.cs' = '9D3544A3053610F804D1D29D4B0970069128A8FFE05BF2756E57845A2C7349C5'
         'src/Nexalyt.Desktop/UninstallFileHelper.cs' = '5ACCAB9D05DBF755A1A801A227BDE27911348FCD23C81444BB8598802D9DD6EE'
-        'src/Nexalyt.Desktop/ApplicationIcons.cs' = '6CDC8100051FA271A175061196665E6E52D51BEB8F38042C9F8D223975E9F63D'
-        'src/Nexalyt.Desktop/UninstallLaunch.cs' = '4C285067E8CBB4114227EE3E6C9DAD19421589EFE09EA2E747B60CA35729A7ED'
+        'src/Nexalyt.Desktop/ApplicationIcons.cs' = 'F7A7980DE4D2156436CBFAE3D54D0E9113A22ABFBDD6786088C862F5441D0A92'
+        'src/Nexalyt.Desktop/UninstallLaunch.cs' = '98402A427795CEEBB36BA28AA80F8AB100CCE7D924553828ED125284AC019FA8'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '2B8A212E1A9D08592D7D93C266A096EFC076861111F63326C5318ADB375C5F7E'
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '2F23B38E676234B4E47951A7FD92CF8E6E1E1AC5FA0FEB06297CD31509DABBDD'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '815F87D67DF5A8B53F7BE081E4AA2D589C227522610896B543A506857DEDB5F2'
@@ -150,7 +152,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '3214A525B8A39CCCFF8137B7D80CF044350C4A7EFD2CE29979B6EDDD2129E1E0'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = '6191A56F701220343768030B2404337B8DF7B823392370F8AA15EC00F1FF048C'
-        'src/Nexalyt.Desktop/StartupManager.cs' = '1189D1CE1F08A58F948ADF94A622513A581DBEF5DC463E7A95AE5274F08FB5AD'
+        'src/Nexalyt.Desktop/StartupManager.cs' = 'C59B4EBF86689C9364B970A0801BCB86BE493D323518D464944B62712251D6D9'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
     }
     if ($repairStartupPins.ContainsKey($RelativePath)) {

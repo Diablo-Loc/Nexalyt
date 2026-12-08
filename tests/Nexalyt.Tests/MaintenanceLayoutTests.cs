@@ -372,6 +372,18 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
+    public void UninstallerHidesCrossModuleShortcutsAndKeepsOneLocalHistoryAction()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var host = new DeepStorageView(model);
+        host.ShowTool(1); host.Measure(new Size(1100, 700)); host.Arrange(new Rect(new Size(1100, 700))); host.UpdateLayout();
+        Assert.AreEqual(Visibility.Collapsed, ((WrapPanel)host.FindName("ExpertHeaderActions")).Visibility);
+        var view = (UninstallerView)((ContentControl)host.FindName("UninstallerHost")).Content;
+        Assert.AreEqual("Lịch sử", ((Button)view.FindName("RecoveryButton")).Content);
+        Assert.AreEqual(Visibility.Collapsed, ((System.Windows.Controls.Primitives.Popup)view.FindName("RecoveryPopup")).IsOpen ? Visibility.Visible : Visibility.Collapsed);
+    }
+
+    [STATestMethod]
     public void UninstallerSuppliedDataRendersMainAndPostUninstallWithoutLaunchingAnApplication()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();

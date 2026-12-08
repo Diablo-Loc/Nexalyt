@@ -7,6 +7,28 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class ApplicationIconTests
 {
+    [STATestMethod]
+    public void StorePngUsesQualifiedLocalAssetsAndRejectsOversizeOrOutsidePackagePaths()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var asset = Path.Combine(root, "App.targetsize-48_altform-unplated.png");
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(ApplicationIcons.Decode(ApplicationIcons.SingleIcon(OwnedIcon()))));
+            using (var output = File.Create(asset)) { encoder.Save(output); }
+            var package = new StorePackage("Fixture.App", "Fixture.App_1.0.0.0_x64__abcdefghijklm", "Fixture.App_abcdefghijklm", "1.0.0.0", "CN=Fixture", root, false, false, false, false, "Store");
+            var app = UninstallStore.Decorate(package, new(package.Family, "Fixture", "Fixture", "App.png"));
+            var source = ApplicationIcons.Source(app); Assert.IsNotNull(source); Assert.IsTrue(source.Raster);
+            var bitmap = ApplicationIcons.Read(source, CancellationToken.None); Assert.IsNotNull(bitmap); Assert.IsTrue(bitmap.IsFrozen); Assert.IsTrue(bitmap.PixelWidth <= 48);
+            Assert.IsNull(ApplicationIcons.Source(app with { DisplayIcon = @"C:\Outside\App.png" }));
+            Assert.IsNull(ApplicationIcons.Source(app with { Store = null }));
+            var oversized = File.ReadAllBytes(asset); BinaryPrimitives.WriteUInt32BigEndian(oversized.AsSpan(16, 4), 65535);
+            Assert.ThrowsExactly<InvalidDataException>(() => ApplicationIcons.DecodePng(oversized));
+            Assert.IsNull(ApplicationIcons.Optional(() => ApplicationIcons.DecodePng([1, 2, 3])));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
     private static byte[] OwnedIcon() => File.ReadAllBytes(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/Assets/Nexalyt.ico"));
     [STATestMethod]
     public void ViewIconWorkerContainsParserAndCodecFailuresAndCanReadAgain()

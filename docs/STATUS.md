@@ -1,5 +1,32 @@
 # Nexalyt status
 
+## Uninstaller display cleanup · 08/12/2026
+
+Owner requests the approved simple list/inspector UI, friendly Store names and
+real package icons. The Uninstaller alone hides the outer cross-module shortcut
+tiles, keeps one local History action, and moves checkpoint continuation into
+that menu. Inactive scan cancellation is hidden. Type badges say Desktop/Store;
+raw registry views, package IDs and publisher DNs remain technical details.
+Default app queries exclude protected Store components; these stay inspectable
+under the explicit system-component filter with unchanged removal guards.
+
+Optional current-user StartLayout names and existing Appx manifests supply
+presentation metadata separately from canonical package identity/flags. Bundled
+logos resolve from a fresh same-family main-package observation; that asset root
+is decoration only and never grants residue deletion. No indirect resource/code
+execution, Shell/COM/native binding or new dependency. PNG paths are contained,
+local/non-reparse; qualified variants are bounded, compressed payload <=512KiB,
+square dimensions <=512, frozen decoded thumbnails <=48px. Failed decoration
+keeps a neutral app glyph. Stable package removal still rechecks raw identity and
+flags; friendly text is retained only for the consent/journal label.
+
+Full safe ReleaseReview: 1628/1628 passed, zero skipped. Final focused follow-up: 37/37 passed, including raw inventory without presentation work. A separate read-only fixed List query
+observed 75 packages, 33 Start-friendly names and 75 logo declarations. The actual
+bounded managed reader decoded icons for all 35 removable Store apps on this
+machine. No removal request, real app uninstall or Windows setting change.
+Full safe verification and local candidate update are recorded in
+artifacts/uninstaller-display-20261208. This is not universal icon/locale/DPI
+coverage or qualification of third-party uninstallers. No push/tag/release.
 ## Revo-style uninstaller UI and bounded background lists · 08/12/2026
 
 Owner approved the list/inspector mockup and post-uninstall wizard. Removed the

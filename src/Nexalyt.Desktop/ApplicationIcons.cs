@@ -5,7 +5,7 @@ using System.Windows.Media.Imaging;
 
 namespace Nexalyt.Desktop;
 
-internal sealed record ApplicationIconSource(string Path, int Index);
+internal sealed record ApplicationIconSource(string Path, int Index, bool Raster = false);
 
 // Decorative data only: fixed local registered paths, no LoadLibrary/Shell/COM/process/shortcut execution.
 // Never use an icon as publisher, installation, action-target or security evidence.
@@ -28,8 +28,11 @@ internal static class ApplicationIcons
         value = value.Trim('"');
         if (value.Length > 2048 || index is < -65535 or > 1023 || value.Any(char.IsControl) || value.Contains('~') || !System.IO.Path.IsPathFullyQualified(value) ||
             value.StartsWith(@"\\", StringComparison.Ordinal) || value[2..].Contains(':') || !string.Equals(System.IO.Path.GetFullPath(value), value, StringComparison.OrdinalIgnoreCase) ||
-            System.IO.Path.GetExtension(value).ToLowerInvariant() is not (".exe" or ".dll" or ".ico")) { return null; }
-        return new(value, index);
+            System.IO.Path.GetExtension(value).ToLowerInvariant() is not (".exe" or ".dll" or ".ico" or ".png")) { return null; }
+        var raster = System.IO.Path.GetExtension(value).Equals(".png", StringComparison.OrdinalIgnoreCase);
+        if (raster && (index != 0 || item is not InstalledApplication { Store: not null } storeApp ||
+            !value.StartsWith(System.IO.Path.TrimEndingDirectorySeparator(storeApp.IconRoot.Length > 0 ? storeApp.IconRoot : storeApp.Store.Location) + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) { return null; }
+        return new(value, index, raster);
     }
     internal static BitmapSource? Read(ApplicationIconSource source, CancellationToken token)
         => Optional(() => ReadCore(source, token));
@@ -47,13 +50,19 @@ internal static class ApplicationIcons
     private static BitmapSource? ReadCore(ApplicationIconSource source, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (Source(new InstalledApplication("", "", "", "") { DisplayIcon = '"' + source.Path + "\"," + source.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) }) != source) { return null; }
+        if (!source.Raster && Source(new InstalledApplication("", "", "", "") { DisplayIcon = '"' + source.Path + "\"," + source.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) }) != source) { return null; }
+        var iconPath = source.Raster ? RasterPath(source.Path) : source.Path;
         if (new DriveInfo(System.IO.Path.GetPathRoot(source.Path)!).DriveType != DriveType.Fixed) { return null; }
-        for (var path = source.Path; !string.IsNullOrEmpty(path); path = System.IO.Path.GetDirectoryName(path))
+        for (var path = iconPath; !string.IsNullOrEmpty(path); path = System.IO.Path.GetDirectoryName(path))
         { if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) { return null; } }
-        using var file = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var file = new FileStream(iconPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         if (file.Length is < 6 or > 536870912) { return null; }
         byte[] ico;
+        if (source.Raster)
+        {
+            if (file.Length > MaximumImageBytes) { return null; }
+            var png = new byte[(int)file.Length]; file.ReadExactly(png); token.ThrowIfCancellationRequested(); return DecodePng(png);
+        }
         if (System.IO.Path.GetExtension(source.Path).Equals(".ico", StringComparison.OrdinalIgnoreCase))
         {
             if (source.Index != 0 || file.Length > MaximumImageBytes) { return null; }
@@ -61,6 +70,31 @@ internal static class ApplicationIcons
         }
         else { ico = FromPortableExecutable(file, source.Index, token); }
         token.ThrowIfCancellationRequested(); return Decode(ico);
+    }
+    private static string RasterPath(string path)
+    {
+        if (!System.IO.Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || path[2..].Contains(':') ||
+            path.Contains('~') || path != System.IO.Path.GetFullPath(path) || !System.IO.Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase)) { throw new InvalidDataException("IconPathRejected"); }
+        var parent = System.IO.Path.GetDirectoryName(path)!;
+        for (var part = parent; !string.IsNullOrEmpty(part); part = System.IO.Path.GetDirectoryName(part))
+        { if ((File.GetAttributes(part) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) { throw new InvalidDataException("IconParentRejected"); } }
+        if (File.Exists(path)) { return path; }
+        var stem = System.IO.Path.GetFileNameWithoutExtension(path);
+        var preferred = new[] { ".targetsize-48_altform-unplated", ".targetsize-48", ".targetsize-64_altform-unplated", ".targetsize-64", ".scale-100", ".scale-125", ".scale-150", ".scale-200" };
+        foreach (var suffix in preferred)
+        { var candidate = System.IO.Path.Combine(parent, stem + suffix + ".png"); if (File.Exists(candidate)) { return candidate; } }
+        return Directory.EnumerateFiles(parent).Take(64).FirstOrDefault(p => System.IO.Path.GetFileName(p).StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase) && p.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) ?? path;
+    }
+    internal static BitmapSource DecodePng(byte[] png)
+    {
+        if (png.Length is < 33 or > MaximumImageBytes || !png.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) ||
+            BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(8, 4)) != 13 || !png.AsSpan(12, 4).SequenceEqual("IHDR"u8)) { throw new InvalidDataException("IconPngRejected"); }
+        var width = BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(16, 4)); var height = BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(20, 4));
+        if (width is < 1 or > 512 || height is < 1 or > 512 || width != height) { throw new InvalidDataException("IconPixelBudget"); }
+        using var bytes = new MemoryStream(png, false);
+        var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.DecodePixelWidth = (int)Math.Min(48, width); image.StreamSource = bytes; image.EndInit();
+        if (image.PixelWidth > 48 || image.PixelHeight > 48) { throw new InvalidDataException("IconDecodedBudget"); }
+        image.Freeze(); return image;
     }
     internal static byte[] FromPortableExecutable(Stream file, int index, CancellationToken token)
     {

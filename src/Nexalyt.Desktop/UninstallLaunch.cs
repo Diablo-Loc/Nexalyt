@@ -111,7 +111,7 @@ internal static class UninstallLaunch
         {
             var package = UninstallStore.CurrentAsync(app).GetAwaiter().GetResult();
             using var tool = Open(UninstallStore.Tool);
-            return new(new(UninstallStore.Application(package), "", false, false), UninstallStore.Tool, "", Convert.ToHexString(SHA256.HashData(tool)));
+            return new(new(app with { Store = package }, "", false, false), UninstallStore.Tool, "", Convert.ToHexString(SHA256.HashData(tool)));
         }
         var registration = Read(app); var command = Command(registration);
         using var file = Open(command.File);
@@ -128,7 +128,7 @@ internal static class UninstallLaunch
             using (var tool = Open(UninstallStore.Tool))
             {
                 if (plan.File != UninstallStore.Tool || plan.Arguments.Length != 0) { throw new IOException("StorePlanChanged"); }
-                plan.Claim(new(UninstallStore.Application(package), "", false, false), Convert.ToHexString(SHA256.HashData(tool)));
+                plan.Claim(new(plan.Registration.App with { Store = package }, "", false, false), Convert.ToHexString(SHA256.HashData(tool)));
             }
             using var storeJournal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, plan.Id, "Ứng dụng · gỡ Store đã xác nhận", StartupManager.Hash(package.FullName));
             storeJournal.Append("Started", "Đã xác nhận gỡ gói Store cho người dùng hiện tại; dữ liệu ứng dụng có thể bị xóa, không cam kết hoàn tác.");

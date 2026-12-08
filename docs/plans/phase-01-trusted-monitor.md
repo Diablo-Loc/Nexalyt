@@ -1426,3 +1426,7 @@ The worker binds PnP power solely through the DXCore adapter LUID, its display i
 ## Advanced Uninstaller UI follow-through · 08/12/2026
 
 Owner-approved wizard/list changes preserve Live/collector APIs, lifecycle and resource guards. No new collector, hardware source, native declaration or Windows tweak. Own-app fixture and UI checks are recorded in docs/STATUS.md and artifacts/uninstaller-revo-ui-20261208; they do not qualify hardware accuracy, long-session resources or Phase01 acceptance.
+
+## Uninstaller presentation cleanup · 08/12/2026
+
+Friendly current-user Store names and bounded manifest PNG decoration do not change Live/sensor sources, collector APIs or resource guards. Package identity/flags and cleanup guards remain separate. Full safe 1628 pass plus final related 37 pass; read-only Store display/icon evidence in artifacts/uninstaller-display-20261208. No Windows change or real app removal; not hardware/endurance qualification.

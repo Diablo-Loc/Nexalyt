@@ -16,9 +16,11 @@ internal sealed record InstalledApplication(string Name, string Version, string 
     public string EntryId { get; init; } = "";
     public string InstallLocation { get; init; } = "";
     public string DisplayIcon { get; init; } = "";
+    public string IconRoot { get; init; } = ""; // Presentation-only Appx asset scope; never removal authority.
     public StorePackage? Store { get; init; }
     public bool StoreInventoryGap { get; init; }
     public bool RealEntry => EntryId.Length > 0;
+    public string KindLabel => Store is not null ? "Store" : StoreInventoryGap ? "Chưa đọc đủ" : "Desktop";
 }
 internal sealed record StartupReceipt(string Name, string CommandHash, string Before, string After)
 {

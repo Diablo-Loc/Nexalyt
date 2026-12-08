@@ -208,6 +208,7 @@ public partial class UninstallerView : UserControl
         Unloaded += (_, _) =>
         {
             _iconGeneration++;
+            foreach (var key in _icons.Where(pair => !pair.Value.IsCompleted || pair.Value.IsCanceled).Select(pair => pair.Key).ToArray()) { _icons.Remove(key); }
             _model.PropertyChanged -= ModelChanged;
             foreach (var row in _observedResidues) { row.PropertyChanged -= ResidueSelectionChanged; }
             _observedResidues = [];
@@ -218,7 +219,7 @@ public partial class UninstallerView : UserControl
     private async void ReadApps(object sender, RoutedEventArgs e) { _loadedApps = true; await _model.ReadUninstallAppsAsync(); UpdateEmptyState(); }
     private async void Prepare(object sender, RoutedEventArgs e) => await _model.PrepareUninstallAsync();
     private async void OpenWindows(object sender, RoutedEventArgs e) { UninstallDetailPopup.IsOpen = false; await ShowLaunchReviewAsync(); }
-    private void Review(object sender, RoutedEventArgs e) { if (InteractionAdmission && _model.CanUninstallReview) { _wizardOutcomes.Clear(); OpenPostUninstall(); } }
+    private void Review(object sender, RoutedEventArgs e) { if (InteractionAdmission && _model.CanUninstallReview) { RecoveryPopup.IsOpen = false; _wizardOutcomes.Clear(); OpenPostUninstall(); } }
     private void Cancel(object sender, RoutedEventArgs e) { _cancelBegin = true; _model.CancelUninstall(); }
     private async void Preview(object sender, RoutedEventArgs e) => await PreviewCleanupAsync();
     internal async Task PreviewCleanupAsync(Func<Task<CleanerPlan?>>? preview = null, Func<CleanerPlan, Task>? apply = null)

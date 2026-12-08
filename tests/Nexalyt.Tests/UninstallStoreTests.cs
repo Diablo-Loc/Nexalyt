@@ -129,6 +129,7 @@ public sealed class UninstallStoreTests
 
     [TestMethod]
     [DataRow("List")]
+    [DataRow("ListRaw")]
     [DataRow("Remove")]
     [DataRow("NoChange")]
     [DataRow("Protected")]
@@ -142,10 +143,19 @@ public sealed class UninstallStoreTests
         const string import = "Import-Module -Name $module -ErrorAction Stop";
         Assert.AreEqual(1, UninstallStore.Script.Split(import, StringSplitOptions.None).Length - 1);
         var workflow = UninstallStore.Script.Replace(import, "# Supplied Appx module already imported", StringComparison.Ordinal);
+        workflow = workflow.Replace("Import-Module -Name $startModule -ErrorAction Stop", "# Supplied StartLayout module already imported", StringComparison.Ordinal);
         var harness = """
             $global:fixtureScenario = '__SCENARIO__'
             $global:fixtureRemoved = $false
+            New-Module -Name StartLayout -ScriptBlock {
+                function Get-StartApps { [CmdletBinding()] param() [pscustomobject]@{ Name='Friendly fixture app'; AppID='Fixture.App_abcdefghijklm!App' } }
+                Export-ModuleMember -Function Get-StartApps
+            } | Microsoft.PowerShell.Core\Import-Module -Force
             New-Module -Name Appx -ScriptBlock {
+                function Get-AppxPackageManifest {
+                    [CmdletBinding()] param([string]$Package)
+                    [xml]'<Package><Properties><DisplayName>ms-resource:AppName</DisplayName><PublisherDisplayName>Fixture Company</PublisherDisplayName></Properties><Applications><Application><VisualElements Square44x44Logo="Assets\App.png"/></Application></Applications></Package>'
+                }
                 function Get-AppxPackage {
                     [CmdletBinding()] param($PackageTypeFilter)
                     if ($global:fixtureRemoved) { return }
@@ -163,14 +173,14 @@ public sealed class UninstallStoreTests
                     if ($Package -cne 'Fixture.App_1.0.0.0_x64__abcdefghijklm') { throw 'WrongPackage' }
                     if ($global:fixtureScenario -ne 'NoChange') { $global:fixtureRemoved = $true }
                 }
-                Export-ModuleMember -Function Get-AppxPackage,Remove-AppxPackage
+                Export-ModuleMember -Function Get-AppxPackage,Remove-AppxPackage,Get-AppxPackageManifest
             } | Microsoft.PowerShell.Core\Import-Module -Force
             """;
         harness = harness.Replace("__SCENARIO__", scenario, StringComparison.Ordinal);
         using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
         var user = identity.User!.Value;
-        var remove = scenario is not ("List" or "Bundle" or "MissingFlag");
-        var request = JsonSerializer.Serialize(new { Schema = 1, Nonce = "fixture-nonce", User = user, Operation = remove ? "Remove" : "List", Package });
+        var remove = scenario is not ("List" or "ListRaw" or "Bundle" or "MissingFlag");
+        var request = JsonSerializer.Serialize(new { Schema = 1, Nonce = "fixture-nonce", User = user, Operation = remove ? "Remove" : "List", Package, IncludePresentation = scenario != "ListRaw" });
         var start = new ProcessStartInfo(UninstallStore.Tool)
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
@@ -198,5 +208,28 @@ public sealed class UninstallStoreTests
         Assert.AreEqual(scenario == "Remove", reply.Removed);
         Assert.AreEqual(scenario == "Remove" ? 0 : 1, reply.Packages.Length);
         if (scenario == "Bundle") { Assert.IsTrue(reply.Packages[0].Bundle); }
+        if (scenario == "ListRaw") { Assert.AreEqual(0, reply.Presentations!.Length); }
+        if (!remove && scenario is not ("MissingFlag" or "ListRaw"))
+        { Assert.AreEqual("Friendly fixture app", reply.Presentations!.Single().DisplayName); Assert.AreEqual("Assets\\App.png", reply.Presentations!.Single().Logo); }
+    }
+
+    [TestMethod]
+    public void FriendlyNamesAndLogosNeverReplaceExactPackageIdentityOrProtection()
+    {
+        var display = new UninstallStore.Presentation(Package.Family, "Calculator", "Fixture Company", @"Assets\App.png");
+        var decorated = UninstallStore.Decorate(Package, display);
+        Assert.AreEqual("Calculator", decorated.Name); Assert.AreEqual("Fixture Company", decorated.Publisher);
+        Assert.AreEqual(Package, decorated.Store); Assert.AreEqual(UninstallStore.Application(Package).EntryId, decorated.EntryId);
+        Assert.AreEqual(Path.Combine(Package.Location, @"Assets\App.png"), decorated.DisplayIcon);
+        Assert.IsNull(UninstallStore.LogoPath(Package.Location, @"..\outside.png"));
+        Assert.IsNull(UninstallStore.LogoPath(Package.Location, @"C:\outside.png"));
+        Assert.IsNull(UninstallStore.LogoPath(Package.Location, "https://host/icon.png"));
+        var unresolved = UninstallStore.Decorate(Package, display with { DisplayName = "ms-resource:AppName", Publisher = "CN=Unknown" });
+        Assert.IsFalse(unresolved.Name.StartsWith("ms-resource:", StringComparison.Ordinal)); Assert.AreEqual("Microsoft Store", unresolved.Publisher);
+        var protectedApp = UninstallStore.Decorate(Package with { NonRemovable = true }, display);
+        Assert.IsFalse(UninstallStore.CanRemove(protectedApp.Store!));
+        var apps = new[] { decorated, protectedApp with { EntryId = "protected" } };
+        Assert.AreEqual(1, MaintenanceViewModel.QueryApplications(apps, "", "Tất cả", "Tên A–Z", 0, CancellationToken.None).Count);
+        Assert.AreEqual("protected", MaintenanceViewModel.QueryApplications(apps, "", "Thành phần hệ thống", "Tên A–Z", 0, CancellationToken.None).Page.Single().EntryId);
     }
 }

@@ -137,7 +137,8 @@ internal sealed partial class MaintenanceViewModel
         foreach (var app in apps)
         {
             token.ThrowIfCancellationRequested();
-            if ((source == "Tất cả" || UninstallStore.IsStore(app) == (source == "Microsoft Store")) &&
+            var component = app.Store is { } package && !UninstallStore.CanRemove(package);
+            if ((source == "Thành phần hệ thống" ? component : !component && (source == "Tất cả" || UninstallStore.IsStore(app) == (source == "Microsoft Store"))) &&
                 (string.IsNullOrWhiteSpace(search) || (app.Name + " " + app.Publisher).Contains(search, StringComparison.OrdinalIgnoreCase))) { matches.Add(app); }
         }
         var comparer = StringComparer.CurrentCultureIgnoreCase;
@@ -203,7 +204,7 @@ internal sealed partial class MaintenanceViewModel
     public string UninstallStatus { get; private set; } = "Chọn ứng dụng → xem trước → xác nhận gỡ → kiểm tra phần dư.";
     public string UninstallTrackedName => _uninstallBaseline is { } tracked ? "Đang theo dõi: " + tracked.App.Name : "Chưa ghi nhận ứng dụng để kiểm tra sau gỡ";
     public string UninstallScope => _uninstallBaseline is { App.Store: { } } storeBaseline ? storeBaseline.App.Name + " · " + storeBaseline.App.Version + "\n" + storeBaseline.ScopeNote + "\n" + storeBaseline.App.Store.FullName : _uninstallBaseline is { } b ? $"Đang theo dõi: {b.App.Name} · {b.App.Version}\n{b.ScopeNote}\nNguồn: {b.App.Source} · {b.App.EntryId}\nInstallLocation: {(b.App.InstallLocation.Length == 0 ? "chưa cung cấp" : b.App.InstallLocation)}\nGhi nhận lúc {b.At.ToLocalTime():HH:mm:ss}; có thể mở lại để đối chiếu. Mở trình gỡ cần bản ghi trong 30 phút; dọn tệp cần kiểm tra sau gỡ mới trong 5 phút. Đã ghi nhận: {b.Before?.FileCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "chưa đọc"} tệp. {(b.Before?.Files is UninstallEvidenceIndex ? "Chỉ mục đầy đủ tệp đã đọc, không lấy mẫu theo dung lượng; tự tiếp tục qua các lượt quét. Chỉ mục tối đa 512 MiB; đạt hạn mức/thiếu đĩa sẽ dừng và không nhận là hoàn tất." : "Bản ghi mẫu cũ; ghi nhận lại để đối chiếu đầy đủ.")} Có thể hủy; vùng thiếu quyền/liên kết được báo riêng. Thư mục dữ liệu được chủ máy chọn: {string.Join("; ", b.DataRoots)}. Có thể gồm thiết lập và dữ liệu cá nhân; chỉ dọn sau xác nhận và sao lưu.\nNguồn Registry giới hạn / thiếu quyền (tối đa 32 ví dụ):\n{string.Join('\n', b.Registrations.Where(r => r.DeepKey.Length == 0).Select(r => r.Key).Take(32))}" : "Chưa có bản ghi nhận trước gỡ; không suy đoán thư mục từ tên ứng dụng.";
-    public string UninstallSelectedDetails => UninstallSelected is { } a ? $"{a.Name} · {a.Version}\n{a.Publisher} · {a.Source}\nInstallLocation: {(a.InstallLocation.Length == 0 ? "chưa cung cấp" : a.InstallLocation)}" + (a.Store is { } p ? "\n" + (UninstallStore.CanRemove(p) ? "Gỡ đúng gói cho người dùng hiện tại. Dữ liệu ứng dụng có thể bị xóa; không cam kết hoàn tác." : "Gói hệ thống, thành phần dùng chung hoặc Windows không cho gỡ. Giữ lại để Windows hoạt động ổn định.") : "") : "Chọn ứng dụng để xem nguồn cài đặt.";
+    public string UninstallSelectedDetails => UninstallSelected is { } a ? $"{a.Name} · {a.Version}\n{a.Publisher} · {a.Source}\nInstallLocation: {(a.InstallLocation.Length == 0 ? "chưa cung cấp" : a.InstallLocation)}" + (a.Store is { } p ? "\nMã gói: " + p.FullName + "\nNhà phát hành gói: " + p.Publisher + "\n" + (UninstallStore.CanRemove(p) ? "Gỡ đúng gói cho người dùng hiện tại. Dữ liệu ứng dụng có thể bị xóa; không cam kết hoàn tác." : "Gói hệ thống, thành phần dùng chung hoặc Windows không cho gỡ. Giữ lại để Windows hoạt động ổn định.") : "") : "Chọn ứng dụng để xem nguồn cài đặt.";
     public IReadOnlyList<StorageEntry> UninstallFiles => _uninstallReview?.Files ?? [];
     public IReadOnlyList<StorageEntry> UninstallFolders => _uninstallReview?.After?.Directories ?? [];
     public IReadOnlyList<RegistryResidue> UninstallRegistry => _uninstallReview?.Registrations ?? [];
@@ -255,14 +256,14 @@ internal sealed partial class MaintenanceViewModel
         {
             var work = Task.Run(UninstallInventoryAsync); _active = work; _uninstallApps = await work;
             if (_uninstallSelected is { } selected) { _uninstallSelected = MatchUninstallEntry(_uninstallApps, selected.EntryId); }
-            var resumed = false; var resumeNote = "";
+            var resumeNote = "";
             if (_uninstallBaseline is null)
             {
-                try { _uninstallBaseline = await Task.Run(() => UninstallCheckpoints.Load(MaintenanceJournal.DefaultRoot)); resumed = _uninstallBaseline is not null; }
+                try { _uninstallBaseline = await Task.Run(() => UninstallCheckpoints.Load(MaintenanceJournal.DefaultRoot)); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or CryptographicException or System.Text.Json.JsonException or FormatException or ArgumentException)
                 { resumeNote = "Không tải được bản ghi trước gỡ; cần ghi nhận lại. Danh sách ứng dụng vẫn xem được. "; }
             }
-            UninstallStatus = resumeNote + (resumed ? "Đã tiếp tục bản ghi trước gỡ: " + _uninstallBaseline!.App.Name + ". Đối chiếu lại trước khi dọn. " : "") + $"{_uninstallApps.Count(a => a.RealEntry && !UninstallStore.IsStore(a)):N0} mục Win32/MSI · {_uninstallApps.Count(a => a.RealEntry && UninstallStore.IsStore(a)):N0} gói Store của người dùng hiện tại · {(UninstallAnalysis.Complete(_uninstallApps) ? "đã đọc các nguồn hỗ trợ" : "kiểm kê một phần; xem dòng nguồn chưa xác minh")}. Không kiểm kê ứng dụng portable hay tài khoản khác; không tự gỡ.";
+            UninstallStatus = resumeNote + (!UninstallAnalysis.Complete(_uninstallApps) ? "Có nguồn chưa đọc đủ; xem Chi tiết. " : "") + $"{_uninstallApps.Count(a => a.RealEntry && !UninstallStore.IsStore(a)):N0} Desktop · {_uninstallApps.Count(a => a.Store is { } p && UninstallStore.CanRemove(p)):N0} Store · thành phần hệ thống trong bộ lọc riêng.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { UninstallStatus = "Không đọc đủ ứng dụng; không coi lỗi là danh sách rỗng."; }
         finally { _active = null; SetBusy(false); ApplyRequestedUninstallSelection(); _requestedUninstallEntry = null; _uninstallPageNumber = 0; await QueryUninstallAppsAsync(); Changed(nameof(UninstallSelected)); await RefreshFileBackupsAsync(); UninstallNotify(); }

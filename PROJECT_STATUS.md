@@ -4266,3 +4266,7 @@ trial removed its own GUID registration and one backed-up residue roundtrip, wit
 hash/control verified. Installed UI/launcher path is not qualified by that harness.
 No real app, existing user data, Windows settings, tags or remote repository changed.
 Evidence: artifacts/uninstaller-revo-ui-20261208; no universal Revo parity claim.
+
+## Uninstaller display follow-up · 08/12/2026
+
+Simplified the approved list UI, removed duplicated history/cross-module actions, and separated protected Store components from normal apps. Friendly Start names and bounded manifest PNG icons are presentation only; raw package guards remain unchanged. 35 focused tests passed; read-only actual metadata/icon verification decoded 35/35 removable Store app icons, with no removal request or Windows change. See docs/STATUS.md and artifacts/uninstaller-display-20261208 for final verification/deployment and limits.
