@@ -32,6 +32,35 @@ internal sealed class StorageScanIndex : IDisposable
     private bool _appendMode = true;
     private string _previousPath = "";
     private string[] _roots = [];
+    // Cache only metadata labels, never deletion admission; bounded to 4 MiB.
+    private byte[] _assessmentCategories = [];
+    private static readonly string[] AssessmentNames = ["", "Review", "Protected", "Recommended", "Safe"];
+    private string? _assessmentRoots;
+    private DateTimeOffset _assessmentExpires = DateTimeOffset.MaxValue;
+    internal long LastAssessmentEvaluations { get; private set; }
+    private void PrepareAssessments(StorageDeletionPolicy.QueryContext context, DateTimeOffset now)
+    {
+        var roots = string.Join('\0', context.Windows, context.Profile, context.Local, context.Roaming, context.ProgramFiles, context.ProgramFilesX86, context.Common, context.Temp);
+        if (_assessmentRoots != roots || now >= _assessmentExpires)
+        { _assessmentCategories = []; _assessmentExpires = now.AddMinutes(10); _assessmentRoots = roots; }
+        var count = (int)Math.Min(_records, 4 * 1024 * 1024);
+        if (_assessmentCategories.Length < count) { Array.Resize(ref _assessmentCategories, count); }
+        LastAssessmentEvaluations = 0;
+    }
+    private string AssessmentCategory(Row row, long index, StorageDeletionPolicy.QueryContext context, DateTimeOffset now)
+    {
+        if (index < _assessmentCategories.Length && _assessmentCategories[index] is > 0 and <= 4) { return AssessmentNames[_assessmentCategories[index]]; }
+        var category = StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, now, context).Category;
+        LastAssessmentEvaluations++;
+        if (index < _assessmentCategories.Length) { _assessmentCategories[index] = (byte)Array.IndexOf(AssessmentNames, category); }
+        // Invalidate when the immutable file timestamp crosses either Temp age boundary.
+        if (category != "Protected" && row.Modified <= now && row.Modified >= now.AddDays(-30) && Path.GetExtension(row.Path).ToLowerInvariant() is ".tmp" or ".temp" or ".cache" && StorageDeletionPolicy.Within(row.Path, context.Temp))
+        {
+            foreach (var days in new[] { 7, 30 })
+            { var boundary = row.Modified.AddDays(days); if (boundary > now && boundary < _assessmentExpires) { _assessmentExpires = boundary; } }
+        }
+        return category;
+    }
     private sealed class DirectorySpan(string path, string previous, long offset, long record)
     {
         internal readonly string Path = path, Prefix = path.TrimEnd('\\') + "\\", Previous = previous;
@@ -160,7 +189,7 @@ internal sealed class StorageScanIndex : IDisposable
         Summarize(path, bytes, modified, (attributes & FileAttributes.Directory) != 0);
     }
     private sealed record Row(string Path, long Bytes, DateTimeOffset Modified, FileAttributes Attributes);
-    internal Task<StorageIndexPage> QueryAsync(string search, string category, string filter, int order, StorageEntry? after, CancellationToken token, string? within = null) => Task.Run(async () =>
+    internal Task<StorageIndexPage> QueryAsync(string search, string category, string filter, int order, StorageEntry? after, CancellationToken token, string? within = null, IProgress<(long Read, long Total, long Matches)>? progress = null) => Task.Run(async () =>
     {
         await _queryGate.WaitAsync(token).ConfigureAwait(false);
         try
@@ -179,6 +208,9 @@ internal sealed class StorageScanIndex : IDisposable
         var cutoff = DateTimeOffset.UtcNow.AddDays(-30); long matches = 0, observedBytes = 0, observedFiles = 0;
         var map = new StorageMapBuilder(); long matchedBytes = 0;
         var assessmentContext = new StorageDeletionPolicy.QueryContext();
+        var tempPrefix = assessmentContext.Temp.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var assessedAt = DateTimeOffset.UtcNow; PrepareAssessments(assessmentContext, assessedAt);
+        var queryClock = System.Diagnostics.Stopwatch.StartNew(); var nextProgress = TimeSpan.Zero;
         var wildcard = search.Contains('*', StringComparison.Ordinal) || search.Contains('?', StringComparison.Ordinal);
         var mapRoots = new Dictionary<string, (long Bytes, long Files)>(StringComparer.OrdinalIgnoreCase);
         for (long index = range.First; index < range.End; index++)
@@ -186,6 +218,8 @@ internal sealed class StorageScanIndex : IDisposable
             token.ThrowIfCancellationRequested();
             LastReadRecords++;
             if ((index & 255) == 0) { await pacer.YieldAsync(token).ConfigureAwait(false); }
+            if ((index & 4095) == 0 && queryClock.Elapsed >= nextProgress)
+            { progress?.Report((index - range.First, range.End - range.First, matches)); nextProgress = queryClock.Elapsed + TimeSpan.FromMilliseconds(500); }
             var row = ReadRow(reader, ref previousPath);
             if ((row.Attributes & FileAttributes.Directory) != 0 || within is not null && !row.Path.StartsWith(within.TrimEnd((char)92) + "\\", StringComparison.OrdinalIgnoreCase)) { continue; }
             if (row.Bytes < 0) { throw new IOException("StorageIndexCorrupt"); }
@@ -193,9 +227,12 @@ internal sealed class StorageScanIndex : IDisposable
             var nameMatch = wildcard ? System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(search, Path.GetFileName(row.Path), true) || System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(search, row.Path, true) : row.Path.Contains(search, StringComparison.OrdinalIgnoreCase);
             if (nameMatch && (filter != "large" || row.Bytes >= 1024L * 1024 * 1024) && (filter != "old" || row.Modified <= cutoff))
             {
-                StorageAssessment? assessment = null;
-                if (category != "Tất cả" || filter == "temp") { assessment = StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow, assessmentContext); }
-                if ((category == "Tất cả" || assessment!.Category == category) && (filter != "temp" || assessment!.Category is "Safe" or "Recommended"))
+                // Recommended/Safe can only come from this existing Temp scope.
+                // Reject impossible candidates before the full protected-path assessment.
+                if ((category is "Recommended" or "Safe" || filter == "temp") &&
+                    (!row.Path.StartsWith(tempPrefix, StringComparison.OrdinalIgnoreCase) || Path.GetExtension(row.Path).ToLowerInvariant() is not (".tmp" or ".temp" or ".cache"))) { continue; }
+                var assessment = category != "Tất cả" || filter == "temp" ? AssessmentCategory(row, index, assessmentContext, assessedAt) : null;
+                if ((category == "Tất cả" || assessment == category) && (filter != "temp" || assessment is "Safe" or "Recommended"))
                 {
                     matches++;
                     matchedBytes = checked(matchedBytes + row.Bytes);

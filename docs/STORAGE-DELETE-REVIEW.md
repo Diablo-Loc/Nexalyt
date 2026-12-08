@@ -85,3 +85,7 @@ regular/context decisions across system, read-only, reparse and ordinary paths.
 No new native call, file mutation, trusted writer, ACL change or source added.
 The exact NativeBoundary policy pin is updated for this reviewed source change;
 StorageDelete and Shell executor pins are unchanged.
+
+The follow-up StorageScanIndex label cache is capped at4MiB, root/TTL/Temp-age invalidated, and never read by deletion preview/execution. It stores no identities, handles or consent. Index metadata labels do not authorize an effect. The effect executors/pins are unchanged.
+
+Same/Within now compare spans to avoid constructing a root-plus-separator string for every path check. Prefix length plus the exact separator boundary preserves the former expression, including root equality/trailing separators/case behavior. A cross-product regression covers empty, drive, sibling-prefix, UNC, Unicode and trailing/duplicate separator inputs; no canonicalization or admission rule is relaxed. NativeBoundary pin reviewed for this exact source.

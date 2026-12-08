@@ -9,7 +9,7 @@ namespace Nexalyt.Desktop;
 internal static class AdvancedFilesTrial
 {
 
-    internal const string BrowserId = "7858ac1d4f904199950561347cb84a56";
+    internal const string BrowserId = "ab4c96533a154a26b0414cc6551ec8e1";
     internal static async Task RunBrowserAsync(string id)
     {
         if (id != BrowserId) { throw new IOException("OwnedBrowserTrialScopeRejected"); }
@@ -140,7 +140,7 @@ internal static class AdvancedFilesTrial
         while (!model.CanManage && clock.Elapsed < TimeSpan.FromSeconds(15)) { await Task.Delay(20); }
         if (!model.CanManage) { throw new IOException("OwnedStorageUIReadDidNotDrain"); }
     }
-    internal const string CReadId = "78dc7222b096451c943204ae128ee1f7";
+    internal const string CReadId = "431a9d58758e466cb3774ac2c91bf002";
     internal static async Task ReadCAsync(string id)
     {
         if (id != CReadId) { throw new IOException("ReadCQualificationScopeRejected"); }
@@ -180,7 +180,7 @@ internal static class AdvancedFilesTrial
                 var filterClock = System.Diagnostics.Stopwatch.StartNew(); model.DeepCategory = category;
                 await model.RefreshDeepQueryAsync(); await WaitStorageReadyAsync(model);
                 if (model.DeepQueryRunning || model.DeepBrowseRows.Any(row => row.Category != category)) { throw new IOException("ReadCFilterCategoryMismatch"); }
-                filterChecks.Add(new { Category = category, Seconds = filterClock.Elapsed.TotalSeconds, model.DeepPageLabel, PageFiles = model.DeepBrowseRows.Count, MapBytes = model.DeepMapNodes.Sum(node => node.Bytes) });
+                filterChecks.Add(new { Category = category, Seconds = filterClock.Elapsed.TotalSeconds, model.DeepPageLabel, PolicyEvaluations = model.DeepAssessmentEvaluations, PageFiles = model.DeepBrowseRows.Count, MapBytes = model.DeepMapNodes.Sum(node => node.Bytes) });
             }
             model.DeepCategory = "Tất cả"; await model.RefreshDeepQueryAsync(); await WaitStorageReadyAsync(model);
             using var output = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-ReadC-" + id + ".json"), FileMode.CreateNew, FileAccess.Write);

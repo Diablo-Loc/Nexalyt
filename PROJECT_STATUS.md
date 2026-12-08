@@ -22,6 +22,29 @@ Full safe gate passed 1566/1566 (0 skipped), packaging 27/27; final focused
 storage tests 27/27 passed after the pending-tree visibility adjustment. Fresh
 installed effect/filter qualification is pending.
 
+
+Installed rc.18 fixture AllConfirmed=true; 451 unselected hashes preserved.
+Read-only C: qualification recorded 610,813 files, 256,668,179,261 logical bytes,
+partial=true,271 skipped,More=true after the 3-minute scan budget. Four categories
+matched (Recommended5/Safe4/Review590488/Protected20316), map bytes were filtered.
+Cold classification38.59s/Safe24.64s/Review32.48s/Protected4.47s was judged too slow;
+rc.18 is not the final closeout. UI-only guard null, peak2.155% in a finite interval
+(not three consecutive highs), private268562432 bytes. No data deleted/settings changed.
+Follow-up caches read-only labels by immutable index record, capped4MiB, invalidated
+on root signature changes, a10-minute TTL or a pending Temp age threshold; appended
+records start unknown. Preview/execution never consult this cache. Query progress
+reports read/total/matching counts at most every500ms. New fixtures assert cache
+reuse, append and expiration. Fresh gate/installed rc.19 verification pending.
+
+Core gate passed1567/1567,0skipped,0build warnings/errors,packaging27/27.
+After the final UI-name/drive-selection ordering and branch/query busy-state
+adjustments, focused29/29 passed on final source. Drive loading now publishes
+ready state before list notification; ItemsSource is updated before SelectedItem.
+The WPF drive-loading fixture uses the dispatcher context matching the app.
+Span containment preserves the old expression (cross-product test); Temp filters
+skip impossible non-Temp candidates before policy classification. Scope/identity/
+ACL/consent/native executors are unchanged. Filter/cache/progress source is ready
+for fresh installed rc.19 qualification; no efficacy/parity/endurance claim yet.
 ## Detailed map, pre-scan chooser and CPU work reduction · 08/12/2026
 
 Installed rc.17 qualification (08/12/2026): official UI file version

@@ -134,6 +134,7 @@ public sealed class ProductExperienceTests
     [DoNotParallelize]
     public void StorageOpenedWhileBusyLoadsSuppliedDrivesOnceWhenReady()
     {
+        using var dispatcher = new FixtureDispatcherContext();
         using var model = new MaintenanceViewModel();
         SetMaintenanceBusy(model, true);
         var reads = 0;
@@ -151,6 +152,8 @@ public sealed class ProductExperienceTests
             if (model.DeepDrives.Count == 0) { System.Windows.Threading.Dispatcher.PushFrame(frame); } timer.Stop();
             Assert.AreEqual(1, reads); Assert.HasCount(1, model.DeepDrives);
             Assert.IsTrue(model.DeepDrives[0].Selected); Assert.IsTrue(model.DeepDrivesLoaded);
+            Assert.AreSame(model.DeepDrives[0], model.DeepDrive);
+            Assert.AreSame(model.DeepDrive, ((System.Windows.Controls.ComboBox)view.FindName("StorageLandingDrive")).SelectedItem);
         }
         finally { window.Close(); }
     }

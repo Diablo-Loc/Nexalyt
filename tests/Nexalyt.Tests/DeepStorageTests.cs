@@ -9,6 +9,20 @@ namespace Nexalyt.Tests;
 public sealed class DeepStorageTests
 {
     [TestMethod]
+    public void PolicyContainmentOptimizationPreservesExactBoundarySemantics()
+    {
+        string[] paths = ["", @"C:", @"C:\", @"c:\Users", @"C:\Users\", @"C:\Users\A", @"C:\UsersElse", @"C:\Users\..\Other", @"\\server\share", "\\", @"D:\Ảnh\Tệp", @"D:\ảnh", @"C:\Users\\A"];
+        foreach (var path in paths)
+        {
+            foreach (var root in paths)
+            {
+                var same = path.TrimEnd(Path.DirectorySeparatorChar).Equals(root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+                var within = same || path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+                Assert.AreEqual(same, StorageDeletionPolicy.Same(path, root)); Assert.AreEqual(within, StorageDeletionPolicy.Within(path, root));
+            }
+        }
+    }
+    [TestMethod]
     public async Task EveryAssessmentFilterAndMapUseOnlyMatchingFilesAcrossPages()
     {
         using var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow;
@@ -25,11 +39,18 @@ public sealed class DeepStorageTests
             Assert.IsTrue(page.Files.All(file => file.Category == sample.Item1));
             Assert.AreEqual(sample.Item2, page.ObservedBytes);
             Assert.AreEqual(sample.Item2, page.MapNodes.Sum(node => node.Bytes), "Map must be filtered too.");
+            Assert.AreEqual(sample.Item1 == "Review" ? 4L : 0L, index.LastAssessmentEvaluations, "Changing category must reuse immutable metadata labels.");
         }
         var missing = await index.QueryAsync("no-such-file", "Recommended", "files", 0, null, CancellationToken.None);
         Assert.AreEqual(0, missing.Files.Count); Assert.AreEqual(0, missing.MapNodes.Count);
         var wildcard = await index.QueryAsync("*.pak", "Tất cả", "files", 0, null, CancellationToken.None);
         Assert.AreEqual(review, wildcard.Files.Single().Path); Assert.AreEqual(1000L, wildcard.MapNodes.Sum(node => node.Bytes));
+        index.Append(@"C:\Owned\later.zip", 3, now, 0);
+        await index.QueryAsync("", "Review", "files", 0, null, CancellationToken.None);
+        Assert.AreEqual(1L, index.LastAssessmentEvaluations, "Only appended metadata needs a new label.");
+        typeof(StorageScanIndex).GetField("_assessmentExpires", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(index, now.AddSeconds(-1));
+        await index.QueryAsync("", "Review", "files", 0, null, CancellationToken.None);
+        Assert.AreEqual(5L, index.LastAssessmentEvaluations, "Expired labels must be recomputed.");
         var context = new StorageDeletionPolicy.QueryContext();
         foreach (var path in new[] { review, Path.Combine(temp, "OwnedFilter", "old.tmp"), Environment.SystemDirectory })
         {
@@ -51,8 +72,13 @@ public sealed class DeepStorageTests
         typeof(MaintenanceViewModel).GetField("_deepIndex", flags)!.SetValue(model, index);
         var view = new DeepStorageView(model);
         var category = (System.Windows.Controls.ComboBox)view.FindName("StorageCategory");
+        foreach (var item in category.Items.OfType<System.Windows.Controls.ComboBoxItem>().Where(item => item.Tag is string tag && tag != "Tất cả"))
+        { Assert.AreEqual(StorageCategoryConverter.Label((string)item.Tag), item.Content, "Filter and assessment badge names must agree."); }
+        var pendingBranch = model.ReadDeepBranchAsync(root);
         category.SelectedIndex = 1;
         Assert.IsTrue(model.DeepQueryRunning); Assert.IsFalse(model.CanDeepPreview);
+        ProductExperienceTests.PumpFixtureTask(pendingBranch);
+        Assert.AreEqual(!model.DeepQueryRunning && model.CanManage, model.CanDeepStart, "An earlier branch read must not re-enable scanning while the filter query is pending.");
         typeof(DeepStorageView).GetMethod("RefreshStoragePresentation", flags)!.Invoke(view, null);
         var table = (System.Windows.Controls.DataGrid)view.FindName("DeepStorageViewTable1");
         Assert.AreEqual(0, table.Items.Count, "Never display the prior unfiltered rows while querying.");

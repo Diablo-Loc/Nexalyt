@@ -78,6 +78,11 @@ internal static class StorageDeletionPolicy
         return null;
     }
 
-    internal static bool Same(string a, string b) => a.TrimEnd(Path.DirectorySeparatorChar).Equals(b.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
-    internal static bool Within(string path, string root) => Same(path, root) || path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    internal static bool Same(string a, string b) => a.AsSpan().TrimEnd(Path.DirectorySeparatorChar).Equals(b.AsSpan().TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+    internal static bool Within(string path, string root)
+    {
+        if (Same(path, root)) { return true; }
+        var prefix = root.AsSpan().TrimEnd(Path.DirectorySeparatorChar);
+        return path.Length > prefix.Length && path[prefix.Length] == Path.DirectorySeparatorChar && path.AsSpan(0, prefix.Length).Equals(prefix, StringComparison.OrdinalIgnoreCase);
+    }
 }

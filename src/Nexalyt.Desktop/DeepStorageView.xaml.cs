@@ -287,7 +287,7 @@ public partial class DeepStorageView : UserControl
             (string Label, string Color)[] legend = _storageColorMode switch
             {
                 1 => [("Lớn hơn", "#AB6756"), ("Nhỏ hơn", "#466E93")],
-                2 => [("Bạn tự chọn", "#8C7246"), ("Ứng viên Temp", "#348875"), ("Được bảo vệ", "#665F79"), ("Nhóm nhiều tệp", "#566B7C")],
+                2 => [("Tự xem xét", "#8C7246"), ("Ứng viên Temp", "#348875"), ("Giữ lại", "#665F79"), ("Nhóm nhiều tệp", "#566B7C")],
                 _ => [("Tệp nén", "#4676BB"), ("Ảnh", "#368D7C"), ("Ảnh đĩa", "#A47549"), ("Video", "#A05994"), ("Khác", "#536B8F")]
             };
             if (_storageColorMode == 0 && _model.DeepMapNodes.Count > 0)
@@ -324,7 +324,7 @@ public partial class DeepStorageView : UserControl
     private void StorageModelChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(MaintenanceViewModel.DeepSearch) && _model.DeepSearch.Length > 0) { StorageFilesMode.IsChecked = true; }
-        if (args.PropertyName == nameof(MaintenanceViewModel.DeepStatus)) { UpdateStorageStage(); }
+        if (args.PropertyName == nameof(MaintenanceViewModel.DeepStatus)) { UpdateStorageStage(); if (_model.DeepQueryRunning) { StorageEmpty.Text = _model.DeepStatus; } }
         if (args.PropertyName == nameof(MaintenanceViewModel.CanDeepStart) && _model.CanDeepStart && !_model.DeepRunning && StorageTree is not null)
         {
             foreach (var root in StorageTree.Items.OfType<StorageTreeRow>().Where(root => root.Expanded && !root.Loaded && !root.Loading).ToArray()) { _ = LoadStorageTreeAsync(root); }
@@ -532,7 +532,7 @@ public sealed class StorageCategoryConverter : IValueConverter
     public bool Labels { get; set; }
     public bool Icons { get; set; }
     public bool Backgrounds { get; set; }
-    internal static string Label(string category) => category switch { "Protected" => "Giữ lại", "Recommended" => "Ứng viên Temp", "Safe" => "Temp cần xem", "Context" => "Chưa đo tổng", _ => "Bạn chọn" };
+    internal static string Label(string category) => category switch { "Protected" => "Giữ lại", "Recommended" => "Ứng viên Temp", "Safe" => "Temp cần xem", "Context" => "Chưa đo tổng", _ => "Tự xem xét" };
     internal static Brush Brush(string category) => StorageAppearance.Brush(category switch { "Protected" => "#ACB4C6", "Recommended" => "#70CFAC", "Safe" => "#7CBFD3", "Context" => "#91A5BB", _ => "#A8C8E4" });
     internal static Geometry Symbol(string category) => Geometry.Parse(category switch
     {
