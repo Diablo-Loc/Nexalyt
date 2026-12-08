@@ -1,5 +1,38 @@
 # Nexalyt — current progress
 
+## Installed rc.20 storage filter verification · 08/12/2026
+
+Current installed UI:1.0.1-rc.20+9178b7d0c45489b3e4924c89e5c7b4cf5031eb41.
+Nexalyt.dll SHA256:6D5C6FEF06CB1B4EDF21581F6D24B50D875F7CB41FA07B578DA8F239255FBBB1.
+Scoped ten-file update completed with backup/no killed processes/no settings changes.
+Owned installed fixture AllConfirmed=true: mode switch, empty Temp table/map, Review
+filter, select/preview/cancel, exact file permanent deletion, folder Recycle identity
+and permanent folder removal;451 unselected hashes preserved. Captures1280/960/720.
+Read-only installed C:927595files,329903195222logical bytes,81.18s including four
+filters. Enumeration ended (More=false), but Partial=true/357skipped regions remains
+explicit: no all-access/full-MFT/every-volume-content claim. Map6693cells.
+Measured filters:Recommended5files/0.934s,Safe4/1.264s,Review716055/6.596s cold,
+Protected211531/1.435s warm. Counts and map bytes partition observed files/bytes.
+Policy evaluations1886/0/925709/0 respectively; metadata cache is not deletion
+permission. Datasets differ from rc.18/19, so these are finite observations, not a
+controlled benchmark speedup ratio. UI-only guard null, peak CPU1.2514%, peak private
+273498112bytes. This component trial did not include Live/sensor helpers. All trial
+processes exited normally(kernel0); no real user data deleted/settings changed.
+Normal official app then opened, footer rc.20 verified, Live visible at5seconds,
+and Storage pre-scan chooser left open for owner review. That is not combined Live
+plus scan qualification/endurance. Full gate1568/1568/0skipped and packaging27 passed.
+
+Remaining: category/search filtering intentionally uses flat file results plus
+filtered map; returning to Tree clears file filters. Map retains4096 largest exact
+files plus explicit extension aggregates; tree/search can browse indexed metadata,
+not every file is a separately rendered root-map tile. No MFT reader, no complete
+WizTree parity, no physical mixed-monitor/DPI/endurance qualification. New rows are
+labelled Tự xem xét, not already selected or guaranteed junk; checkboxes determine
+delete preview targets. Guard, normal-account deletion admission and confirmations
+remain. No merge/push/release. Receipts:artifacts/storage-parent-memo-rc20-20261208-01/.
+
+Earlier rc.18/19 records below are preserved intermediate evidence.
+
 ## Storage filters, mode switching and map synchronization · 08/12/2026
 
 Owner screenshots demonstrate stale unfiltered rows during a long metadata
