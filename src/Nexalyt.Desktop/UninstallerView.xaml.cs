@@ -104,6 +104,14 @@ public partial class UninstallerView : UserControl
         var plan = await _model.PreviewUninstallAsync();
         if (plan is { Targets.Count: > 0 } && _confirm(plan)) { await _model.ExecuteUninstallCleanupAsync(plan); }
     }
+    private void ClearDataFolders(object sender, RoutedEventArgs e) => _model.ClearUninstallDataRoots();
+    private void AddDataFolder(object sender, RoutedEventArgs args)
+    {
+        if (!_model.CanUninstallPrepare) { return; }
+        var picker = new Microsoft.Win32.OpenFolderDialog { Title = "Chọn thư mục dữ liệu riêng của ứng dụng trong AppData/ProgramData" };
+        if (picker.ShowDialog(Window.GetWindow(this)) == true && ProductMessage.Show(Window.GetWindow(this), picker.FolderName + "\n\nBạn xác nhận thư mục này thuộc ứng dụng đã chọn? Có thể gồm thiết lập và dữ liệu cá nhân. Nexalyt ghi nhận trước gỡ, rồi cho chọn từng tệp để xem trước và sao lưu trước khi xóa.", "Phạm vi dữ liệu ứng dụng", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+        { _model.AddUninstallDataRoot(picker.FolderName); }
+    }
     private async void RestoreFile(object sender, RoutedEventArgs e)
     {
         RecoveryPopup.IsOpen = false;

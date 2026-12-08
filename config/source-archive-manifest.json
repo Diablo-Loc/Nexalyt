@@ -453,6 +453,8 @@
     "src/Nexalyt.Desktop/WindowsRefreshPlan.cs",
     "tests/Nexalyt.Tests/WindowsRefreshPlanTests.cs",
     "tests/Nexalyt.Tests/MaintenanceApplicationsTests.cs",
-    "src/Nexalyt.Desktop/AdvancedFilesTrial.cs"
+    "src/Nexalyt.Desktop/AdvancedFilesTrial.cs",
+    "src/Nexalyt.Desktop/StorageScanIndex.cs",
+    "src/Nexalyt.Desktop/UninstallFileHelper.cs"
   ]
 }

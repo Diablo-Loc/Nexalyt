@@ -11,7 +11,10 @@ internal sealed record AppRegistration(string Key, string Executable, RegistryHi
     public RegistryValueKind ValueKind { get; init; } = RegistryValueKind.String;
 }
 internal sealed record UninstallBaseline(InstalledApplication App, DateTimeOffset At, StorageScanResult? Before,
-    IReadOnlyList<AppRegistration> Registrations, string ScopeNote);
+    IReadOnlyList<AppRegistration> Registrations, string ScopeNote)
+{
+    public IReadOnlyList<string> DataRoots { get; init; } = [];
+}
 internal sealed record UninstallReview(bool RegistrationMissing, bool CoverageComplete, bool ExclusiveScope,
     StorageScanResult? After, IReadOnlyList<StorageEntry> Files, IReadOnlyList<RegistryResidue> Registrations, string Summary);
 // Evidence-led analysis only. Never executes UninstallString, uses Win32_Product, deletes registry or guesses publisher folders.
@@ -26,11 +29,30 @@ internal static class UninstallAnalysis
         var parts = path.Split('\\');
         var protectedNames = new[] { "Windows", "Common Files", "WindowsApps", "$Recycle.Bin", "System Volume Information", "Recovery", ".git", ".ssh", ".aws", ".codex" };
         if (parts.Any(part => part.Contains('~') || part.Contains("Nexalyt", StringComparison.OrdinalIgnoreCase) || protectedNames.Contains(part, StringComparer.OrdinalIgnoreCase))) { return false; }
-        return Path.GetExtension(path).ToLowerInvariant() is ".dat" or ".bin" or ".json" or ".log" or ".txt" or ".tmp" or ".cache" or ".xml" or ".ini" or ".cfg" or ".db" or ".sqlite" or ".bak" or ".old";
+        return Path.GetExtension(path).ToLowerInvariant() is not (".exe" or ".dll" or ".sys" or ".msi" or ".msp" or ".com" or ".bat" or ".cmd" or ".ps1" or ".lnk" or ".vhd" or ".vhdx" or ".iso" or ".nxbench" or ".nxmaint" or ".pfx" or ".pem" or ".key" or ".kdbx");
     }
     internal static bool ResidueMatches(UninstallBaseline baseline, string path, long bytes, DateTimeOffset modified) =>
-        InstallRoot(baseline.App) is { } root && ResiduePathAllowed(path, root) &&
+        RootFor(baseline, path) is { } root && ResiduePathAllowed(path, root) &&
         baseline.Before is { Cancelled: false } before && before.Files.Any(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase) && f.Bytes == bytes && f.Modified == modified);
+    internal static string[] EvidenceRoots(InstalledApplication app, IReadOnlyList<string>? dataRoots = null)
+    {
+        if (dataRoots is { Count: > 8 }) { throw new IOException("TooManyApplicationDataRoots"); }
+        var roots = new List<string>();
+        if (InstallRoot(app) is { } install) { roots.Add(install); }
+        foreach (var value in dataRoots ?? [])
+        {
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(value));
+            var bases = new[] { Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.CommonApplicationData }.Select(Environment.GetFolderPath);
+            var sensitive = new[] { "Windows", "Microsoft", "Packages", "Credentials", "Protect", "Vault", "Crypto", "Nexalyt.Maintenance", ".ssh", ".aws", ".codex" };
+            if (InstallRoot(app with { InstallLocation = root }) is null || !bases.Any(p => p.Length > 0 && Within(root, p) && !root.Equals(p, StringComparison.OrdinalIgnoreCase)) ||
+                root.Equals(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) || root.Split('\\').Any(part => sensitive.Contains(part, StringComparer.OrdinalIgnoreCase)))
+            { throw new IOException("ApplicationDataScopeRejected"); }
+            if (roots.Any(other => Within(root, other) || Within(other, root))) { throw new IOException("OverlappingApplicationDataRoots"); }
+            roots.Add(root);
+        }
+        return roots.ToArray();
+    }
+    internal static string? RootFor(UninstallBaseline baseline, string path) => EvidenceRoots(baseline.App, baseline.DataRoots).FirstOrDefault(root => Within(path, root));
     internal static bool SameEntry(InstalledApplication a, InstalledApplication b) => a.EntryId == b.EntryId && a.Name == b.Name && a.Version == b.Version && a.Publisher == b.Publisher && a.InstallLocation == b.InstallLocation;
     internal static bool Complete(IReadOnlyList<InstalledApplication> apps) => !apps.Any(a => !a.RealEntry);
     internal static bool Absent(InstalledApplication app, IReadOnlyList<InstalledApplication> apps) => Complete(apps) && !apps.Any(a => a.EntryId == app.EntryId);
@@ -64,10 +86,10 @@ internal static class UninstallAnalysis
         catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException) { return null; }
     }
     internal static bool Within(string path, string root) => (Path.TrimEndingDirectorySeparator(path) + "\\").StartsWith(Path.TrimEndingDirectorySeparator(root) + "\\", StringComparison.OrdinalIgnoreCase);
-    internal static bool Exclusive(InstalledApplication selected, IReadOnlyList<InstalledApplication> apps)
+    internal static bool Exclusive(InstalledApplication selected, IReadOnlyList<InstalledApplication> apps, IReadOnlyList<string>? dataRoots = null)
     {
-        var root = InstallRoot(selected); if (root is null || !Complete(apps)) { return false; }
-        return !apps.Where(a => a.RealEntry && a.EntryId != selected.EntryId).Select(InstallRoot).OfType<string>().Any(other => Within(root, other) || Within(other, root));
+        var roots = EvidenceRoots(selected, dataRoots); if (roots.Length == 0 || !Complete(apps)) { return false; }
+        return !apps.Where(a => a.RealEntry && a.EntryId != selected.EntryId).Select(InstallRoot).OfType<string>().Any(other => roots.Any(root => Within(root, other) || Within(other, root)));
     }
     internal static string? IconExecutable(string value)
     {
@@ -102,31 +124,31 @@ internal static class UninstallAnalysis
         }
         return matches;
     }
-    internal static Task<UninstallBaseline> PrepareAsync(InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null) =>
-        PrepareCoreAsync(DeepRegistry.Discover(app, token), app, inventory, token, progress);
+    internal static Task<UninstallBaseline> PrepareAsync(InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null, IReadOnlyList<string>? dataRoots = null) =>
+        PrepareCoreAsync(DeepRegistry.Discover(app, token), app, inventory, token, progress, dataRoots);
     // Supplied registry evidence keeps owned fixtures independent from host application inventory.
-    internal static async Task<UninstallBaseline> PrepareCoreAsync(IReadOnlyList<AppRegistration> registrations, InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null)
+    internal static async Task<UninstallBaseline> PrepareCoreAsync(IReadOnlyList<AppRegistration> registrations, InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null, IReadOnlyList<string>? dataRoots = null)
     {
         if (!app.RealEntry || !inventory.Any(a => SameEntry(a, app))) { throw new IOException("ApplicationChanged"); }
-        var root = InstallRoot(app); StorageScanResult? before = null;
-        if (root is not null && Directory.Exists(root)) { before = await DeepStorage.ScanAsync([root], TimeSpan.FromMinutes(3), progress, token, 200000, retainedFiles: RetainedFiles).ConfigureAwait(false); }
+        var root = InstallRoot(app); var roots = EvidenceRoots(app, dataRoots); StorageScanResult? before = null;
+        if (roots.Length > 0) { before = await DeepStorage.ScanAsync(roots, TimeSpan.FromMinutes(3), progress, token, 200000, retainedFiles: RetainedFiles).ConfigureAwait(false); }
         token.ThrowIfCancellationRequested();
-        return new(app, DateTimeOffset.UtcNow, before, registrations, root is null ? "Thiếu InstallLocation hợp lệ; không đoán thư mục từ tên/nhà phát hành." : Exclusive(app, inventory) ? "Nguồn: InstallLocation; chưa thấy ứng dụng khác đăng ký thư mục chồng lặp. Không chứng minh quyền sở hữu mọi tệp." : "Phạm vi chồng lặp/kiểm kê thiếu; chỉ xem, không cho dọn từ luồng này.");
+        return new(app, DateTimeOffset.UtcNow, before, registrations, root is null ? "Thiếu InstallLocation hợp lệ; không đoán thư mục từ tên/nhà phát hành." : Exclusive(app, inventory, dataRoots) ? "Nguồn: InstallLocation và thư mục dữ liệu đã xác nhận; chưa thấy ứng dụng khác đăng ký thư mục chồng lặp. Không chứng minh quyền sở hữu mọi tệp." : "Phạm vi chồng lặp/kiểm kê thiếu; chỉ xem, không cho dọn từ luồng này.") { DataRoots = Array.AsReadOnly((dataRoots ?? []).ToArray()) };
     }
     internal static Task<UninstallReview> ReviewAsync(UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null) =>
         ReviewCoreAsync(ConfirmedAbsent(baseline.App, apps), baseline, apps, token, progress);
     // Supplied registration-presence evidence is used only by isolated tests; production always reads the exact key above.
     internal static async Task<UninstallReview> ReviewCoreAsync(bool registrationMissing, UninstallBaseline baseline, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null)
     {
-        var app = baseline.App; var missing = registrationMissing && Absent(app, apps); var exclusive = Exclusive(app, apps); var root = InstallRoot(app); StorageScanResult? after = null;
-        if (baseline.Before is not null && root is not null && Directory.Exists(root)) { after = await DeepStorage.ScanAsync([root], TimeSpan.FromMinutes(3), progress, token, 200000, retainedFiles: RetainedFiles).ConfigureAwait(false); }
+        var app = baseline.App; var missing = registrationMissing && Absent(app, apps); var exclusive = Exclusive(app, apps, baseline.DataRoots); var roots = EvidenceRoots(app, baseline.DataRoots); StorageScanResult? after = null;
+        if (baseline.Before is not null && roots.Length > 0) { after = await DeepStorage.ScanAsync(roots, TimeSpan.FromMinutes(3), progress, token, 200000, retainedFiles: RetainedFiles).ConfigureAwait(false); }
         token.ThrowIfCancellationRequested();
         var originals = baseline.Before?.Files.ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase) ?? [];
         var candidates = after?.Files.Select(f =>
         {
             var same = originals.TryGetValue(f.Path, out var old) && old.Bytes == f.Bytes && old.Modified == f.Modified;
-            var removable = missing && exclusive && same && after is { Cancelled: false } && ResidueMatches(baseline, f.Path, f.Bytes, f.Modified) && ResiduePathAllowed(f.Path, root!, File.GetAttributes(f.Path));
-            var reason = !missing ? "Ứng dụng còn đăng ký hoặc chưa đọc đủ nguồn; không dọn." : !exclusive ? "Nguồn thiếu/chồng lặp với ứng dụng khác; chỉ xem." : !same ? "Mới xuất hiện/đã đổi/ngoài mẫu trước gỡ; chưa đủ bằng chứng." : "Đã quan sát trước gỡ tại InstallLocation; không đổi kích thước/thời gian. Có thể là dữ liệu cá nhân, chỉ xóa sau xác nhận.";
+            var removable = missing && exclusive && same && after is { Cancelled: false } && ResidueMatches(baseline, f.Path, f.Bytes, f.Modified) && RootFor(baseline, f.Path) is { } fileRoot && ResiduePathAllowed(f.Path, fileRoot, File.GetAttributes(f.Path));
+            var reason = !missing ? "Ứng dụng còn đăng ký hoặc chưa đọc đủ nguồn; không dọn." : !exclusive ? "Nguồn thiếu/chồng lặp với ứng dụng khác; chỉ xem." : !same ? "Mới xuất hiện/đã đổi/ngoài mẫu trước gỡ; chưa đủ bằng chứng." : "Đã quan sát trước gỡ trong phạm vi đã xác nhận; không đổi kích thước/thời gian. Có thể là dữ liệu cá nhân, chỉ xóa sau xác nhận.";
             return new StorageEntry(f.Path, false, f.Bytes, f.Modified, new(removable ? "Review" : "Protected", removable ? reason : reason + " " + f.Reason, removable));
         }).ToArray() ?? [];
         var live = !baseline.Registrations.Any(r => r.DeepKey.Length > 0 || r.Executable.Length > 0) ? Array.Empty<AppRegistration>() : DeepRegistry.Discover(app, token);
@@ -151,7 +173,7 @@ internal static class UninstallCheckpoints
     private const int MaximumBytes = 2 * 1024 * 1024, ChunkBytes = 1600;
     private static readonly System.Text.Json.JsonSerializerOptions Json = new() { MaxDepth = 8, UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
     private sealed record FileSample(string Path, long Bytes, DateTimeOffset Modified);
-    private sealed record Document(int Version, InstalledApplication App, DateTimeOffset At, bool Observed, long FileCount, FileSample[] Files, AppRegistration[] Registrations, string Note);
+    private sealed record Document(int Version, InstalledApplication App, DateTimeOffset At, bool Observed, long FileCount, FileSample[] Files, AppRegistration[] Registrations, string Note, string[]? DataRoots = null);
     private sealed record Segment(int Version, Guid Id, long Sequence, int Index, int Count, string Digest, string Data);
     private static (MaintenanceHistoryEntry Row, Segment Segment)[] Records(string root)
     {
@@ -171,8 +193,8 @@ internal static class UninstallCheckpoints
             document.Files is null || document.Files.Length > UninstallAnalysis.RetainedFiles || document.Registrations is null || document.Registrations.Length > 512 || document.FileCount < document.Files.Length ||
             document.Note is null || document.Note.Length > 3000 || document.At > DateTimeOffset.UtcNow.AddSeconds(10) || !document.Observed && (document.Files.Length != 0 || document.FileCount != 0))
         { throw new IOException("UninstallCheckpointRejected"); }
-        var install = UninstallAnalysis.InstallRoot(document.App);
-        if (document.Files.Any(file => file is null || file.Path is not { Length: > 0 and <= 1500 } || file.Bytes < 0 || install is null || !Path.IsPathFullyQualified(file.Path) || !Path.GetFullPath(file.Path).Equals(file.Path, StringComparison.OrdinalIgnoreCase) || !UninstallAnalysis.Within(file.Path, install)) ||
+        var scopes = UninstallAnalysis.EvidenceRoots(document.App, document.DataRoots);
+        if (document.Files.Any(file => file is null || file.Path is not { Length: > 0 and <= 1500 } || file.Bytes < 0 || scopes.Length == 0 || !Path.IsPathFullyQualified(file.Path) || !Path.GetFullPath(file.Path).Equals(file.Path, StringComparison.OrdinalIgnoreCase) || !scopes.Any(root => UninstallAnalysis.Within(file.Path, root))) ||
             document.Files.Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Files.Length ||
             document.Registrations.Any(item => item is null || item.Key is null || item.Executable is null || item.DeepKey is null || item.RawValue is null || item.Fingerprint is null))
         { throw new IOException("UninstallCheckpointScopeRejected"); }
@@ -181,7 +203,7 @@ internal static class UninstallCheckpoints
     internal static UninstallBaseline Save(UninstallBaseline baseline, string root)
     {
         var document = new Document(1, baseline.App, baseline.At, baseline.Before is not null, baseline.Before?.FileCount ?? 0,
-            baseline.Before?.Files.Select(file => new FileSample(file.Path, file.Bytes, file.Modified)).ToArray() ?? [], baseline.Registrations.ToArray(), baseline.ScopeNote);
+            baseline.Before?.Files.Select(file => new FileSample(file.Path, file.Bytes, file.Modified)).ToArray() ?? [], baseline.Registrations.ToArray(), baseline.ScopeNote, baseline.DataRoots.ToArray());
         Validate(document); var data = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(document, Json);
         while (data.Length > MaximumBytes && (document.Files.Length > 0 || document.Registrations.Length > 0))
         {
@@ -243,7 +265,7 @@ internal static class UninstallCheckpoints
         if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)) != header.Digest) { throw new IOException("UninstallCheckpointHashMismatch"); }
         var document = System.Text.Json.JsonSerializer.Deserialize<Document>(payload, Json) ?? throw new IOException("UninstallCheckpointInvalid"); Validate(document);
         var files = document.Files.Select(file => new StorageEntry(file.Path, false, file.Bytes, file.Modified, new("Protected", "Mẫu trước gỡ đã lưu; chỉ dùng đối chiếu, không cấp quyền xóa.", false))).ToArray();
-        var before = document.Observed ? new StorageScanResult(document.At, [document.App.InstallLocation], files, [], document.FileCount, document.FileCount, files.Sum(file => file.Bytes), 0, true, false, "Mẫu trước gỡ; không phải toàn bộ dữ liệu ứng dụng", TimeSpan.Zero, []) : null;
-        return new(document.App, document.At, before, document.Registrations, document.Note);
+        var before = document.Observed ? new StorageScanResult(document.At, UninstallAnalysis.EvidenceRoots(document.App, document.DataRoots), files, [], document.FileCount, document.FileCount, files.Sum(file => file.Bytes), 0, true, false, "Mẫu trước gỡ; không phải toàn bộ dữ liệu ứng dụng", TimeSpan.Zero, []) : null;
+        return new(document.App, document.At, before, document.Registrations, document.Note) { DataRoots = document.DataRoots ?? [] };
     }
 }

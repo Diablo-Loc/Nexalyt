@@ -8,6 +8,44 @@ namespace Nexalyt.Tests;
 [DoNotParallelize]
 public sealed class DeepStorageTests
 {
+
+    [TestMethod]
+    public async Task IndexQueriesAllObservedRowsAndPagesInGlobalOrderWithoutReopeningSources()
+    {
+        using var index = new StorageScanIndex();
+        var now = DateTimeOffset.UtcNow;
+        for (var i = 0; i < 4501; i++) { index.Append(@"C:\Owned\record-" + i.ToString("D5", System.Globalization.CultureInfo.InvariantCulture) + ".bin", i, now.AddDays(-45), 0); }
+        index.Append(@"C:\Owned\tiny-needle.dat", 1, now, 0);
+        var found = await index.QueryAsync("tiny-needle", "Tất cả", "files", 0, null, CancellationToken.None);
+        Assert.AreEqual(1L, found.Matches); Assert.AreEqual(1L, found.Files.Single().Bytes);
+        var paths = new HashSet<string>(); StorageEntry? after = null;
+        do
+        {
+            var page = await index.QueryAsync("", "Tất cả", "files", 0, after, CancellationToken.None);
+            Assert.AreEqual(4502L, page.Matches);
+            foreach (var row in page.Files) { Assert.IsTrue(paths.Add(row.Path)); }
+            if (!page.HasMore) { break; }
+            after = page.Files[^1];
+        } while (paths.Count < 5000);
+        Assert.AreEqual(4502, paths.Count);
+        var oldest = await index.QueryAsync("", "Tất cả", "old", 2, null, CancellationToken.None);
+        Assert.AreEqual(4501L, oldest.Matches);
+        using var stop = new CancellationTokenSource(); stop.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => index.QueryAsync("", "Tất cả", "files", 0, null, stop.Token));
+        var fresh = await index.QueryAsync("tiny-needle", "Tất cả", "files", 0, null, CancellationToken.None);
+        Assert.AreEqual(1L, fresh.Matches);
+    }
+    [TestMethod]
+    public async Task IndexWriteFailureStopsScanRatherThanSilentlyLosingObservedFiles()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "owned.dat"), "owned");
+            await Assert.ThrowsAsync<StorageIndexWriteException>(() => DeepStorage.ScanAsync([root], TimeSpan.FromSeconds(2), null, CancellationToken.None, observeFile: (_, _, _, _) => throw new IOException("owned disk failure")));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
     [STATestMethod]
     public void WrappedDriveChoicesLeaveRoomForResultsInACompactWorkspace()
     {
@@ -38,7 +76,7 @@ public sealed class DeepStorageTests
             ProductExperienceTests.PumpFixtureTask(model.NextDeepPageAsync());
             Assert.AreEqual(50, model.DeepVisualSnapshot!.Files.Count);
             Assert.IsFalse(model.CanDeepNext); Assert.IsTrue(model.CanDeepPrevious);
-            model.PreviousDeepPage(); Assert.AreEqual(200, model.DeepVisualSnapshot!.Files.Count);
+            ProductExperienceTests.PumpFixtureTask(model.PreviousDeepPageAsync()); Assert.AreEqual(200, model.DeepVisualSnapshot!.Files.Count);
             typeof(MaintenanceViewModel).GetField("_deepConsumed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, true);
             Assert.IsFalse(model.CanDeepPrevious); Assert.IsFalse(model.CanDeepNext, "Cached page navigation cannot revive a consumed cleanup snapshot.");
             ProductExperienceTests.PumpFixtureTask(model.StartDeepRootsAsync([root, Path.Combine(root, "nested")]));

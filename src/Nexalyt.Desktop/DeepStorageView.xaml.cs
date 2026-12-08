@@ -226,7 +226,8 @@ public partial class DeepStorageView : UserControl
     }
     private async void ReadDrives(object sender, RoutedEventArgs args) => await _model.LoadDeepDrivesAsync(_readDrives);
     private async void ScanDrives(object sender, RoutedEventArgs args) => await _model.StartDeepAsync();
-    private void PreviousStoragePage(object sender, RoutedEventArgs args) => _model.PreviousDeepPage();
+    private async void PreviousStoragePage(object sender, RoutedEventArgs args) => await _model.PreviousDeepPageAsync();
+    private async void ContinueStorageScan(object sender, RoutedEventArgs args) => await _model.ContinueDeepAsync();
     private async void NextStoragePage(object sender, RoutedEventArgs args) => await _model.NextDeepPageAsync();
     private void CancelDeep(object sender, RoutedEventArgs args) => _model.CancelDeep();
     private async void ScanFolder(object sender, RoutedEventArgs args)
@@ -270,9 +271,9 @@ public partial class DeepStorageView : UserControl
     private bool _storageTreeTruncated;
     private void StorageFilterChanged(object sender, RoutedEventArgs args)
     {
-        if (sender is RadioButton { Tag: string filter }) { _storageFilter = filter; UpdateStorageTable(); }
+        if (sender is RadioButton { Tag: string filter }) { _storageFilter = filter; if (_model is not null) { _model.DeepFilter = filter; } UpdateStorageTable(); }
     }
-    private void StorageOrderChanged(object sender, SelectionChangedEventArgs args) { if (_model is not null) { UpdateStorageTable(); } }
+    private void StorageOrderChanged(object sender, SelectionChangedEventArgs args) { if (_model is not null) { _model.DeepOrder = Math.Max(0, StorageOrder.SelectedIndex); UpdateStorageTable(); } }
     private void ExpandStorageRow(object sender, RoutedEventArgs args)
     {
         if (sender is Button { Tag: StorageDisplayRow row }) { row.Expanded = !row.Expanded; UpdateStorageTable(); args.Handled = true; }
@@ -398,6 +399,7 @@ internal sealed class StorageDisplayRow(string path, StorageEntry? entry, long o
     public DateTimeOffset Modified => entry?.Modified ?? DateTimeOffset.MinValue;
     public string Category => entry?.Category ?? "Context";
     public string Reason => entry?.Reason ?? "Nhánh dẫn đến dữ liệu đã giữ lại; chưa có phép đo tổng thư mục này. Chỉ xem, không xóa.";
+    public string ActionHint => entry?.ActionHint ?? "Mở nhánh để xem";
     public string KindText => Directory ? "Thư mục · chỉ xem" : "Tệp " + System.IO.Path.GetExtension(Path);
     public string ScopeText => Directory ? $"{Children.Count} mục con trong cây đã giữ" : entry?.Partial == true ? "Số đo một phần" : "Metadata đã đọc";
     public bool CanSelect => entry?.CanSelect == true;

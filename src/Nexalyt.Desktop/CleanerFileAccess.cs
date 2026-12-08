@@ -24,13 +24,13 @@ internal sealed class CleanerFileAccess : IDisposable
     internal string Path { get; }
     internal string Identity { get; }
     internal SafeFileHandle Root => _parents[^1];
-    internal CleanerFileAccess(string path, bool journalOnly = false)
+    internal CleanerFileAccess(string path, bool journalOnly = false, bool administrative = false)
     {
         _journalOnly = journalOnly;
         using var identity = WindowsIdentity.GetCurrent();
         _user = identity.User ?? throw new IOException("AccountUnavailable");
-        if (identity.IsSystem || identity.IsAnonymous || identity.ImpersonationLevel != TokenImpersonationLevel.None ||
-            new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) { throw new IOException("NormalAccountRequired"); }
+        var elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        if (identity.IsSystem || identity.IsAnonymous || identity.ImpersonationLevel != TokenImpersonationLevel.None || elevated != administrative) { throw new IOException(administrative ? "AdministrativeFileRoleRequired" : "NormalAccountRequired"); }
         Path = System.IO.Path.GetFullPath(path);
         if (Path.Length > 2048 || Path.Length < 3 || !char.IsAsciiLetter(Path[0]) || Path[1..3] != ":\\") { throw new IOException("LocalPathRequired"); }
         var drive = new DriveInfo(Path[..3]);
@@ -81,7 +81,7 @@ internal sealed class CleanerFileAccess : IDisposable
         var file = Open(Root, name, create ? 0x12019Fu : 0x120081u, 0, create ? 2u : 1u, false, _journalOnly ? 0x40u : 0x1040u);
         try
         {
-            Validate(file, SecurityPurpose.PrivateData); var facts = Query(file);
+            Validate(file, create && !_journalOnly ? SecurityPurpose.CleanupTarget : SecurityPurpose.PrivateData); var facts = Query(file);
             if (!SafeCleaner.Regular(facts) || create && facts.Length != 0) { throw new IOException("RecoveryFileRejected"); }
             return file;
         }
@@ -161,6 +161,7 @@ internal sealed class CleanerFileAccess : IDisposable
         if (status != 0 || io.Status != 0) { throw new IOException("DeleteRejected"); }
     }
     private sealed class CleanerOpenException(uint status) : IOException("TargetUnavailable") { internal uint Status => status; }
+    internal static bool IsAccessDenied(Exception error) => error is UnauthorizedAccessException or CleanerOpenException { Status: 0xC0000022 };
     internal static bool IsMissing(Exception error) => error is CleanerOpenException { Status: 0xC0000034 or 0xC000003A };
     private static SafeFileHandle Open(SafeFileHandle root, string name, uint access, uint share, uint disposition, bool directory, uint objectFlags = 0x1040)
     {

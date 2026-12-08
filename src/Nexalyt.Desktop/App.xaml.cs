@@ -97,6 +97,13 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        if (e.Args.Length > 0 && e.Args[0] == "--uninstall-file-helper")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await UninstallFileHelper.HelperAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--advanced-files-trial", var advancedFilesTrialId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

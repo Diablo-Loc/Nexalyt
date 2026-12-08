@@ -96,7 +96,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'A3A2EF6D6657421C5F310B10FB05DCC330A11FF9FB5309FFD6894DCA5EDF1631'
         'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'C1D4E150E36DCD8DFB69A208D178D19466DCBA448A4C5A3E84CE1CD57408645E'
         'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = 'D41FFE7FE39BA54F1A4CE629987F9929256178D8CD9B93AC765D6BDA7F5340A4'
-        'src/Nexalyt.Desktop/AdministrationSession.cs' = 'C1EF34F75ED992BC2DFE29F4AC2AC06B168D4CE0FB9D77FACEFE1A12FAB9E8C7'
+        'src/Nexalyt.Desktop/AdministrationSession.cs' = 'DB5D559EE07FC17C1DD3852591D556A230A3F52F915EBFF53913046B5549DF36'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'B0C93E415C1012145D855DD0829A9ED584A0849BA26A2886617C20E92C285374'
@@ -104,7 +104,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/ServiceCatalog.cs' = '35C6AF81A308740D0D5E23A853DE8D8682B16D0273269A8FAEC324B83BB654B3'
         'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = 'F53035D4EF22698CACC18F781DA637800F10E477FBFBF3FFF4ED344AE927CDD0'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
-        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '45CC33D65EB401F89D99B6ADEA22092061CA6DEFA8F9484195D9009CBDFDF5AC'
+        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = 'E3D1C9E23FDC0E867C8C4A5740766EE7163588250ADBF4F3597156695C6A6D00'
     }
     if ($servicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -123,6 +123,7 @@ function Assert-NexalytNativeSource {
     # Owner icon request: bounded managed PE/ICO resource reads only; fixed local registered paths, no code loading or execution.
     # 07Dec fixture update supplies the current inventory before restore admission; no new registry/native action.
     $repairStartupPins = @{
+        'src/Nexalyt.Desktop/UninstallFileHelper.cs' = 'C1FE816255B845037FCA05753C090AC6FC4708073791244A675A42C8D11B4EF3'
         'src/Nexalyt.Desktop/ApplicationIcons.cs' = '6CDC8100051FA271A175061196665E6E52D51BEB8F38042C9F8D223975E9F63D'
         'src/Nexalyt.Desktop/UninstallLaunch.cs' = 'AAF678C99B8E48D7F2CF7FB251B8292F284EDE51304DE080C6480A06B6904AD5'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '2B8A212E1A9D08592D7D93C266A096EFC076861111F63326C5318ADB375C5F7E'
@@ -134,7 +135,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
-        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '1C06835296B89A4F0EB90857D65F85ED5A0111BC42ABAAA8D64533800770BAB0'
+        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '3FB925BE71B6546C51CC738B91F185941D3509311A43F2C5D44216FBE696877C'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = '6191A56F701220343768030B2404337B8DF7B823392370F8AA15EC00F1FF048C'
         'src/Nexalyt.Desktop/StartupManager.cs' = '5601F8584BB47657655A0863426732CAB25E122ABCF73CEB7D92EA6EB56970BB'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
@@ -145,6 +146,10 @@ function Assert-NexalytNativeSource {
         if ($digest -cne $repairStartupPins[$RelativePath]) { throw 'Repair/startup scope drift: review fixed tools, normal UI, UAC, protected deployment, journal and reversible selected state.' }
         return
     }
+    # 08Dec owner scope: explicit selected-residue administrative role (default stays normal),
+    # authenticated fixed file helper, private encrypted backup and CreateNew restore.
+    # Existing native declarations/targets unchanged. Restore-target read sharing permits
+    # trusted-writer files only; backup reads retain PrivateData confidentiality.
     # Phase05A owner scope: selected Deep Storage file preview reuses held-handle Cleaner; all native bindings unchanged. Phase04 defaults/automatic grant unchanged; no folder deletion or elevation.
     # Owner-approved 05B: encrypted selected-file backup before held deletion; CreateNew restore, no overwrites, ADS/size/state guards. Existing imports only.
     # Phase05E: versioned task-specific profiles reuse fixed Game Mode/Power Plan/service executors and history;
@@ -176,12 +181,12 @@ function Assert-NexalytNativeSource {
     $cleanerPins = @{
         'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
-        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '9DBB664D68C0D0D150576359053B4051195FDEEE4C1B08F381FC2174D907F5FD'
+        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '86291E04457F219C028307896C59323A4AB495C0873C9FABE4763556E0648E90'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '2D606F7DBDEF987FC5DDDFC4C1D207D534373B9BD956C1E82F3D02E041F75D68'
-        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '96917130762C436E1ED7CD09D087EB9BA907C4D3A58891D5C9FAB4C51FBAF4ED'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'BADE561FAFA31DC6621E8CB3A787FA6349D7DFD789FF1A10AD22825271CA55C4'
+        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '2AF3C0C952FE5CACE3771AEFF4DCF74FF333C511ABF8EDA5E1E6B8220DAD4B6E'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '7230304E8A1C05519167843DD183E23AB0BCB1E872CE54D48EE920F4ADE991FE'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '70EFDE0362883CCBE101CD70D1116CAA278BD4ED579723B33BAC22A9BDF506F0'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

@@ -10,6 +10,7 @@ namespace Nexalyt.Desktop;
 internal sealed record FileRecoveryReceipt(int Version, Guid Id, string Group, string Name, string ParentIdentity, long Bytes, long Written, string Sha256)
 {
     public string? InstallRoot { get; init; }
+    public bool RequiresAdministrator { get; init; }
     public string Label => $"{Name} · {MaintenanceInspection.Size(Bytes)} · {DeepStorage.ResolveRoot(Group)}";
 }
 // Adjunct protected payload store; the existing MaintenanceJournal remains the only action/history ledger.
@@ -31,9 +32,9 @@ internal static class UninstallFileRecovery
         if (r.Version is not (1 or 2) || r.Id == Guid.Empty || !DeepStorage.IsGroup(r.Group) || !CleanerFileAccess.Component(r.Name) || r.Bytes is < 0 or > MaximumFileBytes || r.Sha256.Length != 64 || !r.Sha256.All(char.IsAsciiHexDigit) || r.ParentIdentity.Length is 0 or > 1800 || Evidence(r).Length > 2800 || !(r.InstallRoot is { } install ? UninstallAnalysis.ResiduePathAllowed(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), install) : DeepStorage.Classify(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), false, 0, DateTimeOffset.FromFileTime(r.Written), DateTimeOffset.UtcNow).CanRemove))
         { throw new IOException("FileRecoveryReceiptRejected"); }
     }
-    private static CleanerFileAccess OpenStore(string directory)
+    private static CleanerFileAccess OpenStore(string directory, bool administrative = false)
     {
-        using var parent = new CleanerFileAccess(Path.GetDirectoryName(directory)!, journalOnly: true);
+        using var parent = new CleanerFileAccess(Path.GetDirectoryName(directory)!, journalOnly: true, administrative: administrative);
         if (!Directory.Exists(directory))
         {
             using var identity = WindowsIdentity.GetCurrent(); var acl = new DirectorySecurity(); acl.SetAccessRuleProtection(true, false); acl.SetOwner(identity.User!);
@@ -41,10 +42,10 @@ internal static class UninstallFileRecovery
             { acl.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow)); }
             new DirectoryInfo(directory).Create(acl);
         }
-        var root = new CleanerFileAccess(directory, journalOnly: true);
+        var root = new CleanerFileAccess(directory, journalOnly: true, administrative: administrative);
         try { root.ValidatePrivateRoot(); return root; } catch { root.Dispose(); throw; }
     }
-    internal static FileRecoveryReceipt Capture(CleanerTarget target, SafeFileHandle source, CancellationToken token, string? store = null, string? ledger = null, MaintenanceJournal? journal = null, string? installRoot = null)
+    internal static FileRecoveryReceipt Capture(CleanerTarget target, SafeFileHandle source, CancellationToken token, string? store = null, string? ledger = null, MaintenanceJournal? journal = null, string? installRoot = null, bool administrative = false)
     {
         token.ThrowIfCancellationRequested(); var current = CleanerFileAccess.Query(source);
         if (!DeepStorage.IsGroup(target.Group) || current != target.Facts || !SafeCleaner.Regular(current) || current.Length > MaximumFileBytes) { throw new IOException("FileBackupTargetChangedOrTooLarge"); }
@@ -61,8 +62,8 @@ internal static class UninstallFileRecovery
                 hash.AppendData(buffer, 0, count); offset += count;
             }
             if (CleanerFileAccess.Query(source) != current) { throw new IOException("FileChangedDuringBackup"); }
-            var receipt = new FileRecoveryReceipt(2, Guid.NewGuid(), target.Group, target.Name, target.RootIdentity, current.Length, current.Written, Convert.ToHexString(hash.GetHashAndReset())) { InstallRoot = installRoot }; Validate(receipt);
-            using var root = OpenStore(store ?? DefaultRoot); using var heldLock = root.Lock();
+            var receipt = new FileRecoveryReceipt(2, Guid.NewGuid(), target.Group, target.Name, target.RootIdentity, current.Length, current.Written, Convert.ToHexString(hash.GetHashAndReset())) { InstallRoot = installRoot, RequiresAdministrator = administrative }; Validate(receipt);
+            using var root = OpenStore(store ?? DefaultRoot, administrative); using var heldLock = root.Lock();
             long total = 0; var entries = 0;
             var required = checked(current.Length + (current.Length / ChunkBytes + 1) * 4096 + 4096);
             foreach (var path in Directory.EnumerateFileSystemEntries(root.Path))
@@ -91,7 +92,7 @@ internal static class UninstallFileRecovery
             if (CleanerFileAccess.Query(source) != current) { throw new IOException("FileChangedDuringBackup"); }
             using (var verify = root.RecoveryFile(receipt.Id.ToString("N") + ".nxmaint", false))
             using (var file = new FileStream(verify, FileAccess.Read)) { ReadChunks(file, receipt, null, token); }
-            if (journal is null) { using var ownJournal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), Action, StartupManager.Hash(Evidence(receipt))); ownJournal.Append("Completed", Evidence(receipt)); }
+            if (journal is null) { using var ownJournal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), Action, StartupManager.Hash(Evidence(receipt)), administrative); ownJournal.Append("Completed", Evidence(receipt)); }
             else { journal.Append("BackupVerified", Evidence(receipt)); }
             token.ThrowIfCancellationRequested(); return receipt;
         }
@@ -135,9 +136,10 @@ internal static class UninstallFileRecovery
         }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
-    internal static void Restore(FileRecoveryReceipt receipt, string? store = null, string? ledger = null, CancellationToken token = default)
+    internal static void Restore(FileRecoveryReceipt receipt, string? store = null, string? ledger = null, bool administrative = false, CancellationToken token = default)
     {
-        Validate(receipt); using var backups = OpenStore(store ?? DefaultRoot); using var heldLock = backups.Lock();
+        if (receipt.RequiresAdministrator && !administrative) { throw new IOException("AdministrativeRestoreRequired"); }
+        Validate(receipt); using var backups = OpenStore(store ?? DefaultRoot, administrative); using var heldLock = backups.Lock();
         Payload? legacy = null;
         using var backupHandle = receipt.Version == 2 ? backups.RecoveryFile(receipt.Id.ToString("N") + ".nxmaint", false) : null;
         using var input = backupHandle is null ? null : new FileStream(backupHandle, FileAccess.Read);
@@ -146,10 +148,10 @@ internal static class UninstallFileRecovery
             // Keep the verified backup exclusively open through the second streaming pass.
             if (input is not null) { ReadChunks(input, receipt, null, token); } else { legacy = Read(backups, receipt); }
             token.ThrowIfCancellationRequested();
-            using var root = new CleanerFileAccess(DeepStorage.ResolveRoot(receipt.Group));
+            using var root = new CleanerFileAccess(DeepStorage.ResolveRoot(receipt.Group), administrative: administrative);
             if (root.Identity != receipt.ParentIdentity) { throw new IOException("FileRestoreParentChanged"); }
             if (new DriveInfo(Path.GetPathRoot(root.Path)!).AvailableFreeSpace < receipt.Bytes + FreeReserve) { throw new IOException("FileRestoreFreeSpace"); }
-            using var journal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), RestoreAction, StartupManager.Hash(Evidence(receipt)));
+            using var journal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), RestoreAction, StartupManager.Hash(Evidence(receipt)), administrative);
             journal.Append("Authorized", Evidence(receipt)); journal.Append("Started", Evidence(receipt));
             try
             {
@@ -176,5 +178,5 @@ internal static class UninstallFileRecovery
         }
         return result;
     }
-    internal static IReadOnlyList<FileRecoveryReceipt> Pending(string ledger) => Pending(MaintenanceJournal.ReadRecords(ledger, Action), MaintenanceJournal.ReadAction(ledger, RestoreAction));
+    internal static IReadOnlyList<FileRecoveryReceipt> Pending(string ledger, bool administrative = false) => Pending(MaintenanceJournal.ReadRecords(ledger, Action, administrative), MaintenanceJournal.ReadAction(ledger, RestoreAction, administrative));
 }

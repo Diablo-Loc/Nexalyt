@@ -15,6 +15,7 @@ internal sealed class StorageEntry(string path, bool directory, long bytes, Date
     public DateTimeOffset Modified { get; } = modified;
     public string Size => MaintenanceInspection.Size(Bytes);
     public string Category => Assessment.Category;
+    public string ActionHint => Directory ? "Xem tệp bên trong" : CanSelect ? "Chọn → xem trước" : "Giữ lại · xem lý do";
     public string Reason => Assessment.Reason + (Partial ? " Tổng thư mục chưa đầy đủ." : "");
     internal StorageAssessment Assessment { get; } = assessment;
     public bool Partial { get; } = partial;
@@ -97,7 +98,7 @@ internal static class DeepStorage
         }
     }
     internal static Task<StorageScanResult> ScanAsync(IReadOnlyList<string> roots, TimeSpan budget, IProgress<StorageScanProgress>? progress,
-        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null, int retainedFiles = TopLimit, Traversal? traversal = null) => Task.Run(async () =>
+        CancellationToken token, long entryLimit = EntryLimit, Func<string, long, DateTimeOffset, bool>? retainFile = null, int retainedFiles = TopLimit, Traversal? traversal = null, Action<string, long, DateTimeOffset, FileAttributes>? observeFile = null) => Task.Run(async () =>
     {
         if (roots.Count is < 1 or > 26 || budget < TimeSpan.FromMilliseconds(1) || budget > TimeSpan.FromMinutes(30) || entryLimit is < 1 or > EntryLimit || retainedFiles is < 1 or > 4096) { throw new IOException("InvalidScanScope"); }
         var scope = roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -185,11 +186,14 @@ internal static class DeepStorage
                         {
                             var length = file.Length; if (length < 0) { throw new IOException("InvalidLength"); }
                             var modified = new DateTimeOffset(file.LastWriteTimeUtc); files++; bytes = checked(bytes + length); frame.Bytes = checked(frame.Bytes + length);
+                            try { observeFile?.Invoke(file.FullName, length, modified, attributes); }
+                            catch (StorageIndexLimitException) { throw; }
+                            catch (IOException error) { throw new StorageIndexWriteException(error); }
                             // Filtering changes only the retained sample; inventory totals still include all observed files.
                             if ((retainFile is null || retainFile(file.FullName, length, modified)) && (topFiles.Count < retainedFiles || topFiles.TryPeek(out _, out var smallest) && length > smallest)) { Rank(topFiles, new(file.FullName, false, length, modified, Classify(file.FullName, false, attributes, modified, DateTimeOffset.UtcNow)), retainedFiles); }
                         }
                     }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                    catch (Exception error) when (error is not (StorageIndexLimitException or StorageIndexWriteException) && error is (IOException or UnauthorizedAccessException or System.Security.SecurityException))
                     { Gap(item.FullName, "Không truy cập được hoặc đã thay đổi"); frame.Partial = true; }
                     if (clock.Elapsed >= nextProgress) { progress?.Report(new(entries, files, bytes, skipped, clock.Elapsed)); nextProgress = clock.Elapsed + TimeSpan.FromMilliseconds(500); }
                     if ((entries & 255) == 0) { await Task.Delay(1, CancellationToken.None).ConfigureAwait(false); }

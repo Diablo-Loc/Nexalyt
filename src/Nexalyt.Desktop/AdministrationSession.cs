@@ -38,7 +38,7 @@ internal static class AdministrationSession
     internal static string Status { get; private set; } = "Chưa kết nối quản trị";
     private static void State(string status) { Status = status; Changed?.Invoke(); }
     internal static bool Allowed(Launch launch) => launch.Nonce != Guid.Empty && launch.Mode is
-        "--windows-repair-helper" or "--service-maintenance-helper" or "--registry-maintenance-helper" or "--machine-tweak-helper" or "--startup-machine-helper";
+        "--uninstall-file-helper" or "--windows-repair-helper" or "--service-maintenance-helper" or "--registry-maintenance-helper" or "--machine-tweak-helper" or "--startup-machine-helper";
     internal sealed class Admission
     {
         private readonly HashSet<Guid> _seen = [];

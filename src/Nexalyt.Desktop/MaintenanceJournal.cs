@@ -38,11 +38,11 @@ internal sealed class MaintenanceJournal : IDisposable
     private string _previous = "";
     private long _sequence;
     private bool _failed;
-    internal MaintenanceJournal(string directory, Guid operation, string action, string fingerprint)
+    internal MaintenanceJournal(string directory, Guid operation, string action, string fingerprint, bool administrative = false)
     {
         if (operation == Guid.Empty || action.Length > 80 || fingerprint.Length != 64) { throw new IOException("JournalPlanInvalid"); }
         var parentPath = Path.GetDirectoryName(directory) ?? throw new IOException("JournalParentInvalid");
-        using var parent = new CleanerFileAccess(parentPath, journalOnly: true);
+        using var parent = new CleanerFileAccess(parentPath, journalOnly: true, administrative: administrative);
         if (!Directory.Exists(directory))
         {
             using var identity = WindowsIdentity.GetCurrent();
@@ -51,7 +51,7 @@ internal sealed class MaintenanceJournal : IDisposable
             { security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow)); }
             new DirectoryInfo(directory).Create(security);
         }
-        _root = new CleanerFileAccess(directory, journalOnly: true);
+        _root = new CleanerFileAccess(directory, journalOnly: true, administrative: administrative);
         try
         {
             _root.ValidatePrivateRoot(); _lock = _root.Lock();
@@ -84,8 +84,8 @@ internal sealed class MaintenanceJournal : IDisposable
         _sequence++; _previous = Convert.ToHexString(SHA256.HashData(encrypted));
     }
     internal static IReadOnlyList<MaintenanceHistoryEntry> Read(string directory) => ReadCore(directory, null);
-    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadAction(string directory, string action) => ReadCore(directory, action);
-    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadRecords(string directory, string action) => ReadCore(directory, action, true);
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadAction(string directory, string action, bool administrative = false) => ReadCore(directory, action, administrative: administrative);
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadRecords(string directory, string action, bool administrative = false) => ReadCore(directory, action, true, administrative: administrative);
     // Unknown/corrupt history may contain a newer revocation. Never fall back to
     // an older grant. An active operation excludes only its own held writer
     // while its existing journal lock prevents concurrent configuration changes.
@@ -104,10 +104,10 @@ internal sealed class MaintenanceJournal : IDisposable
         if (operation == Guid.Empty || action.Length is 0 or > 80) { throw new IOException("JournalOperationRejected"); }
         return ReadCore(directory, action, true, operation);
     }
-    private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action, bool records = false, Guid? selectedOperation = null, bool strictAuthority = false, Guid? pendingOperation = null)
+    private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action, bool records = false, Guid? selectedOperation = null, bool strictAuthority = false, Guid? pendingOperation = null, bool administrative = false)
     {
         if (!Directory.Exists(directory)) { if (selectedOperation.HasValue) { throw new IOException("JournalOperationUnavailable"); } return []; }
-        using var root = new CleanerFileAccess(directory, journalOnly: true); root.ValidatePrivateRoot();
+        using var root = new CleanerFileAccess(directory, journalOnly: true, administrative: administrative); root.ValidatePrivateRoot();
         var rows = new List<MaintenanceHistoryEntry>(); var files = 0; long total = 0;
         var paths = selectedOperation is { } selected ? new[] { Path.Combine(directory, selected.ToString("N") + ".nxmaint") } : Directory.EnumerateFileSystemEntries(directory);
         foreach (var path in paths)

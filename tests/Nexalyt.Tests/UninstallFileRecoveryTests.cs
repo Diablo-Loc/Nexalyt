@@ -101,7 +101,7 @@ public sealed class UninstallFileRecoveryTests
             var plain = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { Receipt = receipt, Content = bytes });
             File.WriteAllBytes(Path.Combine(backups, receipt.Id.ToString("N") + ".nxmaint"), ProtectedData.Protect(plain, "Nexalyt.Maintenance.FileRecovery/v1"u8.ToArray(), DataProtectionScope.CurrentUser));
             File.Delete(path); using var stop = new CancellationTokenSource(); stop.Cancel();
-            Assert.Throws<OperationCanceledException>(() => UninstallFileRecovery.Restore(receipt, backups, Path.Combine(root, "ledger"), stop.Token)); Assert.IsFalse(File.Exists(path));
+            Assert.Throws<OperationCanceledException>(() => UninstallFileRecovery.Restore(receipt, backups, Path.Combine(root, "ledger"), token: stop.Token)); Assert.IsFalse(File.Exists(path));
             UninstallFileRecovery.Restore(receipt, backups, Path.Combine(root, "ledger")); Assert.AreEqual("owned legacy", File.ReadAllText(path));
         }
         finally { SafeCleanerTests.RemoveFixture(root); }

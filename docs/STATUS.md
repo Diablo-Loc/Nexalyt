@@ -1,5 +1,39 @@
 # Nexalyt status
 
+## Advanced depth candidate · 08/12/2026
+
+Current owner scope: full observed-file search, explicit application-data scopes,
+and selected administrative residue operations. Storage now writes session-only
+metadata into a private DeleteOnClose index (512 MiB maximum), searches/sorts all
+indexed files and pages 200 rows at a time. Continuation advances the filesystem
+cursor; search does not reread source files. Traversal time/depth/entry/access gaps
+remain explicit. A disk/index write failure stops admission rather than silently
+losing observed records. Folder totals are observed logical metadata, not unique
+physical allocation or a promise of full disk coverage.
+
+Before uninstall, users may explicitly add up to eight non-overlapping private
+application folders under Local/Roaming AppData or ProgramData. Shared/system and
+credential roots remain excluded. No publisher/name heuristic establishes ownership;
+the user confirms the scope. Before/after unchanged metadata and fresh registration
+absence are required. Checkpoints preserve the scopes; new/modified/unobserved files
+remain unselected. The 4,096-file evidence sample and 2 MiB checkpoint are still
+bounded and must not be described as exhaustive application residue coverage.
+
+Selected supported residue files can request the existing same-account broker for
+preview/delete/restore when DELETE access requires elevation. A new fixed helper
+uses the existing peer PID/start/session/install checks, bounded framing, scoped
+40-file plans, held identity/ACL/reparse/stream checks, encrypted streaming backups,
+journal and CreateNew hash-verified restore. Default cleanup/journal access still
+requires a normal token. No new native import, dependency, ACL repair, recursive
+folder deletion, arbitrary command or automatic Windows tweak was introduced.
+Shared readers remain rejected for private backup reads; restored ordinary targets
+may have read sharing while retaining trusted-writer checks. The unchanged existing
+service-test source pin was synchronized with its baseline canonical content.
+
+Build: zero warnings/errors. Relevant regression selection: 122 passed, no skips;
+doctor, repository/tooling and 27 packaging checks passed. Installed rc.7 isolated
+qualification remains pending; this candidate is not yet accepted or released.
+
 ## Advanced tools completion candidate · 07/12/2026
 
 Owner approved a fresh private maintenance journal while preserving the old

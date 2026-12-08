@@ -7,6 +7,34 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class UninstallerTests
 {
+
+    [TestMethod]
+    public async Task ExplicitDataScopeSurvivesCheckpointAndChangedOrNewFilesArePreserved()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var data = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var file = Path.Combine(data, "settings.json"); File.WriteAllText(file, "owned settings");
+            var app = App(root);
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, dataRoots: [data]);
+            UninstallCheckpoints.Save(baseline, ledger); var loaded = UninstallCheckpoints.Load(ledger)!;
+            CollectionAssert.AreEqual(new[] { data }, loaded.DataRoots.ToArray());
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, loaded, [], CancellationToken.None);
+            Assert.IsTrue(review.Files.Single().CanSelect);
+            File.AppendAllText(file, "changed"); File.WriteAllText(Path.Combine(data, "new.json"), "new");
+            review = await UninstallAnalysis.ReviewCoreAsync(true, loaded, [], CancellationToken.None);
+            Assert.IsTrue(review.Files.All(row => !row.CanSelect));
+            Assert.Throws<IOException>(() => UninstallAnalysis.EvidenceRoots(app, [Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)]));
+            Assert.Throws<IOException>(() => UninstallAnalysis.EvidenceRoots(app, [data, data]));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(data); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+    [TestMethod]
+    public async Task MalformedAdministrativeFileArgumentsRejectBeforeAccess()
+    {
+        Assert.AreEqual(2, await UninstallFileHelper.HelperAsync(["--uninstall-file-helper", "bad", "0", "0"]));
+        Assert.Throws<IOException>(() => new CleanerFileAccess(Path.GetTempPath(), administrative: true));
+    }
     [TestMethod]
     public async Task LargeCheckpointSurvivesRestartAndMissingPartNeverFallsBack()
     {

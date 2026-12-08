@@ -8,7 +8,7 @@ namespace Nexalyt.Desktop;
 // fixtures created for this trial can enter the real application executors.
 internal static class AdvancedFilesTrial
 {
-    internal const string Id = "b1f93f2239894103962c5746b7673f7c";
+    internal const string Id = "9e82b13fe6f84d2d85bf8114afc09217";
     internal static async Task RunAsync(string id)
     {
         if (id != Id) { throw new IOException("OwnedFilesTrialScopeRejected"); }
@@ -39,7 +39,10 @@ internal static class AdvancedFilesTrial
             var launch = UninstallLaunch.Preview(app);
             if (launch.File != Path.Combine(install, "OwnedUninstall.exe") || launch.Arguments != "--remove-owned " + id)
             { throw new IOException("OwnedUninstallerCommandChanged"); }
-            var baseline = await UninstallAnalysis.PrepareAsync(app, apps, CancellationToken.None);
+            var dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OwnedDataTrial_" + id);
+            MaintenanceInspection.RequirePlainPath(dataRoot);
+            if (Directory.GetFiles(dataRoot).Length != 1 || File.ReadAllText(Path.Combine(dataRoot, "owned-settings.json")) != "Owned administrative data " + id) { throw new IOException("OwnedAdministrativeFixtureChanged"); }
+            var baseline = await UninstallAnalysis.PrepareAsync(app, apps, CancellationToken.None, dataRoots: [dataRoot]);
             baseline = UninstallCheckpoints.Save(baseline, MaintenanceJournal.DefaultRoot);
             var loaded = UninstallCheckpoints.Load(MaintenanceJournal.DefaultRoot) ?? throw new IOException("OwnedCheckpointNotReloaded");
             if (!UninstallAnalysis.SameEntry(loaded.App, app)) { throw new IOException("OwnedCheckpointChanged"); }
@@ -59,27 +62,41 @@ internal static class AdvancedFilesTrial
             if (!original.SequenceEqual(SHA256.HashData(File.ReadAllBytes(residue.Path)))) { throw new IOException("OwnedResidueRestoreMismatch"); }
             events.Add("Owned residue backed up, deleted and restored; original content hash matched");
 
+            var administrativeResidue = review.Files.Single(f => f.Path == Path.Combine(dataRoot, "owned-settings.json") && f.CanSelect);
+            var administrativeHash = SHA256.HashData(File.ReadAllBytes(administrativeResidue.Path));
+            if (!UninstallFileHelper.NeedsAdministrator([administrativeResidue])) { throw new IOException("OwnedAdministrativeAccessNotRequired"); }
+            var administrativePreview = await UninstallFileHelper.PreviewAsync(loaded, [administrativeResidue]);
+            if (administrativePreview.Targets.Count != 1 || !administrativePreview.Administrative) { throw new IOException("OwnedAdministrativePreviewRejected: " + string.Join("; ", administrativePreview.Skipped)); }
+            var administrativeResult = await UninstallFileHelper.ExecuteAsync(administrativePreview, loaded);
+            if (administrativeResult.Deleted != 1 || !administrativeResult.JournalVerified || File.Exists(administrativeResidue.Path)) { throw new IOException("OwnedAdministrativeDeletionUnverified: " + administrativeResult.Summary); }
+            var administrativeReceipt = UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot).Single(r => r.Group == DeepStorage.Group(dataRoot) && r.Name == "owned-settings.json" && r.RequiresAdministrator);
+            await UninstallFileHelper.RestoreAsync(administrativeReceipt);
+            if (!administrativeHash.SequenceEqual(SHA256.HashData(File.ReadAllBytes(administrativeResidue.Path)))) { throw new IOException("OwnedAdministrativeRestoreMismatch"); }
+            events.Add("Explicit ProgramData scope survived checkpoint; protected owned data previewed/deleted through broker with backup and restored with matching content hash");
+
             using var model = new MaintenanceViewModel();
             await model.LoadHistoryAsync();
             await model.StartDeepRootsAsync([Path.Combine(root, "Scan")]);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (var group = 0; group < 20; group++)
+            for (var group = 0; group < 30; group++)
             {
                 foreach (var file in model.DeepVisualSnapshot!.Files)
                 { if (!seen.Add(file.Path)) { throw new IOException("OwnedScanDuplicate"); } }
                 if (!model.CanDeepNext) { break; }
                 await model.NextDeepPageAsync();
             }
-            if (seen.Count != 451) { throw new IOException("OwnedScanCoverageMismatch"); }
-            var selected = model.DeepVisualSnapshot!.Files.Single(f => Path.GetFileName(f.Path) == "owned-001.bin");
+            if (seen.Count != 4501) { throw new IOException("OwnedScanCoverageMismatch"); }
+            model.DeepSearch = "owned-001.bin"; await model.RefreshDeepQueryAsync();
+            if (model.DeepVisualSnapshot!.Files.Count != 1) { throw new IOException("OwnedGlobalSearchNotComplete"); }
+            var selected = model.DeepVisualSnapshot.Files.Single();
             if (selected.Bytes != 1 || File.ReadAllBytes(selected.Path) is not [0]) { throw new IOException("OwnedScanTargetChanged"); }
             selected.Selected = true;
             var storagePlan = await model.PreviewDeepAsync() ?? throw new IOException("OwnedStoragePreviewUnavailable");
             if (storagePlan.Targets.Count != 1) { throw new IOException("OwnedStoragePreviewScopeChanged"); }
             await model.ExecuteDeepAsync(storagePlan);
-            if (File.Exists(selected.Path) || model.CanDeepPreview || Directory.GetFiles(Path.Combine(root, "Scan")).Length != 450)
+            if (File.Exists(selected.Path) || model.CanDeepPreview || Directory.GetFiles(Path.Combine(root, "Scan")).Length != 4500)
             { throw new IOException("OwnedStorageDeletionUnverified"); }
-            events.Add("451 owned scan files reached across groups; exactly one selected one-byte file deleted through preview/executor; result consumed");
+            events.Add("4501 owned scan files reached across global pages; tiny target found by full-index search; exactly one selected one-byte file deleted through preview/executor; result consumed");
             completed = true;
         }
         catch (Exception error) when (error is not OutOfMemoryException) { events.Add(error.ToString()); }
