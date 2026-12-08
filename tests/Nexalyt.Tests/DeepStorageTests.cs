@@ -10,6 +10,158 @@ public sealed class DeepStorageTests
 {
     private static readonly string[] BadgeCategories = ["Recommended", "Safe", "Review", "Protected"];
     [STATestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void FilterChangeMustNotStealAnActiveDeletePreviewCancellation(bool cancel)
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            using var model = new MaintenanceViewModel();
+            var folder = Directory.CreateDirectory(Path.Combine(root, "Selected")).FullName;
+            var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow; index.SetRoots([root]);
+            for (var i = 0; i < 1000; i++)
+            {
+                var path = Path.Combine(folder, "owned-" + i + ".dat"); File.WriteAllText(path, "owned");
+                index.Append(path, 5, File.GetLastWriteTimeUtc(path), 0);
+            }
+            var selected = new StorageEntry(folder, true, 5000, now, new("Review", "Owned preview-only fixture", true)) { Selected = true };
+            var snapshot = new StorageScanResult(now, [root], [], [selected], 1001, 1000, 5000, 0, false, false, "", TimeSpan.Zero, []);
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            foreach (var name in new[] { "_deepResult", "_deepInventory" }) { typeof(MaintenanceViewModel).GetField(name, flags)!.SetValue(model, snapshot); }
+            typeof(MaintenanceViewModel).GetField("_deepIndex", flags)!.SetValue(model, index);
+            // Supplied journal readiness admits metadata preview only; no execution/journal write.
+            typeof(MaintenanceViewModel).GetField("_journalAvailable", flags)!.SetValue(model, true);
+            model.SelectStorage(selected);
+            var preview = model.PreviewStorageDeleteAsync();
+            var cancelField = typeof(MaintenanceViewModel).GetField("_scan", flags)!;
+            var previewCancellation = cancelField.GetValue(model);
+            Assert.IsFalse(preview.IsCompleted, "The owned folder must keep preview active for the overlap check.");
+            Assert.IsFalse(model.CanDeepEditQuery); Assert.IsTrue(model.CanDeepCancel);
+            model.DeepSearch = "owned";
+            model.DeepCategory = "Review"; model.DeepOrder = 2;
+            ProductExperienceTests.PumpFixtureTask(model.RefreshDeepQueryAsync());
+            var cancellationWasReplaced = !ReferenceEquals(previewCancellation, cancelField.GetValue(model));
+            Assert.AreEqual("", model.DeepSearch); Assert.AreEqual("Tất cả", model.DeepCategory); Assert.AreEqual(0, model.DeepOrder);
+            if (cancel)
+            {
+                model.CancelDeep();
+                Assert.IsTrue(((CancellationTokenSource)previewCancellation!).IsCancellationRequested);
+            }
+            var query = (Task?)typeof(MaintenanceViewModel).GetField("_deepQueryTask", flags)!.GetValue(model);
+            ProductExperienceTests.PumpFixtureTask(preview);
+            if (query is not null) { ProductExperienceTests.PumpFixtureTask(query); }
+            if (cancel) { Assert.IsNull(preview.Result); }
+            else { Assert.HasCount(1, preview.Result!.Targets, "Owned preview must succeed for the race to be relevant."); }
+            Assert.AreEqual(1000, Directory.GetFiles(folder).Length, "Preview/filter must never delete fixture content.");
+            Assert.IsFalse(cancellationWasReplaced, "A filter query replaced the cancellation source of an active deletion preview.");
+            Assert.IsTrue(model.CanDeepEditQuery); Assert.IsTrue(model.CanDeepStart); Assert.IsFalse(model.CanDeepCancel);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    public async Task MapLocateKeepsGlobalPageOrderAndCanReturnToPreviousPage(int order)
+    {
+        using var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow;
+        const string root = @"C:\Owned"; index.SetRoots([root]);
+        var entries = Enumerable.Range(0, 1000).Select(i => new StorageEntry(root + "\\" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture) + ".dat", false, i % 17, now.AddMinutes(i % 13), new("Review", "Supplied", true))).ToArray();
+        foreach (var row in entries.Reverse()) { index.Append(row.Path, row.Bytes, row.Modified, 0); }
+        var sorted = (order switch { 1 => entries.OrderBy(row => row.Bytes), 2 => entries.OrderBy(_ => 0L), 3 => entries.OrderByDescending(row => row.Modified.UtcTicks), _ => entries.OrderByDescending(row => row.Bytes) }).ThenBy(row => row.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (var rank in new[] { 0, 199, 200, 450, 999 })
+        {
+            var page = await index.QueryAsync("*.dat", "Review", "files", order, null, CancellationToken.None, root, locate: sorted[rank]);
+            Assert.AreEqual(rank / 200, page.LocatedPage);
+            CollectionAssert.AreEqual(sorted.Skip(rank / 200 * 200).Take(200).Select(row => row.Path).ToArray(), page.Files.Select(row => row.Path).ToArray());
+            Assert.AreEqual(rank / 200 < 4, page.HasMore); Assert.AreEqual(1000L, page.Matches);
+            if (page.HasMore)
+            {
+                var next = await index.QueryAsync("*.dat", "Review", "files", order, page.Files[^1], CancellationToken.None, root);
+                Assert.AreEqual(sorted[(rank / 200 + 1) * 200].Path, next.Files[0].Path);
+            }
+            if (rank >= 200)
+            {
+                var previous = await index.QueryAsync("*.dat", "Review", "files", order, null, CancellationToken.None, root, locate: page.Files[0], locateOffset: -1);
+                CollectionAssert.AreEqual(sorted.Skip((rank / 200 - 1) * 200).Take(200).Select(row => row.Path).ToArray(), previous.Files.Select(row => row.Path).ToArray());
+            }
+        }
+        var missing = await index.QueryAsync("no-match", "Review", "files", order, null, CancellationToken.None, root, locate: sorted[450]);
+        Assert.IsNull(missing.LocatedPage); Assert.AreEqual(0, missing.Files.Count);
+    }
+
+    [STATestMethod]
+    public void MapFocusMovesActualListAcrossPagesWithoutChangingFiltersOrCheckingDelete()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel(); var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow;
+        const string root = @"C:\Owned"; index.SetRoots([root]);
+        var entries = Enumerable.Range(0, 650).Select(i => new StorageEntry(root + "\\owned-" + i + ".dat", false, i + 1, now, new("Review", "Supplied", true))).ToArray();
+        foreach (var row in entries) { index.Append(row.Path, row.Bytes, row.Modified, 0); }
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var snapshot = new StorageScanResult(now, [root], [], [], 650, 650, entries.Sum(row => row.Bytes), 0, false, false, "", TimeSpan.Zero, []);
+        foreach (var name in new[] { "_deepResult", "_deepInventory" }) { typeof(MaintenanceViewModel).GetField(name, flags)!.SetValue(model, snapshot); }
+        typeof(MaintenanceViewModel).GetField("_deepIndex", flags)!.SetValue(model, index);
+        var view = new DeepStorageView(model, () => []);
+        ((System.Windows.Controls.RadioButton)view.FindName("StorageFilesMode")).IsChecked = true;
+        model.DeepSearch = "*.dat";
+        ProductExperienceTests.PumpFixtureTask(model.RefreshDeepQueryAsync());
+        var target = entries[149]; // rank500 in descending size, page3.
+        ProductExperienceTests.PumpFixtureTask(view.FocusStorageMapEntryAsync(target));
+        var table = (System.Windows.Controls.DataGrid)view.FindName("DeepStorageViewTable1");
+        Assert.AreEqual(target.Path, ((StorageDisplayRow)table.SelectedItem).Path);
+        Assert.AreEqual("*.dat", model.DeepSearch); Assert.StartsWith("3 / 4", model.DeepPageLabel);
+        Assert.AreEqual(0, model.DeepSelection.Count); Assert.IsTrue(model.CanDeepPrevious); Assert.IsTrue(model.CanDeepNext);
+        ProductExperienceTests.PumpFixtureTask(model.PreviousDeepPageAsync());
+        Assert.StartsWith("2 / 4", model.DeepPageLabel); Assert.AreEqual(entries[449].Path, model.DeepBrowseRows[0].Path);
+        ProductExperienceTests.PumpFixtureTask(model.PreviousDeepPageAsync());
+        Assert.StartsWith("1 / 4", model.DeepPageLabel); Assert.IsFalse(model.CanDeepPrevious);
+    }
+
+    [STATestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void DeleteOutcomeDiscardsOldMapRowsAndVisibleChecksUntilRescan(bool changeAfterPreview)
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, "Selected")).FullName;
+            var file = Path.Combine(folder, "owned.dat"); File.WriteAllText(file, "owned");
+            var keep = Path.Combine(root, "keep.dat"); File.WriteAllText(keep, "untouched");
+            using var model = new MaintenanceViewModel { DeepTreeMode = true };
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(MaintenanceViewModel).GetField("_journalAvailable", flags)!.SetValue(model, true);
+            ProductExperienceTests.PumpFixtureTask(model.StartDeepRootsAsync([root]));
+            var view = new DeepStorageView(model, () => []);
+            model.PropertyChanged += (_, args) => typeof(DeepStorageView).GetMethod("StorageModelChanged", flags)!.Invoke(view, [model, args]);
+            var tree = (System.Windows.Controls.TreeView)view.FindName("StorageTree");
+            var top = (StorageTreeRow)tree.Items[0];
+            ProductExperienceTests.PumpFixtureTask((Task)typeof(DeepStorageView).GetMethod("LoadStorageTreeAsync", flags)!.Invoke(view, [top, false])!);
+            var selected = top.Children.Single(row => row.Path == folder); selected.Selected = true;
+            var preview = model.PreviewStorageDeleteAsync(StorageDeleteMode.Permanent); ProductExperienceTests.PumpFixtureTask(preview);
+            Assert.HasCount(1, preview.Result!.Targets);
+            if (changeAfterPreview) { File.WriteAllText(Path.Combine(folder, "new.dat"), "changed"); }
+            ProductExperienceTests.PumpFixtureTask(model.ExecuteStorageDeleteAsync(preview.Result, 0, Path.Combine(root, "Ledger")));
+            Assert.AreEqual(changeAfterPreview, Directory.Exists(folder)); Assert.AreEqual("untouched", File.ReadAllText(keep));
+            Assert.IsTrue(model.DeepNeedsRescan); Assert.IsFalse(model.CanDeepPreview); Assert.IsTrue(model.CanDeepStart);
+            Assert.AreEqual(0, model.DeepSelection.Count); Assert.IsFalse(selected.Selected);
+            Assert.AreEqual(0, model.DeepBrowseRows.Count); Assert.AreEqual(0, model.DeepMapNodes.Count); Assert.AreEqual(0, tree.Items.Count);
+            Assert.Contains("Quét lại", model.DeepStatus);
+            Assert.Contains("Quét lại", ((System.Windows.Controls.TextBlock)view.FindName("StorageSelected")).Text);
+            Assert.Contains("Kết quả cũ", ((System.Windows.Controls.TextBlock)view.FindName("StorageEmpty")).Text);
+            Assert.IsFalse(((System.Windows.Controls.Button)view.FindName("StorageDeleteButton")).IsEnabled);
+            ProductExperienceTests.PumpFixtureTask(model.StartDeepRootsAsync([root]));
+            Assert.IsFalse(model.DeepNeedsRescan); Assert.IsTrue(model.CanDeepEditQuery);
+            Assert.IsTrue(model.DeepBrowseRows.Any(row => row.Path == folder) == changeAfterPreview);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [STATestMethod]
     public void FileAssessmentBadgesRenderGeometryAndReadableVietnameseSeparately()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();

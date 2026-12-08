@@ -10,7 +10,9 @@ internal sealed partial class MaintenanceViewModel
     public IReadOnlyList<StorageBudget> DeepBudgets { get; } = [new("3 phút", 3), new("10 phút", 10), new("30 phút", 30)];
     public StorageBudget DeepBudget { get; set; } = new("3 phút", 3);
     public bool DeepRunning { get; private set; }
-    private bool _deepConsumed, _deepQueryRunning, _deepQueryCancelled, _deepHasMore;
+    private bool _deepConsumed, _deepQueryRunning, _deepQueryCancelled, _deepHasMore, _deepDeleteRunning;
+    private StorageEntry? _deepLocate;
+    private int _deepLocateOffset;
     private long _deepGeneration, _deepQueryGeneration, _deepMatches;
     private StorageScanResult? _deepResult, _deepInventory;
     private StorageScanIndex? _deepIndex;
@@ -19,15 +21,22 @@ internal sealed partial class MaintenanceViewModel
     private int _deepPage;
     private Task? _deepQueryTask;
     private CancellationTokenSource? _deepQueryStop;
-    public string DeepPageLabel => _deepIndex is null ? "" : $"{_deepPage + 1} / {Math.Max(1, (_deepMatches + 199) / 200)} · {_deepMatches:N0} mục";
+    public string DeepPageLabel => _deepIndex is null || _deepConsumed ? "" : $"{_deepPage + 1} / {Math.Max(1, (_deepMatches + 199) / 200)} · {_deepMatches:N0} mục";
     public bool CanDeepPrevious => CanManage && !_deepConsumed && _deepPage > 0;
     public bool CanDeepNext => CanManage && !_deepConsumed && _deepHasMore;
     public bool CanDeepContinue => CanManage && !_deepConsumed && _deepTraversal is { HasMore: true };
     internal void PreviousDeepPage() { _ = PreviousDeepPageAsync(); }
-    internal Task PreviousDeepPageAsync() { if (!CanDeepPrevious) { return Task.CompletedTask; } _deepPage--; return RefreshDeepQueryAsync(false); }
+    internal Task PreviousDeepPageAsync()
+    {
+        if (!CanDeepPrevious) { return Task.CompletedTask; }
+        if (!DeepTreeMode && DeepBrowseRows.Count > 0)
+        { _deepLocate = DeepBrowseRows[0]; _deepLocateOffset = -1; }
+        _deepPage--; return RefreshDeepQueryAsync(false);
+    }
     internal Task NextDeepPageAsync() { if (!CanDeepNext) { return Task.CompletedTask; } _deepPage++; return RefreshDeepQueryAsync(false); }
     internal Task ContinueDeepAsync() => CanDeepContinue && _deepInventory is { } result ? StartDeepRootsAsync(result.Roots, true) : Task.CompletedTask;
-    internal bool DeepTreeMode { get; set; }
+    private bool _deepTreeMode;
+    internal bool DeepTreeMode { get => _deepTreeMode; set { if (CanDeepEditQuery) { _deepTreeMode = value; } } }
     public string? DeepFolder { get; private set; }
     public string DeepLocation => DeepFolder ?? (_deepInventory is null ? "Chưa quét" : string.Join(" · ", _deepInventory.Roots));
     public IReadOnlyList<StorageEntry> DeepBrowseRows { get; private set; } = [];
@@ -35,10 +44,18 @@ internal sealed partial class MaintenanceViewModel
     internal IReadOnlyList<StorageMapNode> DeepMapNodes { get; private set; } = [];
     public bool DeepQueryRunning => _deepQueryRunning && !DeepRunning;
     internal bool HasDeepIndex => _deepIndex is not null;
+    public bool DeepNeedsRescan => _deepConsumed;
+    public bool CanDeepEditQuery => !_deepDeleteRunning && !DeepRunning && !_deepConsumed;
+    internal Task LocateDeepFileAsync(StorageEntry entry)
+    {
+        if (!CanManage || !CanDeepEditQuery || entry.Directory) { return Task.CompletedTask; }
+        _deepLocate = entry; _deepLocateOffset = 0;
+        return RefreshDeepQueryAsync();
+    }
     internal long DeepAssessmentEvaluations => _deepIndex?.LastAssessmentEvaluations ?? 0;
     internal async Task<StorageIndexPage?> ReadDeepBranchAsync(string path, StorageEntry? after = null)
     {
-        if (!CanManage || DeepRunning || _deepIndex is null || _deepInventory is null || !_deepInventory.Roots.Any(root => StorageDeletionPolicy.Within(path, root))) { return null; }
+        if (!CanManage || DeepRunning || _deepConsumed || _deepIndex is null || _deepInventory is null || !_deepInventory.Roots.Any(root => StorageDeletionPolicy.Within(path, root))) { return null; }
         SetBusy(true);
         try
         {
@@ -77,6 +94,7 @@ internal sealed partial class MaintenanceViewModel
     internal IReadOnlyList<StorageEntry> DeepSelection => _deepSelection.Values.ToArray();
     internal void SelectStorage(StorageEntry entry)
     {
+        if (_deepConsumed) { entry.Selected = false; return; }
         if (entry.Selected && entry.CanSelect) { _deepSelection[entry.Path] = entry; }
         else { _deepSelection.Remove(entry.Path); }
     }
@@ -86,29 +104,38 @@ internal sealed partial class MaintenanceViewModel
         var selected = DeepSelection;
         if (selected.Count == 0) { return null; }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
-        _deepQueryRunning = true; SetBusy(true); Changed(nameof(CanDeepCancel));
+        _deepDeleteRunning = true; SetBusy(true); Changed(nameof(CanDeepEditQuery)); Changed(nameof(CanDeepCancel));
         try { var work = Task.Run(() => StorageDelete.Preview(selected, mode, stop.Token)); _active = work; return await work; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
         { DeepStatus = "Chưa lập được xem trước · " + StorageDelete.Explain(error); Changed(nameof(DeepStatus)); return null; }
-        finally { _active = null; _scan = null; _deepQueryRunning = false; SetBusy(false); Changed(nameof(CanDeepCancel)); }
+        finally { _active = null; _scan = null; _deepDeleteRunning = false; SetBusy(false); Changed(nameof(CanDeepEditQuery)); Changed(nameof(CanDeepCancel)); }
     }
-    internal async Task ExecuteStorageDeleteAsync(StorageDeletePlan plan, nint owner)
+    internal async Task ExecuteStorageDeleteAsync(StorageDeletePlan plan, nint owner, string? ledger = null)
     {
         if (!CanDeepPreview) { return; }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
-        _deepConsumed = true; _deepQueryRunning = true; SetBusy(true); Changed(nameof(CanDeepCancel));
+        _deepConsumed = true; _deepDeleteRunning = true; SetBusy(true); Changed(nameof(CanDeepEditQuery)); Changed(nameof(CanDeepCancel));
         try
         {
-            var work = StorageDelete.ExecuteAsync(plan, owner, stop.Token); _active = work;
-            var result = await work; DeepStatus = result.Summary + " Quét lại để cập nhật.";
-            DeepDetails = result.Details; Add("Ổ đĩa · xóa mục đã chọn", result.Failed > 0 ? "Cần kiểm tra" : "Đã kiểm chứng", result.Details);
+            var work = StorageDelete.ExecuteAsync(plan, owner, stop.Token, ledger); _active = work;
+            var result = await work; DeepStatus = (plan.Mode == StorageDeleteMode.Recycle ? "Thùng rác · " : "Xóa vĩnh viễn · ") + result.Summary + " Quét lại để cập nhật.";
+            DeepDetails = result.Details; Add("Ổ đĩa · xóa mục đã chọn", result.Failed > 0 || result.Kept > 0 ? "Cần kiểm tra" : "Đã kiểm chứng", result.Details);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or OperationCanceledException)
-        { DeepStatus = "Đã dừng · " + StorageDelete.Explain(error) + " Không tự thử lại."; }
-        finally { _active = null; _scan = null; _deepQueryRunning = false; _deepSelection.Clear(); SetBusy(false); Changed(nameof(CanDeepCancel)); Changed(nameof(DeepStatus)); Changed(nameof(DeepDetails)); Changed(nameof(CanDeepPreview)); }
+        { DeepDetails = StorageDelete.Explain(error); DeepStatus = "Đã dừng · " + DeepDetails + " Không tự thử lại. Quét lại trước khi thao tác tiếp."; }
+        finally
+        {
+            _active = null; _scan = null; _deepDeleteRunning = false;
+            foreach (var entry in _deepSelection.Values.Concat(DeepBrowseRows).Concat(DeepMapRows).ToArray()) { entry.Selected = false; }
+            _deepSelection.Clear(); DeepBrowseRows = []; DeepMapRows = []; DeepMapNodes = [];
+            _deepHasMore = false; _deepMatches = 0;
+            if (_deepResult is { } result) { _deepResult = result with { Files = [], Directories = [] }; }
+            SetBusy(false);
+            foreach (var name in new[] { nameof(DeepNeedsRescan), nameof(CanDeepEditQuery), nameof(DeepRows), nameof(DeepPageLabel), nameof(CanDeepCancel), nameof(DeepStatus), nameof(DeepDetails), nameof(CanDeepPreview) }) { Changed(name); }
+        }
     }
     public bool CanDeepStart => CanManage && !_deepQueryRunning && !DeepRunning;
-    public bool CanDeepCancel => (DeepRunning || _deepQueryRunning) && _scan is { IsCancellationRequested: false };
+    public bool CanDeepCancel => (DeepRunning || _deepQueryRunning || _deepDeleteRunning) && _scan is { IsCancellationRequested: false };
     public bool CanDeepPreview => CanManage && !_deepQueryRunning && !_deepConsumed && !_deepQueryCancelled && _journalAvailable && _deepResult is not null;
     public string DeepStatus { get; private set; } = "Chọn ổ hoặc thư mục để phân tích.";
     public string DeepSummary { get; private set; } = "Dung lượng logic đã đọc; chỉ mục tạm riêng theo tài khoản.";
@@ -119,14 +146,14 @@ internal sealed partial class MaintenanceViewModel
     public IReadOnlyList<string> DeepCategories { get; } = ["Tất cả", "Recommended", "Safe", "Review", "Protected"];
     private string _deepCategory = "Tất cả", _deepSearch = "", _deepFilter = "tree";
     private int _deepOrder;
-    public string DeepCategory { get => _deepCategory; set { _deepCategory = value; Changed(); _ = RefreshDeepQueryAsync(); } }
-    public string DeepSearch { get => _deepSearch; set { _deepSearch = value; Changed(); _ = RefreshDeepQueryAsync(); } }
-    internal string DeepFilter { get => _deepFilter; set { _deepFilter = value; _ = RefreshDeepQueryAsync(); } }
-    internal int DeepOrder { get => _deepOrder; set { _deepOrder = value; _ = RefreshDeepQueryAsync(); } }
+    public string DeepCategory { get => _deepCategory; set { if (!CanDeepEditQuery) { return; } _deepCategory = value; Changed(); _ = RefreshDeepQueryAsync(); } }
+    public string DeepSearch { get => _deepSearch; set { if (!CanDeepEditQuery) { return; } _deepSearch = value; Changed(); _ = RefreshDeepQueryAsync(); } }
+    internal string DeepFilter { get => _deepFilter; set { if (!CanDeepEditQuery) { return; } _deepFilter = value; _ = RefreshDeepQueryAsync(); } }
+    internal int DeepOrder { get => _deepOrder; set { if (!CanDeepEditQuery) { return; } _deepOrder = value; _ = RefreshDeepQueryAsync(); } }
     public IReadOnlyList<StorageEntry> DeepRows => (_deepKind == "Thư mục lớn nhất" ? _deepResult?.Directories : _deepResult?.Files) ?? [];
     internal Task RefreshDeepQueryAsync(bool resetPage = true)
     {
-        if (_deepIndex is null || _deepInventory is null || DeepRunning || _deepConsumed || _lifetime.IsCancellationRequested) { return Task.CompletedTask; }
+        if (_deepIndex is null || _deepInventory is null || DeepRunning || _deepDeleteRunning || _deepConsumed || _lifetime.IsCancellationRequested) { return Task.CompletedTask; }
         _deepQueryStop?.Cancel();
         var previous = _deepQueryTask;
         var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
@@ -137,10 +164,11 @@ internal sealed partial class MaintenanceViewModel
         var generation = ++_deepQueryGeneration;
         if (resetPage) { _deepPage = 0; _deepAnchors.Clear(); _deepAnchors.Add(null); }
         SetBusy(true); Changed(nameof(CanDeepCancel));
-        var work = ReadIndexAsync(previous, generation, stop); _deepQueryTask = work; _active = work;
+        var locate = _deepLocate; var locateOffset = _deepLocateOffset; _deepLocate = null; _deepLocateOffset = 0;
+        var work = ReadIndexAsync(previous, generation, stop, locate, locateOffset); _deepQueryTask = work; _active = work;
         return work;
     }
-    private async Task ReadIndexAsync(Task? previous, long generation, CancellationTokenSource stop)
+    private async Task ReadIndexAsync(Task? previous, long generation, CancellationTokenSource stop, StorageEntry? locate, int locateOffset)
     {
         try
         {
@@ -155,8 +183,14 @@ internal sealed partial class MaintenanceViewModel
             });
             var page = browsing
                 ? await _deepIndex.BrowseAsync(_deepInventory!.Roots, DeepFolder, _deepOrder, _deepAnchors[_deepPage], stop.Token)
-                : await _deepIndex.QueryAsync(_deepSearch.Trim(), _deepCategory, _deepFilter, _deepOrder, _deepAnchors[_deepPage], stop.Token, DeepFolder, queryProgress);
+                : await _deepIndex.QueryAsync(_deepSearch.Trim(), _deepCategory, _deepFilter, _deepOrder, _deepAnchors[_deepPage], stop.Token, DeepFolder, queryProgress, locate, locateOffset);
             if (generation != _deepQueryGeneration) { return; }
+            if (page.LocatedPage is { } locatedPage)
+            {
+                _deepPage = locatedPage;
+                while (_deepAnchors.Count <= locatedPage) { _deepAnchors.Add(null); }
+                _deepAnchors[locatedPage] = page.StartAnchor;
+            }
             _deepMatches = page.Matches; _deepHasMore = page.HasMore;
             if (_deepAnchors.Count > _deepPage + 1) { _deepAnchors.RemoveRange(_deepPage + 1, _deepAnchors.Count - _deepPage - 1); }
             if (page.HasMore) { _deepAnchors.Add(page.Files[^1]); }

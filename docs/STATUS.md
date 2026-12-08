@@ -1,5 +1,38 @@
 # Nexalyt status
 
+## Storage preview ownership, map navigation and delete outcome · 08/12/2026
+
+Implemented all three owner-requested Storage fixes. Preview/execute now own a
+separate operation flag; filters cannot replace their cancel source or busy task.
+Query controls are temporarily disabled during those operations, and setters plus
+the query entry point reject overlapping edits. Cancel still targets the preview.
+Map focus now locates the exact file's globally sorted page using bounded heaps,
+keeps filters/order, scrolls to its row without checking it for deletion, and
+supports Previous/Next after a jump. No whole-index path list or page-walking loop.
+After execution (including kept/error outcomes), visible checks, rows/map and focus
+are discarded; result details remain, stale view asks for rescan and another effect
+is blocked until a fresh scan. Recycle/permanent modes and kept/error state are
+explicit. Guards/deletion admission/native imports are unchanged.
+
+Final current-build focused45/45 passed, zero skips; owned fixtures cover preview
+cancel/filter overlap, four global sort orders and page boundaries, actual list
+focus, owned permanent folder deletion, changed-folder retention and rescan. The
+unselected sentinel is preserved. Doctor/build/repository/source/boundary/lifecycle,
+website and packaging checks passed; build0warnings/errors.
+
+WHOLE-BUILD CLOSEOUT IS NOT GREEN: first safe ReleaseReview run aborted after1150
+passes at DashboardHistoryTests.RealMetricCardTemplateKeepsQualityVisibleAndTechnicalDetailsCollapsed.
+Second aborted after1411passes/1failure: close-preparing expected0 provider calls,
+observed1, then inactivity at NvmeHealthTests.DecodedHealthRoundtripsExistingIpcAndReachesCompiledCardsAndRamHistory.
+Dashboard group18/18 and close/NVMe group22/22 pass in separate hosts. Combined-host
+instability/root cause remains unresolved; isolated passes do not erase either
+failure. No tests removed, skipped, weakened or timeouts raised. No third full retry.
+Evidence: artifacts/storage-closeout-fixes-20261208-01/REPORT.md and retained TRX/
+sequences. Earlier closeout audit finding is resolved by code/fixtures, not a claim
+of a clean whole-build gate. Installed rc.21 remains unchanged; no app launch,
+computer use, real user deletion, Windows setting/tweak or release in this turn.
+
+
 ## Storage assessment glyph fix and stronger role colors · 08/12/2026
 
 Owner rc.20 screenshots expose a File View template bug: Geometry-valued icon

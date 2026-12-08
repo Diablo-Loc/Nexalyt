@@ -9,6 +9,8 @@ internal sealed class StorageIndexWriteException(Exception inner) : IOException(
 internal sealed class StorageIndexLimitException() : IOException("StorageIndexQuotaReached");
 internal sealed record StorageIndexPage(IReadOnlyList<StorageEntry> Files, long Matches, bool HasMore)
 {
+    internal int? LocatedPage { get; init; }
+    internal StorageEntry? StartAnchor { get; init; }
     internal IReadOnlyList<StorageEntry> MapRows { get; init; } = [];
     internal IReadOnlyList<StorageMapNode> MapNodes { get; init; } = [];
     internal long ObservedBytes { get; init; }
@@ -189,7 +191,7 @@ internal sealed class StorageScanIndex : IDisposable
         Summarize(path, bytes, modified, (attributes & FileAttributes.Directory) != 0);
     }
     private sealed record Row(string Path, long Bytes, DateTimeOffset Modified, FileAttributes Attributes);
-    internal Task<StorageIndexPage> QueryAsync(string search, string category, string filter, int order, StorageEntry? after, CancellationToken token, string? within = null, IProgress<(long Read, long Total, long Matches)>? progress = null) => Task.Run(async () =>
+    internal Task<StorageIndexPage> QueryAsync(string search, string category, string filter, int order, StorageEntry? after, CancellationToken token, string? within = null, IProgress<(long Read, long Total, long Matches)>? progress = null, StorageEntry? locate = null, int locateOffset = 0) => Task.Run(async () =>
     {
         await _queryGate.WaitAsync(token).ConfigureAwait(false);
         try
@@ -204,6 +206,12 @@ internal sealed class StorageScanIndex : IDisposable
         }
         var comparer = Comparer<Row>.Create(Compare);
         var queue = new PriorityQueue<Row, Row>(Comparer<Row>.Create((a, b) => Compare(b, a)));
+        // Locate a map file in global order without loading all paths or walking pages.
+        // Two preceding pages suffice for both direct focus and Previous from a jump.
+        var preceding = new PriorityQueue<Row, Row>(comparer);
+        var following = new PriorityQueue<Row, Row>(Comparer<Row>.Create((a, b) => Compare(b, a)));
+        var target = locate is null ? null : new Row(locate.Path, locate.Bytes, locate.Modified, 0);
+        long rank = 0; var found = false;
         var anchor = after is null ? null : new Row(after.Path, after.Bytes, after.Modified, 0);
         var cutoff = DateTimeOffset.UtcNow.AddDays(-30); long matches = 0, observedBytes = 0, observedFiles = 0;
         var map = new StorageMapBuilder(); long matchedBytes = 0;
@@ -235,6 +243,21 @@ internal sealed class StorageScanIndex : IDisposable
                 if ((category == "Tất cả" || assessment == category) && (filter != "temp" || assessment is "Safe" or "Recommended"))
                 {
                     matches++;
+                    if (target is not null)
+                    {
+                        if (Compare(row, target) < 0)
+                        {
+                            rank++;
+                            if (preceding.Count < 2 * DeepStorage.TopLimit + 1) { preceding.Enqueue(row, row); }
+                            else if (Compare(row, preceding.Peek()) > 0) { preceding.Dequeue(); preceding.Enqueue(row, row); }
+                        }
+                        else
+                        {
+                            found |= StorageDeletionPolicy.Same(row.Path, target.Path);
+                            if (following.Count < DeepStorage.TopLimit + 1) { following.Enqueue(row, row); }
+                            else if (Compare(row, following.Peek()) < 0) { following.Dequeue(); following.Enqueue(row, row); }
+                        }
+                    }
                     matchedBytes = checked(matchedBytes + row.Bytes);
                     var mapRoot = within ?? Path.GetPathRoot(row.Path)!;
                     map.Observe(mapRoot, row.Path, row.Bytes, row.Modified, row.Attributes);
@@ -248,8 +271,18 @@ internal sealed class StorageScanIndex : IDisposable
             }
         }
         var ordered = queue.UnorderedItems.Select(item => item.Element).Order(comparer).ToArray();
+        int? locatedPage = null; StorageEntry? startAnchor = null;
+        if (found)
+        {
+            locatedPage = Math.Max(0, checked((int)(rank / DeepStorage.TopLimit)) + Math.Clamp(locateOffset, -1, 0));
+            var before = preceding.UnorderedItems.Select(item => item.Element).Order(comparer).ToArray();
+            var countBefore = checked((int)(rank - (long)locatedPage.Value * DeepStorage.TopLimit));
+            var start = before.Length - countBefore;
+            if (start > 0) { var row = before[start - 1]; startAnchor = new(row.Path, false, row.Bytes, row.Modified, new("Context", "Page anchor", false)); }
+            ordered = before.Skip(start).Concat(following.UnorderedItems.Select(item => item.Element).Order(comparer)).Take(DeepStorage.TopLimit + 1).ToArray();
+        }
         return new StorageIndexPage(ordered.Take(DeepStorage.TopLimit).Select(row => new StorageEntry(row.Path, false, row.Bytes, row.Modified,
-            StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow))).ToArray(), matches, ordered.Length > DeepStorage.TopLimit) { ObservedBytes = matchedBytes, ObservedFiles = matches, MapNodes = map.Complete(within is null ? mapRoots.Select(pair => new StorageEntry(pair.Key, true, pair.Value.Bytes, cutoff, new("Context", "Thư mục chứa kết quả lọc; tổng chỉ gồm tệp khớp.", false)) { FileCount = pair.Value.Files }).ToArray() : [], within, matchedBytes, matches) };
+            StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow))).ToArray(), matches, ordered.Length > DeepStorage.TopLimit) { LocatedPage = locatedPage, StartAnchor = startAnchor, ObservedBytes = matchedBytes, ObservedFiles = matches, MapNodes = map.Complete(within is null ? mapRoots.Select(pair => new StorageEntry(pair.Key, true, pair.Value.Bytes, cutoff, new("Context", "Thư mục chứa kết quả lọc; tổng chỉ gồm tệp khớp.", false)) { FileCount = pair.Value.Files }).ToArray() : [], within, matchedBytes, matches) };
         }
         finally { _queryGate.Release(); }
     }, token);
