@@ -16,6 +16,17 @@ bounds, and captures a PNG. Focused30/30 passed; no real scan/deletion/Windows
 settings. UI-only scope: the prior1568 full core gate is a baseline, not a new full
 run for this render-only fix. Fresh rc.21 publish/local update pending.
 
+
+Installed rc.21 local update completed, kernel installer exit0; all ten target
+hashes verified with rollback backup retained, no processes killed/settings changed.
+Version1.0.1-rc.21+403d2039081c045e6b4b32302455a66cf0708194;
+UI DLL SHA256 D9A09ED30D943FDF67A43B32D65F594CD4103F098B926192738EA9E49363E7AB.
+Normal official app opened, rc.21 footer observed, Storage chooser left open for
+owner review. Four-group supplied-data capture was visually inspected: vector
+icons and Vietnamese labels readable, distinct green/blue/amber/violet badges.
+No C: rescan, delete or Windows repair run in this UI-only iteration. Focused30/30,
+0warnings/errors; prior full core gate remains the baseline, not rerun here.
+Evidence:artifacts/storage-badges-rc21-20261208-01/.
 ## Installed rc.20 storage filter verification · 08/12/2026
 
 Current installed UI:1.0.1-rc.20+9178b7d0c45489b3e4924c89e5c7b4cf5031eb41.
