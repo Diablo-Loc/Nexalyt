@@ -17,14 +17,20 @@ Final safe ReleaseReview:1581/1581 passed,0failed/0skipped, compiler0warnings/er
 new preparing-with-drain, preparing-while-waiting and benchmark/Keep-open cases.
 Prior1580/1580 broad pass and all earlier failed/interrupted evidence retained.
 Static lifecycle contract now checks the stop fence before cancellation invocation
-and maintenance drain. Website27packaging/source461/boundary42/lifecycle8 checks
+and maintenance drain. Website/packaging27/source461/boundary42/lifecycle8 checks
 passed (website asset inventory21). Real Power Plan mutation remains explicitly
 outside the safe gate, not silently skipped. No guard/import/dependency changes.
 
-Local rc.22 UI-only update is prepared next; installed rc.21 has not yet changed.
-Collector/sensor binaries will be retained and verified against embedded catalogs.
-No real user deletion, Windows setting/tweak or native qualification claim. Evidence:
-artifacts/live-close-wpf-rc22-20261208-01, including full-1581-pass.trx.
+Installed rc.22 local update completed: kernel exit0,10replacement hashes and
+all520package assets verified; rollback backup retained, no process killed.
+Version1.0.1-rc.22+9138ca4331a7951b3c4d4c01609fca83542f8a1d;
+UI SHA256 0232C0E46900614826D390F547D61229D56D1243D890381EF31F0887E98F1160.
+Collector/sensors/gaming relay unchanged and matched the candidate catalogs.
+Normal installed product launched for owner review; this is not a Computer Use,
+C: scan, real deletion, repair/tweak or native endurance qualification.
+No real user deletion or Windows setting changes. Evidence:
+artifacts/live-close-wpf-rc22-20261208-01, including full-1581-pass.trx,
+installer-kernel-exit.json and installed-verification.json.
 
 
 ## Storage preview ownership, map navigation and delete outcome · 08/12/2026
