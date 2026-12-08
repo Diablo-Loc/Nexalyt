@@ -71,3 +71,17 @@ source review and unit fixtures alone do not establish installed/UI acceptance.
 The follow-up executor pin changes only the human size label in the plan summary
 (sub-KiB values retain exact bytes). Target admission, digest, consent lifetime,
 native calls, operation flags and journal ordering are unchanged.
+
+## 08Dec2026 filter-query policy optimization review
+
+StorageDeletionPolicy query context snapshots existing well-known path roots per
+read-only metadata query, with a per-volume root-array cache. It grants no delete
+authority and is not passed to preview/execution. Regular calls still resolve
+roots afresh. All protected paths, attributes, normal-path checks, component
+validation and ancestor rules remain. Temp classification calls the original
+classifier only for its possible admitted extension/Temp scope; all other
+non-protected entries still classify as Review, not as safe junk. Tests compare
+regular/context decisions across system, read-only, reparse and ordinary paths.
+No new native call, file mutation, trusted writer, ACL change or source added.
+The exact NativeBoundary policy pin is updated for this reviewed source change;
+StorageDelete and Shell executor pins are unchanged.

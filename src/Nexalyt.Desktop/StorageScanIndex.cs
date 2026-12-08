@@ -177,6 +177,10 @@ internal sealed class StorageScanIndex : IDisposable
         var queue = new PriorityQueue<Row, Row>(Comparer<Row>.Create((a, b) => Compare(b, a)));
         var anchor = after is null ? null : new Row(after.Path, after.Bytes, after.Modified, 0);
         var cutoff = DateTimeOffset.UtcNow.AddDays(-30); long matches = 0, observedBytes = 0, observedFiles = 0;
+        var map = new StorageMapBuilder(); long matchedBytes = 0;
+        var assessmentContext = new StorageDeletionPolicy.QueryContext();
+        var wildcard = search.Contains('*', StringComparison.Ordinal) || search.Contains('?', StringComparison.Ordinal);
+        var mapRoots = new Dictionary<string, (long Bytes, long Files)>(StringComparer.OrdinalIgnoreCase);
         for (long index = range.First; index < range.End; index++)
         {
             token.ThrowIfCancellationRequested();
@@ -186,13 +190,18 @@ internal sealed class StorageScanIndex : IDisposable
             if ((row.Attributes & FileAttributes.Directory) != 0 || within is not null && !row.Path.StartsWith(within.TrimEnd((char)92) + "\\", StringComparison.OrdinalIgnoreCase)) { continue; }
             if (row.Bytes < 0) { throw new IOException("StorageIndexCorrupt"); }
             observedBytes = checked(observedBytes + row.Bytes); observedFiles++;
-            if (row.Path.Contains(search, StringComparison.OrdinalIgnoreCase) && (filter != "large" || row.Bytes >= 1024L * 1024 * 1024) && (filter != "old" || row.Modified <= cutoff))
+            var nameMatch = wildcard ? System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(search, Path.GetFileName(row.Path), true) || System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(search, row.Path, true) : row.Path.Contains(search, StringComparison.OrdinalIgnoreCase);
+            if (nameMatch && (filter != "large" || row.Bytes >= 1024L * 1024 * 1024) && (filter != "old" || row.Modified <= cutoff))
             {
                 StorageAssessment? assessment = null;
-                if (category != "Tất cả" || filter == "temp") { assessment = StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow); }
+                if (category != "Tất cả" || filter == "temp") { assessment = StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow, assessmentContext); }
                 if ((category == "Tất cả" || assessment!.Category == category) && (filter != "temp" || assessment!.Category is "Safe" or "Recommended"))
                 {
                     matches++;
+                    matchedBytes = checked(matchedBytes + row.Bytes);
+                    var mapRoot = within ?? Path.GetPathRoot(row.Path)!;
+                    map.Observe(mapRoot, row.Path, row.Bytes, row.Modified, row.Attributes);
+                    mapRoots.TryGetValue(mapRoot, out var mapTotal); mapRoots[mapRoot] = (mapTotal.Bytes + row.Bytes, mapTotal.Files + 1);
                     if (anchor is null || Compare(row, anchor) > 0)
                     {
                         if (queue.Count < DeepStorage.TopLimit + 1) { queue.Enqueue(row, row); }
@@ -203,7 +212,7 @@ internal sealed class StorageScanIndex : IDisposable
         }
         var ordered = queue.UnorderedItems.Select(item => item.Element).Order(comparer).ToArray();
         return new StorageIndexPage(ordered.Take(DeepStorage.TopLimit).Select(row => new StorageEntry(row.Path, false, row.Bytes, row.Modified,
-            StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow))).ToArray(), matches, ordered.Length > DeepStorage.TopLimit) { ObservedBytes = observedBytes, ObservedFiles = observedFiles };
+            StorageDeletionPolicy.Assess(row.Path, false, row.Attributes, row.Modified, DateTimeOffset.UtcNow))).ToArray(), matches, ordered.Length > DeepStorage.TopLimit) { ObservedBytes = matchedBytes, ObservedFiles = matches, MapNodes = map.Complete(within is null ? mapRoots.Select(pair => new StorageEntry(pair.Key, true, pair.Value.Bytes, cutoff, new("Context", "Thư mục chứa kết quả lọc; tổng chỉ gồm tệp khớp.", false)) { FileCount = pair.Value.Files }).ToArray() : [], within, matchedBytes, matches) };
         }
         finally { _queryGate.Release(); }
     }, token);

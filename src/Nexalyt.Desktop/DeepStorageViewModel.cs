@@ -33,6 +33,8 @@ internal sealed partial class MaintenanceViewModel
     public IReadOnlyList<StorageEntry> DeepBrowseRows { get; private set; } = [];
     internal IReadOnlyList<StorageEntry> DeepMapRows { get; private set; } = [];
     internal IReadOnlyList<StorageMapNode> DeepMapNodes { get; private set; } = [];
+    public bool DeepQueryRunning => _deepQueryRunning && !DeepRunning;
+    internal bool HasDeepIndex => _deepIndex is not null;
     internal async Task<StorageIndexPage?> ReadDeepBranchAsync(string path, StorageEntry? after = null)
     {
         if (!CanManage || DeepRunning || _deepIndex is null || _deepInventory is null || !_deepInventory.Roots.Any(root => StorageDeletionPolicy.Within(path, root))) { return null; }
@@ -106,7 +108,7 @@ internal sealed partial class MaintenanceViewModel
     }
     public bool CanDeepStart => CanManage;
     public bool CanDeepCancel => (DeepRunning || _deepQueryRunning) && _scan is { IsCancellationRequested: false };
-    public bool CanDeepPreview => CanManage && !_deepConsumed && !_deepQueryCancelled && _journalAvailable && _deepResult is not null;
+    public bool CanDeepPreview => CanManage && !_deepQueryRunning && !_deepConsumed && !_deepQueryCancelled && _journalAvailable && _deepResult is not null;
     public string DeepStatus { get; private set; } = "Chọn ổ hoặc thư mục để phân tích.";
     public string DeepSummary { get; private set; } = "Dung lượng logic đã đọc; chỉ mục tạm riêng theo tài khoản.";
     public string DeepDetails { get; private set; } = "Chưa quét. Chỉ mục chỉ giữ metadata trong phiên và được xóa khi đóng.";
@@ -128,6 +130,9 @@ internal sealed partial class MaintenanceViewModel
         var previous = _deepQueryTask;
         var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _deepQueryStop = stop; _scan = stop; _deepQueryRunning = true; _deepQueryCancelled = false;
+        DeepBrowseRows = []; DeepMapRows = []; DeepMapNodes = [];
+        DeepStatus = "Đang áp dụng bộ lọc…";
+        foreach (var name in new[] { nameof(DeepQueryRunning), nameof(DeepRows), nameof(DeepStatus) }) { Changed(name); }
         var generation = ++_deepQueryGeneration;
         if (resetPage) { _deepPage = 0; _deepAnchors.Clear(); _deepAnchors.Add(null); }
         SetBusy(true); Changed(nameof(CanDeepCancel));
@@ -154,7 +159,7 @@ internal sealed partial class MaintenanceViewModel
             DeepMapNodes = page.MapNodes;
             foreach (var row in page.Files) { row.Selected = _deepSelection.ContainsKey(row.Path); }
             _deepResult = _deepInventory! with { Files = page.Files.Where(row => !row.Directory).ToArray(), Directories = browsing ? page.Files.Where(row => row.Directory).ToArray() : _deepInventory!.Directories };
-            DeepStatus = $"{page.Matches:N0} mục · {_deepIndex.Count:N0} tệp đã đọc" + (_deepTraversal is { HasMore: true } ? " · còn phạm vi để quét tiếp" : _deepInventory!.Partial ? " · có vùng chưa đọc (xem ⓘ)" : " · đọc xong phạm vi quét");
+            DeepStatus = $"{page.Matches:N0} " + (browsing ? "mục trong nhánh" : "tệp khớp · " + StorageEntry.FormatSize(page.ObservedBytes)) + $" · {_deepIndex.Count:N0} tệp đã đọc" + (_deepTraversal is { HasMore: true } ? " · còn phạm vi để quét tiếp" : _deepInventory!.Partial ? " · có vùng chưa đọc (xem ⓘ)" : " · đọc xong phạm vi quét");
             DeepSummary = $"{_deepIndex.Count:N0} tệp · {MaintenanceInspection.Size(_deepIndex.Bytes)} logic. Tìm kiếm, phân loại và sắp xếp trên toàn bộ chỉ mục đã đọc; mỗi trang 200 tệp. Chỉ mục tạm tối đa 512 MiB, không giữ toàn bộ đường dẫn trong RAM. Dữ liệu có thể đổi trong lúc quét; tổng thư mục cha/con chồng lặp.";
         }
         catch (OperationCanceledException) { if (generation == _deepQueryGeneration) { _deepQueryCancelled = true; DeepStatus = "Đã dừng tìm kiếm. Đổi bộ lọc hoặc tìm lại để tiếp tục."; } }
@@ -173,7 +178,7 @@ internal sealed partial class MaintenanceViewModel
             if (generation == _deepQueryGeneration)
             {
                 _deepQueryRunning = false; _deepQueryStop = null; _active = null; _scan = null; SetBusy(false);
-                foreach (var name in new[] { nameof(DeepRows), nameof(DeepBrowseRows), nameof(DeepBrowseBytes), nameof(DeepLocation), nameof(CanDeepUp), nameof(DeepStatus), nameof(DeepSummary), nameof(DeepPageLabel), nameof(CanDeepContinue), nameof(CanDeepCancel), nameof(CanDeepPrevious), nameof(CanDeepNext), nameof(CanDeepPreview) }) { Changed(name); }
+                foreach (var name in new[] { nameof(DeepQueryRunning), nameof(DeepRows), nameof(DeepBrowseRows), nameof(DeepBrowseBytes), nameof(DeepLocation), nameof(CanDeepUp), nameof(DeepStatus), nameof(DeepSummary), nameof(DeepPageLabel), nameof(CanDeepContinue), nameof(CanDeepCancel), nameof(CanDeepPrevious), nameof(CanDeepNext), nameof(CanDeepPreview) }) { Changed(name); }
             }
             stop.Dispose();
         }

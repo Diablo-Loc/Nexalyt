@@ -1,5 +1,27 @@
 # Nexalyt — current progress
 
+## Storage filters, mode switching and map synchronization · 08/12/2026
+
+Owner screenshots demonstrate stale unfiltered rows during a long metadata
+query, a disabled preview without an actionable reason, mismatched focused vs
+checked entries, and inconsistent assessment styling between tree/file views.
+The fix clears old table/map data immediately on query start, never falls back
+to a retained scan sample for empty indexed results, applies classification and
+search to map bytes too, and reports matching count/bytes. Query-time policy
+roots are snapshotted only for metadata classification; execution still validates
+fresh roots, exact identities/attributes/ACLs and confirmed selection. Native
+policy pin review is documented in docs/STORAGE-DELETE-REVIEW.md.
+Tree mode clears file filters; category/search use file mode. Pending queries
+explicitly disallow preview at the model boundary, with disabled-button guidance.
+Map click focuses rather than secretly adding deletion checkmarks. Footer shows
+focused path or explicit checked count. Matching rows scroll into view; map hover
+shows actual path/size, extension-specific colors and byte legends replace the
+mostly generic color legend. File rows and tree share assessment colors/icons.
+Wildcard basename/full-path matching supports * and ?; no regex/MFT/parity claim.
+Full safe gate passed 1566/1566 (0 skipped), packaging 27/27; final focused
+storage tests 27/27 passed after the pending-tree visibility adjustment. Fresh
+installed effect/filter qualification is pending.
+
 ## Detailed map, pre-scan chooser and CPU work reduction · 08/12/2026
 
 Installed rc.17 qualification (08/12/2026): official UI file version

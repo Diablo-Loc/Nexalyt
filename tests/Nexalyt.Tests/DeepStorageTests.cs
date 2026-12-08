@@ -9,6 +9,64 @@ namespace Nexalyt.Tests;
 public sealed class DeepStorageTests
 {
     [TestMethod]
+    public async Task EveryAssessmentFilterAndMapUseOnlyMatchingFilesAcrossPages()
+    {
+        using var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow;
+        var temp = SafeCleaner.Root("Temp tài khoản");
+        var review = @"C:\Owned\game.pak";
+        index.Append(review, 1000, now, 0);
+        index.Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "owned.dll"), 2000, now, 0);
+        index.Append(Path.Combine(temp, "OwnedFilter", "old.tmp"), 30, now.AddDays(-35), 0);
+        index.Append(Path.Combine(temp, "OwnedFilter", "week.cache"), 8, now.AddDays(-9), 0);
+        foreach (var sample in new[] { ("Review", 1000L), ("Protected", 2000L), ("Recommended", 30L), ("Safe", 8L) })
+        {
+            var page = await index.QueryAsync("", sample.Item1, "files", 0, null, CancellationToken.None);
+            Assert.AreEqual(1L, page.Matches, sample.Item1);
+            Assert.IsTrue(page.Files.All(file => file.Category == sample.Item1));
+            Assert.AreEqual(sample.Item2, page.ObservedBytes);
+            Assert.AreEqual(sample.Item2, page.MapNodes.Sum(node => node.Bytes), "Map must be filtered too.");
+        }
+        var missing = await index.QueryAsync("no-such-file", "Recommended", "files", 0, null, CancellationToken.None);
+        Assert.AreEqual(0, missing.Files.Count); Assert.AreEqual(0, missing.MapNodes.Count);
+        var wildcard = await index.QueryAsync("*.pak", "Tất cả", "files", 0, null, CancellationToken.None);
+        Assert.AreEqual(review, wildcard.Files.Single().Path); Assert.AreEqual(1000L, wildcard.MapNodes.Sum(node => node.Bytes));
+        var context = new StorageDeletionPolicy.QueryContext();
+        foreach (var path in new[] { review, Path.Combine(temp, "OwnedFilter", "old.tmp"), Environment.SystemDirectory })
+        {
+        foreach (var flags in new[] { (FileAttributes)0, FileAttributes.System, FileAttributes.ReadOnly, FileAttributes.ReparsePoint })
+        { Assert.AreEqual(StorageDeletionPolicy.Assess(path, false, flags, now.AddDays(-35), now), StorageDeletionPolicy.Assess(path, false, flags, now.AddDays(-35), now, context)); }
+        }
+    }
+    [STATestMethod]
+    public void FilterSwitchImmediatelyClearsOldRowsAndReturnsToTreeWithoutStaleFilters()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel();
+        var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow;
+        const string root = @"C:\Owned";
+        index.SetRoots([root]); index.Append(root, 0, now, FileAttributes.Directory); index.Append(root + @"\game.pak", 77, now, 0);
+        var snapshot = new StorageScanResult(now, [root], [], [], 2, 1, 77, 0, false, false, "", TimeSpan.Zero, []);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        foreach (var name in new[] { "_deepResult", "_deepInventory" }) { typeof(MaintenanceViewModel).GetField(name, flags)!.SetValue(model, snapshot); }
+        typeof(MaintenanceViewModel).GetField("_deepIndex", flags)!.SetValue(model, index);
+        var view = new DeepStorageView(model);
+        var category = (System.Windows.Controls.ComboBox)view.FindName("StorageCategory");
+        category.SelectedIndex = 1;
+        Assert.IsTrue(model.DeepQueryRunning); Assert.IsFalse(model.CanDeepPreview);
+        typeof(DeepStorageView).GetMethod("RefreshStoragePresentation", flags)!.Invoke(view, null);
+        var table = (System.Windows.Controls.DataGrid)view.FindName("DeepStorageViewTable1");
+        Assert.AreEqual(0, table.Items.Count, "Never display the prior unfiltered rows while querying.");
+        ProductExperienceTests.PumpFixtureTask(model.RefreshDeepQueryAsync());
+        typeof(DeepStorageView).GetMethod("RefreshStoragePresentation", flags)!.Invoke(view, null);
+        Assert.AreEqual(0, table.Items.Count, "An empty filtered result must not fall back to the scan sample.");
+        Assert.IsTrue(((System.Windows.Controls.RadioButton)view.FindName("StorageFilesMode")).IsChecked);
+        ((System.Windows.Controls.RadioButton)view.FindName("StorageTreeMode")).IsChecked = true;
+        ProductExperienceTests.PumpFixtureTask(model.RefreshDeepQueryAsync());
+        Assert.AreEqual("Tất cả", model.DeepCategory); Assert.AreEqual("", model.DeepSearch); Assert.IsTrue(model.DeepTreeMode);
+        typeof(DeepStorageView).GetMethod("RefreshStoragePresentation", flags)!.Invoke(view, null);
+        Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)view.FindName("StorageTree")).Visibility);
+    }
+    [TestMethod]
     public async Task BranchCheckpointsAvoidUnrelatedReadsAndRemainExactAfterAppend()
     {
         using var index = new StorageScanIndex(); var now = DateTimeOffset.UtcNow; const string root = @"C:\Owned";

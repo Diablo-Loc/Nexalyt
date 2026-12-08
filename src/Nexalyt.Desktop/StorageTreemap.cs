@@ -102,8 +102,15 @@ internal static class StorageAppearance
             ".iso" or ".img" or ".vhd" or ".vhdx" => "#A47549",
             ".mp3" or ".flac" or ".wav" or ".ogg" => "#7572B9",
             ".pdf" or ".doc" or ".docx" or ".txt" or ".xlsx" => "#428C9D",
-            _ => "#536B8F"
+            _ => OtherExtensionColor(extension)
         };
+    private static string OtherExtensionColor(string extension)
+    {
+        uint hash = 2166136261;
+        foreach (var character in extension.ToUpperInvariant()) { hash = unchecked((hash ^ character) * 16777619); }
+        string[] palette = ["#4E86BA", "#7B72C3", "#43A896", "#B79A4D", "#AF6C92", "#648AB5", "#578E67", "#AD7D52", "#579FAE", "#967DAE", "#7C9D55", "#BD7166"];
+        return palette[hash % palette.Length];
+    }
     internal static string MapColor(StorageEntry? entry, int mode, long scopeBytes)
     {
         if (entry is null) { return "#34485D"; }
@@ -141,6 +148,7 @@ internal sealed class StorageMapDrawing : FrameworkElement
     private int _mode, _hover = -1, _keyboard = -1;
     private string? _focused;
     internal event Action<StorageMapNode, bool>? Activated;
+    internal event Action<StorageMapNode?>? HoverChanged;
     internal StorageMapDrawing() { Focusable = true; Cursor = Cursors.Hand; }
     internal void SetNodes(IReadOnlyList<StorageMapNode> nodes, int mode)
     {
@@ -191,7 +199,9 @@ internal sealed class StorageMapDrawing : FrameworkElement
     {
         base.OnMouseMove(e); var index = Hit(e.GetPosition(this)); if (index == _hover) { return; } _hover = index;
         ToolTip = index < 0 ? null : Describe(_cells[index].Node);
+        HoverChanged?.Invoke(index < 0 ? null : _cells[index].Node);
     }
+    protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); _hover = -1; HoverChanged?.Invoke(null); }
     private static string Describe(StorageMapNode node) => node.Path + "\n" + node.Label + " · " + StorageEntry.FormatSize(node.Bytes) +
         (node.Aggregate ? $"\nNhóm {node.Files:N0} tệp đã đọc · mở thư mục để xem từng tệp; không xóa cả nhóm này." : node.Entry?.Reason is { } reason ? "\n" + reason : "\nNhóm hiển thị · mở thư mục để xem toàn bộ nội dung.");
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

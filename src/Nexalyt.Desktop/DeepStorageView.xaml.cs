@@ -30,6 +30,7 @@ public partial class DeepStorageView : UserControl
     private readonly StorageMapDrawing _mapDrawing = new();
     private IReadOnlyList<StorageEntry>? _legacyMapRows;
     private IReadOnlyList<StorageMapNode> _legacyMapNodes = [];
+    private IReadOnlyList<StorageMapNode>? _legendNodes;
     private int _legendMode = -1;
     private void StorageColorChanged(object sender, SelectionChangedEventArgs args)
     { _storageColorMode = Math.Max(0, StorageColorMode.SelectedIndex); if (_model is not null) { DrawStorageMap(); } }
@@ -122,6 +123,7 @@ public partial class DeepStorageView : UserControl
     {
         InitializeComponent(); _model = model; _model.DeepTreeMode = true; _readDrives = readDrives; _confirmStorage = confirmStorage ?? ConfirmStorageDelete; DataContext = model;
         _mapDrawing.Activated += StorageMapActivated;
+        _mapDrawing.HoverChanged += node => { StorageMapCaption.Text = node is null ? _model.DeepLocation : node.Path + " · " + StorageEntry.FormatSize(node.Bytes) + (node.Aggregate ? $" · nhóm {node.Files:N0} tệp" : ""); };
         System.Windows.Automation.AutomationProperties.SetName(_mapDrawing, "Bản đồ tệp theo dung lượng; dùng phím mũi tên và Enter để chọn");
         RefreshStoragePresentation();
         Loaded += async (_, _) => { _model.PropertyChanged -= StorageModelChanged; _model.PropertyChanged += StorageModelChanged; RefreshStoragePresentation(); if (Window.GetWindow(this) is not null && ExpertTools.SelectedIndex == 0 && !_model.DeepDrivesLoaded) { await _model.LoadDeepDrivesAsync(_readDrives); } };
@@ -131,12 +133,15 @@ public partial class DeepStorageView : UserControl
     private IReadOnlyList<StorageEntry> _storageRows = [];
     private readonly Dictionary<string, StorageTreeRow> _treeRows = new(StringComparer.OrdinalIgnoreCase);
     private string? _focusedStoragePath;
+    private StorageEntry? _focusedStorageEntry;
     private async Task FocusStorageMapEntryAsync(StorageEntry entry)
     {
-        _focusedStoragePath = entry.Path;
+        _focusedStoragePath = entry.Path; _focusedStorageEntry = entry;
         if (StorageTree.Visibility != Visibility.Visible)
         {
-            DeepStorageViewTable1.SelectedItem = DeepStorageViewTable1.Items.Cast<StorageDisplayRow>().FirstOrDefault(row => StorageDeletionPolicy.Same(row.Path, entry.Path));
+            var match = DeepStorageViewTable1.Items.Cast<StorageDisplayRow>().FirstOrDefault(row => StorageDeletionPolicy.Same(row.Path, entry.Path));
+            if (match is not null) { DeepStorageViewTable1.SelectedItem = match; DeepStorageViewTable1.ScrollIntoView(match); }
+            else { DeepStorageViewTable1.SelectedItem = null; _focusedStoragePath = entry.Path; _focusedStorageEntry = entry; }
             UpdateMapSelection(); return;
         }
         var node = StorageTree.Items.Cast<StorageTreeRow>().FirstOrDefault(row => StorageDeletionPolicy.Within(entry.Path, row.Path));
@@ -231,10 +236,11 @@ public partial class DeepStorageView : UserControl
         if (args.NewValue is not StorageTreeRow row) { return; }
         if (row.IsMore && row.Parent is { } parent) { await LoadStorageTreeAsync(parent, true); return; }
         if (row.Entry is null) { return; }
-        _focusedStoragePath = row.Path;
+        _focusedStoragePath = row.Path; _focusedStorageEntry = row.Entry;
         StorageItemReason.Text = row.Entry.Reason; CopyStorageButton.IsEnabled = true; CopyStorageButton.Visibility = Visibility.Visible;
         if (row.Entry.Directory) { await LoadStorageTreeAsync(row); await _model.OpenDeepFolderAsync(row.Path); }
         else { UpdateMapSelection(); }
+        RefreshStorageSelection();
     }
     private void ClearStorageSelection(object sender, RoutedEventArgs args)
     {
@@ -256,7 +262,7 @@ public partial class DeepStorageView : UserControl
         StorageMapToggle.Content = _storageMapHidden ? "Hiện" : "Ẩn"; ArrangeStorageWorkspace(); DrawStorageMap();
     }
     private void StorageCategoryChanged(object sender, SelectionChangedEventArgs args)
-    { if (_model is not null && StorageCategory.SelectedItem is ComboBoxItem { Tag: string category }) { _model.DeepCategory = category; } }
+    { if (_model is not null && StorageCategory.SelectedItem is ComboBoxItem { Tag: string category }) { _model.DeepCategory = category; if (category != "Tất cả") { StorageFilesMode.IsChecked = true; } UpdateStorageTable(); } }
     private async void StorageMapActivated(StorageMapNode node, bool zoom)
     {
         if (!_model.CanManage || _model.DeepRunning) { return; }
@@ -267,7 +273,6 @@ public partial class DeepStorageView : UserControl
             return;
         }
         var entry = node.Entry;
-        if (entry.CanSelect) { entry.Selected = true; _model.SelectStorage(entry); SynchronizeStorageSelection(entry); }
         await FocusStorageMapEntryAsync(entry); RefreshStorageSelection();
     }
     private void DrawStorageMap()
@@ -275,8 +280,9 @@ public partial class DeepStorageView : UserControl
         if (StorageMapCanvas is null || _model is null) { return; }
         StorageMapCaption.Text = _model.DeepLocation;
         StorageMapCaption.ToolTip = _model.DeepLocation + " · dung lượng logic đã đọc; nhóm tệp nhỏ được ghi rõ";
-        if (_legendMode != _storageColorMode)
+        if (_legendMode != _storageColorMode || !ReferenceEquals(_legendNodes, _model.DeepMapNodes))
         {
+            _legendNodes = _model.DeepMapNodes;
             _legendMode = _storageColorMode; StorageMapLegend.Children.Clear();
             (string Label, string Color)[] legend = _storageColorMode switch
             {
@@ -284,6 +290,14 @@ public partial class DeepStorageView : UserControl
                 2 => [("Bạn tự chọn", "#8C7246"), ("Ứng viên Temp", "#348875"), ("Được bảo vệ", "#665F79"), ("Nhóm nhiều tệp", "#566B7C")],
                 _ => [("Tệp nén", "#4676BB"), ("Ảnh", "#368D7C"), ("Ảnh đĩa", "#A47549"), ("Video", "#A05994"), ("Khác", "#536B8F")]
             };
+            if (_storageColorMode == 0 && _model.DeepMapNodes.Count > 0)
+            {
+                static IEnumerable<StorageMapNode> Leaves(IEnumerable<StorageMapNode> nodes)
+                { foreach (var node in nodes) { if (node.Children.Count > 0) { foreach (var child in Leaves(node.Children)) { yield return child; } } else { yield return node; } } }
+                legend = Leaves(_model.DeepMapNodes).GroupBy(node => node.Kind.Length > 0 ? node.Kind : node.Entry is { Directory: false } file ? Path.GetExtension(file.Path).ToLowerInvariant() : "")
+                    .Select(group => (Kind: group.Key, Bytes: group.Sum(node => node.Bytes))).OrderByDescending(group => group.Bytes).Take(9)
+                    .Select(group => ((group.Kind.Length == 0 ? "Không có đuôi" : group.Kind) + " · " + StorageEntry.FormatSize(group.Bytes), StorageAppearance.ExtensionColor(group.Kind))).ToArray();
+            }
             foreach (var item in legend)
             {
                 var group = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 0) };
@@ -292,6 +306,7 @@ public partial class DeepStorageView : UserControl
             }
         }
         if (_storageMapHidden || _model.DeepRunning) { return; }
+        if (_model.DeepQueryRunning) { _mapDrawing.SetNodes([], _storageColorMode); return; }
         IReadOnlyList<StorageMapNode> nodes = _model.DeepMapNodes;
         if (nodes.Count == 0)
         {
@@ -308,6 +323,7 @@ public partial class DeepStorageView : UserControl
     private void ShowStorageEvidence(object sender, RoutedEventArgs args) => StorageEvidence.IsOpen = !StorageEvidence.IsOpen;
     private void StorageModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MaintenanceViewModel.DeepSearch) && _model.DeepSearch.Length > 0) { StorageFilesMode.IsChecked = true; }
         if (args.PropertyName == nameof(MaintenanceViewModel.DeepStatus)) { UpdateStorageStage(); }
         if (args.PropertyName == nameof(MaintenanceViewModel.CanDeepStart) && _model.CanDeepStart && !_model.DeepRunning && StorageTree is not null)
         {
@@ -337,9 +353,13 @@ public partial class DeepStorageView : UserControl
     {
         var selected = _model.DeepSelection.ToArray();
         var roots = selected.Where(entry => !selected.Any(parent => parent != entry && parent.Directory && StorageDeletionPolicy.Within(entry.Path, parent.Path))).ToArray();
-        StorageSelected.Text = roots.Length == 0 ? "Chọn tệp hoặc thư mục" : roots.Length == 1 ? Path.GetFileName(Path.TrimEndingDirectorySeparator(roots[0].Path)) + " · " + roots[0].Size : $"{roots.Length} mục gốc · {StorageEntry.FormatSize(roots.Sum(row => row.Bytes))} đã đọc";
+        StorageSelected.Text = roots.Length == 0 ? _focusedStorageEntry is { } focus ? Path.GetFileName(Path.TrimEndingDirectorySeparator(focus.Path)) + " · " + focus.Size : "Chọn tệp hoặc thư mục" : $"Đã đánh dấu {roots.Length} mục · {StorageEntry.FormatSize(roots.Sum(row => row.Bytes))}";
+        if (roots.Length == 0) { StorageItemReason.Text = _focusedStorageEntry is { } focused ? focused.Path + " · " + focused.Reason : "Tích ô bên cạnh mục muốn xóa, rồi xem trước."; }
         if (roots.Length > 0 && selected.Length <= SafeCleaner.MaximumSelected) { StorageItemReason.Text = roots.Any(row => row.Directory) ? "Bao gồm toàn bộ nội dung thư mục · Xem trước và xác nhận trước khi xóa." : "Tệp tự chọn · Xem trước và xác nhận trước khi xóa."; }
         StorageDeleteButton.IsEnabled = selected.Length > 0 && selected.Length <= SafeCleaner.MaximumSelected && _model.CanDeepPreview;
+        StorageDeleteButton.ToolTip = _model.DeepQueryRunning ? "Đang áp dụng bộ lọc. Chờ kết quả hoặc bấm Dừng." : selected.Length == 0 ? "Tích ô bên cạnh tệp hoặc thư mục muốn xóa." : !_model.CanDeepPreview ? "Chưa sẵn sàng xem trước. Kiểm tra trạng thái quét và nhật ký trong ⓘ." : "Xem danh sách và xác nhận trước khi xóa; mặc định chuyển vào Thùng rác.";
+        ToolTipService.SetShowOnDisabled(StorageDeleteButton, true);
+        if (_model.DeepQueryRunning && selected.Length > 0) { StorageItemReason.Text = "Đang áp dụng bộ lọc · các mục đã đánh dấu được giữ; chưa thể xem trước."; }
         if (selected.Length > SafeCleaner.MaximumSelected) { StorageItemReason.Text = "Chọn tối đa 40 mục gốc; thư mục được kiểm tra đầy đủ khi xem trước."; }
     }
     private void RefreshStoragePresentation()
@@ -354,8 +374,10 @@ public partial class DeepStorageView : UserControl
     {
         if (StorageTree.Visibility == Visibility.Visible) { return; }
         var row = DeepStorageViewTable1.SelectedItem as StorageDisplayRow;
+        _focusedStoragePath = row?.Path; _focusedStorageEntry = row?.Entry;
         StorageItemReason.Text = row is null ? "Mở thư mục để xem bên trong. Chọn tệp rồi bấm Xóa…" : row.ActionHint + " · " + row.Reason;
         CopyStorageButton.IsEnabled = row is not null; CopyStorageButton.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible; CopyStorageButton.Content = "Sao chép đường dẫn";
+        RefreshStorageSelection(); UpdateMapSelection();
     }
     private async void StorageRowActivated(object sender, System.Windows.Input.MouseButtonEventArgs args)
     {
@@ -436,13 +458,19 @@ public partial class DeepStorageView : UserControl
         return dialog.ShowDialog() == true;
     }
     internal void ShowStorageTree() { StorageTreeMode.IsChecked = true; _model.DeepTreeMode = true; }
+    private void ResetStorageFilters(object sender, RoutedEventArgs args)
+    { StorageCategory.SelectedIndex = 0; StorageSearch.Text = ""; }
     private string _storageFilter = "tree";
     private void StorageFilterChanged(object sender, RoutedEventArgs args)
     {
         if (sender is RadioButton { Tag: string filter })
         {
             _storageFilter = filter;
-            if (_model is not null) { _model.DeepTreeMode = filter == "tree"; _model.DeepFilter = filter; }
+            if (_model is not null)
+            {
+                if (filter == "tree") { StorageCategory.SelectedIndex = 0; StorageSearch.Text = ""; }
+                _model.DeepTreeMode = filter == "tree"; _model.DeepFilter = filter;
+            }
             UpdateStorageTable();
         }
     }
@@ -459,7 +487,7 @@ public partial class DeepStorageView : UserControl
     private void UpdateStorageTable()
     {
         if (DeepStorageViewTable1 is null || _model is null) { return; }
-        var useTree = _storageFilter == "tree" && _model.DeepSearch.Length == 0 && _model.DeepCategory == "Tất cả" && !_model.DeepRunning && _model.DeepVisualSnapshot is not null;
+        var useTree = _storageFilter == "tree" && _model.DeepSearch.Length == 0 && _model.DeepCategory == "Tất cả" && !_model.DeepRunning && !_model.DeepQueryRunning && _model.DeepVisualSnapshot is not null;
         StorageTree.Visibility = StorageTreeHeader.Visibility = useTree ? Visibility.Visible : Visibility.Collapsed;
         DeepStorageViewTable1.Visibility = useTree ? Visibility.Collapsed : Visibility.Visible;
         if (useTree)
@@ -473,14 +501,14 @@ public partial class DeepStorageView : UserControl
         ContinueStorageButton.Visibility = _model.CanDeepContinue ? Visibility.Visible : Visibility.Collapsed;
         var before = (DeepStorageViewTable1.SelectedItem as StorageDisplayRow)?.Path;
         var scan = _model.DeepVisualSnapshot;
-        var rows = _model.DeepBrowseRows.Count > 0 && _storageFilter is "tree" or "files" ? _model.DeepBrowseRows : scan?.Files ?? [];
+        var rows = _model.DeepQueryRunning ? [] : _model.HasDeepIndex ? _model.DeepBrowseRows : (scan?.Files ?? []).Where(entry => entry.Path.Contains(_model.DeepSearch, StringComparison.OrdinalIgnoreCase) && (_model.DeepCategory == "Tất cả" || entry.Category == _model.DeepCategory)).ToArray();
         var observed = _model.DeepBrowseBytes > 0 ? _model.DeepBrowseBytes : scan?.Bytes ?? 0;
         var visible = rows.Select(entry => new StorageDisplayRow(entry.Path, entry, observed)).ToArray();
         DeepStorageViewTable1.ItemsSource = visible;
         DeepStorageViewTable1.SelectedItem = visible.FirstOrDefault(row => row.Path.Equals(before, StringComparison.OrdinalIgnoreCase));
         if (!_model.DeepRunning && DeepStorageViewTable1.SelectedItem is null && visible.Length > 0) { DeepStorageViewTable1.ScrollIntoView(visible[0]); }
         StorageEmpty.Visibility = visible.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        StorageEmpty.Text = scan is null ? "Chọn ổ đĩa hoặc thư mục để bắt đầu." : _model.DeepRunning ? "Đang đọc dung lượng…" : "Không có mục phù hợp trong phạm vi đã đọc. Xem trạng thái bên dưới.";
+        StorageEmpty.Text = _model.DeepQueryRunning ? "Đang lọc dữ liệu đã quét…" : scan is null ? "Chọn ổ đĩa hoặc thư mục để bắt đầu." : _model.DeepRunning ? "Đang đọc dung lượng…" : "Không có tệp khớp bộ lọc. Thử Tất cả hoặc đổi từ khóa.";
     }
     internal bool ConfirmCleanup(CleanerPlan plan)
     {
@@ -528,6 +556,7 @@ public sealed class StorageCategoryConverter : IValueConverter
 // A bounded view of existing scan evidence; contextual ancestors never fabricate measured size.
 internal sealed class StorageDisplayRow(string path, StorageEntry? entry, long observedBytes) : INotifyPropertyChanged
 {
+    internal StorageEntry? Entry => entry;
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Path { get; } = path.Length == 2 && path[1] == ':' ? path + "\\" : path;
     public string Name => System.IO.Path.GetFileName(Path.TrimEnd('\\')) is { Length: > 0 } name ? name : Path;
