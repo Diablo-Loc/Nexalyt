@@ -9,6 +9,18 @@ namespace Nexalyt.Tests;
 public sealed class DeepStorageTests
 {
     [STATestMethod]
+    public void ExternalClearUpdatesTheActualTreeCheckboxAndTinySizesStayExact()
+    {
+        var entry = new StorageEntry(@"C:\Owned\one.dat", false, 1, DateTimeOffset.UtcNow, new("Review", "Owned", true));
+        using var row = new StorageTreeRow(entry);
+        var check = new System.Windows.Controls.CheckBox();
+        check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new System.Windows.Data.Binding(nameof(StorageTreeRow.Selected)) { Source = row, Mode = System.Windows.Data.BindingMode.TwoWay });
+        row.Selected = true; Assert.IsTrue(check.IsChecked);
+        entry.Selected = false; Assert.IsFalse(check.IsChecked);
+        Assert.AreEqual("one.dat", row.ToString()); Assert.AreEqual("1 B", entry.Size);
+        Assert.AreEqual("0 B", StorageEntry.FormatSize(0));
+    }
+    [STATestMethod]
     public void ExpandedTreeCanSelectAnEntireNestedFolderAndPreviewWithoutDeleting()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();

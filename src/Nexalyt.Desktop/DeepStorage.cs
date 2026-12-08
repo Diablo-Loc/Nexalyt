@@ -14,7 +14,8 @@ internal sealed class StorageEntry(string path, bool directory, long bytes, Date
     public long Bytes { get; } = bytes;
     public DateTimeOffset Modified { get; } = modified;
     public long FileCount { get; init; }
-    public string Size => MaintenanceInspection.Size(Bytes);
+    internal static string FormatSize(long bytes) => bytes < 1024 ? $"{bytes:N0} B" : MaintenanceInspection.Size(bytes);
+    public string Size => FormatSize(Bytes);
     public string Category => Assessment.Category;
     public string ActionHint => Directory ? "Xem tệp bên trong" : CanSelect ? "Chọn → xem trước" : "Giữ lại · xem lý do";
     public string ActionDetails => ActionHint + " · " + Reason;

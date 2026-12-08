@@ -22,7 +22,7 @@ internal sealed class StorageDeletePlan(IReadOnlyList<StorageDeleteTarget> targe
     internal StorageDeleteMode Mode { get; set; } = mode;
     internal int Used;
     internal string Fingerprint => StartupManager.Hash($"StorageDelete/v1|{Id:N}|{At:O}|{Mode}\n" + string.Join('\n', Targets.Select(target => target.Path + "|" + target.Digest)));
-    internal string Summary => $"{Targets.Count} mục đã chọn · {Targets.Sum(target => target.Files):N0} tệp · {Targets.Sum(target => target.Folders):N0} thư mục · {MaintenanceInspection.Size(Targets.Sum(target => target.Bytes))}";
+    internal string Summary => $"{Targets.Count} mục đã chọn · {Targets.Sum(target => target.Files):N0} tệp · {Targets.Sum(target => target.Folders):N0} thư mục · {StorageEntry.FormatSize(Targets.Sum(target => target.Bytes))}";
 }
 internal sealed record StorageDeleteResult(int Completed, int Kept, int Failed, long Bytes, string Details)
 {

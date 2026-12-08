@@ -67,3 +67,7 @@ actual access denial rather than pretending permission was granted.
 
 Qualification results belong in the current candidate receipt and status files;
 source review and unit fixtures alone do not establish installed/UI acceptance.
+
+The follow-up executor pin changes only the human size label in the plan summary
+(sub-KiB values retain exact bytes). Target admission, digest, consent lifetime,
+native calls, operation flags and journal ordering are unchanged.

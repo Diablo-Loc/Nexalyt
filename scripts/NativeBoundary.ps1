@@ -181,7 +181,7 @@ function Assert-NexalytNativeSource {
     # Owner 08Dec selected file/folder effect; fixed Shell recycle, no permanent fallback.
     # Concrete ABI, held target, complete preview, quotas and account-race review: docs/STORAGE-DELETE-REVIEW.md.
     $cleanerPins = @{
-        'src/Nexalyt.Desktop/StorageDelete.cs' = '0AF2089B097D7DD5B465995C62F7454A6C032CC9A695F513457CCD762679DFFE'
+        'src/Nexalyt.Desktop/StorageDelete.cs' = '2360D64440DE7C56C0AE5BE0FA2C72BACA8451120AA795C7EBB9397ECC360944'
         'src/Nexalyt.Desktop/StorageDeletionPolicy.cs' = '588E85BE6147A59C7EFDE35451335DE00836AFA05921C391B0B9A1B4DEAC76AA'
         'src/Nexalyt.Desktop/StorageShellRecycle.cs' = '855CC08A7A5602F5ED1307C0D28DC846CDC0E2D77AA99026A996A536ECABF20F'
 
