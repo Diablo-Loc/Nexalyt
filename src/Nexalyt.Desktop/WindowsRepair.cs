@@ -121,7 +121,7 @@ internal static class WindowsRepair
                 else if (item.Kind == "Error") { throw new IOException("Helper: " + item.Text); }
                 else { throw new IOException("Repair message không hợp lệ."); }
             }
-            await child.WaitForExitAsync();
+            await AdministrationSession.WaitForHelperExitAsync(child);
             if (child.ExitCode != 0 || result is null) { throw new IOException("Chưa nhận đủ kết quả hoặc helper thoát lỗi."); }
             journal.Append(result.State is "Completed" or "Partial" or "Failed" ? result.State : result.State is "Ready" or "NotNeeded" or "Blocked" ? "Skipped" : "RecoveryRequired",
                 $"{result.Summary} Exit={result.ExitCode}; Restart={result.Restart}. {result.NextStep}\n" + result.Output[^Math.Min(result.Output.Length, 1600)..]);
@@ -131,7 +131,7 @@ internal static class WindowsRepair
         { journal.Append("Cancelled", "Người dùng từ chối UAC; chưa gửi lệnh chạy công cụ Windows."); return new("Cancelled", "Đã hủy UAC; không chạy Repair.", 1223, false, ""); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            if (child is not null) { await child.WaitForExitAsync(); }
+            if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); }
             var details = $"{error.Message} HelperExit={(child is null ? "not started" : child.ExitCode)}.";
             journal.Append("RecoveryRequired", "Chưa xác minh kết quả; không tự chạy lại/dừng servicing. " + details[..Math.Min(details.Length, 1000)]);
             throw new IOException(details, error);
@@ -139,7 +139,7 @@ internal static class WindowsRepair
         finally
         {
             // No kill: the helper finishes its exact servicing child even if the UI disconnects.
-            if (child is not null) { await child.WaitForExitAsync(); child.Dispose(); }
+            if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); child.Dispose(); }
         }
     }
     internal static void AssertInstalled(string exe)

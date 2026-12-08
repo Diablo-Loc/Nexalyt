@@ -53,7 +53,7 @@ internal static class StartupMachineHelper
             if (prepared is not { Kind: "Prepared" } || prepared.Digest != digest) { throw new IOException("MachineStartupPrepareFailed"); }
             journal.Append("Started", evidence); committed = true;
             await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", stop.Token);
-            var completed = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token)); await child.WaitForExitAsync(stop.Token);
+            var completed = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token)); await AdministrationSession.WaitForHelperExitAsync(child, stop.Token);
             if (completed is not { Kind: "Completed" } || completed.Digest != digest || child.ExitCode != 0) { throw new IOException("MachineStartupUnverified"); }
             journal.Append("Completed", evidence);
             return new(DateTimeOffset.UtcNow, "Startup", "Completed", "Đã đọc lại trạng thái khởi động khớp; giữ nguyên Run command.\n" + evidence);
@@ -63,7 +63,7 @@ internal static class StartupMachineHelper
         catch (Exception error) when (error is JsonException or InvalidOperationException or System.ComponentModel.Win32Exception)
         { journal.Append(committed ? "RecoveryRequired" : "Rejected", evidence); throw new IOException("MachineStartupUnverified", error); }
         catch { journal.Append(committed ? "RecoveryRequired" : "Rejected", evidence); throw; }
-        finally { pipe.Dispose(); if (child is not null) { await child.WaitForExitAsync(); child.Dispose(); } }
+        finally { pipe.Dispose(); if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); child.Dispose(); } }
     }
     // Supplied owned RegistryKey handles exercise the exact compare/write/readback
     // boundary in tests. Product callers only open the fixed HKLM sources below.

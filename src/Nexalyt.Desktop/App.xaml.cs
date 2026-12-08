@@ -97,6 +97,13 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        if (e.Args is ["--advanced-files-trial", var advancedFilesTrialId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await AdvancedFilesTrial.RunAsync(advancedFilesTrialId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--advanced-service-trial", var advancedServiceTrialId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -107,7 +114,12 @@ public partial class App : Application
                 if (!AdministrationSession.Ready) { throw new IOException("OwnedTrialAdministrationUnavailable"); }
                 await ServiceMaintenanceHelper.AdvancedTrialAsync(advancedServiceTrialId); Shutdown(0);
             }
-            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                using var output = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-AdvancedLaunchTrial-" + Guid.NewGuid().ToString("N") + ".json"), FileMode.CreateNew, FileAccess.Write);
+                System.Text.Json.JsonSerializer.Serialize(output, new { State = "Unverified", Error = error.ToString(), AdministrationSession.Status, AdministrationSession.LastFailure });
+                Shutdown(7);
+            }
             finally { AdministrationSession.Close(); }
             return;
         }

@@ -235,7 +235,7 @@ internal static class MachineTweakHelper
             journal.Append("Started", evidence);
             await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", timeout.Token);
             var result = await RegistryMaintenanceHelper.ReadAsync(pipe, timeout.Token);
-            await child.WaitForExitAsync(timeout.Token);
+            await AdministrationSession.WaitForHelperExitAsync(child, timeout.Token);
             if (result != "VERIFIED" || child.ExitCode != 0) { throw new IOException("MachineHelperUnverified"); }
             using var key = WindowsTweaks.Open(receipt.Id, false); var state = WindowsTweaks.ReadCore(key, WindowsTweaks.Definition(receipt.Id).ValueName);
             if (state.Identity != receipt.Before.Identity || state.Exists != (!restore || receipt.Before.Exists) || state.Value != (restore ? receipt.Before.Value : receipt.After)) { throw new IOException("MachineParentReadbackUnverified"); }

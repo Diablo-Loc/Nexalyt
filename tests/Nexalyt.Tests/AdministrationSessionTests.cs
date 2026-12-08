@@ -30,6 +30,7 @@ public sealed class AdministrationSessionTests
     [TestMethod]
     public async Task AdminAndStartupRejectMalformedHelperArgumentsBeforeAnyNativeProbe()
     {
+        await Assert.ThrowsExactlyAsync<IOException>(() => AdvancedFilesTrial.RunAsync(Guid.NewGuid().ToString("N")));
         Assert.AreEqual(2, await AdministrationSession.HelperAsync(["invalid"]));
         Assert.AreEqual(2, await StartupMachineHelper.HelperAsync(["invalid"]));
         using var buffer = new MemoryStream(BitConverter.GetBytes(16385));

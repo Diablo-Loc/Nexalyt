@@ -25,6 +25,7 @@ internal static class AdministrationSession
         try { return pipe is { IsConnected: true } && broker is { HasExited: false }; }
         catch (Exception error) when (error is ObjectDisposedException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
     }
+    internal static string? LastFailure { get; private set; }
     internal static string Status { get; private set; } = "Chưa kết nối quản trị";
     private static void State(string status) { Status = status; Changed?.Invoke(); }
     internal static bool Allowed(Launch launch) => launch.Nonce != Guid.Empty && launch.Mode is
@@ -48,6 +49,7 @@ internal static class AdministrationSession
         try
         {
             if (Ready) { return; }
+            LastFailure = null;
             if (!DevelopmentLab.IsProductBuild) { State("Bản xem UI · quản trị cần bản cài đã xác minh"); return; }
             var exe = Path.Combine(AppContext.BaseDirectory, "Nexalyt.exe"); WindowsRepair.AssertInstalled(exe);
             using var identity = WindowsIdentity.GetCurrent();
@@ -74,7 +76,7 @@ internal static class AdministrationSession
         }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223) { State("Đã hủy UAC · chưa kết nối quản trị"); }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException or System.ComponentModel.Win32Exception)
-        { State("Chưa kết nối quản trị · không tự chạy lại"); }
+        { LastFailure = error.ToString(); State("Chưa kết nối quản trị · không tự chạy lại"); }
         finally { Gate.Release(); }
     }
     private static async Task ObserveAsync(Process broker, NamedPipeServerStream pipe)
@@ -118,6 +120,15 @@ internal static class AdministrationSession
             { _pipe?.Dispose(); _pipe = null; State("Phiên quản trị mất kết nối · chưa xác minh tác vụ"); throw new IOException("AdminLaunchUnverified", error); }
         }
         finally { Gate.Release(); }
+    }
+    // Broker-created children are attached by PID after authenticated peer/start-time
+    // checks. Event-based WaitForExitAsync opens that attached process with broader
+    // rights than the ordinary UI has. A zero-time signal wait requests only
+    // synchronization and still confirms kernel exit before the caller proceeds.
+    internal static async Task WaitForHelperExitAsync(Process child, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        while (!child.WaitForExit(0)) { await Task.Delay(50, token); }
     }
     internal static async Task<int> HelperAsync(string[] args)
     {

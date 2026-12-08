@@ -33,11 +33,11 @@ internal static class ServiceMaintenanceHelper
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("ServiceHelperPeerMismatch"); }
             await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Request(receipt, restore, identity.User!.Value)), stop.Token);
             var prepared = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token));
-            if (prepared is { Kind: "Error" }) { await child.WaitForExitAsync(stop.Token); journal.Append("Rejected", evidence); return new(DateTimeOffset.UtcNow, "Services", "Rejected", prepared.Digest); }
+            if (prepared is { Kind: "Error" }) { await AdministrationSession.WaitForHelperExitAsync(child, stop.Token); journal.Append("Rejected", evidence); return new(DateTimeOffset.UtcNow, "Services", "Rejected", prepared.Digest); }
             if (prepared is not { Kind: "Prepared" } || prepared.Digest != digest) { throw new IOException("ServiceHelperRejectedPreview"); }
             journal.Append("Started", evidence); await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", stop.Token);
             var reply = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token));
-            await child.WaitForExitAsync(stop.Token);
+            await AdministrationSession.WaitForHelperExitAsync(child, stop.Token);
             if (reply is not { Kind: "Completed" } || reply.Digest != digest || child.ExitCode != 0) { throw new IOException("ServiceHelperNotVerified"); }
             using var scm = ServiceCatalog.OpenManager(); using var service = ServiceCatalog.Open(scm, receipt.Before.Name, false);
             var after = ServiceCatalog.Query(service, receipt.Before.Name);
@@ -49,7 +49,7 @@ internal static class ServiceMaintenanceHelper
         { journal.Append("Cancelled", evidence); return new(DateTimeOffset.UtcNow, "Services", "Cancelled", "Bạn đã hủy UAC; chưa đổi cấu hình dịch vụ."); }
         catch (Exception e) when (e is IOException or OperationCanceledException or System.ComponentModel.Win32Exception)
         { journal.Append("RecoveryRequired", evidence); throw new IOException("ServiceChangeUnverified", e); }
-        finally { pipe.Dispose(); if (child is not null) { await child.WaitForExitAsync(); child.Dispose(); } }
+        finally { pipe.Dispose(); if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); child.Dispose(); } }
     }
     // Explicit development invocation on an already-created unique owned service; creates/starts/deletes no service.
     internal static async Task TrialAsync(string id)
@@ -101,7 +101,7 @@ internal static class ServiceMaintenanceHelper
             Require(ScheduledTasks.Change(receipt, false)); Require(ScheduledTasks.Change(receipt, true)); events.Add("Owned scheduled task disabled/restored, definition unchanged; no task Run call");
             state = "Completed";
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { events.Add(e.GetType().Name + ": " + e.Message); state = "RecoveryRequired"; }
+        catch (Exception e) when (e is not OutOfMemoryException) { events.Add(e.ToString()); state = "RecoveryRequired"; }
         finally
         {
             // Only compensate the two explicitly started owned trial items; respect refusal/failure, never kill.
