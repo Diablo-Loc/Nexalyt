@@ -79,6 +79,13 @@ internal sealed class UiText : INotifyPropertyChanged
     }
     internal static string Translate(string? text)
     {
+        try { return TranslateCore(text); }
+        // Localization is presentation only. Preserve the original text if a
+        // bounded catalog match times out; never let translation close the app.
+        catch (RegexMatchTimeoutException) { return text ?? ""; }
+    }
+    private static string TranslateCore(string? text)
+    {
         if (string.IsNullOrEmpty(text)) { return text ?? ""; }
         if (Instance.Language == "vi")
         {

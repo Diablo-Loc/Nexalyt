@@ -9,6 +9,74 @@ namespace Nexalyt.Tests;
 public sealed class DeepStorageTests
 {
     [STATestMethod]
+    public void MapAboveSingleTreeStaysInsideCompactAndScaledWorkspaces()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel();
+        foreach (var sample in new[] { (1280d, 800d, 1d), (960d, 650d, 1d), (720d, 600d, 1d), (560d, 420d, 1d), (440d, 320d, 1d), (1280d, 800d, 1.5d), (960d, 800d, 1.25d) })
+        {
+            var view = new DeepStorageView(model) { LayoutTransform = new System.Windows.Media.ScaleTransform(sample.Item3, sample.Item3) };
+            var size = new System.Windows.Size(sample.Item1, sample.Item2); view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout(); view.ArrangeStorageWorkspace(); view.UpdateLayout();
+            var map = (System.Windows.Controls.Canvas)view.FindName("StorageMapCanvas");
+            var treeArea = (System.Windows.FrameworkElement)view.FindName("StorageDataArea");
+            var delete = (System.Windows.FrameworkElement)view.FindName("StorageDeleteButton");
+            var mp = map.TranslatePoint(new(), view); var tp = treeArea.TranslatePoint(new(), view); var dp = delete.TranslatePoint(new(), view);
+            var mapArea = (System.Windows.FrameworkElement)view.FindName("StorageMapArea");
+            if (mapArea.Visibility == System.Windows.Visibility.Visible)
+            {
+                Assert.IsTrue(map.ActualHeight > 0 && map.ActualWidth > 0);
+                Assert.IsTrue(mp.Y + map.ActualHeight <= tp.Y, "Map must stay above the single tree/list workspace.");
+            }
+            Assert.IsTrue(treeArea.ActualHeight >= 40, $"Tree height {treeArea.ActualHeight}, sample {sample}.");
+            Assert.IsTrue(dp.X >= 0 && dp.X + delete.ActualWidth <= view.ActualWidth + 1, $"Delete action clipped in {sample}.");
+            Assert.IsTrue(dp.Y + delete.ActualHeight <= view.ActualHeight + 1, $"Delete action below viewport in {sample}.");
+        }
+    }
+    [STATestMethod]
+    public void EveryExpandedLevelKeepsSelectionAndWholeFolderPreview()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var leaf = root;
+            for (var i = 0; i < 24; i++) { leaf = Directory.CreateDirectory(Path.Combine(leaf, "d" + i)).FullName; }
+            var file = Path.Combine(leaf, "owned-image.tiff"); File.WriteAllBytes(file, [7, 8, 9]);
+            using var model = new MaintenanceViewModel { DeepTreeMode = true };
+            typeof(MaintenanceViewModel).GetField("_journalAvailable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, true);
+            ProductExperienceTests.PumpFixtureTask(model.StartDeepRootsAsync([root]));
+            StorageDeletePlan? preview = null;
+            var view = new DeepStorageView(model, confirmStorage: plan => { preview = plan; return false; });
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(DeepStorageView).GetMethod("RefreshStoragePresentation", flags)!.Invoke(view, null);
+            var tree = (System.Windows.Controls.TreeView)view.FindName("StorageTree"); var row = (StorageTreeRow)tree.Items[0];
+            for (var i = 0; i < 25; i++)
+            {
+                ProductExperienceTests.PumpFixtureTask((Task)typeof(DeepStorageView).GetMethod("LoadStorageTreeAsync", flags)!.Invoke(view, [row, false])!);
+                Assert.AreEqual(1, row.Children.Count); row = row.Children[0];
+            }
+            Assert.AreEqual(file, row.Path); row.Selected = true;
+            Assert.AreEqual(file, model.DeepSelection.Single().Path);
+            ProductExperienceTests.PumpFixtureTask(view.DeleteStorageSelectionAsync());
+            Assert.IsNotNull(preview); Assert.AreEqual(file, preview.Targets.Single().Path); Assert.IsTrue(File.Exists(file));
+            row.Selected = false; var top = (StorageTreeRow)tree.Items[0]; top.Children[0].Selected = true;
+            ProductExperienceTests.PumpFixtureTask(view.DeleteStorageSelectionAsync());
+            Assert.AreEqual(25, preview.Targets.Single().Entries.Count); Assert.AreEqual(3L, preview.Targets.Single().Bytes);
+            Assert.IsTrue(File.Exists(file)); Assert.AreEqual(0d, row.ChildrenIndent.Left, "Deep indentation must not consume the entire row.");
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public void MapColorMeaningStaysSeparateFromDeletionEligibility()
+    {
+        var image = new StorageEntry(@"C:\Owned\image.tiff", false, 25, DateTimeOffset.UtcNow, new("Review", "Personal image", true));
+        var archive = new StorageEntry(@"C:\Owned\backup.zip", false, 75, DateTimeOffset.UtcNow, new("Review", "Personal archive", true));
+        Assert.AreNotEqual(StorageAppearance.MapColor(image, 0, 100), StorageAppearance.MapColor(archive, 0, 100));
+        Assert.AreEqual(StorageAppearance.MapColor(image, 2, 100), StorageAppearance.MapColor(archive, 2, 100));
+        Assert.AreNotEqual(StorageAppearance.MapColor(image, 1, 100), StorageAppearance.MapColor(new(@"C:\Owned\tiny.bin", false, 1, DateTimeOffset.UtcNow, new("Review", "", true)), 1, 100));
+        Assert.AreEqual("Review", image.Category); Assert.IsTrue(image.CanSelect);
+    }
+    [STATestMethod]
     public void ExternalClearUpdatesTheActualTreeCheckboxAndTinySizesStayExact()
     {
         var entry = new StorageEntry(@"C:\Owned\one.dat", false, 1, DateTimeOffset.UtcNow, new("Review", "Owned", true));

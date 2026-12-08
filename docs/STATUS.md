@@ -1,5 +1,37 @@
 # Nexalyt status
 
+## Map above the direct-action tree · 08/12/2026
+
+Implemented the owner-approved map-above/tree-below layout. The lazy tree remains
+one direct file/folder selection surface, with expandable/paged branches, exact
+paths, observed sizes, parent-relative shares and an optional deletion-assessment
+column. Type/size/assessment map colors do not change deletion eligibility.
+Map clicks synchronize exact-path selection with the tree; selecting a parent
+highlights its represented descendants. Selected byte summaries collapse nested
+roots so parent/child selection does not double-count. Sorting invalidates cached
+branches. Deep indentation is capped visually; full paths remain available.
+
+Narrow workspaces move the same filter/color controls into options; short frames
+collapse the secondary map to retain the tree and consent action. Existing all-file
+search/paging, scan stop/continue, full subtree admission, recycle-by-default,
+explicit permanent deletion, single-use consent and protected journaling remain.
+A separate localization timeout found by the full gate now preserves original
+text instead of terminating the UI. No time/resource/security guard was relaxed.
+
+Verification: 29 focused storage cases passed under the Windows account after
+sandbox DPAPI was unavailable; full ReleaseReview then passed 1562/1562 with no
+skips and packaging 27. Final responsive follow-up passed 30 focused cases,
+including 440x320 through 1280x800, 125/150-percent layout transforms, 24 nested
+levels, whole-folder preview cancellation and map color semantics. Transformed
+layout is not physical mixed-monitor DPI proof. A concurrent build was blocked by
+the existing testhost; it was rerun sequentially without terminating any process.
+
+Candidate rc.15 installed qualification is being prepared with a fresh uniquely
+named owned fixture; installed/effect/visual acceptance is still pending here.
+No real user data or Windows settings changed. Existing coverage/index/depth/
+permission bounds remain explicit; no MFT/WizTree feature-parity claim.
+
+
 ## Disk workspace · installed rc.14 verified scope · 08/12/2026
 
 Installed 1.0.1-rc.14, functional source 14911d5a530d1ebe9b9041723306c64ff9e70317,

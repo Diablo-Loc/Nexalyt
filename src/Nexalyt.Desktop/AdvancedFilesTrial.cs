@@ -9,7 +9,7 @@ namespace Nexalyt.Desktop;
 internal static class AdvancedFilesTrial
 {
 
-    internal const string BrowserId = "ea85c21c37ba408e9fa3a4e3416bed3c";
+    internal const string BrowserId = "d65eb45a93454e93bec7878d851b7440";
     internal static async Task RunBrowserAsync(string id)
     {
         if (id != BrowserId) { throw new IOException("OwnedBrowserTrialScopeRejected"); }
@@ -50,18 +50,23 @@ internal static class AdvancedFilesTrial
             {
                 layoutWindow.Show();
                 await WaitStorageReadyAsync(model);
-                foreach (var size in new[] { (Width: 1280d, Height: 800d), (Width: 960d, Height: 650d) })
+                foreach (var size in new[] { (Width: 1280d, Height: 800d), (Width: 960d, Height: 650d), (Width: 720d, Height: 600d) })
                 {
                     layoutWindow.Width = size.Width; layoutWindow.Height = size.Height;
                     await layoutWindow.Dispatcher.InvokeAsync(() => layoutWindow.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     await WaitStorageReadyAsync(model);
                     var map = (System.Windows.Controls.Canvas)layoutView.FindName("StorageMapCanvas");
                     if (map.ActualHeight <= 0 || map.ActualWidth <= 0 || map.Children.Count == 0) { throw new IOException("OwnedTreemapLayoutMissing"); }
+                    var treeArea = (System.Windows.FrameworkElement)layoutView.FindName("StorageDataArea");
+                    if (map.TranslatePoint(new(), layoutView).Y + map.ActualHeight > treeArea.TranslatePoint(new(), layoutView).Y || treeArea.ActualHeight < 80) { throw new IOException("OwnedMapAboveTreeLayoutRejected"); }
+                    var deleteButton = (System.Windows.FrameworkElement)layoutView.FindName("StorageDeleteButton");
+                    var deleteOrigin = deleteButton.TranslatePoint(new(), layoutView);
+                    if (deleteOrigin.X < 0 || deleteOrigin.X + deleteButton.ActualWidth > layoutView.ActualWidth + 1 || deleteOrigin.Y + deleteButton.ActualHeight > layoutView.ActualHeight + 1) { throw new IOException("OwnedDeleteActionClipped"); }
                     var category = (System.Windows.FrameworkElement)layoutView.FindName("StorageCategory");
                     var order = (System.Windows.FrameworkElement)layoutView.FindName("StorageOrder");
                     var categoryBox = new System.Windows.Rect(category.TranslatePoint(new(), layoutView), category.RenderSize);
                     var orderBox = new System.Windows.Rect(order.TranslatePoint(new(), layoutView), order.RenderSize);
-                    if (categoryBox.IntersectsWith(orderBox) || category.ActualWidth < 100 || orderBox.Right > layoutView.ActualWidth) { throw new IOException("OwnedFiltersOverlapOrClip"); }
+                    if (category.IsVisible && (categoryBox.IntersectsWith(orderBox) || category.ActualWidth < 100 || orderBox.Right > layoutView.ActualWidth)) { throw new IOException("OwnedFiltersOverlapOrClip"); }
                     var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(layoutView.ActualWidth), (int)Math.Ceiling(layoutView.ActualHeight), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
                     image.Render(layoutView); var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
                     var screenshot = Path.Combine(Path.GetTempPath(), $"Nexalyt-StorageLayout-{id}-{size.Width:0}.png");
