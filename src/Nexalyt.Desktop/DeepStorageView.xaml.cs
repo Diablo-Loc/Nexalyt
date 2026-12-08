@@ -70,7 +70,15 @@ public partial class DeepStorageView : UserControl
         foreach (var entry in _storageRows) { entry.Selected = false; }
         RefreshStorageSelection(); UpdateMapSelection();
     }
-    private void StorageMapChanged(object sender, SizeChangedEventArgs args) => DrawStorageMap();
+    private void StorageMapChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (DeepStorageViewTable1 is { Columns.Count: >= 6 } table)
+        {
+            table.Columns[5].Visibility = table.ActualWidth < 720 ? Visibility.Collapsed : Visibility.Visible;
+            table.Columns[3].Visibility = table.ActualWidth < 600 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        DrawStorageMap();
+    }
     private void ToggleStorageMap(object sender, RoutedEventArgs args)
     { StorageMapCanvas.Visibility = StorageMapCanvas.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; ((Grid)StorageMapCanvas.Parent).RowDefinitions[2].Height = StorageMapCanvas.Visibility == Visibility.Visible ? new GridLength(1, GridUnitType.Star) : new GridLength(0); StorageMapToggle.Content = StorageMapCanvas.Visibility == Visibility.Visible ? "Ẩn bản đồ" : "Hiện bản đồ"; DrawStorageMap(); }
     private void StorageCategoryChanged(object sender, SelectionChangedEventArgs args)

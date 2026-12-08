@@ -9,7 +9,7 @@ namespace Nexalyt.Desktop;
 internal static class AdvancedFilesTrial
 {
 
-    internal const string BrowserId = "a9560ef64ead4f7a9189dcfd3871b736";
+    internal const string BrowserId = "16023c244e4b47b6bc8da64bb3184e6b";
     internal static async Task RunBrowserAsync(string id)
     {
         if (id != BrowserId) { throw new IOException("OwnedBrowserTrialScopeRejected"); }
@@ -55,6 +55,11 @@ internal static class AdvancedFilesTrial
                     await layoutWindow.Dispatcher.InvokeAsync(() => layoutWindow.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     var map = (System.Windows.Controls.Canvas)layoutView.FindName("StorageMapCanvas");
                     if (map.ActualHeight <= 0 || map.ActualWidth <= 0 || map.Children.Count == 0) { throw new IOException("OwnedTreemapLayoutMissing"); }
+                    var category = (System.Windows.FrameworkElement)layoutView.FindName("StorageCategory");
+                    var order = (System.Windows.FrameworkElement)layoutView.FindName("StorageOrder");
+                    var categoryBox = new System.Windows.Rect(category.TranslatePoint(new(), layoutView), category.RenderSize);
+                    var orderBox = new System.Windows.Rect(order.TranslatePoint(new(), layoutView), order.RenderSize);
+                    if (categoryBox.IntersectsWith(orderBox) || category.ActualWidth < 100 || orderBox.Right > layoutView.ActualWidth) { throw new IOException("OwnedFiltersOverlapOrClip"); }
                     var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(layoutView.ActualWidth), (int)Math.Ceiling(layoutView.ActualHeight), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
                     image.Render(layoutView); var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
                     var screenshot = Path.Combine(Path.GetTempPath(), $"Nexalyt-StorageLayout-{id}-{size.Width:0}.png");
