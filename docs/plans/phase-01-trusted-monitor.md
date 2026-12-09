@@ -1,5 +1,35 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Installed rc.27 qualification — blocked at inherited directory recovery · 09/12/2026
+
+Actual installed source0fee7343ddbd8200c9e27f8141ebc94e34a1114a,
+DLL SHA256 AAC5492B40E9C43865E7A56FCC257B64BCEA0D30BD9F6E5FA635CF8BA98DD4A6.
+The owner confirmed the owned MSI dialog again. Production launch verified exact
+MSI registration/payload absence; the actual batch deleted exactly2 owned files
+and4 empty ancestor directories. Both unselected control hashes remain unchanged.
+No real application/user data or Windows settings were changed by the trial.
+
+Administrative directory recovery progressed; ordinary inherited-directory recovery
+stopped at DirectoryRecoverySecurityChanged. Read-only comparison shows identical
+owner and every ACE/access/inheritance flag, but missing DACL_AUTO_INHERITED on the
+newly created directory. The marker is meaningful for automatic propagation, so do
+not simply ignore the mismatch. A bounded owned scratch probe confirmed that
+requesting AUTO_INHERIT_REQ at NtCreateFile creation does not restore that marker.
+The probe was removed by exact held empty-directory deletion; existing ACLs stayed.
+
+The two encrypted file backups and directory receipts remain intact. A partial
+new ordinary fixture directory is retained, never adopted or overwritten. General
+empty-directory recovery is NOT qualified; do not close the tab/branch on this
+candidate. Full source automated gate1656/1656 is separate from this failed runtime.
+
+A concrete proposal for one System32 SetSecurityInfo import, restricted to the
+exclusive handle of a newly created restoration directory with captured DACL and
+exact readback, awaits owner decision. No new import or existing-object ACL repair
+has been implemented/run. Evidence/proposal and failed trial are preserved under
+artifacts/uninstaller-folders-preview-fix-20261209. Store removal remains deferred
+by the owner because a trusted signed owned package is unavailable. No computer
+use, force kill, merge, push or release occurred.
+
 ## Installed preview admission correction · 09/12/2026
 
 The rc.26 installed owned MSI trial verified the interactive Windows Installer
