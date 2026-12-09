@@ -13,7 +13,8 @@ internal static class UninstallFileHelper
 {
     internal sealed record FileEvidence(string Path, long Bytes, DateTimeOffset Modified);
     private sealed record Request(string Operation, string User, DateTimeOffset At, InstalledApplication? App,
-        string[] DataRoots, FileEvidence[] Before, FileEvidence[] Selected, CleanerTarget[] Targets, FileRecoveryReceipt? Recovery);
+        string[] DataRoots, FileEvidence[] Before, FileEvidence[] Selected, CleanerTarget[] Targets, FileRecoveryReceipt? Recovery)
+    { public FileRecoveryReceipt[]? Directories { get; init; } }
     private sealed record Reply(string State, string Digest, CleanerTarget[] Targets, string[] Skipped, CleanerResult? Result, string Detail);
     private const int MaximumMessage = 1024 * 1024;
     private static async Task WriteAsync(Stream stream, string text, CancellationToken token)
@@ -83,6 +84,14 @@ internal static class UninstallFileHelper
         var request = new Request("Restore", identity.User!.Value, DateTimeOffset.UtcNow, null, [], [], [], [], receipt);
         var reply = await RunAsync(request);
         if (reply.State != "Restored") { throw new IOException(reply.Detail); }
+    }
+    internal static async Task<CleanerResult> PruneDirectoriesAsync(UninstallBaseline baseline, IReadOnlyList<StorageEntry> witnesses, IReadOnlyList<FileRecoveryReceipt> directories)
+    {
+        if (directories.Count is < 1 or > 40 || witnesses.Count is < 1 or > 40) { throw new IOException("DirectoryBatchRejected"); }
+        var request = NewRequest("PruneDirectory", baseline, witnesses) with { Directories = directories.ToArray() };
+        var reply = await RunAsync(request);
+        if (reply.State != "Pruned" || reply.Result is not { JournalVerified: true } result || result.Deleted + result.Skipped + result.Failed != directories.Count) { throw new IOException("DirectoryBatchUnverified"); }
+        return result;
     }
     private static async Task<Reply> RunAsync(Request request)
     {
@@ -160,7 +169,22 @@ internal static class UninstallFileHelper
             else
             {
                 var baseline = ValidateScope(request);
-                if (request.Operation == "Preview" && request.Targets.Length == 0)
+                if (request.Operation == "PruneDirectory" && request.Targets.Length == 0 && request.Recovery is null && request.Directories is { Length: > 0 and <= 40 } directories && directories.All(row => row is { Directory: true }) && directories.Select(row => row.Id).Distinct().Count() == directories.Length)
+                {
+                    foreach (var directory in directories)
+                    {
+                        var path = Path.Combine(DeepStorage.ResolveRoot(directory.Group), directory.Name);
+                        if (directory.InstallRoot != UninstallAnalysis.RootFor(baseline, path) || !request.Selected.Any(row => UninstallAnalysis.Within(row.Path, path) && !row.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) { throw new IOException("DirectoryScopeRejected"); }
+                    }
+                    var deleted = 0;
+                    using var directoryJournal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, Guid.NewGuid(), UninstallFileRecovery.Action, digest, true);
+                    directoryJournal.Append("Started", "Chỉ dọn tối đa 40 thư mục đã xem trước nếu rỗng; có thông tin khôi phục.");
+                    foreach (var directory in directories)
+                    { if (UninstallFileRecovery.DeleteEmptyDirectory(directory with { RequiresAdministrator = true }, MaintenanceJournal.DefaultRoot, true, directoryJournal, stop.Token)) { deleted++; } }
+                    directoryJournal.Append("Completed", $"Thư mục: {deleted} đã dọn, {directories.Length - deleted} giữ lại.");
+                    reply = new("Pruned", digest, [], [], new(deleted, directories.Length - deleted, 0, 0, 0, null, true, "Completed", "Đã kiểm tra đúng các thư mục rỗng đã xác nhận."), "Đã kiểm tra thư mục rỗng.");
+                }
+                else if (request.Operation == "Preview" && request.Targets.Length == 0)
                 {
                     var plan = SafeCleaner.PreviewCore(request.Selected.Select(row => new MaintenanceFile(DeepStorage.Group(Path.GetDirectoryName(row.Path)!), Path.GetFileName(row.Path), row.Bytes, row.Modified)), false, SafeCleaner.Root, residueScope: baseline, administrative: true);
                     reply = new("Previewed", digest, plan.Targets.ToArray(), plan.Skipped.ToArray(), null, "Đã kiểm tra quyền và đối chiếu tệp; chưa xóa.");

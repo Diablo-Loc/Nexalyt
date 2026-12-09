@@ -585,6 +585,7 @@ public sealed class MonitoringSessionTests
     }
 
     [TestMethod]
+    [DoNotParallelize] // Real bounded subprocess lifecycle; unrelated CPU-heavy fixtures must not consume its wall-clock deadlines.
     public async Task ExplicitRestartWaitsForOwnedFixtureExitAndUsesANewSession()
     {
         await RunOnUiAsync(async () =>

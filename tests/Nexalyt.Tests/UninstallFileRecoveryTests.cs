@@ -7,6 +7,127 @@ namespace Nexalyt.Tests;
 public sealed class UninstallFileRecoveryTests
 {
     [TestMethod]
+    public void EmptyFolderScopeNeverAdmitsGlobalTempOrSharedSecurityBranches()
+    {
+        var temp = Path.TrimEndingDirectorySeparator(Path.GetTempPath());
+        Assert.IsFalse(UninstallFileRecovery.DirectoryPathAllowed(temp, temp));
+        Assert.IsFalse(UninstallFileRecovery.DirectoryPathAllowed(@"C:\ProgramData\Microsoft", @"C:\ProgramData\Microsoft"));
+        Assert.IsFalse(UninstallFileRecovery.DirectoryPathAllowed(@"C:\Owned\Credentials", @"C:\Owned"));
+        Assert.IsTrue(UninstallFileRecovery.DirectoryPathAllowed(@"C:\OwnedFixture\Trial", @"C:\OwnedFixture\Trial"));
+    }
+    [TestMethod]
+    public async Task EmptyResidueDirectoriesRestoreParentsBeforeFilesAndPreserveAcl()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture(); var store = SafeCleanerTests.CreateFixture(); var evidence = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var nested = Path.Combine(root, "Owned", "Cache"); Directory.CreateDirectory(nested);
+            var path = Path.Combine(nested, "owned.dat"); File.WriteAllText(path, "Owned directory restoration fixture");
+            var sibling = Path.Combine(root, "UnselectedEmpty"); Directory.CreateDirectory(sibling);
+            var app = new InstalledApplication("Owned directory trial", "1", "Fixture", "Supplied") { EntryId = "CurrentUser|Registry64|OwnedDirectoryTrial", InstallLocation = root };
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence);
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, baseline, [], CancellationToken.None);
+            var files = review.Files.ToArray(); var dirs = UninstallFileRecovery.PreviewDirectories(baseline, files, CancellationToken.None);
+            Assert.AreEqual(3, dirs.Length); Assert.IsFalse(dirs.Any(row => row.Name == "UnselectedEmpty"));
+            var preview = SafeCleaner.Preview(files.Select(row => new MaintenanceFile(DeepStorage.Group(nested), Path.GetFileName(row.Path), row.Bytes, row.Modified)), false, residueScope: baseline);
+            var result = SafeCleaner.ExecuteCore(new(preview.Targets, preview.Skipped, false, recoverFiles: true, residueScope: baseline), ledger, SafeCleaner.Root, CancellationToken.None, store);
+            Assert.AreEqual(1, result.Deleted);
+            foreach (var dir in dirs) { Assert.AreEqual(dir.InstallRoot != Path.Combine(DeepStorage.ResolveRoot(dir.Group), dir.Name), UninstallFileRecovery.DeleteEmptyDirectory(dir, ledger)); }
+            Assert.IsFalse(Directory.Exists(Path.Combine(root, "Owned"))); Assert.IsTrue(Directory.Exists(root)); Assert.IsTrue(Directory.Exists(sibling));
+            var pending = UninstallFileRecovery.Pending(ledger); Assert.AreEqual(3, pending.Count); Assert.IsTrue(pending[0].Directory); Assert.AreEqual("Owned", pending[0].Name);
+            Directory.CreateDirectory(Path.Combine(root, "Owned"));
+            Assert.Throws<IOException>(() => UninstallFileRecovery.Restore(pending[0], store, ledger));
+            Assert.IsTrue(Directory.Exists(Path.Combine(root, "Owned")), "Recovery must preserve a new existing directory.");
+            Directory.Delete(Path.Combine(root, "Owned")); // Exact newly created empty fixture only.
+            foreach (var receipt in pending) { UninstallFileRecovery.Restore(receipt, store, ledger); }
+            Assert.AreEqual("Owned directory restoration fixture", File.ReadAllText(path));
+            using var parent = new CleanerFileAccess(Path.GetDirectoryName(nested)!); using var restored = parent.EmptyDirectory("Cache", false);
+            Assert.AreEqual(dirs.Single(row => row.Name == "Cache").DirectorySecurity, CleanerFileAccess.Security(restored.Handle));
+            Assert.AreEqual(0, UninstallFileRecovery.Pending(ledger).Count);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); SafeCleanerTests.RemoveFixture(store); SafeCleanerTests.RemoveFixture(evidence); }
+    }
+    [TestMethod]
+    public void EmptyDirectoryWithAnAlternateDataStreamIsNeverAdmitted()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var path = Path.Combine(root, "Owned"); Directory.CreateDirectory(path);
+            File.WriteAllText(path + ":owned-stream", "Preserve directory stream");
+            using var parent = new CleanerFileAccess(root);
+            Assert.ThrowsExactly<IOException>(() => { using var node = parent.EmptyDirectory("Owned", true); });
+            Assert.AreEqual("Preserve directory stream", File.ReadAllText(path + ":owned-stream"));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public async Task EntireEmptyApplicationScopeRestoresBeforeItsBackedUpFile()
+    {
+        var outer = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture(); var store = SafeCleanerTests.CreateFixture(); var evidence = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var root = Path.Combine(outer, "OwnedApp"); Directory.CreateDirectory(root); var path = Path.Combine(root, "owned.dat"); File.WriteAllText(path, "Owned app root");
+            var app = new InstalledApplication("Owned root trial", "1", "Fixture", "Supplied") { EntryId = "CurrentUser|Registry64|OwnedRootTrial", InstallLocation = root };
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence);
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, baseline, [], CancellationToken.None);
+            var directory = UninstallFileRecovery.PreviewDirectories(baseline, review.Files, CancellationToken.None).Single(); Assert.AreEqual("OwnedApp", directory.Name);
+            var preview = SafeCleaner.Preview(review.Files.Select(row => new MaintenanceFile(DeepStorage.Group(root), Path.GetFileName(row.Path), row.Bytes, row.Modified)), false, residueScope: baseline);
+            Assert.AreEqual(1, SafeCleaner.ExecuteCore(new(preview.Targets, preview.Skipped, false, recoverFiles: true, residueScope: baseline), ledger, SafeCleaner.Root, CancellationToken.None, store).Deleted);
+            Assert.IsTrue(UninstallFileRecovery.DeleteEmptyDirectory(directory, ledger)); Assert.IsFalse(Directory.Exists(root)); Assert.IsTrue(Directory.Exists(outer));
+            foreach (var receipt in UninstallFileRecovery.Pending(ledger)) { UninstallFileRecovery.Restore(receipt, store, ledger); }
+            Assert.AreEqual("Owned app root", File.ReadAllText(path)); Assert.AreEqual(0, UninstallFileRecovery.Pending(ledger).Count);
+        }
+        finally { SafeCleanerTests.RemoveFixture(outer); SafeCleanerTests.RemoveFixture(ledger); SafeCleanerTests.RemoveFixture(store); SafeCleanerTests.RemoveFixture(evidence); }
+    }
+    [TestMethod]
+    public async Task EmptyFolderReceiptsShareBoundedJournalsAcrossMoreThanOneBatch()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture(); var evidence = SafeCleanerTests.CreateFixture();
+        try
+        {
+            for (var i = 0; i < 41; i++) { var dir = Path.Combine(root, "Owned" + i); Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "owned.dat"), "Owned"); }
+            var app = new InstalledApplication("Owned folder batch", "1", "Fixture", "Supplied") { EntryId = "CurrentUser|Registry64|OwnedFolderBatch", InstallLocation = root };
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence);
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, baseline, [], CancellationToken.None);
+            var directories = UninstallFileRecovery.PreviewDirectories(baseline, review.Files, CancellationToken.None);
+            Assert.AreEqual(42, directories.Length);
+            foreach (var row in review.Files) { Assert.IsTrue(UninstallAnalysis.Within(row.Path, root)); File.Delete(row.Path); } // Fixture payload only; exercise directory receipt scale separately.
+            foreach (var chunk in directories.Chunk(40))
+            {
+                using var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), UninstallFileRecovery.Action, new string('A', 64)); journal.Append("Started", "Owned directory batch");
+                foreach (var directory in chunk) { Assert.IsTrue(UninstallFileRecovery.DeleteEmptyDirectory(directory, ledger, active: journal)); }
+                journal.Append("Completed", "Owned batch complete");
+            }
+            Assert.AreEqual(2, Directory.GetFiles(ledger, "*.nxmaint").Length);
+            var pending = UninstallFileRecovery.Pending(ledger); Assert.AreEqual(42, pending.Count);
+            foreach (var receipt in pending) { UninstallFileRecovery.Restore(receipt, ledger: ledger); }
+            Assert.AreEqual(41, Directory.GetDirectories(root).Length); Assert.AreEqual(0, UninstallFileRecovery.Pending(ledger).Count);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); SafeCleanerTests.RemoveFixture(evidence); }
+    }
+    [TestMethod]
+    public async Task EmptyDirectoryCleanupRetainsNonemptyChangedCancelledAndOccupiedTargets()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture(); var evidence = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var dir = Path.Combine(root, "Owned"); Directory.CreateDirectory(dir); var path = Path.Combine(dir, "owned.dat"); File.WriteAllText(path, "Keep");
+            var app = new InstalledApplication("Owned directory trial", "1", "Fixture", "Supplied") { EntryId = "CurrentUser|Registry64|OwnedDirectoryTrial", InstallLocation = root };
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence);
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, baseline, [], CancellationToken.None);
+            var dirs = UninstallFileRecovery.PreviewDirectories(baseline, review.Files, CancellationToken.None); var receipt = dirs.Single(row => row.Name == "Owned");
+            Assert.IsFalse(UninstallFileRecovery.DeleteEmptyDirectory(receipt, ledger)); Assert.AreEqual("Keep", File.ReadAllText(path)); Assert.AreEqual(0, UninstallFileRecovery.Pending(ledger).Count);
+            using var cancel = new CancellationTokenSource(); cancel.Cancel();
+            Assert.ThrowsExactly<OperationCanceledException>(() => UninstallFileRecovery.DeleteEmptyDirectory(receipt, ledger, token: cancel.Token));
+            Directory.Move(dir, Path.Combine(root, "Original")); Directory.CreateDirectory(dir);
+            Assert.ThrowsExactly<IOException>(() => UninstallFileRecovery.DeleteEmptyDirectory(receipt, ledger));
+            Assert.IsTrue(Directory.Exists(dir)); Assert.AreEqual("Keep", File.ReadAllText(Path.Combine(root, "Original", "owned.dat")));
+            Assert.ThrowsExactly<IOException>(() => UninstallFileRecovery.Restore(receipt, ledger: ledger));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); SafeCleanerTests.RemoveFixture(evidence); }
+    }
+    [TestMethod]
     public void RecoveryCatalogSurvivesMoreThan8192JournalRecordsWithoutRelaxingCheckpointReaders()
     {
         var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();

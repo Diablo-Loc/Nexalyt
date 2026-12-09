@@ -104,18 +104,55 @@ internal sealed class CleanerFileAccess : IDisposable
         }
         catch { file.Dispose(); throw; }
     }
+    // Empty-folder recovery: held-relative FILE_CREATE, never adopt/overwrite an
+    // existing directory. The original owner/DACL is supplied only at creation.
+    internal SafeFileHandle RecoveryDirectory(string name, string security)
+    {
+        if (_journalOnly || !Component(name) || security.Length is 0 or > 1200) { throw new IOException("DirectoryRecoveryRejected"); }
+        var descriptor = new RawSecurityDescriptor(security);
+        ValidateSecurityDescriptor(descriptor, _user, SecurityPurpose.CleanupTarget);
+        var bytes = new byte[descriptor.BinaryLength]; descriptor.GetBinaryForm(bytes, 0);
+        var file = Open(Root, name, 0x120183, 0, 2, true, security: bytes);
+        try { Validate(file, SecurityPurpose.CleanupTarget); if (Security(file) != security) { throw new IOException("DirectoryRecoverySecurityChanged"); } return file; }
+        catch { file.Dispose(); throw; }
+    }
+    internal static string Security(SafeFileHandle handle)
+    {
+        _ = GetKernelObjectSecurity(handle, 5, null, 0, out var needed);
+        if (Marshal.GetLastPInvokeError() != 122 || needed is < 20 or > 16384) { throw new IOException("SecurityUnavailable"); }
+        var bytes = new byte[needed];
+        if (GetKernelObjectSecurity(handle, 5, bytes, needed, out var actual) == 0 || actual != needed) { throw new IOException("SecurityUnavailable"); }
+        return new RawSecurityDescriptor(bytes, 0).GetSddlForm(AccessControlSections.Owner | AccessControlSections.Access);
+    }
+    internal LeafLease EmptyDirectory(string name, bool delete)
+    {
+        if (_journalOnly || !Component(name)) { throw new IOException("DirectoryTargetRejected"); }
+        var file = Open(Root, name, delete ? 0x130081u : 0x120081u, delete ? 0u : 7u, 1, true);
+        try
+        {
+            Validate(file, SecurityPurpose.CleanupTarget); var facts = Query(file);
+            if (!facts.Directory || facts.Pending || (facts.Attributes & ~0x2030u) != 0) { throw new IOException("DirectoryTargetRejected"); }
+            var streams = new byte[65536];
+            if (GetFileInformationByHandleEx(file, 7, streams, (uint)streams.Length) == 0)
+            { if (Marshal.GetLastPInvokeError() != 38) { throw new IOException("DirectoryStreamsUnverified"); } }
+            else if (BinaryPrimitives.ReadUInt32LittleEndian(streams) != 0 || BinaryPrimitives.ReadUInt32LittleEndian(streams.AsSpan(4)) != 0)
+            { throw new IOException("DirectoryStreamsPreserved"); }
+            return new(file, Root, name, [file], true);
+        }
+        catch { file.Dispose(); throw; }
+    }
     internal static void RequireDefaultStream(SafeFileHandle file)
     {
         var data = new byte[65536];
         if (GetFileInformationByHandleEx(file, 7, data, (uint)data.Length) == 0 || BinaryPrimitives.ReadUInt32LittleEndian(data) != 0 || BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4)) != 14 || System.Text.Encoding.Unicode.GetString(data, 24, 14) != "::$DATA")
         { throw new IOException("NamedOrUnknownStreamsPreserved"); }
     }
-    internal sealed class LeafLease(SafeFileHandle file, SafeFileHandle parent, string name, List<SafeFileHandle> held) : IDisposable
+    internal sealed class LeafLease(SafeFileHandle file, SafeFileHandle parent, string name, List<SafeFileHandle> held, bool directory = false) : IDisposable
     {
         internal SafeFileHandle Handle => file;
         internal bool Absent()
         {
-            try { using var probe = Open(parent, name, 0x120080, 7, 1, false); return false; }
+            try { using var probe = Open(parent, name, 0x120080, 7, 1, directory); return false; }
             catch (CleanerOpenException error) when (error.Status is 0xC0000034 or 0xC000003A) { return true; }
         }
         internal void CloseFile() => file.Dispose();
@@ -177,24 +214,34 @@ internal sealed class CleanerFileAccess : IDisposable
         var status = NtSetInformationFile(file, out var io, [1], 1, 13);
         if (status != 0 || io.Status != 0) { throw new IOException("DeleteRejected"); }
     }
+    internal static bool DeleteEmptyHeldDirectory(SafeFileHandle directory)
+    {
+        if (!Query(directory).Directory) { throw new IOException("DirectoryTargetRequired"); }
+        var status = NtSetInformationFile(directory, out var io, [1], 1, 13);
+        var result = unchecked((uint)(status != 0 ? status : io.Status));
+        if (result == 0xC0000101) { return false; } // STATUS_DIRECTORY_NOT_EMPTY
+        if (result != 0) { throw new IOException("DirectoryDeleteRejected"); }
+        return true;
+    }
     private sealed class CleanerOpenException(uint status) : IOException("TargetUnavailable") { internal uint Status => status; }
     internal static bool IsAccessDenied(Exception error) => error is UnauthorizedAccessException or CleanerOpenException { Status: 0xC0000022 };
     internal static bool IsMissing(Exception error) => error is CleanerOpenException { Status: 0xC0000034 or 0xC000003A };
-    private static SafeFileHandle Open(SafeFileHandle root, string name, uint access, uint share, uint disposition, bool directory, uint objectFlags = 0x1040)
+    private static SafeFileHandle Open(SafeFileHandle root, string name, uint access, uint share, uint disposition, bool directory, uint objectFlags = 0x1040, byte[]? security = null)
     {
         if (!Component(name)) { throw new IOException("InvalidComponent"); }
-        var buffer = Marshal.StringToHGlobalUni(name); var unicodePointer = Marshal.AllocHGlobal(Marshal.SizeOf<UnicodeString>()); var pinned = false;
+        var buffer = Marshal.StringToHGlobalUni(name); var unicodePointer = Marshal.AllocHGlobal(Marshal.SizeOf<UnicodeString>()); var pinned = false; var descriptor = nint.Zero;
         try
         {
             root.DangerousAddRef(ref pinned);
             var unicode = new UnicodeString { Length = checked((ushort)(name.Length * 2)), MaximumLength = checked((ushort)((name.Length + 1) * 2)), Buffer = buffer };
             Marshal.StructureToPtr(unicode, unicodePointer, false);
-            var attributes = new ObjectAttributes { Length = (uint)Marshal.SizeOf<ObjectAttributes>(), RootDirectory = root.DangerousGetHandle(), ObjectName = unicodePointer, Attributes = objectFlags };
+            if (security is not null) { descriptor = Marshal.AllocHGlobal(security.Length); Marshal.Copy(security, 0, descriptor, security.Length); }
+            var attributes = new ObjectAttributes { Length = (uint)Marshal.SizeOf<ObjectAttributes>(), RootDirectory = root.DangerousGetHandle(), ObjectName = unicodePointer, Attributes = objectFlags, SecurityDescriptor = descriptor };
             var status = NtCreateFile(out var file, access, ref attributes, out var io, 0, 0x80, share, disposition, directory ? 0x200021u : 0x200060u, 0, 0);
             if (status != 0 || io.Status != 0 || file.IsInvalid) { file.Dispose(); throw new CleanerOpenException(unchecked((uint)(status != 0 ? status : io.Status))); }
             return file;
         }
-        finally { if (pinned) { root.DangerousRelease(); } Marshal.FreeHGlobal(unicodePointer); Marshal.FreeHGlobal(buffer); }
+        finally { if (pinned) { root.DangerousRelease(); } Marshal.FreeHGlobal(descriptor); Marshal.FreeHGlobal(unicodePointer); Marshal.FreeHGlobal(buffer); }
     }
     public void Dispose() { foreach (var parent in _parents.AsEnumerable().Reverse()) { parent.Dispose(); } _parents.Clear(); }
     [StructLayout(LayoutKind.Sequential)] private struct UnicodeString { internal ushort Length; internal ushort MaximumLength; internal nint Buffer; }

@@ -11,7 +11,13 @@ internal sealed record FileRecoveryReceipt(int Version, Guid Id, string Group, s
 {
     public string? InstallRoot { get; init; }
     public bool RequiresAdministrator { get; init; }
-    public string Label => $"{Name} · {MaintenanceInspection.Size(Bytes)} · {DeepStorage.ResolveRoot(Group)}";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? DirectorySecurity { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? DirectoryIdentity { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Directory => Version == 3;
+    public string Label => $"{Name} · {(Directory ? "Thư mục rỗng" : MaintenanceInspection.Size(Bytes))} · {DeepStorage.ResolveRoot(Group)}";
 }
 // Adjunct protected payload store; the existing MaintenanceJournal remains the only action/history ledger.
 internal static class UninstallFileRecovery
@@ -30,8 +36,10 @@ internal static class UninstallFileRecovery
     private static string Evidence(FileRecoveryReceipt r) => Marker + JsonSerializer.Serialize(r);
     private static void Validate(FileRecoveryReceipt r)
     {
-        if (r.Version is not (1 or 2) || r.Id == Guid.Empty || !DeepStorage.IsGroup(r.Group) || !CleanerFileAccess.Component(r.Name) || r.Bytes is < 0 or > MaximumFileBytes || r.Sha256.Length != 64 || !r.Sha256.All(char.IsAsciiHexDigit) || r.ParentIdentity.Length is 0 or > 1800 || Evidence(r).Length > 2800 || !(r.InstallRoot is { } install ? UninstallAnalysis.ResiduePathAllowed(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), install) : DeepStorage.Classify(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), false, 0, DateTimeOffset.FromFileTime(r.Written), DateTimeOffset.UtcNow).CanRemove))
+        if (r.Version is not (1 or 2 or 3) || r.Id == Guid.Empty || !DeepStorage.IsGroup(r.Group) || !CleanerFileAccess.Component(r.Name) || r.Bytes is < 0 or > MaximumFileBytes || r.Sha256.Length != 64 || !r.Sha256.All(char.IsAsciiHexDigit) || r.ParentIdentity.Length is 0 or > 1800 || Evidence(r).Length > 2800 || !(r.InstallRoot is { } install ? r.Directory ? DirectoryPathAllowed(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), install) : UninstallAnalysis.ResiduePathAllowed(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), install) : DeepStorage.Classify(Path.Combine(DeepStorage.ResolveRoot(r.Group), r.Name), false, 0, DateTimeOffset.FromFileTime(r.Written), DateTimeOffset.UtcNow).CanRemove))
         { throw new IOException("FileRecoveryReceiptRejected"); }
+        if (r.Directory ? r.InstallRoot is null || r.Bytes != 0 || r.DirectorySecurity is not { Length: > 0 and <= 1200 } || r.DirectoryIdentity is not { Length: <= 1900 } || !r.DirectoryIdentity.StartsWith(r.ParentIdentity + "/", StringComparison.Ordinal) || StartupManager.Hash(r.DirectorySecurity) != r.Sha256 : r.DirectorySecurity is not null || r.DirectoryIdentity is not null)
+        { throw new IOException("DirectoryRecoveryReceiptRejected"); }
     }
     private static CleanerFileAccess OpenStore(string directory, bool administrative = false)
     {
@@ -159,6 +167,7 @@ internal static class UninstallFileRecovery
     internal static void Restore(FileRecoveryReceipt receipt, string? store = null, string? ledger = null, bool administrative = false, CancellationToken token = default)
     {
         if (receipt.RequiresAdministrator && !administrative) { throw new IOException("AdministrativeRestoreRequired"); }
+        if (receipt.Directory) { RestoreDirectory(receipt, ledger ?? MaintenanceJournal.DefaultRoot, administrative, token); return; }
         Validate(receipt); using var backups = OpenStore(store ?? DefaultRoot, administrative); using var heldLock = backups.Lock();
         Payload? legacy = null;
         using var backupHandle = receipt.Version == 2 ? backups.RecoveryFile(receipt.Id.ToString("N") + ".nxmaint", false) : null;
@@ -169,7 +178,7 @@ internal static class UninstallFileRecovery
             if (input is not null) { ReadChunks(input, receipt, null, token); } else { legacy = Read(backups, receipt); }
             token.ThrowIfCancellationRequested();
             using var root = new CleanerFileAccess(DeepStorage.ResolveRoot(receipt.Group), administrative: administrative);
-            if (root.Identity != receipt.ParentIdentity) { throw new IOException("FileRestoreParentChanged"); }
+            if (!MatchesRecoveredParent(root.Path, receipt.ParentIdentity, root.Identity, ledger ?? MaintenanceJournal.DefaultRoot, administrative)) { throw new IOException("FileRestoreParentChanged"); }
             if (new DriveInfo(Path.GetPathRoot(root.Path)!).AvailableFreeSpace < receipt.Bytes + FreeReserve) { throw new IOException("FileRestoreFreeSpace"); }
             using var journal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), RestoreAction, StartupManager.Hash(Evidence(receipt)), administrative);
             journal.Append("Authorized", Evidence(receipt)); journal.Append("Started", Evidence(receipt));
@@ -196,7 +205,105 @@ internal static class UninstallFileRecovery
             try { var receipt = JsonSerializer.Deserialize<FileRecoveryReceipt>(entry.Evidence[Marker.Length..]); if (receipt is not null) { Validate(receipt); result.Add(receipt); } }
             catch (Exception error) when (error is IOException or JsonException or ArgumentException) { }
         }
-        return result;
+        if (result.GroupBy(receipt => receipt.Id).Any(group => group.Distinct().Count() != 1)) { throw new IOException("RecoveryIdentityConflict"); }
+        return result.Distinct().ToArray();
     }
-    internal static IReadOnlyList<FileRecoveryReceipt> Pending(string ledger, bool administrative = false) => Pending(MaintenanceJournal.ReadRecoveryRecords(ledger, Action, administrative), MaintenanceJournal.ReadRecoveryRecords(ledger, RestoreAction, administrative));
+    private const string DirectoryMapAction = "Ứng dụng · danh tính thư mục khôi phục";
+    private sealed record DirectoryMap(FileRecoveryReceipt Receipt, string Current);
+    private static string NodeIdentity(string parent, CleanerFileAccess.Facts facts) => $"{parent}/{facts.Volume:X16}:{facts.Low:X16}:{facts.High:X16}";
+    internal static bool DirectoryPathAllowed(string path, string scope) =>
+        !path.Equals(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) &&
+        !path.Split('\\').Any(part => new[] { "Microsoft", "Packages", "Credentials", "Protect", "Vault", "Crypto", "Installer", "Boot", "EFI" }.Contains(part, StringComparer.OrdinalIgnoreCase)) &&
+        (path.Equals(scope, StringComparison.OrdinalIgnoreCase)
+            ? UninstallAnalysis.ResiduePathAllowed(Path.Combine(path, "directory-recovery-check.dat"), scope)
+            : UninstallAnalysis.ResiduePathAllowed(path, scope));
+    internal static FileRecoveryReceipt[] PreviewDirectories(UninstallBaseline baseline, IReadOnlyList<StorageEntry> files, CancellationToken token)
+    {
+        var roots = UninstallAnalysis.EvidenceRoots(baseline.App, baseline.DataRoots);
+        var result = new Dictionary<string, FileRecoveryReceipt>(StringComparer.OrdinalIgnoreCase);
+        using var lookup = (baseline.Before?.Files as UninstallEvidenceIndex)?.CreateLookup();
+        using var pacer = new StorageWorkPacer();
+        foreach (var file in files)
+        {
+            token.ThrowIfCancellationRequested();
+            var scope = roots.FirstOrDefault(root => UninstallAnalysis.Within(file.Path, root));
+            if (scope is null || !file.CanSelect || !(lookup?.Matches(file.Path, file.Bytes, file.Modified) ?? UninstallAnalysis.ResidueMatches(baseline, file.Path, file.Bytes, file.Modified))) { throw new IOException("DirectoryBaselineRequired"); }
+            for (var path = Path.GetDirectoryName(file.Path); path is not null && UninstallAnalysis.Within(path, scope); path = Path.GetDirectoryName(path))
+            {
+                if (result.ContainsKey(path)) { continue; }
+                if (result.Count >= MaximumStoreEntries) { throw new IOException("DirectoryPlanQuotaReached"); }
+                // Never widen from a selected known file to an unrelated empty sibling.
+                if (!DirectoryPathAllowed(path, scope)) { break; }
+                using var parent = new CleanerFileAccess(Path.GetDirectoryName(path)!);
+                using var node = parent.EmptyDirectory(Path.GetFileName(path), false);
+                var facts = CleanerFileAccess.Query(node.Handle); var security = CleanerFileAccess.Security(node.Handle);
+                var receipt = new FileRecoveryReceipt(3, Guid.NewGuid(), DeepStorage.Group(parent.Path), Path.GetFileName(path), parent.Identity, 0, facts.Written, StartupManager.Hash(security))
+                { InstallRoot = scope, DirectorySecurity = security, DirectoryIdentity = NodeIdentity(parent.Identity, facts) };
+                Validate(receipt); result.Add(path, receipt);
+            }
+            pacer.YieldAsync(token).AsTask().GetAwaiter().GetResult();
+        }
+        return result.OrderByDescending(pair => pair.Key.Count(c => c == '\\')).Select(pair => pair.Value).ToArray();
+    }
+    internal static bool DeleteEmptyDirectory(FileRecoveryReceipt receipt, string ledger, bool administrative = false, MaintenanceJournal? active = null, CancellationToken token = default)
+    {
+        Validate(receipt); if (!receipt.Directory) { throw new IOException("DirectoryReceiptRequired"); }
+        token.ThrowIfCancellationRequested();
+        using var parent = new CleanerFileAccess(DeepStorage.ResolveRoot(receipt.Group), administrative: administrative);
+        if (parent.Identity != receipt.ParentIdentity) { throw new IOException("DirectoryParentChanged"); }
+        using var node = parent.EmptyDirectory(receipt.Name, true);
+        if (NodeIdentity(parent.Identity, CleanerFileAccess.Query(node.Handle)) != receipt.DirectoryIdentity || CleanerFileAccess.Security(node.Handle) != receipt.DirectorySecurity) { throw new IOException("DirectoryChanged"); }
+        // A nonempty directory is rejected by the filesystem atomically. No
+        // recursive walk/delete, pathname fallback or race-prone emptiness claim.
+        using var ownJournal = active is null ? new MaintenanceJournal(ledger, Guid.NewGuid(), Action, StartupManager.Hash(Evidence(receipt)), administrative) : null;
+        var journal = active ?? ownJournal!;
+        journal.Append("BackupVerified", Evidence(receipt)); token.ThrowIfCancellationRequested();
+        if (!CleanerFileAccess.DeleteEmptyHeldDirectory(node.Handle))
+        { journal.Append("Partial", "DirectoryKept:" + receipt.Id.ToString("N")); return false; }
+        node.CloseFile();
+        if (!node.Absent()) { journal.Append("RecoveryRequired", Evidence(receipt)); throw new IOException("DirectoryDeletionUnverified"); }
+        journal.Append("Completed", Evidence(receipt)); return true;
+    }
+    private static void RestoreDirectory(FileRecoveryReceipt receipt, string ledger, bool administrative, CancellationToken token)
+    {
+        Validate(receipt); token.ThrowIfCancellationRequested();
+        if (!Pending(ledger, administrative).Contains(receipt)) { throw new IOException("DirectoryRecoveryNotAuthorized"); }
+        using var parent = new CleanerFileAccess(DeepStorage.ResolveRoot(receipt.Group), administrative: administrative);
+        if (!MatchesRecoveredParent(parent.Path, receipt.ParentIdentity, parent.Identity, ledger, administrative)) { throw new IOException("DirectoryRestoreParentChanged"); }
+        using var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), RestoreAction, StartupManager.Hash(Evidence(receipt)), administrative);
+        journal.Append("Started", Evidence(receipt));
+        try
+        {
+            using var node = parent.RecoveryDirectory(receipt.Name, receipt.DirectorySecurity!);
+            File.SetLastWriteTimeUtc(node, DateTime.FromFileTimeUtc(receipt.Written));
+            var current = NodeIdentity(parent.Identity, CleanerFileAccess.Query(node));
+            using var map = new MaintenanceJournal(ledger, Guid.NewGuid(), DirectoryMapAction, StartupManager.Hash(Evidence(receipt)), administrative);
+            map.Append("Completed", JsonSerializer.Serialize(new DirectoryMap(receipt, current)));
+            journal.Append("Completed", Evidence(receipt));
+        }
+        catch { journal.Append("RecoveryRequired", Evidence(receipt)); throw; }
+    }
+    private static bool MatchesRecoveredParent(string path, string original, string current, string ledger, bool administrative)
+    {
+        if (original == current) { return true; }
+        var captures = MaintenanceJournal.ReadRecoveryRecords(ledger, Action, administrative).Where(row => row.State == "BackupVerified").Select(row => row.Evidence).ToHashSet(StringComparer.Ordinal);
+        foreach (var entry in MaintenanceJournal.ReadRecoveryRecords(ledger, DirectoryMapAction, administrative).Where(row => row.State == "Completed"))
+        {
+            var map = JsonSerializer.Deserialize<DirectoryMap>(entry.Evidence) ?? throw new IOException("DirectoryMapInvalid");
+            Validate(map.Receipt);
+            if (!map.Receipt.Directory || !captures.Contains(Evidence(map.Receipt))) { throw new IOException("DirectoryMapUnverified"); }
+            var restoredPath = Path.Combine(DeepStorage.ResolveRoot(map.Receipt.Group), map.Receipt.Name);
+            var oldPrefix = map.Receipt.DirectoryIdentity!;
+            if (UninstallAnalysis.Within(path, restoredPath) && (original == oldPrefix || original.StartsWith(oldPrefix + "/", StringComparison.Ordinal)) && map.Current + original[oldPrefix.Length..] == current) { return true; }
+        }
+        return false;
+    }
+    internal static IReadOnlyList<FileRecoveryReceipt> Pending(string ledger, bool administrative = false)
+    {
+        var backups = MaintenanceJournal.ReadRecoveryRecords(ledger, Action, administrative);
+        var kept = backups.Where(row => row.State == "Partial" && row.Evidence.StartsWith("DirectoryKept:", StringComparison.Ordinal)).Select(row => row.Evidence[14..]).ToHashSet(StringComparer.Ordinal);
+        return Pending(backups, MaintenanceJournal.ReadRecoveryRecords(ledger, RestoreAction, administrative))
+            .Where(receipt => !receipt.Directory || !kept.Contains(receipt.Id.ToString("N")))
+            .OrderBy(receipt => receipt.Directory ? 0 : 1).ThenBy(receipt => receipt.Directory ? DeepStorage.ResolveRoot(receipt.Group).Count(c => c == '\\') : 0).ToArray();
+    }
 }

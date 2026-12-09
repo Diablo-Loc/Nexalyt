@@ -104,6 +104,20 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        if (e.Args is ["--owned-uninstall-fixture-admin", var ownedUninstallFixtureId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { AdvancedFilesTrial.SetupUninstallProtectedFixture(ownedUninstallFixtureId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args is ["--owned-uninstall-folders-trial", var ownedUninstallFoldersId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await AdvancedFilesTrial.RunUninstallFoldersAsync(ownedUninstallFoldersId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--storage-read-c-trial", var readCId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

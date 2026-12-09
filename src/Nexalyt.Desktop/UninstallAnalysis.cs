@@ -205,7 +205,7 @@ internal static class UninstallAnalysis
             return new RegistryResidue(r, eligible, eligible ? "Giá trị khớp đường dẫn cài đặt đã ghi nhận; khóa/giá trị không đổi, ứng dụng không còn đăng ký. Chỉ dọn đúng giá trị; có bản khôi phục. HKLM cần UAC." : "Chỉ xem: chưa đủ bằng chứng, executable còn tồn tại/không đọc được, khóa đã đổi hoặc phạm vi dùng chung/hệ thống. Không xóa khóa/cây Registry.");
         }).ToArray(); var status = !CompleteFor(app, apps) ? "Kiểm kê ứng dụng chưa đầy đủ; chưa xác minh gỡ." : missing ? "Không còn mục đăng ký cũ trong các nguồn đã đọc; chưa chứng minh đã gỡ sạch." : "Ứng dụng vẫn còn mục đăng ký; có thể chưa gỡ, đã hủy hoặc đăng ký còn sót. Không tự xóa Registry.";
         return new(missing, CompleteFor(app, apps), exclusive, after, candidates, registrationRows,
-            status + $" Đã đối chiếu {candidates.Count:N0} tệp đã đọc, không lấy mẫu theo dung lượng; {(after?.Partial == true ? "có vùng chưa đọc được" : "hết phạm vi đã quét")}. Chọn nhánh thư mục để chọn các tệp đủ bằng chứng bên trong; chưa xóa thư mục rỗng. Registry có phạm vi chọn riêng. Không có tệp bị xóa.");
+            status + $" Đã đối chiếu {candidates.Count:N0} tệp đã đọc, không lấy mẫu theo dung lượng; {(after?.Partial == true ? "có vùng chưa đọc được" : "hết phạm vi đã quét")}. Chọn nhánh thư mục để chọn tệp đủ bằng chứng; xem trước sẽ liệt kê thư mục cha có thể dọn nếu rỗng. Registry có phạm vi chọn riêng. Không có tệp bị xóa.");
     }
 }
 

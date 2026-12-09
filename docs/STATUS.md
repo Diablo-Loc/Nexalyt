@@ -1,5 +1,47 @@
 # Nexalyt status
 
+## Empty residue directory recovery — increment 3 · 09/12/2026
+
+Source now previews the ancestors of explicitly selected, baseline-matched files,
+including the exact application/data scope root. It captures held directory IDs,
+owner/DACL and parent identities. Only unchanged, supported local NTFS directories
+may be marked for nonrecursive deletion; the filesystem refuses nonempty folders.
+Alternate streams, reparse points, changed IDs, global Temp and shared/security
+branches remain protected. Unselected empty siblings are never adopted.
+
+The confirmation lists directory count/paths before effects. Work proceeds deepest
+first in <=40-directory batches, with separate ordinary/admin admission and existing
+private journal limits. Version3 directory receipts are distinct from file backups;
+older file receipt serialization remains unchanged. Recovery creates a new exact
+child under held, verified ancestors with its captured owner/DACL, never overwrites
+an existing node, and records the new directory identity. File restore accepts a
+changed parent only through that exact verified directory-recovery mapping. Restore
+parents before children/files; this does not reinstall the application or preserve
+every NTFS metadata feature. Failures retain receipts/partial evidence.
+
+The installed-product trial is fixed to one owned MSI GUID and two exact fixture
+roots with known content/control hashes. It uses the real launch/analysis/batch,
+privilege broker and recovery executors, never a general trial command. No Live or
+hardware collector is started. Store runtime qualification is explicitly deferred
+by the owner because no already trusted signed test package is available; do not
+change developer/security policy or trust certificates to bypass that requirement.
+
+Source verification: final ReleaseReview passed1654/1654, zero failed/skipped,
+zero build warnings/errors,21 website assets and27 packaging checks. Six added
+cases cover nested/root directory recovery, occupied/changed/nonempty/cancelled
+targets, ADS refusal, shared-scope exclusion and42 directories across two bounded
+journals. The initial gate preserved two worker lifecycle timing failures; those
+actual-subprocess cases now run nonparallel with unchanged deadlines/assertions.
+An additional failed guard fixture used the repo-owned Temp path (correctly
+protected); its positive supplied path was corrected and all evidence preserved.
+This is not installed-runtime proof; the owned MSI/admin trial follows separately.
+
+Qualification is in progress; final results and installed source identity belong in
+artifacts/uninstaller-folders-installed-20261209. Do not close the tab on prepared
+trial code or supplied fixtures alone. Directories with no selected baseline-backed
+file ancestry are not inferred as application-owned; broad install tracing, COM,
+service/task residue deletion and all-app Revo parity remain outside this scope.
+
 ## Uninstaller discovery and navigation — increment 2 · 09/12/2026
 
 Read-only Registry discovery now retains its queue between short pages, uses all

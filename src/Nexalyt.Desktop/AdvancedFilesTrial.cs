@@ -8,6 +8,86 @@ namespace Nexalyt.Desktop;
 // fixtures created for this trial can enter the real application executors.
 internal static class AdvancedFilesTrial
 {
+    internal const string UninstallFoldersId = "a9f0c722532e4d21820ef1ad51a5273e";
+    internal const string UninstallMsiProduct = "{6F46ED0F-2F47-4BDA-9BD2-65E8A31D9F75}";
+    internal static void SetupUninstallProtectedFixture(string id)
+    {
+        if (id != UninstallFoldersId) { throw new IOException("OwnedUninstallTrialScopeRejected"); }
+        WindowsRepair.AssertInstalled(Environment.ProcessPath!);
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (!new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)) { throw new IOException("OwnedFixtureAdministrationRequired"); }
+        var acl = new System.Security.AccessControl.DirectorySecurity(); acl.SetAccessRuleProtection(true, false);
+        acl.SetOwner(new System.Security.Principal.SecurityIdentifier("S-1-5-32-544"));
+        foreach (var sid in new[] { "S-1-5-18", "S-1-5-32-544" })
+        { acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(sid), System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow)); }
+        acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(identity.User!, System.Security.AccessControl.FileSystemRights.ReadAndExecute, System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+        var security = acl.GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Owner | System.Security.AccessControl.AccessControlSections.Access);
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData); var name = "OwnedCleanupTrial_" + id;
+        using (var parent = new CleanerFileAccess(root, administrative: true)) { using var node = parent.RecoveryDirectory(name, security); }
+        root = Path.Combine(root, name);
+        foreach (var child in new[] { "Owned", "Cache" })
+        { using var parent = new CleanerFileAccess(root, administrative: true); using var node = parent.RecoveryDirectory(child, security); root = Path.Combine(root, child); }
+        using (var parent = new CleanerFileAccess(root, administrative: true))
+        using (var handle = parent.RecoveryFile("owned-residue.dat", true))
+        using (var stream = new FileStream(handle, FileAccess.Write)) { stream.Write(System.Text.Encoding.UTF8.GetBytes("Owned residue " + id + "|1")); stream.Flush(true); }
+        using (var parent = new CleanerFileAccess(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), name), administrative: true))
+        using (var handle = parent.RecoveryFile("keep.key", true))
+        using (var stream = new FileStream(handle, FileAccess.Write)) { stream.Write(System.Text.Encoding.UTF8.GetBytes("Owned control " + id)); stream.Flush(true); }
+    }
+    internal static async Task RunUninstallFoldersAsync(string id)
+    {
+        if (id != UninstallFoldersId) { throw new IOException("OwnedUninstallTrialScopeRejected"); }
+        WindowsRepair.AssertInstalled(Environment.ProcessPath!);
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OwnedCleanupTrial_" + id, "Install");
+        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OwnedCleanupTrial_" + id);
+        var paths = new[] { Path.Combine(root, "Owned", "Cache", "owned-residue.dat"), Path.Combine(data, "Owned", "Cache", "owned-residue.dat") };
+        var controls = new[] { Path.Combine(root, "keep.key"), Path.Combine(data, "keep.key") };
+        var outputPath = Path.Combine(Path.GetTempPath(), "OwnedCleanupTrial_" + id + ".json");
+        if (File.Exists(outputPath)) { throw new IOException("OwnedTrialAlreadyConsumed"); }
+        var events = new List<string>(); var completed = false;
+        try
+        {
+            for (var i = 0; i < paths.Length; i++)
+            { if (File.ReadAllText(paths[i]) != "Owned residue " + id + "|" + i || File.ReadAllText(controls[i]) != "Owned control " + id) { throw new IOException("OwnedTrialPayloadChanged"); } }
+            var hashes = paths.Concat(controls).ToDictionary(path => path, path => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), StringComparer.OrdinalIgnoreCase);
+            var apps = StartupManager.Applications(true);
+            var app = apps.Single(row => row.Name == "Owned MSI Trial " + id && row.EntryId.EndsWith("|" + UninstallMsiProduct, StringComparison.OrdinalIgnoreCase));
+            if (app.InstallLocation.TrimEnd('\\') != root || !UninstallLaunch.Read(app).Msi) { throw new IOException("OwnedMsiRegistrationChanged"); }
+            using var model = new MaintenanceViewModel(); await model.LoadHistoryAsync();
+            model.UninstallSelected = app; model.AddUninstallDataRoot(data); await model.PrepareUninstallAsync();
+            var launch = await model.PreviewUninstallLaunchAsync() ?? throw new IOException("OwnedMsiPreviewRejected");
+            if (launch.Arguments != "/x " + Guid.Parse(UninstallMsiProduct).ToString("B") + " /norestart") { throw new IOException("OwnedMsiCommandWidened"); }
+            events.Add("Installed MSI identity and production interactive preview verified; no quiet/force/reboot arguments.");
+            await model.ExecuteUninstallLaunchAsync(launch);
+            if (!UninstallAnalysis.ConfirmedAbsent(app, StartupManager.Applications(true)) || File.Exists(Path.Combine(root, "owned-msi.txt"))) { throw new IOException("OwnedMsiRemovalNotVerified: " + model.UninstallStatus); }
+            events.Add("Production MSI uninstaller returned; exact owned registration and MSI payload independently absent.");
+            await model.ReviewUninstallAsync();
+            foreach (var path in paths) { var row = model.UninstallFiles.Single(row => row.Path == path); if (!row.CanSelect) { throw new IOException("OwnedResidueNotEligible"); } row.Selected = true; }
+            var plan = await model.PreviewUninstallFileBatchAsync() ?? throw new IOException("OwnedResiduePreviewRejected");
+            if (plan.Files.Count != 2 || plan.Directories.Count != 6 || plan.Files.Any(row => !paths.Contains(row.Path, StringComparer.OrdinalIgnoreCase))) { throw new IOException("OwnedResidueSelectionWidened"); }
+            if (!UninstallFileHelper.NeedsAdministrator(plan.Files)) { throw new IOException("OwnedAdministrativeFixtureNotProtected"); }
+            await AdministrationSession.ConnectAsync(); if (!AdministrationSession.Ready) { throw new IOException("OwnedAdministrationUnavailable"); }
+            await model.ExecuteUninstallFileBatchAsync(plan);
+            if (paths.Any(File.Exists) || new[] { Path.Combine(root, "Owned"), Path.Combine(data, "Owned") }.Any(Directory.Exists)) { throw new IOException("OwnedResidueDeletionNotVerified: " + model.UninstallStatus); }
+            foreach (var path in controls) { if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) != hashes[path]) { throw new IOException("OwnedControlChanged"); } }
+            events.Add("Production batch deleted exactly two backed-up owned files and four empty ancestor folders; both unselected controls unchanged.");
+            var receipts = UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot).Where(receipt => receipt.InstallRoot == root || receipt.InstallRoot == data).ToArray();
+            if (receipts.Length != 6) { throw new IOException("OwnedRecoveryCatalogIncomplete"); }
+            foreach (var receipt in receipts)
+            { if (receipt.RequiresAdministrator) { await UninstallFileHelper.RestoreAsync(receipt); } else { UninstallFileRecovery.Restore(receipt); } }
+            foreach (var pair in hashes) { if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(pair.Key))) != pair.Value) { throw new IOException("OwnedRestorationHashMismatch"); } }
+            if (UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot).Any(receipt => receipt.InstallRoot == root || receipt.InstallRoot == data)) { throw new IOException("OwnedRecoveryDidNotRetire"); }
+            events.Add("All six exact receipts restored parent-before-child through ordinary/elevated production recovery; original content hashes and controls match. MSI application remains uninstalled.");
+            completed = true;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException) { events.Add(error.ToString()); }
+        finally
+        {
+            AdministrationSession.Close();
+            using var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write);
+            JsonSerializer.Serialize(output, new { AllConfirmed = completed, Events = events, SourceDllSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Nexalyt.dll")))), StoreRemovalExecuted = false });
+        }
+    }
 
     internal const string BrowserId = "9f074318c4da4036b8dc8693b998c747";
     internal static async Task RunBrowserAsync(string id)

@@ -259,7 +259,7 @@ public partial class UninstallerView : UserControl
         if (!InteractionAdmission) { return; }
         RecoveryPopup.IsOpen = false;
         var receipt = _model.UninstallFileBackup; if (receipt is null) { return; }
-        if (ProductMessage.Show(Window.GetWindow(this), receipt.Label + "\n\nKhôi phục từ bản sao được bảo vệ theo tài khoản. Chỉ tạo mới ở đúng thư mục gốc còn khớp; không ghi đè tệp hiện có. Không khôi phục ứng dụng đã gỡ.", "Xem trước khôi phục tệp", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes && InteractionAdmission) { await _model.RestoreUninstallFileAsync(receipt); }
+        if (ProductMessage.Show(Window.GetWindow(this), receipt.Label + "\n\nKhôi phục từ bản sao được bảo vệ theo tài khoản. Khôi phục thư mục cha trước rồi thư mục con và tệp. Chỉ tạo mới ở đúng cha đã xác minh; không ghi đè mục hiện có. Không khôi phục ứng dụng đã gỡ.", "Xem trước khôi phục mục", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes && InteractionAdmission) { await _model.RestoreUninstallFileAsync(receipt); }
     }
     private async void PreviewRegistry(object sender, RoutedEventArgs e)
     {
@@ -335,10 +335,10 @@ public partial class UninstallerView : UserControl
         if (!InteractionAdmission) { return; }
         var plan = await _model.PreviewUninstallFileBatchAsync(); if (plan is null || !InteractionAdmission) { return; }
         var roots = UninstallAnalysis.EvidenceRoots(plan.Baseline.App, plan.Baseline.DataRoots);
-        var text = $"{plan.Files.Count:N0} tệp đã chọn · {MaintenanceInspection.Size(plan.Bytes)} nội dung\n\nPhạm vi:\n" + string.Join("\n", roots) +
+        var text = $"{plan.Files.Count:N0} tệp đã chọn · {MaintenanceInspection.Size(plan.Bytes)} nội dung\n{plan.Directories.Count:N0} thư mục cha sẽ được dọn nếu rỗng sau khi xóa tệp. Chỉ dọn các thư mục đã xem trước khi rỗng; giữ nhánh không chọn và thư mục còn nội dung.\n\nThư mục dự kiến:\n" + string.Join("\n", plan.Directories.Take(100).Select(row => System.IO.Path.Combine(DeepStorage.ResolveRoot(row.Group), row.Name))) + (plan.Directories.Count > 100 ? $"\n… và {plan.Directories.Count - 100:N0} thư mục cha khác trong lựa chọn." : "") + "\n\nPhạm vi:\n" + string.Join("\n", roots) +
             "\n\nLựa chọn giữ cả các mục đã đánh dấu đang ẩn bởi bộ lọc. Bộ lọc chỉ thay đổi phần hiển thị.\n\nCác tệp đầu trong lựa chọn:\n" + string.Join("\n", plan.Files.Take(100).Select(row => System.IO.Path.GetFileName(row.Path) + " · " + row.Size + "\n" + row.Path)) +
             (plan.Files.Count > 100 ? $"\n… và {plan.Files.Count - 100:N0} tệp khác đã chọn trong cây." : "") +
-            "\n\nLưu và kiểm chứng bản sao trước khi xóa từng tệp. Kho bản sao tối đa 4 GiB, giữ trống ít nhất 256 MiB. Không sao lưu được, tệp đổi/đang dùng, thiếu quyền hoặc nguồn không còn khớp thì giữ lại/dừng. Dữ liệu có thể gồm thiết lập cá nhân. Chọn thư mục áp dụng cho các tệp đủ bằng chứng bên trong; không xóa đệ quy thư mục, khóa Registry hay mục giữ lại. Khôi phục tệp có điều kiện; không cài lại ứng dụng.";
+            "\n\nLưu và kiểm chứng bản sao trước khi xóa từng tệp. Kho bản sao tối đa 4 GiB, giữ trống ít nhất 256 MiB. Thư mục được ghi nhận danh tính/quyền; chỉ xóa nếu vẫn đúng mục và rỗng. Không xóa đệ quy. Khôi phục thư mục cha trước rồi con và tệp; chỉ tạo mới, không ghi đè. Không sao lưu được, mục đổi/đang dùng hoặc nguồn không còn khớp thì giữ lại/dừng. Dữ liệu có thể gồm thiết lập cá nhân; không cài lại ứng dụng.";
         if (ConfirmWorkspace("Sao lưu và dọn phần dư đã chọn?", text, () => InteractionAdmission && _model.CanUninstallSelectedFiles))
         {
             await _model.ExecuteUninstallFileBatchAsync(plan); _wizardOutcomes.Add(_model.UninstallStatus);

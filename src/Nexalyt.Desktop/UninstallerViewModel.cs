@@ -77,7 +77,7 @@ internal sealed partial class MaintenanceViewModel
         {
             _uninstallFileBackups = await Task.Run(read ?? (() => UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot)));
             UninstallFileBackup = _uninstallFileBackups.Count > 0 ? _uninstallFileBackups[0] : null;
-            UninstallFileBackupStatus = _uninstallFileBackups.Count > 0 ? $"{_uninstallFileBackups.Count:N0} bản sao tệp đã ghi nhận." : "Chưa có bản sao tệp đã dọn.";
+            UninstallFileBackupStatus = _uninstallFileBackups.Count > 0 ? $"{_uninstallFileBackups.Count:N0} bản sao tệp/thư mục đã ghi nhận. Khôi phục thư mục cha trước, rồi tệp." : "Chưa có bản sao tệp đã dọn.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or System.Security.SecurityException)
         {
@@ -90,7 +90,7 @@ internal sealed partial class MaintenanceViewModel
     {
         if (!CanRestoreUninstallFile || !_uninstallFileBackups.Contains(receipt)) { return; }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; _uninstallScanning = true; SetBusy(true); UninstallNotify();
-        try { var work = receipt.RequiresAdministrator ? UninstallFileHelper.RestoreAsync(receipt) : Task.Run(() => UninstallFileRecovery.Restore(receipt, token: stop.Token)); _active = work; await work; UninstallStatus = "Đã khôi phục nội dung và thời gian tệp, đọc lại hash khớp. Không khôi phục ứng dụng đã gỡ."; }
+        try { var work = receipt.RequiresAdministrator ? UninstallFileHelper.RestoreAsync(receipt) : Task.Run(() => UninstallFileRecovery.Restore(receipt, token: stop.Token)); _active = work; await work; UninstallStatus = receipt.Directory ? "Đã tạo lại đúng thư mục và quyền đã ghi nhận. Tiếp tục khôi phục thư mục con rồi tệp; không cài lại ứng dụng." : "Đã khôi phục nội dung và thời gian tệp, đọc lại hash khớp. Không khôi phục ứng dụng đã gỡ."; }
         catch (OperationCanceledException) { UninstallStatus = "Đã dừng khôi phục; nếu đã tạo tệp một phần, giữ nguyên để kiểm tra. Bản sao mã hóa còn nguyên; không tự ghi đè hoặc chạy lại."; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { UninstallStatus = "Không khôi phục/hoặc chưa xác minh: tệp có thể đã tồn tại, thư mục đổi hoặc bản sao lỗi. Không ghi đè; giữ bản sao và xem Lịch sử."; }
         finally { _active = null; _scan = null; _uninstallScanning = false; SetBusy(false); }

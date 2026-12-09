@@ -76,6 +76,7 @@ internal sealed class UninstallResidueNode(string name, string path, bool folder
 
 internal sealed class UninstallFileBatchPlan(UninstallBaseline baseline, UninstallReview review, IReadOnlyList<StorageEntry> files, long bytes)
 {
+    internal IReadOnlyList<FileRecoveryReceipt> Directories { get; init; } = [];
     internal UninstallBaseline Baseline { get; } = baseline;
     internal UninstallReview Review { get; } = review;
     internal IReadOnlyList<StorageEntry> Files { get; } = files;
@@ -241,12 +242,14 @@ internal sealed partial class MaintenanceViewModel
             {
                 IReadOnlyList<StorageEntry> files = UninstallFiles is UninstallEvidenceIndex index ? index.Selected : Array.AsReadOnly(UninstallFiles.Where(row => row.Selected && row.CanSelect).ToArray());
                 if (files.Count == 0) { return null; }
+                if (files.Count > UninstallFileRecovery.MaximumStoreEntries) { throw new IOException("FileBackupQuotaReached"); }
                 long bytes = 0;
                 using var lookup = (baseline.Before?.Files as UninstallEvidenceIndex)?.CreateLookup(); using var pacer = new StorageWorkPacer(); var observed = 0;
                 foreach (var row in files) { token.ThrowIfCancellationRequested(); if (!row.CanSelect || !(lookup?.Matches(row.Path, row.Bytes, row.Modified) ?? UninstallAnalysis.ResidueMatches(baseline, row.Path, row.Bytes, row.Modified))) { throw new IOException("ResidueEvidenceChanged"); } bytes = checked(bytes + row.Bytes); if (++observed % 128 == 0) { pacer.YieldAsync(token).AsTask().GetAwaiter().GetResult(); } }
                 _ = UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot);
-                UninstallFileRecovery.EnsureCapacity(bytes, files.Count, token);
-                return new UninstallFileBatchPlan(baseline, review, files, bytes);
+                var directories = UninstallFileRecovery.PreviewDirectories(baseline, files, token);
+                UninstallFileRecovery.EnsureCapacity(bytes, checked(files.Count + directories.Length), token);
+                return new UninstallFileBatchPlan(baseline, review, files, bytes) { Directories = directories };
             }); _active = work; return await work;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or OperationCanceledException or OverflowException)
@@ -259,7 +262,7 @@ internal sealed partial class MaintenanceViewModel
     {
         if (!CanManage || !_journalAvailable) { return; }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
-        var deleted = 0; var skipped = 0; var failed = 0; var processed = 0; long bytes = 0;
+        var deleted = 0; var skipped = 0; var failed = 0; var processed = 0; long bytes = 0; var directoriesDeleted = 0; var directoriesKept = 0;
         try
         {
             plan.Claim(_uninstallBaseline, _uninstallReview); if (!CanUninstallDelete) { throw new IOException("ResidueSelectionExpired"); }
@@ -281,10 +284,38 @@ internal sealed partial class MaintenanceViewModel
                     deleted += result.Deleted; skipped += result.Skipped; failed += result.Failed; bytes = checked(bytes + result.LogicalBytes); processed += count;
                     ((IProgress<string>)progress).Report($"Đang dọn phần dư · {processed:N0}/{plan.Files.Count:N0} tệp đã xử lý · {deleted:N0} đã xóa.");
                 }, stop.Token)); _active = work; await work;
-            UninstallStatus = $"Đã dọn {deleted:N0} tệp · {MaintenanceInspection.Size(bytes)}; giữ lại/bỏ qua {skipped:N0}, lỗi {failed:N0}. Có bản sao cho các tệp đã dọn. Các mục không chọn được giữ nguyên.";
+            var directoryWork = Task.Run(async () =>
+            {
+                foreach (var chunk in plan.Directories.GroupBy(row => DeepStorage.ResolveRoot(row.Group).Count(c => c == '\\')).SelectMany(group => group.Chunk(40)))
+                {
+                    stop.Token.ThrowIfCancellationRequested();
+                    var apps = StartupManager.Applications(true);
+                    if (!UninstallAnalysis.ConfirmedAbsent(plan.Baseline.App, apps) || !UninstallAnalysis.Exclusive(plan.Baseline.App, apps, plan.Baseline.DataRoots)) { throw new IOException("ApplicationChanged"); }
+                    var administrative = new List<FileRecoveryReceipt>();
+                    using (var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, Guid.NewGuid(), UninstallFileRecovery.Action, StartupManager.Hash(string.Join('|', chunk.Select(row => row.Id)))))
+                    {
+                        journal.Append("Started", "Kiểm tra tối đa 40 thư mục đã xem trước; không xóa đệ quy.");
+                        foreach (var directory in chunk)
+                        {
+                            try { if (UninstallFileRecovery.DeleteEmptyDirectory(directory, MaintenanceJournal.DefaultRoot, token: stop.Token, active: journal)) { directoriesDeleted++; } else { directoriesKept++; } }
+                            catch (Exception error) when (CleanerFileAccess.IsAccessDenied(error)) { administrative.Add(directory); }
+                            catch (IOException) { directoriesKept++; }
+                        }
+                        journal.Append("Completed", "Đã xử lý thư mục trong lô; mục thiếu quyền được chuyển sang bước quản trị đã xác nhận.");
+                    }
+                    if (administrative.Count > 0)
+                    {
+                        var witnesses = administrative.Select(directory => plan.Files.First(row => UninstallAnalysis.Within(row.Path, Path.Combine(DeepStorage.ResolveRoot(directory.Group), directory.Name)))).DistinctBy(row => row.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+                        var result = await UninstallFileHelper.PruneDirectoriesAsync(plan.Baseline, witnesses, administrative).ConfigureAwait(false);
+                        directoriesDeleted += result.Deleted; directoriesKept += result.Skipped + result.Failed;
+                    }
+                    ((IProgress<string>)progress).Report($"Đang kiểm tra thư mục rỗng · {directoriesDeleted:N0} đã dọn · {directoriesKept:N0} giữ lại.");
+                }
+            }); _active = directoryWork; await directoryWork;
+            UninstallStatus = $"Đã dọn {deleted:N0} tệp · {MaintenanceInspection.Size(bytes)}; giữ lại/bỏ qua {skipped:N0}, lỗi {failed:N0}. Thư mục rỗng: {directoriesDeleted:N0} đã dọn, {directoriesKept:N0} giữ lại. Khôi phục thư mục cha trước, rồi tệp; các mục không chọn được giữ nguyên.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or OperationCanceledException or System.ComponentModel.Win32Exception or OverflowException or System.Security.SecurityException or ArgumentException or InvalidOperationException)
-        { UninstallStatus = $"Đã dừng: xác nhận xóa {deleted:N0} tệp · {MaintenanceInspection.Size(bytes)}; bỏ qua {skipped:N0}, lỗi/chưa xác minh {failed:N0}; {Math.Max(0, plan.Files.Count - processed):N0} mục chưa hoàn tất. Không tự chạy lại. Xem Lịch sử và quét lại."; }
+        { UninstallStatus = $"Đã dừng: xác nhận xóa {deleted:N0} tệp · {MaintenanceInspection.Size(bytes)}; bỏ qua {skipped:N0}, lỗi/chưa xác minh {failed:N0}; {Math.Max(0, plan.Files.Count - processed):N0} tệp chưa hoàn tất. Thư mục: {directoriesDeleted:N0} đã dọn, {directoriesKept:N0} giữ lại, {Math.Max(0, plan.Directories.Count - directoriesDeleted - directoriesKept):N0} chưa xác minh. Không tự chạy lại. Xem Lịch sử và quét lại."; }
         finally { _active = null; _scan = null; _uninstallScanning = false; _uninstallReview = null; SetBusy(false); await LoadHistoryAsync(); await RefreshFileBackupsAsync(); UninstallNotify(); }
     }
     internal async Task ExecuteUninstallRegistryBatchAsync(IReadOnlyList<RegistryResidue> rows)
