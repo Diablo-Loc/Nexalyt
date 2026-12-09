@@ -86,6 +86,11 @@ internal sealed class MaintenanceJournal : IDisposable
     internal static IReadOnlyList<MaintenanceHistoryEntry> Read(string directory) => ReadCore(directory, null);
     internal static IReadOnlyList<MaintenanceHistoryEntry> ReadAction(string directory, string action, bool administrative = false) => ReadCore(directory, action, administrative: administrative);
     internal static IReadOnlyList<MaintenanceHistoryEntry> ReadRecords(string directory, string action, bool administrative = false) => ReadCore(directory, action, true, administrative: administrative);
+    // Recovery is a complete catalog, not the recent-history display. Retain only
+    // receipt-bearing states after verifying each whole chain. Generic checkpoint
+    // and authority readers keep their existing, smaller record budgets.
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadRecoveryRecords(string directory, string action, bool administrative = false) =>
+        ReadCore(directory, action, true, administrative: administrative, recoveryRecords: true);
     // Unknown/corrupt history may contain a newer revocation. Never fall back to
     // an older grant. An active operation excludes only its own held writer
     // while its existing journal lock prevents concurrent configuration changes.
@@ -104,7 +109,7 @@ internal sealed class MaintenanceJournal : IDisposable
         if (operation == Guid.Empty || action.Length is 0 or > 80) { throw new IOException("JournalOperationRejected"); }
         return ReadCore(directory, action, true, operation);
     }
-    private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action, bool records = false, Guid? selectedOperation = null, bool strictAuthority = false, Guid? pendingOperation = null, bool administrative = false)
+    private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action, bool records = false, Guid? selectedOperation = null, bool strictAuthority = false, Guid? pendingOperation = null, bool administrative = false, bool recoveryRecords = false)
     {
         if (!Directory.Exists(directory)) { if (selectedOperation.HasValue) { throw new IOException("JournalOperationUnavailable"); } return []; }
         using var root = new CleanerFileAccess(directory, journalOnly: true, administrative: administrative); root.ValidatePrivateRoot();
@@ -114,13 +119,13 @@ internal sealed class MaintenanceJournal : IDisposable
         {
             if (++files > 1000)
             {
-                if (strictAuthority) { throw new IOException("AuthorityHistoryUnverified"); }
+                if (strictAuthority || recoveryRecords) { throw new IOException("AuthorityHistoryUnverified"); }
                 rows.Add(new(DateTimeOffset.UtcNow, action ?? "Lịch sử bảo trì", "Chỉ đọc một phần", "Đạt giới hạn 1.000 mục; chưa tải toàn bộ hồ sơ.")); break;
             }
             var name = Path.GetFileName(path); if (name == ".lock") { continue; }
             if (name.Length != 40 || !name.EndsWith(".nxmaint", StringComparison.Ordinal) || !Guid.TryParseExact(name[..32], "N", out var operation))
             {
-                if (strictAuthority) { throw new IOException("AuthorityHistoryUnverified"); }
+                if (strictAuthority || recoveryRecords) { throw new IOException("AuthorityHistoryUnverified"); }
                 rows.Add(new(DateTimeOffset.UtcNow, "Lịch sử bảo trì", "Mục không hợp lệ", "Giữ nguyên mục ngoài định dạng; không tự sửa hoặc xóa.")); continue;
             }
             if (pendingOperation == operation) { continue; }
@@ -143,7 +148,8 @@ internal sealed class MaintenanceJournal : IDisposable
                     if (entry.Previous is null || entry.Fingerprint is null || entry.Action is null || entry.State is null || entry.Evidence is null ||
                         entry.Version != 1 || entry.Operation != operation || entry.Sequence != ++sequence || entry.Previous != previous || entry.Fingerprint.Length != 64 ||
                         entry.Action.Length > 80 || entry.State.Length > 80 || entry.Evidence.Length > 3000 || last is not null && (entry.Fingerprint != last.Fingerprint || entry.Action != last.Action)) { throw new IOException("JournalChainInvalid"); }
-                    previous = Convert.ToHexString(SHA256.HashData(encrypted)); last = entry; if (records && entry.Action == action) { verified.Add(entry); }
+                    previous = Convert.ToHexString(SHA256.HashData(encrypted)); last = entry;
+                    if (records && entry.Action == action && (!recoveryRecords || entry.State is "Started" or "BackupVerified" or "Completed" or "Partial" or "RecoveryRequired")) { verified.Add(entry); }
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException or ArgumentException)
@@ -154,6 +160,7 @@ internal sealed class MaintenanceJournal : IDisposable
             if (strictAuthority && (last is null || incomplete && last.Action == action)) { throw new IOException("AuthorityHistoryUnverified"); }
             if (records)
             {
+                if (recoveryRecords && incomplete) { throw new IOException("RecoveryHistoryUnverified"); }
                 if (selectedOperation.HasValue && (incomplete || verified.Count == 0 || last?.Action != action)) { throw new IOException("JournalOperationUnverified"); }
                 rows.AddRange(verified.Select(e => new MaintenanceHistoryEntry(e.At, e.Action, e.State, e.Evidence))); continue;
             }
@@ -165,7 +172,7 @@ internal sealed class MaintenanceJournal : IDisposable
         if (selectedOperation.HasValue) { return rows.ToArray(); } // Exact receipts retain verified append order, independent of wall-clock changes.
         if (records)
         {
-            if (rows.Count > 8192) { throw new IOException("JournalRecordReadQuota"); }
+            if (rows.Count > (recoveryRecords ? 32768 : 8192)) { throw new IOException("JournalRecordReadQuota"); }
             return rows.OrderByDescending(row => row.At).ToArray(); // Preserve newest-first consumers without truncating multipart checkpoints.
         }
         return rows.Where(row => action is null || row.Action == action)

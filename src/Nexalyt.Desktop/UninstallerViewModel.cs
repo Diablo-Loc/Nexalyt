@@ -104,6 +104,7 @@ internal sealed partial class MaintenanceViewModel
     public string UninstallSource { get => _uninstallSource; set { if (_uninstallSource == value) { return; } _uninstallSource = value; Changed(); QueueUninstallQuery(); } }
     public string UninstallSort { get => _uninstallSort; set { if (_uninstallSort == value) { return; } _uninstallSort = value; Changed(); QueueUninstallQuery(); } }
     public IReadOnlyList<InstalledApplication> UninstallApps => _uninstallPage;
+    public bool UninstallInventoryBusy { get; private set; }
     public bool UninstallQueryBusy { get; private set; }
     public string UninstallPageSummary => UninstallQueryBusy ? "Đang tìm trong toàn bộ danh sách…" : $"{_uninstallMatches:N0} mục · trang {_uninstallPageNumber + 1:N0}/{Math.Max(1, (_uninstallMatches + 199) / 200):N0}";
     public bool CanUninstallPrevious => !UninstallQueryBusy && _uninstallPageNumber > 0;
@@ -214,7 +215,30 @@ internal sealed partial class MaintenanceViewModel
     public string UninstallReviewLabel => _uninstallBaseline is { } baseline ? "Kiểm tra phần dư · " + baseline.App.Name : "Kiểm tra sau gỡ";
     public bool CanRestoreUninstallRegistry => CanManage && _journalAvailable && UninstallRegistryRestore is not null;
     private DeepRegistryReceipt? _uninstallRecovery;
-    public IReadOnlyList<DeepRegistryReceipt> UninstallRecoveries => DeepRegistry.Recoveries(History.ToArray());
+    private IReadOnlyList<DeepRegistryReceipt> _uninstallRecoveries = [];
+    private RegistryUndo? _uninstallLegacyRecovery;
+    public IReadOnlyList<DeepRegistryReceipt> UninstallRecoveries => _uninstallRecoveries;
+    public string UninstallRegistryBackupStatus { get; private set; } = "Chưa tải danh sách bản khôi phục Registry.";
+    internal async Task RefreshUninstallRegistryBackupsAsync(string? ledger = null)
+    {
+        try
+        {
+            var rows = await Task.Run(() =>
+            {
+                var root = ledger ?? MaintenanceJournal.DefaultRoot;
+                return (Deep: DeepRegistry.Recoveries(root), Legacy: Nexalyt.Desktop.UninstallRegistry.RestoreReceipt(
+                    MaintenanceJournal.ReadRecoveryRecords(root, "Ứng dụng · dọn đăng ký App Paths")));
+            });
+            _uninstallRecoveries = rows.Deep; _uninstallLegacyRecovery = rows.Legacy;
+            UninstallRegistryBackupStatus = rows.Deep.Count > 0 || rows.Legacy is not null ? "Đã đọc danh mục khôi phục Registry độc lập với lịch sử gần đây." : "Chưa có bản khôi phục Registry.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or System.Security.SecurityException or ArgumentException)
+        {
+            _uninstallRecoveries = []; _uninstallLegacyRecovery = null;
+            UninstallRegistryBackupStatus = "Không đọc đủ danh mục khôi phục Registry. Giữ nguyên hồ sơ; tải lại Lịch sử để kiểm tra.";
+        }
+        Changed(nameof(UninstallRegistryBackupStatus)); Changed(nameof(UninstallRecoveries)); Changed(nameof(UninstallRecovery)); Changed(nameof(UninstallRegistryRestore)); Changed(nameof(CanRestoreUninstallRegistry));
+    }
     public DeepRegistryReceipt? UninstallRecovery
     {
         get { var rows = UninstallRecoveries; return _uninstallRecovery is { } selected && rows.Contains(selected) ? selected : rows.Count > 0 ? rows[0] : null; }
@@ -225,7 +249,7 @@ internal sealed partial class MaintenanceViewModel
         get
         {
             var deep = UninstallRecovery;
-            return deep is null ? Nexalyt.Desktop.UninstallRegistry.RestoreReceipt(History.ToArray()) : new RegistryUndo(deep.Hive + " · " + deep.KeyPath + " · " + deep.ValueName, deep.View, deep.Value, deep.Kind, deep.Before, deep.After) { Deep = deep };
+            return deep is null ? _uninstallLegacyRecovery : new RegistryUndo(deep.Hive + " · " + deep.KeyPath + " · " + deep.ValueName, deep.View, deep.Value, deep.Kind, deep.Before, deep.After) { Deep = deep };
         }
     }
     public string UninstallRegistryCoverage => _uninstallBaseline?.App.Store is not null ? "Windows quản lý đăng ký gói Store; không quét hoặc xóa tay Registry của gói." : _uninstallBaseline is { } b ? $"Registry trước gỡ: {b.Registrations.Count(r => r.DeepKey.Length > 0):N0} giá trị tham chiếu · {b.Registrations.Count(r => r.DeepKey.Length == 0):N0} ghi nhận giới hạn/thiếu quyền. HKCU/HKLM 32/64-bit trong phạm vi hỗ trợ; không phải toàn bộ Registry. Xem từng mục bên dưới." : "Chưa ghi nhận nguồn Registry trước gỡ.";
@@ -253,6 +277,7 @@ internal sealed partial class MaintenanceViewModel
     internal async Task ReadUninstallAppsAsync(bool preserveOutcome = false)
     {
         if (!CanManage) { return; }
+        UninstallInventoryBusy = true; Changed(nameof(UninstallInventoryBusy));
         SetBusy(true);
         try
         {
@@ -268,7 +293,7 @@ internal sealed partial class MaintenanceViewModel
             if (!preserveOutcome) { UninstallStatus = resumeNote + (!UninstallAnalysis.Complete(_uninstallApps) ? "Có nguồn chưa đọc đủ; xem Chi tiết. " : "") + $"{_uninstallApps.Count(a => a.RealEntry && !UninstallStore.IsStore(a)):N0} Desktop · {_uninstallApps.Count(a => a.Store is { } p && UninstallStore.CanRemove(p)):N0} Store · thành phần hệ thống trong bộ lọc riêng."; }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { UninstallStatus = "Không đọc đủ ứng dụng; không coi lỗi là danh sách rỗng."; }
-        finally { _active = null; SetBusy(false); ApplyRequestedUninstallSelection(); _requestedUninstallEntry = null; _uninstallPageNumber = 0; await QueryUninstallAppsAsync(); Changed(nameof(UninstallSelected)); await RefreshFileBackupsAsync(); UninstallNotify(); }
+        finally { _active = null; SetBusy(false); ApplyRequestedUninstallSelection(); _requestedUninstallEntry = null; _uninstallPageNumber = 0; await QueryUninstallAppsAsync(); Changed(nameof(UninstallSelected)); await RefreshFileBackupsAsync(); UninstallInventoryBusy = false; Changed(nameof(UninstallInventoryBusy)); UninstallNotify(); }
     }
     internal async Task PrepareUninstallAsync()
     {

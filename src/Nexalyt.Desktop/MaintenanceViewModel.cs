@@ -167,6 +167,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
         { _journalAvailable = false; JournalStatus = "Nhật ký không đọc/xác minh được hoặc quyền ghi chưa an toàn. Đã khóa dọn trực tiếp; không tự sửa quyền. Vẫn có thể quét và dùng công cụ Windows."; }
+        await RefreshUninstallRegistryBackupsAsync();
         Changed(nameof(JournalStatus)); Changed(nameof(HasJournalProblem)); Changed(nameof(AdvancedAvailability)); Changed(nameof(CanRecoverJournal));
         Changed(nameof(CanDeepPreview)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify();
         Changed(nameof(CanPreview)); Changed(nameof(CanEmptyRecycle)); CleanupNotify();

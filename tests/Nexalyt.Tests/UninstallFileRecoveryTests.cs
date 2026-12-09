@@ -6,6 +6,68 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class UninstallFileRecoveryTests
 {
+    [TestMethod]
+    public void RecoveryCatalogSurvivesMoreThan8192JournalRecordsWithoutRelaxingCheckpointReaders()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            for (var batch = 0; batch < 70; batch++)
+            {
+                using var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), UninstallFileRecovery.Action, new string('A', 64));
+                journal.Append("Started", "Owned metadata fixture");
+                for (var i = 0; i < 40; i++)
+                {
+                    var receipt = new FileRecoveryReceipt(2, Guid.NewGuid(), DeepStorage.Group(root), $"owned-{batch}-{i}.dat", "owned-parent", 1, DateTime.UtcNow.ToFileTimeUtc(), new string('A', 64)) { InstallRoot = root };
+                    journal.Append("BackupVerified", "NXAPPFILE1:" + System.Text.Json.JsonSerializer.Serialize(receipt));
+                    journal.Append("FileIntent", "Owned metadata fixture"); journal.Append("FileDeleted", "Owned metadata fixture");
+                }
+                journal.Append("Completed", "Owned metadata fixture");
+            }
+            Assert.ThrowsExactly<IOException>(() => MaintenanceJournal.ReadRecords(ledger, UninstallFileRecovery.Action));
+            Assert.AreEqual(2800, UninstallFileRecovery.Pending(ledger).Count);
+            Assert.AreEqual(0, Directory.GetFiles(root).Length, "This scale probe writes journals, never app payloads.");
+            var path = Directory.GetFiles(ledger, "*.nxmaint")[0]; File.AppendAllText(path, "truncated");
+            Assert.ThrowsExactly<IOException>(() => UninstallFileRecovery.Pending(ledger), "An incomplete chain must not produce a partial recovery catalog.");
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+    [TestMethod]
+    public void WholeSelectionBackupPreflightRejectsQuotaBeforeAnyDeletion()
+    {
+        var store = SafeCleanerTests.CreateFixture();
+        try
+        {
+            UninstallFileRecovery.EnsureCapacity(100, 2, CancellationToken.None, store);
+            Assert.ThrowsExactly<IOException>(() => UninstallFileRecovery.EnsureCapacity(UninstallFileRecovery.MaximumPlanBytes, 1, CancellationToken.None, store));
+            Assert.ThrowsExactly<IOException>(() => UninstallFileRecovery.EnsureCapacity(0, UninstallFileRecovery.MaximumStoreEntries, CancellationToken.None, store));
+            Assert.AreEqual(0, Directory.GetFiles(store, "*.nxmaint").Length);
+        }
+        finally { SafeCleanerTests.RemoveFixture(store); }
+    }
+    [TestMethod]
+    public async Task CancelledOrBlockedBatchNeverStartsTheNextChunk()
+    {
+        foreach (var state in new[] { "Cancelled", "Blocked" })
+        {
+            var rows = Enumerable.Range(0, 81).Select(i => new StorageEntry(@"C:\Owned\" + i + ".dat", false, 1, DateTimeOffset.UnixEpoch, new("Review", "Owned fixture", true))).ToArray();
+            var baseline = new UninstallBaseline(new("Owned", "1", "Fixture", "Supplied"), DateTimeOffset.UtcNow, null, [], "Supplied");
+            var previews = 0; var effects = 0; var completed = 0;
+            await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => UninstallFileBatches.RunAsync(rows, () => true,
+                chunk => { previews++; return Task.FromResult(new CleanerPlan(chunk.Select(row => new CleanerTarget(DeepStorage.Group(@"C:\Owned"), Path.GetFileName(row.Path), "supplied-parent", new(1, 2, 0, row.Bytes, 4096, row.Modified.ToFileTime(), 0, 0, 1, false, false))).ToArray(), [], false, recoverFiles: true, residueScope: baseline)); },
+                _ => { effects++; return Task.FromResult(new CleanerResult(0, 40, 0, 0, 0, null, true, state, "Owned fixture")); },
+                (_, _) => completed++, CancellationToken.None));
+            Assert.AreEqual(1, previews); Assert.AreEqual(1, completed); Assert.AreEqual(1, effects);
+        }
+    }
+    [TestMethod]
+    public void AdministrativeResultRetainsPreviewSkippedRowsAndReasons()
+    {
+        var plan = new CleanerPlan([], ["owned-locked.dat: kept", "owned-changed.dat: kept"], false, recoverFiles: true, administrative: true);
+        var result = UninstallFileHelper.AccountPreviewSkips(plan, new(1, 0, 0, 1, 1, null, true, "Completed", "owned.dat removed"));
+        Assert.AreEqual(2, result.Skipped); Assert.AreEqual("Partial", result.State);
+        StringAssert.Contains(result.Details, "owned-locked.dat"); StringAssert.Contains(result.Details, "owned.dat removed");
+    }
     private static readonly int[] OwnedBatchSizes = [40, 40, 1], LargeOwnedBatchSizes = [40, 40, 40, 40, 40, 40, 1];
     [TestMethod]
     [DataRow(81)]

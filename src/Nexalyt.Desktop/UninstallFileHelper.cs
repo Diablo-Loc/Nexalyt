@@ -69,8 +69,14 @@ internal static class UninstallFileHelper
         var selected = plan.Targets.Select(target => new StorageEntry(Path.Combine(SafeCleaner.Root(target.Group), target.Name), false, target.Facts.Length,
             DateTimeOffset.FromFileTime(target.Facts.Written), new("Review", "Đã xem trước", true))).ToArray();
         var reply = await RunAsync(NewRequest("Delete", baseline, selected, plan));
-        return reply.Result ?? throw new IOException(reply.Detail);
+        return AccountPreviewSkips(plan, reply.Result ?? throw new IOException(reply.Detail));
     }
+    internal static CleanerResult AccountPreviewSkips(CleanerPlan plan, CleanerResult result) => result with
+    {
+        Skipped = checked(result.Skipped + plan.Skipped.Count),
+        State = result.State == "Completed" && plan.Skipped.Count > 0 ? "Partial" : result.State,
+        Details = string.Join('\n', plan.Skipped.Concat(result.Details.Length == 0 ? [] : new[] { result.Details }))
+    };
     internal static async Task RestoreAsync(FileRecoveryReceipt receipt)
     {
         using var identity = WindowsIdentity.GetCurrent();

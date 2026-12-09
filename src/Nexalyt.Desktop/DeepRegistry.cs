@@ -190,6 +190,9 @@ internal static class DeepRegistry
         return baseline with { Registrations = rows };
     }
     internal static DeepRegistryReceipt? Recovery(IReadOnlyList<MaintenanceHistoryEntry> history) => Recoveries(history) is { Count: > 0 } rows ? rows[0] : null;
+    internal static IReadOnlyList<DeepRegistryReceipt> Recoveries(string ledger) => Recoveries(
+        MaintenanceJournal.ReadRecoveryRecords(ledger, "Ứng dụng · Registry nâng cao")
+            .Concat(MaintenanceJournal.ReadRecoveryRecords(ledger, "Ứng dụng · khôi phục Registry nâng cao")).ToArray());
     internal static IReadOnlyList<DeepRegistryReceipt> Recoveries(IReadOnlyList<MaintenanceHistoryEntry> history)
     {
         var restored = history.Where(h => h.Action == "Ứng dụng · khôi phục Registry nâng cao" && h.State == "Completed")

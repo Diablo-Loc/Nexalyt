@@ -103,6 +103,8 @@ internal static class UninstallFileBatches
             var result = plan.Targets.Count == 0 ? new CleanerResult(0, chunk.Length, 0, 0, 0, null, true, "Skipped", "Không còn tệp đủ điều kiện") : await execute(plan).ConfigureAwait(false);
             completed(result, chunk.Length); await pacer.YieldAsync(token).ConfigureAwait(false);
             if (!result.JournalVerified || result.Failed > 0) { throw new IOException("ResidueBatchUnverified"); }
+            if (result.State is "Cancelled" or "Blocked") { throw new OperationCanceledException("ResidueBatchStopped", token); }
+            if (result.Deleted + result.Skipped + result.Failed != chunk.Length) { throw new IOException("ResidueBatchAccountingMismatch"); }
         }
     }
 }
@@ -203,11 +205,15 @@ internal sealed partial class MaintenanceViewModel
                 long bytes = 0;
                 using var lookup = (baseline.Before?.Files as UninstallEvidenceIndex)?.CreateLookup(); using var pacer = new StorageWorkPacer(); var observed = 0;
                 foreach (var row in files) { token.ThrowIfCancellationRequested(); if (!row.CanSelect || !(lookup?.Matches(row.Path, row.Bytes, row.Modified) ?? UninstallAnalysis.ResidueMatches(baseline, row.Path, row.Bytes, row.Modified))) { throw new IOException("ResidueEvidenceChanged"); } bytes = checked(bytes + row.Bytes); if (++observed % 128 == 0) { pacer.YieldAsync(token).AsTask().GetAwaiter().GetResult(); } }
+                _ = UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot);
+                UninstallFileRecovery.EnsureCapacity(bytes, files.Count, token);
                 return new UninstallFileBatchPlan(baseline, review, files, bytes);
             }); _active = work; return await work;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or OperationCanceledException or OverflowException)
-        { UninstallStatus = "Không lập được xem trước đầy đủ. Không xóa; quét lại để kiểm tra dữ liệu."; return null; }
+        { UninstallStatus = error is IOException && error.Message.StartsWith("FileBackupQuota", StringComparison.Ordinal)
+                ? "Lựa chọn vượt dung lượng hoặc số mục còn trống trong kho sao lưu. Chưa xóa tệp; giảm lựa chọn rồi xem trước lại."
+                : "Không lập được xem trước hoặc chưa đọc đủ bản khôi phục. Không xóa; tải lại Lịch sử và quét lại để kiểm tra dữ liệu."; return null; }
         finally { _active = null; SetBusy(false); UninstallNotify(); }
     }
     internal async Task ExecuteUninstallFileBatchAsync(UninstallFileBatchPlan plan)
@@ -224,6 +230,7 @@ internal sealed partial class MaintenanceViewModel
                 () => { var apps = StartupManager.Applications(true); return UninstallAnalysis.ConfirmedAbsent(plan.Baseline.App, apps) && UninstallAnalysis.Exclusive(plan.Baseline.App, apps, plan.Baseline.DataRoots); },
                 async chunk =>
                 {
+                    UninstallFileRecovery.EnsureCapacity(chunk.Sum(row => row.Bytes), chunk.Length, stop.Token);
                     if (UninstallFileHelper.NeedsAdministrator(chunk)) { return await UninstallFileHelper.PreviewAsync(plan.Baseline, chunk).ConfigureAwait(false); }
                     var preview = SafeCleaner.Preview(chunk.Select(row => new MaintenanceFile(DeepStorage.Group(Path.GetDirectoryName(row.Path)!), Path.GetFileName(row.Path), row.Bytes, row.Modified)), false, residueScope: plan.Baseline);
                     return new CleanerPlan(preview.Targets, preview.Skipped, false, recoverFiles: true, residueScope: plan.Baseline);

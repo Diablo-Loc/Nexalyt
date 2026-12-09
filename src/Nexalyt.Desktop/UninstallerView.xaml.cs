@@ -189,13 +189,13 @@ public partial class UninstallerView : UserControl
         }
         if (args.PropertyName == nameof(MaintenanceViewModel.UninstallRegistry)) { ObserveResidueSelection(); }
         if (args.PropertyName == nameof(MaintenanceViewModel.UninstallFilePage)) { ObserveFileSelection(); }
-        if (args.PropertyName is nameof(MaintenanceViewModel.UninstallApps) or nameof(MaintenanceViewModel.UninstallStatus) or nameof(MaintenanceViewModel.UninstallQueryBusy)) { UpdateEmptyState(); }
+        if (args.PropertyName is nameof(MaintenanceViewModel.UninstallApps) or nameof(MaintenanceViewModel.UninstallStatus) or nameof(MaintenanceViewModel.UninstallQueryBusy) or nameof(MaintenanceViewModel.UninstallInventoryBusy)) { UpdateEmptyState(); }
         if (args.PropertyName == nameof(MaintenanceViewModel.CanManage)) { WizardNext.IsEnabled = _model.CanManage; WizardBack.IsEnabled = _model.CanManage; }
     }
     private void UpdateEmptyState()
     {
         AppEmptyText.Visibility = _model.UninstallApps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        AppEmptyText.Text = _model.UninstallQueryBusy ? "Đang tải danh sách…" : !_loadedApps ? "Tải danh sách để xem ứng dụng." : "Không có ứng dụng khớp bộ lọc. Xóa tìm kiếm hoặc tải lại danh sách.";
+        AppEmptyText.Text = _model.UninstallInventoryBusy || _model.UninstallQueryBusy ? "Đang tải danh sách…" : !_loadedApps ? "Tải danh sách để xem ứng dụng." : "Không có ứng dụng khớp bộ lọc. Xóa tìm kiếm hoặc tải lại danh sách.";
     }
     private async void BeginUninstall(object sender, RoutedEventArgs args)
     {
@@ -314,7 +314,15 @@ public partial class UninstallerView : UserControl
             "\n\nLưu và kiểm chứng bản sao trước khi xóa từng tệp. Kho bản sao tối đa 4 GiB, giữ trống ít nhất 256 MiB. Không sao lưu được, tệp đổi/đang dùng, thiếu quyền hoặc nguồn không còn khớp thì giữ lại/dừng. Dữ liệu có thể gồm thiết lập cá nhân. Chọn thư mục áp dụng cho các tệp đủ bằng chứng bên trong; không xóa đệ quy thư mục, khóa Registry hay mục giữ lại. Khôi phục tệp có điều kiện; không cài lại ứng dụng.";
         if (ConfirmWorkspace("Sao lưu và dọn phần dư đã chọn?", text, () => InteractionAdmission && _model.CanUninstallSelectedFiles))
         {
-            await _model.ExecuteUninstallFileBatchAsync(plan); _wizardOutcomes.Add(_model.UninstallStatus); SetWizardStep(3); WizardStatus.Text = "Kết quả thực tế đã được ghi vào Lịch sử.";
+            await _model.ExecuteUninstallFileBatchAsync(plan); _wizardOutcomes.Add(_model.UninstallStatus);
+            // Read-only verification after effects; never selects or deletes newly
+            // discovered residue. Keep the actual batch outcome even if recheck fails.
+            if (_model.CanUninstallReview && InteractionAdmission)
+            {
+                await _model.ReviewUninstallAsync();
+                _wizardOutcomes.Add("Kiểm tra lại sau dọn\n" + _model.UninstallStatus);
+            }
+            SetWizardStep(3); WizardStatus.Text = "Kết quả thực tế đã được ghi vào Lịch sử. Kiểm tra lại không tự xóa thêm mục.";
         }
     }
     private bool ConfirmWorkspace(string title, string text, Func<bool> admission)

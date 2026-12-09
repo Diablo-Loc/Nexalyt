@@ -46,6 +46,25 @@ internal static class UninstallFileRecovery
         var root = new CleanerFileAccess(directory, journalOnly: true, administrative: administrative);
         try { root.ValidatePrivateRoot(); return root; } catch { root.Dispose(); throw; }
     }
+    internal static void EnsureCapacity(long bytes, int count, CancellationToken token, string? store = null)
+    {
+        if (bytes < 0 || count < 1 || count > MaximumStoreEntries) { throw new IOException("FileBackupQuotaReached"); }
+        using var root = OpenStore(store ?? DefaultRoot); using var heldLock = root.Lock();
+        long total = 0; var entries = 0;
+        foreach (var path in Directory.EnumerateFileSystemEntries(root.Path))
+        {
+            token.ThrowIfCancellationRequested();
+            var info = new FileInfo(path);
+            if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) { throw new IOException("FileBackupStoreRejected"); }
+            total = checked(total + info.Length); entries++;
+        }
+        // Conservative whole-selection overhead. Capture repeats exact admission
+        // under the store lock for every file; this preview never reserves space.
+        var required = checked(bytes + (bytes / ChunkBytes + 2L * count) * 4096 + 4096L * count);
+        if ((long)entries + count > MaximumStoreEntries || required > MaximumPlanBytes - total ||
+            new DriveInfo(Path.GetPathRoot(root.Path)!).AvailableFreeSpace < required + FreeReserve)
+        { throw new IOException("FileBackupQuotaOrFreeSpace"); }
+    }
     internal static FileRecoveryReceipt Capture(CleanerTarget target, SafeFileHandle source, CancellationToken token, string? store = null, string? ledger = null, MaintenanceJournal? journal = null, string? installRoot = null, bool administrative = false)
     {
         token.ThrowIfCancellationRequested(); var current = CleanerFileAccess.Query(source);
@@ -179,5 +198,5 @@ internal static class UninstallFileRecovery
         }
         return result;
     }
-    internal static IReadOnlyList<FileRecoveryReceipt> Pending(string ledger, bool administrative = false) => Pending(MaintenanceJournal.ReadRecords(ledger, Action, administrative), MaintenanceJournal.ReadAction(ledger, RestoreAction, administrative));
+    internal static IReadOnlyList<FileRecoveryReceipt> Pending(string ledger, bool administrative = false) => Pending(MaintenanceJournal.ReadRecoveryRecords(ledger, Action, administrative), MaintenanceJournal.ReadRecoveryRecords(ledger, RestoreAction, administrative));
 }

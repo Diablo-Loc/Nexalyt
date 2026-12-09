@@ -12,6 +12,11 @@ function Assert-NexalytNativeSource {
     # same 96KiB limit, eight-second whole-frame deadline, peer/elevation/source-time
     # validation, cancellation and exact owned-helper retirement; no samples skipped.
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
+    # 09Dec uninstaller recovery audit: dedicated complete receipt-state catalogs
+    # preserve whole-chain/private-root validation, generic8192 checkpoint bound,
+    # 1000-file/32MiB history bounds and no new imports. Full-selection backup
+    # preflight retains4GiB/reserve limits. Helper preserves preview skip counts;
+    # coordinator stops on cancellation/accounting mismatch, never widens targets.
     $portablePins = @{
         'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '015F198B248637FE0DF0CAA96E6D3EEEB4DE309BA4BCF0D9BF063C5F07C82D8A'
         'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'B416AE45442C84A96B383640ED3DDBB05BF037AB97902E1D13B453C725D29408'
@@ -138,7 +143,7 @@ function Assert-NexalytNativeSource {
         'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = '810F704A61666EC333ABCA0AEC18692CB659B1A1851C913BB892A5C34FCA2E69'
         'src/Nexalyt.Desktop/UninstallStore.cs' = '0AFE7E5863745C419AF0C9E19CAB084C16A72A7A38A5869C0E11AC39A77D128F'
         'tests/Nexalyt.Tests/UninstallStoreTests.cs' = '3458A30EA2E045D203BDBF7CB0D2527B314999F346EBEFAC453E08F7557888E2'
-        'src/Nexalyt.Desktop/UninstallFileHelper.cs' = '5ACCAB9D05DBF755A1A801A227BDE27911348FCD23C81444BB8598802D9DD6EE'
+        'src/Nexalyt.Desktop/UninstallFileHelper.cs' = '216B67E54B29CCE70D0FAB73D56DCDB3BC70FABE97DECB2DD62AF2780290C8BE'
         'src/Nexalyt.Desktop/ApplicationIcons.cs' = 'F7A7980DE4D2156436CBFAE3D54D0E9113A22ABFBDD6786088C862F5441D0A92'
         'src/Nexalyt.Desktop/UninstallLaunch.cs' = '98402A427795CEEBB36BA28AA80F8AB100CCE7D924553828ED125284AC019FA8'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '2B8A212E1A9D08592D7D93C266A096EFC076861111F63326C5318ADB375C5F7E'
@@ -148,9 +153,9 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WindowsRefresh.cs' = '1C9EA46E3BAF0A51BC25CBFBFD69AD5D5B29900EA850BD6D7E525F544825B0B7'
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'F5539DC825EFD49E5DA15324ADC12B9FC8EB26E026031A32BD59558592117DCE'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
-        'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
+        'src/Nexalyt.Desktop/DeepRegistry.cs' = 'FBEEDE4093F2494F8E8CDB2C7C42DA6BF8516BBA9C15B2B2E4F61F94564F3B56'
         # Revo-style selected residue workspace: immutable ordinal selection, per-batch revalidation/backups; no added native imports.
-        'src/Nexalyt.Desktop/UninstallResidueWorkspace.cs' = '31EDAEDE6242C28120C51623D53046803282AB8BFEF48096AF5010DFB4D80CD7'
+        'src/Nexalyt.Desktop/UninstallResidueWorkspace.cs' = '656E27015B0A1587174E6391EC8910ECE0854C640CFF9E872A411B938A4592F1'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         # Store checkpoint audit: display labels ignored only; canonical identity/version/location unchanged.
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '9D423A6322A281F559D3B96F5D6B58A29D4F2C2B6B155935FF64418451F65801'
@@ -205,10 +210,10 @@ function Assert-NexalytNativeSource {
 
         'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
-        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '3C72AB5E908136C8121F1692F891FD5293CD4529F6334D013B0FA2D5696D8EF0'
+        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '9F86757C96809AED33BD740B3D99358376564DC08B3007B4E7D9C53B5028162E'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '315BF0B61DBAE861930F4412482D93C2593FC1C044AF42B3BEA8AD06B09DB518'
-        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '2AF3C0C952FE5CACE3771AEFF4DCF74FF333C511ABF8EDA5E1E6B8220DAD4B6E'
+        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'F670B1D4B863130D63BF772BBA8624D5AE65DF95B3B4C4A6B1E527D0B560C8D4'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
         'src/Nexalyt.Desktop/SafeCleaner.cs' = '70EFDE0362883CCBE101CD70D1116CAA278BD4ED579723B33BAC22A9BDF506F0'
     }

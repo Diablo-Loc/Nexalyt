@@ -8,6 +8,33 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class DeepRegistryTests
 {
+    [STATestMethod]
+    [DoNotParallelize]
+    public void RecoveryCatalogRetainsOlderReceiptsBeyondRecentHistoryAndRejectsCorruption()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var app = new InstalledApplication("Owned catalog", "1", "Fixture", "Supplied") { InstallLocation = root };
+            var receipt = new DeepRegistryReceipt(2, RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\OwnedVendor\Catalog", "Owned", root, RegistryValueKind.String, new string('A', 64), new string('B', 64), app, root, DateTimeOffset.UtcNow);
+            using (var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), "Ứng dụng · Registry nâng cao", new string('A', 64))) { journal.Append("Completed", RegistryMaintenanceHelper.Evidence(receipt)); }
+            for (var i = 0; i < 105; i++) { using var other = new MaintenanceJournal(ledger, Guid.NewGuid(), "Owned unrelated fixture", new string('A', 64)); other.Append("Completed", "Owned metadata only"); }
+            Assert.AreEqual(100, MaintenanceJournal.Read(ledger).Count);
+            Assert.IsFalse(MaintenanceJournal.Read(ledger).Any(row => row.Action == "Ứng dụng · Registry nâng cao"));
+            using var model = new MaintenanceViewModel();
+            ProductExperienceTests.PumpFixtureTask(model.RefreshUninstallRegistryBackupsAsync(ledger));
+            Assert.AreEqual(receipt, model.UninstallRecoveries.Single());
+            using (var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), "Ứng dụng · khôi phục Registry nâng cao", new string('A', 64))) { journal.Append("Completed", RegistryMaintenanceHelper.Evidence(receipt)); }
+            ProductExperienceTests.PumpFixtureTask(model.RefreshUninstallRegistryBackupsAsync(ledger));
+            Assert.AreEqual(0, model.UninstallRecoveries.Count);
+            File.AppendAllText(Directory.GetFiles(ledger, "*.nxmaint")[0], "broken");
+            ProductExperienceTests.PumpFixtureTask(model.RefreshUninstallRegistryBackupsAsync(ledger));
+            StringAssert.Contains(model.UninstallRegistryBackupStatus, "Không đọc đủ");
+            Assert.AreEqual(0, model.UninstallRecoveries.Count); Assert.IsNull(model.UninstallRegistryRestore);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
     [TestMethod]
     public void RecoveryOffersAllPendingValuesAndExcludesOnlyVerifiedRestores()
     {

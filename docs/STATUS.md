@@ -1,5 +1,43 @@
 # Nexalyt status
 
+## Uninstaller recovery corrections — increment 1 · 09/12/2026
+
+Owner authorized incremental remediation of the deep closeout audit. U1-U3 are
+corrected in source: a dedicated verified recovery reader retains receipt states
+instead of all per-file effect rows, preserving whole-chain validation, private
+roots,1000-file/32MiB journal bounds and the generic8192-record checkpoint limit.
+Recovery catalogs have a separate32768-row ceiling and reject incomplete/corrupt
+chains instead of returning a partial catalog. File restore markers use the same
+complete reader. Registry recovery now loads independently of the100-row display
+History; unreadable catalogs show an error rather than no-backups success.
+
+Administrative batch results preserve preview skips and reasons. The coordinator
+stops on Cancelled/Blocked or inconsistent totals. Full-selection backup capacity
+is checked before confirmation and repeated before each execution chunk; existing
+per-file backup verification,4GiB quota,256MiB reserve and conditional restore stay.
+A read-only post-clean rescan preserves actual effect outcomes separately and never
+automatically selects/deletes newly eligible residue. Initial inventory loading no
+longer presents an empty-match message. No new imports, dependency or source file.
+
+Focused95/95 passed, including2800 distinct recovery receipts across8540 journal
+records, generic reader refusal at its old bound, corruption refusal, a Registry
+receipt older than105 unrelated entries, restore exclusion, quota admission,
+administrative skip accounting and stopped multi-chunk execution. Existing owned
+81/241-file deletion/content-restore cases passed again. This is not2800 actual
+file deletions. Full ReleaseReview recheck passed1643/1643, zero failed/skipped,
+build zero warnings/errors,21 website assets and27 packaging regressions. Initial
+full gate had the same two pre-existing worker lifecycle failures; both passed
+isolated2/2, then the unchanged complete gate passed. Preserve all failed/recheck
+receipts. The real Power Plan mutation case is explicitly outside Safe scope.
+
+No computer use, real app uninstall, real-data cleanup, Windows setting change,
+installer update, push or release in this increment. Installed product remains
+rc.25; source fixes are not claimed as installed-runtime qualification. Evidence:
+artifacts/uninstaller-recovery-fixes-20261209. U4 resumable/deeper Registry discovery,
+U5 broader ownership evidence/empty-folder cleanup, U6 residue search/filter and
+persistent tree navigation, U7 fresh installed MSI/Store/admin trials remain open.
+Do not close the branch or claim Revo-equivalent completeness yet.
+
 ## Uninstaller deep closeout audit · 09/12/2026
 
 Conclusion: NOT ready to close against the requested Revo-like thorough-cleanup
