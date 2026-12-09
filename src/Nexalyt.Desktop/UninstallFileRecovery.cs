@@ -17,6 +17,7 @@ internal sealed record FileRecoveryReceipt(int Version, Guid Id, string Group, s
 internal static class UninstallFileRecovery
 {
     internal const long MaximumFileBytes = 4L * 1024 * 1024 * 1024;
+    internal const int MaximumStoreEntries = 16384; // Bulk residue selection; the existing 4 GiB byte quota/free reserve remain fixed.
     internal const long MaximumPlanBytes = MaximumFileBytes; // Disk quota, not an in-memory payload budget.
     private const int ChunkBytes = 1024 * 1024;
     private const long FreeReserve = 256L * 1024 * 1024;
@@ -68,8 +69,8 @@ internal static class UninstallFileRecovery
             var required = checked(current.Length + (current.Length / ChunkBytes + 1) * 4096 + 4096);
             foreach (var path in Directory.EnumerateFileSystemEntries(root.Path))
             {
-                if (++entries > 200) { throw new IOException("FileBackupQuotaReached"); }
-                var info = new FileInfo(path); if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) { throw new IOException("FileBackupStoreRejected"); }
+                if (++entries > MaximumStoreEntries) { throw new IOException("FileBackupQuotaReached"); }
+                token.ThrowIfCancellationRequested(); var info = new FileInfo(path); if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) { throw new IOException("FileBackupStoreRejected"); }
                 total = checked(total + info.Length);
             }
             if (required > MaximumPlanBytes - total || new DriveInfo(Path.GetPathRoot(root.Path)!).AvailableFreeSpace < required + FreeReserve) { throw new IOException("FileBackupQuotaOrFreeSpace"); }

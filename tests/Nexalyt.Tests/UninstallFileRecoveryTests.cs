@@ -6,6 +6,40 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class UninstallFileRecoveryTests
 {
+    private static readonly int[] OwnedBatchSizes = [40, 40, 1], LargeOwnedBatchSizes = [40, 40, 40, 40, 40, 40, 1];
+    [TestMethod]
+    [DataRow(81)]
+    [DataRow(241)]
+    public async Task SelectedResidueBatchesDeleteAndRestoreOwnedFilesBeyondTheSingleBatchLimit(int count)
+    {
+        var root = SafeCleanerTests.CreateFixture(); var evidence = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture(); var backups = SafeCleanerTests.CreateFixture();
+        try
+        {
+            for (var i = 0; i < count; i++) { File.WriteAllText(Path.Combine(root, i == 0 ? "owned-module.dll" : i + ".dat"), "Owned payload " + i); }
+            var control = Path.Combine(root, "keep.key"); File.WriteAllText(control, "Keep unchanged");
+            var app = new InstalledApplication("Owned batch fixture", "1", "Fixture", "Supplied") { EntryId = "CurrentUser|Registry64|OwnedBatchFixture", InstallLocation = root };
+            var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence);
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, before, [], CancellationToken.None);
+            var index = (UninstallEvidenceIndex)review.Files; index.SelectScope(null, true, CancellationToken.None);
+            var selection = index.Selected; Assert.AreEqual(count, selection.Count);
+            var chunks = new List<int>(); var deleted = 0;
+            await UninstallFileBatches.RunAsync(selection, () => true,
+                rows =>
+                {
+                    var p = SafeCleaner.Preview(rows.Select(row => new MaintenanceFile(DeepStorage.Group(root), Path.GetFileName(row.Path), row.Bytes, row.Modified)), false, residueScope: before);
+                    return Task.FromResult(new CleanerPlan(p.Targets, p.Skipped, false, recoverFiles: true, residueScope: before));
+                },
+                plan => Task.FromResult(SafeCleaner.ExecuteCore(plan, ledger, SafeCleaner.Root, CancellationToken.None, backups)),
+                (result, count) => { chunks.Add(count); deleted += result.Deleted; }, CancellationToken.None);
+            CollectionAssert.AreEqual(count == 81 ? OwnedBatchSizes : LargeOwnedBatchSizes, chunks); Assert.AreEqual(count, deleted);
+            Assert.AreEqual("Keep unchanged", File.ReadAllText(control));
+            var receipts = UninstallFileRecovery.Pending(ledger); Assert.AreEqual(count, receipts.Count);
+            foreach (var receipt in receipts) { UninstallFileRecovery.Restore(receipt, backups, ledger); }
+            for (var i = 0; i < count; i++) { Assert.AreEqual("Owned payload " + i, File.ReadAllText(Path.Combine(root, i == 0 ? "owned-module.dll" : i + ".dat"))); }
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(evidence); SafeCleanerTests.RemoveFixture(ledger); SafeCleanerTests.RemoveFixture(backups); }
+    }
+
     private static CleanerPlan Plan(string directory, params string[] names)
     {
         var rows = names.Select(n => { var f = new FileInfo(Path.Combine(directory, n)); return new MaintenanceFile(DeepStorage.Group(directory), n, f.Length, new DateTimeOffset(f.LastWriteTimeUtc)); });

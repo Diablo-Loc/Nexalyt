@@ -29,7 +29,7 @@ internal static class UninstallAnalysis
         var parts = path.Split('\\');
         var protectedNames = new[] { "Windows", "Common Files", "WindowsApps", "$Recycle.Bin", "System Volume Information", "Recovery", ".git", ".ssh", ".aws", ".codex" };
         if (parts.Any(part => part.Contains('~') || part.Contains("Nexalyt", StringComparison.OrdinalIgnoreCase) || protectedNames.Contains(part, StringComparer.OrdinalIgnoreCase))) { return false; }
-        return Path.GetExtension(path).ToLowerInvariant() is not (".exe" or ".dll" or ".sys" or ".msi" or ".msp" or ".com" or ".bat" or ".cmd" or ".ps1" or ".lnk" or ".vhd" or ".vhdx" or ".iso" or ".nxbench" or ".nxmaint" or ".pfx" or ".pem" or ".key" or ".kdbx");
+        return Path.GetExtension(path).ToLowerInvariant() is not (".sys" or ".msp" or ".vhd" or ".vhdx" or ".iso" or ".nxbench" or ".nxmaint" or ".pfx" or ".pem" or ".key" or ".kdbx");
     }
     internal static bool ResidueMatches(UninstallBaseline baseline, string path, long bytes, DateTimeOffset modified) =>
         RootFor(baseline, path) is { } root && ResiduePathAllowed(path, root) &&

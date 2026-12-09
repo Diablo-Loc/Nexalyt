@@ -1,5 +1,48 @@
 # Nexalyt — current progress
 
+## Revo-style residue workspace · 09/12/2026
+
+Owner approved the five UI fixes and folder/key selection flow from supplied Revo
+screenshots. Implemented an in-app post-uninstall workspace: preserved vendor
+outcome, explicit scan, Registry tree then paged file/folder tree, selected path,
+Select All/Deselect All, grouped selection, separate confirmation and actual-result
+screen. Small frames retain at least 50px of tree area. Vector file/folder icons
+avoid missing symbol fonts. Expiry is refreshed each second, disables admission,
+and provides Quet lai feedback in workspace and confirmation. No Revo code,
+binary, SDK, new dependency or native binding was added.
+
+Global file selection uses a bitset plus immutable selected ordinal snapshots over
+the authenticated disk index; it does not materialize every row into the WPF tree.
+The tree realizes <=100 files/page, grouped into folder paths; branch selection
+applies to all eligible descendants in the observed index, not just the page.
+Execution keeps existing <=40-file journal/held-file/backup batches, rechecks source
+absence/exclusivity between batches, binds every target back to selected metadata,
+and stops on cancellation, missing backup or uncertain result. Store namespace
+backup capacity is now 16,384 entries; existing 4GiB byte quota/256MiB free reserve,
+no permanent-delete fallback and conditional recovery remain. Private app binaries
+can be selected after verified uninstall/before-after evidence, without weakening
+system/driver/secret/reparse/shared-root protections. Selecting folders selects
+eligible files within them: empty directories and Registry parent keys are retained.
+
+Registry Select All/branch selection still targets exact eligible values; each is
+freshly checked, backed up and checkpointed, with verified same-key transitions.
+AppData/ProgramData exact-name candidates are offered before uninstall and require
+explicit owner selection; matching names alone never grant cleanup authority.
+Previously selected data scopes are scanned alongside InstallLocation. This is not
+universal trace discovery, all-user Store removal or a guarantee of Revo parity.
+Windows-managed Store package files remain under Appx control, never raw cleanup.
+
+Initial focused suite: 80/80 passed, including real owned 81- and 241-file cleanup
+in bounded batches, original-content restoration, protected control preservation,
+5002-file global selection, cancellation and UI rendering at425/680/1100 widths.
+Final backend/UI source passed 1638/1638 Safe cases, zero failed/skipped, with
+build zero warnings/errors, 466-source/native preflight and website/packaging gates.
+The first full run had two existing worker lifecycle timing failures; the same two
+passed isolated (2/2) and the complete unchanged suite passed on recheck. Failed
+and recheck receipts are retained, not suppressed. Local installed update remains
+pending. Evidence: artifacts/uninstaller-revo-workspace-20261209. No real application
+uninstalled or Windows setting changed. Local feature checkpoint; no push/tag/release.
+
 ## Uninstaller closeout audit · 08/12/2026
 
 Status: NOT closed. Installed rc.24 exact-owned Win32 trial used fresh ID

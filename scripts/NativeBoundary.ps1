@@ -134,8 +134,8 @@ function Assert-NexalytNativeSource {
     # Store presentation: optional protected StartLayout names and Appx manifest PNG assets; bounded managed decoding only.
     # Raw package fields/flags still control every removal; decoration never grants authority. No new native binding.
     $repairStartupPins = @{
-        'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = '389FCF9F5F23EBF2F6A3440A9F8B3EE97F2D9D3C52AFADA133FCC602EAB899EC'
-        'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = 'F73A51BC4C1FEC1DDDA6F8CF26DC0911D08A1595BB9B90B1541A839D60F7376A'
+        'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = '30FE354B3E13BDF5F2AF6D9AF1005FAC1BC4FF73BFA3D65368883FA48D911A20'
+        'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = '810F704A61666EC333ABCA0AEC18692CB659B1A1851C913BB892A5C34FCA2E69'
         'src/Nexalyt.Desktop/UninstallStore.cs' = '0AFE7E5863745C419AF0C9E19CAB084C16A72A7A38A5869C0E11AC39A77D128F'
         'tests/Nexalyt.Tests/UninstallStoreTests.cs' = '3458A30EA2E045D203BDBF7CB0D2527B314999F346EBEFAC453E08F7557888E2'
         'src/Nexalyt.Desktop/UninstallFileHelper.cs' = '5ACCAB9D05DBF755A1A801A227BDE27911348FCD23C81444BB8598802D9DD6EE'
@@ -149,9 +149,11 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'F5539DC825EFD49E5DA15324ADC12B9FC8EB26E026031A32BD59558592117DCE'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
+        # Revo-style selected residue workspace: immutable ordinal selection, per-batch revalidation/backups; no added native imports.
+        'src/Nexalyt.Desktop/UninstallResidueWorkspace.cs' = '31EDAEDE6242C28120C51623D53046803282AB8BFEF48096AF5010DFB4D80CD7'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         # Store checkpoint audit: display labels ignored only; canonical identity/version/location unchanged.
-        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'F0E2FBEEB777364F235DA9A8DB213A5C03954E0C676DF02F305966A9CCF84A0A'
+        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '9D423A6322A281F559D3B96F5D6B58A29D4F2C2B6B155935FF64418451F65801'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = '6191A56F701220343768030B2404337B8DF7B823392370F8AA15EC00F1FF048C'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'C59B4EBF86689C9364B970A0801BCB86BE493D323518D464944B62712251D6D9'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
@@ -203,7 +205,7 @@ function Assert-NexalytNativeSource {
 
         'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
-        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '86291E04457F219C028307896C59323A4AB495C0873C9FABE4763556E0648E90'
+        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '3C72AB5E908136C8121F1692F891FD5293CD4529F6334D013B0FA2D5696D8EF0'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '315BF0B61DBAE861930F4412482D93C2593FC1C044AF42B3BEA8AD06B09DB518'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '2AF3C0C952FE5CACE3771AEFF4DCF74FF333C511ABF8EDA5E1E6B8220DAD4B6E'

@@ -7,6 +7,36 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class UninstallEvidenceIndexTests
 {
+    [TestMethod]
+    public void BulkSelectionSpansAllPagesAndBranchSelectionCannotAdmitProtectedRows()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            UninstallEvidenceIndex index;
+            using (var builder = new UninstallEvidenceIndex.Builder(root))
+            {
+                for (var i = 0; i < 5002; i++) { builder.Append(@"C:\Owned\Data\" + i + ".dat", i, DateTimeOffset.UnixEpoch, new("Review", "Owned", true)); }
+                builder.Append(@"C:\Owned\Database\keep.dat", 9, DateTimeOffset.UnixEpoch, new("Protected", "Unverified", false));
+                index = builder.Seal(CancellationToken.None);
+            }
+            index.SelectScope(null, true, CancellationToken.None);
+            Assert.AreEqual(5002, index.SelectionCount);
+            Assert.AreEqual(Enumerable.Range(0, 5002).Sum(i => (long)i), index.SelectionBytes);
+            var snapshot = index.Selected;
+            index.SelectScope(@"C:\Owned\Data", false, CancellationToken.None);
+            Assert.AreEqual(0, index.SelectionCount); Assert.AreEqual(5002, snapshot.Count);
+            Assert.AreEqual(@"C:\Owned\Data\5001.dat", snapshot[^1].Path);
+            index.SelectScope(@"C:\Owned\Data", true, CancellationToken.None);
+            Assert.IsTrue(index.ReadPage(5000, 3, CancellationToken.None).Take(2).All(row => row.Selected));
+            Assert.IsFalse(index[5002].Selected);
+            using var cancel = new CancellationTokenSource(); cancel.Cancel();
+            Assert.ThrowsExactly<OperationCanceledException>(() => index.SelectScope(null, false, cancel.Token));
+            Assert.AreEqual(5002, index.SelectionCount, "Cancelled changes cannot silently replace the whole selection.");
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
     private static InstalledApplication App(string root) => new("Owned full-index fixture", "1", "Fixture", "Supplied") { EntryId = "CurrentUser|Registry64|OwnedFullIndex", InstallLocation = root };
 
     [TestMethod]

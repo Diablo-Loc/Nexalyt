@@ -151,12 +151,80 @@ public sealed class UninstallerTests
         var data = Path.Combine(root, "data.dat");
         Assert.IsTrue(UninstallAnalysis.ResiduePathAllowed(data, root));
         Assert.IsFalse(DeepStorage.Classify(data, false, 0, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow).CanRemove);
-        Assert.IsFalse(UninstallAnalysis.ResiduePathAllowed(Path.Combine(root, "app.exe"), root));
+        Assert.IsTrue(UninstallAnalysis.ResiduePathAllowed(Path.Combine(root, "app.exe"), root), "A private app binary may be a residue; registration/baseline/held-file/backup checks still apply.");
+        Assert.IsFalse(UninstallAnalysis.ResiduePathAllowed(Path.Combine(root, "driver.sys"), root));
         Assert.IsFalse(UninstallAnalysis.ResiduePathAllowed(data, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)));
         Assert.IsFalse(UninstallAnalysis.ResiduePathAllowed(data, root, FileAttributes.ReparsePoint));
         Assert.IsFalse(UninstallAnalysis.ResiduePathAllowed(Path.Combine(root, "Common Files", "data.dat"), root));
     }
     private static InstalledApplication App(string root, string id = "fixture") => new("Owned Trial", "1", "Fixture", "Supplied fixture") { EntryId = id, InstallLocation = root };
+
+    [TestMethod]
+    public void ResidueTreeShowsLeafNamesAndPreservesExactFolderScope()
+    {
+        var a = new StorageEntry(@"C:\Owned\Data\settings.json", false, 1, DateTimeOffset.UnixEpoch, new("Review", "Owned", true));
+        var b = new StorageEntry(@"C:\Owned\Data\nested\cache.bin", false, 2, DateTimeOffset.UnixEpoch, new("Protected", "Changed", false));
+        var roots = UninstallResidueNode.Files([a, b], [@"C:\Owned"]);
+        Assert.AreEqual(1, roots.Count); Assert.AreEqual("Owned", roots[0].Name);
+        var data = roots[0].Children.Single(); Assert.AreEqual(@"C:\Owned\Data", data.Path);
+        Assert.AreEqual("settings.json", data.Children[0].Name);
+        Assert.IsFalse(data.Children[1].CanSelect);
+        a.Selected = true; Assert.AreEqual(true, data.Selected, "The protected leaf is not implicitly selected.");
+    }
+
+    [TestMethod]
+    public void RelatedDataSuggestionsAreExactNamesAndRequireAnExplicitSelection()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var data = Path.Combine(root, "OwnedProduct"); Directory.CreateDirectory(data);
+            Directory.CreateDirectory(Path.Combine(root, "OwnedProductOther"));
+            var app = App(Path.Combine(root, "Install")) with { Name = "OwnedProduct version 1.2" };
+            CollectionAssert.AreEqual(new[] { data }, MaintenanceViewModel.FindRelatedDataRoots(app, [root]));
+            var changes = 0; var candidate = new UninstallDataCandidate(data, () => changes++);
+            Assert.IsFalse(candidate.Selected, "A matching folder name is not ownership consent.");
+            candidate.Selected = true; Assert.AreEqual(1, changes);
+            CollectionAssert.AreEqual(Array.Empty<string>(), MaintenanceViewModel.FindRelatedDataRoots(app with { Name = "...." }, [root]));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void RegistryTreeParentsAreSelectionScopesAndNeverDeleteTargets()
+    {
+        var registration = new AppRegistration("Owned value", @"C:\Owned\missing.exe") { DeepKey = @"Software\Owned\Product", ValueName = "Executable" };
+        var row = new RegistryResidue(registration, true, "Owned");
+        var tree = UninstallResidueNode.RegistryTree([row]);
+        Assert.IsNull(tree[0].Registry);
+        var leaf = tree[0].Children.Single().Children.Single().Children.Single().Children.Single();
+        Assert.AreSame(row, leaf.Registry); Assert.AreEqual("Executable", leaf.Name);
+        using var model = new MaintenanceViewModel();
+        model.SelectUninstallRegistryScope(tree[0], true);
+        Assert.IsTrue(row.Selected);
+        Assert.IsTrue(tree[0].Selected);
+    }
+
+    [TestMethod]
+    public void ResidueConsentCannotBeReusedOrAppliedToAReplacedReview()
+    {
+        var baseline = new UninstallBaseline(App(@"C:\Owned"), DateTimeOffset.UtcNow, null, [], "Supplied");
+        var review = new UninstallReview(true, true, true, null, [], [], "Supplied");
+        var plan = new UninstallFileBatchPlan(baseline, review, [], 0);
+        Assert.ThrowsExactly<IOException>(() => plan.Claim(baseline, review with { Summary = "New scan" }));
+        plan.Claim(baseline, review);
+        Assert.ThrowsExactly<IOException>(() => plan.Claim(baseline, review));
+    }
+
+    [TestMethod]
+    public void ExpiredResidueReviewHasAnExplicitRefreshMessageAndDisablesAdmission()
+    {
+        using var model = new MaintenanceViewModel(); var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        typeof(MaintenanceViewModel).GetField("_uninstallReview", flags)!.SetValue(model, new UninstallReview(true, true, true, null, [], [], "Supplied"));
+        typeof(MaintenanceViewModel).GetField("_uninstallReviewedAt", flags)!.SetValue(model, DateTimeOffset.UtcNow.AddMinutes(-6));
+        Assert.IsTrue(model.UninstallReviewExpired); StringAssert.Contains(model.UninstallReviewNotice, "Quét lại");
+        Assert.IsFalse(model.CanUninstallSelectedFiles); Assert.IsFalse(model.CanUninstallRegistry);
+    }
     [TestMethod]
     public async Task ProtectedCheckpointReloadsMetadataAndRevalidatesChangedFiles()
     {

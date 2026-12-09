@@ -55,7 +55,85 @@ internal sealed class UninstallEvidenceIndex : IReadOnlyList<StorageEntry>, ILis
         finally { _transient = false; _cache.Clear(); _selected.Clear(); }
         }
     }
-    internal IReadOnlyList<StorageEntry> Selected { get { lock (_gate) { return _selected.OrderBy(p => p.Key).Select(p => p.Value).ToArray(); } } }
+    private BitArray? _bulk;
+    internal int SelectionCount { get { if (_bulk is not null) { return Volatile.Read(ref _bulkCount); } lock (_gate) { return _selected.Count; } } }
+    private int _bulkCount;
+    internal long SelectionBytes { get { lock (_gate) { return _bulk is null ? _selected.Values.Sum(row => row.Bytes) : _bulkBytes; } } }
+    private long _bulkBytes;
+    private readonly List<(string? Scope, bool Selected)> _selectionRules = [];
+    private bool _selectionMixed;
+    internal bool? ScopeSelection(string scope)
+    {
+        lock (_gate)
+        {
+            if (SelectionCount == 0) { return false; }
+            if (_bulkCount == Receipt.Removable) { return true; }
+            if (_selectionMixed) { return null; }
+            var selected = false; var last = -1;
+            for (var i = 0; i < _selectionRules.Count; i++)
+            { var rule = _selectionRules[i]; if (rule.Scope is null || UninstallAnalysis.Within(scope, rule.Scope)) { selected = rule.Selected; last = i; } }
+            return _selectionRules.Skip(last + 1).Any(rule => rule.Scope is not null && UninstallAnalysis.Within(rule.Scope, scope) && rule.Selected != selected) ? null : selected;
+        }
+    }
+    internal void EnableBulkSelection()
+    {
+        lock (_gate)
+        {
+            if (_bulk is not null) { return; }
+            _bulk = new BitArray(Count);
+            foreach (var pair in _selected) { _bulk[pair.Key] = true; _bulkCount++; _bulkBytes = checked(_bulkBytes + pair.Value.Bytes); }
+            _selected.Clear();
+            if (_bulkCount > 0) { _selectionMixed = true; }
+        }
+    }
+    internal void SelectScope(string? scope, bool selected, CancellationToken token)
+    {
+        lock (_gate)
+        {
+            EnableBulkSelection();
+            using var reader = new Reader(Receipt);
+            // Commit selection atomically: cancellation/corruption never admits a partial branch.
+            var bits = new BitArray(_bulk!); var count = _bulkCount; var bytes = _bulkBytes; using var pacer = new StorageWorkPacer();
+            for (var i = 0; i < Count; i++)
+            {
+                token.ThrowIfCancellationRequested(); if (i % 128 == 0) { pacer.YieldAsync(token).AsTask().GetAwaiter().GetResult(); } var row = Read(reader.Data, Receipt, Offset(reader.Order, i), i);
+                if (!row.Removable || scope is not null && !UninstallAnalysis.Within(row.Path, scope) || bits[i] == selected) { continue; }
+                bits[i] = selected; count += selected ? 1 : -1; bytes = checked(bytes + (selected ? row.Bytes : -row.Bytes));
+            }
+            token.ThrowIfCancellationRequested(); _bulk = bits; _bulkCount = count; _bulkBytes = bytes; _cache.Clear();
+            if (scope is null) { _selectionRules.Clear(); _selectionMixed = false; }
+            if (_selectionRules.Count < 4096) { _selectionRules.Add((scope, selected)); } else { _selectionMixed = true; }
+        }
+    }
+    internal IReadOnlyList<StorageEntry> Selected
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_bulk is null) { return _selected.OrderBy(p => p.Key).Select(p => p.Value).ToArray(); }
+                var ordinals = new int[_bulkCount]; var next = 0;
+                for (var i = 0; i < _bulk.Length; i++) { if (_bulk[i]) { ordinals[next++] = i; } }
+                return new SelectionSnapshot(this, ordinals);
+            }
+        }
+    }
+    // Immutable selected ordinals, authenticated rows read lazily; no million-row UI allocation.
+    private sealed class SelectionSnapshot(UninstallEvidenceIndex source, int[] ordinals) : IReadOnlyList<StorageEntry>
+    {
+        public int Count => ordinals.Length;
+        private static StorageEntry Entry(Row row) => new(row.Path, false, row.Bytes, row.Modified, new(row.Category, row.Reason, row.Removable));
+        public StorageEntry this[int index]
+        {
+            get { using var reader = new Reader(source.Receipt); var ordinal = ordinals[index]; return Entry(Read(reader.Data, source.Receipt, Offset(reader.Order, ordinal), ordinal)); }
+        }
+        public IEnumerator<StorageEntry> GetEnumerator()
+        {
+            using var reader = new Reader(source.Receipt);
+            foreach (var ordinal in ordinals) { yield return Entry(Read(reader.Data, source.Receipt, Offset(reader.Order, ordinal), ordinal)); }
+        }
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
     private static int Bucket(string path) => (int)(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(SHA256.HashData(Encoding.Unicode.GetBytes(path.ToUpperInvariant())) ) & (Buckets - 1));
     private static byte[] Nonce(int ordinal) { var bytes = new byte[12]; System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(4), ordinal); return bytes; }
     private static byte[] Aad(Guid id, int ordinal) => Encoding.ASCII.GetBytes(id.ToString("N") + ":" + ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -106,12 +184,17 @@ internal sealed class UninstallEvidenceIndex : IReadOnlyList<StorageEntry>, ILis
     {
         if (_selected.TryGetValue(ordinal, out var selected)) { return selected; }
         if (_cache.TryGetValue(ordinal, out var cached)) { return cached; }
-        var entry = new StorageEntry(row.Path, false, row.Bytes, row.Modified, new(row.Category, row.Reason, row.Removable));
+        var entry = new StorageEntry(row.Path, false, row.Bytes, row.Modified, new(row.Category, row.Reason, row.Removable)) { Selected = _bulk?[ordinal] == true };
         entry.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName != nameof(StorageEntry.Selected)) { return; }
             lock (_gate)
             {
+                if (_bulk is not null)
+                {
+                    if (_bulk[ordinal] != entry.Selected) { _bulk[ordinal] = entry.Selected; _bulkCount += entry.Selected ? 1 : -1; _bulkBytes = checked(_bulkBytes + (entry.Selected ? row.Bytes : -row.Bytes)); _selectionMixed = true; }
+                    return;
+                }
                 if (!entry.Selected) { _selected.Remove(ordinal); }
                 else if (_selected.Count < 40 || _selected.ContainsKey(ordinal)) { _selected[ordinal] = entry; }
                 else { entry.Selected = false; }

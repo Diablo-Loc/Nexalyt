@@ -365,8 +365,9 @@ public sealed class MaintenanceLayoutTests
                 var next = (Button)view.FindName("WizardNext"); var pane = (Border)view.FindName("ResiduePane");
                 var bounds = pane.TransformToAncestor(view).TransformBounds(new Rect(pane.RenderSize));
                 Assert.IsTrue(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= size.Width + 1 && bounds.Bottom <= size.Height + 1);
-                if (next.IsVisible) { var button = next.TransformToAncestor(view).TransformBounds(new Rect(next.RenderSize)); Assert.IsTrue(button.Bottom <= size.Height + 1 && button.Right <= size.Width + 1); }
-                Assert.IsTrue(((DataGrid)view.FindName("UninstallerViewTable2")).CanUserSortColumns == false, "Disk-backed residue is paged on workers, never WPF-sorted.");
+                if (next.Visibility == Visibility.Visible) { var button = next.TransformToAncestor(view).TransformBounds(new Rect(next.RenderSize)); Assert.IsTrue(button.Bottom <= size.Height + 1 && button.Right <= size.Width + 1); }
+                if (step is 1 or 2) { Assert.IsTrue(((TreeView)view.FindName(step == 1 ? "RegistryTable" : "UninstallerViewTable2")).ActualHeight >= 50, "Small frames must retain a usable residue tree area."); }
+                Assert.IsTrue(VirtualizingPanel.GetIsVirtualizing((TreeView)view.FindName("UninstallerViewTable2")), "Residue tree realizes bounded pages, never WPF-sorts the complete disk index.");
             }
         }
     }
@@ -393,7 +394,14 @@ public sealed class MaintenanceLayoutTests
         var apps = new[] { new InstalledApplication("Owned Trial Desktop", "1.0", "Owned Validation", "Desktop") { EntryId = "Owned-supplied" }, new InstalledApplication("Owned Editor", "2.1", "Owned Validation", "Desktop") { EntryId = "Owned-editor" } };
         typeof(MaintenanceViewModel).GetField("_uninstallPage", PrivateInstance)!.SetValue(model, apps); model.UninstallSelected = apps[0];
         view.DataContext = null; view.DataContext = model;
-        var folder = System.IO.Path.Combine(ConfigurationValidationTests.FindRoot(), "artifacts/uninstaller-revo-ui-20261208"); System.IO.Directory.CreateDirectory(folder);
+        var files = new[] { new StorageEntry(@"C:\OwnedProduct\settings.json", false, 1024, DateTimeOffset.UnixEpoch, new("Review", "Supplied before/after match", true)), new StorageEntry(@"C:\OwnedProduct\Cache\images.dat", false, 1048576, DateTimeOffset.UnixEpoch, new("Review", "Supplied before/after match", true)), new StorageEntry(@"C:\OwnedProduct\private.key", false, 512, DateTimeOffset.UnixEpoch, new("Protected", "Credential kept", false)) };
+        var reg = new RegistryResidue(new AppRegistration("Owned Registry", @"C:\OwnedProduct\missing.exe") { DeepKey = @"Software\OwnedProduct", ValueName = "Executable" }, true, "Supplied reference");
+        typeof(MaintenanceViewModel).GetField("_uninstallBaseline", PrivateInstance)!.SetValue(model, new UninstallBaseline(apps[0] with { InstallLocation = @"C:\OwnedProduct" }, DateTimeOffset.UtcNow, null, [reg.Registration], "Supplied fixture only"));
+        typeof(MaintenanceViewModel).GetField("_uninstallReview", PrivateInstance)!.SetValue(model, new UninstallReview(true, true, true, null, files, [reg], "Supplied fixture only"));
+        typeof(MaintenanceViewModel).GetField("_uninstallReviewedAt", PrivateInstance)!.SetValue(model, DateTimeOffset.UtcNow);
+        typeof(MaintenanceViewModel).GetField("<UninstallFilePage>k__BackingField", PrivateInstance)!.SetValue(model, files); model.BuildUninstallFileTree();
+        view.DataContext = null; view.DataContext = model;
+        var folder = System.IO.Path.Combine(ConfigurationValidationTests.FindRoot(), "artifacts/uninstaller-revo-workspace-20261209/render-" + Guid.NewGuid().ToString("N")); System.IO.Directory.CreateDirectory(folder);
         foreach (var width in new[] { 425, 680, 1100 })
         {
             foreach (var step in new[] { -1, 0, 1, 2, 3 })

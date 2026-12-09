@@ -15,6 +15,7 @@ public partial class UninstallerView : UserControl
     private readonly MaintenanceTextPages _launchPages = new();
     private int _wizardStep;
     private bool _compactWizard;
+    private readonly System.Windows.Threading.DispatcherTimer _admissionTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<string> _wizardOutcomes = [];
     private readonly Dictionary<ApplicationIconSource, Task<BitmapSource?>> _icons = [];
     private static readonly SemaphoreSlim IconReaders = new(2);
@@ -49,7 +50,7 @@ public partial class UninstallerView : UserControl
             _wizardOutcomes.Clear();
             await _model.ExecuteUninstallLaunchAsync(plan);
             _wizardOutcomes.Add(_model.UninstallStatus);
-            if (_model.CanManage) { await _model.ReadUninstallAppsAsync(); }
+            if (_model.CanManage) { await _model.ReadUninstallAppsAsync(preserveOutcome: true); }
             if (IsLoaded && InteractionAdmission) { OpenPostUninstall(); }
         }
     }
@@ -75,17 +76,25 @@ public partial class UninstallerView : UserControl
         FilterButton.Visibility = grid.ActualWidth < 1050 ? Visibility.Visible : Visibility.Collapsed;
         UninstallerViewTable1.Columns[1].Visibility = grid.ActualWidth < 850 ? Visibility.Collapsed : Visibility.Visible;
         UninstallerViewTable1.Columns[2].Visibility = grid.ActualWidth < 500 ? Visibility.Collapsed : Visibility.Visible;
-        UninstallerViewTable2.Columns[3].Visibility = grid.ActualWidth < 650 ? Visibility.Collapsed : Visibility.Visible;
+
         _compactWizard = grid.ActualHeight < 440;
         WizardFrame.Padding = new Thickness(_compactWizard ? 10 : 20);
         WizardFrame.Margin = new Thickness(_compactWizard ? 0 : 8);
-        ScanNote.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
-        WizardSteps.Visibility = !_compactWizard && _wizardStep is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
+                WizardBanner.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
+        CompactRescan.Visibility = _compactWizard ? Visibility.Visible : Visibility.Collapsed;
+        WizardTitle.FontSize = _compactWizard ? 16 : 22;
+        WizardHeader.Margin = new Thickness(0, 0, 0, _compactWizard ? 6 : 12);
+        WizardCloseButton.MinHeight = _compactWizard ? 28 : 32;
+        WizardCloseButton.Padding = new Thickness(10, _compactWizard ? 4 : 6, 10, _compactWizard ? 4 : 6);
+        ResiduePath.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
+        WizardStatus.Visibility = _compactWizard && !_model.UninstallReviewExpired && _model.CanManage ? Visibility.Collapsed : Visibility.Visible;
+        ScanNote.Visibility = Visibility.Visible;
+        WizardSteps.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
     }
     internal void OpenPostUninstall()
     {
         ResiduePane.Visibility = Visibility.Visible; ApplicationsPane.IsEnabled = false;
-        SetWizardStep(0); WizardStatus.Text = "Chưa có tệp hoặc Registry bị xóa.";
+        SetWizardStep(0); WizardStatus.Text = "Chưa có phần dư bị xóa.";
     }
     private void SetWizardStep(int step)
     {
@@ -94,14 +103,14 @@ public partial class UninstallerView : UserControl
         RegistryStep.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
         FilesStep.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
         ResultStep.Visibility = step == 3 ? Visibility.Visible : Visibility.Collapsed;
-        WizardTitle.Text = step switch { 1 => "Registry còn lại", 2 => "Tệp còn lại", 3 => "Kết quả kiểm tra & dọn", _ => "Kiểm tra sau gỡ" };
-        WizardSteps.Visibility = !_compactWizard && step is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
-        WizardNext.Content = step == 3 ? "Hoàn tất" : step == 1 ? "Tiếp tục · Tệp còn lại" : "Kết thúc lượt kiểm tra";
+        WizardTitle.Text = step switch { 1 => "Registry còn lại", 2 => "Tệp & thư mục còn lại", 3 => "Kết quả kiểm tra & dọn", _ => "Kiểm tra sau gỡ" };
+        WizardSteps.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
+        WizardNext.Content = step == 3 ? "Hoàn tất" : step == 1 ? "Tiếp tục · Tệp & thư mục" : "Kết thúc lượt kiểm tra";
         WizardNext.Visibility = step == 0 ? Visibility.Collapsed : Visibility.Visible;
         WizardBack.Visibility = step is 2 or 3 ? Visibility.Visible : Visibility.Collapsed;
         WizardBack.Content = step == 3 ? "Kiểm tra lại" : "Quay lại";
         WizardNext.IsEnabled = _model.CanManage; WizardBack.IsEnabled = _model.CanManage;
-        if (step == 3) { WizardResult.Text = string.Join("\n\n", _wizardOutcomes.Append(_model.UninstallStatus).Distinct(StringComparer.Ordinal)); }
+        if (step == 3) { WizardResult.Text = (_model.UninstallLaunchOutcome.Length > 0 ? "Kết quả trình gỡ\n" + _model.UninstallLaunchOutcome + "\n\n" : "") + string.Join("\n\n", _wizardOutcomes.Where(text => text != _model.UninstallLaunchOutcome).Append(_model.UninstallStatus).Distinct(StringComparer.Ordinal)); }
     }
     private void CloseResidue(object sender, RoutedEventArgs args)
     {
@@ -117,7 +126,7 @@ public partial class UninstallerView : UserControl
             await _model.ReviewUninstallAsync();
             if (!IsLoaded || !InteractionAdmission) { return; }
             WizardStatus.Text = _model.UninstallVerifiedAbsent ? "Không tự chọn hoặc xóa phần dư." : "Chưa xác minh gỡ · chưa cho dọn phần dư.";
-            if (_model.UninstallVerifiedAbsent && !_model.UninstallStoreReview) { SetWizardStep(1); }
+            if (_model.UninstallVerifiedAbsent && !_model.UninstallStoreReview) { SetWizardStep(1); _model.RefreshUninstallAdmission(); }
             else { SetWizardStep(3); }
         }
         finally { ScanProgress.Visibility = Visibility.Collapsed; }
@@ -159,8 +168,7 @@ public partial class UninstallerView : UserControl
     }
     private void ResidueSelectionChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(RegistryResidue.Selected) && sender is RegistryResidue { Selected: true } selected)
-        { foreach (var row in _observedResidues.Where(row => !ReferenceEquals(row, selected))) { row.Selected = false; } }
+        foreach (var node in _model.UninstallRegistryTree) { node.Notify(); }
         System.Windows.Data.BindingOperations.GetBindingExpressionBase(RegistryPreviewButton, IsEnabledProperty)?.UpdateTarget();
     }
     private void ObserveFileSelection()
@@ -171,7 +179,7 @@ public partial class UninstallerView : UserControl
         _model.NotifyUninstallFileSelection();
     }
     private void FileSelectionChanged(object? sender, PropertyChangedEventArgs args)
-    { if (args.PropertyName == nameof(StorageEntry.Selected)) { _model.NotifyUninstallFileSelection(); } }
+    { if (args.PropertyName == nameof(StorageEntry.Selected)) { _model.NotifyUninstallFileSelection(); foreach (var node in _model.UninstallFileTree) { node.Notify(); } } }
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(MaintenanceViewModel.CanManage) && IsLoaded && _model.CanManage && !_loadedApps)
@@ -199,15 +207,16 @@ public partial class UninstallerView : UserControl
     internal UninstallerView(MaintenanceViewModel model, Func<CleanerPlan, bool> confirm)
     {
         InitializeComponent(); _model = model; _confirm = confirm; DataContext = model;
+        _admissionTimer.Tick += (_, _) => { _model.RefreshUninstallAdmission(); if (_compactWizard) { WizardStatus.Visibility = _model.UninstallReviewExpired || !_model.CanManage ? Visibility.Visible : Visibility.Collapsed; if (_model.UninstallReviewExpired) { WizardStatus.Text = _model.UninstallReviewNotice; } } if (ResiduePane.Visibility == Visibility.Visible && !_model.CanManage) { WizardStatus.Text = _model.UninstallStatus; } };
         Loaded += async (_, _) =>
         {
-            _model.PropertyChanged -= ModelChanged; _model.PropertyChanged += ModelChanged;
+            _model.PropertyChanged -= ModelChanged; _model.PropertyChanged += ModelChanged; _admissionTimer.Start();
             if (!_loadedApps && _model.CanManage) { _loadedApps = true; await _model.ReadUninstallAppsAsync(); }
             UpdateEmptyState();
         };
         Unloaded += (_, _) =>
         {
-            _iconGeneration++;
+            _admissionTimer.Stop(); _iconGeneration++;
             foreach (var key in _icons.Where(pair => !pair.Value.IsCompleted || pair.Value.IsCanceled).Select(pair => pair.Key).ToArray()) { _icons.Remove(key); }
             _model.PropertyChanged -= ModelChanged;
             foreach (var row in _observedResidues) { row.PropertyChanged -= ResidueSelectionChanged; }
@@ -251,12 +260,14 @@ public partial class UninstallerView : UserControl
     }
     private async void PreviewRegistry(object sender, RoutedEventArgs e)
     {
-        if (!InteractionAdmission) { return; }
-        var row = _model.SelectedUninstallRegistry(); if (row is null) { return; }
-        var message = row.Key + "\nGiá trị: " + (row.Registration.ValueName.Length == 0 ? "(Default)" : row.Registration.ValueName) + "\nĐường dẫn liên quan: " + row.Registration.Executable + "\n\n" + row.Reason + "\n\nĐóng ứng dụng và chờ trình gỡ kết thúc trước khi tiếp tục. Chỉ xóa đúng giá trị đã chọn, không xóa khóa hoặc giá trị khác. HKLM cần bạn xác nhận UAC riêng. Lưu bản khôi phục bảo vệ theo tài khoản trước khi đổi. Khôi phục chỉ khi trạng thái còn khớp; không bảo đảm Undo trình gỡ ứng dụng.";
-        if (ProductMessage.Show(Window.GetWindow(this), message, "Xem trước dọn đăng ký ứng dụng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes && InteractionAdmission)
+        _model.RefreshUninstallAdmission();
+        if (!InteractionAdmission || !_model.CanUninstallRegistry) { return; }
+        var rows = _model.UninstallRegistry.Where(row => row.Selected && row.Eligible).ToArray();
+        if (rows.Length == 0) { return; }
+        var text = $"{rows.Length:N0} giá trị Registry đã chọn.\n\n" + string.Join("\n\n", rows.Select(row => row.Key + "\n" + row.Registration.ValueName + " · " + row.Reason)) + "\n\nChỉ dọn đúng các giá trị đã chọn, giữ nguyên khóa cha và giá trị khác. Mỗi giá trị được kiểm tra lại, có bản khôi phục. HKLM cần quyền quản trị; mục đã thay đổi sẽ dừng lượt dọn.";
+        if (ConfirmWorkspace("Dọn Registry đã chọn?", text, () => InteractionAdmission && _model.CanUninstallRegistry))
         {
-            await _model.ChangeUninstallRegistryAsync(row, null); _wizardOutcomes.Add(_model.UninstallStatus);
+            await _model.ExecuteUninstallRegistryBatchAsync(rows); _wizardOutcomes.Add(_model.UninstallStatus);
             WizardStatus.Text = _model.UninstallStatus;
             await _model.ReviewUninstallAsync();
         }
@@ -267,6 +278,59 @@ public partial class UninstallerView : UserControl
         RecoveryPopup.IsOpen = false;
         var receipt = _model.UninstallRegistryRestore; if (receipt is null) { return; }
         if (ProductMessage.Show(Window.GetWindow(this), receipt.Name + " · " + receipt.View + "\n\nKhôi phục đúng giá trị Registry đã lưu: " + receipt.Value + "\nChỉ thực hiện khi khóa còn nguyên và giá trị đã dọn chưa được tạo lại. Không ghi đè dữ liệu mới.", "Khôi phục đăng ký đã dọn", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes && InteractionAdmission) { await _model.ChangeUninstallRegistryAsync(null, receipt); }
+    }
+    private async void RecheckResidue(object sender, RoutedEventArgs args)
+    {
+        if (!_model.CanUninstallReview || !InteractionAdmission) { return; }
+        SetWizardStep(0); await RescanWorkspaceAsync();
+    }
+    private async Task RescanWorkspaceAsync()
+    {
+        ScanProgress.Visibility = Visibility.Visible;
+        try { await _model.ReviewUninstallAsync(); if (IsLoaded && InteractionAdmission) { SetWizardStep(_model.UninstallVerifiedAbsent && !_model.UninstallStoreReview ? 1 : 3); WizardStatus.Text = _model.UninstallStatus; } }
+        finally { ScanProgress.Visibility = Visibility.Collapsed; }
+    }
+    private void ResidueSelected(object sender, RoutedPropertyChangedEventArgs<object> args)
+    { if (args.NewValue is UninstallResidueNode node) { ResiduePath.Text = node.Path + "\n" + node.Reason; } }
+    private async void SelectResidueNode(object sender, RoutedEventArgs args)
+    {
+        if (!InteractionAdmission || sender is not CheckBox { DataContext: UninstallResidueNode node } box || !_model.CanManage) { return; }
+        args.Handled = true; var select = box.IsChecked == true;
+        if (_wizardStep == 1) { _model.SelectUninstallRegistryScope(node, select); }
+        else if (_wizardStep == 2) { await _model.SelectUninstallFileScopeAsync(node.Path, select); }
+    }
+    private void SelectAllRegistry(object sender, RoutedEventArgs args) { if (InteractionAdmission) { _model.SelectUninstallRegistryScope(null, true); } }
+    private void ClearRegistrySelection(object sender, RoutedEventArgs args) => _model.SelectUninstallRegistryScope(null, false);
+    private async void SelectAllFiles(object sender, RoutedEventArgs args) { if (InteractionAdmission) { await _model.SelectUninstallFileScopeAsync(null, true); } }
+    private async void ClearFileSelection(object sender, RoutedEventArgs args) => await _model.SelectUninstallFileScopeAsync(null, false);
+    private async void PreviewBatch(object sender, RoutedEventArgs args)
+    {
+        if (!InteractionAdmission) { return; }
+        var plan = await _model.PreviewUninstallFileBatchAsync(); if (plan is null || !InteractionAdmission) { return; }
+        var roots = UninstallAnalysis.EvidenceRoots(plan.Baseline.App, plan.Baseline.DataRoots);
+        var text = $"{plan.Files.Count:N0} tệp đã chọn · {MaintenanceInspection.Size(plan.Bytes)} nội dung\n\nPhạm vi:\n" + string.Join("\n", roots) +
+            "\n\nCác tệp đầu trong lựa chọn:\n" + string.Join("\n", plan.Files.Take(100).Select(row => System.IO.Path.GetFileName(row.Path) + " · " + row.Size + "\n" + row.Path)) +
+            (plan.Files.Count > 100 ? $"\n… và {plan.Files.Count - 100:N0} tệp khác đã chọn trong cây." : "") +
+            "\n\nLưu và kiểm chứng bản sao trước khi xóa từng tệp. Kho bản sao tối đa 4 GiB, giữ trống ít nhất 256 MiB. Không sao lưu được, tệp đổi/đang dùng, thiếu quyền hoặc nguồn không còn khớp thì giữ lại/dừng. Dữ liệu có thể gồm thiết lập cá nhân. Chọn thư mục áp dụng cho các tệp đủ bằng chứng bên trong; không xóa đệ quy thư mục, khóa Registry hay mục giữ lại. Khôi phục tệp có điều kiện; không cài lại ứng dụng.";
+        if (ConfirmWorkspace("Sao lưu và dọn phần dư đã chọn?", text, () => InteractionAdmission && _model.CanUninstallSelectedFiles))
+        {
+            await _model.ExecuteUninstallFileBatchAsync(plan); _wizardOutcomes.Add(_model.UninstallStatus); SetWizardStep(3); WizardStatus.Text = "Kết quả thực tế đã được ghi vào Lịch sử.";
+        }
+    }
+    private bool ConfirmWorkspace(string title, string text, Func<bool> admission)
+    {
+        var owner = Window.GetWindow(this);
+        var dialog = new Window { Owner = owner, Title = title, Width = Math.Min(760, Math.Max(320, owner.ActualWidth * .9)), Height = Math.Min(620, Math.Max(280, owner.ActualHeight * .85)), WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 30, 46)), Foreground = System.Windows.Media.Brushes.White };
+        var grid = new Grid { Margin = new Thickness(18) }; grid.RowDefinitions.Add(new() { Height = GridLength.Auto }); grid.RowDefinitions.Add(new()); grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        grid.Children.Add(new TextBlock { Text = title, FontSize = 19, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+        var body = new TextBox { Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new Thickness(0), Background = System.Windows.Media.Brushes.Transparent, Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(187, 208, 228)) }; Grid.SetRow(body, 1); grid.Children.Add(body);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var cancel = new Button { Content = "Hủy", IsDefault = true, IsCancel = true, Style = (Style)FindResource("Action") };
+        var apply = new Button { Content = "Xác nhận", Style = (Style)FindResource("ExpertPrimary"), IsEnabled = admission() };
+        apply.Click += (_, _) => { if (admission()) { dialog.DialogResult = true; } };
+        buttons.Children.Add(cancel); buttons.Children.Add(apply); var footer = new DockPanel(); DockPanel.SetDock(buttons, Dock.Right); footer.Children.Add(buttons); var expired = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = System.Windows.Media.Brushes.Khaki, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 10, 12, 0) }; footer.Children.Add(expired); Grid.SetRow(footer, 2); grid.Children.Add(footer); dialog.Content = grid;
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; timer.Tick += (_, _) => { apply.IsEnabled = admission(); expired.Text = apply.IsEnabled ? "" : "Xác nhận đã hết hạn hoặc trạng thái đổi. Hủy và bấm Quét lại."; }; dialog.Loaded += (_, _) => { cancel.Focus(); timer.Start(); }; dialog.Closed += (_, _) => timer.Stop();
+        UiText.AttachRoot(dialog); return dialog.ShowDialog() == true;
     }
     private void AppIconContextChanged(object sender, DependencyPropertyChangedEventArgs args)
     {

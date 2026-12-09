@@ -317,6 +317,7 @@
     "tests/Nexalyt.Tests/DeepStorageTests.cs",
     "src/Nexalyt.Desktop/UninstallAnalysis.cs",
     "src/Nexalyt.Desktop/UninstallRegistry.cs",
+    "src/Nexalyt.Desktop/UninstallResidueWorkspace.cs",
     "src/Nexalyt.Desktop/UninstallerViewModel.cs",
     "src/Nexalyt.Desktop/UninstallerView.xaml",
     "src/Nexalyt.Desktop/UninstallerView.xaml.cs",
