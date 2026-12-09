@@ -7,6 +7,43 @@ namespace Nexalyt.Tests;
 public sealed class UninstallFileRecoveryTests
 {
     [TestMethod]
+    public void AdministrativeConsentReceiptIsClosedBeforeRecoveryCatalogValidation()
+    {
+        var ledger = SafeCleanerTests.CreateFixture(); var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var receipt = new FileRecoveryReceipt(2, Guid.NewGuid(), DeepStorage.Group(root), "owned.dat", "owned-parent", 1, DateTime.UtcNow.ToFileTimeUtc(), new string('A', 64)) { InstallRoot = root };
+            using (var backup = new MaintenanceJournal(ledger, Guid.NewGuid(), UninstallFileRecovery.Action, new string('A', 64))) { backup.Append("BackupVerified", "NXAPPFILE1:" + System.Text.Json.JsonSerializer.Serialize(receipt)); }
+            UninstallFileHelper.RecordAdministrativeEvent(ledger, "Completed", new string('B', 64), "Owned consent only; no effects", authorization: true);
+            CollectionAssert.AreEqual(new[] { receipt }, UninstallFileRecovery.Pending(ledger).ToArray());
+            UninstallFileHelper.RecordAdministrativeEvent(ledger, "Completed", new string('B', 64), "Owned verified result");
+            CollectionAssert.AreEqual(new[] { receipt }, UninstallFileRecovery.Pending(ledger).ToArray());
+        }
+        finally { SafeCleanerTests.RemoveFixture(ledger); SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public async Task ModelBatchPreviewReleasesBaselineReaderBeforeDirectoryPreview()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture(); var store = SafeCleanerTests.CreateFixture(); var evidence = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var cache = Path.Combine(root, "Cache"); Directory.CreateDirectory(cache); var path = Path.Combine(cache, "owned.dat"); File.WriteAllText(path, "Owned model preview");
+            var app = new InstalledApplication("Owned preview trial", "1", "Fixture", "Supplied") { EntryId = "CurrentUser|Registry64|OwnedPreviewTrial", InstallLocation = root };
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence);
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, baseline, [], CancellationToken.None);
+            using var model = new MaintenanceViewModel(); var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            typeof(MaintenanceViewModel).GetField("_uninstallBaseline", flags)!.SetValue(model, baseline);
+            typeof(MaintenanceViewModel).GetField("_uninstallReview", flags)!.SetValue(model, review);
+            typeof(MaintenanceViewModel).GetField("_uninstallReviewedAt", flags)!.SetValue(model, DateTimeOffset.UtcNow);
+            typeof(MaintenanceViewModel).GetField("_journalAvailable", flags)!.SetValue(model, true);
+            review.Files.Single().Selected = true;
+            var plan = await model.PreviewUninstallFileBatchAsync(ledger, store);
+            Assert.IsNotNull(plan, model.UninstallStatus); Assert.AreEqual(1, plan.Files.Count); Assert.AreEqual(2, plan.Directories.Count);
+            Assert.AreEqual("Owned model preview", File.ReadAllText(path)); Assert.AreEqual(0, Directory.GetFiles(ledger, "*.nxmaint").Length);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); SafeCleanerTests.RemoveFixture(store); SafeCleanerTests.RemoveFixture(evidence); }
+    }
+    [TestMethod]
     public void EmptyFolderScopeNeverAdmitsGlobalTempOrSharedSecurityBranches()
     {
         var temp = Path.TrimEndingDirectorySeparator(Path.GetTempPath());

@@ -42,7 +42,7 @@ internal static class AdvancedFilesTrial
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OwnedCleanupTrial_" + id);
         var paths = new[] { Path.Combine(root, "Owned", "Cache", "owned-residue.dat"), Path.Combine(data, "Owned", "Cache", "owned-residue.dat") };
         var controls = new[] { Path.Combine(root, "keep.key"), Path.Combine(data, "keep.key") };
-        var outputPath = Path.Combine(Path.GetTempPath(), "OwnedCleanupTrial_" + id + ".json");
+        var outputPath = Path.Combine(Path.GetTempPath(), "OwnedCleanupTrial_" + id + "-v2.json");
         if (File.Exists(outputPath)) { throw new IOException("OwnedTrialAlreadyConsumed"); }
         var events = new List<string>(); var completed = false;
         try

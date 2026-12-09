@@ -145,7 +145,7 @@ function Assert-NexalytNativeSource {
         'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = '0AF0F9F296324EF08A79C8D83F9EAEBA1746795B5E3AB41AFF1F7690F64DBB1A'
         'src/Nexalyt.Desktop/UninstallStore.cs' = '0AFE7E5863745C419AF0C9E19CAB084C16A72A7A38A5869C0E11AC39A77D128F'
         'tests/Nexalyt.Tests/UninstallStoreTests.cs' = '3458A30EA2E045D203BDBF7CB0D2527B314999F346EBEFAC453E08F7557888E2'
-        'src/Nexalyt.Desktop/UninstallFileHelper.cs' = 'FB1BA78CB9AEC3A61850ED31C1A40F75AF6B2A5A144123A4D3092012983B56DD'
+        'src/Nexalyt.Desktop/UninstallFileHelper.cs' = '78357B5A4C2431FCD773C18321E37B8437C34994D1BB5DAE73FC3A1C7A9626A3'
         'src/Nexalyt.Desktop/ApplicationIcons.cs' = 'F7A7980DE4D2156436CBFAE3D54D0E9113A22ABFBDD6786088C862F5441D0A92'
         'src/Nexalyt.Desktop/UninstallLaunch.cs' = '98402A427795CEEBB36BA28AA80F8AB100CCE7D924553828ED125284AC019FA8'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '2B8A212E1A9D08592D7D93C266A096EFC076861111F63326C5318ADB375C5F7E'
@@ -157,7 +157,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
         # Revo-style selected residue workspace: immutable ordinal selection, per-batch revalidation/backups; no added native imports.
-        'src/Nexalyt.Desktop/UninstallResidueWorkspace.cs' = '6B34C260FC3679CF26823400154718FB5512CAC74195B4AD72448B5412613482'
+        'src/Nexalyt.Desktop/UninstallResidueWorkspace.cs' = 'D3CBFFAA3F2510852A005A3F655DE3F873DBB2D2C841351C6CC6E74B7FE13B0D'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         # Store checkpoint audit: display labels ignored only; canonical identity/version/location unchanged.
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'A0CF98DD8629E07F7F6E460AAE7D5FCE683E21494D242CB1C605CD929399214A'

@@ -1,5 +1,31 @@
 # Nexalyt — current progress
 
+## Installed preview admission correction · 09/12/2026
+
+The rc.26 installed owned MSI trial verified the interactive Windows Installer
+command, exact registration absence and MSI payload removal. It then stopped at
+batch preview without deleting residues. Read-only diagnosis against the installed
+DLL admitted both exact fixture files, all6 directory candidates, recovery catalog
+and capacity separately, reproducing the failure only through the real model.
+The model kept its exclusive baseline lookup alive while directory preview tried
+to open a second lookup. Its validation lease is now disposed before that pass.
+
+The administrative request authorization record is also closed before entering
+the helper, so strict recovery catalog validation never encounters that caller's
+live exclusive writer. Consent completion describes authorization only; helper
+results are recorded independently after peer/digest/exit verification. No active
+journal is silently ignored and no history-integrity guard is weakened.
+
+Final correction gate passed1656/1656, zero failed/skipped; build zero warnings/errors,21 website assets and27 packaging checks passed.
+
+Two new owned regressions passed2/2: the actual model batch preview with encrypted
+before/after indexes and explicit private fixture roots; and complete recovery
+catalog validation immediately after durable administrative consent/result logs.
+The final full gate and rc.27 installed requalification are recorded under
+artifacts/uninstaller-folders-preview-fix-20261209. rc.26 failed trial evidence is
+preserved under artifacts/uninstaller-folders-installed-20261209; it is not a pass
+for residue deletion/recovery. Store runtime removal remains owner-deferred.
+
 ## Empty residue directory recovery — increment 3 · 09/12/2026
 
 Source now previews the ancestors of explicitly selected, baseline-matched files,

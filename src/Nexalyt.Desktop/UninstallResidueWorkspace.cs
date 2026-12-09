@@ -231,7 +231,7 @@ internal sealed partial class MaintenanceViewModel
         foreach (var row in node is null ? UninstallRegistry : Rows(node)) { row.Selected = selected; }
         Changed(nameof(UninstallRegistryTree)); Changed(nameof(CanUninstallRegistry));
     }
-    internal async Task<UninstallFileBatchPlan?> PreviewUninstallFileBatchAsync()
+    internal async Task<UninstallFileBatchPlan?> PreviewUninstallFileBatchAsync(string? ledger = null, string? backupStore = null)
     {
         RefreshUninstallAdmission();
         if (!CanUninstallSelectedFiles || _uninstallBaseline is not { } baseline || _uninstallReview is not { } review) { return null; }
@@ -244,11 +244,16 @@ internal sealed partial class MaintenanceViewModel
                 if (files.Count == 0) { return null; }
                 if (files.Count > UninstallFileRecovery.MaximumStoreEntries) { throw new IOException("FileBackupQuotaReached"); }
                 long bytes = 0;
-                using var lookup = (baseline.Before?.Files as UninstallEvidenceIndex)?.CreateLookup(); using var pacer = new StorageWorkPacer(); var observed = 0;
-                foreach (var row in files) { token.ThrowIfCancellationRequested(); if (!row.CanSelect || !(lookup?.Matches(row.Path, row.Bytes, row.Modified) ?? UninstallAnalysis.ResidueMatches(baseline, row.Path, row.Bytes, row.Modified))) { throw new IOException("ResidueEvidenceChanged"); } bytes = checked(bytes + row.Bytes); if (++observed % 128 == 0) { pacer.YieldAsync(token).AsTask().GetAwaiter().GetResult(); } }
-                _ = UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot);
+                using var pacer = new StorageWorkPacer(); var observed = 0;
+                // The authenticated reader is exclusive. Release this validation
+                // lease before directory preview opens its own baseline lookup.
+                using (var lookup = (baseline.Before?.Files as UninstallEvidenceIndex)?.CreateLookup())
+                {
+                    foreach (var row in files) { token.ThrowIfCancellationRequested(); if (!row.CanSelect || !(lookup?.Matches(row.Path, row.Bytes, row.Modified) ?? UninstallAnalysis.ResidueMatches(baseline, row.Path, row.Bytes, row.Modified))) { throw new IOException("ResidueEvidenceChanged"); } bytes = checked(bytes + row.Bytes); if (++observed % 128 == 0) { pacer.YieldAsync(token).AsTask().GetAwaiter().GetResult(); } }
+                }
+                _ = UninstallFileRecovery.Pending(ledger ?? MaintenanceJournal.DefaultRoot);
                 var directories = UninstallFileRecovery.PreviewDirectories(baseline, files, token);
-                UninstallFileRecovery.EnsureCapacity(bytes, checked(files.Count + directories.Length), token);
+                UninstallFileRecovery.EnsureCapacity(bytes, checked(files.Count + directories.Length), token, backupStore);
                 return new UninstallFileBatchPlan(baseline, review, files, bytes) { Directories = directories };
             }); _active = work; return await work;
         }

@@ -99,8 +99,10 @@ internal static class UninstallFileHelper
         if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) { throw new IOException("NormalUiRequired"); }
         var exe = Path.Combine(AppContext.BaseDirectory, "Nexalyt.exe"); WindowsRepair.AssertInstalled(exe);
         var payload = JsonSerializer.Serialize(request); var digest = StartupManager.Hash(payload);
-        using var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, Guid.NewGuid(), "Ứng dụng · tệp quản trị", digest);
-        journal.Append("Authorized", request.Operation + " · " + (request.App?.Name ?? request.Recovery?.Name) + " · đúng phạm vi đã chọn · " + digest);
+        // Close the consent receipt before the helper reads the complete recovery
+        // catalog. A live exclusive writer would otherwise make that catalog
+        // unverifiable. Keep authorization and verified effects distinct.
+        RecordAdministrativeEvent(MaintenanceJournal.DefaultRoot, "Completed", digest, request.Operation + " · " + (request.App?.Name ?? request.Recovery?.Name) + " · đã xác nhận đúng phạm vi; chưa kiểm chứng kết quả.", authorization: true);
         using var parent = Process.GetCurrentProcess(); var nonce = Guid.NewGuid();
         using var pipe = new NamedPipeServerStream("Nexalyt-AppFiles-" + nonce.ToString("N"), PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var start = new ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Environment.SystemDirectory };
@@ -115,11 +117,16 @@ internal static class UninstallFileHelper
             var reply = JsonSerializer.Deserialize<Reply>(await ReadAsync(pipe, stop.Token)) ?? throw new IOException("AdministrativeFileReplyMissing");
             await AdministrationSession.WaitForHelperExitAsync(child, stop.Token);
             if (reply.Digest != digest || AdministrationSession.HelperExitCode(child) != 0 || reply.State == "Rejected") { throw new IOException(reply.Detail); }
-            journal.Append("Completed", reply.State + " · " + reply.Detail); return reply;
+            RecordAdministrativeEvent(MaintenanceJournal.DefaultRoot, "Completed", digest, reply.State + " · " + reply.Detail); return reply;
         }
         catch (Exception error) when (error is IOException or OperationCanceledException or System.ComponentModel.Win32Exception)
-        { journal.Append("RecoveryRequired", "Chưa xác minh tác vụ quản trị; đọc lại lịch sử và trạng thái trước khi thử tiếp."); throw; }
+        { RecordAdministrativeEvent(MaintenanceJournal.DefaultRoot, "RecoveryRequired", digest, "Chưa xác minh tác vụ quản trị; đọc lại lịch sử và trạng thái trước khi thử tiếp."); throw; }
         finally { pipe.Dispose(); if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); child.Dispose(); } }
+    }
+    internal static void RecordAdministrativeEvent(string ledger, string state, string digest, string detail, bool authorization = false)
+    {
+        using var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), authorization ? "Ứng dụng · xác nhận tệp quản trị" : "Ứng dụng · tệp quản trị", digest);
+        journal.Append(state, detail + " · " + digest);
     }
     private static UninstallBaseline ValidateScope(Request request)
     {
