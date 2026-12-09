@@ -8,6 +8,42 @@ namespace Nexalyt.Tests;
 public sealed class UninstallEvidenceIndexTests
 {
     [TestMethod]
+    public void ResidueQueriesCoverTheWholeIndexAndNeverChangeSelection()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            UninstallEvidenceIndex index;
+            using (var builder = new UninstallEvidenceIndex.Builder(root))
+            {
+                for (var i = 0; i < 5002; i++) { builder.Append(@"C:\Owned\Data\owned-" + i + ".dat", i, DateTimeOffset.UnixEpoch, new(i % 2 == 0 ? "Review" : "Protected", "Owned", i % 2 == 0)); }
+                index = builder.Seal(CancellationToken.None);
+            }
+            index.EnableBulkSelection(); index.SelectScope(null, true, CancellationToken.None);
+            var chosen = index.SelectionCount;
+            Assert.AreEqual(2501, index.QueryOrdinals("", "Có thể dọn", CancellationToken.None).Length);
+            Assert.AreEqual(2501, index.QueryOrdinals("", "Giữ lại", CancellationToken.None).Length);
+            Assert.AreEqual(chosen, index.QueryOrdinals("", "Đã chọn", CancellationToken.None).Length);
+            var found = index.QueryOrdinals("owned-5000.dat", "Tất cả", CancellationToken.None);
+            Assert.AreEqual(1, found.Length); Assert.AreEqual(5000, found[0]);
+            var page = index.ReadQueryPage(found, 0, 100, CancellationToken.None);
+            Assert.AreEqual(@"C:\Owned\Data\owned-5000.dat", page.Single().Path); Assert.IsTrue(page[0].Selected);
+            Assert.AreEqual(0, index.QueryOrdinals("missing", "Tất cả", CancellationToken.None).Length);
+            Assert.AreEqual(chosen, index.SelectionCount);
+            index.SelectScope(null, false, CancellationToken.None);
+            var narrowed = index.QueryOrdinals("owned-5000.dat", "All", CancellationToken.None);
+            index.SelectQuery(narrowed, @"C:\Owned\Data", true, CancellationToken.None);
+            Assert.AreEqual(1, index.SelectionCount); Assert.AreEqual(@"C:\Owned\Data\owned-5000.dat", index.Selected.Single().Path);
+            Assert.IsFalse(index[0].Selected, "Selecting a filtered branch must not admit a hidden eligible file.");
+            using var cancel = new CancellationTokenSource(); cancel.Cancel();
+            Assert.ThrowsExactly<OperationCanceledException>(() => index.SelectQuery(narrowed, null, false, cancel.Token));
+            Assert.AreEqual(1, index.SelectionCount);
+            Assert.ThrowsExactly<OperationCanceledException>(() => index.QueryOrdinals("", "Đã chọn", cancel.Token));
+            Assert.AreEqual(1, index.SelectionCount);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
     public void BulkSelectionSpansAllPagesAndBranchSelectionCannotAdmitProtectedRows()
     {
         var root = SafeCleanerTests.CreateFixture();

@@ -366,7 +366,7 @@ public sealed class MaintenanceLayoutTests
                 var bounds = pane.TransformToAncestor(view).TransformBounds(new Rect(pane.RenderSize));
                 Assert.IsTrue(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= size.Width + 1 && bounds.Bottom <= size.Height + 1);
                 if (next.Visibility == Visibility.Visible) { var button = next.TransformToAncestor(view).TransformBounds(new Rect(next.RenderSize)); Assert.IsTrue(button.Bottom <= size.Height + 1 && button.Right <= size.Width + 1); }
-                if (step is 1 or 2) { Assert.IsTrue(((TreeView)view.FindName(step == 1 ? "RegistryTable" : "UninstallerViewTable2")).ActualHeight >= 50, "Small frames must retain a usable residue tree area."); }
+                if (step is 1 or 2) { var height = ((TreeView)view.FindName(step == 1 ? "RegistryTable" : "UninstallerViewTable2")).ActualHeight; Assert.IsTrue(height >= 50, $"Small frames must retain a usable residue tree area: {size}, step {step}, tree {height}px."); }
                 Assert.IsTrue(VirtualizingPanel.GetIsVirtualizing((TreeView)view.FindName("UninstallerViewTable2")), "Residue tree realizes bounded pages, never WPF-sorts the complete disk index.");
             }
         }

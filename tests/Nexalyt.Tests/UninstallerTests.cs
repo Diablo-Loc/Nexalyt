@@ -7,6 +7,24 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class UninstallerTests
 {
+    [TestMethod]
+    public async Task ResidueFilterPagingJumpAndTreeStateRemainConsistentAcrossRebuilds()
+    {
+        using var model = new MaintenanceViewModel(); var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var rows = Enumerable.Range(0, 251).Select(i => new StorageEntry(@"C:\Owned\Data\owned-" + i + ".dat", false, i, DateTimeOffset.UnixEpoch, new(i % 2 == 0 ? "Review" : "Protected", "Owned", i % 2 == 0))).ToArray();
+        rows[250].Selected = true;
+        typeof(MaintenanceViewModel).GetField("_uninstallReview", flags)!.SetValue(model, new UninstallReview(true, true, true, null, rows, [], "Owned"));
+        await model.LoadUninstallFilePageAsync(reset: true);
+        var root = model.UninstallFileTree.Single(); root.Expanded = false; root.Current = true;
+        model.BuildUninstallFileTree(); Assert.IsFalse(model.UninstallFileTree.Single().Expanded); Assert.IsTrue(model.UninstallFileTree.Single().Current);
+        model.UninstallFilePageInput = "3"; await model.JumpUninstallFilePageAsync(); Assert.AreEqual(51, model.UninstallFilePage.Count); Assert.AreSame(rows[250], model.UninstallFilePage[^1]);
+        model.UninstallFilePageInput = "999"; await model.JumpUninstallFilePageAsync(); Assert.AreEqual("3", model.UninstallFilePageInput);
+        model.UninstallResidueSearch = "not-found"; model.UninstallResidueSearch = "owned-250.dat"; await model.LoadUninstallFilePageAsync(reset: true);
+        Assert.AreEqual(1, model.UninstallFilePage.Count); Assert.AreSame(rows[250], model.UninstallFilePage[0]); Assert.IsTrue(rows[250].Selected);
+        model.UninstallResidueFilter = "Giữ lại"; await model.LoadUninstallFilePageAsync(reset: true); Assert.AreEqual(0, model.UninstallFilePage.Count); Assert.IsTrue(rows[250].Selected); StringAssert.Contains(model.UninstallFilesEmpty, "Không có mục khớp");
+        model.UninstallResidueSearch = ""; model.UninstallResidueFilter = "Đã chọn"; await model.LoadUninstallFilePageAsync(reset: true); Assert.AreSame(rows[250], model.UninstallFilePage.Single());
+        rows[250].Selected = false; await model.RefreshUninstallResidueSelectionAsync(); Assert.AreEqual(0, model.UninstallFilePage.Count);
+    }
     private readonly List<string> _indexFixtures = [];
     private Task<UninstallBaseline> PrepareFullAsync(IReadOnlyList<AppRegistration> registrations, InstalledApplication app, IReadOnlyList<InstalledApplication> apps, CancellationToken token, IProgress<StorageScanProgress>? progress = null, IReadOnlyList<string>? dataRoots = null)
     {

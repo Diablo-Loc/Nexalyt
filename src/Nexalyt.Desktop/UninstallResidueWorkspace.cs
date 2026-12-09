@@ -20,6 +20,9 @@ internal sealed class UninstallResidueNode(string name, string path, bool folder
     public string Path { get; } = path;
     public bool Folder { get; } = folder;
     public string Glyph => Folder ? "\uE8B7" : "\uE8A5";
+    private bool _expanded = true, _current;
+    public bool Expanded { get => _expanded; set { if (_expanded == value) { return; } _expanded = value; PropertyChanged?.Invoke(this, new(nameof(Expanded))); } }
+    public bool Current { get => _current; set { if (_current == value) { return; } _current = value; PropertyChanged?.Invoke(this, new(nameof(Current))); } }
     public List<UninstallResidueNode> Children { get; } = [];
     public StorageEntry? File { get; init; }
     public RegistryResidue? Registry { get; init; }
@@ -144,21 +147,50 @@ internal sealed partial class MaintenanceViewModel
         return result.Take(8).ToArray();
     }
     public IReadOnlyList<UninstallResidueNode> UninstallFileTree { get; private set; } = [];
-    public IReadOnlyList<UninstallResidueNode> UninstallRegistryTree => UninstallResidueNode.RegistryTree(UninstallRegistry);
+    private readonly HashSet<string> _collapsedUninstallBranches = new(StringComparer.OrdinalIgnoreCase);
+    private string _uninstallFocusedResidue = "";
+    private IReadOnlyList<RegistryResidue>? _uninstallRegistryTreeSource;
+    private IReadOnlyList<UninstallResidueNode> _uninstallRegistryTree = [];
+    private void RememberResidueTree(IEnumerable<UninstallResidueNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (node.Folder) { if (node.Expanded) { _collapsedUninstallBranches.Remove(node.Path); } else if (_collapsedUninstallBranches.Count < 4096) { _collapsedUninstallBranches.Add(node.Path); } }
+            if (node.Current) { _uninstallFocusedResidue = node.Path; }
+            RememberResidueTree(node.Children);
+        }
+    }
+    private void RestoreResidueTree(IEnumerable<UninstallResidueNode> nodes)
+    {
+        foreach (var node in nodes) { node.Expanded = !_collapsedUninstallBranches.Contains(node.Path); node.Current = node.Path.Equals(_uninstallFocusedResidue, StringComparison.OrdinalIgnoreCase); RestoreResidueTree(node.Children); }
+    }
+    public IReadOnlyList<UninstallResidueNode> UninstallRegistryTree
+    {
+        get
+        {
+            if (!ReferenceEquals(_uninstallRegistryTreeSource, UninstallRegistry))
+            {
+                RememberResidueTree(_uninstallRegistryTree); _uninstallRegistryTreeSource = UninstallRegistry;
+                _uninstallRegistryTree = UninstallResidueNode.RegistryTree(UninstallRegistry); RestoreResidueTree(_uninstallRegistryTree);
+            }
+            return _uninstallRegistryTree;
+        }
+    }
     public string UninstallLaunchOutcome { get; private set; } = "";
     public bool UninstallReviewExpired => _uninstallReview is not null && DateTimeOffset.UtcNow - _uninstallReviewedAt > TimeSpan.FromMinutes(5);
     public string UninstallReviewNotice => UninstallReviewExpired ? "Kết quả đã quá 5 phút. Bấm Quét lại để xác minh trước khi dọn." : "Chỉ dọn mục bạn chọn, có xem trước và sao lưu. Mục giữ lại không được chọn tự động.";
     public string UninstallRegistryEmpty => UninstallRegistry.Count > 0 ? "" : "Không tìm thấy giá trị Registry phù hợp trong phạm vi đã kiểm tra. Xem phạm vi bên dưới; đây không phải kết luận toàn bộ Registry đã sạch.";
-    public string UninstallFilesEmpty => UninstallFiles.Count > 0 ? "" : "Không còn tệp trong phạm vi đã đọc. Mở Nguồn & phạm vi để xem các vị trí chưa xác minh.";
+    public string UninstallFilesEmpty => UninstallFilePageBusy ? "Đang lọc toàn bộ phần dư…" : UninstallFileMatches > 0 ? "" : UninstallFiles.Count > 0 ? "Không có mục khớp. Xóa tìm kiếm hoặc đổi bộ lọc; lựa chọn đang giữ nguyên." : "Không còn tệp trong phạm vi đã đọc. Mở Nguồn & phạm vi để xem các vị trí chưa xác minh.";
     internal void RefreshUninstallAdmission()
     {
         Changed(nameof(UninstallReviewExpired)); Changed(nameof(UninstallReviewNotice));
         Changed(nameof(CanUninstallSelectedFiles)); Changed(nameof(CanUninstallRegistry));
     }
-    private static StorageEntry[] ReadBulkPage(UninstallEvidenceIndex index, int skip, CancellationToken token) { index.EnableBulkSelection(); return index.ReadPage(skip, 100, token); }
     internal void BuildUninstallFileTree()
     {
+        RememberResidueTree(UninstallFileTree);
         UninstallFileTree = UninstallResidueNode.Files(UninstallFilePage, _uninstallBaseline is { } baseline ? UninstallAnalysis.EvidenceRoots(baseline.App, baseline.DataRoots) : null);
+        RestoreResidueTree(UninstallFileTree);
         if (UninstallFiles is UninstallEvidenceIndex index)
         {
             void Apply(UninstallResidueNode node) { if (node.Folder) { node.HasScopeSelection = true; node.ScopeSelected = index.ScopeSelection(node.Path); } foreach (var child in node.Children) { Apply(child); } }
@@ -166,22 +198,29 @@ internal sealed partial class MaintenanceViewModel
         }
         Changed(nameof(UninstallFileTree)); Changed(nameof(UninstallFilesEmpty));
     }
-    internal async Task SelectUninstallFileScopeAsync(string? scope, bool selected)
+    internal async Task SelectUninstallFileScopeAsync(string? scope, bool selected, bool respectFilter = true)
     {
-        if (!CanManage || UninstallFiles.Count == 0) { return; }
+        if (!CanEditUninstallResidues || UninstallFiles.Count == 0) { return; }
         var token = _lifetime.Token; SetBusy(true);
         try
         {
             var source = UninstallFiles;
+            var positions = respectFilter && ReferenceEquals(_uninstallFileQuerySource, source) ? _uninstallFileOrdinals : null;
+            var search = respectFilter ? _uninstallResidueSearch.Trim() : ""; var filter = respectFilter ? _uninstallResidueFilter : "All";
             var work = Task.Run(() =>
             {
-                if (source is UninstallEvidenceIndex index) { index.SelectScope(scope, selected, token); }
-                else { foreach (var row in source) { if (row.CanSelect && (scope is null || UninstallAnalysis.Within(row.Path, scope))) { row.Selected = selected; } } }
+                if (source is UninstallEvidenceIndex index)
+                {
+                    if (respectFilter && (search.Length > 0 || filter != "All")) { index.SelectQuery(positions ?? index.QueryOrdinals(search, filter, token), scope, selected, token); }
+                    else { index.SelectScope(scope, selected, token); }
+                }
+                else { foreach (var row in source) { if (row.CanSelect && (scope is null || UninstallAnalysis.Within(row.Path, scope)) && UninstallEvidenceIndex.MatchesQuery(row.Path, row.CanSelect, row.Selected, search, filter)) { row.Selected = selected; } } }
             }); _active = work; await work;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or OperationCanceledException)
         { UninstallStatus = "Chưa xác minh được lựa chọn. Quét lại trước khi dọn."; _uninstallReview = null; }
         finally { _active = null; SetBusy(false); NotifyUninstallFileSelection(); }
+        if (_uninstallResidueFilter == "Selected") { _uninstallFileQuerySource = null; }
         await LoadUninstallFilePageAsync();
     }
     internal void SelectUninstallRegistryScope(UninstallResidueNode? node, bool selected)
@@ -265,7 +304,7 @@ internal sealed partial class MaintenanceViewModel
                     if (!UninstallAnalysis.ConfirmedAbsent(baseline.App, apps) || !UninstallAnalysis.Exclusive(baseline.App, apps, baseline.DataRoots)) { throw new IOException("RegistryEvidenceChanged"); }
                     var selectedBefore = selected.Registration;
                     var before = baseline.Registrations.SingleOrDefault(row => row.Key == selectedBefore.Key && row.RawValue == selectedBefore.RawValue && row.Executable == selectedBefore.Executable) ?? throw new IOException("RegistrySelectionChanged");
-                    var observed = DeepRegistry.Discover(baseline.App, stop.Token).FirstOrDefault(row => row.Key == before.Key && row.Executable == before.Executable && row.Fingerprint == before.Fingerprint);
+                    var observed = DeepRegistry.Reobserve(baseline.App, before, stop.Token);
                     var eligible = before.DeepKey.Length > 0 ? DeepRegistry.Eligible(before, observed, baseline, true, true) : observed is not null && before.Fingerprint == observed.Fingerprint && Nexalyt.Desktop.UninstallRegistry.MissingExecutable(before.Executable);
                     if (!eligible) { throw new IOException("RegistryEvidenceChanged"); }
                     var fresh = new RegistryResidue(before, true, selected.Reason);

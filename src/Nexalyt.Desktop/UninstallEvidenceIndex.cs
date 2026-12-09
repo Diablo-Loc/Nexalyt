@@ -118,6 +118,25 @@ internal sealed class UninstallEvidenceIndex : IReadOnlyList<StorageEntry>, ILis
             }
         }
     }
+    internal void SelectQuery(IReadOnlyList<int> ordinals, string? scope, bool selected, CancellationToken token)
+    {
+        lock (_gate)
+        {
+            EnableBulkSelection(); if (_invalid) { throw new IOException("UninstallIndexUnverified"); }
+            using var reader = new Reader(Receipt); using var pacer = new StorageWorkPacer();
+            var bits = new BitArray(_bulk!); var count = _bulkCount; var bytes = _bulkBytes; var seen = 0;
+            foreach (var ordinal in ordinals)
+            {
+                token.ThrowIfCancellationRequested();
+                ArgumentOutOfRangeException.ThrowIfNegative(ordinal); ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(ordinal, Count);
+                var row = Read(reader.Data, Receipt, Offset(reader.Order, ordinal), ordinal);
+                if (row.Removable && (scope is null || UninstallAnalysis.Within(row.Path, scope)) && bits[ordinal] != selected)
+                { bits[ordinal] = selected; count += selected ? 1 : -1; bytes = checked(bytes + (selected ? row.Bytes : -row.Bytes)); }
+                if (++seen % 128 == 0) { pacer.YieldAsync(token).AsTask().GetAwaiter().GetResult(); }
+            }
+            token.ThrowIfCancellationRequested(); _bulk = bits; _bulkCount = count; _bulkBytes = bytes; _cache.Clear(); _selectionMixed = true;
+        }
+    }
     // Immutable selected ordinals, authenticated rows read lazily; no million-row UI allocation.
     private sealed class SelectionSnapshot(UninstallEvidenceIndex source, int[] ordinals) : IReadOnlyList<StorageEntry>
     {
@@ -230,6 +249,42 @@ internal sealed class UninstallEvidenceIndex : IReadOnlyList<StorageEntry>, ILis
             var rows = new List<StorageEntry>(take);
             for (var i = skip; i < Count && rows.Count < take; i++)
             { token.ThrowIfCancellationRequested(); rows.Add(Materialize(i, Read(reader.Data, Receipt, Offset(reader.Order, i), i))); }
+            return rows.ToArray();
+        }
+    }
+    internal static string QueryFilter(string filter) => filter switch { "Có thể dọn" or "Removable" => "Removable", "Giữ lại" or "Protected" => "Protected", "Đã chọn" or "Selected" => "Selected", _ => "All" };
+    internal static bool MatchesQuery(string path, bool removable, bool selected, string search, string filter) =>
+        (search.Length == 0 || path.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
+        (QueryFilter(filter) switch { "Removable" => removable, "Protected" => !removable, "Selected" => selected, _ => true });
+    internal int[] QueryOrdinals(string search, string filter, CancellationToken token)
+    {
+        lock (_gate)
+        {
+            if (_invalid) { throw new IOException("UninstallIndexUnverified"); }
+            using var reader = new Reader(Receipt); using var pacer = new StorageWorkPacer(); var result = new List<int>();
+            for (var i = 0; i < Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var row = Read(reader.Data, Receipt, Offset(reader.Order, i), i);
+                if (MatchesQuery(row.Path, row.Removable, _bulk?[i] == true || _selected.ContainsKey(i), search, filter)) { result.Add(i); }
+                if (i % 128 == 0) { pacer.YieldAsync(token).AsTask().GetAwaiter().GetResult(); }
+            }
+            return result.ToArray(); // Metadata positions only; no full row collection in WPF.
+        }
+    }
+    internal StorageEntry[] ReadQueryPage(IReadOnlyList<int> ordinals, int skip, int take, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(skip); ArgumentOutOfRangeException.ThrowIfNegative(take); ArgumentOutOfRangeException.ThrowIfGreaterThan(take, 200);
+        lock (_gate)
+        {
+            if (_invalid) { throw new IOException("UninstallIndexUnverified"); }
+            using var reader = new Reader(Receipt); var rows = new List<StorageEntry>(take);
+            for (var i = skip; i < ordinals.Count && rows.Count < take; i++)
+            {
+                token.ThrowIfCancellationRequested(); var ordinal = ordinals[i];
+                ArgumentOutOfRangeException.ThrowIfNegative(ordinal); ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(ordinal, Count);
+                rows.Add(Materialize(ordinal, Read(reader.Data, Receipt, Offset(reader.Order, ordinal), ordinal)));
+            }
             return rows.ToArray();
         }
     }

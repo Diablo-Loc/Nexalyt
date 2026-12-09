@@ -132,8 +132,8 @@ internal static class UninstallAnalysis
         }
         return matches;
     }
-    internal static Task<UninstallBaseline> PrepareAsync(InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null, IReadOnlyList<string>? dataRoots = null) =>
-        PrepareCoreAsync(UninstallStore.IsStore(app) ? [] : DeepRegistry.Discover(app, token), app, inventory, token, progress, dataRoots, UninstallEvidenceIndex.DefaultRoot);
+    internal static Task<UninstallBaseline> PrepareAsync(InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null, IReadOnlyList<string>? dataRoots = null, IProgress<string>? registryProgress = null) =>
+        PrepareCoreAsync(UninstallStore.IsStore(app) ? [] : DeepRegistry.Discover(app, token, registryProgress), app, inventory, token, progress, dataRoots, UninstallEvidenceIndex.DefaultRoot);
     // Supplied registry evidence keeps owned fixtures independent from host application inventory.
     internal static async Task<UninstallBaseline> PrepareCoreAsync(IReadOnlyList<AppRegistration> registrations, InstalledApplication app, IReadOnlyList<InstalledApplication> inventory, CancellationToken token, IProgress<StorageScanProgress>? progress = null, IReadOnlyList<string>? dataRoots = null, string? evidenceRoot = null)
     {
@@ -196,16 +196,16 @@ internal static class UninstallAnalysis
         }
         token.ThrowIfCancellationRequested();
         var candidates = after?.Files ?? [];
-        var live = !baseline.Registrations.Any(r => r.DeepKey.Length > 0 || r.Executable.Length > 0) ? Array.Empty<AppRegistration>() : DeepRegistry.Discover(app, token);
         var registrationRows = baseline.Registrations.Where(r => r.DeepKey.Length > 0 || r.Executable.Length > 0).Select(r =>
         {
-            var current = live.FirstOrDefault(n => n.Key == r.Key && n.Executable == r.Executable && n.Fingerprint == r.Fingerprint);
+            var observedNow = DeepRegistry.Reobserve(app, r, token);
+            var current = observedNow?.Fingerprint == r.Fingerprint ? observedNow : null;
             var observed = lookup?.Matches(r.Executable) ?? baseline.Before?.Files.Any(f => f.Path.Equals(r.Executable, StringComparison.OrdinalIgnoreCase)) == true;
             var eligible = r.DeepKey.Length > 0 ? DeepRegistry.Eligible(r, current, baseline, missing, exclusive) : missing && exclusive && observed && current is not null && r.Hive == RegistryHive.CurrentUser && UninstallRegistry.ValidName(r.Name) && UninstallRegistry.MissingExecutable(r.Executable);
             return new RegistryResidue(r, eligible, eligible ? "Giá trị khớp đường dẫn cài đặt đã ghi nhận; khóa/giá trị không đổi, ứng dụng không còn đăng ký. Chỉ dọn đúng giá trị; có bản khôi phục. HKLM cần UAC." : "Chỉ xem: chưa đủ bằng chứng, executable còn tồn tại/không đọc được, khóa đã đổi hoặc phạm vi dùng chung/hệ thống. Không xóa khóa/cây Registry.");
         }).ToArray(); var status = !CompleteFor(app, apps) ? "Kiểm kê ứng dụng chưa đầy đủ; chưa xác minh gỡ." : missing ? "Không còn mục đăng ký cũ trong các nguồn đã đọc; chưa chứng minh đã gỡ sạch." : "Ứng dụng vẫn còn mục đăng ký; có thể chưa gỡ, đã hủy hoặc đăng ký còn sót. Không tự xóa Registry.";
         return new(missing, CompleteFor(app, apps), exclusive, after, candidates, registrationRows,
-            status + $" Đã đối chiếu {candidates.Count:N0} tệp đã đọc, không lấy mẫu theo dung lượng; {(after?.Partial == true ? "có vùng chưa đọc được" : "hết phạm vi đã quét")}. Thư mục chỉ xem; Registry có phạm vi chọn riêng. Không có tệp bị xóa.");
+            status + $" Đã đối chiếu {candidates.Count:N0} tệp đã đọc, không lấy mẫu theo dung lượng; {(after?.Partial == true ? "có vùng chưa đọc được" : "hết phạm vi đã quét")}. Chọn nhánh thư mục để chọn các tệp đủ bằng chứng bên trong; chưa xóa thư mục rỗng. Registry có phạm vi chọn riêng. Không có tệp bị xóa.");
     }
 }
 

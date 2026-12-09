@@ -77,7 +77,10 @@ public partial class UninstallerView : UserControl
         UninstallerViewTable1.Columns[1].Visibility = grid.ActualWidth < 850 ? Visibility.Collapsed : Visibility.Visible;
         UninstallerViewTable1.Columns[2].Visibility = grid.ActualWidth < 500 ? Visibility.Collapsed : Visibility.Visible;
 
-        _compactWizard = grid.ActualHeight < 440;
+        _compactWizard = grid.ActualHeight < 520;
+        ResidueQueryTools.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
+        CompactResidueFilterButton.Visibility = _compactWizard ? Visibility.Visible : Visibility.Collapsed;
+        ResiduePageJump.Visibility = grid.ActualWidth < 690 ? Visibility.Collapsed : Visibility.Visible;
         WizardFrame.Padding = new Thickness(_compactWizard ? 10 : 20);
         WizardFrame.Margin = new Thickness(_compactWizard ? 0 : 8);
                 WizardBanner.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
@@ -292,24 +295,48 @@ public partial class UninstallerView : UserControl
     }
     private void ResidueSelected(object sender, RoutedPropertyChangedEventArgs<object> args)
     { if (args.NewValue is UninstallResidueNode node) { ResiduePath.Text = node.Path + "\n" + node.Reason; } }
+    private void ToggleResidueFilter(object sender, RoutedEventArgs args) => ResidueFilterPopup.IsOpen = !ResidueFilterPopup.IsOpen;
+    private async void ResiduePageKey(object sender, System.Windows.Input.KeyEventArgs args)
+    {
+        if (args.Key != System.Windows.Input.Key.Enter || !InteractionAdmission) { return; }
+        args.Handled = true; await _model.JumpUninstallFilePageAsync();
+    }
+    private static ScrollViewer? ResidueScroll(System.Windows.DependencyObject node)
+    {
+        if (node is ScrollViewer scroll) { return scroll; }
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+        { if (ResidueScroll(System.Windows.Media.VisualTreeHelper.GetChild(node, i)) is { } found) { return found; } }
+        return null;
+    }
     private async void SelectResidueNode(object sender, RoutedEventArgs args)
     {
         if (!InteractionAdmission || sender is not CheckBox { DataContext: UninstallResidueNode node } box || !_model.CanManage) { return; }
         args.Handled = true; var select = box.IsChecked == true;
         if (_wizardStep == 1) { _model.SelectUninstallRegistryScope(node, select); }
-        else if (_wizardStep == 2) { await _model.SelectUninstallFileScopeAsync(node.Path, select); }
+        else if (_wizardStep == 2 && _model.CanEditUninstallResidues)
+        {
+            var offset = ResidueScroll(UninstallerViewTable2)?.VerticalOffset ?? 0;
+            var page = _model.UninstallFilePageInput; var search = _model.UninstallResidueSearch; var filter = _model.UninstallResidueFilter;
+            if (node.File is { CanSelect: true } file) { file.Selected = select; await _model.RefreshUninstallResidueSelectionAsync(); }
+            else { await _model.SelectUninstallFileScopeAsync(node.Path, select); }
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (IsLoaded && page == _model.UninstallFilePageInput && search == _model.UninstallResidueSearch && filter == _model.UninstallResidueFilter)
+                { ResidueScroll(UninstallerViewTable2)?.ScrollToVerticalOffset(offset); }
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
     }
     private void SelectAllRegistry(object sender, RoutedEventArgs args) { if (InteractionAdmission) { _model.SelectUninstallRegistryScope(null, true); } }
     private void ClearRegistrySelection(object sender, RoutedEventArgs args) => _model.SelectUninstallRegistryScope(null, false);
     private async void SelectAllFiles(object sender, RoutedEventArgs args) { if (InteractionAdmission) { await _model.SelectUninstallFileScopeAsync(null, true); } }
-    private async void ClearFileSelection(object sender, RoutedEventArgs args) => await _model.SelectUninstallFileScopeAsync(null, false);
+    private async void ClearFileSelection(object sender, RoutedEventArgs args) => await _model.SelectUninstallFileScopeAsync(null, false, respectFilter: false);
     private async void PreviewBatch(object sender, RoutedEventArgs args)
     {
         if (!InteractionAdmission) { return; }
         var plan = await _model.PreviewUninstallFileBatchAsync(); if (plan is null || !InteractionAdmission) { return; }
         var roots = UninstallAnalysis.EvidenceRoots(plan.Baseline.App, plan.Baseline.DataRoots);
         var text = $"{plan.Files.Count:N0} tệp đã chọn · {MaintenanceInspection.Size(plan.Bytes)} nội dung\n\nPhạm vi:\n" + string.Join("\n", roots) +
-            "\n\nCác tệp đầu trong lựa chọn:\n" + string.Join("\n", plan.Files.Take(100).Select(row => System.IO.Path.GetFileName(row.Path) + " · " + row.Size + "\n" + row.Path)) +
+            "\n\nLựa chọn giữ cả các mục đã đánh dấu đang ẩn bởi bộ lọc. Bộ lọc chỉ thay đổi phần hiển thị.\n\nCác tệp đầu trong lựa chọn:\n" + string.Join("\n", plan.Files.Take(100).Select(row => System.IO.Path.GetFileName(row.Path) + " · " + row.Size + "\n" + row.Path)) +
             (plan.Files.Count > 100 ? $"\n… và {plan.Files.Count - 100:N0} tệp khác đã chọn trong cây." : "") +
             "\n\nLưu và kiểm chứng bản sao trước khi xóa từng tệp. Kho bản sao tối đa 4 GiB, giữ trống ít nhất 256 MiB. Không sao lưu được, tệp đổi/đang dùng, thiếu quyền hoặc nguồn không còn khớp thì giữ lại/dừng. Dữ liệu có thể gồm thiết lập cá nhân. Chọn thư mục áp dụng cho các tệp đủ bằng chứng bên trong; không xóa đệ quy thư mục, khóa Registry hay mục giữ lại. Khôi phục tệp có điều kiện; không cài lại ứng dụng.";
         if (ConfirmWorkspace("Sao lưu và dọn phần dư đã chọn?", text, () => InteractionAdmission && _model.CanUninstallSelectedFiles))

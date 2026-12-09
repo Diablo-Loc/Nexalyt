@@ -1,5 +1,38 @@
 # Nexalyt — current progress
 
+## Uninstaller discovery and navigation — increment 2 · 09/12/2026
+
+Read-only Registry discovery now retains its queue between short pages, uses all
+8 levels already allowed by policy and reports progress/incomplete coverage.
+Production bounds remain explicit:448 candidates plus gaps,100000 visited keys or
+30 seconds between pages. Protected branches remain excluded. Cleanup reobserves
+the exact baseline leaf, never adopts newly discovered targets.
+
+Post-uninstall files now support whole-index search, eligible/protected/selected
+filters, cached ordinal paging and page jump; only100 rows populate each page.
+Cancelled/superseded queries cannot publish stale results. Select All and branch
+selection intersect the active filter across all matching pages. Hidden earlier
+selections remain selected and are disclosed before cleanup; Clear clears all.
+Tree collapse/focus and same-page scroll survive selection refresh. Compact frames
+use a filter popup and preserve the tree/actions.
+
+Focused121/121 passed, zero skipped. Fixtures cover8321 supplied Registry nodes /
+8192 candidates (queue mechanics, not a wider production cap), exact owned-HKCU
+reobservation,5002 encrypted file rows,251-row query/page/tree state and WPF frames.
+Full-gate results are recorded in artifacts/uninstaller-discovery-query-20261209.
+No computer use, real app uninstall, user-data cleanup, Windows setting change,
+installer update, push or release. Installed product remains rc.25.
+
+Final ReleaseReview recheck passed1648/1648, zero failed/skipped; build zero
+warnings/errors,21 website assets and27 packaging regressions passed. Initial
+full execution had two known worker lifecycle timing failures (1646/1648); both
+passed isolated2/2, then the unchanged full gate passed. Failed/recheck evidence
+is preserved. ExplicitOwnedInactivePlanRoundtrip remains outside Safe scope.
+
+U4 is improved within bounded supported Registry discovery; U6 navigation is
+implemented. U5 broader ownership/empty-folder cleanup and U7 fresh installed
+MSI/Store/admin trials remain open. Not ready for Revo-equivalent closure.
+
 ## Uninstaller recovery corrections — increment 1 · 09/12/2026
 
 Owner authorized incremental remediation of the deep closeout audit. U1-U3 are

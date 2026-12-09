@@ -138,9 +138,11 @@ function Assert-NexalytNativeSource {
     # 08Dec approved Revo-style UI: background page reader <=200 rows; unchanged encrypted metadata, selection cap and deletion authority.
     # Store presentation: optional protected StartLayout names and Appx manifest PNG assets; bounded managed decoding only.
     # Raw package fields/flags still control every removal; decoration never grants authority. No new native binding.
+    # 09Dec read-only Registry continuation through existing allowed depth; exact-leaf recheck.
+    # Full-index ordinal queries and filter-intersected selection; unchanged deletion guards/imports.
     $repairStartupPins = @{
-        'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = '30FE354B3E13BDF5F2AF6D9AF1005FAC1BC4FF73BFA3D65368883FA48D911A20'
-        'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = '810F704A61666EC333ABCA0AEC18692CB659B1A1851C913BB892A5C34FCA2E69'
+        'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = '6EF761A6952D62651256D19C7C7626DFF2C3B0B2B549BB3AB65C1FECC02BEBEE'
+        'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = '0AF0F9F296324EF08A79C8D83F9EAEBA1746795B5E3AB41AFF1F7690F64DBB1A'
         'src/Nexalyt.Desktop/UninstallStore.cs' = '0AFE7E5863745C419AF0C9E19CAB084C16A72A7A38A5869C0E11AC39A77D128F'
         'tests/Nexalyt.Tests/UninstallStoreTests.cs' = '3458A30EA2E045D203BDBF7CB0D2527B314999F346EBEFAC453E08F7557888E2'
         'src/Nexalyt.Desktop/UninstallFileHelper.cs' = '216B67E54B29CCE70D0FAB73D56DCDB3BC70FABE97DECB2DD62AF2780290C8BE'
@@ -153,12 +155,12 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WindowsRefresh.cs' = '1C9EA46E3BAF0A51BC25CBFBFD69AD5D5B29900EA850BD6D7E525F544825B0B7'
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'F5539DC825EFD49E5DA15324ADC12B9FC8EB26E026031A32BD59558592117DCE'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
-        'src/Nexalyt.Desktop/DeepRegistry.cs' = 'FBEEDE4093F2494F8E8CDB2C7C42DA6BF8516BBA9C15B2B2E4F61F94564F3B56'
+        'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
         # Revo-style selected residue workspace: immutable ordinal selection, per-batch revalidation/backups; no added native imports.
-        'src/Nexalyt.Desktop/UninstallResidueWorkspace.cs' = '656E27015B0A1587174E6391EC8910ECE0854C640CFF9E872A411B938A4592F1'
+        'src/Nexalyt.Desktop/UninstallResidueWorkspace.cs' = '262A3E299F77D0490BF089317278A49A3F57E7EE7A7DB93BC4DDD477D8AC89EC'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         # Store checkpoint audit: display labels ignored only; canonical identity/version/location unchanged.
-        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '9D423A6322A281F559D3B96F5D6B58A29D4F2C2B6B155935FF64418451F65801'
+        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = '16D18A3DD4FBC3E1E102F62DB147F498242E3E629C0FCD0552EF650FECFD71A6'
         'src/Nexalyt.Desktop/WindowsRepair.cs' = '6191A56F701220343768030B2404337B8DF7B823392370F8AA15EC00F1FF048C'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'C59B4EBF86689C9364B970A0801BCB86BE493D323518D464944B62712251D6D9'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
