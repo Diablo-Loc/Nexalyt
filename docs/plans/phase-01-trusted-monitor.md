@@ -39,8 +39,17 @@ Final backend/UI source passed 1638/1638 Safe cases, zero failed/skipped, with
 build zero warnings/errors, 466-source/native preflight and website/packaging gates.
 The first full run had two existing worker lifecycle timing failures; the same two
 passed isolated (2/2) and the complete unchanged suite passed on recheck. Failed
-and recheck receipts are retained, not suppressed. Local installed update remains
-pending. Evidence: artifacts/uninstaller-revo-workspace-20261209. No real application
+and recheck receipts are retained, not suppressed. Installed rc.25 from source
+3c6297273ef678ee9bac31430bc5bb8e0c3dd146; all 520 manifest files match. Installed
+UI resumed the existing Owned Trial checkpoint and scanned 5,010 files. Empty
+Registry coverage was explicit; Select All selected 5,009 eligible files across
+51 pages. The 12.1MiB confirmation was opened then cancelled; all were deselected.
+Independent readback retained 5,010 files and the original 76B owned-residue.dat
+(SHA256 9218FDDA571D42E717DDA8E21E2AFF21564BB68480FD3DE027B7BD0564B01E92).
+No new vendor uninstall or UI cleanup was executed in this installed pass. Support
+prompts belonged to earlier versions (through rc.16), not new rc.25 faults. App
+left open on the trial residue tree with Live paused. Evidence:
+artifacts/uninstaller-revo-workspace-20261209. No real application
 uninstalled or Windows setting changed. Local feature checkpoint; no push/tag/release.
 
 ## Full Win32 residue evidence · 08/12/2026
