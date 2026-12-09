@@ -1,5 +1,45 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Uninstaller deep closeout audit · 09/12/2026
+
+Conclusion: NOT ready to close against the requested Revo-like thorough-cleanup
+objective. Product rc.25 remains source 3c6297273ef678ee9bac31430bc5bb8e0c3dd146;
+this pass audits rather than changes the cleanup engine. Fresh full Safe execution
+passed 1638/1638, zero failed/skipped, after an initial restricted-context run was
+interrupted for denied fixture Registry/DPAPI access. That failed log is preserved.
+The explicit real Power Plan mutation case is outside this safe scope, not silently
+skipped. Doctor and reviewed 466-source/native preflight passed.
+
+Blocking recovery findings: (U1) owned 69-journal/8349-record metadata probe
+reproduced JournalRecordReadQuota at8192; bulk payload capacity16384 therefore does
+not imply complete recovery enumeration. Probe fixtures were removed; no app file
+was deleted. (U2) Registry recoveries derive from the truncated100-row display
+History, so older pending receipts disappear from the UI. Both need dedicated,
+complete verified recovery enumeration, separate from recent history.
+
+Other source findings: (U3) administrative execution drops preview-skipped rows
+from returned totals; batch orchestration ignores Cancelled/Blocked terminal states
+unless failure/journal rejection is also reported. (U4) Registry scan is globally
+6000keys/3s/200candidates, depth4, no continuation, path-valued supported leaves only.
+(U5) selected app data roots remain explicit; empty directories/Registry parent keys
+are retained, no general ownership trace discovery, and no final automatic read-only
+rescan after file cleanup to offer newly eligible Registry residues. These are real
+differences from the requested product objective, not proof of complete cleanup.
+
+(U6) UI inventory briefly reports no matches while still loading; residue navigation
+is100files/page with no search/filter/jump and re-creates expanded folder nodes;
+fixed-width popup/coverage text and older folders-view-only wording need alignment.
+Installed read-only trial resumed5010files/51pages with87Registry coverage gaps;
+single-file selection survived moving to page2, then all were deselected. Live paused.
+(U7) no fresh installed MSI/Store uninstall or elevated file cleanup was performed;
+safe fixtures are not evidence for these host paths. No real application uninstalled,
+real user data cleaned, Windows setting changed, push, merge or release.
+
+Evidence and prioritized recommendations: artifacts/uninstaller-closeout-audit-20261209/audit.json,
+full-safe-account.trx, journal-scale-probe.json. Fix U1-U3 before closing current v1;
+resolve the agreed ownership/coverage/final-verification scope before claiming
+Revo-like thoroughness. Preserve protections rather than broad delete-by-name rules.
+
 ## Revo-style residue workspace · 09/12/2026
 
 Owner approved the five UI fixes and folder/key selection flow from supplied Revo
