@@ -1,5 +1,39 @@
 # Nexalyt — current progress
 
+## Installed rc.28 owned qualification — supported uninstall scope verified · 10/12/2026
+
+Installed1.0.1-rc.28 from source3e846666cc283ffc7b6f86fc793bc36754995817,
+DLL SHA256 A9063EDD577DB685901AE452C989D1B0DE02B977CE080FD60A779908E4173423.
+All10 replacement entries independently match the reviewed update plan. The owner
+confirmed the fresh owned MSI removal dialog. Production launch removed only MSI
+{91AC3065-A15C-4CA8-B030-12AE3208B344}; all four uninstall Registry views and its
+installed payload were independently checked absent after the trial.
+
+The installed model preview and batch executor deleted exactly2 selected owned
+files and4 empty ancestor directories. Both unselected controls stayed intact.
+All6 file/directory receipts restored parent-before-child using ordinary and
+administrative production helpers; file hashes match originals, captured directory
+owner/DACL/control flags read back exactly before mapping, and no pending receipt
+for the fresh fixture remained. Independent post-run content/hash checks confirm
+both restored payloads and controls.0 installed processes remain; no process was
+killed. No Live/hardware measurement, real app removal, real-data deletion, existing
+object ACL repair or Windows setting change was performed. No computer use needed.
+
+Final source gate1657/1657 passed, zero failed/skipped, build0warnings/0errors,
+21 website assets and27 packaging checks. Source import review/owner approval,
+failed initial test setup, full TRX, MSI logs, installed update/rollback backup and
+actual result are preserved under artifacts/uninstaller-new-directory-acl-20261210.
+
+Ready to close the supported Win32/MSI selected-residue workflow (including empty
+selected-file ancestors, scoped Registry values, backups and conditional restore).
+This is not a claim of all-app/Revo parity or complete removal of every residue:
+Store actual removal remains explicitly deferred until a trusted signed owned
+package is available; no install tracing/general COM/service/task residue deletion,
+no inferred cleanup of empty siblings without selected baseline-backed files, no
+app reinstall/absolute rollback guarantee. Wider product/HR12/release gates remain
+separate. Earlier failed fixture receipts/partial directories are retained unchanged,
+not silently repaired or deleted. No merge, push or release acceptance is implied.
+
 ## Owner-approved new-directory ACL recovery · 10/12/2026
 
 Owner explicitly approved the previously recorded SetSecurityInfo proposal only for
