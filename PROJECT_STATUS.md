@@ -1,5 +1,42 @@
 # Nexalyt — current progress
 
+## rc.33 installed observation: closeout remains conditional · 10/12/2026
+
+Installed1.0.1-rc.33 from clean7428382adefc42351453015600ab44bcc14c4ca3;
+all520manifest hashes verified. UI SHA256
+61ABBF8C334B691225AE9CA98B62462EF3327E533C2E3639070DF94C19C79A1A.
+Exact10UI/manifest update, backup under Program Files/Nexalyt/update-backups/
+services-audit-rc33-20261210; collectors/sensors/runtime/driver unchanged. Previous
+rc.32 closed normally by its X, process exit confirmed, no forced kill.
+
+Actual opening found a new Live interruption BEFORE entering Services:
+RequestExchange / DeadlineExceeded / WorkerStage Publish, Sensors NotStarted,
+ResourceGuard null, no deployment-failure code. Root cause not established; not
+attributed to the services changes or claimed fixed. Error report inspected
+locally and declined without sending, sanitized incident retained under
+artifacts/services-audit-rc33-20261210/live-incident.json. No Live restart/retry,
+deadline/guard relaxation or module mutation performed. This runtime finding
+prevents unconditional app closeout despite1706passing automated tests.
+
+Services UI still operated:329read +13unread rows; selected existing ACC Service
+only, observed enabled Stop/Restart and absent unsupported Pause/Continue. Window
+maximized using its own UI after the report dialog. Tasks continuation actually
+progressed8 ->57 ->121 ->176, completed with0unread rows and disabled Continue.
+Crucially, the real eligible filter returned0tasks. Existing action/account/path/
+state guards therefore leave this machine's Tasks view read-only; fixture support
+is not evidence that actual useful third-party targets are enabled. Review and
+classify these exclusions before a scoped eligibility expansion and installed
+owned-task qualification; do not blanket-unlock Windows/security tasks.
+
+Left rc.33 open on Services with ACC selected and Live failure banner visible.
+Zero service/task operations and zero Google/report submission. Full current
+feature map, fixes, evidence and honest limitations are in
+artifacts/services-final-audit-20261210/audit.json. Priority: investigate Live
+failure, then useful target-specific task eligibility plus owned runtime matrix;
+verified signer/resource attribution is subsequent depth. UI/code fixture work
+can be accepted separately; no100percent/unconditional functional closeout.
+
+
 ## Services & Tasks final audit and clearer controls · 10/12/2026
 
 Owner requested fixing confusing Stop/Pause controls and auditing the complete
