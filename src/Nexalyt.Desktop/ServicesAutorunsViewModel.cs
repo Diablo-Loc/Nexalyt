@@ -74,11 +74,11 @@ internal sealed partial class MaintenanceViewModel
         await ReadServicePageCoreAsync((cursor, token) => ServiceCatalog.ReadPage(token, cursor), false);
         await RefreshServiceHistoryAsync();
     }
-    internal async Task ReadServicePageCoreAsync(Func<string?, CancellationToken, AdministrationPage<ServiceItem>> read, bool reset)
+    internal async Task ReadServicePageCoreAsync(Func<string?, CancellationToken, AdministrationPage<ServiceItem>> read, bool reset, CancellationToken token = default)
     {
         if (!CanManage) { return; }
         var selected = _serviceSelected;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; _servicesFresh = false; _serviceSelected = null; ServiceRecovery = null; SetBusy(true); ServiceStatus = "Đang đọc SCM cục bộ · tối đa 8 giây/1.500 mục…"; ServiceNotify();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, token); _scan = stop; _servicesFresh = false; _serviceSelected = null; ServiceRecovery = null; SetBusy(true); ServiceStatus = "Đang đọc SCM cục bộ · tối đa 8 giây/1.500 mục…"; ServiceNotify();
         try
         {
             var work = Task.Run(() => read(reset ? null : _serviceCursor, stop.Token)); _active = work; var page = await work;

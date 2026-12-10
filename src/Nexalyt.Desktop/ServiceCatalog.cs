@@ -301,6 +301,7 @@ internal static class ServiceCatalog
     }
     internal static bool CanRestore(ServiceItem item, ServiceReceipt receipt)
     {
+        if (item.Name != receipt.Before?.Name) { return false; }
         try { Match(item, receipt, true); return true; }
         catch (IOException) { return false; }
     }

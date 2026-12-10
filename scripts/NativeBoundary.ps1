@@ -116,8 +116,8 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'CA75ECFC026166EFD6465913CCDBCD455A44D4DB9896E5192B25494597FD0D5F'
-        'src/Nexalyt.Desktop/ScheduledTasks.cs' = '61FCAB0159DFE305BE52E2418E21F124668AD9D558A1D48EA9166D7DA4B99EE7'
-        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '04A55D3894CD9C36993CA9AE1A259A749D0DF5E90B38EAC42872D37E5465F88F'
+        'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'D272C75E3133CF36D1D149DE7FCCF00295E817232DB51228616F370DC5511D07'
+        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '0AF07F820D8C809D62B82362BF5670ABCF1E72867B2793A8DE08A052DAC7DE87'
         'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = 'B3F548C62FF49C82BF9E38EB033D4083D77D0D7ACF07E55695D205D2851C894A'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
         'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = 'C026B97228AC67870D52528841DD8499A6543D1672D092A432A762FCE4E66E4E'
@@ -319,12 +319,27 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/GamingLabView.xaml.cs',
         'src/Nexalyt.Desktop/GamingLabViewModel.cs'
     )
+    # Owner10Dec requests a consented Services/Tasks adviser. Projection and UI are
+    # exact reviewed: local read-only inventory, optional needs/basic machine data,
+    # 12 rows/24KiB per batch, explicit full-scope send, no retry/tools/apply binding.
+    # Strict JSON mapping, clarification scoped to one row, stale-row refusal.
+    # Existing Google transport only; no actual key/data request was exercised.
+    $administrationAdvicePins = @{
+        'src/Nexalyt.Desktop/AdministrationGemini.cs' = '0075546481CF8D0B2438CA253D461B7012A4114316D0FBD4A15F4A5FC37F7F5B'
+        'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = 'BC87C6F733A9A68B608315787AC502E77CF57735BAB305E1D8173076B890432E'
+        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '81AB9A13CDB94467FDA87627B6957F47FE87E6A7495D46823C0E0A95A96E5B88'
+    }
+    if ($administrationAdvicePins.ContainsKey($RelativePath)) {
+        $canonical = $Content.Replace("`r`n", "`n")
+        $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical)))
+        if ($digest -cne $administrationAdvicePins[$RelativePath]) { throw 'Administration AI scope drift: review projected data, consent, batch bounds, fixed endpoint and absence of effects.' }
+    }
     # Optional Gaming Lab/Diagnostics query: fixed Google endpoint, explicit send, bounded selected evidence; no disk or process access.
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        # Phase06: response language follows user settings on explicit Send only; endpoint, consent, bounds, evidence and redaction unchanged.
-        if ($geminiHash -cne 'DDD22D0F26FF3388339E35017FF410C626D8E80CB6DCD966F5B16B2F07C6E307') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # Owner10Dec: same fixed Google host/headers/no redirects, 32KiB wire response and60s per request; administration schema4096tokens/16000chars only, existing chat defaults retained.
+        if ($geminiHash -cne 'F590822893AA31B28CCF14893349A7B40D7F75C828856CA8D62E524EE9125F3F') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

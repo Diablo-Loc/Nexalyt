@@ -1,5 +1,70 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Services & Tasks Gemini adviser · 10/12/2026
+
+Owner requested a professional needs-aware adviser, then clarified that the main
+tab UX must remain simple and Gemini must use an in-app floating panel like the
+other assistants. Existing table/detail layout is retained, with one Gemini
+entry. The430-DIP panel overlays the right side; no external window, modal
+workflow or separate administration screen. Advanced scope/model/data preview
+and optional needs are collapsed. Send/Stop/Close stay outside the content
+scroll area. Supplied offscreen WPF tests cover425x317,680x480,1100x700 frames
+and96/144/192-DPI rasterization; this is not real monitor/DPI/Computer Use proof.
+
+Read-only full inventory follows both existing service/task continuation cursors,
+with explicit partial/gap status, cancellation, stalled-cursor rejection and a
+256-page development bound. Existing 8-second cooperative page budgets remain;
+synchronous Windows calls are not hard-cancellable. No service/task is created,
+run, stopped or reconfigured by opening the adviser. If a key is missing, opening
+shows the existing settings route and does not run a new inventory or network call.
+
+After consent, projected inventory is sent to the existing fixed Google
+GenerateContent endpoint.12 rows/24KiB per request; whole approved scope is
+processed sequentially, without automatic retry. UI discloses count/request
+count and possible API quota/cost. Each request retains60s and32KiB wire-response
+bounds; structured administration output has4096-token/16000-character caps.
+Existing Gaming/Diagnostics defaults remain. No SDK/dependency/native import,
+web grounding, tools, arbitrary endpoint or command channel was added.
+
+Projection includes names, service publisher metadata (explicitly not a verified
+signature), status/mode, trigger summary/counts, up to16 named dependency and
+reverse-dependency relationships with full counts, local policy and optional
+user needs. Optional basic machine context is only Windows version, architecture
+and logical CPU count. No raw executable/arguments/principal/SID/task XML/journal,
+per-process data or keys in the request body. Pattern/user-name redaction reduces
+accidental disclosure but is not a guarantee against secrets in arbitrary names
+or free text; the exact projected payload is viewable before sending.
+
+AI JSON is validated independently of the remote schema: review/id/cardinality,
+no duplicate/unknown fields or items, finite enums/length, and local protected
+boundaries. Unsupported changes become keep/unknown. AI has no operation receipt
+or executor access; selecting a result only selects the original current row,
+without choosing a new startup mode. Actual actions keep preview, confirmation,
+journal, UAC and exact-state guards. Changed/stale inventory cannot authorize an
+action from a result. Local advice remains independent of Gemini and usable offline.
+
+If needs are unknown, Gemini may ask one short item-specific question. A pending
+question forces unknown advice; a labelled Send reply click sends only that one
+projected target plus the answer, not the entire prior inventory. It cannot grant
+an exception to guards. If later batches fail/cancel, already validated results
+are retained; continuing requires new consent and sends only remaining targets.
+No unseen continuation or automatic retry is performed. Conversations/results
+stay in this view's RAM, not an added transcript store.
+
+Focused tests90/90 passed,0 failed/skipped; build0 warnings/errors. Evidence:
+artifacts/services-tasks-gemini-20261210. Full ReleaseReview gate passed1696/1696 tests,0 failed/skipped;21 website checks and27 packaging checks also passed.
+No actual key read/exposure, Google request with machine data, Computer Use,
+installed app update, UAC or Windows mutation trial was performed by this work.
+The adviser does not measure per-service CPU/RAM, prove lag causality or guarantee
+safe/performance-optimal recommendations. Model accuracy and the revised installed
+helper/runtime paths still need real scoped qualification. Delayed-auto config,
+protected Windows/security/driver/shared-process and unsupported task actions
+retain their existing boundaries; this is not a100% runtime/product acceptance.
+
+Google API reference consulted10Dec:
+https://aistudio.google.com/api-reference/generate-content
+https://aistudio.google.com/docs/structured-output
+
 ## Services & Tasks backend follow-through · 10/12/2026
 
 Owner accepted the refined UI and requested deeper backend work with guards,

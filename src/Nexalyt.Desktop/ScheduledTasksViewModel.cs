@@ -39,11 +39,11 @@ internal sealed partial class MaintenanceViewModel
         if (!CanContinueTasks) { return; }
         await ReadTaskPageCoreAsync((cursor, token) => ScheduledTasks.ReadPage(token, cursor), false); await RefreshTaskHistoryAsync();
     }
-    internal async Task ReadTaskPageCoreAsync(Func<string?, CancellationToken, AdministrationPage<ScheduledItem>> read, bool reset)
+    internal async Task ReadTaskPageCoreAsync(Func<string?, CancellationToken, AdministrationPage<ScheduledItem>> read, bool reset, CancellationToken token = default)
     {
         if (!CanManage) { return; }
         var selected = _taskSelected;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, token); _scan = stop;
         _tasksFresh = false; _taskSelected = null; TaskRecovery = null; SetBusy(true); ScheduledStatus = "Đang đọc Task Scheduler cục bộ…"; TaskNotify();
         try
         {

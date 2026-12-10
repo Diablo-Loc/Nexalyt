@@ -183,6 +183,7 @@ internal static class ScheduledTasks
     }
     internal static bool CanRestore(ScheduledItem item, TaskReceipt receipt)
     {
+        if (item.Path != receipt.Path) { return false; }
         try { Match(item, receipt, true); return true; }
         catch (IOException) { return false; }
     }

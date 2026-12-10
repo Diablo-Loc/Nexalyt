@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "purpose": "Reviewed source-only allowlist; no runtime authorization",
   "files": [
+    "tests/Nexalyt.Tests/AdministrationGeminiTests.cs",
+    "src/Nexalyt.Desktop/AdministrationGemini.cs",
+    "src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs",
     "src/Nexalyt.Desktop/UninstallEvidenceIndex.cs",
     "tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs",
     "src/Nexalyt.Desktop/UninstallStore.cs",

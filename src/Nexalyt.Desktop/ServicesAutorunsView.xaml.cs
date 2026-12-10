@@ -85,7 +85,7 @@ public partial class ServicesAutorunsView : UserControl
     private void ShowServiceProfile(object sender, RoutedEventArgs args) => ServiceProfilePopup.IsOpen = !ServiceProfilePopup.IsOpen;
     private void ShowServiceRecovery(object sender, RoutedEventArgs args) => ServiceRecoveryPopup.IsOpen = !ServiceRecoveryPopup.IsOpen;
     private void ShowTaskRecovery(object sender, RoutedEventArgs args) => TaskRecoveryPopup.IsOpen = !TaskRecoveryPopup.IsOpen;
-    internal ServicesAutorunsView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; Loaded += async (_, _) =>
+    internal ServicesAutorunsView(MaintenanceViewModel model) { InitializeComponent(); _model = model; DataContext = model; InitializeAdministrationAi(); Loaded += async (_, _) =>
         {
             _model.PropertyChanged -= AvailabilityChanged;
             _model.PropertyChanged += AvailabilityChanged;
