@@ -1,5 +1,48 @@
 # Nexalyt status
 
+## Approved refined Services & Tasks UI · 10/12/2026
+
+Owner selected the existing left-list/right-detail layout, refined styling and
+clear local-advice colors, responsive sizing and smooth large inventories. This
+turn changes source/UI and supplied fixtures only: no Computer Use, real SCM/task
+configuration, actual Windows settings, AI/network or native binding changes.
+Installed rc.30 remains unchanged; no local app update/activation was requested.
+
+Implemented both service/task table toolbars with180ms search binding delay,
+existing local filters, icon refresh and continuation. System identity sits below
+the display name; publisher/mode columns adapt to available width. Advice uses
+explicit labels plus vivid blue/amber/rose/purple/slate with a reason tooltip, not color
+alone or an automatic apply entitlement. Selected detail and row advice use the
+same local needs setting. Removed oversized decorative icon, redundant action
+badge and repeated policy messages; commands stay guarded and are not replaced
+by Windows Settings/Services/Scheduler navigation.
+
+Table keeps row+column virtualization, recycling and finite scroll viewports.
+Wide frames retain the resizable side pane; narrow frames stack it below. At the
+shortest frame, the detail becomes a title/action strip; startup-mode selection
+opens an in-app popup and still uses the original preview/confirmation executor.
+Both root/table size notifications update columns, including divider changes.
+Status text does not wrap into the bottom action row. Popup sizes are bounded by
+the view; help/advanced details remain expandable. Unknown/protected targets stay
+blocked by existing models/executors; presentation never grants authority.
+
+Owned supplied fixtures exercise10000 services and10000 tasks at425x317,680x480,
+1100x700,1440x900. Tests require at least one complete data row, fewer than100
+realized row containers, list/detail non-overlap, action bounds inside each frame,
+filter results and guarded local advice. Off-screen WPF PNGs are preserved under
+artifacts/services-ui-refined-20261210/render-*; large/small/service/task renders
+were inspected without computer use. Initial layout test passed weak geometry
+but render exposed a starved list; strengthened full-row check failed and is
+preserved. Final compact strip fixes this rather than relaxing the assertion.
+Final focused35/35 passed with the actual automatic root/table resize events; no manual layout-helper call in the test. Final exact-source Safe ReleaseReview PASSED1677/1677, zero failed/skipped, build0 warnings/errors,21website and27packaging checks. Fresh full-final.trx/full-final-gate.log and focused-color-final.trx are preserved.
+No interactive/multi-monitor/all-DPI or actual
+UAC/service/task mutation qualification is inferred from off-screen rendering.
+
+UI structure can be considered settled after the exact-source final gate, so
+further work can focus on backend breadth and actual installed helper qualification.
+This is not a100-percent tab/backend/Revo-style or universal safe-disable claim;
+Gemini remains deferred and delayed-start configuration has its documented guard.
+
 ## Services & Tasks backend upgrade; UI proposal pending · 10/12/2026
 
 Owner scope: implement the seven audit groups in code/supplied fixtures, local

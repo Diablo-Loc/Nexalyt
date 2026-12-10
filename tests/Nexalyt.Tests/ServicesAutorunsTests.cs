@@ -7,6 +7,69 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class ServicesAutorunsTests
 {
+    [STATestMethod]
+    [DoNotParallelize]
+    public void RefinedServicesAndTasksFitSmallFramesAndVirtualizeLargeSuppliedLists()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        var rows = Enumerable.Range(0, 10000).Select(i => Owned with { Name = "Owned" + i.ToString("D5", System.Globalization.CultureInfo.InvariantCulture), Display = "Owned service " + i.ToString("D5", System.Globalization.CultureInfo.InvariantCulture) }).ToArray();
+        rows[1] = rows[1] with { Publisher = "Microsoft Corporation" };
+        rows[2] = rows[2] with { Dependents = "OwnedWorker" };
+        rows[3] = rows[3] with { Name = "GoogleUpdaterService", Display = "Google Updater Service", Publisher = "Google LLC", Start = 2 };
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => rows));
+        ProductExperienceTests.PumpFixtureTask(model.ReadTasksCoreAsync(_ => rows.Select(row => new ScheduledItem("\\Owned\\" + row.Name, row.Display, true, 3, "Owned", "owned.exe", new('A', 64), true, "", "—", "—", 0)).ToArray()));
+        model.ServiceSelected = model.Services.Single(row => row.Name == "GoogleUpdaterService"); model.AutomaticApplicationUpdates = false; model.ScheduledSelected = model.ScheduledRows[0];
+        var view = new ServicesAutorunsView(model); var root = ConfigurationValidationTests.FindRoot();
+        foreach (var name in new[] { "Dashboard", "ExpertOptimization" })
+        { view.Resources.MergedDictionaries.Add((System.Windows.ResourceDictionary)System.Windows.Markup.XamlReader.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Nexalyt.Desktop/Themes/" + name + ".xaml")))); }
+        var sections = (System.Windows.Controls.TabControl)view.FindName("ServiceSections");
+        var folder = System.IO.Path.Combine(root, "artifacts/services-ui-refined-20261210/render-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        foreach (var size in new[] { new System.Windows.Size(425, 317), new(680, 480), new(1100, 700), new(1440, 900) })
+        {
+            foreach (var page in new[] { 0, 1 })
+            {
+                sections.SelectedIndex = page;
+                var table = (System.Windows.Controls.DataGrid)view.FindName(page == 0 ? "ServicesAutorunsViewTable1" : "ServicesAutorunsViewTable3");
+                for (var turn = 0; turn < 3; turn++) { view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout(); }
+                Assert.AreEqual(10000, table.Items.Count);
+                Assert.IsTrue(table.ActualHeight >= table.ColumnHeaderHeight + table.RowHeight, $"No full data row at {size}: {table.ActualHeight}");
+                var realized = VisualChildren(table).OfType<System.Windows.Controls.DataGridRow>().Count();
+                Assert.IsTrue(realized is > 0 and < 100, $"Virtualization failed at {size}: {realized} rows.");
+                var actions = page == 0 ? new[] { "ServicePreviewButton", "ServiceRunButton", "ServiceStopButton" } : new[] { "TaskToggleButton" };
+                foreach (var name in actions)
+                {
+                    var element = (System.Windows.FrameworkElement)view.FindName(name);
+                    var bounds = element.TransformToAncestor(view).TransformBounds(new System.Windows.Rect(element.RenderSize));
+                    Assert.IsTrue(bounds.Top >= 0 && bounds.Bottom <= size.Height + 1 && bounds.Left >= 0 && bounds.Right <= size.Width + 1, $"{name} outside {size}: {bounds}");
+                }
+                var detail = (System.Windows.FrameworkElement)view.FindName(page == 0 ? "ServiceDetailPane" : "TaskDetailPane");
+                var list = (System.Windows.FrameworkElement)view.FindName(page == 0 ? "ServiceListPane" : "TaskListPane");
+                var detailBounds = detail.TransformToAncestor(view).TransformBounds(new System.Windows.Rect(detail.RenderSize));
+                var listBounds = list.TransformToAncestor(view).TransformBounds(new System.Windows.Rect(list.RenderSize));
+                Assert.IsTrue(size.Width < 900 ? detailBounds.Top >= listBounds.Bottom - 1 : detailBounds.Left >= listBounds.Right, "Detail overlaps list.");
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); bitmap.Render(view);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using var output = File.Create(System.IO.Path.Combine(folder, $"{size.Width}-{size.Height}-{page}.png")); encoder.Save(output);
+            }
+        }
+        model.ServiceSearch = "Owned09999"; Assert.AreEqual(1, model.Services.Count);
+        model.TaskSearch = "Owned09999"; Assert.AreEqual(1, model.ScheduledRows.Count);
+    }
+    private static IEnumerable<System.Windows.DependencyObject> VisualChildren(System.Windows.DependencyObject root)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        { var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i); yield return child; foreach (var descendant in VisualChildren(child)) { yield return descendant; } }
+    }
+    [TestMethod]
+    public void AdvicePresentationUsesLocalNeedsWithoutGrantingAnOperation()
+    {
+        var converter = new ServiceAdviceConverter(); var updater = Owned with { Name = "GoogleUpdaterService", Publisher = "Google LLC", Start = 2 };
+        var keep = (LocalAdministrationAdvice)converter.Convert([updater, true], typeof(object), null!, System.Globalization.CultureInfo.InvariantCulture);
+        var manual = (LocalAdministrationAdvice)converter.Convert([updater, false], typeof(object), null!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.AreNotEqual(keep.Color, manual.Color); Assert.AreEqual("Thủ công", manual.SuggestedAction);
+        var protectedAdvice = (LocalAdministrationAdvice)converter.Convert([updater with { Protection = 1 }, false], typeof(object), null!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.AreEqual("Giữ nguyên", protectedAdvice.SuggestedAction);
+    }
     [TestMethod]
     public void ActualServiceNamesSupportSpacesAndUnicodeButNeverRegistryPathTraversal()
     {

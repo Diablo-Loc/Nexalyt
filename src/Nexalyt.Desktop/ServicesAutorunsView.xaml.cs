@@ -1,11 +1,71 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 
 namespace Nexalyt.Desktop;
 
 public partial class ServicesAutorunsView : UserControl
 {
+    private bool _stacked;
+    private void PageLayoutChanged(object sender, SizeChangedEventArgs args) => UpdatePageLayout();
+    internal void UpdatePageLayout()
+    {
+        if (ServiceWorkspace is null || TaskWorkspace is null || ActualWidth <= 0) { return; }
+        var stack = ActualWidth < 900;
+        foreach (var grid in new[] { ServiceWorkspace, TaskWorkspace })
+        {
+            var list = (FrameworkElement)grid.Children[0]; var divider = (FrameworkElement)grid.Children[1]; var detail = (Border)grid.Children[2];
+            Grid.SetRow(detail, stack ? 1 : 0); Grid.SetColumn(detail, stack ? 0 : 2);
+            grid.ColumnDefinitions[1].Width = new(stack ? 0 : 10);
+            if (stack || _stacked != stack) { grid.ColumnDefinitions[2].Width = new(stack ? 0 : 310); }
+            grid.RowDefinitions[1].Height = stack ? new GridLength(ActualHeight < 440 ? 64 : 185) : new GridLength(0);
+            list.Margin = stack ? new Thickness(0, 0, 0, 8) : new Thickness(0);
+            divider.Visibility = stack ? Visibility.Collapsed : Visibility.Visible;
+            detail.Padding = new Thickness(stack && ActualHeight < 440 ? 4 : stack ? 10 : 14);
+            ((Border)list).Padding = new Thickness(stack && ActualHeight < 440 ? 4 : 10);
+            var heading = (TextBlock)((Grid)detail.Child).Children[0]; heading.FontSize = stack && ActualHeight < 440 ? 16 : 18; heading.Margin = new Thickness(0, 0, 0, stack && ActualHeight < 440 ? 2 : 9);
+        }
+        _stacked = stack;
+        var shortFrame = stack && ActualHeight < 440;
+        ServiceModeLabel.Visibility = shortFrame ? Visibility.Collapsed : Visibility.Visible;
+        ((StackPanel)ServiceModeLabel.Parent).Visibility = shortFrame ? Visibility.Collapsed : Visibility.Visible;
+        ServiceActions.Margin = new Thickness(0, shortFrame ? 2 : 12, 0, 0);
+        if (ServiceActions.ColumnDefinitions.Count < 3) { ServiceActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) }); }
+        ServiceActions.ColumnDefinitions[2].Width = shortFrame ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Grid.SetRow(ServiceRunButton, shortFrame ? 0 : 1); Grid.SetRow(ServiceStopButton, shortFrame ? 0 : 1); Grid.SetColumn(ServicePreviewButton, shortFrame ? 2 : 1);
+        ServicePreviewButton.Content = shortFrame ? "Kiểu khởi động…" : "Xem trước…";
+        ServicePreviewButton.Margin = new Thickness(shortFrame ? 6 : 0, 0, 0, shortFrame ? 0 : 7);
+        ServicePreviewButton.SetBinding(IsEnabledProperty, new Binding(shortFrame ? nameof(MaintenanceViewModel.CanServiceConfigure) : nameof(MaintenanceViewModel.CanServiceChange)));
+        TaskToggleButton.Margin = new Thickness(0, shortFrame ? 2 : 12, 0, 0); TaskToggleButton.Height = shortFrame ? 28 : 36;
+        ServiceModeSelector.Height = shortFrame ? 28 : 34;
+        foreach (var button in new[] { ServicePreviewButton, ServiceRunButton, ServiceStopButton }) { button.Height = shortFrame ? 28 : 34; }
+        foreach (TabItem tab in ServiceSections.Items) { tab.Padding = shortFrame ? new Thickness(10, 6, 10, 6) : new Thickness(17, 11, 17, 11); }
+        ServiceInfoScroll.Visibility = stack && ActualHeight < 440 ? Visibility.Collapsed : Visibility.Visible;
+        TaskInfoScroll.Visibility = stack && ActualHeight < 440 ? Visibility.Collapsed : Visibility.Visible;
+        ServicePublisherColumn.Visibility = ActualWidth < 1100 ? Visibility.Collapsed : Visibility.Visible;
+        ServiceModeColumn.Visibility = ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
+        TaskModeColumn.Visibility = ActualWidth < 620 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var table in new[] { ServicesAutorunsViewTable1, ServicesAutorunsViewTable3 })
+        {
+            table.RowHeight = shortFrame ? 38 : 44; table.ColumnHeaderHeight = shortFrame ? 30 : 34;
+            table.Columns[1].Width = new DataGridLength(ActualWidth < 620 ? 86 : 100); table.Columns[^1].Width = new DataGridLength(ActualWidth < 620 ? 125 : 145);
+            var fixedWidth = table.Columns.Skip(1).Where(column => column.Visibility == Visibility.Visible).Sum(column => column.Width.Value);
+            table.Columns[0].Width = new DataGridLength(Math.Max(125, table.ActualWidth - fixedWidth - 22));
+        }
+        TaskTabHeader.Text = ActualWidth < 620 ? "Tác vụ" : "Tác vụ theo lịch";
+        foreach (var popup in new[] { ServiceProfilePopup, ServiceRecoveryPopup, TaskRecoveryPopup, ServiceConfigurePopup })
+        { if (popup.Child is Border border) { border.Width = Math.Min(560, Math.Max(260, ActualWidth - 24)); border.MaxHeight = Math.Clamp(ActualHeight - 60, 180, 540); } }
+        foreach (var button in new[] { ServiceProfileButton, ServiceRecoveryButton, TaskRecoveryButton })
+        {
+            var profile = ReferenceEquals(button, ServiceProfileButton); var label = profile ? "Hồ sơ dịch vụ" : "Khôi phục";
+            button.ToolTip = label; System.Windows.Automation.AutomationProperties.SetName(button, label);
+            if (ActualWidth < 500)
+            { if (button.Content is not TextBlock) { button.Content = new TextBlock { FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), Text = profile ? "\uE713" : "\uE81C", FontSize = 15 }; } }
+            else if (button.Content is not string) { button.Content = profile ? "Hồ sơ" : "Khôi phục"; }
+        }
+    }
     private readonly MaintenanceViewModel _model;
     private readonly HashSet<int> _loadedSections = [];
     internal void ShowAutoruns() => OpenStartup(this, new RoutedEventArgs());
@@ -37,6 +97,8 @@ public partial class ServicesAutorunsView : UserControl
         if (args.PropertyName == nameof(MaintenanceViewModel.CanManage) && _model.CanManage) { await LoadSectionAsync(); }
     }
     private async void ReadServices(object sender, RoutedEventArgs e) => await _model.ReadServicesAsync();
+    private async void ContinueServices(object sender, RoutedEventArgs e) => await _model.ContinueServicesAsync();
+    private async void ContinueTasks(object sender, RoutedEventArgs e) => await _model.ContinueTasksAsync();
     private async void ProfileChanged(object sender, SelectionChangedEventArgs e) { if (_model is not null && _model.CanManage) { await _model.LoadServiceProfileAsync(); } }
     private void AddProfile(object sender, RoutedEventArgs e) => _model.AddProfileService();
     private void RemoveProfile(object sender, RoutedEventArgs e) => _model.RemoveProfileService();
@@ -55,6 +117,13 @@ public partial class ServicesAutorunsView : UserControl
         Window.GetWindow(this) is not MainWindow { HasActiveBenchmark: true } &&
         ProductMessage.Show(Window.GetWindow(this), text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     private async void PreviewService(object sender, RoutedEventArgs e)
+    {
+        if (_stacked && ActualHeight < 440) { if (_model.CanServiceConfigure) { ServiceConfigurePopup.IsOpen = true; } return; }
+        await PreviewServiceChangeAsync();
+    }
+    private async void ConfirmServiceConfiguration(object sender, RoutedEventArgs e)
+    { ServiceConfigurePopup.IsOpen = false; await PreviewServiceChangeAsync(); }
+    private async Task PreviewServiceChangeAsync()
     {
         var receipt = _model.PreviewService(); if (receipt is null) { return; }
         if (Confirm(receipt.Label + "\n\n" + _model.ServiceDetails + "\n\nChỉ đổi kiểu khởi động. Có thể khiến tính năng liên quan không tự hoạt động. Lưu trạng thái gốc trước khi ghi; UAC xác nhận riêng. Không có danh sách tối ưu tự động và không cam kết FPS.", "Xem trước thay đổi dịch vụ")) { await _model.ChangeServiceAsync(receipt, false); }
@@ -84,4 +153,10 @@ public partial class ServicesAutorunsView : UserControl
         var r = _model.TaskRecovery; if (r is null) { return; }
         if (Confirm(r.Label + "\n\nKhôi phục trạng thái bật/tắt nếu định nghĩa còn khớp. Không hoàn tác công việc đã chạy, không ghi đè thay đổi mới.", "Khôi phục Scheduled Task")) { await _model.ChangeTaskAsync(r, true); }
     }
+}
+
+public sealed class ServiceAdviceConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) => values is [ServiceItem item, bool automatic, ..] ? ServiceCatalog.Recommend(item, new(automatic)) : LocalAdministrationAdvice.Unknown;
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
