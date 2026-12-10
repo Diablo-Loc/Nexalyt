@@ -140,7 +140,12 @@ function Assert-NexalytNativeSource {
     # Raw package fields/flags still control every removal; decoration never grants authority. No new native binding.
     # 09Dec read-only Registry continuation through existing allowed depth; exact-leaf recheck.
     # Full-index ordinal queries and filter-intersected selection; unchanged deletion guards/imports.
+    # Owner10Dec installed deep-fixture qualification: one fixed GUID and private roots.
+    # Only its freshly created HKCU uninstall key (verified path/no children) is removed
+    # after baseline capture. No real/vendor uninstall, arbitrary Registry path, native
+    # import, ACL repair or Live activation is accepted by this fixture mode.
     $repairStartupPins = @{
+        'src/Nexalyt.Desktop/AdvancedFilesTrial.cs' = '22B7872FF430CAB388E92CB4194177B99C8223B95E514539BB151CC2737F7423'
         'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = '6EF761A6952D62651256D19C7C7626DFF2C3B0B2B549BB3AB65C1FECC02BEBEE'
         'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = '0AF0F9F296324EF08A79C8D83F9EAEBA1746795B5E3AB41AFF1F7690F64DBB1A'
         'src/Nexalyt.Desktop/UninstallStore.cs' = '0AFE7E5863745C419AF0C9E19CAB084C16A72A7A38A5869C0E11AC39A77D128F'
@@ -214,6 +219,9 @@ function Assert-NexalytNativeSource {
     # only after exclusive FILE_CREATE for a new restored directory, fixed file-object/
     # DACL flags, captured bounded DACL, owner/group/SACL null, exact readback.
     # No existing-object ACL changes, fallback, privilege enablement or relaxed comparison.
+    # 10Dec deep recovery fix: compact version2 map references exact verified receipt
+    # ID+SHA256 and bounded current identity; preflight <=3000 chars before effects.
+    # Legacy maps remain readable; no new import/quota increase or widened target.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/StorageDelete.cs' = '2360D64440DE7C56C0AE5BE0FA2C72BACA8451120AA795C7EBB9397ECC360944'
         'src/Nexalyt.Desktop/StorageDeletionPolicy.cs' = '3EDEBF0AC068F575C914F91F36843526119E114898E097CB9306A2C930C9787D'
@@ -221,7 +229,7 @@ function Assert-NexalytNativeSource {
 
         'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
-        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'A290732D81FFA440E547A9F95D8695F09E7C9DD152D8D2FDC170A1A3ED3AFA7A'
+        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '1BEF8E8F1ECD1C01A3CB5790618EF5FDF9E4429AAC03F6F01249FD17F1FF422C'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '2E3A55FF510019F78E0860A008D199518D759A34AB9BC6B15B9E60063FB0E6C7'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'F670B1D4B863130D63BF772BBA8624D5AE65DF95B3B4C4A6B1E527D0B560C8D4'

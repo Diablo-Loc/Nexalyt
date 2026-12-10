@@ -373,14 +373,16 @@ public sealed class MaintenanceLayoutTests
     }
 
     [STATestMethod]
-    public void UninstallerHidesCrossModuleShortcutsAndKeepsOneLocalHistoryAction()
+    public void UninstallerHidesCrossModuleShortcutsAndKeepsOneLocalRecoveryAction()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
         using var model = new MaintenanceViewModel(); var host = new DeepStorageView(model);
         host.ShowTool(1); host.Measure(new Size(1100, 700)); host.Arrange(new Rect(new Size(1100, 700))); host.UpdateLayout();
         Assert.AreEqual(Visibility.Collapsed, ((WrapPanel)host.FindName("ExpertHeaderActions")).Visibility);
         var view = (UninstallerView)((ContentControl)host.FindName("UninstallerHost")).Content;
-        Assert.AreEqual("Lịch sử", ((Button)view.FindName("RecoveryButton")).Content);
+        var recovery = (Button)view.FindName("RecoveryButton"); Assert.AreEqual("Khôi phục", recovery.Content);
+        var list = (Border)view.FindName("AppListPanel");
+        Assert.IsTrue(list.TransformToAncestor(view).TransformBounds(new Rect(list.RenderSize)).Top <= 1, "Do not reserve an empty toolbar row above the application list.");
         Assert.AreEqual(Visibility.Collapsed, ((System.Windows.Controls.Primitives.Popup)view.FindName("RecoveryPopup")).IsOpen ? Visibility.Visible : Visibility.Collapsed);
     }
 

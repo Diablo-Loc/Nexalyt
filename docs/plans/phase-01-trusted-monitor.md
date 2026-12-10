@@ -1,5 +1,41 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Deep directory mapping quota fix and compact uninstaller UI · 10/12/2026
+
+F1 implementation: new version2 mapping stores receipt ID, SHA256 of the complete
+verified receipt evidence, and the bounded new directory identity. It no longer
+embeds the full original receipt. Admission validates worst-case mapping size
+before deletion; restore checks the exact prospective parent-prefix size before
+creating a directory. Existing3000-character journal limit,2800-character receipt
+limit,1900-character identity limit, private history/ACL/handle/backup guards stay.
+Legacy full-receipt maps remain readable. Unknown schema, wrong receipt ID/hash or
+malformed mapping is rejected as an IOException before a file destination is
+created; no unrelated current state is adopted.
+
+New fixtures cover accepted old receipt/oversized old map versus bounded compact
+map, actual10-level directory/file cleanup and restoration, legacy map readback,
+wrong ID/hash and malformed schema refusal. Focused136/136 passed after updating
+the UI label expectation; the initial label failure is preserved. Final complete
+ReleaseReview passed1663/1663, zero failed/skipped, build0 warnings/errors,
+21website and27packaging checks. Rendered425/680/1100 widths checked; compact
+selected name remains visible and the top list has no reserved blank row.
+Installed trial results follow under artifacts/uninstaller-deep-map-fix-20261210.
+
+UI only: remove the standalone top recovery row, place its action in the search
+bar, reduce wizard padding/header gaps and hide empty launch text. Compact selected
+app details omit the large decorative icon/hint so the selected name remains visible.
+Lists/trees keep the available space, paging and existing operations; no new user
+feature, dependency or native import is introduced.
+
+Installed fixture mode is fixed to GUID f2c9f167034c48fa9cafcf6687d0b438, two private
+roots and two10-level trees, two selected file payloads and two retained controls.
+It captures an exact fresh owned HKCU registration then removes only that fixture
+key after baseline capture; no vendor/real application uninstaller or Live runs.
+The mode calls the real installed preview/batch/ordinary-admin recovery executors.
+Registry/source scope is explicitly hash-pinned; no arbitrary path/command input.
+Store actual servicing remains owner-deferred; no100-percent/all-app guarantee or
+full Revo parity is implied by source or fixture verification.
+
 ## Final uninstaller review — additional recovery limit found · 10/12/2026
 
 Conclusion supersedes the earlier supported-scope closeout recommendation: do not

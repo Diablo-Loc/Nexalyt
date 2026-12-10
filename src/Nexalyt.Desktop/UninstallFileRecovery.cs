@@ -40,6 +40,9 @@ internal static class UninstallFileRecovery
         { throw new IOException("FileRecoveryReceiptRejected"); }
         if (r.Directory ? r.InstallRoot is null || r.Bytes != 0 || r.DirectorySecurity is not { Length: > 0 and <= 1200 } || r.DirectoryIdentity is not { Length: <= 1900 } || !r.DirectoryIdentity.StartsWith(r.ParentIdentity + "/", StringComparison.Ordinal) || StartupManager.Hash(r.DirectorySecurity) != r.Sha256 : r.DirectorySecurity is not null || r.DirectoryIdentity is not null)
         { throw new IOException("DirectoryRecoveryReceiptRejected"); }
+        // Admission includes the largest possible new identity. Never delete a
+        // directory whose eventual mapping cannot fit the existing journal quota.
+        if (r.Directory) { _ = DirectoryMapEvidence(r, new string('F', 1900)); }
     }
     private static CleanerFileAccess OpenStore(string directory, bool administrative = false)
     {
@@ -210,6 +213,14 @@ internal static class UninstallFileRecovery
     }
     private const string DirectoryMapAction = "Ứng dụng · danh tính thư mục khôi phục";
     private sealed record DirectoryMap(FileRecoveryReceipt Receipt, string Current);
+    private sealed record CompactDirectoryMap(int Version, Guid ReceiptId, string ReceiptSha256, string Current);
+    internal static string DirectoryMapEvidence(FileRecoveryReceipt receipt, string current)
+    {
+        if (!receipt.Directory || current.Length is 0 or > 1900) { throw new IOException("DirectoryMapInvalid"); }
+        var evidence = JsonSerializer.Serialize(new CompactDirectoryMap(2, receipt.Id, StartupManager.Hash(Evidence(receipt)), current));
+        if (evidence.Length > 3000) { throw new IOException("DirectoryMapQuotaRejected"); }
+        return evidence;
+    }
     private static string NodeIdentity(string parent, CleanerFileAccess.Facts facts) => $"{parent}/{facts.Volume:X16}:{facts.Low:X16}:{facts.High:X16}";
     internal static bool DirectoryPathAllowed(string path, string scope) =>
         !path.Equals(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) &&
@@ -270,6 +281,7 @@ internal static class UninstallFileRecovery
         if (!Pending(ledger, administrative).Contains(receipt)) { throw new IOException("DirectoryRecoveryNotAuthorized"); }
         using var parent = new CleanerFileAccess(DeepStorage.ResolveRoot(receipt.Group), administrative: administrative);
         if (!MatchesRecoveredParent(parent.Path, receipt.ParentIdentity, parent.Identity, ledger, administrative)) { throw new IOException("DirectoryRestoreParentChanged"); }
+        _ = DirectoryMapEvidence(receipt, parent.Identity + "/0000000000000000:0000000000000000:0000000000000000");
         using var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), RestoreAction, StartupManager.Hash(Evidence(receipt)), administrative);
         journal.Append("Started", Evidence(receipt));
         try
@@ -278,7 +290,7 @@ internal static class UninstallFileRecovery
             File.SetLastWriteTimeUtc(node, DateTime.FromFileTimeUtc(receipt.Written));
             var current = NodeIdentity(parent.Identity, CleanerFileAccess.Query(node));
             using var map = new MaintenanceJournal(ledger, Guid.NewGuid(), DirectoryMapAction, StartupManager.Hash(Evidence(receipt)), administrative);
-            map.Append("Completed", JsonSerializer.Serialize(new DirectoryMap(receipt, current)));
+            map.Append("Completed", DirectoryMapEvidence(receipt, current));
             journal.Append("Completed", Evidence(receipt));
         }
         catch { journal.Append("RecoveryRequired", Evidence(receipt)); throw; }
@@ -286,10 +298,25 @@ internal static class UninstallFileRecovery
     private static bool MatchesRecoveredParent(string path, string original, string current, string ledger, bool administrative)
     {
         if (original == current) { return true; }
-        var captures = MaintenanceJournal.ReadRecoveryRecords(ledger, Action, administrative).Where(row => row.State == "BackupVerified").Select(row => row.Evidence).ToHashSet(StringComparer.Ordinal);
+        var backups = MaintenanceJournal.ReadRecoveryRecords(ledger, Action, administrative);
+        var captures = backups.Where(row => row.State == "BackupVerified").Select(row => row.Evidence).ToHashSet(StringComparer.Ordinal);
+        var receipts = Pending(backups, []).Where(row => row.Directory).ToDictionary(row => row.Id);
         foreach (var entry in MaintenanceJournal.ReadRecoveryRecords(ledger, DirectoryMapAction, administrative).Where(row => row.State == "Completed"))
         {
-            var map = JsonSerializer.Deserialize<DirectoryMap>(entry.Evidence) ?? throw new IOException("DirectoryMapInvalid");
+            DirectoryMap map;
+            try
+            {
+                using var document = JsonDocument.Parse(entry.Evidence);
+                if (document.RootElement.TryGetProperty("Version", out var version))
+                {
+                    var compact = JsonSerializer.Deserialize<CompactDirectoryMap>(entry.Evidence) ?? throw new IOException("DirectoryMapInvalid");
+                    if (!version.TryGetInt32(out var schema) || schema != 2 || compact.Version != 2 || !receipts.TryGetValue(compact.ReceiptId, out var receipt) || compact.ReceiptSha256 != StartupManager.Hash(Evidence(receipt)) || compact.Current is not { Length: > 0 and <= 1900 }) { throw new IOException("DirectoryMapUnverified"); }
+                    map = new(receipt, compact.Current);
+                }
+                else { map = JsonSerializer.Deserialize<DirectoryMap>(entry.Evidence) ?? throw new IOException("DirectoryMapInvalid"); }
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException) { throw new IOException("DirectoryMapInvalid", error); }
+            if (map.Receipt is null || map.Current is not { Length: > 0 and <= 1900 }) { throw new IOException("DirectoryMapInvalid"); }
             Validate(map.Receipt);
             if (!map.Receipt.Directory || !captures.Contains(Evidence(map.Receipt))) { throw new IOException("DirectoryMapUnverified"); }
             var restoredPath = Path.Combine(DeepStorage.ResolveRoot(map.Receipt.Group), map.Receipt.Name);

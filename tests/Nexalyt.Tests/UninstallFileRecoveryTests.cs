@@ -7,6 +7,84 @@ namespace Nexalyt.Tests;
 public sealed class UninstallFileRecoveryTests
 {
     [TestMethod]
+    public void CompactDirectoryMappingFitsJournalWhenLegacyEmbeddingExceedsQuota()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            using var parent = new CleanerFileAccess(root); var security = CleanerFileAccess.Security(parent.Root);
+            var identity = string.Join('/', Enumerable.Repeat("0123456789ABCDEF:0123456789ABCDEF:0123456789ABCDEF", 14));
+            var receipt = new FileRecoveryReceipt(3, Guid.NewGuid(), DeepStorage.Group(Path.Combine(root, "App", "D1")), "Owned", identity, 0, DateTime.UtcNow.ToFileTimeUtc(), StartupManager.Hash(security))
+            { InstallRoot = Path.Combine(root, "App"), DirectorySecurity = security, DirectoryIdentity = identity + "/0123456789ABCDEF:0123456789ABCDEF:0123456789ABCDEF" };
+            var evidence = "NXAPPFILE1:" + System.Text.Json.JsonSerializer.Serialize(receipt);
+            Assert.AreEqual(1, UninstallFileRecovery.Pending([new(DateTimeOffset.UtcNow, UninstallFileRecovery.Action, "BackupVerified", evidence)], []).Count);
+            var legacy = System.Text.Json.JsonSerializer.Serialize(new { Receipt = receipt, Current = receipt.DirectoryIdentity }); Assert.IsTrue(legacy.Length > 3000);
+            var compact = UninstallFileRecovery.DirectoryMapEvidence(receipt, receipt.DirectoryIdentity!);
+            using var doc = System.Text.Json.JsonDocument.Parse(compact);
+            Assert.AreEqual(2, doc.RootElement.GetProperty("Version").GetInt32()); Assert.AreEqual(receipt.Id, doc.RootElement.GetProperty("ReceiptId").GetGuid());
+            Assert.AreEqual(StartupManager.Hash(evidence), doc.RootElement.GetProperty("ReceiptSha256").GetString()); Assert.IsFalse(doc.RootElement.TryGetProperty("Receipt", out _));
+            Assert.IsTrue(UninstallFileRecovery.DirectoryMapEvidence(receipt, new string('F', 1900)).Length <= 3000);
+            using var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), "Owned mapping quota", new string('A', 64)); journal.Append("Completed", compact);
+            Assert.ThrowsExactly<IOException>(() => UninstallFileRecovery.DirectoryMapEvidence(receipt, new string('F', 1901)));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+    [TestMethod]
+    public async Task DeepDirectoryTreeAndFileRestoreWithoutOversizedMappingOrOverwritingControls()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture(); var store = SafeCleanerTests.CreateFixture(); var evidence = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var path = root; for (var i = 0; i < 10; i++) { path = Path.Combine(path, "D" + i); Directory.CreateDirectory(path); }
+            var file = Path.Combine(path, "owned.dat"); File.WriteAllText(file, "Owned deep directory restoration"); var control = Path.Combine(root, "keep.key"); File.WriteAllText(control, "Keep control");
+            var app = new InstalledApplication("Owned deep trial", "1", "Fixture", "Supplied") { EntryId = "CurrentUser|Registry64|OwnedDeepTrial", InstallLocation = root };
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence);
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, baseline, [], CancellationToken.None);
+            var selected = review.Files.Where(row => row.CanSelect).ToArray(); Assert.AreEqual(1, selected.Length);
+            var directories = UninstallFileRecovery.PreviewDirectories(baseline, selected, CancellationToken.None);
+            Assert.IsTrue(directories.Any(row => System.Text.Json.JsonSerializer.Serialize(new { Receipt = row, Current = row.DirectoryIdentity }).Length > 3000));
+            var preview = SafeCleaner.Preview(selected.Select(row => new MaintenanceFile(DeepStorage.Group(path), Path.GetFileName(row.Path), row.Bytes, row.Modified)), false, residueScope: baseline);
+            Assert.AreEqual(1, SafeCleaner.ExecuteCore(new(preview.Targets, preview.Skipped, false, recoverFiles: true, residueScope: baseline), ledger, SafeCleaner.Root, CancellationToken.None, store).Deleted);
+            var deleted = 0; foreach (var directory in directories) { if (UninstallFileRecovery.DeleteEmptyDirectory(directory, ledger)) { deleted++; } }
+            Assert.AreEqual(10, deleted); Assert.IsFalse(Directory.Exists(Path.Combine(root, "D0"))); Assert.AreEqual("Keep control", File.ReadAllText(control));
+            var pending = UninstallFileRecovery.Pending(ledger); Assert.AreEqual(11, pending.Count);
+            foreach (var receipt in pending) { UninstallFileRecovery.Restore(receipt, store, ledger); }
+            Assert.AreEqual("Owned deep directory restoration", File.ReadAllText(file)); Assert.AreEqual("Keep control", File.ReadAllText(control)); Assert.AreEqual(0, UninstallFileRecovery.Pending(ledger).Count);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); SafeCleanerTests.RemoveFixture(store); SafeCleanerTests.RemoveFixture(evidence); }
+    }
+    [TestMethod]
+    [DataRow("legacy")]
+    [DataRow("wrong-hash")]
+    [DataRow("wrong-id")]
+    [DataRow("bad-schema")]
+    public async Task DirectoryMappingsRequireTheExactVerifiedReceiptAndRetainLegacySupport(string format)
+    {
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture(); var store = SafeCleanerTests.CreateFixture(); var evidence = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var folder = Path.Combine(root, "Owned"); Directory.CreateDirectory(folder); var file = Path.Combine(folder, "owned.dat"); File.WriteAllText(file, "Owned map binding");
+            var app = new InstalledApplication("Owned map trial", "1", "Fixture", "Supplied") { EntryId = "CurrentUser|Registry64|OwnedMapTrial", InstallLocation = root };
+            var baseline = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence);
+            var review = await UninstallAnalysis.ReviewCoreAsync(true, baseline, [], CancellationToken.None);
+            var directory = UninstallFileRecovery.PreviewDirectories(baseline, review.Files, CancellationToken.None).Single(row => row.Name == "Owned");
+            var preview = SafeCleaner.Preview(review.Files.Select(row => new MaintenanceFile(DeepStorage.Group(folder), Path.GetFileName(row.Path), row.Bytes, row.Modified)), false, residueScope: baseline);
+            Assert.AreEqual(1, SafeCleaner.ExecuteCore(new(preview.Targets, preview.Skipped, false, recoverFiles: true, residueScope: baseline), ledger, SafeCleaner.Root, CancellationToken.None, store).Deleted);
+            Assert.IsTrue(UninstallFileRecovery.DeleteEmptyDirectory(directory, ledger));
+            var fileReceipt = UninstallFileRecovery.Pending(ledger).Single(row => !row.Directory);
+            string current;
+            using (var parent = new CleanerFileAccess(root))
+            using (var node = parent.RecoveryDirectory("Owned", directory.DirectorySecurity!))
+            { var facts = CleanerFileAccess.Query(node); current = $"{parent.Identity}/{facts.Volume:X16}:{facts.Low:X16}:{facts.High:X16}"; }
+            var map = format == "bad-schema" ? "{\"Version\":\"unknown\"}" : format == "legacy" ? System.Text.Json.JsonSerializer.Serialize(new { Receipt = directory, Current = current })
+                : System.Text.Json.JsonSerializer.Serialize(new { Version = 2, ReceiptId = format == "wrong-id" ? Guid.NewGuid() : directory.Id, ReceiptSha256 = format == "wrong-hash" ? new string('0', 64) : StartupManager.Hash("NXAPPFILE1:" + System.Text.Json.JsonSerializer.Serialize(directory)), Current = current });
+            using (var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), "Ứng dụng · danh tính thư mục khôi phục", new string('A', 64))) { journal.Append("Completed", map); }
+            if (format == "legacy") { UninstallFileRecovery.Restore(fileReceipt, store, ledger); Assert.AreEqual("Owned map binding", File.ReadAllText(file)); }
+            else { Assert.ThrowsExactly<IOException>(() => UninstallFileRecovery.Restore(fileReceipt, store, ledger)); Assert.IsFalse(File.Exists(file)); }
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); SafeCleanerTests.RemoveFixture(store); SafeCleanerTests.RemoveFixture(evidence); }
+    }
+    [TestMethod]
     public void NewRecoveryDirectoryRetainsAutoInheritedAclAndNeverChangesExistingObjects()
     {
         var outer = SafeCleanerTests.CreateFixture();

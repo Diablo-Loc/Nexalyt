@@ -68,9 +68,11 @@ public partial class UninstallerView : UserControl
         UninstallerViewTable1.ColumnHeaderHeight = shortFrame ? 28 : 34;
         Grid.SetRow(AppDetailPanel, compact ? 1 : 0); Grid.SetColumn(AppDetailPanel, compact ? 0 : 1);
         AppDetailPanel.Margin = compact ? new Thickness(0, 10, 0, 0) : new Thickness(12, 0, 0, 0);
-        AppDetailPanel.Padding = new Thickness(shortFrame ? 6 : 18);
-        AppActions.Margin = new Thickness(0, shortFrame ? 0 : 12, 0, 0);
-        AppActionHint.Visibility = shortFrame ? Visibility.Collapsed : Visibility.Visible;
+        AppDetailPanel.Padding = new Thickness(compact ? 12 : 18);
+        AppDetailIcon.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        AppSelectedName.FontSize = compact ? 16 : 20;
+        AppActions.Margin = new Thickness(0, compact ? 6 : 12, 0, 0);
+        AppActionHint.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         if (((Grid)AppDetailPanel.Child).Children[0] is ScrollViewer details) { details.Visibility = shortFrame ? Visibility.Collapsed : Visibility.Visible; }
         InlineFilters.Visibility = grid.ActualWidth < 1050 ? Visibility.Collapsed : Visibility.Visible;
         FilterButton.Visibility = grid.ActualWidth < 1050 ? Visibility.Visible : Visibility.Collapsed;
@@ -81,17 +83,17 @@ public partial class UninstallerView : UserControl
         ResidueQueryTools.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
         CompactResidueFilterButton.Visibility = _compactWizard ? Visibility.Visible : Visibility.Collapsed;
         ResiduePageJump.Visibility = grid.ActualWidth < 690 ? Visibility.Collapsed : Visibility.Visible;
-        WizardFrame.Padding = new Thickness(_compactWizard ? 10 : 20);
-        WizardFrame.Margin = new Thickness(_compactWizard ? 0 : 8);
+        WizardFrame.Padding = new Thickness(_compactWizard ? 10 : 16);
+        WizardFrame.Margin = new Thickness(0);
                 WizardBanner.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
         CompactRescan.Visibility = _compactWizard ? Visibility.Visible : Visibility.Collapsed;
-        WizardTitle.FontSize = _compactWizard ? 16 : 22;
-        WizardHeader.Margin = new Thickness(0, 0, 0, _compactWizard ? 6 : 12);
+        WizardTitle.FontSize = _compactWizard ? 16 : 20;
+        WizardHeader.Margin = new Thickness(0, 0, 0, _compactWizard ? 6 : 8);
         WizardCloseButton.MinHeight = _compactWizard ? 28 : 32;
         WizardCloseButton.Padding = new Thickness(10, _compactWizard ? 4 : 6, 10, _compactWizard ? 4 : 6);
         ResiduePath.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
         WizardStatus.Visibility = _compactWizard && !_model.UninstallReviewExpired && _model.CanManage ? Visibility.Collapsed : Visibility.Visible;
-        ScanNote.Visibility = Visibility.Visible;
+        ScanNote.Visibility = string.IsNullOrWhiteSpace(_model.UninstallLaunchOutcome) ? Visibility.Collapsed : Visibility.Visible;
         WizardSteps.Visibility = _compactWizard ? Visibility.Collapsed : Visibility.Visible;
     }
     internal void OpenPostUninstall()

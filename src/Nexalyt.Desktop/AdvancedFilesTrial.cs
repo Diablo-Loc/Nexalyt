@@ -10,9 +10,10 @@ internal static class AdvancedFilesTrial
 {
     internal const string UninstallFoldersId = "d0df68451bfb4c52b23cc4e885f4d31e";
     internal const string UninstallMsiProduct = "{91AC3065-A15C-4CA8-B030-12AE3208B344}";
+    internal const string DeepRecoveryId = "f2c9f167034c48fa9cafcf6687d0b438";
     internal static void SetupUninstallProtectedFixture(string id)
     {
-        if (id != UninstallFoldersId) { throw new IOException("OwnedUninstallTrialScopeRejected"); }
+        if (id != UninstallFoldersId && id != DeepRecoveryId) { throw new IOException("OwnedUninstallTrialScopeRejected"); }
         WindowsRepair.AssertInstalled(Environment.ProcessPath!);
         using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
         if (!new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)) { throw new IOException("OwnedFixtureAdministrationRequired"); }
@@ -22,10 +23,10 @@ internal static class AdvancedFilesTrial
         { acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(sid), System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow)); }
         acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(identity.User!, System.Security.AccessControl.FileSystemRights.ReadAndExecute, System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
         var security = acl.GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Owner | System.Security.AccessControl.AccessControlSections.Access);
-        var root = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData); var name = "OwnedCleanupTrial_" + id;
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData); var name = (id == DeepRecoveryId ? "OwnedDeepRecovery_" : "OwnedCleanupTrial_") + id;
         using (var parent = new CleanerFileAccess(root, administrative: true)) { using var node = parent.RecoveryDirectory(name, security); }
         root = Path.Combine(root, name);
-        foreach (var child in new[] { "Owned", "Cache" })
+        foreach (var child in id == DeepRecoveryId ? Enumerable.Range(0, 10).Select(i => "D" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)) : new[] { "Owned", "Cache" })
         { using var parent = new CleanerFileAccess(root, administrative: true); using var node = parent.RecoveryDirectory(child, security); root = Path.Combine(root, child); }
         using (var parent = new CleanerFileAccess(root, administrative: true))
         using (var handle = parent.RecoveryFile("owned-residue.dat", true))
@@ -33,6 +34,75 @@ internal static class AdvancedFilesTrial
         using (var parent = new CleanerFileAccess(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), name), administrative: true))
         using (var handle = parent.RecoveryFile("keep.key", true))
         using (var stream = new FileStream(handle, FileAccess.Write)) { stream.Write(System.Text.Encoding.UTF8.GetBytes("Owned control " + id)); stream.Flush(true); }
+    }
+    internal static async Task RunDeepRecoveryAsync(string id)
+    {
+        if (id != DeepRecoveryId) { throw new IOException("OwnedDeepRecoveryScopeRejected"); }
+        WindowsRepair.AssertInstalled(Environment.ProcessPath!);
+        var name = "OwnedDeepRecovery_" + id;
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), name);
+        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), name);
+        var outputPath = Path.Combine(Path.GetTempPath(), name + ".json");
+        if (File.Exists(outputPath) || Directory.Exists(root)) { throw new IOException("FreshOwnedDeepRecoveryRequired"); }
+        var events = new List<string>(); var completed = false;
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var acl = new System.Security.AccessControl.DirectorySecurity(); acl.SetAccessRuleProtection(true, false); acl.SetOwner(identity.User!);
+            foreach (var sid in new[] { identity.User!, new System.Security.Principal.SecurityIdentifier("S-1-5-18"), new System.Security.Principal.SecurityIdentifier("S-1-5-32-544") })
+            { acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(sid, System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow)); }
+            var security = acl.GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Owner | System.Security.AccessControl.AccessControlSections.Access);
+            using (var parent = new CleanerFileAccess(Path.GetDirectoryName(root)!)) { using var node = parent.RecoveryDirectory(name, security); }
+            var normal = root; var administrative = data;
+            for (var i = 0; i < 10; i++)
+            {
+                var child = "D" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                using (var parent = new CleanerFileAccess(normal)) { using var node = parent.RecoveryDirectory(child, security); }
+                normal = Path.Combine(normal, child); administrative = Path.Combine(administrative, child);
+            }
+            using (var parent = new CleanerFileAccess(normal))
+            using (var handle = parent.RecoveryFile("owned-residue.dat", true))
+            using (var stream = new FileStream(handle, FileAccess.Write)) { stream.Write(System.Text.Encoding.UTF8.GetBytes("Owned residue " + id + "|0")); stream.Flush(true); }
+            using (var parent = new CleanerFileAccess(root))
+            using (var handle = parent.RecoveryFile("keep.key", true))
+            using (var stream = new FileStream(handle, FileAccess.Write)) { stream.Write(System.Text.Encoding.UTF8.GetBytes("Owned control " + id)); stream.Flush(true); }
+            var files = new[] { Path.Combine(normal, "owned-residue.dat"), Path.Combine(administrative, "owned-residue.dat") };
+            var controls = new[] { Path.Combine(root, "keep.key"), Path.Combine(data, "keep.key") };
+            for (var i = 0; i < 2; i++) { if (File.ReadAllText(files[i]) != "Owned residue " + id + "|" + i || File.ReadAllText(controls[i]) != "Owned control " + id) { throw new IOException("OwnedDeepFixtureChanged"); } }
+            var hashes = files.Concat(controls).ToDictionary(path => path, path => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), StringComparer.OrdinalIgnoreCase);
+            using var hive = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.CurrentUser, Microsoft.Win32.RegistryView.Registry64);
+            var keyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + name;
+            using (var previous = hive.OpenSubKey(keyPath)) { if (previous is not null) { throw new IOException("FreshOwnedRegistrationRequired"); } }
+            using (var key = hive.CreateSubKey(keyPath)) { key.SetValue("DisplayName", "Owned Deep Recovery Trial " + id); key.SetValue("DisplayVersion", "1.0"); key.SetValue("Publisher", "Owned Validation"); key.SetValue("InstallLocation", root); }
+            var app = StartupManager.Applications(true).Single(row => row.EntryId == "CurrentUser|Registry64|" + name);
+            using var model = new MaintenanceViewModel(); await model.LoadHistoryAsync(); model.UninstallSelected = app; model.AddUninstallDataRoot(data); await model.PrepareUninstallAsync();
+            if (!model.UninstallHasBaseline) { throw new IOException("OwnedDeepBaselineMissing"); }
+            using (var key = hive.OpenSubKey(keyPath)) { if (key is null || key.SubKeyCount != 0 || key.GetValue("InstallLocation") as string != root) { throw new IOException("OwnedRegistrationChanged"); } }
+            hive.DeleteSubKey(keyPath); // Exact registration created above, never a real application.
+            await model.ReviewUninstallAsync(); await model.LoadUninstallFilePageAsync(reset: true);
+            foreach (var file in files) { var row = model.UninstallFiles.Single(row => row.Path == file); if (!row.CanSelect) { throw new IOException("OwnedDeepResidueProtected"); } row.Selected = true; }
+            var plan = await model.PreviewUninstallFileBatchAsync() ?? throw new IOException("OwnedDeepPreviewRejected: " + model.UninstallStatus);
+            var legacyMax = plan.Directories.Max(row => JsonSerializer.Serialize(new { Receipt = row, Current = row.DirectoryIdentity }).Length);
+            if (plan.Files.Count != 2 || plan.Directories.Count != 22 || legacyMax <= 3000) { throw new IOException("OwnedDeepRegressionNotExercised"); }
+            events.Add($"Production preview: two exact files,22 directory candidates; old embedded mapping would reach {legacyMax} characters and exceed3000.");
+            await AdministrationSession.ConnectAsync(); if (!AdministrationSession.Ready) { throw new IOException("OwnedDeepAdministrationUnavailable"); }
+            await model.ExecuteUninstallFileBatchAsync(plan);
+            if (files.Any(File.Exists) || Directory.Exists(Path.Combine(root, "D0")) || Directory.Exists(Path.Combine(data, "D0"))) { throw new IOException("OwnedDeepDeletionUnverified: " + model.UninstallStatus); }
+            foreach (var control in controls) { if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(control))) != hashes[control]) { throw new IOException("OwnedDeepControlChanged"); } }
+            var receipts = UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot).Where(row => row.InstallRoot == root || row.InstallRoot == data).ToArray();
+            if (receipts.Length != 22) { throw new IOException("OwnedDeepRecoveryCatalogIncomplete"); }
+            events.Add("Production ordinary/admin batch removed exactly two owned files and20 empty directories; both scope roots and controls retained.");
+            foreach (var receipt in receipts) { if (receipt.RequiresAdministrator) { await UninstallFileHelper.RestoreAsync(receipt); } else { UninstallFileRecovery.Restore(receipt); } }
+            foreach (var pair in hashes) { if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(pair.Key))) != pair.Value) { throw new IOException("OwnedDeepReadbackMismatch"); } }
+            if (UninstallFileRecovery.Pending(MaintenanceJournal.DefaultRoot).Any(row => row.InstallRoot == root || row.InstallRoot == data)) { throw new IOException("OwnedDeepReceiptsNotRetired"); }
+            events.Add("All22 receipts restored parent-before-child, exact ACL readback and file/control hashes matched; no pending receipt for the fresh trial."); completed = true;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException) { events.Add(error.ToString()); }
+        finally
+        {
+            AdministrationSession.Close(); using var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write);
+            JsonSerializer.Serialize(output, new { AllConfirmed = completed, Events = events, SourceDllSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Nexalyt.dll")))), RealApplicationUninstalled = false });
+        }
     }
     internal static async Task RunUninstallFoldersAsync(string id)
     {

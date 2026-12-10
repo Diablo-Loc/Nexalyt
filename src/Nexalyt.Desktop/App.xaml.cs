@@ -111,6 +111,13 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        if (e.Args is ["--owned-deep-recovery-trial", var ownedDeepRecoveryId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await AdvancedFilesTrial.RunDeepRecoveryAsync(ownedDeepRecoveryId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--owned-uninstall-folders-trial", var ownedUninstallFoldersId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
