@@ -1,5 +1,40 @@
 # Nexalyt status
 
+## Diagnostics & Recommendations: correctness foundation · 10/12/2026
+
+Advanced Optimization v1 is owner-accepted at7425edf with its explicit deferred
+qualification checklist retained below. Work continues separately on
+feature/nexalyt-diagnostics-recommendations; no merge/push. Installedrc.36 unchanged.
+
+Fixed demonstrated diagnostics inconsistencies: terminal/paused Live measurements
+are excluded from current CPU/RAM/thermal findings and readiness while historical
+Windows events and labelled startup health snapshots remain usable. CPU/RAM actions
+now open Overview, disk-space opens in-app disk analysis, thermal/health opens
+Hardware Monitor; destination-specific labels replace generic grey actions. Disk
+advice no longer hands off to Windows Settings. Current crash/storage/hardware and
+health evidence sorts before lower-priority load findings, without claiming cause.
+System/game selection survives evidence refresh by rule/title; counts distinguish
+signs from source limitations and the no-evidence notice. Pending reads disable
+conflicting analysis/navigation; dispose is idempotent and late log completion
+cannot publish. Missing Gaming Lab context explicitly retains the displayed
+session. Vietnamese heading and list scrolling corrected; no substantial redesign.
+
+Fresh focused36/36 and full safe1725/1725 passed, zero failed/skipped, build0warnings/
+errors, website21/packaging27, source469/native boundaries passed. The safe suite
+explicitly excludes the existing real Power Plan mutation case. Initial test build
+failure from modifying immutable measurement properties is preserved; test setup
+was corrected without relaxing domain validation. Evidence:
+artifacts/diagnostics-upgrade-20261210/result.json, focused-1.trx, full-1.trx/log,
+and build-1/2.log. No new dependencies/imports/privilege/source acquisition, actual
+Windows mutation, user-data deletion, real event-log read, Google send or CUA.
+
+Diagnostics is NOT closed as a whole. UI review still finds fixed220/270summary
+columns and300sidebar, a dominant gauge and coverage percentage, and separate
+analysis/log actions that need a clearer compact workflow. Prepare a reviewable UI
+proposal before substantial redesign; keep existing sources/actions and distinguish
+source completeness from machine health. Installed/all-DPI interaction and live
+Google requests remain separate qualification, not inferred from supplied fixtures.
+
 ## Owner closed Advanced Optimization v1 · 10/12/2026
 
 Owner accepts the four-tab v1 closeout and requests moving to Diagnostics &

@@ -4,9 +4,11 @@ using Nexalyt.Contracts;
 namespace Nexalyt.Desktop;
 
 internal sealed record DiagnosticFinding(string Rule, string Title, string Summary, string Evidence,
-    string Suspected, string FirstStep, string Verify, string Missing, string Confidence = "Có dấu hiệu · chưa xác định nguyên nhân")
+    string Suspected, string FirstStep, string Verify, string Missing, string Confidence = "Có dấu hiệu · chưa xác định nguyên nhân", int Priority = 0)
 {
     public string Badge => Confidence;
+    public bool IsSystemIssue => Rule.StartsWith("WIN-", StringComparison.Ordinal) ||
+        Rule is "SYS-CPU-01" or "SYS-RAM-01" or "SYS-SPACE-01" or "SYS-THERMAL" or "SYS-STORAGE-HEALTH";
     // UI Automation fallback must not stringify every evidence/technical field for each row.
     public override string ToString() => Title;
 }
@@ -14,28 +16,29 @@ internal sealed record DiagnosticFinding(string Rule, string Title, string Summa
 internal static class DiagnosticsAnalysis
 {
     internal static IReadOnlyList<DiagnosticFinding> System(IReadOnlyList<MetricCard> cards, DiagnosticEventBatch? batch, DateTimeOffset now,
-        IReadOnlyList<PerformanceCounterReading>? sensors = null, IReadOnlyList<MetricCard>? storage = null, double? intelPackageC = null, string? cpuPackageSource = null)
+        IReadOnlyList<PerformanceCounterReading>? sensors = null, IReadOnlyList<MetricCard>? storage = null, double? intelPackageC = null, string? cpuPackageSource = null, bool currentMeasurementsAvailable = true)
     {
         var result = new List<DiagnosticFinding>();
-        double? Value(string id) => cards.FirstOrDefault(c => c.Capability.MetricId == id && c.Quality == MeasurementQuality.Measured &&
+        if (!currentMeasurementsAvailable) { cards = []; sensors = []; intelPackageC = null; }
+        double? Value(string id) => cards.FirstOrDefault(c => c.Capability.MetricId == id && c.Quality == MeasurementQuality.Measured && c.NumericValue is { } value && double.IsFinite(value) &&
             c.Observation is { } o && now - o.Measurement.TimestampUtc >= TimeSpan.Zero && now - o.Measurement.TimestampUtc <= TimeSpan.FromSeconds(15))?.NumericValue;
-        if (Value("memory.physical.used.percent") is >= 90 and var ram)
+        if (Value("memory.physical.used.percent") is >= 90 and <= 100 and var ram)
         {
             result.Add(new("SYS-RAM-01", "RAM đang được dùng nhiều", "Máy có ít khoảng trống bộ nhớ tại lần kiểm tra này; có thể khó chuyển ứng dụng mượt.",
             $"RAM vật lý đã dùng {ram:0.#}% · mẫu hợp lệ trong 15 giây gần nhất.", "Áp lực bộ nhớ là một khả năng, chưa có bằng chứng game hay ứng dụng phải đọc bộ nhớ từ ổ đĩa.",
-            "Lưu công việc, đóng một ứng dụng không cần thiết đang dùng nhiều RAM. Không đóng tác vụ Windows hoặc bảo mật.", "Lặp lại cùng thao tác; xem RAM khả dụng và độ mượt có cải thiện qua hai lượt không.", "Một số đo không chứng minh thiếu RAM kéo dài hay lỗi phần cứng."));
+            "Lưu công việc, đóng một ứng dụng không cần thiết đang dùng nhiều RAM. Không đóng tác vụ Windows hoặc bảo mật.", "Lặp lại cùng thao tác; xem RAM khả dụng và độ mượt có cải thiện qua hai lượt không.", "Một số đo không chứng minh thiếu RAM kéo dài hay lỗi phần cứng.", Priority: 1));
         }
-        if (Value("cpu.utilization") is >= 95 and var cpu)
+        if (Value("cpu.utilization") is >= 95 and <= 100 and var cpu)
         {
             result.Add(new("SYS-CPU-01", "CPU có tải cao lúc kiểm tra", "Một hoặc nhiều tác vụ đang dùng phần lớn khả năng xử lý. Đây chưa phải lỗi CPU.",
             $"CPU toàn hệ thống {cpu:0.#}% · mẫu hợp lệ trong 15 giây gần nhất.", "Có thể là công việc bạn đang chạy hoặc tác vụ nền; chưa xác định tác vụ gây chậm.",
-            "Mở Tổng quan, xem tiến trình CPU cao và kiểm tra đó có phải công việc bạn đang cần. Chỉ đóng ứng dụng không cần thiết sau khi lưu công việc.", "Lặp lại cùng thao tác khi tác vụ đó kết thúc; so độ phản hồi và tải CPU.", "Chưa chứng minh quá nhiệt, CPU yếu hay tải cao liên tục."));
+            "Mở Tổng quan, đối chiếu tải CPU với bảng tiến trình và công việc bạn đang chạy. CPU N/A là chưa đo đủ; chỉ đóng ứng dụng bạn nhận biết sau khi lưu công việc.", "Lặp lại cùng thao tác khi tác vụ đó kết thúc; so độ phản hồi và tải CPU.", "Chưa chứng minh quá nhiệt, CPU yếu hay tải cao liên tục.", Priority: 1));
         }
         if (Value("storage.volume.capacity") is > 0 and var capacity && Value("storage.volume.available") is >= 0 and var free && free <= capacity && free / capacity < .1)
         {
             result.Add(new("SYS-SPACE-01", "Ổ Windows còn ít chỗ trống", "Ổ được giám sát còn dưới 10% dung lượng khả dụng cho tài khoản này.",
             $"Khả dụng {free:0.##} / {capacity:0.##} GiB theo nguồn dung lượng hiện có.", "Ít chỗ trống có thể cản trở cập nhật hoặc ghi dữ liệu; không đồng nghĩa SSD hỏng.",
-            "Kiểm tra mục Storage trong Settings Windows; chuyển tệp cá nhân đã xác định sang nơi khác khi bạn đồng ý. Nexalyt chưa tự xóa gì.", "Kiểm tra lại dung lượng và thao tác bị lỗi sau khi chủ động giải phóng chỗ trống.", "Chưa có bằng chứng dung lượng là nguyên nhân của một lỗi cụ thể."));
+            "Mở Phân tích ổ đĩa trong Nexalyt, quét ổ Windows rồi xem tệp/thư mục lớn. Chỉ chọn mục bạn nhận biết; xem trước và xác nhận riêng trước khi xóa.", "Kiểm tra lại dung lượng và thao tác bị lỗi sau khi chủ động giải phóng chỗ trống.", "Chưa có bằng chứng dung lượng là nguyên nhân của một lỗi cụ thể.", Priority: 2));
         }
         AddSensorFindings(result, sensors ?? [], storage ?? [], intelPackageC, now, cpuPackageSource);
         var events = (batch?.Events ?? []).Where(e => WindowsDiagnosticEvents.Category(e) is not null && e.At <= now &&
@@ -76,7 +79,7 @@ internal static class DiagnosticsAnalysis
                     ". Chỉ khi cùng dấu hiệu lặp lại mới củng cố nghi vấn; không gộp mọi crash của ứng dụng thành một lỗi.";
             }
             result.Add(new("WIN-" + categoryKey.ToUpperInvariant() + "-" + latest.Provider + "-" + latest.Id + "-" + group.Key.App + "-" + group.Key.Module + "-" + group.Key.Code, title, meaning + $" Trong phần đã đọc: {group.Count()} lần cùng nhóm lỗi, {lastDay} lần trong 24 giờ qua; gần nhất {latest.At.ToLocalTime():dd/MM HH:mm}.", detail + "\n" + batch?.Coverage + (batch?.WindowEndUtc is { } readAt ? $" · Lần đọc UTC {readAt:O}" : ""), suspect + " " + context, action, verify,
-                "Tên ứng dụng/module và mã chỉ hiển thị khi Windows cung cấp. Không phân tích dump hoặc xác nhận nguyên nhân; không ánh xạ ổ/GPU từ riêng log.", "Sự kiện đã ghi nhận · nguyên nhân chưa xác nhận"));
+                "Tên ứng dụng/module và mã chỉ hiển thị khi Windows cung cấp. Không phân tích dump hoặc xác nhận nguyên nhân; không ánh xạ ổ/GPU từ riêng log.", "Sự kiện đã ghi nhận · nguyên nhân chưa xác nhận", Priority: lastDay > 0 ? categoryKey switch { "crash" => 4, "hardware" or "storage" => 3, "display" => 2, _ => 1 } : 1));
         }
         if (batch is { MissingChannel: true } or { Truncated: true })
         {
@@ -90,7 +93,7 @@ internal static class DiagnosticsAnalysis
             result.Add(new("SYS-EVIDENCE", "Chưa có dấu hiệu đủ để kết luận", "Phần dữ liệu hiện có chưa cho thấy vấn đề theo các quy tắc đang hỗ trợ. Đây không phải chứng nhận máy hoàn toàn khỏe.",
             batch?.Coverage ?? "Nhật ký Windows chưa được đọc. Chỉ xem các số đo Live còn mới; không tự lấy lại cảm biến.", "Nếu bạn vẫn gặp chậm, treo hoặc lỗi, cần thu đúng lúc xuất hiện triệu chứng.", "Mở Tổng quan và giữ Live, lặp lại thao tác gây chậm rồi quay lại bấm Phân tích số đo. Nếu game giật, dùng tab Điều tra hiệu năng game.", "Ghi thời điểm và so cùng thao tác qua hai lượt. Dùng nhật ký Windows để đối chiếu crash/khởi động lại khi được đọc.", "Chưa đánh giá đầy đủ driver, mạng, bộ nhớ lỗi, BSOD hoặc toàn bộ thiết bị.", "Chưa đủ bằng chứng"));
         }
-        return result;
+        return result.OrderByDescending(finding => finding.Priority).ToArray();
     }
 
     internal static IReadOnlyList<DiagnosticFinding> Game(GamingSessionView session, GamingStreamView stream, DiagnosticEventBatch? batch = null)
@@ -198,7 +201,7 @@ internal static class DiagnosticsAnalysis
                 "Nhiệt có thể liên quan độ mượt, nhưng một mẫu chưa chứng minh máy quá nhiệt hoặc bị hạ xung do nhiệt.",
                 "Đặt máy nơi thoáng, kiểm tra đường thoát gió không bị che; đối chiếu nhiệt và xung trong Hardware Monitor khi lặp lại tác vụ bình thường.",
                 "So cùng tác vụ và thời lượng; xem nhiệt, xung hiệu dụng và triệu chứng có đổi cùng nhau qua hai lượt. Không thay điện áp, BIOS hay chạy tải nặng để thử.",
-                "Thiếu giới hạn nhiệt theo model và cờ throttling đồng thời. Mốc gợi ý không kết luận phần cứng hỏng."));
+                "Thiếu giới hạn nhiệt theo model và cờ throttling đồng thời. Mốc gợi ý không kết luận phần cứng hỏng.", Priority: 2));
         }
         foreach (var card in storage.Where(c => c.Quality == MeasurementQuality.Measured && c.Observation is { } o && o.Measurement.TimestampUtc <= now &&
             (c.Capability.MetricId is "storage.windows.disk.health" or "storage.windows.nvme.health" && c.NumericValue is 1 or 2 ||
@@ -209,7 +212,7 @@ internal static class DiagnosticsAnalysis
                 "Cảnh báo do nguồn báo là bằng chứng; nguyên nhân, thiết bị gây chậm và tình trạng hiện tại cần đối chiếu thêm.",
                 "Ưu tiên sao lưu tệp quan trọng nếu còn truy cập được, rồi xem đúng ổ và nguồn trong Hardware Monitor; không tự chạy sửa hay ghi tải nặng.",
                 "Đối chiếu ảnh chụp mới ở lần mở giám sát tiếp theo và sự kiện lưu trữ cùng tác vụ. Không dùng dung lượng trống để kết luận sức khỏe SSD.",
-                "Ảnh chụp có thể đã cũ; chưa ánh xạ một sự kiện Windows tới ổ này và chưa có kiểm tra toàn bộ bề mặt lưu trữ.", "Cảnh báo nguồn đã ghi nhận · nguyên nhân chưa xác nhận"));
+                "Ảnh chụp có thể đã cũ; chưa ánh xạ một sự kiện Windows tới ổ này và chưa có kiểm tra toàn bộ bề mặt lưu trữ.", "Cảnh báo nguồn đã ghi nhận · nguyên nhân chưa xác nhận", Priority: 4));
         }
     }
 }

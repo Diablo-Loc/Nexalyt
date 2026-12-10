@@ -19,25 +19,30 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     private int _readyGroups;
     private int _assessmentLevel = -1;
     private DiagnosticFinding? _systemSelection, _gameSelection;
-    private bool _busy;
+    private bool _busy, _disposed;
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<DiagnosticFinding> SystemFindings { get; private set; } = [];
     public IReadOnlyList<DiagnosticFinding> GameFindings { get; private set; } = [];
-    public DiagnosticFinding? SystemSelection { get => _systemSelection; set { _systemSelection = value; Changed(); Changed(nameof(CanOpenTool)); } }
+    public DiagnosticFinding? SystemSelection { get => _systemSelection; set { _systemSelection = value; Changed(); Changed(nameof(CanOpenTool)); Changed(nameof(RecommendedToolLabel)); } }
     public DiagnosticFinding? GameSelection { get => _gameSelection; set { _gameSelection = value; Changed(); NotifyGamePresentation(); } }
-    public bool CanRead => !_busy;
-    internal static int ToolFor(string? rule) => rule == "SYS-SPACE-01" ? 1 : rule is "SYS-CPU-01" or "SYS-RAM-01" or "SYS-THERMAL" or "SYS-STORAGE-HEALTH" ? 0 : -1;
-    public bool CanOpenTool => ToolFor(SystemSelection?.Rule) >= 0;
+    public bool CanRead => !_busy && !_disposed;
+    internal static int ToolFor(string? rule) => rule == "SYS-SPACE-01" ? 1 : rule is "SYS-CPU-01" or "SYS-RAM-01" ? 2 : rule is "SYS-THERMAL" or "SYS-STORAGE-HEALTH" ? 0 : -1;
+    public string RecommendedToolLabel => ToolFor(SystemSelection?.Rule) switch { 0 => "Xem phần cứng", 1 => "Phân tích ổ đĩa", 2 => "Xem Tổng quan", _ => "Chưa có công cụ phù hợp" };
+    internal static bool AllowsCurrentMeasurements(DashboardState state) => state is not (DashboardState.Stopped or DashboardState.Stopping or DashboardState.Cancelled or DashboardState.Cancelling or DashboardState.Faulted);
+    public bool CanOpenTool => CanRead && ToolFor(SystemSelection?.Rule) >= 0;
     public string SystemStatus { get; private set; } = "Dùng dữ liệu đã thu · không tự quét hoặc sửa máy";
     public string EventStatus { get; private set; } = "Nhật ký Windows chưa đọc · không đồng nghĩa Windows không có lỗi";
     public string GameStatus { get; private set; } = "Dùng phiên đang xem trong Gaming Lab hoặc mở .nxbench đã lưu";
 
     internal void AnalyzeSystem()
     {
+        if (_disposed) { return; }
+        var previous = SystemSelection;
         _analysisAt = DateTimeOffset.UtcNow;
+        var currentMeasurements = AllowsCurrentMeasurements(sources.State);
         var findings = DiagnosticsAnalysis.System(sources.Cards, _events, _analysisAt,
-            sources.CounterRows.Select(row => row.Observation).ToArray(), sources.StorageHealthCards, sources.DiagnosticCpuTemperature, sources.DiagnosticCpuTemperatureSource).ToList();
-        if (sources.MonitoringSamples > 0 && sources.State is DashboardState.Stopped or DashboardState.Faulted)
+            sources.CounterRows.Select(row => row.Observation).ToArray(), sources.StorageHealthCards, sources.DiagnosticCpuTemperature, sources.DiagnosticCpuTemperatureSource, currentMeasurements).ToList();
+        if (!currentMeasurements)
         {
             findings.Insert(0, new("DIAG-LIVE-STOPPED", "Live đã dừng · số đo hiện tại không còn đủ", "Nhật ký và phiên đã lưu vẫn phân tích được. Số đo cũ không được coi là tình trạng máy lúc này.",
                 sources.RefreshGuidance + "\n" + sources.CollectorLifecycleDetails,
@@ -54,18 +59,19 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
         _assessmentLevel = RecentEvent(e => WindowsDiagnosticEvents.Category(e) == "crash") ? 3 :
             RecentEvent(e => WindowsDiagnosticEvents.Category(e) is "hardware" or "storage" or "display") || findings.Any(f => f.Rule == "SYS-STORAGE-HEALTH") ? 2 :
             HasSystemIssue ? 1 : _readyGroups == 4 ? 0 : -1;
-        SystemSelection = SystemFindings[0];
+        SystemSelection = SystemFindings.FirstOrDefault(f => previous is not null && f.Rule == previous.Rule && f.Title == previous.Title) ?? SystemFindings[0];
         SystemStatus = $"Đánh giá lúc {DateTime.Now:HH:mm:ss} · {SystemFindings.Count} kết quả/giới hạn · chỉ dùng số đo hợp lệ còn mới và phần nhật ký đã đọc";
         Changed(nameof(SystemFindings)); Changed(nameof(SystemStatus)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(SystemCoverage)); Changed(nameof(SystemFindingCount)); Changed(nameof(GaugeAngle)); Changed(nameof(GaugeNeedleOpacity)); Changed(nameof(SystemCoveragePercent)); Changed(nameof(SystemCoveragePercentText)); Changed(nameof(SystemCoverageCount)); Changed(nameof(SystemCoverageExplanation)); Changed(nameof(SystemAssessmentMethod));
     }
 
-    internal async Task ReadEventsAsync()
+    internal Task ReadEventsAsync() => ReadEventsCoreAsync(WindowsDiagnosticEvents.ReadAsync);
+    internal async Task ReadEventsCoreAsync(Func<CancellationToken, Task<DiagnosticEventBatch>> read)
     {
-        if (_busy || _lifetime.IsCancellationRequested) { return; }
+        if (!CanRead) { return; }
         SetBusy(true); EventStatus = "Đang đọc metadata System/Application · mục tiêu tối đa 8 giây…"; Changed(nameof(EventStatus));
         try
         {
-            var batch = await WindowsDiagnosticEvents.ReadAsync(_lifetime.Token);
+            var batch = await read(_lifetime.Token);
             if (_lifetime.IsCancellationRequested) { return; }
             _events = batch; EventStatus = batch.Coverage; AnalyzeSystem(); AnalyzeGame();
         }
@@ -78,10 +84,10 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
 
     internal void UseCurrentGame()
     {
-        if (_busy || _lifetime.IsCancellationRequested) { return; }
+        if (!CanRead) { return; }
         var context = currentGame();
         if (context.Session is null || context.Stream is null)
-        { GameStatus = "Chưa có phiên trong Gaming Lab. Mở .nxbench hoặc chọn một phiên ở Gaming Lab trước."; Changed(nameof(GameStatus)); return; }
+        { GameStatus = (_game is null ? "Chưa có phiên trong Gaming Lab. Mở .nxbench hoặc chọn một phiên ở Gaming Lab trước." : "Gaming Lab chưa có phiên để lấy; giữ nguyên phiên đang hiển thị. Chọn một phiên ở Gaming Lab rồi thử lại."); Changed(nameof(GameStatus)); return; }
         _game = context.Session; _stream = context.Stream;
         var whole = wholeGame?.Invoke() ?? context;
         _wholeGame = whole.Session; _wholeStream = whole.Stream; AnalyzeGame();
@@ -89,7 +95,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
 
     internal async Task ImportGameAsync(string path)
     {
-        if (_busy || _lifetime.IsCancellationRequested) { return; }
+        if (!CanRead) { return; }
         SetBusy(true);
         _importer = new();
         try
@@ -106,16 +112,16 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     private void AnalyzeGame()
     {
         if (_game is null || _stream is null) { return; }
+        var previous = GameSelection;
         GameFindings = DiagnosticsAnalysis.Game(_game, _stream, _events);
-        GameSelection = GameFindings[0];
+        GameSelection = GameFindings.FirstOrDefault(f => previous is not null && f.Rule == previous.Rule && f.Title == previous.Title) ?? GameFindings[0];
         GameStatus = $"{_game.DisplayName} · {_game.AnalysisRange ?? "Toàn phiên"} · {_stream.Metrics?.Intervals:N0} khoảng khung · {_game.Hardware.Count} mẫu cảm biến · {_game.Processes.Count} mẫu tiến trình. " + (_game.CaptureStartUtc is null ? "Phiên cũ chưa có mốc UTC đã kiểm tra." : "Có ánh xạ UTC cho đối chiếu sự kiện.") + " Ưu tiên tối đa 8 mốc; toàn bộ biểu đồ ở Gaming Lab.";
         Changed(nameof(GameFindings)); Changed(nameof(GameStatus)); NotifyGamePresentation();
     }
     // Presentation only. Coverage is four supported input groups, never a machine health score.
-    private bool HasSystemIssue => SystemFindings.Any(f => f.Rule.StartsWith("WIN-", StringComparison.Ordinal) ||
-        f.Rule is "SYS-CPU-01" or "SYS-RAM-01" or "SYS-SPACE-01" or "SYS-THERMAL" or "SYS-STORAGE-HEALTH");
-    private bool HasFreshMetric(string id) => sources.Cards.Any(c => c.Capability.MetricId == id &&
-        c.Quality == Nexalyt.Domain.MeasurementQuality.Measured && c.NumericValue is not null &&
+    private bool HasSystemIssue => SystemFindings.Any(f => f.IsSystemIssue);
+    private bool HasFreshMetric(string id) => AllowsCurrentMeasurements(sources.State) && sources.Cards.Any(c => c.Capability.MetricId == id &&
+        c.Quality == Nexalyt.Domain.MeasurementQuality.Measured && c.NumericValue is { } value && double.IsFinite(value) &&
         c.Observation is { } observation && _analysisAt - observation.Measurement.TimestampUtc is var age &&
         age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(15));
     private int ReadyGroups => _readyGroups;
@@ -160,7 +166,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
         "lỗi nghiêm trọng đã ghi nhận khi Windows báo crash hệ thống (WER 1001) trong 24 giờ. Chưa xác định nguyên nhân.";
     public string SystemCoverage => _events is null ? "Nhật ký chưa đọc · chỉ dùng số đo còn mới khi có."
         : _events.Coverage + (_events.WindowEndUtc is { } at ? $" Lần đọc UTC {at:O}." : " Chưa có mốc đọc xác nhận.");
-    public string SystemFindingCount => $"{SystemFindings.Count} mục cần xem";
+    public string SystemFindingCount => $"{SystemFindings.Count(f => f.IsSystemIssue)} dấu hiệu · {SystemFindings.Count(f => !f.IsSystemIssue)} thông tin / giới hạn";
     public string GameName => _game?.DisplayName ?? "Chọn hoặc mở phiên benchmark";
     public string GameFrameCount => _stream?.Metrics is { } metrics ? $"{metrics.Intervals:N0} khoảng khung" : "Chưa có khung hình";
     public string GameSensorCount => _game is null ? "Cảm biến · chưa có phiên" : $"Cảm biến · {_game.Hardware.Count:N0} mẫu";
@@ -189,7 +195,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
             nameof(SelectedGameFrames), nameof(GameSpikeValue), nameof(GameSpikePosition), nameof(GameMissingBrief), nameof(CanOpenGaming) }) { Changed(name); }
     }
 
-    public bool CanOpenGaming => !_busy && _wholeGame is not null && _wholeStream is not null && _stream is not null;
+    public bool CanOpenGaming => CanRead && _wholeGame is not null && _wholeStream is not null && _stream is not null;
     internal bool OpenGaming(Func<GamingSessionView, GamingStreamView, GamingStreamView, bool> open)
     {
         if (!CanOpenGaming) { return false; }
@@ -225,7 +231,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
         return new(system, (system ? "Hệ thống · " : "Game · ") + (selected?.Title ?? "Chưa có phiên"),
             System.Text.Json.JsonSerializer.Serialize(projection));
     }
-    private void SetBusy(bool busy) { _busy = busy; Changed(nameof(CanRead)); Changed(nameof(CanOpenGaming)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(GaugeNeedleOpacity)); }
+    private void SetBusy(bool busy) { _busy = busy; Changed(nameof(CanRead)); Changed(nameof(CanOpenTool)); Changed(nameof(CanOpenGaming)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(GaugeNeedleOpacity)); }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
-    public void Dispose() { _lifetime.Cancel(); _ = _importer?.CloseAsync(); _lifetime.Dispose(); }
+    public void Dispose() { if (_disposed) { return; } _disposed = true; _lifetime.Cancel(); _ = _importer?.CloseAsync(); _lifetime.Dispose(); }
 }

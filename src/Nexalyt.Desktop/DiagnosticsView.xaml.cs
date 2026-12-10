@@ -24,7 +24,7 @@ public partial class DiagnosticsView : UserControl, IDisposable
     {
         if (Window.GetWindow(this) is not MainWindow main) { return; }
         switch (DiagnosticsViewModel.ToolFor(_model.SystemSelection?.Rule))
-        { case 0: main.OpenHardwareMonitor(); break; case 1: main.OpenExpertTool(0); break; }
+        { case 0: main.OpenHardwareMonitor(); break; case 1: main.OpenExpertTool(0); break; case 2: main.OpenSystemOverview(); break; }
     }
     private void AnalyzeSystem(object sender, RoutedEventArgs args) => _model.AnalyzeSystem();
     private async void ReadEvents(object sender, RoutedEventArgs args) => await _model.ReadEventsAsync();

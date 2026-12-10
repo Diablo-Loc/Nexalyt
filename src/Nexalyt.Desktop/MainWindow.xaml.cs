@@ -410,6 +410,7 @@ public partial class MainWindow : Window
         if (ExpertOptimizationTab.Template.FindName("ExpertTool" + tag, ExpertOptimizationTab) is RadioButton selected) { selected.IsChecked = true; }
         CloseExpertFlyout();
     }
+    internal void OpenSystemOverview() => LiveTab.IsSelected = true;
     internal void OpenSystemDiagnostics() => RecommendationsTab.IsSelected = true;
     internal void OpenExpertTool(int index, bool autoruns = false)
     {
