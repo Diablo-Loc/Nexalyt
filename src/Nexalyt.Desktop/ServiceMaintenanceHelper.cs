@@ -35,7 +35,7 @@ internal static class ServiceMaintenanceHelper
         using var pipe = new NamedPipeServerStream("Nexalyt-Service-" + id.ToString("N"), PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var start = new ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Environment.SystemDirectory };
         start.ArgumentList.Add("--service-maintenance-helper"); start.ArgumentList.Add(id.ToString("N")); start.ArgumentList.Add(parent.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)); start.ArgumentList.Add(parent.StartTime.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Process? child = null;
+        Process? child = null; var committed = false;
         try
         {
             child = await AdministrationSession.StartHelperAsync(start);
@@ -43,9 +43,9 @@ internal static class ServiceMaintenanceHelper
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("ServiceHelperPeerMismatch"); }
             await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Request(receipt, restore, identity.User!.Value) { Task = taskReceipt }), stop.Token);
             var prepared = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token));
-            if (prepared is { Kind: "Error" }) { await AdministrationSession.WaitForHelperExitAsync(child, stop.Token); journal.Append("Rejected", evidence); return new(DateTimeOffset.UtcNow, "Services", "Rejected", prepared.Digest); }
+            if (prepared is { Kind: "Error" }) { await AdministrationSession.WaitForHelperExitAsync(child, stop.Token); journal.Append("Rejected", evidence); return new(DateTimeOffset.UtcNow, action, "Rejected", prepared.Digest); }
             if (prepared is not { Kind: "Prepared" } || prepared.Digest != digest) { throw new IOException("ServiceHelperRejectedPreview"); }
-            journal.Append("Started", evidence); await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", stop.Token);
+            journal.Append("Started", evidence); committed = true; await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", stop.Token);
             var reply = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token));
             await AdministrationSession.WaitForHelperExitAsync(child, stop.Token);
             if (reply is { Kind: "Error" }) { throw new IOException(reply.Digest); }
@@ -63,10 +63,10 @@ internal static class ServiceMaintenanceHelper
             journal.Append("Completed", evidence);
             return new(DateTimeOffset.UtcNow, action, "Completed", "Đã " + (restore ? "khôi phục" : "đổi") + " thao tác đã chọn và đọc lại khớp; helper đã thoát. Không cưỡng bức/dừng dây chuyền. " + (receipt?.Label ?? taskReceipt!.Label));
         }
-        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223)
-        { journal.Append("Cancelled", evidence); return new(DateTimeOffset.UtcNow, "Services", "Cancelled", "Bạn đã hủy UAC; chưa đổi cấu hình dịch vụ."); }
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223 && !committed)
+        { journal.Append("Cancelled", evidence); return new(DateTimeOffset.UtcNow, action, "Cancelled", "Bạn đã hủy UAC; chưa gửi lệnh thay đổi."); }
         catch (Exception e) when (e is IOException or OperationCanceledException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        { journal.Append("RecoveryRequired", evidence); throw new IOException("AdministrativeChangeUnverified: " + e.Message, e); }
+        { journal.Append(committed ? "RecoveryRequired" : "Failed", evidence); throw new IOException((committed ? "AdministrativeChangeUnverified: " : "AdministrativeChangeNotCommitted: ") + e.Message, e); }
         finally { pipe.Dispose(); if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); child.Dispose(); } }
     }
     // Explicit development invocation on an already-created unique owned service; creates/starts/deletes no service.

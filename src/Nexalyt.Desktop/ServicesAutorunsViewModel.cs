@@ -53,7 +53,7 @@ internal sealed partial class MaintenanceViewModel
     public IReadOnlyList<ServiceReceipt> ServiceRecoveries => _serviceRecoveries;
     private ServiceReceipt? _serviceRecovery;
     public ServiceReceipt? ServiceRecovery { get => _serviceRecovery; set { _serviceRecovery = value; Changed(); Changed(nameof(CanServiceRestore)); } }
-    public bool CanServiceRestore => CanManage && _servicesFresh && _journalAvailable && ServiceRecovery is { } recovery && _serviceRecoveries.Contains(recovery) && _services.Any(row => row.Name == recovery.Before.Name && row.CanChange);
+    public bool CanServiceRestore => CanManage && _servicesFresh && _journalAvailable && ServiceRecovery is { } recovery && _serviceRecoveries.Contains(recovery) && _services.Any(row => ServiceCatalog.CanRestore(row, recovery));
     private void ServiceNotify()
     {
         foreach (var name in new[] { nameof(ServiceStatus), nameof(AutorunStatus), nameof(ServiceSelected), nameof(AutorunSelected), nameof(ServiceDetails), nameof(AutorunDetails), nameof(ServiceProfileNote), nameof(CanServiceChange), nameof(CanServiceStart), nameof(CanServiceStop), nameof(CanServiceRestore), nameof(CanAutorunChange), nameof(CanAutorunRestore), nameof(ServiceRecoveries), nameof(ServiceRecovery) }) { Changed(name); }
@@ -82,6 +82,7 @@ internal sealed partial class MaintenanceViewModel
         try
         {
             var work = Task.Run(() => read(reset ? null : _serviceCursor, stop.Token)); _active = work; var page = await work;
+            stop.Token.ThrowIfCancellationRequested();
             _services = MergeServicePage(reset ? [] : _services, page.Items); _serviceCursor = page.Cursor; _serviceComplete = page.Complete;
             _servicesFresh = true; _serviceSelected = Services.FirstOrDefault(s => s.Name == selected?.Name && s.Fingerprint == selected.Fingerprint);
             Changed(nameof(Services)); ServiceStatus = $"{_services.Count(s => s.Type != 0)} dịch vụ · {_services.Count(s => s.Limit.Length > 0)} nguồn chưa đọc đủ. " + (page.Complete ? "Đã hết danh sách kiểm kê." : "Còn nguồn chưa đọc · có thể quét tiếp.") + " Không đổi Windows.";
@@ -94,7 +95,7 @@ internal sealed partial class MaintenanceViewModel
     private async Task RefreshServiceHistoryAsync()
     {
         await LoadHistoryAsync();
-        try { _serviceRecoveries = await Task.Run(() => ServiceCatalog.Pending(MaintenanceJournal.ReadRecords(MaintenanceJournal.DefaultRoot, ServiceCatalog.ApplyAction).Concat(MaintenanceJournal.ReadRecords(MaintenanceJournal.DefaultRoot, ServiceCatalog.RestoreAction)).ToArray())); ServiceRecovery = _serviceRecoveries.Count > 0 ? _serviceRecoveries[0] : null; }
+        try { _serviceRecoveries = await Task.Run(() => ServiceCatalog.Pending(MaintenanceJournal.ReadRecoveryRecords(MaintenanceJournal.DefaultRoot, ServiceCatalog.ApplyAction).Concat(MaintenanceJournal.ReadRecoveryRecords(MaintenanceJournal.DefaultRoot, ServiceCatalog.RestoreAction)).ToArray())); ServiceRecovery = _serviceRecoveries.Count > 0 ? _serviceRecoveries[0] : null; }
         catch (Exception e) when (e is IOException or CryptographicException or UnauthorizedAccessException) { _serviceRecoveries = []; ServiceRecovery = null; }
         ServiceNotify();
         if (!_profileDirty) { await LoadServiceProfileAsync(); }
@@ -108,13 +109,34 @@ internal sealed partial class MaintenanceViewModel
     }
     internal async Task ChangeServiceAsync(ServiceReceipt receipt, bool restore)
     {
-        if (!CanManage || !_servicesFresh || !_journalAvailable || restore && (!_serviceRecoveries.Contains(receipt) || !_services.Any(row => row.Name == receipt.Before.Name && row.CanChange)) || !restore && (!CanOperateService || ServiceSelected != receipt.Before)) { return; }
+        if (!CanManage || !_servicesFresh || !_journalAvailable || restore && (!_serviceRecoveries.Contains(receipt) || !_services.Any(row => ServiceCatalog.CanRestore(row, receipt))) || !restore && (!CanOperateService || ServiceSelected != receipt.Before)) { return; }
         SetBusy(true); ServiceStatus = "Chờ xác nhận UAC cho đúng dịch vụ đã xem trước…"; ServiceNotify();
         try { var work = ServiceMaintenanceHelper.RunAsync(receipt, restore); _active = work; var result = await work; ServiceStatus = result.State + " · " + result.Evidence; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or System.ComponentModel.Win32Exception or OperationCanceledException) { ServiceStatus = AdministrationFailure(e) + " Giữ lịch sử; không tự thử lại hoặc ghi đè thay đổi mới."; }
         finally { _active = null; SetBusy(false); ServiceNotify(); }
         // Refresh actual rows without replacing the operation result.
-        var outcome = ServiceStatus; await ReadServicesAsync(); ServiceStatus = _servicesFresh ? outcome : outcome + "\n" + ServiceStatus; ServiceNotify();
+        var outcome = ServiceStatus;
+        await ReadServiceAfterOperationCoreAsync(receipt.Before.Name, _ => ServiceCatalog.ReadExact(receipt.Before.Name));
+        await RefreshServiceHistoryAsync(); ServiceStatus = _servicesFresh ? outcome : outcome + "\n" + ServiceStatus; ServiceNotify();
+    }
+    internal async Task ReadServiceAfterOperationCoreAsync(string name, Func<CancellationToken, ServiceItem> read)
+    {
+        if (!CanManage) { return; }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
+        _servicesFresh = false; _serviceSelected = null; SetBusy(true); ServiceNotify();
+        try
+        {
+            var work = Task.Run(() => read(stop.Token)); _active = work; var item = await work;
+            stop.Token.ThrowIfCancellationRequested();
+            if (!StringComparer.OrdinalIgnoreCase.Equals(item.Name, name)) { throw new IOException("ServiceReadbackIdentityMismatch"); }
+            _services = MergeServicePage(_services, [item]); _servicesFresh = true;
+            _serviceSelected = Services.FirstOrDefault(s => s.Name == item.Name);
+            if (_serviceSelected is not null) { _serviceMode = ServiceModes.FirstOrDefault(m => m.Value == item.Start) ?? _serviceMode; Changed(nameof(ServiceMode)); }
+            Changed(nameof(Services));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException or System.ComponentModel.Win32Exception or System.Security.SecurityException)
+        { ServiceStatus = "Chưa tải lại được đúng dịch vụ sau thao tác; dữ liệu cũ chỉ để xem. Tải lại trước khi tiếp tục. " + AdministrationFailure(e); }
+        finally { _active = null; _scan = null; SetBusy(false); ServiceNotify(); }
     }
     internal static string AdministrationFailure(Exception error)
     {

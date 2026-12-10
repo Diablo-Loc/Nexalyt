@@ -7,6 +7,73 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class ScheduledTasksTests
 {
+    [TestMethod]
+    public void MalformedTaskReceiptAndCursorFailClosedBeforeOpeningScheduler()
+    {
+        var receipt = new TaskReceipt(1, @"\Owned\Task", true, new('A', 64), DateTimeOffset.UtcNow);
+        Assert.Throws<IOException>(() => ScheduledTasks.Validate(receipt with { Path = null! }));
+        Assert.Throws<IOException>(() => ScheduledTasks.Validate(receipt with { Definition = null! }));
+        foreach (var cursor in new[] { "[]", "null", "[null]", "[{}]", """[{"Path":"\\Owned","Offset":-1}]""" })
+        {
+            Assert.Throws<IOException>(() => ScheduledTasks.ReadPageCore(cursor, () => throw new InvalidOperationException("Must not open Scheduler"), _ => throw new InvalidOperationException(), 2, () => false, CancellationToken.None));
+        }
+        using var stop = new CancellationTokenSource(); stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => ScheduledTasks.ReadPageCore(null, () => throw new InvalidOperationException("Must not open Scheduler"), _ => throw new InvalidOperationException(), 2, () => false, stop.Token));
+    }
+    [TestMethod]
+    public void JournaledTaskExecutorRoundtripsAndDoesNotOfferRecoveryForRejectedPreview()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var item = new ScheduledItem(@"\Owned\Journal", "Owned", true, 3, "Owned", "owned.exe", new('A', 64), true, "", "—", "—", 0);
+            var receipt = new TaskReceipt(1, item.Path, true, item.Definition, DateTimeOffset.UtcNow);
+            var writes = 0;
+            var result = ScheduledTasks.ChangeCore(() => item, value => { writes++; item = item with { Enabled = value }; }, receipt, false, root);
+            Assert.AreEqual("Completed", result.State); Assert.AreEqual(1, writes);
+            Assert.AreEqual(receipt, ScheduledTasks.Pending(root).Single()); Assert.IsTrue(ScheduledTasks.CanRestore(item, receipt));
+            Assert.IsFalse(ScheduledTasks.CanRestore(item with { RequiresAdministrator = true }, receipt));
+            Assert.IsFalse(ScheduledTasks.CanRestore(item with { Enabled = true }, receipt));
+            ScheduledTasks.ChangeCore(() => item, value => { writes++; item = item with { Enabled = value }; }, receipt, true, root);
+            Assert.AreEqual(2, writes); Assert.IsTrue(item.Enabled); Assert.AreEqual(0, ScheduledTasks.Pending(root).Count);
+            var rejected = receipt with { At = DateTimeOffset.UtcNow.AddMinutes(-6) };
+            Assert.Throws<IOException>(() => ScheduledTasks.ChangeCore(() => item, _ => writes++, rejected, false, root));
+            Assert.AreEqual(2, writes); Assert.AreEqual(0, ScheduledTasks.Pending(root).Count);
+            Assert.IsTrue(MaintenanceJournal.ReadRecords(root, ScheduledTasks.Action).Any(r => r.State == "Failed" && r.Evidence == ScheduledTasks.Evidence(rejected)));
+            var uncertain = receipt with { At = DateTimeOffset.UtcNow.AddSeconds(-1) };
+            Assert.Throws<IOException>(() => ScheduledTasks.ChangeCore(() => item, value => { item = item with { Enabled = value }; throw new IOException("Owned write reply lost"); }, uncertain, false, root));
+            Assert.IsFalse(item.Enabled); Assert.AreEqual(uncertain, ScheduledTasks.Pending(root).Single());
+            ScheduledTasks.ChangeCore(() => item, value => item = item with { Enabled = value }, uncertain, true, root);
+            Assert.IsTrue(item.Enabled); Assert.AreEqual(0, ScheduledTasks.Pending(root).Count);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [STATestMethod]
+    public void ExactTaskRefreshKeepsLoadedPagesAndRefusesWrongIdentityOrStaleActions()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        var first = new ScheduledItem(@"\Owned\First", "First", true, 3, "Owned", "owned.exe", new('A', 64), true, "", "—", "—", 0);
+        var later = first with { Path = @"\Owned\Later" }; var changed = later with { Enabled = false };
+        ProductExperienceTests.PumpFixtureTask(model.ReadTaskPageCoreAsync((_, _) => new([first, later], "continue-owned", false), true));
+        model.ScheduledSelected = later;
+        ProductExperienceTests.PumpFixtureTask(model.ReadTaskAfterOperationCoreAsync(later.Path, _ => changed));
+        Assert.AreEqual(2, model.ScheduledRows.Count); Assert.AreEqual(changed, model.ScheduledSelected); Assert.IsTrue(model.CanContinueTasks);
+        Assert.IsTrue(model.CanTaskChange); Assert.AreEqual("Bật tác vụ…", model.TaskToggleLabel);
+        ProductExperienceTests.PumpFixtureTask(model.ReadTaskPageCoreAsync((cursor, _) => { Assert.AreEqual("continue-owned", cursor); return new([], "next-owned", false); }, false));
+        ProductExperienceTests.PumpFixtureTask(model.ReadTaskAfterOperationCoreAsync(later.Path, _ => first));
+        Assert.IsFalse(model.TasksFresh); Assert.IsFalse(model.CanTaskChange); Assert.IsFalse(model.CanContinueTasks);
+        Assert.AreEqual(2, model.ScheduledRows.Count);
+    }
+    [STATestMethod]
+    public void CancelledTaskReadCannotPublishLateRowsAsFresh()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        using var gate = new ManualResetEventSlim();
+        var item = new ScheduledItem(@"\Owned\Cancelled", "Owned", true, 3, "Owned", "owned.exe", new('A', 64), true, "", "—", "—", 0);
+        var pending = model.ReadTaskPageCoreAsync((_, _) => { gate.Wait(CancellationToken.None); return new([item], null, true); }, true);
+        model.CancelScan(); gate.Set(); ProductExperienceTests.PumpFixtureTask(pending);
+        Assert.IsFalse(model.TasksFresh); Assert.AreEqual(0, model.ScheduledRows.Count); Assert.IsFalse(model.CanTaskChange);
+    }
     [STATestMethod]
     public void TaskModelKeepsSelectionFiltersContinuationAndRefusesStaleOperations()
     {

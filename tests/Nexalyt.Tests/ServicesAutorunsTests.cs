@@ -187,6 +187,60 @@ public sealed class ServicesAutorunsTests
     }
     private static ServiceItem Owned => new("NXSCTrial_" + Guid.NewGuid().ToString("N"), "Owned trial", @"C:\OwnedTrial\TrialService.exe", "LocalSystem", 16, 3, 1, "", "", "", 1, false, 0, 0, "Owned validation");
     [TestMethod]
+    public void ServiceExecutorRechecksAfterPreparationAndVerifiesConfigurationAndRuntimeRoundtrips()
+    {
+        var before = Owned; var current = before; var writes = 0;
+        var receipt = new ServiceReceipt(1, before, 4, DateTimeOffset.UtcNow);
+        void Write(bool restore) { writes++; current = current with { Start = restore ? before.Start : receipt.After }; }
+        ServiceCatalog.ApplyCore(() => current, () => { }, () => Write(false), () => { }, receipt, false);
+        Assert.AreEqual(1, writes); Assert.IsTrue(ServiceCatalog.CanRestore(current, receipt));
+        ServiceCatalog.ApplyCore(() => current, () => { }, () => Write(true), () => { }, receipt, true);
+        Assert.AreEqual(2, writes); Assert.AreEqual(before, current); Assert.IsFalse(ServiceCatalog.CanRestore(current, receipt));
+        Assert.Throws<IOException>(() => ServiceCatalog.ApplyCore(() => current, () => current = current with { Account = "Changed" }, () => writes++, () => { }, receipt, false));
+        Assert.AreEqual(2, writes); current = before;
+        Assert.Throws<IOException>(() => ServiceCatalog.ApplyCore(() => current, () => { }, () => writes++, () => { }, receipt, false));
+        Assert.AreEqual(3, writes); // No readback match: never report success.
+        var runtime = receipt with { Operation = "Start" };
+        ServiceCatalog.ApplyCore(() => current, () => { }, () => current = current with { State = 2 }, () => current = current with { State = 4, Controls = 1 }, runtime, false);
+        ServiceCatalog.ApplyCore(() => current, () => { }, () => current = current with { State = 3 }, () => current = current with { State = 1, Controls = 0 }, runtime, true);
+        Assert.AreEqual(before, current);
+    }
+    [TestMethod]
+    public void ServiceRecoveryEligibilityRequiresExactConfigurationAndExpectedPostState()
+    {
+        var before = Owned; var receipt = new ServiceReceipt(1, before, 4, DateTimeOffset.UtcNow);
+        Assert.Throws<IOException>(() => ServiceCatalog.Validate(receipt with { Before = null! }));
+        Assert.Throws<IOException>(() => ServiceCatalog.Validate(receipt with { Before = before with { Binary = null! } }));
+        Assert.IsTrue(ServiceCatalog.CanRestore(before with { Start = 4, State = 4 }, receipt));
+        foreach (var changed in new[] { before, before with { Start = 4, Account = "Other" }, before with { Start = 4, Triggers = 1, TriggerDefinition = new('A', 64) }, before with { Start = 4, Limit = "Unread" } })
+        { Assert.IsFalse(ServiceCatalog.CanRestore(changed, receipt)); }
+        Assert.Throws<IOException>(() => ServiceCatalog.VerifyResult(before with { Start = 4 }, receipt with { Version = 2 }, false));
+    }
+    [STATestMethod]
+    public void ExactServiceRefreshKeepsLoadedPagesAndCursorAndRevokesFailedReadback()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        var first = Owned; var later = Owned; var changed = later with { Start = 4 };
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicePageCoreAsync((_, _) => new([first, later], "continue-owned", false), true));
+        model.ServiceSelected = later;
+        ProductExperienceTests.PumpFixtureTask(model.ReadServiceAfterOperationCoreAsync(later.Name, _ => changed));
+        Assert.AreEqual(2, model.Services.Count); Assert.AreEqual(changed, model.ServiceSelected);
+        Assert.AreEqual(4u, model.ServiceMode.Value); Assert.IsTrue(model.CanContinueServices); Assert.IsFalse(model.CanServiceChange);
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicePageCoreAsync((cursor, _) => { Assert.AreEqual("continue-owned", cursor); return new([], "next-owned", false); }, false));
+        ProductExperienceTests.PumpFixtureTask(model.ReadServiceAfterOperationCoreAsync(later.Name, _ => first));
+        Assert.IsFalse(model.ServicesFresh); Assert.IsFalse(model.CanServiceChange); Assert.IsFalse(model.CanServiceStart); Assert.IsFalse(model.CanContinueServices);
+        Assert.AreEqual(2, model.Services.Count);
+    }
+    [STATestMethod]
+    public void CancelledServiceReadCannotPublishLateRowsAsFresh()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        using var gate = new ManualResetEventSlim(); var item = Owned;
+        var pending = model.ReadServicePageCoreAsync((_, _) => { gate.Wait(CancellationToken.None); return new([item], null, true); }, true);
+        model.CancelScan(); gate.Set(); ProductExperienceTests.PumpFixtureTask(pending);
+        Assert.IsFalse(model.ServicesFresh); Assert.AreEqual(0, model.Services.Count); Assert.IsFalse(model.CanServiceStart);
+    }
+    [TestMethod]
     public void PolicyAllowsVerifiedDependencyAndTriggerMetadataButProtectsSystemServices()
     {
         var s = Owned; Assert.IsTrue(s.CanChange); Assert.IsTrue((s with { Dependencies = "OwnDependency", Dependents = "OwnDependent", State = 4 }).CanChange); Assert.IsTrue((s with { Triggers = 1, TriggerDefinition = new string('A', 64) }).CanChange);

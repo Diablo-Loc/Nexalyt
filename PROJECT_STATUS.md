@@ -1,5 +1,51 @@
 # Nexalyt — current progress
 
+## Services & Tasks backend follow-through · 10/12/2026
+
+Owner accepted the refined UI and requested deeper backend work with guards,
+local recommendations first, no Computer Use, Gemini or real Windows changes.
+UI/XAML is unchanged. Installed rc.30 is unchanged; this turn qualifies source
+and supplied state/private journal fixtures, not an installed UAC/SCM trial.
+
+Service Apply now shares its real executor checks with supplied-state tests:
+match the preview, check prerequisites, match again immediately before the
+existing native write, wait for the bounded runtime transition and verify the
+actual post-state. Configuration and Start/Stop roundtrips preserve their
+different recovery semantics. This reduces a stale-configuration window; it
+is not an atomic compare-and-swap against other Windows administrators.
+
+After individual service/task operations, read back that exact identity and
+replace its row while retaining previously loaded pages and the continuation
+cursor. Update selection/startup mode from the actual row. A failed/wrong-ID
+readback revokes stale actions instead of silently returning to the first page.
+Cancelled page readers cannot publish late results as fresh.
+
+Restore enablement now uses the executor's exact receipt/configuration/definition,
+privilege and expected post-state checks. Recovery catalogs use the strict full
+recovery journal reader; incomplete/corrupt history never grants a fallback.
+Ordinary task writes use the same journaled executor in production and fixtures.
+Pre-write rejection is Failed; an uncertain started/committed operation remains
+RecoveryRequired. Helper cancellation/rejection identifies the correct action,
+and an error after COMMIT is never mislabeled as a harmless cancelled UAC.
+Typed receipts reject missing metadata; invalid task cursors are rejected before
+opening Scheduler. Existing helper peer/installed-file/ACL/path/readback/exit
+checks and native declarations are retained.
+
+Focused evidence:43/43 tests passed,0 failed/skipped; build0 warnings/errors.
+Full ReleaseReview gate passed1685/1685 tests,0 failed/skipped,21 website checks and27 packaging checks; evidence in artifacts/services-tasks-backend-20261210.
+Initial analyzer/test expectation failures remain preserved there. No services
+or tasks were created, registered, started, stopped or reconfigured on Windows.
+
+Supported production paths remain selected eligible third-party service
+Automatic/Manual/Disabled, Start/Stop, task Enabled toggle, journaled restore and
+explicit user-curated service profiles. Delayed-auto configuration, protected
+Windows/security/driver/shared-process services and unsupported task identities
+retain the documented boundaries. Task Run/Delete/Register/XML/ACL edits are
+not implemented; no broad automatic disable list or performance claim is made.
+Actual execution of the revised installed helper/UAC paths remains unqualified
+under this turn's no-Windows-mutation restriction. Do not call the whole tab
+100% runtime-accepted based on supplied fixtures.
+
 ## Approved refined Services & Tasks UI · 10/12/2026
 
 Owner selected the existing left-list/right-detail layout, refined styling and

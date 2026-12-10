@@ -103,6 +103,11 @@ function Assert-NexalytNativeSource {
     # tasks require exact definition/state, protected task DACL + executable ancestors,
     # COMMIT, exit and independent readback; no Run/Register/Delete/XML or ACL writes.
     # No new native declarations, real Windows mutation, AI/network or product UI changes.
+    # Follow-up backend review: service revalidation after prerequisites and exact
+    # post-operation row refresh; recovery requires the expected post-state.
+    # Distinguish pre-COMMIT failures from uncertain effects. Production delegates
+    # are exercised with supplied service/task state and private fixture journals,
+    # never native writes or Scheduler registration in the automated test scope.
     $servicePins = @{
         'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'A3A2EF6D6657421C5F310B10FB05DCC330A11FF9FB5309FFD6894DCA5EDF1631'
         'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'C1D4E150E36DCD8DFB69A208D178D19466DCBA448A4C5A3E84CE1CD57408645E'
@@ -110,12 +115,12 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/AdministrationSession.cs' = 'DB5D559EE07FC17C1DD3852591D556A230A3F52F915EBFF53913046B5549DF36'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
-        'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'BAA876C30140BB9194B2B707B35F3034E1F3B2520D1366524C63677C6F8E2990'
-        'src/Nexalyt.Desktop/ScheduledTasks.cs' = '6A336DAAF91A346D9F76CE8F1B7134F47A9E9E0617C06669E6E62DC4B75CE07B'
-        'src/Nexalyt.Desktop/ServiceCatalog.cs' = 'B5DF7CD2C8E510BDF6C86295D0A45B2EFDC3F2A6F517144A3F2BB144201612E0'
-        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '968D81B350B0A446ECC40C0406013076DFAE43227BCE56B1FBBDFACB15CE8C03'
+        'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'CA75ECFC026166EFD6465913CCDBCD455A44D4DB9896E5192B25494597FD0D5F'
+        'src/Nexalyt.Desktop/ScheduledTasks.cs' = '61FCAB0159DFE305BE52E2418E21F124668AD9D558A1D48EA9166D7DA4B99EE7'
+        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '04A55D3894CD9C36993CA9AE1A259A749D0DF5E90B38EAC42872D37E5465F88F'
+        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = 'B3F548C62FF49C82BF9E38EB033D4083D77D0D7ACF07E55695D205D2851C894A'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
-        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = 'E3D1C9E23FDC0E867C8C4A5740766EE7163588250ADBF4F3597156695C6A6D00'
+        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = 'C026B97228AC67870D52528841DD8499A6543D1672D092A432A762FCE4E66E4E'
     }
     if ($servicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")

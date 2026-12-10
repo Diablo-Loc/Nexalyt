@@ -111,10 +111,10 @@ internal static class ScheduledTasks
         var result = new List<ScheduledItem>(); var watch = Stopwatch.StartNew(); object? scheduler = null;
         try
         {
-            scheduler = connect();
             var pending = cursor is null ? new[] { new FolderPosition("\\", 0, 0, false) } : JsonSerializer.Deserialize<FolderPosition[]>(cursor) ?? throw new IOException("TaskCursorRejected");
-            if (pending.Length > 32 || pending.Any(p => p.Offset < 0 || p.ChildOffset < 0 || p.Depth is < 0 or > 64 || p.Path != "\\" && !ValidPath(p.Path))) { throw new IOException("TaskCursorRejected"); }
+            if (pending.Length is 0 or > 32 || pending.Any(p => p is null || p.Path is null || p.Offset < 0 || p.ChildOffset < 0 || p.Depth is < 0 or > 64 || p.Path != "\\" && !ValidPath(p.Path))) { throw new IOException("TaskCursorRejected"); }
             var stack = new Stack<FolderPosition>(pending.Reverse());
+            token.ThrowIfCancellationRequested(); scheduler = connect();
             while (stack.TryPop(out var next))
             {
                 token.ThrowIfCancellationRequested(); if (watch.Elapsed > TimeSpan.FromSeconds(8) || budgetExpired() || result.Count >= maximumItems) { stack.Push(next); return new(result, JsonSerializer.Serialize(stack.ToArray()), false); }
@@ -167,7 +167,7 @@ internal static class ScheduledTasks
     internal static string Evidence(TaskReceipt receipt) => Marker + JsonSerializer.Serialize(receipt);
     internal static void Validate(TaskReceipt receipt)
     {
-        if (receipt.Version != 1 || !ValidPath(receipt.Path) || receipt.Path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) || receipt.Definition.Length != 64 || !receipt.Definition.All(char.IsAsciiHexDigit) || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10)) { throw new IOException("TaskReceiptRejected"); }
+        if (receipt.Version != 1 || receipt.Path is null || receipt.Definition is null || !ValidPath(receipt.Path) || receipt.Path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) || receipt.Definition.Length != 64 || !receipt.Definition.All(char.IsAsciiHexDigit) || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10)) { throw new IOException("TaskReceiptRejected"); }
     }
     internal static void Match(ScheduledItem item, TaskReceipt receipt, bool restore)
     {
@@ -180,6 +180,11 @@ internal static class ScheduledTasks
         write(restore ? receipt.Before : !receipt.Before);
         var after = read();
         if (after.Path != receipt.Path || after.Definition != receipt.Definition || after.RequiresAdministrator != receipt.RequiresAdministrator || after.Enabled != (restore ? receipt.Before : !receipt.Before)) { throw new IOException("TaskReadbackMismatch"); }
+    }
+    internal static bool CanRestore(ScheduledItem item, TaskReceipt receipt)
+    {
+        try { Match(item, receipt, true); return true; }
+        catch (IOException) { return false; }
     }
     internal static ScheduledItem Administrative(TaskReceipt receipt, bool restore, bool commit)
     {
@@ -213,24 +218,32 @@ internal static class ScheduledTasks
     internal static MaintenanceHistoryEntry Change(TaskReceipt receipt, bool restore, string? ledger = null)
     {
         Validate(receipt); if (receipt.RequiresAdministrator) { throw new IOException("TaskAdministrativeHelperRequired"); } object? scheduler = null, folder = null, task = null;
-        var evidence = Evidence(receipt);
-        using var journal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), restore ? RestoreAction : Action, StartupManager.Hash(evidence));
         try
         {
             scheduler = Connect(); folder = ((dynamic)scheduler).GetFolder("\\"); task = ((dynamic)folder).GetTask(receipt.Path);
             var currentTask = task;
-            ApplyCore(() => Snapshot((dynamic)currentTask), enabled => ((dynamic)currentTask).Enabled = enabled, receipt, restore,
-                () => { journal.Append("Authorized", evidence); journal.Append("Started", evidence); });
+            return ChangeCore(() => Snapshot((dynamic)currentTask), enabled => ((dynamic)currentTask).Enabled = enabled, receipt, restore, ledger);
+        }
+        finally { Release(task); Release(folder); Release(scheduler); }
+    }
+    internal static MaintenanceHistoryEntry ChangeCore(Func<ScheduledItem> read, Action<bool> write, TaskReceipt receipt, bool restore, string? ledger = null)
+    {
+        Validate(receipt); if (receipt.RequiresAdministrator) { throw new IOException("TaskAdministrativeHelperRequired"); }
+        var evidence = Evidence(receipt); var started = false;
+        using var journal = new MaintenanceJournal(ledger ?? MaintenanceJournal.DefaultRoot, Guid.NewGuid(), restore ? RestoreAction : Action, StartupManager.Hash(evidence));
+        try
+        {
+            ApplyCore(read, write, receipt, restore,
+                () => { journal.Append("Authorized", evidence); journal.Append("Started", evidence); started = true; });
             journal.Append("Completed", evidence); return new(DateTimeOffset.UtcNow, restore ? RestoreAction : Action, "Completed", "Đã đọc lại trạng thái khớp. Giữ nguyên action/trigger; không chạy tác vụ. " + receipt.Path);
         }
-        catch { journal.Append("RecoveryRequired", evidence); throw; }
-        finally { Release(task); Release(folder); Release(scheduler); }
+        catch { journal.Append(started ? "RecoveryRequired" : "Failed", evidence); throw; }
     }
     internal static IReadOnlyList<TaskReceipt> Pending(string ledger)
     {
-        var done = MaintenanceJournal.ReadRecords(ledger, RestoreAction).Where(r => r.State == "Completed").Select(r => r.Evidence).ToHashSet(StringComparer.Ordinal);
+        var done = MaintenanceJournal.ReadRecoveryRecords(ledger, RestoreAction).Where(r => r.State == "Completed").Select(r => r.Evidence).ToHashSet(StringComparer.Ordinal);
         var result = new List<TaskReceipt>(); var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var row in MaintenanceJournal.ReadRecords(ledger, Action))
+        foreach (var row in MaintenanceJournal.ReadRecoveryRecords(ledger, Action))
         {
             if (row.State is not ("Started" or "Completed" or "RecoveryRequired") || !row.Evidence.StartsWith(Marker, StringComparison.Ordinal) || done.Contains(row.Evidence) || !seen.Add(row.Evidence)) { continue; }
             try { var r = JsonSerializer.Deserialize<TaskReceipt>(row.Evidence[Marker.Length..]); if (r is not null) { Validate(r); result.Add(r); } } catch (Exception e) when (e is IOException or JsonException) { }

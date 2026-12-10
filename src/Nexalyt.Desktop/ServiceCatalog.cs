@@ -88,6 +88,8 @@ internal static class ServiceCatalog
     internal static bool ValidName(string name) => name.Length is > 0 and <= 256 && name is not ("." or "..") && !name.Any(c => char.IsControl(c) || c is '/' or '\\');
     internal static void Validate(ServiceReceipt receipt)
     {
+        if (receipt.Before is not { } before || new[] { before.Name, before.Display, before.Binary, before.Account, before.Group, before.Dependencies, before.Dependents, before.Publisher, before.Limit, before.TriggerDefinition }.Any(value => value is null))
+        { throw new IOException("ServiceReceiptRejected"); }
         if ((receipt.ProfileName is not null || receipt.ProfileRun is not null) &&
             (!ServiceProfilePlans.Known(receipt.ProfileName ?? "") || !Guid.TryParseExact(receipt.ProfileRun, "N", out var run) || run == Guid.Empty || receipt.ProfileStep is < 0 or > 11)) { throw new IOException("ServiceProfileReceiptRejected"); }
         if (receipt.ProfileRun is null && receipt.ProfileStep != 0) { throw new IOException("ServiceProfileReceiptRejected"); }
@@ -165,6 +167,11 @@ internal static class ServiceCatalog
         return result.Values.ToArray();
     }
     private static ServiceItem Unread(string name, string reason) => new(name, name, "", "", 0, 9, 0, "", "", "", 0, false, 0, 0, "Chưa xác định", reason);
+    internal static ServiceItem ReadExact(string name)
+    {
+        using var scm = OpenManager(); using var service = Open(scm, name, false);
+        return Query(service, name);
+    }
     internal sealed class ScHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
         public ScHandle() : base(true) { }
@@ -267,27 +274,42 @@ internal static class ServiceCatalog
     }
     internal static void Apply(ScHandle handle, ServiceReceipt receipt, bool restore)
     {
-        Match(Query(handle, receipt.Before.Name), receipt, restore);
         var target = restore ? receipt.Operation == "Configure" ? receipt.Before.Start : receipt.Before.State : receipt.After;
-        if (receipt.Operation == "Configure")
+        ApplyCore(() => Query(handle, receipt.Before.Name),
+            () => { if (receipt.Operation != "Configure") { CheckControlPrerequisites(handle, receipt.Before.Name, target); } },
+            () =>
         {
-            if (!ChangeServiceConfigW(handle, uint.MaxValue, target, uint.MaxValue, null, null, 0, null, null, null, null)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
-        }
-        else
-        {
-            CheckControlPrerequisites(handle, receipt.Before.Name, target);
-            if (target == 4) { if (!StartServiceW(handle, 0, 0)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } }
+            if (receipt.Operation == "Configure")
+            {
+                if (!ChangeServiceConfigW(handle, uint.MaxValue, target, uint.MaxValue, null, null, 0, null, null, null, null)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
+            }
+            else if (target == 4) { if (!StartServiceW(handle, 0, 0)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } }
             else { if (!ControlService(handle, 1, new byte[28])) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } }
+        }, () =>
+        {
+            if (receipt.Operation == "Configure") { return; }
             var watch = Stopwatch.StartNew();
             while (Query(handle, receipt.Before.Name).State != target) { if (watch.Elapsed > TimeSpan.FromSeconds(20)) { throw new IOException("ServiceTransitionNotVerified"); } Thread.Sleep(100); }
-        }
-        VerifyResult(Query(handle, receipt.Before.Name), receipt, restore);
+        }, receipt, restore);
+    }
+    // The native executor and supplied fixtures share these checks. Preparation may
+    // take time, so compare the exact configuration again immediately before writing.
+    internal static void ApplyCore(Func<ServiceItem> read, Action prepare, Action write, Action wait, ServiceReceipt receipt, bool restore)
+    {
+        Match(read(), receipt, restore); prepare(); Match(read(), receipt, restore);
+        write(); wait(); VerifyResult(read(), receipt, restore);
+    }
+    internal static bool CanRestore(ServiceItem item, ServiceReceipt receipt)
+    {
+        try { Match(item, receipt, true); return true; }
+        catch (IOException) { return false; }
     }
     internal static void VerifyResult(ServiceItem after, ServiceReceipt receipt, bool restore)
     {
+        Validate(receipt);
         var start = receipt.Operation == "Configure" ? restore ? receipt.Before.Start : receipt.After : receipt.Before.Start;
         var state = receipt.Operation == "Configure" ? receipt.Before.State : restore ? receipt.Before.State : receipt.After;
-        if (after.Fingerprint != receipt.Before.Fingerprint || after.Start != start || receipt.Operation != "Configure" && after.State != state) { throw new IOException("ServiceReadbackMismatch"); }
+        if (after.Name != receipt.Before.Name || after.Fingerprint != receipt.Before.Fingerprint || after.Start != start || receipt.Operation != "Configure" && after.State != state) { throw new IOException("ServiceReadbackMismatch"); }
     }
     internal static string EffectiveOperation(ServiceReceipt r, bool restore) => r.Operation == "Configure" ? "Configure" : (restore ? r.Before.State : r.After) == 4 ? "Start" : "Stop";
     internal static void CheckControlPrerequisites(ScHandle handle, string name, uint target)
