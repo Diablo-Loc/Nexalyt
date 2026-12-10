@@ -15,7 +15,7 @@ internal sealed record AdministrationAiBatch(AdministrationAiSnapshot Snapshot, 
 {
     internal int Pages => (Snapshot.Targets.Length + AdministrationGemini.BatchSize - 1) / AdministrationGemini.BatchSize;
 }
-internal sealed record AdministrationAiAdvice(AdministrationAiTarget Target, string Decision, string Risk, string Reason, string Impact, string Question = "")
+internal sealed record AdministrationAiAdvice(AdministrationAiTarget Target, string Decision, string Risk, string Reason, string Impact, string Question = "", string Reply = "")
 {
     public string Name => Target.Name;
     public string Label => Decision switch { "manual" => "Cân nhắc thủ công", "disable" => "Cân nhắc tắt", "enable" => "Cân nhắc bật", "keep" => "Giữ nguyên", _ => "Chưa đủ dữ liệu" };
@@ -42,6 +42,9 @@ internal static class AdministrationGemini
         Không thực thi, không tạo lệnh/script, không yêu cầu đổi quyền hay vượt guard.
         Không coi đang chạy, chạy theo lịch, mã lỗi lần trước hay khởi động tự động là bằng chứng lãng phí.
         Không hứa giảm CPU/RAM, tăng FPS, máy mượt hoặc an toàn tuyệt đối khi không có số đo.
+        Mục tiêu là giảm chạy nền không cần thiết, tiết kiệm CPU/RAM và tránh gián đoạn chơi game.
+        Phân biệt tiềm năng tiết kiệm với mức đã đo. Không coi tắt càng nhiều là càng tốt; ưu tiên thủ công khi phù hợp.
+        Mỗi đề xuất phải nêu bước kiểm chứng trước/sau và cách khôi phục trong Nexalyt, không đưa lệnh ngoài app.
         Dịch vụ Windows/bảo mật/driver, mục không đủ dữ liệu hoặc eligible=false: keep hoặc unknown.
         Ưu tiên keep/unknown khi không biết nhu cầu; không khuyên disable bộ cập nhật chỉ để tối ưu.
         Nếu cần biết nhu cầu mới đánh giá được, đặt đúng một câu hỏi cụ thể trong question, tối đa 160 ký tự.
@@ -51,6 +54,9 @@ internal static class AdministrationGemini
         Mọi đề xuất thay đổi phải nêu tính năng có thể mất, điều kiện cần kiểm tra và rủi ro.
         Không bịa phụ thuộc/nhà phát hành/chữ ký, không suy nguồn kiểm kê một phần là toàn bộ máy.
         Trả JSON đúng schema: giữ review và mỗi id đúng một lần, không thêm mục khác.
+        reply là câu trả lời hội thoại trực tiếp cho câu hỏi/nhu cầu mới nhất, tối đa 1000 ký tự.
+        Trả lời tự nhiên, cụ thể; không lặp lại lời giới thiệu hoặc toàn bộ danh sách trong reply.
+        reply dùng 2-4 đoạn ngắn, xuống dòng giữa các ý. Tập trung bước nên làm trước, tác động và dữ liệu còn thiếu.
         reason và impact ngắn, tối đa 220 ký tự mỗi trường. Không kèm Markdown, URL hay lệnh.
         """;
     // GenerateContent's schema is only formatting guidance. Parse() independently
@@ -61,6 +67,7 @@ internal static class AdministrationGemini
         properties = new
         {
             review = new { type = "STRING" },
+            reply = new { type = "STRING" },
             items = new { type = "ARRAY", items = new
             {
                 type = "OBJECT",
@@ -74,7 +81,7 @@ internal static class AdministrationGemini
                 required = new[] { "id", "decision", "risk", "reason", "impact", "question" }
             } }
         },
-        required = new[] { "review", "items" }
+        required = new[] { "review", "reply", "items" }
     };
     internal static AdministrationAiBatch Batch(AdministrationAiSnapshot snapshot, int page)
     {
@@ -125,7 +132,8 @@ internal static class AdministrationGemini
         if (root.ValueKind != JsonValueKind.Object || Field(root, "review", 32) != batch.Snapshot.Review ||
             !root.TryGetProperty("items", out var rows) || rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() != batch.Targets.Length)
         { throw new InvalidDataException("AI trả sai phạm vi hoặc thiếu mục; chưa sử dụng kết quả."); }
-        Shape(root, ["review", "items"]);
+        Shape(root, ["review", "reply", "items"]);
+        var reply = Field(root, "reply", 1000, allowLines: true);
         var result = new Dictionary<string, AdministrationAiAdvice>(StringComparer.Ordinal);
         foreach (var row in rows.EnumerateArray())
         {
@@ -149,7 +157,7 @@ internal static class AdministrationGemini
                 question = "";
             }
             if (question.Length > 0) { decision = "unknown"; risk = "unknown"; }
-            result.Add(id, new(target, decision, risk, reason, impact, question));
+            result.Add(id, new(target, decision, risk, reason, impact, question, reply));
         }
         return batch.Targets.Select(t => result[t.Id]).ToArray();
     }
@@ -159,10 +167,10 @@ internal static class AdministrationGemini
         if (keys.Length != expected.Length || keys.Distinct(StringComparer.Ordinal).Count() != keys.Length || keys.Any(k => !expected.Contains(k, StringComparer.Ordinal)))
         { throw new InvalidDataException("AI trả trường lạ hoặc trùng; chưa sử dụng kết quả."); }
     }
-    private static string Field(JsonElement row, string key, int maximum, bool allowEmpty = false)
+    private static string Field(JsonElement row, string key, int maximum, bool allowEmpty = false, bool allowLines = false)
     {
         if (!row.TryGetProperty(key, out var value) || value.ValueKind != JsonValueKind.String || value.GetString() is not { } text ||
-            (!allowEmpty && string.IsNullOrWhiteSpace(text)) || text.Length > maximum || text.Any(char.IsControl))
+            (!allowEmpty && string.IsNullOrWhiteSpace(text)) || text.Length > maximum || text.Any(c => char.IsControl(c) && !(allowLines && c is '\r' or '\n')))
         { throw new InvalidDataException("AI trả trường dữ liệu thiếu hoặc quá dài."); }
         return allowEmpty ? text.Trim() : text;
     }

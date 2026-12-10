@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Nexalyt.Desktop;
@@ -18,21 +19,21 @@ public partial class ServicesAutorunsView
     private readonly CheckBox _aiWholeScope = new() { Content = new TextBlock { Text = "Phân tích toàn bộ phạm vi qua các lô đã nêu", TextWrapping = TextWrapping.Wrap }, IsChecked = true, Margin = new Thickness(0, 4, 0, 4) };
     private readonly TextBox _aiNeeds = new() { MaxLength = 1000, Height = 48, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, ToolTip = "Ví dụ: chơi game và lập trình; cần Docker, VPN, in ấn, chia sẻ tệp, cập nhật nền… Không nhập thông tin bí mật.", Margin = new Thickness(0, 4, 0, 4) };
     private readonly TextBox _aiPreview = new() { IsReadOnly = true, TextWrapping = TextWrapping.NoWrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new FontFamily("Consolas"), FontSize = 11 };
-    private readonly ListBox _aiResults = new() { DisplayMemberPath = "Name", MinHeight = 60, MaxHeight = 130 };
-    private readonly TextBlock _aiDetails = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) };
-    private readonly TextBox _aiReply = new() { MaxLength = 600, Height = 46, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed, ToolTip = "Trả lời câu hỏi về nhu cầu sử dụng; không nhập thông tin bí mật." };
-    private readonly Button _aiReplySend = AiButton("Gửi trả lời");
     private readonly TextBlock _aiStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightSkyBlue, MaxHeight = 56, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly Button _aiSend = AiButton("Gửi phân tích");
     private readonly Button _aiPrevious = AiButton("‹");
     private readonly Button _aiNext = AiButton("›");
-    private readonly Button _aiSelect = AiButton("Xem trong danh sách");
     private readonly Button _aiCancel = AiButton("Dừng");
-    private readonly TabControl _aiTabs = new() { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Visibility = Visibility.Collapsed };
     private AdministrationAiSnapshot? _aiSnapshot;
     private AdministrationAiBatch? _aiBatch;
     private AdministrationAiAdvice[] _aiPartialRows = [];
     private CancellationTokenSource? _aiRequest;
+    private readonly StackPanel _aiMessages = new();
+    private readonly ScrollViewer _aiChatScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly Queue<string> _aiChatContext = new();
+    private AdministrationAiAdvice? _aiChatQuestion;
+    private int _aiChatCharacters;
+    private readonly StackPanel _aiQuestionSuggestions = new() { Margin = new Thickness(0, 12, 0, 0) };
 
     private static Button AiButton(string text)
     {
@@ -49,7 +50,10 @@ public partial class ServicesAutorunsView
         launcher.Click += (_, _) => { if (IsAdministrationAiOpen) { CloseAdministrationAi(); } else { OpenAdministrationAi(); } };
         var layout = new DockPanel { LastChildFill = true };
         var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 8) };
-        var close = AiButton("Đóng"); DockPanel.SetDock(close, Dock.Right); close.Click += (_, _) => CloseAdministrationAi(); header.Children.Add(close);
+        var close = AiButton("×"); close.ToolTip = "Đóng trợ lý"; DockPanel.SetDock(close, Dock.Right); close.Click += (_, _) => CloseAdministrationAi(); header.Children.Add(close);
+        var reset = AiButton("+"); reset.ToolTip = "Cuộc trò chuyện mới"; DockPanel.SetDock(reset, Dock.Right); reset.Click += (_, _) => ResetAdministrationChat(); header.Children.Add(reset);
+        System.Windows.Automation.AutomationProperties.SetName(close, "Đóng trợ lý");
+        System.Windows.Automation.AutomationProperties.SetName(reset, "Cuộc trò chuyện mới");
         header.Children.Add(new TextBlock { Text = "Trợ lý Gemini", FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
         DockPanel.SetDock(header, Dock.Top); layout.Children.Add(header);
         var options = new StackPanel();
@@ -60,35 +64,42 @@ public partial class ServicesAutorunsView
         choices.Children.Add(settings);
         var inventory = AiButton("Kiểm kê đầy đủ"); inventory.Click += ReadAdministrationAiInventory; choices.Children.Add(inventory);
         options.Children.Add(new TextBlock { Text = "Đề xuất theo nhu cầu. Không tự thay đổi Windows.", FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(159, 183, 203)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
-        options.Children.Add(new Expander { Header = "Nhu cầu sử dụng", ToolTip = "Không bắt buộc. Ví dụ: cần giữ VPN, Docker, máy in hoặc cập nhật nền.", Content = _aiNeeds, Margin = new Thickness(0, 0, 0, 8) });
         var advanced = new StackPanel(); advanced.Children.Add(choices); advanced.Children.Add(_aiMachine); advanced.Children.Add(_aiWholeScope);
         _aiPreview.Height = 120; advanced.Children.Add(_aiPreview);
         var pages = new WrapPanel(); pages.Children.Add(_aiPrevious); pages.Children.Add(_aiNext); advanced.Children.Add(pages);
         options.Children.Add(new Expander { Header = "Phạm vi & dữ liệu gửi", Content = advanced, Margin = new Thickness(0, 0, 0, 6) });
         options.Children.Add(new TextBlock { Text = "Gửi Google danh sách mục và nhu cầu; không gửi lệnh/tài khoản. Dùng quota API của bạn.", FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), ToolTip = "Dữ liệu có tên, trạng thái, phụ thuộc và lời khuyên cục bộ. Không gửi lệnh, đối số, tài khoản, SID, nhật ký hoặc khóa API trong nội dung. Kiểm tra bản xem trước nếu tên mục có thông tin riêng tư." });
-        var results = new StackPanel(); results.Children.Add(_aiResults); results.Children.Add(_aiDetails); results.Children.Add(_aiReply); results.Children.Add(_aiReplySend); results.Children.Add(_aiSelect);
-        _aiReplySend.Visibility = Visibility.Collapsed;
-        _aiResults.DisplayMemberPath = "";
-        _aiResults.ItemTemplate = (DataTemplate)System.Windows.Markup.XamlReader.Parse("""
-            <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel Margin="3,4"><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Foreground="{Binding Color}" FontSize="11"><Run Text="{Binding Label}"/><Run Text=" · "/><Run Text="{Binding RiskLabel}"/></TextBlock></StackPanel></DataTemplate>
-            """);
-        _aiResults.SetValue(VirtualizingPanel.IsVirtualizingProperty, true);
-        _aiResults.SetValue(VirtualizingPanel.VirtualizationModeProperty, VirtualizationMode.Recycling);
-        _aiTabs.Items.Add(new TabItem { Header = "Đề xuất", Content = new ScrollViewer { Content = results, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } });
-        var actions = new WrapPanel();
+        var actions = new WrapPanel { VerticalAlignment = VerticalAlignment.Bottom };
+        _aiSend.Content = "↑"; _aiSend.Width = 32; _aiSend.FontSize = 19; _aiSend.Padding = new Thickness(0); _aiSend.ToolTip = "Gửi tin nhắn · Enter";
+        System.Windows.Automation.AutomationProperties.SetName(_aiSend, "Gửi tin nhắn Gemini");
+        _aiCancel.Content = "■"; _aiCancel.Width = 32; _aiCancel.Padding = new Thickness(0); _aiCancel.ToolTip = "Dừng trả lời";
         foreach (var button in new[] { _aiSend, _aiCancel }) { actions.Children.Add(button); }
-        var footer = new StackPanel(); footer.Children.Add(_aiConsent); footer.Children.Add(actions); footer.Children.Add(_aiStatus);
+        var footer = new StackPanel();
+        footer.Children.Add(new Expander { Header = "Ngữ cảnh & dữ liệu gửi", FontSize = 11,
+            Content = new ScrollViewer { Content = options, MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } });
+        footer.Children.Add(_aiConsent);
+        var composer = new Grid(); composer.ColumnDefinitions.Add(new()); composer.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        _aiNeeds.Height = 48; _aiNeeds.MaxLength = 600; _aiNeeds.Background = Brushes.Transparent; _aiNeeds.Foreground = Brushes.AliceBlue; _aiNeeds.CaretBrush = Brushes.Aqua; _aiNeeds.BorderThickness = new Thickness(0); _aiNeeds.Padding = new Thickness(0);
+        _aiNeeds.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("""
+            <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Focusable="False" Background="Transparent"/></ControlTemplate>
+            """);
+        _aiNeeds.ToolTip = "Enter để gửi · Shift+Enter xuống dòng"; composer.Children.Add(_aiNeeds);
+        var placeholder = new TextBlock { Text = "Hỏi về dịch vụ hoặc mô tả nhu cầu…", Foreground = new SolidColorBrush(Color.FromRgb(121, 151, 174)), FontSize = 12, TextWrapping = TextWrapping.Wrap, IsHitTestVisible = false };
+        _aiNeeds.TextChanged += (_, _) => placeholder.Visibility = _aiNeeds.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        composer.Children.Add(placeholder); Grid.SetColumn(actions, 1); composer.Children.Add(actions);
+        footer.Children.Add(new Border { Child = composer, Background = new SolidColorBrush(Color.FromRgb(18, 38, 56)), BorderBrush = new SolidColorBrush(Color.FromRgb(47, 79, 101)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10), Margin = new Thickness(0, 4, 0, 0) });
+        footer.Children.Add(_aiStatus);
         DockPanel.SetDock(footer, Dock.Bottom); layout.Children.Add(footer);
-        var body = new StackPanel(); body.Children.Add(options); body.Children.Add(_aiTabs);
-        layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        _aiChatScroll.Content = _aiMessages; layout.Children.Add(_aiChatScroll);
+        RegisterName("AdministrationChatInput", _aiNeeds);
+        _aiNeeds.KeyDown += (sender, args) => { if (args.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { args.Handled = true; SendAdministrationAi(sender, args); } };
         _aiPanel.Child = layout; _aiPanel.Background = new SolidColorBrush(Color.FromRgb(16, 34, 54)); _aiPanel.BorderBrush = new SolidColorBrush(Color.FromRgb(57, 96, 121));
         _aiPanel.BorderThickness = new Thickness(1); _aiPanel.CornerRadius = new CornerRadius(12); _aiPanel.Padding = new Thickness(16);
         System.Windows.Documents.TextElement.SetForeground(_aiPanel, Brushes.AliceBlue);
         System.Windows.Documents.TextElement.SetFontFamily(_aiPanel, new FontFamily("Segoe UI"));
         System.Windows.Documents.TextElement.SetFontSize(_aiPanel, 12);
-        foreach (var field in new[] { _aiPreview, _aiNeeds, _aiReply })
+        foreach (var field in new[] { _aiPreview })
         { field.Background = new SolidColorBrush(Color.FromRgb(11, 27, 43)); field.Foreground = Brushes.AliceBlue; field.BorderBrush = new SolidColorBrush(Color.FromRgb(41, 70, 93)); }
-        _aiResults.Background = new SolidColorBrush(Color.FromRgb(11, 27, 43)); _aiResults.Foreground = Brushes.AliceBlue; _aiResults.BorderBrush = new SolidColorBrush(Color.FromRgb(41, 70, 93));
         _aiSend.Background = new SolidColorBrush(Color.FromRgb(30, 105, 122)); _aiSend.BorderBrush = new SolidColorBrush(Color.FromRgb(72, 157, 175)); _aiSend.Foreground = Brushes.White;
         _aiCancel.Visibility = Visibility.Collapsed;
         Panel.SetZIndex(_aiPanel, 20); ServicesRoot.Children.Add(_aiPanel); RegisterName("AdministrationAiPanel", _aiPanel);
@@ -96,49 +107,21 @@ public partial class ServicesAutorunsView
         _aiMachine.Checked += (_, _) => CaptureAdministrationAi(); _aiMachine.Unchecked += (_, _) => CaptureAdministrationAi();
         _aiWholeScope.Checked += (_, _) => { _aiConsent.IsChecked = false; ShowAiSendPlan(); };
         _aiWholeScope.Unchecked += (_, _) => { _aiConsent.IsChecked = false; ShowAiSendPlan(); };
-        _aiNeeds.TextChanged += (_, _) => { _aiConsent.IsChecked = false; _aiSend.IsEnabled = false; };
-        _aiNeeds.LostKeyboardFocus += (_, _) => CaptureAdministrationAi();
         _aiPrevious.Click += (_, _) => ShowAdministrationAiBatch((_aiBatch?.Page ?? 0) - 1);
         _aiNext.Click += (_, _) => ShowAdministrationAiBatch((_aiBatch?.Page ?? 0) + 1);
         _aiSend.Click += SendAdministrationAi;
         _aiCancel.Click += (_, _) => _aiRequest?.Cancel();
-        _aiResults.SelectionChanged += (_, _) =>
-        {
-            var selected = _aiResults.SelectedItem as AdministrationAiAdvice;
-            _aiDetails.Text = selected?.Details ?? ""; _aiDetails.Foreground = selected is null ? Brushes.LightSlateGray : (Brush)new BrushConverter().ConvertFromString(selected.Color)!;
-            _aiSelect.IsEnabled = selected is not null && _model.AdministrationAiTargetCurrent(selected.Target);
-            _aiReply.Text = ""; _aiReply.Visibility = _aiReplySend.Visibility = selected is { Question.Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
-            _aiReplySend.ToolTip = "Gửi câu trả lời và dữ liệu mục đang xem tới Google để đánh giá lại; không tự thay đổi Windows.";
-        };
-        _aiReplySend.Click += (_, _) =>
-        {
-            if (_aiRequest is not null || _aiSnapshot is not { } snapshot || _aiResults.SelectedItem is not AdministrationAiAdvice row) { return; }
-            if (!_model.CanManage || !_model.AdministrationAiTargetCurrent(row.Target)) { _aiStatus.Text = "Dữ liệu đã đổi; kiểm kê và phân tích lại."; return; }
-            try
-            {
-                var batch = AdministrationGemini.FollowUp(snapshot with { Targets = [row.Target] }, row, _aiReply.Text);
-                _aiPartialRows = [];
-                _aiSnapshot = batch.Snapshot; _aiWholeScope.IsChecked = false; ShowAdministrationAiBatch(0);
-                // This explicitly labelled Send-reply click consents only to this
-                // one projected row + the visible reply; never the previous scope.
-                _aiConsent.IsChecked = true; SendAdministrationAi(this, new RoutedEventArgs());
-            }
-            catch (IOException error) { _aiStatus.Text = error.Message; }
-        };
-        _aiSelect.Click += (_, _) =>
-        {
-            if (_aiResults.SelectedItem is not AdministrationAiAdvice row || !_model.SelectAdministrationAiTarget(row.Target))
-            { _aiStatus.Text = "Mục đã đổi hoặc dữ liệu cũ. Tải lại danh sách và phân tích lại."; return; }
-            ServiceSections.SelectedIndex = row.Target.Service is null ? 1 : 0; CloseAdministrationAi();
-        };
         Unloaded += (_, _) => CloseAdministrationAi();
         SizeChanged += (_, _) => FitAdministrationAi();
+        ResetAdministrationChat();
     }
     private void FitAdministrationAi()
     {
         _aiPanel.Width = Math.Clamp(ActualWidth - 24, 200, 430);
-        _aiPanel.Height = Math.Clamp(ActualHeight - 72, 160, _aiTabs.Visibility == Visibility.Visible ? 600 : 330);
-        _aiTabs.Height = Math.Clamp(_aiPanel.Height - 260, 80, 340);
+        var compact = ActualHeight < 440;
+        _aiPanel.Margin = new Thickness(8, 8, 8, compact ? 8 : 40);
+        _aiPanel.Height = Math.Clamp(ActualHeight - (compact ? 24 : 60), 200, 620);
+        _aiNeeds.Height = compact ? 32 : 48;
     }
     private void CloseAdministrationAi() { _aiPanel.Visibility = Visibility.Collapsed; _aiRequest?.Cancel(); _aiConsent.IsChecked = false; }
     private async void OpenAdministrationAi()
@@ -146,7 +129,8 @@ public partial class ServicesAutorunsView
         if (_aiRequest is not null) { return; }
         _aiModels.ItemsSource = GeminiPreferences.Models.Count > 0 ? GeminiPreferences.Models : new[] { new GeminiModelOption(GeminiPreferences.Model, GeminiPreferences.Model) };
         _aiModels.SelectedValue = GeminiPreferences.Model;
-        FitAdministrationAi(); _aiPanel.Visibility = Visibility.Visible; _aiBatch = null; _aiResults.ItemsSource = null; _aiDetails.Text = ""; _aiConsent.IsChecked = false;
+        FitAdministrationAi(); _aiPanel.Visibility = Visibility.Visible; _aiBatch = null; _aiConsent.IsChecked = false;
+        RefreshAdministrationSuggestions();
         if (!GeminiPreferences.HasKey) { _aiStatus.Text = "Kết nối Gemini một lần trong Cài đặt. Chưa đọc kiểm kê mới hoặc gửi dữ liệu."; AiBusy(false); return; }
         if (_model.AdministrationInventoryComplete) { CaptureAdministrationAi(); }
         else { await ReadAdministrationAiInventoryAsync(); }
@@ -156,11 +140,11 @@ public partial class ServicesAutorunsView
         if (!IsAdministrationAiOpen || _aiRequest is not null) { return; }
         try
         {
-            _aiSnapshot = _model.CaptureAdministrationAi(ServiceSections.SelectedIndex == 1, _aiScope.SelectedIndex == 0, _aiMachine.IsChecked == true, _aiScope.SelectedIndex == 2, _aiNeeds.Text);
-            _aiPartialRows = [];
+            _aiSnapshot = _model.CaptureAdministrationAi(ServiceSections.SelectedIndex == 1, _aiScope.SelectedIndex == 0, _aiMachine.IsChecked == true, _aiScope.SelectedIndex == 2);
+            _aiPartialRows = []; _aiChatQuestion = null;
             ShowAdministrationAiBatch(0);
         }
-        catch (IOException error) { _aiBatch = null; _aiPreview.Text = ""; _aiResults.ItemsSource = null; _aiStatus.Text = error.Message; AiBusy(false); }
+        catch (IOException error) { _aiBatch = null; _aiPreview.Text = ""; _aiStatus.Text = error.Message; AiBusy(false); }
     }
     private void ShowAdministrationAiBatch(int page)
     {
@@ -168,7 +152,7 @@ public partial class ServicesAutorunsView
         try
         {
             _aiBatch = AdministrationGemini.Batch(_aiSnapshot, page); _aiPreview.Text = _aiBatch.Payload;
-            _aiResults.ItemsSource = null; _aiDetails.Text = ""; _aiSelect.IsEnabled = false; _aiConsent.IsChecked = false; _aiTabs.SelectedIndex = 0; _aiTabs.Visibility = Visibility.Collapsed; FitAdministrationAi();
+            _aiConsent.IsChecked = false; FitAdministrationAi();
             _aiStatus.Text = $"Lô {page + 1}/{_aiBatch.Pages} · {_aiBatch.Targets.Length}/{_aiSnapshot.Targets.Length} mục trong phạm vi. " + (_aiSnapshot.Complete ? "Đã hết nguồn kiểm kê; vẫn có thể có mục không đọc đủ." : "Kiểm kê còn phần chưa đọc; không đại diện toàn máy.");
         }
         catch (IOException error) { _aiBatch = null; _aiStatus.Text = error.Message; _aiPreview.Text = ""; }
@@ -179,7 +163,7 @@ public partial class ServicesAutorunsView
         if (_aiBatch is not { } batch) { return; }
         var whole = _aiWholeScope.IsChecked == true;
         _aiConsent.Content = new TextBlock { Text = whole ? $"Đồng ý gửi {batch.Snapshot.Targets.Length} mục tới Google ({batch.Pages} lượt)." : $"Đồng ý gửi {batch.Targets.Length} mục đang xem tới Google.", TextWrapping = TextWrapping.Wrap };
-        _aiSend.Content = _aiPartialRows.Length > 0 ? "Tiếp tục phân tích" : "Phân tích";
+        _aiSend.ToolTip = _aiPartialRows.Length > 0 ? "Gửi tiếp cho các mục còn lại" : "Gửi tin nhắn · Enter";
     }
     private async void ReadAdministrationAiInventory(object sender, RoutedEventArgs args)
         => await ReadAdministrationAiInventoryAsync();
@@ -197,24 +181,41 @@ public partial class ServicesAutorunsView
     {
         _aiSend.IsEnabled = !busy && (_aiBatch is not null || !GeminiPreferences.HasKey); _aiCancel.IsEnabled = busy; _aiCancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         _aiScope.IsEnabled = _aiMachine.IsEnabled = _aiConsent.IsEnabled = _aiModels.IsEnabled = _aiWholeScope.IsEnabled = _aiNeeds.IsEnabled = !busy;
-        _aiReply.IsEnabled = _aiReplySend.IsEnabled = !busy;
         _aiPrevious.IsEnabled = !busy && _aiBatch is { Page: > 0 };
         _aiNext.IsEnabled = !busy && _aiBatch is { } batch && batch.Page + 1 < batch.Pages;
         ShowAiSendPlan();
-        if (!GeminiPreferences.HasKey) { _aiSend.Content = "Kết nối Gemini"; }
+        _aiSend.Visibility = busy ? Visibility.Collapsed : Visibility.Visible; _aiNeeds.IsReadOnly = busy;
     }
     private async void SendAdministrationAi(object sender, RoutedEventArgs args)
     {
         if (_aiRequest is not null) { return; }
         if (!GeminiPreferences.HasKey) { CloseAdministrationAi(); if (Window.GetWindow(this) is MainWindow main) { main.OpenGeminiSettings(); } return; }
         if (_aiBatch is not { } batch) { return; }
+        var question = _aiNeeds.Text.Trim();
+        if (question.Length == 0) { _aiStatus.Text = "Nhập câu hỏi hoặc chọn một gợi ý."; _aiNeeds.Focus(); return; }
         if (_aiConsent.IsChecked != true) { _aiStatus.Text = "Xem dữ liệu rồi đánh dấu đồng ý trước khi gửi."; return; }
         var whole = _aiWholeScope.IsChecked == true;
         var scopeTargets = whole ? batch.Snapshot.Targets : batch.Targets;
         if (!_model.CanManage || scopeTargets.Any(t => !_model.AdministrationAiTargetCurrent(t))) { _aiStatus.Text = "Dữ liệu đã đổi; đóng và mở lại Gemini để xem trước bản mới."; return; }
         if (!GeminiPreferences.HasKey || _aiModels.SelectedItem is not GeminiModelOption model) { _aiStatus.Text = "Kết nối Gemini trong Cài đặt trước. Chưa gửi dữ liệu."; return; }
-        using var request = new CancellationTokenSource(); _aiRequest = request; AiBusy(true); _aiResults.ItemsSource = null; _aiSelect.IsEnabled = false; _aiTabs.Visibility = Visibility.Collapsed; FitAdministrationAi();
-        _aiStatus.Text = "Đang hỏi Gemini · mỗi lô tối đa 60 giây · có thể Dừng · không tự gửi lại…";
+        try
+        {
+            if (_aiChatQuestion is { } follow)
+            {
+                if (!_model.AdministrationAiTargetCurrent(follow.Target)) { _aiStatus.Text = "Mục đã đổi; quét lại danh sách."; return; }
+                batch = AdministrationGemini.FollowUp(batch.Snapshot with { Targets = scopeTargets }, follow, question); whole = false; scopeTargets = [follow.Target];
+            }
+            else
+            {
+                var context = "Câu hỏi mới nhất: " + question + "\nHội thoại trước (dữ liệu): " + string.Join("\n", _aiChatContext);
+                batch = AdministrationGemini.Batch(batch.Snapshot with { Review = Guid.NewGuid().ToString("N"), Needs = context[..Math.Min(context.Length, 1000)] }, batch.Page);
+            }
+        }
+        catch (IOException error) { _aiStatus.Text = error.Message; return; }
+        using var request = new CancellationTokenSource(); _aiRequest = request; AiBusy(true);
+        AddAdministrationMessage("Bạn", question, true);
+        _aiQuestionSuggestions.Visibility = Visibility.Collapsed;
+        _aiStatus.Text = "Gemini đang trả lời…";
         try
         {
             using var client = new GamingGemini();
@@ -224,9 +225,10 @@ public partial class ServicesAutorunsView
             if (!IsAdministrationAiOpen || !IsLoaded) { return; }
             var allRows = _aiPartialRows.Concat(rows).ToArray(); _aiPartialRows = [];
             ShowAdministrationAiResults(allRows);
+            RememberAdministrationChat("Bạn: " + question); RememberAdministrationChat("Nexalyt: " + rows[0].Reply); _aiNeeds.Clear();
             _aiStatus.Text = allRows.All(r => _model.AdministrationAiTargetCurrent(r.Target))
-                ? "Đề xuất AI chưa phải kết luận an toàn. Chọn một mục để xem tác động; thao tác vẫn qua xem trước, xác nhận và guard."
-                : "Danh sách đã đổi trong lúc chờ. Kết quả tham khảo cũ; tải lại và phân tích lại trước khi thao tác.";
+                ? "Đã trả lời · Chưa thay đổi Windows."
+                : "Ngữ cảnh cũ · Quét lại trước khi thao tác.";
         }
         catch (AdministrationAiPartialException error)
         {
@@ -239,14 +241,104 @@ public partial class ServicesAutorunsView
             _aiPreview.Text = _aiBatch?.Payload ?? "";
             _aiStatus.Text = $"Kết quả một phần · giữ {_aiPartialRows.Length} mục đã nhận; còn {remaining.Length} mục. Không tự gửi lại. Có thể tiếp tục phần còn lại sau khi đồng ý gửi.";
         }
-        catch (OperationCanceledException) { _aiStatus.Text = "Đã dừng hoặc một lô hết 60 giây. Google có thể đã xử lý yêu cầu; không tự gửi lại."; }
+        catch (OperationCanceledException) { AddAdministrationMessage("Nexalyt", "Đã dừng hoặc kết nối hết thời gian. Câu hỏi vẫn được giữ lại; tôi không tự gửi lại.", false); _aiStatus.Text = "Đã dừng."; }
         catch (Exception error) when (error is IOException or HttpRequestException or JsonException or ArgumentException or InvalidOperationException)
-        { _aiStatus.Text = error is InvalidDataException or InvalidOperationException ? error.Message : "Chưa nhận được đề xuất hợp lệ. Giữ nguyên Windows; có thể gửi lại sau."; }
-        finally { _aiRequest = null; _aiConsent.IsChecked = false; AiBusy(false); }
+        { AddAdministrationMessage("Nexalyt", error is InvalidDataException or InvalidOperationException ? error.Message : "Chưa kết nối được Gemini. Câu hỏi được giữ lại để bạn thử lại.", false); _aiStatus.Text = "Chưa nhận được trả lời hợp lệ."; }
+        finally { _aiRequest = null; AiBusy(false); }
     }
-    private void ShowAdministrationAiResults(AdministrationAiAdvice[] rows)
+    internal void ShowAdministrationAiResults(AdministrationAiAdvice[] rows)
     {
-        _aiResults.ItemsSource = rows.OrderBy(r => r.Question.Length > 0 ? 0 : r.Decision is "manual" or "enable" or "disable" ? 1 : r.Decision == "unknown" ? 2 : 3).ToArray();
-        _aiResults.SelectedIndex = 0; _aiTabs.SelectedIndex = 0; _aiTabs.Visibility = Visibility.Visible; FitAdministrationAi();
+        var reply = string.Join("\n\n", rows.Select(r => r.Reply).Where(r => r.Length > 0).Distinct(StringComparer.Ordinal).Take(3));
+        if (reply.Length == 0) { reply = "Tôi đã đối chiếu danh sách."; }
+        var message = AddAdministrationMessage("Nexalyt", reply, false);
+        var list = new ListBox
+        {
+            ItemsSource = rows.OrderBy(r => r.Question.Length > 0 ? 0 : r.Decision is "manual" or "disable" ? 1 : r.Decision == "unknown" ? 2 : 3).ToArray(),
+            Height = 140, Background = new SolidColorBrush(Color.FromRgb(10, 26, 40)), Foreground = Brushes.AliceBlue, BorderThickness = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
+        list.SetValue(VirtualizingPanel.IsVirtualizingProperty, true); list.SetValue(VirtualizingPanel.VirtualizationModeProperty, VirtualizationMode.Recycling);
+        list.ItemTemplate = (DataTemplate)System.Windows.Markup.XamlReader.Parse("""
+            <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel Margin="6,5"><TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Foreground="{Binding Color}" FontSize="11" Margin="0,3,0,0"><Run Text="{Binding Label,Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding RiskLabel,Mode=OneWay}"/></TextBlock></StackPanel></DataTemplate>
+            """);
+        var details = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, LineHeight = 18, Margin = new Thickness(0, 10, 0, 8), Foreground = Brushes.AliceBlue };
+        var select = AiButton("Xem mục"); select.IsEnabled = false; select.ToolTip = "Chọn đúng mục trong danh sách; chưa thay đổi Windows.";
+        var answer = AiButton("Trả lời thêm"); answer.Visibility = Visibility.Collapsed;
+        var actions = new WrapPanel(); actions.Children.Add(select); actions.Children.Add(answer);
+        var body = new StackPanel(); body.Children.Add(list); body.Children.Add(details); body.Children.Add(actions);
+        var card = new Expander { Header = $"{rows.Length} mục · xem đề xuất & tác động", Content = body, Margin = new Thickness(0, 10, 0, 0), IsExpanded = rows.Length == 1 };
+        list.SelectionChanged += (_, _) =>
+        {
+            var row = list.SelectedItem as AdministrationAiAdvice; details.Text = row is null ? "" : row.Reason + "\n\nTác động\n" + row.Impact;
+            select.IsEnabled = row is not null && _model.AdministrationAiTargetCurrent(row.Target);
+            answer.Visibility = row is { Question.Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        };
+        select.Click += (_, _) =>
+        {
+            if (list.SelectedItem is AdministrationAiAdvice row && _model.SelectAdministrationAiTarget(row.Target))
+            { ServiceSections.SelectedIndex = row.Target.Service is null ? 1 : 0; CloseAdministrationAi(); }
+            else { _aiStatus.Text = "Danh sách đã đổi; quét lại trước khi thao tác."; }
+        };
+        answer.Click += (_, _) =>
+        {
+            if (list.SelectedItem is not AdministrationAiAdvice row || !_model.AdministrationAiTargetCurrent(row.Target)) { return; }
+            _aiChatQuestion = row; AddAdministrationMessage("Nexalyt", row.Question, false); _aiNeeds.Focus();
+        };
+        message.Children.Add(card);
+        if (rows.Length == 1) { list.SelectedIndex = 0; }
+        _aiChatQuestion = rows.FirstOrDefault(r => r.Question.Length > 0);
+        if (_aiChatQuestion is { } follow) { AddAdministrationMessage("Nexalyt", follow.Question, false); }
+        _aiChatScroll.ScrollToEnd();
+    }
+    private void RememberAdministrationChat(string text)
+    {
+        _aiChatContext.Enqueue(text[..Math.Min(text.Length, 220)]); while (_aiChatContext.Count > 4) { _aiChatContext.Dequeue(); }
+    }
+    internal StackPanel AddAdministrationMessage(string who, string text, bool user)
+    {
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock { Text = who, FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(user ? Color.FromRgb(165, 203, 225) : Color.FromRgb(110, 218, 230)), Margin = new Thickness(0, 0, 0, 5) });
+        body.Children.Add(new TextBlock { Text = text, FontSize = 13, LineHeight = 19, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.AliceBlue });
+        var bubble = new Border { Child = body, Tag = text.Length, Padding = new Thickness(12), CornerRadius = new CornerRadius(10), Margin = user ? new Thickness(32, 5, 0, 7) : new Thickness(0, 5, 12, 7),
+            Background = new SolidColorBrush(user ? Color.FromRgb(28, 58, 78) : Color.FromRgb(16, 36, 53)) };
+        _aiMessages.Children.Add(bubble); _aiChatCharacters += text.Length;
+        while (_aiMessages.Children.Count > 24 || _aiChatCharacters > 24000)
+        {
+            if (_aiMessages.Children[0] is Border { Tag: int count }) { _aiChatCharacters -= count; }
+            _aiMessages.Children.RemoveAt(0);
+        }
+        _aiChatScroll.ScrollToEnd(); return body;
+    }
+    private void ResetAdministrationChat()
+    {
+        if (_aiRequest is not null) { return; }
+        _aiMessages.Children.Clear(); _aiChatContext.Clear(); _aiChatCharacters = 0; _aiChatQuestion = null; _aiPartialRows = []; _aiNeeds.Clear();
+        var welcome = AddAdministrationMessage("Nexalyt", "Bạn đang gặp vấn đề gì? Tôi sẽ đối chiếu danh sách và giúp bạn chọn bước xử lý.", false);
+        if (_aiQuestionSuggestions.Parent is Panel previous) { previous.Children.Remove(_aiQuestionSuggestions); }
+        welcome.Children.Add(_aiQuestionSuggestions); RefreshAdministrationSuggestions();
+    }
+    private void RefreshAdministrationSuggestions()
+    {
+        _aiQuestionSuggestions.Children.Clear(); _aiQuestionSuggestions.Visibility = Visibility.Visible;
+        var selected = ServiceSections.SelectedIndex == 1 ? _model.ScheduledSelected?.Name : _model.ServiceSelected?.Display;
+        var choices = new[]
+        {
+            ("Máy chậm, nên kiểm tra gì trước?", "Máy đang chậm. Dựa trên danh sách dịch vụ và tác vụ, tôi nên kiểm tra gì trước? Hãy phân biệt bằng chứng có sẵn với dữ liệu còn thiếu; đừng coi một mục đang chạy là nguyên nhân."),
+            ("Mục nào đáng xem để giảm chạy nền?", "Những mục ứng dụng nào đáng xem xét khi tôi muốn giảm chạy nền? Ưu tiên ít ảnh hưởng tính năng. Hỏi nhu cầu trước khi khuyên thay đổi; không hứa lợi ích khi chưa đo."),
+            (selected is null ? "Trước khi tắt, cần biết điều gì?" : "Tắt mục đang chọn có ảnh hưởng gì?",
+             selected is null ? "Trước khi tắt dịch vụ hoặc tác vụ, tôi cần kiểm tra những gì để tránh mất tính năng? Nêu các bước ngắn gọn trong Nexalyt." :
+                "Mục đang chọn: " + selected + ". Nó làm gì, phụ thuộc nào cần lưu ý và tắt nó sẽ ảnh hưởng tính năng nào? Nếu chưa biết nhu cầu thì hỏi tôi trước.")
+        };
+        for (var i = 0; i < choices.Length; i++)
+        {
+            var (label, question) = choices[i]; var selectedScope = i == 2 && selected is not null;
+            var button = AiButton(""); button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.Margin = new Thickness(0, 0, 0, 6);
+            button.Padding = new Thickness(10, 8, 10, 8); button.Background = new SolidColorBrush(Color.FromRgb(18, 42, 61)); button.BorderBrush = new SolidColorBrush(Color.FromRgb(40, 76, 98));
+            var line = new DockPanel(); var arrow = new TextBlock { Text = "↗", Foreground = new SolidColorBrush(Color.FromRgb(106, 210, 224)), Margin = new Thickness(8, 0, 0, 0) };
+            DockPanel.SetDock(arrow, Dock.Right); line.Children.Add(arrow); line.Children.Add(new TextBlock { Text = label, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.AliceBlue }); button.Content = line;
+            System.Windows.Automation.AutomationProperties.SetName(button, label);
+            button.Click += (_, _) => { if (selectedScope) { _aiScope.SelectedIndex = 0; } _aiNeeds.Text = question; _aiNeeds.Focus(); _aiNeeds.CaretIndex = question.Length; };
+            _aiQuestionSuggestions.Children.Add(button);
+        }
     }
 }

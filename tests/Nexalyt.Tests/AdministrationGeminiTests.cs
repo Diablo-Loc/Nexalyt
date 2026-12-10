@@ -16,7 +16,7 @@ public sealed class AdministrationGeminiTests
         Enumerable.Range(0, count).Select(n => { var item = Service("Owned" + n); return new AdministrationAiTarget("s" + n, item.Display, item, null, item.Advice); }).ToArray(), true, "Không gửi thông tin máy.");
     private static string Answer(AdministrationAiBatch batch, string decision = "keep", string risk = "unknown") => JsonSerializer.Serialize(new
     {
-        review = batch.Snapshot.Review, items = batch.Targets.Select(t => new { id = t.Id, decision, risk, reason = "Cần xác định nhu cầu.", impact = "Có thể ảnh hưởng tính năng ứng dụng.", question = "" })
+        review = batch.Snapshot.Review, reply = "Tôi cần biết tính năng bạn đang dùng trước khi đề xuất.", items = batch.Targets.Select(t => new { id = t.Id, decision, risk, reason = "Cần xác định nhu cầu.", impact = "Có thể ảnh hưởng tính năng ứng dụng.", question = "" })
     }, PlainJson);
     [TestMethod]
     public void ProjectionOmitsPrivateExecutableAccountsArgumentsAndTaskDefinition()
@@ -138,6 +138,17 @@ public sealed class AdministrationGeminiTests
         Assert.Throws<IOException>(() => AdministrationGemini.FollowUp(batch.Snapshot, rows[0], new('a', 601)));
         Assert.Throws<IOException>(() => AdministrationGemini.FollowUp(Snapshot(), rows[1], "Reply"));
     }
+    [TestMethod]
+    public void ChatReplyAllowsParagraphsButRejectsMissingOverlongAndControlCharacters()
+    {
+        var batch = AdministrationGemini.Batch(Snapshot(), 0);
+        var answer = Answer(batch);
+        var text = "Tôi sẽ ưu tiên mục ít ảnh hưởng tính năng.\n\nChưa có số đo tiết kiệm RAM; hãy so sánh trước và sau.";
+        var response = answer.Replace(JsonSerializer.Serialize("Tôi cần biết tính năng bạn đang dùng trước khi đề xuất.", PlainJson), JsonSerializer.Serialize(text, PlainJson), StringComparison.Ordinal);
+        Assert.AreEqual(text, AdministrationGemini.Parse(response, batch).Single().Reply);
+        Assert.Throws<InvalidDataException>(() => AdministrationGemini.Parse(response.Replace(JsonSerializer.Serialize(text, PlainJson), JsonSerializer.Serialize(new string('a', 1001), PlainJson), StringComparison.Ordinal), batch));
+        Assert.Throws<InvalidDataException>(() => AdministrationGemini.Parse(response.Replace(JsonSerializer.Serialize(text, PlainJson), JsonSerializer.Serialize("Hidden\u0001control", PlainJson), StringComparison.Ordinal), batch));
+    }
     [STATestMethod]
     public void CompleteInventoryFollowsBothCursorsAndAdviceSelectionCannotApplyAModelDecision()
     {
@@ -190,18 +201,47 @@ public sealed class AdministrationGeminiTests
             var dock = (System.Windows.Controls.DockPanel)frame.Child;
             var scroll = dock.Children.OfType<System.Windows.Controls.ScrollViewer>().Single();
             Assert.IsTrue(scroll.ViewportWidth > 0); Assert.IsTrue(((System.Windows.FrameworkElement)scroll.Content).DesiredSize.Width <= scroll.ViewportWidth + 1);
+            Assert.IsTrue(scroll.ViewportHeight >= 40, "The chat timeline must retain visible space.");
             var footer = (System.Windows.Controls.StackPanel)dock.Children[1];
-            var send = footer.Children.OfType<System.Windows.Controls.WrapPanel>().Single().Children.OfType<System.Windows.Controls.Button>().First();
+            var input = (System.Windows.Controls.TextBox)view.FindName("AdministrationChatInput");
+            var composer = (System.Windows.Controls.Grid)input.Parent;
+            var send = composer.Children.OfType<System.Windows.Controls.WrapPanel>().Single().Children.OfType<System.Windows.Controls.Button>().First();
             var bounds = send.TransformToAncestor(frame).TransformBounds(new System.Windows.Rect(send.RenderSize));
             Assert.IsTrue(bounds.Bottom <= frame.ActualHeight && bounds.Top >= 0, "Send must stay visible without scrolling.");
             foreach (var scale in new[] { 1d, 1.5, 2d })
             {
                 var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(frame.Width * scale), (int)Math.Ceiling(frame.Height * scale), 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
-                bitmap.Render(frame); var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                var drawing = new System.Windows.Media.DrawingVisual();
+                using (var context = drawing.RenderOpen()) { context.DrawRectangle(new System.Windows.Media.VisualBrush(frame) { Stretch = System.Windows.Media.Stretch.Fill }, null, new System.Windows.Rect(0, 0, frame.ActualWidth, frame.ActualHeight)); }
+                bitmap.Render(drawing); var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
                 using var output = File.Create(Path.Combine(folder, $"{size.Width}-{size.Height}-{scale}.png")); encoder.Save(output);
             }
         }
         Assert.IsFalse(model.ServicesFresh); Assert.IsFalse(model.TasksFresh);
+        view.AddAdministrationMessage("Bạn", "Tôi cần VPN và Docker, nên giữ mục nào?", true);
+        var rows = AdministrationGemini.Parse(Answer(AdministrationGemini.Batch(Snapshot(2), 0)), AdministrationGemini.Batch(Snapshot(2), 0));
+        view.ShowAdministrationAiResults(rows);
+        view.Measure(new(1100, 700)); view.Arrange(new(0, 0, 1100, 700)); view.UpdateLayout();
+        var chatDock = (System.Windows.Controls.DockPanel)frame.Child;
+        var chatScroll = chatDock.Children.OfType<System.Windows.Controls.ScrollViewer>().Single();
+        var messages = (System.Windows.Controls.StackPanel)chatScroll.Content;
+        Assert.AreEqual(3, messages.Children.Count);
+        var replyBody = (System.Windows.Controls.StackPanel)((System.Windows.Controls.Border)messages.Children[2]).Child;
+        var firstCard = replyBody.Children.OfType<System.Windows.Controls.Expander>().Single(); firstCard.IsExpanded = true;
+        var firstContent = firstCard.Content;
+        view.ShowAdministrationAiResults(rows);
+        Assert.AreSame(firstContent, firstCard.Content, "Earlier answers must retain their own result card.");
+        foreach (var size in new[] { new System.Windows.Size(425, 317), new(680, 480), new(1100, 700) })
+        {
+            view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
+            var drawing = new System.Windows.Media.DrawingVisual();
+            using (var context = drawing.RenderOpen()) { context.DrawRectangle(new System.Windows.Media.VisualBrush(frame), null, new System.Windows.Rect(0, 0, frame.ActualWidth, frame.ActualHeight)); }
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(frame.ActualWidth), (int)Math.Ceiling(frame.ActualHeight), 96, 96, System.Windows.Media.PixelFormats.Pbgra32); bitmap.Render(drawing);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var output = File.Create(Path.Combine(folder, $"answer-{size.Width}-{size.Height}.png")); encoder.Save(output);
+        }
+        for (var i = 0; i < 30; i++) { view.AddAdministrationMessage("Bạn", "Owned chat " + i, true); }
+        Assert.AreEqual(24, messages.Children.Count);
     }
     [TestMethod]
     public async Task StructuredTransportKeepsFixedEndpointHeaderKeyNoToolsAndExactReviewedEvidence()

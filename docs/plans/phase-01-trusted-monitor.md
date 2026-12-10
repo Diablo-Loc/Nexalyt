@@ -1,5 +1,40 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Conversational Services & Tasks adviser · 10/12/2026
+
+Owner requested a real chat presentation, issue-first question suggestions,
+readable answers and optimization-oriented help. The flyout now uses a bounded
+RAM-only message timeline, separate user/assistant bubbles, persistent composer,
+Enter/Shift+Enter, explicit Stop, new conversation and collapsed context controls.
+Suggestions are ordered: investigate slowdown, assess unnecessary background work,
+then understand consequences for the selected item. Suggestions fill the draft,
+never send automatically. No hardcoded assumption about VPN/Docker usage.
+
+Structured response adds a1000-character reply with paragraph support. It remains
+strictly parsed alongside exact review/id and guarded per-item advice. Prompt
+prioritizes reducing unnecessary background CPU/RAM and gameplay interference,
+asks needs before changes, describes verification/recovery and never invents
+measured savings/FPS. Up to3 distinct batch replies are presented; full validated
+item results remain in each answer's own expandable, virtualized card. Earlier
+cards retain their data; actions only select the current original app row or
+focus the reply composer. Unknown/stale/protected guard rules remain unchanged.
+
+Timeline retains at most24 messages/24000 displayed text characters; outgoing
+context retains at most4 shortened turns220characters each plus the latest draft,
+inside the1000-character projected-needs bound. The user explicitly sends new
+chat text; consent is retained during the same open/scope session and revoked on
+close, context/scope/inventory changes. A follow-up target must belong to the
+currently approved scope; changing scope clears the pending clarification.
+No history file, new endpoint/tools/executor, network retry or native API added.
+
+Supplied tests exercise paragraphs, invalid controls/length, independent old
+answer cards, timeline cap, visible composer and response rendering at small/
+large frames. A real WPF binding error on read-only Run.Text advice properties
+was reproduced by expanded-card rendering and fixed using explicit OneWay.
+Focused91/91 and full1697/1697 tests passed;0 failed/skipped,21 website and27 packaging checks passed. Evidence is retained under artifacts/services-chat-20261210.
+Actual Google/model-quality and service/task mutation qualification is not claimed.
+Installed rc.31 remains the prior UI until a separately verified local update.
+
 ## Installed rc.31 opened for owner review · 10/12/2026
 
 Local UI update completed normally (exit0), with all520 installed manifest file
