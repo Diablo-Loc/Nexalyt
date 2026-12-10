@@ -2,6 +2,21 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
+    # Owner10Dec approved isolated latency CODE/FIXTURE only, ADR0017.
+    # Reader-only TraceEvent; own StartTrace/ControlTrace handle; no global profile reset.
+    $latencyPins = @{
+        'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '4BE24162AF93A17C44D8C9A2A153B6B43DB07E36280AE213CFB291E38A64062F'
+        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = 'C97A971AD1D4B345285C76139FFFDF5B8A103E4290C8587D0F6448BD9C73DA64'
+        'src/Nexalyt.LatencyHost/Program.cs' = '1AA17162888DEC56873C65C8C95B921315B4C0C49E5242B85C250B805FAD3841'
+        'src/Nexalyt.LatencyHost/LatencyTrust.cs' = 'A87798971891F8B7E1891B81F5708DD8082A2EB9EB6E20C873BE4AFAE49D7AEC'
+        'src/Nexalyt.Desktop/LatencyCapture.cs' = 'E0C8D1B106BEC4D368A58D9947274CDB3267F5145ABBA05C58480F7D5363BABC'
+    }
+    if ($latencyPins.ContainsKey($RelativePath)) {
+        $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
+        if ($actual -cne $latencyPins[$RelativePath]) { throw "Latency boundary drift: $RelativePath. Review session ownership, trust, bounds and fixtures before repinning." }
+        return
+    }
+    if ($Content -match '\bTraceEventSession\b|new\s+ETWTraceEventSource\s*\(|new\s+KernelTraceEventParser\s*\(') { throw "Latency activation outside reviewed reader boundary: $RelativePath" }
     # ADR0016 owner-authorized portable sensors: fixed protected signature checker;
     # catalogued isolated helper, mutual peer pipe, bounded source-time frames/cleanup;
     # exact official interactive driver installer only after explicit user confirmation.

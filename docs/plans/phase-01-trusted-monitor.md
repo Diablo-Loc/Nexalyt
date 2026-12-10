@@ -1,5 +1,31 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Windows diagnostics and isolated latency source · 10/12/2026
+
+Owner approved the separate ETW collector CODE/FIXTURE scope in the latest reply.
+Implemented Chẩn đoán Windows: Windows/app findings, category/search and evidence;
+Độ trễ hệ thống: explicit30-second owned-helper workflow, DPC/ISR by driver/CPU,
+hard faults by process instance, partial/loss/unknown reporting. Game frame/spike
+analysis and optional selected-spike Windows event context are in Gaming Lab.
+
+[ADR0017](../adr/0017-isolated-windows-latency.md) records the exact dependency,
+three native declarations, session ownership, deployment/pipe protocol, limits,
+resource guard, cleanup behavior and semantics. TraceEvent reader only; native
+owned-session controller avoids upstream global profiling resets. No LatencyMon
+binary/driver or interrupt-to-process emulation. No automatic tuning or AI upload.
+
+Owner follow-up: this page starts analysis/log reads/measurement only through
+explicit buttons. Opening/loading/switching tabs stays inactive with Chưa kiểm tra;
+no constructor/Loaded auto-analysis or auto trace. Small viewports scroll instead
+of clipping results. Supplied UI fixtures exercise317/480/700px heights.
+
+Current implementation remains CODE/FIXTURE, not actual ETW or installed acceptance.
+Verification: full safe1740/1740, website21, packaging27; final focused36/36 after
+invalid-clock rejection correction, build0warnings/errors. Source preflight482.
+Evidence: artifacts/diagnostics-upgrade-20261210/latency-result.json.
+Installedrc.36 is unchanged; real trace/UAC/accuracy/resources/cleanup across Windows
+versions and monitors require separately authorized qualification.
+
 ## Diagnostics & Recommendations: correctness foundation · 10/12/2026
 
 Advanced Optimization v1 is owner-accepted at7425edf with its explicit deferred

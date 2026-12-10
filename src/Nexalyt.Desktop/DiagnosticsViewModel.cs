@@ -23,6 +23,28 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<DiagnosticFinding> SystemFindings { get; private set; } = [];
     public IReadOnlyList<DiagnosticFinding> GameFindings { get; private set; } = [];
+    private string _systemFilter = "Tất cả", _systemSearch = "";
+    public IReadOnlyList<string> SystemFilters { get; } = ["Tất cả", "Windows & phần cứng", "Ứng dụng", "Tài nguyên", "Thông tin & giới hạn"];
+    public string SystemFilter { get => _systemFilter; set { if (!SystemFilters.Contains(value) || value == _systemFilter) { return; } _systemFilter = value; Changed(); RefreshSystemFilter(); } }
+    public string SystemSearch { get => _systemSearch; set { if (_systemSearch == value) { return; } _systemSearch = value; Changed(); RefreshSystemFilter(); } }
+    public IReadOnlyList<DiagnosticFinding> VisibleSystemFindings => SystemFindings.Where(f =>
+        (_systemFilter switch
+        {
+            "Windows & phần cứng" => f.Rule.StartsWith("WIN-", StringComparison.Ordinal) && !f.Rule.StartsWith("WIN-APPLICATION-", StringComparison.Ordinal) || f.Rule == "SYS-STORAGE-HEALTH",
+            "Ứng dụng" => f.Rule.StartsWith("WIN-APPLICATION-", StringComparison.Ordinal),
+            "Tài nguyên" => f.Rule is "SYS-CPU-01" or "SYS-RAM-01" or "SYS-SPACE-01" or "SYS-THERMAL",
+            "Thông tin & giới hạn" => !f.IsSystemIssue,
+            _ => true
+        }) && (_systemSearch.Trim() is not { Length: > 0 } text ||
+            (f.Title + " " + f.Summary + " " + f.Evidence).Contains(text, StringComparison.OrdinalIgnoreCase))).ToArray();
+    public string FilteredSystemCount => $"{VisibleSystemFindings.Count}/{SystemFindings.Count} mục";
+    public string WindowsCoverageLabel => _events is null ? "Nhật ký: chưa đọc" : _events.MissingChannel || _events.Truncated ? "Nhật ký: một phần" : "Nhật ký: đã đọc phạm vi";
+    private void RefreshSystemFilter()
+    {
+        var visible = VisibleSystemFindings;
+        if (!visible.Contains(SystemSelection)) { SystemSelection = visible.Count > 0 ? visible[0] : null; }
+        Changed(nameof(VisibleSystemFindings)); Changed(nameof(FilteredSystemCount));
+    }
     public DiagnosticFinding? SystemSelection { get => _systemSelection; set { _systemSelection = value; Changed(); Changed(nameof(CanOpenTool)); Changed(nameof(RecommendedToolLabel)); } }
     public DiagnosticFinding? GameSelection { get => _gameSelection; set { _gameSelection = value; Changed(); NotifyGamePresentation(); } }
     public bool CanRead => !_busy && !_disposed;
@@ -60,6 +82,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
             RecentEvent(e => WindowsDiagnosticEvents.Category(e) is "hardware" or "storage" or "display") || findings.Any(f => f.Rule == "SYS-STORAGE-HEALTH") ? 2 :
             HasSystemIssue ? 1 : _readyGroups == 4 ? 0 : -1;
         SystemSelection = SystemFindings.FirstOrDefault(f => previous is not null && f.Rule == previous.Rule && f.Title == previous.Title) ?? SystemFindings[0];
+        RefreshSystemFilter(); Changed(nameof(WindowsCoverageLabel));
         SystemStatus = $"Đánh giá lúc {DateTime.Now:HH:mm:ss} · {SystemFindings.Count} kết quả/giới hạn · chỉ dùng số đo hợp lệ còn mới và phần nhật ký đã đọc";
         Changed(nameof(SystemFindings)); Changed(nameof(SystemStatus)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(SystemCoverage)); Changed(nameof(SystemFindingCount)); Changed(nameof(GaugeAngle)); Changed(nameof(GaugeNeedleOpacity)); Changed(nameof(SystemCoveragePercent)); Changed(nameof(SystemCoveragePercentText)); Changed(nameof(SystemCoverageCount)); Changed(nameof(SystemCoverageExplanation)); Changed(nameof(SystemAssessmentMethod));
     }

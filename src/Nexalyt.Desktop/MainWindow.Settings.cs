@@ -23,7 +23,7 @@ public partial class MainWindow
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(20), _windowLifetime.Token);
-            while (!_closing && (_maintenance.IsWorking || _gamingLabPage?.IsCapturing == true))
+            while (!_closing && (_maintenance.IsWorking || HasActiveBenchmark))
             { await Task.Delay(TimeSpan.FromSeconds(10), _windowLifetime.Token); }
             if (_closing || !ReleaseDistribution.Contact.HasRepository ||
                 !ReleaseDistribution.ShouldCheckAutomatically(AppPreferences.Current, DateTimeOffset.UtcNow)) { return; }
@@ -90,7 +90,7 @@ public partial class MainWindow
         if (_maintenanceCloseQueued) { return true; }
         if (!_experienceEnabled) { return true; }
         if (AppPreferences.Current.MinimizeOnClose && !_explicitExit) { SystemCommands.MinimizeWindow(this); return false; }
-        if (!_maintenanceCloseQueued && (_maintenance.IsWorking || _gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording ||
+        if (!_maintenanceCloseQueued && (_maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
             (AppPreferences.Current.ConfirmUnsaved && _viewModel.HasUnsavedSystemRecordings)))
         {
             if (ProductMessage.ChooseClose(this) is not { } choice) { return false; }
@@ -107,14 +107,14 @@ public partial class MainWindow
     private bool _explicitExit;
     internal void OpenDetails() => DetailsTab.IsSelected = true;
     internal void OpenSupport() { ReportsTab.IsSelected = true; }
-    internal bool SupportSendAllowed => !_maintenance.IsWorking && _gamingLabPage?.IsCapturing != true;
+    internal bool SupportSendAllowed => !_maintenance.IsWorking && !HasActiveBenchmark;
     private readonly HashSet<string> _supportPromptsShown = [];
     private bool _supportPromptOpen;
     private void OnSupportIncidentCaptured() => Dispatcher.BeginInvoke(() => { if (!_closing) { TickSupportPrompt(); } });
     private void TickSupportPrompt()
     {
         if (!_experienceEnabled || !_loaded || _closing || _supportPromptOpen || _supportPromptsShown.Count >= 3 || !IsActive || !IsEnabled ||
-            WindowState == WindowState.Minimized || _maintenance.IsWorking || _gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording ||
+            WindowState == WindowState.Minimized || _maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
             SupportSession.Current is not { } session) { return; }
         var incident = session.PendingIncident(DateTimeOffset.UtcNow, _supportPromptsShown);
         if (incident is null) { return; }

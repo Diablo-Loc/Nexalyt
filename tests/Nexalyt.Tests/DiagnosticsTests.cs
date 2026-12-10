@@ -230,6 +230,8 @@ public sealed class DiagnosticsTests
             {
                 var model = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
                 using var view = new DiagnosticsView(model, () => (null, null));
+                Assert.IsFalse(view.HasSystemResults, "Opening diagnostics must not start analysis.");
+                view.AnalyzeExistingData(); // Explicit supplied-data action; no log or native source.
                 var size = new System.Windows.Size(1200, 760);
                 view.Measure(size);
                 view.Arrange(new System.Windows.Rect(size));

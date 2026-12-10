@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     private MaintenanceView? _maintenancePage;
     private DeepStorageView? _deepStoragePage;
     private readonly MaintenanceViewModel _maintenance = new();
-    internal bool HasActiveBenchmark => _gamingLabPage is { IsCapturing: true } or { IsStartingBenchmark: true };
+    internal bool HasActiveBenchmark => _gamingLabPage is { IsCapturing: true } or { IsStartingBenchmark: true } || _diagnosticsPage?.LatencyWorking == true;
     public System.Collections.IEnumerable MaintenanceHistory => _maintenance.History;
     public object MaintenanceState => _maintenance;
     private readonly WindowChrome _windowChrome;
@@ -334,6 +334,7 @@ public partial class MainWindow : Window
 
     private async void OnStartMonitoring(object sender, RoutedEventArgs e)
     {
+        if (_diagnosticsPage?.LatencyWorking == true) { return; }
         if (_viewModel.IsPrivatePreview || !_viewModel.CanStartMonitoring) { return; }
         if (_developmentLab && !_trialStarting)
         {
@@ -384,14 +385,15 @@ public partial class MainWindow : Window
             }
             if (RecommendationsTab.IsSelected && _diagnosticsPage is null)
             {
-                _diagnosticsPage = new DiagnosticsView(_viewModel, () => _gamingLabPage?.DiagnosticContext ?? (null, null),
-                    () => _gamingLabPage?.WholeDiagnosticContext ?? (null, null));
+                _diagnosticsPage = new DiagnosticsView(_viewModel, () => (null, null));
+                _diagnosticsPage.ConfigureLatency(PrepareLatencyAsync);
+                _diagnosticsPage.WorkingChanged += RefreshActivity;
                 RecommendationsTab.Content = _diagnosticsPage;
             }
             if (GamingTab.IsSelected && _gamingLabPage is null)
             {
                 _gamingLabPage = new GamingLabView();
-                _gamingLabPage.MaintenanceRunning = () => _maintenance.IsWorking;
+                _gamingLabPage.MaintenanceRunning = () => _maintenance.IsWorking || _diagnosticsPage?.LatencyWorking == true;
                 _gamingLabPage.Connect(_viewModel);
                 if (_powerSubscribed) { _gamingLabPage.EnableCapture(); }
                 GamingTab.Content = _gamingLabPage;
@@ -445,7 +447,7 @@ public partial class MainWindow : Window
         // Build the existing page without starting capture; keep the selected archive in memory.
         if (_gamingLabPage is null)
         {
-            _gamingLabPage = new GamingLabView { MaintenanceRunning = () => _maintenance.IsWorking }; _gamingLabPage.Connect(_viewModel);
+            _gamingLabPage = new GamingLabView { MaintenanceRunning = () => _maintenance.IsWorking || _diagnosticsPage?.LatencyWorking == true }; _gamingLabPage.Connect(_viewModel);
             if (_powerSubscribed) { _gamingLabPage.EnableCapture(); }
             GamingTab.Content = _gamingLabPage;
         }
@@ -530,6 +532,21 @@ public partial class MainWindow : Window
         }
         _freshnessTimer.Start();
         await StartPrivatePreviewAsync();
+    }
+
+    private async Task PrepareLatencyAsync()
+    {
+        if (_closing || WaitingForMaintenanceClose || _maintenance.IsWorking || _maintenance.EmbeddedWinUtilOpen || _viewModel.CanStopRecording || _gamingLabPage is { IsCapturing: true } or { IsStartingBenchmark: true }) { throw new System.IO.IOException("LatencyBusy"); }
+        WindowsRepair.AssertInstalled(Environment.ProcessPath!);
+        using var deployment = Nexalyt.Latency.LatencyTrust.Verify();
+        _viewModel.MarkOperatorPause(); _trialStopRequested = true; _acerStop?.Cancel();
+        var sensors = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
+        var live = _viewModel.StopMonitoringAsync();
+        if (_cancelDevelopmentTrial is { } cancel) { await cancel(); }
+        await live; await sensors;
+        if (_developmentTrialTask is { } trial) { await trial; }
+        if (_intelUhdWorker is { } gpu) { await gpu.StopAsync(); if (gpu.CleanupPending) { throw new System.IO.IOException("LatencyLiveCleanupPending"); } }
+        if (!await StopAcerSnapshotAsync() || _dimmExitUnconfirmed || _intelCpuExitUnconfirmed || _portableSensorExitUnconfirmed || _viewModel.IsolatedCollector?.CleanupPending == true) { throw new System.IO.IOException("LatencyLiveCleanupPending"); }
     }
 
     private async void OnStopMonitoring(object sender, RoutedEventArgs e)
@@ -1241,6 +1258,7 @@ public partial class MainWindow : Window
             _freshnessTimer.Stop();
             await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
             _gamingLabPage?.StopForPowerTransition();
+            _diagnosticsPage?.CancelLatency();
             var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
             _acerStop?.Cancel();
             try { await _viewModel.StopForPowerTransitionAsync(); }
@@ -1271,7 +1289,7 @@ public partial class MainWindow : Window
 
         if (WaitingForMaintenanceClose) { return; }
         if (!ConfirmProductClose(out var stopTasks)) { return; }
-        if (_maintenance.IsWorking || (!stopTasks && (_gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording)))
+        if (_maintenance.IsWorking || (!stopTasks && (HasActiveBenchmark || _viewModel.CanStopRecording)))
         {
             // Closing requests cancellation between steps, not permission for a new
             // system change. Do not open a blocking dialog for background metadata
@@ -1288,7 +1306,7 @@ public partial class MainWindow : Window
         var trialCancel = _cancelDevelopmentTrial?.Invoke() ?? Task.CompletedTask;
         ResolvePendingLiveAdmission();
         SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất bảo trì");
-        _diagnosticsPage?.Dispose();
+        var diagnosticsStop = _diagnosticsPage?.CloseAsync() ?? Task.CompletedTask;
         var maintenanceStop = _maintenance.StopForCloseAsync();
         var gamingStop = _gamingLabPage?.StopForCloseAsync() ?? Task.CompletedTask;
         DetachPowerEvents();
@@ -1322,6 +1340,8 @@ public partial class MainWindow : Window
         await cpuStop;
         SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất phiên ghi");
         await gamingStop;
+        await diagnosticsStop;
+        _diagnosticsPage?.Dispose();
         if (_portableSensorExitUnconfirmed) { _closing = false; return; }
         SetValue(ActivityLabelProperty, "Đang đóng · chờ helper kết thúc");
         var acerExited = await StopAcerSnapshotAsync();

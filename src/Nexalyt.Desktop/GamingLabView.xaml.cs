@@ -19,6 +19,40 @@ public partial class GamingLabView : UserControl
 {
     private GamingLabViewModel? _model;
     private bool _closing;
+    private DiagnosticEventBatch? _windowsEvents;
+    private CancellationTokenSource? _windowsEventRead;
+    private Task? _windowsEventTask;
+    private void RefreshWindowsCorrelation()
+    {
+        if (GameEventContext is null) { return; }
+        GameEventContext.Text = _model is { AnalysisSession: { } session, AnalysisStream: { } stream }
+            ? DiagnosticsAnalysis.SpikeEventContext(session, stream, DiagnosisSpikes.SelectedIndex, _windowsEvents)
+            : "Chọn phiên và mốc khựng để đối chiếu nhật ký Windows.";
+    }
+    private async void ReadGamingWindowsEvents(object sender, RoutedEventArgs args)
+    {
+        if (_closing || _windowsEventRead is not null) { return; }
+        using var stop = new CancellationTokenSource(); _windowsEventRead = stop;
+        GameEventRead.IsEnabled = false;
+        GameEventContext.Text = "Đang đọc nhật ký Windows · tối đa 8 giây…";
+        try
+        {
+            _windowsEventTask = ReadGamingWindowsEventsCoreAsync(stop.Token);
+            await _windowsEventTask;
+        }
+        finally { _windowsEventRead = null; _windowsEventTask = null; if (!_closing) { GameEventRead.IsEnabled = true; } }
+    }
+    private async Task ReadGamingWindowsEventsCoreAsync(CancellationToken token)
+    {
+        try
+        {
+            var batch = await WindowsDiagnosticEvents.ReadAsync(token);
+            if (_closing || token.IsCancellationRequested) { return; }
+            _windowsEvents = batch; RefreshWindowsCorrelation();
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or System.Security.SecurityException or OperationCanceledException)
+        { if (!_closing) { GameEventContext.Text = "Chưa đọc được nguồn mới; không kết luận Windows không có lỗi. Giữ lần đọc cũ nếu có."; } }
+    }
     private MainViewModel? _sources;
     private GamingGemini? _gemini;
     private CancellationTokenSource? _questionLifetime;
@@ -75,9 +109,10 @@ public partial class GamingLabView : UserControl
     private void ObserveGamingHardware(Nexalyt.Modules.Telemetry.HistoryFrame frame, IReadOnlyList<Nexalyt.Contracts.MetricObservation> intel)
         => _model?.ObserveHardware(frame, intel, _sources?.GamingCounters);
 
-    internal Task StopForCloseAsync()
+    internal async Task StopForCloseAsync()
     {
         _closing = true;
+        _windowsEventRead?.Cancel();
         if (_sources is not null && _model is not null)
         {
             _sources.GamingHardwareSampled -= ObserveGamingHardware;
@@ -87,7 +122,7 @@ public partial class GamingLabView : UserControl
         _questionLifetime?.Cancel();
         _gemini?.Dispose();
         GeminiPreferences.Changed -= RefreshGeminiConnection;
-        return _model?.CloseAsync() ?? Task.CompletedTask;
+        await Task.WhenAll(_model?.CloseAsync() ?? Task.CompletedTask, _windowsEventTask ?? Task.CompletedTask);
     }
 
     internal void EnableCapture() => _model?.EnableCapture();
@@ -100,6 +135,7 @@ public partial class GamingLabView : UserControl
         if (args.PropertyName != nameof(GamingLabViewModel.AnalysisStream)) { return; }
         AnalysisError.Text = string.Empty;
         SetAnalysisFields();
+        RefreshWindowsCorrelation();
         _questionLifetime?.Cancel();
         SelectConversation();
     }
@@ -189,6 +225,7 @@ public partial class GamingLabView : UserControl
         // WPF may clear selection after the derived ItemsSource is replaced on a range/session change.
         if (sender is ListBox { SelectedIndex: < 0, Items.Count: > 0 } list)
         { list.SelectedIndex = 0; }
+        RefreshWindowsCorrelation();
     }
 
     private void NewGeminiConversation(object sender, RoutedEventArgs args)

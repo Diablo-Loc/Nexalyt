@@ -1,0 +1,233 @@
+using System.Buffers.Binary;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using Nexalyt.Contracts;
+using Nexalyt.Desktop;
+using Nexalyt.LatencyHost;
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class LatencyTests
+{
+    private static readonly string[] NativeImports = ["StartTraceW", "ControlTraceW", "GetNamedPipeServerProcessId"];
+    private static readonly Guid Nonce = Guid.Parse("2cb2b131-04cd-4f15-90fa-b9831882b5d3");
+    private static LatencyReport Report() => new(1, Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 4, 0, 0, true, false, 0, 0, 0, 1, 1, 1, 1200, 250,
+        [new("fixture.sys", 1, 1, 1450, 1200)], [new(17, 1, "fixture.exe", 1)], [new(0, 1, 1, 1450, 1200)]);
+    private static void Feed(LatencyAccumulator value, Action action) { Assert.IsTrue(value.AcceptEvent()); action(); }
+
+    [TestMethod]
+    public void DpcIsrConvertMillisecondsAndResolveOnlyKnownKernelRanges()
+    {
+        var value = new LatencyAccumulator();
+        Feed(value, () => value.ImageLoad(4, 0x1000, 0x200, @"C:\Windows\System32\drivers\fixture.sys"));
+        Feed(value, () => value.Interrupt(true, 0, 0x1001, 1.2)); Feed(value, () => value.Interrupt(false, 0, 0x1002, .25));
+        Feed(value, () => value.ImageLoad(22, 0x2000, 0x100, "user.dll")); Feed(value, () => value.Interrupt(true, 1, 0x2001, .1));
+        var report = value.Build(Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 0, true);
+        LatencyProtocol.Validate(report, Nonce); Assert.AreEqual(1200d, report.HighestDpcUs); Assert.AreEqual(250d, report.HighestIsrUs);
+        Assert.AreEqual(1L, report.UnmappedRoutines); Assert.HasCount(1, report.Modules); Assert.AreEqual("fixture.sys", report.Modules[0].Module);
+        Assert.AreEqual(1450d, report.Modules[0].TotalUs); Assert.HasCount(2, report.Cpus);
+    }
+    [TestMethod]
+    public void UnloadedOverlappingAndOverflowingImageRangesCannotMisattribute()
+    {
+        var value = new LatencyAccumulator();
+        Feed(value, () => value.ImageLoad(4, 100, 50, "old.sys")); Feed(value, () => value.ImageLoad(4, 110, 50, "new.sys"));
+        Feed(value, () => value.Interrupt(true, 0, 105, 1)); Feed(value, () => value.Interrupt(true, 0, 120, 1));
+        Feed(value, () => value.ImageUnload(110)); Feed(value, () => value.Interrupt(false, 0, 120, 1));
+        Feed(value, () => value.ImageLoad(4, ulong.MaxValue - 2, 20, "overflow.sys"));
+        var report = value.Build(Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 0, true);
+        Assert.AreEqual(2L, report.UnmappedRoutines); Assert.AreEqual(1L, report.InvalidEvents); Assert.AreEqual("new.sys", report.Modules.Single().Module); Assert.IsFalse(report.Complete);
+    }
+    [TestMethod]
+    public void ExitedAndReusedPidsKeepSeparateFaultInstancesAndRejectStaleThreads()
+    {
+        var value = new LatencyAccumulator();
+        Feed(value, () => value.ProcessStart(17, "first.exe")); Feed(value, () => value.ThreadStart(23, 17)); Feed(value, () => value.HardFault(23));
+        Feed(value, () => value.ProcessStop(17)); Feed(value, () => value.ProcessStart(17, "second.exe"));
+        Feed(value, () => value.HardFault(23)); Feed(value, () => value.ThreadStart(23, 17)); Feed(value, () => value.HardFault(23));
+        var report = value.Build(Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 0, true); LatencyProtocol.Validate(report, Nonce);
+        Assert.HasCount(2, report.Processes); Assert.AreEqual(1L, report.UnknownProcessFaults); Assert.AreEqual(3L, report.HardFaults);
+        Assert.AreNotEqual(report.Processes[0].Instance, report.Processes[1].Instance); Assert.IsTrue(report.Complete);
+    }
+    [TestMethod]
+    public void InvalidDurationsAndEventBudgetYieldExplicitPartialReport()
+    {
+        var value = new LatencyAccumulator();
+        Feed(value, () => value.Interrupt(true, 0, 1, double.NaN)); Feed(value, () => value.Interrupt(false, -1, 1, 1));
+        for (var i = 2; i < LatencyProtocol.MaximumEvents; i++) { Assert.IsTrue(value.AcceptEvent()); }
+        Assert.IsFalse(value.AcceptEvent()); Assert.IsTrue(value.Limited);
+        var report = value.Build(Nonce, DateTimeOffset.UtcNow, 2, "EventLimit", 2, true, 1); LatencyProtocol.Validate(report, Nonce);
+        Assert.AreEqual(2L, report.InvalidEvents); Assert.AreEqual(0L, report.DpcCount); Assert.IsFalse(report.Complete);
+    }
+    [TestMethod]
+    public void AggregateCapAndWireTruncationAreDisclosed()
+    {
+        var value = new LatencyAccumulator();
+        for (var i = 0; i <= LatencyProtocol.MaximumAggregates; i++) { Feed(value, () => value.ProcessStart(i + 1, "fixture.exe")); }
+        Assert.IsTrue(value.Limited); Assert.IsFalse(value.Build(Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 0, true).Complete);
+    }
+    [TestMethod]
+    public void NewNativeImportsAreExactlyScopedSystem32DeclarationsOnly()
+    {
+        var methods = typeof(LatencySessionLease).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+            .Where(method => Attribute.IsDefined(method, typeof(System.Runtime.InteropServices.DllImportAttribute))).ToArray();
+        CollectionAssert.AreEquivalent(NativeImports, methods.Select(method => method.Name).ToArray());
+        foreach (var method in methods)
+        {
+            var paths = (System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute)Attribute.GetCustomAttribute(method, typeof(System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute))!;
+            Assert.AreEqual(System.Runtime.InteropServices.DllImportSearchPath.System32, paths.Paths);
+        }
+    }
+    [TestMethod]
+    public void SessionAbiHasFixedKernelFlagsQpcBuffersAndNoFileOrStackCapture()
+    {
+        var name = LatencyProtocol.SessionName(Nonce); var data = LatencySessionLease.Properties(name, true);
+        uint At(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset));
+        Assert.AreEqual((uint)data.Length, At(0)); Assert.AreEqual(120u, At(116)); Assert.AreEqual(name + "\0", Encoding.Unicode.GetString(data, 120, data.Length - 120));
+        Assert.AreEqual(Nonce, new Guid(data.AsSpan(24, 16)));
+        Assert.ThrowsExactly<IOException>(() => LatencySessionLease.Properties(LatencyProtocol.SessionName(new Guid("9e814aad-3204-11d2-9a82-006008a86939")), true));
+        Assert.AreEqual(1u, At(40)); Assert.AreEqual(0x20000u, At(44)); Assert.AreEqual(64u, At(48)); Assert.AreEqual(64u, At(52)); Assert.AreEqual(512u, At(56));
+        Assert.AreEqual(0x02000100u, At(64)); Assert.AreEqual(0x10002067u, At(72)); Assert.AreEqual(0u, At(112));
+        Assert.ThrowsExactly<IOException>(() => LatencySessionLease.Properties("NT Kernel Logger", true));
+    }
+    private sealed class Api : ILatencySessionApi
+    {
+        internal readonly List<(ulong Handle, string Name, uint Mode)> Calls = [];
+        internal uint StartCode, StopCode;
+        public uint Start(string name, byte[] properties, out ulong handle) { handle = 0x12345678; return StartCode; }
+        public uint Control(ulong handle, string name, byte[] properties, uint mode)
+        {
+            Calls.Add((handle, name, mode)); if (mode == 1) { return StopCode; }
+            BinaryPrimitives.WriteUInt32LittleEndian(properties.AsSpan(88), 7); BinaryPrimitives.WriteUInt32LittleEndian(properties.AsSpan(100), 2); return 0;
+        }
+    }
+    [TestMethod]
+    public void LeaseNeverTakesOverExistingSessionAndRetainsFailedStopOwnership()
+    {
+        var occupied = new Api { StartCode = 183 }; var rejected = new LatencySessionLease(Nonce, occupied);
+        Assert.ThrowsExactly<System.ComponentModel.Win32Exception>(rejected.Start); Assert.IsTrue(rejected.Stop()); Assert.HasCount(0, occupied.Calls);
+        var api = new Api { StopCode = 5 }; var lease = new LatencySessionLease(Nonce, api); lease.Start();
+        Assert.AreEqual((7L, 2L), lease.Loss()); Assert.IsFalse(lease.Stop()); Assert.IsFalse(lease.Stopped);
+        api.StopCode = 0; Assert.IsTrue(lease.Stop()); Assert.IsTrue(lease.Stop()); Assert.HasCount(3, api.Calls);
+        Assert.IsTrue(api.Calls.All(call => call.Handle == 0x12345678 && call.Name == LatencyProtocol.SessionName(Nonce)));
+        Assert.ThrowsExactly<IOException>(lease.Start);
+    }
+    [TestMethod]
+    public void ProtocolRejectsInvalidNoncesCountsNamesAndNonfiniteValues()
+    {
+        var report = Report(); LatencyProtocol.Validate(report, Nonce); Assert.IsTrue(report.Complete);
+        foreach (var invalid in new[] { report with { Nonce = Guid.NewGuid() }, report with { Schema = 2 }, report with { EventsRead = 0 }, report with { DurationSeconds = double.NaN }, report with { DurationSeconds = 41 }, report with { HighestDpcUs = 0 },
+            report with { Modules = [new(@"C:\secret\bad.sys", 1, 0, 1, 1)] }, report with { Cpus = [new(-1, 1, 0, 1, 1)] }, report with { Modules = [report.Modules[0], report.Modules[0]] } })
+        { Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.Validate(invalid, Nonce)); }
+        Assert.IsFalse((report with { BuffersLost = 1 }).Complete); Assert.IsFalse((report with { SessionStopped = false }).Complete); Assert.IsFalse((report with { DurationSeconds = 2 }).Complete);
+    }
+    private static MemoryStream Frame(LatencyReport report)
+    {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(report); var bytes = new byte[4 + payload.Length]; BinaryPrimitives.WriteInt32LittleEndian(bytes, payload.Length); payload.CopyTo(bytes, 4); return new(bytes);
+    }
+    [TestMethod]
+    public void EscapedUnicodeNamesRemainWithinWireBudgetWithExplicitPartialRows()
+    {
+        var report = Report() with { EventsRead = 1024, DpcCount = 256, IsrCount = 0, HardFaults = 128, HighestDpcUs = 1, HighestIsrUs = 0, UnmappedRoutines = 128,
+            Modules = Enumerable.Range(0, 128).Select(i => new LatencyModuleRow(new string('界', 124) + i, 1, 0, 1, 1)).ToArray(),
+            Processes = Enumerable.Range(1, 128).Select(i => new LatencyProcessRow(i, i, new string('界', 128), 1)).ToArray(),
+            Cpus = Enumerable.Range(0, 256).Select(i => new LatencyCpuRow(i, 1, 0, 1, 1)).ToArray() };
+        var payload = LatencyProtocol.Encode(report); Assert.IsTrue(payload.Length <= LatencyProtocol.MaximumWireBytes);
+        var result = JsonSerializer.Deserialize<LatencyReport>(payload)!; LatencyProtocol.Validate(result, Nonce);
+        Assert.IsTrue(result.Limited); Assert.IsFalse(result.Complete); Assert.AreEqual(256L, result.DpcCount); Assert.AreEqual(128L, result.HardFaults);
+        Assert.IsTrue(result.Modules.Length < report.Modules.Length);
+    }
+    [TestMethod]
+    public async Task FramingRejectsOversizeEofAndWrongNonceBeforePublishing()
+    {
+        using var valid = Frame(Report()); var report = await LatencyCapture.ReadResultAsync(valid, Nonce, CancellationToken.None); Assert.IsTrue(report.Complete);
+        using var mismatch = Frame(Report()); await Assert.ThrowsAsync<InvalidDataException>(() => LatencyCapture.ReadResultAsync(mismatch, Guid.NewGuid(), CancellationToken.None));
+        var header = new byte[4]; BinaryPrimitives.WriteInt32LittleEndian(header, LatencyProtocol.MaximumWireBytes + 1);
+        using var large = new MemoryStream(header); await Assert.ThrowsAsync<InvalidDataException>(() => LatencyCapture.ReadResultAsync(large, Nonce, CancellationToken.None));
+        using var shortFrame = new MemoryStream(new byte[2]); await Assert.ThrowsAsync<EndOfStreamException>(() => LatencyCapture.ReadResultAsync(shortFrame, Nonce, CancellationToken.None));
+    }
+    private sealed class StopReceiptStream(byte[] bytes) : Stream
+    {
+        private readonly MemoryStream _input = new(bytes);
+        private readonly TaskCompletionSource _stop = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Requests;
+        public override bool CanRead => true;
+        public override bool CanWrite => true;
+        public override bool CanSeek => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        { await _stop.Task.WaitAsync(cancellationToken); return await _input.ReadAsync(buffer, cancellationToken); }
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        { Assert.HasCount(1, buffer.ToArray()); Assert.AreEqual((byte)0x43, buffer.Span[0]); Requests++; _stop.TrySetResult(); return ValueTask.CompletedTask; }
+        public override void Flush() { }
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing) { if (disposing) { _input.Dispose(); } base.Dispose(disposing); }
+    }
+    [TestMethod]
+    public async Task OperatorStopRetainsPartialResultAndConfirmedCleanupReceipt()
+    {
+        using var frame = Frame(Report() with { StopReason = "Cancelled", DurationSeconds = 2 });
+        using var stream = new StopReceiptStream(frame.ToArray()); using var cancel = new CancellationTokenSource();
+        var pending = LatencyCapture.ReadWithStopAsync(stream, Nonce, cancel.Token); Assert.IsFalse(pending.IsCompleted);
+        cancel.Cancel(); var result = await pending; Assert.AreEqual(1, stream.Requests); Assert.IsTrue(result.SessionStopped);
+        Assert.AreEqual("Cancelled", result.StopReason); Assert.AreEqual(1200d, result.HighestDpcUs); Assert.IsFalse(result.Complete);
+    }
+    [TestMethod]
+    public async Task WireCancellationAndUnknownJsonFieldsAreRejected()
+    {
+        using var cancelled = new CancellationTokenSource(); cancelled.Cancel(); using var valid = Frame(Report());
+        await Assert.ThrowsAsync<OperationCanceledException>(() => LatencyCapture.ReadResultAsync(valid, Nonce, cancelled.Token));
+        var json = JsonSerializer.Serialize(Report()); json = json[..^1] + ",\"Unexpected\":1}"; var payload = Encoding.UTF8.GetBytes(json);
+        var bytes = new byte[payload.Length + 4]; BinaryPrimitives.WriteInt32LittleEndian(bytes, payload.Length); payload.CopyTo(bytes, 4); using var unknown = new MemoryStream(bytes);
+        await Assert.ThrowsAsync<JsonException>(() => LatencyCapture.ReadResultAsync(unknown, Nonce, CancellationToken.None));
+    }
+    [TestMethod]
+    public async Task WindowsFilterAndSearchDoNotRetainHiddenSelection()
+    {
+        await using var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(source, () => (null, null)); model.AnalyzeSystem();
+        Assert.IsTrue(model.VisibleSystemFindings.Count > 0); model.SystemSearch = "nomatch-unique-fixture"; Assert.HasCount(0, model.VisibleSystemFindings); Assert.IsNull(model.SystemSelection);
+        model.SystemSearch = ""; Assert.IsNotNull(model.SystemSelection); model.SystemFilter = "Ứng dụng"; Assert.IsTrue(model.VisibleSystemFindings.All(f => f.Rule.StartsWith("WIN-APPLICATION-", StringComparison.Ordinal)));
+        model.SystemFilter = "Tất cả"; Assert.IsNotNull(model.SystemSelection);
+    }
+    [TestMethod]
+    public void ResponsiveWindowsAndLatencyViewsConstructWithSuppliedResultsOnly()
+    {
+        Exception? failure = null; var thread = new Thread(() =>
+        {
+            try
+            {
+                var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+                using var windows = new DiagnosticsView(source, () => (null, null));
+                Assert.IsFalse(windows.HasSystemResults);
+                windows.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                ((TabItem)windows.FindName("LatencyTab")).IsSelected = true; ((TabItem)windows.FindName("WindowsIssuesTab")).IsSelected = true;
+                Assert.IsFalse(windows.HasSystemResults, "Load and tab switches cannot begin diagnostics."); Assert.IsFalse(windows.LatencyWorking);
+                windows.AnalyzeExistingData();
+                Assert.IsTrue(windows.HasSystemResults);
+                using var latency = new LatencyView(); latency.Present(Report());
+                foreach (var size in new[] { new Size(425, 317), new Size(680, 480), new Size(1100, 700) })
+                {
+                    windows.Measure(size); windows.Arrange(new Rect(size)); windows.UpdateLayout(); latency.Measure(size); latency.Arrange(new Rect(size)); latency.UpdateLayout();
+                    Assert.IsFalse(windows.LatencyWorking); Assert.IsFalse(latency.IsWorking);
+                    if (size.Height < 400)
+                    { Assert.IsTrue(((ScrollViewer)windows.FindName("PageScroll")).ScrollableHeight > 0); Assert.IsTrue(((ScrollViewer)latency.FindName("LatencyScroll")).ScrollableHeight > 0); }
+                }
+                Assert.AreEqual($"{1200:N2} µs", ((TextBlock)latency.FindName("DpcValue")).Text);
+                StringAssert.Contains(((TextBlock)latency.FindName("Coverage")).Text, "không phải độ trễ chuột");
+                Assert.IsNotNull(windows.FindName("WindowsIssuesTab")); Assert.IsNotNull(windows.FindName("LatencyTab"));
+                source.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+            catch (Exception error) { failure = error; }
+        }) { IsBackground = true }; thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(8))); Assert.IsNull(failure, failure?.ToString());
+    }
+}

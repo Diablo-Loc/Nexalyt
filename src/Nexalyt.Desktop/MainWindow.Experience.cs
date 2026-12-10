@@ -110,12 +110,13 @@ public partial class MainWindow
         SetValue(WaitingForMaintenanceCloseProperty, true);
         _winUtilCloseBlocked = false;
         // A closing window must never receive a new cleanup approval, in either mode.
+        if (stopTasks) { _diagnosticsPage?.CancelLatency(); }
         if (stopTasks || _maintenance.CleanupPreviewRunning) { _maintenance.CancelScan(); }
         // Live is continuous, not a maintenance task to wait out. Pause it now,
         // retaining history/session ownership if the user later keeps the app open.
         // Wait mode still lets a recording/benchmark and its hardware stream finish.
         var liveStop = Task.CompletedTask; var guardStop = Task.CompletedTask;
-        if (_viewModel.CanStopMonitoring && (stopTasks || !_viewModel.CanStopRecording && _gamingLabPage?.IsCapturing != true))
+        if (_viewModel.CanStopMonitoring && (stopTasks || !_viewModel.CanStopRecording && !HasActiveBenchmark))
         {
             _closeLiveStopRequested = true;
             liveStop = _viewModel.StopMonitoringAsync();
@@ -140,7 +141,7 @@ public partial class MainWindow
             await _maintenance.WaitForIdleAsync(wait.Token);
             if (!stopTasks)
             {
-                while (_gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording)
+                while (HasActiveBenchmark || _viewModel.CanStopRecording)
                 { await Task.Delay(250, wait.Token); }
             }
             _maintenanceCloseQueued = true;
@@ -183,7 +184,7 @@ public partial class MainWindow
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshActivity); return; }
         if (_closing) { return; }
         var interrupted = _viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted;
-        var text = WaitingForMaintenanceClose ? "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở" : _winUtilCloseBlocked ? "WinUtil chưa xác nhận đóng · kiểm tra tại WinUtil" : interrupted ? "Live đã dừng · xem lý do" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
+        var text = WaitingForMaintenanceClose ? "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở" : _winUtilCloseBlocked ? "WinUtil chưa xác nhận đóng · kiểm tra tại WinUtil" : interrupted ? "Live đã dừng · xem lý do" : _diagnosticsPage?.LatencyWorking == true ? "Đang đo độ trễ hệ thống" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
             : _maintenance.EmbeddedWinUtilOpen ? "WinUtil đang mở"
             : _maintenance.IsWorking ? "Đang bảo trì"
             : _viewModel.CanStopRecording ? "Đang ghi số liệu" : SupportSession.Current?.PreviousInterrupted == true ? "Có báo cáo phiên trước" : "";
@@ -192,6 +193,7 @@ public partial class MainWindow
     private void OnOpenActiveTask(object sender, RoutedEventArgs args)
     {
         if (_viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted) { DetailsTab.IsSelected = true; }
+        else if (_diagnosticsPage?.LatencyWorking == true) { RecommendationsTab.IsSelected = true; }
         else if (_gamingLabPage?.IsCapturing == true) { OpenGamingBenchmark(); }
         else if (_maintenance.IsWorking && _maintenanceOrigin is { } origin) { origin.IsSelected = true; }
         else if (_viewModel.CanStopRecording) { ShowHistory(); }

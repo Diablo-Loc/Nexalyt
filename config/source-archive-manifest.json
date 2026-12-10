@@ -470,6 +470,19 @@
     "src/Nexalyt.Desktop/StorageTreemap.cs",
     "tests/Nexalyt.Tests/StorageDeleteTests.cs",
     "docs/STORAGE-DELETE-REVIEW.md",
-    "src/Nexalyt.Desktop/StorageTreeRow.cs"
+    "src/Nexalyt.Desktop/StorageTreeRow.cs",
+    "src/Nexalyt.Contracts/LatencyReport.cs",
+    "src/Nexalyt.Desktop/LatencyCapture.cs",
+    "src/Nexalyt.Desktop/LatencyView.xaml",
+    "src/Nexalyt.Desktop/LatencyView.xaml.cs",
+    "tests/Nexalyt.Tests/LatencyTests.cs",
+    "src/Nexalyt.LatencyHost/KernelLatencyCollector.cs",
+    "src/Nexalyt.LatencyHost/LatencyAccumulator.cs",
+    "src/Nexalyt.LatencyHost/LatencySessionLease.cs",
+    "src/Nexalyt.LatencyHost/LatencyTrust.cs",
+    "src/Nexalyt.LatencyHost/Nexalyt.LatencyHost.csproj",
+    "src/Nexalyt.LatencyHost/packages.lock.json",
+    "src/Nexalyt.LatencyHost/Program.cs",
+    "docs/adr/0017-isolated-windows-latency.md"
   ]
 }

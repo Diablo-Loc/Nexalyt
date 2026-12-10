@@ -2338,5 +2338,13 @@
   "Cần xác nhận UAC khi mở. Các thao tác do bạn chọn trong WinUtil; đóng công cụ sau khi tác vụ hoàn tất.": "UAC confirmation is required to open. Choose actions in WinUtil; close the tool after its tasks finish.",
   "Đang mở WinUtil…": "Opening WinUtil…",
   "Mở lại WinUtil": "Reopen WinUtil",
-  "Đang chờ xác nhận UAC…": "Waiting for UAC confirmation…"
+  "Đang chờ xác nhận UAC…": "Waiting for UAC confirmation…",
+  "Chẩn đoán _Windows": "Windows _Diagnostics",
+  "Chẩn đoán Windows": "Windows Diagnostics",
+  "Điều tra game": "Game investigation",
+  "Độ trễ hệ thống": "System latency",
+  "Sự cố & đề xuất": "Issues & recommendations",
+  "Đo 30 giây": "Measure for 30 seconds",
+  "Tiến trình": "Processes",
+  "Cách đọc kết quả & giới hạn": "Reading results & limitations"
 }

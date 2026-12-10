@@ -955,7 +955,7 @@
         <TabItem x:Name="GamingTab" Header="_Gaming Lab"
                  Tag="{StaticResource Nexalyt.IconGaming}" Style="{DynamicResource Nexalyt.NavigationTab}"
                  AutomationProperties.Name="Gaming Lab" />
-        <TabItem x:Name="RecommendationsTab" Header="Chẩn đoán &amp; Đề _xuất"
+        <TabItem x:Name="RecommendationsTab" Header="Chẩn đoán _Windows"
                  Tag="{StaticResource Nexalyt.IconPulse}" Style="{DynamicResource Nexalyt.NavigationTab}"
                  AutomationProperties.Name="Diagnostics" />
         <TabItem x:Name="OptimizationTab" Header="_Bảo trì hệ thống"

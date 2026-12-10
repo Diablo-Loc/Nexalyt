@@ -1,5 +1,46 @@
 # Nexalyt — current progress
 
+## Windows diagnostics and latency · 10–11/12/2026 · code/fixture only
+
+Owner approved a separate TraceEvent ETW helper, explicitly not real measurement.
+The later instruction requires this page to start analysis/log reads/measurement
+only from explicit buttons. Implemented Chẩn đoán Windows with a Chưa kiểm tra
+landing, Windows/app findings, category/search, evidence and specific in-app tool
+destinations. Constructor, Loaded and tab switches do not analyze, read logs,
+request UAC or start ETW. Reopening this page does not auto-refresh results.
+
+Độ trễ hệ thống has an explicit30-second action, same-account UAC helper transport,
+DPC/ISR driver/CPU aggregates and hard faults by separate process instances.
+Pause/stop/drain, close/power cancellation, lost events/buffers, resource limits,
+unknown attribution and bounded partial reports are implemented. There is no
+proprietary LatencyMon binary/driver, interrupt-to-process emulation, automatic
+Windows optimization or automatic Google upload. Game frame diagnosis remains
+in Gaming Lab, with selected-spike Windows event correlation moved there.
+
+See [ADR0017](docs/adr/0017-isolated-windows-latency.md) for the exact source/native/dependency review and limitations.
+Source checks admit exactly482 files. TraceEvent4.0.2 and effective transitives are
+locked; advisory lookup found no known vulnerable packages at lookup time. The
+helper publish was checked for its eleven managed product catalog files, pinned
+runtime and disabled .NET startup hooks. Optional native/symbol/COM interop assets
+are excluded by the product catalog. This was publish inspection, not execution.
+
+Evidence: artifacts/diagnostics-upgrade-20261210 (earlier failed build logs retained;
+latency-focused-2.trx, latency-verify-3.log, latency-publish-check.json and dependency
+advisory log). Safe verification explicitly excludes the real Power Plan mutation
+fixture; formatting debt is disclosed by ReleaseReview. Final full safe gate:1740/1740, zero failed/skipped; website21 and packaging27.
+After the final invalid-clock rejection correction, build remained warning/error
+free and targeted diagnostics/latency tests passed36/36. Exact logs/TRX and scope
+are retained in latency-result.json; no native measurement is implied.
+
+Installedrc.36 remains unchanged. No real ETW trace, Event Viewer read, UAC trial,
+computer use, driver install, Windows change, user-data deletion or application cloud/API request
+was performed in this implementation turn. Native startup/stop/parent-death,
+accuracy/resources, installed UI and monitor/DPI compatibility remain unqualified.
+This is an implemented source/UI milestone, not LatencyMon parity, final system
+health acceptance or permission to activate the new source. Advanced Optimization
+v1 acceptance and its deferred checklist remain unchanged. No merge/push/release.
+
+
 ## Diagnostics & Recommendations: correctness foundation · 10/12/2026
 
 Advanced Optimization v1 is owner-accepted at7425edf with its explicit deferred

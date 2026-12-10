@@ -59,6 +59,7 @@ $allowed = @{
     'Nexalyt.Modules.Telemetry' = @('Nexalyt.Contracts')
     'Nexalyt.CollectorHost' = @('Nexalyt.Modules.Telemetry')
     'Nexalyt.SensorHost' = @()
+    'Nexalyt.LatencyHost' = @('Nexalyt.Contracts')
     'Nexalyt.Desktop' = @('Nexalyt.Contracts','Nexalyt.Domain','Nexalyt.Modules.Telemetry')
 }
 foreach ($project in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -Filter '*.csproj') {
@@ -77,6 +78,8 @@ foreach ($project in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse
     $packages = @($xml.SelectNodes('//PackageReference'))
     if ($project.BaseName -eq 'Nexalyt.SensorHost') {
         if ($packages.Count -ne 1 -or $packages[0].Include -cne 'LibreHardwareMonitorLib') { throw 'Only the reviewed portable sensor library is permitted in SensorHost.' }
+    } elseif ($project.BaseName -eq 'Nexalyt.LatencyHost') {
+        if ($packages.Count -ne 1 -or $packages[0].Include -cne 'Microsoft.Diagnostics.Tracing.TraceEvent' -or $packages[0].ExcludeAssets -cne 'build;buildTransitive') { throw 'Only the reviewed TraceEvent reader package is permitted in LatencyHost; native build assets stay excluded.' }
     } elseif ($packages.Count -gt 0) { throw 'No third-party package is admitted in ordinary application modules.' }
 }
 foreach ($source in $files | Where-Object { $_.Extension -eq '.cs' -and $_.FullName.StartsWith((Join-Path $root 'src')) }) {

@@ -19,4 +19,6 @@ Status Accepted means a design decision for the Phase 00 baseline; it does not m
 
 - [0015 Owned collector process containment](0015-owned-collector-process-containment.md) (owner approved implementation/fake-worker execution; native host/activation, parent-death/native/lab qualification still pending)
 
+- [0017 Isolated Windows latency observation](0017-isolated-windows-latency.md) (owner-approved code/fixtures; real ETW/UAC qualification pending)
+
 Template: ID/title/date/status; context; alternatives; decision; consequences/risks; tests/evidence; review/activation boundary. Pending human reviewers must remain explicit.

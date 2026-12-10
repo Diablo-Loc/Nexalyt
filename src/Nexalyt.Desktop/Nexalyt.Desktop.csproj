@@ -13,6 +13,7 @@
          Keep framework ReadyToRun and ordinary JIT; collector/helper policies are unchanged. -->
     <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
+  <ItemGroup><Compile Include="../Nexalyt.LatencyHost/LatencyTrust.cs" Link="LatencyTrust.cs" /></ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Nexalyt.Tests" />
     <ProjectReference Include="../Nexalyt.Contracts/Nexalyt.Contracts.csproj" />

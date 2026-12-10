@@ -7,6 +7,7 @@ internal sealed record DiagnosticFinding(string Rule, string Title, string Summa
     string Suspected, string FirstStep, string Verify, string Missing, string Confidence = "Có dấu hiệu · chưa xác định nguyên nhân", int Priority = 0)
 {
     public string Badge => Confidence;
+    public string Accent => Priority >= 4 ? "#F17C8D" : Priority >= 2 ? "#EDBC72" : IsSystemIssue ? "#7DB8E8" : "#8BA4BB";
     public bool IsSystemIssue => Rule.StartsWith("WIN-", StringComparison.Ordinal) ||
         Rule is "SYS-CPU-01" or "SYS-RAM-01" or "SYS-SPACE-01" or "SYS-THERMAL" or "SYS-STORAGE-HEALTH";
     // UI Automation fallback must not stringify every evidence/technical field for each row.
@@ -144,10 +145,10 @@ internal static class DiagnosticsAnalysis
         _ => "crash/treo ứng dụng"
     };
 
-    private static string SpikeEventContext(GamingSessionView session, GamingStreamView stream, int index, DiagnosticEventBatch? batch)
+    internal static string SpikeEventContext(GamingSessionView session, GamingStreamView stream, int index, DiagnosticEventBatch? batch)
     {
         if (session.CaptureStart is not { } start || session.CaptureStartUtc is null || session.ClockUncertaintySeconds is not { } error ||
-            !double.IsFinite(error) || error is < 0 or > 2 || stream.Metrics is not { } metrics || index >= metrics.FirstSpikes.Count)
+            !double.IsFinite(error) || error is < 0 or > 2 || stream.Metrics is not { } metrics || index < 0 || index >= metrics.FirstSpikes.Count)
         { return "Chưa đủ mốc UTC đã kiểm tra để đối chiếu sự kiện Windows với spike này."; }
         var frame = metrics.FirstSpikes[index];
         var seconds = global::System.Diagnostics.Stopwatch.GetElapsedTime(start, frame.Qpc).TotalSeconds;
