@@ -326,7 +326,7 @@ function Assert-NexalytNativeSource {
     # Existing Google transport only; no actual key/data request was exercised.
     $administrationAdvicePins = @{
         'src/Nexalyt.Desktop/AdministrationGemini.cs' = '0075546481CF8D0B2438CA253D461B7012A4114316D0FBD4A15F4A5FC37F7F5B'
-        'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = 'BC87C6F733A9A68B608315787AC502E77CF57735BAB305E1D8173076B890432E'
+        'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = '063396D7414E6DC04AC8956FEB622CBD24402B723984C634535AC66CD07B8CFE'
         'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '81AB9A13CDB94467FDA87627B6957F47FE87E6A7495D46823C0E0A95A96E5B88'
     }
     if ($administrationAdvicePins.ContainsKey($RelativePath)) {

@@ -1,5 +1,26 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Compact Services & Tasks adviser UI / rc.31 preparation · 10/12/2026
+
+Owner explicitly requested updating the actual installed application and opening
+Services & Tasks with the Gemini flyout, with no Google data submission or real
+Windows maintenance/configuration changes. UI-only refinement shortens labels,
+removes repeated introductions, uses Segoe UI12 with a17-point assistant heading,
+a solid teal primary action and existing dark surfaces. Consent still names
+Google, item count and request count; viewing every technical batch is optional,
+not a forced attestation. Model/scope/data remain collapsed and send/stop stay
+visible independently of the scrolling content. Existing table/detail layout
+and every backend/policy boundary are retained.
+
+Focused90/90 and full1696/1696 tests passed, build0 warnings/errors;21 website and27 packaging checks passed. Gate and installed update
+results are recorded under artifacts/services-gemini-rc31-20261210; installation
+is not claimed complete by this preparation entry. Candidate is versioned rc.31,
+from a clean checkpoint, embeds the exact existing installed collector/sensor
+catalogs, and replaces only the9 allowlisted UI files plus package manifest.
+The update validates baseline and candidate hashes, protected destination paths,
+no running installed processes, retains a unique rollback backup and verifies
+every installed hash. No helper/runtime/driver/Windows setting update is intended.
+
 ## Services & Tasks Gemini adviser · 10/12/2026
 
 Owner requested a professional needs-aware adviser, then clarified that the main
