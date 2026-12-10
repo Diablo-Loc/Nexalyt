@@ -7,6 +7,37 @@ namespace Nexalyt.Tests;
 public sealed class UninstallFileRecoveryTests
 {
     [TestMethod]
+    public void NewRecoveryDirectoryRetainsAutoInheritedAclAndNeverChangesExistingObjects()
+    {
+        var outer = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var parentPath = Path.Combine(outer, "Inherited"); Directory.CreateDirectory(parentPath);
+            using (var owner = new CleanerFileAccess(outer))
+            using (var parentNode = owner.EmptyDirectory("Inherited", false))
+            {
+                var security = new System.Security.AccessControl.DirectorySecurity();
+                security.SetSecurityDescriptorSddlForm(CleanerFileAccess.Security(parentNode.Handle), System.Security.AccessControl.AccessControlSections.Access);
+                // Reproduce the installed LocalAppData control bit using fixture ACLs.
+                security.SetAccessRuleProtection(false, true);
+                new DirectoryInfo(parentPath).SetAccessControl(security);
+            }
+            var original = Path.Combine(parentPath, "Original"); Directory.CreateDirectory(original);
+            using var parent = new CleanerFileAccess(parentPath);
+            var beforeParent = CleanerFileAccess.Security(parent.Root);
+            using var source = parent.EmptyDirectory("Original", false);
+            var expected = CleanerFileAccess.Security(source.Handle);
+            Assert.IsTrue((new System.Security.AccessControl.RawSecurityDescriptor(expected).ControlFlags & System.Security.AccessControl.ControlFlags.DiscretionaryAclAutoInherited) != 0);
+            using (var restored = parent.RecoveryDirectory("Restored", expected)) { Assert.AreEqual(expected, CleanerFileAccess.Security(restored)); }
+            var occupied = Path.Combine(parentPath, "Occupied"); Directory.CreateDirectory(occupied); File.WriteAllText(Path.Combine(occupied, "keep.dat"), "Keep unchanged");
+            using var existing = parent.EmptyDirectory("Occupied", false); var existingAcl = CleanerFileAccess.Security(existing.Handle);
+            Assert.Throws<IOException>(() => { using var rejected = parent.RecoveryDirectory("Occupied", expected); });
+            Assert.AreEqual(existingAcl, CleanerFileAccess.Security(existing.Handle)); Assert.AreEqual("Keep unchanged", File.ReadAllText(Path.Combine(occupied, "keep.dat")));
+            Assert.AreEqual(beforeParent, CleanerFileAccess.Security(parent.Root));
+        }
+        finally { SafeCleanerTests.RemoveFixture(outer); }
+    }
+    [TestMethod]
     public void AdministrativeConsentReceiptIsClosedBeforeRecoveryCatalogValidation()
     {
         var ledger = SafeCleanerTests.CreateFixture(); var root = SafeCleanerTests.CreateFixture();

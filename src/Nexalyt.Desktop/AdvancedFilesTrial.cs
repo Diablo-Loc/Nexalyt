@@ -8,8 +8,8 @@ namespace Nexalyt.Desktop;
 // fixtures created for this trial can enter the real application executors.
 internal static class AdvancedFilesTrial
 {
-    internal const string UninstallFoldersId = "a9f0c722532e4d21820ef1ad51a5273e";
-    internal const string UninstallMsiProduct = "{6F46ED0F-2F47-4BDA-9BD2-65E8A31D9F75}";
+    internal const string UninstallFoldersId = "d0df68451bfb4c52b23cc4e885f4d31e";
+    internal const string UninstallMsiProduct = "{91AC3065-A15C-4CA8-B030-12AE3208B344}";
     internal static void SetupUninstallProtectedFixture(string id)
     {
         if (id != UninstallFoldersId) { throw new IOException("OwnedUninstallTrialScopeRejected"); }

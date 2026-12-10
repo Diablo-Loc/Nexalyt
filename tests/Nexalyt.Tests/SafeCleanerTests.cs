@@ -268,7 +268,7 @@ public sealed class SafeCleanerTests
             {
                 var imports = type.GetMethods(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
                     .Where(m => m.GetCustomAttributes(typeof(System.Runtime.InteropServices.DllImportAttribute), false).Length != 0).ToArray();
-                Assert.AreEqual(type == typeof(CleanerFileAccess) ? 5 : 2, imports.Length);
+                Assert.AreEqual(type == typeof(CleanerFileAccess) ? 6 : 2, imports.Length);
                 foreach (var method in imports)
                 {
                     Assert.IsTrue(method.IsPrivate);

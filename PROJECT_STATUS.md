@@ -1,5 +1,31 @@
 # Nexalyt — current progress
 
+## Owner-approved new-directory ACL recovery · 10/12/2026
+
+Owner explicitly approved the previously recorded SetSecurityInfo proposal only for
+new restoration directories, never existing-object ACL repair. CleanerFileAccess
+now requests WRITE_DAC only on the exclusive FILE_CREATE handle; a name collision
+fails before any ACL call. One private System32 advapi32 import uses SE_FILE_OBJECT,
+DACL_SECURITY_INFORMATION and the captured protected/unprotected flag, with bounded
+captured DACL and null owner/group/SACL pointers. No privilege adjustment, new
+external dependency, pathname ACL fallback or relaxed equality check was added.
+Owner and every ACE/control flag must read back exactly before a restore mapping
+is published. Existing directories and their parents are not security targets.
+
+New owned regression reproduces DACL_AUTO_INHERITED, verifies exact recovery,
+unchanged parent security and occupied-directory refusal/content preservation.
+Focused3/3 passed; initial fixture setup mistakenly requested SACL persistence and
+was corrected to Access-only, with failed evidence retained. Cleaner import shape
+is now6 private fixed-System32 imports; source pins were reviewed deliberately.
+
+Final ReleaseReview passed1657/1657, zero failed/skipped; build zero warnings/errors,21 website assets and27 packaging regressions. Installed runtime qualification follows separately.
+
+Fresh installed qualification uses a new isolated MSI GUID and fixture roots
+(d0df68451bfb4c52b23cc4e885f4d31e), preserving the old partial recovery and receipts.
+Store removal remains explicitly deferred by the owner. Full gate/installed rc.28
+results will be recorded in artifacts/uninstaller-new-directory-acl-20261210;
+prepared/source-only evidence is not a runtime recovery PASS or full Revo parity.
+
 ## Installed rc.27 qualification — blocked at inherited directory recovery · 09/12/2026
 
 Actual installed source0fee7343ddbd8200c9e27f8141ebc94e34a1114a,

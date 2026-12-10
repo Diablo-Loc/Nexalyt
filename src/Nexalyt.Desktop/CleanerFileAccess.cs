@@ -112,8 +112,23 @@ internal sealed class CleanerFileAccess : IDisposable
         var descriptor = new RawSecurityDescriptor(security);
         ValidateSecurityDescriptor(descriptor, _user, SecurityPurpose.CleanupTarget);
         var bytes = new byte[descriptor.BinaryLength]; descriptor.GetBinaryForm(bytes, 0);
-        var file = Open(Root, name, 0x120183, 0, 2, true, security: bytes);
-        try { Validate(file, SecurityPurpose.CleanupTarget); if (Security(file) != security) { throw new IOException("DirectoryRecoverySecurityChanged"); } return file; }
+        var file = Open(Root, name, 0x160183, 0, 2, true, security: bytes);
+        try
+        {
+            Validate(file, SecurityPurpose.CleanupTarget);
+            // Owner-approved 10Dec: this handle exists only after FILE_CREATE
+            // succeeded and remains exclusive. Never accept an existing object.
+            if (Security(file) != security)
+            {
+                var dacl = descriptor.DiscretionaryAcl ?? throw new IOException("DirectoryRecoveryDaclRequired");
+                var acl = new byte[dacl.BinaryLength]; dacl.GetBinaryForm(acl, 0);
+                var protection = (descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0 ? 0x80000000u : 0x20000000u;
+                if (SetSecurityInfo(file, 1, 4 | protection, 0, 0, acl, 0) != 0) { throw new IOException("DirectoryRecoverySecurityRejected"); }
+            }
+            Validate(file, SecurityPurpose.CleanupTarget);
+            if (Security(file) != security) { throw new IOException("DirectoryRecoverySecurityChanged"); }
+            return file;
+        }
         catch { file.Dispose(); throw; }
     }
     internal static string Security(SafeFileHandle handle)
@@ -259,6 +274,9 @@ internal sealed class CleanerFileAccess : IDisposable
     [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int GetKernelObjectSecurity(SafeFileHandle handle, uint information, [Out] byte[]? securityDescriptor, uint bytes, out uint needed);
+    [DllImport("advapi32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint SetSecurityInfo(SafeFileHandle handle, int objectType, uint information, nint owner, nint group, [In] byte[] dacl, nint sacl);
     [DllImport("ntdll.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int NtSetInformationFile(SafeFileHandle file, out IoStatusBlock status, [In] byte[] information, uint bytes, int informationClass);

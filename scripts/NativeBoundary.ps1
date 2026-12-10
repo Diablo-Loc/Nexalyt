@@ -210,6 +210,10 @@ function Assert-NexalytNativeSource {
     # class13 rejects nonempty folders atomically. ADS/reparse/changed IDs stay protected.
     # Journaled parent identity rebinding is limited to exact captured/restored folders.
     # No new imports, path deletion/overwrite, security repair or recursive removal.
+    # Owner10Dec approves one additional System32 SetSecurityInfo import. It is called
+    # only after exclusive FILE_CREATE for a new restored directory, fixed file-object/
+    # DACL flags, captured bounded DACL, owner/group/SACL null, exact readback.
+    # No existing-object ACL changes, fallback, privilege enablement or relaxed comparison.
     $cleanerPins = @{
         'src/Nexalyt.Desktop/StorageDelete.cs' = '2360D64440DE7C56C0AE5BE0FA2C72BACA8451120AA795C7EBB9397ECC360944'
         'src/Nexalyt.Desktop/StorageDeletionPolicy.cs' = '3EDEBF0AC068F575C914F91F36843526119E114898E097CB9306A2C930C9787D'
@@ -219,7 +223,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'A290732D81FFA440E547A9F95D8695F09E7C9DD152D8D2FDC170A1A3ED3AFA7A'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'FBF6F5808BAAECB3B20B05E7B21AF9C74762E0C972213804DCB184DC7FC24858'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '2E3A55FF510019F78E0860A008D199518D759A34AB9BC6B15B9E60063FB0E6C7'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'F670B1D4B863130D63BF772BBA8624D5AE65DF95B3B4C4A6B1E527D0B560C8D4'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
         'src/Nexalyt.Desktop/SafeCleaner.cs' = '70EFDE0362883CCBE101CD70D1116CAA278BD4ED579723B33BAC22A9BDF506F0'
