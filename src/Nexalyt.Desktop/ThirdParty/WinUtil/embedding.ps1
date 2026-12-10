@@ -344,6 +344,35 @@ function Invoke-NexalytDragMove {
     if ($sync.NexalytDetached) { $sync.Form.DragMove() }
 }
 
+function Receive-NexalytStatusRequest {
+    if (-not $sync.NexalytStatusPipe) { return }
+    try {
+        if (-not $sync.NexalytStatusRead) {
+            $sync.NexalytStatusBuffer = [byte[]]::new(1)
+            $sync.NexalytStatusRead = $sync.NexalytStatusPipe.ReadAsync($sync.NexalytStatusBuffer,0,1)
+        }
+        if (-not $sync.NexalytStatusRead.IsCompleted) { return }
+        if ($sync.NexalytStatusRead.GetAwaiter().GetResult() -ne 1) {
+            $sync.NexalytStatusPipe.Dispose(); $sync.NexalytStatusPipe=$null; return
+        }
+        $sync.NexalytStatusRead=$null
+        if ($sync.NexalytStatusBuffer[0] -eq 3) {
+            # Read-only snapshot of this exact shared session; never invoke upstream jobs.
+            $job = [string]$sync.ActiveJob
+            if ($job.Length -gt 512) { $job = $job.Substring(0,512) }
+            $logName = if ($sync.logPath) { [IO.Path]::GetFileName([string]$sync.logPath) } else { '' }
+            $status = @{ Version=1; ActiveJob=$job; Queued=[Math]::Min(10000,$sync.JobQueue.Count); LogName=$logName } | ConvertTo-Json -Compress
+            $bytes = [Text.Encoding]::UTF8.GetBytes($status)
+            $length = [BitConverter]::GetBytes([int]$bytes.Length)
+            $sync.NexalytStatusPipe.Write($length,0,4)
+            $sync.NexalytStatusPipe.Write($bytes,0,$bytes.Length)
+            $sync.NexalytStatusPipe.Flush()
+            return
+        }
+    } catch [IO.IOException] { $sync.NexalytStatusPipe.Dispose(); $sync.NexalytStatusPipe=$null }
+      catch [ObjectDisposedException] { $sync.NexalytStatusPipe=$null }
+}
+
 function Receive-NexalytCloseRequest {
     if (-not $sync.NexalytControlPipe) { return }
     try {
@@ -358,19 +387,6 @@ function Receive-NexalytCloseRequest {
         }
         $sync.NexalytCloseRead = $null
         $command = $sync.NexalytCloseBuffer[0]
-        if ($command -eq 3) {
-            # Read-only snapshot of this exact shared session; never invoke upstream jobs.
-            $job = [string]$sync.ActiveJob
-            if ($job.Length -gt 512) { $job = $job.Substring(0,512) }
-            $logName = if ($sync.logPath) { [IO.Path]::GetFileName([string]$sync.logPath) } else { '' }
-            $status = @{ Version=1; ActiveJob=$job; Queued=[Math]::Min(10000,$sync.JobQueue.Count); LogName=$logName } | ConvertTo-Json -Compress
-            $bytes = [Text.Encoding]::UTF8.GetBytes($status)
-            $length = [BitConverter]::GetBytes([int]$bytes.Length)
-            $sync.NexalytControlPipe.Write($length,0,4)
-            $sync.NexalytControlPipe.Write($bytes,0,$bytes.Length)
-            $sync.NexalytControlPipe.Flush()
-            return
-        }
         $accepted = $command -eq 1 -and -not $sync.ActiveJob -and $sync.JobQueue.Count -eq 0
         if ($command -eq 2) {
             # Match upstream's explicit "stop work and close" choice. Its main
@@ -439,6 +455,7 @@ function Initialize-NexalytEmbedding {
         $timer.Interval = [TimeSpan]::FromMilliseconds(250)
         $timer.Add_Tick({
             Receive-NexalytCloseRequest
+            if (-not $sync.NexalytWindowClosed) { Receive-NexalytStatusRequest }
             if ($sync.NexalytWindowClosed) { return }
             $hostIdentity = $sync.NexalytHost
             $parentAlive = $false

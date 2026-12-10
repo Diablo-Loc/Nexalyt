@@ -19,7 +19,8 @@ $changes = [ordered]@{
     'function Test-WinUtilOwnsFileProcess {' = $adapter + 'function Test-WinUtilOwnsFileProcess {'
     '$sync.version = "26.11.13"' = '$sync.version = "26.11.13"
 $sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection; Language = $global:NexalytUiLanguage }
-$sync.NexalytControlPipe = $global:NexalytControlPipe'
+$sync.NexalytControlPipe = $global:NexalytControlPipe
+$sync.NexalytStatusPipe = $global:NexalytStatusPipe'
     '    $buildClock = [System.Diagnostics.Stopwatch]::StartNew()' = '    Initialize-NexalytUiThread
     $buildClock = [System.Diagnostics.Stopwatch]::StartNew()'
     '    [xml]$XAML = $inputXML' = '    [xml]$XAML = ConvertTo-NexalytWinUtilXaml $inputXML -Language $sync.NexalytHost.Language'

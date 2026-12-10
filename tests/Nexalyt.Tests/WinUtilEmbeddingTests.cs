@@ -91,6 +91,7 @@ public sealed class WinUtilEmbeddingTests
         var adapter = File.ReadAllText(Path.Combine(DirectoryPath, "embedding.ps1")).Replace("\r\n", "\n");
         hosted = hosted.Replace(adapter, "", StringComparison.Ordinal)
             .Replace("\n$sync.NexalytControlPipe = $global:NexalytControlPipe", "", StringComparison.Ordinal)
+            .Replace("\n$sync.NexalytStatusPipe = $global:NexalytStatusPipe", "", StringComparison.Ordinal)
             .Replace("    [int]$NexalytParentId,\n    [long]$NexalytParentTicks,\n    [long]$NexalytParentHandle,\n    [ValidateRange(0,5)][int]$NexalytSection = 0,\n", "", StringComparison.Ordinal)
             .Replace("\n$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection; Language = $global:NexalytUiLanguage }", "", StringComparison.Ordinal)
             .Replace("    Initialize-NexalytEmbedding\n", "", StringComparison.Ordinal)
@@ -196,26 +197,118 @@ public sealed class WinUtilEmbeddingTests
     {
         var payload = """
             param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)
-            $p=$global:NexalytControlPipe
+            $p=$global:NexalytStatusPipe
             if($p.ReadByte() -ne 3){throw 'Status expected'}
             Start-Sleep -Milliseconds 250
             $b=[Text.Encoding]::UTF8.GetBytes('{"Version":1,"ActiveJob":"owned","Queued":1,"LogName":"winutil_owned.log"}')
             $n=[BitConverter]::GetBytes([int]$b.Length);$p.Write($n,0,4);$p.Write($b,0,$b.Length);$p.Flush()
+            $p=$global:NexalytControlPipe
             if($p.ReadByte() -ne 2){throw 'Stop expected'}
             $p.WriteByte(1);$p.Flush()
             """;
         var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
         using var self = System.Diagnostics.Process.GetCurrentProcess();
-        var name = Guid.NewGuid().ToString("N"); using var pipe = WinUtilLaunchTransport.CreatePipe(name);
-        var loader = WinUtilLaunchTransport.Loader(name, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), 123, self.Id, self.StartTime.ToUniversalTime().Ticks, 0);
+        var name = Guid.NewGuid().ToString("N"); using var pipe = WinUtilLaunchTransport.CreatePipe(name); using var statusPipe = WinUtilLaunchTransport.CreateStatusPipe(name);
+        var loader = WinUtilLaunchTransport.Loader(name, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), 123, self.Id, self.StartTime.ToUniversalTime().Ticks, 0, statusChannel: true);
         using var child = System.Diagnostics.Process.Start(WinUtilLaunchTransport.StartInfo(loader, elevated: false))!;
         var output = child.StandardOutput.ReadToEndAsync(); var errors = child.StandardError.ReadToEndAsync();
         await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
+        Assert.IsTrue(await WinUtilLaunchTransport.ConnectStatusAsync(statusPipe, child));
         using var cancel = new CancellationTokenSource(50);
-        Assert.IsNull(await WinUtilLaunchTransport.ReadStatusAsync(pipe, cancel.Token));
+        Assert.IsNull(await WinUtilLaunchTransport.ReadStatusAsync(statusPipe, cancel.Token));
         Assert.AreEqual(1, await WinUtilLaunchTransport.RequestCloseAsync(pipe, true, CancellationToken.None));
         await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.AreEqual(0, child.ExitCode, await errors); await output;
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task StatusTimeoutDoesNotDisableEitherControlCloseChoice(bool stopTasks)
+    {
+        var payload = """
+            param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)
+            $s=$global:NexalytStatusPipe;$p=$global:NexalytControlPipe
+            if($s.ReadByte() -ne 3){throw 'Status expected'}
+            # Deliberately never reply on the optional status stream.
+            $request=$p.ReadByte()
+            if($request -notin @(1,2)){throw 'Close expected independently'}
+            $p.WriteByte(1);$p.Flush()
+            """;
+        await ExerciseStatusFaultAsync(payload, stopTasks);
+    }
+
+    [TestMethod]
+    [DataRow("oversized")]
+    [DataRow("truncated")]
+    [DataRow("invalid-json")]
+    [DataRow("invalid-schema")]
+    public async Task BrokenStatusFramesCannotPoisonControlAcknowledgements(string fault)
+    {
+        var payload = """
+            param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)
+            $s=$global:NexalytStatusPipe;$p=$global:NexalytControlPipe
+            if($s.ReadByte() -ne 3){throw 'Status expected'}
+            FAULT
+            if($p.ReadByte() -ne 2){throw 'Stop expected'}
+            $p.WriteByte(1);$p.Flush()
+            """;
+        payload = payload.Replace("FAULT", fault switch
+        {
+            "oversized" => "$b=[BitConverter]::GetBytes([int]4097);$s.Write($b,0,4);$s.Flush()",
+            "truncated" => "$b=[BitConverter]::GetBytes([int]12);$s.Write($b,0,4);$s.WriteByte(123);$s.Flush();$s.Dispose()",
+            "invalid-schema" => "$b=[BitConverter]::GetBytes([int]2);$s.Write($b,0,4);$s.WriteByte(123);$s.WriteByte(125);$s.Flush()",
+            _ => "$b=[BitConverter]::GetBytes([int]2);$s.Write($b,0,4);$s.WriteByte(120);$s.WriteByte(120);$s.Flush()"
+        }, StringComparison.Ordinal);
+        await ExerciseStatusFaultAsync(payload, true);
+    }
+
+    private static async Task ExerciseStatusFaultAsync(string payload, bool stopTasks)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var name = Guid.NewGuid().ToString("N");
+        using var pipe = WinUtilLaunchTransport.CreatePipe(name); using var statusPipe = WinUtilLaunchTransport.CreateStatusPipe(name);
+        var loader = WinUtilLaunchTransport.Loader(name, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), 123, self.Id, self.StartTime.ToUniversalTime().Ticks, 0, statusChannel: true);
+        using var child = System.Diagnostics.Process.Start(WinUtilLaunchTransport.StartInfo(loader, elevated: false))!;
+        var output = child.StandardOutput.ReadToEndAsync(); var error = child.StandardError.ReadToEndAsync();
+        await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
+        Assert.IsTrue(await WinUtilLaunchTransport.ConnectStatusAsync(statusPipe, child));
+        Assert.IsNull(await WinUtilLaunchTransport.ReadStatusAsync(statusPipe, CancellationToken.None));
+        Assert.AreEqual(1, await WinUtilLaunchTransport.RequestCloseAsync(pipe, stopTasks, CancellationToken.None));
+        // Accepted close is sticky: no second command may be sent while the child exits.
+        Assert.AreEqual(1, await WinUtilLaunchTransport.RequestCloseAsync(pipe, !stopTasks, CancellationToken.None));
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(0, child.ExitCode, await error); await output;
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CloseReplyArrivingAfterUiDeadlineIsDrainedAndCanStillClose(bool firstAccepted)
+    {
+        var payload = """
+            param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)
+            $p=$global:NexalytControlPipe
+            if($p.ReadByte() -ne 1){throw 'Wait expected'}
+            Start-Sleep -Milliseconds 5500
+            $p.WriteByte(ACCEPTED);$p.Flush()
+            NEXT
+            """;
+        payload = payload.Replace("ACCEPTED", firstAccepted ? "1" : "0", StringComparison.Ordinal)
+            .Replace("NEXT", firstAccepted ? "Start-Sleep -Milliseconds 1000" : "if($p.ReadByte() -ne 2){throw 'Stop must follow declined wait'};$p.WriteByte(1);$p.Flush()", StringComparison.Ordinal);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var name = Guid.NewGuid().ToString("N"); using var pipe = WinUtilLaunchTransport.CreatePipe(name);
+        var loader = WinUtilLaunchTransport.Loader(name, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), 123, self.Id, self.StartTime.ToUniversalTime().Ticks, 0);
+        using var child = System.Diagnostics.Process.Start(WinUtilLaunchTransport.StartInfo(loader, elevated: false))!;
+        var output = child.StandardOutput.ReadToEndAsync(); var error = child.StandardError.ReadToEndAsync();
+        await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
+        Assert.AreEqual(-1, await WinUtilLaunchTransport.RequestCloseAsync(pipe, false, CancellationToken.None));
+        Assert.AreEqual(1, await WinUtilLaunchTransport.RequestCloseAsync(pipe, true, CancellationToken.None));
+        Assert.AreEqual(1, await WinUtilLaunchTransport.RequestCloseAsync(pipe, false, CancellationToken.None));
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(0, child.ExitCode, await error); await output;
     }
 
     [STATestMethod]
@@ -235,6 +328,7 @@ public sealed class WinUtilEmbeddingTests
             $ErrorActionPreference='Stop'
             $sync=[hashtable]::Synchronized(@{ ActiveJob='supplied work'; JobQueue=[Collections.Queue]::new(); Closed=$false; StopCalled=$false })
             $sync.NexalytControlPipe=$global:NexalytControlPipe
+            $sync.NexalytStatusPipe=$global:NexalytStatusPipe
             $sync.MainThread=[Threading.Thread]::CurrentThread.ManagedThreadId
             function Stop-WinUtilQueuedWork { $sync.StopCalled=$true; $sync.JobQueue.Clear() }
             $ui=[runspacefactory]::CreateRunspace((New-WinUtilSessionState))
@@ -254,6 +348,7 @@ public sealed class WinUtilEmbeddingTests
                 $timer.Add_Tick({
                     try {
                         Receive-NexalytCloseRequest
+                        Receive-NexalytStatusRequest
                         if ($sync.Clock.ElapsedMilliseconds -gt 700) { $sync.ActiveJob=$null }
                         if ($sync.Closed -or $sync.Clock.Elapsed.TotalSeconds -gt 8) { $sync.Frame.Continue=$false }
                     } catch { $sync.UiError=$_.ToString(); $sync.Frame.Continue=$false }
@@ -274,7 +369,8 @@ public sealed class WinUtilEmbeddingTests
         using var self = System.Diagnostics.Process.GetCurrentProcess();
         var name = Guid.NewGuid().ToString("N");
         using var pipe = WinUtilLaunchTransport.CreatePipe(name);
-        var loader = WinUtilLaunchTransport.Loader(name, digest, 123, self.Id, self.StartTime.ToUniversalTime().Ticks, 0);
+        using var statusPipe = WinUtilLaunchTransport.CreateStatusPipe(name);
+        var loader = WinUtilLaunchTransport.Loader(name, digest, 123, self.Id, self.StartTime.ToUniversalTime().Ticks, 0, statusChannel: true);
         using var child = System.Diagnostics.Process.Start(WinUtilLaunchTransport.StartInfo(loader, elevated: false))!;
         var output = child.StandardOutput.ReadToEndAsync();
         var errors = child.StandardError.ReadToEndAsync();
@@ -291,7 +387,8 @@ public sealed class WinUtilEmbeddingTests
         var run = model.RunEmbeddedWinUtilAsync(async () =>
         {
             await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
-            var state = await WinUtilLaunchTransport.ReadStatusAsync(pipe, CancellationToken.None);
+            Assert.IsTrue(await WinUtilLaunchTransport.ConnectStatusAsync(statusPipe, child));
+            var state = await WinUtilLaunchTransport.ReadStatusAsync(statusPipe, CancellationToken.None);
             Assert.IsNotNull(state); Assert.AreEqual(1, state.Version); Assert.AreEqual("", state.LogName);
             model.WinUtilCloseRequest = (stop, token) => WinUtilLaunchTransport.RequestCloseAsync(pipe, stop, token);
             try { await child.WaitForExitAsync(); }

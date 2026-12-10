@@ -16,7 +16,7 @@ namespace Nexalyt.Desktop;
 internal sealed class WinUtilEmbeddedView : UserControl
 {
     internal const string Version = "26.11.13";
-    internal const string ScriptHash = "1220CEC52B1A7817D57C59D6D09C6D1901F9E1B2000B3702F868978DCB39FAA4";
+    internal const string ScriptHash = "015D0625D25F7E1984A44D4F730CD9467EDE11723152C469F3CC4B7B7942DCC8";
     private readonly MaintenanceViewModel _model;
     private readonly Grid _surface = new();
     private readonly StackPanel _welcome = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 960, Margin = new Thickness(20) };
@@ -201,11 +201,12 @@ internal sealed class WinUtilEmbeddedView : UserControl
             using var parent = Process.GetCurrentProcess();
             var pipeName = Guid.NewGuid().ToString("N");
             using var pipe = WinUtilLaunchTransport.CreatePipe(pipeName);
+            using var statusPipe = WinUtilLaunchTransport.CreateStatusPipe(pipeName);
             const int section = 0;
-            var start = WinUtilLaunchTransport.StartInfo(WinUtilLaunchTransport.Loader(pipeName, ScriptHash, host.Handle, parent.Id, parent.StartTime.ToUniversalTime().Ticks, section, UiText.Instance.Language));
+            var start = WinUtilLaunchTransport.StartInfo(WinUtilLaunchTransport.Loader(pipeName, ScriptHash, host.Handle, parent.Id, parent.StartTime.ToUniversalTime().Ticks, section, UiText.Instance.Language, statusChannel: true));
             await _model.RunEmbeddedWinUtilAsync(async () =>
             {
-                _status.Text = "Đang chờ xác nhận UAC…";
+                _status.Text = _sessionStatus.Text = "Đang chờ xác nhận UAC…";
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
                 using var child = Process.Start(start) ?? throw new IOException("WinUtil did not start.");
                 try { await WinUtilLaunchTransport.SendAsync(pipe, child, bytes); }
@@ -218,13 +219,17 @@ internal sealed class WinUtilEmbeddedView : UserControl
                     throw;
                 }
                 _model.WinUtilCloseRequest = (stopTasks, token) => WinUtilLaunchTransport.RequestCloseAsync(pipe, stopTasks, token);
-                try { await ObserveSessionAsync(child, host, () => WinUtilLaunchTransport.ReadStatusAsync(pipe, CancellationToken.None)); }
+                try
+                {
+                    var statusConnected = await WinUtilLaunchTransport.ConnectStatusAsync(statusPipe, child);
+                    await ObserveSessionAsync(child, host, statusConnected ? () => WinUtilLaunchTransport.ReadStatusAsync(statusPipe, CancellationToken.None) : () => Task.FromResult<WinUtilLaunchTransport.SessionState?>(null));
+                }
                 finally { _model.WinUtilCloseRequest = null; }
             });
         }
-        catch (Win32Exception error) when (error.NativeErrorCode == 1223) { _status.Text = "Đã hủy UAC."; }
+        catch (Win32Exception error) when (error.NativeErrorCode == 1223) { _status.Text = _sessionStatus.Text = "Đã hủy UAC."; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException or OperationCanceledException)
-        { _status.Text = "Chưa mở được WinUtil. " + error.Message; }
+        { _status.Text = _sessionStatus.Text = "Chưa mở được WinUtil. " + error.Message; }
         finally
         {
             if (host is not null) { _surface.Children.Remove(host); host.Dispose(); host = null; }

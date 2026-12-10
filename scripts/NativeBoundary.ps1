@@ -109,9 +109,9 @@ function Assert-NexalytNativeSource {
     # are exercised with supplied service/task state and private fixture journals,
     # never native writes or Scheduler registration in the automated test scope.
     $servicePins = @{
-        'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = '9E28DB605A3A545DC938FD77C18A1FCD6BDCEC199510AE3232612531C9C39620'
-        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = '84AE4C7E125D9A814F107AAB24FF570B0DE9BC76B25EC30CC8FB89B7544AC7AD'
-        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = 'C1A2FB253CA222979983CC7B7D04D92751713D8B5EE6036785A5EAE7D847B540'
+        'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'F08501004489C24FF20E7B000AADCC4B927C7353D29886F7A87883B14D67CF00'
+        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'DB71133CD8A7F20771EE50813F61652329D4635E88F203D137609273AB3FBC65'
+        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = '2BB85DFDA001085CB7EFD67A08CC9A5CF7BFDCE210B4AE494094CE9D744CE147'
         'src/Nexalyt.Desktop/AdministrationSession.cs' = 'DB5D559EE07FC17C1DD3852591D556A230A3F52F915EBFF53913046B5549DF36'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'

@@ -1,5 +1,56 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## WinUtil close/status isolation: final code and fixture review · 10/12/2026
+
+Owner authorizes the remaining WinUtil timeout/close fix and branch review, keeping
+original WinUtil, no Computer Use or actual Windows mutation. Original26.11.13 is
+still byte-identical E9D05A59D564B4FBB61FCFA1A594504A0F81E8D27C787119E72A99B57DDBE66D.
+Generated hosted SHA256015D0625D25F7E1984A44D4F730CD9467EDE11723152C469F3CC4B7B7942DCC8.
+No original install/uninstall/tweak/config/update/ISO/AppX/Undo logic changed, no
+feature/handler removed. Earlier original-operation semantics and runtime caveats
+remain; preserve the distinction between source/fixture proof and Windows effects.
+
+Fixed demonstrated embedding defect: optional status timeout retired the shared
+close pipe. Status now uses its own fixed-suffix pipe, CurrentUserOnly/same nonce/
+exact held child PID verified with existing peer checker. Optional connect5s,
+frame2..4096bytes/read5s; timeout/EOF/JSON/schema/length fault retires status only.
+Control carries fixed close1/2 only, serviced before status. No new native import,
+package, dependency, privilege route, process termination or action dispatch.
+Initial oversized-status fixture exposed InvalidDataException escaping the old
+catch category; explicitly handled, with schema regression added. Failed receipt
+preserved; no failed test removed or bypassed.
+
+Control UI waits remain5s/cancellable, but do not cancel the sole admitted one-byte
+reply drain. Only one command remains in flight; repeated requests reuse it,
+without an unbounded queued-exchange chain. A declined old Wait is drained before
+a new Stop is admitted. Accepted close is sticky so a subsequent click cannot send
+a duplicate while the process drains. True broken control/invalid ack still fails
+closed; parent retains the exact process until normal exit. No false job-success,
+forced kill, blanket timeout relaxation or abandonment. UAC/error footer text also
+matches the visible startup result. A permanently unresponsive external operation
+still cannot be promised instantaneous safe termination.
+
+Final branch review: six original surfaces/catalogs/functions/handlers remain;
+VI/EN navigation, readable scrolling at small sizes, stacked update cards, palette
+choice, exact-session bounded log tail and reparse guards remain. Existing shell
+wait/stop/keep-open flow retains Live/recording/benchmark/maintenance safeguards.
+Read-only status cannot admit a mutation or change CanManage. No fresh UI redesign,
+new optimization feature or changes to original security/Windows controls.
+
+Focused29/29 passed: real5s optional timeout for both close modes; invalid/truncated/
+oversized/schema frames; >5s close reply accepted/declined; cancel/delayed replies;
+separate supplied UI runspace parent-close with child-exit assertion; upstream
+whole-blob preservation; exact log tail; hidden native embedding and336offscreen
+viewport/tab combinations. All children/payloads/data are owned and harmless;
+no UAC/real WinUtil action/data deletion. Complete safe gate1720/1720 passed,
+zero skipped/failed, zero build warnings/errors; website21, packaging27 and exact
+469source manifest/pins passed. Final diff check clean. No remaining blocking
+defect identified in the reviewed embedding/fixture scope; WinUtil v1 code work
+may close and move to another area, retaining the installed/runtime caveat below.
+Installed build remains rc.35, unchanged. Actual updated installed/elevated WinUtil
+appearance, external installers and Windows effects are not newly qualified.
+Evidence artifacts/winutil-close-fix-20261210. No merge/push.
+
 ## WinUtil embedding/presentation update: supplied-fixture scope · 10/12/2026
 
 Owner explicitly retains the pinned original WinUtil and authorizes embedding/UI
