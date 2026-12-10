@@ -1,5 +1,64 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Services & Tasks backend upgrade; UI proposal pending · 10/12/2026
+
+Owner scope: implement the seven audit groups in code/supplied fixtures, local
+recommendations first, Gemini later, and obtain UI approval before changing the
+product layout. No Computer Use, actual SCM/task/Windows writes, app installation,
+new native import, network request or real-item trial in this turn. Installed
+rc.30/source27bb0ff remains unchanged; these backend changes are not installed yet.
+
+Implemented resumable local service/task inventory with explicit gaps, deduplicated
+page merges and fresh-state revocation on failed reads. Per-batch service1500/task1000
+and8s cooperative budgets stay; Task folder fanout now resumes before overflowing
+its32-frame/131072-character cursor rather than dropping folders. Task depth guard
+is64 with explicit deeper-branch gap, not an unlimited/atomic snapshot guarantee.
+Windows native/COM calls remain synchronous;8s is not a hard kernel-call deadline.
+Valid service names now include spaces/Unicode while rejecting separators/control
+characters. Profile preview reads the selected names/direct dependents rather than
+assuming they occur in the first inventory page. Unsaved profile drafts survive
+refresh, and filters/search clear hidden selection without changing Windows.
+
+Configure-only service matching/readback no longer requires an unchanged runtime
+Running/Stopped state. Exact startup configuration/fingerprint still must match;
+Start/Stop still checks exact state/dependency order and never cascades or kills.
+Delayed services now permit supported runtime control; changing their delayed
+startup configuration remains explicitly unsupported pending a matching restore
+path. Selecting a service starts the mode selector at the actual current mode.
+
+Existing authenticated service helper now accepts exactly one typed service OR
+administrative task receipt, same-account/installed hash/pipe peer/COMMIT/exit and
+independent readback. Third-party current-user HighestAvailable and SYSTEM
+ServiceAccount task eligibility is explicit; other accounts, Microsoft/security,
+unknown actions/metadata remain protected. Administrative tasks require trusted
+owner/DACL and protected non-reparse executable ancestors. The only task write is
+Enabled; no task Run/Stop/Register/Delete, XML, trigger, principal or ACL mutation.
+Ordinary tasks retain their original role. No new native declaration or broker
+mode is introduced. New helper runtime is CODE + supplied-fixture verified only,
+not actual UAC/high-task qualification on this installed build.
+
+Local advice separates ability from recommendation, with a reason/risk/color and
+no performance score/FPS/CPU saving promise. Default is keep/unknown; dependency,
+trigger and incomplete sources explain why. A small reviewed conditional catalog
+only offers Manual for GoogleUpdater/MozillaMaintenance when the operator explicitly
+chooses manual application updates, preserving security-update impact warnings.
+Metadata is labelled not signature-verified. This is not a broad safe-disable list
+or cryptographic publisher verification. Gemini is not connected to this module.
+
+UI appearance XAML remains unchanged. Only code-behind failed-load retry logic is
+corrected. A separate two-layout interactive proposal awaits owner selection:
+list/detail or detail inside selected row, colored advice + clear scope, adaptive
+layout and local preview/confirmation illustration. New continuation/filter/advice
+properties await approved UI wiring; do not report every new control as delivered.
+
+Focused33/33 passes, zero skipped, final Release build0 warnings/errors. Tests use
+owned filesystem/journal data and fake Scheduler objects/booleans only, covering
+12-level traversal,45 child folders, continuation without duplicates, stale-action
+refusal, configuration/runtime separation, typed helper-scope refusal, task DACL
+and exact-definition/race/readback rules. Original build/test/DPAPI-context and
+label/selection failures are preserved under artifacts/services-tasks-audit-20261210.
+Final Safe ReleaseReview PASSED1675/1675, zero failed/skipped; build0 warnings/errors;21website and27packaging checks passed. Exact evidence: full-final.trx and full-final-gate.log. UI approval/wiring and real administrative task qualification remain open, not tab-wide100-percent acceptance.
+
 ## Deep-directory recovery fix qualified on installed rc.30 · 10/12/2026
 
 F1 is fixed and the scoped installed qualification PASSED. Installed version is

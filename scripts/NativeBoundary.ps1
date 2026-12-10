@@ -97,6 +97,12 @@ function Assert-NexalytNativeSource {
     # not a main-runspace global invisible to the separate UI runspace. Serialize
     # admitted one-byte exchanges through acknowledgement, even if the UI wait
     # is cancelled; failed channels are not reused. No new native/Windows effect.
+    # Owner10Dec service/task CODE + supplied fixtures only: resumable bounded inventory,
+    # configure/runtime recovery separation and existing authenticated same-account helper
+    # extended with exactly one typed Task Enabled operation. Third-party own-high/SYSTEM
+    # tasks require exact definition/state, protected task DACL + executable ancestors,
+    # COMMIT, exit and independent readback; no Run/Register/Delete/XML or ACL writes.
+    # No new native declarations, real Windows mutation, AI/network or product UI changes.
     $servicePins = @{
         'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'A3A2EF6D6657421C5F310B10FB05DCC330A11FF9FB5309FFD6894DCA5EDF1631'
         'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'C1D4E150E36DCD8DFB69A208D178D19466DCBA448A4C5A3E84CE1CD57408645E'
@@ -104,10 +110,10 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/AdministrationSession.cs' = 'DB5D559EE07FC17C1DD3852591D556A230A3F52F915EBFF53913046B5549DF36'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
-        'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'B0C93E415C1012145D855DD0829A9ED584A0849BA26A2886617C20E92C285374'
-        'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'CDFD1E8269E32DDA97902D3D76E6FEDB32468750C71C38F84292F82F782F1724'
-        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '35C6AF81A308740D0D5E23A853DE8D8682B16D0273269A8FAEC324B83BB654B3'
-        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = 'F53035D4EF22698CACC18F781DA637800F10E477FBFBF3FFF4ED344AE927CDD0'
+        'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'BAA876C30140BB9194B2B707B35F3034E1F3B2520D1366524C63677C6F8E2990'
+        'src/Nexalyt.Desktop/ScheduledTasks.cs' = '6A336DAAF91A346D9F76CE8F1B7134F47A9E9E0617C06669E6E62DC4B75CE07B'
+        'src/Nexalyt.Desktop/ServiceCatalog.cs' = 'B5DF7CD2C8E510BDF6C86295D0A45B2EFDC3F2A6F517144A3F2BB144201612E0'
+        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '968D81B350B0A446ECC40C0406013076DFAE43227BCE56B1FBBDFACB15CE8C03'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
         'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = 'E3D1C9E23FDC0E867C8C4A5740766EE7163588250ADBF4F3597156695C6A6D00'
     }

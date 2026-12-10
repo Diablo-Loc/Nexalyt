@@ -16,7 +16,7 @@ public partial class ServicesAutorunsView : UserControl
         if (!_loadedSections.Add(index)) { return; }
         if (index == 0) { await _model.ReadServicesAsync(); }
         else if (index == 1) { await _model.ReadTasksAsync(); }
-
+        if (index == 0 && !_model.ServicesFresh || index == 1 && !_model.TasksFresh) { _loadedSections.Remove(index); }
     }
     private async void SectionChanged(object sender, SelectionChangedEventArgs args)
     {

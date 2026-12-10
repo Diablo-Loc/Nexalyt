@@ -11,6 +11,18 @@ internal sealed partial class MaintenanceViewModel
     private AutorunItem[] _autoruns = [];
     private string _serviceSearch = "", _autorunSearch = "", _serviceProfile = "Cân bằng";
     private ServiceItem? _serviceSelected;
+    private string? _serviceCursor;
+    private bool _serviceComplete;
+    internal bool ServicesFresh => _servicesFresh;
+    public bool CanContinueServices => CanManage && _servicesFresh && !_serviceComplete;
+    private string _serviceFilter = "Tất cả";
+    public IReadOnlyList<string> AdministrationFilters { get; } = ["Tất cả", "Có thể thao tác", "Đang chạy / bật", "Đã dừng / tắt", "Chưa đọc đủ", "Được bảo vệ"];
+    public string ServiceFilter { get => _serviceFilter; set { if (_serviceFilter == value || !AdministrationFilters.Contains(value)) { return; } _serviceFilter = value; Changed(); Changed(nameof(Services)); if (!_busy && _serviceSelected is { } selected && !Services.Contains(selected)) { ServiceSelected = null; } } }
+    private AdministrationNeeds _administrationNeeds = new();
+    public bool AutomaticApplicationUpdates { get => _administrationNeeds.AutomaticApplicationUpdates; set { if (AutomaticApplicationUpdates == value) { return; } _administrationNeeds = new(value); Changed(); Changed(nameof(ServiceAdvice)); } }
+    public string ServiceCapability => !_servicesFresh ? "Dữ liệu cũ · tải lại" : ServiceSelected?.Capability ?? "Chọn dịch vụ";
+    public LocalAdministrationAdvice ServiceAdvice => ServiceSelected is { } item ? ServiceCatalog.Recommend(item, _administrationNeeds) : LocalAdministrationAdvice.Unknown;
+    public string ServiceConfigureReason => ServiceSelected is { Delayed: true } ? "Khởi động trễ: hỗ trợ Start/Stop; đổi cấu hình bị chặn đến khi có khôi phục cờ trễ tương ứng." : ServiceSelected?.Policy ?? "Chọn dịch vụ";
     private AutorunItem? _autorunSelected;
     public IReadOnlyList<string> ServiceProfiles { get; } = ["Cân bằng", "Gaming", "Expert"];
     public string ServiceProfile { get => _serviceProfile; set { if (_busy || _serviceProfile == value || !ServiceProfiles.Contains(value)) { return; } _serviceProfile = value; _servicePlan = null; _profileDirty = false; ProfileOperation = value == "Gaming" ? "Dừng tạm" : "Kiểu khởi động"; Changed(); ServiceNotify(); } }
@@ -18,17 +30,19 @@ internal sealed partial class MaintenanceViewModel
     public IReadOnlyList<ServiceModeChoice> ServiceModes { get; } = [new("Tự động", 2), new("Thủ công", 3), new("Vô hiệu hóa", 4)];
     private ServiceModeChoice _serviceMode = new("Thủ công", 3);
     public ServiceModeChoice ServiceMode { get => _serviceMode; set { if (_busy || _serviceMode == value) { return; } _serviceMode = value; Changed(); ServiceNotify(); } }
-    public string ServiceSearch { get => _serviceSearch; set { _serviceSearch = value; Changed(); Changed(nameof(Services)); } }
+    public string ServiceSearch { get => _serviceSearch; set { _serviceSearch = value; Changed(); Changed(nameof(Services)); if (!_busy && _serviceSelected is { } selected && !Services.Contains(selected)) { ServiceSelected = null; } } }
     public string AutorunSearch { get => _autorunSearch; set { _autorunSearch = value; Changed(); Changed(nameof(Autoruns)); } }
-    public IReadOnlyList<ServiceItem> Services => _services.Where(s => (s.Name + " " + s.Display + " " + s.Publisher).Contains(_serviceSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
+    public IReadOnlyList<ServiceItem> Services => _services.Where(s => (s.Name + " " + s.Display + " " + s.Publisher).Contains(_serviceSearch, StringComparison.OrdinalIgnoreCase) && AdministrationFilterMatches(ServiceFilter, s.CanChange, s.State == 4, s.Limit.Length > 0)).ToArray();
+    internal static bool AdministrationFilterMatches(string filter, bool supported, bool active, bool unread) => filter switch
+    { "Có thể thao tác" => supported, "Đang chạy / bật" => active, "Đã dừng / tắt" => !active && !unread, "Chưa đọc đủ" => unread, "Được bảo vệ" => !supported && !unread, _ => true };
     public IReadOnlyList<AutorunItem> Autoruns => _autoruns.Where(s => (s.Name + " " + s.Source + " " + s.Command).Contains(_autorunSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
-    public ServiceItem? ServiceSelected { get => _serviceSelected; set { if (_busy || _serviceSelected == value) { return; } _serviceSelected = value; Changed(); ServiceNotify(); } }
+    public ServiceItem? ServiceSelected { get => _serviceSelected; set { if (_busy || _serviceSelected == value) { return; } _serviceSelected = value; if (value is not null) { _serviceMode = ServiceModes.FirstOrDefault(mode => mode.Value == value.Start) ?? _serviceMode; Changed(nameof(ServiceMode)); } Changed(); ServiceNotify(); } }
     public AutorunItem? AutorunSelected { get => _autorunSelected; set { if (_busy || _autorunSelected == value) { return; } _autorunSelected = value; Changed(); ServiceNotify(); } }
     public string ServiceStatus { get; private set; } = "Chưa kiểm kê. Chỉ đọc khi tải danh sách; không chạy/dừng dịch vụ.";
     public string AutorunStatus { get; private set; } = "Run, RunOnce 32/64-bit và thư mục Startup; Scheduled Tasks có vùng quản lý riêng bên cạnh. Winlogon/driver chỉ quản lý trong Windows.";
     public string ServiceDetails => (!_servicesFresh ? "Dữ liệu cũ chỉ để xem. Tải lại trước khi thay đổi.\n\n" : "") + (ServiceSelected is not { } s ? "Chọn một dịch vụ để xem nguồn và tác động." : $"{s.Display} ({s.Name})\n{s.Status} · {s.Mode}\nNhà phát hành (metadata tệp): {s.Publisher}\nTệp/lệnh SCM: {s.Binary}\nTài khoản: {s.Account}\nTrigger: {s.Triggers} · chỉ đọc, giữ nguyên định nghĩa\nCần dịch vụ: {(s.Dependencies.Length == 0 ? "không ghi nhận" : s.Dependencies)}\nDịch vụ phụ thuộc: {(s.Dependents.Length == 0 ? "không ghi nhận" : s.Dependents)}\n{(s.CanChange ? "Có thể đổi kiểu khởi động qua UAC. Vô hiệu hóa có thể làm tính năng ứng dụng không tự hoạt động; không có bằng chứng tăng FPS. Đổi kiểu khởi động áp dụng lần sau. Start/Stop có xác nhận riêng; không dừng dây chuyền. Trigger có thể tự chạy lại sau Stop." : s.Policy)}");
     public string AutorunDetails => (!_autorunsFresh ? "Dữ liệu cũ chỉ để xem. Tải lại trước khi thay đổi.\n\n" : "") + (AutorunSelected is not { } s ? "Chọn mục để xem lệnh và phạm vi hỗ trợ." : $"{s.Name}\n{s.Source} · {s.State}\nNhà phát hành: {s.Publisher}\nLệnh/đường dẫn: {s.Command}\n{s.Note}\nKhông chạy lệnh này và không xóa entry/shortcut. Bật/tắt có hiệu lực lần đăng nhập sau.");
-    public bool CanServiceChange => CanOperateService && ServiceSelected!.Start != ServiceMode.Value;
+    public bool CanServiceChange => CanOperateService && ServiceSelected!.CanConfigure && ServiceSelected.Start != ServiceMode.Value;
     private bool CanOperateService => CanManage && _servicesFresh && _journalAvailable && ServiceSelected is { CanChange: true } service && _services.Contains(service);
     public bool CanServiceStart => CanOperateService && ServiceSelected is { State: 1, Start: not 4 };
     public bool CanServiceStop => CanOperateService && ServiceSelected is { State: 4 } s && (s.Controls & 1) != 0;
@@ -43,29 +57,45 @@ internal sealed partial class MaintenanceViewModel
     {
         foreach (var name in new[] { nameof(ServiceStatus), nameof(AutorunStatus), nameof(ServiceSelected), nameof(AutorunSelected), nameof(ServiceDetails), nameof(AutorunDetails), nameof(ServiceProfileNote), nameof(CanServiceChange), nameof(CanServiceStart), nameof(CanServiceStop), nameof(CanServiceRestore), nameof(CanAutorunChange), nameof(CanAutorunRestore), nameof(ServiceRecoveries), nameof(ServiceRecovery) }) { Changed(name); }
         ProfileNotify();
+        foreach (var name in new[] { nameof(CanContinueServices), nameof(ServiceCapability), nameof(ServiceAdvice), nameof(ServiceConfigureReason) }) { Changed(name); }
     }
     internal async Task ReadServicesAsync()
     {
         if (!CanManage) { return; }
-        await ReadServicesCoreAsync(ServiceCatalog.Read);
+        await ReadServicePageCoreAsync((cursor, token) => ServiceCatalog.ReadPage(token, cursor), true);
         await RefreshServiceHistoryAsync();
     }
-    internal async Task ReadServicesCoreAsync(Func<CancellationToken, IReadOnlyList<ServiceItem>> read)
+    internal Task ReadServicesCoreAsync(Func<CancellationToken, IReadOnlyList<ServiceItem>> read) => ReadServicePageCoreAsync((_, token) => new(read(token), null, true), true);
+    internal async Task ContinueServicesAsync()
+    {
+        if (!CanContinueServices) { return; }
+        await ReadServicePageCoreAsync((cursor, token) => ServiceCatalog.ReadPage(token, cursor), false);
+        await RefreshServiceHistoryAsync();
+    }
+    internal async Task ReadServicePageCoreAsync(Func<string?, CancellationToken, AdministrationPage<ServiceItem>> read, bool reset)
     {
         if (!CanManage) { return; }
+        var selected = _serviceSelected;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; _servicesFresh = false; _serviceSelected = null; ServiceRecovery = null; SetBusy(true); ServiceStatus = "Đang đọc SCM cục bộ · tối đa 8 giây/1.500 mục…"; ServiceNotify();
-        try { var work = Task.Run(() => read(stop.Token)); _active = work; _services = (await work).ToArray(); _servicesFresh = true; _serviceSelected = null; Changed(nameof(Services)); ServiceStatus = $"{_services.Count(s => s.Type != 0)} dịch vụ quan sát; {_services.Count(s => s.Limit.Length > 0)} nguồn thiếu/giới hạn. Không có thay đổi hệ thống."; }
+        try
+        {
+            var work = Task.Run(() => read(reset ? null : _serviceCursor, stop.Token)); _active = work; var page = await work;
+            _services = MergeServicePage(reset ? [] : _services, page.Items); _serviceCursor = page.Cursor; _serviceComplete = page.Complete;
+            _servicesFresh = true; _serviceSelected = Services.FirstOrDefault(s => s.Name == selected?.Name && s.Fingerprint == selected.Fingerprint);
+            Changed(nameof(Services)); ServiceStatus = $"{_services.Count(s => s.Type != 0)} dịch vụ · {_services.Count(s => s.Limit.Length > 0)} nguồn chưa đọc đủ. " + (page.Complete ? "Đã hết danh sách kiểm kê." : "Còn nguồn chưa đọc · có thể quét tiếp.") + " Không đổi Windows.";
+        }
         catch (OperationCanceledException) { ServiceStatus = "Đã hủy kiểm kê; dữ liệu cũ chỉ để xem. Tải lại trước khi thay đổi."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Security.SecurityException) { ServiceStatus = "Không đọc được SCM/nguồn; dữ liệu cũ chỉ để xem. Tải lại trước khi thay đổi."; }
         finally { _active = null; _scan = null; SetBusy(false); ServiceNotify(); }
     }
+    internal static ServiceItem[] MergeServicePage(IEnumerable<ServiceItem> before, IEnumerable<ServiceItem> page) => before.Concat(page).GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()).OrderBy(s => s.Display, StringComparer.OrdinalIgnoreCase).ToArray();
     private async Task RefreshServiceHistoryAsync()
     {
         await LoadHistoryAsync();
         try { _serviceRecoveries = await Task.Run(() => ServiceCatalog.Pending(MaintenanceJournal.ReadRecords(MaintenanceJournal.DefaultRoot, ServiceCatalog.ApplyAction).Concat(MaintenanceJournal.ReadRecords(MaintenanceJournal.DefaultRoot, ServiceCatalog.RestoreAction)).ToArray())); ServiceRecovery = _serviceRecoveries.Count > 0 ? _serviceRecoveries[0] : null; }
         catch (Exception e) when (e is IOException or CryptographicException or UnauthorizedAccessException) { _serviceRecoveries = []; ServiceRecovery = null; }
         ServiceNotify();
-        await LoadServiceProfileAsync();
+        if (!_profileDirty) { await LoadServiceProfileAsync(); }
     }
     internal ServiceReceipt? PreviewService(string operation = "Configure")
     {
@@ -79,10 +109,18 @@ internal sealed partial class MaintenanceViewModel
         if (!CanManage || !_servicesFresh || !_journalAvailable || restore && (!_serviceRecoveries.Contains(receipt) || !_services.Any(row => row.Name == receipt.Before.Name && row.CanChange)) || !restore && (!CanOperateService || ServiceSelected != receipt.Before)) { return; }
         SetBusy(true); ServiceStatus = "Chờ xác nhận UAC cho đúng dịch vụ đã xem trước…"; ServiceNotify();
         try { var work = ServiceMaintenanceHelper.RunAsync(receipt, restore); _active = work; var result = await work; ServiceStatus = result.State + " · " + result.Evidence; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or System.ComponentModel.Win32Exception or OperationCanceledException) { ServiceStatus = "Chưa hoàn tất/xác minh. Giữ lịch sử và trạng thái gốc; không tự thử lại. Nếu trạng thái đã đổi bên ngoài, khôi phục sẽ bị chặn."; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or System.ComponentModel.Win32Exception or OperationCanceledException) { ServiceStatus = AdministrationFailure(e) + " Giữ lịch sử; không tự thử lại hoặc ghi đè thay đổi mới."; }
         finally { _active = null; SetBusy(false); ServiceNotify(); }
         // Refresh actual rows without replacing the operation result.
         var outcome = ServiceStatus; await ReadServicesAsync(); ServiceStatus = _servicesFresh ? outcome : outcome + "\n" + ServiceStatus; ServiceNotify();
+    }
+    internal static string AdministrationFailure(Exception error)
+    {
+        var code = error is System.ComponentModel.Win32Exception w ? w.NativeErrorCode : error is System.Runtime.InteropServices.COMException c ? c.HResult & 0xFFFF : 0;
+        if (error is UnauthorizedAccessException || code == 5) { return "Windows từ chối quyền thao tác; chưa xác minh thay đổi."; }
+        if (error is OperationCanceledException) { return "Đã hủy hoặc hết thời gian chờ; kiểm tra trạng thái thực và lịch sử."; }
+        if (error is CryptographicException) { return "Nhật ký/bản khôi phục chưa xác minh được; không tiếp tục ghi."; }
+        return "Chưa hoàn tất/xác minh: " + error.Message[..Math.Min(error.Message.Length, 400)];
     }
     internal async Task ReadAutorunsAsync()
     { if (!CanManage) { return; } await ReadAutorunsCoreAsync(AdvancedAutoruns.Read); await LoadHistoryAsync(); ServiceNotify(); }

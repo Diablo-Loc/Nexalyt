@@ -8,6 +8,12 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Nexalyt.Desktop;
 
+internal sealed record AdministrationPage<T>(IReadOnlyList<T> Items, string? Cursor, bool Complete);
+internal sealed record AdministrationNeeds(bool AutomaticApplicationUpdates = true);
+internal sealed record LocalAdministrationAdvice(string Label, string Level, string Color, string Reason, string SuggestedAction = "Giữ nguyên")
+{
+    internal static LocalAdministrationAdvice Unknown => new("Chưa đủ dữ liệu", "Chưa xác định", "#8EA4B8", "Chưa có bằng chứng lợi ích hoặc nhu cầu sử dụng; không tự chọn thay đổi.");
+}
 internal sealed record ServiceItem(string Name, string Display, string Binary, string Account, uint Type, uint Start, uint Error, string Group, string Dependencies, string Dependents, uint State, bool Delayed, uint Triggers, uint Protection, string Publisher, string Limit = "")
 {
     public uint Controls { get; init; }
@@ -20,6 +26,14 @@ internal sealed record ServiceItem(string Name, string Display, string Binary, s
     public string Policy => ServiceCatalog.Block(this);
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanChange => Policy.Length == 0;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanConfigure => CanChange && !Delayed;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Capability => CanConfigure ? "Cần quản trị" : CanChange ? "Start / Stop qua quản trị" : Limit.Length > 0 ? "Chưa đọc đủ" : "Giữ nguyên · xem lý do";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public LocalAdministrationAdvice Advice => ServiceCatalog.Advice(this);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PublisherVerification => Publisher + " · metadata, chưa xác minh chữ ký";
     [System.Text.Json.Serialization.JsonIgnore]
     public string Fingerprint => StartupManager.Hash(JsonSerializer.Serialize(this with { Start = 0, State = 0, Controls = 0 }));
 }
@@ -49,13 +63,29 @@ internal static class ServiceCatalog
         if (item.Start is < 2 or > 4 || item.Error > 1) { return "Cấu hình khởi động/khôi phục lỗi thuộc phạm vi hệ thống cần giữ nguyên."; }
         if (item.State is not (1 or 4)) { return "Dịch vụ đang chuyển trạng thái hoặc tạm dừng. Tải lại sau khi trạng thái ổn định."; }
         if (item.Protection != 0) { return "Dịch vụ có mức bảo vệ Windows; giữ nguyên."; }
-        if (item.Delayed) { return "Khởi động trễ chưa có luồng khôi phục tương ứng; giữ nguyên."; }
         if (item.Group.Length > 0 || item.Dependencies.Split("; ", StringSplitOptions.RemoveEmptyEntries).Any(d => d.StartsWith('+'))) { return "Có nhóm tải/phụ thuộc nhóm chưa hỗ trợ khôi phục; giữ nguyên."; }
         if (item.Triggers > 0 && item.TriggerDefinition.Length != 64) { return "Chưa đọc đủ định nghĩa trigger; tải lại trước khi thay đổi."; }
         if (StartupManager.Protected(item.Name, item.Binary, item.Publisher)) { return "Chỉ xem: Windows/bảo mật hoặc chưa xác minh nhà phát hành và đường dẫn."; }
         return "";
     }
-    internal static bool ValidName(string name) => name.Length is > 0 and <= 256 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
+    internal static LocalAdministrationAdvice Advice(ServiceItem item)
+    {
+        if (item.Limit.Length > 0) { return LocalAdministrationAdvice.Unknown with { Reason = item.Limit }; }
+        if (!item.CanChange) { return new("Giữ nguyên", "Được bảo vệ / ngoài phạm vi", "#91B5E8", item.Policy); }
+        if (item.Dependents.Length > 0) { return new("Giữ nguyên", "Có phụ thuộc", "#91B5E8", "Có dịch vụ khác cần mục này: " + item.Dependents + ". Xem chuỗi phụ thuộc trước khi dừng."); }
+        if (item.Start == 4) { return new("Đang tắt", "Cần xem nhu cầu", "#8EA4B8", "Đang vô hiệu hóa; chưa có bằng chứng cần bật lại. Không coi đây là lỗi."); }
+        if (item.Triggers > 0) { return new("Giữ nguyên", "Chạy theo nhu cầu", "#91B5E8", "Windows có trigger khởi chạy; không suy ra cần vô hiệu hóa chỉ vì đang chạy."); }
+        return LocalAdministrationAdvice.Unknown with { Reason = "Dịch vụ ứng dụng " + item.Publisher + ". Có thể quản trị sau xem trước; chưa đủ dữ liệu để khuyên tắt hoặc hứa giảm CPU/RAM." };
+    }
+    internal static LocalAdministrationAdvice Recommend(ServiceItem item, AdministrationNeeds needs)
+    {
+        var basic = Advice(item);
+        if (!item.CanConfigure || item.Dependents.Length > 0 || item.Triggers > 0 || item.Start != 2 || needs.AutomaticApplicationUpdates) { return basic; }
+        var updater = item.Name.StartsWith("GoogleUpdater", StringComparison.OrdinalIgnoreCase) && item.Publisher.Equals("Google LLC", StringComparison.OrdinalIgnoreCase) ||
+            item.Name.Equals("MozillaMaintenance", StringComparison.OrdinalIgnoreCase) && item.Publisher.Equals("Mozilla Corporation", StringComparison.OrdinalIgnoreCase);
+        return updater ? new("Cân nhắc thủ công", "Ảnh hưởng cập nhật ứng dụng", "#E6B45F", "Bạn chọn tự cập nhật ứng dụng. Đây là bộ cập nhật ứng dụng đã nhận diện theo tên/metadata, chưa phải chữ ký xác minh. Chuyển thủ công có thể làm mất cập nhật nền/bản vá; kiểm tra bằng chứng và xác nhận riêng. Không có số đo lợi ích hiệu năng.", "Thủ công") : basic;
+    }
+    internal static bool ValidName(string name) => name.Length is > 0 and <= 256 && name is not ("." or "..") && !name.Any(c => char.IsControl(c) || c is '/' or '\\');
     internal static void Validate(ServiceReceipt receipt)
     {
         if ((receipt.ProfileName is not null || receipt.ProfileRun is not null) &&
@@ -63,7 +93,7 @@ internal static class ServiceCatalog
         if (receipt.ProfileRun is null && receipt.ProfileStep != 0) { throw new IOException("ServiceProfileReceiptRejected"); }
         var runtime = receipt.Operation is "Start" or "Stop";
         if (receipt.Version != 1 || !ValidName(receipt.Before.Name) || !receipt.Before.CanChange || receipt.Operation is not ("Configure" or "Start" or "Stop") || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10) || (Marker + JsonSerializer.Serialize(receipt)).Length > 2800 ||
-            (!runtime && (receipt.After is < 2 or > 4 || receipt.After == receipt.Before.Start)) ||
+            (!runtime && (!receipt.Before.CanConfigure || receipt.After is < 2 or > 4 || receipt.After == receipt.Before.Start)) ||
             (receipt.Operation == "Start" && (receipt.Before.State != 1 || receipt.Before.Start == 4 || receipt.After != 4)) ||
             (receipt.Operation == "Stop" && (receipt.Before.State != 4 || (receipt.Before.Controls & 1) == 0 || receipt.After != 1))) { throw new IOException("ServiceReceiptRejected"); }
     }
@@ -72,7 +102,7 @@ internal static class ServiceCatalog
         Validate(receipt);
         var expected = receipt.Operation == "Configure" ? (restore ? receipt.After : receipt.Before.Start) : receipt.Before.Start;
         var state = receipt.Operation == "Configure" ? receipt.Before.State : restore ? receipt.After : receipt.Before.State;
-        if (current.Name != receipt.Before.Name || current.Fingerprint != receipt.Before.Fingerprint || current.Start != expected || current.State != state || !current.CanChange) { throw new IOException("ServiceStateChanged"); }
+        if (current.Name != receipt.Before.Name || current.Fingerprint != receipt.Before.Fingerprint || current.Start != expected || receipt.Operation != "Configure" && current.State != state || !current.CanChange) { throw new IOException("ServiceStateChanged"); }
         if (!restore && DateTimeOffset.UtcNow - receipt.At > TimeSpan.FromMinutes(5)) { throw new IOException("ServicePreviewExpired"); }
     }
     internal static string ReceiptKey(string evidence)
@@ -95,14 +125,21 @@ internal static class ServiceCatalog
     }
     internal static IReadOnlyList<ServiceItem> Read(CancellationToken token)
     {
-        var rows = new List<ServiceItem>(); var clock = Stopwatch.StartNew();
+        var page = ReadPage(token);
+        return page.Complete ? page.Items : [.. page.Items, Unread("Phạm vi chưa đọc", "Kết quả một phần; dùng quét tiếp để đọc nguồn còn lại.")];
+    }
+    internal static AdministrationPage<ServiceItem> ReadPage(CancellationToken token, string? after = null)
+    {
+        var rows = new List<ServiceItem>(); var clock = Stopwatch.StartNew(); string? cursor = after;
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var keys = machine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services") ?? throw new IOException("ServiceInventoryUnavailable");
         using var scm = OpenManager();
         foreach (var name in keys.GetSubKeyNames().Order(StringComparer.OrdinalIgnoreCase))
         {
+            if (after is not null && StringComparer.OrdinalIgnoreCase.Compare(name, after) <= 0) { continue; }
             token.ThrowIfCancellationRequested();
-            if (rows.Count >= 1500 || clock.Elapsed > TimeSpan.FromSeconds(8)) { rows.Add(Unread("Phạm vi chưa đọc", "Đã đạt giới hạn 1.500 dịch vụ/8 giây; không phải danh sách đầy đủ.")); break; }
+            if (rows.Count >= 1500 || clock.Elapsed > TimeSpan.FromSeconds(8)) { return new(rows, cursor, false); }
+            cursor = name;
             if (!ValidName(name)) { continue; }
             try
             {
@@ -111,7 +148,21 @@ internal static class ServiceCatalog
             }
             catch (Exception e) when (e is IOException or Win32Exception or UnauthorizedAccessException or System.Security.SecurityException) { rows.Add(Unread(name, "Thiếu quyền/không đọc đủ cấu hình; giữ nguyên.")); }
         }
-        return rows;
+        return new(rows, null, true);
+    }
+    internal static IReadOnlyList<ServiceItem> ReadForProfile(ServiceProfileSettings profile, CancellationToken token)
+    {
+        ServiceProfilePlans.Validate(profile); using var scm = OpenManager(); var result = new Dictionary<string, ServiceItem>(StringComparer.OrdinalIgnoreCase);
+        void ReadOne(string name)
+        {
+            token.ThrowIfCancellationRequested(); if (result.ContainsKey(name)) { return; }
+            try { using var service = Open(scm, name, false); result.Add(name, Query(service, name)); }
+            catch (Exception e) when (e is IOException or Win32Exception or UnauthorizedAccessException or System.Security.SecurityException) { result.Add(name, Unread(name, "Chưa đọc được dịch vụ thuộc hồ sơ/phụ thuộc; không áp dụng.")); }
+        }
+        foreach (var entry in profile.Entries) { ReadOne(entry.Name); }
+        foreach (var name in result.Values.Where(s => profile.Entries.Any(e => e.Name == s.Name && e.Operation == "Stop")).SelectMany(s => s.Dependents.Split("; ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
+        { if (result.Count >= 800) { throw new IOException("ServiceProfileDependencyLimit"); } ReadOne(name); }
+        return result.Values.ToArray();
     }
     private static ServiceItem Unread(string name, string reason) => new(name, name, "", "", 0, 9, 0, "", "", "", 0, false, 0, 0, "Chưa xác định", reason);
     internal sealed class ScHandle : SafeHandleZeroOrMinusOneIsInvalid
@@ -236,7 +287,7 @@ internal static class ServiceCatalog
     {
         var start = receipt.Operation == "Configure" ? restore ? receipt.Before.Start : receipt.After : receipt.Before.Start;
         var state = receipt.Operation == "Configure" ? receipt.Before.State : restore ? receipt.Before.State : receipt.After;
-        if (after.Fingerprint != receipt.Before.Fingerprint || after.Start != start || after.State != state) { throw new IOException("ServiceReadbackMismatch"); }
+        if (after.Fingerprint != receipt.Before.Fingerprint || after.Start != start || receipt.Operation != "Configure" && after.State != state) { throw new IOException("ServiceReadbackMismatch"); }
     }
     internal static string EffectiveOperation(ServiceReceipt r, bool restore) => r.Operation == "Configure" ? "Configure" : (restore ? r.Before.State : r.After) == 4 ? "Start" : "Stop";
     internal static void CheckControlPrerequisites(ScHandle handle, string name, uint target)

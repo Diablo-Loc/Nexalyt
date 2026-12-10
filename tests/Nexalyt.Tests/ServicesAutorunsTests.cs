@@ -7,6 +7,70 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class ServicesAutorunsTests
 {
+    [TestMethod]
+    public void ActualServiceNamesSupportSpacesAndUnicodeButNeverRegistryPathTraversal()
+    {
+        Assert.IsTrue(ServiceCatalog.ValidName("Third Party Agent")); Assert.IsTrue(ServiceCatalog.ValidName("Dịch vụ ứng dụng"));
+        foreach (var name in new[] { "", ".", "..", "Owned/Other", "Owned\\Other", "Owned\nOther" }) { Assert.IsFalse(ServiceCatalog.ValidName(name)); }
+    }
+    [TestMethod]
+    public void AdministrativeBrokerAcceptsExactlyOneTypedOperationAndNoOrdinaryTaskEscalation()
+    {
+        var service = new ServiceReceipt(1, Owned, 4, DateTimeOffset.UtcNow);
+        var task = new TaskReceipt(1, @"\Owned\Task", true, new('A', 64), DateTimeOffset.UtcNow) { RequiresAdministrator = true };
+        ServiceMaintenanceHelper.ValidateScope(service, null); ServiceMaintenanceHelper.ValidateScope(null, task);
+        Assert.Throws<IOException>(() => ServiceMaintenanceHelper.ValidateScope(null, null));
+        Assert.Throws<IOException>(() => ServiceMaintenanceHelper.ValidateScope(service, task));
+        Assert.Throws<IOException>(() => ServiceMaintenanceHelper.ValidateScope(null, task with { RequiresAdministrator = false }));
+        Assert.Throws<IOException>(() => ServiceMaintenanceHelper.ValidateScope(null, task with { Path = @"\Microsoft\Owned" }));
+    }
+    [TestMethod]
+    public void ConfigurationRecoveryIgnoresRuntimeTransitionsButNotChangedConfiguration()
+    {
+        var item = Owned; var receipt = new ServiceReceipt(1, item, 4, DateTimeOffset.UtcNow);
+        ServiceCatalog.Match(item with { State = 4 }, receipt, false);
+        ServiceCatalog.Match(item with { Start = 4, State = 4 }, receipt, true);
+        ServiceCatalog.VerifyResult(item with { Start = 4, State = 4 }, receipt, false);
+        Assert.Throws<IOException>(() => ServiceCatalog.Match(item with { Start = 2, State = 4 }, receipt, true));
+        Assert.Throws<IOException>(() => ServiceCatalog.Match(item with { Start = 4, Account = "Other" }, receipt, true));
+        var runtime = receipt with { Operation = "Start", After = 4 };
+        Assert.Throws<IOException>(() => ServiceCatalog.Match(item with { State = 4 }, runtime, false));
+    }
+    [TestMethod]
+    public void DelayedServicesAllowRuntimeWithoutPretendingConfigurationRecoveryIsSupported()
+    {
+        var item = Owned with { Delayed = true };
+        Assert.IsTrue(item.CanChange); Assert.IsFalse(item.CanConfigure);
+        ServiceCatalog.Validate(new(1, item, 4, DateTimeOffset.UtcNow) { Operation = "Start" });
+        Assert.Throws<IOException>(() => ServiceCatalog.Validate(new(1, item, 4, DateTimeOffset.UtcNow)));
+        var text = System.Text.Json.JsonSerializer.Serialize(item);
+        Assert.IsFalse(text.Contains("Advice", StringComparison.Ordinal)); Assert.IsFalse(text.Contains("Capability", StringComparison.Ordinal));
+    }
+    [TestMethod]
+    public void LocalAdviceRequiresExplicitNeedsAndNeverOverridesProtectedOrDependentServices()
+    {
+        var updater = Owned with { Name = "GoogleUpdaterService", Publisher = "Google LLC", Start = 2 };
+        Assert.AreEqual("Giữ nguyên", ServiceCatalog.Recommend(updater, new()).SuggestedAction);
+        Assert.AreEqual("Thủ công", ServiceCatalog.Recommend(updater, new(false)).SuggestedAction);
+        Assert.AreEqual("Giữ nguyên", ServiceCatalog.Recommend(updater with { Dependents = "OwnedB" }, new(false)).SuggestedAction);
+        Assert.AreEqual("Giữ nguyên", ServiceCatalog.Recommend(updater with { Publisher = "Microsoft Corporation" }, new(false)).SuggestedAction);
+        Assert.AreEqual("Giữ nguyên", ServiceCatalog.Recommend(updater with { Triggers = 1, TriggerDefinition = new('A', 64) }, new(false)).SuggestedAction);
+        Assert.AreEqual("Giữ nguyên", ServiceCatalog.Recommend(updater with { Publisher = "Unknown Vendor" }, new(false)).SuggestedAction);
+    }
+    [STATestMethod]
+    public void ContinuationMergesWithoutDuplicatesAndFailedReadDisablesStaleActions()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        var item = Owned;
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicePageCoreAsync((cursor, _) => { Assert.IsNull(cursor); return new([item], "after-A", false); }, true));
+        Assert.IsTrue(model.CanContinueServices); model.ServiceSelected = item;
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicePageCoreAsync((cursor, _) => { Assert.AreEqual("after-A", cursor); return new([item, item with { Name = "OwnedB" }], null, true); }, false));
+        Assert.AreEqual(2, model.Services.Count); Assert.AreEqual(item, model.ServiceSelected); Assert.IsFalse(model.CanContinueServices);
+        model.ServiceFilter = "Đang chạy / bật"; Assert.AreEqual(0, model.Services.Count);
+        model.ServiceFilter = "Tất cả"; Assert.AreEqual(2, model.Services.Count);
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicePageCoreAsync((_, _) => throw new IOException("Owned fixture read failure"), true));
+        Assert.AreEqual(2, model.Services.Count); Assert.IsFalse(model.CanServiceStart); Assert.IsFalse(model.ServicesFresh);
+    }
     [STATestMethod]
     public void SupportedIndividualActionDoesNotRequireAnExpertProfile()
     {
@@ -63,7 +127,7 @@ public sealed class ServicesAutorunsTests
     public void PolicyAllowsVerifiedDependencyAndTriggerMetadataButProtectsSystemServices()
     {
         var s = Owned; Assert.IsTrue(s.CanChange); Assert.IsTrue((s with { Dependencies = "OwnDependency", Dependents = "OwnDependent", State = 4 }).CanChange); Assert.IsTrue((s with { Triggers = 1, TriggerDefinition = new string('A', 64) }).CanChange);
-        foreach (var blocked in new[] { s with { Type = 1 }, s with { Type = 32 }, s with { Start = 0 }, s with { Publisher = "Microsoft Corporation" }, s with { Triggers = 1 }, s with { Protection = 1 }, s with { Delayed = true }, s with { Publisher = "Chưa xác định" }, s with { Name = "VendorSecurityService" }, s with { Error = 3 } }) { Assert.IsFalse(blocked.CanChange, blocked.ToString()); }
+        foreach (var blocked in new[] { s with { Type = 1 }, s with { Type = 32 }, s with { Start = 0 }, s with { Publisher = "Microsoft Corporation" }, s with { Triggers = 1 }, s with { Protection = 1 }, s with { Publisher = "Chưa xác định" }, s with { Name = "VendorSecurityService" }, s with { Error = 3 } }) { Assert.IsFalse(blocked.CanChange, blocked.ToString()); }
     }
     [TestMethod]
     public void OriginalConfigurationIsRequiredForApplyAndExactPostStateForRestore()
@@ -72,7 +136,7 @@ public sealed class ServicesAutorunsTests
         ServiceCatalog.Match(s, receipt, false); ServiceCatalog.Match(s with { Start = 4 }, receipt, true);
         Assert.Throws<IOException>(() => ServiceCatalog.Match(s with { Binary = @"C:\Other\service.exe" }, receipt, false));
         Assert.Throws<IOException>(() => ServiceCatalog.Match(s with { Account = "OtherAccount" }, receipt, false));
-        Assert.Throws<IOException>(() => ServiceCatalog.Match(s with { State = 4 }, receipt, false));
+        ServiceCatalog.Match(s with { State = 4 }, receipt, false); // Configuration does not start/stop the service.
         Assert.Throws<IOException>(() => ServiceCatalog.Match(s, receipt, true));
         Assert.Throws<IOException>(() => ServiceCatalog.Match(s, receipt with { At = DateTimeOffset.UtcNow.AddMinutes(-6) }, false));
         ServiceCatalog.Match(s with { Start = 4 }, receipt with { At = DateTimeOffset.UtcNow.AddDays(-1) }, true);

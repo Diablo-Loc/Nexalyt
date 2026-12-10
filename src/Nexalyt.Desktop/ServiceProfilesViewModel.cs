@@ -12,10 +12,11 @@ internal sealed partial class MaintenanceViewModel
     public ServiceProfileEntry? ProfileEntrySelected { get; set; }
     public IReadOnlyList<ServiceProfileEntry> ServicePlanRows => _servicePlan?.Entries ?? [];
     public IReadOnlyList<string> ProfileOperations { get; } = ["Kiểu khởi động", "Dừng tạm"];
-    public string ProfileOperation { get; set; } = "Kiểu khởi động";
+    private string _profileOperation = "Kiểu khởi động";
+    public string ProfileOperation { get => _profileOperation; set { if (_busy || _profileOperation == value || !ProfileOperations.Contains(value)) { return; } _profileOperation = value; ProfileNotify(); } }
     public string ProfileStatus { get; private set; } = "Đọc dịch vụ để tải profile đã lưu. Mặc định chưa chọn dịch vụ nào.";
     public bool CanProfileEdit => CanManage && _journalAvailable && ServiceProfilePlans.Known(ServiceProfile);
-    public bool CanProfileAdd => CanProfileEdit && _servicesFresh && ServiceSelected is { CanChange: true } service && _services.Contains(service);
+    public bool CanProfileAdd => CanProfileEdit && _servicesFresh && ServiceSelected is { CanChange: true } service && _services.Contains(service) && (ProfileOperation == "Dừng tạm" || service.CanConfigure);
     public bool CanProfileApply => CanProfileEdit && _servicesFresh && !_profileDirty && _servicePlan is { Entries.Length: > 0 };
     public bool CanProfileRestore => CanProfileEdit && _servicesFresh && ProfilePending().Length > 0;
     public bool CanProfileCancel => _profileRunning && _scan is { IsCancellationRequested: false };
@@ -72,7 +73,7 @@ internal sealed partial class MaintenanceViewModel
             var work = Task.Run(() =>
             {
                 if (JsonSerializer.Serialize(ServiceProfilePlans.Load(MaintenanceJournal.DefaultRoot, plan.Profile)) != JsonSerializer.Serialize(plan)) { throw new IOException("Profile đã đổi; đọc lại trước khi xem trước."); }
-                return ServiceProfilePlans.Build(plan, ServiceCatalog.Read(_lifetime.Token));
+                return ServiceProfilePlans.Build(plan, ServiceCatalog.ReadForProfile(plan, _lifetime.Token));
             }); _active = work; var preview = await work; ProfileStatus = preview.Receipts.Length == 0 ? "Mọi mục đã đúng trạng thái; không cần thay đổi." : $"Đã kiểm tra {preview.Receipts.Length} thay đổi. Chưa áp dụng."; return preview;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.ComponentModel.Win32Exception or OperationCanceledException) { ProfileStatus = e is IOException ? e.Message : "Chưa đọc đủ nguồn; không áp dụng profile."; return null; }

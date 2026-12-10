@@ -97,6 +97,8 @@ public sealed class StartupSeparationTests
     {
         using var model = Model(); model.ServiceProfile = "Expert";
         await model.ReadServicesCoreAsync(_ => [Service]); model.ServiceSelected = model.Services[0];
+        Assert.IsFalse(model.CanServiceChange); // Selection starts at the current mode, not an implicit change.
+        model.ServiceMode = model.ServiceModes.Single(mode => mode.Value == 3);
         Assert.IsTrue(model.CanServiceChange); var before = model.PreviewService(); Assert.IsNotNull(before);
         await model.ReadServicesCoreAsync(_ => throw new IOException("Supplied failure"));
         Assert.IsNull(model.ServiceSelected); Assert.AreEqual(1, model.Services.Count); Assert.IsFalse(model.CanServiceChange);
@@ -105,6 +107,7 @@ public sealed class StartupSeparationTests
         await model.ChangeServiceAsync(before, false); await model.RunServiceProfileAsync(null, true);
         StringAssert.Contains(model.ServiceStatus, "dữ liệu cũ");
         await model.ReadServicesCoreAsync(_ => [Service]); model.ServiceSelected = Service;
+        model.ServiceMode = model.ServiceModes.Single(mode => mode.Value == 3);
         Assert.IsTrue(model.CanServiceChange);
         model.ServiceSelected = Service with { Binary = @"C:\SuppliedOther\changed.exe" }; Assert.IsFalse(model.CanServiceChange);
     }
