@@ -1,5 +1,44 @@
 # Nexalyt — current progress
 
+## Deep-directory recovery fix qualified on installed rc.30 · 10/12/2026
+
+F1 is fixed and the scoped installed qualification PASSED. Installed version is
+1.0.1-rc.30/source27bb0fff9e20e1c40cb69068eb2ad51f7cc78178, UI DLL SHA256
+531E31AC7994A576FBD612C2E63E171B2B78590B0D97185D55789DDD8CB7858E.
+The protected package manifest and every installed file hash were independently
+verified. The UI layout and production recovery logic are unchanged from the
+1663/1663 full Safe ReleaseReview gate; the final fixture-only bootstrap/exit
+adjustment rebuilt0 warnings/errors, passed79 relevant tests and source/tooling
+checks. Original failed tooling/bootstrap attempts are preserved, not relabelled.
+
+The actual installed preview/batch/ordinary-admin recovery ran against fixed fresh
+GUID6d62d67f2a9b4dd186157243c33cbb39 only: two10-level trees, two selected payloads,
+two retained controls. Old embedded mapping would have required3444 characters
+(exceeds3000). Exactly2 files and20 empty directories were removed after backup;
+22 receipts restored parent-before-child with exact ACL readback and matching
+payload/control hashes. Both scope roots stayed. No pending receipt for this trial.
+Independent post-exit readback found exactly10 restored directories/two files per
+root, correct contents, own registration absent and zero installed processes.
+Held trial process8712 exited0 normally; no forced termination or Live activation.
+
+UI now starts the app list at the top, with the single local recovery action in
+the search toolbar, smaller wizard gaps and compact selected-app details. Rendered
+425/680/1100 widths were inspected; no claim of interactive/all-DPI qualification.
+
+Evidence: artifacts/uninstaller-deep-map-fix-20261210/fixture-correction/
+qualification.json, installed-trial-result.json, installed-trial-exit.json,
+focused-temp-root.trx and original full-final.trx in the parent artifact folder.
+No real application/data was removed, no existing directory ACL repaired, no
+Windows setting changed. Only fixed own fixture registration/trees and the
+hash-verified local app installation were touched; backups and failed trials stay.
+
+Recommendation: close this supported-v1 recovery/UI repair and continue to the next
+module. Do not call it100-percent/all-app/Revo parity: actual signed Store removal
+remains explicitly owner-deferred. Some preserved synthetic AppData roots were
+refused by the unchanged no-reparse guard; no bypass or compatibility guarantee
+was inferred. Read-only comparison on rc.30 opened both previous owned MSI AppData
+roots and current deep Temp/ProgramData roots; this is not a blanket AppData block.
+
 ## Deep directory mapping quota fix and compact uninstaller UI · 10/12/2026
 
 F1 implementation: new version2 mapping stores receipt ID, SHA256 of the complete
