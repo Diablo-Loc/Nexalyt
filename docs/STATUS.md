@@ -1,5 +1,39 @@
 # Nexalyt status
 
+## Advanced Optimization: final four-tab v1 audit · 10/12/2026
+
+Owner requested final source/function/backend/UI/UX review before moving on. Reviewed
+all four production tab mappings and mutation/preview/confirmation/readback/recovery
+paths. No new blocking defect found in this review. Fresh focused217/217 passed,
+zero failed/skipped, covering Storage, uninstall launch/Store/evidence/recovery,
+Services/Tasks and WinUtil. Prior whole safe gate1720/1720 remains applicable;
+its explicit real Power Plan mutation exclusion is unchanged. No implementation
+change, CUA, real app uninstall, user-data deletion, Windows mutation or Google send.
+Installedrc.36/source31504160da561e981c1d41e04ca88165e34618b1 independently matches
+all520 manifest hashes. Evidence artifacts/advanced-final-review-20261210/audit.json
+and focused.trx; preserve earlier failed receipts and scoped successful trials.
+
+All four tabs have real production actions, not presentation-only: Storage selected
+file/folder preview/Recycle/permanent effects; Win32/MSI interactive vendor and
+current-user Store removal plus evidence-bound post-uninstall Registry/file/empty-
+directory cleanup/restore; eligible third-party service configuration/runtime and
+task Enabled/restore; complete pinned original WinUtil actions through its host.
+Uninstaller wizard uses bulk batch paths, not the legacy40-file single-plan helper.
+Tree/filter/map/result synchronization, stale-state rejection, row virtualization,
+responsive layouts and consent/confirmation boundaries remain covered by fixtures.
+Startup remains in Maintenance; no duplicate startup inventory restored here.
+
+Close the supported-v1 implementation scope and move to another area; this is not
+100percent Windows/runtime/commercial acceptance. Remaining qualification backlog:
+signed Store fixture removal (owner-deferred), installed real SCM runtime/delay/
+pause/resume/restore and UAC edge cases, live Google auth/quota/network behavior,
+physical all-DPI/OS/endurance. Task Run/Stop/Register/Delete/XML/ACL and advanced
+service account/failure-actions/trigger/ACL/remote editing are outside current v1.
+No guarantee of whole-Registry/all-app residue ownership or measured FPS/RAM gains;
+local recommendation coverage and scan/backup quotas stay explicit. Optional future
+signer verification and per-service resource attribution do not block this v1.
+Git checkpoint records audit only; no branch merge/push/release or feature addition.
+
 ## WinUtil installed rc.36: UI and normal-close qualification · 10/12/2026
 
 Owner approved updating the installed build and GUI-only WinUtil navigation/close;
