@@ -1,5 +1,43 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## rc.35 installed closeout: Live and real task operations qualified · 10/12/2026
+
+Installed1.0.1-rc.35 from clean59ad72b859ccb336bab4d622998a1f59b91b5b60;
+all520manifest hashes verified. UI SHA256
+32D6C4B95445E34EC3CA74E70B5EFA875DFA8E975B4639F0145C9D5ACA5EB720.
+Exact17UI/collector/manifest update; backup update-backups/live-tasks-fix-20261210/rc35.
+Sensors/runtime/driver unchanged; no real user data or Windows setting changed.
+
+Owned fresh83aedfe5143248df9bec5203eaf4a440 trial actually completed (exit0):
+ordinary User with unquoted executable and administrative Builtin Users Group
+with quoted executable disabled and recovered via production ViewModel/executor/
+journal. Definitions unchanged, no task ever run, disabled decoy unchanged. After
+exact original raw XML/Enabled/probe hash checks, only3owned tasks and their empty
+unique scheduler folder removed. Probe/manifests and failed earlier attempts kept;
+no existing ACL repaired. Read-only full real inventory before/after:176/176,
+zero definition or Enabled changes. CLI and broker/helpers exited normally.
+
+Actual UI continued8 ->57 ->121 ->176 tasks,0unread, complete. Eligible filter
+returned5rows (three Google user tasks, NVIDIA App SelfUpdate and OEM Software
+Update Application); selection and filter survived continuation. NVIDIA selection
+showed enabled Tắt tác vụ… and Cần quản trị, without pressing apply. Windows/
+security/unknown metadata/unsupported principal or state remain guarded; this is
+an evidence-based filter, not a blanket unlock or automatic optimization advice.
+
+Actual rc.35 Live stayed measured for00:02:41 with CPU/RAM/disk and later CPU/RAM
+sensors. No deadline interruption reproduced. Pause switched to Đã tạm dừng and
+all measurement helpers absent; normal X then left no installed process. No forced
+kill, restart loop, synthetic production values, relaxed deadlines/CPU/RAM guards,
+Google or report transmission. This is finite current-machine qualification,
+not universal timing/root-cause proof,8h endurance or commercial release sign-off.
+
+Core full safe gate1709/1709 passed, zero warnings/skips, website21/packaging27.
+A subsequent fixture-only quoted-command isolation assertion was rebuilt and14task
+tests passed; source469/pins preflight passed. Source checkpoints15efe09/59ad72b,
+no merge/push. Evidence artifacts/live-tasks-fix-20261210/rc35/qualification-result.json.
+The requested Live + third-party task functional fixes can close in this qualified
+v1 scope; retained guards and broader release/endurance obligations remain explicit.
+
 ## rc.34 real Live and owned-task evidence; quoted-path follow-up · 10/12/2026
 
 Installed rc.34 from15efe091c39314d03cd8d2005e8a28a3ce7150ed, all520hashes verified;
