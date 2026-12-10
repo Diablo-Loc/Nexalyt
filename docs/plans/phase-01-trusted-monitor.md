@@ -1,5 +1,22 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Owner closed Advanced Optimization v1 · 10/12/2026
+
+Owner accepts the four-tab v1 closeout and requests moving to Diagnostics &
+Recommendations. Preserve checkpoint41dc72a and installedrc.36; no merge/push.
+Deferred verification checklist (not silently treated as passed):
+- [ ] Signed owned Store package removal on an installed build; no developer-mode
+      change or trusted-certificate installation without separate approval.
+- [ ] Owned service SCM Start/Stop/Restart/delayed-start/Pause/Continue/restore,
+      UAC cancellation and helper-exit verification on the installed build.
+- [ ] Explicitly consented live Gemini authentication/quota/network/error behavior.
+- [ ] Physical DPI/monitor/Windows-version matrix and sustained-use qualification.
+Task Run/Stop/Register/Delete/XML/ACL, service account/failure-action/trigger/ACL/
+remote editing, verified signers and per-service resource attribution remain
+possible future enhancements, not unfinished promises of the accepted v1.
+Next scope: audit and repair Diagnostics & Recommendations, preserving guards;
+no real Windows mutation, app uninstall, user-data deletion or Google send.
+
 ## Advanced Optimization: final four-tab v1 audit · 10/12/2026
 
 Owner requested final source/function/backend/UI/UX review before moving on. Reviewed
