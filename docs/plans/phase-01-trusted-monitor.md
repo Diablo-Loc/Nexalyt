@@ -1,5 +1,36 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Final uninstaller review — additional recovery limit found · 10/12/2026
+
+Conclusion supersedes the earlier supported-scope closeout recommendation: do not
+close yet until F1 is corrected and requalified. Installed rc.28/source3e84666 DLL
+hash still matches the qualified artifact. Fresh focused130/130 passed, zero skipped;
+prior full1657/1657 and owned installed MSI/2-file/4-directory recovery remain valid
+finite evidence, not coverage of every deeper directory shape. Current WPF fixture
+renders and bounds were reviewed; no computer use or new real uninstall occurred.
+
+F1/P1: Validate admits a directory receipt up to2800 serialized evidence characters,
+but RestoreDirectory embeds that whole receipt plus a new full directory identity
+in a journal entry limited to3000. An accepted receipt can therefore create its
+new recovery directory and then fail to publish the mapping. The new directory is
+retained; no overwrite/adoption is allowed, so later child/file recovery is blocked.
+Supplied identity metadata against installed DLL reproduced accepted2351-character
+receipt /3129-character mapping /JournalEntryLimit at depth9. This is a bounded
+serialization proof, not a new native deep-directory deletion or real-data effect.
+Earlier native-directory probe attempts failed opening their fresh fixture roots;
+those logs are preserved and not counted as an effect/roundtrip reproduction.
+
+Fix next: verify complete restore-mapping representability before any deletion,
+use a compact/versioned exact-receipt-bound mapping if needed, retain existing
+journal/identity/ACL guards and add deep parent/child/file roundtrip regressions.
+Then requalify the installed build before final closure. Evidence:
+artifacts/uninstaller-final-review-20261210/audit.json and map-quota-probe-4.log.
+
+Store actual removal remains explicitly deferred by owner. UI/UX useful refinements
+include batch restore for many receipts and clearer compact-frame full-path access;
+they do not justify broad guessed ownership, removing guards or claiming all-app
+Revo parity. Current iteration changed audit/docs only, not product source or install.
+
 ## Installed rc.28 owned qualification — supported uninstall scope verified · 10/12/2026
 
 Installed1.0.1-rc.28 from source3e846666cc283ffc7b6f86fc793bc36754995817,
