@@ -49,7 +49,10 @@ internal sealed record ServiceReceipt(int Version, ServiceItem Before, uint Afte
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int ProfileStep { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Label => $"{Before.Display} · {Operation switch { "Configure" => ServiceCatalog.Mode(Before.Start) + " → " + ServiceCatalog.Mode(After), "Delay" => After == 1 ? "Bật khởi động trễ" : "Tắt khởi động trễ", "Start" => "Khởi động", "Pause" => "Tạm dừng", "Continue" => "Tiếp tục", _ => "Dừng" }} · {At.ToLocalTime():dd/MM HH:mm:ss}";
+    public string Label => $"{Before.Display} · {Operation switch { "Configure" => ServiceCatalog.Mode(Before.Start) + " → " + ServiceCatalog.Mode(After), "Delay" => After == 1 ? "Bật khởi động trễ" : "Tắt khởi động trễ", "Start" => "Khởi động", "Pause" => "Tạm ngưng xử lý", "Continue" => "Tiếp tục xử lý", _ => "Dừng" }} · {At.ToLocalTime():dd/MM HH:mm:ss}";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string RestoreTarget => Operation == "Configure" ? Before.Mode : Operation == "Delay" ? Before.Delayed ? "bật khởi động trễ" : "tắt khởi động trễ" : Before.Status;
+
 
 }
 // Local SCM only: selected start type or confirmed Start/Stop. No create/delete/driver/security operation.

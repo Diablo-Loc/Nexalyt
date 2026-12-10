@@ -32,6 +32,7 @@ internal sealed class AdministrationAiPartialException(AdministrationAiAdvice[] 
 internal static class AdministrationGemini
 {
     internal const int BatchSize = 12;
+    internal const int MaximumTargets = 10000;
     private static readonly JsonSerializerOptions PreviewJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly System.Text.RegularExpressions.Regex SensitiveText = new(
         @"(?i)(?:[a-z]:\\|\\\\|https?://)\S+|\bS-1-\d+(?:-\d+)+\b|[\w.-]+\\[\w.-]+",
@@ -193,7 +194,7 @@ internal static class AdministrationGemini
         Func<string, string, string, CancellationToken, Task<string>> send, IProgress<(int Done, int Total)>? progress, CancellationToken token)
     {
         if (!consent) { throw new InvalidOperationException("Chưa đồng ý gửi phạm vi dữ liệu."); }
-        if (first.Snapshot.Targets.Length > 10000) { throw new IOException("Phạm vi quá lớn; lọc nhóm nhỏ hơn trước khi gửi."); }
+        if (first.Snapshot.Targets.Length > MaximumTargets) { throw new IOException("Phạm vi quá lớn; lọc nhóm nhỏ hơn trước khi gửi."); }
         var batches = wholeScope ? Enumerable.Range(0, first.Pages).Select(page => Batch(first.Snapshot, page)).ToArray() : [first];
         var pages = batches.Length; var result = new List<AdministrationAiAdvice>();
         for (var i = 0; i < pages; i++)
@@ -221,6 +222,7 @@ internal sealed partial class MaintenanceViewModel
                 .Concat(_tasks.Select((t, i) => new AdministrationAiTarget("t" + i, t.Name, null, t, t.Advice))).ToArray() : tasks
             ? (selectedOnly ? ScheduledSelected is { } t ? new[] { t } : [] : ScheduledRows).Select((t, i) => new AdministrationAiTarget("t" + i, t.Name, null, t, t.Advice)).ToArray()
             : (selectedOnly ? ServiceSelected is { } s ? new[] { s } : [] : Services).Select((s, i) => new AdministrationAiTarget("s" + i, s.Display, s, null, ServiceCatalog.Recommend(s, _administrationNeeds))).ToArray();
+        if (targets.Length > AdministrationGemini.MaximumTargets) { throw new IOException("Phạm vi vượt 10.000 mục; chọn mục hoặc lọc nhóm nhỏ hơn trước khi gửi."); }
         return new(Guid.NewGuid().ToString("N"), targets, all ? _tasksComplete && _serviceComplete : tasks ? _tasksComplete : _serviceComplete,
             machine ? $"Windows {Environment.OSVersion.Version}; {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}; {Environment.ProcessorCount} bộ xử lý logic. Không có số đo CPU/RAM theo từng mục." : "Không gửi thông tin máy.", needs);
     }
@@ -240,21 +242,26 @@ internal sealed partial class MaintenanceViewModel
         Func<string?, CancellationToken, AdministrationPage<ScheduledItem>> tasks, CancellationToken token)
     {
         if (!CanManage) { throw new IOException("Chờ thao tác hiện tại kết thúc."); }
-        await ReadServicePageCoreAsync(services, true, token);
+        void CheckInventoryBound(bool includeTasks)
+        {
+            if (_services.Length + (includeTasks ? _tasks.Length : 0) > AdministrationGemini.MaximumTargets)
+            { throw new IOException("Đã đạt phạm vi 10.000 mục cho trợ lý; giữ kết quả đã đọc. Chọn mục hoặc lọc nhóm nhỏ hơn. Chưa gửi Google."); }
+        }
+        await ReadServicePageCoreAsync(services, true, token); CheckInventoryBound(false);
         for (var page = 1; _servicesFresh && !_serviceComplete; page++)
         {
             token.ThrowIfCancellationRequested(); var before = _serviceCursor;
             if (page >= 256) { throw new IOException("Kiểm kê còn phần chưa đọc; đã đạt giới hạn lượt, không coi là toàn bộ máy."); }
-            await ReadServicePageCoreAsync(services, false, token);
+            await ReadServicePageCoreAsync(services, false, token); CheckInventoryBound(false);
             if (_servicesFresh && !_serviceComplete && _serviceCursor == before) { throw new IOException("Kiểm kê dịch vụ không tiến thêm; giữ kết quả một phần."); }
         }
         token.ThrowIfCancellationRequested(); if (!_servicesFresh) { throw new IOException("Chưa đọc đủ nguồn dịch vụ."); }
-        await ReadTaskPageCoreAsync(tasks, true, token);
+        await ReadTaskPageCoreAsync(tasks, true, token); CheckInventoryBound(true);
         for (var page = 1; _tasksFresh && !_tasksComplete; page++)
         {
             token.ThrowIfCancellationRequested(); var before = _taskCursor;
             if (page >= 256) { throw new IOException("Kiểm kê tác vụ còn phần chưa đọc; đã đạt giới hạn lượt."); }
-            await ReadTaskPageCoreAsync(tasks, false, token);
+            await ReadTaskPageCoreAsync(tasks, false, token); CheckInventoryBound(true);
             if (_tasksFresh && !_tasksComplete && _taskCursor == before) { throw new IOException("Kiểm kê tác vụ không tiến thêm; giữ kết quả một phần."); }
         }
         token.ThrowIfCancellationRequested(); if (!_tasksFresh) { throw new IOException("Chưa đọc đủ nguồn tác vụ."); }

@@ -6,7 +6,7 @@ namespace Nexalyt.Desktop;
 internal sealed record ServiceModeChoice(string Label, uint Value, bool Delayed = false);
 internal sealed partial class MaintenanceViewModel
 {
-    private IReadOnlyList<ServiceItem> _services = [];
+    private ServiceItem[] _services = [];
     private bool _servicesFresh, _autorunsFresh;
     private AutorunItem[] _autoruns = [];
     private string _serviceSearch = "", _autorunSearch = "", _serviceProfile = "Cân bằng";
@@ -17,7 +17,8 @@ internal sealed partial class MaintenanceViewModel
     public bool CanContinueServices => CanManage && _servicesFresh && !_serviceComplete;
     private string _serviceFilter = "Tất cả";
     public IReadOnlyList<string> AdministrationFilters { get; } = ["Tất cả", "Có thể thao tác", "Đang chạy / bật", "Đã dừng / tắt", "Chưa đọc đủ", "Được bảo vệ"];
-    public string ServiceFilter { get => _serviceFilter; set { if (_serviceFilter == value || !AdministrationFilters.Contains(value)) { return; } _serviceFilter = value; Changed(); Changed(nameof(Services)); if (!_busy && _serviceSelected is { } selected && !Services.Contains(selected)) { ServiceSelected = null; } } }
+    public IReadOnlyList<string> ServiceFilters { get; } = ["Tất cả", "Có thể thao tác", "Đang chạy / bật", "Đã dừng / tắt", "Tạm dừng", "Đang chuyển trạng thái", "Chưa đọc đủ", "Được bảo vệ"];
+    public string ServiceFilter { get => _serviceFilter; set { if (_serviceFilter == value || !ServiceFilters.Contains(value)) { return; } _serviceFilter = value; Changed(); Changed(nameof(Services)); if (!_busy && _serviceSelected is { } selected && !Services.Contains(selected)) { ServiceSelected = null; } } }
     private AdministrationNeeds _administrationNeeds = new();
     public bool AutomaticApplicationUpdates { get => _administrationNeeds.AutomaticApplicationUpdates; set { if (AutomaticApplicationUpdates == value) { return; } _administrationNeeds = new(value); Changed(); Changed(nameof(ServiceAdvice)); } }
     public string ServiceCapability => !_servicesFresh ? "Dữ liệu cũ · tải lại" : ServiceSelected?.Capability ?? "Chọn dịch vụ";
@@ -32,7 +33,15 @@ internal sealed partial class MaintenanceViewModel
     public ServiceModeChoice ServiceMode { get => _serviceMode; set { if (_busy || _serviceMode == value) { return; } _serviceMode = value; Changed(); ServiceNotify(); } }
     public string ServiceSearch { get => _serviceSearch; set { _serviceSearch = value; Changed(); Changed(nameof(Services)); if (!_busy && _serviceSelected is { } selected && !Services.Contains(selected)) { ServiceSelected = null; } } }
     public string AutorunSearch { get => _autorunSearch; set { _autorunSearch = value; Changed(); Changed(nameof(Autoruns)); } }
-    public IReadOnlyList<ServiceItem> Services => _services.Where(s => (s.Name + " " + s.Display + " " + s.Publisher).Contains(_serviceSearch, StringComparison.OrdinalIgnoreCase) && AdministrationFilterMatches(ServiceFilter, s.CanChange, s.State == 4, s.Limit.Length > 0)).ToArray();
+    public IReadOnlyList<ServiceItem> Services => _services.Where(s => (s.Name + " " + s.Display + " " + s.Publisher).Contains(_serviceSearch, StringComparison.OrdinalIgnoreCase) && ServiceFilterMatches(ServiceFilter, s)).ToArray();
+    internal static bool ServiceFilterMatches(string filter, ServiceItem item) => filter switch
+    {
+        "Đang chạy / bật" => item.State == 4 && item.Limit.Length == 0,
+        "Đã dừng / tắt" => item.State == 1 && item.Limit.Length == 0,
+        "Tạm dừng" => item.State == 7 && item.Limit.Length == 0,
+        "Đang chuyển trạng thái" => item.State is 2 or 3 or 5 or 6 && item.Limit.Length == 0,
+        _ => AdministrationFilterMatches(filter, item.CanChange, item.State == 4, item.Limit.Length > 0)
+    };
     internal static bool AdministrationFilterMatches(string filter, bool supported, bool active, bool unread) => filter switch
     { "Có thể thao tác" => supported, "Đang chạy / bật" => active, "Đã dừng / tắt" => !active && !unread, "Chưa đọc đủ" => unread, "Được bảo vệ" => !supported && !unread, _ => true };
     public IReadOnlyList<AutorunItem> Autoruns => _autoruns.Where(s => (s.Name + " " + s.Source + " " + s.Command).Contains(_autorunSearch, StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -49,6 +58,9 @@ internal sealed partial class MaintenanceViewModel
     public bool CanServiceStop => CanOperateService && ServiceSelected is { State: 4 } s && (s.Controls & 1) != 0;
     public bool CanServicePause => CanOperateService && ServiceSelected is { State: 4 } s && (s.Controls & 2) != 0;
     public bool CanServiceContinue => CanOperateService && ServiceSelected is { State: 7 } s && (s.Controls & 2) != 0;
+    public bool ShowServicePause => ServiceSelected is { CanChange: true, State: 4 } s && (s.Controls & 2) != 0;
+    public bool ShowServiceContinue => ServiceSelected is { CanChange: true, State: 7 } s && (s.Controls & 2) != 0;
+    public string ServiceConfigurationHint => ServiceConfigureReason.Length > 0 ? ServiceConfigureReason : CanServiceChange ? "Xem trước kiểu khởi động mới; chưa thay đổi Windows." : "Đang giữ kiểu khởi động hiện tại. Chọn kiểu khác để xem trước.";
     public bool CanServiceRestart => CanServiceStop && ServiceSelected!.Start != 4;
     public string ServiceRuntimeReason => ServiceConfigureReason.Length > 0 ? ServiceConfigureReason : ServiceSelected is { State: 7 } ? "Đang tạm dừng: chọn Tiếp tục trước khi dừng hoặc khởi động lại." : ServiceSelected is { Start: 4 } ? "Đã vô hiệu hóa: đổi kiểu khởi động trước khi chạy." : "Chỉ hiện thao tác dịch vụ hỗ trợ. Có xem trước, xác nhận và kiểm tra lại trạng thái.";
     public bool CanAutorunChange => CanManage && _autorunsFresh && _journalAvailable && AutorunSelected is { Supported.CanToggle: true } autorun && _autoruns.Contains(autorun);
@@ -60,7 +72,7 @@ internal sealed partial class MaintenanceViewModel
     public bool CanServiceRestore => CanManage && _servicesFresh && _journalAvailable && ServiceRecovery is { } recovery && _serviceRecoveries.Contains(recovery) && _services.Any(row => ServiceCatalog.CanRestore(row, recovery));
     private void ServiceNotify()
     {
-        foreach (var name in new[] { nameof(ServiceStatus), nameof(AutorunStatus), nameof(ServiceSelected), nameof(AutorunSelected), nameof(ServiceDetails), nameof(AutorunDetails), nameof(ServiceProfileNote), nameof(CanServiceChange), nameof(CanServiceStart), nameof(CanServiceStop), nameof(CanServicePause), nameof(CanServiceContinue), nameof(CanServiceRestart), nameof(ServiceRuntimeReason), nameof(CanServiceRestore), nameof(CanAutorunChange), nameof(CanAutorunRestore), nameof(ServiceRecoveries), nameof(ServiceRecovery) }) { Changed(name); }
+        foreach (var name in new[] { nameof(ServiceStatus), nameof(AutorunStatus), nameof(ServiceSelected), nameof(AutorunSelected), nameof(ServiceDetails), nameof(AutorunDetails), nameof(ServiceProfileNote), nameof(CanServiceChange), nameof(CanServiceStart), nameof(CanServiceStop), nameof(CanServicePause), nameof(CanServiceContinue), nameof(CanServiceRestart), nameof(ShowServicePause), nameof(ShowServiceContinue), nameof(ServiceConfigurationHint), nameof(ServiceRuntimeReason), nameof(CanServiceRestore), nameof(CanAutorunChange), nameof(CanAutorunRestore), nameof(ServiceRecoveries), nameof(ServiceRecovery) }) { Changed(name); }
         ProfileNotify();
         foreach (var name in new[] { nameof(CanContinueServices), nameof(ServiceCapability), nameof(ServiceAdvice), nameof(ServiceConfigureReason) }) { Changed(name); }
         Changed(nameof(CanServiceConfigure));
@@ -89,6 +101,7 @@ internal sealed partial class MaintenanceViewModel
             stop.Token.ThrowIfCancellationRequested();
             _services = MergeServicePage(reset ? [] : _services, page.Items); _serviceCursor = page.Cursor; _serviceComplete = page.Complete;
             _servicesFresh = true; _serviceSelected = Services.FirstOrDefault(s => s.Name == selected?.Name && s.Fingerprint == selected.Fingerprint);
+            if (_serviceSelected is { } current) { _serviceMode = ServiceModes.FirstOrDefault(m => m.Value == current.Start && (current.Start != 2 || m.Delayed == current.Delayed)) ?? _serviceMode; Changed(nameof(ServiceMode)); }
             Changed(nameof(Services)); ServiceStatus = $"{_services.Count(s => s.Type != 0)} dịch vụ · {_services.Count(s => s.Limit.Length > 0)} nguồn chưa đọc đủ. " + (page.Complete ? "Đã hết danh sách kiểm kê." : "Còn nguồn chưa đọc · có thể quét tiếp.") + " Không đổi Windows.";
         }
         catch (OperationCanceledException) { ServiceStatus = "Đã hủy kiểm kê; dữ liệu cũ chỉ để xem. Tải lại trước khi thay đổi."; }

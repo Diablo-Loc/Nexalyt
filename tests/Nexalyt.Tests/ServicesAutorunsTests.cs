@@ -56,6 +56,49 @@ public sealed class ServicesAutorunsTests
         model.TaskSearch = "Owned09999"; Assert.AreEqual(1, model.ScheduledRows.Count);
     }
     [STATestMethod]
+    public void ServiceRefreshResetsStartupChoiceAndFiltersStableStatesExactly()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        var item = Owned with { Start = 2, State = 4, Controls = 3 };
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => [item])); model.ServiceSelected = item;
+        model.ServiceMode = model.ServiceModes.Single(m => m.Value == 4);
+        var changed = item with { Start = 3 };
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => [changed]));
+        Assert.AreEqual(changed, model.ServiceSelected); Assert.AreEqual(3u, model.ServiceMode.Value); Assert.IsFalse(model.CanServiceChange);
+        foreach (var state in new uint[] { 1, 2, 3, 4, 5, 6, 7 })
+        {
+            var row = item with { State = state };
+            Assert.AreEqual(state == 1, MaintenanceViewModel.ServiceFilterMatches("Đã dừng / tắt", row));
+            Assert.AreEqual(state == 4, MaintenanceViewModel.ServiceFilterMatches("Đang chạy / bật", row));
+            Assert.AreEqual(state == 7, MaintenanceViewModel.ServiceFilterMatches("Tạm dừng", row));
+            Assert.AreEqual(state is 2 or 3 or 5 or 6, MaintenanceViewModel.ServiceFilterMatches("Đang chuyển trạng thái", row));
+        }
+    }
+    [STATestMethod]
+    public void PauseAndResumeAreVisibleOnlyWhenSupportedAndApplicable()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        var item = Owned with { State = 4, Controls = 3 };
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => [item, item with { Name = "NoPause", Controls = 1 }, item with { Name = "Paused", State = 7 }, item with { Name = "Stopped", State = 1, Controls = 0 }]));
+        var view = new ServicesAutorunsView(model); var frame = new System.Windows.Size(1100, 700);
+        var pause = (System.Windows.Controls.Button)view.FindName("ServicePauseButton"); var resume = (System.Windows.Controls.Button)view.FindName("ServiceContinueButton");
+        foreach (var row in model.Services)
+        {
+            model.ServiceSelected = row; view.Measure(frame); view.Arrange(new System.Windows.Rect(frame)); view.UpdateLayout();
+            Assert.AreEqual(row.State == 4 && (row.Controls & 2) != 0, pause.Visibility == System.Windows.Visibility.Visible);
+            Assert.AreEqual(row.State == 7 && (row.Controls & 2) != 0, resume.Visibility == System.Windows.Visibility.Visible);
+            Assert.IsFalse(pause.Visibility == System.Windows.Visibility.Visible && resume.Visibility == System.Windows.Visibility.Visible);
+        }
+        Assert.AreEqual("Đang chạy", new ServiceReceipt(1, item, 1, DateTimeOffset.UtcNow) { Operation = "Stop" }.RestoreTarget);
+        Assert.AreEqual("Tạm dừng", new ServiceReceipt(1, item with { State = 7 }, 4, DateTimeOffset.UtcNow) { Operation = "Continue" }.RestoreTarget);
+    }
+    [TestMethod]
+    public void MalformedServiceProfilesFailWithControlledValidationError()
+    {
+        foreach (var json in new[] { "{}", "{\"Version\":1,\"Profile\":\"Gaming\",\"Entries\":null}", "{\"Version\":1,\"Profile\":\"Gaming\",\"Entries\":[null]}", "{\"Version\":1,\"Profile\":\"Gaming\",\"Entries\":[{}]}" })
+        { var profile = System.Text.Json.JsonSerializer.Deserialize<ServiceProfileSettings>(json)!; Assert.Throws<IOException>(() => ServiceProfilePlans.Validate(profile)); }
+    }
+    [STATestMethod]
     public void ConfigurationPlanUsesFreshRowsAndReportsPartialFailureWithoutContinuing()
     {
         using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();

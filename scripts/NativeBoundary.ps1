@@ -117,10 +117,10 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'CA75ECFC026166EFD6465913CCDBCD455A44D4DB9896E5192B25494597FD0D5F'
         'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'D272C75E3133CF36D1D149DE7FCCF00295E817232DB51228616F370DC5511D07'
-        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '571B7B92B419D76A81E0C7AD082537C75C12B0AF5521E98822066EF41AA7160C'
+        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '117F4EE57DF15927CE3266A76758FB91359DFD4BFFC33FBFA332F52A7D408777'
         'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '5D8952270367FEE8F56F0A912E0AABEA45490713CF4E8BDA96375CF023DE8B98'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
-        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '8B4251AE682B18D94B19CA7B844F176E6DDBBAD783218ABE7A75FD15CAC559D6'
+        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = 'CA9D864684D8EBE1F047BBDB1709E95011DE20C475AA1FB9B79843F5A80215D0'
     }
     if ($servicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -325,9 +325,9 @@ function Assert-NexalytNativeSource {
     # Strict JSON mapping, bounded RAM chat, paragraph reply, clarification scoped to one row, stale-row refusal.
     # Existing Google transport only; no actual key/data request was exercised.
     $administrationAdvicePins = @{
-        'src/Nexalyt.Desktop/AdministrationGemini.cs' = '8921C5893547E3998148A3E34E53C912175EA250CDACFB96A52412F7BD830465'
+        'src/Nexalyt.Desktop/AdministrationGemini.cs' = '1C4CFADB5FCD9B1BE4D65182910980BF19F39D6E2D8B17F58AA03FB1A7445B5B'
         'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = '68DF6CDE10A74C2BF3C75774B6F4CCD621211016E211DB0D31D88FA8871BCDF0'
-        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '3EBA2E5828B5BC906D99698CACBD65DE423C001483B7B3AE2F2FC6BF8C8EC3CE'
+        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '8A19977D6678494B10E46FC04C0A118B49FC28EC800E605E3C3EB09753100F5C'
     }
     if ($administrationAdvicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")

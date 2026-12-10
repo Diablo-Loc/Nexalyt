@@ -6,7 +6,7 @@ namespace Nexalyt.Desktop;
 
 internal sealed partial class MaintenanceViewModel
 {
-    private IReadOnlyList<ScheduledItem> _tasks = [];
+    private ScheduledItem[] _tasks = [];
     private bool _tasksFresh;
     private string? _taskCursor;
     private bool _tasksComplete;

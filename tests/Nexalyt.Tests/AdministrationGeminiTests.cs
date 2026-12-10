@@ -18,6 +18,20 @@ public sealed class AdministrationGeminiTests
     {
         review = batch.Snapshot.Review, reply = "Tôi cần biết tính năng bạn đang dùng trước khi đề xuất.", items = batch.Targets.Select(t => new { id = t.Id, decision, risk, reason = "Cần xác định nhu cầu.", impact = "Có thể ảnh hưởng tính năng ứng dụng.", question = "" })
     }, PlainJson);
+    [STATestMethod]
+    public void AssistantInventoryBoundStopsContinuationBeforeRetainingAnUnboundedCatalog()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        var pages = 0; var taskReads = 0;
+        var work = model.ReadAllAdministrationCoreAsync((_, _) =>
+        {
+            var page = pages++; return new(Enumerable.Range(page * 1500, 1500).Select(i => Service("Bound" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray(), "page" + pages.ToString(System.Globalization.CultureInfo.InvariantCulture), false);
+        }, (_, _) => { taskReads++; return new([], null, true); }, CancellationToken.None);
+        Assert.Throws<IOException>(() => ProductExperienceTests.PumpFixtureTask(work));
+        Assert.AreEqual(7, pages); Assert.AreEqual(0, taskReads); Assert.IsFalse(model.AdministrationInventoryComplete);
+        Assert.Throws<IOException>(() => model.CaptureAdministrationAi(false, false, false));
+        model.ServiceSearch = "Bound1"; var snapshot = model.CaptureAdministrationAi(false, false, false); Assert.IsTrue(snapshot.Targets.Length < AdministrationGemini.MaximumTargets);
+    }
     [TestMethod]
     public void ProjectionOmitsPrivateExecutableAccountsArgumentsAndTaskDefinition()
     {

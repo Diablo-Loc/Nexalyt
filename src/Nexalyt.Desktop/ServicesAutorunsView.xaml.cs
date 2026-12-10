@@ -134,7 +134,7 @@ public partial class ServicesAutorunsView : UserControl
     private async void RestoreService(object sender, RoutedEventArgs e)
     {
         var receipt = _model.ServiceRecovery; if (receipt is null) { return; }
-        if (Confirm(receipt.Label + "\n\nKhôi phục về " + ServiceCatalog.Mode(receipt.Before.Start) + ". Chỉ ghi khi cấu hình và định danh còn khớp; không ghi đè chỉnh sửa mới. Cần UAC. Với Start/Stop, khôi phục yêu cầu dịch vụ trở về trạng thái trước đó; không hoàn tác công việc đã chạy.", "Xem trước khôi phục dịch vụ")) { await _model.ChangeServiceAsync(receipt, true); }
+        if (Confirm(receipt.Label + "\n\nKhôi phục về " + receipt.RestoreTarget + ". Chỉ ghi khi cấu hình và định danh còn khớp; không ghi đè chỉnh sửa mới. Cần UAC. Với Start/Stop, khôi phục yêu cầu dịch vụ trở về trạng thái trước đó; không hoàn tác công việc đã chạy.", "Xem trước khôi phục dịch vụ")) { await _model.ChangeServiceAsync(receipt, true); }
     }
     private void OpenStartup(object sender, RoutedEventArgs e)
     { if (_model.CanManage && Window.GetWindow(this) is MainWindow main) { main.OpenMaintenanceApplications(false); } }
@@ -143,8 +143,9 @@ public partial class ServicesAutorunsView : UserControl
         if (_stacked)
         {
             var menu = new ContextMenu { PlacementTarget = ServiceRunButton, DataContext = _model };
-            foreach (var option in new[] { ("Chạy…", "Start", nameof(MaintenanceViewModel.CanServiceStart)), ("Dừng…", "Stop", nameof(MaintenanceViewModel.CanServiceStop)), ("Khởi động lại…", "Restart", nameof(MaintenanceViewModel.CanServiceRestart)), ("Tạm dừng…", "Pause", nameof(MaintenanceViewModel.CanServicePause)), ("Tiếp tục…", "Continue", nameof(MaintenanceViewModel.CanServiceContinue)) })
+            foreach (var option in new[] { ("Chạy…", "Start", nameof(MaintenanceViewModel.CanServiceStart)), ("Dừng…", "Stop", nameof(MaintenanceViewModel.CanServiceStop)), ("Khởi động lại…", "Restart", nameof(MaintenanceViewModel.CanServiceRestart)), ("Tạm ngưng xử lý…", "Pause", nameof(MaintenanceViewModel.CanServicePause)), ("Tiếp tục xử lý…", "Continue", nameof(MaintenanceViewModel.CanServiceContinue)) })
             {
+                if (option.Item2 == "Pause" && !_model.ShowServicePause || option.Item2 == "Continue" && !_model.ShowServiceContinue) { continue; }
                 var item = new MenuItem { Header = option.Item1 }; item.SetBinding(IsEnabledProperty, new Binding(option.Item3));
                 item.Click += async (_, _) => { if (option.Item2 == "Restart") { RestartService(this, new RoutedEventArgs()); } else { await ControlService(option.Item2); } }; menu.Items.Add(item);
             }
@@ -163,7 +164,15 @@ public partial class ServicesAutorunsView : UserControl
     private async Task ControlService(string operation)
     {
         var r = _model.PreviewService(operation); if (r is null) { return; }
-        if (Confirm(r.Label + "\n\n" + _model.ServiceDetails + "\n\nStart sẽ chạy mã dịch vụ theo tài khoản Windows đã cấu hình. Stop chỉ gửi yêu cầu dừng, không kill tiến trình. Phải xử lý phụ thuộc trước; không tác động dây chuyền. Trigger/ứng dụng có thể chạy lại dịch vụ. Khôi phục trạng thái không hoàn tác công việc đã thực hiện.", "Xem trước " + operation)) { await _model.ChangeServiceAsync(r, false); }
+        var name = operation switch { "Start" => "Chạy dịch vụ", "Stop" => "Dừng dịch vụ", "Pause" => "Tạm ngưng xử lý", _ => "Tiếp tục xử lý" };
+        var impact = operation switch
+        {
+            "Start" => "Chạy mã dịch vụ theo tài khoản đã cấu hình. Chức năng và tác vụ nền có thể bắt đầu hoạt động.",
+            "Stop" => "Gửi yêu cầu dừng hẳn dịch vụ. Chức năng liên quan có thể gián đoạn; không cưỡng bức tiến trình.",
+            "Pause" => "Yêu cầu dịch vụ tạm ngưng xử lý. Có thể tiếp tục sau; không đồng nghĩa giải phóng RAM.",
+            _ => "Tiếp tục dịch vụ đang tạm ngưng xử lý. Không khởi động dịch vụ đã dừng."
+        };
+        if (Confirm(r.Label + "\n\n" + _model.ServiceDetails + "\n\n" + impact + "\nKhông tác động dây chuyền. Trigger/ứng dụng có thể chạy lại dịch vụ. Khôi phục trạng thái không hoàn tác công việc đã thực hiện.", name)) { await _model.ChangeServiceAsync(r, false); }
     }
     private async void ReadTasks(object sender, RoutedEventArgs e) => await _model.ReadTasksAsync();
     private async void ToggleTask(object sender, RoutedEventArgs e)

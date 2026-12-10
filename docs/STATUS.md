@@ -1,5 +1,49 @@
 # Nexalyt status
 
+## Services & Tasks final audit and clearer controls · 10/12/2026
+
+Owner requested fixing confusing Stop/Pause controls and auditing the complete
+Services & Tasks source/backend/UI, with an honest closeout recommendation.
+Primary actions remain Start/Stop/Restart. Pause/Continue are now conditional on
+accepted control support and applicable current state, named processing pause/
+resume, and never shown together. Removed the generic footer; unchanged startup
+preview has a specific hint. Narrow-frame menus follow the same visibility rule.
+
+Additional audit fixes: stopped filter no longer includes paused/pending services;
+separate paused/pending filters added. Fresh inventory resets the chosen startup
+mode to the newly read configuration. Restore confirmation names the actual
+runtime/configuration target. Null/malformed profile fields fail with a controlled
+validation error. The existing10000-target Gemini boundary now stops full
+inventory growth and capture before sending, preserving read results and the
+option to filter/select a smaller scope. No new native import, dependency or
+system-mutation scope. Private service/task arrays follow analyzer guidance.
+
+Qualification: Release build0warnings/errors, focused62/62, full1706/1706,
+website21 and packaging27 passed. Source/archive boundary remains exact469files.
+Original build-analyzer failure and evidence preserved under
+artifacts/services-final-audit-20261210 (audit.json, focused-1.trx, full.trx,
+full-gate.log). Rendered approved-theme supplied10000-row layouts inspected at
+425x317 and1100x700; fixture checks also cover680x480/1440x900 and virtualization.
+
+Closeout: code and supplied-fixture functionality verified; not100percent real
+Windows/runtime/performance qualification. Windows/security/driver/shared-process
+guards remain. Paused service must Continue before Stop/Restart; running/pending
+task mutation remains guarded. Tasks support selected Enabled toggle/restore,
+not Run/Stop/Register/Delete or XML editing. Profiles are explicit user recipes
+max12, not universal optimization presets; delayed BOOL differences use the
+individual service preview. Account/password/failure-actions/ACL/trigger editing
+and remote administration are outside current scope. Publisher metadata is not
+verified Authenticode, and there is no measured per-service resource attribution.
+
+Priority follow-up: exact installed-build owned service/task qualification for
+start/stop/restart/delay/pause/resume/restore,UAC cancellation/helper exit; then
+verified executable signer/identity and evidence-based resource attribution with
+before/after measurement. No FPS/RAM guarantee, blanket disable list or AI auto
+apply. Real Google auth/quota/error handling, all-DPI/endurance and serviced-Windows
+compatibility remain unqualified. No service/task Windows change or Google
+request performed by this audit. Installed update/observation recorded separately.
+
+
 ## Installed Services chat and controls · rc.32 · 10/12/2026
 
 Installed1.0.1-rc.32 from clean source541ed4ff1e3c467c30b3c70f1b2b34bac862bf92.

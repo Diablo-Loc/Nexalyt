@@ -16,7 +16,7 @@ internal static class ServiceProfilePlans
     private static string Action(string profile) => "Services · Profile · " + profile;
     internal static void Validate(ServiceProfileSettings settings)
     {
-        if (settings.Version != 1 || settings.Sequence < 0 || !Known(settings.Profile) || settings.Entries.Length > 12 ||
+        if (settings is null || settings.Entries is null || settings.Entries.Any(e => e is null || e.Name is null || e.Definition is null || e.Operation is null) || settings.Version != 1 || settings.Sequence < 0 || !Known(settings.Profile) || settings.Entries.Length > 12 ||
             settings.Entries.Select(e => e.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != settings.Entries.Length ||
             settings.Entries.Any(e => !ServiceCatalog.ValidName(e.Name) || e.Definition.Length != 64 || !e.Definition.All(char.IsAsciiHexDigit) ||
                 e.Operation is not ("Configure" or "Stop") || e.Target is < 2 or > 4) || JsonSerializer.Serialize(settings).Length > 2800)
