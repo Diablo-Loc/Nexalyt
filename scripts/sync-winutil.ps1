@@ -18,11 +18,11 @@ $changes = [ordered]@{
     [switch]$Offline'
     'function Test-WinUtilOwnsFileProcess {' = $adapter + 'function Test-WinUtilOwnsFileProcess {'
     '$sync.version = "26.11.13"' = '$sync.version = "26.11.13"
-$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection }
+$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection; Language = $global:NexalytUiLanguage }
 $sync.NexalytControlPipe = $global:NexalytControlPipe'
     '    $buildClock = [System.Diagnostics.Stopwatch]::StartNew()' = '    Initialize-NexalytUiThread
     $buildClock = [System.Diagnostics.Stopwatch]::StartNew()'
-    '    [xml]$XAML = $inputXML' = '    [xml]$XAML = ConvertTo-NexalytWinUtilXaml $inputXML'
+    '    [xml]$XAML = $inputXML' = '    [xml]$XAML = ConvertTo-NexalytWinUtilXaml $inputXML -Language $sync.NexalytHost.Language'
     '        $sync["Form"].DragMove()' = '        Invoke-NexalytDragMove'
     '    $sync["Form"].ShowDialog() | Out-Null' = '    Initialize-NexalytEmbedding
     $sync["Form"].ShowDialog() | Out-Null'

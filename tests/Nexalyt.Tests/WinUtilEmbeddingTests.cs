@@ -12,6 +12,45 @@ public sealed class WinUtilEmbeddingTests
 {
     private static string DirectoryPath => Path.Combine(ConfigurationValidationTests.FindRoot(), "src", "Nexalyt.Desktop", "ThirdParty", "WinUtil");
 
+    [TestMethod]
+    public void SessionStatusRejectsForeignLogPathsAndOversizedOrMalformedFrames()
+    {
+        static byte[] Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
+        var state = WinUtilLaunchTransport.DecodeStatus(Bytes("""{"Version":1,"ActiveJob":"Owned job","Queued":2,"LogName":"winutil_owned.log"}"""));
+        Assert.AreEqual("Owned job", state.ActiveJob); Assert.AreEqual(2, state.Queued);
+        StringAssert.Contains(WinUtilEmbeddedView.DescribeSession(state), "Owned job");
+        StringAssert.Contains(WinUtilEmbeddedView.DescribeSession(state), "2");
+        foreach (var name in new[] { "../winutil_other.log", @"C:\winutil_other.log", "winutil_other.log:stream", "other.log", @"folder\winutil_other.log" })
+        {
+            var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(state with { LogName = name });
+            Assert.Throws<InvalidDataException>(() => WinUtilLaunchTransport.DecodeStatus(bytes));
+        }
+        Assert.Throws<InvalidDataException>(() => WinUtilLaunchTransport.DecodeStatus(new byte[4097]));
+        Assert.Throws<InvalidDataException>(() => WinUtilLaunchTransport.DecodeStatus(Bytes("{}")));
+        Assert.Throws<InvalidDataException>(() => WinUtilLaunchTransport.DecodeStatus(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(state with { Queued = -1 })));
+    }
+
+    [TestMethod]
+    public void SessionLogReadsOnlyNamedSessionAndItsBoundedUtf8Tail()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "winutil_other.log"), "OTHER SESSION MUST NOT APPEAR");
+            var path = Path.Combine(root, "winutil_owned.log");
+            File.WriteAllText(path, "old prefix\n" + new string('x', 400000) + "\nKết thúc phiên thử riêng\n", System.Text.Encoding.UTF8);
+            var result = WinUtilEmbeddedView.ReadSessionLog(root, "winutil_owned.log");
+            StringAssert.Contains(result, "Kết thúc phiên thử riêng");
+            Assert.IsFalse(result.Contains("OTHER SESSION", StringComparison.Ordinal));
+            Assert.IsFalse(result.Contains("old prefix", StringComparison.Ordinal));
+            Assert.IsTrue(result.Length < 132000);
+            var missing = WinUtilEmbeddedView.ReadSessionLog(root, null);
+            Assert.IsFalse(missing.Contains("OTHER SESSION", StringComparison.Ordinal));
+            Assert.Throws<FileNotFoundException>(() => WinUtilEmbeddedView.ReadSessionLog(root, "winutil_missing.log"));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
     [STATestMethod]
     public void RestoredShellSeparatesFooterFromNavigationAndKeepsWinUtilHeaderCompact()
     {
@@ -53,10 +92,10 @@ public sealed class WinUtilEmbeddingTests
         hosted = hosted.Replace(adapter, "", StringComparison.Ordinal)
             .Replace("\n$sync.NexalytControlPipe = $global:NexalytControlPipe", "", StringComparison.Ordinal)
             .Replace("    [int]$NexalytParentId,\n    [long]$NexalytParentTicks,\n    [long]$NexalytParentHandle,\n    [ValidateRange(0,5)][int]$NexalytSection = 0,\n", "", StringComparison.Ordinal)
-            .Replace("\n$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection }", "", StringComparison.Ordinal)
+            .Replace("\n$sync.NexalytHost = @{ Id = $NexalytParentId; Ticks = $NexalytParentTicks; Handle = $NexalytParentHandle; Section = $NexalytSection; Language = $global:NexalytUiLanguage }", "", StringComparison.Ordinal)
             .Replace("    Initialize-NexalytEmbedding\n", "", StringComparison.Ordinal)
             .Replace("    Initialize-NexalytUiThread\n", "", StringComparison.Ordinal)
-            .Replace("    [xml]$XAML = ConvertTo-NexalytWinUtilXaml $inputXML", "    [xml]$XAML = $inputXML", StringComparison.Ordinal)
+            .Replace("    [xml]$XAML = ConvertTo-NexalytWinUtilXaml $inputXML -Language $sync.NexalytHost.Language", "    [xml]$XAML = $inputXML", StringComparison.Ordinal)
             .Replace("        Invoke-NexalytDragMove", "        $sync[\"Form\"].DragMove()", StringComparison.Ordinal);
         Assert.AreEqual(upstream, hosted, "Every original UI, function, catalog, preset and asset must remain intact.");
     }
@@ -152,6 +191,33 @@ public sealed class WinUtilEmbeddingTests
         Assert.AreEqual(0, child.ExitCode, await errors); await output;
     }
 
+    [TestMethod]
+    public async Task CancelledStatusWaitDrainsItsFrameBeforeTheNextCloseReply()
+    {
+        var payload = """
+            param($NexalytParentId,$NexalytParentTicks,$NexalytParentHandle,$NexalytSection)
+            $p=$global:NexalytControlPipe
+            if($p.ReadByte() -ne 3){throw 'Status expected'}
+            Start-Sleep -Milliseconds 250
+            $b=[Text.Encoding]::UTF8.GetBytes('{"Version":1,"ActiveJob":"owned","Queued":1,"LogName":"winutil_owned.log"}')
+            $n=[BitConverter]::GetBytes([int]$b.Length);$p.Write($n,0,4);$p.Write($b,0,$b.Length);$p.Flush()
+            if($p.ReadByte() -ne 2){throw 'Stop expected'}
+            $p.WriteByte(1);$p.Flush()
+            """;
+        var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var name = Guid.NewGuid().ToString("N"); using var pipe = WinUtilLaunchTransport.CreatePipe(name);
+        var loader = WinUtilLaunchTransport.Loader(name, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), 123, self.Id, self.StartTime.ToUniversalTime().Ticks, 0);
+        using var child = System.Diagnostics.Process.Start(WinUtilLaunchTransport.StartInfo(loader, elevated: false))!;
+        var output = child.StandardOutput.ReadToEndAsync(); var errors = child.StandardError.ReadToEndAsync();
+        await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
+        using var cancel = new CancellationTokenSource(50);
+        Assert.IsNull(await WinUtilLaunchTransport.ReadStatusAsync(pipe, cancel.Token));
+        Assert.AreEqual(1, await WinUtilLaunchTransport.RequestCloseAsync(pipe, true, CancellationToken.None));
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(0, child.ExitCode, await errors); await output;
+    }
+
     [STATestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -225,6 +291,8 @@ public sealed class WinUtilEmbeddingTests
         var run = model.RunEmbeddedWinUtilAsync(async () =>
         {
             await WinUtilLaunchTransport.SendAsync(pipe, child, bytes);
+            var state = await WinUtilLaunchTransport.ReadStatusAsync(pipe, CancellationToken.None);
+            Assert.IsNotNull(state); Assert.AreEqual(1, state.Version); Assert.AreEqual("", state.LogName);
             model.WinUtilCloseRequest = (stop, token) => WinUtilLaunchTransport.RequestCloseAsync(pipe, stop, token);
             try { await child.WaitForExitAsync(); }
             finally { model.WinUtilCloseRequest = null; }

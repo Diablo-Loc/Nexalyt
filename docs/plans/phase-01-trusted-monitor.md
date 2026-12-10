@@ -1,5 +1,59 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## WinUtil embedding/presentation update: supplied-fixture scope · 10/12/2026
+
+Owner explicitly retains the pinned original WinUtil and authorizes embedding/UI
+repairs only; upstream logic may change only for a demonstrated defect. No Computer
+Use, actual elevated WinUtil, real tweak/install/uninstall/ISO/AppX operation,
+Windows setting or user-data change in this increment. Installed rc.35 is unchanged.
+
+Upstream26.11.13 remains byte-identical:
+E9D05A59D564B4FBB61FCFA1A594504A0F81E8D27C787119E72A99B57DDBE66D.
+All207original functions, catalogs and handlers retained; generated hosted script
+1220CEC52B1A7817D57C59D6D09C6D1901F9E1B2000B3702F868978DCB39FAA4.
+Reversible embedding-patch test proves the original entire blob remains intact.
+No changes to original AppX, update reset, USB, third-party download or Undo logic;
+those audit findings remain original semantics/unqualified effects, not silently
+"fixed", locked or claimed safely reversible by the host.
+
+Existing current-user owned pipe gains fixed command3 for read-only session/job/
+queue/log-basename status (2..4096byte frame, schema1,5s timeout). It shares the same
+serialized acknowledgement ownership with close commands1/2; cancelled waits drain
+their admitted reply before any next close. No host script/action dispatch and no
+new native imports/dependencies/process-kill/Windows privilege route. Startup over
+30s gets a clear slow-start message, stopped spinner and no duplicate launch; a
+failed handshake retains ownership while the exact child exits, without abandoning
+or forcibly terminating it. This does not promise a hard deadline for an unresponsive
+real elevated process. Original wait/stop modes and maintenance exclusion retained.
+
+Footer reports actual idle/job/queue rather than implying the entire open session
+is running a tweak. Log viewer uses only this session's validated basename; no
+newest-file guess or old-session fallback. Snapshot is bounded256KiB/128Kcharacters,
+shows tail, validates reparse ancestry and preserves UTF-8. No upload/export added.
+Dialog fits work area. Original Undo/default limitations remain visible in scope.
+
+Presentation keeps native DPI sizing and readable authored text/hit targets rather
+than globally shrinking the entire canvas. Scrollbars provide access below minimum
+size; update profiles stack below1050DIP. Duplicate child minimize/maximize controls
+collapsed (same actions remain in Nexalyt shell); workspace Close retained and
+named. Added explicit Nexalyt palette choice alongside original Auto/Dark/Light;
+OS auto theme does not override it until the user chooses Auto. VI/EN host choice
+translates navigation/main static labels only; package IDs, commands, user/catalog
+values and technical descriptions remain original. UTF-8 BOM corrects PowerShell5.1
+adapter-file parsing; initial failed fixtures retained.
+
+Focused21/21 passed after encoding correction, including actual supplied pipe/
+separate UI runspace, both close modes, cancellation/status reply ordering, exact
+session log tail, upstream preservation and336offscreen viewport/tab combinations.
+Full safe gate1712/1712 passed (no skips), zero build warnings/errors;
+website21, packaging27 and exact469source preflight passed. Final diff check clean.
+Optional standalone VI-only rerender via Windows PowerShell -File was denied by
+its execution policy; receipt retained, policy not changed or bypassed. The passed
+suite still checks VI named labels and336offscreen viewport/tab combinations via
+its existing supplied-state runner. No standalone VI render success is claimed.
+Evidence artifacts/winutil-layer-fix-20261210.
+No installed-build appearance or real WinUtil operation claim; no merge/push.
+
 ## rc.35 installed closeout: Live and real task operations qualified · 10/12/2026
 
 Installed1.0.1-rc.35 from clean59ad72b859ccb336bab4d622998a1f59b91b5b60;

@@ -1,4 +1,4 @@
-function Initialize-NexalytWindowInterop {
+﻿function Initialize-NexalytWindowInterop {
     if (-not ("Nexalyt.WinUtilWindow" -as [type])) {
         Add-Type -TypeDefinition @"
 using System;
@@ -82,7 +82,7 @@ function Initialize-NexalytUiThread {
 }
 
 function ConvertTo-NexalytWinUtilXaml {
-    param([string]$Source)
+    param([string]$Source, [ValidateSet('vi','en')][string]$Language = 'en')
     # Transform presentation only. Preserve every named control and upstream handler.
     [xml]$document = $Source
     $ns = [Xml.XmlNamespaceManager]::new($document.NameTable)
@@ -119,6 +119,18 @@ function ConvertTo-NexalytWinUtilXaml {
             $button.SetAttribute('Padding','12,4'); $button.SetAttribute('FontWeight','SemiBold')
         }
     }
+    $themeItem = $document.SelectSingleNode('//*[@Name="AutoThemeMenuItem"]',$ns)
+    if ($themeItem) {
+        $item = $document.CreateElement('MenuItem',$themeItem.NamespaceURI)
+        $item.SetAttribute('Name','NexalytThemeMenuItem'); $item.SetAttribute('Header','Nexalyt')
+        [void]$themeItem.ParentNode.PrependChild($item)
+    }
+    foreach ($name in @('WPFMinimizeButton','WPFMaximizeButton')) {
+        $control = $document.SelectSingleNode('//*[@Name="' + $name + '"]',$ns)
+        if ($control) { $control.SetAttribute('Visibility','Collapsed') }
+    }
+    $close = $document.SelectSingleNode('//*[@Name="WPFCloseButton"]',$ns)
+    if ($close) { $close.SetAttribute('ToolTip','Close WinUtil workspace'); $close.SetAttribute('AutomationProperties.Name','Close WinUtil workspace') }
     foreach ($style in $document.SelectNodes('//p:Style[@x:Key="AppEntryBorderStyle"]',$ns)) {
         foreach ($setter in $style.SelectNodes('p:Setter',$ns)) {
             switch ($setter.GetAttribute('Property')) {
@@ -154,6 +166,29 @@ function ConvertTo-NexalytWinUtilXaml {
         $old = $style.SelectSingleNode('p:Setter[@Property="Template"]',$ns)
         if ($old) { [void]$style.ReplaceChild($fragment.FirstChild,$old) }
         else { [void]$style.PrependChild($fragment.FirstChild) }
+    }
+    if ($Language -eq 'vi') {
+        # Labels only: names, tags, package IDs, commands and catalog data stay original.
+        $labels = @{
+            WPFTab1BT='Ứng dụng'; WPFTab2BT='Tinh chỉnh'; WPFTab3BT='Công cụ'; WPFTab4BT='Cập nhật'; WPFTab5BT='Tạo ISO'; WPFTab6BT='App hệ thống'
+            WPFInstall='Cài / cập nhật'; WPFUninstall='Gỡ ứng dụng'; WPFInstallUpgrade='Cập nhật tất cả'
+            WPFInstallSelectedAppx='Cài mục đã chọn'; WPFRemoveSelectedAppx='Gỡ mục đã chọn'
+            WPFSelectAllAppx='Chọn tất cả'; WPFClearAppxSelection='Bỏ chọn'; WPFDefaultAppxSelection='Chọn mặc định'
+            WPFtweaksbutton='Áp dụng'; WPFundoall='Hoàn tác mục đã chọn'; WPFClearTweaksSelection='Bỏ chọn'
+            WPFClearInstallSelection='Bỏ chọn'; WPFCollapseAllCategories='Thu gọn nhóm'; WPFExpandAllCategories='Mở rộng nhóm'
+            WPFGetInstalled='Chọn ứng dụng đã cài'; WPFGetInstalledTweaks='Đọc tinh chỉnh hiện tại'; WPFBackToTweaks='Về Tinh chỉnh'
+        }
+        foreach ($name in $labels.Keys) {
+            $control = $document.SelectSingleNode('//*[@Name="' + $name + '"]',$ns)
+            if (-not $control) { continue }
+            if ($control.HasAttribute('Content')) { $control.SetAttribute('Content',$labels[$name]) }
+            else {
+                $text = $control.SelectSingleNode('.//p:TextBlock',$ns)
+                if ($text) { $text.InnerText=$labels[$name] }
+            }
+            $control.SetAttribute('AutomationProperties.Name',$labels[$name])
+        }
+        if ($close) { $close.SetAttribute('ToolTip','Đóng khu vực WinUtil'); $close.SetAttribute('AutomationProperties.Name','Đóng khu vực WinUtil') }
     }
     return $document.OuterXml
 }
@@ -193,6 +228,14 @@ function Set-NexalytWinUtilAppearance {
     $Window.Resources['SearchBarHeight'] = [double]34
     $Window.Resources['ButtonCornerRadius'] = [Windows.CornerRadius]::new(8)
     $Window.Resources['AppEntryMargin'] = [Windows.Thickness]::new(4)
+    $themeButton = $Window.FindName('ThemeButton')
+    if ($themeButton) {
+        # A distinct palette marker prevents the original Auto-theme OS hook
+        # from replacing the embedded palette until the user explicitly chooses Auto.
+        $themeButton.FontFamily = [Windows.Media.FontFamily]::new('Segoe UI')
+        $themeButton.Content = 'N'
+    }
+
 }
 
 function Initialize-NexalytClientSurface {
@@ -229,12 +272,9 @@ function Initialize-NexalytClientSurface {
 '@)
     $scroll.Resources.Add([Windows.Controls.Primitives.ScrollBar],$barStyle)
     $Window.Content = $null
-    $fit = [Windows.Controls.Viewbox]::new()
-    $fit.Stretch = [Windows.Media.Stretch]::Uniform
-    $fit.StretchDirection = [Windows.Controls.StretchDirection]::DownOnly
-    $fit.Child = $sync.NexalytCanvas
-    $sync.NexalytCanvasFit = $fit
-    $scroll.Content = $fit
+    # Preserve text and hit targets at their authored size. The outer viewport
+    # scrolls only below the supported canvas minimum; never shrink the whole app.
+    $scroll.Content = $sync.NexalytCanvas
     $Window.Content = $scroll
     $sync.NexalytClientScroll = $scroll
     $tabs = $Window.FindName('WPFTabNav')
@@ -250,10 +290,14 @@ function Set-NexalytCanvasSize {
     param([double]$Width,[double]$Height)
     $sync.NexalytCanvas.Width = [Math]::Max($sync.NexalytCanvasMinimumWidth,$Width)
     $sync.NexalytCanvas.Height = [Math]::Max($sync.NexalytCanvasMinimumHeight,$Height)
-    # Keep every action inside a finite native viewport. Inner lists still scroll;
-    # only the authored canvas scales down when the host is below its minimum.
-    $sync.NexalytCanvasFit.Width = [Math]::Max(1,$Width)
-    $sync.NexalytCanvasFit.Height = [Math]::Max(1,$Height)
+    # A finite layout preserves inner virtual/list scrolling and readable text.
+    # Narrow hosts use the orientation-aware outer scrollbars instead of scaling.
+    $updateTab = $sync.Form.FindName('WPFTab4')
+    if ($updateTab -and $updateTab.Content -is [Windows.Controls.ScrollViewer]) {
+        foreach ($child in $updateTab.Content.Content.Children) {
+            if ($child -is [Windows.Controls.Primitives.UniformGrid]) { $child.Columns = if ($Width -lt 1050) { 1 } else { 3 } }
+        }
+    }
     $sync.Form.UpdateLayout()
 }
 
@@ -314,6 +358,19 @@ function Receive-NexalytCloseRequest {
         }
         $sync.NexalytCloseRead = $null
         $command = $sync.NexalytCloseBuffer[0]
+        if ($command -eq 3) {
+            # Read-only snapshot of this exact shared session; never invoke upstream jobs.
+            $job = [string]$sync.ActiveJob
+            if ($job.Length -gt 512) { $job = $job.Substring(0,512) }
+            $logName = if ($sync.logPath) { [IO.Path]::GetFileName([string]$sync.logPath) } else { '' }
+            $status = @{ Version=1; ActiveJob=$job; Queued=[Math]::Min(10000,$sync.JobQueue.Count); LogName=$logName } | ConvertTo-Json -Compress
+            $bytes = [Text.Encoding]::UTF8.GetBytes($status)
+            $length = [BitConverter]::GetBytes([int]$bytes.Length)
+            $sync.NexalytControlPipe.Write($length,0,4)
+            $sync.NexalytControlPipe.Write($bytes,0,$bytes.Length)
+            $sync.NexalytControlPipe.Flush()
+            return
+        }
         $accepted = $command -eq 1 -and -not $sync.ActiveJob -and $sync.JobQueue.Count -eq 0
         if ($command -eq 2) {
             # Match upstream's explicit "stop work and close" choice. Its main
@@ -343,6 +400,14 @@ function Initialize-NexalytEmbedding {
             $parent.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId) { throw "Nexalyt host changed." }
     } finally { $parent.Dispose() }
     Set-NexalytWinUtilAppearance -Window $sync.Form
+    foreach ($name in @('AutoThemeMenuItem','DarkThemeMenuItem','LightThemeMenuItem')) {
+        $item = $sync.Form.FindName($name)
+        if ($item) { $item.Add_Click({ $sync.ThemeButton.FontFamily = [Windows.Media.FontFamily]::new('Segoe MDL2 Assets') }) }
+    }
+    $theme = $sync.Form.FindName('NexalytThemeMenuItem')
+    if ($theme) {
+        $theme.Add_Click({ Set-NexalytWinUtilAppearance -Window $sync.Form; Invoke-WPFPopup -Action 'Hide' -Popups @('Theme') })
+    }
     if ($hostIdentity.ContainsKey('Section')) {
         # Navigation only: no preset, installation or tweak is selected/applied.
         Invoke-WPFTab ("WPFTab" + ([int]$hostIdentity.Section + 1) + "BT")

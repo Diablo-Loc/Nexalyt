@@ -38,6 +38,11 @@ $match = [regex]::Match($source,"(?ms)^\`$inputXML = @'\r?\n(.*?)^'@")
 if (-not $match.Success) { throw 'Original XAML was not found.' }
 $original = $match.Groups[1].Value
 $converted = ConvertTo-NexalytWinUtilXaml $original
+[xml]$vietnamese = ConvertTo-NexalytWinUtilXaml $original -Language 'vi'
+if ($vietnamese.SelectSingleNode('//*[@Name="WPFTab2BT"]').InnerText.Trim() -ne 'Tinh chỉnh') { throw 'Vietnamese navigation missing.' }
+if ($vietnamese.SelectSingleNode('//*[@Name="WPFMinimizeButton"]').Visibility -ne 'Collapsed') { throw 'Duplicate child minimize must be collapsed.' }
+if (-not $vietnamese.SelectSingleNode('//*[@Name="WPFCloseButton"]') -or -not $vietnamese.SelectSingleNode('//*[@Name="NexalytThemeMenuItem"]')) { throw 'Workspace close/theme must remain available.' }
+
 [xml]$before = $original
 [xml]$after = $converted
 foreach ($node in $before.SelectNodes('//*[@Name][not(ancestor::*[local-name()="ControlTemplate" or local-name()="DataTemplate"])]')) {
@@ -105,7 +110,9 @@ try {
             if ($visual.ViewportWidth -gt $frame.Width + 1 -or $visual.ViewportHeight -gt $frame.Height + 1) { throw 'Native viewport exceeds available frame.' }
             $canvas = $sync.NexalytCanvas
             $bounds = $canvas.TransformToAncestor($visual).TransformBounds([Windows.Rect]::new(0,0,$canvas.ActualWidth,$canvas.ActualHeight))
-            if ($bounds.Left -lt -1 -or $bounds.Top -lt -1 -or $bounds.Right -gt $frame.Width+1 -or $bounds.Bottom -gt $frame.Height+1) { throw 'Fitted canvas leaves actions outside the native viewport.' }
+            if ([Math]::Abs($bounds.Width-$canvas.ActualWidth) -gt 1 -or [Math]::Abs($bounds.Height-$canvas.ActualHeight) -gt 1) { throw 'Text and hit targets must not shrink to fit.' }
+            if ($canvas.Width -gt $frame.Width+1 -and $visual.ExtentWidth -le $visual.ViewportWidth) { throw 'Narrow canvas must be horizontally reachable.' }
+            if ($canvas.Height -gt $frame.Height+1 -and $visual.ExtentHeight -le $visual.ViewportHeight) { throw 'Short canvas must be vertically reachable.' }
             foreach ($axis in @('Horizontal','Vertical')) {
                 $bar = $visual.Template.FindName("PART_${axis}ScrollBar",$visual)
                 if ($bar -and $bar.Visibility -eq 'Visible') {
