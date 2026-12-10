@@ -100,6 +100,22 @@ public sealed class ScheduledTasksTests
         Assert.IsFalse(ScheduledTasks.InspectXml(system.Replace("S-1-5-18", "S-1-5-21-other", StringComparison.Ordinal), @"\OwnedTrial\Other", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation", true).Supported);
     }
     [TestMethod]
+    public void ThirdPartyUsersGroupRequiresAdministrativeRouteAndNeverUnlocksSystemOrSecurity()
+    {
+        var group = Xml.Replace("<UserId>S-1-5-21-owned</UserId><LogonType>InteractiveToken</LogonType>", "<GroupId>S-1-5-32-545</GroupId>", StringComparison.Ordinal);
+        Assert.IsFalse(ScheduledTasks.InspectXml(group, @"\OwnedTrial\Group", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation").Supported);
+        var inspected = ScheduledTasks.InspectXml(group, @"\OwnedTrial\Group", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation", true);
+        Assert.IsTrue(inspected.Supported); Assert.AreEqual("Nhóm: S-1-5-32-545", inspected.Principal);
+        Assert.IsTrue(ScheduledTasks.InspectXml(group.Replace("LeastPrivilege", "HighestAvailable", StringComparison.Ordinal), @"\OwnedTrial\Group", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation", true).Supported);
+        foreach (var sid in new[] { "S-1-1-0", "S-1-5-11", "S-1-5-32-544", "S-1-5-21-other" })
+        { Assert.IsFalse(ScheduledTasks.InspectXml(group.Replace("S-1-5-32-545", sid, StringComparison.Ordinal), @"\OwnedTrial\Group", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation", true).Supported); }
+        Assert.IsFalse(ScheduledTasks.InspectXml(group, @"\Microsoft\Group", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation", true).Supported);
+        Assert.IsFalse(ScheduledTasks.InspectXml(group, @"\OwnedTrial\Group", "S-1-5-21-owned", "Owned\\User", _ => "Microsoft Corporation", true).Supported);
+        Assert.IsFalse(ScheduledTasks.InspectXml(group, @"\OwnedTrial\Security", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation", true).Supported);
+        Assert.Throws<IOException>(() => ScheduledTasks.InspectXml(group.Replace("<GroupId>", "<UserId>S-1-5-21-owned</UserId><GroupId>", StringComparison.Ordinal), @"\OwnedTrial\Group", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation", true));
+        Assert.AreNotEqual(inspected.Hash, ScheduledTasks.InspectXml(group.Replace("S-1-5-32-545", "S-1-1-0", StringComparison.Ordinal), @"\OwnedTrial\Group", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation", true).Hash);
+    }
+    [TestMethod]
     public void TaskAclRejectsUntrustedWritersWithoutChangingAnyPermissions()
     {
         const string user = "S-1-5-21-1-2-3-1001";

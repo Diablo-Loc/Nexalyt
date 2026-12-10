@@ -165,6 +165,17 @@ public partial class App : Application
             finally { AdministrationSession.Close(); }
             return;
         }
+        if (e.Args is ["--scheduled-task-trial", var scheduledTrialId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await ServiceMaintenanceHelper.ScheduledTrialAsync(scheduledTrialId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                using var report = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-TaskTrialFailure-" + Guid.NewGuid().ToString("N") + ".json"), FileMode.CreateNew, FileAccess.Write);
+                System.Text.Json.JsonSerializer.Serialize(report, new { State = "Unverified", Error = error.ToString() }); Shutdown(7);
+            }
+            return;
+        }
         if (e.Args is ["--service-profile-trial", var profileTrialId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

@@ -69,6 +69,76 @@ internal static class ServiceMaintenanceHelper
         { journal.Append(committed ? "RecoveryRequired" : "Failed", evidence); throw new IOException((committed ? "AdministrativeChangeUnverified: " : "AdministrativeChangeNotCommitted: ") + e.Message, e); }
         finally { pipe.Dispose(); if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); child.Dispose(); } }
     }
+    private sealed record OwnedTaskManifest(string Id, string UserSid, string ProbeSHA256, string UserXmlSHA256, string GroupXmlSHA256, string DecoyXmlSHA256);
+    // Explicit owner-authorized installed-build qualification. Only two precreated
+    // GUID-scoped no-trigger tasks; no registration, execution or deletion here.
+    internal static async Task ScheduledTrialAsync(string id)
+    {
+        if (!DevelopmentLab.IsProductBuild || !Guid.TryParseExact(id, "N", out var guid) || guid == Guid.Empty) { throw new IOException("OwnedTaskTrialIdRequired"); }
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "qualification", "Tasks-" + guid.ToString("N")));
+        var probe = Path.Combine(root, "OwnedTaskProbe.exe"); var manifestPath = Path.Combine(root, "trial.json");
+        foreach (var file in new[] { probe, manifestPath })
+        {
+            for (var part = file; part is not null && part.Length > 3; part = Path.GetDirectoryName(part))
+            { if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) { throw new IOException("OwnedTrialRedirected"); } WindowsRepair.ProtectedPath(part, Directory.Exists(part)); }
+        }
+        if (new FileInfo(manifestPath).Length > 4096 || new FileInfo(probe).Length is < 1 or > 2097152) { throw new IOException("OwnedTrialManifestLimit"); }
+        var manifest = JsonSerializer.Deserialize<OwnedTaskManifest>(File.ReadAllText(manifestPath)) ?? throw new IOException("OwnedTrialManifestInvalid");
+        using var user = WindowsIdentity.GetCurrent();
+        if (manifest.Id != guid.ToString("N") || manifest.UserSid != user.User?.Value || !new[] { manifest.ProbeSHA256, manifest.UserXmlSHA256, manifest.GroupXmlSHA256, manifest.DecoyXmlSHA256 }.All(h => h is { Length: 64 } && h.All(char.IsAsciiHexDigit)) ||
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(probe))) != manifest.ProbeSHA256) { throw new IOException("OwnedTrialManifestMismatch"); }
+        var folder = @"\Nexalyt.Owned." + guid.ToString("N") + @"\";
+        string Definition(string name)
+        {
+            object? scheduler = null, taskFolder = null, task = null;
+            try
+            {
+                scheduler = ScheduledTasks.Connect(); taskFolder = ((dynamic)scheduler).GetFolder("\\"); task = ((dynamic)taskFolder).GetTask(folder + name);
+                var xml = (string)((dynamic)task).Xml;
+                using var reader = System.Xml.XmlReader.Create(new StringReader(xml), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 131072 });
+                var doc = System.Xml.Linq.XDocument.Load(reader); System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+                if (doc.Root?.Element(ns + "Triggers")?.Elements().Any() == true || doc.Root?.Element(ns + "Settings")?.Element(ns + "AllowStartOnDemand")?.Value != "false" ||
+                    doc.Root?.Element(ns + "Actions")?.Elements(ns + "Exec").SingleOrDefault()?.Element(ns + "Command")?.Value != probe)
+                { throw new IOException("OwnedTrialTaskNotIsolated"); }
+                return StartupManager.Hash(xml);
+            }
+            finally { ScheduledTasks.Release(task); ScheduledTasks.Release(taskFolder); ScheduledTasks.Release(scheduler); }
+        }
+        if (Definition("User") != manifest.UserXmlSHA256 || Definition("Group") != manifest.GroupXmlSHA256 || Definition("Decoy") != manifest.DecoyXmlSHA256) { throw new IOException("OwnedTrialInitialDefinitionMismatch"); }
+        var decoy = ScheduledTasks.ReadExact(folder + "Decoy"); var events = new List<string>(); string state = "Unverified";
+        try
+        {
+            await AdministrationSession.ConnectAsync(); if (!AdministrationSession.Ready) { throw new IOException("OwnedTrialAdministrationUnavailable"); }
+            using var model = new MaintenanceViewModel(); await model.LoadHistoryAsync();
+            foreach (var name in new[] { "User", "Group" })
+            {
+                var path = folder + name; var before = ScheduledTasks.ReadExact(path);
+                if (!before.CanToggle || !before.Enabled || before.LastRun != "—" || before.Actions != probe + " --owned-never-run" || before.RequiresAdministrator != (name == "Group")) { throw new IOException("OwnedTrialEligibilityMismatch:" + name); }
+                await model.ReadTasksCoreAsync(_ => new[] { ScheduledTasks.ReadExact(path) }); model.ScheduledSelected = model.ScheduledRows.Single();
+                var receipt = model.PreviewTask() ?? throw new IOException("OwnedTrialPreviewMissing");
+                if (!ScheduledTasks.ReadExact(path).Enabled) { throw new IOException("OwnedTrialPreviewChangedWindows"); }
+                await model.ChangeTaskAsync(receipt, false);
+                var disabled = ScheduledTasks.ReadExact(path);
+                if (disabled.Enabled || disabled.Definition != before.Definition || disabled.LastRun != "—" || !model.TasksFresh || !model.ScheduledStatus.StartsWith("Completed", StringComparison.Ordinal)) { throw new IOException("OwnedTrialDisableUnverified:" + model.ScheduledStatus); }
+                events.Add(name + ": disabled through production ViewModel/executor; definition unchanged, never run");
+                var recovery = model.TaskRecoveries.Single(r => r.Path == path && r.At == receipt.At); model.TaskRecovery = recovery;
+                if (!model.CanTaskRestore) { throw new IOException("OwnedTrialRecoveryUnavailable"); }
+                await model.ChangeTaskAsync(recovery, true);
+                var restored = ScheduledTasks.ReadExact(path);
+                if (!restored.Enabled || restored.Definition != before.Definition || restored.LastRun != "—" || !model.ScheduledStatus.StartsWith("Completed", StringComparison.Ordinal)) { throw new IOException("OwnedTrialRestoreUnverified:" + model.ScheduledStatus); }
+                events.Add(name + ": restored through production recovery; same definition, never run");
+            }
+            if (ScheduledTasks.ReadExact(folder + "Decoy") != decoy || Definition("User") != manifest.UserXmlSHA256 || Definition("Group") != manifest.GroupXmlSHA256 || Definition("Decoy") != manifest.DecoyXmlSHA256) { throw new IOException("OwnedTrialFinalStateMismatch"); }
+            state = "Completed";
+        }
+        finally
+        {
+            AdministrationSession.Close();
+            using var output = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-TaskTrial-" + guid.ToString("N") + "-" + Guid.NewGuid().ToString("N") + ".json"), FileMode.CreateNew, FileAccess.Write);
+            JsonSerializer.Serialize(output, new { State = state, Id = guid.ToString("N"), Events = events, Scope = "Only three manifest-bound owned tasks", NoTaskExecutedVerified = state == "Completed", ProbeSHA256 = manifest.ProbeSHA256 });
+        }
+    }
+
     // Explicit development invocation on an already-created unique owned service; creates/starts/deletes no service.
     internal static async Task TrialAsync(string id)
     {

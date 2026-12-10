@@ -1,5 +1,28 @@
 # Nexalyt status
 
+## Live / third-party task fix: automated gate passed, installed qualification next · 10/12/2026
+
+Owner explicitly scopes Live repair plus real operations on separately owned tasks;
+Windows/security guards stay. Builtin Users GroupId S-1-5-32-545 is now eligible
+only through the administrative route, with exact definition, trusted executable
+ancestors and owner/writer DACL checks. Everyone/Authenticated Users/custom groups,
+Windows/Microsoft/security and unsupported/running tasks remain guarded.
+
+Live prepares the bounded fixed JSON metadata graph inside existing bootstrap
+budgets, before measurement exchange. Full-wire/decode failure stages are separated.
+No synthetic production data, retries, deadline/resource relaxation, new imports,
+packages or native sources. rc.33 timeout root cause remains unproven until the
+new installed UI AND collector qualify; do not infer runtime success from fixtures.
+
+112 focused tests and complete safe gate1708/1708 passed (no skips), zero warnings;
+website21 and packaging27 passed. Explicit real Power Plan test remains excluded
+by the disclosed safe scope. Source manifest469 unchanged. Exact reviewed boundary
+pins updated; evidence artifacts/live-tasks-fix-20261210. Existing rc.33 UI closed
+normally by X; no installed process remains, no force kill. Next: clean checkpoint,
+rc.34 UI/collector catalog update, normal Live observation, owned user/admin task
+disable/recovery with inert no-trigger/no-demand-start fixture and unchanged decoy.
+No actual user task, Windows setting, Google/report transmission or real data change.
+
 ## rc.33 installed observation: closeout remains conditional · 10/12/2026
 
 Installed1.0.1-rc.33 from clean7428382adefc42351453015600ab44bcc14c4ca3;

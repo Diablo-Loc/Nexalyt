@@ -44,6 +44,8 @@ internal static class ScheduledTasks
         var doc = XDocument.Load(reader); var ns = (XNamespace)"http://schemas.microsoft.com/windows/2004/02/mit/task";
         if (doc.Root?.Name != ns + "Task") { throw new IOException("TaskSchemaRejected"); }
         var principals = doc.Root.Element(ns + "Principals")?.Elements(ns + "Principal").ToArray() ?? [];
+        if (principals.Length == 1 && (principals[0].Elements(ns + "UserId").Count() > 1 || principals[0].Elements(ns + "GroupId").Count() > 1)) { throw new IOException("TaskPrincipalAmbiguous"); }
+        var group = principals.Length == 1 ? principals[0].Element(ns + "GroupId")?.Value ?? "" : "";
         var principal = principals.Length == 1 ? principals[0].Element(ns + "UserId")?.Value ?? "" : "";
         var logon = principals.Length == 1 ? principals[0].Element(ns + "LogonType")?.Value : null;
         var level = principals.Length == 1 ? principals[0].Element(ns + "RunLevel")?.Value : null;
@@ -54,8 +56,10 @@ internal static class ScheduledTasks
         foreach (var element in doc.Descendants().Where(e => e.HasElements)) { element.Nodes().OfType<XText>().Where(t => string.IsNullOrWhiteSpace(t.Value)).Remove(); } // Ignore indentation between elements, preserve all leaf text including arguments.
         settings.ReplaceWith(new XElement(settings.Name, settings.Attributes(), settings.Nodes())); // Canonical empty Settings after Enabled removal.
         var actions = doc.Root.Element(ns + "Actions")?.Elements().ToArray() ?? [];
-        var own = principal.Equals(userSid, StringComparison.OrdinalIgnoreCase) || principal.Equals(userName, StringComparison.OrdinalIgnoreCase);
-        var safe = (own && logon == "InteractiveToken" && (level is null or "LeastPrivilege" || allowAdministrative && level == "HighestAvailable") || allowAdministrative && principal == "S-1-5-18" && logon == "ServiceAccount" && level is null or "LeastPrivilege" or "HighestAvailable") && actions.Length is > 0 and <= 8 && !path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase);
+        if (principal.Length > 0 && group.Length > 0) { throw new IOException("TaskPrincipalAmbiguous"); }
+        var own = group.Length == 0 && (principal.Equals(userSid, StringComparison.OrdinalIgnoreCase) || principal.Equals(userName, StringComparison.OrdinalIgnoreCase));
+        var usersGroup = allowAdministrative && principal.Length == 0 && group == "S-1-5-32-545" && logon is null or "Group" && level is null or "LeastPrivilege" or "HighestAvailable";
+        var safe = (usersGroup || own && logon == "InteractiveToken" && (level is null or "LeastPrivilege" || allowAdministrative && level == "HighestAvailable") || allowAdministrative && principal == "S-1-5-18" && logon == "ServiceAccount" && level is null or "LeastPrivilege" or "HighestAvailable") && actions.Length is > 0 and <= 8 && !path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase);
         var names = new List<string>();
         foreach (var action in actions)
         {
@@ -67,7 +71,7 @@ internal static class ScheduledTasks
         }
         var triggerRows = doc.Root.Element(ns + "Triggers")?.Elements().Select(t => t.Name.LocalName + (t.Element(ns + "StartBoundary") is { } at ? " · " + at.Value : "")).Take(32).ToArray() ?? [];
         var triggerSummary = triggerRows.Length == 0 ? "Chỉ theo yêu cầu · không có trigger trong định nghĩa" : string.Join("; ", triggerRows);
-        return (StartupManager.Hash(doc.Root.ToString(SaveOptions.DisableFormatting)), principal, string.Join("\n", names), safe, safe ? "Có thể bật/tắt sau xác nhận; giữ nguyên action/trigger/quyền. Không tự chạy tác vụ." : "Chỉ xem: Windows/bảo mật, quyền cao, tài khoản khác hoặc action chưa được hỗ trợ.", triggerSummary);
+        return (StartupManager.Hash(doc.Root.ToString(SaveOptions.DisableFormatting)), group.Length > 0 ? "Nhóm: " + group : principal, string.Join("\n", names), safe, safe ? "Có thể bật/tắt sau xác nhận; giữ nguyên action/trigger/quyền. Không tự chạy tác vụ." : "Giữ nguyên: Windows/bảo mật, tài khoản/nhóm ngoài phạm vi hoặc lệnh chưa đủ bằng chứng.", triggerSummary);
     }
     private static string Time(dynamic value) { var time = (DateTime)value; return time.Year < 2000 ? "—" : time.ToString("dd/MM HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture); }
     internal static ScheduledItem Snapshot(dynamic task, bool allowAdministrative = true)

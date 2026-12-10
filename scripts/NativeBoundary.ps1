@@ -115,10 +115,10 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/AdministrationSession.cs' = 'DB5D559EE07FC17C1DD3852591D556A230A3F52F915EBFF53913046B5549DF36'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
-        'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'CA75ECFC026166EFD6465913CCDBCD455A44D4DB9896E5192B25494597FD0D5F'
-        'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'D272C75E3133CF36D1D149DE7FCCF00295E817232DB51228616F370DC5511D07'
+        'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = '6E600F2E913B86AA45AE12F8B696627A2DF243DA413639A44C4948574AFCE4FB'
+        'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'F41FA0EC5001AFA6CDC9C60B37562CE9243A67FBDAF32EA5B8CF9EB9A40536B2'
         'src/Nexalyt.Desktop/ServiceCatalog.cs' = '117F4EE57DF15927CE3266A76758FB91359DFD4BFFC33FBFA332F52A7D408777'
-        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '5D8952270367FEE8F56F0A912E0AABEA45490713CF4E8BDA96375CF023DE8B98'
+        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '4DFF42BEAE902B42D443EFE5D5CD867EFF9D59E290B0B570CCCDAD4EF85283FB'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
         'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = 'CA9D864684D8EBE1F047BBDB1709E95011DE20C475AA1FB9B79843F5A80215D0'
     }
@@ -381,7 +381,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne 'DD506392D48C92EDEE98F4CE95D0AF053E40BCF3DCE9DE850D821CB7DDABC694') {
+        if ($processHash -cne '7315DBACDE5F7D10B1E6FA0759AF84DBFB7A988D45735CCF9B687FC08F79A012') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -391,7 +391,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $workerBoundary) {
         $workerCanonical = $Content.Replace("`r`n", "`n")
         $workerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($workerCanonical)))
-        if ($workerHash -cne '824B36BFB6B6D27A68F80826CCA301C1EE28DE9CAF54F52BE82C2E2CDF15D284') {
+        if ($workerHash -cne 'B5D3153BE098321D7E5FB659A34323566C113AA3A7FA5BFEA74CD897DF1A2FDA') {
             throw 'Collector worker source drift: review ADR0015, child-only termination, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingWorker.cs' -and $Content -match '\bEnvironment\.(Exit|FailFast)\s*\(') {
