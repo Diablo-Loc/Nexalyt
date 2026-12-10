@@ -10,7 +10,7 @@ internal static class AdvancedFilesTrial
 {
     internal const string UninstallFoldersId = "d0df68451bfb4c52b23cc4e885f4d31e";
     internal const string UninstallMsiProduct = "{91AC3065-A15C-4CA8-B030-12AE3208B344}";
-    internal const string DeepRecoveryId = "f2c9f167034c48fa9cafcf6687d0b438";
+    internal const string DeepRecoveryId = "6d62d67f2a9b4dd186157243c33cbb39";
     internal static void SetupUninstallProtectedFixture(string id)
     {
         if (id != UninstallFoldersId && id != DeepRecoveryId) { throw new IOException("OwnedUninstallTrialScopeRejected"); }
@@ -35,12 +35,12 @@ internal static class AdvancedFilesTrial
         using (var handle = parent.RecoveryFile("keep.key", true))
         using (var stream = new FileStream(handle, FileAccess.Write)) { stream.Write(System.Text.Encoding.UTF8.GetBytes("Owned control " + id)); stream.Flush(true); }
     }
-    internal static async Task RunDeepRecoveryAsync(string id)
+    internal static async Task<bool> RunDeepRecoveryAsync(string id)
     {
         if (id != DeepRecoveryId) { throw new IOException("OwnedDeepRecoveryScopeRejected"); }
         WindowsRepair.AssertInstalled(Environment.ProcessPath!);
         var name = "OwnedDeepRecovery_" + id;
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), name);
+        var root = Path.Combine(Path.GetTempPath(), name);
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), name);
         var outputPath = Path.Combine(Path.GetTempPath(), name + ".json");
         if (File.Exists(outputPath) || Directory.Exists(root)) { throw new IOException("FreshOwnedDeepRecoveryRequired"); }
@@ -52,7 +52,8 @@ internal static class AdvancedFilesTrial
             foreach (var sid in new[] { identity.User!, new System.Security.Principal.SecurityIdentifier("S-1-5-18"), new System.Security.Principal.SecurityIdentifier("S-1-5-32-544") })
             { acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(sid, System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow)); }
             var security = acl.GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Owner | System.Security.AccessControl.AccessControlSections.Access);
-            using (var parent = new CleanerFileAccess(Path.GetDirectoryName(root)!)) { using var node = parent.RecoveryDirectory(name, security); }
+            using (var parent = new CleanerFileAccess(Path.GetDirectoryName(root)!)) { new DirectoryInfo(root).Create(acl); }
+            events.Add("Fresh private fixture root created; no production recovery primitive changed.");
             var normal = root; var administrative = data;
             for (var i = 0; i < 10; i++)
             {
@@ -103,6 +104,7 @@ internal static class AdvancedFilesTrial
             AdministrationSession.Close(); using var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write);
             JsonSerializer.Serialize(output, new { AllConfirmed = completed, Events = events, SourceDllSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Nexalyt.dll")))), RealApplicationUninstalled = false });
         }
+        return completed;
     }
     internal static async Task RunUninstallFoldersAsync(string id)
     {

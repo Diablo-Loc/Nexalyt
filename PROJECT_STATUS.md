@@ -36,6 +36,15 @@ Registry/source scope is explicitly hash-pinned; no arbitrary path/command input
 Store actual servicing remains owner-deferred; no100-percent/all-app guarantee or
 full Revo parity is implied by source or fixture verification.
 
+
+Installed rc.29 initial trial did NOT pass: its new ordinary fixture root was
+rejected by RecoveryDirectory/TargetUnavailable before any deletion or registration.
+Raw result is retained. Corrected only the fixture bootstrap to the existing
+private DirectoryInfo.Create(acl) pattern and own Temp root (like existing tests), leaving all
+production recovery guards untouched. A fresh fixed GUID6d62d67f2a9b4dd186157243c33cbb39
+keeps the failed fixture/output separate; failed trial now also exits7.
+Final corrected installed trial results remain pending; do not close yet.
+
 ## Final uninstaller review — additional recovery limit found · 10/12/2026
 
 Conclusion supersedes the earlier supported-scope closeout recommendation: do not

@@ -114,7 +114,7 @@ public partial class App : Application
         if (e.Args is ["--owned-deep-recovery-trial", var ownedDeepRecoveryId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            try { await AdvancedFilesTrial.RunDeepRecoveryAsync(ownedDeepRecoveryId); Shutdown(0); }
+            try { Shutdown(await AdvancedFilesTrial.RunDeepRecoveryAsync(ownedDeepRecoveryId) ? 0 : 7); }
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }

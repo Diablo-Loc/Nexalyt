@@ -145,7 +145,7 @@ function Assert-NexalytNativeSource {
     # after baseline capture. No real/vendor uninstall, arbitrary Registry path, native
     # import, ACL repair or Live activation is accepted by this fixture mode.
     $repairStartupPins = @{
-        'src/Nexalyt.Desktop/AdvancedFilesTrial.cs' = '22B7872FF430CAB388E92CB4194177B99C8223B95E514539BB151CC2737F7423'
+        'src/Nexalyt.Desktop/AdvancedFilesTrial.cs' = 'BE41928DDE7C4E275414A75734961577AFFF71F93902FBF4A96F7B4454A8D4EF'
         'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = '6EF761A6952D62651256D19C7C7626DFF2C3B0B2B549BB3AB65C1FECC02BEBEE'
         'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = '0AF0F9F296324EF08A79C8D83F9EAEBA1746795B5E3AB41AFF1F7690F64DBB1A'
         'src/Nexalyt.Desktop/UninstallStore.cs' = '0AFE7E5863745C419AF0C9E19CAB084C16A72A7A38A5869C0E11AC39A77D128F'
