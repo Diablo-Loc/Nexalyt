@@ -8,6 +8,20 @@ namespace Nexalyt.Tests;
 public sealed class ScheduledTasksTests
 {
     [TestMethod]
+    public void QuotedTaskExecutableIsNormalizedOnceWithoutAcceptingArgumentsOrBrokenQuotes()
+    {
+        var path = @"C:\Program Files\Owned\Owned.exe";
+        Assert.AreEqual("\"" + path + "\"", ScheduledTasks.ExecutableCommand(path));
+        Assert.AreEqual("\"" + path + "\"", ScheduledTasks.ExecutableCommand("\"" + path + "\""));
+        var quoted = Xml.Replace(@"C:\OwnedFixture\owned.exe", "&quot;" + path + "&quot;", StringComparison.Ordinal);
+        string? resolved = null;
+        Assert.IsTrue(ScheduledTasks.InspectXml(quoted, @"\Owned\Quoted", "S-1-5-21-owned", "Owned\\User", c => { resolved = StartupManager.Executable(c); return "Owned validation"; }).Supported);
+        Assert.AreEqual(path, resolved);
+        foreach (var bad in new[] { "\"" + path, "\"\"" + path + "\"\"", path + " --arg", @"\\server\Owned.exe", "owned.exe", path + "\n" })
+        { Assert.AreEqual("", ScheduledTasks.ExecutableCommand(bad)); }
+        Assert.IsFalse(ScheduledTasks.InspectXml(quoted.Replace("&quot;", "&quot;&quot;", StringComparison.Ordinal), @"\Owned\Quoted", "S-1-5-21-owned", "Owned\\User", _ => "Owned validation").Supported);
+    }
+    [TestMethod]
     public void MalformedTaskReceiptAndCursorFailClosedBeforeOpeningScheduler()
     {
         var receipt = new TaskReceipt(1, @"\Owned\Task", true, new('A', 64), DateTimeOffset.UtcNow);

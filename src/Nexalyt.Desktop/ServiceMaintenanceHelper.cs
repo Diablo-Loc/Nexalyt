@@ -98,7 +98,7 @@ internal static class ServiceMaintenanceHelper
                 using var reader = System.Xml.XmlReader.Create(new StringReader(xml), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 131072 });
                 var doc = System.Xml.Linq.XDocument.Load(reader); System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
                 if (doc.Root?.Element(ns + "Triggers")?.Elements().Any() == true || doc.Root?.Element(ns + "Settings")?.Element(ns + "AllowStartOnDemand")?.Value != "false" ||
-                    doc.Root?.Element(ns + "Actions")?.Elements(ns + "Exec").SingleOrDefault()?.Element(ns + "Command")?.Value != probe)
+                    doc.Root?.Element(ns + "Actions")?.Elements(ns + "Exec").SingleOrDefault()?.Element(ns + "Command")?.Value != (name == "Group" ? "\"" + probe + "\"" : probe))
                 { throw new IOException("OwnedTrialTaskNotIsolated"); }
                 return StartupManager.Hash(xml);
             }
@@ -113,7 +113,7 @@ internal static class ServiceMaintenanceHelper
             foreach (var name in new[] { "User", "Group" })
             {
                 var path = folder + name; var before = ScheduledTasks.ReadExact(path);
-                if (!before.CanToggle || !before.Enabled || before.LastRun != "—" || before.Actions != probe + " --owned-never-run" || before.RequiresAdministrator != (name == "Group")) { throw new IOException("OwnedTrialEligibilityMismatch:" + name); }
+                if (!before.CanToggle || !before.Enabled || before.LastRun != "—" || before.Actions != (name == "Group" ? "\"" + probe + "\"" : probe) + " --owned-never-run" || before.RequiresAdministrator != (name == "Group")) { throw new IOException("OwnedTrialEligibilityMismatch:" + name); }
                 await model.ReadTasksCoreAsync(_ => new[] { ScheduledTasks.ReadExact(path) }); model.ScheduledSelected = model.ScheduledRows.Single();
                 var receipt = model.PreviewTask() ?? throw new IOException("OwnedTrialPreviewMissing");
                 if (!ScheduledTasks.ReadExact(path).Enabled) { throw new IOException("OwnedTrialPreviewChangedWindows"); }

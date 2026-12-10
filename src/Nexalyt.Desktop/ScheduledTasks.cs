@@ -66,12 +66,21 @@ internal static class ScheduledTasks
             var command = action.Element(ns + "Command")?.Value ?? ""; var args = action.Element(ns + "Arguments")?.Value ?? "";
             if (command.Length > 1500 || args.Length > 1500) { throw new IOException("TaskActionLimit"); }
             names.Add(command + (args.Length == 0 ? "" : " " + args));
-            var quoted = "\"" + Environment.ExpandEnvironmentVariables(command) + "\"";
+            var quoted = ExecutableCommand(command);
             if (action.Name != ns + "Exec" || StartupManager.Protected(path, quoted, (publisher ?? StartupManager.Publisher)(quoted))) { safe = false; }
         }
         var triggerRows = doc.Root.Element(ns + "Triggers")?.Elements().Select(t => t.Name.LocalName + (t.Element(ns + "StartBoundary") is { } at ? " · " + at.Value : "")).Take(32).ToArray() ?? [];
         var triggerSummary = triggerRows.Length == 0 ? "Chỉ theo yêu cầu · không có trigger trong định nghĩa" : string.Join("; ", triggerRows);
         return (StartupManager.Hash(doc.Root.ToString(SaveOptions.DisableFormatting)), group.Length > 0 ? "Nhóm: " + group : principal, string.Join("\n", names), safe, safe ? "Có thể bật/tắt sau xác nhận; giữ nguyên action/trigger/quyền. Không tự chạy tác vụ." : "Giữ nguyên: Windows/bảo mật, tài khoản/nhóm ngoài phạm vi hoặc lệnh chưa đủ bằng chứng.", triggerSummary);
+    }
+    internal static string ExecutableCommand(string command)
+    {
+        var expanded = Environment.ExpandEnvironmentVariables(command);
+        if (expanded.Any(char.IsControl)) { return ""; }
+        var path = expanded.Trim();
+        if (path.Length >= 2 && path[0] == '"' && path[^1] == '"') { path = path[1..^1]; }
+        if (path.Length == 0 || path.Contains('"') || path.Any(char.IsControl) || !System.IO.Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { return ""; }
+        return "\"" + path + "\"";
     }
     private static string Time(dynamic value) { var time = (DateTime)value; return time.Year < 2000 ? "—" : time.ToString("dd/MM HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture); }
     internal static ScheduledItem Snapshot(dynamic task, bool allowAdministrative = true)
@@ -206,7 +215,7 @@ internal static class ScheduledTasks
             var doc = XDocument.Load(xml); XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
             foreach (var command in doc.Descendants(ns + "Actions").Elements(ns + "Exec").Elements(ns + "Command"))
             {
-                var executable = StartupManager.Executable("\"" + Environment.ExpandEnvironmentVariables(command.Value) + "\"") ?? throw new IOException("TaskExecutableUnresolved");
+                var executable = StartupManager.Executable(ExecutableCommand(command.Value)) ?? throw new IOException("TaskExecutableUnresolved");
                 for (var path = executable; path is not null && path.Length > 3; path = System.IO.Path.GetDirectoryName(path))
                 { if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { throw new IOException("TaskExecutableReparseRejected"); } WindowsRepair.ProtectedPath(path, Directory.Exists(path)); }
             }

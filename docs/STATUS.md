@@ -1,5 +1,34 @@
 # Nexalyt status
 
+## rc.34 real Live and owned-task evidence; quoted-path follow-up · 10/12/2026
+
+Installed rc.34 from15efe091c39314d03cd8d2005e8a28a3ce7150ed, all520hashes verified;
+UI7CF53D5681BAE1198149E008EDC29E1C3ABF87BBA2347BA3EAD2A7D2B9BFC04A.
+Exact17UI/collector/manifest update; sensors/runtime/driver unchanged, backup kept.
+Owned User and administrative Builtin Users Group tasks actually disabled and
+restored through production ViewModel/executor/journal/recovery on the installed
+build, process exit0. Both XML definitions unchanged, never run, disabled decoy
+unchanged. No triggers, demand start false. After same-manifest hash/state checks,
+only3owned tasks and their unique empty scheduler folder removed; protected probe
+and manifest preserved. Earlier setup failures (missing-folder exception mapping)
+retained; no existing directory ACL repaired or existing task overwritten.
+
+Actual normal Live reached00:01:16 with CPU/RAM/disk and later CPU/RAM sensor
+readings, without the rc.33 timeout. Pause removed collector/sensor helpers; UI
+then closed normally, no installed process remaining. Finite success only, not
+proof of root cause/all hardware/endurance. Same deadlines and resource guards.
+
+Actual task UI revealed a second blocker after GroupId support: already quoted
+Exec.Command was quoted again for publisher/path parsing. Follow-up normalizes
+exactly one quote pair, rejects malformed/interior quotes, controls, arguments,
+UNC/relative/non-exe paths; same method used by administrative trusted-path checks.
+Raw XML hash unchanged. New installed qualification will exercise quoted Group
+and unquoted User commands. Do not close Tasks based only on owned unquoted proof.
+Evidence artifacts/live-tasks-fix-20261210. Core follow-up full safe gate1709/1709,
+website21/packaging27 passed, zero warnings. Later fixture-only exact quoted-command
+assertion rebuilt and14task tests passed; source/pins/469manifest preflight passed.
+rc.35 installed quoted/unquoted roundtrip and actual eligible UI remain pending.
+
 ## Live / third-party task fix: automated gate passed, installed qualification next · 10/12/2026
 
 Owner explicitly scopes Live repair plus real operations on separately owned tasks;
