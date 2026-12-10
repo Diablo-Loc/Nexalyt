@@ -1,5 +1,30 @@
 # Nexalyt status
 
+## WinUtil installed rc.36: UI and normal-close qualification · 10/12/2026
+
+Owner approved updating the installed build and GUI-only WinUtil navigation/close;
+no actual tweak/install/uninstall/Windows mutation. Installed1.0.1-rc.36 is clean
+source31504160da561e981c1d41e04ca88165e34618b1. All520 manifest file hashes match;
+UI-only10-file replacement has rollback backups; collector/sensor payloads unchanged.
+Original WinUtil26.11.13 and all original actions remain unchanged.
+
+Actual installed UI reached loading then ready; Install observed, owner switched
+Tweaks and Updates and both were visually confirmed. Automation input could not
+drive the elevated surface, so manual navigation was used, without Run/Apply.
+Owner closed the outer Nexalyt window with Wait; exact tracked UI/admin/WinUtil
+processes14888/18680/16744 all exited and no Nexalyt/WinUtil windows remained.
+No forced termination, real app uninstall, user-data deletion or Windows action.
+Live was paused before the WinUtil inspection. Other three surfaces and a full
+real resize/DPI matrix were not individually qualified this session; prior harmless
+336offscreen combinations remain fixture evidence, not actual machine coverage.
+
+Prior safe gate1720/1720, focused29/29, website21 and packaging27 remain applicable;
+no source implementation changed during installation qualification. No blocking
+integration defect reproduced. Close WinUtil v1 embedding work and proceed to
+another area; this is not a claim that every original Windows operation is safe or
+executed on this machine. Evidence artifacts/winutil-installed-rc36-20261210,
+including actual-result.json and protected installed update backup. No merge/push.
+
 ## WinUtil close/status isolation: final code and fixture review · 10/12/2026
 
 Owner authorizes the remaining WinUtil timeout/close fix and branch review, keeping
