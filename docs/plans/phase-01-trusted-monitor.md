@@ -1,5 +1,28 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Installed Services chat and controls · rc.32 · 10/12/2026
+
+Installed1.0.1-rc.32 from clean source541ed4ff1e3c467c30b3c70f1b2b34bac862bf92.
+UI SHA2565BEECAA65E50886CFBA0B2EC53A49CDF5558D47D36C910222900D8FCD3039BA5;
+all520 manifest files verified. Exact10-entry UI/manifest update completed,
+backup C:/Program Files/Nexalyt/update-backups/services-chat-rc32-20261210.
+Collector/sensors/runtime/driver payloads unchanged. Previous rc.31 window was
+minimized, restored and closed normally using its own X; process exit confirmed,
+no forced kill. Update result/plan/installed verification are preserved under
+artifacts/services-chat-rc32-20261210.
+
+Actual installed UI opened through official Computer Use: Services & Tasks
+loaded329services plus13 unread rows. Selected one existing application service
+only; Running showed enabled Stop/Restart and unsupported Pause/Continue stayed
+disabled. Opened startup dropdown and observed all4choices, then Escape without
+changing selection or applying. Opened new Gemini chat, observed welcome bubbles,
+3issue-first suggestions, collapsed context, persistent composer and unchecked
+Google consent. Context518targets/44batches; zero Send/Apply/Start/Stop/Restart
+invocations. Left this installed window open on Services & Tasks with Gemini for
+owner review. No service/task/Windows settings change or Google request occurred.
+Observed UI/enabled state is not a native service-write qualification.
+
+
 ## Windows service controls completion · 10/12/2026
 
 Owner requested completing the service controls after the chat refinement. Added
