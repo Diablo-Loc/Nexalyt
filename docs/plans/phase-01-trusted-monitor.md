@@ -1,5 +1,25 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Installed rc.31 opened for owner review · 10/12/2026
+
+Local UI update completed normally (exit0), with all520 installed manifest file
+hashes independently verified. Installed1.0.1-rc.31/source9a811451e0f801b804f9b49e2b1a02749f6d40ce;
+UI DLL SHA2560F9376E236869D16A1FBD634A87FD45998EEEB2C94A86E7913680B48FBE37DDF.
+Backup: C:\Program Files\Nexalyt\update-backups\services-gemini-rc31-20261210.
+Existing collector/sensor/runtime/driver payloads are unchanged. No process was
+forced closed. Preparation/publish/update/hash and full1696/1696 test evidence is
+under artifacts/services-gemini-rc31-20261210.
+
+Launched exactly C:\Program Files\Nexalyt\ui\Nexalyt.exe and used native UI only
+to open Expert Optimization -> Services & Tasks -> Gemini. Observed maximized
+rc.31, a populated342-row service inventory (329 services/13 unread-source rows),
+and the right floating adviser with518 loaded service/task targets. Google
+consent remained unchecked; no Analyze/Send/Apply/Start/Stop/toggle action was
+pressed. No Gemini model-list request or machine-data request was submitted.
+Read-only inventory and ordinary product Live were active; this is UI/list-read
+proof only, not real service/task write or model-accuracy qualification. The app
+is intentionally left open on this screen for the owner.
+
 ## Compact Services & Tasks adviser UI / rc.31 preparation · 10/12/2026
 
 Owner explicitly requested updating the actual installed application and opening
