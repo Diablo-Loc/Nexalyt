@@ -1,5 +1,38 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Windows service controls completion · 10/12/2026
+
+Owner requested completing the service controls after the chat refinement. Added
+four startup choices including delayed automatic. Start-type and delayed BOOL
+writes are separate durable receipts, each revalidated/read back; partial plans
+stop and retain recovery evidence. New fixed System32 ChangeServiceConfig2W
+level3/4-byte BOOL binding is reviewed under artifacts/services-controls-20261210/
+boundary-review.md. No runtime mutation was invoked during this work.
+
+Start/Stop remain guarded. Pause/Continue use advertised SCM control support;
+Restart is a same-service Stop/Start plan with independent verified steps. No
+forced termination/cascade. Completed restart is not presented as reversible work;
+a partial stop retains state recovery. Matching full configuration and target
+state remain required. Exact refresh keeps the target visible if the active
+filter no longer matches after a state transition. Small frames expose the
+runtime actions through a compact menu; wide frames show the extra controls.
+Protected/unread/stale targets remain guarded with visible reasons/tooltips.
+
+Profiles retain their original start-type/Stop schema. A delayed-flag difference
+must use the individual service preview; it is not silently discarded when
+adding a profile entry. Account/password, failure actions, ACL, trigger editing,
+service creation/deletion and shared/system protected services are not added.
+This is the ordinary supported service-control surface, not full services.msc
+configuration parity. Google was not contacted and Windows service/task settings
+were not changed. Verification: full ReleaseReview gate1701/1701 passed, website21 and packaging27.
+Final follow-up added explicit partial-plan outcome text and an injectable
+same-production coordinator fixture; final Release build0warnings/errors and
+focused40/40 passed (no failed/skipped tests). Full evidence before that local
+follow-up: full-filter-fix.trx; final coordinator/UI/backend checks:
+focused-final.trx, all under artifacts/services-controls-20261210. No real new
+service-control invocation or installed-build mutation trial is claimed.
+
+
 ## Conversational Services & Tasks adviser · 10/12/2026
 
 Owner requested a real chat presentation, issue-first question suggestions,

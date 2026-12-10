@@ -16,7 +16,7 @@ internal sealed partial class MaintenanceViewModel
     public string ProfileOperation { get => _profileOperation; set { if (_busy || _profileOperation == value || !ProfileOperations.Contains(value)) { return; } _profileOperation = value; ProfileNotify(); } }
     public string ProfileStatus { get; private set; } = "Đọc dịch vụ để tải profile đã lưu. Mặc định chưa chọn dịch vụ nào.";
     public bool CanProfileEdit => CanManage && _journalAvailable && ServiceProfilePlans.Known(ServiceProfile);
-    public bool CanProfileAdd => CanProfileEdit && _servicesFresh && ServiceSelected is { CanChange: true } service && _services.Contains(service) && (ProfileOperation == "Dừng tạm" || service.CanConfigure);
+    public bool CanProfileAdd => CanProfileEdit && _servicesFresh && ServiceSelected is { CanChange: true } service && _services.Contains(service) && (ProfileOperation == "Dừng tạm" || service.CanConfigure && (ServiceMode.Value != 2 || ServiceMode.Delayed == service.Delayed));
     public bool CanProfileApply => CanProfileEdit && _servicesFresh && !_profileDirty && _servicePlan is { Entries.Length: > 0 };
     public bool CanProfileRestore => CanProfileEdit && _servicesFresh && ProfilePending().Length > 0;
     public bool CanProfileCancel => _profileRunning && _scan is { IsCancellationRequested: false };

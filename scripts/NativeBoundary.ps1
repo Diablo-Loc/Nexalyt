@@ -117,10 +117,10 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'CA75ECFC026166EFD6465913CCDBCD455A44D4DB9896E5192B25494597FD0D5F'
         'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'D272C75E3133CF36D1D149DE7FCCF00295E817232DB51228616F370DC5511D07'
-        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '0AF07F820D8C809D62B82362BF5670ABCF1E72867B2793A8DE08A052DAC7DE87'
-        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = 'B3F548C62FF49C82BF9E38EB033D4083D77D0D7ACF07E55695D205D2851C894A'
+        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '571B7B92B419D76A81E0C7AD082537C75C12B0AF5521E98822066EF41AA7160C'
+        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '5D8952270367FEE8F56F0A912E0AABEA45490713CF4E8BDA96375CF023DE8B98'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
-        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = 'C026B97228AC67870D52528841DD8499A6543D1672D092A432A762FCE4E66E4E'
+        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '8B4251AE682B18D94B19CA7B844F176E6DDBBAD783218ABE7A75FD15CAC559D6'
     }
     if ($servicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -327,7 +327,7 @@ function Assert-NexalytNativeSource {
     $administrationAdvicePins = @{
         'src/Nexalyt.Desktop/AdministrationGemini.cs' = '8921C5893547E3998148A3E34E53C912175EA250CDACFB96A52412F7BD830465'
         'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = '68DF6CDE10A74C2BF3C75774B6F4CCD621211016E211DB0D31D88FA8871BCDF0'
-        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '9516B4B8594877260341A7B70ED4A27F4E761D9131DCD9648A8A08A86105645F'
+        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '3EBA2E5828B5BC906D99698CACBD65DE423C001483B7B3AE2F2FC6BF8C8EC3CE'
     }
     if ($administrationAdvicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")

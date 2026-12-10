@@ -35,6 +35,8 @@ public partial class ServicesAutorunsView : UserControl
         if (ServiceActions.ColumnDefinitions.Count < 3) { ServiceActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) }); }
         ServiceActions.ColumnDefinitions[2].Width = shortFrame ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         Grid.SetRow(ServiceRunButton, shortFrame ? 0 : 1); Grid.SetRow(ServiceStopButton, shortFrame ? 0 : 1); Grid.SetColumn(ServicePreviewButton, shortFrame ? 2 : 1);
+        ServiceRunButton.Content = stack ? "Thao tác…" : "Chạy…";
+        ServiceRunButton.SetBinding(IsEnabledProperty, new Binding(stack ? nameof(MaintenanceViewModel.CanServiceConfigure) : nameof(MaintenanceViewModel.CanServiceStart)));
         ServicePreviewButton.Content = shortFrame ? "Kiểu khởi động…" : "Xem trước…";
         ServicePreviewButton.Margin = new Thickness(shortFrame ? 6 : 0, 0, 0, shortFrame ? 0 : 7);
         ServicePreviewButton.SetBinding(IsEnabledProperty, new Binding(shortFrame ? nameof(MaintenanceViewModel.CanServiceConfigure) : nameof(MaintenanceViewModel.CanServiceChange)));
@@ -42,6 +44,7 @@ public partial class ServicesAutorunsView : UserControl
         ServiceModeSelector.Height = shortFrame ? 28 : 34;
         foreach (var button in new[] { ServicePreviewButton, ServiceRunButton, ServiceStopButton }) { button.Height = shortFrame ? 28 : 34; }
         foreach (TabItem tab in ServiceSections.Items) { tab.Padding = shortFrame ? new Thickness(10, 6, 10, 6) : new Thickness(17, 11, 17, 11); }
+        ServiceExtraActions.Visibility = stack ? Visibility.Collapsed : Visibility.Visible;
         ServiceInfoScroll.Visibility = stack && ActualHeight < 440 ? Visibility.Collapsed : Visibility.Visible;
         TaskInfoScroll.Visibility = stack && ActualHeight < 440 ? Visibility.Collapsed : Visibility.Visible;
         ServicePublisherColumn.Visibility = ActualWidth < 1100 ? Visibility.Collapsed : Visibility.Visible;
@@ -125,8 +128,8 @@ public partial class ServicesAutorunsView : UserControl
     { ServiceConfigurePopup.IsOpen = false; await PreviewServiceChangeAsync(); }
     private async Task PreviewServiceChangeAsync()
     {
-        var receipt = _model.PreviewService(); if (receipt is null) { return; }
-        if (Confirm(receipt.Label + "\n\n" + _model.ServiceDetails + "\n\nChỉ đổi kiểu khởi động. Có thể khiến tính năng liên quan không tự hoạt động. Lưu trạng thái gốc trước khi ghi; UAC xác nhận riêng. Không có danh sách tối ưu tự động và không cam kết FPS.", "Xem trước thay đổi dịch vụ")) { await _model.ChangeServiceAsync(receipt, false); }
+        var plan = _model.PreviewServicePlan(); if (plan.Count == 0) { return; }
+        if (Confirm(string.Join("\n", plan.Select(r => r.Label)) + "\n\n" + _model.ServiceDetails + "\n\nChỉ đổi kiểu khởi động. Có thể khiến tính năng liên quan không tự hoạt động. Lưu trạng thái gốc trước khi ghi; UAC xác nhận riêng. Không có danh sách tối ưu tự động và không cam kết FPS.", "Xem trước thay đổi dịch vụ")) { await _model.RunServicePlanAsync(plan); }
     }
     private async void RestoreService(object sender, RoutedEventArgs e)
     {
@@ -135,8 +138,28 @@ public partial class ServicesAutorunsView : UserControl
     }
     private void OpenStartup(object sender, RoutedEventArgs e)
     { if (_model.CanManage && Window.GetWindow(this) is MainWindow main) { main.OpenMaintenanceApplications(false); } }
-    private async void StartService(object sender, RoutedEventArgs e) => await ControlService("Start");
+    private async void StartService(object sender, RoutedEventArgs e)
+    {
+        if (_stacked)
+        {
+            var menu = new ContextMenu { PlacementTarget = ServiceRunButton, DataContext = _model };
+            foreach (var option in new[] { ("Chạy…", "Start", nameof(MaintenanceViewModel.CanServiceStart)), ("Dừng…", "Stop", nameof(MaintenanceViewModel.CanServiceStop)), ("Khởi động lại…", "Restart", nameof(MaintenanceViewModel.CanServiceRestart)), ("Tạm dừng…", "Pause", nameof(MaintenanceViewModel.CanServicePause)), ("Tiếp tục…", "Continue", nameof(MaintenanceViewModel.CanServiceContinue)) })
+            {
+                var item = new MenuItem { Header = option.Item1 }; item.SetBinding(IsEnabledProperty, new Binding(option.Item3));
+                item.Click += async (_, _) => { if (option.Item2 == "Restart") { RestartService(this, new RoutedEventArgs()); } else { await ControlService(option.Item2); } }; menu.Items.Add(item);
+            }
+            menu.IsOpen = true; return;
+        }
+        await ControlService("Start");
+    }
     private async void StopService(object sender, RoutedEventArgs e) => await ControlService("Stop");
+    private async void PauseService(object sender, RoutedEventArgs e) => await ControlService("Pause");
+    private async void ContinueService(object sender, RoutedEventArgs e) => await ControlService("Continue");
+    private async void RestartService(object sender, RoutedEventArgs e)
+    {
+        var plan = _model.PreviewServicePlan(true); if (plan.Count == 0) { return; }
+        if (Confirm(_model.ServiceDetails + "\n\nDừng rồi chạy lại đúng dịch vụ này. Tính năng liên quan có thể gián đoạn. Nếu bước sau lỗi, giữ lịch sử và trạng thái thực; không tự thử lại. Khôi phục trạng thái không hoàn tác công việc đã chạy.", "Khởi động lại dịch vụ")) { await _model.RunServicePlanAsync(plan); }
+    }
     private async Task ControlService(string operation)
     {
         var r = _model.PreviewService(operation); if (r is null) { return; }

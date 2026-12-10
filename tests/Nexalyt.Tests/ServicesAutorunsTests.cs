@@ -55,6 +55,64 @@ public sealed class ServicesAutorunsTests
         model.ServiceSearch = "Owned09999"; Assert.AreEqual(1, model.Services.Count);
         model.TaskSearch = "Owned09999"; Assert.AreEqual(1, model.ScheduledRows.Count);
     }
+    [STATestMethod]
+    public void ConfigurationPlanUsesFreshRowsAndReportsPartialFailureWithoutContinuing()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        var item = Owned; ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => [item]));
+        model.ServiceSelected = item; model.ServiceMode = model.ServiceModes.Single(m => m.Delayed);
+        var plan = model.PreviewServicePlan(); Assert.AreEqual(2, plan.Count); var calls = 0;
+        ProductExperienceTests.PumpFixtureTask(model.RunServicePlanCoreAsync(plan, async receipt =>
+        {
+            calls++; if (calls == 2) { return false; }
+            await model.ReadServiceAfterOperationCoreAsync(item.Name, _ => item with { Start = receipt.After }); return true;
+        }));
+        Assert.AreEqual(2, calls); Assert.AreEqual(2u, model.ServiceSelected!.Start); Assert.IsFalse(model.ServiceSelected.Delayed);
+        Assert.IsTrue(model.ServiceStatus.Contains("1/2", StringComparison.Ordinal));
+        model.ServiceMode = model.ServiceModes.Single(m => m.Delayed); plan = model.PreviewServicePlan(); Assert.AreEqual(1, plan.Count);
+        ProductExperienceTests.PumpFixtureTask(model.RunServicePlanCoreAsync(plan, async receipt =>
+        { var current = model.ServiceSelected!; await model.ReadServiceAfterOperationCoreAsync(item.Name, _ => current with { Delayed = receipt.After == 1 }); return true; }));
+        Assert.IsTrue(model.ServiceSelected!.Delayed); Assert.IsTrue(model.ServiceStatus.Contains("1/1", StringComparison.Ordinal));
+    }
+    [TestMethod]
+    public void DelayedBindingIsPrivateSystem32AndUsesOneFourByteBool()
+    {
+        var method = typeof(ServiceCatalog).GetMethod("ChangeServiceConfig2W", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var import = (DllImportAttribute)Attribute.GetCustomAttribute(method, typeof(DllImportAttribute))!;
+        Assert.IsTrue(method.IsPrivate); Assert.AreEqual("advapi32.dll", import.Value); Assert.IsTrue(import.ExactSpelling && import.SetLastError);
+        Assert.AreEqual(typeof(byte[]), method.GetParameters()[2].ParameterType); Assert.AreEqual(4, BitConverter.GetBytes(1u).Length);
+    }
+    [TestMethod]
+    public void ServicePlansPreserveDelayAndVerifyEachIndependentStep()
+    {
+        var original = Owned; var plan = MaintenanceViewModel.BuildServicePlan(original, new("Delayed", 2, true));
+        Assert.AreEqual(2, plan.Count); Assert.AreEqual("Configure", plan[0].Operation); Assert.AreEqual("Delay", plan[1].Operation);
+        var configured = original with { Start = 2 }; var delayed = configured with { Delayed = true };
+        ServiceCatalog.Match(configured, plan[1], false); ServiceCatalog.VerifyResult(delayed, plan[1], false);
+        ServiceCatalog.Match(delayed, plan[1], true); ServiceCatalog.VerifyResult(configured, plan[1], true);
+        Assert.Throws<IOException>(() => ServiceCatalog.VerifyResult(configured, plan[1], false));
+        Assert.Throws<IOException>(() => ServiceCatalog.Match(delayed with { Binary = "changed.exe" }, plan[1], true));
+        var manual = MaintenanceViewModel.BuildServicePlan(delayed, new("Manual", 3));
+        Assert.AreEqual(1, manual.Count); ServiceCatalog.VerifyResult(delayed with { Start = 3 }, manual[0], false);
+        Assert.IsFalse((delayed with { Start = 3 }).Mode.Contains("trễ", StringComparison.Ordinal));
+    }
+    [TestMethod]
+    public void RuntimeControlsRespectAcceptedControlsAndRestartHistoryIsNotAnUndo()
+    {
+        var running = Owned with { State = 4, Controls = 3 };
+        var pause = new ServiceReceipt(1, running, 7, DateTimeOffset.UtcNow) { Operation = "Pause" };
+        ServiceCatalog.Validate(pause); ServiceCatalog.VerifyResult(running with { State = 7 }, pause, false);
+        Assert.AreEqual("Continue", ServiceCatalog.EffectiveOperation(pause, true));
+        Assert.Throws<IOException>(() => ServiceCatalog.Validate(pause with { Before = running with { Controls = 1 } }));
+        var resume = new ServiceReceipt(1, running with { State = 7 }, 4, DateTimeOffset.UtcNow) { Operation = "Continue" };
+        ServiceCatalog.Validate(resume); Assert.AreEqual("Pause", ServiceCatalog.EffectiveOperation(resume, true));
+        var plan = MaintenanceViewModel.BuildServicePlan(running, new("Manual", 3), true);
+        Assert.AreEqual(2, plan.Count); Assert.AreEqual(plan[0].RestartRun, plan[1].RestartRun);
+        var history = plan.Select(r => new MaintenanceHistoryEntry(DateTimeOffset.UtcNow, ServiceCatalog.ApplyAction, "Completed", ServiceMaintenanceHelper.Evidence(r))).ToArray();
+        Assert.AreEqual(0, ServiceCatalog.Pending(history).Count);
+        Assert.AreEqual(1, ServiceCatalog.Pending(history.Take(1).ToArray()).Count);
+        Assert.Throws<IOException>(() => MaintenanceViewModel.BuildServicePlan(running with { Start = 4 }, new("Disabled", 4), true));
+    }
     private static IEnumerable<System.Windows.DependencyObject> VisualChildren(System.Windows.DependencyObject root)
     {
         for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
@@ -100,12 +158,12 @@ public sealed class ServicesAutorunsTests
         Assert.Throws<IOException>(() => ServiceCatalog.Match(item with { State = 4 }, runtime, false));
     }
     [TestMethod]
-    public void DelayedServicesAllowRuntimeWithoutPretendingConfigurationRecoveryIsSupported()
+    public void DelayedConfigurationPreservesFlagAndSupportsSeparateVerifiedRecovery()
     {
         var item = Owned with { Delayed = true };
-        Assert.IsTrue(item.CanChange); Assert.IsFalse(item.CanConfigure);
+        Assert.IsTrue(item.CanChange); Assert.IsTrue(item.CanConfigure);
         ServiceCatalog.Validate(new(1, item, 4, DateTimeOffset.UtcNow) { Operation = "Start" });
-        Assert.Throws<IOException>(() => ServiceCatalog.Validate(new(1, item, 4, DateTimeOffset.UtcNow)));
+        ServiceCatalog.Validate(new(1, item, 4, DateTimeOffset.UtcNow));
         var text = System.Text.Json.JsonSerializer.Serialize(item);
         Assert.IsFalse(text.Contains("Advice", StringComparison.Ordinal)); Assert.IsFalse(text.Contains("Capability", StringComparison.Ordinal));
     }
@@ -230,6 +288,18 @@ public sealed class ServicesAutorunsTests
         ProductExperienceTests.PumpFixtureTask(model.ReadServiceAfterOperationCoreAsync(later.Name, _ => first));
         Assert.IsFalse(model.ServicesFresh); Assert.IsFalse(model.CanServiceChange); Assert.IsFalse(model.CanServiceStart); Assert.IsFalse(model.CanContinueServices);
         Assert.AreEqual(2, model.Services.Count);
+    }
+    [STATestMethod]
+    public void ExactRefreshKeepsRestartTargetVisibleWhenRunningFilterNoLongerMatches()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext(); using var model = new MaintenanceViewModel();
+        var running = Owned with { State = 4, Controls = 3 };
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => [running]));
+        model.ServiceFilter = "Đang chạy / bật"; model.ServiceSelected = running;
+        var stopped = running with { State = 1, Controls = 0 };
+        ProductExperienceTests.PumpFixtureTask(model.ReadServiceAfterOperationCoreAsync(running.Name, _ => stopped));
+        Assert.AreEqual(stopped, model.ServiceSelected); Assert.AreEqual("Tất cả", model.ServiceFilter);
+        Assert.AreEqual(stopped, model.Services.Single()); Assert.IsTrue(model.CanServiceStart);
     }
     [STATestMethod]
     public void CancelledServiceReadCannotPublishLateRowsAsFresh()

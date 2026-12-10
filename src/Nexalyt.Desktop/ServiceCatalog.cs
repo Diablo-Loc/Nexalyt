@@ -19,7 +19,7 @@ internal sealed record ServiceItem(string Name, string Display, string Binary, s
     public uint Controls { get; init; }
     public string TriggerDefinition { get; init; } = "";
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Mode => ServiceCatalog.Mode(Start) + (Delayed ? " · trễ" : Triggers > 0 ? " · theo trigger" : "");
+    public string Mode => ServiceCatalog.Mode(Start) + (Start == 2 && Delayed ? " · trễ" : Triggers > 0 ? " · theo trigger" : "");
     [System.Text.Json.Serialization.JsonIgnore]
     public string Status => State switch { 1 => "Đã dừng", 4 => "Đang chạy", 7 => "Tạm dừng", _ => "Đang chuyển trạng thái / chưa đọc" };
     [System.Text.Json.Serialization.JsonIgnore]
@@ -27,7 +27,7 @@ internal sealed record ServiceItem(string Name, string Display, string Binary, s
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanChange => Policy.Length == 0;
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool CanConfigure => CanChange && !Delayed;
+    public bool CanConfigure => CanChange;
     [System.Text.Json.Serialization.JsonIgnore]
     public string Capability => CanConfigure ? "Cần quản trị" : CanChange ? "Start / Stop qua quản trị" : Limit.Length > 0 ? "Chưa đọc đủ" : "Giữ nguyên · xem lý do";
     [System.Text.Json.Serialization.JsonIgnore]
@@ -41,13 +41,16 @@ internal sealed record ServiceReceipt(int Version, ServiceItem Before, uint Afte
 {
     public string Operation { get; init; } = "Configure";
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? RestartRun { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ProfileName { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ProfileRun { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int ProfileStep { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Label => Operation != "Configure" ? $"{Before.Display} · {(Operation == "Start" ? "Khởi động" : "Dừng")} · {At.ToLocalTime():dd/MM HH:mm:ss}" : $"{Before.Display} · {ServiceCatalog.Mode(Before.Start)} → {ServiceCatalog.Mode(After)} · {At.ToLocalTime():dd/MM HH:mm:ss}";
+    public string Label => $"{Before.Display} · {Operation switch { "Configure" => ServiceCatalog.Mode(Before.Start) + " → " + ServiceCatalog.Mode(After), "Delay" => After == 1 ? "Bật khởi động trễ" : "Tắt khởi động trễ", "Start" => "Khởi động", "Pause" => "Tạm dừng", "Continue" => "Tiếp tục", _ => "Dừng" }} · {At.ToLocalTime():dd/MM HH:mm:ss}";
+
 }
 // Local SCM only: selected start type or confirmed Start/Stop. No create/delete/driver/security operation.
 internal static class ServiceCatalog
@@ -61,7 +64,7 @@ internal static class ServiceCatalog
         if (item.Limit.Length > 0) { return item.Limit; }
         if (item.Type != 0x10) { return "Dịch vụ hệ thống/dùng chung tiến trình; chỉ hỗ trợ thay đổi dịch vụ ứng dụng có tiến trình riêng."; }
         if (item.Start is < 2 or > 4 || item.Error > 1) { return "Cấu hình khởi động/khôi phục lỗi thuộc phạm vi hệ thống cần giữ nguyên."; }
-        if (item.State is not (1 or 4)) { return "Dịch vụ đang chuyển trạng thái hoặc tạm dừng. Tải lại sau khi trạng thái ổn định."; }
+        if (item.State is not (1 or 4 or 7)) { return "Dịch vụ đang chuyển trạng thái chưa ổn định. Tải lại sau khi trạng thái ổn định."; }
         if (item.Protection != 0) { return "Dịch vụ có mức bảo vệ Windows; giữ nguyên."; }
         if (item.Group.Length > 0 || item.Dependencies.Split("; ", StringSplitOptions.RemoveEmptyEntries).Any(d => d.StartsWith('+'))) { return "Có nhóm tải/phụ thuộc nhóm chưa hỗ trợ khôi phục; giữ nguyên."; }
         if (item.Triggers > 0 && item.TriggerDefinition.Length != 64) { return "Chưa đọc đủ định nghĩa trigger; tải lại trước khi thay đổi."; }
@@ -93,9 +96,12 @@ internal static class ServiceCatalog
         if ((receipt.ProfileName is not null || receipt.ProfileRun is not null) &&
             (!ServiceProfilePlans.Known(receipt.ProfileName ?? "") || !Guid.TryParseExact(receipt.ProfileRun, "N", out var run) || run == Guid.Empty || receipt.ProfileStep is < 0 or > 11)) { throw new IOException("ServiceProfileReceiptRejected"); }
         if (receipt.ProfileRun is null && receipt.ProfileStep != 0) { throw new IOException("ServiceProfileReceiptRejected"); }
-        var runtime = receipt.Operation is "Start" or "Stop";
-        if (receipt.Version != 1 || !ValidName(receipt.Before.Name) || !receipt.Before.CanChange || receipt.Operation is not ("Configure" or "Start" or "Stop") || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10) || (Marker + JsonSerializer.Serialize(receipt)).Length > 2800 ||
-            (!runtime && (!receipt.Before.CanConfigure || receipt.After is < 2 or > 4 || receipt.After == receipt.Before.Start)) ||
+        if (receipt.RestartRun is not null && (!Guid.TryParseExact(receipt.RestartRun, "N", out var restart) || restart == Guid.Empty || receipt.Operation is not ("Start" or "Stop") || receipt.ProfileRun is not null)) { throw new IOException("ServiceRestartReceiptRejected"); }
+        if (receipt.Version != 1 || !ValidName(receipt.Before.Name) || !receipt.Before.CanChange || receipt.Operation is not ("Configure" or "Delay" or "Start" or "Stop" or "Pause" or "Continue") || receipt.At > DateTimeOffset.UtcNow.AddSeconds(10) || (Marker + JsonSerializer.Serialize(receipt)).Length > 2800 ||
+            (receipt.Operation == "Configure" && (!receipt.Before.CanConfigure || receipt.After is < 2 or > 4 || receipt.After == receipt.Before.Start)) ||
+            (receipt.Operation == "Delay" && (receipt.Before.Start != 2 || receipt.After > 1 || (receipt.After == 1) == receipt.Before.Delayed)) ||
+            (receipt.Operation == "Pause" && (receipt.Before.State != 4 || (receipt.Before.Controls & 2) == 0 || receipt.After != 7)) ||
+            (receipt.Operation == "Continue" && (receipt.Before.State != 7 || (receipt.Before.Controls & 2) == 0 || receipt.After != 4)) ||
             (receipt.Operation == "Start" && (receipt.Before.State != 1 || receipt.Before.Start == 4 || receipt.After != 4)) ||
             (receipt.Operation == "Stop" && (receipt.Before.State != 4 || (receipt.Before.Controls & 1) == 0 || receipt.After != 1))) { throw new IOException("ServiceReceiptRejected"); }
     }
@@ -103,8 +109,8 @@ internal static class ServiceCatalog
     {
         Validate(receipt);
         var expected = receipt.Operation == "Configure" ? (restore ? receipt.After : receipt.Before.Start) : receipt.Before.Start;
-        var state = receipt.Operation == "Configure" ? receipt.Before.State : restore ? receipt.After : receipt.Before.State;
-        if (current.Name != receipt.Before.Name || current.Fingerprint != receipt.Before.Fingerprint || current.Start != expected || receipt.Operation != "Configure" && current.State != state || !current.CanChange) { throw new IOException("ServiceStateChanged"); }
+        var state = receipt.Operation is "Configure" or "Delay" ? receipt.Before.State : restore ? receipt.After : receipt.Before.State;
+        if (current.Name != receipt.Before.Name || FingerprintMatches(current, receipt, restore, false) == false || current.Start != expected || receipt.Operation is not ("Configure" or "Delay") && current.State != state || !current.CanChange) { throw new IOException("ServiceStateChanged"); }
         if (!restore && DateTimeOffset.UtcNow - receipt.At > TimeSpan.FromMinutes(5)) { throw new IOException("ServicePreviewExpired"); }
     }
     internal static string ReceiptKey(string evidence)
@@ -115,12 +121,13 @@ internal static class ServiceCatalog
     }
     internal static IReadOnlyList<ServiceReceipt> Pending(IReadOnlyList<MaintenanceHistoryEntry> history)
     {
+        var restarted = history.Where(h => h.Action == ApplyAction && h.State == "Completed" && h.Evidence.StartsWith(Marker, StringComparison.Ordinal)).Select(h => { try { var r = JsonSerializer.Deserialize<ServiceReceipt>(h.Evidence[Marker.Length..]); if (r is not null) { Validate(r); } return r; } catch (Exception e) when (e is IOException or JsonException or ArgumentException) { return null; } }).Where(r => r?.RestartRun is not null).GroupBy(r => r!.RestartRun!).Where(g => g.Any(a => a!.Operation == "Start" && g.Any(b => b!.Operation == "Stop" && b.Before.Name == a.Before.Name && b.Before.Fingerprint == a.Before.Fingerprint && b.Before.Start == a.Before.Start))).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
         var done = history.Where(h => h.Action == RestoreAction && h.State == "Completed").Select(h => ReceiptKey(h.Evidence)).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal); var result = new List<ServiceReceipt>();
         foreach (var h in history.OrderByDescending(h => h.At))
         {
             if (h.Action != ApplyAction || h.State is not ("Started" or "Completed" or "RecoveryRequired") || !h.Evidence.StartsWith(Marker, StringComparison.Ordinal) || done.Contains(ReceiptKey(h.Evidence)) || !seen.Add(h.Evidence)) { continue; }
-            try { var r = JsonSerializer.Deserialize<ServiceReceipt>(h.Evidence[Marker.Length..]); if (r is not null) { Validate(r); result.Add(r); } }
+            try { var r = JsonSerializer.Deserialize<ServiceReceipt>(h.Evidence[Marker.Length..]); if (r is not null) { Validate(r); if (r.RestartRun is null || !restarted.Contains(r.RestartRun)) { result.Add(r); } } }
             catch (Exception e) when (e is IOException or JsonException or ArgumentException) { }
         }
         return result;
@@ -185,7 +192,7 @@ internal static class ServiceCatalog
     internal static ScHandle Open(ScHandle scm, string name, bool write, string operation = "Configure")
     {
         if (!ValidName(name)) { throw new IOException("ServiceNameRejected"); }
-        var handle = OpenServiceW(scm, name, 1u | 4u | 8u | (write ? operation == "Configure" ? 2u : operation == "Start" ? 16u : operation == "Stop" ? 32u : throw new IOException("ServiceOperationRejected") : 0u));
+        var handle = OpenServiceW(scm, name, 1u | 4u | 8u | (write ? operation is "Configure" or "Delay" ? 2u : operation == "Start" ? 16u : operation == "Stop" ? 32u : operation is "Pause" or "Continue" ? 64u : throw new IOException("ServiceOperationRejected") : 0u));
         if (handle.IsInvalid) { var code = Marshal.GetLastPInvokeError(); handle.Dispose(); throw new Win32Exception(code); }
         return handle;
     }
@@ -274,20 +281,22 @@ internal static class ServiceCatalog
     }
     internal static void Apply(ScHandle handle, ServiceReceipt receipt, bool restore)
     {
-        var target = restore ? receipt.Operation == "Configure" ? receipt.Before.Start : receipt.Before.State : receipt.After;
+        var target = restore ? receipt.Operation == "Configure" ? receipt.Before.Start : receipt.Operation == "Delay" ? receipt.Before.Delayed ? 1u : 0u : receipt.Before.State : receipt.After;
         ApplyCore(() => Query(handle, receipt.Before.Name),
-            () => { if (receipt.Operation != "Configure") { CheckControlPrerequisites(handle, receipt.Before.Name, target); } },
+            () => { if (receipt.Operation is not ("Configure" or "Delay")) { CheckControlPrerequisites(handle, receipt.Before.Name, target); } },
             () =>
         {
             if (receipt.Operation == "Configure")
             {
                 if (!ChangeServiceConfigW(handle, uint.MaxValue, target, uint.MaxValue, null, null, 0, null, null, null, null)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
             }
+            else if (receipt.Operation == "Delay") { if (!ChangeServiceConfig2W(handle, 3, BitConverter.GetBytes(target))) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } }
+            else if (EffectiveOperation(receipt, restore) is "Pause" or "Continue") { if (!ControlService(handle, target == 7 ? 2u : 3u, new byte[28])) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } }
             else if (target == 4) { if (!StartServiceW(handle, 0, 0)) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } }
             else { if (!ControlService(handle, 1, new byte[28])) { throw new Win32Exception(Marshal.GetLastPInvokeError()); } }
         }, () =>
         {
-            if (receipt.Operation == "Configure") { return; }
+            if (receipt.Operation is "Configure" or "Delay") { return; }
             var watch = Stopwatch.StartNew();
             while (Query(handle, receipt.Before.Name).State != target) { if (watch.Elapsed > TimeSpan.FromSeconds(20)) { throw new IOException("ServiceTransitionNotVerified"); } Thread.Sleep(100); }
         }, receipt, restore);
@@ -309,13 +318,27 @@ internal static class ServiceCatalog
     {
         Validate(receipt);
         var start = receipt.Operation == "Configure" ? restore ? receipt.Before.Start : receipt.After : receipt.Before.Start;
-        var state = receipt.Operation == "Configure" ? receipt.Before.State : restore ? receipt.Before.State : receipt.After;
-        if (after.Name != receipt.Before.Name || after.Fingerprint != receipt.Before.Fingerprint || after.Start != start || receipt.Operation != "Configure" && after.State != state) { throw new IOException("ServiceReadbackMismatch"); }
+        var state = receipt.Operation is "Configure" or "Delay" ? receipt.Before.State : restore ? receipt.Before.State : receipt.After;
+        if (after.Name != receipt.Before.Name || FingerprintMatches(after, receipt, restore, true) == false || after.Start != start || receipt.Operation is not ("Configure" or "Delay") && after.State != state) { throw new IOException("ServiceReadbackMismatch"); }
     }
-    internal static string EffectiveOperation(ServiceReceipt r, bool restore) => r.Operation == "Configure" ? "Configure" : (restore ? r.Before.State : r.After) == 4 ? "Start" : "Stop";
+    private static bool FingerprintMatches(ServiceItem item, ServiceReceipt receipt, bool restore, bool after)
+    {
+        if (receipt.Operation != "Delay") { return item.Fingerprint == receipt.Before.Fingerprint; }
+        var delayed = restore == after ? receipt.Before.Delayed : receipt.After == 1;
+        return item.Delayed == delayed && (item with { Delayed = receipt.Before.Delayed }).Fingerprint == receipt.Before.Fingerprint;
+    }
+    internal static string EffectiveOperation(ServiceReceipt r, bool restore)
+    {
+        if (r.Operation is "Configure" or "Delay") { return r.Operation; }
+        var target = restore ? r.Before.State : r.After;
+        var from = restore ? r.After : r.Before.State;
+        return target == 7 ? "Pause" : target == 1 ? "Stop" : from == 7 ? "Continue" : "Start";
+    }
     internal static void CheckControlPrerequisites(ScHandle handle, string name, uint target)
     {
         var current = Query(handle, name);
+        if (target == 7 || target == 4 && current.State == 7)
+        { if ((current.Controls & 2) == 0) { throw new IOException("Dịch vụ không hỗ trợ tạm dừng/tiếp tục."); } return; }
         var names = (target == 4 ? current.Dependencies : current.Dependents).Split("; ", StringSplitOptions.RemoveEmptyEntries);
         if (names.Length > 64) { throw new IOException("ServiceDependencyLimit"); }
         using var scm = OpenManager();
@@ -341,6 +364,8 @@ internal static class ServiceCatalog
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool QueryServiceStatusEx(ScHandle service, int level, [Out] byte[] buffer, int bytes, out int needed);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool EnumDependentServicesW(ScHandle service, uint state, nint buffer, int bytes, out int needed, out uint count);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool ChangeServiceConfigW(ScHandle service, uint type, uint start, uint error, string? binary, string? group, nint tag, string? dependencies, string? account, string? password, string? display);
+    // Fixed level3, one 4-byte BOOL; never writes failure actions, security or triggers.
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool ChangeServiceConfig2W(ScHandle service, uint level, [In] byte[] value);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool StartServiceW(ScHandle service, uint count, nint args);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool ControlService(ScHandle service, uint control, [Out] byte[] status);
 }

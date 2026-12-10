@@ -101,7 +101,7 @@ public sealed class AdministrationGeminiTests
         var batch = AdministrationGemini.Batch(snapshot, 0);
         var rows = AdministrationGemini.Parse(Answer(batch, "disable", "low"), batch);
         Assert.AreEqual("keep", rows[0].Decision); Assert.AreEqual("unknown", rows[0].Risk); Assert.IsFalse(rows[0].Target.Eligible);
-        Assert.AreEqual("unknown", rows[1].Decision); Assert.AreEqual("disable", rows[2].Decision);
+        Assert.AreEqual("disable", rows[1].Decision); Assert.AreEqual("disable", rows[2].Decision);
         rows = AdministrationGemini.Parse(Answer(batch, "manual", "medium"), batch);
         Assert.AreEqual("unknown", rows[2].Decision);
         rows = AdministrationGemini.Parse(Answer(batch, "enable", "low"), batch);

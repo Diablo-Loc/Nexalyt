@@ -210,7 +210,7 @@ internal static class ServiceMaintenanceHelper
             RegistryMaintenanceHelper.ProtectedMachinePath(@"SYSTEM\CurrentControlSet\Services\" + receipt.Before.Name);
             using var scm = ServiceCatalog.OpenManager(); using var service = ServiceCatalog.Open(scm, receipt.Before.Name, true, ServiceCatalog.EffectiveOperation(receipt, request.Restore));
             ServiceCatalog.Match(ServiceCatalog.Query(service, receipt.Before.Name), receipt, request.Restore);
-            if (receipt.Operation != "Configure") { ServiceCatalog.CheckControlPrerequisites(service, receipt.Before.Name, (request.Restore ? receipt.Before.State : receipt.After)); }
+            if (receipt.Operation is not ("Configure" or "Delay")) { ServiceCatalog.CheckControlPrerequisites(service, receipt.Before.Name, (request.Restore ? receipt.Before.State : receipt.After)); }
             var digest = StartupManager.Hash(Evidence(receipt)); await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Reply("Prepared", digest)), stop.Token);
             if (await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token) != "COMMIT") { return 6; }
             parent.Refresh(); if (parent.HasExited) { return 6; }
