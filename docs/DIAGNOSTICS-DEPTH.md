@@ -266,7 +266,7 @@ were unchanged by the later UI/interrupt-decoding fixes.
 
 All four report entries have CleanupConfirmed=true and ForcedWorkerStop=false.
 Before/load/after points and report payload checksum verified. Local report:
-`C:/Users/DIABLO/Documents/Codex/diagnostics-qualified-20261211-01.nxdiag`.
+`diagnostics-qualified-20261211-01.nxdiag`.
 Held UI exited normally,code0,no force,335.87s; no installed helpers remained.
 No real data/Windows settings/Google requests were touched. Disk's120s is a
 watchdog, not a120s thermal workload: confirmation now states one bounded pass.
@@ -330,3 +330,13 @@ Follow-up verification: focused45/45 and full safe Release1805/1805 passed,0fail
 0skipped,build0warnings/errors;27packaging regressions passed. One initial fixture
 compile error (missing Plan factory in another test class) corrected; original build
 log retained. Ordinary source tests never run actual stress/native collectors.
+
+Integrated follow-up installed as local1.0.1-rc.45, source9b15e894b099567bca8e3ebca75192995f7e0ea8.
+Protected updater exit0,21planned files replaced with retained backup;531/531manifest
+hashes match. Final UI smoke opened Diagnostics/hardware dialog, switched CPU to disk,
+confirmed idle emergency-stop disabled and one-pass disk scope; no workload/trace
+started during this final smoke. Normal UI kernel exit0,no force,63.77s observed,
+0installed processes remaining. Actual workload trials above belong to rc.44/source
+7dbedeb; their workload/worker code was unchanged, not restamped as rc.45 trials.
+No public push/release,Google send,real-data deletion or Windows settings change.
+Receipt: artifacts/diagnostics-installed-rc45-qualified-20261211/installed-verification.json.

@@ -2,6 +2,10 @@
 
 ## Chẩn đoán Windows — qualification follow-up · 2026-12-11
 
+Current installed candidate: **rc.45 / 9b15e89**,531/531hashes verified.
+Final UI smoke normal exit0/no helpers; actual workload evidence is rc.44 with
+unchanged workload code. No public release. Full details in the qualification record.
+
 Installed rc.44/source7dbedeb actual CPU10s/10%/1thread,RAM16MiB10s,disk16MiB
 new-file readback all Completed,0mismatches; RAM stop while active Cancelled,
 cleanup confirmed/no forced worker stop. Saved report checksum verified. UI normal
