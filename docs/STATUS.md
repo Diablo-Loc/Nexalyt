@@ -1,5 +1,30 @@
 # Nexalyt status
 
+## Post-owner close check and measurement limits · 2026-12-11
+
+Owner reported choosing StopAndClose. Fresh process inventory is empty for all
+Nexalyt roles; no UI/broker/Live/sensor/latency helper remains. No forced termination.
+The previous held observer ended before this owner action (its false exit flags
+are preserved, not overwritten). Current absence confirms no remaining process,
+not an independently observed exit code or foreign ETW/session inventory.
+Active-capture StopAndClose is still not qualified: that capture had already
+completed before modal confirmation. Operator Stop and ordinary Close have
+separate real evidence. Do not label the combination passed by inference.
+
+Current ETW is useful DPC/ISR execution, module/CPU attribution, hard-fault count
+and bounded CPU/timeline observation. Valid protocol, units/calculation fixtures,
+zero loss in a finite installed run are not independent accuracy calibration.
+It does not implement interrupt-to-user-process dispatch latency or LatencyMon
+parity. Reference: https://www.resplendence.com/latencymon_interrupt2process
+and https://www.resplendence.com/latencymon (reviewed2026-12-11). No third-party
+measurement tool or driver was installed/run. Remaining qualification: independent
+measurement comparison, longer intermittent-issue coverage with unchanged guards,
+active-capture combined close, actual mixed-DPI monitor transition, endurance and
+broader Windows/machine compatibility. Functional read-only diagnostics candidate
+is usable; final equivalence to LatencyMon/full product acceptance is not claimed.
+Evidence: artifacts/diagnostics-installed-rc38-20261211/post-owner-close.json
+and actual-result-after-owner-close.json; installed code remains486bc3a/rc.38.
+
 ## Installed rc.38 measurement / UI checks · 2026-12-11
 
 Installed1.0.1-rc.38 is code486bc3a; all installed manifest entries match.
