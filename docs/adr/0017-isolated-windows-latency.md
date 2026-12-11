@@ -166,3 +166,22 @@ Source references: [scheduled task troubleshooting](https://learn.microsoft.com/
 [Update troubleshooting](https://learn.microsoft.com/en-us/troubleshoot/windows-server/deployment/troubleshoot-windows-server-update-guidance),
 [DNS timeout behavior](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/dns-client-resolution-timeouts).
 Real installed ETW/log/CPU observation and UI/DPI review remain separately pending.
+
+
+## 2026-12-11 UI assessment and per-channel coverage review
+
+Owner selected the compact arc UI and requested avoiding unnecessary source
+dependencies. Windows event conclusions now stand independently of Live/CPU/RAM
+and the optional latency session. Green means no supported issue in the completed,
+fresh System/Application query window, never full machine health. Missing or
+clipped optional operational channels remain separately reported; they do not
+invalidate completed core channels. Missing core channels, failed refresh,
+invalid/stale windows stay unknown. Positive recorded findings remain visible.
+
+The fixed reader now returns four typed per-channel completion flags and marks
+skipped invalid metadata incomplete. Reviewed source SHA256 changed from
+0EC8E522B8258C81DADF7BDB80C4EBBBFBE0A8F43C9EBEE5F07937C8D030567C to 71398D900D167B1FB7075F3BEFA03EFD93CAE3B141DD572F5FB4FC50E741F939 (canonical LF).
+Four channel names, selected fields, filters, 500/channel, 8s, ordinary token,
+cancellation, no enable/clear/elevation/remote/payload access are unchanged.
+Both boundary pins updated for this explicit status-accounting-only change.
+Code/fixtures only; no actual Windows event read or ETW session is qualified here.

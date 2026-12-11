@@ -6,7 +6,7 @@ function Assert-NexalytNativeSource {
     # 11Dec: bounded CPU process observations/timeline + four fixed metadata log channels; no real reads.
     # Reader-only TraceEvent; own StartTrace/ControlTrace handle; no global profile reset.
     $latencyPins = @{
-        'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs' = '0EC8E522B8258C81DADF7BDB80C4EBBBFBE0A8F43C9EBEE5F07937C8D030567C'
+        'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs' = '71398D900D167B1FB7075F3BEFA03EFD93CAE3B141DD572F5FB4FC50E741F939'
         'src/Nexalyt.LatencyHost/LatencyCpuSampler.cs' = 'C5453BAAE04B7DB23837E7B7EB57AF71DD8864D3B66F1D8E1A078B6F3891DA3B'
         'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '4BE24162AF93A17C44D8C9A2A153B6B43DB07E36280AE213CFB291E38A64062F'
         'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = 'D095FA3A96E8375101EC8955CA5A92957B6DD3335549E68E6C29F1A558DE0846'
@@ -280,7 +280,7 @@ function Assert-NexalytNativeSource {
     # Phase 03 fixed local metadata reader; this source pin does not grant runtime permission.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs') {
         $eventHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($eventHash -cne 'E1AD75C5E89E4E1C93ECCF458357C965C7E0C8193356839D5F6583D931C45AA8') { throw 'Windows diagnostics source drift: review channels, fields, bounds and cancellation.' }
+        if ($eventHash -cne '71398D900D167B1FB7075F3BEFA03EFD93CAE3B141DD572F5FB4FC50E741F939') { throw 'Windows diagnostics source drift: review channels, fields, bounds and cancellation.' }
         return
     } elseif ($Content -match '\bEventLogReader\b|\bEventLogQuery\b|System\.Diagnostics\.Eventing\.Reader') {
         throw "Windows event access outside reviewed diagnostic source: $RelativePath"

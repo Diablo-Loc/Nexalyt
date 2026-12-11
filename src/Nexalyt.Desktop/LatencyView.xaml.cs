@@ -13,7 +13,8 @@ public partial class LatencyView : UserControl, IDisposable
     internal event Action? WorkingChanged;
     internal event Action<LatencyReport>? ReportReady;
     internal LatencyView() { InitializeComponent(); }
-    private async void Start(object sender, RoutedEventArgs args)
+    private async void Start(object sender, RoutedEventArgs args) => await MeasureAsync();
+    internal async Task MeasureAsync()
     {
         if (IsWorking || _closing) { return; }
         _cancel = new();
@@ -25,7 +26,7 @@ public partial class LatencyView : UserControl, IDisposable
     private async Task RunAsync(CancellationToken token)
     {
         await Task.Yield(); StartButton.IsEnabled = false; StopButton.IsEnabled = true; Activity.IsIndeterminate = true;
-        DpcValue.Text = IsrValue.Text = "— µs"; FaultValue.Text = "—"; Drivers.ItemsSource = Processes.ItemsSource = Cpus.ItemsSource = null;
+        DpcValue.Text = IsrValue.Text = "— µs"; FaultValue.Text = "—"; Drivers.ItemsSource = Processes.ItemsSource = Cpus.ItemsSource = ProcessCpu.ItemsSource = null;
         try
         {
             if (Prepare is null) { throw new IOException("LatencyNotInstalled"); }
@@ -44,7 +45,7 @@ public partial class LatencyView : UserControl, IDisposable
     {
         LatencyProtocol.Validate(report, report.Nonce);
         DpcValue.Text = $"{report.HighestDpcUs:N2} µs"; IsrValue.Text = $"{report.HighestIsrUs:N2} µs"; FaultValue.Text = $"{report.HardFaults:N0}";
-        Drivers.ItemsSource = report.Modules; Processes.ItemsSource = report.Processes; Cpus.ItemsSource = report.Cpus;
+        Drivers.ItemsSource = report.Modules; Processes.ItemsSource = report.Processes; Cpus.ItemsSource = report.Cpus; ProcessCpu.ItemsSource = report.CpuActivity;
         Status.Text = $"{(report.Complete ? "Đã đo đủ" : "Kết quả một phần")} · {report.DurationSeconds:N1} giây · {report.StartedUtc.ToLocalTime():HH:mm:ss} · {StopLabel(report.StopReason)}";
         Coverage.Text = $"DPC {report.DpcCount:N0} · ISR {report.IsrCount:N0} · sự kiện mất {report.EventsLost:N0}, buffer mất {report.BuffersLost:N0}. " +
             $"Chưa gắn được driver: {report.UnmappedRoutines:N0}; hard fault chưa gắn tiến trình: {report.UnknownProcessFaults:N0}; sự kiện không hợp lệ: {report.InvalidEvents:N0}. " +

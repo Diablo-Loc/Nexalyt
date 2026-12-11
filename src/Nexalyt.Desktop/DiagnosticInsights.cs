@@ -7,6 +7,7 @@ internal sealed record DiagnosticTimeContext(DateTimeOffset FromUtc, DateTimeOff
     long HardFaults, string? FaultProcess, string? CpuProcess, double? CpuPercent, double? SystemCpuPercent, double? RamPercent,
     IReadOnlyList<WindowsDiagnosticEvent> Events, int MatchedEvents, string Relationship, string Coverage)
 {
+    public string TimeLabel => $"{FromUtc.ToLocalTime():HH:mm:ss} · {PeakUs:N1} µs · {MatchedEvents} sự kiện gần mốc";
     public DateTimeOffset? CpuFromUtc { get; init; }
     public DateTimeOffset? CpuToUtc { get; init; }
 }

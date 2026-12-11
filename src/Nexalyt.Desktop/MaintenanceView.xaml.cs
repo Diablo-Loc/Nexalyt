@@ -9,7 +9,7 @@ public partial class MaintenanceView : UserControl
     internal void ShowSection(int index)
     { if (index == 0) { ShowAutoMaintenance(); } else if (index == 3) { ShowManualWindows(this, new RoutedEventArgs()); } else { Sections.SelectedIndex = index == 2 ? 1 : 0; } }
     internal void ShowAutoMaintenance()
-    { LegacyRefreshPanel.Visibility = Visibility.Collapsed; RefreshHost.Visibility = Visibility.Visible; Sections.SelectedIndex = 2; }
+    { ManualWindowsOverlay.Visibility = Visibility.Collapsed; WorkSurface.IsEnabled = true; LegacyRefreshPanel.Visibility = Visibility.Collapsed; RefreshHost.Visibility = Visibility.Visible; Sections.SelectedIndex = 2; }
     internal void ShowApplications(bool installed)
     { if (installed && Window.GetWindow(this) is MainWindow main) { main.OpenExpertTool(1); return; } Sections.SelectedIndex = 1; QueueFrame(); }
     internal MaintenanceView(MaintenanceViewModel model)

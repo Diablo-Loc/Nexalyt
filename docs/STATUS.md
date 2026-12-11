@@ -1,5 +1,51 @@
 # Nexalyt status
 
+## Windows diagnostics compact arc UI · 2026-12-11 · source implemented
+
+Owner selected the compact visual mockup and requested the real WPF page,
+evidence-derived assessment and fewer unnecessary missing-source states.
+Implemented the responsive arc, conditional primary action, recheck, expandable
+detection/advice/technical evidence, retained assistant and all latency tables.
+Motion runs only during the explicit log read or result transition, respects
+Windows animation settings, and stops when hidden/unloaded/disposed. No idle timer.
+
+Windows conclusions now use completed, fresh System/Application metadata queries
+independently of Live, CPU/RAM and the optional 30-second latency measurement.
+Green means no supported issue in that query window, not full machine health,
+hardware strength, malware-free status, clean storage or guaranteed smoothness.
+Missing/clipped optional operational channels retain their own typed coverage and
+do not erase completed core results. Missing core data, failed refresh and stale
+windows are not green. Positive historical findings survive with their timestamps.
+Unavailable optional resource values are not replaced with synthetic numbers.
+
+The primary repair recommendation appears only for applicable Windows findings,
+opens Maintenance.ShowSection(0) -> RefreshHost/Sections[2], and never starts repair.
+Recheck retains evidence and restores the scan action. Application/hardware-only
+findings keep their appropriate tools. Navigation clears a prior manual-tools
+overlay. Changing the next 1/7/30-day query does not relabel the preceding result.
+
+Bounded backend retained: four fixed channels, 500 records/channel, 8-second log
+budget, selected metadata/provider/ID filters; separate owned 30-second ETW helper,
+validated timeline/CPU windows and temporal correlation. No universal latency
+threshold, causal inference, all-Windows scan claim or relaxed resource guard.
+Reader change only adds per-channel completion/invalid-metadata accounting; exact
+review and updated canonical-LF source pins are in ADR0017.
+
+Evidence: artifacts/diagnostics-ui-20261211. Focused final 75/75, no skipped cases;
+inactive supplied-data WPF content and render checks at 360/640/1200 logical pixels.
+First complete ReleaseReview 1765/1765, website21, packaging27, source allowlist488.
+Final complete ReleaseReview: 1767/1767, zero failed/skipped; build zero warnings/errors,
+website21, packaging27 and source/preflight488 passed after the final navigation/range fixes.
+A focused BAML NameScope cache race was retained in focused-final.trx; new WPF
+fixtures now run nonparallel like the existing UI fixture classes. No assertion,
+warning, safety guard or failing case was removed to obtain a pass.
+
+No installed update, actual ETW/CPU-process/event-log acquisition, UAC, computer use,
+Google request, user-data cleanup or Windows configuration change performed.
+Real installed capture, source parity, resource overhead, lifecycle/cleanup,
+multiple monitors/DPI and other Windows configurations remain qualification work.
+No merge, push, product-release replacement or full product acceptance.
+
 ## Diagnostics depth backend · 2026-12-11 · UI selection pending
 
 Owner requested completion of local conclusions, shared-time correlation, wider

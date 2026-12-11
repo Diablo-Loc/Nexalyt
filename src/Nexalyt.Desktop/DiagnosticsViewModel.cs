@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 
 namespace Nexalyt.Desktop;
 
-internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSessionView? Session, GamingStreamView? Stream)> currentGame,
+internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSessionView? Session, GamingStreamView? Stream)> currentGame,
     Func<(GamingSessionView? Session, GamingStreamView? Stream)>? wholeGame = null) : INotifyPropertyChanged, IDisposable
 {
     private readonly CancellationTokenSource _lifetime = new();
@@ -26,6 +26,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
         if (_latency is { } report)
         { LatencyConclusion = DiagnosticInsights.Latency(report, _events, sources.DiagnosticResourceReadings); Timeline = DiagnosticInsights.Timeline(report, _events, sources.DiagnosticResourceReadings); }
         Changed(nameof(Conclusion)); Changed(nameof(LatencyConclusion)); Changed(nameof(Timeline));
+        SelectedInterval = Timeline.FirstOrDefault(row => _selectedInterval is { } prior && row.FromUtc == prior.FromUtc && row.ToUtc == prior.ToUtc) ?? (Timeline.Count > 0 ? Timeline[0] : null); NotifyPresentation();
     }
     internal DiagnosticEventBatch? MaintenanceEvents => _events;
     private GamingSessionView? _game;
@@ -60,11 +61,11 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     {
         var visible = VisibleSystemFindings;
         if (!visible.Contains(SystemSelection)) { SystemSelection = visible.Count > 0 ? visible[0] : null; }
-        Changed(nameof(VisibleSystemFindings)); Changed(nameof(FilteredSystemCount));
+        Changed(nameof(VisibleSystemFindings)); Changed(nameof(FilteredSystemCount)); Changed(nameof(DisplayIssues)); Changed(nameof(DisplayNotes)); Changed(nameof(IssueHeading)); Changed(nameof(HasDisplayIssues));
     }
     public DiagnosticFinding? SystemSelection { get => _systemSelection; set { _systemSelection = value; Changed(); Changed(nameof(CanOpenTool)); Changed(nameof(RecommendedToolLabel)); } }
     public DiagnosticFinding? GameSelection { get => _gameSelection; set { _gameSelection = value; Changed(); NotifyGamePresentation(); } }
-    public bool CanRead => !_busy && !_disposed;
+    public bool CanRead => !_busy && !_latencyBusy && !_disposed;
     internal static int ToolFor(string? rule) => rule is not null && (rule.StartsWith("WIN-SERVICE-", StringComparison.Ordinal) || rule.StartsWith("WIN-TASK-", StringComparison.Ordinal)) ? 4 :
         rule is not null && (rule.StartsWith("WIN-UPDATE-", StringComparison.Ordinal) || rule.StartsWith("WIN-NETWORK-", StringComparison.Ordinal) || rule.StartsWith("WIN-CRASH-", StringComparison.Ordinal) || rule.StartsWith("WIN-RESTART-", StringComparison.Ordinal)) ? 3 :
         rule is not null && (rule.StartsWith("WIN-HARDWARE-", StringComparison.Ordinal) || rule.StartsWith("WIN-STORAGE-", StringComparison.Ordinal) || rule.StartsWith("WIN-DISPLAY-", StringComparison.Ordinal)) ? 0 :
@@ -94,9 +95,10 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
                 "Thiếu dữ liệu Live còn mới; không suy nguyên nhân từ dữ liệu cũ.", "Giới hạn nguồn dữ liệu"));
         }
         SystemFindings = findings;
+        CapturePresentation();
         _readyGroups = (HasFreshMetric("cpu.utilization") ? 1 : 0) +
             (HasFreshMetric("memory.physical.used.percent") ? 1 : 0) +
-            (HasFreshMetric("storage.volume.capacity") && HasFreshMetric("storage.volume.available") ? 1 : 0) +
+            (HasFreshVolumePair() ? 1 : 0) +
             (_events is { MissingChannel: false, Truncated: false, WindowEndUtc: { } end } && end <= _analysisAt && _analysisAt - end <= TimeSpan.FromMinutes(5) ? 1 : 0);
         _assessmentLevel = RecentEvent(e => WindowsDiagnosticEvents.Category(e) == "crash") ? 3 :
             RecentEvent(e => WindowsDiagnosticEvents.Category(e) is "hardware" or "storage" or "display") || findings.Any(f => f.Rule == "SYS-STORAGE-HEALTH") ? 2 :
@@ -113,18 +115,20 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     internal async Task ReadEventsCoreAsync(Func<CancellationToken, Task<DiagnosticEventBatch>> read)
     {
         if (!CanRead) { return; }
+        _readFailed = false;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _reading = cancel;
         SetBusy(true); EventStatus = "Đang đọc metadata 4 kênh Windows · mục tiêu tối đa 8 giây…"; Changed(nameof(EventStatus));
         try
         {
-            var batch = await read(_lifetime.Token);
+            var batch = await read(cancel.Token);
             if (_lifetime.IsCancellationRequested) { return; }
-            _events = batch; EventStatus = batch.Coverage; AnalyzeSystem(); AnalyzeGame();
+            _readFailed = cancel.IsCancellationRequested; _events = batch; EventStatus = batch.Coverage; AnalyzeSystem(); AnalyzeGame();
         }
         catch (OperationCanceledException)
-        { if (!_lifetime.IsCancellationRequested) { EventStatus = "Đã dừng đọc vì hết thời gian; giữ lần đọc cũ nếu có, không suy Windows không có lỗi."; } }
+        { _readFailed = true; if (!_lifetime.IsCancellationRequested) { EventStatus = "Đã dừng đọc; giữ lần đọc cũ nếu có, chưa có kết quả kiểm tra mới."; } }
         catch (Exception error) when (error is IOException or InvalidOperationException or System.Security.SecurityException or UnauthorizedAccessException)
-        { EventStatus = "Chưa đọc được nhật ký mới; giữ lần đọc cũ nếu có. Không nâng quyền hay sửa Windows."; }
-        finally { SetBusy(false); Changed(nameof(EventStatus)); }
+        { _readFailed = true; EventStatus = "Chưa đọc được nhật ký mới; giữ lần đọc cũ nếu có. Không nâng quyền hay sửa Windows."; }
+        finally { _reading = null; SetBusy(false); Changed(nameof(EventStatus)); NotifyPresentation(); }
     }
 
     internal void UseCurrentGame()
@@ -167,6 +171,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     private bool HasSystemIssue => SystemFindings.Any(f => f.IsSystemIssue);
     private bool HasFreshMetric(string id) => AllowsCurrentMeasurements(sources.State) && sources.Cards.Any(c => c.Capability.MetricId == id &&
         c.Quality == Nexalyt.Domain.MeasurementQuality.Measured && c.NumericValue is { } value && double.IsFinite(value) &&
+        (id is "cpu.utilization" or "memory.physical.used.percent" ? c.Capability.Unit == "%" && value is >= 0 and <= 100 : c.Capability.Unit == "GiB" && value >= 0 && (id != "storage.volume.capacity" || value > 0)) &&
         c.Observation is { } observation && _analysisAt - observation.Measurement.TimestampUtc is var age &&
         age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(15));
     private int ReadyGroups => _readyGroups;
@@ -256,7 +261,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
         var projection = new
         {
             scope = system ? "Chẩn đoán toàn hệ thống, chỉ đọc" : "Điều tra phiên benchmark, chỉ đọc",
-            status = system ? SystemAssessment : GameQualityNote,
+            status = system ? GaugeTitle : GameQualityNote,
             coverage = system ? SystemCoverage : $"{GameFrameCount}; {GameSensorCount}; {GameProcessCount}",
             selected = selected is null ? null : new
             {
@@ -276,7 +281,7 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
         return new(system, (system ? "Hệ thống · " : "Game · ") + (selected?.Title ?? "Chưa có phiên"),
             System.Text.Json.JsonSerializer.Serialize(projection));
     }
-    private void SetBusy(bool busy) { _busy = busy; Changed(nameof(CanRead)); Changed(nameof(CanOpenTool)); Changed(nameof(CanOpenGaming)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(GaugeNeedleOpacity)); }
+    private void SetBusy(bool busy) { _busy = busy; NotifyPresentation(); Changed(nameof(CanRead)); Changed(nameof(CanOpenTool)); Changed(nameof(CanOpenGaming)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(GaugeNeedleOpacity)); }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     public void Dispose() { if (_disposed) { return; } _disposed = true; _lifetime.Cancel(); _ = _importer?.CloseAsync(); _lifetime.Dispose(); }
 }

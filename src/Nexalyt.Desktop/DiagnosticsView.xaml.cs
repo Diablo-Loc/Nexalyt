@@ -1,58 +1,110 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
 namespace Nexalyt.Desktop;
 public partial class DiagnosticsView : UserControl, IDisposable
 {
     private readonly DiagnosticsViewModel _model;
     private readonly LatencyView _latency;
-    internal bool HasSystemResults => _model.SystemFindings.Count > 0;
+    private bool _disposed;
+    private double _lastIndicatorAngle = -80;
+    private Task? _eventRead;
+    internal bool HasSystemResults => _model.HasResults;
+    internal DiagnosticsViewModel Model => _model;
     internal void AnalyzeExistingData() { if (_model.CanRead) { _model.AnalyzeSystem(); } }
     internal bool LatencyWorking => _latency.IsWorking;
     internal event Action? WorkingChanged;
-    internal void CancelLatency() => _latency.Cancel();
-    internal Task CloseAsync() => _latency.CloseAsync();
-    internal void ConfigureLatency(Func<Task> prepare) => _latency.Prepare = prepare;
+    internal void CancelLatency() { _latency.Cancel(); _model.CancelRead(); }
+    internal async Task CloseAsync() { _model.CancelRead(); await _latency.CloseAsync(); if (_eventRead is { } read) { await read; } }
+    internal void ConfigureLatency(Func<Task> prepare) => _latency.Prepare = async () =>
+    { if (_model.IsReading) { throw new System.IO.IOException("LatencyBusy"); } await prepare(); };
     internal DiagnosticEventBatch? MaintenanceEvents => _model.MaintenanceEvents;
     internal DiagnosticsView(MainViewModel sources, Func<(GamingSessionView? Session, GamingStreamView? Stream)> currentGame,
         Func<(GamingSessionView? Session, GamingStreamView? Stream)>? wholeGame = null)
     {
-        InitializeComponent(); _latency = new(); LatencyHost.Content = _latency; _latency.WorkingChanged += () => WorkingChanged?.Invoke(); _model = new(sources, currentGame, wholeGame); DataContext = _model;
-        _latency.ReportReady += _model.AcceptLatencyReport;
-        _model.PropertyChanged += ModelChanged; RefreshAssistant();
+        InitializeComponent(); _latency = new(); LatencyHost.Content = _latency;
+        _model = new(sources, currentGame, wholeGame); DataContext = _model; _latency.DataContext = _model;
+        _latency.WorkingChanged += LatencyWorkingChanged; _latency.ReportReady += _model.AcceptLatencyReport;
+        _model.PropertyChanged += ModelChanged; IsVisibleChanged += VisibilityChanged; Unloaded += PageUnloaded;
+        RefreshAssistant(); // No scan, source acquisition, read or measurement here.
     }
-    public void Dispose() { _latency.Dispose(); _model.PropertyChanged -= ModelChanged; Assistant.Dispose(); _model.Dispose(); GC.SuppressFinalize(this); }
+    public void Dispose()
+    {
+        if (_disposed) { return; } _disposed = true; StopMotion();
+        _latency.WorkingChanged -= LatencyWorkingChanged; _latency.ReportReady -= _model.AcceptLatencyReport;
+        _latency.Dispose(); _model.PropertyChanged -= ModelChanged; IsVisibleChanged -= VisibilityChanged; Unloaded -= PageUnloaded;
+        Assistant.Dispose(); _model.Dispose(); GC.SuppressFinalize(this);
+    }
+    private void LatencyWorkingChanged()
+    { _model.SetLatencyBusy(_latency.IsWorking); UpdateMotion(); WorkingChanged?.Invoke(); }
     private void ModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(DiagnosticsViewModel.SystemFindings))
-        { WindowsWorkspace.Visibility = HasSystemResults ? Visibility.Visible : Visibility.Collapsed; WindowsWelcome.Visibility = HasSystemResults ? Visibility.Collapsed : Visibility.Visible; }
+        if (args.PropertyName is nameof(DiagnosticsViewModel.IsReading) or nameof(DiagnosticsViewModel.IndicatorAngle))
+        { UpdateMotion(); _latency.IsEnabled = !_model.IsReading; }
         if (args.PropertyName is nameof(DiagnosticsViewModel.SystemSelection) or nameof(DiagnosticsViewModel.SystemStatus)) { RefreshAssistant(); }
     }
-    private void RefreshAssistant() { if (_model is not null && Assistant is not null) { Assistant.SetContext(_model.ChatContext(true)); } }
-    private void DiagnosticsTabChanged(object sender, SelectionChangedEventArgs args) { if (Assistant is not null && LatencyTab is not null && ReferenceEquals(args.Source, DiagnosticsTabs)) { Assistant.Visibility = LatencyTab.IsSelected ? Visibility.Collapsed : Visibility.Visible; RefreshAssistant(); } }
-    private void OpenRecommendedTool(object sender, RoutedEventArgs args)
+    private void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
+    { if (_disposed) { return; } if (IsVisible) { _model.RefreshPresentation(DateTimeOffset.UtcNow); } UpdateMotion(); }
+    private void PageUnloaded(object sender, RoutedEventArgs args) => StopMotion();
+    private void StopMotion()
     {
-        if (!_model.CanOpenTool || Window.GetWindow(this) is not MainWindow main) { return; }
-        switch (DiagnosticsViewModel.ToolFor(_model.SystemSelection?.Rule))
-        { case 0: main.OpenHardwareMonitor(); break; case 1: main.OpenExpertTool(0); break; case 2: main.OpenSystemOverview(); break; case 3: main.OpenMaintenanceSection(3); break; case 4: main.OpenExpertTool(2); break; case 5: main.OpenExpertTool(1); break; }
+        SweepRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, null);
+        IndicatorRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, null);
+        GaugeSweep.Visibility = Visibility.Collapsed; ReadProgress.IsIndeterminate = false;
     }
-    private void AnalyzeSystem(object sender, RoutedEventArgs args) => AnalyzeExistingData();
-    private async void ReadEvents(object sender, RoutedEventArgs args) { WindowsIssuesTab.IsSelected = true; await _model.ReadEventsAsync(); }
+    private void UpdateMotion()
+    {
+        var reading = _model.IsReading;
+        PrimaryActions.Visibility = reading ? Visibility.Collapsed : Visibility.Visible;
+        ReadingActions.Visibility = reading ? Visibility.Visible : Visibility.Collapsed;
+        var animate = IsVisible && SystemParameters.ClientAreaAnimation && !_disposed;
+        ReadProgress.IsIndeterminate = reading && animate;
+        SweepRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, null);
+        GaugeSweep.Visibility = reading ? Visibility.Visible : Visibility.Collapsed;
+        if (reading && animate)
+        {
+            SweepRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty,
+                new DoubleAnimation(-70, 70, TimeSpan.FromSeconds(1.5)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        }
+        else if (animate && _model.HasResults && Math.Abs(_lastIndicatorAngle - _model.IndicatorAngle) > .1)
+        {
+            IndicatorRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty,
+                new DoubleAnimation(_lastIndicatorAngle, _model.IndicatorAngle, TimeSpan.FromMilliseconds(220))
+                { FillBehavior = FillBehavior.Stop, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        }
+        else if (!animate || reading) { IndicatorRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, null); }
+        _lastIndicatorAngle = _model.IndicatorAngle;
+    }
+    private void RefreshAssistant() { if (_model is not null && Assistant is not null) { Assistant.SetContext(_model.ChatContext(true)); } }
+    private void DiagnosticsTabChanged(object sender, SelectionChangedEventArgs args)
+    { if (Assistant is not null && LatencyTab is not null && ReferenceEquals(args.Source, DiagnosticsTabs)) { Assistant.Visibility = LatencyTab.IsSelected ? Visibility.Collapsed : Visibility.Visible; RefreshAssistant(); } }
+    private void OpenTool(int tool)
+    {
+        if (!_model.CanRead || Window.GetWindow(this) is not MainWindow main) { return; }
+        switch (tool) { case 0: main.OpenHardwareMonitor(); break; case 1: main.OpenExpertTool(0); break; case 2: main.OpenSystemOverview(); break; case 3: main.OpenMaintenanceSection(3); break; case 4: main.OpenExpertTool(2); break; case 5: main.OpenExpertTool(1); break; }
+    }
+    private void OpenFindingTool(object sender, RoutedEventArgs args)
+    { if (sender is FrameworkElement { DataContext: DiagnosticFinding finding }) { _model.SystemSelection = finding; OpenTool(DiagnosticsViewModel.ToolFor(finding.Rule)); } }
+    private async void PrimaryAction(object sender, RoutedEventArgs args)
+    {
+        if (!_model.CanRead) { return; }
+        var requestedRepair = _model.ShowRepairAction;
+        _model.RefreshPresentation(DateTimeOffset.UtcNow);
+        if (requestedRepair)
+        { if (_model.ShowRepairAction && Window.GetWindow(this) is MainWindow main) { _model.OpenWindowsRefresh(main.OpenMaintenanceSection); } return; }
+        WindowsIssuesTab.IsSelected = true; _eventRead = _model.ReadEventsAsync(); await _eventRead;
+    }
+    private void PrepareRecheck(object sender, RoutedEventArgs args) => _model.PrepareRecheck();
+    private void StopRead(object sender, RoutedEventArgs args) => _model.CancelRead();
+    private async void MeasureLatency(object sender, RoutedEventArgs args)
+    { if (!_model.CanMeasure) { return; } LatencyTab.IsSelected = true; await _latency.MeasureAsync(); }
+    private void ShowOptions(object sender, RoutedEventArgs args) { ScanOptions.DataContext = _model; ScanOptions.IsOpen = true; }
     private void PageSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        if (ResultsGrid is null || SummaryGrid is null) { return; }
-        var narrow = ActualWidth < 850;
-        ResultsGrid.ColumnDefinitions[0].Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(350);
-        ResultsGrid.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(12);
-        ResultsGrid.ColumnDefinitions[2].Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        ResultsGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
-        ResultsGrid.RowDefinitions[1].Height = narrow ? new GridLength(1.3, GridUnitType.Star) : new GridLength(0);
-        Grid.SetColumn(DetailPanel, narrow ? 0 : 2); Grid.SetRow(DetailPanel, narrow ? 1 : 0);
-        DetailPanel.Margin = narrow ? new Thickness(0, 8, 0, 0) : new Thickness(0);
-        var compact = ActualWidth < 650;
-        SummaryGrid.ColumnDefinitions[1].Width = compact ? new GridLength(0) : new GridLength(250);
-        Grid.SetColumn(SourceSummary, compact ? 0 : 1); Grid.SetRow(SourceSummary, compact ? 1 : 0);
-        SourceSummary.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(14, 0, 0, 0);
-        PageSubtitle.Visibility = ActualHeight < 550 ? Visibility.Collapsed : Visibility.Visible;
-        AssessmentNote.Visibility = ActualHeight < 550 ? Visibility.Collapsed : Visibility.Visible;
+        if (OverviewGrid is null || Readouts is null) { return; }
+        var narrow = ActualWidth < 760;
+        OverviewGrid.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(1.15, GridUnitType.Star);
+        Grid.SetColumn(Readouts, narrow ? 0 : 1); Grid.SetRow(Readouts, narrow ? 1 : 0);
+        Readouts.Margin = narrow ? new Thickness(22, 0, 22, 22) : new Thickness(6, 20, 24, 20);
     }
 }

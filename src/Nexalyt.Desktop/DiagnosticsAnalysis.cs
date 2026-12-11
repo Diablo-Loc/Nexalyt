@@ -6,6 +6,14 @@ namespace Nexalyt.Desktop;
 internal sealed record DiagnosticFinding(string Rule, string Title, string Summary, string Evidence,
     string Suspected, string FirstStep, string Verify, string Missing, string Confidence = "Có dấu hiệu · chưa xác định nguyên nhân", int Priority = 0)
 {
+    public DateTimeOffset? LastObservedUtc { get; init; }
+    public int Occurrences { get; init; }
+    public string DisplayTitle => Rule.StartsWith("WIN-APPLICATION-", StringComparison.Ordinal) ? Title.Split(" · ", StringSplitOptions.None)[0] : Title;
+    public string ShortBadge => !IsSystemIssue ? "Thông tin" : Priority >= 3 ? "Ưu tiên" : "Cần xem";
+    public string ContextLabel => LastObservedUtc is { } at ? $"{Occurrences} bản ghi · gần nhất {at.ToLocalTime():dd/MM HH:mm}" : IsSystemIssue ? "Số đo đã thu" : "Nguồn dữ liệu";
+    public string ToolLabel => DiagnosticsViewModel.ToolFor(Rule) switch { 3 => "Xem công cụ Windows", 4 => "Xem Dịch vụ & Tác vụ", 5 => "Xem ứng dụng", 0 => "Xem phần cứng", 1 => "Phân tích ổ đĩa", 2 => "Xem Tổng quan", _ => "Chưa có công cụ phù hợp" };
+    public bool HasDetailTool => HasTool && DiagnosticsViewModel.ToolFor(Rule) != 3;
+    public bool HasTool => DiagnosticsViewModel.ToolFor(Rule) >= 0;
     public string Badge => Confidence;
     public string Accent => Priority >= 4 ? "#F17C8D" : Priority >= 2 ? "#EDBC72" : IsSystemIssue ? "#7DB8E8" : "#8BA4BB";
     public bool IsSystemIssue => Rule.StartsWith("WIN-", StringComparison.Ordinal) ||
@@ -22,7 +30,7 @@ internal static class DiagnosticsAnalysis
         var result = new List<DiagnosticFinding>();
         if (!currentMeasurementsAvailable) { cards = []; sensors = []; intelPackageC = null; }
         double? Value(string id) => cards.FirstOrDefault(c => c.Capability.MetricId == id && c.Quality == MeasurementQuality.Measured && c.NumericValue is { } value && double.IsFinite(value) &&
-            c.Observation is { } o && now - o.Measurement.TimestampUtc >= TimeSpan.Zero && now - o.Measurement.TimestampUtc <= TimeSpan.FromSeconds(15))?.NumericValue;
+            c.Observation is { } o && o.Measurement.Unit == (id is "cpu.utilization" or "memory.physical.used.percent" ? "%" : "GiB") && c.Capability.Unit == o.Measurement.Unit && now - o.Measurement.TimestampUtc >= TimeSpan.Zero && now - o.Measurement.TimestampUtc <= TimeSpan.FromSeconds(15))?.NumericValue;
         if (Value("memory.physical.used.percent") is >= 90 and <= 100 and var ram)
         {
             result.Add(new("SYS-RAM-01", "RAM đang được dùng nhiều", "Máy có ít khoảng trống bộ nhớ tại lần kiểm tra này; có thể khó chuyển ứng dụng mượt.",
@@ -61,7 +69,7 @@ internal static class DiagnosticsAnalysis
                 string.Join("; ", group.OrderByDescending(e => e.At).Take(5).Select(e => $"{e.Channel} / {e.Provider} / ID {e.Id} / {e.At:O} · {e.Details}"));
             var (title, meaning, suspect, action, verify) = categoryKey switch
             {
-                "restart" => ("Windows ghi nhận tắt máy không đúng cách", "Có lần Windows khởi động lại mà không xác nhận được tắt máy bình thường.", "Mất điện, giữ nút nguồn, treo máy hoặc crash đều có thể tạo dấu hiệu này. ID 41 không chứng minh bộ nguồn hỏng.", "Nhớ lại thời điểm đó: bạn chủ động giữ nút nguồn hay máy tự khởi động lại? Lưu công việc trước khi thử lại tác vụ liên quan.", "Ghi thời điểm nếu tái diễn và đối chiếu sự kiện crash cùng lúc; không cố gây mất điện để thử."),
+                "restart" => ("Windows ghi nhận tắt máy không đúng cách", "Có lần Windows khởi động lại mà không xác nhận được tắt máy bình thường.", "Mất điện, giữ nút nguồn, treo máy hoặc crash đều có thể tạo dấu hiệu này. ID 41 không chứng minh bộ nguồn hỏng.", "Đối chiếu thời điểm đó với việc mất nguồn, giữ nút nguồn hoặc máy tự khởi động lại. Lưu công việc trước khi thử lại tác vụ liên quan.", "Ghi thời điểm nếu tái diễn và đối chiếu sự kiện crash cùng lúc; không cố gây mất điện để thử."),
                 "crash" => ("Có dấu vết Windows gặp lỗi nghiêm trọng", "Nhật ký có báo cáo lỗi hệ thống, nhưng chưa phân tích dump.", "Có thể liên quan driver, phần cứng hoặc phần mềm; metadata chưa xác định thủ phạm.", "Ghi lại thao tác trước khi máy lỗi và mã lỗi nếu màn hình có hiển thị. Giữ lại báo cáo crash, không xóa log.", "Kiểm tra có tái diễn ở cùng tác vụ và thời điểm hay không; cần phân tích dump riêng để khoanh vùng."),
                 "display" => ("Driver hiển thị từng phải phục hồi", "Windows đã ghi nhận việc khôi phục hiển thị sau khi driver không phản hồi.", "Đây là hiện tượng phục hồi, chưa chứng minh GPU hỏng hoặc một phiên bản driver cụ thể có lỗi.", "Ghi cảnh chơi/ứng dụng đang chạy và thời điểm màn hình đen hoặc nháy; kiểm tra có lặp lại trong cùng điều kiện không.", "Đo lại cùng cảnh, đối chiếu thời điểm sự kiện mới với benchmark; chưa tự cập nhật hay thay driver."),
                 "storage" => ("Có sự kiện cần kiểm tra đường lưu trữ", "Windows ghi nhận lỗi, lần thử lại hoặc mất kết nối trên đường lưu trữ.", "Có thể từ thiết bị, kết nối, controller hoặc phần mềm; chưa ánh xạ được sự kiện đến ổ vật lý nào.", "Sao lưu tệp quan trọng trước nếu còn truy cập được; đối chiếu thời điểm lỗi và tình trạng từng ổ trong Hardware Monitor.", "Kiểm tra sự kiện có tiếp tục xuất hiện sau thao tác bình thường không; không chạy ghi tải nặng hay tự repair."),
@@ -86,7 +94,7 @@ internal static class DiagnosticsAnalysis
             }
             if (latest.Subject is { } subject) { title += " · " + subject; }
             result.Add(new("WIN-" + categoryKey.ToUpperInvariant() + "-" + latest.Provider + "-" + latest.Id + "-" + group.Key.Subject + "-" + group.Key.App + "-" + group.Key.Module + "-" + group.Key.Code, title, meaning + $" Trong phần đã đọc: {group.Count()} lần cùng nhóm lỗi, {lastDay} lần trong 24 giờ qua; gần nhất {latest.At.ToLocalTime():dd/MM HH:mm}.", detail + "\n" + batch?.Coverage + (batch?.WindowEndUtc is { } readAt ? $" · Lần đọc UTC {readAt:O}" : ""), suspect + " " + context, action, verify,
-                "Tên ứng dụng/module và mã chỉ hiển thị khi Windows cung cấp. Không phân tích dump hoặc xác nhận nguyên nhân; không ánh xạ ổ/GPU từ riêng log.", "Sự kiện đã ghi nhận · nguyên nhân chưa xác nhận", Priority: lastDay > 0 ? categoryKey switch { "crash" => 4, "hardware" or "storage" => 3, "display" => 2, _ => 1 } : 1));
+                "Tên ứng dụng/module và mã chỉ hiển thị khi Windows cung cấp. Không phân tích dump hoặc xác nhận nguyên nhân; không ánh xạ ổ/GPU từ riêng log.", "Sự kiện đã ghi nhận · nguyên nhân chưa xác nhận", Priority: lastDay > 0 ? categoryKey switch { "crash" => 4, "hardware" or "storage" => 3, "display" => 2, _ => 1 } : 1) { LastObservedUtc = latest.At, Occurrences = group.Count() });
         }
         if (batch is { MissingChannel: true } or { Truncated: true })
         {

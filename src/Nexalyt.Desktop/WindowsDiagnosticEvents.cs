@@ -12,8 +12,13 @@ internal sealed record WindowsDiagnosticEvent(DateTimeOffset At, string Channel,
     public string? ErrorCode { get; init; }
     public string Details => string.Join(" · ", new[] { Application, Subject is { } subject ? "Mục: " + subject : null, Module is { } m ? "Module: " + m : null, ErrorCode is { } c ? "Mã: " + c : null }.OfType<string>());
 }
+internal sealed record DiagnosticChannelCoverage(string Channel, bool Complete);
 internal sealed record DiagnosticEventBatch(IReadOnlyList<WindowsDiagnosticEvent> Events, string Coverage)
 {
+    public IReadOnlyList<DiagnosticChannelCoverage> Channels { get; init; } = [];
+    public bool PrimaryComplete => Channels.Count == 0 ? !MissingChannel && !Truncated :
+        Channels.Count(c => c.Channel == "System") == 1 && Channels.Any(c => c.Channel == "System" && c.Complete) &&
+        Channels.Count(c => c.Channel == "Application") == 1 && Channels.Any(c => c.Channel == "Application" && c.Complete);
     public bool Truncated { get; init; }
     public bool MissingChannel { get; init; }
     public DateTimeOffset? WindowStartUtc { get; init; }
@@ -63,6 +68,7 @@ internal static class WindowsDiagnosticEvents
     {
         var events = new List<WindowsDiagnosticEvent>(scope.MaximumPerChannel * Channels.Length);
         var coverage = new List<string>(Channels.Length);
+        var channelCoverage = new List<DiagnosticChannelCoverage>(Channels.Length);
         var readAt = DateTimeOffset.UtcNow;
         using var appFields = new EventLogPropertySelector(ApplicationFieldNames.Select(n => "Event/EventData/Data[@Name='" + n + "']"));
         using var subjectField = new EventLogPropertySelector(["Event/EventData/Data[@Name='param1']", "Event/EventData/Data[@Name='TaskName']"]);
@@ -71,7 +77,7 @@ internal static class WindowsDiagnosticEvents
         foreach (var channel in Channels)
         {
             if (token.IsCancellationRequested) { missing = true; coverage.Add(channel + ": chưa đọc vì hết thời gian/hủy"); break; }
-            var count = 0; var clipped = false;
+            var count = 0; var clipped = false; var metadataIncomplete = false;
             try
             {
                 using var reader = new EventLogReader(new EventLogQuery(channel, PathType.LogName, BuildQuery(channel, scope.Days)) { ReverseDirection = true });
@@ -84,7 +90,7 @@ internal static class WindowsDiagnosticEvents
                     if (entry is null) { break; }
                     if (count == scope.MaximumPerChannel) { truncated = true; clipped = true; break; }
                     count++;
-                    if (entry.TimeCreated is not { } at || entry.ProviderName is not { Length: > 0 and <= 256 } provider) { continue; }
+                    if (entry.TimeCreated is not { } at || entry.ProviderName is not { Length: > 0 and <= 256 } provider) { missing = true; metadataIncomplete = true; continue; }
                     var item = new WindowsDiagnosticEvent(new DateTimeOffset(at).ToUniversalTime(), channel, provider, entry.Id) { Level = entry.Level };
                     if (Category(item) is not null)
                     {
@@ -111,18 +117,21 @@ internal static class WindowsDiagnosticEvents
                         events.Add(item);
                     }
                 }
+                channelCoverage.Add(new(channel, !clipped && !metadataIncomplete));
                 coverage.Add($"{channel}: {count} sự kiện theo bộ lọc" + (clipped ? " (đạt giới hạn, còn dữ liệu chưa đọc)" : ""));
             }
-            catch (OperationCanceledException) { missing = true; coverage.Add(channel + ": dừng vì hết thời gian/hủy; phần khác đã đọc vẫn được giữ"); break; }
+            catch (OperationCanceledException) { channelCoverage.Add(new(channel, false)); missing = true; coverage.Add(channel + ": dừng vì hết thời gian/hủy; phần khác đã đọc vẫn được giữ"); break; }
             catch (Exception error) when (error is EventLogException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                missing = true;
+                channelCoverage.Add(new(channel, false)); missing = true;
                 coverage.Add(token.IsCancellationRequested ? channel + ": dừng vì hết thời gian/hủy" : channel + ": không đọc được hoặc thiếu quyền; chưa đánh giá kênh này");
                 if (token.IsCancellationRequested) { break; }
             }
         }
+        foreach (var channel in Channels.Where(channel => !channelCoverage.Any(c => c.Channel == channel)))
+        { channelCoverage.Add(new(channel, false)); }
         return new(events.AsReadOnly(), scope.Days + " ngày gần nhất · " + string.Join(" · ", coverage) + ". Đọc ID, nguồn, thời gian và trường lỗi chọn lọc; không đọc đường dẫn/dump, không phải kiểm tra toàn bộ Windows.")
-        { Truncated = truncated, MissingChannel = missing, WindowStartUtc = readAt.AddDays(-scope.Days), WindowEndUtc = readAt };
+        { Channels = channelCoverage.AsReadOnly(), Truncated = truncated, MissingChannel = missing, WindowStartUtc = readAt.AddDays(-scope.Days), WindowEndUtc = readAt };
     }
 
     internal static WindowsDiagnosticEvent WithSubject(WindowsDiagnosticEvent item, object? value)
