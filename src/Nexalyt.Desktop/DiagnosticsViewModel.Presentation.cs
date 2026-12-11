@@ -96,6 +96,13 @@ internal sealed partial class DiagnosticsViewModel
     internal void ClearFilters() { SystemFilter = "Tất cả"; SystemSearch = ""; }
     internal void PrepareRecheck() { if (!CanRead) { return; } _checkAgain = true; NotifyPresentation(); }
     internal void CancelRead() => _reading?.Cancel();
+    internal void BeginLatencyAttempt()
+    {
+        // A new attempt owns one coherent result: never mix a prior conclusion,
+        // timeline or AI context with cleared metrics after cancellation/failure.
+        _latency = null; LatencyConclusion = null; Timeline = []; SelectedInterval = null;
+        Changed(nameof(LatencyConclusion)); Changed(nameof(Timeline)); NotifyPresentation();
+    }
     internal void SetLatencyBusy(bool busy) { _latencyBusy = busy; Changed(nameof(CanRead)); Changed(nameof(CanOpenTool)); NotifyPresentation(); }
     internal void RefreshPresentation(DateTimeOffset now) { _presentationAt = now; NotifyPresentation(); }
     private bool HasFreshVolumePair()

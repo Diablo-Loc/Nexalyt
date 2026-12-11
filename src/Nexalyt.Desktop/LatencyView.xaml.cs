@@ -19,6 +19,7 @@ public partial class LatencyView : UserControl, IDisposable
     internal async Task MeasureAsync()
     {
         if (IsWorking || _closing) { return; }
+        if (DataContext is DiagnosticsViewModel model) { model.BeginLatencyAttempt(); }
         _cancel = new();
         // Publish ownership before any preparation or elevated launch can yield.
         var duration = int.Parse(((ComboBoxItem)DurationSelector.SelectedItem).Tag.ToString()!, System.Globalization.CultureInfo.InvariantCulture);
@@ -41,7 +42,7 @@ public partial class LatencyView : UserControl, IDisposable
         catch (OperationCanceledException) { Status.Text = token.IsCancellationRequested ? "Đã hủy · bộ thu đã thoát. Chưa có kết quả đo đầy đủ." : "Hết thời gian chờ kết quả · bộ thu đã thoát. Không kết luận về driver."; }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223) { Status.Text = "Bạn đã hủy UAC · chưa bắt đầu đo. Live giữ trạng thái tạm dừng."; }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { Status.Text = "Bản cài chưa có bộ thu độ trễ. Cần cập nhật bản cài trước khi đo."; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.SecurityException or System.Text.Json.JsonException or ArgumentException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.SecurityException or System.Text.Json.JsonException or ArgumentException)
         { Status.Text = error is IOException { Message: "LatencyBusy" } ? "Đang có tác vụ khác. Đóng WinUtil hoặc chờ bảo trì / phiên ghi kết thúc rồi đo lại." : "Chưa nhận được kết quả đo hợp lệ. Live giữ trạng thái tạm dừng; không có kết luận về driver."; }
         finally { Activity.IsIndeterminate = false; DurationSelector.IsEnabled = !_closing; StartButton.IsEnabled = !_closing; StopButton.IsEnabled = false; }
     }

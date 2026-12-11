@@ -9,6 +9,8 @@ public partial class DiagnosticsView : UserControl, IDisposable
     private bool _disposed;
     private double _lastIndicatorAngle = -80;
     private Task? _eventRead;
+    // Presentation expiry only: no log, sensor, process or network acquisition.
+    private readonly System.Windows.Threading.DispatcherTimer _presentationTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     internal bool HasSystemResults => _model.HasResults;
     internal DiagnosticsViewModel Model => _model;
     internal void AnalyzeExistingData() { if (_model.CanRead) { _model.AnalyzeSystem(); } }
@@ -26,11 +28,12 @@ public partial class DiagnosticsView : UserControl, IDisposable
         _model = new(sources, currentGame, wholeGame); DataContext = _model; _latency.DataContext = _model;
         _latency.WorkingChanged += LatencyWorkingChanged; _latency.ReportReady += _model.AcceptLatencyReport; _latency.ToolRequested += OpenTool;
         _model.PropertyChanged += ModelChanged; IsVisibleChanged += VisibilityChanged; Unloaded += PageUnloaded;
+        _presentationTimer.Tick += PresentationTick;
         RefreshAssistant(); // No scan, source acquisition, read or measurement here.
     }
     public void Dispose()
     {
-        if (_disposed) { return; } _disposed = true; StopMotion();
+        if (_disposed) { return; } _disposed = true; _presentationTimer.Stop(); _presentationTimer.Tick -= PresentationTick; StopMotion();
         _latency.WorkingChanged -= LatencyWorkingChanged; _latency.ReportReady -= _model.AcceptLatencyReport; _latency.ToolRequested -= OpenTool;
         _latency.Dispose(); _model.PropertyChanged -= ModelChanged; IsVisibleChanged -= VisibilityChanged; Unloaded -= PageUnloaded;
         Assistant.Dispose(); _model.Dispose(); GC.SuppressFinalize(this);
@@ -43,9 +46,11 @@ public partial class DiagnosticsView : UserControl, IDisposable
         { UpdateMotion(); _latency.IsEnabled = !_model.IsReading; }
         if (args.PropertyName is nameof(DiagnosticsViewModel.SystemSelection) or nameof(DiagnosticsViewModel.SystemStatus) or nameof(DiagnosticsViewModel.IsReading) or nameof(DiagnosticsViewModel.LatencyConclusion) or nameof(DiagnosticsViewModel.SelectedInterval) or nameof(DiagnosticsViewModel.LatencyResultCaption)) { RefreshAssistant(); }
     }
+    private void PresentationTick(object? sender, EventArgs args)
+    { if (!_disposed && IsVisible && WindowsIssuesTab.IsSelected) { _model.RefreshPresentation(DateTimeOffset.UtcNow); RefreshAssistant(); } }
     private void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
-    { if (_disposed) { return; } if (IsVisible) { _model.RefreshPresentation(DateTimeOffset.UtcNow); } UpdateMotion(); }
-    private void PageUnloaded(object sender, RoutedEventArgs args) => StopMotion();
+    { if (_disposed) { return; } if (IsVisible) { _model.RefreshPresentation(DateTimeOffset.UtcNow); _presentationTimer.Start(); } else { _presentationTimer.Stop(); } UpdateMotion(); }
+    private void PageUnloaded(object sender, RoutedEventArgs args) { _presentationTimer.Stop(); StopMotion(); }
     private void StopMotion()
     {
         SweepRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, null);
@@ -90,8 +95,8 @@ public partial class DiagnosticsView : UserControl, IDisposable
         if (!_model.CanRead) { return; }
         var requestedRepair = _model.ShowRepairAction;
         _model.RefreshPresentation(DateTimeOffset.UtcNow);
-        if (requestedRepair)
-        { if (_model.ShowRepairAction && Window.GetWindow(this) is MainWindow main) { _model.OpenWindowsRefresh(main.OpenMaintenanceSection); } return; }
+        if (requestedRepair && _model.ShowRepairAction)
+        { if (Window.GetWindow(this) is MainWindow main) { _model.OpenWindowsRefresh(main.OpenMaintenanceSection); } return; }
         WindowsIssuesTab.IsSelected = true; _eventRead = _model.ReadEventsAsync(); await _eventRead;
     }
     private void ClearFilters(object sender, RoutedEventArgs args) => _model.ClearFilters();

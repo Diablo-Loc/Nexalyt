@@ -1,5 +1,25 @@
 # Nexalyt — current progress
 
+## Diagnostics final result-state fix · 2026-12-11
+
+Owner requested completing audit fixes and reassessing closeout. A new measurement
+now clears the VM report, conclusion, selection/timeline and assistant projection
+at the same admission boundary as view metrics/plot. Failure/cancel cannot resurrect
+old guidance. InvalidDataException is explicitly handled by the UI result boundary;
+new integration regression found this previously escaping path. Tests cover busy,
+UACcancel, missing helper, malformed report, canceled preparation, close/drain fence
+and subsequent accepted report, all fixture-only. Focused84/84 passed; failed first
+fixture log retained. No ETW math/API/session/resource/cleanup guard change.
+
+Presentation-only30s visible-page expiry refresh performs no acquisition/network;
+hides expired repair action and updates chat context. Clicking an expired action
+falls through to an explicit read instead of swallowing the click. Timer stops on
+hide/unload/dispose. Logs still run only on owner click, trace on explicit Measure.
+Full safe1788/1788 passed; rc.43 protected installation pending. Remaining exact-reference,
+realGoogle,mixedDPI,endurance and native-call-hang qualifications remain explicit;
+no new feature/driver/source or false100percent guarantee.
+
+
 ## Diagnostics rc.42 audit — NOT CLOSED · 2026-12-11
 
 Owner requested a final source/backend/UI audit before moving on. Installed rc.42

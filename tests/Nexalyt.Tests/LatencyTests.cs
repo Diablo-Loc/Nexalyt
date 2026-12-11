@@ -445,4 +445,65 @@ public sealed class LatencyTests
         }
         finally { ProductExperienceTests.PumpFixtureTask(source.DisposeAsync().AsTask()); }
     }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void FailedRemeasureClearsIntegratedConclusionTimelineAndAssistantContext()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var diagnostics = new DiagnosticsView(source, () => (null, null));
+        var host = (ContentControl)diagnostics.FindName("LatencyHost");
+        var page = (LatencyView)host.Content;
+        var model = diagnostics.Model;
+        try
+        {
+            foreach (var failure in new Exception[] { new IOException("LatencyBusy"), new OperationCanceledException(),
+                new System.ComponentModel.Win32Exception(1223), new InvalidDataException("fixture invalid report"),
+                new FileNotFoundException("fixture missing helper") })
+            {
+                var previous = Report(); model.AcceptLatencyReport(previous); page.Present(previous);
+                Assert.IsTrue(model.HasLatencyResult); Assert.IsNotNull(model.LatencyConclusion);
+                page.Prepare = () => throw failure;
+                ProductExperienceTests.PumpFixtureTask(page.MeasureAsync());
+                Assert.IsFalse(page.IsWorking); Assert.IsFalse(model.HasLatencyResult);
+                Assert.IsNull(model.LatencyConclusion); Assert.HasCount(0, model.Timeline); Assert.IsNull(model.SelectedInterval);
+                Assert.AreEqual("— µs", ((TextBlock)page.FindName("DpcValue")).Text);
+                Assert.HasCount(0, ((Canvas)page.FindName("TimelinePlot")).Children);
+                using var evidence = JsonDocument.Parse(model.LatencyChatContext().Evidence);
+                Assert.AreEqual(JsonValueKind.Null, evidence.RootElement.GetProperty("report").ValueKind);
+                Assert.AreEqual(JsonValueKind.Null, evidence.RootElement.GetProperty("guidance").ValueKind);
+                Assert.IsTrue(((Button)page.FindName("StartButton")).IsEnabled);
+            }
+            var fresh = Report() with { HighestDpcUs = 1500, Modules = [new("fresh.sys", 1, 1, 1750, 1500)], Cpus = [new(0, 1, 1, 1750, 1500)] };
+            model.AcceptLatencyReport(fresh); page.Present(fresh);
+            Assert.IsTrue(model.HasLatencyResult); Assert.Contains("fresh.sys", model.LatencyConclusion!.Title);
+            Assert.AreEqual($"{1500:N2} µs", ((TextBlock)page.FindName("DpcValue")).Text);
+        }
+        finally { ProductExperienceTests.PumpFixtureTask(source.DisposeAsync().AsTask()); }
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void CancelDuringPreparationDoesNotResurrectOldReportOrPublishAfterClose()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var diagnostics = new DiagnosticsView(source, () => (null, null));
+        var page = (LatencyView)((ContentControl)diagnostics.FindName("LatencyHost")).Content;
+        try
+        {
+            diagnostics.Model.AcceptLatencyReport(Report()); page.Present(Report());
+            var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            page.Prepare = () => { entered.SetResult(); return prepared.Task; };
+            var measure = page.MeasureAsync(); ProductExperienceTests.PumpFixtureTask(entered.Task);
+            Assert.IsTrue(page.IsWorking); Assert.IsFalse(diagnostics.Model.HasLatencyResult);
+            var closing = page.CloseAsync(); Assert.IsFalse(closing.IsCompleted);
+            prepared.SetResult(); ProductExperienceTests.PumpFixtureTask(Task.WhenAll(measure, closing));
+            Assert.IsFalse(page.IsWorking); Assert.IsFalse(diagnostics.Model.HasLatencyResult);
+            Assert.IsNull(diagnostics.Model.LatencyConclusion); Assert.IsFalse(((Button)page.FindName("StartButton")).IsEnabled);
+        }
+        finally { ProductExperienceTests.PumpFixtureTask(source.DisposeAsync().AsTask()); }
+    }
 }
