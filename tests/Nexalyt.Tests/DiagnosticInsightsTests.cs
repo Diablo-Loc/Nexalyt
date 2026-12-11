@@ -183,4 +183,40 @@ public sealed class DiagnosticInsightsTests
         Assert.IsNotNull(model.Conclusion); Assert.HasCount(1, model.Timeline[0].Events);
         model.Dispose(); model.AcceptLatencyReport(Report(at)); Assert.HasCount(1, model.Timeline);
     }
+
+    [TestMethod]
+    public void LocalLatencyAdvicePointsToEvidenceAndNeverTurnsPeakIntoConfirmedCause()
+    {
+        var report = Report(DateTimeOffset.UtcNow.AddMinutes(-1)) with
+            { Modules = [new("dxgkrnl.sys", 2, 1, 2000, 1500)] };
+        var result = DiagnosticInsights.Latency(report, null);
+        Assert.Contains("Đồ họa", result.Focus); Assert.AreEqual(0, result.Tool);
+        Assert.Contains("trước khi quy", result.NextStep); Assert.Contains("Lặp lại cùng", result.Verify);
+        var partial = DiagnosticInsights.Latency(report with { StopReason = "Cancelled" }, null);
+        Assert.AreEqual("Kết quả một phần", partial.Focus);
+        Assert.Contains("không thay cấu hình", partial.NextStep);
+        Assert.AreEqual(2, DiagnosticInsights.DriverAdvice("rspLLL64.sys").Tool);
+        Assert.Contains("công cụ đo", DiagnosticInsights.DriverAdvice("rspLLL64.sys").Focus);
+    }
+
+    [TestMethod]
+    public async Task LatencyChatContextIsBoundedQualifiedAndOmitsProcessIdentities()
+    {
+        await using var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(source, () => (null, null));
+        var report = Report(DateTimeOffset.UtcNow.AddMinutes(-1)) with { Schema = 3,
+            IsrClasses = [new(50, 2, 1, 1, 250, 250)], IsrClassesComplete = true };
+        model.AcceptLatencyReport(report);
+        var context = model.LatencyChatContext(); Assert.IsTrue(context.Latency); Assert.IsTrue(context.System);
+        using var json = System.Text.Json.JsonDocument.Parse(context.Evidence);
+        Assert.AreEqual("Độ trễ hệ thống", json.RootElement.GetProperty("scope").GetString());
+        Assert.IsTrue(json.RootElement.GetProperty("report").GetProperty("IsrClassesComplete").GetBoolean());
+        Assert.DoesNotContain("ProcessId", context.Evidence); Assert.DoesNotContain("CreatedUtcTicks", context.Evidence);
+        Assert.DoesNotContain("Nonce", context.Evidence); Assert.IsTrue(context.Evidence.Length < 12000);
+        model.SetLatencyBusy(true);
+        Assert.IsFalse(model.HasLatencyResult);
+        using var busyJson = System.Text.Json.JsonDocument.Parse(model.LatencyChatContext().Evidence);
+        Assert.Contains("lần trước", busyJson.RootElement.GetProperty("status").GetString()!);
+        model.SetLatencyBusy(false); Assert.IsTrue(model.HasLatencyResult);
+    }
 }

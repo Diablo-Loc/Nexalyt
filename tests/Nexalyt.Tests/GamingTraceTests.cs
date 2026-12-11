@@ -623,4 +623,30 @@ public sealed class GamingTraceTests
     }
 
     public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    public async Task LatencyAssistantUsesQualifiedInstructionAndNoExecutableTools()
+    {
+        using var handler = new GeminiTransport(async (request, token) =>
+        {
+            Assert.AreEqual("generativelanguage.googleapis.com", request.RequestUri!.Host);
+            var body = await request.Content!.ReadAsStringAsync(token);
+            using var json = System.Text.Json.JsonDocument.Parse(body);
+            var instruction = json.RootElement.GetProperty("systemInstruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+            Assert.Contains("ISR-MSI opcode50", instruction);
+            Assert.Contains("không ép số khớp", instruction);
+            Assert.Contains("Không thực thi", instruction);
+            Assert.IsFalse(json.RootElement.TryGetProperty("tools", out _));
+            Assert.DoesNotContain("fixture-key", body);
+            return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(
+                "{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"text\":\"fixture reply\"}]}}]}") };
+        });
+        using var client = new GamingGemini(handler, TimeSpan.FromSeconds(1));
+        var answer = await client.AskAsync("gemini-test", "fixture-key", "fixture latency report", "explain", null, null,
+            CancellationToken.None, systemDiagnostics: true, latencyDiagnostics: true);
+        Assert.AreEqual("fixture reply", answer);
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => client.AskAsync("gemini-test", "fixture-key", new string('x', 24 * 1024 + 1),
+            "explain", null, null, CancellationToken.None, systemDiagnostics: true, latencyDiagnostics: true));
+        Assert.AreEqual(1, handler.Requests);
+    }
 }

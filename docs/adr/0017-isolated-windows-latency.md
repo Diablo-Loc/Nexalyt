@@ -291,3 +291,47 @@ Primary semantics: https://learn.microsoft.com/en-us/windows/win32/etw/isr
 Old/new exact kernel-reader pin and scope: artifacts/diagnostics-isr-comparison-20261211/boundary-isr-review.json.
 Focused42/42 and full safe1780/1780 supplied-data tests passed; installed comparison pending.
 This adds evidence to determine the cause, not a premature correction or parity claim.
+
+## ISR scope evidence and compact latency results · 2026-12-11
+
+rc.41/5294206 protected install: real120.7/120s, no loss/invalid/unmapped events,
+ISR84128 = opcode50/v2/claimed1:83602(max492.20us) +67/v2/claimed1:526(max20.20us).
+Wdf01000 mapped ISR526. Global DPC192788/max603.80us, hard faults4012.
+Reference owner301s/allCPUs: ISR460/max197.034970us(Wdf), DPC168488/max622.505952us
+(ACPI), faults3605. Earlier35s reference displayed603.505952us(dxgkrnl).
+The global Nexalyt ISR peak is confirmed in type50, not67; unclaimed-handler
+hypothesis disproved(allReturnValue1). Pinned Microsoft parser registers both50/67
+as ISR; published Windows MOF calls50 ISR-MSI. Reference behavior is compatible
+with67-only ISR reporting. Do not filter50, scale durations, or declare exact
+parity from unequal windows(reference started about2s later and continued longer).
+Private raw receipts/limits: artifacts/diagnostics-isr-comparison-20261211/actual-classification.json.
+The additional30s UI report was not recovered; observer expired/recovery evidence
+and undefined UI receipt retained. Normal cleanup completed about605.5s after UI
+launch, beyond600s trial target: timing qualification FAIL, never retroactively
+passed. No capture/resource limit increased, no force or Windows/driver/settings
+mutation. Reference closed normally and rspLLL returnedStopped/Manual.
+
+Compact result UI now emphasizes a qualified local conclusion, safe first test,
+verification/navigation and observed time plot. Plot uses real bin offsets/gaps
+and auto-labelled us scale, not a health/FPS score. Source/detail panes collapsed;
+all driver/process/CPU tables retained with separate nullable DPC/ISR maxima;
+legacy per-row separate peaks remain unknown rather than invented. Overall ISR
+still includes MSI. Counts/timings/guard/session/source APIs unchanged.
+
+Optional floating Gemini now has its own bounded RAM-only latency conversation,
+reviewable numeric/driver context without PID/creation identity/nonce/path, selected
+time range and source-quality flags. New-chat clears only that scope. Same fixed
+Google transport/no tools/no automatic request; only explicit Send transmits.
+Prompt separates50/67 and rejects peak=culprit, health/FPS/input-latency inferences.
+Focused checks and supplied-data render review precede final full gate/deployment.
+
+## Optional latency chat transport review · 2026-12-11
+
+Owner explicitly requested the floating Gemini interpretation of latency reports.
+This supersedes the original no-AI-expansion wording only for the projected
+latency context and explicit Send flow above. Same fixed transport, no executable
+tools/new host/effect/auto request. Additional24KiB evidence cap rejects before
+HTTP. Exact old/new source pins, outgoing projection and unchanged bounds are in
+artifacts/diagnostics-isr-comparison-20261211/gemini-latency-boundary-review.json.
+The earlier gate correctly rejected unreviewed prompt-source drift; its log is
+retained. No key readout or actual Google request is used for qualification.

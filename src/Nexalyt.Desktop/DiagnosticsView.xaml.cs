@@ -24,14 +24,14 @@ public partial class DiagnosticsView : UserControl, IDisposable
     {
         InitializeComponent(); _latency = new(); LatencyHost.Content = _latency;
         _model = new(sources, currentGame, wholeGame); DataContext = _model; _latency.DataContext = _model;
-        _latency.WorkingChanged += LatencyWorkingChanged; _latency.ReportReady += _model.AcceptLatencyReport;
+        _latency.WorkingChanged += LatencyWorkingChanged; _latency.ReportReady += _model.AcceptLatencyReport; _latency.ToolRequested += OpenTool;
         _model.PropertyChanged += ModelChanged; IsVisibleChanged += VisibilityChanged; Unloaded += PageUnloaded;
         RefreshAssistant(); // No scan, source acquisition, read or measurement here.
     }
     public void Dispose()
     {
         if (_disposed) { return; } _disposed = true; StopMotion();
-        _latency.WorkingChanged -= LatencyWorkingChanged; _latency.ReportReady -= _model.AcceptLatencyReport;
+        _latency.WorkingChanged -= LatencyWorkingChanged; _latency.ReportReady -= _model.AcceptLatencyReport; _latency.ToolRequested -= OpenTool;
         _latency.Dispose(); _model.PropertyChanged -= ModelChanged; IsVisibleChanged -= VisibilityChanged; Unloaded -= PageUnloaded;
         Assistant.Dispose(); _model.Dispose(); GC.SuppressFinalize(this);
     }
@@ -41,7 +41,7 @@ public partial class DiagnosticsView : UserControl, IDisposable
     {
         if (args.PropertyName is nameof(DiagnosticsViewModel.IsReading) or nameof(DiagnosticsViewModel.IndicatorAngle))
         { UpdateMotion(); _latency.IsEnabled = !_model.IsReading; }
-        if (args.PropertyName is nameof(DiagnosticsViewModel.SystemSelection) or nameof(DiagnosticsViewModel.SystemStatus) or nameof(DiagnosticsViewModel.IsReading)) { RefreshAssistant(); }
+        if (args.PropertyName is nameof(DiagnosticsViewModel.SystemSelection) or nameof(DiagnosticsViewModel.SystemStatus) or nameof(DiagnosticsViewModel.IsReading) or nameof(DiagnosticsViewModel.LatencyConclusion) or nameof(DiagnosticsViewModel.SelectedInterval) or nameof(DiagnosticsViewModel.LatencyResultCaption)) { RefreshAssistant(); }
     }
     private void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
     { if (_disposed) { return; } if (IsVisible) { _model.RefreshPresentation(DateTimeOffset.UtcNow); } UpdateMotion(); }
@@ -75,9 +75,9 @@ public partial class DiagnosticsView : UserControl, IDisposable
         else if (!animate || reading) { IndicatorRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, null); }
         _lastIndicatorAngle = _model.IndicatorAngle;
     }
-    private void RefreshAssistant() { if (_model is not null && Assistant is not null) { Assistant.SetContext(_model.ChatContext(true)); } }
+    private void RefreshAssistant() { if (_model is not null && Assistant is not null) { Assistant.SetContext(LatencyTab.IsSelected ? _model.LatencyChatContext() : _model.ChatContext(true)); } }
     private void DiagnosticsTabChanged(object sender, SelectionChangedEventArgs args)
-    { if (Assistant is not null && LatencyTab is not null && ReferenceEquals(args.Source, DiagnosticsTabs)) { Assistant.Visibility = LatencyTab.IsSelected ? Visibility.Collapsed : Visibility.Visible; RefreshAssistant(); } }
+    { if (Assistant is not null && LatencyTab is not null && ReferenceEquals(args.Source, DiagnosticsTabs)) { Assistant.Visibility = Visibility.Visible; RefreshAssistant(); } }
     private void OpenTool(int tool)
     {
         if (!_model.CanRead || Window.GetWindow(this) is not MainWindow main) { return; }

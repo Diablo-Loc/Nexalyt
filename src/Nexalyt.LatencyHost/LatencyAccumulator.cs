@@ -9,7 +9,7 @@ internal sealed class LatencyAccumulator
     internal LatencyAccumulator(int durationSeconds = LatencyProtocol.DurationSeconds)
     { _bucket = LatencyProtocol.BucketSeconds(durationSeconds); _duration = durationSeconds; }
     private sealed record Image(ulong Base, ulong Size, string Name);
-    private sealed class Totals { internal long Dpc, Isr; internal double Total, Maximum; }
+    private sealed class Totals { internal long Dpc, Isr; internal double Total, Maximum, DpcMaximum, IsrMaximum; }
     private readonly SortedList<ulong, Image> _images = [];
     private readonly Dictionary<int, (string Name, int Instance)> _names = [];
     private readonly Dictionary<int, int> _threads = [];
@@ -108,7 +108,7 @@ internal sealed class LatencyAccumulator
         if (!_modules.TryGetValue(name, out var module) && Space(_modules.Count)) { module = new(); _modules.Add(name, module); }
         if (module is not null) { Add(module, dpc, us); }
     }
-    private static void Add(Totals totals, bool dpc, double us) { if (dpc) { totals.Dpc++; } else { totals.Isr++; } totals.Total += us; totals.Maximum = Math.Max(totals.Maximum, us); }
+    private static void Add(Totals totals, bool dpc, double us) { if (dpc) { totals.Dpc++; totals.DpcMaximum = Math.Max(totals.DpcMaximum, us); } else { totals.Isr++; totals.IsrMaximum = Math.Max(totals.IsrMaximum, us); } totals.Total += us; totals.Maximum = Math.Max(totals.Maximum, us); }
     internal void HardFault(int thread)
     {
         _hard++; var interval = CurrentInterval(); if (interval is not null) { interval.Faults++; }
@@ -125,9 +125,9 @@ internal sealed class LatencyAccumulator
     }
     internal LatencyReport Build(Guid nonce, DateTimeOffset started, double seconds, string reason, long lost, bool stopped, long buffersLost = 0)
     {
-        var modules = _modules.OrderByDescending(pair => pair.Value.Maximum).Take(128).Select(pair => new LatencyModuleRow(pair.Key, pair.Value.Dpc, pair.Value.Isr, pair.Value.Total, pair.Value.Maximum)).ToArray();
+        var modules = _modules.OrderByDescending(pair => pair.Value.Maximum).Take(128).Select(pair => new LatencyModuleRow(pair.Key, pair.Value.Dpc, pair.Value.Isr, pair.Value.Total, pair.Value.Maximum) { HighestDpcUs = pair.Value.DpcMaximum, HighestIsrUs = pair.Value.IsrMaximum }).ToArray();
         var processes = _faults.OrderByDescending(pair => pair.Value.Count).Take(128).Select(pair => new LatencyProcessRow(pair.Key.Pid, pair.Key.Instance, pair.Value.Name, pair.Value.Count)).ToArray();
-        var cpus = _cpus.OrderBy(pair => pair.Key).Take(256).Select(pair => new LatencyCpuRow(pair.Key, pair.Value.Dpc, pair.Value.Isr, pair.Value.Total, pair.Value.Maximum)).ToArray();
+        var cpus = _cpus.OrderBy(pair => pair.Key).Take(256).Select(pair => new LatencyCpuRow(pair.Key, pair.Value.Dpc, pair.Value.Isr, pair.Value.Total, pair.Value.Maximum) { HighestDpcUs = pair.Value.DpcMaximum, HighestIsrUs = pair.Value.IsrMaximum }).ToArray();
         var timeline = _intervals.Where(pair => pair.Key <= seconds).Select(pair =>
         {
             var interval = pair.Value;

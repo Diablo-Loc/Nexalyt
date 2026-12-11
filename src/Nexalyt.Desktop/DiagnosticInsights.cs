@@ -2,7 +2,10 @@ using Nexalyt.Contracts;
 using Nexalyt.Domain;
 namespace Nexalyt.Desktop;
 
-internal sealed record DiagnosticConclusion(string Title, string Meaning, string Evidence, string NextStep, string Verify, string Limits, int Priority, int Tool);
+internal sealed record DiagnosticConclusion(string Title, string Meaning, string Evidence, string NextStep, string Verify, string Limits, int Priority, int Tool)
+{
+    public string Focus { get; init; } = Title;
+}
 internal sealed record DiagnosticTimeContext(DateTimeOffset FromUtc, DateTimeOffset ToUtc, long Dpc, long Isr, double PeakUs, string? Driver,
     long HardFaults, string? FaultProcess, string? CpuProcess, double? CpuPercent, double? SystemCpuPercent, double? RamPercent,
     IReadOnlyList<WindowsDiagnosticEvent> Events, int MatchedEvents, string Relationship, string Coverage)
@@ -48,9 +51,29 @@ internal static class DiagnosticInsights
         var meaning = nearby > 0 ? "Có nhật ký xuất hiện gần mốc hoạt động trong phiên; xem từng khoảng trước khi quy nguyên nhân. Một sự kiện có thể gần nhiều khoảng."
             : logs is null ? "Chưa có nhật ký để đối chiếu. Các bảng hiện là bằng chứng đo, chưa xác nhận tác nhân gây giật."
             : "Chưa ghép được sự kiện lỗi trong phần nhật ký và thời gian đang có; không loại trừ lỗi ngoài phạm vi.";
-        return new(title, meaning, evidence,
-            "Chọn khoảng trùng lúc bạn thấy chậm, xem driver/CPU tiến trình và lỗi gần đó. Chỉ thay một yếu tố sau khi có thêm bằng chứng.",
-            "Đo lại cùng thao tác, cùng thời lượng; so mức tái diễn và nguồn dữ liệu. Không kết luận từ một lần cực đại.", limits, report.Complete ? 1 : 0, 2);
+        var advice = DriverAdvice(peak?.Module);
+        if (peak is null || peak.MaximumUs < highest)
+        { advice = ("Chưa khoanh vùng được driver", "Chọn mốc trùng lúc thấy chậm, đối chiếu CPU tiến trình và nhật ký; chưa chỉ định driver để sửa.", 2); }
+        if (!report.Complete)
+        { advice = ("Kết quả một phần", "Giữ kết quả đang có để xem. Đo lại cùng tác vụ khi có thể hoàn tất phiên; không thay cấu hình từ lần đo thiếu.", 2); }
+        return new(title, meaning, evidence, advice.Step,
+            "Lặp lại cùng tác vụ và thời lượng. So việc giật/rè có tái diễn và cùng mốc dữ liệu; một đỉnh đơn lẻ chưa xác nhận nguyên nhân.",
+            limits, report.Complete ? 1 : 0, advice.Tool) { Focus = advice.Focus };
+    }
+    internal static (string Focus, string Step, int Tool) DriverAdvice(string? module)
+    {
+        var name = module?.ToLowerInvariant();
+        if (name is "dxgkrnl.sys" or "dxgmms2.sys" or "nvlddmkm.sys" || name?.StartsWith("igdkmd", StringComparison.Ordinal) == true || name?.StartsWith("amdkmd", StringComparison.Ordinal) == true)
+        { return ("Đồ họa có lượt xử lý dài nhất", "Đối chiếu mốc giật với tải GPU và ứng dụng đang mở. Thử lại cùng cảnh hoặc tác vụ trước khi quy cho driver đồ họa.", 0); }
+        if (name is "ndis.sys" or "tcpip.sys" or "netbt.sys" or "netio.sys")
+        { return ("Nhánh mạng có lượt xử lý dài nhất", "So lại cùng tác vụ lúc mạng rảnh và lúc tải dữ liệu. Chỉ xem xét driver mạng nếu triệu chứng và đỉnh cùng tái diễn.", 2); }
+        if (name is "storport.sys" or "stornvme.sys" or "storahci.sys" or "iastorvd.sys" or "ntfs.sys")
+        { return ("Nhánh lưu trữ có lượt xử lý dài nhất", "Xem tiến trình đọc/ghi ổ đĩa tại mốc đó và sức khỏe ổ trong Phần cứng. Số đo này chưa chứng minh ổ đĩa hỏng.", 0); }
+        if (name is "wdf01000.sys" or "usbxhci.sys" or "usbhub3.sys" or "portcls.sys" or "hdaudbus.sys")
+        { return ("Nên đối chiếu thiết bị và âm thanh", "Ghi nhận thiết bị và ứng dụng âm thanh đang dùng lúc giật/rè. Wdf01000 là khung driver chung; tên này chưa chỉ ra thiết bị gây lỗi.", 0); }
+        if (name is "rsplll64.sys")
+        { return ("Driver công cụ đo đang tham gia", "Công cụ tham chiếu cũng tạo hoạt động DPC. So thêm một lần Nexalyt chạy riêng trước khi đánh giá tác vụ đang dùng.", 2); }
+        return ("Đã có số đo để đối chiếu", "Chọn mốc trùng lúc thấy chậm, xem CPU tiến trình và nhật ký liên quan. Driver đứng đầu bảng chưa chắc là nguyên nhân.", 2);
     }
     internal static IReadOnlyList<DiagnosticTimeContext> Timeline(LatencyReport report, DiagnosticEventBatch? logs, IReadOnlyList<MetricObservation>? resources = null)
     {

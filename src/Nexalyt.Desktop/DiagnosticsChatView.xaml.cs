@@ -8,7 +8,7 @@ using System.Windows.Input;
 
 namespace Nexalyt.Desktop;
 
-internal sealed record DiagnosticsChatContext(bool System, string Title, string Evidence);
+internal sealed record DiagnosticsChatContext(bool System, string Title, string Evidence, bool Latency = false);
 internal sealed record DiagnosticsChatMessage(string Title, string Text, bool User = false)
 {
     public string Background => User ? "#30264C" : "#142B40";
@@ -18,7 +18,7 @@ internal sealed record DiagnosticsChatMessage(string Title, string Text, bool Us
     public override string ToString() => Title;
 }
 
-// Two RAM-only conversations, one request at a time, using the existing bounded Google transport.
+// Three independent RAM-only conversations, one request at a time, using the existing bounded Google transport.
 internal sealed class DiagnosticsConversation
 {
     internal ObservableCollection<DiagnosticsChatMessage> Messages { get; } = [];
@@ -37,9 +37,10 @@ internal sealed class DiagnosticsConversation
 
 public partial class DiagnosticsChatView : UserControl, IDisposable
 {
-    private readonly DiagnosticsConversation[] _conversations = [new(), new()];
+    private readonly DiagnosticsConversation[] _conversations = [new(), new(), new()];
     private DiagnosticsChatContext _context = new(true, "Chẩn đoán toàn hệ thống", "Chưa có bằng chứng.");
-    private DiagnosticsConversation Current => _conversations[_context.System ? 0 : 1];
+    private int ConversationIndex => _context.Latency ? 2 : _context.System ? 0 : 1;
+    private DiagnosticsConversation Current => _conversations[ConversationIndex];
     private GamingGemini? _client;
     private CancellationTokenSource? _request;
     private bool _disposed;
@@ -51,6 +52,10 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
         Current.Draft = Question.Text;
         _context = context;
         ContextTitle.Text = context.Title; ContextTitle.ToolTip = context.Title; EvidencePreview.Text = context.Evidence;
+        FirstSuggestion.Content = context.Latency ? "Kết quả này nói gì?" : "Nên thử gì trước?";
+        FirstSuggestion.Tag = context.Latency ? "Giải thích ngắn kết quả đo độ trễ này, điểm đáng chú ý và việc nên kiểm tra đầu tiên. Phân biệt ISR-MSI50 và ISR67, không quy driver gây lỗi chỉ vì có đỉnh lớn." : "Với mục đang xem, tôi nên thử gì trước và làm sao biết đã cải thiện?";
+        SecondSuggestion.Content = context.Latency ? "Kiểm tra lại thế nào?" : "Còn thiếu dữ liệu gì?";
+        SecondSuggestion.Tag = context.Latency ? "Hướng dẫn một phép thử an toàn để kiểm chứng giả thuyết từ lần đo này; giữ guard, không tự đổi Windows hoặc bảo mật." : "Bằng chứng nào còn thiếu để phân biệt các nguyên nhân? Hướng dẫn ngắn, dễ làm.";
         ShowConversation();
     }
     private void ShowConversation()
@@ -102,7 +107,7 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
     private void NewConversation(object sender, RoutedEventArgs args)
     {
         if (_request is not null) { Status.Text = "Bấm Dừng trước khi tạo cuộc trò chuyện mới."; return; }
-        _conversations[_context.System ? 0 : 1] = new(); ShowConversation();
+        _conversations[ConversationIndex] = new(); ShowConversation();
     }
     private void Suggestion(object sender, RoutedEventArgs args)
     { if (sender is Button { Tag: string question }) { Question.Text = question; Question.Focus(); } }
@@ -145,7 +150,7 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
             _client ??= new();
             var sameContext = conversation.LastEvidence == context.Evidence;
             var answer = await _client.AskAsync(model.Id, key, context.Evidence, question,
-                sameContext ? conversation.LastQuestion : null, sameContext ? conversation.LastAnswer : null, request.Token, context.System);
+                sameContext ? conversation.LastQuestion : null, sameContext ? conversation.LastAnswer : null, request.Token, context.System, latencyDiagnostics: context.Latency);
             request.Token.ThrowIfCancellationRequested();
             if (_disposed) { return; }
             conversation.LastQuestion = question; conversation.LastAnswer = answer; conversation.LastEvidence = context.Evidence; conversation.Draft = ""; conversation.RetryQuestion = null; conversation.RetryEvidence = null;

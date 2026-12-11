@@ -354,12 +354,13 @@ function Assert-NexalytNativeSource {
         $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical)))
         if ($digest -cne $administrationAdvicePins[$RelativePath]) { throw 'Administration AI scope drift: review projected data, consent, batch bounds, fixed endpoint and absence of effects.' }
     }
+    # Owner11Dec: optional latency-specific instruction +24KiB projected evidence cap, same transport; ADR0017.
     # Optional Gaming Lab/Diagnostics query: fixed Google endpoint, explicit send, bounded selected evidence; no disk or process access.
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
         # Owner10Dec: same fixed Google host/headers/no redirects, 32KiB wire response and60s per request; administration schema4096tokens/16000chars only, existing chat defaults retained.
-        if ($geminiHash -cne 'F590822893AA31B28CCF14893349A7B40D7F75C828856CA8D62E524EE9125F3F') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        if ($geminiHash -cne '5D51295A954D453981ED18A1888E4691CB02224EDE29B7E55D8005F581BDD9AA') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

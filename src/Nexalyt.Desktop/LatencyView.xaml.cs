@@ -8,10 +8,12 @@ public partial class LatencyView : UserControl, IDisposable
     private CancellationTokenSource? _cancel;
     private Task? _work;
     private bool _closing;
+    private LatencyReport? _shownReport;
     internal bool IsWorking => _work is { IsCompleted: false };
     internal Func<Task>? Prepare { get; set; }
     internal event Action? WorkingChanged;
     internal event Action<LatencyReport>? ReportReady;
+    internal event Action<int>? ToolRequested;
     internal LatencyView() { InitializeComponent(); }
     private async void Start(object sender, RoutedEventArgs args) => await MeasureAsync();
     internal async Task MeasureAsync()
@@ -28,7 +30,7 @@ public partial class LatencyView : UserControl, IDisposable
     {
         await Task.Yield(); DurationSelector.IsEnabled = false; StartButton.IsEnabled = false; StopButton.IsEnabled = true; Activity.IsIndeterminate = true;
         DpcValue.Text = IsrValue.Text = "— µs"; FaultValue.Text = "—"; Drivers.ItemsSource = Processes.ItemsSource = Cpus.ItemsSource = ProcessCpu.ItemsSource = null;
-        Coverage.Text = "Chưa có số liệu của lần đo này.";
+        Coverage.Text = "Chưa có số liệu của lần đo này."; _shownReport = null; TimelinePlot.Children.Clear(); PlotCeiling.Text = PlotEnd.Text = "";
         try
         {
             if (Prepare is null) { throw new IOException("LatencyNotInstalled"); }
@@ -45,7 +47,7 @@ public partial class LatencyView : UserControl, IDisposable
     }
     internal void Present(LatencyReport report)
     {
-        LatencyProtocol.Validate(report, report.Nonce);
+        LatencyProtocol.Validate(report, report.Nonce); _shownReport = report; RenderPlot(); StartButton.Content = "Đo lại";
         DpcValue.Text = $"{report.HighestDpcUs:N2} µs"; IsrValue.Text = $"{report.HighestIsrUs:N2} µs"; FaultValue.Text = $"{report.HardFaults:N0}";
         Drivers.ItemsSource = report.Modules; Processes.ItemsSource = report.Processes; Cpus.ItemsSource = report.Cpus; ProcessCpu.ItemsSource = report.CpuActivity;
         Status.Text = $"{(report.Complete ? "Đã đo đủ" : "Kết quả một phần")} · {report.DurationSeconds:N1} / {report.RequestedDurationSeconds:N0} giây · {report.StartedUtc.ToLocalTime():HH:mm:ss} · {StopLabel(report.StopReason)}";
@@ -53,6 +55,35 @@ public partial class LatencyView : UserControl, IDisposable
             $"Chưa gắn được driver: {report.UnmappedRoutines:N0}; hard fault chưa gắn tiến trình: {report.UnknownProcessFaults:N0}; sự kiện không hợp lệ: {report.InvalidEvents:N0}. " +
             (report.Limited ? "Đã chạm giới hạn dữ liệu; không suy rộng toàn máy. " : "") +
              $"Khoảng biểu đồ {report.TimelineBucketSeconds} giây. " + IsrClassification(report) + "Tổng thời gian có thể gồm xử lý lồng nhau, không phải % CPU. DPC/ISR không phải độ trễ chuột; hard page fault không đồng nghĩa RAM hỏng. Không tự tắt driver/dịch vụ từ bảng này.";
+    }
+    private void OpenRecommendedTool(object sender, RoutedEventArgs args)
+    { if (DataContext is DiagnosticsViewModel { CanRead: true, LatencyConclusion: { } conclusion }) { ToolRequested?.Invoke(conclusion.Tool); } }
+    private void PlotSizeChanged(object sender, SizeChangedEventArgs args) => RenderPlot();
+    private void RenderPlot()
+    {
+        if (TimelinePlot is null || PlotCeiling is null || PlotEnd is null) { return; }
+        TimelinePlot.Children.Clear();
+        if (_shownReport is not { Timeline.Length: > 0 } report || report.DurationSeconds <= 0 || TimelinePlot.ActualWidth <= 0) { return; }
+        var ceiling = report.Timeline.Max(row => Math.Max(row.HighestDpcUs, row.HighestIsrUs));
+        PlotCeiling.Text = $"Thang tự động · {ceiling:N1} µs"; PlotEnd.Text = $"{report.DurationSeconds:N1} giây";
+        foreach (var interval in report.Timeline)
+        {
+            var peak = Math.Max(interval.HighestDpcUs, interval.HighestIsrUs);
+            var to = Math.Min(report.DurationSeconds, interval.Second + report.TimelineBucketSeconds);
+            var x = TimelinePlot.ActualWidth * interval.Second / report.DurationSeconds;
+            var width = TimelinePlot.ActualWidth * Math.Max(0, to - interval.Second) / report.DurationSeconds;
+            var height = ceiling > 0 ? Math.Max(1, peak / ceiling * 70) : 1;
+            var bar = new Button { MinHeight = 0, MinWidth = 0, Padding = new Thickness(0), Width = Math.Max(1, width - 2), Height = height,
+                Background = new System.Windows.Media.SolidColorBrush(interval.HighestDpcUs >= interval.HighestIsrUs ? System.Windows.Media.Color.FromRgb(74, 164, 207) : System.Windows.Media.Color.FromRgb(162, 137, 204)),
+                ToolTip = $"{report.StartedUtc.AddSeconds(interval.Second).ToLocalTime():HH:mm:ss} · DPC {interval.HighestDpcUs:N2} µs · ISR {interval.HighestIsrUs:N2} µs" };
+            System.Windows.Automation.AutomationProperties.SetName(bar, bar.ToolTip as string ?? "Mốc độ trễ");
+            bar.Click += (_, _) =>
+            {
+                if (DataContext is DiagnosticsViewModel model)
+                { model.SelectedInterval = model.Timeline.FirstOrDefault(row => row.FromUtc == report.StartedUtc.AddSeconds(interval.Second)); TimeDetails.IsExpanded = true; }
+            };
+            Canvas.SetLeft(bar, x); Canvas.SetTop(bar, 75 - height); TimelinePlot.Children.Add(bar);
+        }
     }
     internal static string IsrClassification(LatencyReport report) => report.IsrClasses.Length == 0 ? "" :
         (report.IsrClassesComplete ? "Phân loại ISR: " : "Phân loại ISR một phần: ") + string.Join("; ", report.IsrClasses.Select(row =>

@@ -284,6 +284,31 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
         return new(system, (system ? "Hệ thống · " : "Game · ") + (selected?.Title ?? "Chưa có phiên"),
             System.Text.Json.JsonSerializer.Serialize(projection));
     }
+    internal DiagnosticsChatContext LatencyChatContext()
+    {
+        static string Short(string value) => value.Length <= 64 ? value : value[..64] + "…";
+        var report = _latency;
+        var projection = new
+        {
+            scope = "Độ trễ hệ thống",
+            status = _latencyBusy ? "Đang đo; báo cáo bên dưới là lần trước nếu có" : report is null ? "Chưa có lần đo" : report.Complete ? "Đã đo đủ thời gian; chưa xác nhận nguyên nhân" : "Kết quả một phần",
+            definition = "Thời gian xử lý DPC/ISR theo QPC, gồm cả ISR67 và ISR-MSI50 nếu có. Không phải interrupt-to-process, độ trễ chuột, điểm sức khỏe hay FPS.",
+            report = report is null ? null : new
+            {
+                report.StartedUtc, report.DurationSeconds, report.RequestedDurationSeconds, report.StopReason,
+                report.DpcCount, report.IsrCount, report.HighestDpcUs, report.HighestIsrUs, report.HardFaults,
+                report.EventsLost, report.BuffersLost, report.Limited, report.InvalidEvents, report.UnmappedRoutines,
+                report.CpuCoveragePartial, report.TimelineTruncated, report.ClockDiscontinuous,
+                report.IsrClasses, report.IsrClassesComplete,
+                drivers = report.Modules.Take(8).Select(row => new { Module = Short(row.Module), row.DpcCount, row.IsrCount, row.HighestDpcUs, row.HighestIsrUs }),
+                faults = report.Processes.Take(4).Select(row => new { Process = Short(row.Process), row.HardFaults }),
+                cpu = report.CpuActivity.OrderByDescending(row => row.CpuPercent).Take(4).Select(row => new { Process = Short(row.Process), row.FromSeconds, row.ToSeconds, row.CpuPercent })
+            },
+            interval = SelectedInterval is not { } interval ? null : new { interval.FromUtc, interval.ToUtc, interval.Dpc, interval.Isr, interval.PeakUs, interval.Driver, interval.HardFaults, interval.MatchedEvents, interval.Relationship },
+            guidance = LatencyConclusion is null ? null : new { LatencyConclusion.Focus, LatencyConclusion.NextStep, LatencyConclusion.Verify }
+        };
+        return new(true, "Độ trễ hệ thống · " + LatencyQualityLabel, System.Text.Json.JsonSerializer.Serialize(projection), true);
+    }
     private void SetBusy(bool busy) { _busy = busy; NotifyPresentation(); Changed(nameof(CanRead)); Changed(nameof(CanOpenTool)); Changed(nameof(CanOpenGaming)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(GaugeNeedleOpacity)); }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     public void Dispose() { if (_disposed) { return; } _disposed = true; _lifetime.Cancel(); _ = _importer?.CloseAsync(); _lifetime.Dispose(); }

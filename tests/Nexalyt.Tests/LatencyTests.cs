@@ -264,14 +264,9 @@ public sealed class LatencyTests
                         Assert.IsTrue(position.X >= 0 && position.X + start.ActualWidth <= width + 1, "Start must remain within the viewport.");
                         var coverage = (TextBlock)page.FindName("Coverage");
                         Assert.IsInstanceOfType<ScrollViewer>(coverage.Parent, "Narrow views must allow all coverage text to be read.");
-                        var pending = new Stack<System.Windows.DependencyObject>(); pending.Push(page);
-                        ComboBox? selector = null;
-                        while (pending.TryPop(out var item))
-                        {
-                            if (item is ComboBox combo && combo.Name != "DurationSelector") { selector = combo; }
-                            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(item); i++)
-                            { pending.Push(System.Windows.Media.VisualTreeHelper.GetChild(item, i)); }
-                        }
+                        // The optional time details are collapsed by default; verify the
+                        // named keyboard selector/template without forcing it into the compact summary.
+                        var selector = (ComboBox)page.FindName("TimelineSelector"); selector.ApplyTemplate();
                         Assert.IsNotNull(selector); selector.ItemsSource = TimelineLabels; selector.SelectedIndex = 1;
                         Assert.AreEqual("Mốc thứ hai", selector.SelectedItem);
                         Assert.IsNotNull(selector.Template.FindName("PART_Popup", selector));
@@ -393,5 +388,61 @@ public sealed class LatencyTests
         Assert.IsTrue(report.Limited); Assert.IsFalse(report.IsrClassesComplete);
         Assert.HasCount(16, report.IsrClasses); Assert.AreEqual(17L, report.IsrCount);
         Assert.AreEqual(17L, report.EventsRead); Assert.IsFalse(report.Complete);
+    }
+
+    [TestMethod]
+    public void DriverAndCpuPeaksKeepDpcAndIsrSeparateWithoutChangingGlobalTiming()
+    {
+        var accumulator = new LatencyAccumulator();
+        Feed(accumulator, () => accumulator.ImageLoad(4, 100, 20, "owned.sys"));
+        Feed(accumulator, () => accumulator.Interrupt(true, 0, 101, 1.5));
+        Feed(accumulator, () => accumulator.IsrEvent(67, 2, 1, 0, 101, .2));
+        var report = accumulator.Build(Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 0, true);
+        LatencyProtocol.Validate(report, Nonce);
+        Assert.AreEqual(1500d, report.Modules[0].HighestDpcUs); Assert.AreEqual(200d, report.Modules[0].HighestIsrUs);
+        Assert.AreEqual(1500d, report.Cpus[0].HighestDpcUs); Assert.AreEqual(200d, report.Cpus[0].HighestIsrUs);
+        Assert.AreEqual(1700d, report.Modules[0].TotalUs); Assert.AreEqual(1500d, report.Modules[0].MaximumUs);
+        Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.Validate(report with
+            { Modules = [report.Modules[0] with { HighestIsrUs = 1500 }] }, Nonce));
+        LatencyProtocol.Validate(Report(), Nonce); // Legacy combined peaks stay explicitly unknown.
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void TimelinePlotPreservesMissingBinsAndClickSelectsActualTime()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(source, () => (null, null));
+        using var page = new LatencyView { DataContext = model };
+        try
+        {
+            var report = Report() with { Schema = 3, Timeline =
+                [new(3, 1, 0, 1200, 0, "fixture.sys", 0, null, null, null, 0),
+                 new(8, 0, 1, 0, 250, "fixture.sys", 1, 17, 1, "fixture.exe", 1)] };
+            model.AcceptLatencyReport(report); page.Present(report);
+            var size = new Size(740, 600); page.Measure(size); page.Arrange(new Rect(size)); page.UpdateLayout();
+            var plot = (Canvas)page.FindName("TimelinePlot"); Assert.HasCount(2, plot.Children);
+            Assert.AreEqual(plot.ActualWidth * 3 / 30, Canvas.GetLeft(plot.Children[0]), .01);
+            Assert.AreEqual(plot.ActualWidth * 8 / 30, Canvas.GetLeft(plot.Children[1]), .01);
+            ((Button)plot.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual(report.StartedUtc.AddSeconds(8), model.SelectedInterval?.FromUtc);
+            Assert.IsTrue(((Expander)page.FindName("TimeDetails")).IsExpanded);
+            Assert.IsFalse(page.IsWorking);
+            ((Expander)page.FindName("TimeDetails")).IsExpanded = false;
+            var repo = new DirectoryInfo(AppContext.BaseDirectory);
+            while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "Nexalyt.slnx"))) { repo = repo.Parent; }
+            Assert.IsNotNull(repo);
+            var folder = Path.Combine(repo.FullName, "artifacts", "diagnostics-isr-comparison-20261211", "ui-render-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            foreach (var width in new[] { 425, 740 })
+            {
+                var viewport = new Size(width, 680); page.Measure(viewport); page.Arrange(new Rect(viewport)); page.UpdateLayout();
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(width, 680, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); bitmap.Render(page);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using var image = File.Create(Path.Combine(folder, $"result-fixture-{width}.png")); encoder.Save(image);
+            }
+        }
+        finally { ProductExperienceTests.PumpFixtureTask(source.DisposeAsync().AsTask()); }
     }
 }

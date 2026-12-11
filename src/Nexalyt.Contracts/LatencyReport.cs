@@ -1,11 +1,19 @@
 namespace Nexalyt.Contracts;
 
-public sealed record LatencyModuleRow(string Module, long DpcCount, long IsrCount, double TotalUs, double MaximumUs);
+public sealed record LatencyModuleRow(string Module, long DpcCount, long IsrCount, double TotalUs, double MaximumUs)
+{
+    public double? HighestDpcUs { get; init; }
+    public double? HighestIsrUs { get; init; }
+}
 public sealed record LatencyIsrClass(int Opcode, int Version, int ReturnValue, long Count, double TotalUs, double MaximumUs);
 public sealed record LatencyProcessRow(int ProcessId, int Instance, string Process, long HardFaults);
 public sealed record LatencyCpuActivity(double FromSeconds, double ToSeconds, int ProcessId, long CreatedUtcTicks, string Process, double CpuPercent);
 public sealed record LatencyInterval(int Second, long DpcCount, long IsrCount, double HighestDpcUs, double HighestIsrUs, string? PeakDriver, long HardFaults, int? ProcessId, int? ProcessInstance, string? Process, long ProcessHardFaults);
-public sealed record LatencyCpuRow(int Cpu, long DpcCount, long IsrCount, double TotalUs, double MaximumUs);
+public sealed record LatencyCpuRow(int Cpu, long DpcCount, long IsrCount, double TotalUs, double MaximumUs)
+{
+    public double? HighestDpcUs { get; init; }
+    public double? HighestIsrUs { get; init; }
+}
 public sealed record LatencyReport(int Schema, Guid Nonce, DateTimeOffset StartedUtc, double DurationSeconds,
     string StopReason, long EventsRead, long EventsLost, long BuffersLost, bool SessionStopped, bool Limited, long InvalidEvents,
     long UnmappedRoutines, long UnknownProcessFaults, long DpcCount, long IsrCount, long HardFaults,
@@ -106,6 +114,12 @@ public static class LatencyProtocol
         if (report.Schema >= 2 && !report.TimelineTruncated &&
             (report.Timeline.Sum(row => row.DpcCount) != report.DpcCount || report.Timeline.Sum(row => row.IsrCount) != report.IsrCount || report.Timeline.Sum(row => row.HardFaults) != report.HardFaults))
         { throw new InvalidDataException("LatencyTimelineIncomplete"); }
+        bool Peaks(double? dpc, double? isr, long dpcCount, long isrCount, double maximum) =>
+            dpc is null && isr is null || dpc is { } d && isr is { } i && Time(d) && Time(i) &&
+                d <= report.HighestDpcUs && i <= report.HighestIsrUs && (dpcCount != 0 || d == 0) && (isrCount != 0 || i == 0) && Math.Max(d, i) == maximum;
+        if (report.Modules.Any(row => row is null || !Peaks(row.HighestDpcUs, row.HighestIsrUs, row.DpcCount, row.IsrCount, row.MaximumUs)) ||
+            report.Cpus.Any(row => row is null || !Peaks(row.HighestDpcUs, row.HighestIsrUs, row.DpcCount, row.IsrCount, row.MaximumUs)))
+        { throw new InvalidDataException("LatencySeparatePeaksRejected"); }
         if (report.Modules.Any(row => row is null || !SafeName(row.Module) || !Count(row.DpcCount) || !Count(row.IsrCount) || !Total(row.TotalUs) || !Time(row.MaximumUs) || row.MaximumUs > row.TotalUs || row.MaximumUs > Math.Max(report.HighestDpcUs, report.HighestIsrUs)) ||
             report.Processes.Any(row => row is null || row.ProcessId <= 0 || row.Instance <= 0 || !SafeName(row.Process) || !Count(row.HardFaults)) ||
             report.Cpus.Any(row => row is null || row.Cpu is < 0 or >= 4096 || !Count(row.DpcCount) || !Count(row.IsrCount) || !Total(row.TotalUs) || !Time(row.MaximumUs) || row.MaximumUs > row.TotalUs || row.MaximumUs > Math.Max(report.HighestDpcUs, report.HighestIsrUs)) ||

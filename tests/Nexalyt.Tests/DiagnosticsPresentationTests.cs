@@ -281,4 +281,33 @@ public sealed class DiagnosticsPresentationTests
         Assert.AreEqual(selected, model.SelectedInterval?.FromUtc);
     }
 
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void LatencyTabShowsFloatingAssistantWithLatencyContextWithoutStartingSources()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        var source = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        using var page = new DiagnosticsView(source, () => (null, null));
+        try
+        {
+            ((System.Windows.Controls.TabItem)page.FindName("LatencyTab")).IsSelected = true;
+            var assistant = (DiagnosticsChatView)page.FindName("Assistant");
+            Assert.AreEqual(System.Windows.Visibility.Visible, assistant.Visibility);
+            var preview = (System.Windows.Controls.TextBlock)assistant.FindName("EvidencePreview");
+            using var data = System.Text.Json.JsonDocument.Parse(preview.Text);
+            Assert.AreEqual("Độ trễ hệ thống", data.RootElement.GetProperty("scope").GetString());
+            Assert.AreEqual(System.Text.Json.JsonValueKind.Null, data.RootElement.GetProperty("report").ValueKind);
+            Assert.IsFalse(page.LatencyWorking);
+            var draft = (System.Windows.Controls.TextBox)assistant.FindName("Question");
+            assistant.SetContext(new(true, "Windows", "{}")); draft.Text = "Windows draft";
+            assistant.SetContext(new(true, "Latency", "{}", true)); Assert.AreEqual("", draft.Text); draft.Text = "Latency draft";
+            assistant.SetContext(new(true, "Windows", "{}")); Assert.AreEqual("Windows draft", draft.Text);
+            assistant.SetContext(new(true, "Latency", "{}", true)); Assert.AreEqual("Latency draft", draft.Text);
+            ((System.Windows.Controls.Button)assistant.FindName("NewChat")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Assert.AreEqual("", draft.Text);
+            assistant.SetContext(new(true, "Windows", "{}")); Assert.AreEqual("Windows draft", draft.Text);
+        }
+        finally { ProductExperienceTests.PumpFixtureTask(source.DisposeAsync().AsTask()); }
+    }
 }

@@ -65,6 +65,13 @@ internal sealed partial class DiagnosticsViewModel
     public double CpuBar => _snapshotCpu ?? 0;
     public double RamBar => _snapshotRam ?? 0;
     public string ResourceSummary => HasResults ? "Số đo tại lần kiểm tra" : "Chưa có số đo";
+    public bool HasLatencyResult => _latency is not null && !_latencyBusy;
+    public bool HasLatencyTimeline => HasLatencyResult && Timeline.Count > 0;
+    public string LatencyStateTitle => _latencyBusy ? "Đang ghi nhận hoạt động driver" : "Sẵn sàng đo";
+    public string LatencyStateHint => _latencyBusy ? "Tiếp tục tác vụ thường gây giật hoặc ngắt âm thanh. Có thể dừng bất cứ lúc nào." : "Chọn thời lượng rồi bấm Đo khi máy xuất hiện giật, rè âm thanh hoặc phản hồi chậm.";
+    public string LatencyQualityLabel => _latency is null ? "" : _latency.Complete ? "Đủ thời gian" : "Một phần";
+    public string LatencyQualityColor => _latency?.Complete == true ? "#77CADD" : "#F0C36A";
+    public string LatencyToolLabel => LatencyConclusion?.Tool == 0 ? "Xem phần cứng" : "Xem Tổng quan";
     public string LatencyResultCaption => _latency is null ? "Chưa có lần đo" : (_latencyBusy ? "Kết quả lần trước · " : "Kết quả · ") + _latency.StartedUtc.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.CurrentCulture);
     public string LatencySummary => _latencyBusy ? "Đang đo…" : _latency is null ? "Sẵn sàng đo" : !_latency.Complete ? "Kết quả một phần" : "Đã đo · chưa kết luận nguyên nhân";
     public string LatencyBrief => _latencyBusy ? "Chờ kết quả lần đo mới" : _latency is null ? "Đo khi có giật, rè âm thanh hoặc phản hồi chậm" :
@@ -112,6 +119,6 @@ internal sealed partial class DiagnosticsViewModel
             nameof(IssueHeading), nameof(HasFilteredOutIssues), nameof(HasDisplayIssues), nameof(HasNotes), nameof(HasNoIssues), nameof(HasReadNotice), nameof(ReadNotice), nameof(GaugeTitle), nameof(GaugeCaption),
             nameof(GaugeAccent), nameof(IndicatorAngle), nameof(IndicatorOpacity), nameof(ArcOpacity), nameof(SnapshotLabel), nameof(ShowRepairAction),
             nameof(PrimaryActionText), nameof(PrimaryActionHint), nameof(WindowsCoveragePercent), nameof(WindowsCoverageHint), nameof(WindowsSummary), nameof(LogSummary), nameof(CpuLabel), nameof(RamLabel),
-            nameof(CpuBar), nameof(RamBar), nameof(HasResourceSnapshot), nameof(ResourceSummary), nameof(LatencyResultCaption), nameof(LatencySummary), nameof(LatencyBrief), nameof(LatencyCoverage) }) { Changed(property); }
+            nameof(CpuBar), nameof(RamBar), nameof(HasResourceSnapshot), nameof(ResourceSummary), nameof(LatencyResultCaption), nameof(LatencySummary), nameof(LatencyBrief), nameof(LatencyCoverage), nameof(HasLatencyResult), nameof(HasLatencyTimeline), nameof(LatencyStateTitle), nameof(LatencyStateHint), nameof(LatencyQualityLabel), nameof(LatencyQualityColor), nameof(LatencyToolLabel) }) { Changed(property); }
     }
 }
