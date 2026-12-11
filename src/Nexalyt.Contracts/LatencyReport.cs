@@ -1,6 +1,7 @@
 namespace Nexalyt.Contracts;
 
 public sealed record LatencyModuleRow(string Module, long DpcCount, long IsrCount, double TotalUs, double MaximumUs);
+public sealed record LatencyIsrClass(int Opcode, int Version, int ReturnValue, long Count, double TotalUs, double MaximumUs);
 public sealed record LatencyProcessRow(int ProcessId, int Instance, string Process, long HardFaults);
 public sealed record LatencyCpuActivity(double FromSeconds, double ToSeconds, int ProcessId, long CreatedUtcTicks, string Process, double CpuPercent);
 public sealed record LatencyInterval(int Second, long DpcCount, long IsrCount, double HighestDpcUs, double HighestIsrUs, string? PeakDriver, long HardFaults, int? ProcessId, int? ProcessInstance, string? Process, long ProcessHardFaults);
@@ -10,6 +11,8 @@ public sealed record LatencyReport(int Schema, Guid Nonce, DateTimeOffset Starte
     long UnmappedRoutines, long UnknownProcessFaults, long DpcCount, long IsrCount, long HardFaults,
     double HighestDpcUs, double HighestIsrUs, LatencyModuleRow[] Modules, LatencyProcessRow[] Processes, LatencyCpuRow[] Cpus)
 {
+    public LatencyIsrClass[] IsrClasses { get; init; } = [];
+    public bool IsrClassesComplete { get; init; }
     public int RequestedDurationSeconds { get; init; } = LatencyProtocol.DurationSeconds;
     public int TimelineBucketSeconds { get; init; } = 1;
     public LatencyCpuActivity[] CpuActivity { get; init; } = [];
@@ -81,6 +84,12 @@ public static class LatencyProtocol
             report.Timeline is null || report.Timeline.Length > 40 || report.Schema == 1 && report.Timeline.Length != 0 ||
             report.Modules is null || report.Processes is null || report.Cpus is null || report.Modules.Length > 128 || report.Processes.Length > 128 || report.Cpus.Length > 256)
         { throw new InvalidDataException("LatencyReportRejected"); }
+        if (report.IsrClasses is null || report.IsrClasses.Length > 16 || report.Schema < 3 && (report.IsrClasses.Length != 0 || report.IsrClassesComplete) ||
+            report.IsrClasses.Any(row => row is null || row.Opcode is not (50 or 67) || row.Version is < 0 or > 255 || row.ReturnValue is < 0 or > 255 ||
+                !Count(row.Count) || row.Count == 0 || !Total(row.TotalUs) || !Time(row.MaximumUs) || row.MaximumUs > report.HighestIsrUs || row.MaximumUs > row.TotalUs) ||
+            report.IsrClasses.Select(row => (row.Opcode, row.Version, row.ReturnValue)).Distinct().Count() != report.IsrClasses.Length ||
+            report.IsrClasses.Sum(row => row.Count) > report.IsrCount || report.IsrClassesComplete && report.IsrClasses.Sum(row => row.Count) != report.IsrCount)
+        { throw new InvalidDataException("LatencyIsrClassesRejected"); }
         if (report.CpuActivity.Any(row => row is null || !double.IsFinite(row.FromSeconds) || !double.IsFinite(row.ToSeconds) || row.FromSeconds < 0 || row.ToSeconds <= row.FromSeconds || row.ToSeconds > report.DurationSeconds ||
             row.ProcessId <= 0 || row.CreatedUtcTicks <= 0 || row.CreatedUtcTicks > DateTimeOffset.UtcNow.AddSeconds(5).UtcTicks || !SafeName(row.Process) || !double.IsFinite(row.CpuPercent) || row.CpuPercent is < 0 or > 100))
         { throw new InvalidDataException("LatencyCpuActivityRejected"); }

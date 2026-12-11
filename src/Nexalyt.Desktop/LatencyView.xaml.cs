@@ -52,8 +52,11 @@ public partial class LatencyView : UserControl, IDisposable
         Coverage.Text = $"DPC {report.DpcCount:N0} · ISR {report.IsrCount:N0} · sự kiện mất {report.EventsLost:N0}, buffer mất {report.BuffersLost:N0}. " +
             $"Chưa gắn được driver: {report.UnmappedRoutines:N0}; hard fault chưa gắn tiến trình: {report.UnknownProcessFaults:N0}; sự kiện không hợp lệ: {report.InvalidEvents:N0}. " +
             (report.Limited ? "Đã chạm giới hạn dữ liệu; không suy rộng toàn máy. " : "") +
-             $"Khoảng biểu đồ {report.TimelineBucketSeconds} giây. " + "Tổng thời gian có thể gồm xử lý lồng nhau, không phải % CPU. DPC/ISR không phải độ trễ chuột; hard page fault không đồng nghĩa RAM hỏng. Không tự tắt driver/dịch vụ từ bảng này.";
+             $"Khoảng biểu đồ {report.TimelineBucketSeconds} giây. " + IsrClassification(report) + "Tổng thời gian có thể gồm xử lý lồng nhau, không phải % CPU. DPC/ISR không phải độ trễ chuột; hard page fault không đồng nghĩa RAM hỏng. Không tự tắt driver/dịch vụ từ bảng này.";
     }
+    internal static string IsrClassification(LatencyReport report) => report.IsrClasses.Length == 0 ? "" :
+        (report.IsrClassesComplete ? "Phân loại ISR: " : "Phân loại ISR một phần: ") + string.Join("; ", report.IsrClasses.Select(row =>
+            $"opcode {row.Opcode}/v{row.Version}/claimed={row.ReturnValue}: {row.Count:N0}, max {row.MaximumUs:N2} µs")) + ". ";
     internal static string StopLabel(string reason) => reason switch { "DurationElapsed" => "hết thời gian đo", "Cancelled" => "bạn đã dừng", "LostEvents" => "nguồn đo mất sự kiện", "EventLimit" => "chạm giới hạn dữ liệu", "ResourceLimit" => "dừng để giữ ngân sách tài nguyên", "ParentExited" => "ứng dụng đã đóng", _ => "nguồn đo chưa hoàn tất" };
     private void Stop(object sender, RoutedEventArgs args) => Cancel();
     internal void Cancel() { if (_cancel is not null) { Status.Text = "Đang dừng · chờ bộ thu đóng phiên đo…"; _cancel.Cancel(); } }

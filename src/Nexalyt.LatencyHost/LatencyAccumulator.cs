@@ -15,6 +15,7 @@ internal sealed class LatencyAccumulator
     private readonly Dictionary<int, int> _threads = [];
     private readonly Dictionary<string, Totals> _modules = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, Totals> _cpus = [];
+    private readonly Dictionary<(int Opcode, int Version, int ReturnValue), Totals> _isrClasses = [];
     private readonly Dictionary<(int Pid, int Instance), (string Name, long Count)> _faults = [];
     private int _nextInstance;
     private sealed class Interval
@@ -71,6 +72,20 @@ internal sealed class LatencyAccumulator
     }
     internal void ThreadStart(int thread, int pid) { if (thread > 0 && pid > 0 && (_threads.ContainsKey(thread) || Space(_threads.Count))) { _threads[thread] = pid; } }
     internal void ThreadStop(int thread) => _threads.Remove(thread);
+    internal void IsrEvent(int opcode, int version, int returned, int cpu, ulong routine, double milliseconds)
+    {
+        if (opcode is not (50 or 67) || version is < 0 or > 255 || returned is < 0 or > 255 || cpu is < 0 or >= 4096 || !double.IsFinite(milliseconds) || milliseconds is < 0 or > 35000)
+        { _invalid++; return; }
+        var key = (opcode, version, returned);
+        if (!_isrClasses.TryGetValue(key, out var totals))
+        {
+            if (_isrClasses.Count >= 16) { Limited = true; Interrupt(false, cpu, routine, milliseconds); return; }
+            totals = new(); _isrClasses.Add(key, totals);
+        }
+        Add(totals, false, milliseconds * 1000);
+        // Classification never excludes unclaimed handlers or changes QPC elapsed time.
+        Interrupt(false, cpu, routine, milliseconds);
+    }
     internal void Interrupt(bool dpc, int cpu, ulong routine, double milliseconds)
     {
         if (cpu is < 0 or >= 4096 || !double.IsFinite(milliseconds) || milliseconds is < 0 or > 35000) { _invalid++; return; }
@@ -122,6 +137,9 @@ internal sealed class LatencyAccumulator
                 identified ? process.Key.Pid : null, identified ? process.Key.Instance : null, identified ? process.Value.Name : null, identified ? process.Value.Count : 0);
         }).ToArray();
         return new(3, nonce, started, seconds, reason, _events, lost, buffersLost, stopped,
-            Limited || _modules.Count > 128 || _faults.Count > 128 || _cpus.Count > 256, _invalid, _unmapped, _unknownFaults, _dpc, _isr, _hard, _maxDpc, _maxIsr, modules, processes, cpus) { RequestedDurationSeconds = _duration, TimelineBucketSeconds = _bucket, Timeline = timeline, TimelineTruncated = _timelineTruncated || _intervals.Keys.Any(second => second > seconds) };
+            Limited || _modules.Count > 128 || _faults.Count > 128 || _cpus.Count > 256, _invalid, _unmapped, _unknownFaults, _dpc, _isr, _hard, _maxDpc, _maxIsr, modules, processes, cpus) { IsrClasses = _isrClasses.OrderBy(pair => pair.Key.Opcode).ThenBy(pair => pair.Key.Version).ThenBy(pair => pair.Key.ReturnValue)
+                .Select(pair => new LatencyIsrClass(pair.Key.Opcode, pair.Key.Version, pair.Key.ReturnValue, pair.Value.Isr, pair.Value.Total, pair.Value.Maximum)).ToArray(),
+            IsrClassesComplete = _isrClasses.Values.Sum(row => row.Isr) == _isr,
+            RequestedDurationSeconds = _duration, TimelineBucketSeconds = _bucket, Timeline = timeline, TimelineTruncated = _timelineTruncated || _intervals.Keys.Any(second => second > seconds) };
     }
 }

@@ -37,7 +37,7 @@ internal static class KernelLatencyCollector
             kernel.PerfInfoDPC += value => Observe(value, () => accumulator.Interrupt(true, value.ProcessorNumber, value.Routine, value.ElapsedTimeMSec));
             kernel.PerfInfoTimerDPC += value => Observe(value, () => accumulator.Interrupt(true, value.ProcessorNumber, value.Routine, value.ElapsedTimeMSec));
             kernel.PerfInfoThreadedDPC += value => Observe(value, () => accumulator.Interrupt(true, value.ProcessorNumber, value.Routine, value.ElapsedTimeMSec));
-            kernel.PerfInfoISR += value => Observe(value, () => accumulator.Interrupt(false, value.ProcessorNumber, value.Routine, value.ElapsedTimeMSec));
+            kernel.PerfInfoISR += value => Observe(value, () => accumulator.IsrEvent((int)value.Opcode, value.Version, value.ReturnValue, value.ProcessorNumber, value.Routine, value.ElapsedTimeMSec));
             kernel.ImageLoad += value => Observe(value, () => accumulator.ImageLoad(value.ProcessID, value.ImageBase, (ulong)value.ImageSize, value.FileName));
             kernel.ImageDCStart += value => Observe(value, () => accumulator.ImageLoad(value.ProcessID, value.ImageBase, (ulong)value.ImageSize, value.FileName));
             kernel.ImageUnload += value => Observe(value, () => accumulator.ImageUnload(value.ImageBase));

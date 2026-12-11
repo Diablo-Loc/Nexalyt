@@ -362,4 +362,36 @@ public sealed class LatencyTests
         Assert.IsFalse(page.IsWorking);
         Assert.IsTrue(((Button)page.FindName("StartButton")).IsEnabled);
     }
+
+    [TestMethod]
+    public void IsrClassificationPreservesUnclaimedHandlersAndAllTiming()
+    {
+        var accumulator = new LatencyAccumulator();
+        Feed(accumulator, () => accumulator.IsrEvent(67, 2, 0, 0, 1, .4313));
+        Feed(accumulator, () => accumulator.IsrEvent(67, 2, 1, 0, 1, .1849));
+        Feed(accumulator, () => accumulator.IsrEvent(50, 1, 1, 0, 1, .01));
+        var report = accumulator.Build(Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 0, true);
+        LatencyProtocol.Validate(report, Nonce);
+        Assert.AreEqual(3L, report.IsrCount); Assert.AreEqual(431.3, report.HighestIsrUs, .00001);
+        Assert.IsTrue(report.IsrClassesComplete); Assert.HasCount(3, report.IsrClasses);
+        Assert.AreEqual(1L, report.IsrClasses.Single(row => row.ReturnValue == 0).Count);
+        Assert.AreEqual(3L, report.Timeline.Sum(row => row.IsrCount));
+        Assert.Contains("claimed=0", LatencyView.IsrClassification(report));
+        Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.Validate(report with { IsrCount = 2 }, Nonce));
+        Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.Validate(report with { IsrClasses = [report.IsrClasses[0]], IsrClassesComplete = true }, Nonce));
+        Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.Validate(report with { IsrClasses = [report.IsrClasses[0] with { Opcode = 99 }] }, Nonce));
+    }
+
+    [TestMethod]
+    public void IsrClassificationNeverExtendsEventAndAggregateBudgets()
+    {
+        var accumulator = new LatencyAccumulator();
+        for (var version = 0; version < 17; version++)
+        { Feed(accumulator, () => accumulator.IsrEvent(67, version, 1, 0, 1, .1)); }
+        var report = accumulator.Build(Nonce, DateTimeOffset.UtcNow, 1, "EventLimit", 0, true);
+        LatencyProtocol.Validate(report, Nonce);
+        Assert.IsTrue(report.Limited); Assert.IsFalse(report.IsrClassesComplete);
+        Assert.HasCount(16, report.IsrClasses); Assert.AreEqual(17L, report.IsrCount);
+        Assert.AreEqual(17L, report.EventsRead); Assert.IsFalse(report.Complete);
+    }
 }

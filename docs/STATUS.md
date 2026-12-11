@@ -1,5 +1,25 @@
 # Nexalyt status
 
+
+## ISR classification investigation · 2026-12-11
+
+Owner requested explaining the LatencyMon ISR disagreement, fixing only a proven
+Nexalyt defect, no forced matching, guard/Windows unchanged. The existing ISR
+callback now records aggregate opcode/version/ReturnValue classes, maximum16rows,
+in the same schema3 report. Older reports default to unknown/no classification.
+Every valid ISR handler still contributes to the original global/module/CPU/bin
+counts and QPC elapsed timing, including unclaimed handlers. ReturnValue is the
+documented Boolean interrupt-claimed flag; it is NOT a filter. Unknown classes
+still count and stop at the fixed classification bound with Limited/partial.
+Wire96KiB/event1M/map4096/time/resource/session/trust guards stay unchanged.
+No raw event retention, address/path export, new API/provider/import/dependency,
+foreign trace control, clock multiplier or reference settings change.
+Primary semantics: https://learn.microsoft.com/en-us/windows/win32/etw/isr
+Old/new exact kernel-reader pin and scope: artifacts/diagnostics-isr-comparison-20261211/boundary-isr-review.json.
+Focused42/42 and full safe1780/1780 supplied-data tests passed; installed comparison pending.
+This adds evidence to determine the cause, not a premature correction or parity claim.
+
+
 ## rc.40 installed postflight · 2026-12-11
 
 Local rc.40+58c6e255958dddc481b4c445d8872ee8e0c21a46 installed from the clean,
