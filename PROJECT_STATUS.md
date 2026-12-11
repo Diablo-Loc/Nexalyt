@@ -1,5 +1,20 @@
 # Nexalyt — current progress
 
+## rc.40 installed postflight · 2026-12-11
+
+Local rc.40+58c6e255958dddc481b4c445d8872ee8e0c21a46 installed from the clean,
+safe1778/1778-tested checkpoint. Protected updater completed21fixed files with
+backup; installed manifest hash mismatches0. No Nexalyt/helper/LatencyMon process
+remains. Reference rspLLL isStopped/Manual. Evidence:
+artifacts/diagnostics-installed-rc40-20261211/local-update-result.json and
+installed-postflight.json. Native backend/guards unchanged from rc.39 real2/5min,
+operator-stop and active-close trials; rc.40 fixes stale Coverage display only.
+No new native trial is inferred from deployment. Numerical LatencyMon agreement
+remains unresolved and real mixed-DPI migration unavailable. NOT final acceptance
+of latency accuracy or the whole Diagnostics tab. Next priority: event/opcode-level
+comparison to explain the ISR discrepancy, without speculative scale/filter fixes.
+
+
 ## Installed long/stop/active-close qualification; reference disagreement · 2026-12-11
 
 Correct rc.39, source2cb108f, installed with protected backup/hash-checked manifest.
