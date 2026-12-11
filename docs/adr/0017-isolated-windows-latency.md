@@ -185,3 +185,15 @@ Four channel names, selected fields, filters, 500/channel, 8s, ordinary token,
 cancellation, no enable/clear/elevation/remote/payload access are unchanged.
 Both boundary pins updated for this explicit status-accounting-only change.
 Code/fixtures only; no actual Windows event read or ETW session is qualified here.
+
+## 2026-12-11 installed read-only qualification scope
+
+Owner explicitly authorized updating the actual install and real ETW/resource/
+stop/close/DPI checks. This supersedes the earlier CODE/FIXTURE activation limit
+only for these finite read-only trials. rc.37 and rc.38 produced full30s and
+operator-cancelled reports with own-session stop validated before presentation.
+Latest evidence and exact limits: PROJECT_STATUS and artifacts/diagnostics-installed-rc38-20261211.
+No source binding, session controller, trust boundary or resource guard changed.
+No driver installation, repairs/tweaks, Windows display setting change, foreign
+trace manipulation or Google upload. Native collection accuracy parity, actual
+mixed-DPI monitor migration and endurance remain separate qualification.

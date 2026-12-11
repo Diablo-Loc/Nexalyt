@@ -1,5 +1,29 @@
 # Nexalyt — current progress
 
+## Installed rc.38 measurement / UI checks · 2026-12-11
+
+Installed1.0.1-rc.38 is code486bc3a; all installed manifest entries match.
+Full real ETW:30.5s, DPC222.10us/20,976, ISR98.00us/16,112,8hard faults;
+0lost events/buffers/unmapped routines/unknown faults/invalid events. Returned
+through production nonce/peer/report validation with SessionStopped and zero
+helper exit required before presentation. Separate Stop:14.5s partial result,
+helper kernel exit observed. Live/sensors drained before ETW; no automatic resume.
+External500ms observer retained process objects and observed helper/UI exits.
+During the full helper interval, UI+broker+helper averageCPU0.440%, peak sampled
+combined private143.30MiB, helper28.13MiB. Across three rc.38 captures average
+CPU0.383–0.440%, peak private151.08MiB, largest short CPU sample2.087%; no
+resource-limit result. These are finite samples, not endurance or accuracy parity.
+Elevated path/exit-code fields were inaccessible externally; no values invented.
+Dark controls, actual timeline selection/readout update and populated driver
+table verified. Current-screen maximized/restored and prior rc.37 narrow view
+observed;100/125/150/200% supplied-data rendering passed, not actual mixed-DPI
+monitor migration. First rc.38 UI+broker exited normally, no process killed.
+Active-capture StopAndClose remains pending manual qualification: automation
+activates the parent rather than controlling its modal. User has been asked to
+select StopAndClose; these unsuccessful automation steps remain inconclusive.
+Evidence: artifacts/diagnostics-installed-rc38-20261211. No repairs, tweaks,
+Windows display/security changes, driver installation, global ETW stop or upload.
+
 ## Installed Windows diagnostics qualification · 2026-12-11
 
 Owner authorized updating the installed app and real ETW/resource/stop/close/DPI
