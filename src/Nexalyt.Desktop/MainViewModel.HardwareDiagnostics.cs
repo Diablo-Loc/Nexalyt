@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
             active && memory?.NumericValue is { } gib ? gib * 1024 : null, PortableCpuPower ?? IntelCpu?.PackageW,
             FreshGpu(PerformanceCounterKind.NvidiaPower), PortableCpuClock ?? CpuReportedMhz, FreshGpu(PerformanceCounterKind.NvidiaCoreClock),
             component == HardwareComponent.Disk ? "Tệp thử riêng · chưa có cảm biến nhiệt ổ ánh xạ còn mới" : component == HardwareComponent.Gpu ? "Exact selected GPU LUID · " + (gpuRow?.Measurement.Source ?? "no temperature") : DiagnosticCpuTemperatureSource)
-        { RamC = qualifiedDimms ? dimms.Max(d => d.Celsius) : null, RamSensors = qualifiedDimms ? dimms.Length : 0, InstalledDimms = Overview.MemoryDeviceCount,
+        { CpuJunctionC = HardwareSafety.CpuJunction(OverviewCpuModel), RamC = qualifiedDimms ? dimms.Max(d => d.Celsius) : null, RamSensors = qualifiedDimms ? dimms.Length : 0, InstalledDimms = Overview.MemoryDeviceCount,
           GpuMemoryC = FreshGpu(PerformanceCounterKind.NvidiaMemoryJunctionTemperature) ?? FreshGpu(PerformanceCounterKind.NvidiaMemoryTemperature),
           CpuPercent = active ? Cards.FirstOrDefault(c => c.Capability.MetricId == "cpu.utilization" && c.Quality == MeasurementQuality.Measured && c.Observation is { } o && now - o.Measurement.TimestampUtc >= TimeSpan.Zero && now - o.Measurement.TimestampUtc <= TimeSpan.FromSeconds(3))?.NumericValue : null,
           GpuPercent = active ? FreshGpu(PerformanceCounterKind.NvidiaUtilization) : null };

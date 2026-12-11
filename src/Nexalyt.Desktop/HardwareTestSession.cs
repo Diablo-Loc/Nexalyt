@@ -107,7 +107,7 @@ internal static class HardwareTestSession
             readerStop.Cancel(); try { await Task.WhenAll(output, stderr); } catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or JsonException) { }
         }
         parent.Refresh();
-        return (result ?? throw new IOException("HardwareResultMissing")) with { CleanupConfirmed = child.HasExited, ForcedWorkerStop = forced, ElapsedSeconds = watch.Elapsed.TotalSeconds, EngineVersion = 2, Storage = storage, MemoryCoveredBytes = coveredBytes, WorkerPeakPrivateBytes = peakPrivate, WorkerMeanCpuPercent = child.TotalProcessorTime.TotalMilliseconds / Math.Max(1, watch.Elapsed.TotalMilliseconds) / Environment.ProcessorCount * 100, UiPrivateBefore = uiBefore, UiPrivateAfter = parent.PrivateMemorySize64 };
+        return (result ?? throw new IOException("HardwareResultMissing")) with { CleanupConfirmed = child.HasExited, ForcedWorkerStop = forced, ElapsedSeconds = watch.Elapsed.TotalSeconds, EngineVersion = 3, Storage = storage, MemoryCoveredBytes = coveredBytes, WorkerPeakPrivateBytes = peakPrivate, WorkerMeanCpuPercent = child.TotalProcessorTime.TotalMilliseconds / Math.Max(1, watch.Elapsed.TotalMilliseconds) / Environment.ProcessorCount * 100, UiPrivateBefore = uiBefore, UiPrivateAfter = parent.PrivateMemorySize64 };
     }
     internal static HardwareTestPoint Point(HardwareComponent component, HardwareTelemetry telemetry, double seconds, string stage, long verified, long errors, long privateBytes) => new(
         seconds, stage, component == HardwareComponent.Disk ? null : component == HardwareComponent.Gpu ? telemetry.GpuC : component == HardwareComponent.Ram && telemetry.RamC is not null ? telemetry.RamC : telemetry.CpuC,

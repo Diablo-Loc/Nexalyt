@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -25,7 +26,7 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     private readonly Button _start = new() { Content = "Bắt đầu kiểm tra", Padding = new Thickness(14, 9, 14, 9) };
     private readonly Button _stop = new() { Content = "Dừng khẩn cấp", IsEnabled = false, Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(10, 0, 0, 0), Foreground = Brushes.Salmon };
     private readonly Dictionary<ComboBox, FrameworkElement> _optionGroups = [];
-    private readonly List<HardwareTestPoint> _points = [];
+    private readonly ObservableCollection<HardwareTestPoint> _points = [];
     private CancellationTokenSource? _cancel;
     private bool _closeRequested;
     internal HardwareDiagnosticsWindow(MainViewModel sources, DiagnosticsViewModel model, Func<Func<Task>, Task> run, IReadOnlyList<string>? volumes = null)
@@ -36,6 +37,9 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = new SolidColorBrush(Color.FromRgb(10, 19, 31)); Foreground = Brushes.AliceBlue; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
         DiagnosticsDialogTheme.Apply(this);
         _samples.Style = (Style)FindResource("Nexalyt.Table");
+        _samples.ItemsSource = _points;
+        ScrollViewer.SetCanContentScroll(_samples, true);
+        VirtualizingPanel.SetVirtualizationMode(_samples, VirtualizationMode.Recycling);
         var root = new Grid { MinHeight = 460 };
         var surface = new DockPanel { Margin = new Thickness(20) }; Content = surface;
         var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }; surface.Children.Add(scroll);
@@ -62,8 +66,9 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     internal void RequestStop() { _cancel?.Cancel(); if (_cancel is not null) { _status.Text = "Đang dừng workload và xác nhận tiến trình thử đã thoát…"; } }
     private void Describe()
     {
-        _points.Clear(); _samples.ItemsSource = null; _plot.Children.Clear();
+        _points.Clear(); _plot.Children.Clear();
         var component = (HardwareComponent)_component.SelectedIndex;
+        var cpuStop = HardwareSafety.CpuStop(_sources.HardwareTelemetryFor(component));
         _gpuMode.IsEnabled = component == HardwareComponent.Gpu; _vram.IsEnabled = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 1; _benchmark.IsEnabled = component == HardwareComponent.Disk;
         _duration.IsEnabled = component != HardwareComponent.Disk; _load.IsEnabled = component != HardwareComponent.Disk;
         _threads.IsEnabled = component == HardwareComponent.Cpu; _memory.IsEnabled = component == HardwareComponent.Ram; _disk.IsEnabled = _volume.IsEnabled = component == HardwareComponent.Disk;
@@ -72,8 +77,8 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         _samples.Columns[3].Visibility = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
         _status.Text = component switch
         {
-            HardwareComponent.Cpu => "CPU: giá trị số nguyên có checkpoint, tải mục tiêu theo duty cycle. Dừng khi CPU ≥88°C, mất cảm biến hoặc watchdog. Không đổi điện áp/xung.",
-            HardwareComponent.Ram => "RAM: ghi/đọc mẫu địa chỉ trong vùng cấp phát riêng, tối đa50% RAM khả dụng và giữ2GiB dự phòng. Không kiểm toàn bộ RAM vật lý. Bài lớn cần đủ nhiệt SPD khớp số DIMM SMBIOS; dừng RAM70°C, CPU88°C hoặc RAM khả dụng dưới2GiB. Chỉ hoàn tất khi đã kiểm đủ vùng cấp phát.",
+            HardwareComponent.Cpu => $"CPU: giá trị số nguyên có checkpoint, tải mục tiêu theo duty cycle. Dừng khi CPU ≥{cpuStop}°C, mất cảm biến hoặc watchdog. Không đổi điện áp/xung.",
+            HardwareComponent.Ram => $"RAM: ghi/đọc mẫu địa chỉ trong vùng cấp phát riêng, tối đa50% RAM khả dụng và giữ2GiB dự phòng. Không kiểm toàn bộ RAM vật lý. Bài lớn cần đủ nhiệt SPD khớp số DIMM SMBIOS; dừng RAM70°C, CPU{cpuStop}°C hoặc RAM khả dụng dưới2GiB. Chỉ hoàn tất khi đã kiểm đủ vùng cấp phát.",
             HardwareComponent.Disk => "Ổ đĩa: chỉ tạo tệp thử riêng, kiểm dữ liệu rồi đóng/xóa đúng handle. Không chạm tệp có sẵn; tốc độ gồm đường Windows/cache, không phải kiểm toàn bộ bề mặt ổ. Benchmark: ghi/đọc tuần tự + 4KiB random read QD1, bỏ cache Windows, tệp thử mới. Cần đúng ổ NVMe và nhiệt đọc lại, dừng65°C / lỗi sức khỏe. Không ghi ổ thô hay xóa cache hệ thống.",
             _ => "GPU: compute theo lô hoặc kiểm vùng VRAM đã chọn, đúng LUID. Giữ ít nhất nửa ngân sách GPU còn trống. VRAM cần nhiệt bộ nhớ riêng; dừng core82°C / VRAM85°C hoặc mất nguồn. Không kiểm raster/RT hay mọi byte VRAM vật lý."
         };
@@ -82,25 +87,26 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         (plan.StorageBenchmark ? $"Benchmark I/O trực tiếp: tệp thử mới {plan.DiskMiB} MiB trên {plan.Volume}, chỉ ghi một lượt rồi đọc tuần tự/4KiB ngẫu nhiên QD1. Giới hạn {plan.Seconds} giây. Cần nguồn nhiệt NVMe đúng ổ; không đủ nguồn sẽ từ chối trước khi ghi. " : plan.Component == HardwareComponent.Disk
             ? $"Ổ đĩa: một lượt ghi/đọc tối đa {plan.DiskMiB} MiB vào tệp thử mới trên {plan.Volume}. Kết thúc khi kiểm đủ dữ liệu; thời hạn dừng theo cấu hình, không phải bài tải nhiệt 120 giây. Không chạm tệp có sẵn. "
             : $"Kiểm tra {plan.Component}, {plan.Seconds} giây, tải mục tiêu {plan.LoadPercent}%, {plan.Threads} luồng. Có thể làm máy nóng/chậm và lộ lỗi đang có. Lưu công việc, giữ tản nhiệt thông thoáng. ")
-        + (plan.VramMiB > 0 ? $"Vùng VRAM yêu cầu {plan.VramMiB} MiB; cần cảm biến nhiệt VRAM riêng. " : "") + "Không đổi cấu hình Windows. Chạy bài thử này?";
+        + (plan.Component is HardwareComponent.Cpu or HardwareComponent.Ram ? $"Dừng khi CPU ≥{plan.CpuStopC}°C hoặc mất nguồn nhiệt. " : "") + (plan.VramMiB > 0 ? $"Vùng VRAM yêu cầu {plan.VramMiB} MiB; cần cảm biến nhiệt VRAM riêng. " : "") + "Không đổi cấu hình Windows. Chạy bài thử này?";
     private async Task StartAsync(Panel options)
     {
         if (_cancel is not null || !_model.CanRead) { return; }
         var component = (HardwareComponent)_component.SelectedIndex;
+        var cpuStop = HardwareSafety.CpuStop(_sources.HardwareTelemetryFor(component));
         var plan = new HardwareTestPlan(component, component == HardwareComponent.Disk ? 300 : (int)_duration.SelectedItem, component == HardwareComponent.Disk ? 10 : (int)_load.SelectedItem, component == HardwareComponent.Cpu ? (int)_threads.SelectedItem : 1,
             component == HardwareComponent.Ram ? (int)_memory.SelectedItem : 16, component == HardwareComponent.Disk ? (int)_disk.SelectedItem : 16, (string?)_volume.SelectedItem ?? "C:\\", 0, _sources.HardwareTelemetryFor(component).GpuLuid)
-        { ComputeStress = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 0, VramMiB = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 1 ? (int)_vram.SelectedItem : 0,
+        { CpuStopC = cpuStop, ComputeStress = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 0, VramMiB = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 1 ? (int)_vram.SelectedItem : 0,
           StorageBenchmark = component == HardwareComponent.Disk && _benchmark.IsChecked == true, StorageDisk = component == HardwareComponent.Disk ? _sources.HardwareStorageDisk : null };
         var refusal = HardwareSafety.Check(plan, _sources.HardwareTelemetryFor(component), DateTimeOffset.UtcNow, false);
         if (refusal is not null) { _status.Text = refusal + " Bật Live/cảm biến hợp lệ trong Hardware Monitor rồi kiểm tra lại; không tự bỏ guard."; return; }
         if (ProductMessage.Show(this, Confirmation(plan), plan.HighLoad ? "Xác nhận tải cao có chủ đích" : "Xác nhận kiểm tra phần cứng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
-        _cancel = new(); _start.IsEnabled = false; _stop.IsEnabled = true; options.IsEnabled = false; _points.Clear(); _samples.ItemsSource = null; _plot.Children.Clear();
+        _cancel = new(); _start.IsEnabled = false; _stop.IsEnabled = true; options.IsEnabled = false; _points.Clear(); _plot.Children.Clear();
         try
         {
             await _run(async () =>
             {
                 var result = await HardwareTestSession.RunAsync(plan, () => _sources.HardwareTelemetryFor(component), point =>
-                { if (_points.Count >= 256) { _points.RemoveAt(1); } _points.Add(point); _samples.ItemsSource = _points.ToArray(); Plot(); _status.Text = $"{component} · {point.Seconds:N1}s · {point.VerifiedUnits:N0} đã kiểm · {point.Errors:N0} sai khác · nguồn {_sources.HardwareTelemetryFor(component).Source}"; }, text => _status.Text = text, _cancel.Token);
+                { if (_points.Count >= 256) { _points.RemoveAt(1); } _points.Add(point); Plot(); _status.Text = $"{component} · {point.Seconds:N1}s · {point.VerifiedUnits:N0} đã kiểm · {point.Errors:N0} sai khác · nguồn {_sources.HardwareTelemetryFor(component).Source}"; }, text => _status.Text = text, _cancel.Token);
                 _model.RecordHardware(result); _status.Text = result.Summary + " Lưu/so lại trong Chẩn đoán sâu → Lưu báo cáo.";
             });
         }

@@ -478,3 +478,30 @@ still prevent deep Diagnostics closure. No new RC from this narrow correction.
 A later UI instance remains open idle following interruption,PID27596 with known
 helpers15080/14080/4160. No workload is active at the handover. Computer Use inputs
 were stopped after user interruption, so normal close of that UI is unconfirmed.
+
+
+## Integrated load correction — pending actual qualification
+
+Engine3 retains on-demand child-only allocation and all ordinary Resource Guard
+limits. Actual rc46 incident shows UI CPU increments812.5/2406.25/2531.25ms
+across2s intervals on20logical CPUs; collector/sensor increments were small.
+Do not charge this overhead to intentional CPU work or relax the2percent guard.
+Hardware grid now binds one virtualized recycling ObservableCollection, avoiding
+full source reset/recreation on every point. Native workload remains a separate child.
+
+Compute now uses262144lanes and a runtime8192iteration bound supplied through the
+existing constant buffer,16bounded dispatches between verified readbacks. The
+CPU affine oracle uses the same8192rounds; no unverified output or utilization
+claim. Same System32 D3D11/COM surface,1MiB compute buffer,1.5s readback deadline,
+thermal/heartbeat/cancel/disposal retained. Actual sustained load still to be measured.
+
+Owner requested reconsideration of88C stop. Intel official i5-13500HX specification
+lists100C Tjunction. Only matching actual local inventory can select95C stop and
+80C admission, keeping5C margin; unknown CPUs keep88/75C. Imported plan data cannot
+authorize95C without fresh matching telemetry. Missing thermal source still stops.
+Reference: https://www.intel.com/content/www/us/en/products/sku/232156/intel-core-i513500hx-processor-24m-cache-up-to-4-70-ghz/specifications.html
+
+The committed direct-I/O routing fix is included. Report decoder accepts engines1–3
+but comparisons require identical version and plan; no old evidence is relabelled.
+Focused21/21 passed. Final full gate, installed hashes and actual qualifications
+follow separately; this paragraph is implementation evidence, not a hardware PASS.

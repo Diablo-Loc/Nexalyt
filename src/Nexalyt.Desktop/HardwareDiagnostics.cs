@@ -7,13 +7,14 @@ namespace Nexalyt.Desktop;
 internal enum HardwareComponent { Cpu, Ram, Gpu, Disk }
 internal sealed record HardwareTestPlan(HardwareComponent Component, int Seconds, int LoadPercent, int Threads, int MemoryMiB, int DiskMiB, string Volume, int GpuIndex, ulong? GpuLuid)
 {
+    public int CpuStopC { get; init; } = 88;
     public bool ComputeStress { get; init; }
     public int VramMiB { get; init; }
     public bool StorageBenchmark { get; init; }
     public Nexalyt.Contracts.WindowsDiskStatus? StorageDisk { get; init; }
     internal void Validate()
     {
-        if (!Enum.IsDefined(Component) || Seconds is not (10 or 30 or 120 or 300 or 900 or 1800) || LoadPercent is not (10 or 25 or 50 or 75 or 100) || Threads is < 1 or > 256 ||
+        if (CpuStopC is not (88 or 95) || !Enum.IsDefined(Component) || Seconds is not (10 or 30 or 120 or 300 or 900 or 1800) || LoadPercent is not (10 or 25 or 50 or 75 or 100) || Threads is < 1 or > 256 ||
             MemoryMiB is < 16 or > 16384 || DiskMiB is < 16 or > 4096 || Volume is null || Volume.Length != 3 || Volume[0] is < 'A' or > 'Z' || Volume[1..] != ":\\" || GpuIndex is < 0 or > 15 || VramMiB is < 0 or > 4096 || VramMiB % 16 != 0 ||
             (ComputeStress || VramMiB > 0) && Component != HardwareComponent.Gpu || StorageBenchmark && Component != HardwareComponent.Disk ||
             StorageDisk is { } disk && (disk.Number > 255 || disk.BusType != 17 || disk.Model is not { Length: > 0 and <= 160 } || disk.CapacityBytes < 1024 * 1024 || disk.Smart is not null || disk.Model.Any(char.IsControl)))
@@ -29,6 +30,7 @@ internal sealed record HardwareTestPlan(HardwareComponent Component, int Seconds
 }
 internal sealed record HardwareTelemetry(DateTimeOffset At, double? CpuC, double? GpuC, ulong? GpuLuid, double? AvailableMiB, double? CpuW, double? GpuW, double? CpuMhz, double? GpuMhz, string Source)
 {
+    public double? CpuJunctionC { get; init; }
     public double? RamC { get; init; }
     public int RamSensors { get; init; }
     public int InstalledDimms { get; init; }
@@ -77,9 +79,15 @@ internal sealed record HardwareTestResult(HardwareTestPlan Plan, DateTimeOffset 
 }
 internal static class HardwareSafety
 {
+    // Only a reviewed exact SKU can opt into a higher threshold; never infer
+    // a thermal limit from a high observed temperature or an imported report.
+    internal static double? CpuJunction(string? model) => model is not null &&
+        System.Text.RegularExpressions.Regex.IsMatch(model, @"\bi5-13500HX\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant) ? 100 : null;
+    internal static int CpuStop(HardwareTelemetry sample) => sample.CpuJunctionC == 100 ? 95 : 88;
     internal static string? Check(HardwareTestPlan plan, HardwareTelemetry sample, DateTimeOffset now, bool running)
     {
         plan.Validate();
+        if (plan.CpuStopC > CpuStop(sample)) { return "Không có giới hạn nhiệt CPU đã xác minh cho ngưỡng được chọn."; }
         if (sample.At > now || now - sample.At > TimeSpan.FromSeconds(3)) { return "Mất mẫu giám sát mới; dừng tải."; }
         if (plan.StorageBenchmark && plan.StorageDisk is null) { return "Chưa có định danh NVMe ánh xạ tới ổ thử; không chạy benchmark thiếu nguồn giám sát."; }
         if (plan.Component == HardwareComponent.Disk && plan.DiskMiB > 64 && (!plan.StorageBenchmark || plan.StorageDisk is null)) { return "Chưa có nhiệt độ ánh xạ chắc chắn tới ổ thử; chỉ cho kiểm dữ liệu ngắn tối đa64MiB, không chạy tải nhiệt kéo dài."; }
@@ -91,7 +99,7 @@ internal static class HardwareSafety
         var temperature = plan.Component == HardwareComponent.Gpu ? sample.GpuC : sample.CpuC;
         if (plan.Component != HardwareComponent.Disk && (temperature is null || !double.IsFinite(temperature.Value) || temperature < 0 || temperature > 150)) { return running ? "Nguồn nhiệt CPU/GPU không còn mẫu hợp lệ. Đã dừng tải." : "Cần nguồn nhiệt độ thực còn mới trước khi chạy tải CPU/RAM/GPU."; }
         if (plan.Component == HardwareComponent.Gpu && (plan.GpuLuid is null || sample.GpuLuid != plan.GpuLuid)) { return "Chưa ánh xạ chắc chắn cảm biến tới GPU được thử."; }
-        var limit = plan.Component == HardwareComponent.Gpu ? running ? 82 : 70 : running ? 88 : 75;
+        var limit = plan.Component == HardwareComponent.Gpu ? running ? 82 : 70 : running ? plan.CpuStopC : Math.Min(80, plan.CpuStopC - 13);
         if (temperature >= limit) { return $"Nhiệt {(plan.Component == HardwareComponent.Gpu ? "GPU core" : "CPU package")} đã chạm ngưỡng bảo vệ {limit}°C của bài thử."; }
         if (sample.AvailableMiB is not { } available || !double.IsFinite(available) || available < 2048 || plan.Component == HardwareComponent.Ram && !running && plan.MemoryMiB > available * .5 || plan.Component == HardwareComponent.Ram && !running && available - plan.MemoryMiB < 2048)
         { return "Không đủ RAM khả dụng và dự phòng cho bài thử."; }

@@ -220,13 +220,25 @@ public sealed class HardwareDiagnosticsTests
         Assert.IsNotNull(HardwareSafety.Check(vram, sample with { GpuMemoryC = 85 }, DateTimeOffset.UtcNow, true));
     }
     [TestMethod]
+    public void HigherCpuThresholdRequiresReviewedSkuAndStillStopsBelowJunction()
+    {
+        Assert.AreEqual(100d, HardwareSafety.CpuJunction("13th Gen Intel(R) Core(TM) i5-13500HX"));
+        Assert.IsNull(HardwareSafety.CpuJunction("i5-13500HXX"));
+        var plan = Plan() with { CpuStopC = 95 };
+        var sample = Telemetry() with { CpuJunctionC = 100, CpuC = 94 };
+        Assert.IsNull(HardwareSafety.Check(plan, sample, DateTimeOffset.UtcNow, true));
+        Assert.IsNotNull(HardwareSafety.Check(plan, sample with { CpuC = 95 }, DateTimeOffset.UtcNow, true));
+        Assert.IsNotNull(HardwareSafety.Check(plan, sample with { CpuJunctionC = null }, DateTimeOffset.UtcNow, true));
+        Assert.ThrowsExactly<InvalidDataException>(() => (plan with { CpuStopC = 100 }).Validate());
+    }
+    [TestMethod]
     public void GpuComputeOracleAndAddressPatternsDetectChangedDataWithoutGpuActivation()
     {
-        var transform = HardwareGpu.Affine(512);
+        var transform = HardwareGpu.Affine(HardwareGpu.ComputeRounds);
         foreach (var seed in new uint[] { 0, 1, 17, uint.MaxValue })
         {
             var scalar = seed;
-            unchecked { for (var i = 0; i < 512; i++) { scalar = scalar * 1664525u + 1013904223u; } }
+            unchecked { for (var i = 0; i < HardwareGpu.ComputeRounds; i++) { scalar = scalar * 1664525u + 1013904223u; } }
             Assert.AreEqual(scalar, unchecked(transform.A * seed + transform.B));
         }
         Assert.AreNotEqual(HardwareGpu.MemoryWord(0, 1), HardwareGpu.MemoryWord(4194304, 1));
