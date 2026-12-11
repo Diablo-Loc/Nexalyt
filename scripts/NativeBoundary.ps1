@@ -11,11 +11,16 @@ function Assert-NexalytNativeSource {
     # Fixed ordinary-user owned children, no foreign/tree termination; exact
     # System32 D3D/CIM readers, deterministic workloads, new-file-only disk I/O.
     # Review: docs/DIAGNOSTICS-DEPTH.md and private depth-native-review.json.
+    # Owner11Dec deep stress: on-demand worker only. Aligned CREATE_NEW direct
+    # I/O on own private file; mapped zero-access NVMe health reuse; GPU bounded
+    # shader/budget/allocations. No startup activation or Windows configuration.
     $diagnosticsDepthPins = @{
+        'src/Nexalyt.Modules.Telemetry/HardwareStorageHealth.cs' = '71347777E57590CD59BF8AD50B7F473AC7C52FFD4A22F557EAEBB93D20232035'
+        'src/Nexalyt.Desktop/HardwareStorage.cs' = '6EFAE44056AD41D5BAF8D2F9D50FF20E712478B460773BE9BC8C37B0A2E52B33'
         'src/Nexalyt.Desktop/DiagnosticsInspection.cs' = '0414087C5B2DBCB05691EAA1F703FBA74F288B1996E270B80E51411FD624C911'
-        'src/Nexalyt.Desktop/HardwareGpu.cs' = '331CC509D876F31FB8DA8E8A80CEE5B79EC90DD61E02200E863938B690F62564'
-        'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'C7400B019010C2EC17D2BA7ED68B97387432C1F16DD76ADD7C72D3FE4457910E'
-        'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0A2D486B0B48AB127253E6EC203EFE1DAF9146CFDAEEAC6628C9F502233B582A'
+        'src/Nexalyt.Desktop/HardwareGpu.cs' = '1318E43D4EC05CDEE012CAEE6655EEBBAF6EA409EE5C3B4FE759193F0FAC7CE9'
+        'src/Nexalyt.Desktop/HardwareTestSession.cs' = '84A52B60B9953EC71F2E4937B34DD553E675A3A491E8E5742844D04098EF2550'
+        'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '4181B396E495649B7B28D699709B50DA9BFC49CD24A5AE55A4CF0C39F0CF482E'
         'src/Nexalyt.Desktop/App.xaml.cs' = 'FE036725BDD3DA0F702EB238684E93FE1ADCAC3599AF8EF01D62D7CF1CAC06AB'
     }
     if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {

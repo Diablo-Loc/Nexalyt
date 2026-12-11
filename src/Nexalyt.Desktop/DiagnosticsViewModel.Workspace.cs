@@ -110,7 +110,7 @@ internal sealed partial class DiagnosticsViewModel
         AddDeepCheck(new("Hardware test", result.Plan.Component.ToString(), result.State is "Completed" or "Cancelled" or "Attention" ? result.State : "Partial", result.Summary + " " + HardwareEvidence(result),
             "Chỉ trong vùng dữ liệu/thuật toán/thời gian đã thử; sai khác có thể thuộc workload/driver/thiết bị và cần đối chiếu",
             result.Errors > 0 ? "Giữ báo cáo, dừng tải; so điều kiện và lỗi lặp lại, không ép xung hay tự đổi driver." : "Nếu triệu chứng còn, đối chiếu bài thử dài hơn hoặc tác vụ thực trong điều kiện giám sát an toàn.",
-            "So cùng phiên bản bài thử, tải, thời lượng, nhiệt đầu vào. Không suy throttling nếu chưa có cờ nguồn xác nhận.", DateTimeOffset.UtcNow, "Nexalyt isolated deterministic workload/v1"));
+            "So cùng phiên bản bài thử, tải, thời lượng, nhiệt đầu vào. Không suy throttling nếu chưa có cờ nguồn xác nhận.", DateTimeOffset.UtcNow, $"Nexalyt isolated deterministic workload/v{result.EngineVersion}"));
         AnalyzeSystem();
     }
     private static string HardwareEvidence(HardwareTestResult result)
@@ -118,8 +118,8 @@ internal sealed partial class DiagnosticsViewModel
         var points = result.Points.Where(p => p.Stage == "Load").ToArray();
         var temperatures = points.Where(p => p.TemperatureC.HasValue).Select(p => p.TemperatureC!.Value).ToArray();
         var loads = points.Where(p => p.UtilizationPercent.HasValue).Select(p => p.UtilizationPercent!.Value).ToArray();
-        return (result.Plan.Component == HardwareComponent.Ram ? "Nhiệt biểu đồ là CPU giám sát, không phải nhiệt RAM. " : "") + (temperatures.Length == 0 ? "Không có nhiệt độ theo thành phần trong các mốc giữ lại." : $"Nhiệt giám sát cao nhất trong mốc giữ lại {temperatures.Max():N1}°C.") +
+        return (result.Plan.Component == HardwareComponent.Ram ? "Nguồn nhiệt từng mốc: " + string.Join(", ", result.Points.Select(p => p.TemperatureSource.Length == 0 ? "CPU guard (legacy)" : p.TemperatureSource).Distinct()) + ". " : "") + (temperatures.Length == 0 ? "Không có nhiệt độ theo thành phần trong các mốc giữ lại." : $"Nhiệt giám sát cao nhất trong mốc giữ lại {temperatures.Max():N1}°C.") +
             (loads.Length == 0 ? " Chưa có tải thực trong các mốc." : $" Tải thực trung bình các mốc giữ lại {loads.Average():N1}% (không phải trung bình toàn phiên khi timeline bị cắt).") +
-            " Chưa có cờ nguồn xác nhận thermal/power throttling; nhiệt tăng hoặc xung giảm chưa đủ kết luận throttling. Thông lượng gồm xác minh và readback, không so ngang benchmark khác.";
+            $" Worker CPU trung bình toàn vòng đời {result.WorkerMeanCpuPercent:N1}% hệ thống; private cao nhất đã lấy mẫu {result.WorkerPeakPrivateBytes / 1048576d:N1}MiB. UI private đầu/cuối {result.UiPrivateBefore / 1048576d:N1}/{result.UiPrivateAfter / 1048576d:N1}MiB. " + " Chưa có cờ nguồn xác nhận thermal/power throttling; nhiệt tăng hoặc xung giảm chưa đủ kết luận throttling. Thông lượng gồm xác minh và readback, không so ngang benchmark khác.";
     }
 }

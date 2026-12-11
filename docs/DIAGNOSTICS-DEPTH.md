@@ -340,3 +340,93 @@ started during this final smoke. Normal UI kernel exit0,no force,63.77s observed
 7dbedeb; their workload/worker code was unchanged, not restamped as rc.45 trials.
 No public push/release,Google send,real-data deletion or Windows settings change.
 Receipt: artifacts/diagnostics-installed-rc45-qualified-20261211/installed-verification.json.
+## Deep stress engine v2 · implementation and one approved qualification batch
+
+Owner11Dec2026 explicitly requested real multicore/GPU/VRAM/large-RAM/storage
+workloads and on-demand/lazy initialization. One finite real-machine batch was
+approved in reply to call_bc6a9a42a51f49a594db78856d023d08. This extends execution
+scope only to those guarded trials; no Windows configuration/driver/security,
+voltage/power-limit/clock change, real-data access/deletion or public release.
+
+Engine code is integrated; actual deep-load qualification is pending until the
+recorded trials finish. No prior10s/10percent/16MiB case is restamped as deep proof.
+
+- CPU uses existing fixed integer + exact floating checkpoints on selected dedicated
+  threads, including all process-available logical CPUs;10–100percent duty, bounded
+  duration. This is not an AVX-specific/max-power certification.
+- GPU compute v2 uses a bounded512-round integer recurrence,16dispatches between
+  readbacks and an independent affine CPU oracle. Dispatch dimensions remain under
+  D3D11 limits; no unbounded shader/TDR/driver-reset experiment. Target duty differs
+  from measured utilization. Raster/RT/FP pipelines are not covered by this engine.
+- VRAM keeps selected16MiB GPU buffers alive across passes, fills every buffer with
+  address/seed-specific data before reading any back, then checks all words. It
+  retains half dedicated memory and half currently unused DXGI local budget. The
+  source is exact adapter LUID; Windows controls physical residency. No claim to
+  test every physical VRAM chip/page or memory used by other apps.
+- RAM uses16MiB segments, fast changing address/seed patterns and complete selected
+  region coverage. Up to16GiB engine capacity, bounded by half available RAM and
+ 2GiB reserve. A v2Completed result needs full region coverage, not merely elapsed
+  time. Large/high-duty trials require fresh distinct SPD sensor count matching
+  SMBIOS populated modules, no Memory-group failure and maximum module temperature
+  under60°C at admission/70°C running. This is consistency-qualified coverage,
+  not physical-slot/serial certification or a substitute for a boot memory test.
+- Storage v2 uses a new private directory/new exclusive file only, max4GiB engine
+  capacity. Fixed System32 CreateFileW(CREATE_NEW,NO_BUFFERING|WRITE_THROUGH|
+  DELETE_ON_CLOSE),ReadFile,WriteFile,SetFilePointerEx,FlushFileBuffers;64KiB aligned
+  buffer,1MiB sequential write/read and1024verified4KiB random reads,QD1. Pattern
+  generation/verification are outside I/O timings; random-read timings include the
+  seek. No raw device write, cache purge, registry/service, pre-existing path or
+  external engine. Unsupported4KiB alignment fails explicitly, no cached fallback.
+  Reuses existing volume/physical-disk/model-checked zero-access NVMe health reader
+  only inside this workload:55°C admission/65°C stop, missing source, critical warning
+  or media-error increase stop. Startup health alone cannot authorize a long trial.
+  HDD/SATA long-load thermal monitoring is not implemented; do not label it qualified.
+
+The pinned LHM0.9.6 memory source enumerates SPD accessors; unique normalized
+module IDs plus populated SMBIOS count/freshness are used for RAM admission.
+Duplicate/ambiguous identities or incomplete counts refuse the deep test. This
+uses existing Live frames, not a second memory/CPU/GPU collector. VRAM additionally
+requires fresh memory-temperature telemetry; core temperature does not substitute.
+CPU75/88°C and GPUcore70/82°C admission/stop thresholds remain unchanged.
+
+Ordinary startup/page navigation/report replay never calls workload factories,
+D3D device/shader creation, VRAM/RAM allocation, storage writer or NVMe trial reader.
+The worker-only branch precedes MainViewModel/MainWindow creation. A new ordinary
+user child is created only after explicit Start + confirmation + preflight; its
+own requests/nonce/parent start-time/trusted installed path,3s heartbeat, memory/CPU
+watchdog, duration and exact-held-child4s stop/drain are retained. No resident service,
+foreign/tree kill or normal Resource Guard exception. Workload instances/handles/
+GPU COM objects/native aligned buffers exist only for that session and are disposed
+on complete/error/cancel; OS handle cleanup also applies if its watchdog stops it.
+
+Reports retain engine version, complete unique RAM coverage, source-labelled
+thermal points, GPU memory temperature, sampled worker peak/private/meanCPU and
+UI private before/after. Direct I/O results have separate byte/time/count/P95 and
+start/peak/end temperature evidence. Engine v1/v2 are not ranked as equivalent.
+Direct throttling source flags are still unavailable; clock/temperature changes
+are observations, not proof of thermal/power throttling. No health score is invented.
+
+Finite owner-approved qualification ceiling: separate CPU25/50/100percent (<=20
+threads),GPU25/50/100percent,30–120s each; RAM256MiB/1GiB/4GiB <=120s; VRAM<=2GiB
+<=120s only with its additional source/budget; one new storage file<=2GiB written
+once then read/benchmark. No combined CPU+GPU load. Record source refusal/guard stop,
+no forced retry. Observe idle resources before/after and stop/close while loading.
+The ordinary UI lifecycle trial remains bounded600s per instance with normal close.
+
+Native/ABI/diff hashes: artifacts/diagnostics-deep-stress-20261211/native-source-review.json.
+No new package/project or distributed third-party binary. CPU/RAM/storage/compute
+pure fixtures never run a native workload; they verify mathematical oracles,
+coverage,source guards,evidence validation and version-aware report comparison.
+Original failed build (ref/in qualifier) retained; corrected build0warnings/errors,
+focused19/19passed. Full Release gate and real load results are recorded separately.
+
+References: [Microsoft buffering/alignment](https://learn.microsoft.com/windows/win32/fileio/file-buffering),
+[D3D11 Dispatch](https://learn.microsoft.com/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-dispatch),
+[LHM0.9.6 SPD enumeration](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/v0.9.6/LibreHardwareMonitorLib/Hardware/Memory/MemoryGroup.cs).
+
+Engine safe Release gate1808/1808 passed,0failed/0skipped;27packaging checks passed.
+After that full gate, component-specific labels/guard-vs-user-cancel status and
+contextual option visibility passed a fresh Release build0warnings/errors and19/19
+focused hardware/Diagnostics checks. No second full-suite or actual high-load PASS
+is implied by those fixtures. Runtime qualification follows the approved batch.
+

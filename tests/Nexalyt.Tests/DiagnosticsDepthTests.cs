@@ -204,6 +204,48 @@ public sealed class HardwareDiagnosticsTests
     private static HardwareTestPlan Plan() => new(HardwareComponent.Cpu, 10, 10, 1, 16, 16, "C:\\", 0, 1);
     private static HardwareTelemetry Telemetry() => new(DateTimeOffset.UtcNow, 50, 45, 1, 8192, 20, 15, 3000, 1000, "supplied");
     [TestMethod]
+    public void LargeRamNeedsFullFreshModuleCoverageAndKeepsReserveDuringAllocation()
+    {
+        var plan = Plan() with { Component = HardwareComponent.Ram, MemoryMiB = 4096, Seconds = 300, LoadPercent = 100 };
+        var sample = Telemetry() with { RamC = 52, RamSensors = 2, InstalledDimms = 2, AvailableMiB = 12000 };
+        Assert.IsNull(HardwareSafety.Check(plan, sample, DateTimeOffset.UtcNow, false));
+        Assert.IsNull(HardwareSafety.Check(plan, sample with { AvailableMiB = 3000 }, DateTimeOffset.UtcNow, true));
+        Assert.IsNotNull(HardwareSafety.Check(plan, sample with { AvailableMiB = 1900 }, DateTimeOffset.UtcNow, true));
+        Assert.IsNotNull(HardwareSafety.Check(plan, sample with { RamSensors = 1 }, DateTimeOffset.UtcNow, false));
+        Assert.IsNotNull(HardwareSafety.Check(plan, sample with { RamC = 70 }, DateTimeOffset.UtcNow, true));
+        Assert.IsNotNull(HardwareSafety.Check(plan, sample with { At = DateTimeOffset.UtcNow.AddSeconds(-4) }, DateTimeOffset.UtcNow, true));
+        var vram = Plan() with { Component = HardwareComponent.Gpu, VramMiB = 1024 };
+        Assert.IsNotNull(HardwareSafety.Check(vram, sample, DateTimeOffset.UtcNow, false));
+        Assert.IsNull(HardwareSafety.Check(vram, sample with { GpuMemoryC = 55 }, DateTimeOffset.UtcNow, false));
+        Assert.IsNotNull(HardwareSafety.Check(vram, sample with { GpuMemoryC = 85 }, DateTimeOffset.UtcNow, true));
+    }
+    [TestMethod]
+    public void GpuComputeOracleAndAddressPatternsDetectChangedDataWithoutGpuActivation()
+    {
+        var transform = HardwareGpu.Affine(512);
+        foreach (var seed in new uint[] { 0, 1, 17, uint.MaxValue })
+        {
+            var scalar = seed;
+            unchecked { for (var i = 0; i < 512; i++) { scalar = scalar * 1664525u + 1013904223u; } }
+            Assert.AreEqual(scalar, unchecked(transform.A * seed + transform.B));
+        }
+        Assert.AreNotEqual(HardwareGpu.MemoryWord(0, 1), HardwareGpu.MemoryWord(4194304, 1));
+        var words = Enumerable.Range(0, 4096).Select(i => HardwareWorkloads.RamWord((uint)i + 4194304, 7)).ToArray();
+        Assert.AreEqual(0L, HardwareWorkloads.VerifyRam(words, 4194304, 7, CancellationToken.None)); words[37] ^= 1;
+        Assert.AreEqual(1L, HardwareWorkloads.VerifyRam(words, 4194304, 7, CancellationToken.None));
+        Assert.ThrowsExactly<OperationCanceledException>(() => HardwareWorkloads.VerifyRam(words, 4194304, 7, new CancellationToken(true)));
+    }
+    [TestMethod]
+    public void StorageBenchmarkCountsIoOnlyAndVerifiesOffsetSpecificBytesWithoutFiles()
+    {
+        var bytes = new byte[4096]; HardwareStorage.Fill(bytes, 8192);
+        Assert.AreEqual(0L, HardwareStorage.Verify(bytes, 8192)); Assert.IsTrue(HardwareStorage.Verify(bytes, 0) > 0);
+        bytes[37] ^= 1; Assert.AreEqual(1L, HardwareStorage.Verify(bytes, 8192));
+        Assert.AreEqual(19d, HardwareStorage.Percentile95(Enumerable.Range(1, 20).Select(i => (double)i).ToArray()));
+        new HardwareStorageResult(1048576, 1, 1048576, 2, 1024, 3, .1).Validate();
+        Assert.ThrowsExactly<InvalidDataException>(() => new HardwareStorageResult(1, double.NaN, 1, 1, 1, 1, 1).Validate());
+    }
+    [TestMethod]
     public void GuardRejectsMissingStaleHotMismatchedAndOvercommittedInputs()
     {
         var p = Plan(); var s = Telemetry(); Assert.IsNull(HardwareSafety.Check(p, s, DateTimeOffset.UtcNow, false));

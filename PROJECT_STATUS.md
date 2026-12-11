@@ -1,5 +1,15 @@
 # Nexalyt — current progress
 
+## Diagnostics deep stress v2 — approved qualification pending · 2026-12-11
+
+Multicore CPU,batched GPU compute,selected VRAM,segmented large RAM and direct-I/O
+storage engine integrated. No startup/page/report engine activation. Existing Live
+telemetry reused; dedicated workload guard/cleanup retained. Safe Release1808/1808
+and27packaging checks passed; final narrow UI/status follow-up19/19,build0warnings.
+Owner approved one finite ramp batch; real load/idle-cost outcomes are not yet PASS.
+No public release. See [scope and guards](docs/DIAGNOSTICS-DEPTH.md).
+
+
 ## Chẩn đoán Windows — qualification follow-up · 2026-12-11
 
 Current installed candidate: **rc.45 / 9b15e89**,531/531hashes verified.

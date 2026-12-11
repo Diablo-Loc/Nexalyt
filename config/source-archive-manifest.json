@@ -497,6 +497,8 @@
     "src/Nexalyt.Desktop/DiagnosticsViewModel.Workspace.cs",
     "src/Nexalyt.Desktop/HardwareDiagnostics.cs",
     "src/Nexalyt.Desktop/HardwareGpu.cs",
+    "src/Nexalyt.Desktop/HardwareStorage.cs",
+    "src/Nexalyt.Modules.Telemetry/HardwareStorageHealth.cs",
     "src/Nexalyt.Desktop/HardwareTestSession.cs",
     "src/Nexalyt.Desktop/HardwareDiagnosticsWindow.cs",
     "src/Nexalyt.Desktop/MainViewModel.HardwareDiagnostics.cs",

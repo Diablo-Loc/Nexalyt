@@ -34,10 +34,13 @@ internal static class DiagnosticsReports
         if (report.Hardware is null || report.Hardware.Length > 8) { throw new InvalidDataException("HardwareReportLimit"); }
         foreach (var result in report.Hardware)
         {
-            if (result is null || result.Plan is null) { throw new InvalidDataException("HardwareReportMissing"); } result.Plan.Validate();
+            if (result is null || result.Plan is null) { throw new InvalidDataException("HardwareReportMissing"); } result.Plan.Validate(); result.Storage?.Validate();
+            if (result.EngineVersion is < 1 or > 2 || result.WorkerPeakPrivateBytes < 0 || result.UiPrivateBefore < 0 || result.UiPrivateAfter < 0 || !double.IsFinite(result.WorkerMeanCpuPercent) || result.WorkerMeanCpuPercent is < 0 or > 100 || result.MemoryCoveredBytes < 0 || result.MemoryCoveredBytes > result.Plan.MemoryMiB * 1048576L || result.Storage is not null && !result.Plan.StorageBenchmark || result.State == "Completed" && result.EngineVersion == 2 &&
+                (result.Plan.Component == HardwareComponent.Ram && result.MemoryCoveredBytes != result.Plan.MemoryMiB * 1048576L || result.Plan.VramMiB > 0 && result.VerifiedUnits < result.Plan.VramMiB * 1048576L ||
+                 result.Plan.StorageBenchmark && (result.Storage is not { RandomReads: 1024 } storage || storage.WrittenBytes != result.Plan.DiskMiB * 1048576L || storage.ReadBytes != storage.WrittenBytes || storage.WriteSeconds <= 0 || storage.ReadSeconds <= 0 || storage.RandomSeconds <= 0))) { throw new InvalidDataException("HardwareResourcesInvalid"); }
             if (result.StartedUtc.Offset != TimeSpan.Zero || result.StartedUtc > report.CreatedUtc.AddMinutes(1) || result.State is not ("Completed" or "Partial" or "Cancelled" or "Attention") || result.State == "Completed" && (!result.CleanupConfirmed || result.ForcedWorkerStop || result.Errors != 0 || result.VerifiedUnits == 0) || !Text(result.Reason, 2048) || !Text(result.Unit, 32) || !double.IsFinite(result.WorkloadSeconds) || result.WorkloadSeconds is < 0 or > 1810 || !double.IsFinite(result.ElapsedSeconds) || result.ElapsedSeconds is < 0 or > 1900 || result.VerifiedUnits < 0 || result.Errors < 0 ||
                 result.Points is null || result.Points.Length > 256 || result.Points.Zip(result.Points.Skip(1)).Any(pair => pair.First is not null && pair.Second is not null && pair.First.Seconds > pair.Second.Seconds) || result.Points.Any(p => p is null || !double.IsFinite(p.Seconds) || p.Seconds is < 0 or > 1900 || p.Stage is not ("Before" or "Load" or "After") ||
-                    p.VerifiedUnits < 0 || p.Errors < 0 || p.WorkerPrivateBytes < 0 || p.UtilizationPercent is { } load && (!double.IsFinite(load) || load is < 0 or > 100) || new[] { p.TemperatureC, p.PowerW, p.ClockMhz }.Any(v => v is { } d && (!double.IsFinite(d) || d < 0 || d > 100000))))
+                    !Text(p.TemperatureSource, 64) || p.VerifiedUnits < 0 || p.Errors < 0 || p.WorkerPrivateBytes < 0 || p.UtilizationPercent is { } load && (!double.IsFinite(load) || load is < 0 or > 100) || new[] { p.TemperatureC, p.MemoryTemperatureC, p.PowerW, p.ClockMhz }.Any(v => v is { } d && (!double.IsFinite(d) || d < 0 || d > 100000))))
             { throw new InvalidDataException("HardwareReportRejected"); }
         }
         if (report.Latency is { } latency) { LatencyProtocol.Validate(latency, latency.Nonce); }
@@ -122,7 +125,7 @@ internal static class DiagnosticsReports
         {
             var previous = before.Hardware.LastOrDefault(h => h.Plan.Component == component); var current = after.Hardware.LastOrDefault(h => h.Plan.Component == component);
             if (previous is null || current is null) { continue; }
-            var comparable = previous.Plan == current.Plan && previous.State == "Completed" && current.State == "Completed" && previous.CleanupConfirmed && current.CleanupConfirmed && !previous.ForcedWorkerStop && !current.ForcedWorkerStop;
+            var comparable = previous.EngineVersion == current.EngineVersion && previous.Plan == current.Plan && previous.State == "Completed" && current.State == "Completed" && previous.CleanupConfirmed && current.CleanupConfirmed && !previous.ForcedWorkerStop && !current.ForcedWorkerStop;
             lines.Add($"{component}: {previous.VerifiedUnits:N0} → {current.VerifiedUnits:N0} {current.Unit} đã kiểm; sai khác {previous.Errors:N0} → {current.Errors:N0}. " +
                 (comparable ? "Cùng kế hoạch bài thử; vẫn phải đối chiếu điều kiện/nhiệt đầu vào và phiên bản." : "Kế hoạch/chất lượng khác nhau, không xếp hạng hiệu năng trước–sau."));
         }

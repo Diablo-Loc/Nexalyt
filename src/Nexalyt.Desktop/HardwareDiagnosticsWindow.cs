@@ -13,14 +13,18 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     private readonly ComboBox _duration = new() { ItemsSource = new[] { 10, 30, 120, 300, 900, 1800 }, SelectedIndex = 0 };
     private readonly ComboBox _load = new() { ItemsSource = new[] { 10, 25, 50, 75, 100 }, SelectedIndex = 0 };
     private readonly ComboBox _threads = new() { ItemsSource = Enumerable.Range(1, Math.Min(Environment.ProcessorCount, 256)).ToArray(), SelectedIndex = 0 };
-    private readonly ComboBox _memory = new() { ItemsSource = new[] { 16, 64, 128, 256, 512, 1024, 2048 }, SelectedIndex = 0 };
-    private readonly ComboBox _disk = new() { ItemsSource = new[] { 16, 64 }, SelectedIndex = 0 };
+    private readonly ComboBox _memory = new() { ItemsSource = new[] { 16, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384 }, SelectedIndex = 0 };
+    private readonly ComboBox _gpuMode = new() { ItemsSource = new[] { "Compute", "VRAM" }, SelectedIndex = 0 };
+    private readonly ComboBox _vram = new() { ItemsSource = new[] { 256, 512, 1024, 2048, 4096 }, SelectedIndex = 0 };
+    private readonly CheckBox _benchmark = new() { Content = "Benchmark I/O trực tiếp", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 14, 8, 8) };
+    private readonly ComboBox _disk = new() { ItemsSource = new[] { 16, 64, 256, 512, 1024, 2048, 4096 }, SelectedIndex = 0 };
     private readonly ComboBox _volume = new();
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 12, 0, 10) };
     private readonly Canvas _plot = new() { Height = 140, ClipToBounds = true, Background = new SolidColorBrush(Color.FromRgb(13, 29, 43)) };
     private readonly DataGrid _samples = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, EnableRowVirtualization = true, RowHeight = 32 };
     private readonly Button _start = new() { Content = "Bắt đầu kiểm tra", Padding = new Thickness(14, 9, 14, 9) };
     private readonly Button _stop = new() { Content = "Dừng khẩn cấp", IsEnabled = false, Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(10, 0, 0, 0), Foreground = Brushes.Salmon };
+    private readonly Dictionary<ComboBox, FrameworkElement> _optionGroups = [];
     private readonly List<HardwareTestPoint> _points = [];
     private CancellationTokenSource? _cancel;
     private bool _closeRequested;
@@ -40,16 +44,16 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         root.Children.Add(new TextBlock { Text = "Kiểm tra phần cứng", FontSize = 23, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
         var options = new WrapPanel(); Grid.SetRow(options, 1); root.Children.Add(options);
         void Option(string label, ComboBox selector)
-        { var group = new StackPanel { Margin = new Thickness(0, 0, 12, 8) }; group.Children.Add(new TextBlock { Text = label, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 0, 0, 5) }); selector.MinWidth = 90; selector.Padding = new Thickness(8); group.Children.Add(selector); options.Children.Add(group); }
-        Option("Thành phần", _component); Option("Thời gian (giây)", _duration); Option("Tải mục tiêu (%)", _load); Option("Luồng CPU", _threads); Option("RAM thử (MiB)", _memory); Option("Ghi thử tối đa (MiB)", _disk); Option("Ổ thử", _volume);
+        { var group = new StackPanel { Margin = new Thickness(0, 0, 12, 8) }; group.Children.Add(new TextBlock { Text = label, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 0, 0, 5) }); selector.MinWidth = 90; selector.Padding = new Thickness(8); group.Children.Add(selector); options.Children.Add(group); _optionGroups.Add(selector, group); }
+        Option("Thành phần", _component); Option("Thời gian (giây)", _duration); Option("Tải mục tiêu (%)", _load); Option("Luồng CPU", _threads); Option("RAM thử (MiB)", _memory); Option("Ghi thử tối đa (MiB)", _disk); Option("Ổ thử", _volume); Option("Bài GPU", _gpuMode); Option("VRAM (MiB)", _vram); options.Children.Add(_benchmark);
         Grid.SetRow(_status, 2); root.Children.Add(_status); Grid.SetRow(_plot, 3); root.Children.Add(_plot);
-        foreach (var column in new[] { ("Giây", "Seconds"), ("Pha", "Stage"), ("Nhiệt °C", "TemperatureC"), ("Tải thực %", "UtilizationPercent"), ("Công suất W", "PowerW"), ("Xung MHz", "ClockMhz"), ("Đã kiểm", "VerifiedUnits"), ("Sai khác", "Errors") })
+        foreach (var column in new[] { ("Giây", "Seconds"), ("Pha", "Stage"), ("Nhiệt °C", "TemperatureC"), ("VRAM °C", "MemoryTemperatureC"), ("Tải thực %", "UtilizationPercent"), ("Công suất W", "PowerW"), ("Xung MHz", "ClockMhz"), ("Đã kiểm", "VerifiedUnits"), ("Sai khác", "Errors") })
         { _samples.Columns.Add(new DataGridTextColumn { Header = column.Item1, Binding = new System.Windows.Data.Binding(column.Item2) { StringFormat = column.Item2 is "Stage" ? null : column.Item2 is "Errors" or "VerifiedUnits" ? "{0:N0}" : "{0:N1}", TargetNullValue = "—" }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 70 }); }
         Grid.SetRow(_samples, 4); root.Children.Add(_samples);
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; DockPanel.SetDock(actions, Dock.Bottom); surface.Children.Insert(0, actions); actions.Children.Add(_start);
         _stop.Click += (_, _) => RequestStop(); actions.Children.Add(_stop);
         _start.Click += async (_, _) => await StartAsync(options);
-        _component.SelectionChanged += (_, _) => Describe();
+        _component.SelectionChanged += (_, _) => Describe(); _gpuMode.SelectionChanged += (_, _) => Describe(); _benchmark.Click += (_, _) => Describe();
         _plot.SizeChanged += (_, _) => Plot();
         Closing += (_, e) => { if (_cancel is not null) { e.Cancel = true; _closeRequested = true; RequestStop(); } };
         Describe();
@@ -60,30 +64,36 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     {
         _points.Clear(); _samples.ItemsSource = null; _plot.Children.Clear();
         var component = (HardwareComponent)_component.SelectedIndex;
+        _gpuMode.IsEnabled = component == HardwareComponent.Gpu; _vram.IsEnabled = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 1; _benchmark.IsEnabled = component == HardwareComponent.Disk;
         _duration.IsEnabled = component != HardwareComponent.Disk; _load.IsEnabled = component != HardwareComponent.Disk;
         _threads.IsEnabled = component == HardwareComponent.Cpu; _memory.IsEnabled = component == HardwareComponent.Ram; _disk.IsEnabled = _volume.IsEnabled = component == HardwareComponent.Disk;
+        foreach (var pair in _optionGroups) { pair.Value.Visibility = pair.Key.IsEnabled ? Visibility.Visible : Visibility.Collapsed; }
+        _benchmark.Visibility = component == HardwareComponent.Disk ? Visibility.Visible : Visibility.Collapsed;
+        _samples.Columns[3].Visibility = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
         _status.Text = component switch
         {
             HardwareComponent.Cpu => "CPU: giá trị số nguyên có checkpoint, tải mục tiêu theo duty cycle. Dừng khi CPU ≥88°C, mất cảm biến hoặc watchdog. Không đổi điện áp/xung.",
-            HardwareComponent.Ram => "RAM: ghi/đọc mẫu địa chỉ trong vùng cấp phát riêng, tối đa25% RAM khả dụng và giữ2GiB dự phòng. Không kiểm toàn bộ RAM vật lý. Khi chưa giám sát đầy đủ nhiệt DIMM, chỉ chạy bài ngắn10%,16/64MiB và≤30giây.",
-            HardwareComponent.Disk => "Ổ đĩa: chỉ tạo tệp thử riêng, kiểm dữ liệu rồi đóng/xóa đúng handle. Không chạm tệp có sẵn; tốc độ gồm đường Windows/cache, không phải kiểm toàn bộ bề mặt ổ. Một lượt ghi/đọc, dừng khi đủ dung lượng; watchdog120giây. Không phải bài thử nhiệt ổ đĩa.",
-            _ => "GPU: compute integer + readback trên đúng LUID của GPU đang chọn trong Hardware Monitor. Tải mục tiêu không bảo đảm100% mọi engine; vùng thử256KiB, không phải toàn VRAM. Dừng ≥82°C, sai khác hoặc lỗi driver."
+            HardwareComponent.Ram => "RAM: ghi/đọc mẫu địa chỉ trong vùng cấp phát riêng, tối đa50% RAM khả dụng và giữ2GiB dự phòng. Không kiểm toàn bộ RAM vật lý. Bài lớn cần đủ nhiệt SPD khớp số DIMM SMBIOS; dừng RAM70°C, CPU88°C hoặc RAM khả dụng dưới2GiB. Chỉ hoàn tất khi đã kiểm đủ vùng cấp phát.",
+            HardwareComponent.Disk => "Ổ đĩa: chỉ tạo tệp thử riêng, kiểm dữ liệu rồi đóng/xóa đúng handle. Không chạm tệp có sẵn; tốc độ gồm đường Windows/cache, không phải kiểm toàn bộ bề mặt ổ. Benchmark: ghi/đọc tuần tự + 4KiB random read QD1, bỏ cache Windows, tệp thử mới. Cần đúng ổ NVMe và nhiệt đọc lại, dừng65°C / lỗi sức khỏe. Không ghi ổ thô hay xóa cache hệ thống.",
+            _ => "GPU: compute theo lô hoặc kiểm vùng VRAM đã chọn, đúng LUID. Giữ ít nhất nửa ngân sách GPU còn trống. VRAM cần nhiệt bộ nhớ riêng; dừng core82°C / VRAM85°C hoặc mất nguồn. Không kiểm raster/RT hay mọi byte VRAM vật lý."
         };
     }
     internal static string Confirmation(HardwareTestPlan plan) =>
-        (plan.Component == HardwareComponent.Disk
-            ? $"Ổ đĩa: một lượt ghi/đọc tối đa {plan.DiskMiB} MiB vào tệp thử mới trên {plan.Volume}. Kết thúc khi kiểm đủ dữ liệu; thời hạn dừng 120 giây, không phải bài tải nhiệt 120 giây. Không chạm tệp có sẵn. "
+        (plan.StorageBenchmark ? $"Benchmark I/O trực tiếp: tệp thử mới {plan.DiskMiB} MiB trên {plan.Volume}, chỉ ghi một lượt rồi đọc tuần tự/4KiB ngẫu nhiên QD1. Giới hạn {plan.Seconds} giây. Cần nguồn nhiệt NVMe đúng ổ; không đủ nguồn sẽ từ chối trước khi ghi. " : plan.Component == HardwareComponent.Disk
+            ? $"Ổ đĩa: một lượt ghi/đọc tối đa {plan.DiskMiB} MiB vào tệp thử mới trên {plan.Volume}. Kết thúc khi kiểm đủ dữ liệu; thời hạn dừng theo cấu hình, không phải bài tải nhiệt 120 giây. Không chạm tệp có sẵn. "
             : $"Kiểm tra {plan.Component}, {plan.Seconds} giây, tải mục tiêu {plan.LoadPercent}%, {plan.Threads} luồng. Có thể làm máy nóng/chậm và lộ lỗi đang có. Lưu công việc, giữ tản nhiệt thông thoáng. ")
-        + "Không đổi cấu hình Windows. Chạy bài thử này?";
+        + (plan.VramMiB > 0 ? $"Vùng VRAM yêu cầu {plan.VramMiB} MiB; cần cảm biến nhiệt VRAM riêng. " : "") + "Không đổi cấu hình Windows. Chạy bài thử này?";
     private async Task StartAsync(Panel options)
     {
         if (_cancel is not null || !_model.CanRead) { return; }
         var component = (HardwareComponent)_component.SelectedIndex;
-        var plan = new HardwareTestPlan(component, component == HardwareComponent.Disk ? 120 : (int)_duration.SelectedItem, component == HardwareComponent.Disk ? 10 : (int)_load.SelectedItem, component == HardwareComponent.Cpu ? (int)_threads.SelectedItem : 1,
-            component == HardwareComponent.Ram ? (int)_memory.SelectedItem : 16, component == HardwareComponent.Disk ? (int)_disk.SelectedItem : 16, (string?)_volume.SelectedItem ?? "C:\\", 0, _sources.HardwareTelemetryFor(component).GpuLuid);
+        var plan = new HardwareTestPlan(component, component == HardwareComponent.Disk ? 300 : (int)_duration.SelectedItem, component == HardwareComponent.Disk ? 10 : (int)_load.SelectedItem, component == HardwareComponent.Cpu ? (int)_threads.SelectedItem : 1,
+            component == HardwareComponent.Ram ? (int)_memory.SelectedItem : 16, component == HardwareComponent.Disk ? (int)_disk.SelectedItem : 16, (string?)_volume.SelectedItem ?? "C:\\", 0, _sources.HardwareTelemetryFor(component).GpuLuid)
+        { ComputeStress = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 0, VramMiB = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 1 ? (int)_vram.SelectedItem : 0,
+          StorageBenchmark = component == HardwareComponent.Disk && _benchmark.IsChecked == true, StorageDisk = component == HardwareComponent.Disk ? _sources.HardwareStorageDisk : null };
         var refusal = HardwareSafety.Check(plan, _sources.HardwareTelemetryFor(component), DateTimeOffset.UtcNow, false);
         if (refusal is not null) { _status.Text = refusal + " Bật Live/cảm biến hợp lệ trong Hardware Monitor rồi kiểm tra lại; không tự bỏ guard."; return; }
-        if (ProductMessage.Show(this, Confirmation(plan), component != HardwareComponent.Disk && plan.HighLoad ? "Xác nhận tải cao có chủ đích" : "Xác nhận kiểm tra phần cứng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
+        if (ProductMessage.Show(this, Confirmation(plan), plan.HighLoad ? "Xác nhận tải cao có chủ đích" : "Xác nhận kiểm tra phần cứng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
         _cancel = new(); _start.IsEnabled = false; _stop.IsEnabled = true; options.IsEnabled = false; _points.Clear(); _samples.ItemsSource = null; _plot.Children.Clear();
         try
         {
@@ -101,14 +111,14 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     private void Plot()
     {
         _plot.Children.Clear(); if (_points.Count < 2 || _plot.ActualWidth <= 0) { return; }
-        var end = Math.Max(1, _points[^1].Seconds); System.Windows.Shapes.Polyline? line = null; double? previous = null;
+        var end = Math.Max(1, _points[^1].Seconds); System.Windows.Shapes.Polyline? line = null; double? previous = null; string? previousSource = null;
         foreach (var p in _points)
         {
             if (p.TemperatureC is not { } value) { line = null; previous = null; continue; }
-            if (line is null || previous is { } second && p.Seconds - second > 2.5)
+            if (line is null || previousSource != p.TemperatureSource || previous is { } second && p.Seconds - second > 2.5)
             { line = new System.Windows.Shapes.Polyline { Stroke = Brushes.MediumTurquoise, StrokeThickness = 2 }; _plot.Children.Add(line); }
-            line.Points.Add(new Point(p.Seconds / end * _plot.ActualWidth, 135 - Math.Clamp(value, 0, 100) / 100 * 130)); previous = p.Seconds;
+            line.Points.Add(new Point(p.Seconds / end * _plot.ActualWidth, 135 - Math.Clamp(value, 0, 100) / 100 * 130)); previous = p.Seconds; previousSource = p.TemperatureSource;
         }
- _plot.Children.Add(new TextBlock { Text = _component.SelectedIndex == (int)HardwareComponent.Ram ? "Nhiệt CPU giám sát · không phải nhiệt DIMM · thang0–100°C" : _component.SelectedIndex == (int)HardwareComponent.Disk ? "Chưa có nhiệt độ ổ đĩa ánh xạ theo thời gian" : "Nhiệt độ thực · thang0–100°C · trước / trong / sau", Foreground = Brushes.LightSteelBlue, FontSize = 11, Margin = new Thickness(8) });
+ _plot.Children.Add(new TextBlock { Text = _component.SelectedIndex == (int)HardwareComponent.Ram ? "Nhiệt DIMM lớn nhất nếu đủ nguồn; nếu không: CPU guard · thang0–100°C" : _component.SelectedIndex == (int)HardwareComponent.Disk ? "Chưa có nhiệt độ ổ đĩa ánh xạ theo thời gian" : "Nhiệt độ thực · thang0–100°C · trước / trong / sau", Foreground = Brushes.LightSteelBlue, FontSize = 11, Margin = new Thickness(8) });
     }
 }
