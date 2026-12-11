@@ -20,6 +20,7 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     private readonly Canvas _plot = new() { Height = 140, ClipToBounds = true, Background = new SolidColorBrush(Color.FromRgb(13, 29, 43)) };
     private readonly DataGrid _samples = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, EnableRowVirtualization = true, RowHeight = 32 };
     private readonly Button _start = new() { Content = "Bắt đầu kiểm tra", Padding = new Thickness(14, 9, 14, 9) };
+    private readonly Button _stop = new() { Content = "Dừng khẩn cấp", IsEnabled = false, Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(10, 0, 0, 0), Foreground = Brushes.Salmon };
     private readonly List<HardwareTestPoint> _points = [];
     private CancellationTokenSource? _cancel;
     private bool _closeRequested;
@@ -46,7 +47,7 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         { _samples.Columns.Add(new DataGridTextColumn { Header = column.Item1, Binding = new System.Windows.Data.Binding(column.Item2) { StringFormat = column.Item2 is "Stage" ? null : column.Item2 is "Errors" or "VerifiedUnits" ? "{0:N0}" : "{0:N1}", TargetNullValue = "—" }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 70 }); }
         Grid.SetRow(_samples, 4); root.Children.Add(_samples);
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; DockPanel.SetDock(actions, Dock.Bottom); surface.Children.Insert(0, actions); actions.Children.Add(_start);
-        var stop = new Button { Content = "Dừng khẩn cấp", Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(10, 0, 0, 0), Foreground = Brushes.Salmon }; stop.Click += (_, _) => RequestStop(); actions.Children.Add(stop);
+        _stop.Click += (_, _) => RequestStop(); actions.Children.Add(_stop);
         _start.Click += async (_, _) => await StartAsync(options);
         _component.SelectionChanged += (_, _) => Describe();
         _plot.SizeChanged += (_, _) => Plot();
@@ -57,6 +58,7 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     internal void RequestStop() { _cancel?.Cancel(); if (_cancel is not null) { _status.Text = "Đang dừng workload và xác nhận tiến trình thử đã thoát…"; } }
     private void Describe()
     {
+        _points.Clear(); _samples.ItemsSource = null; _plot.Children.Clear();
         var component = (HardwareComponent)_component.SelectedIndex;
         _duration.IsEnabled = component != HardwareComponent.Disk; _load.IsEnabled = component != HardwareComponent.Disk;
         _threads.IsEnabled = component == HardwareComponent.Cpu; _memory.IsEnabled = component == HardwareComponent.Ram; _disk.IsEnabled = _volume.IsEnabled = component == HardwareComponent.Disk;
@@ -68,6 +70,11 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
             _ => "GPU: compute integer + readback trên đúng LUID của GPU đang chọn trong Hardware Monitor. Tải mục tiêu không bảo đảm100% mọi engine; vùng thử256KiB, không phải toàn VRAM. Dừng ≥82°C, sai khác hoặc lỗi driver."
         };
     }
+    internal static string Confirmation(HardwareTestPlan plan) =>
+        (plan.Component == HardwareComponent.Disk
+            ? $"Ổ đĩa: một lượt ghi/đọc tối đa {plan.DiskMiB} MiB vào tệp thử mới trên {plan.Volume}. Kết thúc khi kiểm đủ dữ liệu; thời hạn dừng 120 giây, không phải bài tải nhiệt 120 giây. Không chạm tệp có sẵn. "
+            : $"Kiểm tra {plan.Component}, {plan.Seconds} giây, tải mục tiêu {plan.LoadPercent}%, {plan.Threads} luồng. Có thể làm máy nóng/chậm và lộ lỗi đang có. Lưu công việc, giữ tản nhiệt thông thoáng. ")
+        + "Không đổi cấu hình Windows. Chạy bài thử này?";
     private async Task StartAsync(Panel options)
     {
         if (_cancel is not null || !_model.CanRead) { return; }
@@ -76,8 +83,8 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
             component == HardwareComponent.Ram ? (int)_memory.SelectedItem : 16, component == HardwareComponent.Disk ? (int)_disk.SelectedItem : 16, (string?)_volume.SelectedItem ?? "C:\\", 0, _sources.HardwareTelemetryFor(component).GpuLuid);
         var refusal = HardwareSafety.Check(plan, _sources.HardwareTelemetryFor(component), DateTimeOffset.UtcNow, false);
         if (refusal is not null) { _status.Text = refusal + " Bật Live/cảm biến hợp lệ trong Hardware Monitor rồi kiểm tra lại; không tự bỏ guard."; return; }
-        if (ProductMessage.Show(this, $"Kiểm tra {component}, {plan.Seconds} giây, tải mục tiêu {plan.LoadPercent}%, {plan.Threads} luồng. Có thể làm máy nóng/chậm và lộ lỗi đang có. Lưu công việc, giữ tản nhiệt thông thoáng. Không đổi cấu hình Windows. " + (component == HardwareComponent.Disk ? $"Tạo tệp thử mới trên {plan.Volume}, tối đa {plan.DiskMiB} MiB ghi. " : "") + "Chạy bài thử này?", plan.HighLoad ? "Xác nhận tải cao có chủ đích" : "Xác nhận kiểm tra phần cứng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
-        _cancel = new(); _start.IsEnabled = false; options.IsEnabled = false; _points.Clear();
+        if (ProductMessage.Show(this, Confirmation(plan), component != HardwareComponent.Disk && plan.HighLoad ? "Xác nhận tải cao có chủ đích" : "Xác nhận kiểm tra phần cứng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
+        _cancel = new(); _start.IsEnabled = false; _stop.IsEnabled = true; options.IsEnabled = false; _points.Clear(); _samples.ItemsSource = null; _plot.Children.Clear();
         try
         {
             await _run(async () =>
@@ -89,7 +96,7 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         }
         catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException)
         { _status.Text = "Bài thử chưa hoàn tất: " + e.Message + ". Không coi là phần cứng đạt/không đạt khi chưa đủ bằng chứng."; }
-        finally { _cancel.Dispose(); _cancel = null; _start.IsEnabled = true; options.IsEnabled = true; if (_closeRequested) { Close(); } }
+        finally { _cancel.Dispose(); _cancel = null; _start.IsEnabled = true; _stop.IsEnabled = false; options.IsEnabled = true; if (_closeRequested) { Close(); } }
     }
     private void Plot()
     {

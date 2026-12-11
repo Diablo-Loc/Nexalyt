@@ -36,7 +36,7 @@ internal static class DiagnosticReferences
         foreach (var line in lines.Skip(1))
         {
             var row = Csv(line); if (row.Length != header.Length) { throw new InvalidDataException("WPA CSV lệch cột."); }
-            if (row[kind] is not ("DPC" or "ISR")) { continue; }
+            if (row[kind] is not ("DPC" or "ISR" or "Interrupt")) { continue; }
             if (!double.TryParse(row[peak], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value) || value is < 0 or > 35000) { throw new InvalidDataException("WPA duration không hợp lệ."); }
             if (row[kind] == "DPC") { dpc = Math.Max(dpc, value * 1000); foundDpc = true; } else { isr = Math.Max(isr, value * 1000); foundIsr = true; }
         }

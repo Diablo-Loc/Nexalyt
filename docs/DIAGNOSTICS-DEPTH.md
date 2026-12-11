@@ -205,17 +205,17 @@ Focused28/28 passed; no native binding/child control/load change in this correct
 | --- | --- | --- |
 | Windows quick/deep logs | Fixed4/8channels,1/7/30days, bounded metadata, provider/ID classification and UTC correlation | Actual285events;2optionalchannels inaccessible, not enabled automatically |
 | Apps/hangs/BSOD/drivers/devices/services/tasks/updates | Selected event evidence, repeated-group findings, Device Manager codes, navigation to existing guarded tools | Not every Windows event or application; metadata alone does not establish root cause |
-| DPC/ISR/faults/processes | Existing own ETW collector, ISR50/67, inclusive duration, CPU and event timeline, stop/drain | Prior actual ETW retained; new same-window WPA/LatencyMon equivalence not qualified |
+| DPC/ISR/faults/processes | Existing own ETW collector, ISR50/67, inclusive duration, CPU and event timeline, stop/drain | Prior actual ETW retained; same-ETL WPA valid peaks qualified below; same-window LatencyMon unqualified |
 | CPU/RAM/GPU/I/O/power/thermal | Reuse admitted Hardware Monitor samples with timestamps/units/freshness | Not duplicate sensors; no throttle/cooling-failure inference without source flags |
 | Storage/network | Existing mapped health, driver SMART prediction if available, local NIC error/discard deltas | SMART absent on this source; no RTT/remote link diagnosis, no active network packets |
 | Integrity | Explicit guarded Microsoft ScanHealth/verifyonly, qualified per-step evidence, retry invalidation | No actual servicing scan in this delivery; source failure does not imply Windows corruption |
 | Dump investigation | Validated small MDMP exception/module metadata; import WinDbg analysis text | Not an embedded kernel debugger; no symbols/stack execution, genuine BSOD cause still needs debugger evidence |
 | Reports / Gemini | New local nxdiag save/open/compare, strict schema/checksum, imported-data warning, bounded prioritized context | Checksum not authenticity; real Google response not tested or sent |
-| CPU workload | Own isolated integer/address + exact FP checkpoints; thread/duty/duration options | Tiny supplied math verified; actual run deferred due hot preflight; not AVX/all-core torture qualification |
+| CPU workload | Own isolated integer/address + exact FP checkpoints; thread/duty/duration options | Actual10s/10%/1thread completed below; not AVX/all-core torture qualification |
 | GPU workload | D3D11 exact-LUID integer compute/readback and mismatch counts, duty options | One10s low-load run observed; not full VRAM, raster/FP or guaranteed maximum utilization |
 | RAM workload | Segmented changing address/seed verified memory, own allocation | Only16/64MiB10percent<=30s admitted until all-DIMM thermal authority; not physical-all-RAM certification |
-| Disk workload | Own CreateNew bounded write/read/verify/delete-on-close file, reserve space |16/64MiB only without fresh mapped drive thermal; no raw disk/full-surface/random-I/O benchmark; actual trial pending |
-| Safety/lifecycle | Fresh thermal admission, time/RAM/CPU-budget, heartbeat, exact child stop/await, visible emergency footer | UI normal exits observed; workload emergency-stop/parent-death and cross-machine driver behavior not yet actual-qualified |
+| Disk workload | Own CreateNew bounded write/read/verify/delete-on-close file, reserve space |16/64MiB only without fresh mapped drive thermal; no raw disk/full-surface/random-I/O benchmark; actual16MiB trial completed below |
+| Safety/lifecycle | Fresh thermal admission, time/RAM/CPU-budget, heartbeat, exact child stop/await, visible emergency footer | UI normal exits and RAM emergency-stop actual-qualified below; parent-death/cross-machine driver behavior unqualified |
 
 This is an integrated review candidate, not a claim that the expanded deep hardware
 stress/benchmark objective is fully complete. Do not close remaining qualification
@@ -250,3 +250,83 @@ verified; no additional native UI/stress trial after them. Earlier actual GPU/UI
 case belongs to source91729d4; its recorded evidence is preserved unchanged rather
 than presented as a new final-build qualification. Final receipt:
 artifacts/diagnostics-installed-rc44-final-20261211/installed-verification.json.
+
+## CPU/RAM/disk and same-ETL qualification · 2026-12-11
+
+Actual installed rc.44/source7dbedeb (531/531 manifest hashes admitted) now has
+these additional ordinary-user UI trials. Workload/worker/guard implementations
+were unchanged by the later UI/interrupt-decoding fixes.
+
+| Test | Actual result | Boundary |
+| --- | --- | --- |
+| CPU10s,10%,1thread | Completed;40,099,840 verified units;0 mismatches;12.734s total | CPU49°C admission, retained peak67°C; not full-core/AVX heat qualification |
+| RAM16MiB,10s,10% | Completed;201,326,592 verified bytes;0 mismatches;12.699s total | Own allocated region only, not all physical RAM |
+| RAM emergency stop,30s plan | Cancelled after8.883s workload/10.708s total;167,772,160 verified bytes | Actual user-path stop; cleanup confirmed, no forced worker stop |
+| Disk16MiB,one pass | Completed;16,777,216 read-back verified bytes;0 mismatches;.076s workload/2.548s total | New owned file only, not throughput certification/full-surface or heat stress |
+
+All four report entries have CleanupConfirmed=true and ForcedWorkerStop=false.
+Before/load/after points and report payload checksum verified. Local report:
+`C:/Users/DIABLO/Documents/Codex/diagnostics-qualified-20261211-01.nxdiag`.
+Held UI exited normally,code0,no force,335.87s; no installed helpers remained.
+No real data/Windows settings/Google requests were touched. Disk's120s is a
+watchdog, not a120s thermal workload: confirmation now states one bounded pass.
+Switching component clears visible sample rows/plot; saved reports are retained.
+Stop is disabled when idle, still fixed outside the scroll area while running.
+
+### Reference result and exact defect
+
+A private30.411s ETL (28,966,912bytes,EventsLost=0) was read by both the production
+managed accumulator and signed Microsoft WPA Exporter11.7.395.48728. Exact ETL
+SHA256: `1862C0FDCF6D3F4D7CB7CF03D77195DFA6014E9AA449C108470664E90B98738E`.
+WPA profile explicitly uses **Max Inclusive Duration**, Type key, full trace;
+no symbols/network. Profile/tool/input hashes and original CSV retained privately.
+
+Original Nexalyt DPC725.1µs vs WPA213.5µs was a real decoder-boundary defect:
+one DPC completion has InitialTimeQPC=0, end relative time=.7251ms. TraceEvent
+maps absent QPC to relative zero, yielding time since trace start as duration.
+It is not a threaded-DPC or CPU-frequency correction. The collector now validates
+that the first8-byte initial QPC is positive before duration aggregation, for all
+DPC/TimerDPC/ThreadedDPC and ISR50/67 subscriptions. Existing negative/nonfinite
+elapsed guards remain. The rejected event still increments InvalidEvents and
+prevents Complete; no timing is scaled or substituted and no ISR class is dropped.
+
+Replaying the same original ETL through the corrected production accumulator:
+DPC22,766 / ISR15,061; **DPC213.5µs / ISR100.3µs**, agreeing with WPA within
+floating point precision (<.000001µs). InvalidEvents=1,Complete=false,EventsLost=0.
+This qualifies valid inclusive peak decoding for this trace, not all ETW/driver
+platforms or interrupt-to-process latency. Fixture covers zero/negative/truncated
+initial QPC and incomplete-report disclosure. Native source repin exact diff reviewed;
+no binding/session/privilege/resource/cleanup change. WPA's `Interrupt` row alias
+is now accepted only under an explicitly MAX inclusive header; ambiguous bare
+`Inclusive Duration` remains rejected to avoid comparing SUM as MAX.
+
+The initial capture probe failed after writing ETL when creating its realtime JSON
+(FileNotFoundException); original failure retained, not reported as a successful
+live/replay comparison. Separate offline replay and WPA export both exited0, no
+force. WPA exporter emitted catalog/host warnings but produced the retained CSV;
+not described as warning-free. Exact named ETW query reports no session remaining.
+Raw ETL stays in a new account-private local directory; it can contain paths/kernel
+metadata and is never included in Git, report exports, or Gemini automatically.
+
+LatencyMon prior owner-supplied reports remain independent-window evidence; no new
+same-window LatencyMon equivalence or driver-wide calibration is claimed. The
+same-ETL WPA comparison resolves this concrete defect without BIOS/driver changes.
+High RAM/long disk stress still refuses missing thermal authority. Full VRAM,
+long endurance, forced parent loss, multi-machine/DPI and LatencyMon synchronization
+remain qualification work, not silently counted as passed. Do not call the expanded
+maximum-stress/benchmark objective100% complete or certify hardware stable from a
+short successful test.
+
+References: [Microsoft DPC event](https://learn.microsoft.com/windows/win32/etw/dpc),
+[TraceEvent DPC decoding](https://github.com/microsoft/perfview/blob/main/src/TraceEvent/Parsers/KernelTraceEventParser.cs),
+[Microsoft CPU analysis/inclusive duration](https://learn.microsoft.com/windows-hardware/test/wpt/cpu-analysis),
+[WPA Exporter](https://learn.microsoft.com/windows-hardware/test/wpt/exporter).
+
+Evidence: `artifacts/diagnostics-qualification-20261211-01/` (local,ignored), including
+original failed capture, original/corrected replay, WPA input/profile hashes and
+hardware report verification. No public release/push.
+
+Follow-up verification: focused45/45 and full safe Release1805/1805 passed,0failed/
+0skipped,build0warnings/errors;27packaging regressions passed. One initial fixture
+compile error (missing Plan factory in another test class) corrected; original build
+log retained. Ordinary source tests never run actual stress/native collectors.

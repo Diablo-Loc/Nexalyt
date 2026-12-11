@@ -19,6 +19,15 @@ public sealed class DiagnosticsDepthTests
             [new("Device", "Fixture device", "Attention", "code10", "Observed, not cause", "Compare logs", "Repeat normally", now, "supplied")], [new("cpu.utilization", "%", 20, now, "fixture")], "Supplied, never hardware qualification");
     }
     [TestMethod]
+    public void DiskConfirmationDescribesOnePassNotHeatLoadDuration()
+    {
+        var text = HardwareDiagnosticsWindow.Confirmation(new(HardwareComponent.Disk, 120, 10, 1, 16, 16, "C:\\", 0, null));
+        Assert.Contains("một lượt", text); Assert.Contains("16 MiB", text); Assert.DoesNotContain("tải mục tiêu", text);
+        var reference = DiagnosticReferences.Wpa("Type,Max Inclusive Duration (ms)\nDPC,0.2135\nInterrupt,0.1003\n");
+        Assert.AreEqual(100.3, reference.HighestIsrUs, .000001);
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticReferences.Wpa("Type,Inclusive Duration (ms)\nDPC,1\nInterrupt,2"));
+    }
+    [TestMethod]
     public void ReportRoundtripPreservesScopesWithoutGrantingMeasurementOrRepair()
     {
         var report = Report(); var reopened = DiagnosticsReports.Decode(DiagnosticsReports.Encode(report));

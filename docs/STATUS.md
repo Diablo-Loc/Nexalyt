@@ -1,5 +1,24 @@
 # Nexalyt status
 
+## Chẩn đoán Windows — qualification follow-up · 2026-12-11
+
+Installed rc.44/source7dbedeb actual CPU10s/10%/1thread,RAM16MiB10s,disk16MiB
+new-file readback all Completed,0mismatches; RAM stop while active Cancelled,
+cleanup confirmed/no forced worker stop. Saved report checksum verified. UI normal
+exit0,no helpers remaining. Workloads unchanged by follow-up UI fixes.
+
+Same private ETL with Microsoft WPA Exporter identified an absent InitialTimeQPC=0
+DPC incorrectly decoded as time since trace start. Corrected valid peaks213.5µsDPC/
+100.3µsISR agree with WPA; rejected event retained as InvalidEvents=1,Complete=false.
+No scale/drop-class/BIOS correction. Original failed realtime probe retained;
+comparison is offline same-ETL, not a successful live/replay parity claim.
+High RAM/disk thermal,fullVRAM/endurance and synchronized LatencyMon remain open.
+See [qualification and boundaries](DIAGNOSTICS-DEPTH.md) for exact scope and evidence.
+Focused45/45 and full safe Release1805/1805 passed,0failed/0skipped;
+27packaging checks,build0warnings/errors.
+No real-data deletion,Windows changes,high-load trial,Google send or public release.
+
+
 ## Chẩn đoán Windows mở rộng — integrated review candidate · 2026-12-11
 
 Integrated evidence/report and guarded hardware-test implementation is available in

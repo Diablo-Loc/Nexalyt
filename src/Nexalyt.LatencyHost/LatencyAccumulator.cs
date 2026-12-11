@@ -72,6 +72,14 @@ internal sealed class LatencyAccumulator
     }
     internal void ThreadStart(int thread, int pid) { if (thread > 0 && pid > 0 && (_threads.ContainsKey(thread) || Space(_threads.Count))) { _threads[thread] = pid; } }
     internal void ThreadStop(int thread) => _threads.Remove(thread);
+    // ETW completion records can have an absent initial QPC (zero). TraceEvent
+    // converts it to relative zero, creating a false duration since trace start.
+    // Keep the event/invalid count, but never use that fabricated interval in peaks.
+    internal bool InterruptStart(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length >= sizeof(long) && System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(payload) > 0) { return true; }
+        _invalid++; return false;
+    }
     internal void IsrEvent(int opcode, int version, int returned, int cpu, ulong routine, double milliseconds)
     {
         if (opcode is not (50 or 67) || version is < 0 or > 255 || returned is < 0 or > 255 || cpu is < 0 or >= 4096 || !double.IsFinite(milliseconds) || milliseconds is < 0 or > 35000)

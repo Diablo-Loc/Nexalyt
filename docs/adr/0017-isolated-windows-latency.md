@@ -348,3 +348,14 @@ ETW measurement definitions and uncertainty remain; no event class is removed or
 scaled to force LatencyMon agreement. New System32 imports are confined to the
 owned D3D workload; fixed CIM child remains ordinary-user. Native source revisions
 and original failed read receipts are preserved in the private depth audit.
+
+## 11Dec2026 actual initial-QPC validation follow-up
+
+Same-ETL Microsoft WPA comparison found one DPC completion with initial QPC0;
+TraceEvent produced elapsed time since trace start. Validate positive first8-byte
+QPC before decoding duration for all existing DPC and ISR subscriptions; count
+invalid record,retain incomplete status,no timing normalization. No API/dependency,
+privilege,session ownership,guard or stop/drain changes. NativeBoundary canonical
+source pin changed only after this exact diff review; local old/new hash receipt
+in diagnostics-qualification-20261211-01/interrupt-start-review.json. See
+[actual comparison and limits](../DIAGNOSTICS-DEPTH.md).

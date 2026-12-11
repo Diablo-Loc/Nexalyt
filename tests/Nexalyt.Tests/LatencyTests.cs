@@ -22,6 +22,23 @@ public sealed class LatencyTests
     private static void Feed(LatencyAccumulator value, Action action) { value.EventTime(0); Assert.IsTrue(value.AcceptEvent()); action(); }
 
     [TestMethod]
+    public void AbsentInitialQpcCannotBecomeDurationSinceTraceStart()
+    {
+        var a = new LatencyAccumulator(); var payload = new byte[8];
+        a.EventTime(.0007251); Assert.IsTrue(a.AcceptEvent());
+        if (a.InterruptStart(payload)) { a.Interrupt(true, 15, 1, .7251); }
+        BinaryPrimitives.WriteInt64LittleEndian(payload, -1); Assert.IsFalse(a.InterruptStart(payload));
+        Assert.IsFalse(a.InterruptStart(new byte[7]));
+        BinaryPrimitives.WriteInt64LittleEndian(payload, 481141601978); Assert.IsTrue(a.InterruptStart(payload));
+        Feed(a, () => a.Interrupt(true, 7, 1, .2135));
+        Feed(a, () => a.IsrEvent(50, 2, 1, 0, 1, .1003));
+        var report = a.Build(Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 0, true);
+        LatencyProtocol.Validate(report, Nonce);
+        Assert.AreEqual(213.5, report.HighestDpcUs, .000001); Assert.AreEqual(100.3, report.HighestIsrUs, .000001);
+        Assert.AreEqual(1L, report.DpcCount); Assert.AreEqual(3L, report.InvalidEvents);
+        Assert.IsFalse(report.Complete, "Excluded invalid data must remain disclosed, never a complete measurement.");
+    }
+    [TestMethod]
     public void DpcIsrConvertMillisecondsAndResolveOnlyKnownKernelRanges()
     {
         var value = new LatencyAccumulator();
