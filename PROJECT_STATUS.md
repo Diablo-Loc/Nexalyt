@@ -3,7 +3,11 @@
 ## Chẩn đoán Windows mở rộng — integrated review candidate · 2026-12-11
 
 Integrated evidence/report and guarded hardware-test implementation is available in
-local rc.44, not publicly released. See [coverage and limits](docs/DIAGNOSTICS-DEPTH.md).
+local rc.44, not publicly released.
+Final installed source7dbedebbf1656259b0b47249f9e5cef0b4e1fe1f verified11Dec2026:
+531/531manifest entries match,0installed processes remaining,protected backup retained.
+No fresh UI/load trial after the narrow report/projection correction; earlier actual
+GPU/UI evidence belongs to source91729d4 and is not restamped as final-build proof. See [coverage and limits](docs/DIAGNOSTICS-DEPTH.md).
 Final full safe Release gate1802/1802 passed,0failed/0skipped;27packaging
 regressions passed. Final imported-report update fix then passed64/64 related
 Diagnostics/hardware/CounterPanel tests; Release build0warnings/errors.

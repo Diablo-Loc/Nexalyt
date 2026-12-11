@@ -239,3 +239,14 @@ Hardware findings now refresh Local Diagnosis. This last narrow model change pas
 64/64 Diagnostics/hardware/CounterPanel related tests,0failed/skipped, Release
 build0warnings/errors. No additional native API, actual source activation or new
 workload algorithm; do not misreport64as a second full suite.
+
+## Installed handover · 2026-12-11
+
+Local1.0.1-rc.44 source7dbedebbf1656259b0b47249f9e5cef0b4e1fe1f installed
+through fixed hashed update plan, protected backup retained.531/531manifest entries
+match,0installed processes at postflight. No public push/release, Google send or
+Windows setting change. Final report/projection corrections were build/fixture
+verified; no additional native UI/stress trial after them. Earlier actual GPU/UI
+case belongs to source91729d4; its recorded evidence is preserved unchanged rather
+than presented as a new final-build qualification. Final receipt:
+artifacts/diagnostics-installed-rc44-final-20261211/installed-verification.json.
