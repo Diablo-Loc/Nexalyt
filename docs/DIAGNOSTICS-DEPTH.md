@@ -543,3 +543,20 @@ Fixed work keeps comparisons meaningful; report engine4 is separated from1–3.
 No new RC number for this follow-up. Focused22/22and503-file source review pass;
 1810/1810safe suite and27packaging passed before this final fixed-chain correction.
 Actual engine4 GPU,manual CPU observation,direct-I/O and stop/close still pending.
+
+
+### Stable live presentation follow-up
+
+Owner-assisted Yes without further automation input still stopped CPU after5.82s
+at retained81C (actual2,659,926,016values,0errors; private~25.5MiB; worker mean67.2
+percent including startup/cleanup). Saved separate report
+Nexalyt-rc47-cpu-manual-f720-20261211.nxdiag. Thus avoiding one automated click alone
+is not a fix. Source collection ended under ordinary guard; no falseCompleted.
+
+Hardware window now keeps one mutable live data row and a retained drawing element,
+not a growing automation peer tree or cleared/recreated Canvas children every point.
+All real points still sampled/guarded1s,stored up to256with existing partial rules;
+full virtualized table published after worker exit. Numeric cells remain accessible,
+no UIA disable,global client disconnect or Resource Guard exception. Rendering redraws
+geometry without adding/removing framework children. No new engine/native call/source.
+Focused22/22/build clean after this presentation fix. Actual final verification pending.

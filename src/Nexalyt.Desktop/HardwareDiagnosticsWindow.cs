@@ -1,5 +1,7 @@
 using System.IO;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -21,23 +23,27 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     private readonly ComboBox _disk = new() { ItemsSource = new[] { 16, 64, 256, 512, 1024, 2048, 4096 }, SelectedIndex = 0 };
     private readonly ComboBox _volume = new();
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 12, 0, 10) };
-    private readonly Canvas _plot = new() { Height = 140, ClipToBounds = true, Background = new SolidColorBrush(Color.FromRgb(13, 29, 43)) };
+    private readonly HardwarePlot _plot;
     private readonly DataGrid _samples = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, EnableRowVirtualization = true, RowHeight = 32 };
     private readonly Button _start = new() { Content = "Bắt đầu kiểm tra", Padding = new Thickness(14, 9, 14, 9) };
     private readonly Button _stop = new() { Content = "Dừng khẩn cấp", IsEnabled = false, Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(10, 0, 0, 0), Foreground = Brushes.Salmon };
     private readonly Dictionary<ComboBox, FrameworkElement> _optionGroups = [];
-    private readonly ObservableCollection<HardwareTestPoint> _points = [];
+    private readonly List<HardwareTestPoint> _points = [];
+    private readonly ObservableCollection<PointDisplay> _displayRows = [];
+    private readonly PointDisplay _livePoint = new();
+    private string _plotCaption = "Nhiệt độ thực · thang 0–100°C · trước / trong / sau";
     private CancellationTokenSource? _cancel;
     private bool _closeRequested;
     internal HardwareDiagnosticsWindow(MainViewModel sources, DiagnosticsViewModel model, Func<Func<Task>, Task> run, IReadOnlyList<string>? volumes = null)
     {
         _sources = sources; _model = model; _run = run;
+        _plot = new HardwarePlot(() => _points, () => _plotCaption) { Height = 140, ClipToBounds = true };
         _volume.ItemsSource = volumes ?? DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed).Select(d => d.Name).ToArray(); _volume.SelectedIndex = 0;
         Title = "Nexalyt · Kiểm tra phần cứng"; Width = 900; Height = 660; MinWidth = 560; MinHeight = 420; MaxHeight = SystemParameters.WorkArea.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = new SolidColorBrush(Color.FromRgb(10, 19, 31)); Foreground = Brushes.AliceBlue; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
         DiagnosticsDialogTheme.Apply(this);
         _samples.Style = (Style)FindResource("Nexalyt.Table");
-        _samples.ItemsSource = _points;
+        _samples.ItemsSource = _displayRows;
         ScrollViewer.SetCanContentScroll(_samples, true);
         VirtualizingPanel.SetVirtualizationMode(_samples, VirtualizationMode.Recycling);
         var root = new Grid { MinHeight = 460 };
@@ -52,13 +58,13 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         Option("Thành phần", _component); Option("Thời gian (giây)", _duration); Option("Tải mục tiêu (%)", _load); Option("Luồng CPU", _threads); Option("RAM thử (MiB)", _memory); Option("Ghi thử tối đa (MiB)", _disk); Option("Ổ thử", _volume); Option("Bài GPU", _gpuMode); Option("VRAM (MiB)", _vram); options.Children.Add(_benchmark);
         Grid.SetRow(_status, 2); root.Children.Add(_status); Grid.SetRow(_plot, 3); root.Children.Add(_plot);
         foreach (var column in new[] { ("Giây", "Seconds"), ("Pha", "Stage"), ("Nhiệt °C", "TemperatureC"), ("VRAM °C", "MemoryTemperatureC"), ("Tải thực %", "UtilizationPercent"), ("Công suất W", "PowerW"), ("Xung MHz", "ClockMhz"), ("Đã kiểm", "VerifiedUnits"), ("Sai khác", "Errors") })
-        { _samples.Columns.Add(new DataGridTextColumn { Header = column.Item1, Binding = new System.Windows.Data.Binding(column.Item2) { StringFormat = column.Item2 is "Stage" ? null : column.Item2 is "Errors" or "VerifiedUnits" ? "{0:N0}" : "{0:N1}", TargetNullValue = "—" }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 70 }); }
+        { _samples.Columns.Add(new DataGridTextColumn { Header = column.Item1, Binding = new System.Windows.Data.Binding("Point." + column.Item2) { StringFormat = column.Item2 is "Stage" ? null : column.Item2 is "Errors" or "VerifiedUnits" ? "{0:N0}" : "{0:N1}", TargetNullValue = "—" }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 70 }); }
         Grid.SetRow(_samples, 4); root.Children.Add(_samples);
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; DockPanel.SetDock(actions, Dock.Bottom); surface.Children.Insert(0, actions); actions.Children.Add(_start);
         _stop.Click += (_, _) => RequestStop(); actions.Children.Add(_stop);
         _start.Click += async (_, _) => await StartAsync(options);
         _component.SelectionChanged += (_, _) => Describe(); _gpuMode.SelectionChanged += (_, _) => Describe(); _benchmark.Click += (_, _) => Describe();
-        _plot.SizeChanged += (_, _) => Plot();
+        _plot.SizeChanged += (_, _) => _plot.InvalidateVisual();
         Closing += (_, e) => { if (_cancel is not null) { e.Cancel = true; _closeRequested = true; RequestStop(); } };
         Describe();
     }
@@ -66,9 +72,10 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     internal void RequestStop() { _cancel?.Cancel(); if (_cancel is not null) { _status.Text = "Đang dừng workload và xác nhận tiến trình thử đã thoát…"; } }
     private void Describe()
     {
-        _points.Clear(); _plot.Children.Clear();
+        _points.Clear(); _displayRows.Clear(); _plot.InvalidateVisual();
         var component = (HardwareComponent)_component.SelectedIndex;
         var cpuStop = HardwareSafety.CpuStop(_sources.HardwareTelemetryFor(component));
+        _plotCaption = component == HardwareComponent.Ram ? "Nhiệt DIMM lớn nhất nếu đủ nguồn; nếu không: CPU guard · thang 0–100°C" : component == HardwareComponent.Disk ? "Nhiệt ổ đĩa được giữ trong kết quả benchmark I/O trực tiếp" : "Nhiệt độ thực · thang 0–100°C · trước / trong / sau";
         _gpuMode.IsEnabled = component == HardwareComponent.Gpu; _vram.IsEnabled = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 1; _benchmark.IsEnabled = component == HardwareComponent.Disk;
         _duration.IsEnabled = component != HardwareComponent.Disk; _load.IsEnabled = component != HardwareComponent.Disk;
         _threads.IsEnabled = component == HardwareComponent.Cpu; _memory.IsEnabled = component == HardwareComponent.Ram; _disk.IsEnabled = _volume.IsEnabled = component == HardwareComponent.Disk;
@@ -100,31 +107,53 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         var refusal = HardwareSafety.Check(plan, _sources.HardwareTelemetryFor(component), DateTimeOffset.UtcNow, false);
         if (refusal is not null) { _status.Text = refusal + " Bật Live/cảm biến hợp lệ trong Hardware Monitor rồi kiểm tra lại; không tự bỏ guard."; return; }
         if (ProductMessage.Show(this, Confirmation(plan), plan.HighLoad ? "Xác nhận tải cao có chủ đích" : "Xác nhận kiểm tra phần cứng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
-        _cancel = new(); _start.IsEnabled = false; _stop.IsEnabled = true; options.IsEnabled = false; _points.Clear(); _plot.Children.Clear();
+        _cancel = new(); _start.IsEnabled = false; _stop.IsEnabled = true; options.IsEnabled = false; _points.Clear(); _livePoint.Update(null); _displayRows.Clear(); _displayRows.Add(_livePoint); _plot.InvalidateVisual();
         try
         {
             await _run(async () =>
             {
                 var result = await HardwareTestSession.RunAsync(plan, () => _sources.HardwareTelemetryFor(component), point =>
-                { if (_points.Count >= 256) { _points.RemoveAt(1); } _points.Add(point); Plot(); _status.Text = $"{component} · {point.Seconds:N1}s · {point.VerifiedUnits:N0} đã kiểm · {point.Errors:N0} sai khác · nguồn {_sources.HardwareTelemetryFor(component).Source}"; }, text => _status.Text = text, _cancel.Token);
+                { if (_points.Count >= 256) { _points.RemoveAt(1); } _points.Add(point); _livePoint.Update(point); _plot.InvalidateVisual(); _status.Text = $"{component} · {point.Seconds:N1}s · {point.VerifiedUnits:N0} đã kiểm · {point.Errors:N0} sai khác · nguồn {_sources.HardwareTelemetryFor(component).Source}"; }, text => _status.Text = text, _cancel.Token);
                 _model.RecordHardware(result); _status.Text = result.Summary + " Lưu/so lại trong Chẩn đoán sâu → Lưu báo cáo.";
             });
         }
         catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException)
         { _status.Text = "Bài thử chưa hoàn tất: " + e.Message + ". Không coi là phần cứng đạt/không đạt khi chưa đủ bằng chứng."; }
-        finally { _cancel.Dispose(); _cancel = null; _start.IsEnabled = true; _stop.IsEnabled = false; options.IsEnabled = true; if (_closeRequested) { Close(); } }
+        finally { _displayRows.Clear(); foreach (var point in _points) { var row = new PointDisplay(); row.Update(point); _displayRows.Add(row); } _cancel.Dispose(); _cancel = null; _start.IsEnabled = true; _stop.IsEnabled = false; options.IsEnabled = true; if (_closeRequested) { Close(); } }
     }
-    private void Plot()
+    // Keep one live row/canvas while loading. A growing/recreated visual tree
+    // makes automation clients repeatedly enumerate every peer under CPU load.
+    // All real points stay in memory and the complete table is published on exit.
+    private sealed class PointDisplay : INotifyPropertyChanged
     {
-        _plot.Children.Clear(); if (_points.Count < 2 || _plot.ActualWidth <= 0) { return; }
-        var end = Math.Max(1, _points[^1].Seconds); System.Windows.Shapes.Polyline? line = null; double? previous = null; string? previousSource = null;
-        foreach (var p in _points)
+        public HardwareTestPoint? Point { get; private set; }
+        internal void Update(HardwareTestPoint? point) { Point = point; PropertyChanged?.Invoke(this, new(nameof(Point))); }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+    private sealed class HardwarePlot(Func<IReadOnlyList<HardwareTestPoint>> read, Func<string> caption) : FrameworkElement
+    {
+        protected override void OnRender(DrawingContext drawing)
         {
-            if (p.TemperatureC is not { } value) { line = null; previous = null; continue; }
-            if (line is null || previousSource != p.TemperatureSource || previous is { } second && p.Seconds - second > 2.5)
-            { line = new System.Windows.Shapes.Polyline { Stroke = Brushes.MediumTurquoise, StrokeThickness = 2 }; _plot.Children.Add(line); }
-            line.Points.Add(new Point(p.Seconds / end * _plot.ActualWidth, 135 - Math.Clamp(value, 0, 100) / 100 * 130)); previous = p.Seconds; previousSource = p.TemperatureSource;
+            base.OnRender(drawing);
+            drawing.DrawRectangle(new SolidColorBrush(Color.FromRgb(13, 29, 43)), null, new Rect(RenderSize));
+            var points = read();
+            var end = points.Count == 0 ? 1 : Math.Max(1, points[^1].Seconds);
+            var geometry = new StreamGeometry();
+            using (var context = geometry.Open())
+            {
+                double? previous = null; string? source = null;
+                foreach (var p in points)
+                {
+                    if (p.TemperatureC is not { } value) { previous = null; continue; }
+                    var at = new Point(p.Seconds / end * ActualWidth, 135 - Math.Clamp(value, 0, 100) / 100 * 130);
+                    if (previous is null || source != p.TemperatureSource || p.Seconds - previous > 2.5) { context.BeginFigure(at, false, false); }
+                    else { context.LineTo(at, true, false); }
+                    previous = p.Seconds; source = p.TemperatureSource;
+                }
+            }
+            geometry.Freeze(); drawing.DrawGeometry(null, new Pen(Brushes.MediumTurquoise, 2), geometry);
+            drawing.DrawText(new FormattedText(caption(), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                new Typeface("Segoe UI"), 11, Brushes.LightSteelBlue, VisualTreeHelper.GetDpi(this).PixelsPerDip), new Point(8, 8));
         }
- _plot.Children.Add(new TextBlock { Text = _component.SelectedIndex == (int)HardwareComponent.Ram ? "Nhiệt DIMM lớn nhất nếu đủ nguồn; nếu không: CPU guard · thang0–100°C" : _component.SelectedIndex == (int)HardwareComponent.Disk ? "Chưa có nhiệt độ ổ đĩa ánh xạ theo thời gian" : "Nhiệt độ thực · thang0–100°C · trước / trong / sau", Foreground = Brushes.LightSteelBlue, FontSize = 11, Margin = new Thickness(8) });
     }
 }
