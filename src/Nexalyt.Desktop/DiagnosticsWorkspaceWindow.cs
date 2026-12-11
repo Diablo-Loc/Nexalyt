@@ -18,8 +18,10 @@ internal sealed class DiagnosticsWorkspaceWindow : Window
         _model = model; _run = run; Title = "Nexalyt · Chẩn đoán sâu"; Width = 960; Height = 700; MinWidth = 540; MinHeight = 400;
         MaxHeight = SystemParameters.WorkArea.Height; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = new SolidColorBrush(Color.FromRgb(10, 19, 31)); Foreground = Brushes.AliceBlue; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
-        var root = new Grid { Margin = new Thickness(20), MinHeight = 540 };
-        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        DiagnosticsDialogTheme.Apply(this);
+        _list.Style = (Style)FindResource("Nexalyt.Table");
+        var root = new Grid { MinHeight = 540 };
+        Content = new ScrollViewer { Margin = new Thickness(20), Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         root.SetBinding(HeightProperty, new System.Windows.Data.Binding("ViewportHeight") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ScrollViewer), 1) });
         foreach (var height in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(160), GridLength.Auto }) { root.RowDefinitions.Add(new RowDefinition { Height = height }); }
         root.Children.Add(new TextBlock { Text = "Chẩn đoán sâu", FontSize = 23, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
@@ -75,5 +77,17 @@ internal sealed class DiagnosticsWorkspaceWindow : Window
         var report = _model.Snapshot();
         _list.ItemsSource = report.Checks.Concat((report.Logs?.Events ?? []).GroupBy(e => (e.Channel, e.Provider, e.Id)).Select(g => new DiagnosticCheck("Nhật ký", g.Key.Provider + " / " + g.Key.Id, "Observed", $"{g.Count()} bản ghi, gần nhất {g.Max(e => e.At).ToLocalTime():dd/MM HH:mm:ss}. " + string.Join("; ", g.Take(3).Select(e => e.Details)), "Sự kiện đã ghi nhận, chưa xác nhận nguyên nhân", "Xem nhóm phát hiện trong trang Tổng quan.", "Đối chiếu cùng thời điểm với triệu chứng.", report.CreatedUtc, g.Key.Channel))).ToArray();
         if (_list.Items.Count > 0) { _list.SelectedIndex = 0; }
+    }
+}
+
+// Share the product's existing templates instead of platform-white default controls.
+internal static class DiagnosticsDialogTheme
+{
+    internal static void Apply(Window window)
+    {
+        window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Nexalyt;component/Themes/Dashboard.xaml", UriKind.Relative) });
+        window.Resources[typeof(Button)] = window.FindResource("Nexalyt.ActionButton");
+        window.Resources[typeof(ComboBox)] = window.FindResource("Nexalyt.MetricSelector");
+        window.Loaded += (_, _) => { if (window.Owner is { } owner) { window.Resources.MergedDictionaries[0] = owner.Resources; } };
     }
 }

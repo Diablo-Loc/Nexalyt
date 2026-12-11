@@ -121,10 +121,17 @@ public sealed class DiagnosticsDepthTests
         {
             foreach (System.Windows.Window window in new System.Windows.Window[] { deep, hardware })
             {
-                var scroll = (System.Windows.Controls.ScrollViewer)window.Content;
-                scroll.Measure(new System.Windows.Size(540, 360)); scroll.Arrange(new System.Windows.Rect(0, 0, 540, 360)); scroll.UpdateLayout();
-                Assert.IsTrue(double.IsFinite(scroll.ExtentHeight)); Assert.IsTrue(scroll.ExtentHeight >= 540);
+                var surface = (System.Windows.FrameworkElement)window.Content;
+                var scroll = surface as System.Windows.Controls.ScrollViewer ?? ((System.Windows.Controls.DockPanel)surface).Children.OfType<System.Windows.Controls.ScrollViewer>().Single();
+                surface.Measure(new System.Windows.Size(540, 360)); surface.Arrange(new System.Windows.Rect(0, 0, 540, 360)); surface.UpdateLayout();
+                Assert.IsTrue(double.IsFinite(scroll.ExtentHeight)); Assert.IsTrue(scroll.ExtentHeight > scroll.ViewportHeight);
                 Assert.IsTrue(scroll.ViewportHeight <= 360); Assert.IsTrue(model.CanRead);
+                Assert.IsInstanceOfType<System.Windows.Style>(window.FindResource("Nexalyt.Table"));
+                surface.Measure(new System.Windows.Size(860, 620)); surface.Arrange(new System.Windows.Rect(0, 0, 860, 620)); surface.UpdateLayout();
+                if (surface is System.Windows.Controls.DockPanel dock) { var footer = dock.Children.OfType<System.Windows.Controls.WrapPanel>().Single(); var position = footer.TransformToAncestor(dock).Transform(new System.Windows.Point()); Assert.IsTrue(position.Y + footer.ActualHeight <= dock.ActualHeight + 1, "Emergency stop footer must always stay visible."); }
+                Assert.IsTrue(scroll.ExtentHeight <= scroll.ViewportHeight + 1, "Normal viewport must fit the footer; only small windows should need scrolling.");
+                var table = ((System.Windows.Controls.Grid)scroll.Content).Children.OfType<System.Windows.Controls.DataGrid>().Single();
+                Assert.IsNotNull(table.Style, "Product table theme must be explicit in an owned window.");
             }
             Assert.AreEqual(0, model.DeepChecks.Count); Assert.IsNull(model.Snapshot().Latency);
         }

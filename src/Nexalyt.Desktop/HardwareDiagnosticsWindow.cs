@@ -9,7 +9,7 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     private readonly MainViewModel _sources;
     private readonly DiagnosticsViewModel _model;
     private readonly Func<Func<Task>, Task> _run;
-    private readonly ComboBox _component = new() { ItemsSource = Enum.GetValues<HardwareComponent>(), SelectedIndex = 0 };
+    private readonly ComboBox _component = new() { ItemsSource = new[] { "CPU", "RAM", "GPU", "Ổ đĩa" }, SelectedIndex = 0 };
     private readonly ComboBox _duration = new() { ItemsSource = new[] { 10, 30, 120, 300, 900, 1800 }, SelectedIndex = 0 };
     private readonly ComboBox _load = new() { ItemsSource = new[] { 10, 25, 50, 75, 100 }, SelectedIndex = 0 };
     private readonly ComboBox _threads = new() { ItemsSource = Enumerable.Range(1, Math.Min(Environment.ProcessorCount, 256)).ToArray(), SelectedIndex = 0 };
@@ -29,8 +29,11 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         _volume.ItemsSource = volumes ?? DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed).Select(d => d.Name).ToArray(); _volume.SelectedIndex = 0;
         Title = "Nexalyt · Kiểm tra phần cứng"; Width = 900; Height = 660; MinWidth = 560; MinHeight = 420; MaxHeight = SystemParameters.WorkArea.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = new SolidColorBrush(Color.FromRgb(10, 19, 31)); Foreground = Brushes.AliceBlue; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
-        var root = new Grid { Margin = new Thickness(20), MinHeight = 540 };
-        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        DiagnosticsDialogTheme.Apply(this);
+        _samples.Style = (Style)FindResource("Nexalyt.Table");
+        var root = new Grid { MinHeight = 460 };
+        var surface = new DockPanel { Margin = new Thickness(20) }; Content = surface;
+        var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }; surface.Children.Add(scroll);
         root.SetBinding(HeightProperty, new System.Windows.Data.Binding("ViewportHeight") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ScrollViewer), 1) });
         foreach (var size in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) { root.RowDefinitions.Add(new RowDefinition { Height = size }); }
         root.Children.Add(new TextBlock { Text = "Kiểm tra phần cứng", FontSize = 23, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
@@ -42,8 +45,8 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         foreach (var column in new[] { ("Giây", "Seconds"), ("Pha", "Stage"), ("Nhiệt °C", "TemperatureC"), ("Tải thực %", "UtilizationPercent"), ("Công suất W", "PowerW"), ("Xung MHz", "ClockMhz"), ("Đã kiểm", "VerifiedUnits"), ("Sai khác", "Errors") })
         { _samples.Columns.Add(new DataGridTextColumn { Header = column.Item1, Binding = new System.Windows.Data.Binding(column.Item2) { StringFormat = column.Item2 is "Stage" ? null : column.Item2 is "Errors" or "VerifiedUnits" ? "{0:N0}" : "{0:N1}", TargetNullValue = "—" }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 70 }); }
         Grid.SetRow(_samples, 4); root.Children.Add(_samples);
-        var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; Grid.SetRow(actions, 5); root.Children.Add(actions); actions.Children.Add(_start);
-        var stop = new Button { Content = "Dừng khẩn cấp", Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(10, 0, 0, 0), Foreground = Brushes.DarkRed }; stop.Click += (_, _) => RequestStop(); actions.Children.Add(stop);
+        var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; DockPanel.SetDock(actions, Dock.Bottom); surface.Children.Insert(0, actions); actions.Children.Add(_start);
+        var stop = new Button { Content = "Dừng khẩn cấp", Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(10, 0, 0, 0), Foreground = Brushes.Salmon }; stop.Click += (_, _) => RequestStop(); actions.Children.Add(stop);
         _start.Click += async (_, _) => await StartAsync(options);
         _component.SelectionChanged += (_, _) => Describe();
         _plot.SizeChanged += (_, _) => Plot();
@@ -54,7 +57,7 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     internal void RequestStop() { _cancel?.Cancel(); if (_cancel is not null) { _status.Text = "Đang dừng workload và xác nhận tiến trình thử đã thoát…"; } }
     private void Describe()
     {
-        var component = (HardwareComponent)_component.SelectedItem;
+        var component = (HardwareComponent)_component.SelectedIndex;
         _duration.IsEnabled = component != HardwareComponent.Disk; _load.IsEnabled = component != HardwareComponent.Disk;
         _threads.IsEnabled = component == HardwareComponent.Cpu; _memory.IsEnabled = component == HardwareComponent.Ram; _disk.IsEnabled = _volume.IsEnabled = component == HardwareComponent.Disk;
         _status.Text = component switch
@@ -68,7 +71,7 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     private async Task StartAsync(Panel options)
     {
         if (_cancel is not null || !_model.CanRead) { return; }
-        var component = (HardwareComponent)_component.SelectedItem;
+        var component = (HardwareComponent)_component.SelectedIndex;
         var plan = new HardwareTestPlan(component, component == HardwareComponent.Disk ? 120 : (int)_duration.SelectedItem, component == HardwareComponent.Disk ? 10 : (int)_load.SelectedItem, component == HardwareComponent.Cpu ? (int)_threads.SelectedItem : 1,
             component == HardwareComponent.Ram ? (int)_memory.SelectedItem : 16, component == HardwareComponent.Disk ? (int)_disk.SelectedItem : 16, (string?)_volume.SelectedItem ?? "C:\\", 0, _sources.HardwareTelemetryFor(component).GpuLuid);
         var refusal = HardwareSafety.Check(plan, _sources.HardwareTelemetryFor(component), DateTimeOffset.UtcNow, false);

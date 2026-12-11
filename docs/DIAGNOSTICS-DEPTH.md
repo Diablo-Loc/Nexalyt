@@ -161,3 +161,16 @@ expecting a generic App constructor error: App now has a stricter exact source p
 Regression expectations and four additional hostile workload cases now assert that
 stronger rejection; no policy was weakened. Original logs are retained. This gate
 is not actual hardware/thermal/endurance/reference calibration evidence.
+
+## Installed dialog review
+
+The first rc44 installed UI trial reproduced two presentation defects before any
+workload ran: missing Dashboard resources caused white controls; adding root margin
+to a viewport-bound height clipped the footer. This receipt remains NeedsFix, not
+rewritten as PASS. The UI closed normally (held kernel exit0,169.80s observed), all
+owned installed helpers gone. Follow-up changes share the existing Dashboard theme,
+remove double-counted margins, pin hardware emergency controls outside scrolling,
+and retain accepted overview layout. Focused UI/diagnostic27/27 passed, including
+540×360small viewport,860×620normal fit and visible emergency footer. Backend/native
+workload code is unchanged from full1801/1801 gate. Reuse rc44 as one local integrated
+review candidate with a new source commit; preserve original package/trial evidence.
