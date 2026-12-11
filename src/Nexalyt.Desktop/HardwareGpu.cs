@@ -9,13 +9,14 @@ internal sealed class HardwareGpu : IDisposable
 {
     internal const int Elements = 262144;
     internal const int ComputeRounds = 8192;
+    internal const int ComputeDispatches = 512;
     internal const string Shader = """
         RWStructuredBuffer<uint> data : register(u0);
         cbuffer Test : register(b0) { uint seed; uint baseIndex; uint mode; uint rounds; }
         [numthreads(256,1,1)] void main(uint3 id : SV_DispatchThreadID) {
           uint x;
           if(mode==2) { x=((id.x+baseIndex)*2654435761u)^seed; }
-          else if(mode==1) { x=id.x^seed; [loop] for(uint j=0;j<rounds;j++) x=x*1664525u+1013904223u; }
+          else if(mode==1 || mode==3) { x=mode==3 ? data[id.x] : id.x^seed; [loop] for(uint j=0;j<rounds;j++) x=x*1664525u+1013904223u; }
           else { x=id.x^123; [unroll] for(uint j=0;j<32;j++) x=(x^(x>>13))*1664525u+1013904223u; }
           data[id.x]=x;
         }
@@ -45,6 +46,7 @@ internal sealed class HardwareGpu : IDisposable
     private nint _device, _context, _buffer, _staging, _shader, _view, _constant, _constantData;
     private readonly List<(nint Buffer, nint View)> _memory = [];
     private readonly bool _compute;
+    private readonly (uint A, uint B) _computeTransform;
     private readonly int _vramMiB;
     private readonly int _elements;
     private uint _seed = 1;
@@ -61,7 +63,7 @@ internal sealed class HardwareGpu : IDisposable
     {
         if (index is < 0 or > 15 || expected is null || !Environment.Is64BitProcess) { throw new IOException("GpuSelectionRequired"); }
         if (vramMiB is < 0 or > 4096 || vramMiB % 16 != 0) { throw new IOException("VramAllocationLimit"); }
-        _compute = compute; _vramMiB = vramMiB; _elements = vramMiB > 0 ? 16 * 1024 * 1024 / 4 : Elements;
+        _compute = compute; _computeTransform = compute && vramMiB == 0 ? Affine(ComputeRounds * ComputeDispatches) : default; _vramMiB = vramMiB; _elements = vramMiB > 0 ? 16 * 1024 * 1024 / 4 : Elements;
         nint factory = 0, adapter = 0, blob = 0, messages = 0;
         try
         {
@@ -138,10 +140,16 @@ internal sealed class HardwareGpu : IDisposable
         Method<Update>(_context, 48)(_context, _constant, 0, 0, _constantData, 0, 0);
         Method<SetViews>(_context, 68)(_context, 0, 1, ref view, 0);
         // Runtime-bounded loop prevents compile-time reduction of the constant LCG.
-        // More independent lanes and work between readbacks sustain compute load.
+        // More independent lanes and dependent dispatches amortize driver/readback gaps.
         // Each dispatch stays fixed; readback deadline/cancellation remain enforced.
-        for (var n = 0; n < (_compute && _vramMiB == 0 ? 16 : 1); n++)
-        { token.ThrowIfCancellationRequested(); Method<Dispatch>(_context, 41)(_context, (uint)_elements / 256, 1, 1); }
+        for (var n = 0; n < (_compute && _vramMiB == 0 ? ComputeDispatches : 1); n++)
+        {
+            token.ThrowIfCancellationRequested();
+            // Every subsequent dispatch consumes the preceding output. The CPU
+            // oracle verifies the whole chain, not512identical overwritten copies.
+            if (n == 1) { Marshal.WriteInt32(_constantData, 8, 3); Method<Update>(_context, 48)(_context, _constant, 0, 0, _constantData, 0, 0); }
+            Method<Dispatch>(_context, 41)(_context, (uint)_elements / 256, 1, 1);
+        }
     }
     private long VerifyBuffer(nint buffer, nint view, uint baseIndex, CancellationToken token)
     {
@@ -157,7 +165,7 @@ internal sealed class HardwareGpu : IDisposable
         }
         try
         {
-            long errors = 0; var affine = Affine(ComputeRounds);
+            long errors = 0; var affine = _computeTransform;
             for (var i = 0; i < _elements; i++)
             {
                 if ((i & 16383) == 0) { token.ThrowIfCancellationRequested(); }

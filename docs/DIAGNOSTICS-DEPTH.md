@@ -505,3 +505,41 @@ The committed direct-I/O routing fix is included. Report decoder accepts engines
 but comparisons require identical version and plan; no old evidence is relabelled.
 Focused21/21 passed. Final full gate, installed hashes and actual qualifications
 follow separately; this paragraph is implementation evidence, not a hardware PASS.
+
+
+### First integrated actual trial and CPU investigation
+
+Installed rc47/source4c722d2 verified531/531hashes. Saved report
+Documents/Codex/Nexalyt-rc47-integrated-first-20261211.nxdiag retains six actual
+results. RAM1GiB/4GiB25percent30s completed, full1073741824/4294967296byte
+coverage,18840813568/13136560128verified bytes,0mismatches,normal child cleanup.
+GPU25/50/100 completed but100percent duty only averaged36.43percent NVML
+utilization,peak43percent; not sufficient sustained maximum-load qualification.
+CPU20threads100percent reached100percent measured system load but stopped after
+5.785s when ordinary2percent Resource Guard stopped Live; latest retained82C.
+Observable grid correction alone did not fix that CPU qualification failure.
+All six child cleanups confirmed/no force. First combined UI inspection exceeded
+the600s development envelope while preserving/exporting failure evidence; do not
+claim that UI lifecycle trial passed the finite envelope.
+
+One separate WPR CPU trace: official system WPR,custom reduced80MiB memory buffers,
+60s,SampledProfile/Loader/ProcessThread and CLR runtime/rundown only. No change to
+sampling interval,Windows settings,services or drivers. Exact instance stopped
+normally; private trace93323264bytes,hashE56A5471AFEC2DFD09747F4C3BC869FA59CB54A5B2D901CF41A28E6874794702.
+Microsoft WPA sampledCPU export reports UI PID13368 24972.9643ms and intentional
+childPID25544 121082.8845ms,correctly separate. Same-ETL TraceEvent offline parser
+finds25236UI samples,391missing stacks;9994include UIAutomationCore. Two threads
+hold24138samples. During overload,UIA/dispatcher/COM stack paths dominate while
+render-thread samples are small. This identifies automation overhead as material;
+it does not yet establish ordinary/manual CPU-run behavior or excuse the guard.
+Initial invalid WPA export filters and the corrected aggregate export are retained.
+No symbol download,trace upload or extra product collector. WPR is no longer recording.
+
+Engine4 correction uses512fixed dependent8192round dispatches rather than16same
+output dispatches. First seeds; each subsequent dispatch reads previous UAV output.
+CPU oracle verifies all4194304rounds per lane.262144lanes/1MiB output,all reviewed
+native bindings unchanged,1.5s readback/thermal/watchdog/held-child cleanup retained.
+Fixed work keeps comparisons meaningful; report engine4 is separated from1–3.
+No new RC number for this follow-up. Focused22/22and503-file source review pass;
+1810/1810safe suite and27packaging passed before this final fixed-chain correction.
+Actual engine4 GPU,manual CPU observation,direct-I/O and stop/close still pending.

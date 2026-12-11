@@ -248,6 +248,19 @@ public sealed class HardwareDiagnosticsTests
         Assert.ThrowsExactly<OperationCanceledException>(() => HardwareWorkloads.VerifyRam(words, 4194304, 7, new CancellationToken(true)));
     }
     [TestMethod]
+    public void GpuOracleVerifiesEveryDependentDispatchRatherThanOnlyLastCopy()
+    {
+        var single = HardwareGpu.Affine(HardwareGpu.ComputeRounds);
+        var whole = HardwareGpu.Affine(HardwareGpu.ComputeRounds * HardwareGpu.ComputeDispatches);
+        foreach (var seed in new uint[] { 0, 1, 17, uint.MaxValue })
+        {
+            var actual = seed;
+            unchecked { for (var i = 0; i < HardwareGpu.ComputeDispatches; i++) { actual = single.A * actual + single.B; } }
+            Assert.AreEqual(unchecked(whole.A * seed + whole.B), actual);
+            Assert.AreNotEqual(unchecked(single.A * seed + single.B), actual);
+        }
+    }
+    [TestMethod]
     public async Task DiskBenchmarkUsesOnlyDirectRouteAndHasNoBufferedFallback()
     {
         var plan = Plan() with { Component = HardwareComponent.Disk, StorageBenchmark = true, DiskMiB = 2048 };
