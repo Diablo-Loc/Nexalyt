@@ -10,6 +10,23 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     private readonly CancellationTokenSource _lifetime = new();
     private GamingLabViewModel? _importer;
     private DiagnosticEventBatch? _events;
+    private Nexalyt.Contracts.LatencyReport? _latency;
+    public DiagnosticConclusion? Conclusion { get; private set; }
+    public DiagnosticConclusion? LatencyConclusion { get; private set; }
+    public IReadOnlyList<DiagnosticTimeContext> Timeline { get; private set; } = [];
+    internal DiagnosticLogScope LogScope { get; private set; } = new();
+    internal void AcceptLatencyReport(Nexalyt.Contracts.LatencyReport report)
+    {
+        if (_disposed) { return; }
+        Nexalyt.Contracts.LatencyProtocol.Validate(report, report.Nonce); _latency = report; RefreshInsights();
+    }
+    private void RefreshInsights()
+    {
+        Conclusion = DiagnosticInsights.Windows(SystemFindings, _events);
+        if (_latency is { } report)
+        { LatencyConclusion = DiagnosticInsights.Latency(report, _events, sources.DiagnosticResourceReadings); Timeline = DiagnosticInsights.Timeline(report, _events, sources.DiagnosticResourceReadings); }
+        Changed(nameof(Conclusion)); Changed(nameof(LatencyConclusion)); Changed(nameof(Timeline));
+    }
     internal DiagnosticEventBatch? MaintenanceEvents => _events;
     private GamingSessionView? _game;
     private GamingStreamView? _stream;
@@ -48,8 +65,11 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
     public DiagnosticFinding? SystemSelection { get => _systemSelection; set { _systemSelection = value; Changed(); Changed(nameof(CanOpenTool)); Changed(nameof(RecommendedToolLabel)); } }
     public DiagnosticFinding? GameSelection { get => _gameSelection; set { _gameSelection = value; Changed(); NotifyGamePresentation(); } }
     public bool CanRead => !_busy && !_disposed;
-    internal static int ToolFor(string? rule) => rule == "SYS-SPACE-01" ? 1 : rule is "SYS-CPU-01" or "SYS-RAM-01" ? 2 : rule is "SYS-THERMAL" or "SYS-STORAGE-HEALTH" ? 0 : -1;
-    public string RecommendedToolLabel => ToolFor(SystemSelection?.Rule) switch { 0 => "Xem phần cứng", 1 => "Phân tích ổ đĩa", 2 => "Xem Tổng quan", _ => "Chưa có công cụ phù hợp" };
+    internal static int ToolFor(string? rule) => rule is not null && (rule.StartsWith("WIN-SERVICE-", StringComparison.Ordinal) || rule.StartsWith("WIN-TASK-", StringComparison.Ordinal)) ? 4 :
+        rule is not null && (rule.StartsWith("WIN-UPDATE-", StringComparison.Ordinal) || rule.StartsWith("WIN-NETWORK-", StringComparison.Ordinal) || rule.StartsWith("WIN-CRASH-", StringComparison.Ordinal) || rule.StartsWith("WIN-RESTART-", StringComparison.Ordinal)) ? 3 :
+        rule is not null && (rule.StartsWith("WIN-HARDWARE-", StringComparison.Ordinal) || rule.StartsWith("WIN-STORAGE-", StringComparison.Ordinal) || rule.StartsWith("WIN-DISPLAY-", StringComparison.Ordinal)) ? 0 :
+        rule is not null && rule.StartsWith("WIN-APPLICATION-", StringComparison.Ordinal) ? 5 : rule == "SYS-SPACE-01" ? 1 : rule is "SYS-CPU-01" or "SYS-RAM-01" ? 2 : rule is "SYS-THERMAL" or "SYS-STORAGE-HEALTH" ? 0 : -1;
+    public string RecommendedToolLabel => ToolFor(SystemSelection?.Rule) switch { 3 => "Xem công cụ Windows", 4 => "Xem Dịch vụ & Tác vụ", 5 => "Xem ứng dụng", 0 => "Xem phần cứng", 1 => "Phân tích ổ đĩa", 2 => "Xem Tổng quan", _ => "Chưa có công cụ phù hợp" };
     internal static bool AllowsCurrentMeasurements(DashboardState state) => state is not (DashboardState.Stopped or DashboardState.Stopping or DashboardState.Cancelled or DashboardState.Cancelling or DashboardState.Faulted);
     public bool CanOpenTool => CanRead && ToolFor(SystemSelection?.Rule) >= 0;
     public string SystemStatus { get; private set; } = "Dùng dữ liệu đã thu · không tự quét hoặc sửa máy";
@@ -82,16 +102,18 @@ internal sealed class DiagnosticsViewModel(MainViewModel sources, Func<(GamingSe
             RecentEvent(e => WindowsDiagnosticEvents.Category(e) is "hardware" or "storage" or "display") || findings.Any(f => f.Rule == "SYS-STORAGE-HEALTH") ? 2 :
             HasSystemIssue ? 1 : _readyGroups == 4 ? 0 : -1;
         SystemSelection = SystemFindings.FirstOrDefault(f => previous is not null && f.Rule == previous.Rule && f.Title == previous.Title) ?? SystemFindings[0];
-        RefreshSystemFilter(); Changed(nameof(WindowsCoverageLabel));
+        RefreshSystemFilter(); RefreshInsights(); Changed(nameof(WindowsCoverageLabel));
         SystemStatus = $"Đánh giá lúc {DateTime.Now:HH:mm:ss} · {SystemFindings.Count} kết quả/giới hạn · chỉ dùng số đo hợp lệ còn mới và phần nhật ký đã đọc";
         Changed(nameof(SystemFindings)); Changed(nameof(SystemStatus)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(SystemCoverage)); Changed(nameof(SystemFindingCount)); Changed(nameof(GaugeAngle)); Changed(nameof(GaugeNeedleOpacity)); Changed(nameof(SystemCoveragePercent)); Changed(nameof(SystemCoveragePercentText)); Changed(nameof(SystemCoverageCount)); Changed(nameof(SystemCoverageExplanation)); Changed(nameof(SystemAssessmentMethod));
     }
 
-    internal Task ReadEventsAsync() => ReadEventsCoreAsync(WindowsDiagnosticEvents.ReadAsync);
+    internal Task ReadEventsAsync() => ReadEventsCoreAsync(token => WindowsDiagnosticEvents.ReadAsync(LogScope, token));
+    internal Task ReadEventsAsync(DiagnosticLogScope scope)
+    { scope.Validate(); if (!CanRead) { return Task.CompletedTask; } LogScope = scope; return ReadEventsAsync(); }
     internal async Task ReadEventsCoreAsync(Func<CancellationToken, Task<DiagnosticEventBatch>> read)
     {
         if (!CanRead) { return; }
-        SetBusy(true); EventStatus = "Đang đọc metadata System/Application · mục tiêu tối đa 8 giây…"; Changed(nameof(EventStatus));
+        SetBusy(true); EventStatus = "Đang đọc metadata 4 kênh Windows · mục tiêu tối đa 8 giây…"; Changed(nameof(EventStatus));
         try
         {
             var batch = await read(_lifetime.Token);

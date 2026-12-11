@@ -4,10 +4,13 @@ namespace Nexalyt.Desktop;
 
 internal sealed record WindowsDiagnosticEvent(DateTimeOffset At, string Channel, string Provider, int Id)
 {
+    public byte? Level { get; init; }
     public string? Application { get; init; }
     public string? Module { get; init; }
+    public string? SubjectKey { get; init; }
+    public string? Subject { get; init; }
     public string? ErrorCode { get; init; }
-    public string Details => string.Join(" · ", new[] { Application, Module is { } m ? "Module: " + m : null, ErrorCode is { } c ? "Mã: " + c : null }.OfType<string>());
+    public string Details => string.Join(" · ", new[] { Application, Subject is { } subject ? "Mục: " + subject : null, Module is { } m ? "Module: " + m : null, ErrorCode is { } c ? "Mã: " + c : null }.OfType<string>());
 }
 internal sealed record DiagnosticEventBatch(IReadOnlyList<WindowsDiagnosticEvent> Events, string Coverage)
 {
@@ -18,8 +21,13 @@ internal sealed record DiagnosticEventBatch(IReadOnlyList<WindowsDiagnosticEvent
 }
 
 // Fixed selected fields only; never Security, complete payloads, rendered messages, paths, dumps or remote machines.
+internal sealed record DiagnosticLogScope(int Days = 7, int MaximumPerChannel = 500)
+{
+    internal void Validate() { if (Days is not (1 or 7 or 30) || MaximumPerChannel is < 1 or > 500) { throw new ArgumentOutOfRangeException(nameof(Days)); } }
+}
 internal static class WindowsDiagnosticEvents
 {
+    internal static readonly string[] Channels = ["System", "Application", "Microsoft-Windows-TaskScheduler/Operational", "Microsoft-Windows-WindowsUpdateClient/Operational"];
     // One fixed ordinary-user startup marker; no Security log or rendered payload.
     internal static async Task<DateTimeOffset?> ReadBootAsync(CancellationToken token)
     {
@@ -42,38 +50,42 @@ internal static class WindowsDiagnosticEvents
         }, token).ConfigureAwait(false);
     }
     private static readonly string[] ApplicationFieldNames = ["AppName", "ModuleName", "ExceptionCode"];
-    internal static async Task<DiagnosticEventBatch> ReadAsync(CancellationToken token)
+    internal static Task<DiagnosticEventBatch> ReadAsync(CancellationToken token) => ReadAsync(new(), token);
+    internal static async Task<DiagnosticEventBatch> ReadAsync(DiagnosticLogScope scope, CancellationToken token)
     {
+        scope.Validate();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
-        return await Task.Run(() => Read(deadline.Token), token).ConfigureAwait(false);
+        return await Task.Run(() => Read(scope, deadline.Token), token).ConfigureAwait(false);
     }
 
-    private static DiagnosticEventBatch Read(CancellationToken token)
+    private static DiagnosticEventBatch Read(DiagnosticLogScope scope, CancellationToken token)
     {
-        var events = new List<WindowsDiagnosticEvent>(200);
-        var coverage = new List<string>(2);
+        var events = new List<WindowsDiagnosticEvent>(scope.MaximumPerChannel * Channels.Length);
+        var coverage = new List<string>(Channels.Length);
         var readAt = DateTimeOffset.UtcNow;
         using var appFields = new EventLogPropertySelector(ApplicationFieldNames.Select(n => "Event/EventData/Data[@Name='" + n + "']"));
+        using var subjectField = new EventLogPropertySelector(["Event/EventData/Data[@Name='param1']", "Event/EventData/Data[@Name='TaskName']"]);
         using var bugcheck = new EventLogPropertySelector(["Event/EventData/Data[@Name='BugcheckCode']"]);
         var truncated = false; var missing = false;
-        foreach (var channel in new[] { "System", "Application" })
+        foreach (var channel in Channels)
         {
             if (token.IsCancellationRequested) { missing = true; coverage.Add(channel + ": chưa đọc vì hết thời gian/hủy"); break; }
-            var count = 0;
+            var count = 0; var clipped = false;
             try
             {
-                using var reader = new EventLogReader(new EventLogQuery(channel, PathType.LogName, BuildQuery(channel)) { ReverseDirection = true });
+                using var reader = new EventLogReader(new EventLogQuery(channel, PathType.LogName, BuildQuery(channel, scope.Days)) { ReverseDirection = true });
                 using var cancellation = token.Register(() =>
                 { try { reader.CancelReading(); } catch (EventLogException) { } });
-                while (count < 100)
+                while (count <= scope.MaximumPerChannel)
                 {
                     token.ThrowIfCancellationRequested();
                     using var entry = reader.ReadEvent(TimeSpan.FromMilliseconds(250));
                     if (entry is null) { break; }
+                    if (count == scope.MaximumPerChannel) { truncated = true; clipped = true; break; }
                     count++;
                     if (entry.TimeCreated is not { } at || entry.ProviderName is not { Length: > 0 and <= 256 } provider) { continue; }
-                    var item = new WindowsDiagnosticEvent(new DateTimeOffset(at).ToUniversalTime(), channel, provider, entry.Id);
+                    var item = new WindowsDiagnosticEvent(new DateTimeOffset(at).ToUniversalTime(), channel, provider, entry.Id) { Level = entry.Level };
                     if (Category(item) is not null)
                     {
                         try
@@ -82,6 +94,11 @@ internal static class WindowsDiagnosticEvents
                             {
                                 var fields = record.GetPropertyValues(appFields);
                                 item = item with { Application = SafeName(fields.ElementAtOrDefault(0)), Module = SafeName(fields.ElementAtOrDefault(1)), ErrorCode = HexCode(fields.ElementAtOrDefault(2)) };
+                            }
+                            else if (entry is EventLogRecord component && Category(item) is "service" or "task")
+                            {
+                                var fields = component.GetPropertyValues(subjectField);
+                                item = WithSubject(item, fields.ElementAtOrDefault(item.Provider == "Service Control Manager" ? 0 : 1));
                             }
                             else if (entry is EventLogRecord power && item.Provider == "Microsoft-Windows-Kernel-Power")
                             {
@@ -94,8 +111,7 @@ internal static class WindowsDiagnosticEvents
                         events.Add(item);
                     }
                 }
-                truncated |= count == 100;
-                coverage.Add($"{channel}: {count} sự kiện theo bộ lọc" + (count == 100 ? " (đạt giới hạn, còn dữ liệu chưa đọc)" : ""));
+                coverage.Add($"{channel}: {count} sự kiện theo bộ lọc" + (clipped ? " (đạt giới hạn, còn dữ liệu chưa đọc)" : ""));
             }
             catch (OperationCanceledException) { missing = true; coverage.Add(channel + ": dừng vì hết thời gian/hủy; phần khác đã đọc vẫn được giữ"); break; }
             catch (Exception error) when (error is EventLogException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -105,10 +121,17 @@ internal static class WindowsDiagnosticEvents
                 if (token.IsCancellationRequested) { break; }
             }
         }
-        return new(events.AsReadOnly(), "7 ngày gần nhất · " + string.Join(" · ", coverage) + ". Đọc ID, nguồn, thời gian và trường lỗi chọn lọc; không đọc đường dẫn/dump, không phải kiểm tra toàn bộ Windows.")
-        { Truncated = truncated, MissingChannel = missing, WindowStartUtc = readAt.AddDays(-7), WindowEndUtc = readAt };
+        return new(events.AsReadOnly(), scope.Days + " ngày gần nhất · " + string.Join(" · ", coverage) + ". Đọc ID, nguồn, thời gian và trường lỗi chọn lọc; không đọc đường dẫn/dump, không phải kiểm tra toàn bộ Windows.")
+        { Truncated = truncated, MissingChannel = missing, WindowStartUtc = readAt.AddDays(-scope.Days), WindowEndUtc = readAt };
     }
 
+    internal static WindowsDiagnosticEvent WithSubject(WindowsDiagnosticEvent item, object? value)
+    {
+        if (value is not string text || text.Length is 0 or > 1024 || text.Any(char.IsControl) || SafeName(text) is not { } name) { return item; }
+        // Keep a display leaf and an opaque grouping key, never the raw task path.
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text.ToUpperInvariant())));
+        return item with { Subject = name, SubjectKey = key };
+    }
     internal static string? SafeName(object? value)
     {
         if (value is not string text || text.Length is 0 or > 1024) { return null; }
@@ -125,8 +148,9 @@ internal static class WindowsDiagnosticEvents
     }
 
     // Each Select stays below Windows Event Log's XPath complexity limit; all paths are fixed local channels.
-    internal static string BuildQuery(string channel)
+    internal static string BuildQuery(string channel, int days = 7)
     {
+        new DiagnosticLogScope(days).Validate();
         string[] filters = channel switch
         {
             "System" => [
@@ -136,12 +160,17 @@ internal static class WindowsDiagnosticEvents
                 "Provider[@Name='Display'] and EventID=4101",
                 "Provider[@Name='disk'] and (EventID=7 or EventID=51 or EventID=153 or EventID=157)",
                 "(Provider[@Name='storahci'] or Provider[@Name='stornvme'] or Provider[@Name='iaStorAC']) and EventID=129",
-                "(Provider[@Name='Ntfs'] or Provider[@Name='Microsoft-Windows-Ntfs']) and EventID=55"],
+                "(Provider[@Name='Ntfs'] or Provider[@Name='Microsoft-Windows-Ntfs']) and EventID=55",
+                "Provider[@Name='Service Control Manager'] and (EventID=7000 or EventID=7001 or EventID=7009 or EventID=7011 or EventID=7023 or EventID=7024 or EventID=7031 or EventID=7034)",
+                "Provider[@Name='Microsoft-Windows-DNS-Client'] and EventID=1014",
+                "Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and EventID=20"],
             "Application" => ["Provider[@Name='Application Error'] and EventID=1000", "Provider[@Name='Application Hang'] and EventID=1002"],
-            _ => throw new ArgumentException("Only the two reviewed local channels are allowed.", nameof(channel))
+            "Microsoft-Windows-TaskScheduler/Operational" => ["Provider[@Name='Microsoft-Windows-TaskScheduler'] and (EventID=101 or EventID=103)"],
+            "Microsoft-Windows-WindowsUpdateClient/Operational" => ["Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and Level=2"],
+            _ => throw new ArgumentException("Only the four reviewed local channels are allowed.", nameof(channel))
         };
         return "<QueryList><Query Id='0' Path='" + channel + "'>" + string.Join("", filters.Select(filter =>
-            "<Select Path='" + channel + "'>*[System[TimeCreated[timediff(@SystemTime) &lt;= 604800000] and (" + filter + ")]]</Select>")) + "</Query></QueryList>";
+            "<Select Path='" + channel + "'>*[System[TimeCreated[timediff(@SystemTime) &lt;= " + (days * 86400000L).ToString(System.Globalization.CultureInfo.InvariantCulture) + "] and (" + filter + ")]]</Select>")) + "</Query></QueryList>";
     }
 
     internal static string? Category(WindowsDiagnosticEvent item)
@@ -152,11 +181,16 @@ internal static class WindowsDiagnosticEvents
             if (p == "Microsoft-Windows-Kernel-Power" && item.Id == 41) { return "restart"; }
             if (p == "Microsoft-Windows-WER-SystemErrorReporting" && item.Id == 1001) { return "crash"; }
             if (p == "Microsoft-Windows-WHEA-Logger" && item.Id is 17 or 18 or 19) { return "hardware"; }
+            if (p == "Service Control Manager" && item.Id is 7000 or 7001 or 7009 or 7011 or 7023 or 7024 or 7031 or 7034) { return "service"; }
+            if (p == "Microsoft-Windows-DNS-Client" && item.Id == 1014) { return "network"; }
+            if (p == "Microsoft-Windows-WindowsUpdateClient" && item.Id == 20) { return "update"; }
             if (p == "Display" && item.Id == 4101) { return "display"; }
             if ((p.Equals("disk", StringComparison.OrdinalIgnoreCase) && item.Id is 7 or 51 or 153 or 157) ||
                 (p is "storahci" or "stornvme" or "iaStorAC" && item.Id == 129) ||
                 (p is "Ntfs" or "Microsoft-Windows-Ntfs" && item.Id == 55)) { return "storage"; }
         }
+        if (item.Channel == "Microsoft-Windows-TaskScheduler/Operational" && p == "Microsoft-Windows-TaskScheduler" && item.Id is 101 or 103) { return "task"; }
+        if (item.Channel == "Microsoft-Windows-WindowsUpdateClient/Operational" && p == "Microsoft-Windows-WindowsUpdateClient" && item.Level == 2) { return "update"; }
         if (item.Channel == "Application" && (p == "Application Error" && item.Id == 1000 || p == "Application Hang" && item.Id == 1002)) { return "application"; }
         return null;
     }

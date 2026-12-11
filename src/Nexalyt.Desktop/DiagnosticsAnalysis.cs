@@ -45,6 +45,7 @@ internal static class DiagnosticsAnalysis
         var events = (batch?.Events ?? []).Where(e => WindowsDiagnosticEvents.Category(e) is not null && e.At <= now &&
             (batch?.WindowStartUtc is not { } from || e.At >= from) && (batch?.WindowEndUtc is not { } to || e.At <= to)).ToArray();
         foreach (var group in events.GroupBy(e => (e.Channel, e.Provider, e.Id,
+            Subject: e.SubjectKey ?? WindowsDiagnosticEvents.SafeName(e.Subject)?.ToUpperInvariant(),
             App: WindowsDiagnosticEvents.SafeName(e.Application)?.ToUpperInvariant(),
             Module: WindowsDiagnosticEvents.SafeName(e.Module)?.ToUpperInvariant(), Code: e.ErrorCode?.ToUpperInvariant())))
         {
@@ -65,6 +66,10 @@ internal static class DiagnosticsAnalysis
                 "display" => ("Driver hiển thị từng phải phục hồi", "Windows đã ghi nhận việc khôi phục hiển thị sau khi driver không phản hồi.", "Đây là hiện tượng phục hồi, chưa chứng minh GPU hỏng hoặc một phiên bản driver cụ thể có lỗi.", "Ghi cảnh chơi/ứng dụng đang chạy và thời điểm màn hình đen hoặc nháy; kiểm tra có lặp lại trong cùng điều kiện không.", "Đo lại cùng cảnh, đối chiếu thời điểm sự kiện mới với benchmark; chưa tự cập nhật hay thay driver."),
                 "storage" => ("Có sự kiện cần kiểm tra đường lưu trữ", "Windows ghi nhận lỗi, lần thử lại hoặc mất kết nối trên đường lưu trữ.", "Có thể từ thiết bị, kết nối, controller hoặc phần mềm; chưa ánh xạ được sự kiện đến ổ vật lý nào.", "Sao lưu tệp quan trọng trước nếu còn truy cập được; đối chiếu thời điểm lỗi và tình trạng từng ổ trong Hardware Monitor.", "Kiểm tra sự kiện có tiếp tục xuất hiện sau thao tác bình thường không; không chạy ghi tải nặng hay tự repair."),
                 "hardware" => ("Windows ghi nhận sự kiện phần cứng WHEA", "Có báo cáo WHEA trong nhật ký; chưa đọc dữ liệu chi tiết của báo cáo.", "Có thể là lỗi đã được sửa hoặc lỗi nghiêm trọng tùy bản ghi. Chưa xác định CPU, RAM, PCIe hay thiết bị cụ thể.", "Ghi thời điểm, tác vụ và triệu chứng. Không tự chỉnh BIOS, điện áp hay thay phần cứng từ riêng dấu hiệu này.", "Cần đối chiếu nội dung WHEA và lỗi cùng thời điểm trong lượt điều tra tiếp theo."),
+                "service" => ("Có dịch vụ không khởi động hoặc dừng bất thường", "Service Control Manager ghi nhận lỗi hoạt động dịch vụ.", "Một bản ghi chưa cho biết dịch vụ nào nên tắt; không tự đổi kiểu khởi động.", "Mở Dịch vụ & Tác vụ trong Nexalyt, đối chiếu trạng thái và phụ thuộc trước khi thao tác.", "Sau thao tác đã xác nhận, đọc lại nhật ký và kiểm tra chức năng phụ thuộc."),
+                "task" => ("Có tác vụ không khởi chạy được", "Task Scheduler ghi nhận lỗi khởi chạy tác vụ.", "Không suy rằng tác vụ là rác hoặc nên vô hiệu hóa từ riêng mã sự kiện.", "Mở Dịch vụ & Tác vụ trong Nexalyt, xem điều kiện chạy và trạng thái tác vụ trước khi quyết định.", "Kiểm tra lần chạy kế tiếp và lỗi mới; không tự chạy tác vụ từ trang chẩn đoán."),
+                "network" => ("Có lần phân giải DNS bị hết thời gian", "Windows ghi nhận một lần chờ phân giải tên.", "Có thể do kết nối, máy chủ DNS hoặc dịch vụ đích; không chứng minh card mạng hỏng.", "Mở công cụ Windows trong Nexalyt, kiểm tra triệu chứng trước khi cân nhắc thao tác DNS.", "Thử lại cùng ứng dụng và đối chiếu thời điểm lỗi mới; không tự đổi DNS hoặc reset mạng."),
+                "update" => ("Windows Update ghi nhận lỗi", "Có sự kiện lỗi từ Windows Update trong phạm vi đã đọc.", "Metadata chưa cho biết toàn bộ nguyên nhân cập nhật thất bại; không mặc định cần reset Update.", "Mở công cụ Windows trong Nexalyt và xem lựa chọn kiểm tra trước khi sửa.", "Đối chiếu sự kiện mới sau khi chủ động kiểm tra; không tự cài hoặc gỡ bản cập nhật."),
                 _ => ("Có ứng dụng từng bị lỗi hoặc không phản hồi", "Nhật ký ghi nhận crash hoặc treo ứng dụng trong khoảng đã đọc.", "Chưa thu tên ứng dụng hoặc nội dung lỗi, nên chưa biết có liên quan ứng dụng bạn đang điều tra.", "Ghi tên ứng dụng và thời điểm bạn gặp lỗi; thử mở lại sau khi lưu công việc, kiểm tra thao tác có tái hiện không.", "Đối chiếu lỗi mới với cùng thao tác và thời điểm; chưa gỡ ứng dụng hoặc kết luận xung đột.")
             };
             if (categoryKey == "application" && latest.Application is { } application)
@@ -79,7 +84,8 @@ internal static class DiagnosticsAnalysis
                     (latest.ErrorCode is { } code ? ", mã " + code : ", mã lỗi chưa được báo") +
                     ". Chỉ khi cùng dấu hiệu lặp lại mới củng cố nghi vấn; không gộp mọi crash của ứng dụng thành một lỗi.";
             }
-            result.Add(new("WIN-" + categoryKey.ToUpperInvariant() + "-" + latest.Provider + "-" + latest.Id + "-" + group.Key.App + "-" + group.Key.Module + "-" + group.Key.Code, title, meaning + $" Trong phần đã đọc: {group.Count()} lần cùng nhóm lỗi, {lastDay} lần trong 24 giờ qua; gần nhất {latest.At.ToLocalTime():dd/MM HH:mm}.", detail + "\n" + batch?.Coverage + (batch?.WindowEndUtc is { } readAt ? $" · Lần đọc UTC {readAt:O}" : ""), suspect + " " + context, action, verify,
+            if (latest.Subject is { } subject) { title += " · " + subject; }
+            result.Add(new("WIN-" + categoryKey.ToUpperInvariant() + "-" + latest.Provider + "-" + latest.Id + "-" + group.Key.Subject + "-" + group.Key.App + "-" + group.Key.Module + "-" + group.Key.Code, title, meaning + $" Trong phần đã đọc: {group.Count()} lần cùng nhóm lỗi, {lastDay} lần trong 24 giờ qua; gần nhất {latest.At.ToLocalTime():dd/MM HH:mm}.", detail + "\n" + batch?.Coverage + (batch?.WindowEndUtc is { } readAt ? $" · Lần đọc UTC {readAt:O}" : ""), suspect + " " + context, action, verify,
                 "Tên ứng dụng/module và mã chỉ hiển thị khi Windows cung cấp. Không phân tích dump hoặc xác nhận nguyên nhân; không ánh xạ ổ/GPU từ riêng log.", "Sự kiện đã ghi nhận · nguyên nhân chưa xác nhận", Priority: lastDay > 0 ? categoryKey switch { "crash" => 4, "hardware" or "storage" => 3, "display" => 2, _ => 1 } : 1));
         }
         if (batch is { MissingChannel: true } or { Truncated: true })
@@ -87,12 +93,12 @@ internal static class DiagnosticsAnalysis
             result.Add(new("SYS-LOG-LIMIT", "Nhật ký mới bao phủ một phần", "Kết quả chỉ dùng phần đã đọc; thiếu bản ghi không đồng nghĩa không có lỗi.",
                 batch.Coverage, "Chưa thể loại trừ lỗi trong phần nguồn không truy cập được hoặc vượt giới hạn.",
                 "Ghi thời điểm gặp lỗi rồi đọc lại nhật ký bằng quyền thường. Giữ các giới hạn đã báo; không tự nâng quyền hay xóa log.",
-                "So nguồn đã đọc và khoảng thời gian với lần trước; chỉ so số lỗi khi phạm vi tương đương.", "Bộ lọc giới hạn 7 ngày và số bản ghi; không phải kiểm tra toàn bộ Windows.", "Giới hạn nguồn dữ liệu"));
+                "So nguồn đã đọc và khoảng thời gian với lần trước; chỉ so số lỗi khi phạm vi tương đương.", "Bộ lọc giới hạn khoảng ngày đã chọn và số bản ghi; không phải kiểm tra toàn bộ Windows.", "Giới hạn nguồn dữ liệu"));
         }
         if (result.Count == 0)
         {
             result.Add(new("SYS-EVIDENCE", "Chưa có dấu hiệu đủ để kết luận", "Phần dữ liệu hiện có chưa cho thấy vấn đề theo các quy tắc đang hỗ trợ. Đây không phải chứng nhận máy hoàn toàn khỏe.",
-            batch?.Coverage ?? "Nhật ký Windows chưa được đọc. Chỉ xem các số đo Live còn mới; không tự lấy lại cảm biến.", "Nếu bạn vẫn gặp chậm, treo hoặc lỗi, cần thu đúng lúc xuất hiện triệu chứng.", "Mở Tổng quan và giữ Live, lặp lại thao tác gây chậm rồi quay lại bấm Phân tích số đo. Nếu game giật, dùng tab Điều tra hiệu năng game.", "Ghi thời điểm và so cùng thao tác qua hai lượt. Dùng nhật ký Windows để đối chiếu crash/khởi động lại khi được đọc.", "Chưa đánh giá đầy đủ driver, mạng, bộ nhớ lỗi, BSOD hoặc toàn bộ thiết bị.", "Chưa đủ bằng chứng"));
+            batch?.Coverage ?? "Nhật ký Windows chưa được đọc. Chỉ xem các số đo Live còn mới; không tự lấy lại cảm biến.", "Nếu bạn vẫn gặp chậm, treo hoặc lỗi, cần thu đúng lúc xuất hiện triệu chứng.", "Mở Tổng quan và giữ Live, lặp lại thao tác gây chậm rồi quay lại bấm Phân tích số đo. Nếu game giật, mở Điều tra game trong Gaming Lab.", "Ghi thời điểm và so cùng thao tác qua hai lượt. Dùng nhật ký Windows để đối chiếu crash/khởi động lại khi được đọc.", "Chưa đánh giá đầy đủ driver, mạng, bộ nhớ lỗi, BSOD hoặc toàn bộ thiết bị.", "Chưa đủ bằng chứng"));
         }
         return result.OrderByDescending(finding => finding.Priority).ToArray();
     }
@@ -135,8 +141,9 @@ internal static class DiagnosticsAnalysis
         return findings;
     }
 
-    private static string EventLabel(string category) => category switch
+    internal static string EventLabel(string category) => category switch
     {
+        "service" => "lỗi dịch vụ", "task" => "lỗi tác vụ", "network" => "DNS hết thời gian", "update" => "lỗi Windows Update",
         "restart" => "tắt máy không đúng cách",
         "crash" => "báo cáo lỗi Windows",
         "display" => "phục hồi driver hiển thị",

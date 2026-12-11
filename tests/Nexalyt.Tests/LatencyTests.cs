@@ -16,7 +16,7 @@ public sealed class LatencyTests
     private static readonly Guid Nonce = Guid.Parse("2cb2b131-04cd-4f15-90fa-b9831882b5d3");
     private static LatencyReport Report() => new(1, Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 4, 0, 0, true, false, 0, 0, 0, 1, 1, 1, 1200, 250,
         [new("fixture.sys", 1, 1, 1450, 1200)], [new(17, 1, "fixture.exe", 1)], [new(0, 1, 1, 1450, 1200)]);
-    private static void Feed(LatencyAccumulator value, Action action) { Assert.IsTrue(value.AcceptEvent()); action(); }
+    private static void Feed(LatencyAccumulator value, Action action) { value.EventTime(0); Assert.IsTrue(value.AcceptEvent()); action(); }
 
     [TestMethod]
     public void DpcIsrConvertMillisecondsAndResolveOnlyKnownKernelRanges()
@@ -119,7 +119,7 @@ public sealed class LatencyTests
     public void ProtocolRejectsInvalidNoncesCountsNamesAndNonfiniteValues()
     {
         var report = Report(); LatencyProtocol.Validate(report, Nonce); Assert.IsTrue(report.Complete);
-        foreach (var invalid in new[] { report with { Nonce = Guid.NewGuid() }, report with { Schema = 2 }, report with { EventsRead = 0 }, report with { DurationSeconds = double.NaN }, report with { DurationSeconds = 41 }, report with { HighestDpcUs = 0 },
+        foreach (var invalid in new[] { report with { Nonce = Guid.NewGuid() }, report with { Schema = 3 }, report with { EventsRead = 0 }, report with { DurationSeconds = double.NaN }, report with { DurationSeconds = 41 }, report with { HighestDpcUs = 0 },
             report with { Modules = [new(@"C:\secret\bad.sys", 1, 0, 1, 1)] }, report with { Cpus = [new(-1, 1, 0, 1, 1)] }, report with { Modules = [report.Modules[0], report.Modules[0]] } })
         { Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.Validate(invalid, Nonce)); }
         Assert.IsFalse((report with { BuffersLost = 1 }).Complete); Assert.IsFalse((report with { SessionStopped = false }).Complete); Assert.IsFalse((report with { DurationSeconds = 2 }).Complete);

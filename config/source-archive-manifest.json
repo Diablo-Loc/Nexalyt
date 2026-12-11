@@ -483,6 +483,10 @@
     "src/Nexalyt.LatencyHost/Nexalyt.LatencyHost.csproj",
     "src/Nexalyt.LatencyHost/packages.lock.json",
     "src/Nexalyt.LatencyHost/Program.cs",
-    "docs/adr/0017-isolated-windows-latency.md"
+    "docs/adr/0017-isolated-windows-latency.md",
+    "src/Nexalyt.LatencyHost/LatencyCpuSampler.cs",
+    "src/Nexalyt.Desktop/DiagnosticInsights.cs",
+    "src/Nexalyt.Desktop/MainViewModel.Diagnostics.cs",
+    "tests/Nexalyt.Tests/DiagnosticInsightsTests.cs"
   ]
 }

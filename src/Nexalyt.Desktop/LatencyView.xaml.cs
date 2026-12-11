@@ -11,6 +11,7 @@ public partial class LatencyView : UserControl, IDisposable
     internal bool IsWorking => _work is { IsCompleted: false };
     internal Func<Task>? Prepare { get; set; }
     internal event Action? WorkingChanged;
+    internal event Action<LatencyReport>? ReportReady;
     internal LatencyView() { InitializeComponent(); }
     private async void Start(object sender, RoutedEventArgs args)
     {
@@ -30,7 +31,7 @@ public partial class LatencyView : UserControl, IDisposable
             if (Prepare is null) { throw new IOException("LatencyNotInstalled"); }
             Status.Text = "Đang tạm dừng và chờ bộ đo Live đóng…"; await Prepare(); token.ThrowIfCancellationRequested();
             var report = await LatencyCapture.RunAsync(message => Status.Text = message, token);
-            if (!_closing) { Present(report); }
+            if (!_closing) { ReportReady?.Invoke(report); Present(report); }
         }
         catch (OperationCanceledException) { Status.Text = token.IsCancellationRequested ? "Đã hủy · bộ thu đã thoát. Chưa có kết quả đo đầy đủ." : "Hết thời gian chờ kết quả · bộ thu đã thoát. Không kết luận về driver."; }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223) { Status.Text = "Bạn đã hủy UAC · chưa bắt đầu đo. Live giữ trạng thái tạm dừng."; }

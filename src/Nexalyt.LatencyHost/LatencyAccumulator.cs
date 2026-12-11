@@ -13,6 +13,28 @@ internal sealed class LatencyAccumulator
     private readonly Dictionary<int, Totals> _cpus = [];
     private readonly Dictionary<(int Pid, int Instance), (string Name, long Count)> _faults = [];
     private int _nextInstance;
+    private sealed class Interval
+    {
+        internal long Dpc, Isr, Faults;
+        internal double DpcMaximum, IsrMaximum, Peak;
+        internal string? Driver;
+        internal bool ProcessIncomplete;
+        internal Dictionary<(int Pid, int Instance), (string Name, long Count)> Processes { get; } = [];
+    }
+    private readonly SortedDictionary<int, Interval> _intervals = [];
+    private int? _eventSecond;
+    private bool _timelineTruncated;
+    internal void EventTime(double seconds)
+    {
+        _eventSecond = double.IsFinite(seconds) && seconds is >= 0 and < 40 ? (int)seconds : null;
+        if (_eventSecond is null) { _timelineTruncated = true; }
+    }
+    private Interval? CurrentInterval()
+    {
+        if (_eventSecond is not { } second) { return null; }
+        if (!_intervals.TryGetValue(second, out var interval)) { interval = new(); _intervals.Add(second, interval); }
+        return interval;
+    }
     private long _events, _invalid, _unmapped, _unknownFaults, _dpc, _isr, _hard;
     private double _maxDpc, _maxIsr;
     internal bool Limited { get; private set; }
@@ -49,6 +71,13 @@ internal sealed class LatencyAccumulator
     {
         if (cpu is < 0 or >= 4096 || !double.IsFinite(milliseconds) || milliseconds is < 0 or > 35000) { _invalid++; return; }
         var us = milliseconds * 1000;
+        var interval = CurrentInterval();
+        if (interval is not null)
+        {
+            if (dpc) { interval.Dpc++; interval.DpcMaximum = Math.Max(interval.DpcMaximum, us); }
+            else { interval.Isr++; interval.IsrMaximum = Math.Max(interval.IsrMaximum, us); }
+            if (us > interval.Peak) { interval.Peak = us; interval.Driver = null; }
+        }
         if (dpc) { _dpc++; _maxDpc = Math.Max(_maxDpc, us); } else { _isr++; _maxIsr = Math.Max(_maxIsr, us); }
         if (!_cpus.TryGetValue(cpu, out var core) && Space(_cpus.Count)) { core = new(); _cpus.Add(cpu, core); }
         if (core is not null) { Add(core, dpc, us); }
@@ -56,15 +85,22 @@ internal sealed class LatencyAccumulator
         while (low <= high) { var middle = low + (high - low) / 2; if (_images.Keys[middle] <= routine) { found = middle; low = middle + 1; } else { high = middle - 1; } }
         if (found < 0 || routine - _images.Values[found].Base >= _images.Values[found].Size) { _unmapped++; return; }
         var name = _images.Values[found].Name;
+        if (interval is not null && us >= interval.Peak) { interval.Driver = name; }
         if (!_modules.TryGetValue(name, out var module) && Space(_modules.Count)) { module = new(); _modules.Add(name, module); }
         if (module is not null) { Add(module, dpc, us); }
     }
     private static void Add(Totals totals, bool dpc, double us) { if (dpc) { totals.Dpc++; } else { totals.Isr++; } totals.Total += us; totals.Maximum = Math.Max(totals.Maximum, us); }
     internal void HardFault(int thread)
     {
-        _hard++;
+        _hard++; var interval = CurrentInterval(); if (interval is not null) { interval.Faults++; }
         if (!_threads.TryGetValue(thread, out var pid) || !_names.TryGetValue(pid, out var name)) { _unknownFaults++; return; }
         var key = (pid, name.Instance);
+        if (interval is not null)
+        {
+            if (interval.Processes.TryGetValue(key, out var entry)) { interval.Processes[key] = (name.Name, entry.Count + 1); }
+            else if (interval.Processes.Count < 64) { interval.Processes.Add(key, (name.Name, 1)); }
+            else { interval.ProcessIncomplete = true; _timelineTruncated = true; }
+        }
         if (_faults.TryGetValue(key, out var previous)) { _faults[key] = (name.Name, previous.Count + 1); }
         else if (Space(_faults.Count)) { _faults.Add(key, (name.Name, 1)); }
     }
@@ -73,7 +109,15 @@ internal sealed class LatencyAccumulator
         var modules = _modules.OrderByDescending(pair => pair.Value.Maximum).Take(128).Select(pair => new LatencyModuleRow(pair.Key, pair.Value.Dpc, pair.Value.Isr, pair.Value.Total, pair.Value.Maximum)).ToArray();
         var processes = _faults.OrderByDescending(pair => pair.Value.Count).Take(128).Select(pair => new LatencyProcessRow(pair.Key.Pid, pair.Key.Instance, pair.Value.Name, pair.Value.Count)).ToArray();
         var cpus = _cpus.OrderBy(pair => pair.Key).Take(256).Select(pair => new LatencyCpuRow(pair.Key, pair.Value.Dpc, pair.Value.Isr, pair.Value.Total, pair.Value.Maximum)).ToArray();
-        return new(1, nonce, started, seconds, reason, _events, lost, buffersLost, stopped,
-            Limited || _modules.Count > 128 || _faults.Count > 128 || _cpus.Count > 256, _invalid, _unmapped, _unknownFaults, _dpc, _isr, _hard, _maxDpc, _maxIsr, modules, processes, cpus);
+        var timeline = _intervals.Where(pair => pair.Key <= seconds).Select(pair =>
+        {
+            var interval = pair.Value;
+            var process = interval.Processes.OrderByDescending(p => p.Value.Count).ThenBy(p => p.Key.Pid).FirstOrDefault();
+            var identified = !interval.ProcessIncomplete && process.Value.Count > 0;
+            return new LatencyInterval(pair.Key, interval.Dpc, interval.Isr, interval.DpcMaximum, interval.IsrMaximum, interval.Driver, interval.Faults,
+                identified ? process.Key.Pid : null, identified ? process.Key.Instance : null, identified ? process.Value.Name : null, identified ? process.Value.Count : 0);
+        }).ToArray();
+        return new(2, nonce, started, seconds, reason, _events, lost, buffersLost, stopped,
+            Limited || _modules.Count > 128 || _faults.Count > 128 || _cpus.Count > 256, _invalid, _unmapped, _unknownFaults, _dpc, _isr, _hard, _maxDpc, _maxIsr, modules, processes, cpus) { Timeline = timeline, TimelineTruncated = _timelineTruncated || _intervals.Keys.Any(second => second > seconds) };
     }
 }

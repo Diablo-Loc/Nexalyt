@@ -2,13 +2,20 @@ namespace Nexalyt.Contracts;
 
 public sealed record LatencyModuleRow(string Module, long DpcCount, long IsrCount, double TotalUs, double MaximumUs);
 public sealed record LatencyProcessRow(int ProcessId, int Instance, string Process, long HardFaults);
+public sealed record LatencyCpuActivity(double FromSeconds, double ToSeconds, int ProcessId, long CreatedUtcTicks, string Process, double CpuPercent);
+public sealed record LatencyInterval(int Second, long DpcCount, long IsrCount, double HighestDpcUs, double HighestIsrUs, string? PeakDriver, long HardFaults, int? ProcessId, int? ProcessInstance, string? Process, long ProcessHardFaults);
 public sealed record LatencyCpuRow(int Cpu, long DpcCount, long IsrCount, double TotalUs, double MaximumUs);
 public sealed record LatencyReport(int Schema, Guid Nonce, DateTimeOffset StartedUtc, double DurationSeconds,
     string StopReason, long EventsRead, long EventsLost, long BuffersLost, bool SessionStopped, bool Limited, long InvalidEvents,
     long UnmappedRoutines, long UnknownProcessFaults, long DpcCount, long IsrCount, long HardFaults,
     double HighestDpcUs, double HighestIsrUs, LatencyModuleRow[] Modules, LatencyProcessRow[] Processes, LatencyCpuRow[] Cpus)
 {
-    public bool Complete => StopReason == "DurationElapsed" && DurationSeconds >= 29.5 && EventsLost == 0 && BuffersLost == 0 && SessionStopped && !Limited && InvalidEvents == 0;
+    public LatencyCpuActivity[] CpuActivity { get; init; } = [];
+    public bool CpuCoveragePartial { get; init; }
+    public LatencyInterval[] Timeline { get; init; } = [];
+    public bool TimelineTruncated { get; init; }
+    public bool ClockDiscontinuous { get; init; }
+    public bool Complete => StopReason == "DurationElapsed" && DurationSeconds >= 29.5 && EventsLost == 0 && BuffersLost == 0 && SessionStopped && !Limited && InvalidEvents == 0 && !TimelineTruncated && !ClockDiscontinuous;
 }
 
 public static class LatencyProtocol
@@ -28,7 +35,10 @@ public static class LatencyProtocol
             // UTF-16 names can expand under JSON escaping. Preserve global totals
             // and disclose row truncation instead of losing the complete receipt.
             report = report with { Limited = true, Modules = report.Modules[..(report.Modules.Length / 2)],
-                Processes = report.Processes[..(report.Processes.Length / 2)], Cpus = report.Cpus[..(report.Cpus.Length / 2)] };
+                Processes = report.Processes[..(report.Processes.Length / 2)], Cpus = report.Cpus[..(report.Cpus.Length / 2)],
+                Timeline = report.Modules.Length + report.Processes.Length + report.Cpus.Length == 0 ? report.Timeline[..(report.Timeline.Length / 2)] : report.Timeline,
+                TimelineTruncated = report.TimelineTruncated || report.Modules.Length + report.Processes.Length + report.Cpus.Length == 0,
+                CpuActivity = report.CpuActivity[..(report.CpuActivity.Length / 2)], CpuCoveragePartial = true };
             payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(report);
         }
         return payload;
@@ -38,7 +48,7 @@ public static class LatencyProtocol
         static bool Count(long value) => value is >= 0 and <= MaximumEvents;
         static bool Time(double value) => double.IsFinite(value) && value is >= 0 and <= 35_000_000;
         static bool Total(double value) => double.IsFinite(value) && value is >= 0 and <= 35_000_000_000_000;
-        if (report is null || report.Schema != 1 || report.Nonce != nonce || nonce == Guid.Empty ||
+        if (report is null || report.Schema is not (1 or 2) || report.Nonce != nonce || nonce == Guid.Empty ||
             report.StartedUtc.Offset != TimeSpan.Zero || report.StartedUtc > DateTimeOffset.UtcNow.AddSeconds(5) ||
             !double.IsFinite(report.DurationSeconds) || report.DurationSeconds is < 0 or > 40 ||
             report.StopReason is not ("DurationElapsed" or "Cancelled" or "ParentExited" or "LostEvents" or "EventLimit" or "ResourceLimit" or "ReadFailed") ||
@@ -47,8 +57,26 @@ public static class LatencyProtocol
             !Count(report.DpcCount) || !Count(report.IsrCount) || !Count(report.HardFaults) || report.DpcCount + report.IsrCount + report.HardFaults > report.EventsRead ||
             report.EventsLost < 0 || report.BuffersLost < 0 ||
             report.DpcCount == 0 && report.HighestDpcUs != 0 || report.IsrCount == 0 && report.HighestIsrUs != 0 || !Time(report.HighestDpcUs) || !Time(report.HighestIsrUs) ||
+            report.CpuActivity is null || report.CpuActivity.Length > 128 || report.Schema == 1 && report.CpuActivity.Length != 0 ||
+            report.Timeline is null || report.Timeline.Length > 40 || report.Schema == 1 && report.Timeline.Length != 0 ||
             report.Modules is null || report.Processes is null || report.Cpus is null || report.Modules.Length > 128 || report.Processes.Length > 128 || report.Cpus.Length > 256)
         { throw new InvalidDataException("LatencyReportRejected"); }
+        if (report.CpuActivity.Any(row => row is null || !double.IsFinite(row.FromSeconds) || !double.IsFinite(row.ToSeconds) || row.FromSeconds < 0 || row.ToSeconds <= row.FromSeconds || row.ToSeconds > report.DurationSeconds ||
+            row.ProcessId <= 0 || row.CreatedUtcTicks <= 0 || row.CreatedUtcTicks > DateTimeOffset.UtcNow.AddSeconds(5).UtcTicks || !SafeName(row.Process) || !double.IsFinite(row.CpuPercent) || row.CpuPercent is < 0 or > 100))
+        { throw new InvalidDataException("LatencyCpuActivityRejected"); }
+        if (report.Timeline.Any(row => row is null || row.Second is < 0 or >= 40 || row.Second > report.DurationSeconds ||
+            !Count(row.DpcCount) || !Count(row.IsrCount) || !Count(row.HardFaults) || !Count(row.ProcessHardFaults) ||
+            !Time(row.HighestDpcUs) || !Time(row.HighestIsrUs) || row.HighestDpcUs > report.HighestDpcUs || row.HighestIsrUs > report.HighestIsrUs ||
+            row.DpcCount == 0 && row.HighestDpcUs != 0 || row.IsrCount == 0 && row.HighestIsrUs != 0 ||
+            row.PeakDriver is not null && !SafeName(row.PeakDriver) || row.ProcessHardFaults > row.HardFaults ||
+            (row.Process is null ? row.ProcessId is not null || row.ProcessInstance is not null || row.ProcessHardFaults != 0 : !SafeName(row.Process) || row.ProcessId is not > 0 || row.ProcessInstance is not > 0)) ||
+            report.Timeline.Select(row => row.Second).Distinct().Count() != report.Timeline.Length ||
+            !report.Timeline.Select(row => row.Second).SequenceEqual(report.Timeline.Select(row => row.Second).Order()) ||
+            report.Timeline.Sum(row => row.DpcCount) > report.DpcCount || report.Timeline.Sum(row => row.IsrCount) > report.IsrCount || report.Timeline.Sum(row => row.HardFaults) > report.HardFaults)
+        { throw new InvalidDataException("LatencyTimelineRejected"); }
+        if (report.Schema == 2 && !report.TimelineTruncated &&
+            (report.Timeline.Sum(row => row.DpcCount) != report.DpcCount || report.Timeline.Sum(row => row.IsrCount) != report.IsrCount || report.Timeline.Sum(row => row.HardFaults) != report.HardFaults))
+        { throw new InvalidDataException("LatencyTimelineIncomplete"); }
         if (report.Modules.Any(row => row is null || !SafeName(row.Module) || !Count(row.DpcCount) || !Count(row.IsrCount) || !Total(row.TotalUs) || !Time(row.MaximumUs) || row.MaximumUs > row.TotalUs || row.MaximumUs > Math.Max(report.HighestDpcUs, report.HighestIsrUs)) ||
             report.Processes.Any(row => row is null || row.ProcessId <= 0 || row.Instance <= 0 || !SafeName(row.Process) || !Count(row.HardFaults)) ||
             report.Cpus.Any(row => row is null || row.Cpu is < 0 or >= 4096 || !Count(row.DpcCount) || !Count(row.IsrCount) || !Total(row.TotalUs) || !Time(row.MaximumUs) || row.MaximumUs > row.TotalUs || row.MaximumUs > Math.Max(report.HighestDpcUs, report.HighestIsrUs)) ||

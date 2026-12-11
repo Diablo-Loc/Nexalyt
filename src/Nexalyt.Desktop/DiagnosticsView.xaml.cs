@@ -17,6 +17,7 @@ public partial class DiagnosticsView : UserControl, IDisposable
         Func<(GamingSessionView? Session, GamingStreamView? Stream)>? wholeGame = null)
     {
         InitializeComponent(); _latency = new(); LatencyHost.Content = _latency; _latency.WorkingChanged += () => WorkingChanged?.Invoke(); _model = new(sources, currentGame, wholeGame); DataContext = _model;
+        _latency.ReportReady += _model.AcceptLatencyReport;
         _model.PropertyChanged += ModelChanged; RefreshAssistant();
     }
     public void Dispose() { _latency.Dispose(); _model.PropertyChanged -= ModelChanged; Assistant.Dispose(); _model.Dispose(); GC.SuppressFinalize(this); }
@@ -32,7 +33,7 @@ public partial class DiagnosticsView : UserControl, IDisposable
     {
         if (!_model.CanOpenTool || Window.GetWindow(this) is not MainWindow main) { return; }
         switch (DiagnosticsViewModel.ToolFor(_model.SystemSelection?.Rule))
-        { case 0: main.OpenHardwareMonitor(); break; case 1: main.OpenExpertTool(0); break; case 2: main.OpenSystemOverview(); break; }
+        { case 0: main.OpenHardwareMonitor(); break; case 1: main.OpenExpertTool(0); break; case 2: main.OpenSystemOverview(); break; case 3: main.OpenMaintenanceSection(3); break; case 4: main.OpenExpertTool(2); break; case 5: main.OpenExpertTool(1); break; }
     }
     private void AnalyzeSystem(object sender, RoutedEventArgs args) => AnalyzeExistingData();
     private async void ReadEvents(object sender, RoutedEventArgs args) { WindowsIssuesTab.IsSelected = true; await _model.ReadEventsAsync(); }

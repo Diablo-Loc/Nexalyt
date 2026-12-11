@@ -103,3 +103,66 @@ fixtures qualify code paths only. No real source, Event Viewer read, UAC, CUA,
 Windows mutation, driver install or Program Files update is performed in this
 implementation turn. Installed real-source/resource/accuracy/multi-DPI tests need
 separate explicit scope. Human redistribution/legal sign-off remains separate.
+
+## Owner-approved depth extension · 2026-12-11 · CODE/FIXTURE
+
+Owner requests human-readable conclusions, shared-time correlation, wider logs,
+and in-app handling routes; actual UI redesign waits for mockup selection. This
+extends the approved helper's managed read-only metadata scope, not real activation.
+No dependency, project, native declaration, ETW keyword or privilege was added.
+
+Schema2 retains at most40 one-second activity bins: DPC/ISR counts/maxima and a
+representative peak driver, hard faults and the top observed PID/ETW instance.
+CPU process activity is sampled separately every2seconds using managed Process
+query APIs, max512 successful observations/cooperative200ms admission budget per sweep and at most8 retained
+positive-CPU rows per interval/128 rows per report. PID+creation-time/name identity,
+independent creation-time revalidation, monotonic deltas, capacity normalization,
+missing/reset/gap checks and explicit partial ranking prevent cross-PID attribution.
+Every enumerated Process is disposed, including unread ones. At most one CPU
+read task is owned; it never blocks the ETW stop/resource-monitor loop. On close,
+ETW stops first, then that task is drained before helper exit. An in-flight OS
+query is not claimed hard-cancellable; late results are omitted and marked partial. No command line,
+user/account/SID, executable path, memory content, domain/IP or process control.
+The existing combined resource guard includes this helper's sampling cost. Actual
+overhead/coverage remains unqualified; 'highest observed CPU' is not global blame.
+
+Wire remains96KiB. Row truncation is explicit and does not alter global totals.
+Schema1 remains aggregate-only; no invented timeline. Capture elapsed runs from
+the pre-start anchor through confirmed own-session stop, excluding reader drain.
+UTC/monotonic drift is checked repeatedly and at completion; detected clock jumps
+suppress the UTC timeline. ETW/Windows clocks are not claimed calibrated. Nearby
+logs in ±2seconds are contextual evidence, never proof of causality. Process CPU keeps its actual averaging window;
+overlap is labelled, not presented as instantaneous per-second CPU. Retained
+Live CPU/RAM is reused only when measured, valid and inside the same time bin;
+Live stays paused during ETW and stale values are never treated as simultaneous.
+
+Windows metadata channels now fixed to System, Application,
+Microsoft-Windows-TaskScheduler/Operational and
+Microsoft-Windows-WindowsUpdateClient/Operational. Additional groups: SCM failures,
+DNS timeout1014, Update failure20 and Operational error-level Update events,
+TaskScheduler101/103. Selected optional service/task subject is projected to a
+bounded leaf hint and an opaque SHA256 grouping key of the full resource name;
+raw paths are not retained. Equal leaves in different task folders are not merged.
+The hint/key is never an executable or action target. Different subjects stay
+separate groups; leaf hints are not sufficient identity for changing a task.
+No Security channel, arbitrary XPath/channel, rendered messages, full payload,
+dumps, URLs, commands or log enabling/clearing. Presets1/7/30days, max500 per
+channel/2000 overall, existing8second deadline; disabled/missing/denied channels
+remain partial, no elevation or retry fallback. One-row lookahead distinguishes
+an exact-cap result from genuine truncation. Available presets are backend only
+until the owner selects the UI; ordinary button keeps default7days.
+
+Conclusion/action/timeline models use only admitted local evidence. They link to
+existing Overview, Hardware, Windows tools, Services/Tasks and app management;
+navigation never automatically performs the proposed operation. All existing
+confirm/readback/recovery guards remain. CPU/RAM detailed monitoring, repair,
+startup management and game frame diagnosis are not reimplemented here. Existing
+XAML layout/styles are untouched pending owner choice; event-to-model plumbing
+and action dispatch are backend changes only. No automatic AI upload/API call.
+The existing optional chat still previews selected Windows finding metadata for
+explicit consent; the new ETW/CPU/timeline report is not added to its context.
+
+Source references: [scheduled task troubleshooting](https://learn.microsoft.com/en-us/troubleshoot/windows-server/system-management-components/troubleshoot-scheduled-tasks-not-running),
+[Update troubleshooting](https://learn.microsoft.com/en-us/troubleshoot/windows-server/deployment/troubleshoot-windows-server-update-guidance),
+[DNS timeout behavior](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/dns-client-resolution-timeouts).
+Real installed ETW/log/CPU observation and UI/DPI review remain separately pending.

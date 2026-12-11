@@ -2,11 +2,14 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
-    # Owner10Dec approved isolated latency CODE/FIXTURE only, ADR0017.
+    # Owner10Dec/11Dec approved latency CODE/FIXTURE and deeper diagnosis only, ADR0017.
+    # 11Dec: bounded CPU process observations/timeline + four fixed metadata log channels; no real reads.
     # Reader-only TraceEvent; own StartTrace/ControlTrace handle; no global profile reset.
     $latencyPins = @{
+        'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs' = '0EC8E522B8258C81DADF7BDB80C4EBBBFBE0A8F43C9EBEE5F07937C8D030567C'
+        'src/Nexalyt.LatencyHost/LatencyCpuSampler.cs' = 'C5453BAAE04B7DB23837E7B7EB57AF71DD8864D3B66F1D8E1A078B6F3891DA3B'
         'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '4BE24162AF93A17C44D8C9A2A153B6B43DB07E36280AE213CFB291E38A64062F'
-        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = 'C97A971AD1D4B345285C76139FFFDF5B8A103E4290C8587D0F6448BD9C73DA64'
+        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = 'D095FA3A96E8375101EC8955CA5A92957B6DD3335549E68E6C29F1A558DE0846'
         'src/Nexalyt.LatencyHost/Program.cs' = '1AA17162888DEC56873C65C8C95B921315B4C0C49E5242B85C250B805FAD3841'
         'src/Nexalyt.LatencyHost/LatencyTrust.cs' = 'A87798971891F8B7E1891B81F5708DD8082A2EB9EB6E20C873BE4AFAE49D7AEC'
         'src/Nexalyt.Desktop/LatencyCapture.cs' = 'E0C8D1B106BEC4D368A58D9947274CDB3267F5145ABBA05C58480F7D5363BABC'

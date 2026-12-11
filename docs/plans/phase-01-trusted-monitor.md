@@ -1,5 +1,48 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Diagnostics depth backend · 2026-12-11 · UI selection pending
+
+Owner requested completion of local conclusions, shared-time correlation, wider
+Windows logs and in-app tool routes. Implemented and safe-tested; actual UI layout
+and styles stay byte-identical to the preceding checkpoint until mockup selection.
+Three chat-only alternatives: Điều tra, Gọn, Theo thời gian. Mock data is labelled;
+local selection/state/actions were checked without browser or native app access.
+The new conclusion/timeline view-model properties await the chosen UI bindings.
+
+Added Schema2 bounded one-second DPC/ISR/hard-fault timeline and process CPU average
+windows. Separate CPU sampling uses PID+creation identity and repeated identity
+validation, max512 observations/cooperative200ms admission budget, two-second
+schedule, top8 retained rows per interval and explicit partial coverage. At most
+one read task; ETW stop/resource monitoring does not wait for a Windows process
+query. Own-session stop precedes pending CPU task drain and confirmed helper exit.
+UTC discontinuities disable UTC linking; CPU averages retain their real windows.
+No universal latency threshold, inferred instantaneous CPU or blame from timing.
+
+Four fixed log channels: System/Application/TaskScheduler Operational/UpdateClient
+Operational. Presets1/7/30days, max500 per channel, existing8second budget; no
+Security log, arbitrary query, enable/clear/elevation or raw payload. Added service,
+task, DNS and update groups with provider/channel checks. Display subject is a leaf;
+opaque full-name grouping separates equal task leaves without retaining raw paths.
+
+Local conclusions provide meaning/evidence/next step/verification/limits. Actions
+navigate to existing Overview/Hardware/Windows tools/Services-Tasks/app management;
+no automatic repair, disable, uninstall or policy change. Keep detailed monitoring
+in Overview/Hardware, repairs in Maintenance, administration in Advanced and game
+frame diagnosis in Gaming Lab. Do not add duplicate managers or a health/FPS score.
+
+Verification: full safe1758/1758, zero failed/skipped, build0warnings/errors,
+website21, packaging27, source preflight486. Safe gate explicitly excludes real
+Power Plan mutation and discloses formatting debt. Earlier failures/lock collision
+remain in artifacts/diagnostics-depth-20261211; final sequential gate and fresh TRX
+are verify-final.log/full-final.trx, scope in result.json. No testhost was killed.
+
+Installedrc.36 unchanged. No real ETW/CPU/log read, UAC trial, CUA, Windows change,
+user-data deletion or application cloud request. Real installed source accuracy,
+resource usage, stop/parent-death/power behavior and DPI/layout remain unqualified.
+This closes the backend code/fixture increment, not full real-world acceptance.
+See [ADR0017](../adr/0017-isolated-windows-latency.md) for source/identity/protocol/guard review.
+
+
 ## Windows diagnostics and isolated latency source · 10/12/2026
 
 Owner approved the separate ETW collector CODE/FIXTURE scope in the latest reply.
