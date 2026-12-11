@@ -1,5 +1,26 @@
 # Nexalyt — current progress
 
+## Installed Windows diagnostics qualification · 2026-12-11
+
+Owner authorized updating the installed app and real ETW/resource/stop/close/DPI
+checks, without Windows repairs/tweaks. rc.37 (efe50dd) was installed with held
+candidate hashes, baseline comparison and a protected rollback copy. It added
+the missing fixed eleven-file latency payload; collector/sensors/runtime unchanged.
+Real full capture returned a validated 30.3s report (DPC263.70us, ISR87.80us,
+12hard faults). Stop returned a 17.0s partial report. Own helper completed before
+the close-dialog confirmation; normal UI exit and absence of Nexalyt processes
+observed, no kill. Cancellation during close is still pending qualification.
+External observer path access to elevated helpers was partial, not a resource PASS;
+raw failures retained. Current-screen maximized/restored/narrow layout observed.
+White default latency selector/disabled-button surfaces were found and fixed using
+scoped product templates. Added 100/125/150/200% supplied-data DPI render coverage;
+this is not actual monitor migration. Updated installed presentation and remaining
+resource/close evidence will be qualified in rc.38, not inferred from rc.37.
+Source gates: focused29/29, full safe ReleaseReview1772/1772 (0failed/skipped),
+0build warnings/errors, website21, packaging27, source inventory488.
+Evidence: artifacts/diagnostics-installed-rc37-20261211. No user data deletion,
+Windows settings change, global ETW cleanup, driver installation or Google request.
+
 ## Windows diagnostics final source audit · 2026-12-11
 
 Owner requested another complete UI/backend/workflow review and fixing useful

@@ -13,6 +13,9 @@ namespace Nexalyt.Tests;
 public sealed class LatencyTests
 {
     private static readonly string[] NativeImports = ["StartTraceW", "ControlTraceW", "GetNamedPipeServerProcessId"];
+    private static readonly double[] DpiScales = [1, 1.25, 1.5, 2];
+    private static readonly double[] DpiWidths = [425, 740, 1200];
+    private static readonly string[] TimelineLabels = ["Mốc thứ nhất", "Mốc thứ hai"];
     private static readonly Guid Nonce = Guid.Parse("2cb2b131-04cd-4f15-90fa-b9831882b5d3");
     private static LatencyReport Report() => new(1, Nonce, DateTimeOffset.UtcNow, 30, "DurationElapsed", 4, 0, 0, true, false, 0, 0, 0, 1, 1, 1, 1200, 250,
         [new("fixture.sys", 1, 1, 1450, 1200)], [new(17, 1, "fixture.exe", 1)], [new(0, 1, 1, 1450, 1200)]);
@@ -229,5 +232,59 @@ public sealed class LatencyTests
             catch (Exception error) { failure = error; }
         }) { IsBackground = true }; thread.SetApartmentState(ApartmentState.STA); thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(8))); Assert.IsNull(failure, failure?.ToString());
+    }
+
+    [TestMethod]
+    public void LatencyControlsReflowAtMultipleDpiWithoutStartingMeasurement()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var repo = new DirectoryInfo(AppContext.BaseDirectory);
+                while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "Nexalyt.slnx"))) { repo = repo.Parent; }
+                Assert.IsNotNull(repo);
+                var directory = Path.Combine(repo.FullName, "artifacts", "diagnostics-dpi-20261211", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(directory);
+                foreach (var scale in DpiScales)
+                {
+                    foreach (var width in DpiWidths)
+                    {
+                        using var page = new LatencyView();
+                        page.Background = System.Windows.Media.Brushes.Black;
+                        page.Present(Report());
+                        System.Windows.Media.VisualTreeHelper.SetRootDpi(page, new System.Windows.DpiScale(scale, scale));
+                        var size = new Size(width, 600);
+                        page.Measure(size); page.Arrange(new Rect(size)); page.UpdateLayout();
+                        Assert.AreEqual(scale, System.Windows.Media.VisualTreeHelper.GetDpi(page).DpiScaleX);
+                        var start = (Button)page.FindName("StartButton"); var stop = (Button)page.FindName("StopButton");
+                        Assert.IsTrue(start.IsEnabled); Assert.IsFalse(stop.IsEnabled); Assert.IsFalse(page.IsWorking);
+                        var position = start.TransformToAncestor(page).Transform(new Point());
+                        Assert.IsTrue(position.X >= 0 && position.X + start.ActualWidth <= width + 1, "Start must remain within the viewport.");
+                        var coverage = (TextBlock)page.FindName("Coverage");
+                        Assert.IsInstanceOfType<ScrollViewer>(coverage.Parent, "Narrow views must allow all coverage text to be read.");
+                        var pending = new Stack<System.Windows.DependencyObject>(); pending.Push(page);
+                        ComboBox? selector = null;
+                        while (pending.TryPop(out var item))
+                        {
+                            if (item is ComboBox combo) { selector = combo; }
+                            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(item); i++)
+                            { pending.Push(System.Windows.Media.VisualTreeHelper.GetChild(item, i)); }
+                        }
+                        Assert.IsNotNull(selector); selector.ItemsSource = TimelineLabels; selector.SelectedIndex = 1;
+                        Assert.AreEqual("Mốc thứ hai", selector.SelectedItem);
+                        Assert.IsNotNull(selector.Template.FindName("PART_Popup", selector));
+                        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(width * scale), (int)(600 * scale), 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+                        bitmap.Render(page);
+                        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                        using var file = File.Create(Path.Combine(directory, $"latency-{width:0}-{scale * 100:0}.png")); encoder.Save(file);
+                    }
+                }
+            }
+            catch (Exception error) { failure = error; }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(20))); Assert.IsNull(failure, failure?.ToString());
     }
 }
