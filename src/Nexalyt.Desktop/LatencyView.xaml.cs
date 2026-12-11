@@ -28,6 +28,7 @@ public partial class LatencyView : UserControl, IDisposable
     {
         await Task.Yield(); DurationSelector.IsEnabled = false; StartButton.IsEnabled = false; StopButton.IsEnabled = true; Activity.IsIndeterminate = true;
         DpcValue.Text = IsrValue.Text = "— µs"; FaultValue.Text = "—"; Drivers.ItemsSource = Processes.ItemsSource = Cpus.ItemsSource = ProcessCpu.ItemsSource = null;
+        Coverage.Text = "Chưa có số liệu của lần đo này.";
         try
         {
             if (Prepare is null) { throw new IOException("LatencyNotInstalled"); }

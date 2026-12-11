@@ -1,5 +1,51 @@
 # Nexalyt status
 
+## Installed long/stop/active-close qualification; reference disagreement · 2026-12-11
+
+Correct rc.39, source2cb108f, installed with protected backup/hash-checked manifest.
+Safe full gate1777/1777 passed before actual tests. Real120.4/120s and300.5/300s
+captures completed with no lost events/buffers, no invalid/unmapped routines.
+5min:277437DPC/187120ISR/116hard faults, peakDPC1288.00us/ISR114.60us,10s bins.
+Own held helpers exited after each report. Operator Stop at6.8/300s returned
+Cancelled/partial and the helper exited. No guard was loosened.
+
+Final independent active-close case: UI7108/broker16864/helper14340 were held by
+a read-only observer before confirmation. Helper started09:32:59.651Z; owner chose
+StopAndClose while active; all three kernel exits observed09:34:04.220Z and fresh
+inventory empty. No forced termination. External exit-code properties unavailable,
+not fabricated as0. Earlier observer expiry/empty follow-up remain preserved;
+the final independently observed case supplies the missing active-close evidence.
+
+5min observed average CPU: UI0.387%, helper0.022% of20logical processors; peak
+private UI94.73MiB/helper34.39MiB. UI resize/control inspection was part of this
+interval, not a stationary idle benchmark. 2min UI/helper peaks103.74/35.04MiB.
+Actual125%DPI max/restore and roughly1400/1000/850px windows inspected: controls
+reachable, cards wrap, narrow content scrolls. Inactive100/125/150/200% renders
+also passed; one-display machine cannot qualify mixed-DPI monitor migration.
+
+LatencyMon7.31 stopped report supplied by owner:303s/all20CPUs, DPC177124,
+ISR1095, hard faults627, DPCmax563.514137us(dxgkrnl), ISRmax184.994048us(Wdf01000).
+Overlapping Nexalyt120.4s: DPC160616/ISR69184/faults273, max443.10/431.30us.
+Numerical parity NOT QUALIFIED: containing but unequal windows do not explain
+the lower reference ISR maximum/count. All CPUs confirmed. Reference reports
+WMI250/registry2688MHz with frequency warning; causality not established. Reviewed
+TraceEvent4.0.2 converts QPC elapsed end-start to ms, then Nexalyt to us; ISR hooks
+opcodes67/50. No arbitrary multiplier/filter/threshold introduced to force agreement.
+Per-opcode/event-level comparison is still required to isolate the discrepancy;
+aggregate reports do not identify which consumer excludes/reclassifies events.
+Do not claim equivalent input/interrupt-to-process latency, audio/FPS verdict or
+whole-tab final acceptance. Reference closed normally; rspLLL returnedStopped/Manual,
+signed installed driver hash unchanged; no service stop/security/BIOS/OS/DPI change.
+
+UI follow-up clears previous Coverage numbers when starting a new measurement,
+including failed preparation. Prior conclusion keeps its existing explicit
+"previous result" caption. Focused regression1/1 and full safe1778/1778 passed,
+0fail/skip; native collector/protocol/controller/guards unchanged. rc.40 local
+UI update preparation follows this source checkpoint, not yet installed here.
+Private evidence: artifacts/diagnostics-installed-rc39-20261211/actual-result.json,
+reference-comparison.json and preserved process/UI text; full-coverage-fix.trx.
+
+
 ## Bounded long latency capture and reference plan · 2026-12-11
 
 Owner requested remaining reference/long/close/DPI work and separately approved

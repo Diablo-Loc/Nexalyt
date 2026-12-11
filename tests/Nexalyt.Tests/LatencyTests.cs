@@ -345,4 +345,21 @@ public sealed class LatencyTests
         Assert.IsTrue(samples.All(row => row.ToSeconds - row.FromSeconds == 2 && Math.Abs(row.CpuPercent - 5) < .001));
         Assert.IsTrue(sampler.Partial, "Representative windows must disclose omitted samples.");
     }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void FailedRemeasureDoesNotShowOldCoverageAsCurrent()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        using var page = new LatencyView();
+        page.Present(Report());
+        var coverage = (TextBlock)page.FindName("Coverage");
+        Assert.Contains("DPC 1", coverage.Text);
+        page.Prepare = () => throw new IOException("LatencyBusy");
+        ProductExperienceTests.PumpFixtureTask(page.MeasureAsync());
+        Assert.AreEqual("Chưa có số liệu của lần đo này.", coverage.Text);
+        Assert.AreEqual("— µs", ((TextBlock)page.FindName("DpcValue")).Text);
+        Assert.IsFalse(page.IsWorking);
+        Assert.IsTrue(((Button)page.FindName("StartButton")).IsEnabled);
+    }
 }
