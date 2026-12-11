@@ -197,3 +197,34 @@ No source binding, session controller, trust boundary or resource guard changed.
 No driver installation, repairs/tweaks, Windows display setting change, foreign
 trace manipulation or Google upload. Native collection accuracy parity, actual
 mixed-DPI monitor migration and endurance remain separate qualification.
+
+## 2026-12-11 bounded long-capture extension
+
+Owner requested reference comparison, longer measurements and real stop/close/DPI,
+with guards unchanged; separately allowed only the already installed signed
+LatencyMon7.31/rspLLL driver for a local reference measurement. No driver update,
+new installation, OS settings/security change or third-party redistribution.
+
+The authenticated five-byte start command accepts only30/120/300seconds. Both
+UI and helper validate these presets; the helper rejects invalid input before
+trace start. Schema3 carries requested duration and1/4/10second bucket width;
+legacy1/2 remain30seconds. Duration completion is relative to the selected preset,
+not30seconds. Report length96KiB, event1M, maps4096, timeline40, CPU rows128,
+resource500ms/CPU2%x3/private350MiB/helper96MiB and ETW4/32MiB buffers unchanged.
+Read deadline is preset+15s, cancellation/EOF and retained own-session cleanup
+unchanged. No added/repurposed native API, source registration or global control.
+
+Long CPU presentation retains up to4 representative measured averaging windows
+per time bucket, within128 rows, disclosing omitted samples. It does not average
+those peaks over the bucket or infer a global culprit. Later samples can appear
+throughout the selected interval. Selected-bin UTC/log correlation uses the real
+bucket span. Peak DPC/ISR and global counts retain every accepted event regardless
+of time-bucket grouping. Resource/event/loss guards can still end early with an
+explicit partial result; no automatic restart or bound increase.
+
+Exact old/new canonical source pins and review:
+artifacts/diagnostics-long-reference-20261211/boundary-duration-review.json.
+Source and fixture verification precede installed/native trials; reference
+agreement, actual long runs and combined close are not inferred from fixtures.
+The machine has one screen/same DPI, so actual mixed-DPI migration remains an
+environment-dependent test; Windows display settings will not be changed.

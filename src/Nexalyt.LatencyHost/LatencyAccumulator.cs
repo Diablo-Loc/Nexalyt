@@ -4,6 +4,10 @@ namespace Nexalyt.LatencyHost;
 // Managed supplied-event aggregation, with no trace/session, file or process access.
 internal sealed class LatencyAccumulator
 {
+    private readonly int _duration;
+    private readonly int _bucket;
+    internal LatencyAccumulator(int durationSeconds = LatencyProtocol.DurationSeconds)
+    { _bucket = LatencyProtocol.BucketSeconds(durationSeconds); _duration = durationSeconds; }
     private sealed record Image(ulong Base, ulong Size, string Name);
     private sealed class Totals { internal long Dpc, Isr; internal double Total, Maximum; }
     private readonly SortedList<ulong, Image> _images = [];
@@ -26,7 +30,7 @@ internal sealed class LatencyAccumulator
     private bool _timelineTruncated;
     internal void EventTime(double seconds)
     {
-        _eventSecond = double.IsFinite(seconds) && seconds is >= 0 and < 40 ? (int)seconds : null;
+        _eventSecond = double.IsFinite(seconds) && seconds >= 0 && seconds < _duration + 10 ? (int)seconds / _bucket * _bucket : null;
         if (_eventSecond is null) { _timelineTruncated = true; }
     }
     private Interval? CurrentInterval()
@@ -117,7 +121,7 @@ internal sealed class LatencyAccumulator
             return new LatencyInterval(pair.Key, interval.Dpc, interval.Isr, interval.DpcMaximum, interval.IsrMaximum, interval.Driver, interval.Faults,
                 identified ? process.Key.Pid : null, identified ? process.Key.Instance : null, identified ? process.Value.Name : null, identified ? process.Value.Count : 0);
         }).ToArray();
-        return new(2, nonce, started, seconds, reason, _events, lost, buffersLost, stopped,
-            Limited || _modules.Count > 128 || _faults.Count > 128 || _cpus.Count > 256, _invalid, _unmapped, _unknownFaults, _dpc, _isr, _hard, _maxDpc, _maxIsr, modules, processes, cpus) { Timeline = timeline, TimelineTruncated = _timelineTruncated || _intervals.Keys.Any(second => second > seconds) };
+        return new(3, nonce, started, seconds, reason, _events, lost, buffersLost, stopped,
+            Limited || _modules.Count > 128 || _faults.Count > 128 || _cpus.Count > 256, _invalid, _unmapped, _unknownFaults, _dpc, _isr, _hard, _maxDpc, _maxIsr, modules, processes, cpus) { RequestedDurationSeconds = _duration, TimelineBucketSeconds = _bucket, Timeline = timeline, TimelineTruncated = _timelineTruncated || _intervals.Keys.Any(second => second > seconds) };
     }
 }

@@ -122,7 +122,7 @@ public sealed class LatencyTests
     public void ProtocolRejectsInvalidNoncesCountsNamesAndNonfiniteValues()
     {
         var report = Report(); LatencyProtocol.Validate(report, Nonce); Assert.IsTrue(report.Complete);
-        foreach (var invalid in new[] { report with { Nonce = Guid.NewGuid() }, report with { Schema = 3 }, report with { EventsRead = 0 }, report with { DurationSeconds = double.NaN }, report with { DurationSeconds = 41 }, report with { HighestDpcUs = 0 },
+        foreach (var invalid in new[] { report with { Nonce = Guid.NewGuid() }, report with { Schema = 4 }, report with { EventsRead = 0 }, report with { DurationSeconds = double.NaN }, report with { DurationSeconds = 41 }, report with { HighestDpcUs = 0 },
             report with { Modules = [new(@"C:\secret\bad.sys", 1, 0, 1, 1)] }, report with { Cpus = [new(-1, 1, 0, 1, 1)] }, report with { Modules = [report.Modules[0], report.Modules[0]] } })
         { Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.Validate(invalid, Nonce)); }
         Assert.IsFalse((report with { BuffersLost = 1 }).Complete); Assert.IsFalse((report with { SessionStopped = false }).Complete); Assert.IsFalse((report with { DurationSeconds = 2 }).Complete);
@@ -268,7 +268,7 @@ public sealed class LatencyTests
                         ComboBox? selector = null;
                         while (pending.TryPop(out var item))
                         {
-                            if (item is ComboBox combo) { selector = combo; }
+                            if (item is ComboBox combo && combo.Name != "DurationSelector") { selector = combo; }
                             for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(item); i++)
                             { pending.Push(System.Windows.Media.VisualTreeHelper.GetChild(item, i)); }
                         }
@@ -286,5 +286,63 @@ public sealed class LatencyTests
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(20))); Assert.IsNull(failure, failure?.ToString());
+    }
+
+    [TestMethod]
+    [DataRow(30, 1)]
+    [DataRow(120, 4)]
+    [DataRow(300, 10)]
+    public void SelectedDurationKeepsCompleteBoundedTimelineAndPeak(int seconds, int bucket)
+    {
+        var accumulator = new LatencyAccumulator(seconds);
+        accumulator.ImageLoad(4, 0x1000, 0x100, "owned.sys");
+        for (var second = 0; second < seconds; second++)
+        {
+            accumulator.EventTime(second + .2); Assert.IsTrue(accumulator.AcceptEvent());
+            accumulator.Interrupt(true, 0, 0x1001, second == seconds - 1 ? 2.5 : .01);
+        }
+        var report = accumulator.Build(Nonce, DateTimeOffset.UtcNow, seconds + .25, "DurationElapsed", 0, true);
+        LatencyProtocol.Validate(report, Nonce);
+        Assert.AreEqual(3, report.Schema); Assert.AreEqual(seconds, report.RequestedDurationSeconds);
+        Assert.AreEqual(bucket, report.TimelineBucketSeconds); Assert.IsTrue(report.Complete);
+        Assert.HasCount(30, report.Timeline); Assert.IsTrue(report.Timeline.All(row => row.Second % bucket == 0));
+        Assert.AreEqual((long)seconds, report.Timeline.Sum(row => row.DpcCount));
+        Assert.AreEqual(2500d, report.HighestDpcUs); Assert.AreEqual(2500d, report.Timeline[^1].HighestDpcUs);
+        Assert.IsTrue(LatencyProtocol.Encode(report).Length <= LatencyProtocol.MaximumWireBytes);
+        var contexts = DiagnosticInsights.Timeline(report, null);
+        Assert.AreEqual(bucket, (contexts[0].ToUtc - contexts[0].FromUtc).TotalSeconds);
+        if (seconds > 30) { Assert.IsFalse((report with { DurationSeconds = 30 }).Complete); }
+        Assert.IsFalse((report with { StopReason = "Cancelled" }).Complete);
+        Assert.IsFalse((report with { EventsLost = 1 }).Complete);
+        Assert.IsFalse((report with { Limited = true }).Complete);
+    }
+
+    [TestMethod]
+    public void LongDurationMetadataCannotBypassFixedPresetsAndLegacyBounds()
+    {
+        var report = Report() with { Schema = 3, RequestedDurationSeconds = 120, TimelineBucketSeconds = 4 };
+        foreach (var invalid in new[] { report with { RequestedDurationSeconds = 31 }, report with { TimelineBucketSeconds = 0 },
+            report with { TimelineBucketSeconds = 1 }, report with { Schema = 2 }, report with { DurationSeconds = 131 } })
+        { Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.Validate(invalid, Nonce)); }
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new LatencyAccumulator(600));
+        Assert.AreEqual(300, LatencyProtocol.ReadStartCommand(LatencyProtocol.StartCommand(300)));
+        Assert.AreEqual(120, LatencyProtocol.ReadStartCommand(LatencyProtocol.StartCommand(120)));
+        Assert.AreEqual(30, LatencyProtocol.ReadStartCommand(LatencyProtocol.StartCommand(30)));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => LatencyProtocol.StartCommand(600));
+        Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.ReadStartCommand([1, 30]));
+        Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.ReadStartCommand([2, 30, 0, 0, 0]));
+        Assert.ThrowsExactly<InvalidDataException>(() => LatencyProtocol.ReadStartCommand([1, 31, 0, 0, 0]));
+    }
+
+    [TestMethod]
+    public void LongCpuSamplesKeepLaterEvidenceWithinSameRowBudgetAndRealAveragingWindow()
+    {
+        var sampler = new LatencyCpuSampler(20, 300); var created = DateTimeOffset.UtcNow.AddMinutes(-1).UtcTicks;
+        for (var second = 0; second <= 300; second += 2)
+        { sampler.Observe([new(17, created, "owned.exe", (long)second * TimeSpan.TicksPerSecond, second)], false); }
+        var samples = sampler.Snapshot();
+        Assert.IsTrue(samples.Length <= 128); Assert.IsTrue(samples.Any(row => row.ToSeconds >= 290));
+        Assert.IsTrue(samples.All(row => row.ToSeconds - row.FromSeconds == 2 && Math.Abs(row.CpuPercent - 5) < .001));
+        Assert.IsTrue(sampler.Partial, "Representative windows must disclose omitted samples.");
     }
 }

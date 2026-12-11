@@ -13,8 +13,9 @@ namespace Nexalyt.Desktop;
 internal static class LatencyCapture
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
-    internal static async Task<LatencyReport> RunAsync(Action<string> status, CancellationToken cancel)
+    internal static async Task<LatencyReport> RunAsync(Action<string> status, CancellationToken cancel, int durationSeconds = LatencyProtocol.DurationSeconds)
     {
+        if (!LatencyProtocol.IsDuration(durationSeconds)) { throw new ArgumentOutOfRangeException(nameof(durationSeconds)); }
         WindowsRepair.AssertInstalled(Environment.ProcessPath!);
         using var trusted = LatencyTrust.Verify();
         using var parent = Process.GetCurrentProcess();
@@ -31,11 +32,13 @@ internal static class LatencyCapture
             using var bootstrap = CancellationTokenSource.CreateLinkedTokenSource(cancel); bootstrap.CancelAfter(TimeSpan.FromSeconds(10));
             await pipe.WaitForConnectionAsync(bootstrap.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("LatencyPeerRejected"); }
-            await pipe.WriteAsync(new byte[] { 1 }, bootstrap.Token); await pipe.FlushAsync(bootstrap.Token);
+            var command = LatencyProtocol.StartCommand(durationSeconds);
+            await pipe.WriteAsync(command, bootstrap.Token); await pipe.FlushAsync(bootstrap.Token);
             var ready = new byte[1]; await pipe.ReadExactlyAsync(ready, bootstrap.Token);
             if (ready[0] is not (0x52 or 0x45)) { throw new InvalidDataException("LatencyHandshakeRejected"); }
-            status(ready[0] == 0x52 ? "Đang đo DPC / ISR và hard page fault · tối đa 30 giây…" : "Không khởi tạo được nguồn đo · đang chờ bộ thu đóng…");
-            var result = await ReadWithStopAsync(pipe, nonce, cancel);
+            status(ready[0] == 0x52 ? "Đang đo DPC / ISR và hard page fault · tối đa " + durationSeconds + " giây…" : "Không khởi tạo được nguồn đo · đang chờ bộ thu đóng…");
+            var result = await ReadWithStopAsync(pipe, nonce, cancel, durationSeconds);
+            if (result.RequestedDurationSeconds != durationSeconds) { throw new InvalidDataException("LatencyDurationMismatch"); }
             status("Đang xác nhận bộ thu đã thoát…");
             await child.WaitForExitAsync(CancellationToken.None);
             if (child.ExitCode != 0 || !result.SessionStopped) { throw new IOException("LatencyCleanupUnconfirmed"); }
@@ -55,13 +58,14 @@ internal static class LatencyCapture
         try { await pipe.WriteAsync(new byte[] { 0x43 }, timeout.Token); await pipe.FlushAsync(timeout.Token); }
         catch (Exception error) when (error is IOException or ObjectDisposedException or OperationCanceledException) { }
     }
-    internal static async Task<LatencyReport> ReadWithStopAsync(Stream stream, Guid nonce, CancellationToken cancel)
+    internal static async Task<LatencyReport> ReadWithStopAsync(Stream stream, Guid nonce, CancellationToken cancel, int durationSeconds = LatencyProtocol.DurationSeconds)
     {
+        if (!LatencyProtocol.IsDuration(durationSeconds)) { throw new ArgumentOutOfRangeException(nameof(durationSeconds)); }
         // Operator cancellation requests retirement but retains the partial result
         // and cleanup receipt. The read deadline remains independent of that request.
         var stopRequest = Task.CompletedTask;
         using var requested = cancel.Register(() => stopRequest = SendCancelAsync(stream));
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(durationSeconds + 15));
         try { return await ReadResultAsync(stream, nonce, deadline.Token); }
         finally { requested.Dispose(); await stopRequest; }
     }

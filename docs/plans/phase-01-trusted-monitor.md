@@ -1,5 +1,38 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Bounded long latency capture and reference plan · 2026-12-11
+
+Owner requested remaining reference/long/close/DPI work and separately approved
+using the existing signed LatencyMon7.31 driver, without installing/updating it or
+changing Windows settings. One display/same scaling is available; real mixed-DPI
+monitor migration remains unavailable rather than changing host DPI.
+
+Implemented fixed30s/2min/5min presets through an authenticated five-byte start
+command and schema3 result. Existing1/2 reports stay constrained30s. Completion
+and read timeout follow selected preset; wrong-duration responses rejected.
+Timeline1/4/10s buckets preserve all accepted global counts and maxima. Long CPU
+data keeps representative actual averaging windows in later buckets, within the
+same128-row budget. No resource/event/wire/map/trace-buffer guard was increased.
+No new native import/source/dependency or foreign session control. Exact review
+and old/new pins: artifacts/diagnostics-long-reference-20261211/boundary-duration-review.json.
+Focused52/52 passed; the earlier DPI fixture failure is retained in long-focused-2.trx
+(fixture selected the newly added duration control rather than time control;
+fixed selector targeting, no assertion removed). Full gate and installed long/
+reference/combined-close evidence pending at this source checkpoint.
+
+Reference already installed: C:/Program Files/LatencyMon/LatMon.exe7.31,
+SHA256104E9667F88EDBD42944D1C9F5AC33E6BEF3700BDE2A780E905262E1506398FB.
+Installed system rspLLL64.sys hash matches signed package driver
+CD01F94745EA919F33AB4CC52B0B272D63E7F9A404597B18F7774A0E81F6E0FC.
+Driver was Stopped/Manual before reference launch, Running afterward; reference UI
+is still idle before explicit Start. No driver installation/security bypass.
+Plan: one bounded overlapping reference trial, compare only DPC/ISR execution,
+driver/count/fault observations in the admitted intervals; record unequal window
+edges, startup effects and observer overhead. Interrupt-to-user-process is a
+different driver-assisted test and is not inferred from ETW execution times.
+No synthetic equality or universal audio/FPS verdict. Then bounded5min/cancel/
+close cases with unchanged guards and ordinary cleanup, preserving partial runs.
+
 ## Post-owner close check and measurement limits · 2026-12-11
 
 Owner reported choosing StopAndClose. Fresh process inventory is empty for all

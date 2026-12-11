@@ -6,11 +6,11 @@ namespace Nexalyt.LatencyHost;
 
 internal static class KernelLatencyCollector
 {
-    internal static async Task<LatencyReport> RunAsync(Guid nonce, Process parent, Action ready, CancellationToken cancel)
+    internal static async Task<LatencyReport> RunAsync(Guid nonce, Process parent, Action ready, CancellationToken cancel, int durationSeconds = LatencyProtocol.DurationSeconds)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) || Environment.ProcessorCount > 256) { throw new IOException("LatencyPlatformUnsupported"); }
         var name = LatencyProtocol.SessionName(nonce);
-        var accumulator = new LatencyAccumulator();
+        var accumulator = new LatencyAccumulator(durationSeconds);
         var session = new LatencySessionLease(nonce, new LatencySessionLease.WindowsApi());
         var startedUtc = DateTimeOffset.UtcNow; var started = Stopwatch.GetTimestamp();
         string? reason = null; long lost = 0, buffers = 0;
@@ -20,7 +20,7 @@ internal static class KernelLatencyCollector
         Task? processing = null; ETWTraceEventSource? source = null;
         var stopped = false; var captureSeconds = 0d; var readFailed = false;
         var clockDiscontinuous = false;
-        var cpuSampler = new LatencyCpuSampler(Environment.ProcessorCount); var nextCpu = 0d;
+        var cpuSampler = new LatencyCpuSampler(Environment.ProcessorCount, durationSeconds); var nextCpu = 0d;
         var cpuRead = new LatencyCpuRead(() => Task.Run(() => LatencyCpuSampler.ReadWindows(started))); var cpuDiscarded = false;
         try
         {
@@ -67,7 +67,7 @@ internal static class KernelLatencyCollector
                 if (self.PrivateMemorySize64 > 96L * 1024 * 1024 || self.PrivateMemorySize64 + parent.PrivateMemorySize64 > 350L * 1024 * 1024 || high >= 3) { End("ResourceLimit"); }
                 var loss = session.Loss(); lost = Math.Max(lost, loss.Events); buffers = Math.Max(buffers, loss.Buffers);
                 if (lost > 0 || buffers > 0) { End("LostEvents"); }
-                if (Stopwatch.GetElapsedTime(started).TotalSeconds >= LatencyProtocol.DurationSeconds) { End("DurationElapsed"); }
+                if (Stopwatch.GetElapsedTime(started).TotalSeconds >= durationSeconds) { End("DurationElapsed"); }
             }
             if (processing.IsCompleted && reason is null) { readFailed = true; End("ReadFailed"); }
         }

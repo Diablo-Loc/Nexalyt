@@ -58,7 +58,7 @@ internal static class DiagnosticInsights
         var result = new List<DiagnosticTimeContext>(report.Timeline.Length);
         foreach (var row in report.Timeline)
         {
-            var from = report.StartedUtc.AddSeconds(row.Second); var endSeconds = Math.Min(report.DurationSeconds, row.Second + 1d); var to = report.StartedUtc.AddSeconds(endSeconds);
+            var from = report.StartedUtc.AddSeconds(row.Second); var endSeconds = Math.Min(report.DurationSeconds, row.Second + (double)report.TimelineBucketSeconds); var to = report.StartedUtc.AddSeconds(endSeconds);
             var matches = report.ClockDiscontinuous || logs is null ? [] : logs.Events.Where(e => WindowsDiagnosticEvents.Category(e) is not null &&
                 e.At >= from.AddSeconds(-2) && e.At <= to.AddSeconds(2) && e.At <= DateTimeOffset.UtcNow &&
                 logs.WindowStartUtc is { } start && logs.WindowEndUtc is { } end && e.At >= start && e.At <= end)
@@ -80,7 +80,7 @@ internal static class DiagnosticInsights
             result.Add(new(from, to, row.DpcCount, row.IsrCount, Math.Max(row.HighestDpcUs, row.HighestIsrUs), row.PeakDriver, row.HardFaults,
                 row.Process is null ? null : $"{row.Process} · PID {row.ProcessId} · phiên {row.ProcessInstance}",
                 cpu is null ? null : $"{cpu.Process} · PID {cpu.ProcessId}", cpu?.CpuPercent,
-                Reading("cpu.utilization"), Reading("memory.physical.used.percent"), matches.Take(8).ToArray(), matches.Length, relationship, coverage + (cpu is null ? "" : $" CPU là trung bình mẫu {cpu.FromSeconds:N2}–{cpu.ToSeconds:N2}s, không phải CPU tức thời của một giây."))
+                Reading("cpu.utilization"), Reading("memory.physical.used.percent"), matches.Take(8).ToArray(), matches.Length, relationship, coverage + (cpu is null ? "" : $" CPU là trung bình mẫu {cpu.FromSeconds:N2}–{cpu.ToSeconds:N2}s, không phải CPU tức thời của khoảng đang xem."))
                 { CpuFromUtc = cpu is null ? null : report.StartedUtc.AddSeconds(cpu.FromSeconds), CpuToUtc = cpu is null ? null : report.StartedUtc.AddSeconds(cpu.ToSeconds) });
         }
         return result;

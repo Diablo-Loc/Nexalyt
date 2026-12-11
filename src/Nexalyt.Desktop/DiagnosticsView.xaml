@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Nexalyt.Desktop.DiagnosticsView"
+<UserControl x:Class="Nexalyt.Desktop.DiagnosticsView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:Nexalyt.Desktop" SizeChanged="PageSizeChanged"
@@ -70,7 +70,7 @@
        <TextBlock Text="{Binding SnapshotLabel}" FontSize="12" Foreground="#A6BBD0" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,13"/>
        <StackPanel x:Name="PrimaryActions" MaxWidth="300">
         <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Button x:Name="PrimaryButton" Content="{Binding PrimaryActionText}" Click="PrimaryAction" IsEnabled="{Binding CanRead}" Style="{StaticResource Action}" Background="#7BD8E3" Foreground="#092C38" BorderBrush="#7BD8E3" FontWeight="SemiBold" ToolTip="{Binding PrimaryActionHint}"/><Button Grid.Column="1" Content="↻" Click="PrepareRecheck" Style="{StaticResource Action}" IsEnabled="{Binding CanRead}" Visibility="{Binding ShowRepairAction,Converter={StaticResource Visible}}" Margin="8,0,0,0" Padding="11,8" ToolTip="Hiện lại nút Kiểm tra Windows" AutomationProperties.Name="Kiểm tra lại"/></Grid>
-        <Button Content="Đo 30 giây" Click="MeasureLatency" IsEnabled="{Binding CanMeasure}" Style="{StaticResource Action}" Margin="0,8,0,0" ToolTip="Đo DPC/ISR và hard page fault; cần UAC, tạm dừng Live. Không thay đổi thiết lập Windows."/>
+        <Button Content="Đo độ trễ" Click="MeasureLatency" IsEnabled="{Binding CanMeasure}" Style="{StaticResource Action}" Margin="0,8,0,0" ToolTip="Đo DPC/ISR và hard page fault theo thời lượng đã chọn (mặc định 30 giây); cần UAC, tạm dừng Live. Không thay đổi thiết lập Windows."/>
        </StackPanel>
        <StackPanel x:Name="ReadingActions" Visibility="Collapsed" MaxWidth="300"><ProgressBar IsIndeterminate="False" x:Name="ReadProgress" Height="3" BorderThickness="0" Foreground="#76D8E5" Background="#2B3D51"/><Button Content="Dừng kiểm tra" Click="StopRead" Style="{StaticResource Action}" Margin="0,11,0,0"/></StackPanel>
       </StackPanel>

@@ -10,12 +10,14 @@ public sealed record LatencyReport(int Schema, Guid Nonce, DateTimeOffset Starte
     long UnmappedRoutines, long UnknownProcessFaults, long DpcCount, long IsrCount, long HardFaults,
     double HighestDpcUs, double HighestIsrUs, LatencyModuleRow[] Modules, LatencyProcessRow[] Processes, LatencyCpuRow[] Cpus)
 {
+    public int RequestedDurationSeconds { get; init; } = LatencyProtocol.DurationSeconds;
+    public int TimelineBucketSeconds { get; init; } = 1;
     public LatencyCpuActivity[] CpuActivity { get; init; } = [];
     public bool CpuCoveragePartial { get; init; }
     public LatencyInterval[] Timeline { get; init; } = [];
     public bool TimelineTruncated { get; init; }
     public bool ClockDiscontinuous { get; init; }
-    public bool Complete => StopReason == "DurationElapsed" && DurationSeconds >= 29.5 && EventsLost == 0 && BuffersLost == 0 && SessionStopped && !Limited && InvalidEvents == 0 && !TimelineTruncated && !ClockDiscontinuous;
+    public bool Complete => StopReason == "DurationElapsed" && DurationSeconds >= RequestedDurationSeconds - .5 && EventsLost == 0 && BuffersLost == 0 && SessionStopped && !Limited && InvalidEvents == 0 && !TimelineTruncated && !ClockDiscontinuous;
 }
 
 public static class LatencyProtocol
@@ -24,6 +26,22 @@ public static class LatencyProtocol
     public const int MaximumEvents = 1_000_000;
     public const int MaximumAggregates = 4096;
     public const int DurationSeconds = 30;
+    public const int MaximumDurationSeconds = 300;
+    public const int MaximumElapsedSeconds = MaximumDurationSeconds + 10;
+    public static bool IsDuration(int seconds) => seconds is 30 or 120 or 300;
+    public static int BucketSeconds(int seconds) => seconds switch { 30 => 1, 120 => 4, 300 => 10, _ => throw new ArgumentOutOfRangeException(nameof(seconds)) };
+    public static byte[] StartCommand(int seconds)
+    {
+        if (!IsDuration(seconds)) { throw new ArgumentOutOfRangeException(nameof(seconds)); }
+        var bytes = new byte[5]; bytes[0] = 1;
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(1), seconds); return bytes;
+    }
+    public static int ReadStartCommand(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length != 5 || bytes[0] != 1) { throw new System.IO.InvalidDataException("LatencyStartRejected"); }
+        var seconds = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(bytes[1..]);
+        if (!IsDuration(seconds)) { throw new System.IO.InvalidDataException("LatencyDurationRejected"); } return seconds;
+    }
     public static string SessionName(Guid nonce) => nonce == Guid.Empty ? throw new ArgumentException("Missing nonce", nameof(nonce)) : "Nexalyt-Latency-" + nonce.ToString("N");
     public static bool SafeName(string? value) => value is { Length: > 0 and <= 128 } && !value.Any(c => char.IsControl(c) || c is '/' or '\\' or ':');
     public static byte[] Encode(LatencyReport report)
@@ -48,9 +66,11 @@ public static class LatencyProtocol
         static bool Count(long value) => value is >= 0 and <= MaximumEvents;
         static bool Time(double value) => double.IsFinite(value) && value is >= 0 and <= 35_000_000;
         static bool Total(double value) => double.IsFinite(value) && value is >= 0 and <= 35_000_000_000_000;
-        if (report is null || report.Schema is not (1 or 2) || report.Nonce != nonce || nonce == Guid.Empty ||
+        if (report is null || report.Schema is not (1 or 2 or 3) || report.Nonce != nonce || nonce == Guid.Empty ||
             report.StartedUtc.Offset != TimeSpan.Zero || report.StartedUtc > DateTimeOffset.UtcNow.AddSeconds(5) ||
-            !double.IsFinite(report.DurationSeconds) || report.DurationSeconds is < 0 or > 40 ||
+            !double.IsFinite(report.DurationSeconds) || report.DurationSeconds < 0 || report.DurationSeconds > report.RequestedDurationSeconds + 10 ||
+            !IsDuration(report.RequestedDurationSeconds) || report.TimelineBucketSeconds != BucketSeconds(report.RequestedDurationSeconds) ||
+            report.Schema < 3 && (report.RequestedDurationSeconds != DurationSeconds || report.TimelineBucketSeconds != 1) ||
             report.StopReason is not ("DurationElapsed" or "Cancelled" or "ParentExited" or "LostEvents" or "EventLimit" or "ResourceLimit" or "ReadFailed") ||
             !Count(report.EventsRead) || !Count(report.InvalidEvents) || !Count(report.UnmappedRoutines) || !Count(report.UnknownProcessFaults) ||
             report.InvalidEvents > report.EventsRead || report.UnmappedRoutines > report.DpcCount + report.IsrCount || report.UnknownProcessFaults > report.HardFaults ||
@@ -64,7 +84,7 @@ public static class LatencyProtocol
         if (report.CpuActivity.Any(row => row is null || !double.IsFinite(row.FromSeconds) || !double.IsFinite(row.ToSeconds) || row.FromSeconds < 0 || row.ToSeconds <= row.FromSeconds || row.ToSeconds > report.DurationSeconds ||
             row.ProcessId <= 0 || row.CreatedUtcTicks <= 0 || row.CreatedUtcTicks > DateTimeOffset.UtcNow.AddSeconds(5).UtcTicks || !SafeName(row.Process) || !double.IsFinite(row.CpuPercent) || row.CpuPercent is < 0 or > 100))
         { throw new InvalidDataException("LatencyCpuActivityRejected"); }
-        if (report.Timeline.Any(row => row is null || row.Second is < 0 or >= 40 || row.Second > report.DurationSeconds ||
+        if (report.Timeline.Any(row => row is null || row.Second < 0 || row.Second >= report.RequestedDurationSeconds + 10 || row.Second % report.TimelineBucketSeconds != 0 || row.Second > report.DurationSeconds ||
             !Count(row.DpcCount) || !Count(row.IsrCount) || !Count(row.HardFaults) || !Count(row.ProcessHardFaults) ||
             !Time(row.HighestDpcUs) || !Time(row.HighestIsrUs) || row.HighestDpcUs > report.HighestDpcUs || row.HighestIsrUs > report.HighestIsrUs ||
             row.DpcCount == 0 && row.HighestDpcUs != 0 || row.IsrCount == 0 && row.HighestIsrUs != 0 ||
@@ -74,7 +94,7 @@ public static class LatencyProtocol
             !report.Timeline.Select(row => row.Second).SequenceEqual(report.Timeline.Select(row => row.Second).Order()) ||
             report.Timeline.Sum(row => row.DpcCount) > report.DpcCount || report.Timeline.Sum(row => row.IsrCount) > report.IsrCount || report.Timeline.Sum(row => row.HardFaults) > report.HardFaults)
         { throw new InvalidDataException("LatencyTimelineRejected"); }
-        if (report.Schema == 2 && !report.TimelineTruncated &&
+        if (report.Schema >= 2 && !report.TimelineTruncated &&
             (report.Timeline.Sum(row => row.DpcCount) != report.DpcCount || report.Timeline.Sum(row => row.IsrCount) != report.IsrCount || report.Timeline.Sum(row => row.HardFaults) != report.HardFaults))
         { throw new InvalidDataException("LatencyTimelineIncomplete"); }
         if (report.Modules.Any(row => row is null || !SafeName(row.Module) || !Count(row.DpcCount) || !Count(row.IsrCount) || !Total(row.TotalUs) || !Time(row.MaximumUs) || row.MaximumUs > row.TotalUs || row.MaximumUs > Math.Max(report.HighestDpcUs, report.HighestIsrUs)) ||

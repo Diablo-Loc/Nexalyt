@@ -28,15 +28,15 @@ internal static class Program
             using var pipe = new NamedPipeClientStream(".", LatencyProtocol.SessionName(nonce), PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
             await pipe.ConnectAsync(deadline.Token).ConfigureAwait(false);
             if (!LatencySessionLease.IsParent(pipe.SafePipeHandle, parentId)) { return 5; }
-            var command = new byte[1]; await pipe.ReadExactlyAsync(command, deadline.Token).ConfigureAwait(false);
-            if (command[0] != 1) { return 6; }
+            var command = new byte[5]; await pipe.ReadExactlyAsync(command, deadline.Token).ConfigureAwait(false);
+            var durationSeconds = LatencyProtocol.ReadStartCommand(command);
             using var stop = new CancellationTokenSource();
             using var control = new CancellationTokenSource();
             var cancellation = ReadCancelAsync(pipe, stop, control.Token);
             try
             {
                 var acknowledged = false;
-                var report = await KernelLatencyCollector.RunAsync(nonce, parent, () => { pipe.WriteByte(0x52); acknowledged = true; }, stop.Token).ConfigureAwait(false);
+                var report = await KernelLatencyCollector.RunAsync(nonce, parent, () => { pipe.WriteByte(0x52); acknowledged = true; }, stop.Token, durationSeconds).ConfigureAwait(false);
                 if (!acknowledged) { pipe.WriteByte(0x45); }
                 LatencyProtocol.Validate(report, nonce);
                 var payload = LatencyProtocol.Encode(report);

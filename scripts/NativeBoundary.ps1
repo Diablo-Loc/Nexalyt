@@ -4,15 +4,17 @@ function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
     # Owner10Dec/11Dec approved latency CODE/FIXTURE and deeper diagnosis only, ADR0017.
     # 11Dec: bounded CPU process observations/timeline + four fixed metadata log channels; no real reads.
+    # 11Dec owner approved fixed 30/120/300s preset transport and bounded long collection;
+    # same APIs/trust/1M events/96KiB/CPU/RAM guards; ADR0017 duration review.
     # Reader-only TraceEvent; own StartTrace/ControlTrace handle; no global profile reset.
     $latencyPins = @{
         'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs' = '71398D900D167B1FB7075F3BEFA03EFD93CAE3B141DD572F5FB4FC50E741F939'
-        'src/Nexalyt.LatencyHost/LatencyCpuSampler.cs' = 'C5453BAAE04B7DB23837E7B7EB57AF71DD8864D3B66F1D8E1A078B6F3891DA3B'
+        'src/Nexalyt.LatencyHost/LatencyCpuSampler.cs' = '396F2A02DC3A530BBB9E33CDD5CAD8FB5F94B5FE29F379C7355053E2FEFCEBCF'
         'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '4BE24162AF93A17C44D8C9A2A153B6B43DB07E36280AE213CFB291E38A64062F'
-        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = 'D095FA3A96E8375101EC8955CA5A92957B6DD3335549E68E6C29F1A558DE0846'
-        'src/Nexalyt.LatencyHost/Program.cs' = '1AA17162888DEC56873C65C8C95B921315B4C0C49E5242B85C250B805FAD3841'
+        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = '17B37F41DB82B70CA630B3ACCEF58940B5AA81E6F7F73FE256C793D0164AD696'
+        'src/Nexalyt.LatencyHost/Program.cs' = '1C427290C3B189E42177A79C5B89B8B887CF4656D5BE0D5AED4922884E83BE07'
         'src/Nexalyt.LatencyHost/LatencyTrust.cs' = 'A87798971891F8B7E1891B81F5708DD8082A2EB9EB6E20C873BE4AFAE49D7AEC'
-        'src/Nexalyt.Desktop/LatencyCapture.cs' = 'E0C8D1B106BEC4D368A58D9947274CDB3267F5145ABBA05C58480F7D5363BABC'
+        'src/Nexalyt.Desktop/LatencyCapture.cs' = '8F82599E4A1B71A0EEC9A87CB81D12A919B22CFE297A57E6CDA0F24C137D0D8A'
     }
     if ($latencyPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
