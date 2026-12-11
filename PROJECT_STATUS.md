@@ -1,5 +1,31 @@
 # Nexalyt — current progress
 
+## Installed latency results closeout · 2026-12-11
+
+Protected rc.42 source ccf16ab8bdade6c8b210edd5be6959b29e260373 installed with
+zero manifest hash mismatches; collector/sensors/runtime unchanged, protected backup
+retained. Full safe1786/1786, focused82/82 passed; no skipped cases. Native boundary
+Gemini source pin explicitly reviewed for this owner-approved optional latency scope.
+
+Actual standalone30.5/30s completed: DPC25876/max410.80us; ISR17983/max122.20us;
+faults5; loss/buffer/invalid/unmapped/unknownfault0. ISR50:15855/max100.10us;
+ISR67:2128/max122.20us. Both classes retained without scaling/filtering. Result,
+real plot and selected17:22:52-53 interval observed; floating latency chat opens with
+correct context/suggestions. No Google Send/model reload, no Windows settings/data
+mutation. Actual normal UI close135.8s from launch, held UI kernel exit0; broker,
+collector, sensor and latency helper kernel exits observed without force (elevated
+exit codes inaccessible, not assumed0); fresh noNexalyt-role check, rspLLLStopped/Manual.
+
+Exact LatencyMon same-window numerical calibration remains unqualified. Current
+evidence identifies Nexalyt type50 contribution and rules out unclaimed-handler
+filter as explanation; reference internals/unequal edges do not justify declaring
+all numbers equivalent. Earlier failed timing/undefined receipts preserved. No
+additional reference loop imposed on owner. Actual mixed-monitor DPI and real
+Google response remain untested. This closes implementation/installed standalone
+smoke verification, not all-platform or LatencyMon-equivalence acceptance.
+Private evidence: artifacts/diagnostics-isr-comparison-20261211/rc42-final.json.
+
+
 ## ISR scope evidence and compact latency results · 2026-12-11
 
 rc.41/5294206 protected install: real120.7/120s, no loss/invalid/unmapped events,
