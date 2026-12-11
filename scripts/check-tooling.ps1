@@ -75,6 +75,18 @@ $cases = @(
     @{ Path = 'src/Nexalyt.CollectorHost/Program.cs'; Text = 'Process.Start("other.exe")'; Reason = 'Forbidden system/dependency access:*' }
     @{ Path = 'src/Nexalyt.CollectorHost/Program.cs'; Text = 'Environment.Exit(1)'; Reason = 'Worker-only termination outside child boundary:*' }
 )
+# App now has a reviewed exact source pin because it dispatches the owned hardware
+# worker before UI/Live. Malicious App fragments must fail that stronger admission
+# before reaching the former generic constructor checks; do not weaken the pin.
+foreach ($case in $cases | Where-Object { $_.Path -ceq 'src/Nexalyt.Desktop/App.xaml.cs' }) {
+    $case.Reason = 'Diagnostics workload/inspection drift:*'
+}
+$cases += @(
+    @{ Path = 'src/Nexalyt.Desktop/HardwareGpu.cs'; Text = 'DllImport("foreign.dll")'; Reason = 'Diagnostics workload/inspection drift:*' }
+    @{ Path = 'src/Nexalyt.Desktop/HardwareTestSession.cs'; Text = 'Process.GetProcessesByName("foreign")[0].Kill()'; Reason = 'Diagnostics workload/inspection drift:*' }
+    @{ Path = 'src/Nexalyt.Desktop/HardwareDiagnostics.cs'; Text = 'File.WriteAllText("existing", "overwrite")'; Reason = 'Diagnostics workload/inspection drift:*' }
+    @{ Path = 'src/Nexalyt.Desktop/DiagnosticsInspection.cs'; Text = 'Process.Start("arbitrary")'; Reason = 'Diagnostics workload/inspection drift:*' }
+)
 foreach ($case in $cases) {
     try {
         Assert-NexalytNativeSource -RelativePath $case.Path -Content $case.Text

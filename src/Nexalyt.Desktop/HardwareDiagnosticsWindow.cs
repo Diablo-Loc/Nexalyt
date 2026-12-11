@@ -1,0 +1,104 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+namespace Nexalyt.Desktop;
+
+internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
+{
+    private readonly MainViewModel _sources;
+    private readonly DiagnosticsViewModel _model;
+    private readonly Func<Func<Task>, Task> _run;
+    private readonly ComboBox _component = new() { ItemsSource = Enum.GetValues<HardwareComponent>(), SelectedIndex = 0 };
+    private readonly ComboBox _duration = new() { ItemsSource = new[] { 10, 30, 120, 300, 900, 1800 }, SelectedIndex = 0 };
+    private readonly ComboBox _load = new() { ItemsSource = new[] { 10, 25, 50, 75, 100 }, SelectedIndex = 0 };
+    private readonly ComboBox _threads = new() { ItemsSource = Enumerable.Range(1, Math.Min(Environment.ProcessorCount, 256)).ToArray(), SelectedIndex = 0 };
+    private readonly ComboBox _memory = new() { ItemsSource = new[] { 16, 64, 128, 256, 512, 1024, 2048 }, SelectedIndex = 0 };
+    private readonly ComboBox _disk = new() { ItemsSource = new[] { 16, 64 }, SelectedIndex = 0 };
+    private readonly ComboBox _volume = new();
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 12, 0, 10) };
+    private readonly Canvas _plot = new() { Height = 140, ClipToBounds = true, Background = new SolidColorBrush(Color.FromRgb(13, 29, 43)) };
+    private readonly DataGrid _samples = new() { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, EnableRowVirtualization = true, RowHeight = 32 };
+    private readonly Button _start = new() { Content = "Bắt đầu kiểm tra", Padding = new Thickness(14, 9, 14, 9) };
+    private readonly List<HardwareTestPoint> _points = [];
+    private CancellationTokenSource? _cancel;
+    private bool _closeRequested;
+    internal HardwareDiagnosticsWindow(MainViewModel sources, DiagnosticsViewModel model, Func<Func<Task>, Task> run, IReadOnlyList<string>? volumes = null)
+    {
+        _sources = sources; _model = model; _run = run;
+        _volume.ItemsSource = volumes ?? DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed).Select(d => d.Name).ToArray(); _volume.SelectedIndex = 0;
+        Title = "Nexalyt · Kiểm tra phần cứng"; Width = 900; Height = 660; MinWidth = 560; MinHeight = 420; MaxHeight = SystemParameters.WorkArea.Height;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = new SolidColorBrush(Color.FromRgb(10, 19, 31)); Foreground = Brushes.AliceBlue; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
+        var root = new Grid { Margin = new Thickness(20), MinHeight = 540 };
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        root.SetBinding(HeightProperty, new System.Windows.Data.Binding("ViewportHeight") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ScrollViewer), 1) });
+        foreach (var size in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) { root.RowDefinitions.Add(new RowDefinition { Height = size }); }
+        root.Children.Add(new TextBlock { Text = "Kiểm tra phần cứng", FontSize = 23, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+        var options = new WrapPanel(); Grid.SetRow(options, 1); root.Children.Add(options);
+        void Option(string label, ComboBox selector)
+        { var group = new StackPanel { Margin = new Thickness(0, 0, 12, 8) }; group.Children.Add(new TextBlock { Text = label, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 0, 0, 5) }); selector.MinWidth = 90; selector.Padding = new Thickness(8); group.Children.Add(selector); options.Children.Add(group); }
+        Option("Thành phần", _component); Option("Thời gian (giây)", _duration); Option("Tải mục tiêu (%)", _load); Option("Luồng CPU", _threads); Option("RAM thử (MiB)", _memory); Option("Ghi thử tối đa (MiB)", _disk); Option("Ổ thử", _volume);
+        Grid.SetRow(_status, 2); root.Children.Add(_status); Grid.SetRow(_plot, 3); root.Children.Add(_plot);
+        foreach (var column in new[] { ("Giây", "Seconds"), ("Pha", "Stage"), ("Nhiệt °C", "TemperatureC"), ("Tải thực %", "UtilizationPercent"), ("Công suất W", "PowerW"), ("Xung MHz", "ClockMhz"), ("Đã kiểm", "VerifiedUnits"), ("Sai khác", "Errors") })
+        { _samples.Columns.Add(new DataGridTextColumn { Header = column.Item1, Binding = new System.Windows.Data.Binding(column.Item2) { StringFormat = column.Item2 is "Stage" ? null : column.Item2 is "Errors" or "VerifiedUnits" ? "{0:N0}" : "{0:N1}", TargetNullValue = "—" }, Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 70 }); }
+        Grid.SetRow(_samples, 4); root.Children.Add(_samples);
+        var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; Grid.SetRow(actions, 5); root.Children.Add(actions); actions.Children.Add(_start);
+        var stop = new Button { Content = "Dừng khẩn cấp", Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(10, 0, 0, 0), Foreground = Brushes.DarkRed }; stop.Click += (_, _) => RequestStop(); actions.Children.Add(stop);
+        _start.Click += async (_, _) => await StartAsync(options);
+        _component.SelectionChanged += (_, _) => Describe();
+        _plot.SizeChanged += (_, _) => Plot();
+        Closing += (_, e) => { if (_cancel is not null) { e.Cancel = true; _closeRequested = true; RequestStop(); } };
+        Describe();
+    }
+    public void Dispose() { RequestStop(); GC.SuppressFinalize(this); }
+    internal void RequestStop() { _cancel?.Cancel(); if (_cancel is not null) { _status.Text = "Đang dừng workload và xác nhận tiến trình thử đã thoát…"; } }
+    private void Describe()
+    {
+        var component = (HardwareComponent)_component.SelectedItem;
+        _duration.IsEnabled = component != HardwareComponent.Disk; _load.IsEnabled = component != HardwareComponent.Disk;
+        _threads.IsEnabled = component == HardwareComponent.Cpu; _memory.IsEnabled = component == HardwareComponent.Ram; _disk.IsEnabled = _volume.IsEnabled = component == HardwareComponent.Disk;
+        _status.Text = component switch
+        {
+            HardwareComponent.Cpu => "CPU: giá trị số nguyên có checkpoint, tải mục tiêu theo duty cycle. Dừng khi CPU ≥88°C, mất cảm biến hoặc watchdog. Không đổi điện áp/xung.",
+            HardwareComponent.Ram => "RAM: ghi/đọc mẫu địa chỉ trong vùng cấp phát riêng, tối đa25% RAM khả dụng và giữ2GiB dự phòng. Không kiểm toàn bộ RAM vật lý. Khi chưa giám sát đầy đủ nhiệt DIMM, chỉ chạy bài ngắn10%,16/64MiB và≤30giây.",
+            HardwareComponent.Disk => "Ổ đĩa: chỉ tạo tệp thử riêng, kiểm dữ liệu rồi đóng/xóa đúng handle. Không chạm tệp có sẵn; tốc độ gồm đường Windows/cache, không phải kiểm toàn bộ bề mặt ổ. Một lượt ghi/đọc, dừng khi đủ dung lượng; watchdog120giây. Không phải bài thử nhiệt ổ đĩa.",
+            _ => "GPU: compute integer + readback trên đúng LUID của GPU đang chọn trong Hardware Monitor. Tải mục tiêu không bảo đảm100% mọi engine; vùng thử256KiB, không phải toàn VRAM. Dừng ≥82°C, sai khác hoặc lỗi driver."
+        };
+    }
+    private async Task StartAsync(Panel options)
+    {
+        if (_cancel is not null || !_model.CanRead) { return; }
+        var component = (HardwareComponent)_component.SelectedItem;
+        var plan = new HardwareTestPlan(component, component == HardwareComponent.Disk ? 120 : (int)_duration.SelectedItem, component == HardwareComponent.Disk ? 10 : (int)_load.SelectedItem, component == HardwareComponent.Cpu ? (int)_threads.SelectedItem : 1,
+            component == HardwareComponent.Ram ? (int)_memory.SelectedItem : 16, component == HardwareComponent.Disk ? (int)_disk.SelectedItem : 16, (string?)_volume.SelectedItem ?? "C:\\", 0, _sources.HardwareTelemetryFor(component).GpuLuid);
+        var refusal = HardwareSafety.Check(plan, _sources.HardwareTelemetryFor(component), DateTimeOffset.UtcNow, false);
+        if (refusal is not null) { _status.Text = refusal + " Bật Live/cảm biến hợp lệ trong Hardware Monitor rồi kiểm tra lại; không tự bỏ guard."; return; }
+        if (ProductMessage.Show(this, $"Kiểm tra {component}, {plan.Seconds} giây, tải mục tiêu {plan.LoadPercent}%, {plan.Threads} luồng. Có thể làm máy nóng/chậm và lộ lỗi đang có. Lưu công việc, giữ tản nhiệt thông thoáng. Không đổi cấu hình Windows. " + (component == HardwareComponent.Disk ? $"Tạo tệp thử mới trên {plan.Volume}, tối đa {plan.DiskMiB} MiB ghi. " : "") + "Chạy bài thử này?", plan.HighLoad ? "Xác nhận tải cao có chủ đích" : "Xác nhận kiểm tra phần cứng", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
+        _cancel = new(); _start.IsEnabled = false; options.IsEnabled = false; _points.Clear();
+        try
+        {
+            await _run(async () =>
+            {
+                var result = await HardwareTestSession.RunAsync(plan, () => _sources.HardwareTelemetryFor(component), point =>
+                { if (_points.Count >= 256) { _points.RemoveAt(1); } _points.Add(point); _samples.ItemsSource = _points.ToArray(); Plot(); _status.Text = $"{component} · {point.Seconds:N1}s · {point.VerifiedUnits:N0} đã kiểm · {point.Errors:N0} sai khác · nguồn {_sources.HardwareTelemetryFor(component).Source}"; }, text => _status.Text = text, _cancel.Token);
+                _model.RecordHardware(result); _status.Text = result.Summary + " Lưu/so lại trong Chẩn đoán sâu → Lưu báo cáo.";
+            });
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        { _status.Text = "Bài thử chưa hoàn tất: " + e.Message + ". Không coi là phần cứng đạt/không đạt khi chưa đủ bằng chứng."; }
+        finally { _cancel.Dispose(); _cancel = null; _start.IsEnabled = true; options.IsEnabled = true; if (_closeRequested) { Close(); } }
+    }
+    private void Plot()
+    {
+        _plot.Children.Clear(); if (_points.Count < 2 || _plot.ActualWidth <= 0) { return; }
+        var end = Math.Max(1, _points[^1].Seconds); System.Windows.Shapes.Polyline? line = null; double? previous = null;
+        foreach (var p in _points)
+        {
+            if (p.TemperatureC is not { } value) { line = null; previous = null; continue; }
+            if (line is null || previous is { } second && p.Seconds - second > 2.5)
+            { line = new System.Windows.Shapes.Polyline { Stroke = Brushes.MediumTurquoise, StrokeThickness = 2 }; _plot.Children.Add(line); }
+            line.Points.Add(new Point(p.Seconds / end * _plot.ActualWidth, 135 - Math.Clamp(value, 0, 100) / 100 * 130)); previous = p.Seconds;
+        }
+ _plot.Children.Add(new TextBlock { Text = "Nhiệt độ thực · thang0–100°C · trước / trong / sau", Foreground = Brushes.LightSteelBlue, FontSize = 11, Margin = new Thickness(8) });
+    }
+}

@@ -1,0 +1,206 @@
+using System.Buffers.Binary;
+using System.IO;
+using System.Text;
+using Nexalyt.Contracts;
+using Nexalyt.Desktop;
+namespace Nexalyt.Tests;
+
+[TestClass]
+[DoNotParallelize]
+public sealed class DiagnosticsDepthTests
+{
+    private static LatencyReport Latency() => new(1, Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-2), 30, "DurationElapsed", 4, 0, 0, true, false, 0, 0, 0, 1, 1, 1, 1200, 250,
+        [new("fixture.sys", 1, 1, 1450, 1200)], [new(17, 1, "fixture.exe", 1)], [new(0, 1, 1, 1450, 1200)]);
+    private static DiagnosticsReport Report()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new(1, now, new DiagnosticEventBatch([new(now.AddMinutes(-1), "System", "Display", 4101)], "supplied")
+        { WindowStartUtc = now.AddDays(-1), WindowEndUtc = now, Channels = [new("System", true), new("Application", true)] }, Latency(),
+            [new("Device", "Fixture device", "Attention", "code10", "Observed, not cause", "Compare logs", "Repeat normally", now, "supplied")], [new("cpu.utilization", "%", 20, now, "fixture")], "Supplied, never hardware qualification");
+    }
+    [TestMethod]
+    public void ReportRoundtripPreservesScopesWithoutGrantingMeasurementOrRepair()
+    {
+        var report = Report(); var reopened = DiagnosticsReports.Decode(DiagnosticsReports.Encode(report));
+        Assert.AreEqual(report.Latency!.HighestDpcUs, reopened.Latency!.HighestDpcUs); Assert.AreEqual(report.Logs!.WindowStartUtc, reopened.Logs!.WindowStartUtc);
+        Assert.AreEqual("Attention", reopened.Checks[0].State); Assert.AreEqual("Cần xem", reopened.Checks[0].StateLabel);
+        var bad = DiagnosticsReports.Encode(report); bad[bad.Length / 2] ^= 1;
+        Assert.Throws<Exception>(() => DiagnosticsReports.Decode(bad));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticsReports.Decode(new byte[DiagnosticsReports.MaximumBytes + 1]));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticsReports.Encode(report with { Metrics = [new("bad", "%", double.NaN, report.CreatedUtc, "fixture")] }));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticsReports.Encode(report with { Logs = report.Logs with { WindowEndUtc = report.CreatedUtc.AddDays(1) } }));
+    }
+    [TestMethod]
+    public void ComparisonsDiscloseDifferentWindowsQualityAndInclusivePeakDefinition()
+    {
+        var before = Report(); var after = Report() with { Latency = before.Latency! with { StopReason = "Cancelled" } };
+        Assert.Contains("không xếp hạng", DiagnosticsReports.Compare(before, after));
+        var reference = DiagnosticReferences.Wpa("Type,Module,Max of Inclusive Duration (ms)\nDPC,fixture.sys,1.2\nISR,fixture.sys,0.25\n");
+        Assert.AreEqual(1200d, reference.HighestDpcUs); Assert.AreEqual(250d, reference.HighestIsrUs);
+        Assert.AreEqual("Partial", DiagnosticReferences.Compare(reference, before.Latency!).State);
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticReferences.Wpa("Type,Exclusive Duration (ms)\nDPC,1\nISR,2"));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticReferences.Wpa("Type,Max of Inclusive Duration (ms)\nDPC,NaN\nISR,1"));
+        var mon = DiagnosticReferences.LatencyMon("LatencyMon has been analyzing your system for 0:02:00\nHighest DPC routine execution time (µs): 1200.5\nHighest ISR routine execution time (µs): 250.2\n");
+        Assert.AreEqual(120d, mon.DurationSeconds); Assert.AreEqual(1200.5, mon.HighestDpcUs);
+    }
+    [TestMethod]
+    public async Task OpeningImportedReportDoesNotOfferRepairOrPretendFreshLive()
+    {
+        await using var sources = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(sources, () => (null, null));
+        model.OpenReport(Report()); Assert.IsFalse(model.ShowRepairAction); Assert.IsTrue(model.HasReadNotice); Assert.IsTrue(model.HasLatencyResult);
+        model.BeginLatencyAttempt(); Assert.IsFalse(model.HasLatencyResult); Assert.IsNull(model.LatencyConclusion);
+        using var context = System.Text.Json.JsonDocument.Parse(model.LatencyChatContext().Evidence);
+        Assert.AreEqual(System.Text.Json.JsonValueKind.Null, context.RootElement.GetProperty("report").ValueKind);
+    }
+    [TestMethod]
+    public async Task ReportFileDoesNotOverwriteExistingData()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "Nexalyt-report-fixture-" + Guid.NewGuid().ToString("N") + ".nxdiag");
+        try
+        {
+            await DiagnosticsReports.SaveNewAsync(path, Report(), CancellationToken.None); var original = await File.ReadAllBytesAsync(path);
+            await Assert.ThrowsExactlyAsync<IOException>(() => DiagnosticsReports.SaveNewAsync(path, Report(), CancellationToken.None));
+            CollectionAssert.AreEqual(original, await File.ReadAllBytesAsync(path)); Assert.IsNotNull(await DiagnosticsReports.OpenAsync(path, CancellationToken.None));
+        }
+        finally { if (File.Exists(path)) { File.Delete(path); } }
+    }
+    [TestMethod]
+    public async Task FailedAndCancelledInspectionNeverRetainOldInspectionAdvice()
+    {
+        await using var sources = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(sources, () => (null, null));
+        DiagnosticCheck Old() => new("Thiết bị", "Old fixture advice", "Attention", "Old source", "not cause", "inspect", "repeat", DateTimeOffset.UtcNow, "Win32_PnPEntity");
+        model.AddDeepCheck(Old());
+        await Assert.ThrowsExactlyAsync<IOException>(() => model.InspectDeepCoreAsync(_ => Task.FromException<DiagnosticCheck[]>(new IOException("fixture"))));
+        Assert.IsFalse(model.DeepChecks.Any(c => c.Title == "Old fixture advice"));
+        Assert.AreEqual("Unavailable", model.DeepChecks.Single(c => c.Group == "Kiểm kê Windows").State);
+        model.AddDeepCheck(Old());
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => model.InspectDeepCoreAsync(token => { model.CancelRead(); token.ThrowIfCancellationRequested(); return Task.FromResult(Array.Empty<DiagnosticCheck>()); }));
+        Assert.AreEqual("Cancelled", model.DeepChecks.Single(c => c.Group == "Kiểm kê Windows").State);
+        Assert.IsFalse(model.DeepChecks.Any(c => c.Title == "Old fixture advice")); Assert.IsTrue(model.CanRead);
+        model.SetHardwareBusy(true); Assert.IsFalse(model.CanRead); Assert.IsFalse(model.CanMeasure);
+        model.SetHardwareBusy(false); Assert.IsTrue(model.CanRead);
+    }
+    [TestMethod]
+    public void HardwareImportRejectsFalsePassMalformedOrRegressingEvidence()
+    {
+        var report = Report(); var plan = new HardwareTestPlan(HardwareComponent.Cpu, 10, 10, 1, 16, 16, "C:\\", 0, 1);
+        var result = new HardwareTestResult(plan, report.CreatedUtc.AddSeconds(-12), 12, "Completed", "fixture", 4096, 0, "values",
+            [new(0, "Before", 40, 10, 1000, 0, 0, 100), new(10, "After", 45, 10, 1000, 4096, 0, 100)], true) { WorkloadSeconds = 10 };
+        DiagnosticsReports.Validate(report with { Hardware = [result] });
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticsReports.Validate(report with { Hardware = [result with { CleanupConfirmed = false }] }));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticsReports.Validate(report with { Hardware = [result with { Errors = 1 }] }));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticsReports.Validate(report with { Hardware = [result with { StartedUtc = report.CreatedUtc.AddHours(1) }] }));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticsReports.Validate(report with { Hardware = [result with { Points = [result.Points[1], result.Points[0]] }] }));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticsReports.Validate(report with { Hardware = [result with { Points = [null!] }] }));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticReferences.Wpa("Type,Type,Max of Inclusive Duration (ms)\nDPC,DPC,1\nISR,ISR,1"));
+        Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticReferences.LatencyMon("LatencyMon has been analyzing your system for 0:99:00"));
+    }
+    [TestMethod]
+    public async Task GeminiProjectionIsBoundedPrioritizesAttentionAndDisclosesOmission()
+    {
+        await using var sources = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(sources, () => (null, null));
+        for (var i = 0; i < 80; i++) { model.AddDeepCheck(new("fixture", "Item" + i, i == 79 ? "Attention" : "Observed", new string('ệ', 4000), "fixture certainty", "next", "verify", DateTimeOffset.UtcNow, "fixture")); }
+        var evidence = model.ChatContext(true).Evidence; Assert.IsTrue(Encoding.UTF8.GetByteCount(evidence) <= 24 * 1024);
+        using var json = System.Text.Json.JsonDocument.Parse(evidence);
+        Assert.AreEqual(80, json.RootElement.GetProperty("deepChecksTotal").GetInt32());
+        Assert.IsTrue(json.RootElement.GetProperty("deepChecksOmitted").GetInt32() > 0);
+        Assert.AreEqual("Attention", json.RootElement.GetProperty("deepChecks")[0].GetProperty("State").GetString());
+    }
+    [STATestMethod]
+    public void DeepDialogsRemainFiniteAtSmallViewportWithoutStartingAnySource()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(source, () => (null, null));
+        var deep = new DiagnosticsWorkspaceWindow(model, operation => operation());
+        using var hardware = new HardwareDiagnosticsWindow(source, model, operation => operation(), ["C:\\"]);
+        try
+        {
+            foreach (System.Windows.Window window in new System.Windows.Window[] { deep, hardware })
+            {
+                var scroll = (System.Windows.Controls.ScrollViewer)window.Content;
+                scroll.Measure(new System.Windows.Size(540, 360)); scroll.Arrange(new System.Windows.Rect(0, 0, 540, 360)); scroll.UpdateLayout();
+                Assert.IsTrue(double.IsFinite(scroll.ExtentHeight)); Assert.IsTrue(scroll.ExtentHeight >= 540);
+                Assert.IsTrue(scroll.ViewportHeight <= 360); Assert.IsTrue(model.CanRead);
+            }
+            Assert.AreEqual(0, model.DeepChecks.Count); Assert.IsNull(model.Snapshot().Latency);
+        }
+        finally { deep.Close(); hardware.Close(); ProductExperienceTests.PumpFixtureTask(source.DisposeAsync().AsTask()); }
+    }
+    [TestMethod]
+    public void IntegritySourceFailureNeverBecomesWindowsFaultOrHealthyClaim()
+    {
+        var at = DateTimeOffset.UtcNow;
+        var result = new RefreshResult(Guid.NewGuid(), "Partial", false, false,
+            [new(1, "Completed", "fixture healthy within scope", WindowsRepairTask.ScanHealth), new(2, "Failed", "fixture source unavailable", WindowsRepairTask.VerifyFiles)]) { VerificationOnly = true };
+        var checks = DiagnosticsViewModel.IntegrityChecks(result, at);
+        Assert.AreEqual("Completed", checks[0].State); Assert.AreEqual("Unavailable", checks[1].State);
+        Assert.IsFalse(checks.Any(c => c.State == "Attention"));
+        Assert.AreEqual(3, DiagnosticsViewModel.ToolFor("SYS-DEEP-Windows integrity"));
+    }
+    [TestMethod]
+    public void MinidumpReadsDocumentedMetadataAndRejectsOverflowWithoutExecutingCode()
+    {
+        var dump = new byte[512];
+        void U(int offset, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(dump.AsSpan(offset), value);
+        U(0, 0x504d444d); U(4, 0xa793); U(8, 2); U(12, 32);
+        U(32, 6); U(36, 168); U(40, 64); U(44, 4); U(48, 112); U(52, 232);
+        U(72, 0xc0000005); BinaryPrimitives.WriteUInt64LittleEndian(dump.AsSpan(88), 0x1020);
+        U(232, 1); BinaryPrimitives.WriteUInt64LittleEndian(dump.AsSpan(236), 0x1000); U(244, 0x100); U(256, 344);
+        var name = Encoding.Unicode.GetBytes("C:\\private\\fixture.dll"); U(344, (uint)name.Length); name.CopyTo(dump, 348);
+        var check = DiagnosticCrash.Minidump(dump, DateTimeOffset.UtcNow); Assert.Contains("fixture.dll", check.Evidence); Assert.DoesNotContain("private", check.Evidence);
+        Assert.Contains("C0000005", check.Evidence); U(40, uint.MaxValue); Assert.ThrowsExactly<InvalidDataException>(() => DiagnosticCrash.Minidump(dump, DateTimeOffset.UtcNow));
+        var debug = DiagnosticCrash.WinDbg("Microsoft Windows Debugger\nBugcheck Analysis\nBUGCHECK_CODE: 133\nIMAGE_NAME: fixture.sys\nWRONG_SYMBOLS\n", DateTimeOffset.UtcNow);
+        Assert.AreEqual("Partial", debug.State); Assert.Contains("fixture.sys", debug.Evidence);
+    }
+    [TestMethod]
+    public void ExtendedLogsAreExplicitAndRoutineBootOrMemoryMetadataDoesNotBecomeFailure()
+    {
+        Assert.HasCount(4, WindowsDiagnosticEvents.Channels); Assert.HasCount(8, WindowsDiagnosticEvents.AllChannels);
+        foreach (var channel in WindowsDiagnosticEvents.AllChannels) { Assert.Contains("<QueryList>", WindowsDiagnosticEvents.BuildQuery(channel)); }
+        var at = DateTimeOffset.UtcNow;
+        var findings = DiagnosticsAnalysis.System([], new([new(at, "Microsoft-Windows-Diagnostics-Performance/Operational", "Microsoft-Windows-Diagnostics-Performance", 100)], "fixture"), at);
+        Assert.IsFalse(findings.Any(f => f.IsSystemIssue));
+        Assert.AreEqual("powerlimit", WindowsDiagnosticEvents.Category(new(at, "System", "Microsoft-Windows-Kernel-Processor-Power", 37)));
+        Assert.IsNull(WindowsDiagnosticEvents.Category(new(at, "Application", "Microsoft-Windows-Kernel-PnP", 219)));
+    }
+}
+
+[TestClass]
+public sealed class HardwareDiagnosticsTests
+{
+    private static HardwareTestPlan Plan() => new(HardwareComponent.Cpu, 10, 10, 1, 16, 16, "C:\\", 0, 1);
+    private static HardwareTelemetry Telemetry() => new(DateTimeOffset.UtcNow, 50, 45, 1, 8192, 20, 15, 3000, 1000, "supplied");
+    [TestMethod]
+    public void GuardRejectsMissingStaleHotMismatchedAndOvercommittedInputs()
+    {
+        var p = Plan(); var s = Telemetry(); Assert.IsNull(HardwareSafety.Check(p, s, DateTimeOffset.UtcNow, false));
+        Assert.IsNotNull(HardwareSafety.Check(p with { Component = HardwareComponent.Disk, DiskMiB = 1024 }, s, DateTimeOffset.UtcNow, false));
+        Assert.IsNotNull(HardwareSafety.Check(p, s with { CpuC = null }, DateTimeOffset.UtcNow, false));
+        Assert.IsNotNull(HardwareSafety.Check(p, s with { At = DateTimeOffset.UtcNow.AddSeconds(-4) }, DateTimeOffset.UtcNow, true));
+        Assert.IsNotNull(HardwareSafety.Check(p, s with { CpuC = 88 }, DateTimeOffset.UtcNow, true));
+        Assert.IsNotNull(HardwareSafety.Check(p with { Component = HardwareComponent.Gpu }, s with { GpuLuid = 2 }, DateTimeOffset.UtcNow, false));
+        Assert.IsNotNull(HardwareSafety.Check(p with { Component = HardwareComponent.Ram, MemoryMiB = 2048 }, s with { AvailableMiB = 4096 }, DateTimeOffset.UtcNow, false));
+        Assert.ThrowsExactly<InvalidDataException>(() => (p with { Seconds = int.MaxValue }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (p with { Volume = "C:\\Windows\\" }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (p with { LoadPercent = 101 }).Validate());
+    }
+    [TestMethod]
+    public void DeterministicPatternDetectsCorruptionAndCancellationWithoutStress()
+    {
+        Assert.AreEqual(9000, HardwareWorkloads.DutyRestMilliseconds(1000, 10));
+        Assert.AreEqual(0, HardwareWorkloads.DutyRestMilliseconds(1000, 100));
+        Assert.AreEqual(0x0A935CB6u, HardwareWorkloads.Pattern(0, 1));
+        Assert.AreEqual(4096d * 4097 * 8193 / 6, HardwareWorkloads.FloatingCheckpoint());
+        var words = Enumerable.Range(0, 4096).Select(i => HardwareWorkloads.Pattern((uint)i, 123)).ToArray();
+        Assert.AreEqual(0L, HardwareWorkloads.VerifyMemory(words, 123, CancellationToken.None)); words[17] ^= 1;
+        Assert.AreEqual(1L, HardwareWorkloads.VerifyMemory(words, 123, CancellationToken.None));
+        Assert.ThrowsExactly<OperationCanceledException>(() => HardwareWorkloads.VerifyMemory(words, 123, new CancellationToken(true)));
+        Assert.AreEqual(24, System.Runtime.InteropServices.Marshal.SizeOf<HardwareGpu.BufferDescription>());
+        Assert.AreEqual(20, System.Runtime.InteropServices.Marshal.SizeOf<HardwareGpu.UavDescription>());
+        Assert.AreEqual(16, System.Runtime.InteropServices.Marshal.SizeOf<HardwareGpu.Mapped>());
+    }
+}

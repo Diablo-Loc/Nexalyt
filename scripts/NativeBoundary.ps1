@@ -7,8 +7,24 @@ function Assert-NexalytNativeSource {
     # 11Dec owner approved fixed 30/120/300s preset transport and bounded long collection;
     # same APIs/trust/1M events/96KiB/CPU/RAM guards; ADR0017 duration review.
     # Reader-only TraceEvent; own StartTrace/ControlTrace handle; no global profile reset.
+    # Owner11Dec2026 expanded Diagnostics to optional, confirmed hardware tests.
+    # Fixed ordinary-user owned children, no foreign/tree termination; exact
+    # System32 D3D/CIM readers, deterministic workloads, new-file-only disk I/O.
+    # Review: docs/DIAGNOSTICS-DEPTH.md and private depth-native-review.json.
+    $diagnosticsDepthPins = @{
+        'src/Nexalyt.Desktop/DiagnosticsInspection.cs' = '0414087C5B2DBCB05691EAA1F703FBA74F288B1996E270B80E51411FD624C911'
+        'src/Nexalyt.Desktop/HardwareGpu.cs' = '331CC509D876F31FB8DA8E8A80CEE5B79EC90DD61E02200E863938B690F62564'
+        'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'FE7A1F0D6639AC091AB93CA7C6484DF331764EECA535ED2173B33DBFF7E24C64'
+        'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0A2D486B0B48AB127253E6EC203EFE1DAF9146CFDAEEAC6628C9F502233B582A'
+        'src/Nexalyt.Desktop/App.xaml.cs' = 'FE036725BDD3DA0F702EB238684E93FE1ADCAC3599AF8EF01D62D7CF1CAC06AB'
+    }
+    if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {
+        $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
+        if ($actual -cne $diagnosticsDepthPins[$RelativePath]) { throw "Diagnostics workload/inspection drift: $RelativePath. Review consent, exact child identity, thermal/watchdog, ABI, files and cleanup before repinning." }
+        return
+    }
     $latencyPins = @{
-        'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs' = '71398D900D167B1FB7075F3BEFA03EFD93CAE3B141DD572F5FB4FC50E741F939'
+        'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs' = '2BB6A3CF226217134A1A652D500A3AA64697B567375E6F058813E490D658F256'
         'src/Nexalyt.LatencyHost/LatencyCpuSampler.cs' = '396F2A02DC3A530BBB9E33CDD5CAD8FB5F94B5FE29F379C7355053E2FEFCEBCF'
         'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '4BE24162AF93A17C44D8C9A2A153B6B43DB07E36280AE213CFB291E38A64062F'
         'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = '0468149FD0ABE20CD999197D74F842694FE9C92FA06735CB2EB4CCF9EBABCDC3'
@@ -282,7 +298,7 @@ function Assert-NexalytNativeSource {
     # Phase 03 fixed local metadata reader; this source pin does not grant runtime permission.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs') {
         $eventHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($eventHash -cne '71398D900D167B1FB7075F3BEFA03EFD93CAE3B141DD572F5FB4FC50E741F939') { throw 'Windows diagnostics source drift: review channels, fields, bounds and cancellation.' }
+        if ($eventHash -cne '2BB6A3CF226217134A1A652D500A3AA64697B567375E6F058813E490D658F256') { throw 'Windows diagnostics source drift: review channels, fields, bounds and cancellation.' }
         return
     } elseif ($Content -match '\bEventLogReader\b|\bEventLogQuery\b|System\.Diagnostics\.Eventing\.Reader') {
         throw "Windows event access outside reviewed diagnostic source: $RelativePath"

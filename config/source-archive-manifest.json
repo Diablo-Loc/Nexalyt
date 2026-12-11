@@ -489,6 +489,19 @@
     "src/Nexalyt.LatencyHost/LatencyCpuSampler.cs",
     "src/Nexalyt.Desktop/DiagnosticInsights.cs",
     "src/Nexalyt.Desktop/MainViewModel.Diagnostics.cs",
-    "tests/Nexalyt.Tests/DiagnosticInsightsTests.cs"
+    "tests/Nexalyt.Tests/DiagnosticInsightsTests.cs",
+    "src/Nexalyt.Desktop/DiagnosticsReport.cs",
+    "src/Nexalyt.Desktop/DiagnosticCrash.cs",
+    "src/Nexalyt.Desktop/DiagnosticsInspection.cs",
+    "src/Nexalyt.Desktop/DiagnosticsWorkspaceWindow.cs",
+    "src/Nexalyt.Desktop/DiagnosticsViewModel.Workspace.cs",
+    "src/Nexalyt.Desktop/HardwareDiagnostics.cs",
+    "src/Nexalyt.Desktop/HardwareGpu.cs",
+    "src/Nexalyt.Desktop/HardwareTestSession.cs",
+    "src/Nexalyt.Desktop/HardwareDiagnosticsWindow.cs",
+    "src/Nexalyt.Desktop/MainViewModel.HardwareDiagnostics.cs",
+    "src/Nexalyt.Desktop/DiagnosticReference.cs",
+    "tests/Nexalyt.Tests/DiagnosticsDepthTests.cs",
+    "docs/DIAGNOSTICS-DEPTH.md"
   ]
 }

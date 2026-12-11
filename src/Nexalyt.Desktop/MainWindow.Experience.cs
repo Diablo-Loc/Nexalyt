@@ -184,7 +184,7 @@ public partial class MainWindow
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshActivity); return; }
         if (_closing) { return; }
         var interrupted = _viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted;
-        var text = WaitingForMaintenanceClose ? "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở" : _winUtilCloseBlocked ? "WinUtil chưa xác nhận đóng · kiểm tra tại WinUtil" : interrupted ? "Live đã dừng · xem lý do" : _diagnosticsPage?.LatencyWorking == true ? "Đang đo độ trễ hệ thống" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
+        var text = WaitingForMaintenanceClose ? "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở" : _winUtilCloseBlocked ? "WinUtil chưa xác nhận đóng · kiểm tra tại WinUtil" : interrupted ? "Live đã dừng · xem lý do" : _diagnosticsPage?.LatencyWorking == true ? "Đang kiểm tra chẩn đoán" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
             : _maintenance.EmbeddedWinUtilOpen ? "WinUtil đang mở"
             : _maintenance.IsWorking ? "Đang bảo trì"
             : _viewModel.CanStopRecording ? "Đang ghi số liệu" : SupportSession.Current?.PreviousInterrupted == true ? "Có báo cáo phiên trước" : "";

@@ -335,3 +335,16 @@ HTTP. Exact old/new source pins, outgoing projection and unchanged bounds are in
 artifacts/diagnostics-isr-comparison-20261211/gemini-latency-boundary-review.json.
 The earlier gate correctly rejected unreviewed prompt-source drift; its log is
 retained. No key readout or actual Google request is used for qualification.
+
+## Owner-expanded Windows evidence and hardware diagnostics · 2026-12-11
+
+The current owner explicitly authorizes user-initiated Windows evidence reads,
+local report files, own isolated CPU/RAM/GPU/new-file disk tests, and safe bounded
+actual qualification. Exact implementation/ABI/privacy/worker/thermal/budget and
+limitations are recorded in [DIAGNOSTICS-DEPTH.md](../DIAGNOSTICS-DEPTH.md).
+This expansion does not authorize automatic high load, missing-temperature
+workarounds, servicing termination, Windows changes or public deployment. Existing
+ETW measurement definitions and uncertainty remain; no event class is removed or
+scaled to force LatencyMon agreement. New System32 imports are confined to the
+owned D3D workload; fixed CIM child remains ordinary-user. Native source revisions
+and original failed read receipts are preserved in the private depth audit.

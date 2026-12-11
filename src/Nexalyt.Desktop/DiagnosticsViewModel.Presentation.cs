@@ -45,7 +45,7 @@ internal sealed partial class DiagnosticsViewModel
     public double ArcOpacity => HasResults && !IsReading && DisplayLevel >= 0 ? 1 : .24;
     public string SnapshotLabel => !HasResults ? "Chỉ chạy khi bạn bấm kiểm tra" :
         (_readFailed || Expired ? "Kết quả trước · " : "Nhật ký Windows · ") + _analysisAt.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.CurrentCulture);
-    public bool ShowRepairAction => !_checkAgain && !_readFailed && !Expired && LogWindowValid && DisplayLevel > 0 &&
+    public bool ShowRepairAction => !_importedReport && !_checkAgain && !_readFailed && !Expired && LogWindowValid && DisplayLevel > 0 &&
         SystemFindings.Any(f => f.IsSystemIssue && ToolFor(f.Rule) == 3 && f.LastObservedUtc is { } at && at <= _analysisAt && _analysisAt - at <= TimeSpan.FromHours(24));
     public string PrimaryActionText => ShowRepairAction ? "Kiểm tra & sửa lỗi" : "Kiểm tra Windows";
     public string PrimaryActionHint => ShowRepairAction ? "Mở Bảo trì hệ thống → Làm mới Windows. Chưa chạy sửa." : "Đọc lại 4 kênh nhật ký trong khoảng ngày đã chọn; không sửa Windows.";
@@ -58,7 +58,7 @@ internal sealed partial class DiagnosticsViewModel
         _events.PrimaryComplete ? $"{ReadWindowLabel} · System / Application" : "Xem chi tiết từng kênh trong tùy chọn";
     public double WindowsCoveragePercent => _events is null ? 0 : _events.Channels.Count == 0 ?
         _events.MissingChannel || _events.Truncated ? 0 : 100 :
-        _events.Channels.Where(c => c.Complete && WindowsDiagnosticEvents.Channels.Contains(c.Channel, StringComparer.Ordinal)).Select(c => c.Channel).Distinct(StringComparer.Ordinal).Count() * 25;
+        _events.Channels.Where(c => c.Complete && WindowsDiagnosticEvents.AllChannels.Contains(c.Channel, StringComparer.Ordinal)).Select(c => c.Channel).Distinct(StringComparer.Ordinal).Count() * 100d / Math.Max(1, _events.Channels.Count);
     public string WindowsCoverageHint => _events?.Coverage ?? "Chưa đọc nhật ký Windows.";
     public string CpuLabel => _snapshotCpu is { } cpu ? $"CPU {cpu:N0}%" : "CPU —";
     public string RamLabel => _snapshotRam is { } ram ? $"RAM {ram:N0}%" : "RAM —";
@@ -100,7 +100,7 @@ internal sealed partial class DiagnosticsViewModel
     {
         // A new attempt owns one coherent result: never mix a prior conclusion,
         // timeline or AI context with cleared metrics after cancellation/failure.
-        _latency = null; LatencyConclusion = null; Timeline = []; SelectedInterval = null;
+        FreshAdmission(); _latency = null; LatencyConclusion = null; Timeline = []; SelectedInterval = null;
         Changed(nameof(LatencyConclusion)); Changed(nameof(Timeline)); NotifyPresentation();
     }
     internal void SetLatencyBusy(bool busy) { _latencyBusy = busy; Changed(nameof(CanRead)); Changed(nameof(CanOpenTool)); NotifyPresentation(); }

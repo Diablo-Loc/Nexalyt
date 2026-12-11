@@ -18,7 +18,7 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
     internal void AcceptLatencyReport(Nexalyt.Contracts.LatencyReport report)
     {
         if (_disposed) { return; }
-        Nexalyt.Contracts.LatencyProtocol.Validate(report, report.Nonce); _latency = report; RefreshInsights();
+        Nexalyt.Contracts.LatencyProtocol.Validate(report, report.Nonce); FreshAdmission(); _latency = report; RefreshInsights();
     }
     private void RefreshInsights()
     {
@@ -68,8 +68,11 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
     }
     public DiagnosticFinding? SystemSelection { get => _systemSelection; set { _systemSelection = value; Changed(); Changed(nameof(CanOpenTool)); Changed(nameof(RecommendedToolLabel)); } }
     public DiagnosticFinding? GameSelection { get => _gameSelection; set { _gameSelection = value; Changed(); NotifyGamePresentation(); } }
-    public bool CanRead => !_busy && !_latencyBusy && !_disposed;
-    internal static int ToolFor(string? rule) => rule is not null && (rule.StartsWith("WIN-SERVICE-", StringComparison.Ordinal) || rule.StartsWith("WIN-TASK-", StringComparison.Ordinal)) ? 4 :
+    public bool CanRead => !_busy && !_latencyBusy && !_hardwareBusy && !_disposed;
+    internal static int ToolFor(string? rule) => rule is "SYS-DEEP-Windows integrity" or "SYS-DEEP-Mạng" ? 3 : rule is not null && rule.StartsWith("SYS-DEEP-", StringComparison.Ordinal) ? 0 : rule is not null && (rule.StartsWith("WIN-DEVICE-", StringComparison.Ordinal) || rule.StartsWith("WIN-POWERLIMIT-", StringComparison.Ordinal)) ? 0 :
+        rule is not null && rule.StartsWith("WIN-INTEGRITY-", StringComparison.Ordinal) ? 3 :
+        rule is not null && rule.StartsWith("WIN-MEMORY-", StringComparison.Ordinal) ? 2 :
+        rule is not null && rule.StartsWith("WIN-STARTUP-", StringComparison.Ordinal) ? 4 : rule is not null && (rule.StartsWith("WIN-SERVICE-", StringComparison.Ordinal) || rule.StartsWith("WIN-TASK-", StringComparison.Ordinal)) ? 4 :
         rule is not null && (rule.StartsWith("WIN-UPDATE-", StringComparison.Ordinal) || rule.StartsWith("WIN-NETWORK-", StringComparison.Ordinal) || rule.StartsWith("WIN-CRASH-", StringComparison.Ordinal) || rule.StartsWith("WIN-RESTART-", StringComparison.Ordinal)) ? 3 :
         rule is not null && (rule.StartsWith("WIN-HARDWARE-", StringComparison.Ordinal) || rule.StartsWith("WIN-STORAGE-", StringComparison.Ordinal) || rule.StartsWith("WIN-DISPLAY-", StringComparison.Ordinal)) ? 0 :
         rule is not null && rule.StartsWith("WIN-APPLICATION-", StringComparison.Ordinal) ? 5 : rule == "SYS-SPACE-01" ? 1 : rule is "SYS-CPU-01" or "SYS-RAM-01" ? 2 : rule is "SYS-THERMAL" or "SYS-STORAGE-HEALTH" ? 0 : -1;
@@ -97,6 +100,9 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
                 "Ở lượt đo mới, kiểm tra Live còn hoạt động và phiên có mẫu cảm biến/tiến trình. So cùng cảnh và thời lượng.",
                 "Thiếu dữ liệu Live còn mới; không suy nguyên nhân từ dữ liệu cũ.", "Giới hạn nguồn dữ liệu"));
         }
+        findings.AddRange(DeepChecks.Where(c => c.State == "Attention").Select(c => new DiagnosticFinding("SYS-DEEP-" + c.Group, c.Title,
+            c.Evidence, c.Source + " · " + c.At.ToString("O", System.Globalization.CultureInfo.InvariantCulture), c.Confidence,
+            c.NextStep, c.Verify, "Bằng chứng của lượt kiểm tra sâu; không tự xác nhận nguyên nhân.", c.Confidence, 2) { LastObservedUtc = c.At, Occurrences = 1 }));
         SystemFindings = findings;
         CapturePresentation();
         _readyGroups = (HasFreshMetric("cpu.utilization") ? 1 : 0) +
@@ -118,9 +124,9 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
     internal async Task ReadEventsCoreAsync(Func<CancellationToken, Task<DiagnosticEventBatch>> read)
     {
         if (!CanRead) { return; }
-        _readFailed = false;
+        _readFailed = false; FreshAdmission();
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _reading = cancel;
-        SetBusy(true); EventStatus = "Đang đọc metadata 4 kênh Windows · mục tiêu tối đa 8 giây…"; Changed(nameof(EventStatus));
+        SetBusy(true); EventStatus = $"Đang đọc metadata {(LogScope.Extended ? 8 : 4)} kênh Windows · mục tiêu tối đa 8 giây…"; Changed(nameof(EventStatus));
         try
         {
             var batch = await read(cancel.Token);
@@ -257,12 +263,20 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
         Changed(nameof(GameStatus)); return false;
     }
 
+    private static readonly System.Text.Json.JsonSerializerOptions ChatJsonOptions = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     internal DiagnosticsChatContext ChatContext(bool system)
     {
         static string Short(string? value, int max) => value is null ? "" : value.Length <= max ? value : value[..max] + " [rút gọn]";
         var selected = system ? SystemSelection : GameSelection;
+        string Project(int count)
+        {
         var projection = new
         {
+            viewingImportedReport = _importedReport,
+            reportWarning = _importedReport ? "Dữ liệu từ tệp, chưa xác thực tác giả; không phải lượt kiểm tra mới, không cấp quyền áp dụng." : "Nhận định theo thời điểm/nguồn từng mục; không mặc định mọi nguồn đều mới.",
+            deepChecksTotal = system ? DeepChecks.Count : 0,
+            deepChecksOmitted = system ? Math.Max(0, DeepChecks.Count - count) : 0,
+            deepChecks = system ? DeepChecks.OrderByDescending(c => c.State == "Attention").ThenByDescending(c => c.At).Take(count).Select(c => new { Group = Short(c.Group,64), Title = Short(c.Title,100), c.State, Evidence = Short(c.Evidence,700), Confidence = Short(c.Confidence,160), NextStep = Short(c.NextStep,200), Verify = Short(c.Verify,200), c.At, Source = Short(c.Source,128) }).ToArray() : null,
             scope = system ? "Chẩn đoán toàn hệ thống, chỉ đọc" : "Điều tra phiên benchmark, chỉ đọc",
             status = system ? GaugeTitle : GameQualityNote,
             coverage = system ? SystemCoverage : $"{GameFrameCount}; {GameSensorCount}; {GameProcessCount}",
@@ -271,18 +285,21 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
                 selected.Rule,
                 selected.Title,
                 selected.Summary,
-                evidence = system ? Short(selected.Evidence, 3000) : "Dữ liệu số đã lược định danh ở benchmark bên dưới.",
-                selected.Suspected,
-                selected.FirstStep,
-                selected.Verify,
-                missing = system ? selected.Missing : GameMissingBrief,
+                evidence = system ? Short(selected.Evidence, 1000) : "Dữ liệu số đã lược định danh ở benchmark bên dưới.",
+                Suspected = Short(selected.Suspected, 600),
+                FirstStep = Short(selected.FirstStep, 600),
+                Verify = Short(selected.Verify, 600),
+                missing = system ? Short(selected.Missing, 600) : GameMissingBrief,
                 selected.Confidence
             },
             benchmark = !system && _game is { } game && _stream is { Metrics: not null } stream
                 ? Short(GamingDiagnosis.Evidence(game, stream), 6500) : null
         };
-        return new(system, (system ? "Hệ thống · " : "Game · ") + (selected?.Title ?? "Chưa có phiên"),
-            System.Text.Json.JsonSerializer.Serialize(projection));
+        return System.Text.Json.JsonSerializer.Serialize(projection, ChatJsonOptions);
+        }
+        var count = Math.Min(8, DeepChecks.Count); var evidence = Project(count);
+        while (count > 0 && System.Text.Encoding.UTF8.GetByteCount(evidence) > 22 * 1024) { evidence = Project(--count); }
+        return new(system, (system ? "Hệ thống · " : "Game · ") + (selected?.Title ?? "Chưa có phiên"), evidence);
     }
     internal DiagnosticsChatContext LatencyChatContext()
     {

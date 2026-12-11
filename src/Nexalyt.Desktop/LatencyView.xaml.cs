@@ -18,7 +18,7 @@ public partial class LatencyView : UserControl, IDisposable
     private async void Start(object sender, RoutedEventArgs args) => await MeasureAsync();
     internal async Task MeasureAsync()
     {
-        if (IsWorking || _closing) { return; }
+        if (IsWorking || _closing || DataContext is DiagnosticsViewModel { CanMeasure: false }) { return; }
         if (DataContext is DiagnosticsViewModel model) { model.BeginLatencyAttempt(); }
         _cancel = new();
         // Publish ownership before any preparation or elevated launch can yield.

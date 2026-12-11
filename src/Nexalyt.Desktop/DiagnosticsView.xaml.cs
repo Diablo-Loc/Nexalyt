@@ -9,22 +9,26 @@ public partial class DiagnosticsView : UserControl, IDisposable
     private bool _disposed;
     private double _lastIndicatorAngle = -80;
     private Task? _eventRead;
+    private Task? _workspaceWork;
+    private DiagnosticsWorkspaceWindow? _workspace;
+    private HardwareDiagnosticsWindow? _hardware;
+    private readonly MainViewModel _sources;
     // Presentation expiry only: no log, sensor, process or network acquisition.
     private readonly System.Windows.Threading.DispatcherTimer _presentationTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     internal bool HasSystemResults => _model.HasResults;
     internal DiagnosticsViewModel Model => _model;
     internal void AnalyzeExistingData() { if (_model.CanRead) { _model.AnalyzeSystem(); } }
-    internal bool LatencyWorking => _latency.IsWorking;
+    internal bool LatencyWorking => _latency.IsWorking || _workspaceWork is { IsCompleted: false };
     internal event Action? WorkingChanged;
-    internal void CancelLatency() { _latency.Cancel(); _model.CancelRead(); }
-    internal async Task CloseAsync() { _model.CancelRead(); await _latency.CloseAsync(); if (_eventRead is { } read) { await read; } }
+    internal void CancelLatency() { _latency.Cancel(); _model.CancelRead(); _hardware?.RequestStop(); }
+    internal async Task CloseAsync() { _model.CancelRead(); await _latency.CloseAsync(); if (_eventRead is { } read) { await read; } if (_workspaceWork is { } work) { await work; } _workspace?.Close(); _hardware?.Close(); }
     internal void ConfigureLatency(Func<Task> prepare) => _latency.Prepare = async () =>
     { if (_model.IsReading) { throw new System.IO.IOException("LatencyBusy"); } await prepare(); };
     internal DiagnosticEventBatch? MaintenanceEvents => _model.MaintenanceEvents;
     internal DiagnosticsView(MainViewModel sources, Func<(GamingSessionView? Session, GamingStreamView? Stream)> currentGame,
         Func<(GamingSessionView? Session, GamingStreamView? Stream)>? wholeGame = null)
     {
-        InitializeComponent(); _latency = new(); LatencyHost.Content = _latency;
+        _sources = sources; InitializeComponent(); _latency = new(); LatencyHost.Content = _latency;
         _model = new(sources, currentGame, wholeGame); DataContext = _model; _latency.DataContext = _model;
         _latency.WorkingChanged += LatencyWorkingChanged; _latency.ReportReady += _model.AcceptLatencyReport; _latency.ToolRequested += OpenTool;
         _model.PropertyChanged += ModelChanged; IsVisibleChanged += VisibilityChanged; Unloaded += PageUnloaded;
@@ -83,6 +87,26 @@ public partial class DiagnosticsView : UserControl, IDisposable
     private void RefreshAssistant() { if (_model is not null && Assistant is not null) { Assistant.SetContext(LatencyTab.IsSelected ? _model.LatencyChatContext() : _model.ChatContext(true)); } }
     private void DiagnosticsTabChanged(object sender, SelectionChangedEventArgs args)
     { if (Assistant is not null && LatencyTab is not null && ReferenceEquals(args.Source, DiagnosticsTabs)) { Assistant.Visibility = Visibility.Visible; RefreshAssistant(); } }
+    private void OpenHardwareDiagnostics(object sender, RoutedEventArgs args)
+    {
+        if (!_model.CanRead || LatencyWorking) { return; }
+        _hardware = new HardwareDiagnosticsWindow(_sources, _model, operation => RunWorkspaceAsync(async () => { _model.SetHardwareBusy(true); try { await operation(); } finally { _model.SetHardwareBusy(false); } })) { Owner = Window.GetWindow(this) };
+        try { _hardware.ShowDialog(); } finally { _hardware.Dispose(); _hardware = null; RefreshAssistant(); }
+    }
+    private void OpenWorkspace(object sender, RoutedEventArgs args)
+    {
+        if (!_model.CanRead) { return; }
+        _workspace ??= new DiagnosticsWorkspaceWindow(_model, RunWorkspaceAsync) { Owner = Window.GetWindow(this) };
+        _workspace.Closed += (_, _) => { _workspace = null; if (_model.Snapshot().Latency is { } report) { _latency.Present(report); } RefreshAssistant(); };
+        _workspace.ShowDialog();
+    }
+    private async Task RunWorkspaceAsync(Func<Task> operation)
+    {
+        if (LatencyWorking) { return; }
+        async Task Execute() { await Task.Yield(); await operation(); }
+        _workspaceWork = Execute(); WorkingChanged?.Invoke();
+        try { await _workspaceWork; } finally { WorkingChanged?.Invoke(); RefreshAssistant(); }
+    }
     private void OpenTool(int tool)
     {
         if (!_model.CanRead || Window.GetWindow(this) is not MainWindow main) { return; }

@@ -1,5 +1,18 @@
 # Nexalyt status
 
+## Chẩn đoán Windows mở rộng — đang tích hợp · 2026-12-11
+
+Owner mở rộng phạm vi sang nguồn Windows sâu, báo cáo và bài thử phần cứng có
+xác nhận. rc.43 bên dưới là baseline đã cài, không phải bản hoàn tất phạm vi mới.
+Mã đang phát triển giữ UI tổng quan đã duyệt; thêm hai hộp thoại theo yêu cầu,
+không tự thu, stress, gửi Google hay sửa Windows. Chi tiết nguồn, ABI, consent,
+guard và giới hạn ở [DIAGNOSTICS-DEPTH.md](DIAGNOSTICS-DEPTH.md).
+Release safe gate1801/1801 passed,0failed/0skipped; build0warnings/errors;
+27packaging regressions passed. Actual bounded Windows read:285selected events,
+6/8channels complete, ordinary-token normal exit0,5.22s,0hash mismatches.
+New workload native/installed trials remain pending; no high-load trial performed.
+Chỉ đóng gói một bản tích hợp sau gate và kiểm chứng giới hạn; không phát hành công khai.
+
 ## Chẩn đoán Windows — rc.43 functional closeout · 2026-12-11
 
 Installed1.0.1-rc.43 sourcee8443b7825f1583971a87909b14ce3bf8382f726 verified:

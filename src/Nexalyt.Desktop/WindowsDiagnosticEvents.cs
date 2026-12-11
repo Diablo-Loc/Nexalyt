@@ -26,13 +26,14 @@ internal sealed record DiagnosticEventBatch(IReadOnlyList<WindowsDiagnosticEvent
 }
 
 // Fixed selected fields only; never Security, complete payloads, rendered messages, paths, dumps or remote machines.
-internal sealed record DiagnosticLogScope(int Days = 7, int MaximumPerChannel = 500)
+internal sealed record DiagnosticLogScope(int Days = 7, int MaximumPerChannel = 500, bool Extended = false)
 {
     internal void Validate() { if (Days is not (1 or 7 or 30) || MaximumPerChannel is < 1 or > 500) { throw new ArgumentOutOfRangeException(nameof(Days)); } }
 }
 internal static class WindowsDiagnosticEvents
 {
     internal static readonly string[] Channels = ["System", "Application", "Microsoft-Windows-TaskScheduler/Operational", "Microsoft-Windows-WindowsUpdateClient/Operational"];
+    internal static readonly string[] AllChannels = [.. Channels, "Microsoft-Windows-Diagnostics-Performance/Operational", "Microsoft-Windows-Kernel-PnP/Configuration", "Microsoft-Windows-DriverFrameworks-UserMode/Operational", "Microsoft-Windows-Storage-Storport/Operational"];
     // One fixed ordinary-user startup marker; no Security log or rendered payload.
     internal static async Task<DateTimeOffset?> ReadBootAsync(CancellationToken token)
     {
@@ -66,7 +67,7 @@ internal static class WindowsDiagnosticEvents
 
     private static DiagnosticEventBatch Read(DiagnosticLogScope scope, CancellationToken token)
     {
-        var events = new List<WindowsDiagnosticEvent>(scope.MaximumPerChannel * Channels.Length);
+        var events = new List<WindowsDiagnosticEvent>(scope.MaximumPerChannel * (scope.Extended ? AllChannels.Length : Channels.Length));
         var coverage = new List<string>(Channels.Length);
         var channelCoverage = new List<DiagnosticChannelCoverage>(Channels.Length);
         var readAt = DateTimeOffset.UtcNow;
@@ -74,7 +75,7 @@ internal static class WindowsDiagnosticEvents
         using var subjectField = new EventLogPropertySelector(["Event/EventData/Data[@Name='param1']", "Event/EventData/Data[@Name='TaskName']"]);
         using var bugcheck = new EventLogPropertySelector(["Event/EventData/Data[@Name='BugcheckCode']"]);
         var truncated = false; var missing = false;
-        foreach (var channel in Channels)
+        foreach (var channel in scope.Extended ? AllChannels : Channels)
         {
             if (token.IsCancellationRequested) { missing = true; coverage.Add(channel + ": chưa đọc vì hết thời gian/hủy"); break; }
             var count = 0; var clipped = false; var metadataIncomplete = false;
@@ -91,6 +92,7 @@ internal static class WindowsDiagnosticEvents
                     if (count == scope.MaximumPerChannel) { truncated = true; clipped = true; break; }
                     count++;
                     if (entry.TimeCreated is not { } at || entry.ProviderName is not { Length: > 0 and <= 256 } provider) { missing = true; metadataIncomplete = true; continue; }
+                    if (new DateTimeOffset(at).ToUniversalTime() > readAt) { missing = true; metadataIncomplete = true; continue; }
                     var item = new WindowsDiagnosticEvent(new DateTimeOffset(at).ToUniversalTime(), channel, provider, entry.Id) { Level = entry.Level };
                     if (Category(item) is not null)
                     {
@@ -128,7 +130,7 @@ internal static class WindowsDiagnosticEvents
                 if (token.IsCancellationRequested) { break; }
             }
         }
-        foreach (var channel in Channels.Where(channel => !channelCoverage.Any(c => c.Channel == channel)))
+        foreach (var channel in (scope.Extended ? AllChannels : Channels).Where(channel => !channelCoverage.Any(c => c.Channel == channel)))
         { channelCoverage.Add(new(channel, false)); }
         return new(events.AsReadOnly(), scope.Days + " ngày gần nhất · " + string.Join(" · ", coverage) + ". Đọc ID, nguồn, thời gian và trường lỗi chọn lọc; không đọc đường dẫn/dump, không phải kiểm tra toàn bộ Windows.")
         { Channels = channelCoverage.AsReadOnly(), Truncated = truncated, MissingChannel = missing, WindowStartUtc = readAt.AddDays(-scope.Days), WindowEndUtc = readAt };
@@ -172,11 +174,20 @@ internal static class WindowsDiagnosticEvents
                 "(Provider[@Name='Ntfs'] or Provider[@Name='Microsoft-Windows-Ntfs']) and EventID=55",
                 "Provider[@Name='Service Control Manager'] and (EventID=7000 or EventID=7001 or EventID=7009 or EventID=7011 or EventID=7023 or EventID=7024 or EventID=7031 or EventID=7034)",
                 "Provider[@Name='Microsoft-Windows-DNS-Client'] and EventID=1014",
-                "Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and EventID=20"],
-            "Application" => ["Provider[@Name='Application Error'] and EventID=1000", "Provider[@Name='Application Hang'] and EventID=1002"],
+                "Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and EventID=20",
+                "Provider[@Name='Microsoft-Windows-Kernel-Processor-Power'] and EventID=37",
+                "Provider[@Name='Microsoft-Windows-Kernel-PnP'] and EventID=219",
+                "Provider[@Name='Microsoft-Windows-Resource-Exhaustion-Detector'] and EventID=2004",
+                "Provider[@Name='Microsoft-Windows-MemoryDiagnostics-Results'] and (EventID=1201 or EventID=1202)",
+                "Provider[@Name='Microsoft-Windows-Servicing'] and Level=2"],
+            "Application" => ["Provider[@Name='Application Error'] and EventID=1000", "Provider[@Name='Application Hang'] and EventID=1002", "Provider[@Name='Windows Error Reporting'] and EventID=1001"],
             "Microsoft-Windows-TaskScheduler/Operational" => ["Provider[@Name='Microsoft-Windows-TaskScheduler'] and (EventID=101 or EventID=103)"],
             "Microsoft-Windows-WindowsUpdateClient/Operational" => ["Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and Level=2"],
-            _ => throw new ArgumentException("Only the four reviewed local channels are allowed.", nameof(channel))
+            "Microsoft-Windows-Diagnostics-Performance/Operational" => ["Provider[@Name='Microsoft-Windows-Diagnostics-Performance'] and (EventID=100 or EventID=101 or EventID=102 or EventID=103 or EventID=200 or EventID=201 or EventID=202 or EventID=203)"],
+            "Microsoft-Windows-Kernel-PnP/Configuration" => ["Provider[@Name='Microsoft-Windows-Kernel-PnP'] and (Level=2 or Level=3)"],
+            "Microsoft-Windows-DriverFrameworks-UserMode/Operational" => ["Provider[@Name='Microsoft-Windows-DriverFrameworks-UserMode'] and (Level=2 or Level=3)"],
+            "Microsoft-Windows-Storage-Storport/Operational" => ["Provider[@Name='Microsoft-Windows-Storage-Storport'] and (Level=2 or Level=3)"],
+            _ => throw new ArgumentException("Only reviewed local channels are allowed.", nameof(channel))
         };
         return "<QueryList><Query Id='0' Path='" + channel + "'>" + string.Join("", filters.Select(filter =>
             "<Select Path='" + channel + "'>*[System[TimeCreated[timediff(@SystemTime) &lt;= " + (days * 86400000L).ToString(System.Globalization.CultureInfo.InvariantCulture) + "] and (" + filter + ")]]</Select>")) + "</Query></QueryList>";
@@ -187,6 +198,11 @@ internal static class WindowsDiagnosticEvents
         var p = item.Provider;
         if (item.Channel == "System")
         {
+            if (p == "Microsoft-Windows-Kernel-Processor-Power" && item.Id == 37) { return "powerlimit"; }
+            if (p == "Microsoft-Windows-Kernel-PnP" && item.Id == 219) { return "device"; }
+            if (p == "Microsoft-Windows-Resource-Exhaustion-Detector" && item.Id == 2004) { return "memory"; }
+            if (p == "Microsoft-Windows-MemoryDiagnostics-Results" && item.Id is 1201 or 1202) { return "memorytest"; }
+            if (p == "Microsoft-Windows-Servicing" && item.Level == 2) { return "integrity"; }
             if (p == "Microsoft-Windows-Kernel-Power" && item.Id == 41) { return "restart"; }
             if (p == "Microsoft-Windows-WER-SystemErrorReporting" && item.Id == 1001) { return "crash"; }
             if (p == "Microsoft-Windows-WHEA-Logger" && item.Id is 17 or 18 or 19) { return "hardware"; }
@@ -200,6 +216,10 @@ internal static class WindowsDiagnosticEvents
         }
         if (item.Channel == "Microsoft-Windows-TaskScheduler/Operational" && p == "Microsoft-Windows-TaskScheduler" && item.Id is 101 or 103) { return "task"; }
         if (item.Channel == "Microsoft-Windows-WindowsUpdateClient/Operational" && p == "Microsoft-Windows-WindowsUpdateClient" && item.Level == 2) { return "update"; }
+        if (item.Channel == "Microsoft-Windows-Diagnostics-Performance/Operational" && p == "Microsoft-Windows-Diagnostics-Performance" && item.Id is 100 or 101 or 102 or 103 or 200 or 201 or 202 or 203) { return "startup"; }
+        if ((item.Channel == "Microsoft-Windows-Kernel-PnP/Configuration" && p == "Microsoft-Windows-Kernel-PnP" || item.Channel == "Microsoft-Windows-DriverFrameworks-UserMode/Operational" && p == "Microsoft-Windows-DriverFrameworks-UserMode") && item.Level is 2 or 3) { return "device"; }
+        if (item.Channel == "Microsoft-Windows-Storage-Storport/Operational" && p == "Microsoft-Windows-Storage-Storport" && item.Level is 2 or 3) { return "storage"; }
+        if (item.Channel == "Application" && p == "Windows Error Reporting" && item.Id == 1001) { return "wer"; }
         if (item.Channel == "Application" && (p == "Application Error" && item.Id == 1000 || p == "Application Hang" && item.Id == 1002)) { return "application"; }
         return null;
     }

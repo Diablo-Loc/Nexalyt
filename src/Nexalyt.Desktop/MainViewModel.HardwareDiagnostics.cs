@@ -1,0 +1,24 @@
+using Nexalyt.Contracts;
+using Nexalyt.Domain;
+namespace Nexalyt.Desktop;
+public sealed partial class MainViewModel
+{
+    internal HardwareTelemetry HardwareTelemetryFor(HardwareComponent component)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var active = State == DashboardState.Ready;
+        var memory = Cards.FirstOrDefault(c => c.Capability.MetricId == "memory.physical.available" && c.Quality == MeasurementQuality.Measured && c.Capability.Unit == "GiB" && c.Observation is { } o && now - o.Measurement.TimestampUtc >= TimeSpan.Zero && now - o.Measurement.TimestampUtc <= TimeSpan.FromSeconds(3));
+        var cpuAt = PortableSensors is { } portable && PortableCpuTemperature is not null ? now - System.Diagnostics.Stopwatch.GetElapsedTime(portable.SourceQpc)
+            : IntelCpu is not null ? now - _time.GetElapsedTime(_intelCpuReceived) : DateTimeOffset.MinValue;
+        var gpuRow = FindOverviewGpuCounter(OverviewNvidiaTemperatureKind)?.Observation;
+        var gpuAt = gpuRow?.Measurement.TimestampUtc ?? DateTimeOffset.MinValue;
+        var gpuTemp = gpuRow is { Measurement.Quality: MeasurementQuality.Measured } && now - gpuAt >= TimeSpan.Zero && now - gpuAt <= TimeSpan.FromSeconds(3) ? gpuRow.Measurement.Value : null;
+        return new(component == HardwareComponent.Gpu ? gpuAt : component == HardwareComponent.Disk ? now : cpuAt,
+            active ? DiagnosticCpuTemperature : null, active ? gpuTemp : null, SelectedOverviewGpu.AdapterLuid,
+            active && memory?.NumericValue is { } gib ? gib * 1024 : null, PortableCpuPower ?? IntelCpu?.PackageW,
+            GpuValue(PerformanceCounterKind.NvidiaPower), PortableCpuClock ?? CpuReportedMhz, GpuValue(PerformanceCounterKind.NvidiaCoreClock),
+            component == HardwareComponent.Gpu ? "Exact selected GPU LUID · " + (gpuRow?.Measurement.Source ?? "no temperature") : DiagnosticCpuTemperatureSource)
+        { CpuPercent = active ? Cards.FirstOrDefault(c => c.Capability.MetricId == "cpu.utilization" && c.Quality == MeasurementQuality.Measured && c.Observation is { } o && now - o.Measurement.TimestampUtc >= TimeSpan.Zero && now - o.Measurement.TimestampUtc <= TimeSpan.FromSeconds(3))?.NumericValue : null,
+          GpuPercent = active ? GpuValue(PerformanceCounterKind.NvidiaUtilization) : null };
+    }
+}

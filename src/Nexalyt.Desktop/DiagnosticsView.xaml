@@ -48,7 +48,7 @@
   </DataTemplate>
  </ResourceDictionary></UserControl.Resources>
  <Grid Margin="3,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-  <TextBlock Text="Chẩn đoán Windows" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,14"/>
+  <WrapPanel Margin="0,0,0,10"><TextBlock Text="Chẩn đoán Windows" FontSize="26" FontWeight="SemiBold" Margin="0,0,18,8"/><Button Content="Chẩn đoán sâu…" Click="OpenWorkspace" Style="{StaticResource Action}" Margin="0,0,8,8" IsEnabled="{Binding CanRead}"/><Button Content="Kiểm tra phần cứng…" Click="OpenHardwareDiagnostics" Style="{StaticResource Action}" Margin="0,0,0,8" IsEnabled="{Binding CanRead}"/></WrapPanel>
   <TabControl x:Name="DiagnosticsTabs" Grid.Row="1" Background="Transparent" BorderThickness="0" SelectionChanged="DiagnosticsTabChanged">
    <TabItem x:Name="WindowsIssuesTab" Header="Tổng quan">
     <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,14,4,8">
