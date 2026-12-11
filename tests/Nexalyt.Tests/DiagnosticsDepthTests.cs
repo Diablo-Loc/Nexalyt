@@ -236,6 +236,40 @@ public sealed class HardwareDiagnosticsTests
         Assert.ThrowsExactly<OperationCanceledException>(() => HardwareWorkloads.VerifyRam(words, 4194304, 7, new CancellationToken(true)));
     }
     [TestMethod]
+    public async Task DiskBenchmarkUsesOnlyDirectRouteAndHasNoBufferedFallback()
+    {
+        var plan = Plan() with { Component = HardwareComponent.Disk, StorageBenchmark = true, DiskMiB = 2048 };
+        var evidence = new HardwareStorageResult(1, 1, 1, 1, 1, 1, 1);
+        var benchmarkCalls = 0;
+        var ordinaryCalls = 0;
+        HardwareStorageResult Benchmark(HardwareTestPlan _, Action<long, long> progress, CancellationToken token)
+        {
+            benchmarkCalls++;
+            progress(1, 0);
+            return evidence;
+        }
+        Task Ordinary(HardwareTestPlan _, Action<long, long> progress, CancellationToken token)
+        {
+            ordinaryCalls++;
+            return Task.CompletedTask;
+        }
+        long verified = 0;
+        void Progress(long bytes, long _) => verified += bytes;
+        Assert.AreSame(evidence, await HardwareWorkloads.RunDiskAsync(plan, Progress, Benchmark, Ordinary, CancellationToken.None));
+        Assert.AreEqual(1, benchmarkCalls);
+        Assert.AreEqual(0, ordinaryCalls);
+        Assert.AreEqual(1L, verified);
+        await Assert.ThrowsExactlyAsync<IOException>(() => HardwareWorkloads.RunDiskAsync(plan, Progress,
+            (_, _, _) => throw new IOException("Thermal guard"), Ordinary, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<IOException>(() => HardwareWorkloads.RunDiskAsync(
+            plan with { StorageBenchmark = false }, Progress, Benchmark, Ordinary, CancellationToken.None));
+        Assert.AreEqual(0, ordinaryCalls);
+        Assert.IsNull(await HardwareWorkloads.RunDiskAsync(
+            plan with { StorageBenchmark = false, DiskMiB = 64 }, Progress, Benchmark, Ordinary, CancellationToken.None));
+        Assert.AreEqual(1, ordinaryCalls);
+    }
+
+    [TestMethod]
     public void StorageBenchmarkCountsIoOnlyAndVerifiesOffsetSpecificBytesWithoutFiles()
     {
         var bytes = new byte[4096]; HardwareStorage.Fill(bytes, 8192);

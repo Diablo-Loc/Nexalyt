@@ -89,10 +89,10 @@ internal static class HardwareSafety
         if (plan.VramMiB > 0 && (sample.GpuMemoryC is not { } memoryC || !double.IsFinite(memoryC) || memoryC < 0 || memoryC >= (running ? 85 : 70)))
         { return "Cần nhiệt bộ nhớ GPU còn mới và đúng LUID; dưới70°C trước thử, dừng85°C. Không dùng nhiệt GPU core thay VRAM."; }
         var temperature = plan.Component == HardwareComponent.Gpu ? sample.GpuC : sample.CpuC;
-        if (plan.Component != HardwareComponent.Disk && (temperature is null || !double.IsFinite(temperature.Value) || temperature < 0 || temperature > 150)) { return "Cần nguồn nhiệt độ thực còn mới trước khi chạy tải CPU/RAM/GPU."; }
+        if (plan.Component != HardwareComponent.Disk && (temperature is null || !double.IsFinite(temperature.Value) || temperature < 0 || temperature > 150)) { return running ? "Nguồn nhiệt CPU/GPU không còn mẫu hợp lệ. Đã dừng tải." : "Cần nguồn nhiệt độ thực còn mới trước khi chạy tải CPU/RAM/GPU."; }
         if (plan.Component == HardwareComponent.Gpu && (plan.GpuLuid is null || sample.GpuLuid != plan.GpuLuid)) { return "Chưa ánh xạ chắc chắn cảm biến tới GPU được thử."; }
         var limit = plan.Component == HardwareComponent.Gpu ? running ? 82 : 70 : running ? 88 : 75;
-        if (temperature >= limit) { return $"Nhiệt đã đạt ngưỡng dừng {limit}°C của bài thử; không phải TjMax của thiết bị."; }
+        if (temperature >= limit) { return $"Nhiệt {(plan.Component == HardwareComponent.Gpu ? "GPU core" : "CPU package")} đã chạm ngưỡng bảo vệ {limit}°C của bài thử."; }
         if (sample.AvailableMiB is not { } available || !double.IsFinite(available) || available < 2048 || plan.Component == HardwareComponent.Ram && !running && plan.MemoryMiB > available * .5 || plan.Component == HardwareComponent.Ram && !running && available - plan.MemoryMiB < 2048)
         { return "Không đủ RAM khả dụng và dự phòng cho bài thử."; }
         if (plan.Component == HardwareComponent.Cpu && plan.Threads > Environment.ProcessorCount) { return "Số luồng thử lớn hơn số luồng khả dụng."; }
@@ -181,7 +181,16 @@ internal static class HardwareWorkloads
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)];
         }
         else if (plan.Component == HardwareComponent.Disk)
-        { work = [DiskAsync(plan, (bytes, failures) => { Interlocked.Add(ref units, bytes); Interlocked.Add(ref errors, failures); }, duration.Token)]; }
+        {
+            work = [Task.Run(async () =>
+            {
+                storageEvidence = await RunDiskAsync(plan, (bytes, failures) =>
+                {
+                    Interlocked.Add(ref units, bytes);
+                    Interlocked.Add(ref errors, failures);
+                }, HardwareStorage.Run, DiskAsync, duration.Token);
+            }, CancellationToken.None)];
+        }
         else
         { work = [Task.Factory.StartNew(() => { using var gpu = new HardwareGpu(plan.GpuIndex, plan.GpuLuid, plan.ComputeStress, plan.VramMiB); while (!duration.IsCancellationRequested) { var cycle = Stopwatch.StartNew(); Interlocked.Add(ref errors, gpu.Verify(duration.Token)); Interlocked.Add(ref units, gpu.VerifiedBytes); if (plan.LoadPercent < 100) { Throttle(cycle.Elapsed.TotalMilliseconds, plan.LoadPercent, duration.Token); } } }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)]; }
         var finished = Task.WhenAll(work);
@@ -196,6 +205,19 @@ internal static class HardwareWorkloads
     internal static int DutyRestMilliseconds(double workedMilliseconds, int loadPercent) => checked((int)Math.Clamp(Math.Ceiling(workedMilliseconds * (100d / loadPercent - 1)), 0, int.MaxValue));
     private static void Throttle(double workedMilliseconds, int loadPercent, CancellationToken token)
     { if (loadPercent < 100) { token.WaitHandle.WaitOne(DutyRestMilliseconds(workedMilliseconds, loadPercent)); } }
+    internal static async Task<HardwareStorageResult?> RunDiskAsync(
+        HardwareTestPlan plan, Action<long, long> progress,
+        Func<HardwareTestPlan, Action<long, long>, CancellationToken, HardwareStorageResult> benchmark,
+        Func<HardwareTestPlan, Action<long, long>, CancellationToken, Task> ordinary,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (plan.StorageBenchmark) { return benchmark(plan, progress, token); }
+        if (plan.DiskMiB > 64) { throw new IOException("StorageSmokeSizeExceeded"); }
+        await ordinary(plan, progress, token);
+        return null;
+    }
+
     internal static async Task DiskAsync(HardwareTestPlan plan, Action<long, long> progress, CancellationToken token)
     {
         var drive = new DriveInfo(plan.Volume);

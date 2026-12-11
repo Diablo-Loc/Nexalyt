@@ -430,3 +430,51 @@ contextual option visibility passed a fresh Release build0warnings/errors and19/
 focused hardware/Diagnostics checks. No second full-suite or actual high-load PASS
 is implied by those fixtures. Runtime qualification follows the approved batch.
 
+
+## rc.46 real load follow-up — 2026-12-11
+
+Actual reports, verified payload checksums, are retained locally under Documents/Codex:
+Nexalyt-rc46-load-cpu-20261211.nxdiag,
+Nexalyt-rc46-cpu100-20261211.nxdiag,
+Nexalyt-rc46-gpu-ram-storage-20261211.nxdiag.
+Aggregate evidence is artifacts/diagnostics-deep-stress-20261211/rc46-high-load-verification.json.
+
+CPU20threads25/50percent completed30s with0mismatches,peak80/87C.
+CPU100percent reached measured100percent system load, then stopped after4.862s
+workload because Live Resource Guard stopped the temperature source. Peak retained
+CPU81C,Partial,cleanup confirmed,no forced worker stop. Source disappearance must
+stop the workload. Investigation of actual UI/collector overhead remains open.
+
+GPU25/50/100percent target duty each completed30s with0mismatches.
+NVML retained peak utilization2/5/10percent and temperature53/55/56C.
+These results expose insufficient sustained GPU load in the current engine.
+VRAM2GiB preflight refused absent fresh exact-LUID memory-temperature data.
+
+RAM256MiB100percent stopped after8.84s at CPU88C,Partial,0mismatches,
+full selected-region coverage. RAM256MiB25percent completed30s,19,126,026,240
+verified bytes,peakDIMM58C,0mismatches. RAM1GiB was refused at the second
+preflight because CPU reached75C. RAM4GiB remains untested.
+All saved trials have CleanupConfirmed=true,ForcedWorkerStop=false.
+
+Storage2GiB verified all selected bytes and removed its owned scratch file,
+but returnedPartial without benchmark evidence. Root cause is a concrete dispatch
+bug: StorageBenchmark still called ordinary DiskAsync. Corrected source now routes
+the selected benchmark to reviewed HardwareStorage.Run on the workload child and
+retains no fallback. Ordinary direct worker dispatch rejects smoke sizes>64MiB.
+Regression exercises actual dispatch with supplied delegates, verifies no ordinary
+fallback on thermal/I/O error and rejects the oversized ordinary route.
+Build0warnings/errors and20/20related tests passed. Exact native pin diff reviewed
+in benchmark-dispatch-source-review.json. This fix is committed source only and
+has not been installed or exercised on a real disk.
+
+CPU88C runtime stop and75C admission remain. Intel lists100C Tjunction for this
+i5-13500HX. Automatic safe per-device threshold selection is still unresolved.
+The source change improves guard wording to identify CPU package/GPU core and
+distinguish lost running telemetry from missing admission data.
+
+Workload stop/active-close on the expanded engine,source-loss overhead correction,
+GPU sustained-load improvement,large RAM,VRAM and corrected direct-I/O benchmark
+still prevent deep Diagnostics closure. No new RC from this narrow correction.
+A later UI instance remains open idle following interruption,PID27596 with known
+helpers15080/14080/4160. No workload is active at the handover. Computer Use inputs
+were stopped after user interruption, so normal close of that UI is unconfirmed.
