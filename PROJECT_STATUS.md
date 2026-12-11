@@ -1,5 +1,24 @@
 # Nexalyt — current progress
 
+## Diagnostics rc.42 audit — NOT CLOSED · 2026-12-11
+
+Owner requested a final source/backend/UI audit before moving on. Installed rc.42
+ccf16ab reverified0hash mismatch; original focused82/82 passed again. A NEW isolated
+integrated repro fails1/1: successful report then failed remeasurement clears view
+numbers/plot while VM retains old report and re-shows old conclusion after busy=false.
+Existing standalone-view failure test missed the VM integration. F1/P2 must be fixed
+before closeout; no production fix or installed update performed in audit. Temporary
+repro source restored byte-for-byte, failure/TRX preserved, original tests rebuilt.
+
+Residuals: LatencyMon same-window calibration, real Gemini response, mixed-monitor
+DPI and multi-machine/endurance remain unqualified. Native cleanup deliberately
+retains ownership through Stop/drain/kernel-exit waits; cannot promise finite close
+when an OS call hangs. Filtered four-channel logs are not an all-Windows exhaustive
+scan. Optional improvements: deliberate post-measurement log correlation, report
+save/comparison and presentation freshness; no guard bypass or automatic Apply.
+Private full checklist/repro: artifacts/diagnostics-final-audit-rc42-20261211-01/AUDIT.md.
+
+
 ## Installed latency results closeout · 2026-12-11
 
 Protected rc.42 source ccf16ab8bdade6c8b210edd5be6959b29e260373 installed with
