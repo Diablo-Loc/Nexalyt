@@ -1,5 +1,37 @@
 # Nexalyt — current progress
 
+## Chẩn đoán Windows — rc.43 functional closeout · 2026-12-11
+
+Installed1.0.1-rc.43 sourcee8443b7825f1583971a87909b14ce3bf8382f726 verified:
+protected updaterCompleted,0manifest hash mismatches,backup retained. No source
+measurement/transport/native binding/guard changes; no forced termination or Windows
+settings change. Focused84/84 and full safe1788/1788 passed,0failed/0skipped;
+27packaging regressions passed. Initial failure log proving InvalidDataException
+escaped the UI result boundary preserved; corrected catch and rerun both recorded.
+
+F1 reproduced in rc42 audit is resolved by coherent new-attempt admission clearing
+report/derived conclusions/selected interval/assistant context. New integrated
+fixtures exercise five failure types, close while preparation is pending, retained
+work ownership and a later accepted fresh report. Visible overview presentation
+expiry is refreshed every30s without acquisition; expired repair action falls
+through to explicit recheck. Timer stops on hidden/unloaded/disposed page.
+
+Functional implementation can move to another branch of work after owner review.
+This is NOT a100percent long-term/all-machine or LatencyMon-equivalence claim.
+Same-window reference comparison, realGoogle response, mixed-monitorDPI and long
+endurance/multi-machine remain open qualification, not hidden PASS. Existing
+native OS-call/trace-stop hang may keep cleanup pending; ownership/guard is retained,
+not bypassed with kill/foreign-session control. Log scan covers reviewed categories,
+not exhaustive Windows or dump/root-cause diagnosis. Optional post-measurement log
+button and persisted two-report comparison deferred; no feature expansion in fix.
+
+This fix was verified with inactive supplied-data WPF/HTTP fixtures and installed
+hashes; no new actual ETW/Google/computer-use session was run. Earlier actual rc42
+measurement/normal-exit evidence remains separately scoped. Private evidence and
+full TRX:artifacts/diagnostics-final-fix-20261211;protected deployment plan/receipt:
+artifacts/diagnostics-installed-rc43-20261211. Original rc42 failed audit preserved.
+
+
 ## Diagnostics final result-state fix · 2026-12-11
 
 Owner requested completing audit fixes and reassessing closeout. A new measurement
