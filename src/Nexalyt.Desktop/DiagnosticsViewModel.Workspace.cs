@@ -6,6 +6,7 @@ namespace Nexalyt.Desktop;
 internal sealed partial class DiagnosticsViewModel
 {
     private bool _importedReport, _hardwareBusy;
+    private DateTimeOffset _importedOriginAt;
     internal void SetHardwareBusy(bool busy) { _hardwareBusy = busy; Changed(nameof(CanRead)); Changed(nameof(CanOpenTool)); NotifyPresentation(); }
     private HardwareTestResult[] _hardwareResults = [];
     internal IReadOnlyList<DiagnosticCheck> DeepChecks { get; private set; } = [];
@@ -23,7 +24,7 @@ internal sealed partial class DiagnosticsViewModel
     internal void OpenReport(DiagnosticsReport report)
     {
         if (!CanRead) { return; } DiagnosticsReports.Validate(report);
-        _openedReport = report; _importedReport = true; _hardwareResults = report.Hardware; _events = report.Logs; _latency = report.Latency; DeepChecks = report.Checks;
+        _openedReport = report; _importedOriginAt = report.CreatedUtc; _importedReport = true; _hardwareResults = report.Hardware; _events = report.Logs; _latency = report.Latency; DeepChecks = report.Checks;
         _analysisAt = report.CreatedUtc; _presentationAt = DateTimeOffset.UtcNow;
         SystemFindings = DiagnosticsAnalysis.System([], _events, report.CreatedUtc, currentMeasurementsAvailable: false);
         _assessmentLevel = SystemFindings.Any(f => f.IsSystemIssue) ? 1 : -1;
@@ -35,7 +36,7 @@ internal sealed partial class DiagnosticsViewModel
     {
         DiagnosticsReports.Validate(new(1, DateTimeOffset.UtcNow, null, null, [check], [], "admission"));
         DeepChecks = DeepChecks.Where(c => c.Source != check.Source || c.Title != check.Title).Append(check).TakeLast(256).ToArray();
-        if (_importedReport && _openedReport is { } opened) { _openedReport = opened with { Checks = DeepChecks.ToArray(), Hardware = _hardwareResults }; }
+        if (_importedReport && _openedReport is { } opened) { _openedReport = opened with { CreatedUtc = DateTimeOffset.UtcNow, Scope = $"Bản nhập gốc UTC {_importedOriginAt:O}; có bằng chứng bổ sung theo thời điểm riêng của từng mục. Không xác thực tác giả; không là lượt kiểm tra lại toàn hệ thống.", Checks = DeepChecks.ToArray(), Hardware = _hardwareResults }; }
         Changed(nameof(DeepChecks));
     }
     internal Task InspectDeepAsync() => InspectDeepCoreAsync(DiagnosticsInspection.RunAsync);
@@ -110,13 +111,14 @@ internal sealed partial class DiagnosticsViewModel
             "Chỉ trong vùng dữ liệu/thuật toán/thời gian đã thử; sai khác có thể thuộc workload/driver/thiết bị và cần đối chiếu",
             result.Errors > 0 ? "Giữ báo cáo, dừng tải; so điều kiện và lỗi lặp lại, không ép xung hay tự đổi driver." : "Nếu triệu chứng còn, đối chiếu bài thử dài hơn hoặc tác vụ thực trong điều kiện giám sát an toàn.",
             "So cùng phiên bản bài thử, tải, thời lượng, nhiệt đầu vào. Không suy throttling nếu chưa có cờ nguồn xác nhận.", DateTimeOffset.UtcNow, "Nexalyt isolated deterministic workload/v1"));
+        AnalyzeSystem();
     }
     private static string HardwareEvidence(HardwareTestResult result)
     {
         var points = result.Points.Where(p => p.Stage == "Load").ToArray();
         var temperatures = points.Where(p => p.TemperatureC.HasValue).Select(p => p.TemperatureC!.Value).ToArray();
         var loads = points.Where(p => p.UtilizationPercent.HasValue).Select(p => p.UtilizationPercent!.Value).ToArray();
-        return (temperatures.Length == 0 ? "Không có nhiệt độ theo thành phần trong các mốc giữ lại." : $"Nhiệt cao nhất trong mốc giữ lại {temperatures.Max():N1}°C.") +
+        return (result.Plan.Component == HardwareComponent.Ram ? "Nhiệt biểu đồ là CPU giám sát, không phải nhiệt RAM. " : "") + (temperatures.Length == 0 ? "Không có nhiệt độ theo thành phần trong các mốc giữ lại." : $"Nhiệt giám sát cao nhất trong mốc giữ lại {temperatures.Max():N1}°C.") +
             (loads.Length == 0 ? " Chưa có tải thực trong các mốc." : $" Tải thực trung bình các mốc giữ lại {loads.Average():N1}% (không phải trung bình toàn phiên khi timeline bị cắt).") +
             " Chưa có cờ nguồn xác nhận thermal/power throttling; nhiệt tăng hoặc xung giảm chưa đủ kết luận throttling. Thông lượng gồm xác minh và readback, không so ngang benchmark khác.";
     }

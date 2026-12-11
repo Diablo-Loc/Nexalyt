@@ -49,10 +49,8 @@ internal static class HardwareTestSession
             await WriteControlAsync(child.StandardInput, JsonSerializer.Serialize(new Request(nonce, plan), JsonOptions)); await child.StandardInput.FlushAsync(CancellationToken.None);
             void Observe(HardwareTelemetry t, string phase)
             {
-                child.Refresh(); var point = new HardwareTestPoint(watch.Elapsed.TotalSeconds, phase, plan.Component == HardwareComponent.Gpu ? t.GpuC : t.CpuC,
-                    plan.Component == HardwareComponent.Gpu ? t.GpuW : t.CpuW, plan.Component == HardwareComponent.Gpu ? t.GpuMhz : t.CpuMhz,
-                    Interlocked.Read(ref verified), Interlocked.Read(ref errors), child.HasExited ? 0 : child.PrivateMemorySize64)
-                { UtilizationPercent = plan.Component == HardwareComponent.Gpu ? t.GpuPercent : t.CpuPercent };
+                child.Refresh(); var point = Point(plan.Component, t, watch.Elapsed.TotalSeconds, phase,
+                    Interlocked.Read(ref verified), Interlocked.Read(ref errors), child.HasExited ? 0 : child.PrivateMemorySize64);
                 if (points.Count < 256) { points.Add(point); } else { partialTimeline = true; points.RemoveAt(1); points.Add(point); } publish(point);
             }
             Observe(before, "Before");
@@ -108,6 +106,12 @@ internal static class HardwareTestSession
         }
         return (result ?? throw new IOException("HardwareResultMissing")) with { CleanupConfirmed = child.HasExited, ForcedWorkerStop = forced, ElapsedSeconds = watch.Elapsed.TotalSeconds };
     }
+    internal static HardwareTestPoint Point(HardwareComponent component, HardwareTelemetry telemetry, double seconds, string stage, long verified, long errors, long privateBytes) => new(
+        seconds, stage, component == HardwareComponent.Disk ? null : component == HardwareComponent.Gpu ? telemetry.GpuC : telemetry.CpuC,
+        component is HardwareComponent.Disk or HardwareComponent.Ram ? null : component == HardwareComponent.Gpu ? telemetry.GpuW : telemetry.CpuW,
+        component is HardwareComponent.Disk or HardwareComponent.Ram ? null : component == HardwareComponent.Gpu ? telemetry.GpuMhz : telemetry.CpuMhz,
+        verified, errors, privateBytes)
+        { UtilizationPercent = component is HardwareComponent.Disk or HardwareComponent.Ram ? null : component == HardwareComponent.Gpu ? telemetry.GpuPercent : telemetry.CpuPercent };
     internal static async Task<int> WorkerAsync(string[] args)
     {
         if (args is not ["--hardware-diagnostic-worker", var nonceText, var pidText, var ticksText] || !Guid.TryParseExact(nonceText, "N", out var nonce) || nonce == Guid.Empty ||

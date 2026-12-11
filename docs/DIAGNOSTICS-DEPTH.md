@@ -174,3 +174,68 @@ and retain accepted overview layout. Focused UI/diagnostic27/27 passed, includin
 540×360small viewport,860×620normal fit and visible emergency footer. Backend/native
 workload code is unchanged from full1801/1801 gate. Reuse rc44 as one local integrated
 review candidate with a new source commit; preserve original package/trial evidence.
+
+## Installed low-load GPU evidence and honest limits
+
+Corrected rc44 source91729d4 installed with0/531manifest mismatches. Product theme,
+full footer and native combo behavior were observed. One explicit10percent10s GPU
+trial completed13.3s wall-time:8,650,752verified bytes,0mismatches,862,934bytes/s
+end-to-end verification. Visible load samples60C,22.4–22.5W,2250MHz and0percent
+reported GPU utilization: target duty is not achieved engine utilization. Only
+256KiB integer compute/readback repeated; not full VRAM/raster/FP or100percent GPU
+stress qualification. Raw nxdiag was not saved in this UI case, so the retained
+receipt is a UI observation, not a reconstructed report. Only UI remained after
+workload completion; final held UI kernel exit0, no installed owned helpers left.
+A user interruption/manual ETW action extended this case368.75s beyond the180s
+close target but within600s development ceiling. Its manual ETW stop is not a
+same-window reference calibration. No high-load test, Google or Windows change.
+CPU temperature observed84C exceeded preflight75C, so CPU/RAM runtime trials were
+not forced. Disk actual trial, emergency-stop-during-new-workload, large RAM,
+full VRAM and long-load safety remain unqualified. Missing all-DIMM/drive thermal
+authority keeps high RAM/disk heat tests blocked; never loosen guard to tick a box.
+
+Evidence projection follow-up removes CPU temperature/power/utilization proxies
+from disk results and labels RAM's host CPU thermal guard explicitly. GPU power,
+clock and utilization require the exact selected LUID and fresh admitted readings.
+Focused28/28 passed; no native binding/child control/load change in this correction.
+
+## Delivery scope matrix
+
+| Area | Integrated behavior | Qualification / objective boundary |
+| --- | --- | --- |
+| Windows quick/deep logs | Fixed4/8channels,1/7/30days, bounded metadata, provider/ID classification and UTC correlation | Actual285events;2optionalchannels inaccessible, not enabled automatically |
+| Apps/hangs/BSOD/drivers/devices/services/tasks/updates | Selected event evidence, repeated-group findings, Device Manager codes, navigation to existing guarded tools | Not every Windows event or application; metadata alone does not establish root cause |
+| DPC/ISR/faults/processes | Existing own ETW collector, ISR50/67, inclusive duration, CPU and event timeline, stop/drain | Prior actual ETW retained; new same-window WPA/LatencyMon equivalence not qualified |
+| CPU/RAM/GPU/I/O/power/thermal | Reuse admitted Hardware Monitor samples with timestamps/units/freshness | Not duplicate sensors; no throttle/cooling-failure inference without source flags |
+| Storage/network | Existing mapped health, driver SMART prediction if available, local NIC error/discard deltas | SMART absent on this source; no RTT/remote link diagnosis, no active network packets |
+| Integrity | Explicit guarded Microsoft ScanHealth/verifyonly, qualified per-step evidence, retry invalidation | No actual servicing scan in this delivery; source failure does not imply Windows corruption |
+| Dump investigation | Validated small MDMP exception/module metadata; import WinDbg analysis text | Not an embedded kernel debugger; no symbols/stack execution, genuine BSOD cause still needs debugger evidence |
+| Reports / Gemini | New local nxdiag save/open/compare, strict schema/checksum, imported-data warning, bounded prioritized context | Checksum not authenticity; real Google response not tested or sent |
+| CPU workload | Own isolated integer/address + exact FP checkpoints; thread/duty/duration options | Tiny supplied math verified; actual run deferred due hot preflight; not AVX/all-core torture qualification |
+| GPU workload | D3D11 exact-LUID integer compute/readback and mismatch counts, duty options | One10s low-load run observed; not full VRAM, raster/FP or guaranteed maximum utilization |
+| RAM workload | Segmented changing address/seed verified memory, own allocation | Only16/64MiB10percent<=30s admitted until all-DIMM thermal authority; not physical-all-RAM certification |
+| Disk workload | Own CreateNew bounded write/read/verify/delete-on-close file, reserve space |16/64MiB only without fresh mapped drive thermal; no raw disk/full-surface/random-I/O benchmark; actual trial pending |
+| Safety/lifecycle | Fresh thermal admission, time/RAM/CPU-budget, heartbeat, exact child stop/await, visible emergency footer | UI normal exits observed; workload emergency-stop/parent-death and cross-machine driver behavior not yet actual-qualified |
+
+This is an integrated review candidate, not a claim that the expanded deep hardware
+stress/benchmark objective is fully complete. Do not close remaining qualification
+by rewording an unavailable capability as PASS. Future completion must preserve the
+same sources/consent/privacy/guard and explicitly qualify each additional workload.
+
+## Final source qualification
+
+Final ReleaseReview passed1802/1802,0failed/0skipped,0build warnings/errors and
+27packaging regressions. A preceding full run aborted at1637completed tests because
+the CounterPanel fixture's MSTest STA context did not drain WPF continuations;
+original log/sequence retained. The harness now pumps the actual WPF Dispatcher
+with existing3s finite fixture bound and waits for normal window close. Assertions
+are preserved, no test skipped, no timeout widened, no production source workaround.
+Its two parameter cases and related checks passed; the full gate then passed.
+
+A final report admission fix allows new supplied evidence appended to an old
+imported report to save: update document time while preserving original-import UTC
+in scope, old per-source times and imported-data warning/no-repair authority.
+Hardware findings now refresh Local Diagnosis. This last narrow model change passed
+64/64 Diagnostics/hardware/CounterPanel related tests,0failed/skipped, Release
+build0warnings/errors. No additional native API, actual source activation or new
+workload algorithm; do not misreport64as a second full suite.

@@ -1,17 +1,24 @@
 # Nexalyt — current progress
 
-## Chẩn đoán Windows mở rộng — đang tích hợp · 2026-12-11
+## Chẩn đoán Windows mở rộng — integrated review candidate · 2026-12-11
 
-Owner mở rộng phạm vi sang nguồn Windows sâu, báo cáo và bài thử phần cứng có
-xác nhận. rc.43 bên dưới là baseline đã cài, không phải bản hoàn tất phạm vi mới.
-Mã đang phát triển giữ UI tổng quan đã duyệt; thêm hai hộp thoại theo yêu cầu,
-không tự thu, stress, gửi Google hay sửa Windows. Chi tiết nguồn, ABI, consent,
-guard và giới hạn ở [DIAGNOSTICS-DEPTH.md](docs/DIAGNOSTICS-DEPTH.md).
-Release safe gate1801/1801 passed,0failed/0skipped; build0warnings/errors;
-27packaging regressions passed. Actual bounded Windows read:285selected events,
-6/8channels complete, ordinary-token normal exit0,5.22s,0hash mismatches.
-New workload native/installed trials remain pending; no high-load trial performed.
-Chỉ đóng gói một bản tích hợp sau gate và kiểm chứng giới hạn; không phát hành công khai.
+Integrated evidence/report and guarded hardware-test implementation is available in
+local rc.44, not publicly released. See [coverage and limits](docs/DIAGNOSTICS-DEPTH.md).
+Final full safe Release gate1802/1802 passed,0failed/0skipped;27packaging
+regressions passed. Final imported-report update fix then passed64/64 related
+Diagnostics/hardware/CounterPanel tests; Release build0warnings/errors.
+Actual ordinary-user Windows read5.22s,285events,6/8channels complete; Reliability/
+SMART unavailable, explicitly disclosed. Corrected installed dialog theme/footer
+observed. GPU10percent10s compute/readback completed13.3s,8,650,752verified bytes,
+0mismatches; this is not full VRAM or maximum GPU stress. UI normal kernel exit0,
+no installed helpers remaining. User interruption/manual ETW extended final UI
+case368.75s; not reference calibration evidence. No high load/Google/Windows change.
+CPU was84C so CPU/RAM actual trials were not forced. High RAM/disk heat tests stay
+blocked without proven all-DIMM/fresh mapped drive thermal monitoring. Actual
+workload emergency stop, disk, CPU/RAM, full GPU/VRAM, long endurance and same-window
+WPA/LatencyMon qualification remain open. Kernel dump handling is metadata plus
+WinDbg text import, not an embedded kernel debugger. Do not call the expanded
+hardware stress/benchmark objective100percent complete or long-term stable.
 
 ## Chẩn đoán Windows — rc.43 functional closeout · 2026-12-11
 

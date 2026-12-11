@@ -102,6 +102,6 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
             { line = new System.Windows.Shapes.Polyline { Stroke = Brushes.MediumTurquoise, StrokeThickness = 2 }; _plot.Children.Add(line); }
             line.Points.Add(new Point(p.Seconds / end * _plot.ActualWidth, 135 - Math.Clamp(value, 0, 100) / 100 * 130)); previous = p.Seconds;
         }
- _plot.Children.Add(new TextBlock { Text = "Nhiệt độ thực · thang0–100°C · trước / trong / sau", Foreground = Brushes.LightSteelBlue, FontSize = 11, Margin = new Thickness(8) });
+ _plot.Children.Add(new TextBlock { Text = _component.SelectedIndex == (int)HardwareComponent.Ram ? "Nhiệt CPU giám sát · không phải nhiệt DIMM · thang0–100°C" : _component.SelectedIndex == (int)HardwareComponent.Disk ? "Chưa có nhiệt độ ổ đĩa ánh xạ theo thời gian" : "Nhiệt độ thực · thang0–100°C · trước / trong / sau", Foreground = Brushes.LightSteelBlue, FontSize = 11, Margin = new Thickness(8) });
     }
 }

@@ -12,13 +12,19 @@ public sealed partial class MainViewModel
             : IntelCpu is not null ? now - _time.GetElapsedTime(_intelCpuReceived) : DateTimeOffset.MinValue;
         var gpuRow = FindOverviewGpuCounter(OverviewNvidiaTemperatureKind)?.Observation;
         var gpuAt = gpuRow?.Measurement.TimestampUtc ?? DateTimeOffset.MinValue;
+        double? FreshGpu(PerformanceCounterKind kind)
+        {
+            var observation = FindOverviewGpuCounter(kind)?.Observation;
+            return active && observation is { Measurement.Quality: MeasurementQuality.Measured, Measurement.Value: { } value } &&
+                observation.AdapterLuid == SelectedOverviewGpu.AdapterLuid && now - observation.Measurement.TimestampUtc is var age && age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(3) ? value : null;
+        }
         var gpuTemp = gpuRow is { Measurement.Quality: MeasurementQuality.Measured } && now - gpuAt >= TimeSpan.Zero && now - gpuAt <= TimeSpan.FromSeconds(3) ? gpuRow.Measurement.Value : null;
         return new(component == HardwareComponent.Gpu ? gpuAt : component == HardwareComponent.Disk ? now : cpuAt,
             active ? DiagnosticCpuTemperature : null, active ? gpuTemp : null, SelectedOverviewGpu.AdapterLuid,
             active && memory?.NumericValue is { } gib ? gib * 1024 : null, PortableCpuPower ?? IntelCpu?.PackageW,
-            GpuValue(PerformanceCounterKind.NvidiaPower), PortableCpuClock ?? CpuReportedMhz, GpuValue(PerformanceCounterKind.NvidiaCoreClock),
-            component == HardwareComponent.Gpu ? "Exact selected GPU LUID · " + (gpuRow?.Measurement.Source ?? "no temperature") : DiagnosticCpuTemperatureSource)
+            FreshGpu(PerformanceCounterKind.NvidiaPower), PortableCpuClock ?? CpuReportedMhz, FreshGpu(PerformanceCounterKind.NvidiaCoreClock),
+            component == HardwareComponent.Disk ? "Tệp thử riêng · chưa có cảm biến nhiệt ổ ánh xạ còn mới" : component == HardwareComponent.Gpu ? "Exact selected GPU LUID · " + (gpuRow?.Measurement.Source ?? "no temperature") : DiagnosticCpuTemperatureSource)
         { CpuPercent = active ? Cards.FirstOrDefault(c => c.Capability.MetricId == "cpu.utilization" && c.Quality == MeasurementQuality.Measured && c.Observation is { } o && now - o.Measurement.TimestampUtc >= TimeSpan.Zero && now - o.Measurement.TimestampUtc <= TimeSpan.FromSeconds(3))?.NumericValue : null,
-          GpuPercent = active ? GpuValue(PerformanceCounterKind.NvidiaUtilization) : null };
+          GpuPercent = active ? FreshGpu(PerformanceCounterKind.NvidiaUtilization) : null };
     }
 }

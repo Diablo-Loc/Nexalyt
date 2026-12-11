@@ -172,18 +172,22 @@ public sealed class PerformanceCounterProjectionTests
         await observed.StopAsync(); Assert.AreEqual(DashboardState.Stopped, observed.State);
     }
 
-    [STATestMethod(UseSTASynchronizationContext = true)]
+    [STATestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task ActualCompiledCounterPanelShowsSuppliedQualityAndClearsOnStopWithoutShowingWindow(bool includeMemory)
+    public void ActualCompiledCounterPanelShowsSuppliedQualityAndClearsOnStopWithoutShowingWindow(bool includeMemory)
     {
+        // MainViewModel queues WPF Dispatcher continuations. Pump that actual
+        // dispatcher with a finite bound rather than relying on MSTest's STA
+        // synchronization context to drain unrelated WPF messages.
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
         var clock = new Clock(); var source = new Source(clock) { IncludeMemory = includeMemory };
-        await using var model = new MainViewModel(source, clock);
+        var model = new MainViewModel(source, clock);
         var window = new MainWindow(model);
         var uiThread = Environment.CurrentManagedThreadId;
         try
         {
-            await model.LoadAsync(default); model.FlushCounterPresentation();
+            ProductExperienceTests.PumpFixtureTask(model.LoadAsync(default)); model.FlushCounterPresentation();
             Assert.AreNotEqual(uiThread, source.LastGetterThread);
             var panel = (GroupBox)window.FindName("PerformanceCounterPanel");
             var stack = (StackPanel)panel.Content;
@@ -204,10 +208,17 @@ public sealed class PerformanceCounterProjectionTests
             Assert.AreEqual("GPU engine counter 1", ((PerformanceCounterRow)grid.Items[0]).Name);
             StringAssert.Contains(((PerformanceCounterRow)grid.Items[0]).AccessibleName, "Dữ liệu kiểm thử");
             Assert.IsTrue(grid.EnableRowVirtualization && grid.EnableColumnVirtualization);
-            await model.StopAsync(); model.FlushCounterPresentation(); surface.UpdateLayout(); Assert.HasCount(0, grid.Items);
+            ProductExperienceTests.PumpFixtureTask(model.StopAsync()); model.FlushCounterPresentation(); surface.UpdateLayout(); Assert.HasCount(0, grid.Items);
             Assert.AreEqual(Visibility.Collapsed, grid.Visibility);
         }
-        finally { window.DataContext = null; window.Close(); }
+        finally
+        {
+            ProductExperienceTests.PumpFixtureTask(model.StopAsync()); window.DataContext = null;
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult(); window.Close();
+            ProductExperienceTests.PumpFixtureTask(closed.Task);
+            ProductExperienceTests.PumpFixtureTask(model.DisposeAsync().AsTask());
+        }
     }
 
     [TestMethod]

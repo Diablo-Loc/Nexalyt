@@ -149,6 +149,19 @@ public sealed class DiagnosticsDepthTests
         Assert.AreEqual(3, DiagnosticsViewModel.ToolFor("SYS-DEEP-Windows integrity"));
     }
     [TestMethod]
+    public async Task AppendingCurrentEvidenceToOldImportedReportCanSaveWithoutRelabellingOldReadings()
+    {
+        await using var sources = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(sources, () => (null, null));
+        var old = Report() with { CreatedUtc = DateTimeOffset.UtcNow.AddHours(-2), Logs = null, Latency = null, Checks = [], Metrics = [] };
+        model.OpenReport(old); model.AddDeepCheck(new("Crash", "New supplied evidence", "Observed", "metadata only", "supplied", "compare", "repeat", DateTimeOffset.UtcNow, "fixture"));
+        var snapshot = model.Snapshot(); Assert.IsTrue(snapshot.CreatedUtc > old.CreatedUtc); Assert.Contains("Bản nhập gốc", snapshot.Scope);
+        var reopened = DiagnosticsReports.Decode(DiagnosticsReports.Encode(snapshot)); Assert.AreEqual("New supplied evidence", reopened.Checks.Single().Title);
+        Assert.IsFalse(model.ShowRepairAction);
+        using var context = System.Text.Json.JsonDocument.Parse(model.ChatContext(true).Evidence);
+        Assert.IsTrue(context.RootElement.GetProperty("viewingImportedReport").GetBoolean());
+    }
+    [TestMethod]
     public void MinidumpReadsDocumentedMetadataAndRejectsOverflowWithoutExecutingCode()
     {
         var dump = new byte[512];
@@ -194,6 +207,17 @@ public sealed class HardwareDiagnosticsTests
         Assert.ThrowsExactly<InvalidDataException>(() => (p with { Seconds = int.MaxValue }).Validate());
         Assert.ThrowsExactly<InvalidDataException>(() => (p with { Volume = "C:\\Windows\\" }).Validate());
         Assert.ThrowsExactly<InvalidDataException>(() => (p with { LoadPercent = 101 }).Validate());
+    }
+    [TestMethod]
+    public void ComponentProjectionNeverLabelsCpuPowerOrThermalAsDiskOrRamData()
+    {
+        var sample = Telemetry() with { CpuPercent = 80, GpuPercent = 12 };
+        var disk = HardwareTestSession.Point(HardwareComponent.Disk, sample, 1, "Load", 10, 0, 100);
+        Assert.IsNull(disk.TemperatureC); Assert.IsNull(disk.PowerW); Assert.IsNull(disk.ClockMhz); Assert.IsNull(disk.UtilizationPercent);
+        var ram = HardwareTestSession.Point(HardwareComponent.Ram, sample, 1, "Load", 10, 0, 100);
+        Assert.AreEqual(sample.CpuC, ram.TemperatureC); Assert.IsNull(ram.PowerW); Assert.IsNull(ram.UtilizationPercent);
+        var gpu = HardwareTestSession.Point(HardwareComponent.Gpu, sample, 1, "Load", 10, 0, 100);
+        Assert.AreEqual(sample.GpuC, gpu.TemperatureC); Assert.AreEqual(sample.GpuW, gpu.PowerW); Assert.AreEqual(12d, gpu.UtilizationPercent);
     }
     [TestMethod]
     public void DeterministicPatternDetectsCorruptionAndCancellationWithoutStress()
