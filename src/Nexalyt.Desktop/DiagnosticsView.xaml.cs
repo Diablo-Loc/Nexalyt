@@ -41,7 +41,7 @@ public partial class DiagnosticsView : UserControl, IDisposable
     {
         if (args.PropertyName is nameof(DiagnosticsViewModel.IsReading) or nameof(DiagnosticsViewModel.IndicatorAngle))
         { UpdateMotion(); _latency.IsEnabled = !_model.IsReading; }
-        if (args.PropertyName is nameof(DiagnosticsViewModel.SystemSelection) or nameof(DiagnosticsViewModel.SystemStatus)) { RefreshAssistant(); }
+        if (args.PropertyName is nameof(DiagnosticsViewModel.SystemSelection) or nameof(DiagnosticsViewModel.SystemStatus) or nameof(DiagnosticsViewModel.IsReading)) { RefreshAssistant(); }
     }
     private void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
     { if (_disposed) { return; } if (IsVisible) { _model.RefreshPresentation(DateTimeOffset.UtcNow); } UpdateMotion(); }
@@ -94,6 +94,7 @@ public partial class DiagnosticsView : UserControl, IDisposable
         { if (_model.ShowRepairAction && Window.GetWindow(this) is MainWindow main) { _model.OpenWindowsRefresh(main.OpenMaintenanceSection); } return; }
         WindowsIssuesTab.IsSelected = true; _eventRead = _model.ReadEventsAsync(); await _eventRead;
     }
+    private void ClearFilters(object sender, RoutedEventArgs args) => _model.ClearFilters();
     private void PrepareRecheck(object sender, RoutedEventArgs args) => _model.PrepareRecheck();
     private void StopRead(object sender, RoutedEventArgs args) => _model.CancelRead();
     private async void MeasureLatency(object sender, RoutedEventArgs args)

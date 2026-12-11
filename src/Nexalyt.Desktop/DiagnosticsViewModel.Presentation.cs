@@ -26,6 +26,7 @@ internal sealed partial class DiagnosticsViewModel
     public string IssueHeading => $"Vấn đề cần chú ý ({DisplayIssues.Count})";
     public bool HasDisplayIssues => DisplayIssues.Count > 0;
     public bool HasNotes => SystemFindings.Any(f => !f.IsSystemIssue);
+    public bool HasFilteredOutIssues => HasResults && !HasNoIssues && DisplayIssues.Count == 0;
     public bool HasNoIssues => HasResults && !SystemFindings.Any(f => f.IsSystemIssue);
     public bool HasReadNotice => _readFailed;
     public string ReadNotice => _readFailed ? EventStatus : "";
@@ -44,11 +45,11 @@ internal sealed partial class DiagnosticsViewModel
     public double ArcOpacity => HasResults && !IsReading && DisplayLevel >= 0 ? 1 : .24;
     public string SnapshotLabel => !HasResults ? "Chỉ chạy khi bạn bấm kiểm tra" :
         (_readFailed || Expired ? "Kết quả trước · " : "Nhật ký Windows · ") + _analysisAt.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.CurrentCulture);
-    public bool ShowRepairAction => !_checkAgain && !_readFailed && !Expired && DisplayLevel > 0 &&
-        SystemFindings.Any(f => f.IsSystemIssue && ToolFor(f.Rule) == 3);
+    public bool ShowRepairAction => !_checkAgain && !_readFailed && !Expired && LogWindowValid && DisplayLevel > 0 &&
+        SystemFindings.Any(f => f.IsSystemIssue && ToolFor(f.Rule) == 3 && f.LastObservedUtc is { } at && at <= _analysisAt && _analysisAt - at <= TimeSpan.FromHours(24));
     public string PrimaryActionText => ShowRepairAction ? "Kiểm tra & sửa lỗi" : "Kiểm tra Windows";
     public string PrimaryActionHint => ShowRepairAction ? "Mở Bảo trì hệ thống → Làm mới Windows. Chưa chạy sửa." : "Đọc lại 4 kênh nhật ký trong khoảng ngày đã chọn; không sửa Windows.";
-    public string WindowsSummary => IsReading ? "Đang đọc…" : _readFailed ? "Chưa đọc được kết quả mới" : !HasResults ? "Chưa kiểm tra" :
+    public string WindowsSummary => IsReading ? "Đang đọc…" : _readFailed ? "Chưa đọc được kết quả mới" : !HasResults ? "Chưa kiểm tra" : Expired ? "Kết quả lần kiểm tra trước" :
         SystemFindings.Count(f => f.Rule.StartsWith("WIN-", StringComparison.Ordinal)) is > 0 and var count ? $"{count} nhóm sự kiện cần xem" :
         !LogWindowValid || _events?.PrimaryComplete != true ? "Đã kiểm tra phần truy cập được" : "Chưa ghi nhận lỗi theo bộ lọc";
     private string ReadWindowLabel => _events is { WindowStartUtc: { } from, WindowEndUtc: { } to } && to > from ? $"{(to - from).TotalDays:0} ngày" : "Phạm vi đã đọc";
@@ -85,6 +86,7 @@ internal sealed partial class DiagnosticsViewModel
         if (!CanRead || !ShowRepairAction) { return false; }
         navigate(WindowsRefreshSection); return true;
     }
+    internal void ClearFilters() { SystemFilter = "Tất cả"; SystemSearch = ""; }
     internal void PrepareRecheck() { if (!CanRead) { return; } _checkAgain = true; NotifyPresentation(); }
     internal void CancelRead() => _reading?.Cancel();
     internal void SetLatencyBusy(bool busy) { _latencyBusy = busy; Changed(nameof(CanRead)); Changed(nameof(CanOpenTool)); NotifyPresentation(); }
@@ -106,8 +108,8 @@ internal sealed partial class DiagnosticsViewModel
     }
     private void NotifyPresentation()
     {
-        foreach (var property in new[] { nameof(IsReading), nameof(CanMeasure), nameof(HasResults), nameof(DisplayIssues), nameof(DisplayNotes),
-            nameof(IssueHeading), nameof(HasDisplayIssues), nameof(HasNotes), nameof(HasNoIssues), nameof(HasReadNotice), nameof(ReadNotice), nameof(GaugeTitle), nameof(GaugeCaption),
+        foreach (var property in new[] { nameof(IsReading), nameof(CanMeasure), nameof(HasResults),
+            nameof(IssueHeading), nameof(HasFilteredOutIssues), nameof(HasDisplayIssues), nameof(HasNotes), nameof(HasNoIssues), nameof(HasReadNotice), nameof(ReadNotice), nameof(GaugeTitle), nameof(GaugeCaption),
             nameof(GaugeAccent), nameof(IndicatorAngle), nameof(IndicatorOpacity), nameof(ArcOpacity), nameof(SnapshotLabel), nameof(ShowRepairAction),
             nameof(PrimaryActionText), nameof(PrimaryActionHint), nameof(WindowsCoveragePercent), nameof(WindowsCoverageHint), nameof(WindowsSummary), nameof(LogSummary), nameof(CpuLabel), nameof(RamLabel),
             nameof(CpuBar), nameof(RamBar), nameof(HasResourceSnapshot), nameof(ResourceSummary), nameof(LatencyResultCaption), nameof(LatencySummary), nameof(LatencyBrief), nameof(LatencyCoverage) }) { Changed(property); }

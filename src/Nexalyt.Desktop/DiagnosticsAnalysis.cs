@@ -15,7 +15,7 @@ internal sealed record DiagnosticFinding(string Rule, string Title, string Summa
     public bool HasDetailTool => HasTool && DiagnosticsViewModel.ToolFor(Rule) != 3;
     public bool HasTool => DiagnosticsViewModel.ToolFor(Rule) >= 0;
     public string Badge => Confidence;
-    public string Accent => Priority >= 4 ? "#F17C8D" : Priority >= 2 ? "#EDBC72" : IsSystemIssue ? "#7DB8E8" : "#8BA4BB";
+    public string Accent => Priority >= 3 ? "#F17C8D" : IsSystemIssue ? "#EDBC72" : "#8BA4BB";
     public bool IsSystemIssue => Rule.StartsWith("WIN-", StringComparison.Ordinal) ||
         Rule is "SYS-CPU-01" or "SYS-RAM-01" or "SYS-SPACE-01" or "SYS-THERMAL" or "SYS-STORAGE-HEALTH";
     // UI Automation fallback must not stringify every evidence/technical field for each row.
@@ -24,6 +24,9 @@ internal sealed record DiagnosticFinding(string Rule, string Title, string Summa
 
 internal static class DiagnosticsAnalysis
 {
+    // A nonzero selected BugcheckCode supports a Stop-error record, not attribution to hardware or a driver.
+    internal static bool HasBugcheck(WindowsDiagnosticEvent item) => WindowsDiagnosticEvents.Category(item) == "restart" &&
+        WindowsDiagnosticEvents.HexCode(item.ErrorCode) is { } code && code != "0x00000000";
     internal static IReadOnlyList<DiagnosticFinding> System(IReadOnlyList<MetricCard> cards, DiagnosticEventBatch? batch, DateTimeOffset now,
         IReadOnlyList<PerformanceCounterReading>? sensors = null, IReadOnlyList<MetricCard>? storage = null, double? intelPackageC = null, string? cpuPackageSource = null, bool currentMeasurementsAvailable = true)
     {
@@ -80,6 +83,21 @@ internal static class DiagnosticsAnalysis
                 "update" => ("Windows Update ghi nhận lỗi", "Có sự kiện lỗi từ Windows Update trong phạm vi đã đọc.", "Metadata chưa cho biết toàn bộ nguyên nhân cập nhật thất bại; không mặc định cần reset Update.", "Mở công cụ Windows trong Nexalyt và xem lựa chọn kiểm tra trước khi sửa.", "Đối chiếu sự kiện mới sau khi chủ động kiểm tra; không tự cài hoặc gỡ bản cập nhật."),
                 _ => ("Có ứng dụng từng bị lỗi hoặc không phản hồi", "Nhật ký ghi nhận crash hoặc treo ứng dụng trong khoảng đã đọc.", "Chưa thu tên ứng dụng hoặc nội dung lỗi, nên chưa biết có liên quan ứng dụng bạn đang điều tra.", "Ghi tên ứng dụng và thời điểm bạn gặp lỗi; thử mở lại sau khi lưu công việc, kiểm tra thao tác có tái hiện không.", "Đối chiếu lỗi mới với cùng thao tác và thời điểm; chưa gỡ ứng dụng hoặc kết luận xung đột.")
             };
+            if (HasBugcheck(latest))
+            {
+                title = "Windows ghi nhận mã dừng hệ thống";
+                meaning = "Bản ghi tắt máy có mã dừng " + latest.ErrorCode + "; chưa xác định tác nhân gây lỗi.";
+                suspect = "Mã dừng cho biết Windows đã gặp Stop error; chưa chứng minh driver, RAM hoặc phần cứng nào là nguyên nhân.";
+                action = "Giữ lại mã dừng và báo cáo crash; đối chiếu tác vụ, thời điểm và lỗi lặp lại trước khi cân nhắc sửa.";
+                verify = "Kiểm tra mã dừng có tái diễn khi dùng bình thường; không cố gây crash để thử.";
+            }
+            else if (categoryKey == "hardware" && latest.Id is 17 or 19)
+            {
+                title = "Windows ghi nhận cảnh báo WHEA đã được sửa";
+                meaning = "Có bản ghi WHEA loại corrected; vẫn cần theo dõi tái diễn và triệu chứng.";
+                suspect = "Bản ghi đã được sửa không tự chứng minh thiết bị đang hỏng. Metadata này chưa xác định mức ảnh hưởng thực tế.";
+                action = "Đối chiếu thời điểm với giật, treo hoặc lỗi khác; ưu tiên điều tra nếu cảnh báo tiếp tục lặp lại. Không tự chỉnh BIOS hoặc điện áp.";
+            }
             if (categoryKey == "application" && latest.Application is { } application)
             {
                 title = application + (latest.Id == 1002 ? " không phản hồi" : " bị lỗi") + " · " +
@@ -94,7 +112,7 @@ internal static class DiagnosticsAnalysis
             }
             if (latest.Subject is { } subject) { title += " · " + subject; }
             result.Add(new("WIN-" + categoryKey.ToUpperInvariant() + "-" + latest.Provider + "-" + latest.Id + "-" + group.Key.Subject + "-" + group.Key.App + "-" + group.Key.Module + "-" + group.Key.Code, title, meaning + $" Trong phần đã đọc: {group.Count()} lần cùng nhóm lỗi, {lastDay} lần trong 24 giờ qua; gần nhất {latest.At.ToLocalTime():dd/MM HH:mm}.", detail + "\n" + batch?.Coverage + (batch?.WindowEndUtc is { } readAt ? $" · Lần đọc UTC {readAt:O}" : ""), suspect + " " + context, action, verify,
-                "Tên ứng dụng/module và mã chỉ hiển thị khi Windows cung cấp. Không phân tích dump hoặc xác nhận nguyên nhân; không ánh xạ ổ/GPU từ riêng log.", "Sự kiện đã ghi nhận · nguyên nhân chưa xác nhận", Priority: lastDay > 0 ? categoryKey switch { "crash" => 4, "hardware" or "storage" => 3, "display" => 2, _ => 1 } : 1) { LastObservedUtc = latest.At, Occurrences = group.Count() });
+                "Tên ứng dụng/module và mã chỉ hiển thị khi Windows cung cấp. Không phân tích dump hoặc xác nhận nguyên nhân; không ánh xạ ổ/GPU từ riêng log.", "Sự kiện đã ghi nhận · nguyên nhân chưa xác nhận", Priority: lastDay > 0 ? HasBugcheck(latest) ? 4 : categoryKey switch { "crash" => 4, "hardware" when latest.Id is 17 or 19 => 1, "hardware" or "storage" => 3, "display" => 2, _ => 1 } : 1) { LastObservedUtc = latest.At, Occurrences = group.Count() });
         }
         if (batch is { MissingChannel: true } or { Truncated: true })
         {
@@ -106,7 +124,7 @@ internal static class DiagnosticsAnalysis
         if (result.Count == 0)
         {
             result.Add(new("SYS-EVIDENCE", "Chưa có dấu hiệu đủ để kết luận", "Phần dữ liệu hiện có chưa cho thấy vấn đề theo các quy tắc đang hỗ trợ. Đây không phải chứng nhận máy hoàn toàn khỏe.",
-            batch?.Coverage ?? "Nhật ký Windows chưa được đọc. Chỉ xem các số đo Live còn mới; không tự lấy lại cảm biến.", "Nếu bạn vẫn gặp chậm, treo hoặc lỗi, cần thu đúng lúc xuất hiện triệu chứng.", "Mở Tổng quan và giữ Live, lặp lại thao tác gây chậm rồi quay lại bấm Phân tích số đo. Nếu game giật, mở Điều tra game trong Gaming Lab.", "Ghi thời điểm và so cùng thao tác qua hai lượt. Dùng nhật ký Windows để đối chiếu crash/khởi động lại khi được đọc.", "Chưa đánh giá đầy đủ driver, mạng, bộ nhớ lỗi, BSOD hoặc toàn bộ thiết bị.", "Chưa đủ bằng chứng"));
+            batch?.Coverage ?? "Nhật ký Windows chưa được đọc. Chỉ xem các số đo Live còn mới; không tự lấy lại cảm biến.", "Nếu bạn vẫn gặp chậm, treo hoặc lỗi, cần thu đúng lúc xuất hiện triệu chứng.", "Để kiểm tra tải máy, mở Tổng quan, lặp lại thao tác gây chậm rồi quay lại bấm Kiểm tra Windows. Nếu game giật, dùng Gaming Lab.", "Ghi thời điểm và so cùng thao tác qua hai lượt. Dùng nhật ký Windows để đối chiếu crash/khởi động lại khi được đọc.", "Chưa đánh giá đầy đủ driver, mạng, bộ nhớ lỗi, BSOD hoặc toàn bộ thiết bị.", "Chưa đủ bằng chứng"));
         }
         return result.OrderByDescending(finding => finding.Priority).ToArray();
     }

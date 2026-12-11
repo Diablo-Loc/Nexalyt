@@ -1,5 +1,38 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Windows diagnostics final source audit · 2026-12-11
+
+Owner requested another complete UI/backend/workflow review and fixing useful
+gaps rather than adding speculative features. Fixed:
+- Valid nonzero selected Kernel-Power41 BugcheckCode now preserves Stop-error
+  evidence and raises attention appropriately; zero/malformed codes do not.
+- WHEA17/19 corrected warnings remain visible for follow-up without being
+  automatically graded like uncorrected/fatal records. Recent crash/storage
+  evidence still retains higher priority. No cause or device fault is inferred.
+- Primary Windows-repair navigation requires a valid read window and an
+  applicable event in the last24h. Historical records remain accessible.
+- Empty filtered lists expose a clear-filter action instead of silently hiding
+  findings. Two-way WPF collection resets cannot discard finding/time selection.
+- Ordinary status updates no longer recreate result collections. Assistant
+  context is refreshed on read completion, without Google calls/context expansion.
+- Advice and assessment explanations now match the actual controls/rules.
+
+Interpretation references: [Microsoft Event41 guidance](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/event-id-41-restart),
+[WHEA processing](https://learn.microsoft.com/en-us/windows-hardware/drivers/whea/error-processing),
+[Microsoft-hosted WHEA19 event example](https://learn.microsoft.com/en-us/answers/questions/3300056/whea-logger-event-19-a-corrected-hardware-error-ha).
+These are local interpretation changes; no new reader, field, channel, dependency,
+native source pin, privilege, Windows change or external request was introduced.
+
+Focused final79/79 and build0warnings/0errors. Evidence:
+artifacts/diagnostics-final-audit-20261211. The failing selection-reset regression
+is retained in focused.trx; its cause was fixed, not removed or weakened.
+Final ReleaseReview 1771/1771, zero failed/skipped; build0warnings/0errors,
+website21, packaging27 and exact source/preflight488 passed.
+Actual installed update, ETW/UAC/source parity, overhead/cleanup and mixed-DPI
+qualification remain as recorded in the preceding section. This audit does not
+convert those pending checks into passes or add an overall machine-health score.
+Recommendation: qualify the installed workflow before further feature expansion.
+
 ## Windows diagnostics compact arc UI · 2026-12-11 · source implemented
 
 Owner selected the compact visual mockup and requested the real WPF page,

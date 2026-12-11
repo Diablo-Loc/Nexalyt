@@ -22,11 +22,12 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
     }
     private void RefreshInsights()
     {
+        var selectedInterval = _selectedInterval;
         Conclusion = DiagnosticInsights.Windows(SystemFindings, _events);
         if (_latency is { } report)
         { LatencyConclusion = DiagnosticInsights.Latency(report, _events, sources.DiagnosticResourceReadings); Timeline = DiagnosticInsights.Timeline(report, _events, sources.DiagnosticResourceReadings); }
         Changed(nameof(Conclusion)); Changed(nameof(LatencyConclusion)); Changed(nameof(Timeline));
-        SelectedInterval = Timeline.FirstOrDefault(row => _selectedInterval is { } prior && row.FromUtc == prior.FromUtc && row.ToUtc == prior.ToUtc) ?? (Timeline.Count > 0 ? Timeline[0] : null); NotifyPresentation();
+        SelectedInterval = Timeline.FirstOrDefault(row => selectedInterval is { } prior && row.FromUtc == prior.FromUtc && row.ToUtc == prior.ToUtc) ?? (Timeline.Count > 0 ? Timeline[0] : null); NotifyPresentation();
     }
     internal DiagnosticEventBatch? MaintenanceEvents => _events;
     private GamingSessionView? _game;
@@ -60,8 +61,10 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
     private void RefreshSystemFilter()
     {
         var visible = VisibleSystemFindings;
-        if (!visible.Contains(SystemSelection)) { SystemSelection = visible.Count > 0 ? visible[0] : null; }
-        Changed(nameof(VisibleSystemFindings)); Changed(nameof(FilteredSystemCount)); Changed(nameof(DisplayIssues)); Changed(nameof(DisplayNotes)); Changed(nameof(IssueHeading)); Changed(nameof(HasDisplayIssues));
+        var desired = visible.Contains(SystemSelection) ? SystemSelection : visible.FirstOrDefault(f => f.IsSystemIssue) ?? (visible.Count > 0 ? visible[0] : null);
+        Changed(nameof(VisibleSystemFindings)); Changed(nameof(FilteredSystemCount)); Changed(nameof(DisplayIssues)); Changed(nameof(DisplayNotes)); Changed(nameof(IssueHeading)); Changed(nameof(HasDisplayIssues)); Changed(nameof(HasFilteredOutIssues));
+        // ItemsSource reset may synchronously clear a WPF two-way selection; restore after the reset.
+        SystemSelection = desired;
     }
     public DiagnosticFinding? SystemSelection { get => _systemSelection; set { _systemSelection = value; Changed(); Changed(nameof(CanOpenTool)); Changed(nameof(RecommendedToolLabel)); } }
     public DiagnosticFinding? GameSelection { get => _gameSelection; set { _gameSelection = value; Changed(); NotifyGamePresentation(); } }
@@ -100,10 +103,10 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
             (HasFreshMetric("memory.physical.used.percent") ? 1 : 0) +
             (HasFreshVolumePair() ? 1 : 0) +
             (_events is { MissingChannel: false, Truncated: false, WindowEndUtc: { } end } && end <= _analysisAt && _analysisAt - end <= TimeSpan.FromMinutes(5) ? 1 : 0);
-        _assessmentLevel = RecentEvent(e => WindowsDiagnosticEvents.Category(e) == "crash") ? 3 :
-            RecentEvent(e => WindowsDiagnosticEvents.Category(e) is "hardware" or "storage" or "display") || findings.Any(f => f.Rule == "SYS-STORAGE-HEALTH") ? 2 :
+        _assessmentLevel = RecentEvent(e => WindowsDiagnosticEvents.Category(e) == "crash" || DiagnosticsAnalysis.HasBugcheck(e)) ? 3 :
+            findings.Any(f => f.IsSystemIssue && f.Priority >= 3) ? 2 :
             HasSystemIssue ? 1 : _readyGroups == 4 ? 0 : -1;
-        SystemSelection = SystemFindings.FirstOrDefault(f => previous is not null && f.Rule == previous.Rule && f.Title == previous.Title) ?? SystemFindings[0];
+        _systemSelection = SystemFindings.FirstOrDefault(f => previous is not null && f.Rule == previous.Rule && f.Title == previous.Title) ?? SystemFindings[0];
         RefreshSystemFilter(); RefreshInsights(); Changed(nameof(WindowsCoverageLabel));
         SystemStatus = $"Đánh giá lúc {DateTime.Now:HH:mm:ss} · {SystemFindings.Count} kết quả/giới hạn · chỉ dùng số đo hợp lệ còn mới và phần nhật ký đã đọc";
         Changed(nameof(SystemFindings)); Changed(nameof(SystemStatus)); Changed(nameof(SystemAssessment)); Changed(nameof(SystemAssessmentNote)); Changed(nameof(SystemAccent)); Changed(nameof(SystemCoverage)); Changed(nameof(SystemFindingCount)); Changed(nameof(GaugeAngle)); Changed(nameof(GaugeNeedleOpacity)); Changed(nameof(SystemCoveragePercent)); Changed(nameof(SystemCoveragePercentText)); Changed(nameof(SystemCoverageCount)); Changed(nameof(SystemCoverageExplanation)); Changed(nameof(SystemAssessmentMethod));
@@ -189,7 +192,7 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
     };
     public string SystemAssessmentNote => _busy ? "Chỉ đọc dữ liệu · không thay đổi máy." : AssessmentLevel switch
     {
-        3 => "Windows có báo cáo crash hệ thống trong 24 giờ qua. Chưa xác định nguyên nhân hoặc lỗi còn đang xảy ra.",
+        3 => "Windows có mã dừng hoặc báo cáo crash hệ thống trong 24 giờ qua. Chưa xác định nguyên nhân hoặc lỗi còn đang xảy ra.",
         2 => "Có sự kiện gần đây hoặc cảnh báo sức khỏe ổ đã thu. Xem nguồn và thời điểm trước khi xử lý.",
         1 => "Có dấu hiệu cần xem lại. Sự kiện lịch sử không chứng minh máy đang lỗi hoặc xác định được thủ phạm.",
         _ => "Chỉ đánh giá phần dữ liệu đã đọc; không có dấu hiệu không đồng nghĩa toàn bộ máy đã được kiểm tra."
@@ -209,11 +212,11 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
     public string SystemCoverageCount => $"{ReadyGroups}/4 nhóm có đủ dữ liệu";
     public string SystemCoverageExplanation => SystemCoverageCount + ". Tỷ lệ nhóm đầu vào sẵn sàng, không phải điểm sức khỏe. Mỗi nhóm chiếm 25%: " +
         "tải CPU, RAM, dung lượng ổ Windows (số đo hợp lệ trong 15 giây) và nhật ký System + Application " +
-        "(lần đọc không quá 5 phút tại lúc phân tích, không thiếu kênh hoặc bị cắt). Đây là ảnh chụp tại giờ đánh giá, bấm Phân tích số đo để cập nhật. Nguồn thiếu/cũ không được tính. " +
+        "(lần đọc không quá 5 phút tại lúc phân tích, không thiếu kênh hoặc bị cắt). Đây là ảnh chụp tại giờ đánh giá, bấm Kiểm tra Windows để cập nhật. Nguồn thiếu/cũ không được tính. " +
         "100% chỉ là đủ bốn nhóm này, không phải đã kiểm tra toàn bộ phần cứng/Windows.";
-    public string SystemAssessmentMethod => SystemAssessment + ". Mức đánh giá: ổn định khi đủ 4 nhóm và chưa có dấu hiệu theo quy tắc hiện có; " +
-        "cần chú ý khi có dấu hiệu hoặc sự kiện lịch sử; ưu tiên kiểm tra khi có sự kiện phần cứng/lưu trữ/hiển thị trong 24 giờ; " +
-        "lỗi nghiêm trọng đã ghi nhận khi Windows báo crash hệ thống (WER 1001) trong 24 giờ. Chưa xác định nguyên nhân.";
+    public string SystemAssessmentMethod => GaugeTitle + ". Vòng cung phản ánh mức cần chú ý theo bằng chứng đã đọc. " +
+        "Mã dừng hợp lệ hoặc crash hệ thống gần đây được ưu tiên; WHEA corrected vẫn cần theo dõi. " +
+        "Xanh chỉ áp dụng cho phạm vi nhật ký System/Application đã hoàn tất; không phải điểm sức khỏe toàn máy.";
     public string SystemCoverage => _events is null ? "Nhật ký chưa đọc · chỉ dùng số đo còn mới khi có."
         : _events.Coverage + (_events.WindowEndUtc is { } at ? $" Lần đọc UTC {at:O}." : " Chưa có mốc đọc xác nhận.");
     public string SystemFindingCount => $"{SystemFindings.Count(f => f.IsSystemIssue)} dấu hiệu · {SystemFindings.Count(f => !f.IsSystemIssue)} thông tin / giới hạn";

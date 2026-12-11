@@ -126,6 +126,10 @@ public sealed class DiagnosticsPresentationTests
                 var at = DateTimeOffset.UtcNow;
                 page.Model.ReadEventsCoreAsync(_ => Task.FromResult(Batch(new WindowsDiagnosticEvent(at.AddMinutes(-1), "System",
                     "Microsoft-Windows-Kernel-Power", 41)))).GetAwaiter().GetResult();
+                var assistant = (DiagnosticsChatView)page.FindName("Assistant");
+                var preview = (System.Windows.Controls.TextBlock)assistant.FindName("EvidencePreview");
+                using var context = System.Text.Json.JsonDocument.Parse(preview.Text);
+                Assert.AreEqual("Cần xem", context.RootElement.GetProperty("status").GetString(), "Assistant context must reflect the completed scan, not a stale busy state.");
                 foreach (var width in LayoutWidths)
                 {
                     var size = new System.Windows.Size(width, 900);
@@ -210,6 +214,71 @@ public sealed class DiagnosticsPresentationTests
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(5))); Assert.IsNull(failure, failure?.ToString());
+    }
+
+    [TestMethod]
+    public async Task CorrectedWarningsAndBugcheckRecordsHaveDifferentAttentionLevels()
+    {
+        await using var source = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(source, () => (null, null));
+        var now = DateTimeOffset.UtcNow;
+        var whea = new WindowsDiagnosticEvent(now.AddMinutes(-1), "System", "Microsoft-Windows-WHEA-Logger", 17) { Level = 3 };
+        await model.ReadEventsCoreAsync(_ => Task.FromResult(Batch(whea)));
+        Assert.AreEqual("Cần xem", model.GaugeTitle);
+        StringAssert.Contains(model.DisplayIssues[0].Summary, "corrected"); Assert.IsFalse(model.ShowRepairAction);
+        var restart = new WindowsDiagnosticEvent(now.AddMinutes(-1), "System", "Microsoft-Windows-Kernel-Power", 41);
+        await model.ReadEventsCoreAsync(_ => Task.FromResult(Batch(restart)));
+        Assert.AreEqual("Cần xem", model.GaugeTitle);
+        await model.ReadEventsCoreAsync(_ => Task.FromResult(Batch(restart with { ErrorCode = "0x00000139" })));
+        Assert.AreEqual("Ưu tiên", model.GaugeTitle); Assert.AreEqual(4, model.DisplayIssues[0].Priority);
+        StringAssert.Contains(model.DisplayIssues[0].Title, "mã dừng"); Assert.IsTrue(model.ShowRepairAction);
+        Assert.IsFalse(DiagnosticsAnalysis.HasBugcheck(restart with { ErrorCode = "invalid" }));
+        Assert.IsFalse(DiagnosticsAnalysis.HasBugcheck(restart with { ErrorCode = "0x00000000" }));
+    }
+    [TestMethod]
+    public async Task HistoricalOrInvalidWindowIssuesDoNotOfferCurrentRepair()
+    {
+        await using var source = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(source, () => (null, null));
+        var restart = new WindowsDiagnosticEvent(DateTimeOffset.UtcNow.AddDays(-3), "System", "Microsoft-Windows-Kernel-Power", 41);
+        await model.ReadEventsCoreAsync(_ => Task.FromResult(Batch(restart)));
+        Assert.HasCount(1, model.DisplayIssues); Assert.IsFalse(model.ShowRepairAction);
+        await model.ReadEventsCoreAsync(_ => Task.FromResult(Batch(restart with { At = DateTimeOffset.UtcNow.AddMinutes(-1) }) with { WindowStartUtc = null }));
+        Assert.IsFalse(model.ShowRepairAction);
+    }
+    [TestMethod]
+    public async Task FilterEmptyAndTwoWayCollectionResetKeepTheOriginalEvidenceAndSelection()
+    {
+        await using var source = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(source, () => (null, null));
+        var now = DateTimeOffset.UtcNow;
+        var app = new WindowsDiagnosticEvent(now.AddMinutes(-1), "Application", "Application Error", 1000) { Application = "owned.exe" };
+        var restart = new WindowsDiagnosticEvent(now.AddMinutes(-2), "System", "Microsoft-Windows-Kernel-Power", 41);
+        await model.ReadEventsCoreAsync(_ => Task.FromResult(Batch(restart, app)));
+        var selected = model.SystemFindings.Single(f => f.Rule.StartsWith("WIN-APPLICATION-", StringComparison.Ordinal));
+        model.SystemSelection = selected;
+        model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(DiagnosticsViewModel.DisplayIssues)) { model.SystemSelection = null; } };
+        await model.ReadEventsCoreAsync(_ => Task.FromResult(Batch(restart, app)));
+        Assert.AreEqual(selected.Rule, model.SystemSelection?.Rule);
+        model.SystemSearch = "nonexistent-fixture-name";
+        Assert.IsTrue(model.HasFilteredOutIssues); Assert.IsFalse(model.HasNoIssues);
+        model.ClearFilters(); Assert.IsFalse(model.HasFilteredOutIssues); Assert.HasCount(2, model.DisplayIssues);
+    }
+    [TestMethod]
+    public async Task TimelineSelectionSurvivesSynchronousTwoWayReset()
+    {
+        await using var source = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(source, () => (null, null));
+        var at = DateTimeOffset.UtcNow.AddMinutes(-1); var nonce = Guid.NewGuid();
+        var report = new LatencyReport(2, nonce, at, 30, "DurationElapsed", 24, 0, 0, true, false, 0, 0, 0, 4, 2, 4, 1500, 250,
+            [new("fixture.sys", 4, 2, 4000, 1500)], [new(12, 1, "app.exe", 4)], [new(0, 4, 2, 4000, 1500)])
+        { Timeline = [new(3, 2, 1, 1500, 250, "fixture.sys", 2, 12, 1, "app.exe", 2),
+                      new(8, 2, 1, 1500, 250, "fixture.sys", 2, 12, 1, "app.exe", 2)] };
+        model.AcceptLatencyReport(report); model.SelectedInterval = model.Timeline[1];
+        var selected = model.SelectedInterval.FromUtc;
+        model.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(DiagnosticsViewModel.Timeline)) { model.SelectedInterval = null; } };
+        model.AcceptLatencyReport(report);
+        Assert.AreEqual(selected, model.SelectedInterval?.FromUtc);
     }
 
 }
