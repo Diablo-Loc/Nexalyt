@@ -281,15 +281,15 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/StorageDeletionPolicy.cs' = '3EDEBF0AC068F575C914F91F36843526119E114898E097CB9306A2C930C9787D'
         'src/Nexalyt.Desktop/StorageShellRecycle.cs' = '855CC08A7A5602F5ED1307C0D28DC846CDC0E2D77AA99026A996A536ECABF20F'
 
-        'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'
+        'src/Nexalyt.Desktop/CleanupSources.cs' = 'A68F36608CAB5D9F180D7FB03C3F0BA633E46C56594E88E2FB209E2F6D480EB8'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '1BEF8E8F1ECD1C01A3CB5790618EF5FDF9E4429AAC03F6F01249FD17F1FF422C'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '2E3A55FF510019F78E0860A008D199518D759A34AB9BC6B15B9E60063FB0E6C7'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '27F41F93424BCCBCC1D89B169A81F921197846334C937EC3355E60430EC41EFC'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'F670B1D4B863130D63BF772BBA8624D5AE65DF95B3B4C4A6B1E527D0B560C8D4'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
         # Manual Temp only: batch intent hashes and outcome receipts. Held leaves and reviewed empty subfolders only, no recursive deletes.
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'DC13ED89A306F4E9B1E06327859F13847EA2953AF64CE838D9E6A13F5104C15C'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'F79D5D3C93B1CB66840A6A8D73CC9275299F833EC5BCF93538E1E24E84082EA6'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

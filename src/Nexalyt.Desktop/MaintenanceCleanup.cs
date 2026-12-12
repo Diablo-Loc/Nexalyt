@@ -386,7 +386,7 @@ internal sealed partial class MaintenanceViewModel
                 sources.Add(SafeCleaner.ManualTempGroup);
                 try
                 {
-                    var configured = Path.GetTempPath();
+                    var configured = CleanupSources.ManualTempPath();
                     if (CleanupSources.SeparateTempSource(configured, SafeCleaner.Root(SafeCleaner.ManualTempGroup), SafeCleaner.Root(SafeCleaner.WindowsTempGroup))) { sources.Add(CleanupSources.ConfiguredTemp); }
                 }
                 catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException) { row.SourceIssues.Add("TEMP được cấu hình chưa xác minh; giữ nguyên."); }

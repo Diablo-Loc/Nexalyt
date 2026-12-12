@@ -132,6 +132,44 @@ public sealed class SafeCleanerTests
             Assert.AreEqual(at, plan.At);
         }
     }
+    [TestMethod]
+    public void ManualTempAcceptsOnlyMatchingInheritedModifyForOwnedItems()
+    {
+        var user = new SecurityIdentifier("S-1-5-21-100-200-300-1001");
+        var other = new SecurityIdentifier("S-1-5-21-100-200-300-1002");
+        const int modify = (int)(FileSystemRights.Modify | FileSystemRights.Synchronize);
+        RawSecurityDescriptor Descriptor(AceFlags flags, SecurityIdentifier principal, int rights, SecurityIdentifier owner)
+        {
+            var sd = AclFixture(owner, user);
+            sd.DiscretionaryAcl!.InsertAce(1, new CommonAce(flags, AceQualifier.AccessAllowed, rights, principal, false, null));
+            return sd;
+        }
+        const AceFlags both = AceFlags.ObjectInherit | AceFlags.ContainerInherit;
+        var source = Descriptor(both, other, modify, user);
+        var target = Descriptor(AceFlags.Inherited, other, modify, user);
+        const CleanerFileAccess.SecurityPurpose cleanup = CleanerFileAccess.SecurityPurpose.CleanupTarget;
+        CleanerFileAccess.ValidateSecurityDescriptor(target, user, cleanup, source);
+        Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(target, user, cleanup));
+        Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(target, user, CleanerFileAccess.SecurityPurpose.PrivateData, source));
+        Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(source, user, cleanup, source));
+        Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(target, user, cleanup, AclFixture(user, user)));
+        Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(Descriptor(AceFlags.Inherited, other, modify | 0x40000, user), user, cleanup, source));
+        Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(Descriptor(AceFlags.Inherited, other, modify, other), user, cleanup, source));
+        var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+        Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(Descriptor(AceFlags.Inherited, everyone, modify, user), user, cleanup, Descriptor(both, everyone, modify, user)));
+    }
+
+    [TestMethod]
+    public void ManualTempIncludesHiddenAndCompressedButKeepsProtectedObjects()
+    {
+        var file = new CleanerFileAccess.Facts(1, 2, 3, 1024, 512, 1, 1, (uint)(FileAttributes.Hidden | FileAttributes.Compressed), 1, false, false);
+        Assert.IsTrue(SafeCleaner.Regular(file, temp: true));
+        Assert.IsFalse(SafeCleaner.Regular(file));
+        foreach (var flag in new[] { FileAttributes.System, FileAttributes.ReparsePoint, FileAttributes.Offline, FileAttributes.ReadOnly })
+        { Assert.IsFalse(SafeCleaner.Regular(file with { Attributes = file.Attributes | (uint)flag }, temp: true)); }
+        Assert.IsFalse(SafeCleaner.Regular(file with { Links = 2 }, temp: true));
+    }
+
     private static RawSecurityDescriptor AclFixture(SecurityIdentifier owner, SecurityIdentifier user, uint otherAccess = 0)
     {
         var acl = new RawAcl(GenericAcl.AclRevision, 2);

@@ -60,7 +60,7 @@ internal sealed class CleanerFileAccess : IDisposable
         }
         catch { file.Dispose(); throw; }
     }
-    internal LeafLease Leaf(string relative, bool delete, bool readData = false, bool manualCleanup = false)
+    internal LeafLease Leaf(string relative, bool delete, bool readData = false, bool manualCleanup = false, bool accountTemp = false)
     {
         if (_journalOnly) { throw new IOException("JournalCannotOpenCleanupTarget"); }
         var parts = relative.Split('\\');
@@ -70,7 +70,7 @@ internal sealed class CleanerFileAccess : IDisposable
         {
             foreach (var part in parts[..^1]) { var dir = Open(parent, part, 0x1200A0, 3, 1, true); held.Add(dir); ValidateDirectory(dir); parent = dir; }
             var file = Open(parent, parts[^1], (delete ? 0x130080u : 0x120080u) | (readData ? 1u : 0u), delete ? 0u : 7u, 1, false);
-            held.Add(file); Validate(file, SecurityPurpose.CleanupTarget); return new(file, parent, parts[^1], held);
+            held.Add(file); ValidateTarget(file, accountTemp && manualCleanup && !readData); return new(file, parent, parts[^1], held);
         }
         catch { foreach (var h in held.AsEnumerable().Reverse()) { h.Dispose(); } throw; }
     }
@@ -139,14 +139,14 @@ internal sealed class CleanerFileAccess : IDisposable
         if (GetKernelObjectSecurity(handle, 5, bytes, needed, out var actual) == 0 || actual != needed) { throw new IOException("SecurityUnavailable"); }
         return new RawSecurityDescriptor(bytes, 0).GetSddlForm(AccessControlSections.Owner | AccessControlSections.Access);
     }
-    internal LeafLease EmptyDirectory(string name, bool delete)
+    internal LeafLease EmptyDirectory(string name, bool delete, bool accountTemp = false)
     {
         if (_journalOnly || !Component(name)) { throw new IOException("DirectoryTargetRejected"); }
         var file = Open(Root, name, delete ? 0x130081u : 0x120081u, delete ? 0u : 7u, 1, true);
         try
         {
-            Validate(file, SecurityPurpose.CleanupTarget); var facts = Query(file);
-            if (!facts.Directory || facts.Pending || (facts.Attributes & ~0x2030u) != 0) { throw new IOException("DirectoryTargetRejected"); }
+            ValidateTarget(file, accountTemp); var facts = Query(file);
+            if (!facts.Directory || facts.Pending || (facts.Attributes & ~(accountTemp ? 0x2832u : 0x2030u)) != 0) { throw new IOException("DirectoryTargetRejected"); }
             var streams = new byte[65536];
             if (GetFileInformationByHandleEx(file, 7, streams, (uint)streams.Length) == 0)
             { if (Marshal.GetLastPInvokeError() != 38) { throw new IOException("DirectoryStreamsUnverified"); } }
@@ -188,17 +188,39 @@ internal sealed class CleanerFileAccess : IDisposable
         // Every ancestor is held without FILE_SHARE_DELETE. A broader ancestor ACL is not
         // inherited trust: the leaf (and journal root) must pass its own restrictive ACL check.
     }
-    private void Validate(SafeFileHandle handle, SecurityPurpose purpose)
+    private void Validate(SafeFileHandle handle, SecurityPurpose purpose) =>
+        ValidateSecurityDescriptor(Descriptor(handle), _user, purpose);
+
+    private void ValidateTarget(SafeFileHandle handle, bool accountTemp)
+    {
+        var target = Descriptor(handle);
+        RawSecurityDescriptor? source = null;
+        if (accountTemp && target.Owner == _user)
+        {
+            // Resolve only the fixed account Temp ancestor from the already held handle chain.
+            // Never use a child-selected ACL or a configured, shared or elevated source as authority.
+            var root = SafeCleaner.Root(SafeCleaner.ManualTempGroup);
+            if (Path.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+                Path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
+            {
+                var index = root.Count(c => c == '\\');
+                if (index < _parents.Count) { source = Descriptor(_parents[index]); }
+            }
+        }
+        ValidateSecurityDescriptor(target, _user, SecurityPurpose.CleanupTarget, source);
+    }
+
+    private static RawSecurityDescriptor Descriptor(SafeFileHandle handle)
     {
         _ = GetKernelObjectSecurity(handle, 5, null, 0, out var needed);
         if (Marshal.GetLastPInvokeError() != 122 || needed is < 20 or > 16384) { throw new IOException("SecurityUnavailable"); }
         var bytes = new byte[needed];
         if (GetKernelObjectSecurity(handle, 5, bytes, needed, out var actual) == 0 || actual != needed) { throw new IOException("SecurityUnavailable"); }
-        ValidateSecurityDescriptor(new RawSecurityDescriptor(bytes, 0), _user, purpose);
+        return new RawSecurityDescriptor(bytes, 0);
     }
     // Pure fixture seam; production always supplies the descriptor of the held
     // handle and the SID from its verified normal account token.
-    internal static void ValidateSecurityDescriptor(RawSecurityDescriptor sd, SecurityIdentifier user, SecurityPurpose purpose)
+    internal static void ValidateSecurityDescriptor(RawSecurityDescriptor sd, SecurityIdentifier user, SecurityPurpose purpose, RawSecurityDescriptor? accountTemp = null)
     {
         if (purpose is not (SecurityPurpose.CleanupTarget or SecurityPurpose.PrivateData)) { throw new IOException("UntrustedSecurity"); }
         bool Trusted(SecurityIdentifier sid) => sid.Equals(user) || sid.Value is "S-1-5-18" or "S-1-5-32-544";
@@ -208,9 +230,32 @@ internal sealed class CleanerFileAccess : IDisposable
         {
             if (entry is not CommonAce ace || ace.IsCallback) { throw new IOException("UntrustedSecurity"); }
             if ((ace.AceFlags & AceFlags.InheritOnly) != 0) { continue; }
-            if (ace.AceQualifier == AceQualifier.AccessAllowed && (unchecked((uint)ace.AccessMask) & disallowedAccess) != 0 && !Trusted(ace.SecurityIdentifier)) { throw new IOException("UntrustedWriter"); }
+            if (ace.AceQualifier == AceQualifier.AccessAllowed && (unchecked((uint)ace.AccessMask) & disallowedAccess) != 0 && !Trusted(ace.SecurityIdentifier))
+            {
+                if (purpose == SecurityPurpose.CleanupTarget && sd.Owner.Equals(user) &&
+                    accountTemp?.Owner is { } owner && Trusted(owner) && InheritedTempModify(ace, accountTemp)) { continue; }
+                throw new IOException("UntrustedWriter");
+            }
         }
     }
+    // Some desktop tools grant a specific local account Modify on Temp. Accept only
+    // that inherited grant on the caller's own reviewed entry. Explicit grants,
+    // broad groups, ownership/ACL rights and all private stores remain blocked.
+    private static bool InheritedTempModify(CommonAce ace, RawSecurityDescriptor source)
+    {
+        const int modify = (int)(FileSystemRights.Modify | FileSystemRights.Synchronize);
+        const AceFlags both = AceFlags.ContainerInherit | AceFlags.ObjectInherit;
+        if (!ace.IsInherited || !ace.SecurityIdentifier.IsAccountSid() || ace.AccessMask != modify ||
+            source.DiscretionaryAcl is not { } acl) { return false; }
+        foreach (var rule in acl)
+        {
+            if (rule is CommonAce { IsCallback: false, AceQualifier: AceQualifier.AccessAllowed } grant &&
+                grant.SecurityIdentifier.Equals(ace.SecurityIdentifier) && grant.AccessMask == modify &&
+                (grant.AceFlags & (both | AceFlags.NoPropagateInherit)) == both) { return true; }
+        }
+        return false;
+    }
+
     internal static bool Component(string part) => part.Length is > 0 and <= 255 && part is not "." and not ".." &&
         part[^1] is not '.' and not ' ' && !part.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c));
     internal static Facts Query(SafeFileHandle file)

@@ -146,7 +146,7 @@ internal static class SafeCleaner
                 try
                 {
                     using var parent = TempParent(row.Group, row.Name, resolveRoot);
-                    using var folder = parent.EmptyDirectory(Path.GetFileName(row.Name), false);
+                    using var folder = parent.EmptyDirectory(Path.GetFileName(row.Name), false, row.Group == ManualTempGroup);
                     var snapshot = CleanerFileAccess.Query(folder.Handle);
                     targets.Add(new(row.Group, row.Name, parent.Identity, snapshot with { Length = 0, Allocation = 0 }));
                 }
@@ -165,9 +165,9 @@ internal static class SafeCleaner
             {
                 try
                 {
-                    using var file = root.Leaf(row.Name, false, manualCleanup: manualTemp);
+                    using var file = root.Leaf(row.Name, false, manualCleanup: manualTemp, accountTemp: manualTemp && row.Group == ManualTempGroup);
                     var facts = CleanerFileAccess.Query(file.Handle); var reason = ResidueEligibility(residueScope, row.Group, row.Name, facts) ?? Eligibility(row.Group, row.Name, DateTimeOffset.FromFileTime(facts.Written), now);
-                    if (!reason.StartsWith("Có thể", StringComparison.Ordinal) || !Regular(facts) || facts.Length != row.Bytes || facts.Written != row.LastWriteUtc.ToFileTime())
+                    if (!reason.StartsWith("Có thể", StringComparison.Ordinal) || !Regular(facts, manualTemp && TempSource(row.Group)) || facts.Length != row.Bytes || facts.Written != row.LastWriteUtc.ToFileTime())
                     { skipped.Add(row.Name + ": " + (reason.StartsWith("Có thể", StringComparison.Ordinal) ? "tệp đổi hoặc thuộc tính không an toàn" : reason)); continue; }
                     targets.Add(new(row.Group, row.Name, root.Identity, facts));
                 }
@@ -186,8 +186,9 @@ internal static class SafeCleaner
             UninstallAnalysis.ResiduePathAllowed(path, UninstallAnalysis.RootFor(scope, path)!, (FileAttributes)facts.Attributes)
             ? "Có thể xem trước · dữ liệu ứng dụng đã đối chiếu, cần sao lưu trước xóa" : "Phần dư đã đổi hoặc thuộc loại cần bảo vệ";
     }
-    internal static bool Regular(CleanerFileAccess.Facts facts) => !facts.Directory && !facts.Pending && facts.Links == 1 &&
-        facts.Length >= 0 && facts.Allocation >= facts.Length && (facts.Attributes & ~0x21A0u) == 0;
+    internal static bool Regular(CleanerFileAccess.Facts facts, bool temp = false) => !facts.Directory && !facts.Pending && facts.Links == 1 &&
+        facts.Length >= 0 && facts.Allocation >= 0 && (facts.Allocation >= facts.Length || temp && (facts.Attributes & (uint)FileAttributes.Compressed) != 0) &&
+        (facts.Attributes & ~(temp ? 0x29A2u : 0x21A0u)) == 0;
     internal static bool TempSource(string group) => group is ManualTempGroup or WindowsTempGroup or CleanupSources.ConfiguredTemp;
     // Hold every ancestor by handle. Never accept the source itself, rooted paths or a traversal.
     private static CleanerFileAccess TempParent(string group, string relative, Func<string, string> resolveRoot)
@@ -279,7 +280,7 @@ internal static class SafeCleaner
                 {
                     using var parent = TempParent(target.Group, target.Name, resolveRoot);
                     openingSource = false;
-                    using var folder = parent.EmptyDirectory(Path.GetFileName(target.Name), true);
+                    using var folder = parent.EmptyDirectory(Path.GetFileName(target.Name), true, target.Group == ManualTempGroup);
                     var facts = CleanerFileAccess.Query(folder.Handle);
                     // Removing approved children may change timestamps and directory metadata size.
                     // Require the same parent chain, volume, file ID, attributes and link count.
@@ -296,9 +297,9 @@ internal static class SafeCleaner
                     deleted++; outcomes![processed - 1] = 'D'; continue;
                 }
                 using var root = new CleanerFileAccess(resolveRoot(target.Group), administrative: administrative); openingSource = false;
-                using var file = root.Leaf(target.Name, true, plan.RecoverFiles, manualCleanup: plan.ManualTemp);
+                using var file = root.Leaf(target.Name, true, plan.RecoverFiles, manualCleanup: plan.ManualTemp, accountTemp: plan.ManualTemp && target.Group == ManualTempGroup);
                 var current = CleanerFileAccess.Query(file.Handle);
-                if (autoScope is not null && !AutoMaintenance.Candidate(target.Group, target.Name, current.Length, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow, autoScope.NestedTemp) || root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !(ResidueEligibility(plan.ResidueScope, target.Group, target.Name, current) ?? Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow)).StartsWith("Có thể", StringComparison.Ordinal))
+                if (autoScope is not null && !AutoMaintenance.Candidate(target.Group, target.Name, current.Length, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow, autoScope.NestedTemp) || root.Identity != target.RootIdentity || current != target.Facts || !Regular(current, plan.ManualTemp && TempSource(target.Group)) || !(ResidueEligibility(plan.ResidueScope, target.Group, target.Name, current) ?? Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow)).StartsWith("Có thể", StringComparison.Ordinal))
                 { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); if (outcomes is null) { journal.Append("Skipped", details[^1]); } else { outcomes[processed - 1] = 'S'; } continue; }
                 token.ThrowIfCancellationRequested();
                 if (plan.RecoverFiles) { UninstallFileRecovery.Capture(target, file.Handle, backupStop.Token, store: recoveryStore, ledger: journalRoot, journal: journal, installRoot: plan.ResidueScope is { } residue ? UninstallAnalysis.RootFor(residue, Path.Combine(resolveRoot(target.Group), target.Name)) : null, administrative: administrative); }

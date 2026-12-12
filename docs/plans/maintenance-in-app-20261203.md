@@ -2,6 +2,12 @@
 
 ## Manual Temp review and refresh handoff · 2026-12-12
 
+- Stable 1.0.2 honors TEMP explicitly even when TMP differs. Manual review
+  admits hidden and NTFS-compressed regular files. Only within the held
+  default account Temp path, a user-owned target can inherit the exact
+  Modify + Synchronize grant of a specific account SID on that trusted root.
+  Unmatched or explicit extra writers still block deletion. No such exception
+  applies to private journals, backups, scheduled cleanup or Windows Temp.
 - Manual account Temp, eligible configured TEMP and Windows Temp collect successive
   bounded reads. Show cumulative observed bytes separately from current choices.
   A partial inventory is marked. At page boundaries stop for review after 60 s

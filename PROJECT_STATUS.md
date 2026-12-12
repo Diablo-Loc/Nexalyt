@@ -1,5 +1,13 @@
 # Nexalyt — current progress
 
+## 1.0.2 stable build · 2026-12-12
+
+Manual Temp now resolves the TEMP variable ahead of the Windows process
+fallback. A live inherited-permissions fixture with the Release DLL accepted
+three owned files, deleted the ordinary and hidden files, skipped the open
+file, and removed the reviewed folder once empty. No Windows settings or
+existing files were changed. See the maintenance plan for the ACL scope.
+
 ## Maintenance hotfix · 2026-12-12 · installed 1.0.2-rc.1
 
 Manual Temp cleanup now collects multiple bounded inventory pages for a single review,
