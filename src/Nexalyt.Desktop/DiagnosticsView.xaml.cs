@@ -97,7 +97,7 @@ public partial class DiagnosticsView : UserControl, IDisposable
     {
         if (!_model.CanRead) { return; }
         _workspace ??= new DiagnosticsWorkspaceWindow(_model, RunWorkspaceAsync) { Owner = Window.GetWindow(this) };
-        _workspace.Closed += (_, _) => { _workspace = null; if (_model.Snapshot().Latency is { } report) { _latency.Present(report); } RefreshAssistant(); };
+        _workspace.Closed += (_, _) => { _workspace = null; _latency.Present(_model.Snapshot().Latency); RefreshAssistant(); };
         _workspace.ShowDialog();
     }
     private async Task RunWorkspaceAsync(Func<Task> operation)

@@ -1,5 +1,10 @@
 # Chẩn đoán Windows: phạm vi tích hợp đang phát triển
 
+Latest integrated actual qualification and remaining limits are in
+[12 December closeout](#integrated-real-load-closeout--12122026).
+Earlier sections retain original failures, scope and provenance; their pending
+labels are historical where the closeout explicitly supplies newer evidence.
+
 Owner scope11Dec2026 expands the existing diagnostics page into a Windows evidence
 workspace and explicitly consented hardware tests. This supersedes former no-new
 source/workload/file wording only for the boundaries reviewed here. No public
@@ -578,3 +583,90 @@ returns4signedlibrary keys. Fix constrains only signature-check child PSModulePa
 no global environment,Windows setting,library,trust,publisher or missing-source
 fallback changes. No GPU/disk load ran without qualified sources. Corrected startup
 still requires actual installed follow-up. Preserve failed-source evidence.
+
+
+## Integrated real-load closeout · 12/12/2026
+
+This section supersedes **pending** qualification labels above only for the exact
+cases listed here. Earlier failures and unchanged-source provenance stay retained.
+Installed rc.47/source8cc4b54:531/531 manifest hashes matched. Final narrow report
+presentation follow-up clears visible metrics/driver tables and old latency conclusion/timeline/selected interval
+when opening a report with no latency; Gemini cannot reuse the old result. The
+assessment timestamp no longer claims that a hardware run read Windows logs.
+This follow-up does not change the workload, sensors or native boundary.
+
+| Actual case | Result and scope |
+| --- | --- |
+| CPU20threads,100percent,30s | Completed30.017s;14,503,403,520verified uint values,0errors; measured system load mean95.6percent/peak100;92Cpeak. Source0291273, unchanged CPU/safety/presentation in8cc4b54. Live remained running; ordinary2percent guard unchanged. |
+| RAM1GiB/4GiB,25percent,30s | Completed; full1,073,741,824/4,294,967,296byte allocation coverage,18,840,813,568/13,136,560,128verified bytes,0errors. Source4c722d2, unchanged RAM engine. All-DIMM fresh thermal admitted. |
+| GPU25/50/100percent duty,30s each | Engine4 Completed all;22,020,096/44,040,192/89,128,960verified bytes,0errors. Source loads mean22.3/44.4/84.0percent,peaks100percent;69/72/77Cpeak. Duty is requested scheduling, not a promised utilization percentage. |
+| NVMe direct-I/O2GiB | Completed: one2,147,483,648byte write/read plus1024random4KiB reads,2,151,677,952verified bytes,0errors.2658.1MiB/s write,3435.5MiB/s read,19709IOPS QD1,p95.0612ms;52.85→53.85C. New private test file deleted on close; no retained workload directory. |
+| Stop while CPU active | Cancelled15.904s of planned30s;755,802,112verified values,0errors; held worker exited,cleanup confirmed,no force. |
+| Close hardware window while CPU active | Cancelled9.831s;462,962,688verified values,0errors; window waited for cleanup then closed normally. Not a claim about whole-app forced-close under every load. |
+| Whole app normal close after tests | Exit0,554.657s within600s development envelope; exact UI and authority/collector/sensor children all gone. |
+
+All retained final actual outcomes have CleanupConfirmed=true/ForcedStop=false.
+CPU source UI private113.9→108.5MiB; mean UI CPU0.2856percent in its sampled
+qualification window. GPU100 UI private108.2→108.3MiB; storage115.6→116.2MiB.
+These are finite before/during/after samples, not an8h leak/idle guarantee.
+Intentional child load remains separate from UI/collector Resource Guard.
+Engines allocate/launch only after explicit Start/confirmation, not app/tab/report
+open. GPU uses existing exact-LUID fresh sensor feed; no parallel product poller.
+External signed installed nvidia-smi reference also observed100percent GPU load;
+its transient zero-temperature/Unknown Error readings were not health evidence.
+
+Retained local evidence (private, not source-release payload):
+- artifacts/diagnostics-deep-stress-20261211/integrated-actual-results.json
+- stable47-cpu100.json; sources47-gpu25/gpu50/gpu100/storage2g.json
+- sources47-nvidia-reference.csv; sources47-ui-start/ui-exit.json
+- Documents/Codex/Nexalyt-rc47-stable-cpu-20261211.nxdiag
+- Documents/Codex/Nexalyt-rc47-integrated-first-20261211.nxdiag
+- Documents/Codex/Nexalyt-rc47-final-gpu-storage-cleanup-20261212.nxdiag
+
+### Whole-tab assessment and remaining boundaries
+
+Quick/deep Windows events, local findings, device/reliability/storage/network
+inspection, explicit integrity verification, ETW latency/fault/process timeline,
+limited dump metadata and WinDbg text import, reports/compare and opt-in bounded
+Gemini context are integrated as described in the delivery matrix. The existing
+simplified UI, evidence/source age/coverage, collapsed technical details and guarded
+navigation to Maintenance remain. No fake health score or auto-repair. A normal
+hardware result never certifies Windows logs or complete machine stability.
+
+Same-ETL Microsoft WPA comparison established213.5usDPC/100.3usISR after rejecting
+invalid InitialTimeQPC=0; no arbitrary scaling to match LatencyMon. Prior LatencyMon
+reference intervals differed from Nexalyt, so same-window live parity remains
+unqualified. An invalid event/missing source is partial data, not a clean PASS.
+
+**Objective limits, not hidden passes:** VRAM2GiB heat trial remains refused without
+fresh exact-GPU memory temperature; no approval bypass. GPU engine tests integer
+compute/readback, not FP32/raster/RT, every VRAM cell or driver TDR certification.
+CPU test is bounded integer/FP-checkpoint load, not AVX torture; RAM is allocated
+user memory, not all physical RAM/boot-time/ECC testing. Storage is a bounded2GiB
+file/QD1, affected by device cache, not whole-surface/endurance or steady-state
+SSD certification; other SATA/HDD thermal paths remain unsupported for heat load.
+No confirmed thermal/power throttle flags: cannot infer throttling or cooling fault
+from a temperature rise/clock drop alone. No real BSOD induced or full debugger
+root-cause engine embedded. SFC/DISM actual servicing verification, real Google
+response, mixed-monitor DPI, long endurance/multiple hardware families and whole-app
+close during every active hardware component are not newly qualified by these runs.
+
+Recommendation: deliver this integrated candidate for owner review and normal
+bounded use. The three reproduced CPU/GPU/storage defects are resolved with actual
+evidence. Do not label the entire deep hardware/Windows objective100percent,
+LatencyMon-equivalent or universally stable. Further work should qualify the above
+specific boundaries when the required equipment/source/consent is available,
+not add dashboard features or repeat already-passed smoke tests.
+
+
+Final handover safe Release:1813/1813passed,0failed/0skipped,27packaging,
+0build warnings/errors. Source archive503entries validated. One preceding new
+regression fixture incorrectly used a legacy report without timeline for its
+nonempty-timeline precondition; the original failed log is retained. Corrected
+supplied schema3timeline exercises actual selected-interval invalidation, and
+both model and WPF visible-table regression assertions pass. No assertion removed,
+no test skipped, no workload rerun to conceal a failure. Full final log:
+artifacts/diagnostics-deep-stress-20261211/final-handover-corrected-release-gate-20261212.log.
+Checkpointed final candidate deployment is recorded under
+artifacts/diagnostics-installed-rc47-handover-20261212 with hashed plan/protected
+backup; no RC bump, public release, merge or push.

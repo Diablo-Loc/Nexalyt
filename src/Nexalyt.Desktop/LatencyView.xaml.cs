@@ -46,8 +46,17 @@ public partial class LatencyView : UserControl, IDisposable
         { Status.Text = error is IOException { Message: "LatencyBusy" } ? "Đang có tác vụ khác. Đóng WinUtil hoặc chờ bảo trì / phiên ghi kết thúc rồi đo lại." : "Chưa nhận được kết quả đo hợp lệ. Live giữ trạng thái tạm dừng; không có kết luận về driver."; }
         finally { Activity.IsIndeterminate = false; DurationSelector.IsEnabled = !_closing; StartButton.IsEnabled = !_closing; StopButton.IsEnabled = false; }
     }
-    internal void Present(LatencyReport report)
+    internal void Present(LatencyReport? report)
     {
+        if (report is null)
+        {
+            _shownReport = null; TimelinePlot.Children.Clear(); PlotCeiling.Text = PlotEnd.Text = "";
+            DpcValue.Text = IsrValue.Text = "— µs"; FaultValue.Text = "—";
+            Drivers.ItemsSource = Processes.ItemsSource = Cpus.ItemsSource = ProcessCpu.ItemsSource = null;
+            StartButton.Content = "Đo"; Coverage.Text = "Báo cáo đang xem không có phép đo độ trễ.";
+            Status.Text = "Chưa có phép đo độ trễ trong báo cáo đang xem.";
+            return;
+        }
         LatencyProtocol.Validate(report, report.Nonce); _shownReport = report; RenderPlot(); StartButton.Content = "Đo lại";
         DpcValue.Text = $"{report.HighestDpcUs:N2} µs"; IsrValue.Text = $"{report.HighestIsrUs:N2} µs"; FaultValue.Text = $"{report.HardFaults:N0}";
         Drivers.ItemsSource = report.Modules; Processes.ItemsSource = report.Processes; Cpus.ItemsSource = report.Cpus; ProcessCpu.ItemsSource = report.CpuActivity;

@@ -44,7 +44,7 @@ internal sealed partial class DiagnosticsViewModel
     public double IndicatorOpacity => DisplayLevel < 0 || IsReading ? 0 : 1;
     public double ArcOpacity => HasResults && !IsReading && DisplayLevel >= 0 ? 1 : .24;
     public string SnapshotLabel => !HasResults ? "Chỉ chạy khi bạn bấm kiểm tra" :
-        (_readFailed || Expired ? "Kết quả trước · " : "Nhật ký Windows · ") + _analysisAt.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.CurrentCulture);
+        (_readFailed || Expired ? "Kết quả trước · " : "Đánh giá · ") + _analysisAt.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.CurrentCulture);
     public bool ShowRepairAction => !_importedReport && !_checkAgain && !_readFailed && !Expired && LogWindowValid && DisplayLevel > 0 &&
         SystemFindings.Any(f => f.IsSystemIssue && ToolFor(f.Rule) == 3 && f.LastObservedUtc is { } at && at <= _analysisAt && _analysisAt - at <= TimeSpan.FromHours(24));
     public string PrimaryActionText => ShowRepairAction ? "Kiểm tra & sửa lỗi" : "Kiểm tra Windows";

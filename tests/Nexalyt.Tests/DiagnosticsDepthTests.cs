@@ -63,6 +63,19 @@ public sealed class DiagnosticsDepthTests
         Assert.AreEqual(System.Text.Json.JsonValueKind.Null, context.RootElement.GetProperty("report").ValueKind);
     }
     [TestMethod]
+    public async Task OpeningReportWithoutLatencyClearsPriorConclusionTimelineAndChatContext()
+    {
+        await using var sources = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var model = new DiagnosticsViewModel(sources, () => (null, null));
+        var prior = Report() with { Latency = Latency() with { Schema = 3, Timeline = [new(0, 1, 1, 1200, 250, "fixture.sys", 1, 17, 1, "fixture.exe", 1)] } };
+        model.OpenReport(prior); Assert.IsNotNull(model.LatencyConclusion); Assert.IsTrue(model.HasLatencyTimeline);
+        model.OpenReport(Report() with { Latency = null });
+        Assert.IsFalse(model.HasLatencyResult); Assert.IsFalse(model.HasLatencyTimeline);
+        Assert.IsNull(model.LatencyConclusion); Assert.HasCount(0, model.Timeline); Assert.IsNull(model.SelectedInterval);
+        using var context = System.Text.Json.JsonDocument.Parse(model.LatencyChatContext().Evidence);
+        Assert.AreEqual(System.Text.Json.JsonValueKind.Null, context.RootElement.GetProperty("report").ValueKind);
+    }
+    [TestMethod]
     public async Task ReportFileDoesNotOverwriteExistingData()
     {
         var path = Path.Combine(Path.GetTempPath(), "Nexalyt-report-fixture-" + Guid.NewGuid().ToString("N") + ".nxdiag");

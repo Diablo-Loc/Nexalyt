@@ -360,6 +360,23 @@ public sealed class LatencyTests
 
     [STATestMethod]
     [DoNotParallelize]
+    public void ReportWithoutLatencyClearsVisiblePriorMetricsAndDriverTables()
+    {
+        using var context = new ProductExperienceTests.FixtureDispatcherContext();
+        using var page = new LatencyView(); page.Present(Report());
+        Assert.IsNotNull(((DataGrid)page.FindName("Drivers")).ItemsSource);
+        page.Present(null);
+        Assert.AreEqual("— µs", ((TextBlock)page.FindName("DpcValue")).Text);
+        Assert.AreEqual("— µs", ((TextBlock)page.FindName("IsrValue")).Text);
+        Assert.AreEqual("—", ((TextBlock)page.FindName("FaultValue")).Text);
+        foreach (var name in new[] { "Drivers", "Processes", "Cpus", "ProcessCpu" })
+        { Assert.IsNull(((DataGrid)page.FindName(name)).ItemsSource); }
+        Assert.HasCount(0, ((Canvas)page.FindName("TimelinePlot")).Children);
+        Assert.AreEqual("", ((TextBlock)page.FindName("PlotCeiling")).Text);
+        Assert.AreEqual("Đo", ((Button)page.FindName("StartButton")).Content);
+    }
+    [STATestMethod]
+    [DoNotParallelize]
     public void FailedRemeasureDoesNotShowOldCoverageAsCurrent()
     {
         using var context = new ProductExperienceTests.FixtureDispatcherContext();

@@ -1,5 +1,28 @@
 # Nexalyt — current progress
 
+## Chẩn đoán Windows · integrated rc.47 handover · 12/12/2026
+
+The CPU Live interruption, weak GPU compute load and incorrectly dispatched storage
+benchmark have actual corrected evidence. CPU20threads100percent30s: mean95.6percent
+system load,peak92C,0errors,Live preserved. GPU25/50/100percent30s: mean22.3/44.4/84.0
+percent actual load,peak77C,0errors. RAM1/4GiB full allocation verified,0errors.
+Direct-I/O2GiB:2658.1MiB/s write,3435.5MiB/s read,19709QD1IOPS,0errors,peak53.85C.
+Active Stop and closing hardware-test window both cancelled/cleaned normally;
+whole app closed normally after tests,all held helpers gone,within600s.
+
+Final narrow follow-up clears old latency conclusion/timeline/selection on opening
+a report without latency and uses an honest assessment timestamp. Workload/native
+sources unchanged. Final safe Release1813/1813 passed,0failed/0skipped,27packaging checks,
+0build warnings/errors. Local deployment receipt: artifacts/diagnostics-installed-rc47-handover-20261212;
+source and installed hashes are recorded there after checkpointed packaging. No public release/push,real-data deletion or Windows changes.
+
+This is a bounded integrated review candidate, not100percent universal qualification.
+Full VRAM lacks required memory thermal; synchronized LatencyMon parity,mixed-DPI,
+long endurance/all hardware,actual integrity servicing and full crash debugger
+remain unqualified. Same-ETL WPA valid DPC/ISR peaks qualified; no scaling-to-match.
+See [full coverage, actual evidence and limits](docs/DIAGNOSTICS-DEPTH.md).
+
+
 ## Diagnostics deep stress v2 — approved qualification pending · 2026-12-11
 
 Multicore CPU,batched GPU compute,selected VRAM,segmented large RAM and direct-I/O

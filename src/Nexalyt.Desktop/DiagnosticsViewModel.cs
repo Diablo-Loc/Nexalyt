@@ -26,6 +26,7 @@ internal sealed partial class DiagnosticsViewModel(MainViewModel sources, Func<(
         Conclusion = DiagnosticInsights.Windows(SystemFindings, _events);
         if (_latency is { } report)
         { LatencyConclusion = DiagnosticInsights.Latency(report, _events, sources.DiagnosticResourceReadings); Timeline = DiagnosticInsights.Timeline(report, _events, sources.DiagnosticResourceReadings); }
+        else { LatencyConclusion = null; Timeline = []; }
         Changed(nameof(Conclusion)); Changed(nameof(LatencyConclusion)); Changed(nameof(Timeline));
         SelectedInterval = Timeline.FirstOrDefault(row => selectedInterval is { } prior && row.FromUtc == prior.FromUtc && row.ToUtc == prior.ToUtc) ?? (Timeline.Count > 0 ? Timeline[0] : null); NotifyPresentation();
     }
