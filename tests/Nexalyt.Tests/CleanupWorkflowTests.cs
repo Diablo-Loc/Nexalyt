@@ -8,6 +8,103 @@ namespace Nexalyt.Tests;
 public sealed class CleanupWorkflowTests
 {
     [TestMethod]
+    public async Task OwnedTempOnlyRemovesReviewedEmptyDescendantsAndProtectsTheRoot()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var nested = Directory.CreateDirectory(Path.Combine(root, "outer", "inner"));
+            var kept = Directory.CreateDirectory(Path.Combine(root, "kept"));
+            var replacement = Directory.CreateDirectory(Path.Combine(root, "replacement"));
+            using var model = new MaintenanceViewModel();
+            var group = model.CleanupGroups.Single(g => g.Kind == CleanupKind.UserTemp);
+            group.ScanCursors.Add(new(SafeCleaner.ManualTempGroup, root, true));
+            await model.ScanCleanupAsync(true);
+            Assert.IsTrue(group.Ready);
+            Assert.HasCount(4, group.TempFolders);
+            var preview = SafeCleaner.PreviewCore(group.TempFolders, false, _ => root, true);
+            Assert.HasCount(4, preview.Targets);
+            File.WriteAllText(Path.Combine(kept.FullName, "new.dat"), "keep");
+            Directory.Move(replacement.FullName, Path.Combine(root, "moved"));
+            Directory.CreateDirectory(replacement.FullName);
+            using var log = new SafeCleaner.TempLog(ledger);
+            var result = SafeCleaner.ExecuteCore(preview, ledger, _ => root, CancellationToken.None, tempLog: log);
+            Assert.AreEqual(2, result.Deleted, result.Details);
+            Assert.AreEqual(2, result.Skipped);
+            Assert.AreEqual(0L, result.LogicalBytes);
+            Assert.IsTrue(Directory.Exists(root) && Directory.Exists(replacement.FullName));
+            Assert.IsTrue(File.Exists(Path.Combine(kept.FullName, "new.dat")));
+            Assert.IsFalse(Directory.Exists(nested.FullName) || Directory.Exists(Path.Combine(root, "outer")));
+            foreach (var invalid in new[] { "", ".", "..", @"..\escape", root })
+            {
+                var row = new MaintenanceFile(SafeCleaner.ManualTempGroup, invalid, 0, DateTimeOffset.UtcNow) { TempFolder = true };
+                Assert.IsEmpty(SafeCleaner.PreviewCore([row], false, _ => root, true).Targets);
+            }
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+
+    [TestMethod]
+    public async Task OwnedTempSweepReviewsEveryPageAndSkipsLockedOrChangedTargets()
+    {
+        const int count = 681;
+        var root = SafeCleanerTests.CreateFixture();
+        var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            // Force the directory limit well before the candidate limit.
+            var paths = Enumerable.Range(0, count).Select(i =>
+            {
+                var folder = Directory.CreateDirectory(Path.Combine(root, $"dir{i % 280}"));
+                var path = Path.Combine(folder.FullName, $"owned-{i}.data");
+                File.WriteAllBytes(path, [42]);
+                return path;
+            }).ToArray();
+            using var model = new MaintenanceViewModel();
+            var group = model.CleanupGroups.Single(g => g.Kind == CleanupKind.UserTemp);
+            group.ScanCursors.Add(new(SafeCleaner.ManualTempGroup, root, true));
+            await model.ScanCleanupAsync(true);
+            Assert.IsFalse(group.HasMore);
+            Assert.HasCount(count, group.Candidates);
+            Assert.AreEqual((long)count, group.Bytes);
+            Assert.AreEqual((long)count, group.ObservedBytes);
+            Assert.HasCount(280, group.TempFolders);
+            var plans = group.Candidates.Concat(group.TempFolders).Chunk(SafeCleaner.MaximumSelected).Select(batch =>
+                SafeCleaner.PreviewCore(batch, false, _ => root, true)).ToArray();
+            Assert.AreEqual(count, plans.Sum(p => p.Targets.Count(t => !t.Facts.Directory)));
+            Assert.AreEqual(280, plans.Sum(p => p.Targets.Count(t => t.Facts.Directory)));
+            var preview = new CleanupPreview(1, DateTimeOffset.UtcNow, plans, null, [], "")
+            { FileGroups = plans.ToDictionary(p => p.Id, _ => CleanupKind.UserTemp) };
+            var approved = new CleanupReviewDraft(preview).Approve();
+            File.AppendAllText(paths[1], "changed");
+            File.WriteAllText(Path.Combine(root, "created-after-review.dat"), "keep");
+            var removed = 0; var skipped = 0;
+            using (var locked = File.Open(paths[0], FileMode.Open, FileAccess.Read, FileShare.None))
+            using (var log = new SafeCleaner.TempLog(ledger))
+            {
+                foreach (var plan in approved.Files)
+                {
+                    var result = SafeCleaner.ExecuteCore(plan, ledger, _ => root, CancellationToken.None, tempLog: log);
+                    Assert.IsTrue(result.JournalVerified);
+                    Assert.AreEqual(0, result.Failed);
+                    removed += result.Deleted; skipped += result.Skipped;
+                }
+            }
+            Assert.AreEqual(4, skipped); // locked + changed files, and their two non-empty parents
+            Assert.AreEqual(count - 2 + 278, removed);
+            Assert.HasCount(2, Directory.GetDirectories(root));
+            Assert.IsTrue(File.Exists(paths[0]) && File.Exists(paths[1]));
+            Assert.IsTrue(File.Exists(Path.Combine(root, "created-after-review.dat")));
+            Assert.AreEqual((plans.Length + 15) / 16, Directory.GetFiles(ledger, "*.nxmaint").Length);
+            var entries = MaintenanceJournal.ReadRecords(ledger, "Dọn tệp thủ công đã chọn");
+            Assert.AreEqual(plans.Length, entries.Count(r => r.State == "FileIntent"));
+            Assert.AreEqual(plans.Length, entries.Count(r => r.State is "Completed" or "Partial"));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+
+    [TestMethod]
     public void ChangingTheChosenScopeClearsAnEarlierNoTargetsMessageWithoutClaimingDeletion()
     {
         using var model = new MaintenanceViewModel();
@@ -49,7 +146,16 @@ public sealed class CleanupWorkflowTests
             using var model = new MaintenanceViewModel();
             var group = model.CleanupGroups.Single(row => row.Kind == CleanupKind.UserTemp);
             group.ScanCursors.Add(new(SafeCleaner.ManualTempGroup, root, true));
-            var names = new HashSet<string>(StringComparer.Ordinal); var parts = 0;
+            // The UI now drains multiple cursor pages per Temp review. Start from an
+            // interrupted page boundary to exercise explicit continuation as well.
+            var first = group.ScanCursors.Single().ReadNext(CancellationToken.None, maximumDirectories: 128);
+            model.ApplyCleanupPart(group, first);
+            Assert.IsTrue(group.HasMore && model.CanContinueCleanup);
+            var names = group.Candidates.Select(row => row.Name).ToHashSet(StringComparer.Ordinal);
+            Assert.IsTrue(names.Count is > 0 and < 300);
+            Assert.AreEqual(group.Candidates.Length, names.Count);
+            StringAssert.StartsWith(group.Size, "≥ ");
+            var parts = 1;
             while (model.CanContinueCleanup)
             {
                 await model.ScanCleanupAsync(true); parts++;
@@ -57,6 +163,8 @@ public sealed class CleanupWorkflowTests
                 Assert.IsTrue(parts < 10); Assert.IsFalse(model.CleanupCaption.Contains("kết thúc", StringComparison.Ordinal));
             }
             Assert.IsTrue(parts > 1); Assert.AreEqual(300, names.Count);
+            Assert.AreEqual(300L, group.ObservedBytes);
+            Assert.AreEqual(MaintenanceInspection.Size(300), group.Size);
             Assert.AreEqual(300, Directory.GetFiles(root, "owned.data", SearchOption.AllDirectories).Length);
             Assert.IsTrue(model.CleanupGroups.Where(row => row.Kind != group.Kind).All(row => row.At == default), "Continuation must not query Recycle Bin or other real sources.");
         }

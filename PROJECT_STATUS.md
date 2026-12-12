@@ -1,5 +1,15 @@
 # Nexalyt — current progress
 
+## Maintenance hotfix · 2026-12-12 · local source only
+
+Manual Temp cleanup now collects multiple bounded inventory pages for a single review,
+including new files and empty subfolders. See the maintenance plan for limits and
+the failure cases covered by private fixtures. The Windows Refresh helper uses
+the administrator role for its protected journal and the UI awaits the broker's
+exit receipt. Live reduces optional presentation work under CPU pressure.
+No servicing run, installed-product endurance test or crash reproduction was
+performed for this patch. The published 1.0.1 binaries and tag are unchanged.
+
 ## Publication gate correction ·12/12/2026
 
 Owner approves PR9merge and publicLatest1.0.1 while preserving1.0.0. Initial hosted

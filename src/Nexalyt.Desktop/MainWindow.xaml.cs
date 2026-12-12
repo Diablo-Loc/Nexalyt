@@ -128,6 +128,7 @@ public partial class MainWindow : Window
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         _viewModel = viewModel;
+        _maintenance.LiveActive = () => _viewModel.LiveIndicator == "Live";
         _maintenance.ExistingDiagnosticEvents = () => _diagnosticsPage?.MaintenanceEvents;
         _maintenance.AssessMaintenance = batch => DiagnosticsAnalysis.System(_viewModel.Cards, batch, DateTimeOffset.UtcNow).ToArray();
         _maintenance.ReadRefreshContext = () => WindowsRefreshContext.Capture(_viewModel.Cards,
@@ -660,7 +661,12 @@ public partial class MainWindow : Window
                 _portableSensorResource is { } portable ? new(portable.CpuMs, 0, portable.PrivateBytes, 0) : cpu is null ? null : new(cpu.CpuMs, 0, cpu.PrivateBytes, 0),
                 gpu is { } helper ? new(helper.CpuTime.TotalMilliseconds, helper.WorkingSetBytes, helper.PrivateBytes, helper.Handles) : null,
                 dimm is null ? null : new(dimm.CpuMs, 0, dimm.PrivateBytes, 0));
-            if (budget.Points.Count > 0 && budget.Points[^1] != lastPoint) { _viewModel.RecordDiagnosticResources(budget.Points[^1]); }
+            if (budget.Points.Count > 0 && budget.Points[^1] != lastPoint)
+            {
+                _viewModel.RecordDiagnosticResources(budget.Points[^1]);
+                if (privatePreview && _viewModel.ContinuousMonitoring)
+                { _liveCpuPressure = ReduceLivePresentation(budget.Points[^1].ObservedCapacityCpuPercent, _liveCpuPressure); }
+            }
             if (budget.FailureCode is { } reason)
             {
                 failed = true;
@@ -896,6 +902,7 @@ public partial class MainWindow : Window
         {
             _viewModel.PropertyChanged -= Changed;
             _cancelDevelopmentTrial = null;
+            _liveCpuPressure = false;
             _viewModel.CompleteMonitoringGuard();
             if (WriteOverviewEvidence)
             {
@@ -943,10 +950,24 @@ public partial class MainWindow : Window
 
     // Let the Standard worker and initial WPF bindings settle before starting additional work.
     // Finite qualification sessions keep their original cadence.
+    private bool _liveCpuPressure;
+    private bool _freshnessRunning;
+    internal static bool ReduceLivePresentation(double? measured, bool reduced) =>
+        measured is { } value ? value >= DevelopmentLab.ResourceBudget.MaximumCpuPercent * (reduced ? 0.5 : 0.75) : reduced;
     private bool ReadyForOptionalWork(int minimumSamples) =>
         !_viewModel.ContinuousMonitoring || _viewModel.MonitoringSamples >= minimumSamples;
 
     private async void OnFreshnessTick(object? sender, EventArgs e)
+    {
+        if (_closing || _freshnessRunning) { return; }
+        _freshnessRunning = true;
+        try { await RefreshLivePresentationAsync(); }
+        catch (OperationCanceledException) when (_closing || _windowLifetime.IsCancellationRequested) { }
+        catch (ObjectDisposedException) when (_closing) { }
+        finally { _freshnessRunning = false; }
+    }
+
+    private async Task RefreshLivePresentationAsync()
     {
         RefreshActivity();
         TickSupportPrompt();
@@ -969,7 +990,7 @@ public partial class MainWindow : Window
         TickDimm();
         TickAcerSnapshot();
         await TickIntelUhdAsync();
-        if (_productProcessReadings && !_closing)
+        if (_productProcessReadings && !_closing && (!_liveCpuPressure || presentNow || _gamingLabPage?.IsCapturing == true))
         {
             await _viewModel.UpdateProcessResourcesAsync(
                 ((LiveTab.IsSelected && !_viewModel.IsMinimized) || _gamingLabPage?.IsCapturing == true) &&

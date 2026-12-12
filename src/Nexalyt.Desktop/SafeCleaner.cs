@@ -47,9 +47,9 @@ internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnl
     }
     internal string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         $"Cleaner/v1|{Id:N}|{At:O}|{Shader}|{Authority}|{RecoverFiles}|{ManualTemp}|{Administrative}|{ResidueScope?.App.EntryId}|{ResidueScope?.App.InstallLocation}\n" + string.Join('\n', Targets.Select(t => $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}")))));
-    internal string Preview => (Administrative ? "Thao tác quản trị · chỉ đúng tệp đã chọn, có sao lưu và kiểm chứng.\n" : "") + $"{Targets.Count} tệp · {MaintenanceInspection.Size(Targets.Sum(t => t.Facts.Length))} nội dung\n" +
+    internal string Preview => (Administrative ? "Thao tác quản trị · chỉ đúng tệp đã chọn, có sao lưu và kiểm chứng.\n" : "") + $"{Targets.Count} mục · {MaintenanceInspection.Size(Targets.Sum(t => t.Facts.Length))} nội dung\n" +
         $"{Skipped.Count} mục được giữ lại/bỏ qua.\n\n" + string.Join('\n', Targets.Select(t => $"• {t.Group} · {t.Name} · {MaintenanceInspection.Size(t.Facts.Length)}")) +
-        (RecoverFiles ? "\n\nLưu bản sao mã hóa theo tài khoản trước khi xóa. Sao lưu từng khối, kho tối đa 4 GiB và giữ trống 256 MiB; không lưu/xác minh được thì giữ nguyên tệp. Khôi phục chỉ khi thư mục gốc còn khớp và tên tệp chưa được tạo lại; không khôi phục ứng dụng đã gỡ." : "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo.") + " Không xóa thư mục. Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
+        (RecoverFiles ? "\n\nLưu bản sao mã hóa theo tài khoản trước khi xóa. Sao lưu từng khối, kho tối đa 4 GiB và giữ trống 256 MiB; không lưu/xác minh được thì giữ nguyên tệp. Khôi phục chỉ khi thư mục gốc còn khớp và tên tệp chưa được tạo lại; không khôi phục ứng dụng đã gỡ." : "\n\nXóa vĩnh viễn, không vào Recycle Bin, không có Undo.") + (ManualTemp && Targets.Any(t => t.Facts.Directory) ? " Chỉ dọn thư mục con Temp khi rỗng." : " Không xóa thư mục.") + " Tệp đổi/đang dùng/không an toàn sẽ bỏ qua." +
         (Deep ? "\nDeep Storage: đây có thể là dữ liệu cá nhân; Recommended/Safe chỉ là phân loại ứng viên, không phải bảo đảm có thể xóa." : "") +
         (Shader ? "\nĐóng game và ứng dụng 3D trước. Shader sẽ cần biên dịch lại, có thể gây khựng tạm thời." : Deep ? "\nChỉ xóa đúng các tệp trong bản xem trước; không xóa thư mục hoặc Protected. Xác nhận này không cấp quyền dọn tự động." : ManualTemp ? ManualWarning : "\nChỉ nhận .tmp/.temp/.cache không đổi ít nhất 7 ngày. Tuổi tệp không bảo đảm ứng dụng không cần nó; chỉ xác nhận mục bạn nhận biết.");
     internal string ManualWarning => Targets.Count > 0 && Targets.All(target => BrowserCleanupSources.IsGroup(target.Group))
@@ -57,14 +57,14 @@ internal sealed class CleanerPlan(IReadOnlyList<CleanerTarget> targets, IReadOnl
         : Targets.Count > 0 && Targets.All(target => target.Group == CleanupSources.CrashDumps)
         ? "\nBản kết xuất lỗi: chỉ xóa tệp đã nhận diện từ 30 ngày. Những tệp này có thể còn cần để tìm nguyên nhân lỗi; chỉ xác nhận khi không cần giữ. Không cấp quyền tự động."
         : Targets.Count > 0 && Targets.All(target => target.Group is SafeCleaner.ManualTempGroup or SafeCleaner.WindowsTempGroup or CleanupSources.ConfiguredTemp)
-        ? "\nTemp thủ công: gồm mọi loại tệp và tệp mới trong phạm vi đã đọc. Đóng ứng dụng trước; tệp không bị khóa vẫn có thể còn cần. Không cấp quyền tự động và không xóa thư mục."
+        ? "\nTemp thủ công: gồm mọi loại tệp và tệp mới trong phạm vi đã đọc. Đóng ứng dụng trước. Chỉ xóa thư mục con đã chọn khi rỗng. Không cấp quyền tự động."
         : "\nDọn thủ công: chỉ xóa đúng các tệp đã nhận diện và đủ điều kiện của từng nguồn. Đóng ứng dụng liên quan trước; chỉ xác nhận tệp không cần giữ. Không cấp quyền tự động và không xóa thư mục.";
 }
 internal sealed record CleanerResult(int Deleted, int Skipped, int Failed, long LogicalBytes, long AllocatedBytes, long? FreeDelta,
     bool JournalVerified, string State, string Details)
 {
     internal bool Recoverable { get; init; }
-    internal string Summary => $"Đã xóa {Deleted} tệp ({MaintenanceInspection.Size(LogicalBytes)} nội dung; {MaintenanceInspection.Size(AllocatedBytes)} allocation của các tệp đã xác nhận mất). " +
+    internal string Summary => $"Đã xóa {Deleted} mục ({MaintenanceInspection.Size(LogicalBytes)} nội dung; {MaintenanceInspection.Size(AllocatedBytes)} allocation của các tệp đã xác nhận mất). " +
         $"Bỏ qua {Skipped}; lỗi/chưa xác minh {Failed}. " + (FreeDelta is { } delta ? $"Dung lượng trống toàn ổ đổi {(delta > 0 ? "+" : "")}{MaintenanceInspection.Size(delta)}; có thể gồm ứng dụng khác. " : "Không đo được biến động dung lượng toàn ổ. ") +
         (Recoverable ? "Chỉ các tệp đã lưu bản sao xác minh có khôi phục có điều kiện. " : "Không có Undo. ") + (!JournalVerified ? "Nhật ký chưa hoàn tất; cần kiểm tra, không tự chạy lại." : "Nhật ký đã ghi bền vững.");
 }
@@ -140,6 +140,20 @@ internal static class SafeCleaner
         foreach (var row in rows.DistinctBy(r => (r.Group, r.Name)))
         {
             if (!manualTemp && (row.Group != "Temp tài khoản" && !DeepStorage.IsGroup(row.Group)) != shader) { skipped.Add(row.Name + ": thuộc tùy chọn khác"); continue; }
+            if (row.TempFolder)
+            {
+                if (!manualTemp || administrative || residueScope is not null || !TempSource(row.Group)) { throw new IOException("ManualTempConsentRequired"); }
+                try
+                {
+                    using var parent = TempParent(row.Group, row.Name, resolveRoot);
+                    using var folder = parent.EmptyDirectory(Path.GetFileName(row.Name), false);
+                    var snapshot = CleanerFileAccess.Query(folder.Handle);
+                    targets.Add(new(row.Group, row.Name, parent.Identity, snapshot with { Length = 0, Allocation = 0 }));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+                { skipped.Add(row.Name + ": " + RetainedReason(error, source: false)); }
+                continue;
+            }
             CleanerFileAccess root;
             try
             {
@@ -174,8 +188,38 @@ internal static class SafeCleaner
     }
     internal static bool Regular(CleanerFileAccess.Facts facts) => !facts.Directory && !facts.Pending && facts.Links == 1 &&
         facts.Length >= 0 && facts.Allocation >= facts.Length && (facts.Attributes & ~0x21A0u) == 0;
+    internal static bool TempSource(string group) => group is ManualTempGroup or WindowsTempGroup or CleanupSources.ConfiguredTemp;
+    // Hold every ancestor by handle. Never accept the source itself, rooted paths or a traversal.
+    private static CleanerFileAccess TempParent(string group, string relative, Func<string, string> resolveRoot)
+    {
+        if (!TempSource(group) || relative.Split('\\').Length >= CleanerFileAccess.MaximumManualComponents ||
+            !Eligibility(group, relative, default, default).StartsWith("Có thể", StringComparison.Ordinal))
+        { throw new IOException("InvalidRelativeTarget"); }
+        return new CleanerFileAccess(Path.Combine(resolveRoot(group), Path.GetDirectoryName(relative) ?? ""));
+    }
+    internal static bool IsTempBatch(CleanerPlan plan) => plan.ManualTemp && !plan.Administrative && !plan.RecoverFiles &&
+        plan.Authority == "SelectedPreview" && plan.Targets.Count > 0 &&
+        plan.Targets.All(t => TempSource(t.Group));
+
+    // One durable intent lists the ordered target hashes BEFORE this batch touches any file.
+    // An interrupted batch has no terminal receipt and cannot be resumed from this log.
+    internal sealed class TempLog(string directory) : IDisposable
+    {
+        private MaintenanceJournal? _journal;
+        private int _batches;
+        internal MaintenanceJournal Begin(CleanerPlan plan, string path)
+        {
+            if (directory != path || !IsTempBatch(plan)) { throw new IOException("TempLogScopeRejected"); }
+            if (_batches >= 16) { Dispose(); }
+            _journal ??= new MaintenanceJournal(directory, plan.Id, "Dọn tệp thủ công đã chọn", plan.Fingerprint);
+            _batches++;
+            return _journal;
+        }
+        public void Dispose() { _journal?.Dispose(); _journal = null; _batches = 0; }
+    }
+
     internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token) => ExecuteCore(plan, journalRoot, Root, token);
-    internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null, Func<string, bool>? sourceBusy = null, bool administrative = false)
+    internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null, Func<string, bool>? sourceBusy = null, bool administrative = false, TempLog? tempLog = null)
     {
         if (administrative != plan.Administrative || administrative && (plan.ResidueScope is null || !plan.RecoverFiles)) { throw new IOException("AdministrativeResidueScopeRequired"); }
         if (Interlocked.Exchange(ref plan.Used, 1) != 0)
@@ -184,6 +228,7 @@ internal static class SafeCleaner
         if (admittedAt - plan.At > TimeSpan.FromMinutes(5) || plan.At > admittedAt)
         { throw new CleanerPreEffectRejectionException(CleanerPreEffectRejectionReason.Expired); }
         if (plan.Targets.Count == 0 || plan.Targets.Count > MaximumSelected ||
+            plan.Targets.Any(t => t.Facts.Directory) && (tempLog is null || !IsTempBatch(plan) || plan.ResidueScope is not null) ||
             plan.ManualTemp && (plan.Authority != "SelectedPreview" || plan.Shader || plan.RecoverFiles || plan.Targets.Any(t => !IsManualGroup(t.Group))) ||
             !plan.ManualTemp && plan.Targets.Any(t => IsManualGroup(t.Group)))
         { throw new CleanerPreEffectRejectionException(CleanerPreEffectRejectionReason.InvalidPlan); }
@@ -194,13 +239,14 @@ internal static class SafeCleaner
         if (plan.RecoverFiles && (!plan.Deep || plan.Authority != "SelectedPreview" || plan.Targets.Any(t => t.Facts.Length > UninstallFileRecovery.MaximumFileBytes) || plan.Targets.Sum(t => t.Facts.Length) > UninstallFileRecovery.MaximumPlanBytes)) { throw new IOException("RecoveryScopeOrBudgetRejected"); }
         var deleted = 0; var skipped = plan.Skipped.Count; var failed = 0; long logical = 0, allocated = 0; var details = new List<string>();
         var timer = Stopwatch.StartNew(); var journalVerified = false;
-        using var journal = new MaintenanceJournal(journalRoot, plan.Id, plan.RecoverFiles ? UninstallFileRecovery.Action : plan.Deep ? "Dọn tệp Deep Storage đã chọn" : plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : plan.ManualTemp ? "Dọn tệp thủ công đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint, administrative);
+        using var individual = tempLog is null ? new MaintenanceJournal(journalRoot, plan.Id, plan.RecoverFiles ? UninstallFileRecovery.Action : plan.Deep ? "Dọn tệp Deep Storage đã chọn" : plan.Shader ? "Dọn NVIDIA Shader Cache đã chọn" : plan.ManualTemp ? "Dọn tệp thủ công đã chọn" : "Dọn Temp đã chọn", plan.Fingerprint, administrative) : null;
+        var journal = individual ?? tempLog!.Begin(plan, journalRoot);
         if (plan.Authority != "SelectedPreview" && !AutoMaintenance.AuthorityCurrent(plan.Authority, journalRoot, journal))
         {
             journal.Append("Cancelled", "Quyền tự động đã thay đổi; không có tác động. Không dùng quyền đã thu hồi.");
             return new(0, plan.Targets.Count, 0, 0, 0, 0, true, "Cancelled", "Quyền tự động đã thay đổi; không xóa tệp.");
         }
-        journal.Append("Authorized", $"Plan {plan.Id:N}; {plan.Targets.Count} mục; authority={plan.Authority}; bản sao tệp={plan.RecoverFiles}.");
+        journal.Append("Authorized", $"Plan {plan.Id:N}; hash={plan.Fingerprint}; {plan.Targets.Count} mục; authority={plan.Authority}; bản sao tệp={plan.RecoverFiles}.");
         // One process check for this immutable batch, before opening any cleanup
         // target. A browser started since preview must leave the whole batch intact.
         if (BrowserBlockReason(plan.Targets.Select(target => target.Group), sourceBusy) is { } blocked)
@@ -215,6 +261,13 @@ internal static class SafeCleaner
         long? before = singleVolume ? Free(volume) : null;
         journal.Append("Started", "Đã bắt đầu. Mọi mục được mở lại độc quyền và đối chiếu trước tác động.");
         using var backupStop = CancellationTokenSource.CreateLinkedTokenSource(token); if (plan.RecoverFiles) { backupStop.CancelAfter(TimeSpan.FromSeconds(30)); }
+        var outcomes = tempLog is null ? null : new string('-', plan.Targets.Count).ToCharArray();
+        if (outcomes is not null)
+        {
+            var manifest = plan.Targets.Select(t => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"{t.Group}|{t.Name}|{t.RootIdentity}|{t.Facts}"))));
+            journal.Append("FileIntent", $"{plan.Id:N} " + string.Join(' ', manifest));
+        }
         var cancelled = false; var processed = 0;
         foreach (var target in plan.Targets)
         {
@@ -222,18 +275,48 @@ internal static class SafeCleaner
             processed++; var attempted = false; var confirmed = false; var openingSource = true;
             try
             {
+                if (target.Facts.Directory)
+                {
+                    using var parent = TempParent(target.Group, target.Name, resolveRoot);
+                    openingSource = false;
+                    using var folder = parent.EmptyDirectory(Path.GetFileName(target.Name), true);
+                    var facts = CleanerFileAccess.Query(folder.Handle);
+                    // Removing approved children may change timestamps and directory metadata size.
+                    // Require the same parent chain, volume, file ID, attributes and link count.
+                    var original = target.Facts;
+                    if (parent.Identity != target.RootIdentity ||
+                        (facts with { Written = original.Written, Changed = original.Changed, Length = 0, Allocation = 0 }) != original)
+                    { skipped++; outcomes![processed - 1] = 'S'; details.Add(target.Name + ": thư mục đã đổi"); continue; }
+                    token.ThrowIfCancellationRequested();
+                    if (!CleanerFileAccess.DeleteEmptyHeldDirectory(folder.Handle))
+                    { skipped++; outcomes![processed - 1] = 'S'; details.Add(target.Name + ": còn nội dung"); continue; }
+                    attempted = true;
+                    folder.CloseFile();
+                    if (!folder.Absent()) { throw new IOException("RemovalNotVerified"); }
+                    deleted++; outcomes![processed - 1] = 'D'; continue;
+                }
                 using var root = new CleanerFileAccess(resolveRoot(target.Group), administrative: administrative); openingSource = false;
                 using var file = root.Leaf(target.Name, true, plan.RecoverFiles, manualCleanup: plan.ManualTemp);
                 var current = CleanerFileAccess.Query(file.Handle);
                 if (autoScope is not null && !AutoMaintenance.Candidate(target.Group, target.Name, current.Length, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow, autoScope.NestedTemp) || root.Identity != target.RootIdentity || current != target.Facts || !Regular(current) || !(ResidueEligibility(plan.ResidueScope, target.Group, target.Name, current) ?? Eligibility(target.Group, target.Name, DateTimeOffset.FromFileTime(current.Written), DateTimeOffset.UtcNow)).StartsWith("Có thể", StringComparison.Ordinal))
-                { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); journal.Append("Skipped", details[^1]); continue; }
+                { skipped++; details.Add(target.Name + ": đổi sau xem trước/không an toàn"); if (outcomes is null) { journal.Append("Skipped", details[^1]); } else { outcomes[processed - 1] = 'S'; } continue; }
                 token.ThrowIfCancellationRequested();
                 if (plan.RecoverFiles) { UninstallFileRecovery.Capture(target, file.Handle, backupStop.Token, store: recoveryStore, ledger: journalRoot, journal: journal, installRoot: plan.ResidueScope is { } residue ? UninstallAnalysis.RootFor(residue, Path.Combine(resolveRoot(target.Group), target.Name)) : null, administrative: administrative); }
-                journal.Append("FileIntent", target.Group + " · " + target.Name);
-                attempted = true; CleanerFileAccess.DeleteHeld(file.Handle); file.CloseFile();
+                if (outcomes is null) { journal.Append("FileIntent", target.Group + " · " + target.Name); }
+                attempted = true;
+                try { CleanerFileAccess.DeleteHeld(file.Handle); }
+                catch (IOException error) when (outcomes is not null && error.Message == "DeleteRejected")
+                {
+                    // The kernel rejected the request. A successful disposition followed by
+                    // a failed absence check remains uncertain and must still stop the run.
+                    skipped++; outcomes[processed - 1] = 'S';
+                    details.Add(target.Name + ": Windows từ chối xóa, giữ lại"); continue;
+                }
+                file.CloseFile();
                 if (!file.Absent()) { throw new IOException("RemovalNotVerified"); }
                 deleted++; logical = checked(logical + current.Length); allocated = checked(allocated + current.Allocation); confirmed = true;
-                journal.Append("FileDeleted", $"{target.Group} · {target.Name} · {current.Length} bytes · allocation {current.Allocation}");
+                if (outcomes is null) { journal.Append("FileDeleted", $"{target.Group} · {target.Name} · {current.Length} bytes · allocation {current.Allocation}"); }
+                else { outcomes[processed - 1] = 'D'; }
             }
             catch (OperationCanceledException) { skipped++; cancelled = true; }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or CryptographicException)
@@ -241,7 +324,11 @@ internal static class SafeCleaner
                 if (confirmed) { details.Add(target.Name + ": đã xác nhận xóa nhưng nhật ký lỗi; dừng tác vụ"); }
                 else if (attempted) { failed++; details.Add(target.Name + ": lỗi hoặc tác động chưa xác minh; không thử lại"); }
                 else { skipped++; details.Add(target.Name + ": " + RetainedReason(error, openingSource)); }
-                try { journal.Append(attempted ? "FileUncertain" : "Skipped", details[^1]); }
+                try
+                {
+                    if (outcomes is null || attempted) { journal.Append(attempted ? "FileUncertain" : "Skipped", details[^1]); }
+                    else { outcomes[processed - 1] = 'S'; }
+                }
                 catch (Exception journalError) when (journalError is IOException or UnauthorizedAccessException or CryptographicException)
                 { return new(deleted, skipped + plan.Targets.Count - processed, failed, logical, allocated, Difference(before, Free(volume)), false, "RecoveryRequired", string.Join('\n', details)); }
                 if (attempted) { skipped += plan.Targets.Count - processed; break; }
@@ -249,7 +336,12 @@ internal static class SafeCleaner
         }
         var state = failed > 0 ? "RecoveryRequired" : cancelled ? "Cancelled" : skipped > 0 ? "Partial" : "Completed";
         var provisional = new CleanerResult(deleted, skipped, failed, logical, allocated, Difference(before, Free(volume)), true, state, string.Join('\n', details)) { Recoverable = plan.RecoverFiles };
-        try { journal.Append(state, provisional.Summary); journalVerified = true; }
+        try
+        {
+            journal.Append(state, outcomes is null ? provisional.Summary :
+                $"{provisional.Summary} · {plan.Id:N} · D=xóa, S=giữ, -=chưa xác nhận · {new string(outcomes)}");
+            journalVerified = true;
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { state = "RecoveryRequired"; }
         return provisional with { JournalVerified = journalVerified, State = state };
     }

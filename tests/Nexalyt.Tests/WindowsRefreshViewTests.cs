@@ -10,6 +10,30 @@ namespace Nexalyt.Tests;
 [DoNotParallelize] // WPF resource packages and the UI language singleton are shared across fixture dispatchers.
 public sealed class WindowsRefreshViewTests
 {
+    [TestMethod]
+    public async Task RefreshFailureClearsPendingAdministratorMessage()
+    {
+        using var model = new WindowsRefreshViewModel(() => null, (progress, _) =>
+        {
+            progress.Report(new(0, "Running", "Waiting for Windows administrator confirmation."));
+            return Task.FromException<RefreshResult>(new IOException("WindowsRefreshConnectionTimeout"));
+        });
+        await model.RunAsync();
+        Assert.IsFalse(model.IsBusy);
+        Assert.AreEqual("Unverified", model.Steps[0].State);
+        Assert.AreEqual("", model.Steps[0].Detail);
+        StringAssert.Contains(model.Details, "WindowsRefreshConnectionTimeout");
+    }
+
+    [TestMethod]
+    public void LiveReducesPresentationBeforeTheGuardTripsAndRestoresWithHeadroom()
+    {
+        Assert.IsTrue(MainWindow.ReduceLivePresentation(1.6, false));
+        Assert.IsTrue(MainWindow.ReduceLivePresentation(1.2, true));
+        Assert.IsFalse(MainWindow.ReduceLivePresentation(0.7, true));
+        Assert.IsFalse(MainWindow.ReduceLivePresentation(1.2, false));
+    }
+
     private static readonly string[] ControlNames = ["RunButton", "HeadlineText", "StepList", "DetailsButton"];
     private static readonly string[] Languages = ["vi", "en"];
     private static readonly string[] RecoveryControlNames = ["DetailsOverlay", "OverlayTitle", "CloseDetailsButton", "DetailText", "RecoveryActions", "RecoveryRetryButton", "OpenRecoveryButton", "PreviousPage", "NextPage", "PageLabel"];

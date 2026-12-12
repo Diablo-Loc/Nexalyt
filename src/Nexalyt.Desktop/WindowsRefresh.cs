@@ -300,10 +300,15 @@ internal static class WindowsRefresh
         Task stop = Task.CompletedTask;
         try
         {
-            progress.Report(new(0, "Running", "Waiting for Windows administrator confirmation."));
+            progress.Report(new(0, "Running", AdministrationSession.Ready
+                ? "Connecting to the administrator session." : "Waiting for Windows administrator confirmation."));
             child = await AdministrationSession.StartHelperAsync(start);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await pipe.WaitForConnectionAsync(timeout.Token);
+            progress.Report(new(0, "Running", "Verifying the maintenance helper."));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            try { await pipe.WaitForConnectionAsync(timeout.Token); }
+            catch (OperationCanceledException error) when (!token.IsCancellationRequested)
+            { throw new IOException("WindowsRefreshConnectionTimeout", error); }
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("WindowsRefreshPeerUnverified"); }
             token.ThrowIfCancellationRequested();
             if (source is not null) { WindowsRepairSource.ValidateChoice(source); }
@@ -330,8 +335,8 @@ internal static class WindowsRefresh
                 else if (message.Kind == "Error") { throw new IOException("WindowsRefreshHelperFailure: " + message.Text); }
                 else { throw new IOException("WindowsRefreshMessageInvalid"); }
             }
-            await child.WaitForExitAsync(CancellationToken.None);
-            if (child.ExitCode != 0 || result is null) { throw new IOException("WindowsRefreshResultUnverified"); }
+            await AdministrationSession.WaitForHelperExitAsync(child);
+            if (AdministrationSession.HelperExitCode(child) != 0 || result is null) { throw new IOException("WindowsRefreshResultUnverified"); }
             if (plan is not null && result.State == "Running")
             {
                 // The helper has closed its journal and drained. Continue under the original standard user,
@@ -361,8 +366,12 @@ internal static class WindowsRefresh
         {
             // The exact active servicing tool finishes even after UI cancellation or a broken pipe.
             // Disconnect first so the helper refuses every subsequent tool.
-            if (child is not null && !child.HasExited) { pipe.Dispose(); await child.WaitForExitAsync(CancellationToken.None); }
-            watcher.Cancel(); await stop; child?.Dispose();
+            try
+            {
+                pipe.Dispose();
+                if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); }
+            }
+            finally { watcher.Cancel(); await stop; child?.Dispose(); }
         }
     }
 
@@ -376,8 +385,8 @@ internal static class WindowsRefresh
         catch (Exception error) when (error is IOException or TimeoutException or ObjectDisposedException) { }
     }
 
-    private static MaintenanceJournal CreateJournal(Guid operation) => new(MaintenanceJournal.DefaultRoot, operation, Action,
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("WindowsRefresh/v1|" + operation.ToString("N")))));
+    private static MaintenanceJournal CreateJournal(Guid operation, bool administrative = false) => new(MaintenanceJournal.DefaultRoot, operation, Action,
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("WindowsRefresh/v1|" + operation.ToString("N")))), administrative: administrative);
 
     internal static async Task<int> RunHelperAsync(Guid operation, Process parent, NamedPipeClientStream pipe, StreamWriter writer, bool verifyOnly = false, RepairSourceChoice? source = null, bool maintenance = false, RefreshPlan? plan = null)
     {
@@ -400,7 +409,7 @@ internal static class WindowsRefresh
         try
         {
             // The journal's held global lock also excludes the existing cleanup/repair writers.
-            using var journal = CreateJournal(operation);
+            using var journal = CreateJournal(operation, administrative: true);
             async Task Send(WindowsRepair.Wire message)
             {
                 if (!connected) { return; }

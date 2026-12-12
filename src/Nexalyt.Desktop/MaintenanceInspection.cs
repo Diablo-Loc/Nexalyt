@@ -5,6 +5,7 @@ namespace Nexalyt.Desktop;
 
 internal sealed record MaintenanceFile(string Group, string Name, long Bytes, DateTimeOffset LastWriteUtc) : System.ComponentModel.INotifyPropertyChanged
 {
+    internal bool TempFolder { get; init; }
     private bool _selected;
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     public bool Selected { get => _selected; set { if (_selected == value) { return; } _selected = value; PropertyChanged?.Invoke(this, new(nameof(Selected))); } }
@@ -174,7 +175,10 @@ internal static class MaintenanceInspection
     }
 }
 
-internal sealed record MaintenanceScanPart(MaintenanceFootprint Footprint, IReadOnlyList<MaintenanceFile> Files);
+internal sealed record MaintenanceScanPart(MaintenanceFootprint Footprint, IReadOnlyList<MaintenanceFile> Files)
+{
+    internal IReadOnlyList<MaintenanceFile> TempFolders { get; init; } = [];
+}
 internal sealed record CursorCoverage(long ObservedFiles, long ObservedBytes, long IgnoredFiles, long Inaccessible, long Linked, long DepthLimited, bool HasMore)
 {
     internal long EligibleFiles { get; init; }
@@ -239,7 +243,7 @@ internal sealed class MaintenanceScanCursor : IDisposable
 
     internal MaintenanceScanPart ReadNext(CancellationToken token, Func<bool>? expired = null,
         int maximumEntries = MaintenanceInspection.MaximumEntries, int maximumDirectories = MaintenanceInspection.MaximumDirectories,
-        int maximumCandidates = SafeCleaner.MaximumManual)
+        int maximumCandidates = SafeCleaner.MaximumManual, List<MaintenanceFile>? tempFolders = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         try
@@ -287,6 +291,12 @@ internal sealed class MaintenanceScanCursor : IDisposable
                     frame.Entries ??= Directory.EnumerateFileSystemEntries(frame.Path, "*", new EnumerationOptions
                     { AttributesToSkip = 0, IgnoreInaccessible = false }).GetEnumerator();
                     if (frame.Entries.MoveNext()) { frame.Pending = frame.Entries.Current; return true; }
+                    // Only exhausted, non-root Temp folders, children before their parents.
+                    if (tempFolders is not null && _manual && frame.Depth > 0 && SafeCleaner.TempSource(_group))
+                    {
+                        var folder = new MaintenanceFile(_group, Path.GetRelativePath(_root, frame.Path), 0, now) { TempFolder = true };
+                        if (folder.CanSelect) { tempFolders.Add(folder); }
+                    }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
                 {

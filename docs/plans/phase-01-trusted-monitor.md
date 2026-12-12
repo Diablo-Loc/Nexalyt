@@ -1,5 +1,14 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Live during maintenance · 2026-12-12
+
+Coalesce overview invalidations, prevent concurrent freshness ticks, and back
+off optional UI presentation at 75% of the existing CPU budget until usage
+falls below 50% of that budget. Measurements, guard thresholds and failure
+reporting stay in place. The fixture covers threshold transitions. A paced
+Temp fixture is not a live sensor trial. Earlier CPU guard incidents do not
+identify the cause of a reported 1.0.1 crash. Installed verification remains open.
+
 ## Bounded long latency capture and reference plan · 2026-12-11
 
 Owner requested remaining reference/long/close/DPI work and separately approved

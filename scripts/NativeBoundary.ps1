@@ -209,7 +209,8 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '2F23B38E676234B4E47951A7FD92CF8E6E1E1AC5FA0FEB06297CD31509DABBDD'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '815F87D67DF5A8B53F7BE081E4AA2D589C227522610896B543A506857DEDB5F2'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
-        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '1C9EA46E3BAF0A51BC25CBFBFD69AD5D5B29900EA850BD6D7E525F544825B0B7'
+        # Verified admin helper opens its own journal with admin role. UI remains standard, waits via broker.
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '201132B30140D9176D4C40221481FB448122CE4D445598AF5BEA3D71D2FC0FBD'
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'F5539DC825EFD49E5DA15324ADC12B9FC8EB26E026031A32BD59558592117DCE'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
@@ -286,7 +287,8 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '2E3A55FF510019F78E0860A008D199518D759A34AB9BC6B15B9E60063FB0E6C7'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'F670B1D4B863130D63BF772BBA8624D5AE65DF95B3B4C4A6B1E527D0B560C8D4'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '70EFDE0362883CCBE101CD70D1116CAA278BD4ED579723B33BAC22A9BDF506F0'
+        # Manual Temp only: batch intent hashes and outcome receipts. Held leaves and reviewed empty subfolders only, no recursive deletes.
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = 'DC13ED89A306F4E9B1E06327859F13847EA2953AF64CE838D9E6A13F5104C15C'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

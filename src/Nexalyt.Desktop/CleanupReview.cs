@@ -13,8 +13,8 @@ internal sealed class CleanupFileChoice(int plan, int target, CleanupKind kind, 
     internal int Target { get; } = target;
     internal CleanupKind Kind { get; } = kind;
     internal CleanerTarget File { get; } = file;
-    public string Name => File.Name;
-    public string Size => MaintenanceInspection.Size(File.Facts.Length);
+    public string Name => File.Facts.Directory ? File.Name + "\\" : File.Name;
+    public string Size => File.Facts.Directory ? CleanupText.T("Thư mục") : MaintenanceInspection.Size(File.Facts.Length);
     private bool _selected = true;
     public bool Selected { get => _selected; set { if (_selected == value) { return; } _selected = value; PropertyChanged?.Invoke(this, new(nameof(Selected))); } }
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -24,9 +24,11 @@ internal sealed class CleanupReviewDraft
 {
     private readonly CleanupPreview _preview;
     private bool _approved;
+    internal bool IncludesFolders { get; }
     internal CleanupReviewDraft(CleanupPreview preview)
     {
         _preview = preview;
+        IncludesFolders = preview.Files.Any(plan => plan.Targets.Any(target => target.Facts.Directory));
         Rows = preview.Files.SelectMany((plan, index) => plan.Targets.Select((file, target) => new CleanupFileChoice(index, target, preview.FileGroups[plan.Id], file))).ToArray();
     }
     internal IReadOnlyList<CleanupFileChoice> Rows { get; }
@@ -38,9 +40,10 @@ internal sealed class CleanupReviewDraft
         if (_approved || !CanApprove || !_preview.HasCurrentAuthority(now)) { throw new System.IO.IOException("CleanupReviewExpiredOrEmpty"); }
         _approved = true;
         var files = new List<CleanerPlan>(); var groups = new Dictionary<Guid, CleanupKind>(); var withheld = new List<CleanupWithheld>();
+        var byPlan = Rows.ToLookup(row => row.Plan);
         for (var index = 0; index < _preview.Files.Count; index++)
         {
-            var source = _preview.Files[index]; var choices = Rows.Where(row => row.Plan == index).ToArray();
+            var source = _preview.Files[index]; var choices = byPlan[index].ToArray();
             var kept = choices.Where(row => row.Selected).Select(row => row.Target).ToHashSet();
             var kind = _preview.FileGroups[source.Id];
             if (choices.Length > 0 && kept.Count == 0) { withheld.Add(new(kind, choices.Select(row => row.Name).ToArray(), source.Skipped.Count)); continue; }
@@ -60,19 +63,36 @@ internal static class CleanupText
     {
         string Text(string text) => display ? T(text) : text;
         string Format(string text, params object[] args) => string.Format(CultureInfo.CurrentCulture, Text(text), args);
-        var lines = new List<string> { Text(preview.Files.Any(plan => plan.Targets.Count > 0) ? "Xóa vĩnh viễn các tệp đã chọn; không có Undo." : "Không có tệp được yêu cầu xóa trong bản xem trước này."), Text("Tệp thay đổi, đang dùng hoặc thiếu quyền sẽ được giữ lại. Không xóa thư mục.") };
+        var lines = new List<string> { Text(preview.Files.Any(plan => plan.Targets.Count > 0) ? "Xóa vĩnh viễn các mục đã chọn; không có Undo." : "Không có tệp được yêu cầu xóa trong bản xem trước này."), Text("Tệp thay đổi, đang dùng hoặc thiếu quyền sẽ được giữ lại. Chỉ xóa thư mục con Temp đã chọn khi rỗng.") };
         if (preview.Locations.Count > 0)
         { lines.Add(Text("Vị trí đã xem trước:") + "\n" + string.Join('\n', preview.Locations.Select(source => Source(source.Key, display) + " · " + source.Value))); }
-        foreach (var plan in preview.Files)
+        var compact = preview.Files.Count > 25 && preview.Files.Any(plan => plan.Targets.Count > 0);
+        if (compact)
         {
-            if (plan.ManualTemp && plan.Targets.Count > 0) { lines.Add(Text(plan.ManualWarning.Trim())); }
-            lines.Add(Format("{0} tệp đã chọn · {1} nội dung", plan.Targets.Count, MaintenanceInspection.Size(plan.Targets.Sum(target => target.Facts.Length))));
-            foreach (var target in plan.Targets) { lines.Add("• " + Source(target.Group, display) + " · " + target.Name + " · " + MaintenanceInspection.Size(target.Facts.Length)); }
-            lines.Add(Format("{0} mục được giữ lại/bỏ qua.", plan.Skipped.Count));
-            if (plan.Skipped.Count > 0) { lines.Add(Text("Giữ lại/bỏ qua (nhật ký gốc):") + "\n" + string.Join('\n', plan.Skipped)); }
+            foreach (var group in preview.Files.GroupBy(p => preview.FileGroups[p.Id]))
+            {
+                var targets = group.SelectMany(p => p.Targets).ToArray();
+                foreach (var warning in group.Where(p => p.ManualTemp && p.Targets.Count > 0).Select(p => p.ManualWarning.Trim()).Distinct()) { lines.Add(Text(warning)); }
+                foreach (var source in targets.GroupBy(t => t.Group))
+                {
+                    lines.Add(Source(source.Key, display) + " · " + Format("{0} mục đã chọn · {1} nội dung", source.Count(), MaintenanceInspection.Size(source.Sum(t => t.Facts.Length))));
+                }
+                lines.Add(Format("{0} mục được giữ lại/bỏ qua.", group.Sum(p => p.Skipped.Count)));
+            }
+        }
+        else
+        {
+            foreach (var plan in preview.Files)
+            {
+                if (plan.ManualTemp && plan.Targets.Count > 0) { lines.Add(Text(plan.ManualWarning.Trim())); }
+                lines.Add(Format("{0} mục đã chọn · {1} nội dung", plan.Targets.Count, MaintenanceInspection.Size(plan.Targets.Sum(target => target.Facts.Length))));
+                foreach (var target in plan.Targets) { lines.Add("• " + Source(target.Group, display) + " · " + target.Name + " · " + (target.Facts.Directory ? Text("Thư mục") : MaintenanceInspection.Size(target.Facts.Length))); }
+                lines.Add(Format("{0} mục được giữ lại/bỏ qua.", plan.Skipped.Count));
+                if (plan.Skipped.Count > 0) { lines.Add(Text("Giữ lại/bỏ qua (nhật ký gốc):") + "\n" + string.Join('\n', plan.Skipped)); }
+            }
         }
         var withheld = preview.Withheld.Sum(batch => batch.Names.Count);
-        if (withheld > 0) { lines.Add(Format("Bạn đã giữ lại {0} tệp; các tệp này không được yêu cầu xóa.", withheld)); }
+        if (withheld > 0) { lines.Add(Format("Bạn đã giữ lại {0} mục.", withheld)); }
         if (preview.Recycle is { } bin) { lines.Add(Format("Thùng rác trên {0}: toàn bộ {1} mục hiện có. Windows sẽ xác nhận riêng; không có Undo.", bin.Drive, bin.Items)); }
         foreach (var task in preview.SystemTasks)
         {
@@ -119,7 +139,7 @@ public partial class MaintenanceView
         if (FileReviewList.SelectedItem is not CleanupFileChoice current || !visible.Contains(current)) { FileReviewList.SelectedItem = visible.FirstOrDefault(); }
         FileReviewDetailButton.IsEnabled = visible.Length > 0;
         SetPager(FileReviewPosition, FileReviewBack, FileReviewNext, _filePage, rows.Length, _fileRows);
-        FileReviewSummary.Text = CleanupText.F("Chọn {0} / {1} tệp để xóa", _fileDraft.Selected, _fileDraft.Rows.Count);
+        FileReviewSummary.Text = CleanupText.F(_fileDraft.IncludesFolders ? "Chọn {0} / {1} mục để xóa" : "Chọn {0} / {1} tệp để xóa", _fileDraft.Selected, _fileDraft.Rows.Count);
         FileReviewProceed.IsEnabled = _fileDraft.CanApprove;
         UiText.Schedule(this);
     }
@@ -128,7 +148,7 @@ public partial class MaintenanceView
     {
         if (FileReviewList.SelectedItem is not CleanupFileChoice row) { return; }
         FileReviewOverlay.IsEnabled = false;
-        try { await ReadInFrame("Chi tiết tệp", row.Name + "\n\n" + row.File.Group + "\n" + row.Size, displayText: () => row.Name + "\n\n" + CleanupText.Source(row.File.Group, true) + "\n" + row.Size); }
+        try { await ReadInFrame("Chi tiết mục đã chọn", row.Name + "\n\n" + row.File.Group + "\n" + row.Size, displayText: () => row.Name + "\n\n" + CleanupText.Source(row.File.Group, true) + "\n" + row.Size); }
         finally
         {
             FileReviewOverlay.IsEnabled = true; WorkSurface.IsEnabled = _fileReviewCompletion is null;
