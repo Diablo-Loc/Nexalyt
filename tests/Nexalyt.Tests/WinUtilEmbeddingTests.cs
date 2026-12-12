@@ -540,7 +540,9 @@ public sealed class WinUtilEmbeddingTests
         {
             var rejectionOutput = rejected.StandardOutput.ReadToEndAsync();
             var rejectionError = rejected.StandardError.ReadToEndAsync();
-            ProductExperienceTests.PumpFixtureTask(rejected.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(25)));
+            // The dispatcher pump has its own timeout; explicitly budget for cold
+            // PowerShell and WPF startup on hosted Windows, without relaxing assertions.
+            ProductExperienceTests.PumpFixtureTask(rejected.WaitForExitAsync(), TimeSpan.FromSeconds(15));
             Assert.AreEqual(0, rejected.ExitCode, rejectionError.GetAwaiter().GetResult());
             StringAssert.Contains(rejectionOutput.GetAwaiter().GetResult(), "REJECTED-BEFORE-SHOW");
         }
