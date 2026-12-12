@@ -22,6 +22,22 @@ internal sealed record RefreshResult(Guid Operation, string State, bool RestartR
 // A single user-authorized sequence. The UI cannot submit commands or additional tasks.
 internal static class WindowsRefresh
 {
+    // RC-only connection test. A distinct request cannot select servicing or submit task parameters.
+    internal const byte ProbeRequest = 246;
+    private const string ProbeAction = "Windows Refresh · Kiểm tra kết nối";
+    private const string ProbeReceipt = "Đã kết nối quản trị. Chưa chạy công cụ Windows.";
+    internal static bool ProbeAllowed => DevelopmentLab.IsProductBuild && ReleaseDistribution.ParseVersion(ReleaseDistribution.CurrentVersion) is { Rc: not null };
+    internal static async Task<int> CheckInstalledHandoffAsync()
+    {
+        if (!ProbeAllowed) { return 2; }
+        await AdministrationSession.ConnectAsync();
+        if (!AdministrationSession.Ready) { return 3; }
+        var result = await RunTransportAsync(new InlineRefreshProgress(_ => { }), false, CancellationToken.None, probe: true);
+        if (result.State != "Partial" || result.RepairAttempted || result.Steps.Any(s => s.Task is not null)) { return 4; }
+        var records = MaintenanceJournal.ReadOperation(MaintenanceJournal.DefaultRoot, result.Operation, ProbeAction);
+        return records is [{ State: "Completed", Evidence: ProbeReceipt }] ? 0 : 5;
+    }
+
     internal const byte Request = 240;
     internal const byte VerificationRequest = 241;
     internal const string Action = "Windows Refresh";
@@ -281,8 +297,9 @@ internal static class WindowsRefresh
     }
 
     internal static Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunTransportAsync(progress, false, token);
-    private static async Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token, RepairSourceChoice? source = null, bool maintenance = false, RefreshPlan? plan = null)
+    private static async Task<RefreshResult> RunTransportAsync(IProgress<RefreshProgress> progress, bool verifyOnly, CancellationToken token, RepairSourceChoice? source = null, bool maintenance = false, RefreshPlan? plan = null, bool probe = false)
     {
+        if (probe && (!ProbeAllowed || verifyOnly || maintenance || plan is not null || source is not null)) { throw new IOException("InvalidRefreshProbe"); }
         token.ThrowIfCancellationRequested();
         using var account = WindowsIdentity.GetCurrent();
         if (new WindowsPrincipal(account).IsInRole(WindowsBuiltInRole.Administrator)) { throw new IOException("WindowsRefreshRequiresStandardUI"); }
@@ -312,7 +329,7 @@ internal static class WindowsRefresh
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("WindowsRefreshPeerUnverified"); }
             token.ThrowIfCancellationRequested();
             if (source is not null) { WindowsRepairSource.ValidateChoice(source); }
-            await pipe.WriteAsync(new byte[] { plan is not null ? WindowsRefreshPlan.Request : source is not null ? WindowsRepairSource.Request : maintenance ? verifyOnly ? WindowsRefreshMaintenance.VerificationRequest : WindowsRefreshMaintenance.Request : verifyOnly ? VerificationRequest : Request }, CancellationToken.None);
+            await pipe.WriteAsync(new byte[] { probe ? ProbeRequest : plan is not null ? WindowsRefreshPlan.Request : source is not null ? WindowsRepairSource.Request : maintenance ? verifyOnly ? WindowsRefreshMaintenance.VerificationRequest : WindowsRefreshMaintenance.Request : verifyOnly ? VerificationRequest : Request }, CancellationToken.None);
             if (plan is not null) { await pipe.WriteAsync(new[] { plan.Mask }, CancellationToken.None); }
             if (source is not null)
             {
@@ -385,11 +402,12 @@ internal static class WindowsRefresh
         catch (Exception error) when (error is IOException or TimeoutException or ObjectDisposedException) { }
     }
 
-    private static MaintenanceJournal CreateJournal(Guid operation, bool administrative = false) => new(MaintenanceJournal.DefaultRoot, operation, Action,
+    private static MaintenanceJournal CreateJournal(Guid operation, bool administrative = false, bool probe = false) => new(MaintenanceJournal.DefaultRoot, operation, probe ? ProbeAction : Action,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("WindowsRefresh/v1|" + operation.ToString("N")))), administrative: administrative);
 
-    internal static async Task<int> RunHelperAsync(Guid operation, Process parent, NamedPipeClientStream pipe, StreamWriter writer, bool verifyOnly = false, RepairSourceChoice? source = null, bool maintenance = false, RefreshPlan? plan = null)
+    internal static async Task<int> RunHelperAsync(Guid operation, Process parent, NamedPipeClientStream pipe, StreamWriter writer, bool verifyOnly = false, RepairSourceChoice? source = null, bool maintenance = false, RefreshPlan? plan = null, bool probe = false)
     {
+        if (probe && (!ProbeAllowed || verifyOnly || maintenance || plan is not null || source is not null)) { return 4; }
         WindowsRepair.AssertInstalled(Environment.ProcessPath!);
         using var interrupted = new CancellationTokenSource();
         using var monitorDone = new CancellationTokenSource();
@@ -409,7 +427,16 @@ internal static class WindowsRefresh
         try
         {
             // The journal's held global lock also excludes the existing cleanup/repair writers.
-            using var journal = CreateJournal(operation, administrative: true);
+            using var journal = CreateJournal(operation, administrative: true, probe: probe);
+            if (probe)
+            {
+                if (interrupted.IsCancellationRequested || parent.HasExited) { return 6; }
+                journal.Append("Completed", ProbeReceipt);
+                var handoff = new RefreshResult(operation, "Partial", false, false,
+                    Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, index == 0 ? "Completed" : "Skipped", "")).ToArray());
+                await writer.WriteLineAsync(JsonSerializer.Serialize(new WindowsRepair.Wire("RefreshResult", "", Refresh: handoff))).WaitAsync(TimeSpan.FromSeconds(2));
+                return 0;
+            }
             async Task Send(WindowsRepair.Wire message)
             {
                 if (!connected) { return; }

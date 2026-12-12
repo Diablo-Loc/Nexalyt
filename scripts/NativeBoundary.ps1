@@ -21,7 +21,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/HardwareGpu.cs' = 'D7AAB3F03AE163901F102C1A89E5642E486127A840972D5273FE7C1EFAAE8923'
         'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'B8225CC11DF1A8D789D977024C4D3DF6C418C6153D5F4C25C4AC5E9611A26D23'
         'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0C6456E869B6050860EFB9D5DA66B95466EBC2E79CA4CD87FAA598CBA53B7D46'
-        'src/Nexalyt.Desktop/App.xaml.cs' = '94AAA34A1481B73FDB9DBD2067A5E4EC214A0E8CF11B5848C73FAD873122BC25'
+        'src/Nexalyt.Desktop/App.xaml.cs' = '9D3C0066950813370720FB76F5E34536AE8237DC64174AEFDF0737CFE1EE1141'
     }
     if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
@@ -209,8 +209,9 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '2F23B38E676234B4E47951A7FD92CF8E6E1E1AC5FA0FEB06297CD31509DABBDD'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '815F87D67DF5A8B53F7BE081E4AA2D589C227522610896B543A506857DEDB5F2'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
+        # RC request 246 returns after a fixed Nexalyt receipt, before servicing. Stable builds reject both endpoints.
         # Verified admin helper opens its own journal with admin role. UI remains standard, waits via broker.
-        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '201132B30140D9176D4C40221481FB448122CE4D445598AF5BEA3D71D2FC0FBD'
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = 'C7ECE54257EED594C8888DC05D5A5D1E33D054FD1ED1F36562D9701A572A4C7C'
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'F5539DC825EFD49E5DA15324ADC12B9FC8EB26E026031A32BD59558592117DCE'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
@@ -219,7 +220,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         # Store checkpoint audit: display labels ignored only; canonical identity/version/location unchanged.
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'A0CF98DD8629E07F7F6E460AAE7D5FCE683E21494D242CB1C605CD929399214A'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = '6191A56F701220343768030B2404337B8DF7B823392370F8AA15EC00F1FF048C'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = 'ABD93687E3D1EADABF2929B7B11C990AC93921B8F0C4C64256CF13C0B0819868'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'C59B4EBF86689C9364B970A0801BCB86BE493D323518D464944B62712251D6D9'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
     }
