@@ -20,12 +20,18 @@ public sealed class LivePerformanceTrendTests
     private static readonly MetricCapability Ram = new("memory.physical.used.percent", "%", "Fixture", "ram");
 
     [TestMethod]
+    [DoNotParallelize]
     public void OwnedProcessReadUsesSourceWindowAndExactIdentityWithoutChanges()
     {
         using var own = Process.GetCurrentProcess();
         var target = new GamingTarget(own.ProcessName, own.Id, own.StartTime.ToUniversalTime().Ticks);
         var before = Stopwatch.GetTimestamp();
         var first = MainViewModel.ReadProcessResources(target, 0, CancellationToken.None);
+        // Windows CPU accounting is quantized. Back-to-back reads on a fast CI
+        // machine can legitimately exceed 100% over a sub-tick source window.
+        // Give this real owned-process probe a finite window; deterministic
+        // percentage and reused-PID behavior are tested with supplied samples.
+        Thread.Sleep(100);
         var second = MainViewModel.ReadProcessResources(target, 128, CancellationToken.None);
         Assert.IsTrue(first.StartedAt >= before && second.CompletedAt <= Stopwatch.GetTimestamp());
         Assert.IsTrue(first.CompletedAt >= first.StartedAt && second.StartedAt >= first.CompletedAt);

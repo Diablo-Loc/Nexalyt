@@ -45,7 +45,7 @@
 <DataGridTextColumn x:Name="ServicePublisherColumn" Header="Nhà phát hành" Binding="{Binding Publisher}" Width="115"/>
 <DataGridTemplateColumn Header="Đề xuất" CanUserSort="False" Width="145"><DataGridTemplateColumn.CellTemplate><DataTemplate><ContentControl ContentTemplate="{StaticResource AdvicePresentation}"><ContentControl.Content><MultiBinding Converter="{StaticResource ServiceAdviceConverter}"><Binding/><Binding Path="DataContext.AutomaticApplicationUpdates" RelativeSource="{RelativeSource AncestorType=UserControl}"/></MultiBinding></ContentControl.Content></ContentControl></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
 </DataGrid.Columns></DataGrid>
-<TextBlock Grid.Row="2" Text="{Binding Items.Count,ElementName=ServicesAutorunsViewTable1,StringFormat={}{0:N0} mục hiển thị}" FontSize="11" Foreground="#8CA6BC" Margin="0,8,0,0"/>
+<TextBlock x:Name="ServiceListCount" Grid.Row="2" Text="{Binding Items.Count,ElementName=ServicesAutorunsViewTable1,StringFormat={}{0:N0} mục hiển thị}" FontSize="11" Foreground="#8CA6BC" Margin="0,8,0,0"/>
 </Grid></Border>
 <GridSplitter x:Name="ServiceDivider" Grid.Column="1" Width="10" HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="Transparent" ToolTip="Kéo để đổi độ rộng chi tiết"/>
 <Border x:Name="ServiceDetailPane" Grid.Column="2" Background="{StaticResource ServiceDetailFill}" BorderBrush="#2B4054" BorderThickness="1" CornerRadius="8" Padding="14"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -80,7 +80,7 @@
 
 <DataGridTemplateColumn Header="Đề xuất" CanUserSort="False" Width="145"><DataGridTemplateColumn.CellTemplate><DataTemplate><ContentControl Content="{Binding Advice}" ContentTemplate="{StaticResource AdvicePresentation}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
 </DataGrid.Columns></DataGrid>
-<TextBlock Grid.Row="2" Text="{Binding Items.Count,ElementName=ServicesAutorunsViewTable3,StringFormat={}{0:N0} mục hiển thị}" FontSize="11" Foreground="#8CA6BC" Margin="0,8,0,0"/>
+<TextBlock x:Name="TaskListCount" Grid.Row="2" Text="{Binding Items.Count,ElementName=ServicesAutorunsViewTable3,StringFormat={}{0:N0} mục hiển thị}" FontSize="11" Foreground="#8CA6BC" Margin="0,8,0,0"/>
 </Grid></Border>
 <GridSplitter x:Name="TaskDivider" Grid.Column="1" Width="10" HorizontalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="Transparent" ToolTip="Kéo để đổi độ rộng chi tiết"/>
 <Border x:Name="TaskDetailPane" Grid.Column="2" Background="{StaticResource ServiceDetailFill}" BorderBrush="#2B4054" BorderThickness="1" CornerRadius="8" Padding="14"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

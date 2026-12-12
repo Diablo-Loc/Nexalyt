@@ -1,5 +1,17 @@
 # Nexalyt — current progress
 
+## Publication gate correction ·12/12/2026
+
+Owner approves PR9merge and publicLatest1.0.1 while preserving1.0.0. Initial hosted
+CI1826/1828 exposed a quantized back-to-back owned CPU probe and a compact service
+list that lost its full row under runner theme metrics. Isolate the owned probe
+from parallel fixture load and give it100ms; production CPU validity remains
+unchanged. Hide redundant list counts only in short frames to reserve data rows;
+actions/guards/virtualization unchanged. File build advances to1.0.1.49. Prior
+1.0.1.48 Draft package/evidence retained privately; not a public release. Rebuild
+one final1.0.1 payload after this correction; do not publish the superseded Draft
+bytes. See release guide for final checksum and public verification results.
+
 ## 1.0.1 packaged and installed · 12/12/2026
 
 Build source7dff1dd, stable1.0.1/file1.0.1.48. Safe Release1828/1828 passed,

@@ -29,6 +29,10 @@ public partial class ServicesAutorunsView : UserControl
         }
         _stacked = stack;
         var shortFrame = stack && ActualHeight < 440;
+        // Reserve a complete data row on short frames even when Windows theme
+        // metrics consume more space. Counts remain available in normal frames;
+        // they must not displace the list or its actions at compact sizes.
+        ServiceListCount.Visibility = TaskListCount.Visibility = shortFrame ? Visibility.Collapsed : Visibility.Visible;
         ServiceModeLabel.Visibility = shortFrame ? Visibility.Collapsed : Visibility.Visible;
         ((StackPanel)ServiceModeLabel.Parent).Visibility = shortFrame ? Visibility.Collapsed : Visibility.Visible;
         ServiceActions.Margin = new Thickness(0, shortFrame ? 2 : 12, 0, 0);

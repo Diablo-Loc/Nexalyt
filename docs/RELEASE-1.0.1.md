@@ -114,6 +114,13 @@ review or a signed installer. These objective gates remain disclosed.
 
 ### Integrated delivery results · 12/12/2026
 
+The following is the first Draft's evidence, superseded before publication by
+file build1.0.1.49 after hosted CI found a compact-list layout issue and a timing-
+dependent owned CPU test. Production CPU rejection/guards are unchanged; the
+probe is serialized with a100ms sampling interval. Compact frames hide duplicate
+list counts so a full data row remains. Original installer/checksum remain private
+evidence; final public bytes and qualification are recorded separately below.
+
 - Build source: `7dff1ddbf4f5fc7a6fc59ff1a96ea0d9dd5b91f4`.
   Later documentation commits do not change the packaged payload.
 - Safe Release: **1,828/1,828 passed**, zero failed/skipped; 27 packaging checks;
