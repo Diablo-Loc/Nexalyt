@@ -1,4 +1,14 @@
 {
+  "Đo hiệu năng": "Benchmark",
+  "Phân tích & Giải pháp": "Analysis & Solutions",
+  "Nhận định từ phiên đo": "Findings from this session",
+  "Bằng chứng đo được": "Measured evidence",
+  "Giải pháp": "Solutions",
+  "Kiểm chứng": "Verify",
+  "Đo lại để kiểm chứng": "Measure again to verify",
+  "Giải pháp liên quan": "Related solutions",
+  "Diễn biến cùng thời gian": "Aligned timeline",
+
   "Chưa có bản khôi phục. Bấm Đọc bản khôi phục để kiểm tra.": "No restore records loaded. Choose Read restore records to check.",
   "Đã hủy xem trước; chưa chạy tác vụ.": "Preview cancelled; no task has run.",
   "Bản ghi quyền lượt đề xuất chưa được nhận diện; không tự chạy lại.": "The suggested run's authority record is unrecognized; do not run it again automatically.",

@@ -246,3 +246,81 @@ Không dùng kết quả fixture để tuyên bố đã đo game thật hoặc x
 biến trên máy. Bản cài rc.47 giữ nguyên; chưa tạo RC/gói cài lẻ khi UI còn chờ duyệt.
 Nhánh nền dữ liệu này đủ đưa sang duyệt mẫu UI, chưa chốt toàn bộ Gaming Lab
 chuyên sâu hoặc các mục nâng cao đã để lại sau.
+
+## UI Phân tích & Giải pháp và bộ quy tắc offline · 12/12/2026
+
+Chủ sản phẩm duyệt mẫu có chọn mốc, đồ thị chung trục thời gian và hai khối
+**Bằng chứng đo được / Giải pháp**. Đã thay riêng UI phân tích bằng bố cục reflow,
+không Viewbox thu nhỏ chữ. Hai khối xếp dọc khi vùng nội dung dưới760DIP; khu
+trợ lý là overlay tùy chọn với nút biểu tượng Gemini nổi. Bỏ bảng phần cứng và
+footer Local thường trực theo ảnh chủ sản phẩm. Nhật ký Windows vẫn có thể đọc
+theo yêu cầu trong trợ lý, không đọc nền. Chỉ đổi nhãn tab đầu theo yêu cầu mới:
+**Đo hiệu năng**, tiếng Anh **Benchmark**; phần XAML còn lại của tab Đo và các
+chart cũ giữ nguyên. Receipt so sánh prefix nằm trong analysis-source-review.json.
+
+Đồ thị phân tích lấy đúng dữ liệu đã lưu của phiên/đoạn: frametime TB/đỉnh theo
+cụm, đánh dấu chính xác mốc spike có giờ gốc, cùng trục với tải, nhiệt, xung CPU
+hiệu dụng/GPU nguồn báo, công suất, RAM/VRAM hoặc I/O. Nhãn nêu rõ nhóm dữ liệu
+và đơn vị. Mốc đánh dấu không dịch sang tâm bucket. Không nối cảm biến qua
+gap>3s, không thay CPU effective bằng CPU reported, không vẽ GPU khác adapter.
+Đồ thị không có mẫu ghi Không có số đo; không vẽ số0 giả để lấp chỗ thiếu.
+Biểu đồ chỉ trình bày dữ liệu giữ sẵn, không timer, nguồn native hay polling mới.
+
+### Bộ quy tắc cục bộ v1
+
+12 nhóm quy tắc: CPU work; CPU wait; GPU busy theo frame; tải GPU cùng adapter;
+tải CPU hệ thống; áp lực RAM; VRAM gần đầy; I/O toàn máy; tương quan nhiệt/xung
+CPU; tương quan nhiệt/xung GPU; pacing không đều; FPS giảm kéo dài. Quy tắc
+có thể cùng xuất hiện, không ghi đè lẫn nhau. Màn hình chính hiện tối đa3hướng
+xử lý, phần còn lại mở bằng Giải pháp liên quan. Không suy nguyên nhân/throttling
+từ %tải hoặc nhiệt; không gợi ý sửa khi chỉ có một nhiệt độ bình thường.
+
+CPU Busy/Wait phải cộng khớp thời lượng khung trước khi phân loại. Nhiệt/xung
+cần cửa sổ trước/gần mốc tách biệt,>=2mẫu mỗi tín hiệu mỗi cửa sổ, nhịp<=3s,
+tải không giảm đáng kể và đúng adapter GPU. Gap/continuity unknown loại quy tắc
+xu hướng. CPU nhiệt tăng>=5°C cùng effectiveclock giảm>20% chỉ mở phép đối chứng
+tản nhiệt, không phải phát hiện throttle. I/O>=10MB/s chỉ mở đối chứng loading/
+việc chép tệp tự chạy; đây là ngưỡng sàng lọc sản phẩm, không phải benchmark ổ
+đĩa hoặc ngưỡng lỗi phần cứng. Giá trị không thu được giữ null trong mọi phép tính.
+
+Mỗi hướng xử lý có thao tác thử riêng và cách so lại cùng cảnh/thiết lập/thời
+lượng. Không thực thi thay đổi, không tắt bảo mật/dịch vụ Windows, không ép xung,
+không xóa shader cache, không chỉnh pagefile hoặc hứa tăng FPS. Các câu trạng
+thái chung 'chưa đủ bằng chứng/dữ liệu' không nằm trong UI chính mới; giữ chất
+lượng nguồn và giới hạn trong context để không biến giao diện gọn thành nhận
+định chắc chắn sai. Mất sự kiện hiển thị hành động đo lại, không báo không có lỗi.
+
+Tham khảo ngữ nghĩa chính thức: [PresentMon console metrics](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md),
+[PresentMon capture metrics](https://github.com/GameTechDev/PresentMon/blob/main/README-CaptureApplication.md),
+[Microsoft performance guidance](https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows).
+Không sao chép mã hoặc thêm engine/phụ thuộc từ các nguồn này.
+
+### Gemini, độ chính xác và phạm vi
+
+Gửi chỉ khi bấm Gửi. Context bổ sung mốc hiện chọn được tra lại từ scope hiện tại,
+timing frame, giờ mẫu thực, thống kê trước/trong/sau trong biên đoạn và mã quy tắc
+Local. Không gửi chữ UI tự nhận, tên game/tiến trình, PID, đường dẫn, UTC hay key
+trong payload. Đổi mốc/đoạn hủy yêu cầu đang chờ và đổi hội thoại; không trộn câu
+trả lời cũ vào mốc mới. Tối đa8hội thoại RAM x24tin,60s timeout, endpoint/transport
+và giới hạn phản hồi cũ giữ nguyên. Đóng overlay hoặc rời trang hủy chờ, không tự
+gửi lại. Projection kiểm chứng dưới24KiB; không gửi Google trong đợt này.
+
+Đây là bộ quy tắc dựa dữ liệu hiện có, không phải bao phủ mọi máy/nguyên nhân
+trên thế giới hoặc độ chính xác80% đã được đo. Driver, mạng, cờ throttle, I/O riêng
+game, interrupt latency và cấu hình game không có nguồn trong phiên không thể
+được suy thành nguyên nhân. Các mục GL-F01–06 vẫn mở; riêng phần ngữ cảnh chọn
+mốc của GL-F06 đã triển khai, không coi toàn bộ mục nâng cao đã hoàn tất.
+
+### Kiểm chứng đợt tích hợp
+
+Release build hiện tại qua,0warnings/errors. Focused61/61qua trước chỉnh nhãn và
+biểu đồ đánh dấu cuối; kiểm tra dữ liệu riêng cho nhiều quy tắc đồng thời, timing
+mâu thuẫn, null/zero I/O, GPU ngoại lai, cửa sổ nhiệt thưa/mixed-adapter, context
+stale/privacy/size và WPF reflow/render320/720/1200DIP. Lượt test hạn chế hồ sơ
+Windows có1ca DPAPI thất bại; chạy cùng test với hồ sơ tài khoản thật qua61/61,
+không bỏ/sửa guard hay skip. Ảnh render là fixture, không phải phiên game thật.
+Gate tổng đầu qua1825/1826,1lỗi tên ảnh fixture trùng khi chạy lại. Đã đổi sang
+tên GUID riêng mỗi lượt, giữ nguyên ảnh/log cũ và không bỏ kiểm tra. Kết quả gate
+cuối được ghi trong STATUS.md và analysis-release-final.log.
+Không có game/ETW/stress/native trial,Google request,cài đặt mới,Windows change
+hoặc dữ liệu thật bị xóa. Bản cài rc.47 chưa thay; chưa công bố/push/tag.

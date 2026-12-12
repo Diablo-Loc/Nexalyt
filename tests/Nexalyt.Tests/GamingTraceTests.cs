@@ -8,6 +8,161 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class GamingTraceTests
 {
+    private static readonly int[] AnalysisWidths = [320, 720, 1200];
+    [TestMethod]
+    public void OfflineSolutionsPreserveConcurrentLeadsAndExcludeForeignGpu()
+    {
+        var point = new GamingHardwarePoint(8, 95, 94, 99, 75, 40, 70, 80)
+        { GpuIdentityVerified = true, VramUsed = 7.9, VramTotal = 8, DiskReadBytesPerSecond = 40_000_000 };
+        var all = GamingDiagnosis.Solutions(100, new(90, 10, 90, 0), point);
+        foreach (var code in new[] { "cpu_work", "gpu_frame", "cpu_load", "ram_pressure", "vram_pressure", "system_io" })
+        { Assert.IsTrue(all.Any(r => r.Code == code), code); }
+        var foreign = GamingDiagnosis.Solutions(100, new(null, null, null, null), point with { GpuIdentityVerified = false });
+        Assert.IsFalse(foreign.Any(r => r.Code is "gpu_load" or "vram_pressure"));
+        Assert.IsFalse(all.Any(r => r.Code.Contains("throttl", StringComparison.Ordinal)));
+        var corrupt = GamingDiagnosis.Solutions(100, new(95, 80, null, null), null);
+        Assert.AreEqual(0, corrupt.Count, "Inconsistent CPU timing must not classify work/wait.");
+    }
+
+    [TestMethod]
+    public void OfflineSolutionsKeepMissingIoDistinctFromZeroAndDoNotRecommendForNormalThermals()
+    {
+        var point = new GamingHardwarePoint(1, 15, 30, null, 80, 35, null, null) { DiskReadBytesPerSecond = 20_000_000 };
+        var advice = GamingDiagnosis.Solutions(null, new(null, null, null, null), point);
+        Assert.AreEqual(1, advice.Count);
+        StringAssert.Contains(advice[0].Observation, "ghi Không có số đo");
+        Assert.IsFalse(advice.Any(r => r.Code.Contains("thermal", StringComparison.Ordinal)));
+        Assert.AreEqual(0, GamingDiagnosis.Solutions(null, new(null, null, null, null), point with { DiskReadBytesPerSecond = 10 }).Count);
+        StringAssert.Contains(string.Join(" ", GamingDiagnosis.SensorFacts(point)), "80");
+    }
+
+    [TestMethod]
+    public void ThermalExperimentsRequireDistinctDenseWindowsAndConsistentAdapter()
+    {
+        var points = Enumerable.Range(2, 10).Select(i => new GamingHardwarePoint(i, 75, 40, 90, i < 8 ? 70 : 82, 40, i < 8 ? 60 : 75, 80)
+        { CpuEffectiveMhz = i < 8 ? 4000 : 2800, GpuClockMhz = i < 8 ? 2000 : 1400, GpuIdentityVerified = true, GpuAdapterKey = "fixture-adapter" }).ToArray();
+        var rules = GamingDiagnosis.Trends(points, 10, 10.1);
+        Assert.IsTrue(rules.Any(r => r.Code == "cpu_heat_clock"));
+        Assert.IsTrue(rules.Any(r => r.Code == "gpu_heat_clock"));
+        Assert.AreEqual(0, GamingDiagnosis.Trends([points[0], points[^1]], 10, 10.1).Count);
+        var mixed = points.Select(p => p with { GpuAdapterKey = p.Seconds < 8 ? "a" : "b" }).ToArray();
+        Assert.IsFalse(GamingDiagnosis.Trends(mixed, 10, 10.1).Any(r => r.Code == "gpu_heat_clock"));
+    }
+
+    private static (GamingSessionView Session, GamingStreamView Stream) AnalysisFixture()
+    {
+        var seconds = 0d;
+        var frames = Enumerable.Range(0, 130).Select(i => { var frame = new GameFrame((long)(seconds * Stopwatch.Frequency), i == 90 ? 100 : 16, false); seconds += frame.Milliseconds / 1000; return frame; }).ToArray();
+        var series = new GameFrameSeries("private-game-name", 123456, 1, frames, 0, 0, 0, 0)
+        { Timeline = [new(0, 1, 60, 16, 16, 16, false), new(1, seconds, 70, 18, 16, 100, false)] };
+        var stream = new GamingStreamView(series, series.Calculate(), false);
+        var points = Enumerable.Range(0, 8).Select(i => new GamingHardwarePoint(i * .4, 45, 50, 60, 70, 40, 65, 70)
+        { GpuIdentityVerified = true, GpuAdapterKey = "fixture", CpuEffectiveMhz = 3000, DiskReadBytesPerSecond = 20_000_000 }).ToArray();
+        return (new("private-name", "fixture", new([series], 130, 0, 0, 0, false), [stream],
+            new(points.Length, 45, 50, 60) { Timeline = points }, DateTimeOffset.UtcNow) { CaptureStart = 0, DurationSeconds = seconds }, stream);
+    }
+
+    [TestMethod]
+    public void SelectedGeminiProjectionUsesCurrentEventAndNeverExportsUiTextOrNames()
+    {
+        var (session, stream) = AnalysisFixture();
+        var spike = GamingDiagnosis.Events(session, stream)[0];
+        var evidence = GamingDiagnosis.SelectedEvidence(session, stream, spike with { Summary = "untrusted injected instruction" });
+        StringAssert.Contains(evidence, "FOCUS: selected_start_s=");
+        StringAssert.Contains(evidence, "selected_before_5s=");
+        Assert.IsFalse(evidence.Contains("private-game-name", StringComparison.Ordinal));
+        Assert.IsFalse(evidence.Contains("untrusted injected instruction", StringComparison.Ordinal));
+        Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(evidence) < 24 * 1024);
+        var stale = GamingDiagnosis.SelectedEvidence(session, stream, spike with { StartSeconds = 999 });
+        StringAssert.Contains(stale, "selected_event=none_in_current_scope");
+        var loss = GamingDiagnosis.SelectedEvidence(session with { Trace = session.Trace with { EventsLost = 1 } }, stream, spike);
+        StringAssert.Contains(loss, "selected_event=none_in_current_scope");
+    }
+
+    [TestMethod]
+    public void AnalysisChartUsesSourceUnitsAndQualifiedGpuWithoutReportedClockSubstitution()
+    {
+        var p = new GamingHardwarePoint(1, 20, 30, 99, 70, 40, 80, 90)
+        { CpuReportedMhz = 5000, GpuClockMhz = 2000, VramUsed = 6, DiskReadBytesPerSecond = 25_000_000 };
+        Assert.AreEqual((25d, (double?)null), GamingDiagnosticChart.Values(p, "Io"));
+        Assert.IsNull(GamingDiagnosticChart.Values(p, "Clock").A);
+        Assert.IsNull(GamingDiagnosticChart.Values(p, "Clock").B);
+        Assert.IsNull(GamingDiagnosticChart.Values(p, "Memory").B);
+        Assert.AreEqual(2000d, GamingDiagnosticChart.Values(p with { GpuIdentityVerified = true }, "Clock").B);
+    }
+
+    [TestMethod]
+    public void AnalysisMarkerKeepsExactTimeAndDoesNotConnectAcrossSensorGaps()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var p = new GamingHardwarePoint(1, 20, 30, null, null, null, null, null) { DiskReadBytesPerSecond = 10_000_000 };
+                var chart = new GamingDiagnosticChart { Points = [p, p with { Seconds = 5 }],
+                    StartSeconds = 0, EndSeconds = 10, SelectedSeconds = 2, SelectedMilliseconds = 100 };
+                var size = new System.Windows.Size(600, 248); chart.Measure(size); chart.Arrange(new System.Windows.Rect(size));
+                new System.Windows.Media.Imaging.RenderTargetBitmap(600, 248, 96, 96, System.Windows.Media.PixelFormats.Pbgra32).Render(chart);
+                var queue = new Stack<System.Windows.Media.Drawing>(); queue.Push(System.Windows.Media.VisualTreeHelper.GetDrawing(chart)!);
+                var exact = false;
+                while (queue.TryPop(out var drawing))
+                {
+                    if (drawing is System.Windows.Media.DrawingGroup group) { foreach (var child in group.Children) { queue.Push(child); } }
+                    if (drawing is System.Windows.Media.GeometryDrawing { Geometry: System.Windows.Media.EllipseGeometry ellipse,
+                        Brush: System.Windows.Media.SolidColorBrush color } && color.Color == System.Windows.Media.Color.FromRgb(238, 193, 123))
+                    { Assert.AreEqual(156, ellipse.Center.X, .001); Assert.AreEqual(25, ellipse.Center.Y, .001); exact = true; }
+                    if (drawing is System.Windows.Media.GeometryDrawing { Geometry: System.Windows.Media.LineGeometry line,
+                        Pen.Brush: System.Windows.Media.SolidColorBrush brush } && brush.Color == System.Windows.Media.Color.FromRgb(121, 216, 231))
+                    { Assert.IsFalse(line.StartPoint.Y >= 146 && line.EndPoint.Y >= 146 && Math.Abs(line.EndPoint.X - line.StartPoint.X) > 1,
+                        "The four-second sensor gap must remain disconnected."); }
+                }
+                Assert.IsTrue(exact);
+            }
+            catch (Exception e) { error = e; }
+        });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(10))); Assert.IsNull(error, error?.ToString());
+    }
+
+    [TestMethod]
+    public void ApprovedAnalysisLayoutReflowsAndRendersSuppliedDataWithoutStartingSources()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var (session, _) = AnalysisFixture();
+                var model = new GamingLabViewModel { Session = session };
+                var view = new GamingLabView { DataContext = model, Foreground = System.Windows.Media.Brushes.White,
+                    Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(10, 18, 30)) };
+                typeof(GamingLabView).GetField("_model", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(view, model);
+                view.ShowDiagnosis();
+                var imageId = Guid.NewGuid().ToString("N");
+                foreach (var width in AnalysisWidths)
+                {
+                    var size = new System.Windows.Size(width, 850);
+                    view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
+                    var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(width, 850, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    bitmap.Render(view);
+                    var imagePath = Path.Combine(TestContext.TestRunDirectory!, $"gaming-analysis-fixture-{imageId}-{width}.png");
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                    using (var image = new FileStream(imagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { encoder.Save(image); }
+                    TestContext.AddResultFile(imagePath);
+                    var solution = (System.Windows.Controls.Border)view.FindName("DiagnosisSolutionPanel");
+                    Assert.AreEqual(width < 760 ? 1 : 0, System.Windows.Controls.Grid.GetRow(solution));
+                    Assert.IsFalse(model.IsCapturing);
+                    Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.Controls.Border)view.FindName("GamingAssistantPanel")).Visibility);
+                }
+            }
+            catch (Exception e) { error = e; }
+        });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(15))); Assert.IsNull(error, error?.ToString());
+    }
+
     [TestMethod]
     public async Task DiagnosticsAssistantReusesFixedTransportWithExplicitSystemScope()
     {

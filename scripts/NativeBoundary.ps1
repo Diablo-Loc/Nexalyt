@@ -383,7 +383,10 @@ function Assert-NexalytNativeSource {
         # Owner10Dec: same fixed Google host/headers/no redirects, 32KiB wire response and60s per request; administration schema4096tokens/16000chars only, existing chat defaults retained.
         # Owner12Dec: reuse shared numeric RAM/VRAM/clocks/I/O, four nearby points; transport byte-identical, explicit Send and bounds retained.
         # Review receipt: artifacts/gaming-lab-fixes-20261212/context-boundary-review.json; no actual Google request.
-        if ($geminiHash -cne '91F2B0E8CBD0C255ADACA6A3F9E53723BF9623449C835587135CD918FBF9CD9A') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # Approved analysis UI: current-event numeric focus, bounded before/inside/after windows and static local rule codes.
+        # Transport class unchanged; no UI text, names, PIDs, paths, UTC, auto-send or collector added.
+        # Review: artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
+        if ($geminiHash -cne '4BE72E8E3B9895CC75E9891037CCDEC9915536D7A986733AC4DDCD4EC0A4FED5') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

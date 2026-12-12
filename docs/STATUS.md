@@ -1,5 +1,25 @@
 # Nexalyt status
 
+## Gaming Lab · approved analysis UI · 12/12/2026
+
+Integrated the approved Analysis & Solutions UI, aligned retained-data charts,
+12offline evidence-gated rule groups and selected-event Gemini context. Tab1 is
+now **Đo hiệu năng / Benchmark** by owner request; its remaining XAML is unchanged.
+No new collector/timer/native source; no automatic Google request or system change.
+Source/transport review: artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
+
+Final safe Release **1826/1826 passed,0failed/0skipped**,27packaging checks,
+0build warnings/errors. Focused61/61 passed before the last marker regression;
+final full suite includes the exact-marker/gap test and all source updates.
+WPF supplied-data renders320/720/1200DIP and privacy/stale/null/adapter/rule tests
+pass. First full run1825/1826 exposed only a repeated fixture image filename;
+GUID naming fixed it without overwriting old images or removing the test.
+Original log/TRX retained. Final log: artifacts/gaming-lab-fixes-20261212/analysis-release-final.log.
+No real-game/physical mixed-DPI or Google-answer qualification inferred.
+No universal80percent accuracy/causality promise. Installed rc.47/source b848c45
+unchanged; no new RC,installer,push/tag or public release. Coverage and deferred
+work: [Gaming Lab audit](GAMING-LAB-AUDIT.md).
+
 Diagnostics follow-up · 12/12/2026: recommend closing the current correction batch
 and moving to another area. Keep DX-F01–08 open with prerequisites, evidence and
 acceptance criteria in [the follow-up register](DIAGNOSTICS-DEPTH.md#theo-dõi-sau-bàn-giao-diagnostics).

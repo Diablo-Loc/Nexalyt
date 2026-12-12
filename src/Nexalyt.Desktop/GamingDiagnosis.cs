@@ -47,6 +47,40 @@ internal sealed record GamingProcessPoint(double Seconds, IReadOnlyList<ProcessR
 
 internal sealed record GamingSpike(string Position, string Frametime, string NearbyHardware, GamingHardwarePoint? Sample = null, string Interpretation = "")
 {
+    public double? StartSeconds { get; init; }
+    public double? EndSeconds { get; init; }
+    public double? DurationMilliseconds { get; init; }
+    public GamingFrameTiming FrameTiming { get; init; } = new(null, null, null, null);
+    public GamingPatternKind? PatternKind { get; init; }
+    public double? FpsChange { get; init; }
+    public IReadOnlyList<GamingAdvice> TrendSolutions { get; init; } = [];
+    private IReadOnlyList<GamingAdvice> PatternSolutions => PatternKind switch
+    {
+        GamingPatternKind.Pacing => [new("uneven_pacing", $"Nhịp khung không đều trong {Position}.",
+            "Đo cùng cảnh với giới hạn FPS/VSync hiện tại làm đối chứng. Sau đó chỉ thử một mức giới hạn FPS ổn định trong game; so độ đều khung và độ phản hồi, không đổi cấu hình Windows.")],
+        GamingPatternKind.SustainedDrop => [new("sustained_drop", $"FPS giảm {Math.Abs(FpsChange ?? 0):0.#}% so đoạn ngay trước trong {Position}.",
+            "Lặp lại đúng cảnh để phân biệt cảnh nặng với hiệu năng giảm theo thời gian. So tải, nhiệt, xung và bộ nhớ trước–trong–sau; chỉ giảm một thiết lập game tương ứng với dấu hiệu đã đo.")],
+        _ => [],
+    };
+    public IReadOnlyList<GamingAdvice> Solutions => TrendSolutions.Concat(PatternSolutions).Concat(GamingDiagnosis.Solutions(DurationMilliseconds, FrameTiming, Sample)).ToArray();
+    public string DisplayTitle => (Solutions is { Count: > 0 } solutions ? solutions[0].Code : null) switch
+    {
+        "cpu_heat_clock" => "Nhiệt CPU tăng, xung hiệu dụng giảm", "gpu_heat_clock" => "Nhiệt GPU tăng, xung nguồn báo giảm",
+        "cpu_work" => "Thời gian xử lý phía CPU kéo dài", "cpu_wait" => "Khung hình chờ lâu phía CPU",
+        "gpu_frame" => "GPU xử lý lâu trong khung hình", "gpu_load" => "Tải GPU cao gần mốc khựng",
+        "cpu_load" => "Tải CPU toàn máy cao gần mốc khựng", "ram_pressure" => "RAM toàn máy gần đầy quanh mốc khựng",
+        "vram_pressure" => "VRAM gần đầy quanh mốc khựng", _ => DurationMilliseconds is { } ms ? $"Khung hình kéo dài {ms:0.##} ms" : Frametime,
+    };
+    public string DisplayEvidence => string.Join("\n", (DurationMilliseconds is { } duration ? new[] { $"• Frametime tại mốc: {duration:0.##} ms." } : Array.Empty<string>()).Concat(Solutions.Select(s => "• " + s.Observation)).Concat(
+        Sample is { } p ? GamingDiagnosis.SensorFacts(p).Select(s => "• " + s) : []).DefaultIfEmpty(
+        DurationMilliseconds is { } ms ? $"• Frametime tại mốc: {ms:0.##} ms." : "• " + Frametime + " trong khoảng " + Position + "."));
+    private IEnumerable<string> DistinctActions => Solutions.Select(s => s.Action).Distinct(StringComparer.Ordinal);
+    public string DisplaySolution => string.Join("\n\n", DistinctActions.Take(3).Select((action, i) => $"{i + 1}. {action}").DefaultIfEmpty(
+        "Chơi lại đúng cảnh hai lần, giữ nguyên thiết lập và thời lượng. Tách đoạn tải màn nếu chỉ muốn so gameplay; giữ lại đoạn đó khi điều tra loading."));
+    public string AdditionalSolutions => string.Join("\n\n", DistinctActions.Skip(3));
+    public bool HasAdditionalSolutions => DistinctActions.Skip(3).Any();
+    public string DisplayVerification => $"Lặp lại cảnh tại {Position}. So cùng cảnh qua ít nhất hai lượt: frametime, số lần khựng, P99 và 1% Low khi có số đo. Chỉ thay một yếu tố mỗi lần; khôi phục nếu kết quả không cải thiện.";
+    public string SampleScope => Sample is { } p ? $"Cảm biến lúc {p.Seconds:0.##} s · CPU/RAM/I/O toàn máy" + (p.GpuIdentityVerified ? " · GPU cùng adapter" : " · GPU: Không có số đo cùng adapter") : "Cảm biến tại mốc: Không có số đo";
     public string Summary { get; init; } = "";
     public string FirstStep { get; init; } = "";
     public string Verification { get; init; } = "";
@@ -54,12 +88,86 @@ internal sealed record GamingSpike(string Position, string Frametime, string Nea
     public string Suspected { get; init; } = "Chưa đủ bằng chứng để khoanh vùng nguyên nhân.";
 }
 
+internal sealed record GamingAdvice(string Code, string Observation, string Action);
+
 internal enum GamingPatternKind { Pacing, SustainedDrop }
 internal sealed record GamingPattern(GamingPatternKind Kind, double Start, double End, double? FpsChange = null);
 internal sealed record GamingEventEvidence(string Text, string Suspicion, string FirstStep, string Missing, bool HasLead = false);
 
 internal static class GamingDiagnosis
 {
+    internal static IReadOnlyList<string> SensorFacts(GamingHardwarePoint point)
+    {
+        var p = QualifiedGpu(point)!;
+        var facts = new List<string>();
+        if (p.CpuTemperature is { } cpu) { facts.Add($"Nhiệt CPU gần mốc: {cpu:0.#}°C."); }
+        if (p.GpuTemperature is { } gpu) { facts.Add($"Nhiệt GPU cùng adapter: {gpu:0.#}°C."); }
+        if (p.CpuPower is { } cpuW) { facts.Add($"Công suất CPU gần mốc: {cpuW:0.#} W."); }
+        if (p.GpuPower is { } gpuW) { facts.Add($"Công suất GPU gần mốc: {gpuW:0.#} W."); }
+        return facts;
+    }
+    internal static IReadOnlyList<GamingAdvice> Trends(IReadOnlyList<GamingHardwarePoint> timeline, double start, double end)
+    {
+        // Distinct windows, actual timestamps, at least two readings of each compared signal.
+        var before = timeline.Where(p => p.Seconds >= Math.Max(0, start - 8) && p.Seconds < start - 3).Select(p => QualifiedGpu(p)!).ToArray();
+        var near = timeline.Where(p => p.Seconds >= Math.Max(0, start - 2) && p.Seconds <= end + 2).Select(p => QualifiedGpu(p)!).ToArray();
+        static bool Dense(GamingHardwarePoint[] p) => p.Length >= 2 && p.Zip(p.Skip(1)).All(v => v.Second.Seconds - v.First.Seconds is > 0 and <= 3);
+        if (!Dense(before) || !Dense(near)) { return []; }
+        static double? Mean(GamingHardwarePoint[] p, Func<GamingHardwarePoint, double?> select) =>
+            p.Count(v => select(v).HasValue) >= 2 ? p.Select(select).Average() : null;
+        var result = new List<GamingAdvice>();
+        void Thermal(string code, string name, Func<GamingHardwarePoint, double?> temp, Func<GamingHardwarePoint, double?> clock, Func<GamingHardwarePoint, double?> load)
+        {
+            if (Mean(before, temp) is not { } oldTemp || Mean(near, temp) is not { } newTemp ||
+                Mean(before, clock) is not { } oldClock || oldClock <= 0 || Mean(near, clock) is not { } newClock ||
+                Mean(before, load) is not { } oldLoad || Mean(near, load) is not { } newLoad) { return; }
+            if (newTemp - oldTemp >= 5 && newClock < oldClock * .8 && newLoad >= oldLoad - 10)
+            { result.Add(new(code, $"{name}: nhiệt TB {oldTemp:0.#} → {newTemp:0.#}°C; xung TB {oldClock:0.#} → {newClock:0.#} MHz ở các mẫu trước/gần mốc.",
+                "Đối chiếu cùng cảnh lúc mới chơi và sau khi máy nóng. Kiểm tra khe gió, bề mặt đặt máy và điều kiện tản nhiệt; giữ nguyên điện áp, quạt và giới hạn công suất. Đây là tương quan nhiệt/xung, không phải cờ throttling.")); }
+        }
+        Thermal("cpu_heat_clock", "CPU", p => p.CpuTemperature, p => p.CpuEffectiveMhz, p => p.Cpu);
+        var identities = before.Concat(near).Select(p => p.GpuAdapterKey).Distinct(StringComparer.Ordinal).ToArray();
+        if (identities is [not null]) { Thermal("gpu_heat_clock", "GPU cùng adapter", p => p.GpuTemperature, p => p.GpuClockMhz, p => p.Gpu); }
+        return result;
+    }
+    private static IReadOnlyList<GamingAdvice> ScopedTrends(GamingSessionView session, GamingStreamView stream, double start, double end) =>
+        stream.Stream.TimelineContinuityUnknown || stream.Stream.Timeline.Any(p => p.GapBefore && p.StartSeconds >= start - 8 && p.StartSeconds <= end + 2)
+            ? [] : Trends(session.Hardware.Timeline, start, end);
+    // Offline, deterministic observations and reversible experiments, never a causal/hardware-health score.
+    // Rules are additive: a memory lead must not replace a concurrent CPU or GPU observation.
+    internal static IReadOnlyList<GamingAdvice> Solutions(double? milliseconds, GamingFrameTiming timing, GamingHardwarePoint? sample)
+    {
+        sample = QualifiedGpu(sample);
+        var result = new List<GamingAdvice>();
+        if (milliseconds is > 0 and var duration)
+        {
+            var (busy, wait) = DominantTiming(duration, timing);
+            if (busy) { result.Add(new("cpu_work", $"CPU Busy {timing.CpuBusy:0.##} / {duration:0.##} ms của khung.",
+                "Lặp lại cùng thao tác ở lượt đầu và lượt đã tải xong. Nếu CPU Busy vẫn kéo dài, thử giảm một mức khoảng cách hiển thị hoặc mật độ vật thể trong game, giữ độ phân giải.")); }
+            if (wait) { result.Add(new("cpu_wait", $"CPU Wait {timing.CpuWait:0.##} / {duration:0.##} ms của khung.",
+                "Giữ giới hạn FPS/VSync ở lượt đối chứng. So cảnh đứng yên với cảnh di chuyển/tải vùng mới để phân biệt nhịp chờ và tải cảnh; CPU Wait không phải tải CPU.")); }
+            if (timing.GpuBusy is >= 0 and var gpuBusy && gpuBusy <= duration * 1.02 && gpuBusy >= duration * .85)
+            { result.Add(new("gpu_frame", $"GPU Busy {gpuBusy:0.##} ms trong khung {duration:0.##} ms.",
+                "Thử giảm một mức độ phân giải hoặc render scale, giữ các thiết lập khác. So GPU Busy và frametime ở đúng cảnh.")); }
+        }
+        if (sample?.Gpu >= 95 && !result.Any(r => r.Code == "gpu_frame"))
+        { result.Add(new("gpu_load", $"Tải GPU cùng adapter gần mốc: {sample.Gpu:0.#}% (toàn adapter).",
+            "Thử giảm một mức render scale trong game. So cùng cảnh và cùng GPU; kiểm tra ứng dụng khác dùng GPU nếu tải vẫn cao khi game nghỉ.")); }
+        if (sample?.Cpu >= 90)
+        { result.Add(new("cpu_load", $"Tải CPU toàn máy gần mốc: {sample.Cpu:0.#}%.",
+            "Đối chiếu tiến trình quanh mốc. Chỉ thử đóng một ứng dụng cá nhân không cần thiết đã lưu công việc; giữ nguyên tác vụ Windows và bảo mật.")); }
+        if (sample?.Ram >= 90)
+        { result.Add(new("ram_pressure", $"RAM toàn máy gần mốc: {sample.Ram:0.#}%.",
+            "Lưu công việc, đóng một ứng dụng cá nhân dùng nhiều RAM rồi đo lại. Không dùng RAM cleaner, không tắt hoặc tự đổi pagefile.")); }
+        if (sample is { VramUsed: >= 0 and var used, VramTotal: > 0 and var total } && used <= total && used / total >= .95)
+        { result.Add(new("vram_pressure", $"VRAM cùng adapter gần mốc: {used:0.##} / {total:0.##} GiB.",
+            "Thử giảm texture một mức hoặc gói texture độ phân giải cao, khởi động lại game nếu game yêu cầu rồi so cùng cảnh. Giữ các thiết lập khác.")); }
+        if (sample?.DiskReadBytesPerSecond is >= 10_000_000 || sample?.DiskWriteBytesPerSecond is >= 10_000_000)
+        { result.Add(new("system_io", $"I/O toàn máy gần mốc: đọc {Io(sample.DiskReadBytesPerSecond)}, ghi {Io(sample.DiskWriteBytesPerSecond)}.",
+            "So lượt đầu đi qua cảnh với lượt quay lại. Nếu trùng lúc chép/tải tệp do bạn chủ động chạy, tạm dừng riêng việc đó rồi đo lại; không xóa shader cache hoặc dữ liệu game.")); }
+        return result;
+        static string Io(double? value) => value is { } v ? $"{v / 1_000_000:0.##} MB/s" : "Không có số đo";
+    }
     internal static GamingHardwarePoint? QualifiedGpu(GamingHardwarePoint? point) => point is null || point.GpuIdentityVerified ? point : point with
     { Gpu = null, GpuTemperature = null, GpuPower = null, GpuClockMhz = null, VramUsed = null, VramTotal = null, GpuSource = null };
 
@@ -157,6 +265,9 @@ internal static class GamingDiagnosis
             var title = pattern.Kind == GamingPatternKind.Pacing ? "Nhịp hình ảnh không đều" : "FPS giảm kéo dài";
             return new GamingSpike($"{pattern.Start:0.#}–{pattern.End:0.#} s", title, evidence.Text)
             {
+                StartSeconds = pattern.Start, EndSeconds = pattern.End,
+                PatternKind = pattern.Kind, FpsChange = pattern.FpsChange,
+                TrendSolutions = ScopedTrends(session, stream, pattern.Start, pattern.End),
                 Summary = title + "; đây là hiện tượng đo được, chưa xác nhận nguyên nhân.",
                 Suspected = evidence.Suspicion, Interpretation = evidence.Suspicion,
                 FirstStep = evidence.FirstStep, Missing = evidence.Missing,
@@ -339,6 +450,9 @@ internal static class GamingDiagnosis
                 var position = timed.Frame == spike ? $"{timed.Seconds:0.0} s" : $"QPC {spike.Qpc}";
                 spikes.Add(new(position, duration, $"{timing} · Trace nhập thiếu mẫu hệ thống đồng bộ.", null, Interpret(spike.Milliseconds, timed.Timing, null))
                 {
+                    StartSeconds = timed.Frame == spike ? timed.Seconds : null,
+                    EndSeconds = timed.Frame == spike ? timed.Seconds + spike.Milliseconds / 1000 : null,
+                    DurationMilliseconds = spike.Milliseconds, FrameTiming = timed.Timing,
                     Summary = PlainSummary(spike.Milliseconds, timed.Timing, null),
                     Suspected = PlainSuspected(spike.Milliseconds, timed.Timing, null),
                     FirstStep = PlainFirstStep(spike.Milliseconds, timed.Timing, null),
@@ -370,6 +484,9 @@ internal static class GamingDiagnosis
             spikes.Add(new($"{seconds:0.0} s", duration, timing + Environment.NewLine + context, nearest,
                 Interpret(spike.Milliseconds, timed.Timing, nearest))
             {
+                StartSeconds = seconds, EndSeconds = frameEnd,
+                DurationMilliseconds = spike.Milliseconds, FrameTiming = timed.Timing,
+                TrendSolutions = ScopedTrends(session, stream, seconds, frameEnd),
                 Summary = PlainSummary(spike.Milliseconds, timed.Timing, nearest),
                 Suspected = PlainSuspected(spike.Milliseconds, timed.Timing, nearest) + (surrounding.HasLead ? " " + surrounding.Suspicion : ""),
                 FirstStep = surrounding.HasLead ? surrounding.FirstStep : PlainFirstStep(spike.Milliseconds, timed.Timing, nearest),
@@ -500,6 +617,32 @@ internal static class GamingDiagnosis
             : sample?.Ram >= 90 ? "Đóng một ứng dụng nền không cần thiết đang dùng nhiều RAM, rồi lặp lại cùng thao tác. So RAM khả dụng và frametime, không tự thay pagefile."
             : "Thu lại đúng thao tác có giật cùng Standard Monitoring. Đối chiếu CPU/GPU, nhiệt, I/O và tiến trình ở mốc; thay một yếu tố mỗi lượt.";
         return experiment + " So cùng khoảng gameplay: thời lượng khung tại mốc, P99, 1% Low và số spike. Không tự bỏ frame chậm.";
+    }
+
+    internal static string SelectedEvidence(GamingSessionView session, GamingStreamView stream, GamingSpike? selected)
+    {
+        var evidence = Evidence(session, stream);
+        // Resolve a fresh canonical event in this scope. Never trust stale UI text or an event from another report.
+        var canonical = selected?.StartSeconds is { } selectedStart ? Events(session, stream).FirstOrDefault(p =>
+            p.StartSeconds == selectedStart && p.EndSeconds == selected.EndSeconds && p.DurationMilliseconds == selected.DurationMilliseconds) : null;
+        if (canonical is not { StartSeconds: { } start, EndSeconds: { } end })
+        { return evidence + "; selected_event=none_in_current_scope; Không tự chọn mốc khác thay người dùng."; }
+        var lower = stream.Stream.AnalysisStartSeconds ?? 0;
+        var upper = stream.Stream.AnalysisEndSeconds ?? session.DurationSeconds;
+        var points = session.Hardware.Timeline.Where(p => p.Seconds >= Math.Max(lower, start - 5) && p.Seconds <= Math.Min(upper, end + 5))
+            .Select(p => QualifiedGpu(p)!).ToArray();
+        static string Window(IEnumerable<GamingHardwarePoint> values)
+        {
+            var p = values.ToArray();
+            static double? Mean(GamingHardwarePoint[] p, Func<GamingHardwarePoint, double?> get) => p.Select(get).Average();
+            return FormattableString.Invariant($"samples={p.Length},cpu_pct={Mean(p, p => p.Cpu):F2},gpu_adapter_pct={Mean(p, p => p.Gpu):F2},ram_pct={Mean(p, p => p.Ram):F2},cpu_c={Mean(p, p => p.CpuTemperature):F2},gpu_c={Mean(p, p => p.GpuTemperature):F2},cpu_effective_mhz={Mean(p, p => p.CpuEffectiveMhz):F2},gpu_source_mhz={Mean(p, p => p.GpuClockMhz):F2},cpu_w={Mean(p, p => p.CpuPower):F2},gpu_w={Mean(p, p => p.GpuPower):F2},ram_used_GiB={Mean(p, p => p.RamUsed):F2},vram_used_GiB={Mean(p, p => p.VramUsed):F2},system_read_Bps={Mean(p, p => p.DiskReadBytesPerSecond):F2},system_write_Bps={Mean(p, p => p.DiskWriteBytesPerSecond):F2}");
+        }
+        var numeric = FormattableString.Invariant($"selected_start_s={start:F4};selected_end_s={end:F4};selected_frame_ms={canonical.DurationMilliseconds:F4};selected_cpu_busy_ms={canonical.FrameTiming.CpuBusy:F4};selected_cpu_wait_ms={canonical.FrameTiming.CpuWait:F4};selected_gpu_busy_ms={canonical.FrameTiming.GpuBusy:F4};selected_gpu_wait_ms={canonical.FrameTiming.GpuWait:F4};selected_sensor_s={canonical.Sample?.Seconds:F4}");
+        return evidence + "; FOCUS: " + numeric + "; selected_before_5s=[" + Window(points.Where(p => p.Seconds < start)) +
+            "]; selected_inside=[" + Window(points.Where(p => p.Seconds >= start && p.Seconds <= end)) +
+            "]; selected_after_5s=[" + Window(points.Where(p => p.Seconds > end)) + "]; local_rule_codes=" +
+            string.Join(",", canonical.Solutions.Select(p => p.Code)) +
+            "; Phân tích đúng mốc FOCUS trước; tổng phiên chỉ là bối cảnh. Mỗi kết luận phải trích số đo và thời gian tương đối. Mẫu nằm ngoài khung là bối cảnh gần, không phải phép đo từng frame. Trả lời gọn: Điều đo được; Giải pháp; Kiểm chứng. Không dùng câu chung chung 'chưa đủ bằng chứng' hoặc 'chưa đủ dữ liệu'; nếu cần một chỉ số để phân biệt giả thuyết, nêu tên chỉ số và phép đo cần làm. Không biến tương quan thành nguyên nhân, không bịa số đo hoặc hứa độ chính xác/tăng FPS. Chỉ đề xuất thay đổi có thể hoàn nguyên, không tắt bảo mật, không xóa cache/dữ liệu hay tự đổi Windows.";
     }
 
     // Deliberately exclude game/process names, paths, PIDs, absolute times, and raw frame or sensor data.

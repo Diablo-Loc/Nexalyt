@@ -1,5 +1,29 @@
 # Nexalyt — current progress
 
+## Gaming Lab approved analysis UI integration · 12/12/2026
+
+Implemented the approved Analysis & Solutions layout, adaptive evidence/solution
+panels, aligned retained-data charts and floating optional Gemini. Measurement UI
+is unchanged except the owner-requested label **Đo hiệu năng / Benchmark**.
+Offline analysis now combines12evidence-gated rule groups and reversible
+experiments; no universal-machine coverage or80percent accuracy claim. Gemini
+receives current-event numeric focus and scoped before/inside/after statistics,
+with separate bounded conversations and cancellation on changing scope/closing.
+Same fixed transport, explicit Send, source privacy and resource guards; no new
+collector/timer/native source or background engine. Actual absent readings remain
+null, displayed as Không có số đo rather than fabricated zeros or generic warnings.
+
+Final safe Release1826/1826passed,0failed/0skipped,27packaging checks,
+0build warnings/errors. Evidence:
+artifacts/gaming-lab-fixes-20261212/analysis-release-final.log and docs/STATUS.md.
+Source/boundary review:
+artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
+Supplied WPF renders cover320/720/1200DIP, not physical mixed-DPI or live-game
+qualification. Installed rc.47 remains unchanged; no new RC,installer,Google
+request,Windows mutation,real-data deletion,tag,push or public release.
+GL-F01–06 remain scoped follow-ups; selected-event context of GL-F06 is now done.
+See [implementation, rule coverage and limits](docs/GAMING-LAB-AUDIT.md).
+
 ## Gaming Lab data fixes · 12/12/2026
 
 Archive/retention/range corrections implemented and supplied-data verified; safe
