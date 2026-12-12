@@ -1,5 +1,18 @@
 # Nexalyt status
 
+## Stable1.0.1 integrated delivery ·12/12/2026
+
+Build7dff1dd; safe Release1828/1828passed,27packaging checks,0build warnings/errors.
+Installer and installed531entries verified; actual rc.47upgrade exit0 with485old
+app-data file hashes unchanged,no optional sensor preparation/restart. Installed
+UI opened main modules/About1.0.1,Live paused and normalClose left no Nexalyt
+process/window,no force. Process exit codes unavailable to observer. Source fixes
+prevent Stable developer trials,match exact reviewed Intel SKU and refuse implicit
+C:storage test target. Research/thermal/privacy guards retained; no new dependency.
+Draft release has three verified assets; public1.0.0 unchanged. Not all-machine,
+clean-Windows,endurance,signing or independent Commercial qualification.
+Source branch release/1.0.1; [handoff and publication guide](RELEASE-1.0.1.md).
+
 Gaming Lab installed check ·12/12/2026: local rc.47 now source ea74708;
 531/531hashes match. Supplied archive1319intervals/3spikes/44hardware samples:
 actual selected-event/range/reset/chart-channel/Gemini draft-scope interactions

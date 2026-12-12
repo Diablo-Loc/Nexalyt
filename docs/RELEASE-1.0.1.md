@@ -108,7 +108,58 @@ Nexalyt. Downgrades are blocked when Windows file build would move backward.
 
 Private evidence directory: artifacts/release-1.0.1-review. Public notes contain
 only reviewed aggregate results and limits,not local machine identifiers or traces.
-Record exact build commit,installer SHA256,package manifest checks,install/upgrade
-outcome and remote push/draft status after completion. Source tests cannot replace
+Source tests cannot replace
 clean-Windows/second-machine pilot,mixed-DPI,endurance,independent security/legal
 review or a signed installer. These objective gates remain disclosed.
+
+### Integrated delivery results · 12/12/2026
+
+- Build source: `7dff1ddbf4f5fc7a6fc59ff1a96ea0d9dd5b91f4`.
+  Later documentation commits do not change the packaged payload.
+- Safe Release: **1,828/1,828 passed**, zero failed/skipped; 27 packaging checks;
+  zero build warnings/errors. The existing real Power Plan mutation test is
+  deliberately outside the safe suite. No test result certifies every machine.
+- Dependency advisory query: nine projects, no vulnerable packages reported at
+  query time. This does not replace a security review.
+- Setup: `Nexalyt-1.0.1-win-x64-setup.exe`, 61,471,530 bytes, unsigned.
+  SHA256: `521275493D8590FD0686EB83D5DB4104879C24A186D5C92B3B8264F5B3DCFE86`.
+  All 531 payload entries and the installed manifest match; no user/test artifacts
+  are included. File version is `1.0.1.48`.
+- Actual upgrade from installed rc.47 completed with exit code 0. All 485 existing
+  app-data files checked across the upgrade retained their hashes. Optional sensor
+  preparation was off, no restart requested, and Setup did not auto-launch app.
+- Installed UI smoke: normal launch, pause Live, Hardware Monitor, Gaming Lab,
+  Windows Diagnostics, Maintenance, Advanced Optimization landing and About
+  opened; About shows 1.0.1. Read-only navigation only; no workloads, cleanup,
+  uninstall, repair, Google submission or Windows configuration change.
+- Normal X close removed the window; both observed Nexalyt processes exited and
+  final inventory found no remaining Nexalyt processes. No forced termination.
+  Exit codes were unavailable to this observer; do not substitute a claimed 0.
+- Initial install harness failed before creating a log while holding a read lease
+  on Setup; unchanged bytes passed after that lease was removed. Exact causality
+  was not proved. A restricted-context post-check could not read private app data;
+  the same account's ordinary context rechecked all 485 hashes with terminating
+  errors and no ACL changes. Both failed receipts remain private evidence.
+- [Draft release](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/untagged-ad1f05380495fe5c947e)
+  contains exactly Setup, SHA256SUMS.txt and RELEASE_NOTES.md; GitHub sizes/digests
+  match local files. Draft is private to repository collaborators and not offered
+  by the public updater. Existing public 1.0.0 remains unchanged.
+- Source delivery branch: `release/1.0.1` in Diablo-Loc/Nexalyt. Use the pull request
+  for review; no force-push, automatic main merge or existing tag movement.
+
+Ready for owner review and a limited Windows 11 x64 pilot with the disclosed
+limits. Broad hardware compatibility and independent Commercial acceptance remain
+unqualified; do not advertise universal support or completed advanced follow-ups.
+
+### Final publication steps
+
+1. Review the source pull request and the Draft's three asset names and checksum.
+2. In Nexalyt-Releases, edit this Draft. Keep tag `v1.0.1`, title `Nexalyt 1.0.1`,
+   Pre-release off and Latest on; publish when the owner accepts this build.
+3. Download the public Setup, verify the SHA256 above, then confirm the app's
+   **Giới thiệu → Kiểm tra bản mới** sees it from a previous stable version.
+4. Update the website's version/checksum links only after the public download
+   exists. Preserve the old release/assets and the source/binary repository split.
+
+Recommended public description is the supplied RELEASE_NOTES.md asset; it already
+includes changes, installation steps, optional sensors and remaining limits.

@@ -1,5 +1,21 @@
 # Nexalyt — current progress
 
+## 1.0.1 packaged and installed · 12/12/2026
+
+Build source7dff1dd, stable1.0.1/file1.0.1.48. Safe Release1828/1828 passed,
+27packaging checks,0build warnings/errors; nine-project advisory query reported
+no vulnerable packages. Setup61,471,530bytes, SHA256
+521275493D8590FD0686EB83D5DB4104879C24A186D5C92B3B8264F5B3DCFE86.
+531payload/installed entries match. Actual upgrade exit0,485prior app-data files
+unchanged,optional sensors off,no restart. Installed read-only navigation across
+main modules and About1.0.1 passed; Live paused,normal X close,observed UI/helper
+exited and no remaining Nexalyt process,no force. Observer exit codes unavailable.
+Failed first harness/restricted reads retained; corrected account-context check
+passed without ACL changes. Not a clean-Windows or second-machine pilot.
+GitHub Draftv1.0.1 has exactly Setup/checksum/notes with matching remote digests;
+not public,1.0.0 unchanged. Source branch release/1.0.1 is for reviewed delivery.
+See [release guide and publication steps](docs/RELEASE-1.0.1.md).
+
 ## 1.0.1 integrated release preparation · 12/12/2026
 
 Owner requests an app-wide portability/release audit,fixes,installer,Git push
