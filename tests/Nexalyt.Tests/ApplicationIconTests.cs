@@ -29,6 +29,16 @@ public sealed class ApplicationIconTests
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
+    [TestMethod]
+    public async Task FaultedIconTaskFallsBackAtLoadedEventBoundaryWithoutHidingFatalErrors()
+    {
+        static Task<System.Windows.Media.Imaging.BitmapSource?> Failed(Exception error) =>
+            Task.FromException<System.Windows.Media.Imaging.BitmapSource?>(error);
+        Assert.IsNull(await MaintenanceView.AwaitOptionalAppIconAsync(Failed(new InvalidDataException("OptionalIconRejected"))));
+        Assert.IsNull(await MaintenanceView.AwaitOptionalAppIconAsync(Failed(new OperationCanceledException())));
+        await Assert.ThrowsExactlyAsync<OutOfMemoryException>(
+            () => MaintenanceView.AwaitOptionalAppIconAsync(Failed(System.Runtime.InteropServices.Marshal.GetExceptionForHR(unchecked((int)0x8007000E))!)));
+    }
     private static byte[] OwnedIcon() => File.ReadAllBytes(Path.Combine(ConfigurationValidationTests.FindRoot(), "src/Nexalyt.Desktop/Assets/Nexalyt.ico"));
     [STATestMethod]
     public void ViewIconWorkerContainsParserAndCodecFailuresAndCanReadAgain()

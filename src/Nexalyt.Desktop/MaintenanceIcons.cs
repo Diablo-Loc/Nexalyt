@@ -33,7 +33,7 @@ public partial class MaintenanceView
             }
             read = ReadAppIconAsync(source, generation); _appIconCache.Add(source, read);
         }
-        var icon = await read;
+        var icon = await AwaitOptionalAppIconAsync(read);
         if (icon is null || generation != _appIconGeneration || !image.IsLoaded || !ReferenceEquals(item, image.DataContext)) { return; }
         image.Source = icon;
         if (image.Parent is Grid tile)
@@ -42,6 +42,14 @@ public partial class MaintenanceView
             if (tile.Parent is Border border) { border.Background = System.Windows.Media.Brushes.Transparent; }
         }
     }
+    // A cached read can already be faulted when a virtualized row attaches.
+    // Handle optional decode failures at the final await before the async-void WPF event.
+    internal static async Task<BitmapSource?> AwaitOptionalAppIconAsync(Task<BitmapSource?> read)
+    {
+        try { return await read; }
+        catch (Exception error) when (ApplicationIcons.IsUnavailable(error)) { return null; }
+    }
+
     internal async Task<BitmapSource?> ReadAppIconAsync(ApplicationIconSource source, int generation,
         Func<ApplicationIconSource, CancellationToken, BitmapSource?>? reader = null)
     {
