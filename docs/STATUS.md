@@ -1,5 +1,19 @@
 # Nexalyt status
 
+Gaming Lab installed check ·12/12/2026: local rc.47 now source ea74708;
+531/531hashes match. Supplied archive1319intervals/3spikes/44hardware samples:
+actual selected-event/range/reset/chart-channel/Gemini draft-scope interactions
+verified. Owner-assisted file picker and Return to measurement/normalClose;
+UI11332/helper17124 exited,no remaining known Nexalyt processes/windows,no force.
+No real-game capture,Google send,Windows configuration or real-data deletion.
+Only9UI files+manifest replaced with protected backup; helpers unchanged.
+Actual widths1536/1400logical pixels observed; smaller drag blocked by input guard,
+so compact/mixed-DPI remains fixture-only,not newly physically qualified.
+Prior safe1826/1826pass; no production source fix needed in this check.
+Recommend close of the approved correction batch,with GL-F01–06 deferred as
+documented. Evidence: artifacts/gaming-analysis-installed-check-20261212.
+No new RC number,push/tag or public release.
+
 ## Gaming Lab · approved analysis UI · 12/12/2026
 
 Integrated the approved Analysis & Solutions UI, aligned retained-data charts,

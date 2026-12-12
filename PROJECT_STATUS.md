@@ -1,5 +1,23 @@
 # Nexalyt — current progress
 
+## Gaming Lab installed UI qualification · 12/12/2026
+
+Installed local rc.47/source ea74708;531/531manifest hashes match before and after
+the bounded UI trial. Only9UI files+manifest replaced,protected backup retained;
+collector,sensors,latency and gaming engines unchanged. Supplied archive with
+1319intervals,3spikes and44hardware points opened through the actual installed UI.
+Mocs6/12.5/17s,15–20srange/whole-session reset,clock channel,Gemini open/close and
+scope-local draft separation verified. Owner assisted native file-picker entry
+and confirmed Return to measurement+normalClose. UI11332/helper17124 gone;
+no known Nexalyt processes/windows remain,no forced stop. No game capture,Google
+send,Windows configuration or real-data deletion. Physical compact-window drag
+was blocked by computer-use input guard; do not claim new compact/mixed-DPI proof.
+Prior supplied WPF320/720/1200DIP and safe Release1826/1826 remain applicable.
+Recommend closing this approved UI/core correction batch and moving on; GL-F01–06
+retain their documented advanced/multi-machine qualification limits.
+Evidence: artifacts/gaming-analysis-installed-check-20261212.
+No new RC number,push/tag or public release.
+
 ## Gaming Lab approved analysis UI integration · 12/12/2026
 
 Implemented the approved Analysis & Solutions layout, adaptive evidence/solution
