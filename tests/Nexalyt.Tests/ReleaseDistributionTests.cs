@@ -10,7 +10,7 @@ public sealed class ReleaseDistributionTests
     [TestMethod]
     public void StableProductRejectsDeveloperTrialsButKeepsNormalProductHelpers()
     {
-        string[] trial = ["--owned-deep-recovery-trial", "--owned-uninstall-fixture-admin", "--storage-read-c-trial", "--real-gpu-hklm-effect-trial", "--service-maintenance-trial", "--cpu-ram-lab"];
+        string[] trial = ["--owned-refresh-trial", "--owned-deep-recovery-trial", "--owned-uninstall-fixture-admin", "--storage-read-c-trial", "--real-gpu-hklm-effect-trial", "--service-maintenance-trial", "--cpu-ram-lab"];
         foreach (var option in trial)
         {
             Assert.IsTrue(App.RejectDeveloperTrial([option, "fixture"], true, "1.0.1"), option);

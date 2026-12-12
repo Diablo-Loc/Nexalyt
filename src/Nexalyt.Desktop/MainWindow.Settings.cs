@@ -45,6 +45,7 @@ public partial class MainWindow
     }
     private void OnProductUpdate(object sender, RoutedEventArgs args) => AboutTab.IsSelected = true;
     private bool _loggedLiveFailure;
+    private bool _overviewRefreshQueued;
     private void OnLocalizedNavigation(object sender, SelectionChangedEventArgs args)
     {
         // SelectionChanged bubbles from live tables/selectors as well as the shell tabs.
@@ -54,7 +55,18 @@ public partial class MainWindow
     private void OnProductStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(MainViewModel.State) or nameof(MainViewModel.CanStopRecording) or nameof(MainViewModel.HasUnsavedSystemRecordings))
-        { Dispatcher.BeginInvoke(() => { if (!_closing && LiveTab.IsSelected) { RefreshOverviewHome(); } }); }
+        {
+            if (!_overviewRefreshQueued && !_closing)
+            {
+                _overviewRefreshQueued = true;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _overviewRefreshQueued = false;
+                    if (!_closing && LiveTab.IsSelected && !_liveCpuPressure) { RefreshOverviewHome(); }
+                });
+            }
+            if (_viewModel.LiveIndicator == "Live" && !_viewModel.HasRetainedGuardFailure) { _loggedLiveFailure = false; }
+        }
         if (!_loggedLiveFailure && (args.PropertyName == nameof(MainViewModel.State) && _viewModel.State == DashboardState.Faulted || args.PropertyName == nameof(MainViewModel.GuardFailureDetails) && _viewModel.HasRetainedGuardFailure))
         {
             _loggedLiveFailure = true; var collector = _viewModel.IsolatedCollector; var failure = collector?.LastReadFailure;
@@ -79,7 +91,7 @@ public partial class MainWindow
         if (_viewModel.IsMinimized) { return false; }
         var now = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_experienceEnabled && _lastPresentationAt > 0 &&
-            System.Diagnostics.Stopwatch.GetElapsedTime(_lastPresentationAt, now).TotalSeconds < AppPreferences.Current.UiSeconds) { return false; }
+            System.Diagnostics.Stopwatch.GetElapsedTime(_lastPresentationAt, now).TotalSeconds < (_liveCpuPressure ? Math.Max(3, AppPreferences.Current.UiSeconds) : AppPreferences.Current.UiSeconds)) { return false; }
         _lastPresentationAt = now; return true;
     }
     private bool ConfirmProductClose(out bool stopTasks)

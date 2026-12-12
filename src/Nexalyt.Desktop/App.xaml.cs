@@ -73,6 +73,17 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        if (e.Args is ["--owned-refresh-trial"])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var code = 7;
+            try { code = await WindowsRefresh.CheckInstalledHandoffAsync(); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            { if (Console.IsOutputRedirected) { Console.WriteLine(error.GetType().Name + " " + error.HResult); } }
+            finally { AdministrationSession.Close(); }
+            Shutdown(code);
+            return;
+        }
         if (e.Args.Length > 0 && e.Args[0] == "--windows-repair-helper")
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

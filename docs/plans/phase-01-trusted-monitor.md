@@ -1,5 +1,24 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Live during maintenance · 2026-12-12
+
+Coalesce overview invalidations, prevent concurrent freshness ticks, and back
+off optional UI presentation at 75% of the existing CPU budget until usage
+falls below 50% of that budget. Measurements, guard thresholds and failure
+reporting stay in place. The fixture covers threshold transitions. A paced
+Temp fixture is not a live sensor trial. Earlier CPU guard incidents do not
+identify the cause of a reported 1.0.1 crash.
+
+Installed 1.0.2-rc.1 (41cdb77) ran two short sessions with read-only maintenance
+scans. The first included pause, confirmed worker disappearance, resume and new
+sensor readings. The second included a 2 GiB temporary file with delete-on-close.
+Both UI processes exited normally with code 0 and no remaining Nexalyt process.
+External two-second samples observed peak private memory of 259 and 252.6 MiB
+and peak CPU of 2.362% and 1.559% respectively. Startup and resumed workers
+have partial intervals. These samples are not internal guard readings or
+endurance evidence. No new support incident or application error was observed.
+The earlier crash report remains unreproduced. No real cleanup was authorized.
+
 ## Bounded long latency capture and reference plan · 2026-12-11
 
 Owner requested remaining reference/long/close/DPI work and separately approved

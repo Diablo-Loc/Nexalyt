@@ -81,6 +81,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
             _ => Text("Sẵn sàng kiểm tra", "Ready to check")
         });
     public string Caption => IsBusy ? Text("Tiến trình được cập nhật ở mục Hoạt động.", "Follow the current step in Activity.") :
+        _failure is not null ? Text("Mở Chi tiết để xem nguyên nhân. Không tự chạy lại.", "Open Details for the failure reason. No automatic retry.") :
         _result is { RestartRequired: true } ? Text("Lưu công việc rồi khởi động lại. Lượt sau chỉ kiểm tra Windows, không chạy lại mạng/Store.", "Save work and restart. The next run only verifies Windows; it does not repeat network/Store tools.") :
         _result?.Followthrough is { } follow && !_restored ? FollowthroughSummary(follow) :
         _result?.Maintenance is { } maintenance && !_restored ? MaintenanceSummary(maintenance) :
@@ -179,12 +180,12 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
             _hasContext = !string.IsNullOrWhiteSpace(ReadContext());
         }
         catch (OperationCanceledException) { _result = new(Guid.Empty, "Cancelled", false, false, _latest.ToArray()); }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or Win32Exception)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or Win32Exception or TimeoutException)
         { _failure = error.GetType().Name + ": " + error.Message; }
         finally
         {
             _elapsed.Stop(); IsBusy = false; ActiveTask = null; _stop.Dispose(); _stop = null;
-            foreach (var row in Steps.Where(row => row.State == "Running")) { row.Update("Unverified", row.Detail, row.Task); }
+            foreach (var row in Steps.Where(row => row.State == "Running")) { row.Update(_result?.State == "Cancelled" ? "Cancelled" : "Unverified", "", row.Task); }
             Notify();
         }
     }
@@ -298,6 +299,8 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
         "Authorized verification only; no repair tasks." => WindowsRefreshViewModel.Text("Đã cho phép kiểm tra lại", "Verification authorized"),
         "Verification found remaining Windows corruption." => WindowsRefreshViewModel.Text("Kiểm tra lại vẫn còn lỗi Windows", "Windows corruption remains after verification"),
         "Windows integrity verification passed; no repair performed." => WindowsRefreshViewModel.Text("Đã qua kiểm tra toàn vẹn", "Integrity verification passed"),
+        "Connecting to the administrator session." => WindowsRefreshViewModel.Text("Đang kết nối phiên quản trị", "Connecting to the administrator session"),
+        "Verifying the maintenance helper." => WindowsRefreshViewModel.Text("Đang xác minh tiến trình bảo trì", "Verifying the maintenance helper"),
         "Waiting for Windows administrator confirmation." => WindowsRefreshViewModel.Text("Chờ xác nhận quyền quản trị của Windows", "Waiting for Windows administrator confirmation"),
         "Corrupt component store repaired and verified." => WindowsRefreshViewModel.Text("Có lỗi → Đã sửa và xác minh", "Corrupted → Repaired and verified"),
         "Component store passed initial scan." => WindowsRefreshViewModel.Text("Toàn vẹn ngay từ lần quét đầu", "Passed the initial scan"),

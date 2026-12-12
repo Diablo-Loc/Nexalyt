@@ -1,5 +1,33 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Manual Temp review and refresh handoff · 2026-12-12
+
+- Stable 1.0.2 honors TEMP explicitly even when TMP differs. Manual review
+  admits hidden and NTFS-compressed regular files. Only within the held
+  default account Temp path, a user-owned target can inherit the exact
+  Modify + Synchronize grant of a specific account SID on that trusted root.
+  Unmatched or explicit extra writers still block deletion. No such exception
+  applies to private journals, backups, scheduled cleanup or Windows Temp.
+- Manual account Temp, eligible configured TEMP and Windows Temp collect successive
+  bounded reads. Show cumulative observed bytes separately from current choices.
+  A partial inventory is marked. At page boundaries stop for review after 60 s
+  (120 s with Live pacing), over 94,000 candidates, 6 million name characters or
+  200,000 observed files. Continue is explicit. Automatic cleanup is unchanged.
+- The review starts with eligible items selected and can only narrow them.
+  Recheck acquired identities, attributes, access and file metadata. Remove
+  reviewed files first, then reviewed subdirectories in postorder with the
+  existing empty-directory disposition. Never delete the root or traverse
+  links. A new child prevents removal. Do not count directory bytes as file content.
+- Keep the 40-target limit and five-minute expiry. For manual Temp only, pack up
+  to 16 batches per journal with a flushed ordered SHA-256 intent per batch,
+  then a disposition for each entry. Rejected or busy targets can be skipped.
+  Stop on unverified effects, missing durable records or expired authority.
+  This is permanent removal, with no restore or implicit retries.
+- The verified Windows Refresh helper must open the journal as administrator.
+  The UI and user-only follow-up retain their standard role. Report connection
+  timeout separately from user cancellation and clear transient prompts.
+  No new native imports, host changes, real servicing or automatic privilege grants.
+
 ## Maintenance UI · approved spectrum accents · 07/12/2026
 
 Owner approved the segmented navigation mockup and then the static spectrum edge

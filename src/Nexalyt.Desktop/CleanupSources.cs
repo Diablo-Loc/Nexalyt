@@ -16,11 +16,14 @@ internal static class CleanupSources
         _ when BrowserCleanupSources.IsGroup(group) => BrowserCleanupSources.Root(group),
         _ => throw new IOException("CleanupSourceNotAllowed")
     };
+    // Path.GetTempPath may prefer TMP. Manual cleanup must honor the user's %TEMP%.
+    internal static string ManualTempPath() => Environment.GetEnvironmentVariable("TEMP") is { Length: > 0 } value
+        ? value : Path.GetTempPath();
     private static string ConfiguredTempRoot()
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var downloads = CurrentDownloadsProtection(profile);
-        return ValidateConfiguredTemp(Path.GetTempPath(), Path.GetDirectoryName(Environment.SystemDirectory)!, profile,
+        return ValidateConfiguredTemp(ManualTempPath(), Path.GetDirectoryName(Environment.SystemDirectory)!, profile,
             [Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
              Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
              Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),

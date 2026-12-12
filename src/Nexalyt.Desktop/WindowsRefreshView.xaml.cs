@@ -66,7 +66,7 @@ public partial class WindowsRefreshView : UserControl
         _historyRead = true;
         var generation = Model.Generation;
         try { Model.AcceptLatest(await Task.Run(() => WindowsRefresh.ReadLatest()), generation); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException)
         { Model.LatestUnavailable(generation); }
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)

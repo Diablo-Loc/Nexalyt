@@ -1,5 +1,39 @@
 # Nexalyt — current progress
 
+## 1.0.2 stable build · 2026-12-12
+
+Manual Temp now resolves the TEMP variable ahead of the Windows process
+fallback. A live inherited-permissions fixture with the Release DLL accepted
+three owned files, deleted the ordinary and hidden files, skipped the open
+file, and removed the reviewed folder once empty. No Windows settings or
+existing files were changed. See the maintenance plan for the ACL scope.
+
+## Maintenance hotfix · 2026-12-12 · installed 1.0.2-rc.1
+
+Manual Temp cleanup now collects multiple bounded inventory pages for a single review,
+including new files and empty subfolders. See the maintenance plan for limits and
+the failure cases covered by private fixtures. The Windows Refresh helper uses
+the administrator role for its protected journal and the UI awaits the broker's
+exit receipt. Live reduces optional presentation work under CPU pressure.
+Local qualification of commit 41cdb77 (build 1.0.2.51) passed 1,830 tests
+and three recovery-scale tests in the safe Release scope plus 27 package checks.
+The installed manifest matched all 531 entries after testing. The upgrade
+preserved 486 previously inventoried app data files. Six focused tests ran
+against installed assemblies. A separate test using those assemblies with
+33,322 private files totaling 2 GiB in logical length and 280 folders verified
+the observed and candidate bytes, deletion of 33,320 files and 278 folders,
+and retention of locked, changed and newly created files. This tested the
+cleanup engine, not a click authorizing deletion on the owner's computer.
+
+An independent account inventory matched 17 readable files (3.82 MiB).
+With one additional temporary 2 GiB test file, the installed UI showed
+at least 2 GiB. Nine account subdirectories and Windows Temp were inaccessible
+to the standard file role. The app reported incomplete coverage. The fixed
+RC-only Refresh handshake proved administrator journal creation, readback
+and exit, without starting servicing. Two short Live sessions closed normally.
+See the Phase01 plan. Keep real repair qualification on disposable Windows,
+extended Live use and crash investigation open. No published version or tag changed.
+
 ## Publication gate correction ·12/12/2026
 
 Owner approves PR9merge and publicLatest1.0.1 while preserving1.0.0. Initial hosted
