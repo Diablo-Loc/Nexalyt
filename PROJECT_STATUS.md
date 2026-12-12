@@ -1,5 +1,14 @@
 # Nexalyt — current progress
 
+Gaming Lab latest owner direction · 12/12/2026: preserve the measurement-tab UI;
+only Analysis & Solutions may change after its own mockup approval. Core archive/
+retention/range fixes remain first; difficult deep tracking/indexed long-session/
+causal-source/multi-run/live-qualification/advanced-Gemini work is recorded as
+GL-F01–06 for later. Existing Gemini transport is reused, not rebuilt. No product
+code/install/native activity in this scope-recording follow-up. See the latest
+section of [Gaming Lab audit](docs/GAMING-LAB-AUDIT.md).
+
+
 ## Gaming Lab audit · 12/12/2026
 
 Owner accepted the bounded Diagnostics handover and its deferred checks, then

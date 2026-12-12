@@ -117,3 +117,51 @@ Kết luận: nền chức năng thật đã có và có chiều sâu, nhưng **
 Ưu tiên GL-01–03 trước; sau đó thống nhất độ sâu GL-04–06,duyệt mẫu UI rồi mới sửa
 UI. Không làm lại collector/AI từ đầu, không tăng tải nền, không dùng nhiều tính
 năng mới để che lỗi dữ liệu/lưu phiên. Chưa sửa mã sản phẩm hay bản cài trong audit.
+
+
+## Phạm vi mới và việc để lại sau · 12/12/2026
+
+Yêu cầu mới của chủ dự án mở rộng Gaming Lab thành benchmark/chẩn đoán game sâu,
+nhưng sau đó yêu cầu ghi lại phần khó để làm sau. Không đánh dấu phần chưa làm
+là hoàn tất. Lượt ghi nhận này chưa sửa mã sản phẩm hay chạy game/collector.
+
+**Ràng buộc UI mới nhất thay thế đề xuất đổi toàn trang ở GL-07:** giữ nguyên UI
+tab Đo / Benchmark & Analysis, gồm cách bố trí và chữ đang có. Chỉ làm lại tab
+Phân tích & Giải pháp sau khi chủ dự án duyệt mẫu mới. Mẫu toàn trang trong audit
+không cấp phép thay tab Đo. Định hướng: một kết luận dễ hiểu, biểu đồ liên quan,
+bằng chứng chính, nghi vấn và bước kiểm chứng; thông tin kỹ thuật thu gọn,
+không đưa toàn bộ thông số lên màn hình chính. Chat Gemini có sẵn không cần
+viết lại transport hay thêm collector. Mẫu riêng cho phần phân tích còn chờ làm/duyệt.
+
+Mốc kiểm tra giữ nguyên tab Đo: SHA256 đoạn TabItem, UTF8/LF
+`F8B9EC00192473F8144DEED2E9218D71852BAF5F7CF6BB16E0C2D411ADA48C7B`.
+Receipt nguồn và phạm vi: artifacts/gaming-lab-audit-20261212/owner-ui-boundary.json.
+Không đổi style dùng chung làm thay đổi hình thức tab Đo khi sửa tab phân tích.
+
+### Ưu tiên khi tiếp tục
+
+1. Sửa GL-01–03: lưu/nhập nhất quán, bảo vệ phiên RAM chưa lưu; regression bằng
+   dữ liệu thử riêng, giữ compatibility báo cáo cũ và bound tài nguyên.
+2. Sửa lỗi thao tác/phân tích đoạn hiện tại và làm rõ khi không còn dữ liệu đủ
+   cho phân vị. 0.1% Low chỉ có khi đủ mẫu, ghi đúng phương pháp/xấp xỉ; không
+   thêm chỉ số này lên UI tab Đo khi chưa được yêu cầu đổi tab đó.
+3. Đưa mẫu riêng Phân tích & Giải pháp để duyệt trước khi sửa XAML: trả lời
+   trọng tâm, trực quan, gọn; Local Diagnosis và Gemini phân biệt quan sát,
+   nghi vấn và nguyên nhân có kiểm chứng, không suy bottleneck chỉ từ % tải.
+4. Sau thay đổi liên quan, kiểm chứng một bản tích hợp; không tăng RC cho mỗi
+   sửa nhỏ. Không tự phát hành công khai.
+
+### Phần nâng cao để làm sau, không tự kích hoạt
+
+| Mã | Phạm vi giữ lại | Lý do / khi nào tiếp tục |
+| --- | --- | --- |
+| GL-F01 | Chế độ PresentMon GPU tracking theo yêu cầu; GPU Busy/Wait và timing được hỗ trợ | Cần review chi phí ETW, capture/relay và đo trên game thật trước khi bật. Giữ chế độ nhẹ và Resource Guard; không inject hay đụng anti-cheat. |
+| GL-F02 | Phân vị chính xác cho mọi đoạn của phiên dài bằng lưu/index chunk có quota | Không thể có raw frame vô hạn trong RAM. Cần thiết kế I/O, retention, cancel và save/reopen; không biến N/A thành số giả. |
+| GL-F03 | Bối cảnh benchmark đầy đủ và run-set nhiều lượt trước/sau | Giữ yêu cầu game/driver/hardware/resolution/preset/FPS cap và ghi chú điều kiện. Phần nào không có nguồn thì người dùng cung cấp hoặc để unknown; kiểm chứng biến thiên nhiều lượt khi có thời gian/game phù hợp. |
+| GL-F04 | Khoanh vùng throttling, driver và mạng ở mốc khựng bằng nguồn đáng tin | Tái sử dụng Hardware Monitor/Diagnostics, chỉ bổ sung phép đo khi cần. Không dùng nhiệt độ, tải toàn máy, Event ID hay một mẫu mạng để khẳng định nguyên nhân; không thêm collector thường trú. |
+| GL-F05 | Đối chiếu độ chính xác, tài nguyên và cleanup trên game thật, phiên dài và nhiều cấu hình | Cần điều kiện chơi/đo phù hợp, phạm vi phiên rõ ràng và giữ số liệu trước–trong–sau. Không tự stress, đổi Windows hay tắt bảo vệ để kiểm chứng. Không lấy fixture làm bằng chứng game thật. |
+| GL-F06 | Gemini tư vấn sâu theo bằng chứng/so sánh và mức chắc chắn | Giữ chat/transport hiện có. Nâng context sau khi nền dữ liệu và Local Diagnosis đã đúng; Google chỉ nhận dữ liệu khi người dùng chủ động đồng ý gửi. Không thực thi lời khuyên AI. |
+
+Không có lịch tự đo hoặc tiến trình chạy ngầm được tạo từ danh sách này. Khi mở
+lại công việc, đọc audit và phạm vi mới nhất trước; giữ các mục chưa làm ở trạng
+thái mở thay vì lặp lại audit từ đầu hoặc tuyên bố đã chốt Gaming Lab.
