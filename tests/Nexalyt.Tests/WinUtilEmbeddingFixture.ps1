@@ -50,7 +50,7 @@ $check.Add_Tick({
         $source = [Windows.Interop.HwndSource]::FromHwnd($child)
         $dip = $source.CompositionTarget.TransformFromDevice.Transform([Windows.Vector]::new($parentRect.Right,$parentRect.Bottom))
         $state.Last = "parent=$($parentRect.Right)x$($parentRect.Bottom) client=$($rect.Right)x$($rect.Bottom) bounds=$($bounds.Left),$($bounds.Top),$($bounds.Right),$($bounds.Bottom) WPF=$($sync.Form.ActualWidth)x$($sync.Form.ActualHeight) expected=$($dip.X)x$($dip.Y)"
-        if ($parentRect.Right -le 0 -or $parentRect.Bottom -le 0) { return }
+        if ($parentRect.Right -lt 32 -or $parentRect.Bottom -lt 32) { return }
         if ($state.Stage -eq 1 -and ($parentRect.Right -le $state.Width -or $parentRect.Bottom -le $state.Height)) { return }
         if ($state.Stage -eq 2 -and ($parentRect.Right -ge $state.Width -or $parentRect.Bottom -ge $state.Height)) { return }
         if ($state.Stage -eq 3 -and ($parentRect.Right -ne $state.Width -or $parentRect.Bottom -ne $state.Height)) { throw 'Parent resized during drift recovery.' }

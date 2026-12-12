@@ -519,6 +519,9 @@ public sealed class WinUtilEmbeddingTests
         void ArrangeSurface()
         {
             surface.Measure(new Size(1000, 700)); surface.Arrange(new Rect(0, 0, 1000, 700)); surface.UpdateLayout();
+            // The top-level HWND remains hidden. After the observer marks the WPF
+            // host visible, synchronize its layout to the actual child HWND.
+            if (host.IsVisible) { host.UpdateWindowPos(); }
         }
         parentWindow.RootVisual = surface;
         ArrangeSurface();
@@ -562,7 +565,7 @@ public sealed class WinUtilEmbeddingTests
         timer.Tick += (_, _) =>
         {
             drained |= view.SessionStatus.Contains("còn tác vụ", StringComparison.Ordinal);
-            if (!attached && host.ContainsChildFrom(child.Id))
+            if (!attached && host.IsVisible && host.ContainsChildFrom(child.Id))
             {
                 attached = true;
                 var handle = host.Handle;
@@ -586,8 +589,8 @@ public sealed class WinUtilEmbeddingTests
         Assert.IsTrue(drained, "Closing the child window must show remaining-work status until process exit.");
         Assert.IsTrue(attached, "The owned child must attach to the real HwndHost.");
         Assert.IsTrue(retained, "Removing and restoring the visual must retain the host and child.");
-        Assert.AreEqual(2, resizeStage, "Owned host must grow and shrink before geometry verification.");
         Assert.AreEqual(0, child.ExitCode, error.GetAwaiter().GetResult());
+        Assert.AreEqual(2, resizeStage, "Owned host must grow and shrink before geometry verification.");
         StringAssert.Contains(output.GetAwaiter().GetResult(), "EMBEDDED-FIXTURE-OK");
         }
         finally
