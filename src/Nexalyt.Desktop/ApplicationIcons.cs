@@ -41,13 +41,12 @@ internal static class ApplicationIcons
     internal static BitmapSource? Optional(Func<BitmapSource?> read)
     {
         try { return read(); }
-        catch (Exception error) when (IsUnavailable(error)) { return null; }
+        catch (OperationCanceledException) { return null; }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or
+            ArgumentException or NotSupportedException or FormatException or BadImageFormatException or OverflowException or InvalidOperationException or
+            System.Runtime.InteropServices.ExternalException or NotImplementedException)
+        { return null; }
     }
-
-    internal static bool IsUnavailable(Exception error) =>
-        error is OperationCanceledException or IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or
-        ArgumentException or NotSupportedException or FormatException or BadImageFormatException or OverflowException or InvalidOperationException or
-        System.Runtime.InteropServices.ExternalException or NotImplementedException;
     private static BitmapSource? ReadCore(ApplicationIconSource source, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

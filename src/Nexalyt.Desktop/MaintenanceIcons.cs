@@ -47,7 +47,7 @@ public partial class MaintenanceView
     internal static async Task<BitmapSource?> AwaitOptionalAppIconAsync(Task<BitmapSource?> read)
     {
         try { return await read; }
-        catch (Exception error) when (ApplicationIcons.IsUnavailable(error)) { return null; }
+        catch (Exception error) when (error is System.IO.InvalidDataException or OperationCanceledException) { return null; }
     }
 
     internal async Task<BitmapSource?> ReadAppIconAsync(ApplicationIconSource source, int generation,
