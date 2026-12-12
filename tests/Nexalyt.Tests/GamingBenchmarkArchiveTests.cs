@@ -18,6 +18,91 @@ public sealed class GamingBenchmarkArchiveTests
             [new(2, [new("background", 1, 123456, 2, 1)])]);
     }
 
+    private static string OwnedCsv() => "Application,ProcessID,SwapChainAddress,CPUStartQPC,FrameTime,FrameType,DisplayedTime\n" +
+        string.Join('\n', Enumerable.Range(1, 2401).Select(i => $"owned.exe,42,0xA,{Stopwatch.Frequency + (long)i * Stopwatch.Frequency / 60},16.667,Application,1"));
+
+    [TestMethod]
+    public async Task ReaderProducedFractionalBucketsSaveAndReopenWithoutChangingMetrics()
+    {
+        using var reader = new StringReader(OwnedCsv());
+        var trace = await GamingTraceReader.ReadAsync(reader, 42, null, TestContext.CancellationToken, Stopwatch.Frequency);
+        var snapshot = Snapshot() with { Trace = trace, Hardware = [], Processes = [], CaptureStart = Stopwatch.Frequency, DurationSeconds = 41 };
+        using var bytes = new MemoryStream(); await GamingBenchmarkArchive.WriteAsync(bytes, snapshot, TestContext.CancellationToken);
+        var loaded = await GamingBenchmarkArchive.ReadAsync(bytes, TestContext.CancellationToken);
+        Assert.AreEqual(trace.Streams[0].Calculate()!.AverageFps, loaded.Trace.Streams[0].Calculate()!.AverageFps);
+        Assert.IsTrue(loaded.Trace.Streams[0].Timeline.All(p => p.MinimumMilliseconds <= p.MeanMilliseconds && p.MeanMilliseconds <= p.MaximumMilliseconds));
+        var series = trace.Streams[0];
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Trace = trace with { Streams = [series with { Summary = series.Calculate()! with { AverageFps = 9999 } }] } }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Trace = trace with { Streams = [series with { RangeFrames = series.RangeFrames.Reverse().ToArray() }] } }).Validate());
+        var changed = series.Timeline.ToArray(); changed[0] = changed[0] with { Intervals = changed[0].Intervals + 1 };
+        Assert.ThrowsExactly<InvalidDataException>(() => (snapshot with { Trace = trace with { Streams = [series with { Timeline = changed }] } }).Validate());
+    }
+
+    [TestMethod]
+    public void AdjacentRangesDoNotCountBoundaryFrameTwiceAndRawPrefixIncludesItsEnd()
+    {
+        var frames = Enumerable.Range(1, 10).Select(i => new GameFrame(i * Stopwatch.Frequency, 1000, false)).ToArray();
+        var series = new GameFrameSeries("owned.exe", 42, 1, frames, 0, 0, 0, 0)
+        { RangeFrames = frames.Select((f, i) => new GamingTimedFrame(i + 1, f, false)).ToArray() };
+        Assert.AreEqual(4, series.SelectRange(1, 5, 0)!.IntervalCount);
+        Assert.AreEqual(6, series.SelectRange(5, 10, 0)!.IntervalCount);
+        var prefix = series with { RangeFrames = series.RangeFrames.Take(5).ToArray() };
+        var selected = prefix.SelectRange(1, 5, 0)!;
+        Assert.IsTrue(selected.Calculate()!.HasPercentiles); Assert.AreEqual(4, selected.IntervalCount);
+    }
+
+    [TestMethod]
+    public async Task UnsavedFifthSessionNeedsSpecificConsentAndSavedOldestCanBeRestored()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "Nexalyt-Gaming-Retention-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory); var csv = Path.Combine(directory, "owned.csv"); var archive = Path.Combine(directory, "owned.nxbench");
+        await File.WriteAllTextAsync(csv, OwnedCsv(), TestContext.CancellationToken);
+        var model = new GamingLabViewModel();
+        try
+        {
+            for (var i = 0; i < 4; i++) { await model.ImportAsync(csv); }
+            var first = model.Sessions[^1]; var current = model.Session;
+            await model.ImportAsync(csv);
+            Assert.AreEqual(4, model.Sessions.Count); Assert.AreSame(first, model.Sessions[^1]); Assert.AreSame(current, model.Session);
+            model.ConfirmUnsavedEviction = old => { Assert.AreSame(first, old); return Task.FromResult(false); };
+            await model.ImportAsync(csv); Assert.AreSame(first, model.Sessions[^1]);
+            model.ConfirmUnsavedEviction = async old =>
+            {
+                Assert.AreSame(first, old); await model.SaveSessionAsync(archive, old);
+                Assert.AreSame(current, model.Session, "Saving the old session must not switch the visible session or analysis range.");
+                return old.SavedPath is not null;
+            };
+            await model.ImportAsync(csv); Assert.AreEqual(4, model.Sessions.Count); Assert.IsFalse(model.Sessions.Contains(first));
+            Assert.IsTrue(File.Exists(archive));
+            var reopened = new GamingLabViewModel();
+            try { await reopened.ImportAsync(archive); Assert.AreEqual(first.Streams[0].Metrics!.AverageFps, reopened.Session!.Streams[0].Metrics!.AverageFps); }
+            finally { await reopened.CloseAsync(); }
+            var nextOldest = model.Sessions[^1]; model.ConfirmUnsavedEviction = old => { Assert.AreSame(nextOldest, old); return Task.FromResult(true); };
+            await model.ImportAsync(csv); Assert.IsFalse(model.Sessions.Contains(nextOldest)); Assert.AreEqual(4, model.Sessions.Count);
+            Assert.AreEqual(OwnedCsv(), await File.ReadAllTextAsync(csv, TestContext.CancellationToken));
+        }
+        finally
+        {
+            await model.CloseAsync();
+            foreach (var file in new[] { csv, archive }) { if (File.Exists(file)) { File.Delete(file); } }
+            Directory.Delete(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task ConsistentChecksumDoesNotAuthorizeInconsistentImportedStatistics()
+    {
+        var snapshot = Snapshot(); var series = snapshot.Trace.Streams[0];
+        snapshot = snapshot with { Trace = snapshot.Trace with { Streams = [series with { Summary = series.Calculate()! }] } };
+        using var bytes = new MemoryStream(); await GamingBenchmarkArchive.WriteAsync(bytes, snapshot, TestContext.CancellationToken);
+        var magic = System.Text.Encoding.ASCII.GetBytes("NEXALYT-BENCH/1\n");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(bytes.ToArray().AsSpan(magic.Length + 32))!;
+        json["Trace"]!["Streams"]![0]!["Summary"]!["AverageFps"] = 9999;
+        var payload = System.Text.Encoding.UTF8.GetBytes(json.ToJsonString());
+        using var forged = new MemoryStream(); forged.Write(magic); forged.Write(System.Security.Cryptography.SHA256.HashData(payload)); forged.Write(payload);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GamingBenchmarkArchive.ReadAsync(forged, TestContext.CancellationToken));
+    }
+
     [TestMethod]
     public async Task LegacyGpuSamplesRemainUnattributedAndApproximationCannotHideLoss()
     {
@@ -164,6 +249,25 @@ public sealed class GamingBenchmarkArchiveTests
         Assert.IsTrue(session.Trace.HasPreStopEtwSnapshot);
         Assert.AreEqual(snapshot.CaptureStart, session.CaptureStart);
         Assert.AreEqual(snapshot.DurationSeconds, session.DurationSeconds);
+    }
+
+    [TestMethod]
+    public async Task SharedHardwareClockPowerCapacityAndIoSurviveArchiveAndAnalysis()
+    {
+        var original = Snapshot();
+        var point = original.Hardware[0] with { Seconds = 12.5, RamUsed = 12, RamTotal = 32, VramUsed = 5, VramTotal = 8,
+            CpuEffectiveMhz = 2300, CpuReportedMhz = 3900, GpuClockMhz = 1450, IntelOffset = .25,
+            DiskReadBytesPerSecond = 10000000, DiskWriteBytesPerSecond = 2000000 };
+        using var bytes = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(bytes, original with { Hardware = [point] }, TestContext.CancellationToken);
+        var loaded = await GamingBenchmarkArchive.ReadAsync(bytes, TestContext.CancellationToken);
+        var session = loaded.ToSession("owned hardware");
+        Assert.AreEqual(point, session.Hardware.Timeline[0], "All admitted per-point fields must survive save/reopen, not just the display summary.");
+        var evidence = GamingDiagnosis.Evidence(session, session.Streams[0]);
+        foreach (var field in new[] { "mean_cpu_effective_mhz=2300.00", "mean_cpu_reported_mhz=3900.00", "mean_gpu_source_mhz=1450.00",
+            "mean_ram_used_GiB=12.00", "mean_vram_used_GiB=5.00", "mean_system_disk_read_Bps=10000000.00", "mean_system_disk_write_Bps=2000000.00",
+            "throttling_flags=not_collected", "gpu_effective_clock=not_collected" })
+        { StringAssert.Contains(evidence, field); }
     }
 
     [TestMethod]

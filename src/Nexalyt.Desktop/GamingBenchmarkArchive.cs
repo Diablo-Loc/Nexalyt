@@ -64,21 +64,22 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
                 stream.Frames is null || stream.Frames.Length > 4096 || stream.Timeline is null || stream.Timeline.Length > 512 ||
                 stream.RangeFrames is null || (ranges += stream.RangeFrames.Count) > 131072 ||
                 stream.Histogram is null || stream.Histogram.Length > 4096 || stream.Histogram.Any(n => n < 0) ||
-                stream.IntervalCount < 0 || stream.Frames.Any(f => !Positive(f.Milliseconds)) ||
-                stream.RangeFrames.Any(f => !Time(f.Seconds) || !Positive(f.Frame.Milliseconds)) ||
+                stream.IntervalCount < 0 || stream.Frames.Any(f => !Positive(f.Milliseconds) || f.Milliseconds > 60_000 || f.Qpc < 0) ||
+                stream.RangeFrames.Any(f => !Time(f.Seconds) || !Positive(f.Frame.Milliseconds) || f.Frame.Milliseconds > 60_000 || f.Frame.Qpc < 0) ||
                 stream.Timeline.Any(p => !Time(p.StartSeconds) || !Time(p.EndSeconds) || p.EndSeconds < p.StartSeconds ||
                     p.Intervals <= 0 || !Positive(p.MeanMilliseconds) || !Positive(p.MinimumMilliseconds) ||
-                    !Positive(p.MaximumMilliseconds) || p.MinimumMilliseconds > p.MeanMilliseconds || p.MeanMilliseconds > p.MaximumMilliseconds) ||
+                    !Positive(p.MaximumMilliseconds) || p.MinimumMilliseconds > p.MeanMilliseconds && !Close(p.MinimumMilliseconds, p.MeanMilliseconds) || p.MeanMilliseconds > p.MaximumMilliseconds && !Close(p.MeanMilliseconds, p.MaximumMilliseconds)) ||
                 stream.Summary is { } m && (!Positive(m.AverageFps) || !Time(m.DurationSeconds) || m.Intervals < 1 ||
                     m.HasPercentiles && (!Positive(m.P99Milliseconds) || !Time(m.P95Milliseconds) || !Time(m.MedianMilliseconds)) ||
                     m.OnePercentLow is { } low && !Positive(low) || m.TimedSpikes is null || m.TimedSpikes.Count > 20 ||
                     m.FirstSpikes is null || m.FirstSpikes.Count > 20))
             { throw new InvalidDataException("Dữ liệu khung hình trong phiên không hợp lệ."); }
+            ValidateFrameConsistency(stream);
         }
         if (!Trace.Streams.Any(s => s.IntervalCount > 0) || !Ordered(Hardware.Select(p => p?.Seconds ?? double.NaN)) || !Ordered(Processes.Select(p => p?.Seconds ?? double.NaN)) ||
             Hardware.Any(p => p is null || !Time(p.Seconds) || p.GpuIdentityNote is null || p.GpuIdentityNote.Length > 512 || p.GpuAdapterKey?.Length > 128 ||
                 !Optional(p.Cpu, 100) || !Optional(p.Ram, 100) || !Optional(p.Gpu, 100) || !Optional(p.CpuTemperature, 150) || !Optional(p.GpuTemperature, 150) ||
-                !Optional(p.CpuPower) || !Optional(p.GpuPower) || !Optional(p.RamUsed) || !Optional(p.RamTotal) ||
+                !Optional(p.IntelOffset, 1.5) || !Optional(p.CpuPower) || !Optional(p.GpuPower) || !Optional(p.RamUsed) || !Optional(p.RamTotal) ||
                 !Optional(p.VramUsed) || !Optional(p.VramTotal) || !Optional(p.CpuEffectiveMhz) || !Optional(p.CpuReportedMhz) ||
                 !Optional(p.GpuClockMhz) || !Optional(p.DiskReadBytesPerSecond) || !Optional(p.DiskWriteBytesPerSecond) ||
                 p.GameGpuName is not null && (p.GameGpuName.Length > 789 || p.GameGpuName.Split(" + ", StringSplitOptions.None) is not { Length: >= 1 and <= 8 } names || names.Any(name => !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(name)))) ||
@@ -89,6 +90,51 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
                     r.CpuWindowStartQpc.HasValue != r.CpuWindowEndQpc.HasValue || r.CpuWindowStartQpc is < 0 || r.CpuWindowEndQpc < r.CpuWindowStartQpc || r.GpuSampleQpc is < 0 ||
                     r.ProcessCount < 1 || r.CpuSampleCount < 0 || r.CpuSampleCount > r.ProcessCount || !Optional(r.CpuPercent, 100) || !Optional(r.GpuPercent, 100))))
         { throw new InvalidDataException("Dữ liệu cảm biến/tiến trình trong phiên không hợp lệ."); }
+    }
+    private static bool Close(double a, double b) => double.IsFinite(a) && double.IsFinite(b) &&
+        Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Max(Math.Abs(a), Math.Abs(b)));
+    private static void ValidateFrameConsistency(GameFrameSeries stream)
+    {
+        static bool FiniteTime(double value) => double.IsFinite(value) && value >= 0;
+        static bool Timing(GamingFrameTiming value) => new[] { value.CpuBusy, value.CpuWait, value.GpuBusy, value.GpuWait }
+            .All(v => v is null || double.IsFinite(v.Value) && v is >= 0 and <= 60_000);
+        var bad = stream.Generated < 0 || stream.FrameTypeUnknown < 0 || stream.NotDisplayed < 0 || stream.Excluded < 0 ||
+            stream.Frames.Zip(stream.Frames.Skip(1)).Any(pair => pair.Second.Qpc <= pair.First.Qpc) ||
+            stream.RangeFrames.Zip(stream.RangeFrames.Skip(1)).Any(pair => pair.Second.Seconds < pair.First.Seconds || pair.Second.Frame.Qpc <= pair.First.Frame.Qpc) ||
+            stream.Timeline.Zip(stream.Timeline.Skip(1)).Any(pair => pair.Second.StartSeconds <= pair.First.StartSeconds || pair.Second.StartSeconds < pair.First.EndSeconds) ||
+            stream.Timeline.Any(p => p.Stutters < 0 || p.Stutters > p.Intervals || p.PacingPairs < 0 || p.PacingPairs > p.Intervals || p.UnevenPairs < 0 || p.UnevenPairs > p.PacingPairs || !Timing(p.Timing)) ||
+            stream.AnalysisStartSeconds is { } from && !FiniteTime(from) || stream.AnalysisEndSeconds is { } to && !FiniteTime(to) ||
+            stream.AnalysisStartSeconds is { } begin && stream.AnalysisEndSeconds is { } end && end <= begin;
+        if (stream.Histogram.Length > 0 && stream.Histogram.Sum(n => (long)n) != stream.IntervalCount) { bad = true; }
+        if (stream.RangeFrames.Count > stream.IntervalCount || stream.Frames.Length > stream.IntervalCount) { bad = true; }
+        if (stream.Summary is { } m)
+        {
+            bad |= m.DurationSeconds <= 0 || !Close(m.AverageFps, m.Intervals / m.DurationSeconds) ||
+                m.StutterCandidates < 0 || m.StutterCandidates > m.Intervals || !FiniteTime(m.MedianMilliseconds) || !FiniteTime(m.P95Milliseconds) || !FiniteTime(m.P99Milliseconds) ||
+                m.HasPercentiles && (m.MedianMilliseconds > m.P95Milliseconds || m.P95Milliseconds > m.P99Milliseconds) ||
+                m.TimedSpikes.Any(p => !FiniteTime(p.Seconds) || !double.IsFinite(p.Frame.Milliseconds) || p.Frame.Milliseconds <= 0 || p.Frame.Milliseconds > 60_000 || p.Frame.Qpc < 0 || !Timing(p.Timing)) ||
+                m.FirstSpikes.Any(p => !double.IsFinite(p.Milliseconds) || p.Milliseconds <= 0 || p.Milliseconds > 60_000 || p.Qpc < 0);
+            if (stream.Timeline.Length > 0)
+            {
+                bad |= stream.Timeline.Sum(p => (long)p.Intervals) != m.Intervals ||
+                    !Close(stream.Timeline.Sum(p => p.MeanMilliseconds * p.Intervals) / 1000, m.DurationSeconds) ||
+                    stream.Timeline.Sum(p => (long)p.Stutters) != m.StutterCandidates;
+            }
+            var complete = stream.Frames.Length == m.Intervals ? stream.Frames :
+                stream.RangeFrames.Count == m.Intervals ? stream.RangeFrames.Select(p => p.Frame).ToArray() : null;
+            if (complete is not null)
+            {
+                var calculated = (stream with { Summary = null, Frames = complete }).Calculate()!;
+                bad |= !Close(calculated.AverageFps, m.AverageFps) || !Close(calculated.DurationSeconds, m.DurationSeconds);
+                if (m.HasPercentiles && !m.PercentilesAreApproximate)
+                {
+                    bad |= !Close(calculated.P99Milliseconds, m.P99Milliseconds) ||
+                        m.OnePercentLow.HasValue != calculated.OnePercentLow.HasValue ||
+                        m.OnePercentLow is { } low && !Close(low, calculated.OnePercentLow!.Value);
+                }
+            }
+        }
+        if (bad) { throw new InvalidDataException("Thống kê, thứ tự hoặc phạm vi khung hình trong phiên không nhất quán."); }
     }
 }
 

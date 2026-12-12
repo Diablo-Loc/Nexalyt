@@ -96,7 +96,7 @@ public partial class GamingLabView : UserControl
     internal void Connect(MainViewModel sources)
     {
         _sources = sources;
-        _model = new();
+        _model = new() { ConfirmUnsavedEviction = ConfirmSessionEvictionAsync };
         sources.GamingHardwareSampled += ObserveGamingHardware;
         sources.ProcessResourcesSampled += _model.ObserveProcesses;
         sources.IntelCpuSampled += _model.ObserveIntelCpu;
@@ -525,9 +525,20 @@ public partial class GamingLabView : UserControl
 
     private async void SaveSession(object sender, RoutedEventArgs args) => await SaveCurrentSessionAsync();
 
-    private async Task SaveCurrentSessionAsync()
+    private async Task<bool> ConfirmSessionEvictionAsync(GamingSessionView oldest)
     {
-        if (_model is not { CanSaveSession: true, Session: { } session } model) { return; }
+        if (_closing) { return false; }
+        var choice = ProductMessage.Show(Window.GetWindow(this),
+            $"Đã có bốn phiên trong RAM. Phiên {oldest.Label} chưa có bản lưu còn truy cập được.\nCó: lưu phiên cũ rồi tiếp tục.\nKhông: bỏ phiên đó khỏi RAM.\nHủy: giữ nguyên, chưa mở phiên mới.",
+            "Giữ phiên benchmark chưa lưu", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        if (choice == MessageBoxResult.No) { return true; }
+        if (choice != MessageBoxResult.Yes) { return false; }
+        await SaveCurrentSessionAsync(oldest);
+        return oldest.SavedPath is { } path && File.Exists(path);
+    }
+    private async Task SaveCurrentSessionAsync(GamingSessionView? selected = null)
+    {
+        if (_model is not { CanSaveSession: true } model || (selected ?? model.Session) is not { } session) { return; }
         var name = string.Concat(session.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         var dialog = new SaveFileDialog
         {
@@ -546,7 +557,7 @@ public partial class GamingLabView : UserControl
             ProductMessage.Show(Window.GetWindow(this), "Tên tệp đã tồn tại. Chọn tên mới để giữ nguyên phiên cũ.", "Chọn tên khác", MessageBoxButton.OK, MessageBoxImage.Information);
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
-        await model.SaveSessionAsync(dialog.FileName);
+        await model.SaveSessionAsync(dialog.FileName, session);
         if (session.SavedPath != Path.GetFullPath(dialog.FileName))
         { ProductMessage.Show(Window.GetWindow(this), model.Status + "\nPhiên vẫn giữ trong RAM. Bạn có thể bấm Lưu phiên để thử lại.", "Chưa lưu được phiên", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }

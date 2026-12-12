@@ -1,5 +1,18 @@
 # Nexalyt — current progress
 
+## Gaming Lab data fixes · 12/12/2026
+
+Archive/retention/range corrections implemented and supplied-data verified; safe
+Release1819/1819,27packaging,0build warnings/errors. Shared Intel GPU samples now
+retain exact-LUID/fresh data, and existing hardware numeric evidence survives
+archive/analysis/context with reported/effective clocks distinguished. No new
+collector/polling; no throttle flag invented; Google transport/explicit Send
+unchanged with reviewed source pin. All XAML and frozen measurement-tab hash
+unchanged. Analysis & Solutions mockup awaits owner approval. Installed rc.47 not
+replaced; no new RC,real capture,stress,Windows change or Google send. See
+[results and hardware coverage](docs/GAMING-LAB-AUDIT.md).
+
+
 Gaming Lab latest owner direction · 12/12/2026: preserve the measurement-tab UI;
 only Analysis & Solutions may change after its own mockup approval. Core archive/
 retention/range fixes remain first; difficult deep tracking/indexed long-session/

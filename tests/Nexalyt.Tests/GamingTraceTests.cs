@@ -206,6 +206,46 @@ public sealed class GamingTraceTests
         Assert.IsFalse(GamingDiagnosis.PlainSuspected(100, default, original).Contains("Tải GPU", StringComparison.Ordinal));
     }
 
+    [TestMethod]
+    public void SharedIntelGpuTelemetryRequiresMatchingClockFreshnessAndExactGameLuid()
+    {
+        var supplied = RecordingArchiveTests.Frame(1, 25);
+        var observations = supplied.Observations.Select(o => new Nexalyt.Contracts.MetricObservation(o.SessionId, o.DeviceAlias, o.ProviderVersion,
+            o.Capability, 1, 2 * Stopwatch.Frequency, 3 * Stopwatch.Frequency, Stopwatch.Frequency, Stopwatch.Frequency, 0, o.Measurement)).ToArray();
+        Assert.AreEqual(Nexalyt.Modules.Telemetry.HistoryResult.Accepted,
+            Nexalyt.Modules.Telemetry.HistoryFrame.TryCreate(observations, observations.Select(o => o.Capability).ToArray(), out var frame));
+        var owner = observations[0]; var target = new GamingTarget("owned", 42, 123456);
+        var alias = Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(owner.SessionId, 42, 123456);
+        Nexalyt.Contracts.PerformanceCounterReading Row(Nexalyt.Contracts.PerformanceCounterKind kind, string key, double value, string? name = null, ulong? luid = null, string[]? adapters = null)
+        {
+            var spec = Nexalyt.Contracts.PerformanceCounterReading.Specification(kind);
+            return new(kind, key, new(spec.Metric, value, spec.Unit, owner.Measurement.TimestampUtc, spec.Source, Nexalyt.Domain.MeasurementQuality.Measured), name,
+                adapterLuid: luid, processAdapterAliases: adapters);
+        }
+        var counters = new Nexalyt.Contracts.PerformanceCounterSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence,
+            owner.CaptureStarted, owner.CaptureCompleted, owner.TimestampFrequency, owner.Measurement.TimestampUtc, Nexalyt.Domain.MeasurementQuality.Measured,
+            [Row(Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu, alias, 30, adapters: ["dxcore-gpu-00"]),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1, "Intel graphics", 99),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad, "dxcore-gpu-00", 40)]);
+        Nexalyt.Contracts.MetricObservation Intel(string metric, double value, string device = "intel-igpu-0000000000000063", long? at = null)
+        {
+            var cap = Nexalyt.Modules.Telemetry.CollectorProfile.IntelUhd.Capabilities.Single(c => c.MetricId == metric);
+            var stamp = at ?? owner.CaptureCompleted;
+            return new(Guid.NewGuid(), device, Nexalyt.Modules.Telemetry.CollectorProfile.IntelUhdProviderId, cap, 0, stamp, stamp,
+                Stopwatch.Frequency, null, 0, new(metric, value, cap.Unit, owner.Measurement.TimestampUtc, Nexalyt.Modules.Telemetry.CollectorProfile.IntelUhdProviderId, Nexalyt.Domain.MeasurementQuality.Measured));
+        }
+        var point = new GamingHardwarePoint(0, 20, 30, null, 60, 15, null, null);
+        var gpu = GamingLabViewModel.AttributeGameGpu(point, counters, frame!, target,
+            [Intel("gpu.intel.temperature", 61), Intel("gpu.intel.power", 12), Intel("gpu.intel.clock", 650)]);
+        Assert.AreEqual(61d, gpu.GpuTemperature); Assert.AreEqual(12d, gpu.GpuPower); Assert.AreEqual(650d, gpu.GpuClockMhz);
+        var stale = GamingLabViewModel.AttributeGameGpu(point, counters, frame!, target,
+            [Intel("gpu.intel.temperature", 61, at: owner.CaptureCompleted - 2 * Stopwatch.Frequency)]);
+        Assert.IsNull(stale.GpuTemperature);
+        var foreign = GamingLabViewModel.AttributeGameGpu(point, counters, frame!, target,
+            [Intel("gpu.intel.temperature", 61, "intel-igpu-0000000000000064")]);
+        Assert.IsNull(foreign.GpuTemperature);
+    }
+
     private const string Header = "Application,ProcessID,SwapChainAddress,CPUStartQPC,FrameTime,FrameType,DisplayedTime,EtwEventsLost";
 
     [TestMethod]
@@ -372,13 +412,18 @@ public sealed class GamingTraceTests
         var trace = new GamingTrace([series], 32, 0, 0, 0, false);
         var hardware = new GamingHardwareSummary(2, 55, 50, 98)
         {
-            Timeline = [new(0.9, 55, 50, 98, 73, 42, 65, 35) { GpuIdentityVerified = true }, new(4, 55, 50, 90, null, null, null, null)],
+            Timeline = [new(0.9, 55, 50, 98, 73, 42, 65, 35) { GpuIdentityVerified = true, RamUsed = 12, RamTotal = 32,
+                VramUsed = 5, VramTotal = 8, CpuReportedMhz = 4000, CpuEffectiveMhz = 2100, GpuClockMhz = 1500,
+                DiskReadBytesPerSecond = 1000000, DiskWriteBytesPerSecond = 2000000 }, new(4, 55, 50, 90, null, null, null, null)],
         };
         var session = new GamingSessionView(series.Application, "Live ETW", trace, [stream], hardware, DateTimeOffset.Now)
         { CaptureStart = start };
 
         Assert.AreEqual(98d, GamingDiagnosis.Spikes(session, stream).Single().Sample!.Gpu!.Value);
         StringAssert.Contains(GamingDiagnosis.Evidence(session, stream), "timeline_buckets_with_cpu_timing=");
+        var sharedEvidence = GamingDiagnosis.Evidence(session, stream);
+        foreach (var key in new[] { "ram_used_GiB=12.00", "vram_used_GiB=5.00", "cpu_reported_mhz=4000.00", "cpu_effective_mhz=2100.00", "disk_write_Bps=2000000.00", "throttling_flags=not_collected" })
+        { StringAssert.Contains(sharedEvidence, key); }
         StringAssert.Contains(GamingDiagnosis.Evidence(session with { Hardware = hardware with { Timeline = [] } }, stream), "ĐÃ CÓ spike nhưng KHÔNG CÓ mẫu phần cứng");
         StringAssert.Contains(GamingDiagnosis.Describe(session, stream), "≥95%");
         StringAssert.Contains(GamingDiagnosis.Recommendations(session, stream), "giảm một mức độ phân giải");

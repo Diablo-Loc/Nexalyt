@@ -165,3 +165,84 @@ Không đổi style dùng chung làm thay đổi hình thức tab Đo khi sửa 
 Không có lịch tự đo hoặc tiến trình chạy ngầm được tạo từ danh sách này. Khi mở
 lại công việc, đọc audit và phạm vi mới nhất trước; giữ các mục chưa làm ở trạng
 thái mở thay vì lặp lại audit từ đầu hoặc tuyên bố đã chốt Gaming Lab.
+
+
+## Sửa nền dữ liệu và xác nhận phần cứng · 12/12/2026
+
+Theo phạm vi mới: hoàn thiện GL-01–03 và lỗi phân tích đoạn bằng fixture/tệp thử
+riêng; giữ UI tab Đo, đưa mẫu riêng Phân tích & Giải pháp trước khi thay XAML.
+Phần nâng cao GL-F01–06 vẫn để sau. Không chạy game/ETW,không stress,không gửi
+Google,không đổi Windows hay cập nhật bản cài trong đợt mã này.
+
+### Đã sửa và kiểm chứng
+
+- GL-01: bucket mean được giữ trong min/max với sai số dấu phẩy động; raw frame,
+  FPS và phân vị không bị chỉnh để tạo PASS. Validator dùng tolerance tương đối
+  nhỏ1e-9 cho số học, không bỏ guard. Trace16.667ms do bộ đọc tạo đã save/reopen
+  và giữ nguyên FPS.
+- GL-02: kiểm tra thống kê/FPS với count/duration và raw khi đủ, chronology QPC/
+  range/timeline, histogram/count, spike/timing và phạm vi. Archive checksum hợp
+  nhưng FPS9999mâu thuẫn hoặc range đảo thứ tự bị từ chối; schema1/2 vẫn đọc được
+  khi nhất quán. Checksum vẫn không chứng nhận tác giả.
+- GL-03: trước phiên thứ5, cần lưu hoặc xác nhận bỏ đúng phiên cũ chưa có bản lưu
+  còn truy cập được. Hủy giữ nguyên cả4phiên và lựa chọn hiện tại; lưu phiên cũ
+  không chuyển phiên/đoạn đang xem; bỏ chỉ sau đồng ý. Không có callback xác nhận
+  thì từ chối thêm, không âm thầm xóa. Giữ bound4phiên.
+- Đoạn liền nhau dùng biên nửa mở để không đếm trùng frame ở biên; đoạn cuối có
+  thể chứa frame cuối. Raw prefix tại đúng biên được dùng khi đủ. Bucket cuối có
+  độ rộng0không bị mất khỏi phạm vi phù hợp. Phần đuôi không có raw vẫn nêu dùng
+  bucket/không có phân vị, không chế P99/1%Low hay mở rộng RAM.
+- XAML cảhai tab byte-identical theo UTF8/LF so baseline; measurement-tab hash
+  khớp boundary đã ghi. Code-behind chỉ nối xác nhận giữ phiên, không thay bố cục,
+  nút, style của tab Đo. UI phân tích thật chưa thay; mẫu gửi để duyệt riêng.
+
+### Có thu, lưu và phân tích phần cứng nào?
+
+Tất cả là dữ liệu có sẵn của Hardware Monitor/Live, chỉ chụp giữ khi capture game
+đang hoạt động. Không tạo collector, timer hay polling mới. Có field/backend
+không có nghĩa mọi máy có cảm biến tương ứng; thiếu/không mới/không đúng GPU
+thì giữ null/N/A. Lưu/mở giữ các field đã được chấp nhận.
+
+| Chỉ số | Nguồn đang dùng lại | Thu → lưu → phân tích và giới hạn |
+| --- | --- | --- |
+| Tải CPU | CPU utilization trong HistoryFrame | Có; toàn hệ thống, không đủ xác nhận giới hạn một luồng/game. |
+| Tải GPU | PDH/Windows adapter load, cùng PID+start time và GPU/LUID của mẫu | Có khi xác minh duy nhất đúng adapter; không phải GPU Busy từng frame hoặc tải riêng game. |
+| Nhiệt CPU | Package temperature nguồn portable / Intel Advanced còn mới | Có khi nguồn có; không coi nhiệt độ là cờ throttling. |
+| Nhiệt GPU | NVAPI/NVML hoặc shared Intel IGCL đúng LUID/cùng đồng hồ và mới trong1.5s | Có khi nguồn có; đã sửa trường hợp dữ liệu Intel bị xóa khi ghép adapter. Là nhiệt GPU core, không thay nhiệt VRAM. |
+| Xung CPU | Windows/PDH reported MHz, thêm hiệu dụng Intel APERF/MPERF khi nguồn đang cung cấp | Cảhai được lưu riêng, phân biệt reported/effective. Không dùng reported thay effective. |
+| Xung GPU | NVML current clock hoặc shared Intel IGCL đúng adapter | Có theo nguồn báo; chưa có xung hiệu dụng GPU được xác nhận. |
+| Công suất CPU/GPU | Package power portable/Intel; GPU NVML/IGCL có identity và freshness | Có khi nguồn có, không suy giới hạn công suất từ một mức W. |
+| RAM | Phần trăm và dung lượng dùng/tổng của HistoryFrame | Có; toàn hệ thống, không gán toàn bộ cho game. |
+| VRAM | Dedicated used/capacity của đúng adapter | Có khi nguồn hợp lệ; không riêng game, không đánh đồng RAM chia sẻ iGPU với VRAM rời. |
+| I/O | OverviewDiskRead/OverviewDiskWrite đã có trong snapshot | Có đọc/ghi B/s (hiển thị MB/s); toàn hệ thống, chưa phải I/O riêng game/độ trễ I/O. |
+| Tiến trình nền | ProcessResourcesSampled dùng chung trong phiên | Có CPU/RAM/GPU và phạm vi/thời gian mẫu khi đọc được; không coi mẫu gần spike là nguyên nhân. |
+| Throttling | Chưa có cờ nguồn được thu/chuẩn hóa trong luồng hiện tại | Chưa xác nhận. Có thể nêu tương quan nhiệt/xung, nhưng không đặt cờ throttle giả hoặc kết luận từ phần trăm tải. |
+
+Các mốc gắn với clock của phiên; nguồn cảm biến thường khoảng1s, tiến trình
+khoảng2s rồi có thể thưa dần ở phiên dài. Intel CPU merge giữ offset<=1.5s;
+Intel GPU mới yêu cầu đúngLUID, đúng đồng hồ và tuổi<=1.5s. Không nội suy mẫu
+cảm biến thành dữ liệu từng frame. Đoạn trước/trong/sau và khoảng thiếu nguồn
+vẫn được ghi riêng. Raw chỉ giữ trong bound như audit ban đầu.
+
+Context Gemini được bổ sung **số đo đã có**, không mở transport mới: RAM/VRAM
+used/total, CPU reported/effective, xung GPU nguồn báo, I/O đọc/ghi, trung bình
+phạm vi và tối đa4mẫu gần mốc. Explicit throttling_flags=not_collected và
+GPU effective-clock unavailable. Không thêm tên/PID/path/UTC/API key vào context.
+Gửi vẫn do người dùng chủ động; class GamingGemini byte-identical, endpoint/
+response cap/timeout/no-retry giữ nguyên. Review pin/old-new hashes và transport
+hash: artifacts/gaming-lab-fixes-20261212/context-boundary-review.json.
+
+### Kết quả và bàn giao
+
+Focused84/84 qua trước ca roundtrip phần cứng cuối; ReleaseReview cuối1819/1819,
+0failed/0skipped,27packaging,0build warnings/errors. Bao gồm regression lưu/
+nhập, giữ/hủy/lưu phiên cũ, range boundary và GPU LUID/freshness cùng roundtrip
+các chỉ số phần cứng → evidence. Lượt đầu phát hiện lỗi công thức đơn vị trong
+validator mới và xử lý biên raw prefix; đã sửa, giữ log đầu. Một lỗi build do
+namespace CollectorProfile mới đã sửa, không suppress analyzer/test.
+
+Log: artifacts/gaming-lab-fixes-20261212/release-reviewed-context.log.
+Không dùng kết quả fixture để tuyên bố đã đo game thật hoặc xác minh mọi cảm
+biến trên máy. Bản cài rc.47 giữ nguyên; chưa tạo RC/gói cài lẻ khi UI còn chờ duyệt.
+Nhánh nền dữ liệu này đủ đưa sang duyệt mẫu UI, chưa chốt toàn bộ Gaming Lab
+chuyên sâu hoặc các mục nâng cao đã để lại sau.

@@ -102,6 +102,23 @@ internal sealed record GamingTraceFile(string Name, string Path);
 internal sealed class GamingLabViewModel : INotifyPropertyChanged
 {
     private const int RetainedSessions = 4;
+    private bool _admittingSession;
+    internal Func<GamingSessionView, Task<bool>>? ConfirmUnsavedEviction { get; set; }
+    private static bool HasSavedCopy(GamingSessionView session) => session.SavedPath is { } path && File.Exists(path);
+    private async Task<(bool Allowed, GamingSessionView? Eviction)> PrepareSessionAdmissionAsync()
+    {
+        if (!CanOperate || _admittingSession) { return (false, null); }
+        var oldest = Sessions.Count >= RetainedSessions ? Sessions[^1] : null;
+        if (oldest is null || HasSavedCopy(oldest)) { return (true, oldest); }
+        _admittingSession = true;
+        try
+        {
+            if (ConfirmUnsavedEviction is null || !await ConfirmUnsavedEviction(oldest))
+            { SetStatus("Chưa mở phiên mới: giữ nguyên phiên chưa lưu. Lưu hoặc xác nhận bỏ phiên cũ trước."); return (false, null); }
+            return (CanOperate && Sessions.Count == RetainedSessions && ReferenceEquals(Sessions[^1], oldest), oldest);
+        }
+        finally { _admittingSession = false; }
+    }
     private const int MaximumProcessSamples = GamingCapture.MaximumCaptureSeconds / 2 + 2;
     private readonly List<ProcessResourceSnapshot> _processSamples = [];
     private readonly List<(long Timestamp, double? Temperature, double? Power, double? Clock)> _intelSamples = [];
@@ -261,7 +278,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             from < 0 || to <= from || to > Math.Ceiling(stream.Stream.Timeline.LastOrDefault().EndSeconds * 100) / 100 ||
             analysis.Stream.Application != stream.Stream.Application || analysis.Stream.ProcessId != stream.Stream.ProcessId ||
             analysis.Stream.SwapChain != stream.Stream.SwapChain || stream.Stream.SelectRange(from, to, session.CaptureStart) is null)) { return false; }
-        if (!Sessions.Any(s => ReferenceEquals(s, session))) { Publish(session); }
+        if (!Sessions.Any(s => ReferenceEquals(s, session))) { if (!Publish(session)) { return false; } }
         else { Session = session; }
         Stream = stream;
         ClearAnalysisRange();
@@ -621,10 +638,11 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         }
     }
 
-    internal Task ImportAsync(string path)
+    internal async Task ImportAsync(string path)
     {
-        if (!CanOperate) { return Task.CompletedTask; }
-        return BeginAsync(async () =>
+        var admission = await PrepareSessionAdmissionAsync();
+        if (!admission.Allowed || !CanOperate) { return; }
+        await BeginAsync(async () =>
         {
             using var cancellation = new CancellationTokenSource();
             _import = cancellation;
@@ -650,13 +668,14 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 var trace = await GamingTraceReader.ReadAsync(reader, null, null, cancellation.Token).ConfigureAwait(false);
                 return BuildSession(trace, "Trace nhập", new(0, null, null, null)) with { ImportName = Path.GetFileName(fullPath) };
             }, cancellation.Token);
-            Publish(session);
+            Publish(session, admission.Eviction);
         });
     }
 
-    internal Task SaveSessionAsync(string path)
+    internal Task SaveSessionAsync(string path, GamingSessionView? selected = null)
     {
-        if (!CanSaveSession || Session is not { } session) { return Task.CompletedTask; }
+        var session = selected ?? Session;
+        if (!CanOperate || session is null || !ReferenceEquals(Session, session) && !Sessions.Contains(session)) { return Task.CompletedTask; }
         return BeginAsync(async () =>
         {
             SetStatus("Đang lưu và xác minh phiên…");
@@ -687,9 +706,11 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         });
     }
 
-    internal Task StartAsync(bool elevated = false)
+    internal async Task StartAsync(bool elevated = false)
     {
-        if (!CanStart || elevated && !CanTryWithPermission || Target is not { } target) { return Task.CompletedTask; }
+        if (!CanStart || elevated && !CanTryWithPermission || Target is not { } target) { return; }
+        var admission = await PrepareSessionAdmissionAsync();
+        if (!admission.Allowed || !CanStart || Target != target) { return; }
         _processSamples.Clear();
         _intelSamples.Clear();
         _hardwareSamples.Clear();
@@ -710,7 +731,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             clock = (before + (after - before) / 2, utc, .25 + Stopwatch.GetElapsedTime(before, after).TotalSeconds / 2);
             _captureStarted = timestamp; UpdateCaptureTime();
         });
-        return BeginAsync(async () =>
+        await BeginAsync(async () =>
         {
             SetStatus("Đang bắt đầu thu khung hình cho " + target.Name + "…");
             var captured = await Task.Run(() => GamingCapture.RunAsync(target, duration, signal, elevated, started));
@@ -753,7 +774,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                     DurationSeconds = Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds,
                     Processes = Array.AsReadOnly(processPoints),
                     EndEvent = $"{Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds:0.0} s · " + (_stopEvent ?? captured.Status) + (_hardwareStride > 1 ? $" · Cảm biến được lấy mẫu thưa, khoảng {_hardwareStride} s; thống kê frame vẫn dùng toàn bộ khoảng nhận được." : ""),
-                });
+                }, admission.Eviction);
             }
             SetStatus(captured.Status);
         });
@@ -774,7 +795,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         if (!IsCapturing || frame.CaptureCompleted - _lastHardwareSample < Stopwatch.Frequency * (long)_hardwareStride) { return; }
         CompactSamples(_hardwareSamples, GamingCapture.MaximumCaptureSeconds + 2, ref _hardwareStride);
         var (point, _, _) = MainViewModel.ProjectGamingHardware(frame, intelUhd);
-        point = AttributeGameGpu(point, counters, frame, Target);
+        point = AttributeGameGpu(point, counters, frame, Target, intelUhd);
         var processAlias = counters is not null && Target is { } target
             ? Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(counters.SessionId, target.ProcessId, target.StartTicks) : null;
         var processRow = counters?.Readings.FirstOrDefault(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu && r.Alias == processAlias);
@@ -811,7 +832,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     }
 
     internal static GamingHardwarePoint AttributeGameGpu(GamingHardwarePoint point,
-        Nexalyt.Contracts.PerformanceCounterSnapshot? counters, Nexalyt.Modules.Telemetry.HistoryFrame frame, GamingTarget? target)
+        Nexalyt.Contracts.PerformanceCounterSnapshot? counters, Nexalyt.Modules.Telemetry.HistoryFrame frame, GamingTarget? target,
+        IReadOnlyList<Nexalyt.Contracts.MetricObservation>? sharedIntelGpu = null)
     {
         var name = ResolveGameGpu(counters, frame, target);
         var cleared = point with { GameGpuName = name, Gpu = null, GpuTemperature = null, GpuPower = null,
@@ -827,6 +849,17 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         double? Value(Nexalyt.Contracts.PerformanceCounterKind kind) => counters.Readings.Where(r => r.Kind == kind &&
             (r.Alias == alias || adapter.AdapterLuid is { } luid && r.AdapterLuid == luid) &&
             r.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured).Select(r => r.Measurement.Value).ToArray() is { Length: 1 } values ? values[0] : null;
+        double? IntelValue(string metric, string unit)
+        {
+            if (sharedIntelGpu is null || frame.Observations[0].TimestampFrequency != Stopwatch.Frequency || adapter.AdapterLuid is not { } luid) { return null; }
+            var device = "intel-igpu-" + luid.ToString("X16", System.Globalization.CultureInfo.InvariantCulture);
+            var values = sharedIntelGpu.Where(p => p.ProviderId == Nexalyt.Modules.Telemetry.CollectorProfile.IntelUhdProviderId &&
+                p.DeviceAlias == device && p.TimestampFrequency == Stopwatch.Frequency &&
+                frame.CaptureCompleted - p.CaptureCompleted is >= 0 and var age && age <= Stopwatch.Frequency * 1.5 &&
+                p.Capability.MetricId == metric && p.Capability.Unit == unit && p.Measurement.Unit == unit &&
+                p.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured).Select(p => p.Measurement.Value).ToArray();
+            return values is [var value] ? value : null;
+        }
         return cleared with
         {
             GpuIdentityVerified = true, GpuSource = "Windows · " + name, GpuAdapterKey = counters.SessionId.ToString("N") + "/" + alias,
@@ -834,9 +867,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Gpu = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuEngineLoad),
             VramUsed = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterDedicatedBytes) / 1073741824d,
             VramTotal = Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuDedicatedCapacity) / 1073741824d,
-            GpuTemperature = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaNvapiCoreTemperature) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature),
-            GpuPower = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaPower),
-            GpuClockMhz = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaCoreClock),
+            GpuTemperature = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaNvapiCoreTemperature) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature) ?? IntelValue("gpu.intel.temperature", "°C"),
+            GpuPower = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaPower) ?? IntelValue("gpu.intel.power", "W"),
+            GpuClockMhz = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaCoreClock) ?? IntelValue("gpu.intel.clock", "MHz"),
         };
     }
 
@@ -949,7 +982,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Notify(nameof(GameGpuLabel));
             UpdateCaptureTime();
             Notify(nameof(CanOperate)); Notify(nameof(CanSaveSession)); Notify(nameof(CanOpenSelectedTrace)); Notify(nameof(CanChooseAnalysisRange));
-            Notify(nameof(CanStart)); Notify(nameof(CanTryWithPermission));
+            Notify(nameof(CanStart)); Notify(nameof(CanTryWithPermission)); Notify(nameof(CanChooseComparisonRange));
             Notify(nameof(CanStop));
         }
     }
@@ -975,9 +1008,11 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         return new(streams[0].Stream.Application, source, trace, streams, hardware, DateTimeOffset.Now);
     }
 
-    private void Publish(GamingSessionView session)
+    private bool Publish(GamingSessionView session, GamingSessionView? approvedEviction = null)
     {
-        if (_closing) { return; }
+        if (_closing) { return false; }
+        if (Sessions.Count >= RetainedSessions && Sessions[^1] is { } oldest && !HasSavedCopy(oldest) && !ReferenceEquals(oldest, approvedEviction))
+        { SetStatus("Giữ nguyên phiên chưa lưu; chưa có xác nhận loại phiên khỏi RAM."); return false; }
         var previous = Session;
         Sessions.Insert(0, session);
         Session = session;
@@ -989,6 +1024,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         }
         NotifySessionChoices();
         SetStatus(session.SavedPath is null ? "Đã mở phiên · lưu tạm trong RAM." : "Đã mở phiên đã lưu · " + Path.GetFileName(session.SavedPath));
+        return true;
     }
 
     private static GamingStreamView? ChooseStream(GamingSessionView? session, string? application = null, bool matchingOnly = false)
