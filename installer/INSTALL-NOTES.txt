@@ -1,4 +1,4 @@
-Nexalyt 1.0.0 — Windows x64
+Nexalyt 1.0.1 — Windows x64
 
 The installer includes the pinned .NET runtime, UI, isolated Windows worker, portable sensor helper and reviewed Gaming capture helper. No machine-wide .NET installation or internet connection is needed to run the installed application. The selected Hardware monitoring component prepares the official signed PawnIO2.2.0 driver during Setup; review that component before installing, and clear it if you do not allow driver preparation. Compatible newer installations are retained. Nexalyt automatically requests the separate sensor helper at launch; Windows can ask for UAC. The main app remains a normal-user process. No separate sensor-enable button is required. Unsupported/unreported sensors remain unavailable. Setup does not weaken Windows security, apply tweaks or servicing, uninstall shared drivers or restart automatically.
 
@@ -13,6 +13,8 @@ Supported release target: Microsoft-supported Windows 11 x64 releases. The curre
 The normal product uses software rendering due to a known memory-guard stop on the experimental hardware-render path of the qualified laptop. Economy mode reduces presentation work without altering sample timestamps or benchmark calculations. Guard thresholds remain unchanged.
 
 Optional advanced Intel modules remain restricted to their reviewed prerequisites and qualified topology. The automatic portable CPU/GPU/memory sources use the consented Hardware monitoring component described above; unsupported or unreported channels stay N/A. Raw-disk SMART polling from that helper is disabled. Windows storage queries remain available where supported. Do not disable Windows protection or allow protected-sector access to obtain extra readings.
+
+Hardware tests are optional and on-demand. High-load CPU/RAM/GPU/VRAM tests require explicit confirmation and fresh compatible thermal readings. Direct storage benchmarking currently requires a mapped NVMe temperature source; SATA/HDD and devices without that source are not admitted to this benchmark. Passing a short test does not certify complete stability. No stress test starts when opening Nexalyt, changing tabs or viewing a report.
 
 Updates: the app checks for official Stable releases after startup, at most once per 12 hours and outside active benchmark/maintenance work. A new-version action opens About and the official download page. You can disable automatic checking in Settings or check manually in About. Close Nexalyt before running the newer installer. No update is downloaded or installed automatically. An unavailable/unpublished release channel is disclosed rather than reported as up-to-date.
 

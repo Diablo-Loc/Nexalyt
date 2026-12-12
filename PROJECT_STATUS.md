@@ -1,5 +1,22 @@
 # Nexalyt — current progress
 
+## 1.0.1 integrated release preparation · 12/12/2026
+
+Owner requests an app-wide portability/release audit,fixes,installer,Git push
+and release setup. Target1.0.1/file1.0.1.48;1.0.0 public assets remain immutable.
+Reviewed source for personal account/path/model assumptions,source fallback,
+on-demand workloads,helper trust,installer inventory and privacy. Fixed Stable
+developer-trial admission,exact Intel SKU matching and implicit C:workload target.
+Kept model-specific low-level sensor and thermal guards; no generic sensor promise,
+new collector/native binding,dependency or real Windows mutation. Notices now
+reflect already-public source without changing reserved source licensing.
+
+Release guide: [RELEASE-1.0.1.md](docs/RELEASE-1.0.1.md). Evidence and exact gate/
+installer/push/draft results are recorded under artifacts/release-1.0.1-review.
+This is preparation for a reviewable Draft release,not a claim of universal or
+independent Commercial qualification. Clean-Windows/second-machine,mixed-DPI,
+long endurance,signing and module-specific deferred checks stay disclosed.
+
 ## Gaming Lab installed UI qualification · 12/12/2026
 
 Installed local rc.47/source ea74708;531/531manifest hashes match before and after

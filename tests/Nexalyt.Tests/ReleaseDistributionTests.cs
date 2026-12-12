@@ -8,6 +8,32 @@ namespace Nexalyt.Tests;
 public sealed class ReleaseDistributionTests
 {
     [TestMethod]
+    public void StableProductRejectsDeveloperTrialsButKeepsNormalProductHelpers()
+    {
+        string[] trial = ["--owned-deep-recovery-trial", "--owned-uninstall-fixture-admin", "--storage-read-c-trial", "--real-gpu-hklm-effect-trial", "--service-maintenance-trial", "--cpu-ram-lab"];
+        foreach (var option in trial)
+        {
+            Assert.IsTrue(App.RejectDeveloperTrial([option, "fixture"], true, "1.0.1"), option);
+            Assert.IsFalse(App.RejectDeveloperTrial([option, "fixture"], true, "1.0.1-rc.47"), "Explicit development qualification remains available in RC source.");
+            Assert.IsFalse(App.RejectDeveloperTrial([option, "fixture"], false, "1.0.1"));
+        }
+        string[] helpers = ["--hardware-diagnostic-worker", "--administration-session", "--install-sensor-component", "--windows-repair-helper", "--uninstall-file-helper", "--overview-live"];
+        foreach (var option in helpers) { Assert.IsFalse(App.RejectDeveloperTrial([option], true, "1.0.1"), option); }
+        Assert.IsFalse(App.RejectDeveloperTrial([], true, "1.0.1"));
+    }
+
+    [TestMethod]
+    public void HardwareTestVolumeUsesChosenDriveOrActualWindowsRootNeverImplicitC()
+    {
+        Assert.IsNull(HardwareDiagnosticsWindow.ResolveVolume(HardwareComponent.Disk, null, @"W:\Windows\System32"));
+        Assert.IsNull(HardwareDiagnosticsWindow.ResolveVolume(HardwareComponent.Disk, @"C:\not-a-root", @"W:\Windows\System32"));
+        Assert.AreEqual(@"D:\", HardwareDiagnosticsWindow.ResolveVolume(HardwareComponent.Disk, @"d:\", @"W:\Windows\System32"));
+        Assert.AreEqual(@"W:\", HardwareDiagnosticsWindow.ResolveVolume(HardwareComponent.Cpu, null, @"W:\Windows\System32"));
+        Assert.IsFalse(App.SupportsIntelCpu("i5-13500HXYZ"));
+        Assert.IsFalse(App.SupportsIntelCpu("AMD Ryzen 9"));
+        Assert.IsTrue(App.SupportsIntelCpu("13th Gen Intel(R) Core(TM) i5-13500HX"));
+    }
+    [TestMethod]
     public void AutomaticUpdateChecksRespectOptOutThrottleAndClockChanges()
     {
         var now = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);

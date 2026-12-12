@@ -99,9 +99,11 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
     {
         if (_cancel is not null || !_model.CanRead) { return; }
         var component = (HardwareComponent)_component.SelectedIndex;
+        var volume = ResolveVolume(component, _volume.SelectedItem as string, Environment.SystemDirectory);
+        if (volume is null) { _status.Text = "Chọn một ổ thử hợp lệ trước khi bắt đầu."; return; }
         var cpuStop = HardwareSafety.CpuStop(_sources.HardwareTelemetryFor(component));
         var plan = new HardwareTestPlan(component, component == HardwareComponent.Disk ? 300 : (int)_duration.SelectedItem, component == HardwareComponent.Disk ? 10 : (int)_load.SelectedItem, component == HardwareComponent.Cpu ? (int)_threads.SelectedItem : 1,
-            component == HardwareComponent.Ram ? (int)_memory.SelectedItem : 16, component == HardwareComponent.Disk ? (int)_disk.SelectedItem : 16, (string?)_volume.SelectedItem ?? "C:\\", 0, _sources.HardwareTelemetryFor(component).GpuLuid)
+            component == HardwareComponent.Ram ? (int)_memory.SelectedItem : 16, component == HardwareComponent.Disk ? (int)_disk.SelectedItem : 16, volume, 0, _sources.HardwareTelemetryFor(component).GpuLuid)
         { CpuStopC = cpuStop, ComputeStress = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 0, VramMiB = component == HardwareComponent.Gpu && _gpuMode.SelectedIndex == 1 ? (int)_vram.SelectedItem : 0,
           StorageBenchmark = component == HardwareComponent.Disk && _benchmark.IsChecked == true, StorageDisk = component == HardwareComponent.Disk ? _sources.HardwareStorageDisk : null };
         var refusal = HardwareSafety.Check(plan, _sources.HardwareTelemetryFor(component), DateTimeOffset.UtcNow, false);
@@ -120,6 +122,11 @@ internal sealed class HardwareDiagnosticsWindow : Window, IDisposable
         catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException)
         { _status.Text = "Bài thử chưa hoàn tất: " + e.Message + ". Không coi là phần cứng đạt/không đạt khi chưa đủ bằng chứng."; }
         finally { _displayRows.Clear(); foreach (var point in _points) { var row = new PointDisplay(); row.Update(point); _displayRows.Add(row); } _cancel.Dispose(); _cancel = null; _start.IsEnabled = true; _stop.IsEnabled = false; options.IsEnabled = true; if (_closeRequested) { Close(); } }
+    }
+    internal static string? ResolveVolume(HardwareComponent component, string? selected, string systemDirectory)
+    {
+        var root = component == HardwareComponent.Disk ? selected : Path.GetPathRoot(systemDirectory);
+        return root is { Length: 3 } && char.IsAsciiLetter(root[0]) && root[1..] == ":\\" ? char.ToUpperInvariant(root[0]) + ":\\" : null;
     }
     // Keep one live row/canvas while loading. A growing/recreated visual tree
     // makes automation clients repeatedly enumerate every peer under CPU load.

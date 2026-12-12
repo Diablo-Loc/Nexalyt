@@ -13,6 +13,10 @@ public partial class App : Application
         // Setup/uninstall detect a live UI or authenticated servicing helper; never force-close it.
         var installLease = new Mutex(false, @"Global\Nexalyt.Install.Active");
         Exit += (_, _) => installLease.Dispose();
+        // Published builds must not expose developer qualification commands. Real
+        // product helpers below retain their authenticated, consented workflows.
+        if (RejectDeveloperTrial(e.Args, DevelopmentLab.IsProductBuild, ReleaseDistribution.CurrentVersion))
+        { Shutdown(2); return; }
         if (e.Args.Length > 0 && e.Args[0] == "--hardware-diagnostic-worker")
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -297,7 +301,14 @@ public partial class App : Application
     // The installed elevated helpers are qualified for these targets. Missing inventory must
     // leave standard monitoring active and must not trigger a speculative UAC prompt.
     internal static bool SupportsIntelCpu(string? model) =>
-        model?.Contains("i5-13500HX", StringComparison.OrdinalIgnoreCase) == true;
+        model is not null && System.Text.RegularExpressions.Regex.IsMatch(model, @"\bi5-13500HX\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+            TimeSpan.FromMilliseconds(50));
+
+    internal static bool RejectDeveloperTrial(string[] args, bool product, string version) =>
+        product && ReleaseDistribution.ParseVersion(version) is { Rc: null } && args.Length > 0 &&
+        (args[0].EndsWith("-trial", StringComparison.Ordinal) || args[0].EndsWith("-trial-admin", StringComparison.Ordinal) ||
+         args[0].StartsWith("--owned-", StringComparison.Ordinal) || args[0] == "--cpu-ram-lab");
 
     internal static bool SupportsAcerDimm(string? board) =>
         board?.Contains("Compass_RTX", StringComparison.OrdinalIgnoreCase) == true;
