@@ -1,4 +1,4 @@
-param([string]$Adapter, [int]$ParentId, [long]$ParentTicks, [long]$ParentHandle, [switch]$RejectAttach)
+param([string]$Adapter, [int]$ParentId, [long]$ParentTicks, [long]$ParentHandle, [switch]$RejectAttach, [string]$GeometryEventPrefix)
 $ErrorActionPreference = 'Stop'
 . $Adapter
 $sync = [hashtable]::Synchronized(@{})
@@ -25,39 +25,74 @@ Initialize-NexalytEmbedding
 if ($sync.FixtureSelectedTab -ne 'WPFTab6BT' -or $sync.Form.Resources['MainBackgroundColor'].Color.ToString() -ne '#FF132237') {
     throw 'Selected section or Nexalyt appearance was not applied.'
 }
+$advance = [Threading.EventWaitHandle]::OpenExisting("$GeometryEventPrefix.Advance")
+$settled = [Threading.EventWaitHandle]::OpenExisting("$GeometryEventPrefix.Settled")
+$state = @{ Stage = 0; Waiting = $true; Width = 0; Height = 0; Last = 'waiting for parent'; Pass = $false; Error = $null }
+$clock = [Diagnostics.Stopwatch]::StartNew()
 $check = [Windows.Threading.DispatcherTimer]::new()
-$check.Interval = [TimeSpan]::FromMilliseconds(1100)
-$drift = [Windows.Threading.DispatcherTimer]::new()
-$drift.Interval = [TimeSpan]::FromMilliseconds(400)
-$drift.Add_Tick({
-    $drift.Stop()
-    $rect = [Nexalyt.WinUtilWindow+Rect]::new()
-    if (-not [Nexalyt.WinUtilWindow]::GetClientRect([IntPtr]$ParentHandle,[ref]$rect)) { throw 'Fixture parent disappeared.' }
-    # Inject only a position drift: size remains unchanged, as in the reported regression.
-    if (-not [Nexalyt.WinUtilWindow]::MoveWindow($sync.NexalytChildHandle,121,87,$rect.Right,$rect.Bottom,$false)) { throw 'Cannot inject owned fixture drift.' }
-})
-$drift.Start()
+$check.Interval = [TimeSpan]::FromMilliseconds(50)
 $check.Add_Tick({
-    $check.Stop()
     try {
+        if ($clock.Elapsed.TotalSeconds -ge 12) { throw "Geometry timed out at stage $($state.Stage): $($state.Last)" }
+        if ($state.Waiting) {
+            if (-not $advance.WaitOne(0)) { return }
+            $state.Waiting = $false
+        }
+        $child = $sync.NexalytChildHandle
+        $parent = [IntPtr]$ParentHandle
+        if ([Nexalyt.WinUtilWindow]::GetParent($child) -ne $parent) { throw 'Owned fixture lost its embedding parent.' }
+        if (-not [Nexalyt.WinUtilWindow]::SameDpi($child,$parent)) { throw 'Owned fixture DPI context differs from its parent.' }
         $rect = [Nexalyt.WinUtilWindow+Rect]::new()
         $parentRect = [Nexalyt.WinUtilWindow+Rect]::new()
-        $valid = [Nexalyt.WinUtilWindow]::GetParent($sync.NexalytChildHandle) -eq [IntPtr]$ParentHandle
-        $valid = $valid -and [Nexalyt.WinUtilWindow]::GetClientRect($sync.NexalytChildHandle, [ref]$rect)
-        $valid = $valid -and [Nexalyt.WinUtilWindow]::GetClientRect([IntPtr]$ParentHandle, [ref]$parentRect)
-        $valid = $valid -and $rect.Right -eq $parentRect.Right -and $rect.Bottom -eq $parentRect.Bottom
-        $bounds = [Nexalyt.WinUtilWindow]::BoundsInParent($sync.NexalytChildHandle,[IntPtr]$ParentHandle,[uint32]$ParentId)
-        $valid = $valid -and $bounds.Left -eq 0 -and $bounds.Top -eq 0 -and $bounds.Right -eq $parentRect.Right -and $bounds.Bottom -eq $parentRect.Bottom
-        $valid = $valid -and [Nexalyt.WinUtilWindow]::SameDpi($sync.NexalytChildHandle,[IntPtr]$ParentHandle)
-        $source = [Windows.Interop.HwndSource]::FromHwnd($sync.NexalytChildHandle)
+        if (-not [Nexalyt.WinUtilWindow]::GetClientRect($child,[ref]$rect) -or
+            -not [Nexalyt.WinUtilWindow]::GetClientRect($parent,[ref]$parentRect)) { throw 'Owned fixture window disappeared.' }
+        $bounds = [Nexalyt.WinUtilWindow]::BoundsInParent($child,$parent,[uint32]$ParentId)
+        $source = [Windows.Interop.HwndSource]::FromHwnd($child)
         $dip = $source.CompositionTarget.TransformFromDevice.Transform([Windows.Vector]::new($parentRect.Right,$parentRect.Bottom))
-        $valid = $valid -and [Math]::Abs($sync.Form.ActualWidth - $dip.X) -lt 1 -and [Math]::Abs($sync.Form.ActualHeight - $dip.Y) -lt 1
-        $sync.FixtureValid = $valid
-    } finally { $sync.Form.Close() }
+        $state.Last = "parent=$($parentRect.Right)x$($parentRect.Bottom) client=$($rect.Right)x$($rect.Bottom) bounds=$($bounds.Left),$($bounds.Top),$($bounds.Right),$($bounds.Bottom) WPF=$($sync.Form.ActualWidth)x$($sync.Form.ActualHeight) expected=$($dip.X)x$($dip.Y)"
+        if ($parentRect.Right -le 0 -or $parentRect.Bottom -le 0) { return }
+        if ($state.Stage -eq 1 -and ($parentRect.Right -le $state.Width -or $parentRect.Bottom -le $state.Height)) { return }
+        if ($state.Stage -eq 2 -and ($parentRect.Right -ge $state.Width -or $parentRect.Bottom -ge $state.Height)) { return }
+        if ($state.Stage -eq 3 -and ($parentRect.Right -ne $state.Width -or $parentRect.Bottom -ne $state.Height)) { throw 'Parent resized during drift recovery.' }
+        if ($rect.Right -ne $parentRect.Right -or $rect.Bottom -ne $parentRect.Bottom -or
+            $bounds.Left -ne 0 -or $bounds.Top -ne 0 -or $bounds.Right -ne $parentRect.Right -or $bounds.Bottom -ne $parentRect.Bottom -or
+            [Math]::Abs($sync.Form.ActualWidth - $dip.X) -ge 1 -or [Math]::Abs($sync.Form.ActualHeight - $dip.Y) -ge 1) { return }
+
+        $state.Width = $parentRect.Right
+        $state.Height = $parentRect.Bottom
+        if ($state.Stage -lt 2) {
+            $state.Stage++
+            $state.Waiting = $true
+            $state.Last = 'waiting for parent resize'
+            [void]$settled.Set()
+            return
+        }
+        if ($state.Stage -eq 2) {
+            # Prove that the owned child actually drifted before observing the adapter recover it.
+            if (-not [Nexalyt.WinUtilWindow]::MoveWindow($child,121,87,$state.Width,$state.Height,$false)) { throw 'Cannot inject owned fixture drift.' }
+            $offset = [Nexalyt.WinUtilWindow]::BoundsInParent($child,$parent,[uint32]$ParentId)
+            if ($offset.Left -ne 121 -or $offset.Top -ne 87 -or
+                ($offset.Right - $offset.Left) -ne $state.Width -or ($offset.Bottom - $offset.Top) -ne $state.Height) { throw 'Owned position-only drift was not observed.' }
+            $state.Stage = 3
+            return
+        }
+        $state.Pass = $true
+    } catch {
+        $state.Error = $_.Exception.Message
+    }
+    $check.Stop()
+    $sync.Form.Close()
 })
-$check.Start()
-# Parent was created without WS_VISIBLE, so this child remains invisible too.
-$sync.Form.ShowDialog() | Out-Null
+try {
+    $check.Start()
+    # Parent was created without WS_VISIBLE, so this child remains invisible too.
+    $sync.Form.ShowDialog() | Out-Null
+} finally {
+    $check.Stop()
+    $advance.Dispose()
+    $settled.Dispose()
+}
+# Keep the fixture alive briefly so the parent observes close before process exit.
 Start-Sleep -Milliseconds 700
-if (-not $sync.FixtureValid) { throw 'Owned hidden-window geometry failed: origin must be 0,0 and all four edges must match the host.' }
+if (-not $state.Pass) { throw "Owned hidden-window geometry failed: $($state.Error)" }
 Write-Output 'EMBEDDED-FIXTURE-OK'

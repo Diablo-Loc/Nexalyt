@@ -542,6 +542,12 @@ public sealed class WinUtilEmbeddingTests
             StringAssert.Contains(rejectionOutput.GetAwaiter().GetResult(), "REJECTED-BEFORE-SHOW");
         }
         start.ArgumentList.RemoveAt(start.ArgumentList.Count - 1);
+        // Coordinate the owned windows without assuming their dispatcher timers run in lockstep.
+        var eventPrefix = $@"Local\Nexalyt.EmbeddingFixture.{Guid.NewGuid():N}";
+        using var advance = new EventWaitHandle(false, EventResetMode.AutoReset, eventPrefix + ".Advance");
+        using var settled = new EventWaitHandle(false, EventResetMode.AutoReset, eventPrefix + ".Settled");
+        start.ArgumentList.Add("-GeometryEventPrefix");
+        start.ArgumentList.Add(eventPrefix);
         using var child = System.Diagnostics.Process.Start(start)!;
         var output = child.StandardOutput.ReadToEndAsync();
         var error = child.StandardError.ReadToEndAsync();
@@ -552,7 +558,6 @@ public sealed class WinUtilEmbeddingTests
         var attached = false;
         var retained = false;
         var resizeStage = 0;
-        var resizeClock = new System.Diagnostics.Stopwatch();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         timer.Tick += (_, _) =>
         {
@@ -565,12 +570,15 @@ public sealed class WinUtilEmbeddingTests
                 parentWindow.RootVisual = surface;
                 ArrangeSurface();
                 retained = handle == host.Handle && host.ContainsChildFrom(child.Id);
-                resizeClock.Start();
+                advance.Set();
+                return;
             }
-            if (attached && resizeStage == 0 && resizeClock.ElapsedMilliseconds >= 200)
-            { host.Width = 420; host.Height = 260; ArrangeSurface(); resizeStage = 1; }
-            if (attached && resizeStage == 1 && resizeClock.ElapsedMilliseconds >= 500)
-            { host.Width = 180; host.Height = 120; ArrangeSurface(); resizeStage = 2; }
+            if (!attached || resizeStage == 2 || !settled.WaitOne(0)) { return; }
+            host.Width = resizeStage == 0 ? 420 : 180;
+            host.Height = resizeStage == 0 ? 260 : 120;
+            ArrangeSurface();
+            resizeStage++;
+            advance.Set();
         };
         timer.Start();
         try { ProductExperienceTests.PumpFixtureTask(observed.WaitAsync(TimeSpan.FromSeconds(25)), TimeSpan.FromSeconds(26)); }
