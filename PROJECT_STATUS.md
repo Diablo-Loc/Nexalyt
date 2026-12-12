@@ -1,5 +1,17 @@
 # Nexalyt — current progress
 
+## Gaming Lab audit · 12/12/2026
+
+Owner accepted the bounded Diagnostics handover and its deferred checks, then
+requested a Gaming Lab functionality audit before any UI implementation. Readonly
+source/fixture audit complete:49/49existing tests pass, but owned offline probes
+reproduce valid-trace save rejection from floating-point bucket bounds, inconsistent
+archive acceptance and unsaved RAM-session eviction. No actual capture/Google/
+Windows changes; installed rc.47/source b848c45 unchanged. Gaming Lab is not newly
+closed. [Findings GL-01–08 and proposed order](docs/GAMING-LAB-AUDIT.md).
+UI alternatives are mockups only; await owner selection before XAML changes.
+
+
 Diagnostics follow-up · 12/12/2026: recommend closing the current correction batch
 and moving to another area. Keep DX-F01–08 open with prerequisites, evidence and
 acceptance criteria in [the follow-up register](docs/DIAGNOSTICS-DEPTH.md#theo-dõi-sau-bàn-giao-diagnostics).
