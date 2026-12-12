@@ -53,6 +53,9 @@ internal static class SystemSensorLibraries
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
                 WorkingDirectory = Environment.SystemDirectory,
             };
+            // A GUI launched by PowerShell7 can inherit incompatible module paths.
+            // Constrain only this child to the existing Windows inbox modules.
+            start.Environment["PSModulePath"] = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "Modules");
             foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(Script)) })
             { start.ArgumentList.Add(argument); }
             using var process = Process.Start(start) ?? throw new IOException("SensorSignatureCheckUnavailable");

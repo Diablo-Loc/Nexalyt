@@ -560,3 +560,21 @@ full virtualized table published after worker exit. Numeric cells remain accessi
 no UIA disable,global client disconnect or Resource Guard exception. Rendering redraws
 geometry without adding/removing framework children. No new engine/native call/source.
 Focused22/22/build clean after this presentation fix. Actual final verification pending.
+
+
+### CPU100 actual pass and source startup correction
+
+Installed0291273 actual20threadCPU100percent completed30.017s/32s total,
+14,503,403,520uintvalues,0errors,peak92C,mean source load95.6percent; child lifetime
+CPU89.7percent, sampledpeakprivate25.7MiB. Live stayed active with ordinary2percent
+Resource Guard unchanged. Stable live row/drawing tree fixes the reproducible
+UIAutomation enumeration overhead. UI CPU sampler mean0.2856percent including
+setup/readback,not an idle/endurance measure. Report:Nexalyt-rc47-stable-cpu-20261211.nxdiag.
+
+GPU/NVMe were absent from this PowerShell-launched UI because signature-checker
+child inherited PowerShell7 module paths. Reproduced readonly process comparison:
+inherited child exits0butreturns0library keys; exact Windows inbox module path
+returns4signedlibrary keys. Fix constrains only signature-check child PSModulePath;
+no global environment,Windows setting,library,trust,publisher or missing-source
+fallback changes. No GPU/disk load ran without qualified sources. Corrected startup
+still requires actual installed follow-up. Preserve failed-source evidence.
