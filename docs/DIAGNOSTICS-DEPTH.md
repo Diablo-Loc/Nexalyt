@@ -679,3 +679,30 @@ processes and0workload directories. Actual high-load reports retain their exact
 source revisions above; this final commit only corrects report presentation/state
 and records qualification, not workload or collector algorithms. No additional
 high-load trial claimed for this presentation-only follow-up.
+
+
+## Theo dõi sau bàn giao Diagnostics
+
+Ghi ngày 12/12/2026. Kết luận kỹ thuật: đề xuất chốt đợt sửa hiện tại và chuyển
+sang phần khác; giữ rc.47 làm mốc so sánh đã có bằng chứng. Đây không phải chấp
+thuận phát hành công khai hoặc chứng nhận mọi phần cứng ổn định. Các mục dưới
+đây còn mở, không được đổi thành Đạt chỉ vì bộ kiểm tra tự động đã qua.
+
+| Mã / ưu tiên | Loại giới hạn | Khi nào kiểm tra tiếp | Điều kiện đạt / bằng chứng cần giữ |
+| --- | --- | --- | --- |
+| DX-F01 / P1 | Chưa kiểm chứng LatencyMon cùng khoảng đo | Khi cần xác minh lại DPC/ISR hoặc thay collector/cách tính | Ghi chính xác khoảng giao nhau, cùng tải và cấu hình; đối chiếu định nghĩa, ISR50/67, event mất và mapping. Dùng WPA trên cùng ETL làm đối chứng; giải thích sai lệch, không chỉnh số cho khớp. |
+| DX-F02 / P1 | Chưa đủ bằng chứng chạy dài và chi phí khi không dùng | Khi tối ưu hiệu năng, sửa engine/collector hoặc thấy Live ngắt/tăng tài nguyên | Đo CPU/private/handles/GPU/I/O trước–trong–sau, mở tab/xem báo cáo không khởi tạo workload; tải riêng từng thành phần trong phạm vi được duyệt; guard không bị nới, tài nguyên phiên được giải phóng. Bài ngắn không chứng minh không rò rỉ dài hạn. |
+| DX-F03 / P1 | Chưa kiểm chứng đóng toàn app trong mọi bài tải | Khi đổi lifecycle/watchdog hoặc có lỗi đóng/dừng | Kiểm tra Stop, đóng cửa sổ thử và đóng toàn app khi từng thành phần đang chạy; xác nhận exit của đúng child, drain/cleanup và tệp thử; phân biệt thoát bình thường với forced/inconclusive. Không kill app khác. |
+| DX-F04 / P2 | Thiếu điều kiện giám sát VRAM | Khi có cảm biến nhiệt bộ nhớ mới, đúng GPU/LUID và đủ ngân sách | Chỉ chạy khi guard cho phép và tải đã được xác nhận; kiểm chứng vùng đã cấp phát và cleanup. Nhiệt GPU core không thay nhiệt VRAM; chưa đủ nguồn thì tiếp tục từ chối tải. |
+| DX-F05 / P2 | Giới hạn engine CPU/GPU/RAM và nguồn throttling | Khi cần mở rộng bài thử hoặc có phần cứng khác để kiểm chứng | CPU hiện không là AVX torture; GPU là integer compute/readback, không FP32/raster/RT; RAM là vùng user memory, không toàn RAM/boot/ECC. Chỉ xác nhận throttling khi có cờ nguồn phù hợp. Mở rộng engine phải có bài thử cụ thể và đánh giá an toàn riêng. |
+| DX-F06 / P2 | Giới hạn storage 2GiB/QD1, cache và SATA/HDD | Khi cần benchmark dài/steady-state hoặc hỗ trợ loại ổ khác | Ghi rõ lượng dữ liệu, cache/đường I/O, QD và nhiệt đúng ổ. Chỉ dùng tệp thử mới, không raw write/ghi đè dữ liệu; không coi số hiện tại là kiểm tra toàn bề mặt hay tuổi thọ ổ. Thiếu nhiệt phù hợp thì không ép tải cao. |
+| DX-F07 / P2 | Chưa kiểm chứng DPI thật khác nhau và nhiều cấu hình | Khi có màn hình/DPI hoặc máy khác phù hợp | Kiểm tra chuyển màn hình, thu nhỏ, bảng dài, biểu đồ và hộp thoại; không đổi DPI Windows chỉ để đánh dấu đạt. Ghi riêng kết quả fixture và kiểm tra thật. |
+| DX-F08 / P2 | Phạm vi dump, integrity và Gemini còn giới hạn | Khi người dùng cần điều tra ca thật hoặc duyệt thử nguồn tương ứng | Dump hiện đọc metadata/import WinDbg text, không debugger đầy đủ; không gây BSOD để thử. DISM/SFC chỉ xác minh theo yêu cầu, không tự sửa. Gemini chỉ gửi khi có đồng ý, kiểm tra nội dung được chia sẻ và câu trả lời dựa bằng chứng; chưa gửi Google không được gọi là đã kiểm chứng phản hồi thật. |
+
+Ưu tiên quay lại DX-F01–03 khi có thay đổi liên quan hoặc lỗi tái hiện; các mục
+còn lại làm khi có đúng nguồn, thiết bị và nhu cầu. Không cần lặp lại các smoke
+test đã đạt để kéo dài nhánh. Giữ báo cáo gốc, phiên bản engine, điều kiện đo và
+trạng thái nguồn; so trước/sau cùng điều kiện, không so ngang phiên bản khác.
+Bất kỳ lỗi mới tái hiện về sai dữ liệu, guard, treo hoặc cleanup đều mở lại nhánh
+sửa lỗi; giới hạn khách quan đã công bố không tự trở thành lỗi đã xác nhận.
+Không có lịch tự đo hoặc quyền chạy tải mới được tạo bởi danh sách này.

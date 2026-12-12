@@ -1,5 +1,12 @@
 # Nexalyt status
 
+Diagnostics follow-up · 12/12/2026: recommend closing the current correction batch
+and moving to another area. Keep DX-F01–08 open with prerequisites, evidence and
+acceptance criteria in [the follow-up register](DIAGNOSTICS-DEPTH.md#theo-dõi-sau-bàn-giao-diagnostics).
+Installed rc.47/source b848c45 remains unchanged. This is a technical handover
+recommendation, not universal qualification or public release acceptance.
+
+
 ## Chẩn đoán Windows · integrated rc.47 handover · 12/12/2026
 
 The CPU Live interruption, weak GPU compute load and incorrectly dispatched storage
