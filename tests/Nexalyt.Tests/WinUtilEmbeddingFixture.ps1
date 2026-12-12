@@ -92,7 +92,14 @@ try {
     $advance.Dispose()
     $settled.Dispose()
 }
-# Keep the fixture alive briefly so the parent observes close before process exit.
-Start-Sleep -Milliseconds 700
 if (-not $state.Pass) { throw "Owned hidden-window geometry failed: $($state.Error)" }
+# Synchronize with the real observer even when the parent dispatcher runs late.
+$closed = [Threading.EventWaitHandle]::OpenExisting("$GeometryEventPrefix.Closed")
+try {
+    $observedDrain = [Threading.EventWaitHandle]::OpenExisting("$GeometryEventPrefix.ObservedDrain")
+    try {
+        $null = $closed.Set()
+        if (-not $observedDrain.WaitOne(5000)) { throw 'Parent did not observe remaining work after the owned window closed.' }
+    } finally { $observedDrain.Dispose() }
+} finally { $closed.Dispose() }
 Write-Output 'EMBEDDED-FIXTURE-OK'
