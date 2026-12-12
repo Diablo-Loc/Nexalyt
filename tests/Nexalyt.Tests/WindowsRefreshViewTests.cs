@@ -10,6 +10,47 @@ namespace Nexalyt.Tests;
 [DoNotParallelize] // WPF resource packages and the UI language singleton are shared across fixture dispatchers.
 public sealed class WindowsRefreshViewTests
 {
+    [STATestMethod]
+    public void BundleScopeFitsBothLanguagesAndKeepsDestructiveChoicesOff()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var before = UiText.Instance.Language;
+        try
+        {
+            foreach (var language in Languages)
+            {
+                UiText.SetLanguage(language);
+                var view = new WindowsRefreshView(() => null, (_, _) => throw new AssertFailedException());
+                view.Model.ConfigureBundle((_, _, _, _) => throw new AssertFailedException());
+                view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                foreach (var size in RefreshViewports)
+                {
+                    view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                    view.DetailsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.DetailsPlanButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.UpdateLayout();
+                    Assert.IsTrue(view.TempChoice.IsChecked == true && view.NetworkChoice.IsChecked == true);
+                    Assert.IsTrue(view.AllTempChoice.IsChecked == false && view.BinChoice.IsChecked == false && view.RecentChoice.IsChecked == false);
+                    Assert.IsTrue(view.IpChoice.IsChecked == false && view.WinsockChoice.IsChecked == false && view.GroupPolicyChoice.IsChecked == false);
+                    Assert.IsTrue(view.IpChoice.ActualHeight > 0);
+                    view.PlanBack.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.CloseDetailsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.UpdateLayout();
+                    foreach (var name in MaintenanceControlNames)
+                    {
+                        var element = (FrameworkElement)view.FindName(name);
+                        var bounds = element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+                        Assert.IsTrue(bounds.Left >= -.5 && bounds.Top >= -.5 && bounds.Right <= size.Width + .5 && bounds.Bottom <= size.Height + .5,
+                            $"{language} bundle {name} at {size}: {bounds}");
+                    }
+                }
+                view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+                view.Model.Dispose();
+            }
+        }
+        finally { UiText.SetLanguage(before); }
+    }
+
     [TestMethod]
     public async Task RefreshFailureClearsPendingAdministratorMessage()
     {

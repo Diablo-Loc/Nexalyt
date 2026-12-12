@@ -7,15 +7,25 @@ namespace Nexalyt.Desktop;
 internal static class CleanupSources
 {
     internal const string ConfiguredTemp = "TEMP được cấu hình";
+    internal const string RecentLinks = "Windows Recent · shortcuts";
     internal const string CrashDumps = "Bản kết xuất lỗi cũ";
-    internal static bool IsGroup(string group) => group is ConfiguredTemp or CrashDumps || BrowserCleanupSources.IsGroup(group);
+    internal static bool IsGroup(string group) => group is ConfiguredTemp or CrashDumps or RecentLinks || BrowserCleanupSources.IsGroup(group);
     internal static string Root(string group) => group switch
     {
+        RecentLinks => RecentRoot(),
         ConfiguredTemp => ConfiguredTempRoot(),
         CrashDumps => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps"),
         _ when BrowserCleanupSources.IsGroup(group) => BrowserCleanupSources.Root(group),
         _ => throw new IOException("CleanupSourceNotAllowed")
     };
+    private static string RecentRoot()
+    {
+        var account = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var recent = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
+        if (!Path.IsPathFullyQualified(account) || !string.Equals(recent, Path.Combine(account, "Microsoft", "Windows", "Recent"), StringComparison.OrdinalIgnoreCase))
+        { throw new IOException("RecentRootUnverified"); }
+        return recent;
+    }
     // Path.GetTempPath may prefer TMP. Manual cleanup must honor the user's %TEMP%.
     internal static string ManualTempPath() => Environment.GetEnvironmentVariable("TEMP") is { Length: > 0 } value
         ? value : Path.GetTempPath();
@@ -117,6 +127,11 @@ internal static class CleanupSources
     internal static string Eligibility(string group, string relative, DateTimeOffset modified, DateTimeOffset now)
     {
         if (BrowserCleanupSources.IsGroup(group)) { return BrowserCleanupSources.Eligibility(group, relative, modified, now); }
+        if (group == RecentLinks)
+        {
+            return CleanerFileAccess.Component(relative) && relative.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
+                ? "Có thể xem trước · lối tắt Recent" : "Giữ tệp gốc và Jump List";
+        }
         if (group == ConfiguredTemp) { return "Có thể xem trước · TEMP được cấu hình, mọi loại tệp"; }
         if (group == CrashDumps)
         {

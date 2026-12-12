@@ -6,6 +6,146 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class WindowsRefreshMaintenanceTests
 {
+    private static RefreshResult VerifiedCore() => new(Guid.NewGuid(), "Completed", false, false,
+        Enumerable.Range(0, 4).Select(i => new RefreshProgress(i, "Completed", "")).ToArray())
+        { Maintenance = new("NotNeeded", "No cleanup recommended", false) };
+
+    [TestMethod]
+    public async Task PreflightRestartDoesNotConsumeTheNextFullRun()
+    {
+        var blocked = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), _ => throw new AssertFailedException(),
+            _ => { }, new Updates(), () => true, () => new(true, false), false, default);
+        var calls = 0;
+        using var model = new WindowsRefreshViewModel(() => null, (_, _) => { calls++; return Task.FromResult(VerifiedCore()); },
+            (_, _) => throw new AssertFailedException("Must not be verification only"));
+        model.AcceptLatest(blocked);
+        Assert.IsTrue(model.CanChoosePlan);
+        await model.RunAsync();
+        Assert.AreEqual(1, calls);
+    }
+
+    [TestMethod]
+    public async Task BundleDefaultsHaveNoPrivateHistoryOrNetworkResetAndAreConsumed()
+    {
+        var runs = new List<RefreshOptions>();
+        using var model = new WindowsRefreshViewModel(() => null, (_, _) => throw new AssertFailedException());
+        model.ConfigureBundle((plan, options, updates, _) =>
+        {
+            runs.Add(options);
+            Assert.IsTrue(plan.Network);
+            updates.Report(new(1, "Running", "", WindowsRepairTask.ScanHealth) { ToolPercent = 53.4 });
+            Assert.AreEqual(53.4, model.ToolPercent);
+            Assert.AreEqual("DISM /ScanHealth", model.ActiveTool);
+            return Task.FromResult(VerifiedCore());
+        });
+        model.AllTemp = true; model.Bin = true; model.Winsock = true; model.Recent = true;
+        await model.RunAsync();
+        Assert.IsTrue(runs[0] is { AllTemp: true, Winsock: true, Bin: true, Recent: true });
+        Assert.IsNull(model.ToolPercent);
+        await model.RunAsync();
+        Assert.AreEqual(new RefreshOptions(), runs[1]);
+        CollectionAssert.AreEqual(new[] { RefreshAction.Account, RefreshAction.SystemTemp }, runs[1].Actions().ToArray());
+        Assert.IsFalse(runs[1].AllTemp);
+        Assert.AreEqual(57.2, WindowsRefresh.ReportedPercent("12% ... [=== 57,2% ]"));
+        Assert.IsNull(WindowsRefresh.ReportedPercent("101%"));
+        Assert.IsNull(WindowsRefresh.ReportedPercent("No progress"));
+    }
+
+    [TestMethod]
+    public async Task LocalPhaseStopsOnCancellationAndNeverRunsForUnverifiedOrReadOnlyWindows()
+    {
+        var core = VerifiedCore();
+        var options = new RefreshOptions(Bin: true, Ip: true);
+        foreach (var blocked in new[] { core with { State = "Failed" }, core with { RestartRequired = true },
+            core with { State = "Partial" }, core with { VerificationOnly = true }, core with { Maintenance = null } })
+        {
+            Assert.AreSame(blocked, await RefreshBatch.FinishAsync(blocked, options, _ => throw new AssertFailedException(), new Updates(), default));
+        }
+        using var stop = new CancellationTokenSource();
+        var calls = 0;
+        var result = await RefreshBatch.FinishAsync(core, options, action =>
+        {
+            calls++; stop.Cancel();
+            return Task.FromResult(new RefreshEffect(action, "Completed", 3, 16));
+        }, new Updates(), stop.Token);
+        Assert.AreEqual(1, calls);
+        Assert.AreEqual("Partial", result.State);
+        Assert.IsTrue(result.Batch!.Results.Skip(1).All(r => r.State == "Skipped"));
+    }
+
+    [TestMethod]
+    public async Task OwnedBatchDeletesOnlyOlderEligibleTempUnlessExplicitlyExpandedAndRecentKeepsOriginals()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            Task<RefreshEffect> Sweep(bool all, bool recent = false)
+            {
+                var group = new CleanupGroup(CleanupKind.UserTemp, "owned", "", "", () => false);
+                group.ScanCursors.Add(new(recent ? CleanupSources.RecentLinks : SafeCleaner.ManualTempGroup, root, true));
+                return MaintenanceViewModel.ProcessRefreshFilesAsync(recent ? RefreshAction.Recent : RefreshAction.Account,
+                    group, all, false, new Updates(), _ => root, ledger, default);
+            }
+            var folder = Directory.CreateDirectory(Path.Combine(root, "nested")).FullName;
+            var old = Path.Combine(folder, "old.tmp");
+            var original = Path.Combine(root, "source.txt");
+            var link = Path.Combine(root, "shortcut.lnk");
+            File.WriteAllText(old, "owned"); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-9));
+            File.WriteAllText(original, "keep"); File.WriteAllText(link, "fake shortcut");
+            File.WriteAllText(Path.Combine(folder, "sub.lnk"), "keep nested");
+            var first = await Sweep(false);
+            Assert.AreEqual(1L, first.Deleted, first.Describe());
+            Assert.IsFalse(File.Exists(old));
+            Assert.IsTrue(File.Exists(original) && File.Exists(link));
+            var second = await Sweep(false, true);
+            Assert.AreEqual(1L, second.Deleted, second.Describe());
+            Assert.IsFalse(File.Exists(link));
+            Assert.IsTrue(File.Exists(original) && File.Exists(Path.Combine(folder, "sub.lnk")));
+            using var held = File.Open(original, FileMode.Open, FileAccess.Read, FileShare.None);
+            var expanded = await Sweep(true);
+            Assert.IsTrue(File.Exists(original) && !Directory.Exists(folder), expanded.Describe());
+            Assert.IsTrue(expanded.Held >= 1);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+
+    [TestMethod]
+    public void PairedJournalCannotReportAnInterruptedCleanupAsSuccess()
+    {
+        var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var core = VerifiedCore();
+            var actions = new[] { RefreshAction.Account };
+            Assert.AreSame(core, RefreshBatch.Reopen(ledger, core));
+            RefreshBatch.Record(ledger, core.Operation, actions, null);
+            Assert.AreEqual("Unverified", RefreshBatch.Reopen(ledger, core).State);
+            RefreshBatch.Record(ledger, core.Operation, actions, new([new(RefreshAction.Account, "Partial", 3, 4096, 1, Reason: "private")]));
+            var read = RefreshBatch.Reopen(ledger, core);
+            Assert.AreEqual("Partial", read.State);
+            Assert.AreEqual(3L, read.Batch!.Results.Single().Deleted);
+            Assert.AreEqual("", read.Batch.Results.Single().Reason);
+            Assert.IsTrue(MaintenanceJournal.Read(ledger).All(entry => entry.State is "Completed" or "Partial"));
+        }
+        finally { SafeCleanerTests.RemoveFixture(ledger); }
+    }
+
+    [TestMethod]
+    public void OptionalMaintenanceCommandsAreFixedAndDoNotExposeToolOutput()
+    {
+        Assert.AreEqual("chkdsk.exe", WindowsRepair.Command(WindowsRepairTask.CheckSystemVolume).File);
+        Assert.IsEmpty(WindowsRepair.Command(WindowsRepairTask.CheckSystemVolume).Arguments);
+        Assert.IsTrue(WindowsRepair.Command(WindowsRepairTask.ResetIp).Arguments is ["int", "ip", "reset"]);
+        Assert.IsTrue(WindowsRepair.Command(WindowsRepairTask.ResetWinsock).Arguments is ["winsock", "reset"]);
+        Assert.IsTrue(WindowsRepair.Command(WindowsRepairTask.ApplyPolicies).Arguments is ["/force", "/wait:600"]);
+        foreach (var task in Enum.GetValues<WindowsRepairTask>().Where(WindowsRepair.BundleTool))
+        {
+            Assert.AreEqual("", WindowsRepair.Interpret(task, 0, "private").Output);
+            Assert.AreEqual("Failed", WindowsRepair.Interpret(task, 5, "private").State);
+        }
+    }
+
     private sealed class Updates : IProgress<RefreshProgress> { public void Report(RefreshProgress value) { } }
     private static RepairResult Healthy(WindowsRepairTask task) => WindowsRepair.Interpret(task, 0,
         task == WindowsRepairTask.ScanHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations.");

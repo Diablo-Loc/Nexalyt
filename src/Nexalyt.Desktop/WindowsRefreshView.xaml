@@ -2,6 +2,7 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Nexalyt.Desktop"
  Loaded="OnLoaded" Unloaded="OnUnloaded" IsVisibleChanged="VisibilityChanged" SizeChanged="FrameChanged" PreviewKeyDown="FrameKeyDown">
  <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/Maintenance.xaml"/></ResourceDictionary.MergedDictionaries>
+  <BooleanToVisibilityConverter x:Key="WhenTrue"/>
   <Thickness x:Key="RefreshStepMargin">0,0,0,16</Thickness>
   <sys:Double x:Key="RefreshStepTitleSize" xmlns:sys="clr-namespace:System;assembly=System.Runtime">14</sys:Double>
   <sys:Double x:Key="RefreshStepDetailSize" xmlns:sys="clr-namespace:System;assembly=System.Runtime">12</sys:Double>
@@ -69,7 +70,21 @@
      <Grid x:Name="ActivityPanel" Margin="28,24,24,24" VerticalAlignment="Center">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <DockPanel><TextBlock Text="{Binding Elapsed}" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"/><TextBlock Text="{Binding Activity}" FontSize="13" FontWeight="SemiBold" Foreground="#B3C3D9"/></DockPanel>
-      <TextBlock Grid.Row="1" x:Name="HeadlineText" Text="{Binding Headline}" FontSize="23" FontWeight="SemiBold" Foreground="#EDF2FA" Margin="0,20,0,24" AutomationProperties.LiveSetting="Polite"/>
+      <StackPanel Grid.Row="1">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressLabel}" FontSize="15" Foreground="#6CE1D1" Margin="6,0,0,0" VerticalAlignment="Center"/>
+        <TextBlock x:Name="HeadlineText" Text="{Binding Headline}" FontSize="23" FontWeight="SemiBold" Foreground="#EDF2FA" Margin="0,20,0,24" AutomationProperties.LiveSetting="Polite"/>
+       </DockPanel>
+       <Grid Height="4" Margin="0,0,0,10" ClipToBounds="True" Background="#233C50" Visibility="{Binding IsBusy, Converter={StaticResource WhenTrue}}">
+        <Border Background="#69DFCE" CornerRadius="2" RenderTransformOrigin="0,0.5">
+         <Border.RenderTransform><ScaleTransform x:Name="ToolScale" ScaleX="0"/></Border.RenderTransform>
+        </Border>
+        <Border x:Name="ProgressBeam" Width="48" HorizontalAlignment="Left" CornerRadius="2">
+         <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#0069DFCE"/><GradientStop Color="#76E3D5" Offset=".75"/><GradientStop Color="#91BFFF" Offset="1"/></LinearGradientBrush></Border.Background>
+         <Border.RenderTransform><TranslateTransform x:Name="ProgressOffset"/></Border.RenderTransform>
+        </Border>
+       </Grid>
+      </StackPanel>
       <ItemsControl Grid.Row="2" x:Name="StepList" ItemsSource="{Binding Steps}" VerticalAlignment="Top"><ItemsControl.ItemTemplate><DataTemplate>
        <Grid Margin="{DynamicResource RefreshStepMargin}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -94,6 +109,7 @@
         <Button x:Name="NextSteps" Content="→" Tag="1" Click="TurnStepPage" Style="{StaticResource Action}" Padding="8,3" MinHeight="28"/>
        </StackPanel>
        <Button x:Name="DetailsButton" Content="{Binding DetailsLabel}" Click="OpenDetails" Style="{StaticResource Action}" HorizontalAlignment="Left"/>
+       <Button x:Name="StopRun" Content="{Binding StopLabel}" Click="StopRunClick" Visibility="{Binding IsBusy, Converter={StaticResource WhenTrue}}" DockPanel.Dock="Left" HorizontalAlignment="Left" Margin="6,0,0,0" Style="{StaticResource Action}" Padding="8,4" MinHeight="28"/>
        <Button x:Name="PlanButton" Content="{Binding PlanLabel}" AutomationProperties.Name="{Binding PlanLabel}" Click="OpenPlan" IsEnabled="{Binding CanChoosePlan}" Style="{StaticResource Action}" HorizontalAlignment="Left" DockPanel.Dock="Left" Margin="8,0,0,0"/>
       </DockPanel>
      </Grid>
@@ -117,13 +133,28 @@
     </Grid>
    </Border>
    <Border x:Name="PlanOverlay" Background="{StaticResource Maintenance.RaisedSurface}" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1" CornerRadius="12" Padding="8" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
-    <Grid VerticalAlignment="Center" MaxWidth="680"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <DockPanel Margin="0,0,0,6"><Button x:Name="PlanBack" Content="Quay lại" Click="ClosePlan" DockPanel.Dock="Right" Style="{StaticResource Action}" Padding="8,4" MinHeight="28"/><TextBlock x:Name="PlanTitle" Text="Windows + mục đang gặp lỗi" FontSize="16" Foreground="#EDF2FA" VerticalAlignment="Center"/></DockPanel>
+    <DockPanel VerticalAlignment="Center" MaxWidth="700">
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6"><Button x:Name="PlanBack" Content="Quay lại" Click="ClosePlan" DockPanel.Dock="Right" Style="{StaticResource Action}" Padding="8,4" MinHeight="28"/><TextBlock x:Name="PlanTitle" Text="Windows + mục đang gặp lỗi" FontSize="16" Foreground="#EDF2FA" VerticalAlignment="Center"/></DockPanel>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="4,0,14,0">
      <CheckBox Grid.Row="1" x:Name="NetworkChoice" IsChecked="{Binding Network, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="NetworkLabel" FontSize="12"/></CheckBox>
      <CheckBox Grid.Row="2" x:Name="StoreChoice" IsChecked="{Binding Store, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="StoreLabel" FontSize="12"/></CheckBox>
      <CheckBox Grid.Row="3" x:Name="PolicyChoice" IsChecked="{Binding Policies, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="PolicyLabel" FontSize="12"/></CheckBox>
-     <TextBlock Grid.Row="4" x:Name="PlanNote" FontSize="11" LineHeight="15" Margin="0,6,0,0"/>
-    </Grid>
+     <TextBlock x:Name="PlanNote" FontSize="11" LineHeight="15" Margin="0,6,0,0"/>
+     <StackPanel Visibility="{Binding HasBundle, Converter={StaticResource WhenTrue}}">
+      <TextBlock x:Name="TempSection" Foreground="#72DED1" FontWeight="SemiBold" FontSize="13" Margin="0,12,0,3"/>
+      <CheckBox x:Name="TempChoice" IsChecked="{Binding Temp, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="TempLabel" FontSize="13"/></CheckBox>
+      <TextBlock x:Name="AllTempSection" Foreground="#F7BD70" FontWeight="SemiBold" FontSize="13" Margin="0,12,0,3"/>
+      <CheckBox x:Name="AllTempChoice" IsChecked="{Binding AllTemp, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="AllTempLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="RecentChoice" IsChecked="{Binding Recent, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="RecentLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="BinChoice" IsChecked="{Binding Bin, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="BinLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="DeliveryChoice" IsChecked="{Binding Delivery, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="DeliveryLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="VolumeChoice" IsChecked="{Binding Volume, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="VolumeLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="GroupPolicyChoice" IsChecked="{Binding GroupPolicy, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="GroupPolicyLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="WinsockChoice" IsChecked="{Binding Winsock, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="WinsockLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="IpChoice" IsChecked="{Binding Ip, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="IpLabel" FontSize="13"/></CheckBox>
+     </StackPanel>
+     </StackPanel></ScrollViewer>
+    </DockPanel>
    </Border>
   </Grid>
  </Border>

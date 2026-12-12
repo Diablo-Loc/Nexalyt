@@ -32,8 +32,6 @@ public partial class MaintenanceView
         ReviewPageText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Text") { Source = _reader, Mode = System.Windows.Data.BindingMode.OneWay });
         _model.PropertyChanged += FrameModelChanged;
         Loaded += (_, _) => { _model.PropertyChanged -= FrameModelChanged; _model.PropertyChanged += FrameModelChanged; QueueFrame(); };
-        Loaded += (_, _) => { AdministrationSession.Changed -= AdministrationChanged; AdministrationSession.Changed += AdministrationChanged; AdministrationChanged(); };
-        Unloaded += (_, _) => AdministrationSession.Changed -= AdministrationChanged;
         Unloaded += (_, _) => { RetireAppIcons(); _model.PropertyChanged -= FrameModelChanged; FinishReview(false); FinishFileReview(null); };
         RefreshFrame();
     }
@@ -65,8 +63,6 @@ public partial class MaintenanceView
             CompactSections.Height = shortFrame ? 26 : 34;
             PageHeading.FontSize = shortFrame ? 20 : 23;
             MaintenanceHistory.MinHeight = shortFrame ? 28 : 32;
-            ManagementAccess.MinHeight = ManagementAccess.Height = shortFrame ? 28 : 32;
-            ManagementAccess.Padding = shortFrame ? new Thickness(6, 3, 6, 3) : new Thickness(8, 5, 8, 5);
             MaintenanceHistory.Padding = new Thickness(shortFrame ? 10 : 12, shortFrame ? 4 : 7, shortFrame ? 10 : 12, shortFrame ? 4 : 7);
             ActiveOperationStrip.Padding = new Thickness(8, shortFrame ? 2 : 5, 8, shortFrame ? 2 : 5);
             CleanupToolbar.Visibility = _model.IsWorking ? Visibility.Collapsed : Visibility.Visible;
@@ -238,14 +234,6 @@ public partial class MaintenanceView
         _ => false
     };
     private void AppSelectionChanged(object sender, SelectionChangedEventArgs args) { if (!_updatingPages) { QueueFrame(); } }
-    private void AdministrationChanged()
-    {
-        if (!Dispatcher.CheckAccess()) { if (!Dispatcher.HasShutdownStarted) { Dispatcher.BeginInvoke(AdministrationChanged); } return; }
-        ManagementAccess.Content = UiText.Translate(AdministrationSession.Ready ? "Quản trị sẵn sàng" : "Kết nối quản trị");
-        ManagementAccess.ToolTip = UiText.Translate(AdministrationSession.Status);
-    }
-    private async void ConnectAdministration(object sender, RoutedEventArgs args)
-    { await AdministrationSession.ConnectAsync(); AdministrationChanged(); }
     private void CleanupToolChanged(object sender, SelectionChangedEventArgs args)
     {
         if (!_frameReady || CleanupTools.SelectedIndex <= 0) { return; }

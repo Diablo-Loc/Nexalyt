@@ -85,9 +85,21 @@ public partial class WindowsRefreshView : UserControl
         if (Model.RecoverySuggested) { ReviewRecovery(); return; }
         await Model.RunAsync();
     }
+    private void StopRunClick(object sender, RoutedEventArgs args)
+    {
+        Model.RequestStop();
+        StopRun.IsEnabled = false;
+    }
+    private void UpdateBar()
+    {
+        var value = Model.ToolPercent;
+        ToolScale.ScaleX = (value ?? 0) / 100;
+        ProgressBeam.Visibility = value.HasValue || !MotionEnabled ? Visibility.Collapsed : Visibility.Visible;
+    }
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(WindowsRefreshViewModel.IsBusy)) { if (Model.IsBusy) { _toolDetails = ""; } UpdateMotion(); }
+        if (args.PropertyName == nameof(WindowsRefreshViewModel.IsBusy)) { if (Model.IsBusy) { _toolDetails = ""; StopRun.IsEnabled = true; } UpdateMotion(); RefreshLayout(); }
+        if (args.PropertyName == nameof(WindowsRefreshViewModel.ToolPercent)) { UpdateBar(); }
         if (args.PropertyName == nameof(WindowsRefreshViewModel.Headline))
         {
             var active = Model.Steps.LastOrDefault(row => row.State == "Running");
@@ -132,12 +144,16 @@ public partial class WindowsRefreshView : UserControl
     {
         StopMotion();
         ScanArt.Visibility = Visibility.Visible;
+        UpdateBar();
         if (!animate)
         {
             SweepPosition.Y = SweepLinePosition.Y = 34;
             return;
         }
         SetValue(MotionEnabledKey, true);
+        UpdateBar();
+        ProgressOffset.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-48, Math.Max(120, ActivityPanel.ActualWidth),
+            TimeSpan.FromSeconds(1.8)) { RepeatBehavior = RepeatBehavior.Forever });
         var animation = new DoubleAnimation(0, 62, TimeSpan.FromSeconds(1.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
         SweepPosition.BeginAnimation(TranslateTransform.YProperty, animation);
         SweepLinePosition.BeginAnimation(TranslateTransform.YProperty, animation);
@@ -145,6 +161,7 @@ public partial class WindowsRefreshView : UserControl
     private void StopMotion()
     {
         SetValue(MotionEnabledKey, false);
+        ProgressOffset.BeginAnimation(TranslateTransform.XProperty, null);
         SweepPosition.BeginAnimation(TranslateTransform.YProperty, null);
         SweepLinePosition.BeginAnimation(TranslateTransform.YProperty, null);
         ScanArt.Visibility = Visibility.Collapsed;
@@ -169,7 +186,7 @@ public partial class WindowsRefreshView : UserControl
         Station.Padding = new(ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12, ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12);
         ActivityPanel.Margin = new(ActualWidth < 650 ? 12 : 28, tight ? 8 : compact ? 10 : 18, 12, tight ? 6 : compact ? 8 : 16);
         DetailsButton.MinHeight = compact ? 28 : 34; DetailsButton.Padding = new(12, compact ? 4 : 8, 12, compact ? 4 : 8);
-        PlanButton.Visibility = ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible;
+        PlanButton.Visibility = Model.IsBusy || ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible;
         PlanButton.MinHeight = compact ? 28 : 34; PlanButton.Padding = DetailsButton.Padding;
         RefreshStepPage();
         RefreshDetails();
@@ -181,7 +198,7 @@ public partial class WindowsRefreshView : UserControl
     private void RefreshStepPage()
     {
         if (StepList is null || Model is null) { return; }
-        var paged = ActualHeight < 330;
+        var paged = ActualHeight < 330 || Model.IsBusy && ActualHeight < 390;
         StepPager.Visibility = paged ? Visibility.Visible : Visibility.Collapsed;
         var visible = paged ? Model.Steps.Skip(_stepPage * 2).Take(2).ToArray() : Model.Steps.ToArray();
         if (!StepList.Items.Cast<WindowsRefreshStep>().SequenceEqual(visible)) { StepList.ItemsSource = paged ? visible : Model.Steps; }
@@ -250,6 +267,32 @@ public partial class WindowsRefreshView : UserControl
         PolicyLabel.Text = WindowsRefreshViewModel.Text("Chính sách · chỉ đọc kết quả áp dụng, không sửa", "Policies · read applied results, no changes");
         PlanNote.Text = WindowsRefreshViewModel.Text("Windows luôn được kiểm tra; chỉ dùng lựa chọn cho lượt này. Báo cáo chính sách có thể chứa tài khoản/miền, chỉ giữ trong phiên, không lưu/gửi. Quay lại rồi bấm Kiểm tra và bảo trì.",
             "Windows is always checked; selections apply to this run only. Policy output may identify accounts/domains; kept in this session, never saved/sent. Go back, then press Check and maintain.");
+        if (Model.HasBundle)
+        {
+            PlanTitle.Text = WindowsRefreshViewModel.Text("Phạm vi lượt này", "This run");
+            NetworkLabel.Text = WindowsRefreshViewModel.Text("Làm mới cache DNS · giữ cấu hình mạng", "Flush DNS cache · keep network settings");
+            TempSection.Text = WindowsRefreshViewModel.Text("Dọn dẹp", "Cleanup");
+            AllTempSection.Text = WindowsRefreshViewModel.Text("Tùy chọn · không hoàn tác", "Optional · cannot be undone");
+            PlanNote.Text = WindowsRefreshViewModel.Text("DISM và SFC tự sửa khi phát hiện lỗi. Báo cáo chính sách chỉ xem trong phiên. Chọn xong, quay lại và bấm Chạy làm mới.", "DISM and SFC repair detected issues. Policy results stay in this session. Go back and select Run refresh.");
+            TempLabel.Text = WindowsRefreshViewModel.Text("Dọn Temp cũ · .tmp, .temp, .cache từ 7 ngày", "Old Temp · .tmp, .temp, .cache at least 7 days old");
+            AutomationProperties.SetName(TempChoice, TempLabel.Text);
+            AllTempLabel.Text = WindowsRefreshViewModel.Text("Toàn bộ Temp · cả tệp mới và thư mục rỗng. Đóng ứng dụng trước.", "All Temp · includes recent files and empty folders. Close apps first.");
+            AutomationProperties.SetName(AllTempChoice, AllTempLabel.Text);
+            RecentLabel.Text = WindowsRefreshViewModel.Text("Xóa lối tắt Recent · giữ tệp gốc và mục ghim", "Remove Recent shortcuts · keep originals and pinned items");
+            AutomationProperties.SetName(RecentChoice, RecentLabel.Text);
+            BinLabel.Text = WindowsRefreshViewModel.Text("Dọn vĩnh viễn Thùng rác ổ Windows · Windows sẽ hỏi lại", "Empty Windows drive Recycle Bin permanently · Windows will confirm");
+            AutomationProperties.SetName(BinChoice, BinLabel.Text);
+            DeliveryLabel.Text = WindowsRefreshViewModel.Text("Dọn cache phân phối cập nhật · có thể cần tải lại", "Clear Delivery Optimization cache · may require downloads");
+            AutomationProperties.SetName(DeliveryChoice, DeliveryLabel.Text);
+            VolumeLabel.Text = WindowsRefreshViewModel.Text("CHKDSK · kiểm tra ổ Windows ở chế độ chỉ đọc", "CHKDSK · read-only Windows volume check");
+            AutomationProperties.SetName(VolumeChoice, VolumeLabel.Text);
+            GroupPolicyLabel.Text = WindowsRefreshViewModel.Text("Áp dụng lại chính sách máy và tài khoản · có thể đổi thiết lập", "Reapply computer and user policies · settings may change");
+            AutomationProperties.SetName(GroupPolicyChoice, GroupPolicyLabel.Text);
+            WinsockLabel.Text = WindowsRefreshViewModel.Text("Đặt lại Winsock · có thể ngắt VPN, cần khởi động lại", "Reset Winsock · VPN may disconnect, restart required");
+            AutomationProperties.SetName(WinsockChoice, WinsockLabel.Text);
+            IpLabel.Text = WindowsRefreshViewModel.Text("Đặt lại TCP/IP · có thể mất IP tĩnh và kết nối, cần khởi động lại", "Reset TCP/IP · may lose static IP and connectivity, restart required");
+            AutomationProperties.SetName(IpChoice, IpLabel.Text);
+        }
         AutomationProperties.SetName(NetworkChoice, NetworkLabel.Text); AutomationProperties.SetName(StoreChoice, StoreLabel.Text); AutomationProperties.SetName(PolicyChoice, PolicyLabel.Text);
     }
     private void OpenPlan(object sender, RoutedEventArgs args)

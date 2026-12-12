@@ -131,6 +131,7 @@ public partial class MainWindow : Window
         _maintenance.LiveActive = () => _viewModel.LiveIndicator == "Live";
         _maintenance.ExistingDiagnosticEvents = () => _diagnosticsPage?.MaintenanceEvents;
         _maintenance.AssessMaintenance = batch => DiagnosticsAnalysis.System(_viewModel.Cards, batch, DateTimeOffset.UtcNow).ToArray();
+        _maintenance.StorageReading = () => _viewModel.StorageHealthSummary;
         _maintenance.ReadRefreshContext = () => WindowsRefreshContext.Capture(_viewModel.Cards,
             _maintenance.ExistingDiagnosticEvents?.Invoke(), DateTimeOffset.UtcNow);
         _developmentLab = developmentLab;

@@ -9,7 +9,7 @@ using System.Text.Json;
 
 namespace Nexalyt.Desktop;
 
-internal enum WindowsRepairTask { CheckHealth, ScanHealth, RestoreHealth, VerifyFiles, RepairFiles, AnalyzeComponents, CleanComponents, AnalyzeDelivery, CleanDelivery, FlushDns, ResetStoreCache, UserPolicyReport }
+internal enum WindowsRepairTask { CheckHealth, ScanHealth, RestoreHealth, VerifyFiles, RepairFiles, AnalyzeComponents, CleanComponents, AnalyzeDelivery, CleanDelivery, FlushDns, ResetStoreCache, UserPolicyReport, CheckSystemVolume, ApplyPolicies, ResetIp, ResetWinsock }
 internal sealed record RepairChoice(WindowsRepairTask Task, string Name, bool Changes, string Description);
 internal sealed record RepairResult(string State, string Summary, int ExitCode, bool Restart, string Output)
 {
@@ -30,6 +30,11 @@ internal static class WindowsRepair
     ];
     internal static (string File, string[] Arguments) Command(WindowsRepairTask task) => task switch
     {
+        // System32 is the fixed working directory. No caller supplied volume, shell, scheduling or reboot flags.
+        WindowsRepairTask.CheckSystemVolume => ("chkdsk.exe", []),
+        WindowsRepairTask.ApplyPolicies => ("gpupdate.exe", ["/force", "/wait:600"]),
+        WindowsRepairTask.ResetIp => ("netsh.exe", ["int", "ip", "reset"]),
+        WindowsRepairTask.ResetWinsock => ("netsh.exe", ["winsock", "reset"]),
         WindowsRepairTask.CheckHealth => ("Dism.exe", ["/Online", "/Cleanup-Image", "/CheckHealth", "/English"]),
         WindowsRepairTask.ScanHealth => ("Dism.exe", ["/Online", "/Cleanup-Image", "/ScanHealth", "/English"]),
         WindowsRepairTask.RestoreHealth => ("Dism.exe", ["/Online", "/Cleanup-Image", "/RestoreHealth", "/English"]),
@@ -41,6 +46,17 @@ internal static class WindowsRepair
     };
     internal static RepairResult Interpret(WindowsRepairTask task, int code, string output)
     {
+        if (BundleTool(task))
+        {
+            // Do not return or persist network settings, policy identifiers or file names.
+            var ok = code == 0;
+            var network = task is WindowsRepairTask.ResetIp or WindowsRepairTask.ResetWinsock;
+            var state = !ok ? "Failed" : task == WindowsRepairTask.CheckSystemVolume ? "Completed" : "Partial";
+            var summary = !ok ? "Công cụ chưa hoàn tất. Kiểm tra mã thoát." :
+                network ? "Lệnh mạng kết thúc. Khởi động lại rồi kiểm tra kết nối." :
+                task == WindowsRepairTask.CheckSystemVolume ? "CHKDSK trả mã 0 khi kiểm tra chỉ đọc." : "Đã chạy gpupdate. Kiểm tra chính sách đã áp dụng.";
+            return new(state, summary, code, network && ok || code is 3010 or 1641, "");
+        }
         if (WindowsOptionalRepairs.IsTask(task)) { return WindowsOptionalRepairs.Interpret(task, code, output); }
         if (WindowsCleanupTasks.IsTask(task)) { return WindowsCleanupTasks.Interpret(task, code, output); }
         _ = Command(task);
@@ -80,8 +96,12 @@ internal static class WindowsRepair
     }
     internal sealed record Wire(string Kind, string Text, RepairResult? Result = null, RefreshProgress? Progress = null, RefreshResult? Refresh = null);
     internal static Task<RefreshResult> RunRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) => WindowsRefresh.RunTransportAsync(progress, token);
-    internal static async Task<RepairResult> RunAsync(WindowsRepairTask task, IProgress<string> progress)
+    internal static bool BundleTool(WindowsRepairTask task) => task is WindowsRepairTask.CheckSystemVolume or
+        WindowsRepairTask.ApplyPolicies or WindowsRepairTask.ResetIp or WindowsRepairTask.ResetWinsock;
+    internal static Task<RepairResult> RunAsync(WindowsRepairTask task, IProgress<string> progress) => RunAsync(task, progress, default);
+    internal static async Task<RepairResult> RunAsync(WindowsRepairTask task, IProgress<string> progress, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         _ = Command(task);
         if (WindowsOptionalRepairs.StandardUser(task)) { return await WindowsOptionalRepairs.RunStandardAsync(task, progress); }
         using var account = WindowsIdentity.GetCurrent();
@@ -108,11 +128,18 @@ internal static class WindowsRepair
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("Repair helper không khớp tiến trình đã mở."); }
             using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, true);
 
+            if (token.IsCancellationRequested)
+            {
+                pipe.Dispose();
+                journal.Append("Cancelled", "Đã dừng trước khi chuyển lệnh.");
+                return new("Cancelled", "Đã dừng", 1223, false, "");
+            }
             journal.Append("Started", "Helper đã kết nối, sắp chạy " + task + ". Không cưỡng bức dừng công cụ servicing.");
-            await pipe.WriteAsync(new byte[] { checked((byte)task) });
-            await pipe.FlushAsync();
+            // Once the request is committed, drain the response and verify exit even on cancellation.
+            await pipe.WriteAsync(new byte[] { checked((byte)task) }, CancellationToken.None);
+            await pipe.FlushAsync(CancellationToken.None);
             RepairResult? result = null;
-            while (await reader.ReadLineAsync() is { } line)
+            while (await reader.ReadLineAsync(CancellationToken.None) is { } line)
             {
                 if (line.Length > 400000) { throw new IOException("Repair reply quá lớn."); }
                 var item = JsonSerializer.Deserialize<Wire>(line) ?? throw new IOException("Repair reply không hợp lệ.");
@@ -121,7 +148,7 @@ internal static class WindowsRepair
                 else if (item.Kind == "Error") { throw new IOException("Helper: " + item.Text); }
                 else { throw new IOException("Repair message không hợp lệ."); }
             }
-            await AdministrationSession.WaitForHelperExitAsync(child);
+            await AdministrationSession.WaitForHelperExitAsync(child, CancellationToken.None);
             if (AdministrationSession.HelperExitCode(child) != 0 || result is null) { throw new IOException("Chưa nhận đủ kết quả hoặc helper thoát lỗi."); }
             journal.Append(result.State is "Completed" or "Partial" or "Failed" ? result.State : result.State is "Ready" or "NotNeeded" or "Blocked" ? "Skipped" : "RecoveryRequired",
                 $"{result.Summary} Exit={result.ExitCode}; Restart={result.Restart}. {result.NextStep}\n" + result.Output[^Math.Min(result.Output.Length, 1600)..]);
@@ -131,7 +158,7 @@ internal static class WindowsRepair
         { journal.Append("Cancelled", "Người dùng từ chối UAC; chưa gửi lệnh chạy công cụ Windows."); return new("Cancelled", "Đã hủy UAC; không chạy Repair.", 1223, false, ""); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); }
+            if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child, CancellationToken.None); }
             var details = $"{error.Message} HelperExit={(child is null ? "not started" : AdministrationSession.HelperExitCode(child))}.";
             journal.Append("RecoveryRequired", "Chưa xác minh kết quả; không tự chạy lại/dừng servicing. " + details[..Math.Min(details.Length, 1000)]);
             throw new IOException(details, error);
@@ -139,7 +166,7 @@ internal static class WindowsRepair
         finally
         {
             // No kill: the helper finishes its exact servicing child even if the UI disconnects.
-            if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); child.Dispose(); }
+            if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child, CancellationToken.None); child.Dispose(); }
         }
     }
     internal static void AssertInstalled(string exe)
@@ -197,8 +224,11 @@ internal static class WindowsRepair
             start.StandardOutputEncoding = Encoding.UTF8; start.StandardErrorEncoding = Encoding.UTF8;
             start.Environment["PSModulePath"] = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
         }
+        // Never answer interactive prompts or agree to a logoff/restart on the user's behalf.
+        start.RedirectStandardInput = BundleTool(task);
         foreach (var argument in command.Arguments) { start.ArgumentList.Add(argument); }
         using var process = Process.Start(start) ?? throw new IOException("Windows tool failed to start.");
+        if (start.RedirectStandardInput) { process.StandardInput.Close(); }
         var output = new StringBuilder(); var sync = new object(); var last = Stopwatch.GetTimestamp();
         using var writes = new SemaphoreSlim(1, 1); var connected = true;
         async Task Drain(StreamReader stream)
@@ -212,7 +242,7 @@ internal static class WindowsRepair
                     output.Append(buffer, 0, count); if (output.Length > 48000) { output.Remove(0, output.Length - 48000); }
                     if (Stopwatch.GetElapsedTime(last).TotalMilliseconds >= 500) { progress = output.ToString(); last = Stopwatch.GetTimestamp(); }
                 }
-                if (progress is not null && connected)
+                if (progress is not null && connected && !BundleTool(task))
                 {
                     await writes.WaitAsync();
                     try { await report(progress).WaitAsync(TimeSpan.FromSeconds(2)); }
@@ -267,7 +297,9 @@ internal static class WindowsRepair
         AssertInstalled(Environment.ProcessPath!);
         await writer.WriteLineAsync(JsonSerializer.Serialize(new Wire("Output", "Helper UAC đã nhận đúng tác vụ " + task + "; đang xác minh công cụ System32.")));
         Task Report(string text) => writer.WriteLineAsync(JsonSerializer.Serialize(new Wire("Output", text)));
-        var result = WindowsCleanupTasks.IsTask(task)
+        var result = BundleTool(task) && (parent.HasExited || !pipe.IsConnected || WindowsCleanupTasks.ServicingPending())
+            ? new RepairResult("Blocked", "Windows đang bận hoặc cần khởi động lại.", -1, false, "")
+            : WindowsCleanupTasks.IsTask(task)
             ? await WindowsCleanupTasks.RunHelperAsync(task, Report)
             : await RunFixedToolAsync(task, Report);
         try { await writer.WriteLineAsync(JsonSerializer.Serialize(new Wire("Result", "", result))).WaitAsync(TimeSpan.FromSeconds(2)); }

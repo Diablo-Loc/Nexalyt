@@ -1,5 +1,38 @@
 # Nexalyt — current progress
 
+## Windows Refresh integration · 2026-12-12 · local development only
+
+One explicit run starts the existing authenticated Windows integrity workflow.
+The UI does not require a separate administrator button. Windows confirmation
+can still appear. A restart required at preflight keeps the next explicit run
+in maintenance mode. A restart after an attempted repair retains verification
+only. Neither case schedules a reboot or an automatic retry.
+
+| Requested script action | Nexalyt behavior |
+| --- | --- |
+| SFC, DISM restore, component store analysis and cleanup | Check with DISM and SFC. Repair on evidence, recheck, clean replaced components when recommended and verify again. No duplicate component cleanup. |
+| DNS | Selected by default. Flush through the existing authenticated helper. |
+| Account TEMP and Windows Temp | Default selects .tmp, .temp and .cache at least seven days old. All Temp includes recent files, other types and empty descendants in verified locations. Held identity checks and journal limits still apply. No elevated file deletion. |
+| Recent | Separate opt-in for direct .lnk files only. No traversal of shortcut targets or removal of Jump Lists. Start recommendations can remain. |
+| Recycle Bin | Separate opt-in on the Windows volume, Windows confirmation and requery. |
+| Store | Optional WSReset for the current user. No install flag. |
+| Windows Update downloads and services | Optional supported Delivery Optimization cache cleanup. No direct removal of SoftwareDistribution Download or DataStore, no stop/start of Windows Update, BITS, CryptSvc or Windows Installer. |
+| Windows Installer patch cache | Preserved. No recursive deletion of installer data. |
+| Disk status and CHKDSK | Reuse available Hardware Monitor snapshot. Optional read-only CHKDSK on the Windows volume. No automatic scheduling of /f. |
+| Group Policy | Separate opt-in for the applied-policy report and for gpupdate /force. No forced logoff or reboot. |
+| Winsock and TCP/IP | Independent opt-ins, after other tasks. Review connectivity and IP settings after restart. |
+
+The UI shows the active tool and elapsed time, and reports tool progress only
+when the captured output includes a percentage. Stop does not terminate an
+active Windows servicing process. The local phase requires verified integrity
+and a resolved component check. It uses separate encrypted pending and result
+records. Reopening a record never grants permission to run its actions.
+
+Qualification uses isolated files, fixed command assertions, supplied tool
+results and offscreen WPF layouts. Real system repair, policy, network,
+Store, disk, service, update and Recycle Bin effects remain unqualified.
+No installer, release tag or installed application change in this branch.
+
 ## 1.0.2 stable build · 2026-12-12
 
 Manual Temp now resolves the TEMP variable ahead of the Windows process

@@ -10,9 +10,15 @@ using System.Text.Unicode;
 
 namespace Nexalyt.Desktop;
 
-internal sealed record RefreshProgress(int Step, string State, string Detail, WindowsRepairTask? Task = null);
+internal sealed record RefreshProgress(int Step, string State, string Detail, WindowsRepairTask? Task = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? ToolPercent { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] internal bool LocalPhase { get; init; }
+}
 internal sealed record RefreshResult(Guid Operation, string State, bool RestartRequired, bool RepairAttempted, IReadOnlyList<RefreshProgress> Steps)
 {
+    [System.Text.Json.Serialization.JsonIgnore] internal RefreshBatchReport? Batch { get; init; }
     public bool VerificationOnly { get; init; }
     public bool RecoverySuggested { get; init; }
     public RefreshMaintenance? Maintenance { get; init; }
@@ -87,7 +93,7 @@ internal static class WindowsRefresh
         var result = JsonSerializer.Deserialize<RefreshResult>(evidence[ReceiptPrefix.Length..]) ?? throw new IOException("WindowsRefreshReceiptInvalid");
         Validate(result);
         return interrupted || result.State == "Running" ? WindowsRefreshPlan.Interrupted(result with { State = "Unverified", RecoverySuggested = false,
-            Maintenance = result.Maintenance is null || result.Followthrough?.WindowsState == "Completed" ? result.Maintenance : result.Maintenance with { State = "Unverified", Detail = "Previous maintenance was interrupted; completion not verified." } }) : result;
+            Maintenance = result.Maintenance is null || result.Followthrough?.WindowsState == "Completed" ? result.Maintenance : result.Maintenance with { State = "Unverified", Detail = "Previous maintenance was interrupted; completion not verified." } }) : RefreshBatch.Reopen(directory ?? MaintenanceJournal.DefaultRoot, result);
     }
 
     internal static void Save(MaintenanceJournal journal, RefreshResult result)
@@ -483,12 +489,16 @@ internal static class WindowsRefresh
             {
                 if (!AllowsTask(verifyOnly, maintenance, task))
                 { throw new IOException("WindowsMaintenanceTaskRejected"); }
+                var active = updates.LastOrDefault(item => item.State == "Running" && item.Task == task);
                 foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); } updates.Clear();
                 // Every transition checks the installed package and parent after journaling.
                 WindowsRepair.AssertInstalled(Environment.ProcessPath!);
                 if (!connected || interrupted.IsCancellationRequested || parent.HasExited) { throw new OperationCanceledException(); }
                 var result = task == WindowsRepairTask.RestoreHealth && heldSource is not null ? await WindowsRepair.RepairFromSourceAsync(heldSource) :
-                    await WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
+                    await WindowsRepair.RunFixedToolAsync(task, text =>
+                        active is not null && ReportedPercent(text) is double percent
+                            ? Send(new("RefreshProgress", "", Progress: active with { ToolPercent = percent }))
+                            : Task.CompletedTask);
                 SaveToolLog(journal, task, result);
                 return result;
             }
@@ -521,6 +531,18 @@ internal static class WindowsRefresh
             return 7;
         }
         finally { monitorDone.Cancel(); await monitor; }
+    }
+
+    internal static double? ReportedPercent(string output)
+    {
+        var tail = output[^Math.Min(output.Length, 512)..].Replace("\0", "", StringComparison.Ordinal);
+        var end = tail.LastIndexOf('%');
+        if (end < 1) { return null; }
+        var start = end;
+        while (start > 0 && (char.IsAsciiDigit(tail[start - 1]) || tail[start - 1] is ',' or '.')) { start--; }
+        if (start == end || start == 0 && output.Length > 512 || start > 0 && tail[start - 1] is '-' or '+') { return null; }
+        return double.TryParse(tail[start..end].Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out var value) && value is >= 0 and <= 100 ? value : null;
     }
 
     private sealed class InlineRefreshProgress(Action<RefreshProgress> report) : IProgress<RefreshProgress>
