@@ -24,7 +24,18 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
         },
         "sensor-error" => "Nguồn cảm biến gặp lỗi",
         "background-error" => "Tác vụ nền của Nexalyt gặp lỗi",
-        "startup-error" => "Nexalyt chưa khởi tạo được thành phần",
+        "startup-error" => SourcesAtFailure?.DeploymentFailure switch
+        {
+            "DeploymentMissing" => "Thiếu tệp cần thiết để khởi tạo giám sát",
+            "DeploymentAccessDenied" => "Không đủ quyền đọc các tệp giám sát",
+            "UntrustedWriterPermissions" or "UntrustedDeploymentOwner" => "Quyền hoặc chủ sở hữu bộ cài chưa được xác minh",
+            "DeploymentLinkRejected" => "Đường dẫn bộ cài có liên kết không được hỗ trợ",
+            "DeploymentIntegrityMismatch" => "Tệp giám sát không khớp bản đã xác minh",
+            "UnsupportedLaunchContext" => "Ngữ cảnh mở Nexalyt không được hỗ trợ",
+            "DeploymentLayoutInvalid" or "DeploymentManifestInvalid" => "Bộ tệp hoặc cấu hình giám sát chưa hợp lệ",
+            "PreviewNotActivated" => "Bản xem giao diện chưa kích hoạt giám sát",
+            _ => "Nexalyt chưa khởi tạo được thành phần",
+        },
         _ => "Thao tác trong Nexalyt gặp lỗi",
     });
     internal bool Valid => Guid.TryParseExact(Id, "N", out _) && Fingerprint is { Length: 64 } && Fingerprint.All(char.IsAsciiHexDigit) &&
@@ -34,6 +45,10 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
         Count is > 0 and <= 65535 && FirstUtc <= LastUtc && Disposition is "pending" or "review" or "deferred" or "declined" or "sent";
     private static bool SafeSymbol(string value) => value is { Length: > 0 and <= 180 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '+' or '<' or '>' or '`');
+    // Preserve legacy reports for manual review. Do not interrupt a deliberately inactive UI
+    // preview with an old unclassified startup reminder; classified real failures remain eligible.
+    internal bool CanPrompt(SupportSources current) => !(Category == "startup-error" && current.DeploymentFailure == "PreviewNotActivated" &&
+        SourcesAtFailure?.DeploymentFailure is null or "PreviewNotActivated");
     internal static SupportIncident Create(string category, Exception? error, DateTimeOffset now)
     {
         for (var depth = 0; depth < 3 && error?.InnerException is { } inner; depth++) { error = inner; }
@@ -49,7 +64,8 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
         var sources = SupportSourceState.Sanitize(SupportSourceState.Current);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             category + "|" + type + "|" + error?.HResult + "|" + string.Join('|', frames) + "|" + version +
-            (sources.ResourceGuard is { } guard ? "|" + guard.Code : ""))));
+            (sources.ResourceGuard is { } guard ? "|" + guard.Code : "") +
+            (category == "startup-error" ? "|startup:" + (sources.DeploymentFailure ?? "Unclassified") : ""))));
         var value = new SupportIncident(Guid.NewGuid().ToString("N"), fingerprint, category, type, error?.HResult ?? 0, frames, now, now, version);
         if (!value.Valid) { throw new ArgumentException("SupportIncidentInvalid", nameof(category)); }
         return value with { SourcesAtFailure = sources };

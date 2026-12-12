@@ -2,6 +2,47 @@
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
+    # Owner10Dec/11Dec approved latency CODE/FIXTURE and deeper diagnosis only, ADR0017.
+    # 11Dec: bounded CPU process observations/timeline + four fixed metadata log channels; no real reads.
+    # 11Dec owner approved fixed 30/120/300s preset transport and bounded long collection;
+    # same APIs/trust/1M events/96KiB/CPU/RAM guards; ADR0017 duration review.
+    # Reader-only TraceEvent; own StartTrace/ControlTrace handle; no global profile reset.
+    # Owner11Dec2026 expanded Diagnostics to optional, confirmed hardware tests.
+    # Fixed ordinary-user owned children, no foreign/tree termination; exact
+    # System32 D3D/CIM readers, deterministic workloads, new-file-only disk I/O.
+    # Review: docs/DIAGNOSTICS-DEPTH.md and private depth-native-review.json.
+    # Owner11Dec deep stress: on-demand worker only. Aligned CREATE_NEW direct
+    # I/O on own private file; mapped zero-access NVMe health reuse; GPU bounded
+    # shader/budget/allocations. No startup activation or Windows configuration.
+    $diagnosticsDepthPins = @{
+        'src/Nexalyt.Modules.Telemetry/HardwareStorageHealth.cs' = '71347777E57590CD59BF8AD50B7F473AC7C52FFD4A22F557EAEBB93D20232035'
+        'src/Nexalyt.Desktop/HardwareStorage.cs' = '6EFAE44056AD41D5BAF8D2F9D50FF20E712478B460773BE9BC8C37B0A2E52B33'
+        'src/Nexalyt.Desktop/DiagnosticsInspection.cs' = '0414087C5B2DBCB05691EAA1F703FBA74F288B1996E270B80E51411FD624C911'
+        'src/Nexalyt.Desktop/HardwareGpu.cs' = 'D7AAB3F03AE163901F102C1A89E5642E486127A840972D5273FE7C1EFAAE8923'
+        'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'B8225CC11DF1A8D789D977024C4D3DF6C418C6153D5F4C25C4AC5E9611A26D23'
+        'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0C6456E869B6050860EFB9D5DA66B95466EBC2E79CA4CD87FAA598CBA53B7D46'
+        'src/Nexalyt.Desktop/App.xaml.cs' = '94AAA34A1481B73FDB9DBD2067A5E4EC214A0E8CF11B5848C73FAD873122BC25'
+    }
+    if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {
+        $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
+        if ($actual -cne $diagnosticsDepthPins[$RelativePath]) { throw "Diagnostics workload/inspection drift: $RelativePath. Review consent, exact child identity, thermal/watchdog, ABI, files and cleanup before repinning." }
+        return
+    }
+    $latencyPins = @{
+        'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs' = '2BB6A3CF226217134A1A652D500A3AA64697B567375E6F058813E490D658F256'
+        'src/Nexalyt.LatencyHost/LatencyCpuSampler.cs' = '396F2A02DC3A530BBB9E33CDD5CAD8FB5F94B5FE29F379C7355053E2FEFCEBCF'
+        'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '4BE24162AF93A17C44D8C9A2A153B6B43DB07E36280AE213CFB291E38A64062F'
+        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = '742B866B492B18008AED6430DE509D707CECFE7B65DB3105E4FBA0A4DAF072BA'
+        'src/Nexalyt.LatencyHost/Program.cs' = '1C427290C3B189E42177A79C5B89B8B887CF4656D5BE0D5AED4922884E83BE07'
+        'src/Nexalyt.LatencyHost/LatencyTrust.cs' = 'A87798971891F8B7E1891B81F5708DD8082A2EB9EB6E20C873BE4AFAE49D7AEC'
+        'src/Nexalyt.Desktop/LatencyCapture.cs' = '8F82599E4A1B71A0EEC9A87CB81D12A919B22CFE297A57E6CDA0F24C137D0D8A'
+    }
+    if ($latencyPins.ContainsKey($RelativePath)) {
+        $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
+        if ($actual -cne $latencyPins[$RelativePath]) { throw "Latency boundary drift: $RelativePath. Review session ownership, trust, bounds and fixtures before repinning." }
+        return
+    }
+    if ($Content -match '\bTraceEventSession\b|new\s+ETWTraceEventSource\s*\(|new\s+KernelTraceEventParser\s*\(') { throw "Latency activation outside reviewed reader boundary: $RelativePath" }
     # ADR0016 owner-authorized portable sensors: fixed protected signature checker;
     # catalogued isolated helper, mutual peer pipe, bounded source-time frames/cleanup;
     # exact official interactive driver installer only after explicit user confirmation.
@@ -12,10 +53,15 @@ function Assert-NexalytNativeSource {
     # same 96KiB limit, eight-second whole-frame deadline, peer/elevation/source-time
     # validation, cancellation and exact owned-helper retirement; no samples skipped.
     # The ViewModel below is pure presentation/selection; its library name is source attribution only.
+    # 09Dec uninstaller recovery audit: dedicated complete receipt-state catalogs
+    # preserve whole-chain/private-root validation, generic8192 checkpoint bound,
+    # 1000-file/32MiB history bounds and no new imports. Full-selection backup
+    # preflight retains4GiB/reserve limits. Helper preserves preview skip counts;
+    # coordinator stops on cancellation/accounting mismatch, never widens targets.
     $portablePins = @{
         'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '015F198B248637FE0DF0CAA96E6D3EEEB4DE309BA4BCF0D9BF063C5F07C82D8A'
         'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'B416AE45442C84A96B383640ED3DDBB05BF037AB97902E1D13B453C725D29408'
-        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'B5E77BC11E07EF6542B0048877F972BC975F7F632DA8C0A58CDB1417976A2C5A'
+        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '5B9CB1E1EEF68F2DF63D905F206100813E696E08EE4E752D9F4CD0FF7F93F917'
         'src/Nexalyt.Desktop/PortableSensorSession.cs' = 'E26907FE913E03D22F2F490C4676D01CC6BAF1D766BB25DE689B4D475EE21F51'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
         'src/Nexalyt.SensorHost/Program.cs' = '64ACB742D34BC9EDF8999FF039C31A78E2B8622FDDD2C01DBE984CFB0C8C5332'
@@ -60,9 +106,9 @@ function Assert-NexalytNativeSource {
         'tests/Nexalyt.Tests/AppGpuPreferenceTests.cs' = 'BEE67335C724A47F20A5A63812359A08B0ECFA581B4146C7F49CF106AACE99A3'
         'src/Nexalyt.Desktop/AppGpuPreferences.cs' = 'DCEF38868BF3C31E1A0F076F2D3737E5AF606AEE0B8E9DD7B7CF27667BEA5699'
         'src/Nexalyt.Desktop/PerformanceTuningTrial.cs' = 'F905C01646351385BD2E293BC54B93250970F7FC771FBD885D871EA0A83C34C4'
-        'src/Nexalyt.Desktop/WindowsTweaks.cs' = '8ED2275FF1E53ED8169BE3A2750F71CE52A2B5C238E8B24234B01A3BFA4E6BD0'
+        'src/Nexalyt.Desktop/WindowsTweaks.cs' = 'EB16A771B8BD88D1C8720296530C92C5D1672F43758858BE167B52C05429C203'
         'src/Nexalyt.Desktop/PowerPlanTools.cs' = 'EC299BC4C3D586F86E59017B245456078854FFC96AF5473B28529949A9514A06'
-        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '457B96C34FA1DE05EB2F2AB7A6B201BCFDB439021886FBFD808B649905DF7743'
+        'tests/Nexalyt.Tests/PerformanceTuningTests.cs' = '22609767619B3F1E9A895BA6221024A4364B0F45861F2BEC766BE37D7BBB1F23'
     }
     if ($tuningPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -72,13 +118,50 @@ function Assert-NexalytNativeSource {
     }
     # Owner Phase05C: bounded local SCM, confirmed third-party start type and Start/Stop with dependency checks and exact recovery.
     # Ten System32 advapi32 imports; no service create/delete/security or driver operation. Existing UAC/framing/history reused.
+    # Owner 07Dec startup correction: typed presentation adapter only; existing registry probes and readonly rules unchanged.
+    # Owner 07Dec Autoruns-depth request: fixed local registry inventory only, bounded rows/time/strings; deep entries always read-only. No new bindings or mutations.
+    # Owner 07Dec full maintenance audit: disposed broker readiness fails closed; malformed receipt scope rejected. No new authority/effects.
+    # Owner 07Dec explicitly chooses UAC-at-open same-account administration broker.
+    # Fixed five helper modes only, existing peer PID/start/session/SID/install checks;
+    # 16KiB frames, replay rejection, 4 children/128 requests/8h and 30min idle bounds.
+    # HKLM Run/Run32 only: recognized existing approval, protected publisher/paths,
+    # original-source receipts, normal-user journal, explicit prepare/COMMIT/readback.
+    # No default Windows changes, shell arguments, new binding, broad admin UI/data,
+    # missing-state creation, Run command mutation, security/driver toggles or actual UAC trial.
+    # Owner authorizes full pinned WinUtil embedding on 07Dec; code/fixture only.
+    # Fixed hash-verified in-memory payload over a current-user pipe, attested child PID, owned HWND and normal exit.
+    # Owner 07Dec requests close choices: retain that authenticated pipe for two
+    # fixed UI lifecycle bytes (idle close / explicit upstream stop-and-close).
+    # No arbitrary command/argument, new native binding, tree kill or Windows
+    # servicing termination. Parent waits for confirmed normal child exit.
+    # Close correction: carry the pipe through the upstream shared sync table,
+    # not a main-runspace global invisible to the separate UI runspace. Serialize
+    # admitted one-byte exchanges through acknowledgement, even if the UI wait
+    # is cancelled; failed channels are not reused. No new native/Windows effect.
+    # Owner10Dec service/task CODE + supplied fixtures only: resumable bounded inventory,
+    # configure/runtime recovery separation and existing authenticated same-account helper
+    # extended with exactly one typed Task Enabled operation. Third-party own-high/SYSTEM
+    # tasks require exact definition/state, protected task DACL + executable ancestors,
+    # COMMIT, exit and independent readback; no Run/Register/Delete/XML or ACL writes.
+    # No new native declarations, real Windows mutation, AI/network or product UI changes.
+    # Follow-up backend review: service revalidation after prerequisites and exact
+    # post-operation row refresh; recovery requires the expected post-state.
+    # Distinguish pre-COMMIT failures from uncertain effects. Production delegates
+    # are exercised with supplied service/task state and private fixture journals,
+    # never native writes or Scheduler registration in the automated test scope.
     $servicePins = @{
-        'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = 'B0C93E415C1012145D855DD0829A9ED584A0849BA26A2886617C20E92C285374'
-        'src/Nexalyt.Desktop/ScheduledTasks.cs' = 'CDFD1E8269E32DDA97902D3D76E6FEDB32468750C71C38F84292F82F782F1724'
-        'src/Nexalyt.Desktop/ServiceCatalog.cs' = 'F631FEE6D61E00BB190F5BABD94C73CC8BFB079227690C0B9C2D405203CDB479'
-        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = '21BD7723E1CD6BF33BB5893AD47F28CB393F1EE1E7DF38EBB339A5491228DEC2'
+        'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'F08501004489C24FF20E7B000AADCC4B927C7353D29886F7A87883B14D67CF00'
+        'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'DB71133CD8A7F20771EE50813F61652329D4635E88F203D137609273AB3FBC65'
+        'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = '2BB85DFDA001085CB7EFD67A08CC9A5CF7BFDCE210B4AE494094CE9D744CE147'
+        'src/Nexalyt.Desktop/AdministrationSession.cs' = 'DB5D559EE07FC17C1DD3852591D556A230A3F52F915EBFF53913046B5549DF36'
+        'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
+        'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
+        'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = '09945878BC1E1C887DF4DACAB8FB861C587241DE23B0CD33A1B844BE65038B16'
+        'src/Nexalyt.Desktop/ScheduledTasks.cs' = '1069AAB06FACB83322C7F214B8EF277B2593615A142E7F732619CC08CE422186'
+        'src/Nexalyt.Desktop/ServiceCatalog.cs' = '117F4EE57DF15927CE3266A76758FB91359DFD4BFFC33FBFA332F52A7D408777'
+        'src/Nexalyt.Desktop/ServiceMaintenanceHelper.cs' = 'F10D7E212AF81C34ECB6A2E083598AE7683A2BA9126172032527D62202B18204'
         'src/Nexalyt.Desktop/AdvancedAutoruns.cs' = '62D56242EC436870102A068F485F7DF979EB85EF31F8D8A0D751241E62687C81'
-        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = '45CC33D65EB401F89D99B6ADEA22092061CA6DEFA8F9484195D9009CBDFDF5AC'
+        'tests/Nexalyt.Tests/ServicesAutorunsTests.cs' = 'CA9D864684D8EBE1F047BBDB1709E95011DE20C475AA1FB9B79843F5A80215D0'
     }
     if ($servicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -90,14 +173,54 @@ function Assert-NexalytNativeSource {
     # No arbitrary command, Run deletion, machine-wide writes, automatic repair or privilege inheritance.
     # Phase05B owner extension: bounded HKCU/HKLM evidence, one selected value, normal UI + authenticated UAC helper, durable backup before COMMIT, state-matched recovery. No real-app key/tree deletion, command execution or security changes. Trial cleanup removes only its own generated HKLM GUID leaf.
     # Owner 28Nov: bounded metadata checkpoints reuse the existing protected journal; 30-minute lifetime and all selected-residue guards retained.
+    # Owner 03Dec: fixed in-app component/DO tasks; same authenticated UAC helper, no raw Windows cache deletion, pinned DO files or ResetBase.
+    # Owner 06Dec: fixed repair/maintenance modes; optional manually reviewed DNS flush, standard-user Store reset and local user-policy report. Legacy automatic modes exclude these tools; explicit request245 allows the selected follow-through below. No new imports, shell input, network/policy setting resets or account switching.
+    # Owner one-button extension: request245 + exact symptom mask; DNS in held helper, Store/policy under original standard token. Pending receipts span both phases, no automatic retry or policy/network setting reset.
+    # Owner-directed in-app uninstall: exact registration, interactive local EXE/MSI, reviewed hash, normal UI, installed deployment and protected journal. No real uninstall in fixture tests.
+    # Owner icon request: bounded managed PE/ICO resource reads only; fixed local registered paths, no code loading or execution.
+    # 07Dec fixture update supplies the current inventory before restore admission; no new registry/native action.
+    # 08Dec owner-selected Store CODE/FIXTURE scope: exact current-user Appx identity, fixed protected
+    # System32 PowerShell/module, stdin data only, no all-user/provisioned/forced servicing.
+    # Only held read-only inventory child may be timed out; removals await completion. No new imports.
+    # 08Dec full Win32 evidence: private encrypted CreateNew metadata only, fixed disk budgets,
+    # no new native declarations, user-file content reads/deletion or ACL repair.
+    # Successful current-instance transient metadata retires only exact held private leaves after hash
+    # verification with existing DeleteHeld; persisted baselines and failed/corrupt metadata stay intact.
+    # Existing held-relative Cleaner/DPAPI journal authority; selected helper facts remain <=40.
+    # 08Dec approved Revo-style UI: background page reader <=200 rows; unchanged encrypted metadata, selection cap and deletion authority.
+    # Store presentation: optional protected StartLayout names and Appx manifest PNG assets; bounded managed decoding only.
+    # Raw package fields/flags still control every removal; decoration never grants authority. No new native binding.
+    # 09Dec read-only Registry continuation through existing allowed depth; exact-leaf recheck.
+    # Full-index ordinal queries and filter-intersected selection; unchanged deletion guards/imports.
+    # Owner10Dec installed deep-fixture qualification: one fixed GUID and private roots.
+    # Only its freshly created HKCU uninstall key (verified path/no children) is removed
+    # after baseline capture. No real/vendor uninstall, arbitrary Registry path, native
+    # import, ACL repair or Live activation is accepted by this fixture mode.
     $repairStartupPins = @{
-        'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '752D1FB635FE0DB8FC266D7189F1C2FF0BB9EE5CC93D617843B99D2B299B2851'
-        'src/Nexalyt.Desktop/DeepRegistry.cs' = 'BF4995A4871A4FDC45AC33D4BC0F80C964BC16A5DA828EEFA89ECA2C0FCAB5C2'
+        'src/Nexalyt.Desktop/AdvancedFilesTrial.cs' = 'BE41928DDE7C4E275414A75734961577AFFF71F93902FBF4A96F7B4454A8D4EF'
+        'src/Nexalyt.Desktop/UninstallEvidenceIndex.cs' = '6EF761A6952D62651256D19C7C7626DFF2C3B0B2B549BB3AB65C1FECC02BEBEE'
+        'tests/Nexalyt.Tests/UninstallEvidenceIndexTests.cs' = '0AF0F9F296324EF08A79C8D83F9EAEBA1746795B5E3AB41AFF1F7690F64DBB1A'
+        'src/Nexalyt.Desktop/UninstallStore.cs' = '0AFE7E5863745C419AF0C9E19CAB084C16A72A7A38A5869C0E11AC39A77D128F'
+        'tests/Nexalyt.Tests/UninstallStoreTests.cs' = '3458A30EA2E045D203BDBF7CB0D2527B314999F346EBEFAC453E08F7557888E2'
+        'src/Nexalyt.Desktop/UninstallFileHelper.cs' = '78357B5A4C2431FCD773C18321E37B8437C34994D1BB5DAE73FC3A1C7A9626A3'
+        'src/Nexalyt.Desktop/ApplicationIcons.cs' = 'F7A7980DE4D2156436CBFAE3D54D0E9113A22ABFBDD6786088C862F5441D0A92'
+        'src/Nexalyt.Desktop/UninstallLaunch.cs' = '98402A427795CEEBB36BA28AA80F8AB100CCE7D924553828ED125284AC019FA8'
+        'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '2B8A212E1A9D08592D7D93C266A096EFC076861111F63326C5318ADB375C5F7E'
+        'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '2F23B38E676234B4E47951A7FD92CF8E6E1E1AC5FA0FEB06297CD31509DABBDD'
+        'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '815F87D67DF5A8B53F7BE081E4AA2D589C227522610896B543A506857DEDB5F2'
+        'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '1C9EA46E3BAF0A51BC25CBFBFD69AD5D5B29900EA850BD6D7E525F544825B0B7'
+        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'F5539DC825EFD49E5DA15324ADC12B9FC8EB26E026031A32BD59558592117DCE'
+        'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
+        'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
+        # Revo-style selected residue workspace: immutable ordinal selection, per-batch revalidation/backups; no added native imports.
+        'src/Nexalyt.Desktop/UninstallResidueWorkspace.cs' = 'D3CBFFAA3F2510852A005A3F655DE3F873DBB2D2C841351C6CC6E74B7FE13B0D'
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
-        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'DE01A120BF997E010FEB9A72FDCE55CF501DD7D8FAD7D05AFA3ACAF2F474522B'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = '11D368EBC2CEA10197C9F3FFC25C43B839E1CD9FE081E326489B92CA62366F91'
-        'src/Nexalyt.Desktop/StartupManager.cs' = 'E4DF610340F92FA31D69B4D1F3FDEB6D0DB3593AB6D902BB338DA0DDEA57F136'
-        'tests/Nexalyt.Tests/RepairStartupTests.cs' = 'B89A5F54A7E825B3D2BBE2C2537CF7AB35EC4980F5B9644758CEF9B92D5296FF'
+        # Store checkpoint audit: display labels ignored only; canonical identity/version/location unchanged.
+        'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'A0CF98DD8629E07F7F6E460AAE7D5FCE683E21494D242CB1C605CD929399214A'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = '6191A56F701220343768030B2404337B8DF7B823392370F8AA15EC00F1FF048C'
+        'src/Nexalyt.Desktop/StartupManager.cs' = 'C59B4EBF86689C9364B970A0801BCB86BE493D323518D464944B62712251D6D9'
+        'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
     }
     if ($repairStartupPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)
@@ -105,18 +228,65 @@ function Assert-NexalytNativeSource {
         if ($digest -cne $repairStartupPins[$RelativePath]) { throw 'Repair/startup scope drift: review fixed tools, normal UI, UAC, protected deployment, journal and reversible selected state.' }
         return
     }
+    # 08Dec owner scope: explicit selected-residue administrative role (default stays normal),
+    # authenticated fixed file helper, private encrypted backup and CreateNew restore.
+    # Existing native declarations/targets unchanged. Restore-target read sharing permits
+    # trusted-writer files only; backup reads retain PrivateData confidentiality.
     # Phase05A owner scope: selected Deep Storage file preview reuses held-handle Cleaner; all native bindings unchanged. Phase04 defaults/automatic grant unchanged; no folder deletion or elevation.
     # Owner-approved 05B: encrypted selected-file backup before held deletion; CreateNew restore, no overwrites, ADS/size/state guards. Existing imports only.
     # Phase05E: versioned task-specific profiles reuse fixed Game Mode/Power Plan/service executors and history;
     # separate per-run Power Plan/service confirmation, ordinary UI, no implicit Temp grant; owned fixture key only in tests.
     # Owner Refresh extension: schema3 explicit integrity/conditional repair scope; per-run confirmation, fixed WindowsRepair reuse, scope recheck and no forced servicing termination/reboot. Supplied-output tests only.
+    # Maintenance UX: shared constant retains the existing 40-file preview/execution bound; consent, scopes, held handles and journal unchanged.
+    # Owner 03Dec: explicit manual Temp all-types scope in 40-file held/journal batches; automatic grant unchanged.
+    # 05Dec manual cleanup: up to65 held components only with SelectedPreview;
+    # fixed configured TEMP/dump/browser catalog, closed-browser batch guard.
+    # Automatic depth/age/type, native imports, exclusive file/ACL/identity,
+    # reparse, single-use/expiry and durable journal checks remain in force.
+    # Direct UI closeout: distinguish source/leaf failures with authored codes;
+    # no added trusted writer/SID, permission repair or native flag change.
+    # Efficacy re-audit: cleanup targets reject mutation rights, not read-only
+    # sharing; private journal/recovery retain the original confidentiality mask.
+    # Typed pre-effect rejection preserves expiry/single-use and pending work.
+    # Fixed HKCU Downloads read only adds exclusions for configured TEMP;
+    # ambiguous/redirected protection and raw short aliases cannot authorize it.
+    # No trusted SID, native import, deletion source or Windows setting added.
+    # Optimization follow-through: one-run Recommended consent preserves saved
+    # profiles; exact auth/claim/end receipts, CreateNew ownership, expiry and
+    # current-scope checks. Exact reader rejects partial chains, preserving append
+    # order; only held-open name/path-not-found proves an absent end marker.
+    # Saved authority rejects unknown/corrupt history instead of falling back to
+    # an older grant; only the same-directory live owned journal object is excluded
+    # under its lock. No blanket empty-file/sharing-error tolerance.
+    # Startup restore consumes identified applies, handles incomplete receipts
+    # and reads bounded action records. No Run command/new native effect added.
+    # Owner 08Dec selected file/folder effect; fixed Shell recycle, no permanent fallback.
+    # Concrete ABI, held target, complete preview, quotas and account-race review: docs/STORAGE-DELETE-REVIEW.md.
+    # 09Dec owner-scoped empty residue directories: existing NtCreateFile FILE_CREATE
+    # supplies original owner/DACL only for a new held-relative directory; existing
+    # class13 rejects nonempty folders atomically. ADS/reparse/changed IDs stay protected.
+    # Journaled parent identity rebinding is limited to exact captured/restored folders.
+    # No new imports, path deletion/overwrite, security repair or recursive removal.
+    # Owner10Dec approves one additional System32 SetSecurityInfo import. It is called
+    # only after exclusive FILE_CREATE for a new restored directory, fixed file-object/
+    # DACL flags, captured bounded DACL, owner/group/SACL null, exact readback.
+    # No existing-object ACL changes, fallback, privilege enablement or relaxed comparison.
+    # 10Dec deep recovery fix: compact version2 map references exact verified receipt
+    # ID+SHA256 and bounded current identity; preflight <=3000 chars before effects.
+    # Legacy maps remain readable; no new import/quota increase or widened target.
     $cleanerPins = @{
-        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = 'F79D7D6B6363A5208D553E64D8171F66D824633485AC3F15B7203EB87E8D5CF0'
-        'src/Nexalyt.Desktop/AutoMaintenance.cs' = 'D3C3A4793D7FF745FAE3710D513FFF07A7068BC2BFA05B586A0C0549E47BDE48'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'C7B3E15E0472D88D2A8C7802269784ADD22B26C29E602A1E19125CFB5E80AFD5'
-        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = '0F2EAD355E9A2E5B540F045B24E0E0D028C6516C5551E6952B9DAFC98625D106'
+        'src/Nexalyt.Desktop/StorageDelete.cs' = '2360D64440DE7C56C0AE5BE0FA2C72BACA8451120AA795C7EBB9397ECC360944'
+        'src/Nexalyt.Desktop/StorageDeletionPolicy.cs' = '3EDEBF0AC068F575C914F91F36843526119E114898E097CB9306A2C930C9787D'
+        'src/Nexalyt.Desktop/StorageShellRecycle.cs' = '855CC08A7A5602F5ED1307C0D28DC846CDC0E2D77AA99026A996A536ECABF20F'
+
+        'src/Nexalyt.Desktop/CleanupSources.cs' = 'F949093954711ECC43327534B793D4D41114EDB24C90EB4D1B62ED12C39D4DDA'
+        'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
+        'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '1BEF8E8F1ECD1C01A3CB5790618EF5FDF9E4429AAC03F6F01249FD17F1FF422C'
+        'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '2E3A55FF510019F78E0860A008D199518D759A34AB9BC6B15B9E60063FB0E6C7'
+        'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'F670B1D4B863130D63BF772BBA8624D5AE65DF95B3B4C4A6B1E527D0B560C8D4'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '016D90D994D4BC0218F1102F25ED0FB2D9A0BBC85A051D0389A7C524458DD725'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '70EFDE0362883CCBE101CD70D1116CAA278BD4ED579723B33BAC22A9BDF506F0'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)
@@ -124,16 +294,16 @@ function Assert-NexalytNativeSource {
         if ($digest -cne $cleanerPins[$RelativePath]) { throw 'Maintenance executor drift: review fixed scopes, held handles, consent, journal and cleanup.' }
         return
     }
-    # Phase04/05 owner navigation: fixed Settings or existing selected local folder through protected Windows Explorer; no commands/elevation or cleanup executor.
+    # Owner maintenance navigation: fixed Settings (including reviewed Recovery) or existing selected local folder; no commands/elevation or automatic recovery.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsMaintenanceTools.cs') {
         $navigationHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace(([string][char]13 + [char]10), [string][char]10))))
-        if ($navigationHash -cne 'DE8B24EAC6E4FE2588CA033700C321F1FA1486FECCC19C7E835319964D9EEB01') { throw 'Maintenance navigation drift: review fixed URI allowlist, consent and no elevation.' }
+        if ($navigationHash -cne '1D0676A6E76D28218F44CE1CD49C3AF27EBF2AEB9E7F0DFA970B7FF9AE3C61F7') { throw 'Maintenance navigation drift: review fixed URI allowlist, consent and no elevation.' }
         return
     }
     # Phase 03 fixed local metadata reader; this source pin does not grant runtime permission.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs') {
         $eventHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($eventHash -cne 'E1AD75C5E89E4E1C93ECCF458357C965C7E0C8193356839D5F6583D931C45AA8') { throw 'Windows diagnostics source drift: review channels, fields, bounds and cancellation.' }
+        if ($eventHash -cne '2BB6A3CF226217134A1A652D500A3AA64697B567375E6F058813E490D658F256') { throw 'Windows diagnostics source drift: review channels, fields, bounds and cancellation.' }
         return
     } elseif ($Content -match '\bEventLogReader\b|\bEventLogQuery\b|System\.Diagnostics\.Eventing\.Reader') {
         throw "Windows event access outside reviewed diagnostic source: $RelativePath"
@@ -190,12 +360,33 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/GamingLabView.xaml.cs',
         'src/Nexalyt.Desktop/GamingLabViewModel.cs'
     )
+    # Owner10Dec requests a consented Services/Tasks adviser. Projection and UI are
+    # exact reviewed: local read-only inventory, optional needs/basic machine data,
+    # 12 rows/24KiB per batch, explicit full-scope send, no retry/tools/apply binding.
+    # Strict JSON mapping, bounded RAM chat, paragraph reply, clarification scoped to one row, stale-row refusal.
+    # Existing Google transport only; no actual key/data request was exercised.
+    $administrationAdvicePins = @{
+        'src/Nexalyt.Desktop/AdministrationGemini.cs' = '1C4CFADB5FCD9B1BE4D65182910980BF19F39D6E2D8B17F58AA03FB1A7445B5B'
+        'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = '68DF6CDE10A74C2BF3C75774B6F4CCD621211016E211DB0D31D88FA8871BCDF0'
+        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '8A19977D6678494B10E46FC04C0A118B49FC28EC800E605E3C3EB09753100F5C'
+    }
+    if ($administrationAdvicePins.ContainsKey($RelativePath)) {
+        $canonical = $Content.Replace("`r`n", "`n")
+        $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical)))
+        if ($digest -cne $administrationAdvicePins[$RelativePath]) { throw 'Administration AI scope drift: review projected data, consent, batch bounds, fixed endpoint and absence of effects.' }
+    }
+    # Owner11Dec: optional latency-specific instruction +24KiB projected evidence cap, same transport; ADR0017.
     # Optional Gaming Lab/Diagnostics query: fixed Google endpoint, explicit send, bounded selected evidence; no disk or process access.
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        # Phase06: response language follows user settings on explicit Send only; endpoint, consent, bounds, evidence and redaction unchanged.
-        if ($geminiHash -cne 'DDD22D0F26FF3388339E35017FF410C626D8E80CB6DCD966F5B16B2F07C6E307') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # Owner10Dec: same fixed Google host/headers/no redirects, 32KiB wire response and60s per request; administration schema4096tokens/16000chars only, existing chat defaults retained.
+        # Owner12Dec: reuse shared numeric RAM/VRAM/clocks/I/O, four nearby points; transport byte-identical, explicit Send and bounds retained.
+        # Review receipt: artifacts/gaming-lab-fixes-20261212/context-boundary-review.json; no actual Google request.
+        # Approved analysis UI: current-event numeric focus, bounded before/inside/after windows and static local rule codes.
+        # Transport class unchanged; no UI text, names, PIDs, paths, UTC, auto-send or collector added.
+        # Review: artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
+        if ($geminiHash -cne '4BE72E8E3B9895CC75E9891037CCDEC9915536D7A986733AC4DDCD4EC0A4FED5') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or
@@ -237,7 +428,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne 'DD506392D48C92EDEE98F4CE95D0AF053E40BCF3DCE9DE850D821CB7DDABC694') {
+        if ($processHash -cne '7315DBACDE5F7D10B1E6FA0759AF84DBFB7A988D45735CCF9B687FC08F79A012') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -247,7 +438,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $workerBoundary) {
         $workerCanonical = $Content.Replace("`r`n", "`n")
         $workerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($workerCanonical)))
-        if ($workerHash -cne '824B36BFB6B6D27A68F80826CCA301C1EE28DE9CAF54F52BE82C2E2CDF15D284') {
+        if ($workerHash -cne 'B5D3153BE098321D7E5FB659A34323566C113AA3A7FA5BFEA74CD897DF1A2FDA') {
             throw 'Collector worker source drift: review ADR0015, child-only termination, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingWorker.cs' -and $Content -match '\bEnvironment\.(Exit|FailFast)\s*\(') {

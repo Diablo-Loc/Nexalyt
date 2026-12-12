@@ -22,6 +22,19 @@ public sealed class IsolatedCollectorTests
             [Capability], timeout ?? TimeSpan.FromSeconds(3));
 
     [TestMethod]
+    public async Task PreparedContractGraphIsBoundedAndDecodeStageStartsOnlyAfterCompleteWireFrame()
+    {
+        var count = CollectorProtocol.PrepareContracts(); Assert.IsTrue(count is > 3 and <= 128); Assert.AreEqual(count, CollectorProtocol.PrepareContracts());
+        using var completeInvalid = new MemoryStream();
+        var bytes = System.Text.Encoding.UTF8.GetBytes("{}"); await CollectorProtocol.WriteAsync(completeInvalid, bytes, 1024, CancellationToken.None); completeInvalid.Position = 0;
+        var callbacks = 0;
+        await Assert.ThrowsAsync<System.Text.Json.JsonException>(async () => await CollectorProtocol.ReadReplyCoreAsync(completeInvalid, CancellationToken.None, () => callbacks++));
+        Assert.AreEqual(1, callbacks);
+        using var truncated = new MemoryStream(new byte[] { 4, 0, 0, 0, 123 }); callbacks = 0;
+        await Assert.ThrowsAsync<EndOfStreamException>(async () => await CollectorProtocol.ReadReplyCoreAsync(truncated, CancellationToken.None, () => callbacks++));
+        Assert.AreEqual(0, callbacks);
+    }
+    [TestMethod]
     public async Task WorkerPhaseDrainDiscardsUnboundedNoiseAndAcceptsOnlyFixedCorrelatedCodes()
     {
         var request = Guid.NewGuid();

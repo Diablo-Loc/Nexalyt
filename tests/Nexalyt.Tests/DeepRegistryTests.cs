@@ -9,6 +9,88 @@ namespace Nexalyt.Tests;
 public sealed class DeepRegistryTests
 {
     [TestMethod]
+    public void DiscoveryPagesContinueBeyond6000KeysAnd200RowsWithoutLosingTheQueue()
+    {
+        var reads = 0;
+        var root = new DeepRegistry.DiscoveryNode(RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\Owned");
+        var discovery = new DeepRegistry.Discovery([root], node =>
+        {
+            reads++; var parts = node.Path.Split('\\');
+            if (parts.Length == 2) { return new(Enumerable.Range(0, 128).Select(i => "Branch" + i).ToArray(), []); }
+            if (parts.Length == 3) { return new(Enumerable.Range(0, 64).Select(i => "Leaf" + i).ToArray(), []); }
+            return new([], [new AppRegistration(node.Path, @"C:\Owned\missing.exe") { DeepKey = node.Path }]);
+        });
+        var rows = new List<AppRegistration>(); var pages = 0;
+        while (!discovery.Complete)
+        {
+            var page = discovery.ReadPage(CancellationToken.None, 37, 19); Assert.IsTrue(page.Length <= 19);
+            rows.AddRange(page); pages++;
+        }
+        Assert.AreEqual(8321, reads); Assert.AreEqual(reads, discovery.Visited);
+        Assert.AreEqual(8192, rows.Count); Assert.AreEqual(rows.Count, rows.Select(row => row.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.IsTrue(pages > 200);
+    }
+    [TestMethod]
+    public void DiscoveryUsesFullAllowedDepthAndCancellationCannotConsumeAQueuedNode()
+    {
+        var discovery = new DeepRegistry.Discovery([new(RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\Owned")], node =>
+            node.Path.Split('\\').Length < 8 ? new(["Nested", "Microsoft", "Classes"], []) : new([], [new AppRegistration(node.Path, @"C:\Owned\missing.exe") { DeepKey = node.Path }]));
+        using var cancel = new CancellationTokenSource(); cancel.Cancel();
+        Assert.ThrowsExactly<OperationCanceledException>(() => discovery.ReadPage(cancel.Token));
+        Assert.AreEqual(0, discovery.Visited); Assert.IsFalse(discovery.Complete);
+        var rows = new List<AppRegistration>(); while (!discovery.Complete) { rows.AddRange(discovery.ReadPage(CancellationToken.None, 2, 1)); }
+        Assert.AreEqual(1, rows.Count); Assert.AreEqual(8, rows[0].DeepKey.Split('\\').Length);
+        Assert.IsFalse(rows[0].DeepKey.Contains("Microsoft", StringComparison.Ordinal));
+    }
+    [TestMethod]
+    public void ExactReobservationKeepsLeafIdentityAndNeverAdoptsANewValue()
+    {
+        var root = SafeCleanerTests.CreateFixture(); var path = @"Software\NXOwnedDiscovery" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); using var key = hive.CreateSubKey(path);
+            var value = Path.Combine(root, "owned.exe"); key.SetValue("Owned", value);
+            var app = new InstalledApplication("Owned", "1", "Fixture", "Supplied") { InstallLocation = root };
+            var before = new AppRegistration($"CurrentUser · Registry64 · {path} · Owned", value, RegistryHive.CurrentUser, RegistryView.Registry64, Path.GetFileName(path), DeepRegistry.FingerprintWithout(key)) { DeepKey = path, ValueName = "Owned", RawValue = value };
+            var same = DeepRegistry.Reobserve(app, before, CancellationToken.None); Assert.AreEqual(before, same);
+            key.SetValue("New", value); Assert.AreNotEqual(before.Fingerprint, DeepRegistry.Reobserve(app, before, CancellationToken.None)!.Fingerprint);
+            key.DeleteValue("Owned"); Assert.IsNull(DeepRegistry.Reobserve(app, before, CancellationToken.None));
+            Assert.AreEqual(value, key.GetValue("New"));
+        }
+        finally
+        {
+            Assert.IsTrue(Guid.TryParseExact(path[@"Software\NXOwnedDiscovery".Length..], "N", out _));
+            using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); hive.DeleteSubKeyTree(path, false); SafeCleanerTests.RemoveFixture(root);
+        }
+    }
+    [STATestMethod]
+    [DoNotParallelize]
+    public void RecoveryCatalogRetainsOlderReceiptsBeyondRecentHistoryAndRejectsCorruption()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var root = SafeCleanerTests.CreateFixture(); var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var app = new InstalledApplication("Owned catalog", "1", "Fixture", "Supplied") { InstallLocation = root };
+            var receipt = new DeepRegistryReceipt(2, RegistryHive.CurrentUser, RegistryView.Registry64, @"Software\OwnedVendor\Catalog", "Owned", root, RegistryValueKind.String, new string('A', 64), new string('B', 64), app, root, DateTimeOffset.UtcNow);
+            using (var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), "Ứng dụng · Registry nâng cao", new string('A', 64))) { journal.Append("Completed", RegistryMaintenanceHelper.Evidence(receipt)); }
+            for (var i = 0; i < 105; i++) { using var other = new MaintenanceJournal(ledger, Guid.NewGuid(), "Owned unrelated fixture", new string('A', 64)); other.Append("Completed", "Owned metadata only"); }
+            Assert.AreEqual(100, MaintenanceJournal.Read(ledger).Count);
+            Assert.IsFalse(MaintenanceJournal.Read(ledger).Any(row => row.Action == "Ứng dụng · Registry nâng cao"));
+            using var model = new MaintenanceViewModel();
+            ProductExperienceTests.PumpFixtureTask(model.RefreshUninstallRegistryBackupsAsync(ledger));
+            Assert.AreEqual(receipt, model.UninstallRecoveries.Single());
+            using (var journal = new MaintenanceJournal(ledger, Guid.NewGuid(), "Ứng dụng · khôi phục Registry nâng cao", new string('A', 64))) { journal.Append("Completed", RegistryMaintenanceHelper.Evidence(receipt)); }
+            ProductExperienceTests.PumpFixtureTask(model.RefreshUninstallRegistryBackupsAsync(ledger));
+            Assert.AreEqual(0, model.UninstallRecoveries.Count);
+            File.AppendAllText(Directory.GetFiles(ledger, "*.nxmaint")[0], "broken");
+            ProductExperienceTests.PumpFixtureTask(model.RefreshUninstallRegistryBackupsAsync(ledger));
+            StringAssert.Contains(model.UninstallRegistryBackupStatus, "Không đọc đủ");
+            Assert.AreEqual(0, model.UninstallRecoveries.Count); Assert.IsNull(model.UninstallRegistryRestore);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+    [TestMethod]
     public void RecoveryOffersAllPendingValuesAndExcludesOnlyVerifiedRestores()
     {
         var path = Path.Combine(SafeCleaner.Root("Temp tài khoản"), "NXU-Owned-" + Guid.NewGuid().ToString("N"));
@@ -41,7 +123,9 @@ public sealed class DeepRegistryTests
         {
             var file = Path.Combine(root, "owned.dat"); File.WriteAllText(file, "control");
             var app = new InstalledApplication("Owned fixture", "1", "Fixture", "Supplied") { EntryId = "owned", InstallLocation = root };
-            var before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None);
+            var evidence = SafeCleanerTests.CreateFixture();
+            UninstallBaseline before;
+            try { before = await UninstallAnalysis.PrepareCoreAsync([], app, [app], CancellationToken.None, evidenceRoot: evidence); } finally { SafeCleanerTests.RemoveFixture(evidence); }
             var target = new AppRegistration("Owned reference", file, RegistryHive.CurrentUser, RegistryView.Registry64, "", new string('A', 64))
             { DeepKey = @"Software\OwnedVendor\OwnedApp", ValueName = "InstallFile", RawValue = file };
             Assert.IsFalse(DeepRegistry.Eligible(target, target, before, true, true));

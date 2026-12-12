@@ -148,6 +148,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         {
             if (_process is null)
             {
+                CollectorProtocol.PrepareContracts(); token.ThrowIfCancellationRequested();
                 if (_deployment is not null)
                 {
                     _artifacts = await _deployment.OpenVerifiedAsync(token).ConfigureAwait(false);
@@ -223,7 +224,7 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
             stage = "RequestExchange";
             var request = new CollectorProtocol.Request(CollectorProtocol.Version, Guid.NewGuid(), Id);
             lock (_gate) { _workerReadRequest = request.RequestId; _workerReadStage = null; }
-            _exchange = admittedExchange = ExchangeAsync(_process, request, token, timeout.Token);
+            _exchange = admittedExchange = ExchangeAsync(_process, request, () => stage = "ReplyValidation", token, timeout.Token);
             var reply = await _exchange.WaitAsync(token).ConfigureAwait(false);
             stage = "ReplyValidation";
             if (reply.RequestId != request.RequestId ||
@@ -397,10 +398,10 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
         }
     }
 
-    private static async Task<CollectorProtocol.Reply> ExchangeAsync(Process process, CollectorProtocol.Request request, CancellationToken admission, CancellationToken deadline)
+    private static async Task<CollectorProtocol.Reply> ExchangeAsync(Process process, CollectorProtocol.Request request, Action wireRead, CancellationToken admission, CancellationToken deadline)
     {
         await CollectorProtocol.WriteRequestAsync(process.StandardInput.BaseStream, request, admission).ConfigureAwait(false);
-        return await CollectorProtocol.ReadReplyAsync(process.StandardOutput.BaseStream, deadline).ConfigureAwait(false);
+        return await CollectorProtocol.ReadReplyCoreAsync(process.StandardOutput.BaseStream, deadline, wireRead).ConfigureAwait(false);
     }
 
     public Task StopAsync()

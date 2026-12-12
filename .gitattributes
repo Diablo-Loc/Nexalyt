@@ -1,3 +1,7 @@
 * text=auto eol=lf
 *.zip binary
 *.png binary
+
+src/Nexalyt.Desktop/ThirdParty/WinUtil/*.ps1 -text
+src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.upstream.ps1 -whitespace
+src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.nexalyt.ps1 -whitespace

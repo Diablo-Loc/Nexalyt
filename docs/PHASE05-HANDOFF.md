@@ -100,3 +100,73 @@ limitations before selecting the next useful increment. Begin with read-only or
 owned-fixture checks. Real deletion/repair/startup or other system changes need
 their explicit scope/consent. Do not rebuild Smart Optimize/Uninstaller in parallel,
 move existing tags, start Phase 06 or treat this handoff as release/push authority.
+
+## Advanced depth candidate · 08/12/2026
+
+Current owner scope: full observed-file search, explicit application-data scopes,
+and selected administrative residue operations. Storage now writes session-only
+metadata into a private DeleteOnClose index (512 MiB maximum), searches/sorts all
+indexed files and pages 200 rows at a time. Continuation advances the filesystem
+cursor; search does not reread source files. Traversal time/depth/entry/access gaps
+remain explicit. A disk/index write failure stops admission rather than silently
+losing observed records. Folder totals are observed logical metadata, not unique
+physical allocation or a promise of full disk coverage.
+
+Before uninstall, users may explicitly add up to eight non-overlapping private
+application folders under Local/Roaming AppData or ProgramData. Shared/system and
+credential roots remain excluded. No publisher/name heuristic establishes ownership;
+the user confirms the scope. Before/after unchanged metadata and fresh registration
+absence are required. Checkpoints preserve the scopes; new/modified/unobserved files
+remain unselected. The 4,096-file evidence sample and 2 MiB checkpoint are still
+bounded and must not be described as exhaustive application residue coverage.
+
+Selected supported residue files can request the existing same-account broker for
+preview/delete/restore when DELETE access requires elevation. A new fixed helper
+uses the existing peer PID/start/session/install checks, bounded framing, scoped
+40-file plans, held identity/ACL/reparse/stream checks, encrypted streaming backups,
+journal and CreateNew hash-verified restore. Default cleanup/journal access still
+requires a normal token. No new native import, dependency, ACL repair, recursive
+folder deletion, arbitrary command or automatic Windows tweak was introduced.
+Shared readers remain rejected for private backup reads; restored ordinary targets
+may have read sharing while retaining trusted-writer checks. The unchanged existing
+service-test source pin was synchronized with its baseline canonical content.
+
+Build: zero warnings/errors. Relevant regression selection: 122 passed, no skips;
+doctor, repository/tooling and 27 packaging checks passed. Installed rc.7 isolated
+qualification remains pending; this candidate is not yet accepted or released.
+
+## Advanced depth verified local candidate · 08/12/2026
+
+Installed 1.0.1-rc.8, functional source 7c23c601e9fc00f2ddc0faae5e6cf6805d83048b,
+DLL SHA256 CEF6411CC270C80C6A870E27ED2F445CB059F0DB2DD95CE34E1E58B98027DC6A.
+The fresh owned installed trial completed with AllConfirmed=true and a confirmed
+held-process exit code 0. The exact DLL ran the registered fake uninstaller,
+reloaded its before-uninstall checkpoint, verified registration absence, backed
+up/deleted/restored ordinary residue, and previewed/deleted/restored one protected
+ProgramData data file through the existing same-account broker. Content hashes
+matched after restore. Storage reached 4,501 unique files through all indexed
+pages, found the tiny selected file through global search, deleted exactly that
+one owned byte through preview/execution and retired the consumed result.
+
+Independent postcheck matched all 4,506 other initial owned file hashes, the
+protected ProgramData hash and absent fake registration. No installed Nexalyt or
+owned helper process remained. No real app was uninstalled, no user data was
+deleted, no Windows setting/tweak was applied. Fresh trial folders, backups and
+receipts remain as evidence; no broad cleanup or ACL repair was performed.
+
+Relevant regression selection: 122/122 passed; final compact UI/copy follow-up:
+28/28 passed. Builds had zero warnings/errors. Doctor, repository/tooling and
+27 packaging regressions passed. CUA observed storage/uninstaller layout,
+expanded data scope and normal close; final rc.8 storage options/folder picker
+opened and cancelled normally. Entering the native picker path could not be
+automated (element unavailable in cached app state), so that full click-through
+is not claimed. The same exact installed model/executor fixture is confirmed.
+
+Supported functional v1 scope is ready for owner review, not universal disk/app
+coverage or proof of performance gains. The previous section explains access,
+512 MiB index, scan budgets and 4,096-file uninstall-evidence limitations.
+Other services/tasks/WinUtil functions retain their earlier finite qualification;
+this increment did not apply real host service/task changes or WinUtil tweaks.
+Receipts: artifacts/advanced-depth-rc8-20261208-01/qualification-summary.json
+and installed-trial-result.json. Prior rc.7 trial remains separately preserved.
+No merge/push/tag/public release.

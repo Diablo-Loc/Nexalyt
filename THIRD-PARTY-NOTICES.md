@@ -64,3 +64,52 @@ The installer bundles Microsoft .NET runtime10.0.15 (NETCore + WindowsDesktop + 
 PresentMon2.6.0 x64 is shipped unchanged with its exact LICENSE.txt and THIRD_PARTY.txt under ui/gaming/. SHA256 B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF. The Nexalyt ETW relay is the existing reviewed application helper. No LHM/PawnIO driver, IntelMSR/Smbus module or external optimization script is redistributed by this RC; qualified optional sensors require their separately reviewed pre-existing prerequisites. No driver is installed or removed.
 
 Installer compiled with the existing official Inno Setup6, Jordan Russell / Martijn Laan, https://jrsoftware.org/. Inno permits commercial and free distribution under its bundled license. No Inno implementation source was copied or modified. The installer retains its upstream notices.
+
+## Chris Titus Tech WinUtil 26.11.13
+
+WinUtil is copyright (c) 2022 CT Tech Group LLC and contributors, MIT licensed.
+Source: https://github.com/ChrisTitusTech/winutil/releases/tag/26.11.13
+The complete MIT notice is shipped at ui/ThirdParty/WinUtil/LICENSE.
+Nexalyt adds an embedding adapter; WinUtil's functions, catalogs and assets remain
+from the pinned upstream release. Nexalyt is an independent integration.
+Third-party packages downloaded by WinUtil retain their respective licenses.
+
+## Microsoft TraceEvent latency helper · 2026-12-10
+
+Microsoft.Diagnostics.Tracing.TraceEvent4.0.2 and its FastSerialization component,
+Microsoft.Diagnostics.NETCore.Client0.2.661903,
+Microsoft.Extensions.Logging.Abstractions8.0.3,
+Microsoft.Extensions.DependencyInjection.Abstractions8.0.2,
+System.Reflection.TypeExtensions4.7.0: Microsoft/.NET Foundation and contributors,
+MIT. Exact packages/hashes are in the latency helper lock; framework-provided
+assemblies use the already pinned Microsoft runtime notices. The source/product
+license of Nexalyt is unchanged. LatencyMon is not bundled.
+
+Upstream: [TraceEvent](https://github.com/microsoft/perfview/tree/v4.0.2),
+[Microsoft diagnostics](https://github.com/dotnet/diagnostics),
+[Microsoft runtime components](https://github.com/dotnet/runtime).
+Optional KernelTraceControl, msdia, Dia2 and TraceRelogger binaries are not in the
+latency product catalog. See [ADR0017](docs/adr/0017-isolated-windows-latency.md).
+
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

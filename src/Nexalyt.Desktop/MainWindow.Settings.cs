@@ -23,7 +23,7 @@ public partial class MainWindow
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(20), _windowLifetime.Token);
-            while (!_closing && (_maintenance.IsWorking || _gamingLabPage?.IsCapturing == true))
+            while (!_closing && (_maintenance.IsWorking || HasActiveBenchmark))
             { await Task.Delay(TimeSpan.FromSeconds(10), _windowLifetime.Token); }
             if (_closing || !ReleaseDistribution.Contact.HasRepository ||
                 !ReleaseDistribution.ShouldCheckAutomatically(AppPreferences.Current, DateTimeOffset.UtcNow)) { return; }
@@ -59,7 +59,7 @@ public partial class MainWindow
         {
             _loggedLiveFailure = true; var collector = _viewModel.IsolatedCollector; var failure = collector?.LastReadFailure;
             SupportSourceState.UpdateLive("Giám sát bị gián đoạn");
-            SupportSourceState.UpdateLiveFailure(failure?.Stage, failure?.Cause ?? (_viewModel.HasRetainedGuardFailure ? "ResourceGuard" : null), collector?.WorkerReadStage, _viewModel.GuardFailureSnapshot);
+            SupportSourceState.UpdateLiveFailure(failure?.Stage, _viewModel.HasRetainedGuardFailure ? "ResourceGuard" : failure?.Cause, collector?.WorkerReadStage, _viewModel.GuardFailureSnapshot);
             SupportSession.Current?.Record("live-interrupted"); SupportSession.Current?.Capture("live-interrupted");
         }
     }
@@ -82,14 +82,19 @@ public partial class MainWindow
             System.Diagnostics.Stopwatch.GetElapsedTime(_lastPresentationAt, now).TotalSeconds < AppPreferences.Current.UiSeconds) { return false; }
         _lastPresentationAt = now; return true;
     }
-    private bool ConfirmProductClose()
+    private bool ConfirmProductClose(out bool stopTasks)
     {
+        stopTasks = _maintenanceCloseQueued && _stopTasksOnClose;
+        // This is the terminal retry of a close the user already approved.
+        // It must not turn into Minimize or reopen confirmation after draining.
+        if (_maintenanceCloseQueued) { return true; }
         if (!_experienceEnabled) { return true; }
         if (AppPreferences.Current.MinimizeOnClose && !_explicitExit) { SystemCommands.MinimizeWindow(this); return false; }
-        if (AppPreferences.Current.ConfirmUnsaved && (_gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording || _viewModel.HasUnsavedSystemRecordings))
+        if (!_maintenanceCloseQueued && (_maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
+            (AppPreferences.Current.ConfirmUnsaved && _viewModel.HasUnsavedSystemRecordings)))
         {
-            if (ProductMessage.Show(this, UiText.Translate("Tác vụ đang chạy hoặc có dữ liệu trong bộ nhớ chưa lưu. Đóng sẽ dừng an toàn và mất dữ liệu tạm. Bạn vẫn muốn thoát?"),
-                UiText.Translate("Đóng Nexalyt"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return false; }
+            if (ProductMessage.ChooseClose(this) is not { } choice) { return false; }
+            stopTasks = choice == ProductCloseChoice.StopAndClose;
         }
         if (AppPreferences.Current.RememberWindow)
         {
@@ -102,17 +107,16 @@ public partial class MainWindow
     private bool _explicitExit;
     internal void OpenDetails() => DetailsTab.IsSelected = true;
     internal void OpenSupport() { ReportsTab.IsSelected = true; }
-    internal bool SupportSendAllowed => !_maintenance.IsWorking && _gamingLabPage?.IsCapturing != true;
+    internal bool SupportSendAllowed => !_maintenance.IsWorking && !HasActiveBenchmark;
     private readonly HashSet<string> _supportPromptsShown = [];
     private bool _supportPromptOpen;
     private void OnSupportIncidentCaptured() => Dispatcher.BeginInvoke(() => { if (!_closing) { TickSupportPrompt(); } });
     private void TickSupportPrompt()
     {
         if (!_experienceEnabled || !_loaded || _closing || _supportPromptOpen || _supportPromptsShown.Count >= 3 || !IsActive || !IsEnabled ||
-            WindowState == WindowState.Minimized || _maintenance.IsWorking || _gamingLabPage?.IsCapturing == true || _viewModel.CanStopRecording ||
+            WindowState == WindowState.Minimized || _maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
             SupportSession.Current is not { } session) { return; }
-        var incident = session.Incidents.LastOrDefault(i => !_supportPromptsShown.Contains(i.Id) &&
-            i.Disposition is "pending" or "deferred" && (i.RemindUtc is null || i.RemindUtc <= DateTimeOffset.UtcNow));
+        var incident = session.PendingIncident(DateTimeOffset.UtcNow, _supportPromptsShown);
         if (incident is null) { return; }
         _supportPromptOpen = true; _supportPromptsShown.Add(incident.Id);
         try
@@ -124,5 +128,5 @@ public partial class MainWindow
         finally { _supportPromptOpen = false; }
     }
     internal void ExitProduct() => OnExitApplication(this, new RoutedEventArgs());
-    private void OnExitApplication(object sender, RoutedEventArgs args) { _explicitExit = true; Close(); if (!_closing) { _explicitExit = false; } }
+    private void OnExitApplication(object sender, RoutedEventArgs args) { _explicitExit = true; Close(); if (!_closing && !WaitingForMaintenanceClose && !_maintenanceCloseQueued) { _explicitExit = false; } }
 }

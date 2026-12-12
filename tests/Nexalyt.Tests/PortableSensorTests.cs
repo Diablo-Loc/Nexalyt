@@ -237,6 +237,7 @@ public sealed class PortableSensorTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public void SupportDiagnosticsKeepOnlyFixedStateCodesAndNoSensitiveFailureMessages()
     {
         SupportSourceState.StartupFailure("C:\\private\\account\\secret-key");
@@ -245,6 +246,58 @@ public sealed class PortableSensorTests
         Assert.AreEqual("Failed", SupportSourceState.Current.Sensors);
         SupportSourceState.UpdateSensors("PermissionDenied");
         Assert.AreEqual("PermissionDenied", SupportSourceState.Current.Sensors);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void StartupClassificationSurvivesTheSupportProjectionWithoutExceptionData()
+    {
+        Exception[] failures = [
+            new System.IO.InvalidDataException("LabPathOutsidePrivateRoot"),
+            new System.IO.FileNotFoundException("private-token", "C:\\private\\secret-key"),
+            new System.IO.DirectoryNotFoundException("private-token"),
+            new UnauthorizedAccessException("private-token"),
+            new System.Security.SecurityException("private-token"),
+            new System.IO.InvalidDataException("LabUntrustedWriterAcl"),
+            new System.IO.InvalidDataException("LabUntrustedOwner"),
+            new System.IO.InvalidDataException("LabReparsePath"),
+            new System.IO.InvalidDataException("LabArtifactMismatch"),
+            new System.IO.InvalidDataException("LabRequiresUnelevatedWindowsX64"),
+            new System.IO.InvalidDataException("LabDeploymentIncomplete"),
+            new System.IO.InvalidDataException("LabUnexpectedDeploymentEntry"),
+            new System.IO.InvalidDataException("LabUiDeploymentMismatch"),
+            new System.IO.InvalidDataException("LabDeploymentLayoutInvalid"),
+            new System.Text.Json.JsonException("private-token"),
+            new FormatException("private-token"),
+            new System.IO.InvalidDataException("LabUntrustedWriterAcl\nprivate-token"),
+            new InvalidOperationException("private-token", new InvalidOperationException("private-inner"))
+        ];
+        foreach (var failure in failures)
+        {
+            var expected = DevelopmentLab.DescribeStartupFailure(failure).Code;
+            SupportSourceState.StartupFailure(expected);
+            Assert.AreEqual(expected, SupportSourceState.Current.DeploymentFailure);
+            var projected = SupportSourceState.Sanitize(SupportSourceState.Current);
+            Assert.AreEqual(expected, projected.DeploymentFailure);
+            Assert.IsFalse(System.Text.Json.JsonSerializer.Serialize(projected).Contains("private-", StringComparison.Ordinal));
+        }
+        SupportSourceState.StartupFailure("PreviewNotActivated");
+        Assert.AreEqual("PreviewNotActivated", SupportSourceState.Sanitize(SupportSourceState.Current).DeploymentFailure);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void UnknownStartupCodesBecomeGenericButUnknownImportedCodesAreOmitted()
+    {
+        foreach (var unknown in new[] { "C:\\private\\secret-key", "UnknownDeploymentCode", "PreviewNotActivated\nprivate-token", "DeploymentVerificationFailed-extra" })
+        {
+            var imported = new SupportSources("NotStarted", "NotStarted", null, null, unknown);
+            Assert.IsNull(SupportSourceState.Sanitize(imported).DeploymentFailure);
+            SupportSourceState.StartupFailure(unknown);
+            Assert.AreEqual("DeploymentVerificationFailed", SupportSourceState.Current.DeploymentFailure);
+            Assert.AreEqual("DeploymentVerificationFailed", SupportSourceState.Sanitize(SupportSourceState.Current).DeploymentFailure);
+        }
+        Assert.IsNull(SupportSourceState.Sanitize(new("NotStarted", "NotStarted", null, null)).DeploymentFailure);
     }
 
     // The real traversal is exercised with in-memory library interfaces only. No

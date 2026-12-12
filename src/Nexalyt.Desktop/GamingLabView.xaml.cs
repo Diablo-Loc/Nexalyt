@@ -19,6 +19,40 @@ public partial class GamingLabView : UserControl
 {
     private GamingLabViewModel? _model;
     private bool _closing;
+    private DiagnosticEventBatch? _windowsEvents;
+    private CancellationTokenSource? _windowsEventRead;
+    private Task? _windowsEventTask;
+    private void RefreshWindowsCorrelation()
+    {
+        if (GameEventContext is null) { return; }
+        GameEventContext.Text = _model is { AnalysisSession: { } session, AnalysisStream: { } stream }
+            ? DiagnosticsAnalysis.SpikeEventContext(session, stream, DiagnosisSpikes.SelectedIndex, _windowsEvents)
+            : "Chọn phiên và mốc khựng để đối chiếu nhật ký Windows.";
+    }
+    private async void ReadGamingWindowsEvents(object sender, RoutedEventArgs args)
+    {
+        if (_closing || _windowsEventRead is not null) { return; }
+        using var stop = new CancellationTokenSource(); _windowsEventRead = stop;
+        GameEventRead.IsEnabled = false;
+        GameEventContext.Text = "Đang đọc nhật ký Windows · tối đa 8 giây…";
+        try
+        {
+            _windowsEventTask = ReadGamingWindowsEventsCoreAsync(stop.Token);
+            await _windowsEventTask;
+        }
+        finally { _windowsEventRead = null; _windowsEventTask = null; if (!_closing) { GameEventRead.IsEnabled = true; } }
+    }
+    private async Task ReadGamingWindowsEventsCoreAsync(CancellationToken token)
+    {
+        try
+        {
+            var batch = await WindowsDiagnosticEvents.ReadAsync(token);
+            if (_closing || token.IsCancellationRequested) { return; }
+            _windowsEvents = batch; RefreshWindowsCorrelation();
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or System.Security.SecurityException or OperationCanceledException)
+        { if (!_closing) { GameEventContext.Text = "Chưa đọc được nguồn mới; không kết luận Windows không có lỗi. Giữ lần đọc cũ nếu có."; } }
+    }
     private MainViewModel? _sources;
     private GamingGemini? _gemini;
     private CancellationTokenSource? _questionLifetime;
@@ -35,7 +69,9 @@ public partial class GamingLabView : UserControl
         internal string Draft { get; set; } = "";
         internal string? RetryQuestion { get; set; }
     }
-    private readonly Dictionary<GamingStreamView, Conversation> _conversations = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(GamingStreamView Stream, double? Start, double? End), Conversation> _conversations = [];
+    private (GamingStreamView Stream, double? Start, double? End)? ConversationKey => _model?.AnalysisStream is { } stream
+        ? (stream, (DiagnosisSpikes.SelectedItem as GamingSpike)?.StartSeconds, (DiagnosisSpikes.SelectedItem as GamingSpike)?.EndSeconds) : null;
     private Conversation _conversation = new();
     internal (GamingSessionView? Session, GamingStreamView? Stream) DiagnosticContext => (_model?.AnalysisSession, _model?.AnalysisStream);
     internal (GamingSessionView? Session, GamingStreamView? Stream) WholeDiagnosticContext => (_model?.Session, _model?.Stream);
@@ -46,21 +82,29 @@ public partial class GamingLabView : UserControl
     }
     internal GamingTarget? CaptureTarget => _model?.IsCapturing == true ? _model.Target : null;
     internal bool IsCapturing => _model?.IsCapturing == true;
+    internal bool IsStartingBenchmark => _startingBenchmark;
+    internal Func<bool>? MaintenanceRunning { get; set; }
 
     private readonly System.Windows.Threading.DispatcherTimer _captureTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     public GamingLabView()
     {
         InitializeComponent();
+        DiagnosisChart.TimeSelected += seconds =>
+        {
+            var closest = DiagnosisSpikes.Items.OfType<GamingSpike>().Where(p => p.StartSeconds.HasValue)
+                .MinBy(p => Math.Abs(p.StartSeconds!.Value - seconds));
+            if (closest is not null) { DiagnosisSpikes.SelectedItem = closest; }
+        };
         ChatMessages.ItemsSource = _conversation.Messages;
         _captureTimer.Tick += (_, _) => _model?.UpdateCaptureTime();
-        Unloaded += (_, _) => _captureTimer.Stop();
+        Unloaded += (_, _) => { _captureTimer.Stop(); _questionLifetime?.Cancel(); GamingAssistantPanel.Visibility = Visibility.Collapsed; };
         Loaded += (_, _) => { if (IsCapturing) { _captureTimer.Start(); } };
     }
 
     internal void Connect(MainViewModel sources)
     {
         _sources = sources;
-        _model = new();
+        _model = new() { ConfirmUnsavedEviction = ConfirmSessionEvictionAsync };
         sources.GamingHardwareSampled += ObserveGamingHardware;
         sources.ProcessResourcesSampled += _model.ObserveProcesses;
         sources.IntelCpuSampled += _model.ObserveIntelCpu;
@@ -73,9 +117,10 @@ public partial class GamingLabView : UserControl
     private void ObserveGamingHardware(Nexalyt.Modules.Telemetry.HistoryFrame frame, IReadOnlyList<Nexalyt.Contracts.MetricObservation> intel)
         => _model?.ObserveHardware(frame, intel, _sources?.GamingCounters);
 
-    internal Task StopForCloseAsync()
+    internal async Task StopForCloseAsync()
     {
         _closing = true;
+        _windowsEventRead?.Cancel();
         if (_sources is not null && _model is not null)
         {
             _sources.GamingHardwareSampled -= ObserveGamingHardware;
@@ -85,11 +130,36 @@ public partial class GamingLabView : UserControl
         _questionLifetime?.Cancel();
         _gemini?.Dispose();
         GeminiPreferences.Changed -= RefreshGeminiConnection;
-        return _model?.CloseAsync() ?? Task.CompletedTask;
+        await Task.WhenAll(_model?.CloseAsync() ?? Task.CompletedTask, _windowsEventTask ?? Task.CompletedTask);
     }
 
     internal void EnableCapture() => _model?.EnableCapture();
     internal void ShowDiagnosis() => DiagnosisTab.IsSelected = true;
+    private void ReturnToMeasurement(object sender, RoutedEventArgs args) => LabTabs.SelectedIndex = 0;
+    private void ToggleGamingAssistant(object sender, RoutedEventArgs args)
+    {
+        GamingAssistantPanel.Visibility = GamingAssistantPanel.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+        if (GamingAssistantPanel.Visibility == Visibility.Visible)
+        { GeminiAnswer.Text = DiagnosisSpikes.SelectedItem is GamingSpike spike ? $"Mốc {spike.Position} · gửi khi bạn sẵn sàng." : "Phân tích khoảng đang chọn · gửi khi bạn sẵn sàng."; }
+    }
+    private void CloseGamingAssistant(object sender, RoutedEventArgs args)
+    { _questionLifetime?.Cancel(); GamingAssistantPanel.Visibility = Visibility.Collapsed; GamingGeminiLauncher.Focus(); }
+    private void DiagnosisChannelChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (DiagnosisChart is not null && DiagnosisChannel.SelectedValue is string channel) { DiagnosisChart.Channel = channel; }
+    }
+    private void DiagnosisLayoutChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (DiagnosisSolutionPanel is null) { return; }
+        var narrow = args.NewSize.Width < 760;
+        Grid.SetColumn(DiagnosisSolutionPanel, narrow ? 0 : 1);
+        Grid.SetRow(DiagnosisSolutionPanel, narrow ? 1 : 0);
+        Grid.SetColumnSpan(DiagnosisProofPanel, narrow ? 2 : 1);
+        Grid.SetColumnSpan(DiagnosisSolutionPanel, narrow ? 2 : 1);
+        DiagnosisProofPanel.Margin = narrow ? new(0, 0, 0, 12) : new(0, 0, 7, 0);
+        DiagnosisSolutionPanel.Margin = narrow ? new(0) : new(7, 0, 0, 0);
+        GamingAssistantPanel.Width = Math.Max(240, Math.Min(480, args.NewSize.Width - 16));
+    }
     internal void StopForPowerTransition() => _model?.Stop("Đã dừng do máy chuyển trạng thái nguồn.");
 
     private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
@@ -98,6 +168,7 @@ public partial class GamingLabView : UserControl
         if (args.PropertyName != nameof(GamingLabViewModel.AnalysisStream)) { return; }
         AnalysisError.Text = string.Empty;
         SetAnalysisFields();
+        RefreshWindowsCorrelation();
         _questionLifetime?.Cancel();
         SelectConversation();
     }
@@ -154,12 +225,12 @@ public partial class GamingLabView : UserControl
     private void SelectConversation()
     {
         _conversation.Draft = GeminiQuestion.Text;
-        if (_model?.AnalysisStream is { } stream)
+        if (ConversationKey is { } key)
         {
-            if (!_conversations.TryGetValue(stream, out var conversation))
+            if (!_conversations.TryGetValue(key, out var conversation))
             {
-                if (_conversations.Count >= 4) { _conversations.Remove(_conversations.Keys.First()); }
-                _conversations.Add(stream, conversation = new());
+                if (_conversations.Count >= 8) { _conversations.Remove(_conversations.Keys.First()); }
+                _conversations.Add(key, conversation = new());
             }
             _conversation = conversation;
         }
@@ -172,7 +243,7 @@ public partial class GamingLabView : UserControl
 
     private void AddChat(Conversation conversation, ChatEntry message)
     {
-        // Four scope-local conversations, 24 messages each, <=4,000 characters per message. Never persisted automatically.
+        // Eight selected-scope conversations, 24 messages each, <=4,000 characters per message. Never persisted automatically.
         while (conversation.Messages.Count >= 24) { conversation.Messages.RemoveAt(0); }
         conversation.Messages.Add(message);
         if (ReferenceEquals(conversation, _conversation))
@@ -187,12 +258,18 @@ public partial class GamingLabView : UserControl
         // WPF may clear selection after the derived ItemsSource is replaced on a range/session change.
         if (sender is ListBox { SelectedIndex: < 0, Items.Count: > 0 } list)
         { list.SelectedIndex = 0; }
+        RefreshWindowsCorrelation();
+        if (GeminiQuestion is not null)
+        {
+            _questionLifetime?.Cancel();
+            SelectConversation();
+        }
     }
 
     private void NewGeminiConversation(object sender, RoutedEventArgs args)
     {
         _questionLifetime?.Cancel();
-        if (_model?.AnalysisStream is { } stream) { _conversations.Remove(stream); }
+        if (ConversationKey is { } key) { _conversations.Remove(key); }
         SelectConversation();
     }
 
@@ -233,7 +310,7 @@ public partial class GamingLabView : UserControl
         {
             _gemini ??= new();
             var reply = await _gemini.AskAsync(selectedModel, GeminiPreferences.Key,
-                GamingDiagnosis.Evidence(session, stream), question, conversation.LastQuestion, conversation.LastAnswer, cancellation.Token);
+                GamingDiagnosis.SelectedEvidence(session, stream, DiagnosisSpikes.SelectedItem as GamingSpike), question, conversation.LastQuestion, conversation.LastAnswer, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             {
                 conversation.LastQuestion = question;
@@ -454,6 +531,12 @@ public partial class GamingLabView : UserControl
     private async Task StartBenchmarkAsync()
     {
         if (_startingBenchmark || _model is not { CanStart: true } model) { return; }
+        if (MaintenanceRunning?.Invoke() == true)
+        {
+            ProductMessage.Show(Window.GetWindow(this), "Chờ tác vụ bảo trì hoàn tất trước khi bắt đầu benchmark.",
+                "Benchmark", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         _startingBenchmark = true;
         var previousSession = model.Session;
         _captureTimer.Start();
@@ -480,9 +563,20 @@ public partial class GamingLabView : UserControl
 
     private async void SaveSession(object sender, RoutedEventArgs args) => await SaveCurrentSessionAsync();
 
-    private async Task SaveCurrentSessionAsync()
+    private async Task<bool> ConfirmSessionEvictionAsync(GamingSessionView oldest)
     {
-        if (_model is not { CanSaveSession: true, Session: { } session } model) { return; }
+        if (_closing) { return false; }
+        var choice = ProductMessage.Show(Window.GetWindow(this),
+            $"Đã có bốn phiên trong RAM. Phiên {oldest.Label} chưa có bản lưu còn truy cập được.\nCó: lưu phiên cũ rồi tiếp tục.\nKhông: bỏ phiên đó khỏi RAM.\nHủy: giữ nguyên, chưa mở phiên mới.",
+            "Giữ phiên benchmark chưa lưu", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        if (choice == MessageBoxResult.No) { return true; }
+        if (choice != MessageBoxResult.Yes) { return false; }
+        await SaveCurrentSessionAsync(oldest);
+        return oldest.SavedPath is { } path && File.Exists(path);
+    }
+    private async Task SaveCurrentSessionAsync(GamingSessionView? selected = null)
+    {
+        if (_model is not { CanSaveSession: true } model || (selected ?? model.Session) is not { } session) { return; }
         var name = string.Concat(session.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         var dialog = new SaveFileDialog
         {
@@ -501,7 +595,7 @@ public partial class GamingLabView : UserControl
             ProductMessage.Show(Window.GetWindow(this), "Tên tệp đã tồn tại. Chọn tên mới để giữ nguyên phiên cũ.", "Chọn tên khác", MessageBoxButton.OK, MessageBoxImage.Information);
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
-        await model.SaveSessionAsync(dialog.FileName);
+        await model.SaveSessionAsync(dialog.FileName, session);
         if (session.SavedPath != Path.GetFullPath(dialog.FileName))
         { ProductMessage.Show(Window.GetWindow(this), model.Status + "\nPhiên vẫn giữ trong RAM. Bạn có thể bấm Lưu phiên để thử lại.", "Chưa lưu được phiên", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
@@ -1071,6 +1165,130 @@ public sealed class GamingFrameChart : FrameworkElement
     }
 }
 public enum GamingSensorChannel { Cpu, Gpu, Ram, Temperature }
+
+// Analysis-only presentation of retained data. No timer, collector, interpolation or native call.
+public sealed class GamingDiagnosticChart : FrameworkElement
+{
+    private static DependencyProperty Register(string name, Type type, object? initial) =>
+        DependencyProperty.Register(name, type, typeof(GamingDiagnosticChart), new FrameworkPropertyMetadata(initial, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty SeriesProperty = Register(nameof(Series), typeof(GameFrameSeries), null);
+    public static readonly DependencyProperty PointsProperty = Register(nameof(Points), typeof(IReadOnlyList<GamingHardwarePoint>), null);
+    public static readonly DependencyProperty StartSecondsProperty = Register(nameof(StartSeconds), typeof(double), 0d);
+    public static readonly DependencyProperty EndSecondsProperty = Register(nameof(EndSeconds), typeof(double), 0d);
+    public static readonly DependencyProperty SelectedSecondsProperty = Register(nameof(SelectedSeconds), typeof(double?), null);
+    public static readonly DependencyProperty SelectedMillisecondsProperty = Register(nameof(SelectedMilliseconds), typeof(double?), null);
+    public static readonly DependencyProperty ChannelProperty = Register(nameof(Channel), typeof(string), "Io");
+    public GameFrameSeries? Series { get => (GameFrameSeries?)GetValue(SeriesProperty); set => SetValue(SeriesProperty, value); }
+    public IReadOnlyList<GamingHardwarePoint>? Points { get => (IReadOnlyList<GamingHardwarePoint>?)GetValue(PointsProperty); set => SetValue(PointsProperty, value); }
+    public double StartSeconds { get => (double)GetValue(StartSecondsProperty); set => SetValue(StartSecondsProperty, value); }
+    public double EndSeconds { get => (double)GetValue(EndSecondsProperty); set => SetValue(EndSecondsProperty, value); }
+    public double? SelectedSeconds { get => (double?)GetValue(SelectedSecondsProperty); set => SetValue(SelectedSecondsProperty, value); }
+    public double? SelectedMilliseconds { get => (double?)GetValue(SelectedMillisecondsProperty); set => SetValue(SelectedMillisecondsProperty, value); }
+    public string Channel { get => (string)GetValue(ChannelProperty); set => SetValue(ChannelProperty, value); }
+    public event Action<double>? TimeSelected;
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (ActualWidth <= 68 || End <= StartSeconds) { return; }
+        var seconds = StartSeconds + Math.Clamp((e.GetPosition(this).X - 48) / (ActualWidth - 60), 0, 1) * (End - StartSeconds);
+        var near = Points?.MinBy(p => Math.Abs(p.Seconds - seconds));
+        if (near is null || Math.Abs(near.Seconds - seconds) > 2) { ToolTip = $"{seconds:0.##} s · Không có số đo cảm biến gần mốc"; return; }
+        var (a, b) = Values(near, Channel);
+        static string N(double? v) => v is { } number ? number.ToString("0.##", CultureInfo.CurrentCulture) : "Không có số đo";
+        var labels = Channel switch { "Load" => "CPU / GPU · %", "Thermal" => "CPU / GPU · °C", "Clock" => "CPU hiệu dụng / GPU nguồn báo · MHz", "Power" => "CPU / GPU · W", "Memory" => "RAM / VRAM · GiB", _ => "Đọc / ghi toàn máy · MB/s" };
+        ToolTip = $"Mẫu gốc {near.Seconds:0.##} s · {labels}\n{N(a)} / {N(b)}";
+    }
+    protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); ToolTip = null; }
+    private double End => EndSeconds > StartSeconds ? EndSeconds : Series?.Timeline.LastOrDefault().EndSeconds ?? StartSeconds;
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        if (ActualWidth > 68 && End > StartSeconds)
+        { TimeSelected?.Invoke(StartSeconds + Math.Clamp((e.GetPosition(this).X - 48) / (ActualWidth - 60), 0, 1) * (End - StartSeconds)); }
+    }
+    internal static (double? A, double? B) Values(GamingHardwarePoint raw, string channel)
+    {
+        var p = GamingDiagnosis.QualifiedGpu(raw)!;
+        return channel switch
+        {
+            "Load" => (p.Cpu, p.Gpu), "Thermal" => (p.CpuTemperature, p.GpuTemperature),
+            "Clock" => (p.CpuEffectiveMhz, p.GpuClockMhz), "Power" => (p.CpuPower, p.GpuPower),
+            "Memory" => (p.RamUsed, p.VramUsed), _ => (p.DiskReadBytesPerSecond / 1_000_000, p.DiskWriteBytesPerSecond / 1_000_000),
+        };
+    }
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        base.OnRender(drawingContext);
+        if (ActualWidth < 140 || ActualHeight < 160) { return; }
+        const double left = 48;
+        var right = ActualWidth - 12;
+        var end = End;
+        var span = Math.Max(.001, end - StartSeconds);
+        double X(double seconds) => left + (right - left) * (seconds - StartSeconds) / span;
+        var fg = new SolidColorBrush(Color.FromRgb(216, 232, 246));
+        var muted = new SolidColorBrush(Color.FromRgb(160, 184, 206));
+        var cyan = new SolidColorBrush(Color.FromRgb(121, 216, 231));
+        var purple = new SolidColorBrush(Color.FromRgb(195, 169, 238));
+        var grid = new Pen(new SolidColorBrush(Color.FromRgb(42, 61, 83)), 1);
+        void Text(string text, double x, double y, Brush? brush = null) => drawingContext.DrawText(new FormattedText(text,
+            CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 12, brush ?? fg,
+            VisualTreeHelper.GetDpi(this).PixelsPerDip), new Point(x, y));
+        drawingContext.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        var frames = Series?.Timeline.Where(p => p.EndSeconds >= StartSeconds && p.StartSeconds <= end).ToArray() ?? [];
+        var frameScale = Math.Max(SelectedMilliseconds ?? 20, Math.Max(20, frames.Select(p => p.MaximumMilliseconds).DefaultIfEmpty(20).Max()));
+        var bottom = ActualHeight - 27;
+        void Axis(double top, double low, double max)
+        {
+            foreach (var ratio in new[] { 0d, .5, 1d })
+            { var y = low - (low - top) * ratio; drawingContext.DrawLine(grid, new(left, y), new(right, y)); Text((max * ratio).ToString("0.#", CultureInfo.CurrentCulture), 0, y - 7, muted); }
+        }
+        Text("Frametime · TB / đỉnh theo cụm · ms", left, 0);
+        Axis(25, 102, frameScale);
+        Point? prior = null;
+        foreach (var p in frames)
+        {
+            var x = X(Math.Clamp((p.StartSeconds + p.EndSeconds) / 2, StartSeconds, Math.Max(StartSeconds, end)));
+            var point = new Point(x, 102 - 77 * Math.Clamp(p.MeanMilliseconds / frameScale, 0, 1));
+            if (prior is { } last && !p.GapBefore && Series?.TimelineContinuityUnknown != true) { drawingContext.DrawLine(new(cyan, 1.6), last, point); }
+            else { drawingContext.DrawEllipse(cyan, null, point, 2, 2); }
+            drawingContext.DrawLine(new(cyan, 1), point, new(x, 102 - 77 * Math.Clamp(p.MaximumMilliseconds / frameScale, 0, 1)));
+            prior = point;
+        }
+        if (frames.Length == 0) { Text("Không có số đo khung hình", left, 58, muted); }
+        var labels = Channel switch { "Load" => "CPU / GPU · %", "Thermal" => "CPU / GPU · °C", "Clock" => "CPU hiệu dụng / GPU nguồn báo · MHz", "Power" => "CPU / GPU · W", "Memory" => "RAM / VRAM · GiB", _ => "Đọc / ghi toàn máy · MB/s" };
+        // Labels and lines have the same stable order: cyan first, purple second.
+        Text(labels, left, 119);
+        var samples = (Points ?? []).Where(p => p.Seconds >= StartSeconds && p.Seconds <= end).ToArray();
+        var readings = samples.Select(p => Values(p, Channel)).ToArray();
+        var sensorScale = Channel == "Load" ? 100 : Math.Max(1, readings.SelectMany(v => new[] { v.A, v.B }).Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(1).Max());
+        Axis(146, bottom, sensorScale);
+        for (var line = 0; line < 2; line++)
+        {
+            Point? previous = null; double? previousTime = null;
+            for (var i = 0; i < samples.Length; i++)
+            {
+                var value = line == 0 ? readings[i].A : readings[i].B;
+                if (value is not { } v || !double.IsFinite(v)) { previous = null; previousTime = null; continue; }
+                if (previousTime is { } t && (samples[i].Seconds - t > 3 || samples[i].Seconds <= t)) { previous = null; }
+                var p = new Point(X(samples[i].Seconds), bottom - (bottom - 146) * Math.Clamp(v / sensorScale, 0, 1));
+                var brush = line == 0 ? cyan : purple;
+                if (previous is { } last) { drawingContext.DrawLine(new(brush, 1.5) { DashStyle = line == 0 ? DashStyles.Solid : DashStyles.Dash }, last, p); }
+                else { drawingContext.DrawEllipse(brush, null, p, 2, 2); }
+                previous = p; previousTime = samples[i].Seconds;
+            }
+        }
+        if (!readings.Any(v => v.A.HasValue || v.B.HasValue)) { Text("Không có số đo phần cứng", left, 168, muted); }
+        foreach (var ratio in ActualWidth < 400 ? new[] { 0d, .5, 1 } : new[] { 0d, .25, .5, .75, 1 })
+        { var time = StartSeconds + span * ratio; Text($"{time:0.#} s", Math.Clamp(X(time) - 12, left, right - 35), ActualHeight - 17, muted); }
+        if (SelectedSeconds is { } selected && selected >= StartSeconds && selected <= end)
+        {
+            var selectionBrush = new SolidColorBrush(Color.FromRgb(238, 193, 123));
+            drawingContext.DrawLine(new(selectionBrush, 1.3) { DashStyle = DashStyles.Dash }, new(X(selected), 24), new(X(selected), bottom));
+            if (SelectedMilliseconds is { } ms)
+            { drawingContext.DrawEllipse(selectionBrush, null, new(X(selected), 102 - 77 * Math.Clamp(ms / frameScale, 0, 1)), 4, 4); }
+        }
+    }
+}
 
 public sealed class GamingSensorTrend : FrameworkElement
 {

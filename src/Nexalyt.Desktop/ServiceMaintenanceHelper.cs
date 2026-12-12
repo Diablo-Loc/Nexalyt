@@ -6,51 +6,139 @@ using System.Text.Json;
 
 namespace Nexalyt.Desktop;
 
-// One authenticated selected start-type change. Existing framing, installed-file and pipe-peer trust are reused.
+// One authenticated service operation OR selected Task.Enabled change, never commands.
+// Existing framing, installed-file and pipe-peer trust are reused; UI owns the journal.
 internal static class ServiceMaintenanceHelper
 {
-    private sealed record Request(ServiceReceipt Receipt, bool Restore, string User);
+    private sealed record Request(ServiceReceipt? Receipt, bool Restore, string User) { public TaskReceipt? Task { get; init; } }
     private sealed record Reply(string Kind, string Digest);
-    internal static string Evidence(ServiceReceipt r) => ServiceCatalog.Marker + JsonSerializer.Serialize(r);
-    internal static async Task<MaintenanceHistoryEntry> RunAsync(ServiceReceipt receipt, bool restore)
+    internal static void ValidateScope(ServiceReceipt? service, TaskReceipt? task)
     {
-        ServiceCatalog.Validate(receipt);
+        if ((service is null) == (task is null)) { throw new IOException("AdministrativeRequestScopeRejected"); }
+        if (service is not null) { ServiceCatalog.Validate(service); }
+        else { ScheduledTasks.Validate(task!); if (!task!.RequiresAdministrator) { throw new IOException("TaskAdministrativeScopeRequired"); } }
+    }
+    internal static string Evidence(ServiceReceipt r) => ServiceCatalog.Marker + JsonSerializer.Serialize(r);
+    internal static Task<MaintenanceHistoryEntry> RunAsync(ServiceReceipt receipt, bool restore) => RunRequestAsync(receipt, null, restore);
+    internal static Task<MaintenanceHistoryEntry> RunTaskAsync(TaskReceipt receipt, bool restore) => RunRequestAsync(null, receipt, restore);
+    private static async Task<MaintenanceHistoryEntry> RunRequestAsync(ServiceReceipt? receipt, TaskReceipt? taskReceipt, bool restore)
+    {
+        ValidateScope(receipt, taskReceipt);
         using var identity = WindowsIdentity.GetCurrent();
         if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) { throw new IOException("NormalUiRequired"); }
-        var evidence = Evidence(receipt); var digest = StartupManager.Hash(evidence);
-        using var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, Guid.NewGuid(), restore ? ServiceCatalog.RestoreAction : ServiceCatalog.ApplyAction, digest);
+        var evidence = receipt is not null ? Evidence(receipt) : ScheduledTasks.Evidence(taskReceipt!); var digest = StartupManager.Hash(evidence);
+        var action = taskReceipt is not null ? restore ? ScheduledTasks.RestoreAction : ScheduledTasks.Action : restore ? ServiceCatalog.RestoreAction : ServiceCatalog.ApplyAction;
+        using var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, Guid.NewGuid(), action, digest);
         journal.Append("Authorized", evidence);
         var exe = Path.Combine(AppContext.BaseDirectory, "Nexalyt.exe"); WindowsRepair.AssertInstalled(exe);
         using var parent = Process.GetCurrentProcess(); var id = Guid.NewGuid();
         using var pipe = new NamedPipeServerStream("Nexalyt-Service-" + id.ToString("N"), PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var start = new ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Environment.SystemDirectory };
         start.ArgumentList.Add("--service-maintenance-helper"); start.ArgumentList.Add(id.ToString("N")); start.ArgumentList.Add(parent.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)); start.ArgumentList.Add(parent.StartTime.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Process? child = null;
+        Process? child = null; var committed = false;
         try
         {
-            child = Process.Start(start) ?? throw new IOException("ServiceHelperStartFailed");
+            child = await AdministrationSession.StartHelperAsync(start);
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30)); await pipe.WaitForConnectionAsync(stop.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("ServiceHelperPeerMismatch"); }
-            await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Request(receipt, restore, identity.User!.Value)), stop.Token);
+            await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Request(receipt, restore, identity.User!.Value) { Task = taskReceipt }), stop.Token);
             var prepared = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token));
-            if (prepared is { Kind: "Error" }) { await child.WaitForExitAsync(stop.Token); journal.Append("Rejected", evidence); return new(DateTimeOffset.UtcNow, "Services", "Rejected", prepared.Digest); }
+            if (prepared is { Kind: "Error" }) { await AdministrationSession.WaitForHelperExitAsync(child, stop.Token); journal.Append("Rejected", evidence); return new(DateTimeOffset.UtcNow, action, "Rejected", prepared.Digest); }
             if (prepared is not { Kind: "Prepared" } || prepared.Digest != digest) { throw new IOException("ServiceHelperRejectedPreview"); }
-            journal.Append("Started", evidence); await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", stop.Token);
+            journal.Append("Started", evidence); committed = true; await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", stop.Token);
             var reply = JsonSerializer.Deserialize<Reply>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token));
-            await child.WaitForExitAsync(stop.Token);
-            if (reply is not { Kind: "Completed" } || reply.Digest != digest || child.ExitCode != 0) { throw new IOException("ServiceHelperNotVerified"); }
-            using var scm = ServiceCatalog.OpenManager(); using var service = ServiceCatalog.Open(scm, receipt.Before.Name, false);
-            var after = ServiceCatalog.Query(service, receipt.Before.Name);
-            ServiceCatalog.VerifyResult(after, receipt, restore);
+            await AdministrationSession.WaitForHelperExitAsync(child, stop.Token);
+            if (reply is { Kind: "Error" }) { throw new IOException(reply.Digest); }
+            if (reply is not { Kind: "Completed" } || reply.Digest != digest || AdministrationSession.HelperExitCode(child) != 0) { throw new IOException("ServiceHelperNotVerified"); }
+            if (receipt is not null)
+            {
+                using var scm = ServiceCatalog.OpenManager(); using var service = ServiceCatalog.Open(scm, receipt.Before.Name, false);
+                ServiceCatalog.VerifyResult(ServiceCatalog.Query(service, receipt.Before.Name), receipt, restore);
+            }
+            else
+            {
+                var after = ScheduledTasks.ReadExact(taskReceipt!.Path);
+                if (after.Definition != taskReceipt.Definition || after.Enabled != (restore ? taskReceipt.Before : !taskReceipt.Before) || after.RequiresAdministrator != taskReceipt.RequiresAdministrator) { throw new IOException("TaskReadbackMismatch"); }
+            }
             journal.Append("Completed", evidence);
-            return new(DateTimeOffset.UtcNow, restore ? ServiceCatalog.RestoreAction : ServiceCatalog.ApplyAction, "Completed", "Đã " + (restore ? "khôi phục" : "đổi") + " thao tác đã chọn và đọc lại khớp; helper đã thoát. Không cưỡng bức/dừng dây chuyền. " + receipt.Label);
+            return new(DateTimeOffset.UtcNow, action, "Completed", "Đã " + (restore ? "khôi phục" : "đổi") + " thao tác đã chọn và đọc lại khớp; helper đã thoát. Không cưỡng bức/dừng dây chuyền. " + (receipt?.Label ?? taskReceipt!.Label));
         }
-        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223)
-        { journal.Append("Cancelled", evidence); return new(DateTimeOffset.UtcNow, "Services", "Cancelled", "Bạn đã hủy UAC; chưa đổi cấu hình dịch vụ."); }
-        catch (Exception e) when (e is IOException or OperationCanceledException or System.ComponentModel.Win32Exception)
-        { journal.Append("RecoveryRequired", evidence); throw new IOException("ServiceChangeUnverified", e); }
-        finally { pipe.Dispose(); if (child is not null) { await child.WaitForExitAsync(); child.Dispose(); } }
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223 && !committed)
+        { journal.Append("Cancelled", evidence); return new(DateTimeOffset.UtcNow, action, "Cancelled", "Bạn đã hủy UAC; chưa gửi lệnh thay đổi."); }
+        catch (Exception e) when (e is IOException or OperationCanceledException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        { journal.Append(committed ? "RecoveryRequired" : "Failed", evidence); throw new IOException((committed ? "AdministrativeChangeUnverified: " : "AdministrativeChangeNotCommitted: ") + e.Message, e); }
+        finally { pipe.Dispose(); if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child); child.Dispose(); } }
     }
+    private sealed record OwnedTaskManifest(string Id, string UserSid, string ProbeSHA256, string UserXmlSHA256, string GroupXmlSHA256, string DecoyXmlSHA256);
+    // Explicit owner-authorized installed-build qualification. Only two precreated
+    // GUID-scoped no-trigger tasks; no registration, execution or deletion here.
+    internal static async Task ScheduledTrialAsync(string id)
+    {
+        if (!DevelopmentLab.IsProductBuild || !Guid.TryParseExact(id, "N", out var guid) || guid == Guid.Empty) { throw new IOException("OwnedTaskTrialIdRequired"); }
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "qualification", "Tasks-" + guid.ToString("N")));
+        var probe = Path.Combine(root, "OwnedTaskProbe.exe"); var manifestPath = Path.Combine(root, "trial.json");
+        foreach (var file in new[] { probe, manifestPath })
+        {
+            for (var part = file; part is not null && part.Length > 3; part = Path.GetDirectoryName(part))
+            { if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) { throw new IOException("OwnedTrialRedirected"); } WindowsRepair.ProtectedPath(part, Directory.Exists(part)); }
+        }
+        if (new FileInfo(manifestPath).Length > 4096 || new FileInfo(probe).Length is < 1 or > 2097152) { throw new IOException("OwnedTrialManifestLimit"); }
+        var manifest = JsonSerializer.Deserialize<OwnedTaskManifest>(File.ReadAllText(manifestPath)) ?? throw new IOException("OwnedTrialManifestInvalid");
+        using var user = WindowsIdentity.GetCurrent();
+        if (manifest.Id != guid.ToString("N") || manifest.UserSid != user.User?.Value || !new[] { manifest.ProbeSHA256, manifest.UserXmlSHA256, manifest.GroupXmlSHA256, manifest.DecoyXmlSHA256 }.All(h => h is { Length: 64 } && h.All(char.IsAsciiHexDigit)) ||
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(probe))) != manifest.ProbeSHA256) { throw new IOException("OwnedTrialManifestMismatch"); }
+        var folder = @"\Nexalyt.Owned." + guid.ToString("N") + @"\";
+        string Definition(string name)
+        {
+            object? scheduler = null, taskFolder = null, task = null;
+            try
+            {
+                scheduler = ScheduledTasks.Connect(); taskFolder = ((dynamic)scheduler).GetFolder("\\"); task = ((dynamic)taskFolder).GetTask(folder + name);
+                var xml = (string)((dynamic)task).Xml;
+                using var reader = System.Xml.XmlReader.Create(new StringReader(xml), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 131072 });
+                var doc = System.Xml.Linq.XDocument.Load(reader); System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+                if (doc.Root?.Element(ns + "Triggers")?.Elements().Any() == true || doc.Root?.Element(ns + "Settings")?.Element(ns + "AllowStartOnDemand")?.Value != "false" ||
+                    doc.Root?.Element(ns + "Actions")?.Elements(ns + "Exec").SingleOrDefault()?.Element(ns + "Command")?.Value != (name == "Group" ? "\"" + probe + "\"" : probe))
+                { throw new IOException("OwnedTrialTaskNotIsolated"); }
+                return StartupManager.Hash(xml);
+            }
+            finally { ScheduledTasks.Release(task); ScheduledTasks.Release(taskFolder); ScheduledTasks.Release(scheduler); }
+        }
+        if (Definition("User") != manifest.UserXmlSHA256 || Definition("Group") != manifest.GroupXmlSHA256 || Definition("Decoy") != manifest.DecoyXmlSHA256) { throw new IOException("OwnedTrialInitialDefinitionMismatch"); }
+        var decoy = ScheduledTasks.ReadExact(folder + "Decoy"); var events = new List<string>(); string state = "Unverified";
+        try
+        {
+            await AdministrationSession.ConnectAsync(); if (!AdministrationSession.Ready) { throw new IOException("OwnedTrialAdministrationUnavailable"); }
+            using var model = new MaintenanceViewModel(); await model.LoadHistoryAsync();
+            foreach (var name in new[] { "User", "Group" })
+            {
+                var path = folder + name; var before = ScheduledTasks.ReadExact(path);
+                if (!before.CanToggle || !before.Enabled || before.LastRun != "—" || before.Actions != (name == "Group" ? "\"" + probe + "\"" : probe) + " --owned-never-run" || before.RequiresAdministrator != (name == "Group")) { throw new IOException("OwnedTrialEligibilityMismatch:" + name); }
+                await model.ReadTasksCoreAsync(_ => new[] { ScheduledTasks.ReadExact(path) }); model.ScheduledSelected = model.ScheduledRows.Single();
+                var receipt = model.PreviewTask() ?? throw new IOException("OwnedTrialPreviewMissing");
+                if (!ScheduledTasks.ReadExact(path).Enabled) { throw new IOException("OwnedTrialPreviewChangedWindows"); }
+                await model.ChangeTaskAsync(receipt, false);
+                var disabled = ScheduledTasks.ReadExact(path);
+                if (disabled.Enabled || disabled.Definition != before.Definition || disabled.LastRun != "—" || !model.TasksFresh || !model.ScheduledStatus.StartsWith("Completed", StringComparison.Ordinal)) { throw new IOException("OwnedTrialDisableUnverified:" + model.ScheduledStatus); }
+                events.Add(name + ": disabled through production ViewModel/executor; definition unchanged, never run");
+                var recovery = model.TaskRecoveries.Single(r => r.Path == path && r.At == receipt.At); model.TaskRecovery = recovery;
+                if (!model.CanTaskRestore) { throw new IOException("OwnedTrialRecoveryUnavailable"); }
+                await model.ChangeTaskAsync(recovery, true);
+                var restored = ScheduledTasks.ReadExact(path);
+                if (!restored.Enabled || restored.Definition != before.Definition || restored.LastRun != "—" || !model.ScheduledStatus.StartsWith("Completed", StringComparison.Ordinal)) { throw new IOException("OwnedTrialRestoreUnverified:" + model.ScheduledStatus); }
+                events.Add(name + ": restored through production recovery; same definition, never run");
+            }
+            if (ScheduledTasks.ReadExact(folder + "Decoy") != decoy || Definition("User") != manifest.UserXmlSHA256 || Definition("Group") != manifest.GroupXmlSHA256 || Definition("Decoy") != manifest.DecoyXmlSHA256) { throw new IOException("OwnedTrialFinalStateMismatch"); }
+            state = "Completed";
+        }
+        finally
+        {
+            AdministrationSession.Close();
+            using var output = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-TaskTrial-" + guid.ToString("N") + "-" + Guid.NewGuid().ToString("N") + ".json"), FileMode.CreateNew, FileAccess.Write);
+            JsonSerializer.Serialize(output, new { State = state, Id = guid.ToString("N"), Events = events, Scope = "Only three manifest-bound owned tasks", NoTaskExecutedVerified = state == "Completed", ProbeSHA256 = manifest.ProbeSHA256 });
+        }
+    }
+
     // Explicit development invocation on an already-created unique owned service; creates/starts/deletes no service.
     internal static async Task TrialAsync(string id)
     {
@@ -101,7 +189,7 @@ internal static class ServiceMaintenanceHelper
             Require(ScheduledTasks.Change(receipt, false)); Require(ScheduledTasks.Change(receipt, true)); events.Add("Owned scheduled task disabled/restored, definition unchanged; no task Run call");
             state = "Completed";
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { events.Add(e.GetType().Name + ": " + e.Message); state = "RecoveryRequired"; }
+        catch (Exception e) when (e is not OutOfMemoryException) { events.Add(e.ToString()); state = "RecoveryRequired"; }
         finally
         {
             // Only compensate the two explicitly started owned trial items; respect refusal/failure, never kill.
@@ -176,11 +264,23 @@ internal static class ServiceMaintenanceHelper
         {
             var request = JsonSerializer.Deserialize<Request>(await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token)) ?? throw new IOException("ServiceRequestMissing");
             if (request.User != identity.User?.Value) { throw new IOException("ServiceAccountMismatch"); }
-            var receipt = request.Receipt; ServiceCatalog.Validate(receipt);
+            ValidateScope(request.Receipt, request.Task);
+            if (request.Task is { } task)
+            {
+                if (request.Receipt is not null) { throw new IOException("AdministrativeRequestScopeRejected"); }
+                ScheduledTasks.Validate(task); _ = ScheduledTasks.Administrative(task, request.Restore, false);
+                var taskDigest = StartupManager.Hash(ScheduledTasks.Evidence(task));
+                await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Reply("Prepared", taskDigest)), stop.Token);
+                if (await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token) != "COMMIT") { return 6; }
+                parent.Refresh(); if (parent.HasExited) { return 6; }
+                _ = ScheduledTasks.Administrative(task, request.Restore, true);
+                await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Reply("Completed", taskDigest)), stop.Token); return 0;
+            }
+            var receipt = request.Receipt ?? throw new IOException("ServiceRequestMissing"); ServiceCatalog.Validate(receipt);
             RegistryMaintenanceHelper.ProtectedMachinePath(@"SYSTEM\CurrentControlSet\Services\" + receipt.Before.Name);
             using var scm = ServiceCatalog.OpenManager(); using var service = ServiceCatalog.Open(scm, receipt.Before.Name, true, ServiceCatalog.EffectiveOperation(receipt, request.Restore));
             ServiceCatalog.Match(ServiceCatalog.Query(service, receipt.Before.Name), receipt, request.Restore);
-            if (receipt.Operation != "Configure") { ServiceCatalog.CheckControlPrerequisites(service, receipt.Before.Name, (request.Restore ? receipt.Before.State : receipt.After)); }
+            if (receipt.Operation is not ("Configure" or "Delay")) { ServiceCatalog.CheckControlPrerequisites(service, receipt.Before.Name, (request.Restore ? receipt.Before.State : receipt.After)); }
             var digest = StartupManager.Hash(Evidence(receipt)); await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Reply("Prepared", digest)), stop.Token);
             if (await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token) != "COMMIT") { return 6; }
             parent.Refresh(); if (parent.HasExited) { return 6; }

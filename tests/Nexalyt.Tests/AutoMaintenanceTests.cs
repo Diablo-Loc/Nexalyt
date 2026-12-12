@@ -9,6 +9,92 @@ namespace Nexalyt.Tests;
 public sealed class AutoMaintenanceTests
 {
     [TestMethod]
+    [DataRow("unreadable")]
+    [DataRow("empty")]
+    [DataRow("tail")]
+    public void UnreadableNewerScopeCannotRestoreAnOlderDeletionGrant(string damage)
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(root, "ledger"); var old = AutoMaintenance.Save(ledger, true);
+            var revoked = AutoMaintenance.Save(ledger, false);
+            var path = Path.Combine(ledger, revoked.Revision.ToString("N") + ".nxmaint");
+            if (damage == "tail") { File.AppendAllText(path, "Supplied corrupt tail"); }
+            else { File.WriteAllText(path, damage == "empty" ? "" : "Supplied unreadable newest scope"); }
+            Assert.ThrowsExactly<IOException>(() => AutoMaintenance.Load(ledger));
+            Assert.IsFalse(AutoMaintenance.AuthorityCurrent("AutoTemp/v1/" + old.Revision.ToString("N"), ledger));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public void OnlyTheExactOwnedActiveJournalCanBeExcludedFromAuthorityReading()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(root, "ledger"); var saved = AutoMaintenance.Save(ledger, true);
+            using var active = new MaintenanceJournal(ledger, Guid.NewGuid(), "Owned active fixture", new string('A', 64));
+            Assert.ThrowsExactly<IOException>(() => AutoMaintenance.Load(ledger));
+            Assert.AreEqual(saved, AutoMaintenance.Load(ledger, active));
+            Assert.ThrowsExactly<IOException>(() => AutoMaintenance.Load(Path.Combine(root, "other"), active));
+            File.WriteAllText(Path.Combine(ledger, Guid.NewGuid().ToString("N") + ".nxmaint"), "Unknown fixture alongside the active writer");
+            Assert.ThrowsExactly<IOException>(() => AutoMaintenance.Load(ledger, active));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public async Task PreparationFailureClearsBothPriorResultsAndPriorCompletedSteps()
+    {
+        using var model = new MaintenanceViewModel();
+        model.AcceptAutoResult(new("Completed", 1, 0, 0, 10, 4096, true, "old-summary", "old-details", []));
+        for (var index = 0; index < model.AutoSteps.Count; index++) { model.AutoSteps[index] = model.AutoSteps[index] with { State = "Completed", Detail = "old-step" }; }
+        Assert.IsNull(await model.PrepareRecommendedRunAsync(() => Task.FromException<AutoApproval>(new IOException("Supplied preparation failure"))));
+        Assert.IsFalse(model.AutoDetails.Contains("old-details", StringComparison.Ordinal));
+        Assert.IsFalse(model.AutoReport.Contains("old-summary", StringComparison.Ordinal));
+        Assert.IsTrue(model.AutoSteps.All(step => step.State == "Chờ" && step.Detail.Length == 0));
+        StringAssert.Contains(model.AutoStatus, "không dọn hoặc sửa Windows");
+    }
+    [TestMethod]
+    public void ProtectedRecommendedRecordWithNullSavedScopeCannotBecomeAuthority()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(root, "ledger"); var run = Guid.NewGuid();
+            var scope = new AutoScope(4, true, run, 1, "Cân bằng", CheckWindows: true, RepairDetected: true, NestedTemp: true);
+            var authority = new RecommendedAuthority(1, run, null!, scope, DateTimeOffset.UtcNow, true);
+            var data = "RecommendedScope/v1:" + System.Text.Json.JsonSerializer.Serialize(authority);
+            using (var journal = new MaintenanceJournal(ledger, AutoMaintenance.RecommendedOperation(run, "authority"), AutoMaintenance.RecommendedAction, AutoMaintenance.Digest(data)))
+            { journal.Append("Authorized", data); journal.Append("Completed", data); }
+            Assert.ThrowsExactly<IOException>(() => AutoMaintenance.ResolveAuthority("AutoTempRun/v1/" + run.ToString("N"), ledger));
+            Assert.IsFalse(AutoMaintenance.RecommendedDescription(data).Contains("null", StringComparison.Ordinal));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
+    public async Task PartialEndMarkerBlocksFurtherEffectsAndCannotBeMistakenForAbsence()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<AutoResult>? run = null;
+        try
+        {
+            var ledger = Path.Combine(root, "ledger"); var approval = AutoMaintenance.PrepareRecommended(ledger, true); var repairs = 0;
+            run = AutoMaintenance.RunCoreAsync(approval.Scope, async _ => { entered.SetResult(); await resume.Task; return new(DateTimeOffset.UtcNow, "owned", 100, 50, [], []); }, _ => root, ledger,
+                new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: task => { repairs++; return HealthyRecommendedRepair(task); });
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var operation = AutoMaintenance.RecommendedOperation(approval.Recommended!.Run, "end");
+            using (var journal = new MaintenanceJournal(ledger, operation, AutoMaintenance.RecommendedAction, new string('A', 64)))
+            { journal.Append("Authorized", "Supplied incomplete end marker"); }
+            Assert.IsFalse(AutoMaintenance.AuthorityCurrent("AutoTempRun/v1/" + approval.Recommended.Run.ToString("N"), ledger));
+            resume.SetResult(); var result = await run;
+            Assert.AreEqual(0, result.Deleted); Assert.AreEqual(0, repairs); Assert.AreEqual("RecoveryRequired", result.State);
+        }
+        finally { resume.TrySetResult(); if (run is not null) { await run; } SafeCleanerTests.RemoveFixture(root); }
+    }
+    [TestMethod]
     public void RestartFollowupPersistsWithoutReplayingAndRejectsAmbiguousBootOrChangedFacts()
     {
         var root = SafeCleanerTests.CreateFixture();
@@ -93,7 +179,7 @@ public sealed class AutoMaintenanceTests
             Assert.Throws<IOException>(() => AutoMaintenance.PrepareRecommended(ledger, false));
             Assert.IsFalse(Directory.Exists(ledger));
             var approval = AutoMaintenance.PrepareRecommended(ledger, true);
-            Assert.AreEqual(approval.Scope, AutoMaintenance.Load(ledger));
+            Assert.AreEqual(AutoScope.Default, AutoMaintenance.Load(ledger), "The one-run recommendation must not replace saved preferences.");
             Assert.IsTrue(approval.Confirmed); Assert.IsTrue(approval.Scope.AllowTemp); Assert.IsTrue(approval.Scope.CheckWindows); Assert.IsTrue(approval.Scope.RepairDetected);
             Assert.IsFalse(approval.Scope.GameMode); Assert.IsNull(approval.Scope.PowerPlan); Assert.IsNull(approval.Scope.Services);
             var file = FileRow(root, "owned-one-button.tmp");
@@ -138,7 +224,7 @@ public sealed class AutoMaintenanceTests
             var partialSnapshot = snapshot with { Groups = [new("owned partial inventory", 0, 0, 0, 0, 1, true, "Supplied read limit")] };
             var partialResult = await AutoMaintenance.RunCoreAsync(scope, _ => Task.FromResult(partialSnapshot), _ => root, ledger, new InlineProgress(_ => { }), CancellationToken.None,
                 approval: approval with { Confirmed = true }, repair: Healthy);
-            Assert.AreEqual("Partial", partialResult.State); Assert.AreEqual("Completed", partialResult.Steps[2].State);
+            Assert.AreEqual("Partial", partialResult.State); Assert.AreEqual("Completed", partialResult.Steps[4].State); Assert.AreEqual("Bỏ qua", partialResult.Steps[2].State);
             calls.Clear();
             var restarted = await AutoMaintenance.CheckIntegrityAsync(scope, task => { calls.Add(task); return Task.FromResult(new RepairResult("Partial", "Supplied restart", 3010, true, "")); }, () => { }, CancellationToken.None);
             Assert.IsTrue(restarted.Restart); Assert.AreEqual(1, calls.Count); Assert.IsFalse(restarted.RepairAttempted);
@@ -276,7 +362,7 @@ public sealed class AutoMaintenanceTests
             Assert.AreEqual(changeOne, System.IO.File.Exists(Path.Combine(root, first.Name))); Assert.IsFalse(System.IO.File.Exists(Path.Combine(root, second.Name)));
             Assert.IsTrue(System.IO.File.Exists(Path.Combine(root, recent.Name))); CollectionAssert.AreEqual(keep, SHA256.HashData(System.IO.File.ReadAllBytes(Path.Combine(root, cache.Name))));
             Assert.IsTrue(result.JournalVerified); Assert.AreEqual(result.State, MaintenanceJournal.ReadAction(ledger, "Auto Maintenance")[0].State);
-            Assert.AreEqual(4, result.Steps.Count); Assert.IsFalse(result.Steps.Any(step => step.State == "Đang chạy"));
+            Assert.AreEqual(6, result.Steps.Count); Assert.IsFalse(result.Steps.Any(step => step.State == "Đang chạy"));
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
@@ -355,5 +441,116 @@ public sealed class AutoMaintenanceTests
         Assert.IsFalse(AutoMaintenance.Candidate("Temp tài khoản", "old.tmp", AutoMaintenance.MaximumBytes + 1, now.AddDays(-40), now));
         Assert.IsFalse(AutoMaintenance.ValidAuthority("AutoTemp/v1/" + Guid.Empty.ToString("N")));
         Assert.IsFalse(AutoMaintenance.ValidAuthority("AutoTemp/v2/" + Guid.NewGuid().ToString("N")));
+    }
+
+    private static Task<RepairResult> HealthyRecommendedRepair(WindowsRepairTask task) => Task.FromResult(WindowsRepair.Interpret(task, 0,
+        task == WindowsRepairTask.ScanHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations."));
+
+    [TestMethod]
+    public async Task RecommendedRunPreservesCustomPreferencesAndKeepsEachExecutedStep()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(root, "ledger");
+            var saved = AutoMaintenance.Save(ledger, false, "Expert", gameMode: true, powerPlan: Guid.NewGuid(), services: "Gaming");
+            _ = FileRow(root, "owned-recommended.tmp");
+            var approval = AutoMaintenance.PrepareRecommended(ledger, true);
+            Assert.AreEqual(saved, AutoMaintenance.Load(ledger)); Assert.AreEqual(saved, approval.Recommended!.Saved);
+            var result = await AutoMaintenance.RunCoreAsync(approval.Scope, token => Scan(root, token), _ => root, ledger,
+                new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: HealthyRecommendedRepair);
+            Assert.AreEqual("Completed", result.State, result.Details); Assert.AreEqual(1, result.Deleted);
+            Assert.AreEqual(saved, AutoMaintenance.Load(ledger)); Assert.HasCount(1, MaintenanceJournal.ReadAction(ledger, AutoMaintenance.ProfileAction));
+            Assert.HasCount(6, result.Steps);
+            Assert.AreEqual("Dọn Temp", result.Steps[2].Title); Assert.AreEqual("Completed", result.Steps[2].State);
+            Assert.AreEqual("Cấu hình hiệu năng", result.Steps[3].Title); Assert.AreEqual("Bỏ qua", result.Steps[3].State);
+            Assert.AreEqual("Kiểm tra Windows", result.Steps[4].Title); Assert.AreEqual("Completed", result.Steps[4].State);
+            Assert.IsFalse(AutoMaintenance.AuthorityCurrent("AutoTempRun/v1/" + approval.Recommended.Run.ToString("N"), ledger));
+            Assert.Throws<IOException>(() => AutoMaintenance.ResolveAuthority("AutoTempRun/v1/" + approval.Recommended.Run.ToString("N"), ledger));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public async Task RejectedSecondRunnerCannotReuseOrRetireTheFirstRecommendedClaim()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<AutoResult>? first = null;
+        try
+        {
+            var ledger = Path.Combine(root, "ledger"); var approval = AutoMaintenance.PrepareRecommended(ledger, true);
+            var source = new MaintenanceSnapshot(DateTimeOffset.UtcNow, "owned", 100, 50, [], []);
+            first = AutoMaintenance.RunCoreAsync(approval.Scope, async _ => { entered.SetResult(); await resume.Task; return source; }, _ => root, ledger,
+                new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: HealthyRecommendedRepair);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var authority = "AutoTempRun/v1/" + approval.Recommended!.Run.ToString("N");
+            Assert.IsTrue(AutoMaintenance.AuthorityCurrent(authority, ledger));
+            var scans = 0;
+            var second = await AutoMaintenance.RunCoreAsync(approval.Scope, _ => { scans++; return Task.FromResult(source); }, _ => root, ledger,
+                new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: HealthyRecommendedRepair);
+            Assert.AreEqual("Failed", second.State); Assert.AreEqual(0, scans);
+            Assert.IsTrue(AutoMaintenance.AuthorityCurrent(authority, ledger), "A rejected runner must not consume the active runner's claim.");
+            resume.SetResult(); Assert.AreEqual("Completed", (await first).State);
+            Assert.IsFalse(AutoMaintenance.AuthorityCurrent(authority, ledger));
+            var replay = await AutoMaintenance.RunCoreAsync(approval.Scope, _ => { scans++; return Task.FromResult(source); }, _ => root, ledger,
+                new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: HealthyRecommendedRepair);
+            Assert.AreEqual("Failed", replay.State); Assert.AreEqual(0, scans);
+        }
+        finally { resume.TrySetResult(); if (first is not null) { await first; } SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public async Task RecommendedAuthorityRejectsRevocationExpiryUnconfirmedAndChangedFixedScope()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = Path.Combine(root, "ledger"); var row = FileRow(root, "owned-keep.tmp");
+            var approval = AutoMaintenance.PrepareRecommended(ledger, true);
+            var revoked = await AutoMaintenance.RunCoreAsync(approval.Scope, async token => { var scan = await Scan(root, token); AutoMaintenance.Save(ledger, false); return scan; }, _ => root, ledger,
+                new InlineProgress(_ => { }), CancellationToken.None, approval: approval, repair: _ => throw new AssertFailedException("Revoked scope must not reach Windows."));
+            Assert.AreEqual(0, revoked.Deleted); Assert.IsTrue(File.Exists(Path.Combine(root, row.Name)));
+            Assert.IsTrue(revoked.State is "Failed" or "Cancelled");
+
+            var run = Guid.NewGuid(); var fixedScope = approval.Scope with { Revision = run };
+            var expired = new RecommendedAuthority(1, run, AutoMaintenance.Load(ledger), fixedScope, DateTimeOffset.UtcNow.AddMinutes(-6), true);
+            var data = "RecommendedScope/v1:" + System.Text.Json.JsonSerializer.Serialize(expired);
+            using (var journal = new MaintenanceJournal(ledger, AutoMaintenance.RecommendedOperation(run, "authority"), AutoMaintenance.RecommendedAction, AutoMaintenance.Digest(data)))
+            { journal.Append("Authorized", data); journal.Append("Completed", data); }
+            var scans = 0;
+            var expiredApproval = new AutoApproval(fixedScope, null, null, null, "Owned stale consent fixture", false) { Confirmed = true, Recommended = expired };
+            var expiredResult = await AutoMaintenance.RunCoreAsync(fixedScope, token => { scans++; return Scan(root, token); }, _ => root, ledger,
+                new InlineProgress(_ => { }), CancellationToken.None, approval: expiredApproval, repair: HealthyRecommendedRepair);
+            Assert.AreEqual("Failed", expiredResult.State); Assert.AreEqual(0, scans); Assert.AreEqual(0, expiredResult.Deleted);
+            Assert.Throws<IOException>(() => AutoMaintenance.ValidateApproval(fixedScope, expiredApproval with { Confirmed = false }));
+            Assert.Throws<IOException>(() => AutoMaintenance.ValidateApproval(fixedScope with { RepairDetected = false }, expiredApproval));
+            Assert.IsTrue(File.Exists(Path.Combine(root, row.Name)));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public void DraftScopeListsUnsavedChoicesAndCurrentResultCannotReusePreviousDetails()
+    {
+        using var model = new MaintenanceViewModel();
+        model.AutoPreset = 2; model.AutoAllowTemp = true; model.AutoNestedTemp = true; model.AutoRepairDetected = true;
+        model.AutoGameMode = true; model.AutoPowerEnabled = true;
+        var plan = new PowerPlanRow(Guid.NewGuid(), "Supplied plan label"); model.AutoPowerPlan = plan;
+        model.AutoServicesEnabled = true; model.AutoServicesProfile = "Gaming";
+        var draft = model.BuildAutoDraftSummary(false);
+        StringAssert.Contains(draft, ".tmp/.temp"); StringAssert.Contains(draft, "4 cấp con"); StringAssert.Contains(draft, "chỉ sửa khi xác nhận có hỏng");
+        StringAssert.Contains(draft, plan.Label); StringAssert.Contains(draft, "profile Gaming"); StringAssert.Contains(draft, "Bản nháp chưa lưu");
+        Assert.IsFalse(model.CanAutoStart); Assert.AreEqual(4, model.AutoPresets.Count); Assert.AreEqual(4, model.AutoPresetLabels.Count);
+        Assert.AreEqual("Gaming", model.AutoPresets[model.AutoPreset]); StringAssert.Contains(model.AutoPresetDescription, "Bạn chọn từng tác vụ");
+        model.AcceptAutoResult(new("Completed", 1, 0, 0, 10, 4096, true, "previous-summary", "previous-details", []));
+        StringAssert.Contains(model.AutoDetails, "previous-details");
+        model.BeginAutoResult(); Assert.IsFalse(model.AutoDetails.Contains("previous-details", StringComparison.Ordinal));
+        Assert.IsFalse(model.AutoReport.Contains("previous-summary", StringComparison.Ordinal));
+        StringAssert.Contains(model.BuildAutoReport(false), "chưa có tổng kết");
+        model.AutoResultUnavailable(); Assert.IsFalse(model.AutoDetails.Contains("previous-details", StringComparison.Ordinal));
+        StringAssert.Contains(model.AutoDetails, "không dùng chi tiết lượt trước");
+        Assert.IsFalse(model.BuildAutoReport(false).Contains("previous-summary", StringComparison.Ordinal));
     }
 }

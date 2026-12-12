@@ -16,7 +16,7 @@ internal sealed partial class MaintenanceViewModel
     private static bool MatchesTweak(WindowsTweak definition, string search)
     {
         static string Fold(string value) => value.Replace('đ', 'd').Replace('Đ', 'D');
-        var text = Fold(definition.Name + " " + definition.Group + " " + definition.Id + " " + definition.Key + " " + definition.ValueName);
+        var text = Fold(definition.Name + " " + UiText.Translate(definition.Name) + " " + definition.Group + " " + UiText.Translate(definition.Group) + " " + definition.Id + " " + definition.Key + " " + definition.ValueName);
         return System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, Fold(search.Trim()), System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
     }
     private void FilterTweaks()
@@ -41,25 +41,38 @@ internal sealed partial class MaintenanceViewModel
     public string TuningVerificationDetails { get; private set; } = "Chưa chuẩn bị. Chỉ đọc trạng thái và lập phạm vi để duyệt; không áp dụng hoặc tự lưu quyền thay đổi.";
     public IReadOnlyList<PowerPlanRow> PowerPlans { get; private set; } = [];
     private PowerPlanRow? _powerPlan;
-    public PowerPlanRow? PowerPlan { get => _powerPlan; set { if (_busy || Equals(_powerPlan, value)) { return; } _powerPlan = value; TuningNotify(); } }
+    public PowerPlanRow? PowerPlan { get => _powerPlan; set { if (_busy || Equals(_powerPlan, value)) { return; } _powerPlan = value; _powerReactivate = false; TuningNotify(); } }
     public IReadOnlyList<PowerSetting> PowerSettings { get; } = PowerPlanTools.Settings;
-    public PowerSetting PowerSetting { get; set; } = PowerPlanTools.Settings[0];
+    private PowerSetting _powerSetting = PowerPlanTools.Settings[0];
+    public PowerSetting PowerSetting { get => _powerSetting; set { if (_busy || value is null || !PowerSettings.Contains(value) || value == _powerSetting) { return; } _powerSetting = value; _powerTarget = ""; _powerChoices = value.Maximum <= 6 ? Enumerable.Range((int)value.Minimum, (int)(value.Maximum - value.Minimum + 1)).Select(number => number.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray() : []; Changed(); TuningNotify(); } }
     public IReadOnlyList<string> PowerOperations { get; } = ["Dùng gói này", "Sửa thông số AC / DC"];
-    public int PowerOperation { get; set; }
-    public bool PowerReactivate { get; set; }
-    public string PowerTarget { get; set; } = "100";
+    private int _powerOperation;
+    public int PowerOperation { get => _powerOperation; set { if (_busy || value is < 0 or > 1 || value == _powerOperation) { return; } _powerOperation = value; _powerReactivate = false; Changed(); TuningNotify(); } }
+    private Guid? _powerActiveId;
+    private bool _powerReactivate;
+    public bool PowerReactivate { get => _powerReactivate; set { var next = value && CanPowerReactivate; if (_busy || next == _powerReactivate) { return; } _powerReactivate = next; Changed(); } }
+    public bool CanPowerReactivate => CanManage && PowerOperation == 1 && PowerPlan?.Id == _powerActiveId;
+    private string _powerTarget = "";
+    public string PowerTarget { get => _powerTarget; set { var next = value ?? ""; if (_busy || next == _powerTarget) { return; } _powerTarget = next; Changed(); TuningNotify(); } }
+    public bool PowerInputValid => uint.TryParse(PowerTarget, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) && value >= PowerSetting.Minimum && value <= PowerSetting.Maximum;
+    public string PowerInputHint => UiText.Translate("Giá trị mới") + $": {PowerSetting.Minimum}–{PowerSetting.Maximum} · " + UiText.Translate(PowerPlanTools.Battery(PowerSetting.Id) ? "Pin (DC)" : "Cắm điện (AC)");
+    private string[] _powerChoices = [];
+    public IReadOnlyList<string> PowerChoices => _powerChoices;
+    internal void SetPowerSnapshot(IReadOnlyList<PowerPlanRow> plans, Guid active)
+    { PowerPlans = plans; _powerActiveId = active; _powerPlan = plans.FirstOrDefault(plan => plan.Id == active); _powerReactivate = false; PowerCurrent = _powerPlan?.Name ?? "Chưa xác minh"; TuningNotify(); }
     public string PowerStatus { get; private set; } = "Chưa đọc Power Plan. Không tự tạo gói High Performance hoặc thay gói đang dùng.";
     public string PowerCurrent { get; private set; } = "Chưa xác định";
     public IReadOnlyList<PowerReceipt> PowerRecoveries { get; private set; } = [];
+    public string TuningRecoveryStatus { get; private set; } = "Bấm Đọc bản khôi phục để kiểm tra.";
     private PowerReceipt? _powerRecovery;
     public PowerReceipt? PowerRecovery { get => _powerRecovery; set { if (Equals(_powerRecovery, value)) { return; } _powerRecovery = value; TuningNotify(); } }
-    public bool CanPowerPreview => CanManage && _journalAvailable && PowerPlan is not null;
+    public bool CanPowerPreview => CanManage && _journalAvailable && PowerPlan is not null && (PowerOperation == 0 || PowerInputValid);
     public bool CanPowerInspect => CanManage && PowerPlan is not null;
     public bool CanPowerRestore => CanManage && _journalAvailable && PowerRecovery is not null;
     private static bool TuningError(Exception e) => e is IOException or UnauthorizedAccessException or CryptographicException or JsonException or System.Security.SecurityException or System.ComponentModel.Win32Exception or ArgumentException;
     private void TuningNotify()
     {
-        foreach (var name in new[] { nameof(TweakRows), nameof(TweakTargets), nameof(TweakTarget), nameof(TweakStatus), nameof(TweakDetails), nameof(TweakSelected), nameof(TweakRecoveries), nameof(TweakRecovery), nameof(CanTweakApply), nameof(CanTweakRestore), nameof(CanOpenBackgroundSettings), nameof(CanOpenTweakSettings), nameof(TuningVerificationDetails), nameof(PowerPlans), nameof(PowerPlan), nameof(PowerStatus), nameof(PowerCurrent), nameof(PowerRecoveries), nameof(PowerRecovery), nameof(CanPowerPreview), nameof(CanPowerInspect), nameof(CanPowerRestore) }) { Changed(name); }
+        foreach (var name in new[] { nameof(TweakRows), nameof(TweakTargets), nameof(TweakTarget), nameof(TweakStatus), nameof(TweakDetails), nameof(TweakSelected), nameof(TweakRecoveries), nameof(TweakRecovery), nameof(CanTweakApply), nameof(CanTweakRestore), nameof(CanOpenBackgroundSettings), nameof(CanOpenTweakSettings), nameof(TuningVerificationDetails), nameof(PowerPlans), nameof(PowerPlan), nameof(PowerStatus), nameof(PowerCurrent), nameof(PowerRecoveries), nameof(PowerRecovery), nameof(TuningRecoveryStatus), nameof(CanPowerPreview), nameof(CanPowerInspect), nameof(CanPowerRestore), nameof(PowerInputValid), nameof(PowerInputHint), nameof(PowerChoices), nameof(PowerTarget), nameof(PowerOperation), nameof(PowerReactivate), nameof(CanPowerReactivate) }) { Changed(name); }
     }
     internal async Task ReadTweaksAsync()
     {
@@ -131,13 +144,29 @@ internal sealed partial class MaintenanceViewModel
     internal async Task ReadPowerAsync()
     {
         if (!CanManage) { return; } SetBusy(true);
-        try { var work = Task.Run(async () => (Plans: await PowerPlanTools.List(), Active: await PowerPlanTools.Active())); _active = work; var read = await work; PowerPlans = read.Plans; _powerPlan = PowerPlans.FirstOrDefault(p => p.Id == read.Active); PowerCurrent = read.Plans.FirstOrDefault(p => p.Id == read.Active)?.Label ?? read.Active.ToString("D"); PowerStatus = $"{PowerPlans.Count} gói do Windows cung cấp. Đây là gói nguồn, không đồng nghĩa Power Mode/OEM chế độ quạt."; }
-        catch (Exception e) when (TuningError(e)) { PowerStatus = "Power Plan chưa đọc được; không tự nâng quyền hoặc tạo gói thay thế."; PowerPlans = []; _powerPlan = null; PowerCurrent = "Chưa xác minh"; }
+        try { var work = Task.Run(async () => (Plans: await PowerPlanTools.List(), Active: await PowerPlanTools.Active())); _active = work; var read = await work; SetPowerSnapshot(read.Plans, read.Active); PowerStatus = $"{PowerPlans.Count} gói do Windows cung cấp. Đây là gói nguồn, không đồng nghĩa Power Mode/OEM chế độ quạt."; }
+        catch (Exception e) when (TuningError(e)) { PowerStatus = "Power Plan chưa đọc được; không tự nâng quyền hoặc tạo gói thay thế."; PowerPlans = []; _powerPlan = null; _powerActiveId = null; _powerReactivate = false; PowerCurrent = "Chưa xác minh"; }
         finally { _active = null; SetBusy(false); }
         await LoadHistoryAsync();
         try { PowerRecoveries = await Task.Run(() => PowerPlanTools.Pending(MaintenanceJournal.DefaultRoot)); PowerRecovery = PowerRecoveries.Count > 0 ? PowerRecoveries[0] : null; }
         catch (Exception e) when (TuningError(e)) { PowerRecoveries = []; PowerRecovery = null; }
         TuningNotify();
+    }
+    internal async Task ReadTuningRecoveriesAsync(Func<(IReadOnlyList<TweakReceipt> Tweaks, IReadOnlyList<PowerReceipt> Power)>? inspect = null)
+    {
+        if (!CanManage) { return; } TuningRecoveryStatus = "Đang đọc bản khôi phục…"; SetBusy(true); TuningNotify();
+        try
+        {
+            var work = Task.Run(inspect ?? (() => (Tweaks: WindowsTweaks.Pending(MaintenanceJournal.DefaultRoot), Power: PowerPlanTools.Pending(MaintenanceJournal.DefaultRoot))));
+            _active = work; var read = await work;
+            TweakRecoveries = read.Tweaks; TweakRecovery = read.Tweaks.Count > 0 ? read.Tweaks[0] : null;
+            PowerRecoveries = read.Power; PowerRecovery = read.Power.Count > 0 ? read.Power[0] : null;
+            TuningRecoveryStatus = read.Tweaks.Count == 0 && read.Power.Count == 0
+                ? "Không có bản khôi phục đã xác minh để hiển thị."
+                : "Chỉ khôi phục khi cấu hình hiện tại còn khớp bản ghi.";
+        }
+        catch (Exception error) when (TuningError(error)) { TweakRecoveries = []; TweakRecovery = null; PowerRecoveries = []; PowerRecovery = null; TuningRecoveryStatus = "Chưa đọc được bản khôi phục. Bấm đọc lại; chưa thay đổi cấu hình."; }
+        finally { _active = null; SetBusy(false); TuningNotify(); }
     }
     internal async Task InspectPowerAsync()
     {
@@ -148,14 +177,21 @@ internal sealed partial class MaintenanceViewModel
     }
     internal async Task<PowerReceipt?> PreviewPowerAsync()
     {
-        if (!CanPowerPreview || PowerPlan is not { } plan) { return null; }
+        if (!CanManage || !_journalAvailable || PowerPlan is not { } plan) { return null; }
         uint value = 0;
-        if (PowerOperation != 0 && !uint.TryParse(PowerTarget, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out value)) { PowerStatus = "Nhập số nguyên theo đơn vị của thông số đã chọn."; TuningNotify(); return null; }
+        if (PowerOperation != 0 && (!uint.TryParse(PowerTarget, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out value) || value < PowerSetting.Minimum || value > PowerSetting.Maximum)) { PowerStatus = "Giá trị chưa hợp lệ. Chọn hoặc nhập số trong phạm vi hiển thị; chưa thay đổi cấu hình."; TuningNotify(); return null; }
+        if (PowerReactivate && !CanPowerReactivate) { _powerReactivate = false; TuningNotify(); return null; }
         var operation = PowerOperation; var setting = PowerSetting; var reactivate = PowerReactivate; SetBusy(true);
         try { var work = Task.Run(() => PowerPlanTools.Preview(plan.Id, operation == 0 ? "Switch" : "Setting", setting.Id, value, reactivate: reactivate)); _active = work; return await work; }
-        catch (Exception e) when (TuningError(e)) { PowerStatus = e is IOException ? e.Message : "Chưa kiểm tra được Power Plan; không áp dụng."; return null; }
+        catch (Exception e) when (TuningError(e)) { PowerStatus = PowerPreviewFailure(e); return null; }
         finally { _active = null; SetBusy(false); TuningNotify(); }
     }
+    internal static string PowerPreviewFailure(Exception error) => error.Message switch
+    {
+        "PowerValueRejected" or "PowerValueUnchangedOrUnsupported" => "Giá trị đã đúng hoặc không phù hợp thông số đã chọn; chưa thay đổi cấu hình.",
+        "SameActivePlanRequiredForReactivation" or "OtherPowerSettingsChanged" or "PowerPlanChangedDuringPreparation" => "Gói nguồn đã thay đổi hoặc không còn là gói đang dùng. Đọc lại trước khi xác nhận.",
+        _ => "Chưa xác minh được lựa chọn nguồn điện. Đọc lại gói và thông số; chưa thay đổi cấu hình."
+    };
     internal async Task ChangePowerAsync(PowerReceipt receipt, bool restore)
     {
         if (!CanManage || !_journalAvailable || restore && !PowerRecoveries.Contains(receipt) || !restore && PowerPlan?.Id != receipt.Plan) { return; }

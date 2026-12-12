@@ -1,0 +1,108 @@
+using System.Diagnostics;
+using System.IO;
+using Microsoft.Win32;
+
+namespace Nexalyt.Desktop;
+
+internal sealed record WindowsServicingState(bool RestartRequired, bool ActiveTask);
+
+// Fixed in-app tasks reuse the authenticated WindowsRepair helper and its journal.
+// No shell input, caller paths, service stops, registry writes, ResetBase or direct cache deletion.
+internal static class WindowsCleanupTasks
+{
+    internal static bool IsTask(WindowsRepairTask task) => task is WindowsRepairTask.AnalyzeComponents or WindowsRepairTask.CleanComponents or WindowsRepairTask.AnalyzeDelivery or WindowsRepairTask.CleanDelivery;
+    internal static string ModulePath => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules\DeliveryOptimization\DeliveryOptimization.psd1");
+    internal static (string File, string[] Arguments) Command(WindowsRepairTask task) => task switch
+    {
+        WindowsRepairTask.AnalyzeComponents => ("Dism.exe", ["/Online", "/Cleanup-Image", "/AnalyzeComponentStore", "/English"]),
+        WindowsRepairTask.CleanComponents => ("Dism.exe", ["/Online", "/Cleanup-Image", "/StartComponentCleanup", "/English"]),
+        WindowsRepairTask.AnalyzeDelivery or WindowsRepairTask.CleanDelivery => (@"WindowsPowerShell\v1.0\powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", DeliveryScript(task == WindowsRepairTask.CleanDelivery)]),
+        _ => throw new ArgumentOutOfRangeException(nameof(task))
+    };
+    private static string DeliveryScript(bool clean) =>
+        "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
+        "$env:PSModulePath=[IO.Path]::Combine([Environment]::SystemDirectory,'WindowsPowerShell\\v1.0\\Modules'); " +
+        "Import-Module -Name ([IO.Path]::Combine([Environment]::SystemDirectory,'WindowsPowerShell\\v1.0\\Modules\\DeliveryOptimization\\DeliveryOptimization.psd1')) -ErrorAction Stop; " +
+        "$null=Get-Command DeliveryOptimization\\Delete-DeliveryOptimizationCache -ErrorAction Stop; " +
+        "$items=@(DeliveryOptimization\\Get-DeliveryOptimizationStatus -ErrorAction Stop); " +
+        "if($items.Count -gt 5000){throw 'DeliveryInventoryLimit'}; " +
+        "if(@($items | Where-Object { [string]$_.Status -notin @('Complete','Caching') }).Count){Write-Output 'NEXALYT:BUSY'; exit 0}; " +
+        (clean ? "DeliveryOptimization\\Delete-DeliveryOptimizationCache -Force -ErrorAction Stop; " +
+            "$null=@(DeliveryOptimization\\Get-DeliveryOptimizationStatus -ErrorAction Stop); Write-Output 'NEXALYT:DELIVERY_COMMAND_COMPLETED';" :
+            "Write-Output 'NEXALYT:DELIVERY_READY';");
+    internal static RepairResult Interpret(WindowsRepairTask task, int code, string output)
+    {
+        _ = Command(task);
+        var restart = code is 3010 or 1641;
+        RepairResult Result(string state, string summary, string next) => new(state, summary, code, restart, output) { NextStep = next };
+        if (code is not (0 or 3010 or 1641)) { return Result("Failed", "Tác vụ hệ thống chưa hoàn tất.", "Giữ mã lỗi và kết quả gốc. Không tự thử lại hoặc thay đổi bảo vệ Windows."); }
+        if (output.Contains("NEXALYT:BUSY", StringComparison.Ordinal)) { return Result("Blocked", "Windows đang dùng nguồn cập nhật; chưa dọn.", "Đợi tác vụ hiện tại kết thúc rồi chủ động phân tích lại."); }
+        if (task == WindowsRepairTask.AnalyzeComponents)
+        {
+            var matches = System.Text.RegularExpressions.Regex.Matches(output, @"(?im)^\s*Component Store Cleanup Recommended\s*:\s*(Yes|No)\s*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+            if (matches.Count == 1)
+            {
+                return matches[0].Groups[1].Value.Equals("Yes", StringComparison.OrdinalIgnoreCase)
+                    ? Result("Ready", "Có thành phần thay thế đủ điều kiện dọn.", "Chưa rõ dung lượng thu hồi. Xem trước và xác nhận trước khi thực hiện.")
+                    : Result("NotNeeded", "Windows không đề nghị dọn kho thành phần.", "Giữ nguyên. Không coi tổng dung lượng WinSxS là dung lượng rác.");
+            }
+        }
+        if (task == WindowsRepairTask.AnalyzeDelivery && output.Contains("NEXALYT:DELIVERY_READY", StringComparison.Ordinal))
+        { return Result("Ready", "Nguồn phân phối hỗ trợ tác vụ dọn cache không ghim.", "Chưa rõ số byte có thể thu hồi. Xem trước và xác nhận riêng."); }
+        if (task == WindowsRepairTask.CleanDelivery && output.Contains("NEXALYT:DELIVERY_COMMAND_COMPLETED", StringComparison.Ordinal))
+        { return Result("Partial", "Lệnh dọn cache không ghim đã hoàn tất; chưa xác minh số mục/byte đã xóa.", "Không coi mã thoát hoặc thay đổi dung lượng toàn ổ là bằng chứng xóa từng tệp. Không tự chạy lại."); }
+        if (task == WindowsRepairTask.CleanComponents && output.Contains("The operation completed successfully.", StringComparison.OrdinalIgnoreCase))
+        { return Result("Partial", "Windows báo tác vụ dọn thành phần hoàn tất; chưa xác minh số byte thu hồi.", "Xem kết quả gốc và trạng thái restart. Không tự chạy lại hoặc hứa hoàn tác."); }
+        return Result("Unverified", "Chưa diễn giải được kết quả; chưa cho phép bước dọn tiếp theo.", "Giữ output gốc. Không suy ra đủ điều kiện từ mã thoát 0 hoặc dữ liệu thiếu.");
+    }
+    internal static void VerifySource(WindowsRepairTask task)
+    {
+        if (task is WindowsRepairTask.AnalyzeDelivery or WindowsRepairTask.CleanDelivery)
+        {
+            var directory = Path.GetDirectoryName(ModulePath)!;
+            var pending = new Queue<(string Path, int Depth)>(); pending.Enqueue((directory, 0)); var entries = 0;
+            while (pending.TryDequeue(out var current))
+            {
+                WindowsRepair.ProtectedPath(current.Path, true);
+                foreach (var path in Directory.EnumerateFileSystemEntries(current.Path))
+                {
+                    if (++entries > 256) { throw new IOException("DeliveryModuleLayoutLimit"); }
+                    var attributes = File.GetAttributes(path);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) { throw new IOException("DeliveryModuleLayoutRejected"); }
+                    var folder = (attributes & FileAttributes.Directory) != 0; WindowsRepair.ProtectedPath(path, folder);
+                    if (folder) { if (current.Depth >= 3) { throw new IOException("DeliveryModuleDepthLimit"); } pending.Enqueue((path, current.Depth + 1)); }
+                }
+            }
+            WindowsRepair.ProtectedPath(directory, true);
+        }
+    }
+    internal static bool ServicingPending() => ReadServicingState() is { RestartRequired: true } or { ActiveTask: true };
+    internal static WindowsServicingState ReadServicingState()
+    {
+        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var reboot = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
+        using var update = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
+        if (reboot is not null || update is not null) { return new(true, false); }
+        foreach (var name in new[] { "TiWorker", "MoUsoCoreWorker", "msiexec" })
+        {
+            var processes = Process.GetProcessesByName(name);
+            try { if (processes.Length > 0) { return new(false, true); } }
+            finally { foreach (var process in processes) { process.Dispose(); } }
+        }
+        return new(false, false);
+    }
+    internal static async Task<RepairResult> RunHelperAsync(WindowsRepairTask task, Func<string, Task> progress)
+    {
+        VerifySource(task);
+        if (ServicingPending()) { return new("Blocked", "Có cập nhật/cài đặt hoặc restart đang chờ; chưa thực hiện tác vụ.", 0, false, "") { NextStep = "Hoàn tất công việc Windows rồi chủ động phân tích lại." }; }
+        if (task is WindowsRepairTask.CleanComponents or WindowsRepairTask.CleanDelivery)
+        {
+            var analysis = task == WindowsRepairTask.CleanComponents ? WindowsRepairTask.AnalyzeComponents : WindowsRepairTask.AnalyzeDelivery;
+            var check = await WindowsRepair.RunFixedToolAsync(analysis, progress);
+            if (!CanCleanAfter(check)) { return check with { Summary = "Không thực hiện dọn: " + check.Summary }; }
+            if (ServicingPending()) { return new("Blocked", "Trạng thái Windows đã đổi; không dọn.", 0, false, ""); }
+        }
+        return await WindowsRepair.RunFixedToolAsync(task, progress);
+    }
+    internal static bool CanCleanAfter(RepairResult check) => check.State == "Ready" && !check.Restart;
+}

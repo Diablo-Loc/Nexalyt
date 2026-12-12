@@ -7,6 +7,26 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class MaintenanceTests
 {
+    private static readonly string[] AuthorityStates = ["Authorized", "Completed"];
+    [TestMethod]
+    public void SelectedJournalAuthorityRejectsMissingWrongActionAndValidPrefixWithCorruptTail()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var id = Guid.NewGuid();
+            using (var journal = new MaintenanceJournal(root, id, "Owned authority fixture", new string('A', 64)))
+            { journal.Append("Authorized", "Supplied only"); journal.Append("Completed", "Supplied only"); }
+            var records = MaintenanceJournal.ReadOperation(root, id, "Owned authority fixture");
+            CollectionAssert.AreEqual(AuthorityStates, records.Select(record => record.State).ToArray());
+            Assert.ThrowsExactly<FileNotFoundException>(() => MaintenanceJournal.ReadOperation(root, Guid.NewGuid(), "Owned authority fixture"));
+            Assert.ThrowsExactly<IOException>(() => MaintenanceJournal.ReadOperation(root, id, "Wrong action"));
+            File.AppendAllText(Path.Combine(root, id.ToString("N") + ".nxmaint"), "invalid-tail");
+            Assert.ThrowsExactly<IOException>(() => MaintenanceJournal.ReadOperation(root, id, "Owned authority fixture"));
+            Assert.ThrowsExactly<IOException>(() => MaintenanceJournal.ReadOperation(Path.Combine(root, "missing"), id, "Owned authority fixture"));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
     [TestMethod]
     public void SmallEligibleTempSurvivesCandidateLimitAndOnlyConfirmedOwnedFileIsRemoved()
     {
@@ -84,7 +104,38 @@ public sealed class MaintenanceTests
         }
         finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
     }
-    private static readonly string[] ToolUris = ["ms-settings:storagesense", "ms-settings:appsfeatures", "ms-settings:startupapps", "ms-settings:troubleshoot", "ms-settings:display-advancedgraphics"];
+    [TestMethod]
+    public void CleanupSuggestionsPreferLargerTempAndKeepShaderConsentSeparate()
+    {
+        using var model = new MaintenanceViewModel();
+        var modified = DateTimeOffset.UtcNow.AddDays(-10);
+        var temp = Enumerable.Range(0, 43)
+            .Select(i => new MaintenanceFile("Temp tài khoản", $"file-{i}.tmp", i + 1, modified)).ToArray();
+        var shader = new MaintenanceFile("NVIDIA DXCache", "abcdef0123456789.bin", 4096, modified);
+        model.AcceptCleanupSnapshot(new(modified, "Z:\\", 10000, 5000, [], [.. temp, shader]));
+        model.SelectEligible();
+        Assert.IsFalse(shader.Selected);
+        var listed = MaintenanceInspection.CleanupCandidates([.. temp, shader]);
+        Assert.HasCount(SafeCleaner.MaximumSelected + 1, listed);
+        Assert.IsTrue(listed.Contains(shader));
+        Assert.IsFalse(listed.Contains(temp[0]));
+        Assert.HasCount(SafeCleaner.MaximumSelected, model.PreviewSelection(false));
+        Assert.IsFalse(temp[0].Selected);
+        Assert.IsTrue(temp[^1].Selected);
+        Assert.IsTrue(model.CanCleanTempSelected);
+        shader.Selected = true;
+        Assert.HasCount(43, model.TempFiles);
+        Assert.AreSame(shader, model.ShaderFiles.Single());
+        StringAssert.Contains(model.TempSelection, "40 tệp");
+        StringAssert.Contains(model.ShaderSelection, "1 tệp");
+        Assert.AreSame(shader, model.PreviewSelection(true).Single());
+        Assert.IsTrue(model.CanCleanShaderSelected);
+        temp[0].Selected = true;
+        Assert.IsFalse(model.CanCleanTempSelected);
+        Assert.IsTrue(model.CanCleanShaderSelected);
+    }
+
+    private static readonly string[] ToolUris = ["ms-settings:storagesense", "ms-settings:appsfeatures", "ms-settings:startupapps", "ms-settings:troubleshoot", "ms-settings:display-advancedgraphics", "ms-settings:recovery"];
     [TestMethod]
     public void InspectionReadsRealMetadataWithoutChangingFiles()
     {
@@ -130,10 +181,34 @@ public sealed class MaintenanceTests
             {
                 using var model = new MaintenanceViewModel(); var view = new MaintenanceView(model);
                 var sections = (System.Windows.Controls.TabControl)view.FindName("Sections");
-                Assert.AreEqual(4, sections.Items.Count);
+                Assert.AreEqual(3, sections.Items.Count);
+                Assert.AreEqual(3, ((System.Windows.Controls.ListBox)view.FindName("WideSections")).Items.Count);
+                Assert.AreEqual(0, sections.SelectedIndex);
+                var groups = (System.Windows.Controls.ListBox)view.FindName("CleanupGroupList");
+                var initialSize = new System.Windows.Size(1200, 760);
+                view.Measure(initialSize); view.Arrange(new System.Windows.Rect(initialSize)); view.UpdateLayout();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                Assert.HasCount(model.CleanupGroups.Count, groups.Items); Assert.IsTrue(model.CleanupGroups.All(g => !g.Selected));
+                Assert.IsFalse(model.CanCleanupAction); Assert.IsNull(model.Snapshot);
+                view.ShowAutoMaintenance(); Assert.AreEqual(2, sections.SelectedIndex);
+                view.ShowSection(3);
+                Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)view.FindName("ManualWindowsOverlay")).Visibility);
+                Assert.AreEqual(2, sections.SelectedIndex);
+                ((System.Windows.Controls.Button)view.FindName("ManualWindowsBack")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)view.FindName("ManualWindowsOverlay")).Visibility);
+                view.ShowSection(1); Assert.AreEqual(0, sections.SelectedIndex);
+                var narrow = new System.Windows.Size(680, 600); view.Measure(narrow); view.Arrange(new System.Windows.Rect(narrow)); view.UpdateLayout();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                view.Measure(narrow); view.Arrange(new System.Windows.Rect(narrow)); view.UpdateLayout();
+                Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.FrameworkElement)view.FindName("CleanerOptions")).Visibility);
                 Assert.IsFalse(sections.Items.Cast<System.Windows.Controls.TabItem>().Any(tab => tab.Header.ToString()!.Contains("Phase 05", StringComparison.Ordinal)));
-                var autoruns = new ServicesAutorunsView(model); autoruns.ShowAutoruns();
-                Assert.AreEqual(1, ((System.Windows.Controls.TabControl)autoruns.FindName("ServiceSections")).SelectedIndex);
+                var autoruns = new ServicesAutorunsView(model);
+                var advancedSections = (System.Windows.Controls.TabControl)autoruns.FindName("ServiceSections");
+                var previousSection = advancedSections.SelectedIndex; autoruns.ShowAutoruns();
+                Assert.AreEqual(2, advancedSections.Items.Count, "Advanced maintenance contains only services and tasks.");
+                Assert.AreEqual(previousSection, advancedSections.SelectedIndex, "Detached legacy startup navigation must not select a task tab or start inventory.");
+                Assert.IsNull(autoruns.FindName("ServicesAutorunsViewTable2"));
+                Assert.AreEqual(0, model.StartupItems.Count); Assert.AreEqual(0, model.Services.Count); Assert.AreEqual(0, model.ScheduledRows.Count);
                 var size = new System.Windows.Size(1200, 760); view.Measure(size); view.Arrange(new System.Windows.Rect(size)); view.UpdateLayout();
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
                 Assert.AreEqual(0, model.History.Count); Assert.IsNull(model.Snapshot);

@@ -574,8 +574,9 @@
           <DockPanel KeyboardNavigation.TabNavigation="Local" LastChildFill="True">
             <Border x:Name="NavigationPane" Width="238" DockPanel.Dock="Left" Padding="10,28,10,0" Background="{StaticResource Nexalyt.SidebarAmbient}">
                             <Grid ClipToBounds="True">
-                <DockPanel x:Name="NavigationDecor" LastChildFill="False" IsHitTestVisible="False">
-                  <Grid DockPanel.Dock="Bottom" Height="235" Margin="-8,0,-12,0" ClipToBounds="True">
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <DockPanel x:Name="NavigationDecor" Grid.Row="1" LastChildFill="False" IsHitTestVisible="False">
+                  <Grid DockPanel.Dock="Bottom" Height="64" Margin="-8,0,-12,0" ClipToBounds="True">
                     <Border Background="{StaticResource Nexalyt.SidebarRibbon}">
                       <Border.OpacityMask>
                         <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
@@ -586,7 +587,7 @@
                         </LinearGradientBrush>
                       </Border.OpacityMask>
                     </Border>
-                    <StackPanel Margin="18,0,15,52" VerticalAlignment="Bottom" Background="Transparent">
+                    <StackPanel Margin="18,0,15,10" VerticalAlignment="Bottom" Background="Transparent">
                       <TextBlock Text="{Binding ProductIdentityText, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="SemiBold" Margin="0,0,0,4" />
                       <TextBlock Text="System Performance Suite" FontSize="11" Foreground="{DynamicResource Nexalyt.MutedBrush}" />
                     </StackPanel>

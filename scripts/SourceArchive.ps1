@@ -22,6 +22,8 @@ function Assert-NexalytArchiveRelativePath {
         'website/media/cleaner.webp','website/media/storage.webp','website/media/expert.webp','website/media/settings.webp',
         'website/media/support.webp','website/media/nexalyt-tour.mp4','website/media/tour-vi.vtt','website/media/tour-en.vtt',
         'website/media/tour-chapters.json')) { return }
+    # Full WinUtil MIT notice is part of the pinned source distribution.
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/ThirdParty/WinUtil/LICENSE') { return }
     # Phase07 installer source only; never add arbitrary scripts/binaries or user documents.
     if ($RelativePath -cin @('installer/Nexalyt.iss','installer/TERMS.txt','installer/INSTALL-NOTES.txt')) { return }
     if ($extension -notin $allowed -and $name -notin @('.editorconfig','.gitattributes','.gitignore')) {

@@ -18,6 +18,7 @@ public sealed class IntelCpuAdvancedSessionTests
     }
 
     [TestMethod]
+    [DoNotParallelize] // Exercise actual fixture startup/read deadlines without contention from twenty parallel cases.
     public async Task DisabledDoesNotStartAndResumeAfterPauseHasNewIdentity()
     {
         var workers = new List<IsolatedObservationProvider>();

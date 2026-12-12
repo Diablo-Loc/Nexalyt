@@ -46,13 +46,13 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
     public GameFrameSeries? SelectRange(double start, double end, long? captureStart)
     {
         if (!(start >= 0 && end > start && double.IsFinite(end))) { return null; }
-        if (RangeFramesComplete || RangeFrames.Count > 0 && end < RangeFrames[^1].Seconds)
+        if (RangeFramesComplete || RangeFrames.Count > 0 && end <= RangeFrames[^1].Seconds)
         {
             var range = new GamingStreamAccumulator(captureStart ?? 0);
             foreach (var sample in RangeFrames)
             {
                 if (sample.Seconds < start) { continue; }
-                if (sample.Seconds > end) { break; }
+                if (sample.Seconds > end || sample.Seconds == end && (!RangeFramesComplete || end < RangeFrames[^1].Seconds)) { break; }
                 var frame = captureStart.HasValue ? sample.Frame : sample.Frame with
                 {
                     Qpc = (long)Math.Round(sample.Seconds * System.Diagnostics.Stopwatch.Frequency),
@@ -75,7 +75,8 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
 
         // A long capture still has complete per-time-bucket totals. Avoid inventing a tail
         // distribution or allocating unbounded raw frames just for range review.
-        var buckets = Timeline.Where(point => point.StartSeconds < end && (point.EndSeconds > start || point.StartSeconds == start)).ToArray();
+        var buckets = Timeline.Where(point => point.StartSeconds < end && (point.EndSeconds > start || point.StartSeconds == start) ||
+            point == Timeline[^1] && point.StartSeconds == point.EndSeconds && point.StartSeconds >= start && point.EndSeconds <= end).ToArray();
         if (buckets.Length == 0) { return null; }
         var count = buckets.Sum(point => point.Intervals);
         var sum = buckets.Sum(point => point.MeanMilliseconds * point.Intervals);
@@ -575,7 +576,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
             var bucket = _timeline[i];
             if (bucket.Count == 0) { empty = true; continue; }
             points.Add(new(i * _period, Math.Min((i + 1) * _period, _seconds), bucket.Count,
-                bucket.Sum / bucket.Count, bucket.Min, bucket.Max, empty || bucket.Gap)
+                Math.Clamp(bucket.Sum / bucket.Count, bucket.Min, bucket.Max), bucket.Min, bucket.Max, empty || bucket.Gap)
             {
                 Stutters = bucket.Stutters,
                 PacingPairs = bucket.Pairs,

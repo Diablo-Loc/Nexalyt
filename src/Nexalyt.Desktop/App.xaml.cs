@@ -13,6 +13,31 @@ public partial class App : Application
         // Setup/uninstall detect a live UI or authenticated servicing helper; never force-close it.
         var installLease = new Mutex(false, @"Global\Nexalyt.Install.Active");
         Exit += (_, _) => installLease.Dispose();
+        // Published builds must not expose developer qualification commands. Real
+        // product helpers below retain their authenticated, consented workflows.
+        if (RejectDeveloperTrial(e.Args, DevelopmentLab.IsProductBuild, ReleaseDistribution.CurrentVersion))
+        { Shutdown(2); return; }
+        if (e.Args.Length > 0 && e.Args[0] == "--hardware-diagnostic-worker")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await HardwareTestSession.WorkerAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args.Length > 0 && e.Args[0] == "--startup-machine-helper")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await StartupMachineHelper.HelperAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args.Length > 0 && e.Args[0] == "--administration-session")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await AdministrationSession.HelperAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--install-sensor-component"] && DevelopmentLab.IsProductBuild)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -83,11 +108,83 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        if (e.Args.Length > 0 && e.Args[0] == "--uninstall-file-helper")
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await UninstallFileHelper.HelperAsync(e.Args)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args is ["--owned-uninstall-fixture-admin", var ownedUninstallFixtureId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { AdvancedFilesTrial.SetupUninstallProtectedFixture(ownedUninstallFixtureId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args is ["--owned-deep-recovery-trial", var ownedDeepRecoveryId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { Shutdown(await AdvancedFilesTrial.RunDeepRecoveryAsync(ownedDeepRecoveryId) ? 0 : 7); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args is ["--owned-uninstall-folders-trial", var ownedUninstallFoldersId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await AdvancedFilesTrial.RunUninstallFoldersAsync(ownedUninstallFoldersId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args is ["--storage-read-c-trial", var readCId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await AdvancedFilesTrial.ReadCAsync(readCId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args is ["--storage-browser-trial", var storageBrowserId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await AdvancedFilesTrial.RunBrowserAsync(storageBrowserId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
+        if (e.Args is ["--advanced-files-trial", var advancedFilesTrialId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await AdministrationSession.ConnectAsync(); if (!AdministrationSession.Ready) { throw new IOException("OwnedTrialAdministrationUnavailable"); } await AdvancedFilesTrial.RunAsync(advancedFilesTrialId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            return;
+        }
         if (e.Args is ["--advanced-service-trial", var advancedServiceTrialId])
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            try { await ServiceMaintenanceHelper.AdvancedTrialAsync(advancedServiceTrialId); Shutdown(0); }
-            catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
+            try
+            {
+                if (!Guid.TryParseExact(advancedServiceTrialId, "N", out _)) { throw new IOException("OwnedTrialIdRequired"); }
+                await AdministrationSession.ConnectAsync();
+                if (!AdministrationSession.Ready) { throw new IOException("OwnedTrialAdministrationUnavailable"); }
+                await ServiceMaintenanceHelper.AdvancedTrialAsync(advancedServiceTrialId); Shutdown(0);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                using var output = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-AdvancedLaunchTrial-" + Guid.NewGuid().ToString("N") + ".json"), FileMode.CreateNew, FileAccess.Write);
+                System.Text.Json.JsonSerializer.Serialize(output, new { State = "Unverified", Error = error.ToString(), AdministrationSession.Status, AdministrationSession.LastFailure });
+                Shutdown(7);
+            }
+            finally { AdministrationSession.Close(); }
+            return;
+        }
+        if (e.Args is ["--scheduled-task-trial", var scheduledTrialId])
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try { await ServiceMaintenanceHelper.ScheduledTrialAsync(scheduledTrialId); Shutdown(0); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                using var report = new FileStream(Path.Combine(Path.GetTempPath(), "Nexalyt-TaskTrialFailure-" + Guid.NewGuid().ToString("N") + ".json"), FileMode.CreateNew, FileAccess.Write);
+                System.Text.Json.JsonSerializer.Serialize(report, new { State = "Unverified", Error = error.ToString() }); Shutdown(7);
+            }
             return;
         }
         if (e.Args is ["--service-profile-trial", var profileTrialId])
@@ -185,6 +282,7 @@ public partial class App : Application
         if (product) { LiveChartPreferences.Attach(model.LiveTrend); }
         var window = new MainWindow(model, developmentLab: lab is not null)
         {
+            WindowState = WindowState.Maximized,
             EnablePortableSensors = defaultProductLaunch && lab is not null,
             WriteOverviewEvidence = evidence && integrated && lab is not null,
             IntelUhdDeployment = lab?.IntelUhdDeployment,
@@ -194,6 +292,7 @@ public partial class App : Application
         };
         window.EnableProductExperience();
         MainWindow = window;
+        if (e.Args.Length == 0) { await AdministrationSession.ConnectAsync(); }
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }
         if (lab is { AutomatedTrial: true }) { await window.RunDevelopmentTrialAsync(); }
@@ -202,7 +301,14 @@ public partial class App : Application
     // The installed elevated helpers are qualified for these targets. Missing inventory must
     // leave standard monitoring active and must not trigger a speculative UAC prompt.
     internal static bool SupportsIntelCpu(string? model) =>
-        model?.Contains("i5-13500HX", StringComparison.OrdinalIgnoreCase) == true;
+        model is not null && System.Text.RegularExpressions.Regex.IsMatch(model, @"\bi5-13500HX\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+            TimeSpan.FromMilliseconds(50));
+
+    internal static bool RejectDeveloperTrial(string[] args, bool product, string version) =>
+        product && ReleaseDistribution.ParseVersion(version) is { Rc: null } && args.Length > 0 &&
+        (args[0].EndsWith("-trial", StringComparison.Ordinal) || args[0].EndsWith("-trial-admin", StringComparison.Ordinal) ||
+         args[0].StartsWith("--owned-", StringComparison.Ordinal) || args[0] == "--cpu-ram-lab");
 
     internal static bool SupportsAcerDimm(string? board) =>
         board?.Contains("Compass_RTX", StringComparison.OrdinalIgnoreCase) == true;
@@ -234,6 +340,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        AdministrationSession.Close();
         SupportSession.Current?.Dispose();
         _lab?.Dispose();
         base.OnExit(e);

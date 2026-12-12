@@ -1,0 +1,130 @@
+<UserControl x:Class="Nexalyt.Desktop.WindowsRefreshView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Nexalyt.Desktop"
+ Loaded="OnLoaded" Unloaded="OnUnloaded" IsVisibleChanged="VisibilityChanged" SizeChanged="FrameChanged" PreviewKeyDown="FrameKeyDown">
+ <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/Maintenance.xaml"/></ResourceDictionary.MergedDictionaries>
+  <Thickness x:Key="RefreshStepMargin">0,0,0,16</Thickness>
+  <sys:Double x:Key="RefreshStepTitleSize" xmlns:sys="clr-namespace:System;assembly=System.Runtime">14</sys:Double>
+  <sys:Double x:Key="RefreshStepDetailSize" xmlns:sys="clr-namespace:System;assembly=System.Runtime">12</sys:Double>
+  <Style TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#B3C3D9"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource Maintenance.Button}"/>
+  <Style x:Key="RunningStepArc" TargetType="Path">
+   <Setter Property="Visibility" Value="Collapsed"/>
+   <Style.Triggers>
+    <MultiDataTrigger>
+     <MultiDataTrigger.Conditions>
+      <Condition Binding="{Binding IsRunning}" Value="True"/>
+      <Condition Binding="{Binding MotionEnabled, RelativeSource={RelativeSource AncestorType={x:Type local:WindowsRefreshView}}}" Value="True"/>
+     </MultiDataTrigger.Conditions>
+     <Setter Property="Visibility" Value="Visible"/>
+     <MultiDataTrigger.EnterActions>
+      <BeginStoryboard Name="SpinStep"><Storyboard>
+       <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:2" RepeatBehavior="Forever"/>
+      </Storyboard></BeginStoryboard>
+     </MultiDataTrigger.EnterActions>
+     <MultiDataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="SpinStep"/></MultiDataTrigger.ExitActions>
+    </MultiDataTrigger>
+   </Style.Triggers>
+  </Style>
+  <BooleanToVisibilityConverter x:Key="Visible"/>
+ </ResourceDictionary></UserControl.Resources>
+ <Border x:Name="Surface" Background="{StaticResource Maintenance.Surface}" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1" CornerRadius="12" Padding="24">
+  <Grid>
+   <Grid x:Name="Workspace" IsEnabledChanged="VisibilityChanged" MaxWidth="1080" MaxHeight="510" VerticalAlignment="Center">
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="StationColumn" Width=".88*"/><ColumnDefinition Width="1.15*"/></Grid.ColumnDefinitions>
+    <Border x:Name="Station" Padding="24,12">
+     <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <StackPanel Grid.Row="1" HorizontalAlignment="Center" MaxWidth="330">
+       <Viewbox x:Name="SymbolArt" Width="172" Height="120" Margin="0,0,0,16" HorizontalAlignment="Center" Stretch="Uniform">
+        <Canvas Width="168" Height="124" IsHitTestVisible="False">
+         <Ellipse Canvas.Left="26" Canvas.Top="112" Width="122" Height="8" Fill="#0A1322"/>
+         <Rectangle Canvas.Left="15" Canvas.Top="23" Width="112" Height="80" RadiusX="12" RadiusY="12" Fill="#365D7A" Stroke="#759DB7" StrokeThickness="1.3"/>
+         <Rectangle Canvas.Left="29" Canvas.Top="9" Width="112" Height="82" RadiusX="12" RadiusY="12" Fill="#CCD5E9" Stroke="#9EABC8" StrokeThickness="1.5"/>
+         <Path Data="M30,30 L140,30" Stroke="#9BA8C3" StrokeThickness="1"/>
+         <Ellipse Canvas.Left="39" Canvas.Top="18" Width="4" Height="4" Fill="#6F7F9D"/>
+         <Ellipse Canvas.Left="48" Canvas.Top="18" Width="4" Height="4" Fill="#8A98B3"/>
+         <Ellipse Canvas.Left="57" Canvas.Top="18" Width="4" Height="4" Fill="#A2AEC6"/>
+         <Rectangle Canvas.Left="57" Canvas.Top="40" Width="24" Height="18" RadiusX="2" RadiusY="2" Fill="#568BB1"/>
+         <Rectangle Canvas.Left="86" Canvas.Top="40" Width="24" Height="18" RadiusX="2" RadiusY="2" Fill="#8C75C9"/>
+         <Rectangle Canvas.Left="57" Canvas.Top="63" Width="24" Height="18" RadiusX="2" RadiusY="2" Fill="#8C75C9"/>
+         <Rectangle Canvas.Left="86" Canvas.Top="63" Width="24" Height="18" RadiusX="2" RadiusY="2" Fill="#568BB1"/>
+         <Canvas x:Name="ScanArt" Visibility="Collapsed" ClipToBounds="True" Width="110" Height="60" Canvas.Left="30" Canvas.Top="30">
+          <Rectangle x:Name="ScanStripe" Width="110" Height="10" ><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#0058D9C0" Offset="0"/><GradientStop Color="#AF58D9C0" Offset="1"/></LinearGradientBrush></Rectangle.Fill><Rectangle.RenderTransform><TranslateTransform x:Name="SweepPosition"/></Rectangle.RenderTransform></Rectangle>
+          <Line X1="0" X2="110" Y1="10" Y2="10" Stroke="#58D9C0" StrokeThickness="2"><Line.RenderTransform><TranslateTransform x:Name="SweepLinePosition"/></Line.RenderTransform></Line>
+         </Canvas>
+         <Border Canvas.Left="119" Canvas.Top="78" Width="34" Height="34" CornerRadius="17" Background="{StaticResource Maintenance.PrimaryFill}" BorderBrush="#101A2A" BorderThickness="3">
+          <TextBlock Text="{Binding Symbol}" FontFamily="Segoe UI Symbol" FontSize="17" Foreground="#FFFFFF" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+         </Border>
+        </Canvas>
+       </Viewbox>
+       <TextBlock x:Name="TitleText" Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" Foreground="#EDF2FA" TextAlignment="Center" Margin="0,0,0,10"/>
+       <TextBlock x:Name="ScopeText" Text="{Binding Scope}" TextAlignment="Center" LineHeight="20" Margin="0,0,0,22"/>
+       <Button x:Name="RunButton" Content="{Binding ButtonLabel}" IsEnabled="{Binding CanRun}" Click="Run" Style="{StaticResource Maintenance.PrimaryButton}" Foreground="#FFFFFF" FontSize="14" FontWeight="SemiBold" MinHeight="44"/>
+       <TextBlock x:Name="CaptionText" Text="{Binding Caption}" TextAlignment="Center" FontSize="12" LineHeight="18" Margin="0,10,0,0"/>
+      </StackPanel>
+     </Grid>
+    </Border>
+    <Border Grid.Column="1" Background="{StaticResource Maintenance.RaisedSurface}" CornerRadius="12" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1">
+     <Grid x:Name="ActivityPanel" Margin="28,24,24,24" VerticalAlignment="Center">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <DockPanel><TextBlock Text="{Binding Elapsed}" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"/><TextBlock Text="{Binding Activity}" FontSize="13" FontWeight="SemiBold" Foreground="#B3C3D9"/></DockPanel>
+      <TextBlock Grid.Row="1" x:Name="HeadlineText" Text="{Binding Headline}" FontSize="23" FontWeight="SemiBold" Foreground="#EDF2FA" Margin="0,20,0,24" AutomationProperties.LiveSetting="Polite"/>
+      <ItemsControl Grid.Row="2" x:Name="StepList" ItemsSource="{Binding Steps}" VerticalAlignment="Top"><ItemsControl.ItemTemplate><DataTemplate>
+       <Grid Margin="{DynamicResource RefreshStepMargin}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border CornerRadius="10" Width="20" Height="20" BorderThickness="1" BorderBrush="{Binding Color}" VerticalAlignment="Top" Margin="0,1,0,0">
+         <TextBlock Text="{Binding Glyph}" Foreground="{Binding Color}" FontFamily="Segoe UI Symbol" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+        </Border>
+        <Path x:Name="ActiveArc" Style="{StaticResource RunningStepArc}" Width="20" Height="20" Margin="0,1,0,0" VerticalAlignment="Top"
+              Data="M 10,2 A 8,8 0 0 1 18,10" Stroke="#F3E7FF" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+              RenderTransformOrigin=".5,.5" IsHitTestVisible="False">
+         <Path.RenderTransform><RotateTransform/></Path.RenderTransform>
+        </Path>
+        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+         <TextBlock Text="{Binding Title}" Foreground="#EDF2FA" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="{DynamicResource RefreshStepTitleSize}"/>
+         <TextBlock Text="{Binding Description}" Foreground="#B3C3D9" TextWrapping="Wrap" FontSize="{DynamicResource RefreshStepDetailSize}" Margin="0,3,0,0"/>
+        </StackPanel>
+       </Grid>
+      </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      <DockPanel Grid.Row="3" Margin="0,8,0,0">
+       <StackPanel x:Name="StepPager" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+        <Button x:Name="PreviousSteps" Content="←" Tag="-1" Click="TurnStepPage" Style="{StaticResource Action}" Padding="8,3" MinHeight="28"/>
+        <TextBlock x:Name="StepPageLabel" VerticalAlignment="Center" Margin="6,0"/>
+        <Button x:Name="NextSteps" Content="→" Tag="1" Click="TurnStepPage" Style="{StaticResource Action}" Padding="8,3" MinHeight="28"/>
+       </StackPanel>
+       <Button x:Name="DetailsButton" Content="{Binding DetailsLabel}" Click="OpenDetails" Style="{StaticResource Action}" HorizontalAlignment="Left"/>
+       <Button x:Name="PlanButton" Content="{Binding PlanLabel}" AutomationProperties.Name="{Binding PlanLabel}" Click="OpenPlan" IsEnabled="{Binding CanChoosePlan}" Style="{StaticResource Action}" HorizontalAlignment="Left" DockPanel.Dock="Left" Margin="8,0,0,0"/>
+      </DockPanel>
+     </Grid>
+    </Border>
+   </Grid>
+   <Border x:Name="DetailsOverlay" Background="{StaticResource Maintenance.RaisedSurface}" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1" CornerRadius="12" Padding="16" Visibility="Collapsed">
+    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel Margin="0,0,0,12"><Button x:Name="CloseDetailsButton" Content="{Binding CloseLabel}" Click="CloseDetails" Style="{StaticResource Action}" DockPanel.Dock="Right"/><Button x:Name="ManualToolsButton" Content="Công cụ" Click="OpenManualTools" Style="{StaticResource Action}" DockPanel.Dock="Right" Margin="0,0,8,0" Visibility="Collapsed"/><Button x:Name="DetailsPlanButton" Content="Phạm vi" Click="OpenPlan" IsEnabled="{Binding CanChoosePlan}" Style="{StaticResource Action}" DockPanel.Dock="Right" Margin="0,0,8,0"/><TextBlock x:Name="OverlayTitle" Text="{Binding DetailsLabel}" FontSize="20" Foreground="#EDF2FA" VerticalAlignment="Center"/></DockPanel>
+     <TextBlock Grid.Row="1" x:Name="DetailText" TextWrapping="Wrap" LineHeight="20" SizeChanged="DetailsSizeChanged"/>
+     <DockPanel x:Name="RecoveryActions" Grid.Row="2" Margin="0,8,0,0" Visibility="Collapsed" LastChildFill="False"><Button x:Name="OpenRecoveryButton" Content="Mở phục hồi Windows" Click="AcceptRecovery" Style="{StaticResource Maintenance.PrimaryButton}" Foreground="#FFFFFF" DockPanel.Dock="Right" Margin="8,0,0,0"/><Button x:Name="RecoveryRetryButton" Content="Kiểm tra lại" Click="PrepareRetry" Style="{StaticResource Action}" DockPanel.Dock="Left"/></DockPanel>
+     <DockPanel Grid.Row="3" Margin="0,8,0,0"><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button x:Name="PreviousPage" Content="←" Click="TurnPage" Tag="-1" Style="{StaticResource Action}" Margin="0,0,8,0"/><Button x:Name="NextPage" Content="→" Click="TurnPage" Tag="1" Style="{StaticResource Action}"/></StackPanel><Button x:Name="ChooseSourceButton" Content="Nguồn sửa" Click="ChooseSource" Style="{StaticResource Action}" Visibility="Collapsed" DockPanel.Dock="Left" Margin="0,0,8,0"/><Button x:Name="FollowupButton" Content="Xử lý tiếp" Click="OpenFollowup" Style="{StaticResource Action}" Visibility="Collapsed" DockPanel.Dock="Left" Margin="0,0,8,0"/><TextBlock x:Name="PageLabel" VerticalAlignment="Center"/></DockPanel>
+    </Grid>
+   </Border>
+   <Border x:Name="SourceOverlay" Background="{StaticResource Maintenance.RaisedSurface}" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1" CornerRadius="12" Padding="8" Visibility="Collapsed">
+    <Grid VerticalAlignment="Center"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel Margin="0,0,0,4"><Button x:Name="SourceBack" Content="Quay lại" Click="CloseSource" DockPanel.Dock="Right" Style="{StaticResource Action}" Padding="8,4" MinHeight="28"/><TextBlock x:Name="SourceTitle" Text="Nguồn Windows dự phòng" FontSize="16" VerticalAlignment="Center"/></DockPanel>
+     <DockPanel Grid.Row="1" Margin="0,0,0,4"><Button x:Name="SourceBrowse" Content="Chọn install.wim…" Click="BrowseSource" DockPanel.Dock="Right" Style="{StaticResource Action}" Padding="8,4" MinHeight="28"/><TextBlock x:Name="SourcePath" Text="ISO chính thức đã gắn ổ chỉ đọc" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center"/></DockPanel>
+     <DockPanel Grid.Row="2" Visibility="Collapsed"><TextBlock x:Name="SourceIndexLabel"/><ComboBox x:Name="SourceIndex" Width="64" HorizontalAlignment="Left" SelectionChanged="SourceSelectionChanged" Style="{DynamicResource Nexalyt.MetricSelector}"/></DockPanel>
+     <CheckBox x:Name="SourceConsent" Grid.Row="3" Checked="SourceConsentChanged" Unchecked="SourceConsentChanged" Margin="0,0,0,4" Foreground="#EDF2FA"><TextBlock x:Name="SourceConsentText" Text="Tôi xác nhận nguồn Windows chính thức. Cho phép kiểm tra nguồn và sửa nếu phù hợp; không có hoàn tác." FontSize="11"/></CheckBox>
+     <Button x:Name="SourceRun" Grid.Row="4" Content="Kiểm tra nguồn và sửa" Click="RunSource" IsEnabled="False" Style="{StaticResource Maintenance.PrimaryButton}" Foreground="#FFFFFF" MinHeight="32" Padding="8,4"/>
+    </Grid>
+   </Border>
+   <Border x:Name="PlanOverlay" Background="{StaticResource Maintenance.RaisedSurface}" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1" CornerRadius="12" Padding="8" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+    <Grid VerticalAlignment="Center" MaxWidth="680"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel Margin="0,0,0,6"><Button x:Name="PlanBack" Content="Quay lại" Click="ClosePlan" DockPanel.Dock="Right" Style="{StaticResource Action}" Padding="8,4" MinHeight="28"/><TextBlock x:Name="PlanTitle" Text="Windows + mục đang gặp lỗi" FontSize="16" Foreground="#EDF2FA" VerticalAlignment="Center"/></DockPanel>
+     <CheckBox Grid.Row="1" x:Name="NetworkChoice" IsChecked="{Binding Network, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="NetworkLabel" FontSize="12"/></CheckBox>
+     <CheckBox Grid.Row="2" x:Name="StoreChoice" IsChecked="{Binding Store, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="StoreLabel" FontSize="12"/></CheckBox>
+     <CheckBox Grid.Row="3" x:Name="PolicyChoice" IsChecked="{Binding Policies, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="PolicyLabel" FontSize="12"/></CheckBox>
+     <TextBlock Grid.Row="4" x:Name="PlanNote" FontSize="11" LineHeight="15" Margin="0,6,0,0"/>
+    </Grid>
+   </Border>
+  </Grid>
+ </Border>
+</UserControl>

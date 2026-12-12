@@ -139,7 +139,7 @@ public static class CollectorWorker
         try
         {
             var hello = await startup.Task.ConfigureAwait(false);
-            var provider = await Task.Run(factory).ConfigureAwait(false);
+            var provider = await Task.Run(() => { CollectorProtocol.PrepareContracts(); return factory(); }).ConfigureAwait(false);
             if (provider is null || provider.Id != providerId) { Environment.Exit(ProtocolExitCode); }
             lock (gate)
             {

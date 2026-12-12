@@ -1,5 +1,14 @@
 # Dependency management
 
+2026-12-10: owner-approved isolated latency helper uses TraceEvent4.0.2 only, with
+exact effective graph/content hashes in its lock. Desktop has no TraceEvent
+reference. Optional native/symbol/relogger package assets are excluded from the
+product catalog; reader-only integration and fixed native session ABI are in
+[ADR0017](adr/0017-isolated-windows-latency.md). Advisory lookup on nuget.org found
+no vulnerable packages in the effective helper graph (point-in-time, not a security
+guarantee). Evidence: artifacts/diagnostics-upgrade-20261210/latency-advisories-1.log.
+No real-source activation or redistribution/legal acceptance is implied.
+
 2026-11-20: The checkout now pins SDK 10.0.404 and runtime 10.0.15, with roll-forward still disabled. This uses the existing signed Microsoft x64 installation and keeps the package locks. Microsoft documents the [November 10 security servicing release](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.15/10.0.15.md).
 
 Owner-approved2026-11-02 SDK update: historical exact10.0.403/runtime10.0.14, rollForward disable/preview false. Microsoft [release metadata](https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json) and [release notes](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.14/10.0.14.md) identify the2026-10-25 security patch. Local SDK .version identifies win-x64/10.0.403; dotnet.exe Authenticode Valid/Microsoft. Existing installation used; no installer/SDK/runtime/OS update executed by this work. Same built-in API/license boundary, no new package/version/transitives; new fixture lock records project refs only. Full new-patch gate results in Phase01 plan. Older baseline evidence stays historical; future updates still need provenance/advisory/lock/build/test review.

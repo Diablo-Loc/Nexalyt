@@ -10,7 +10,18 @@ $legacyPattern = 'Laptop' + '\s*Health' + '\s*Lab'
 foreach ($file in $files) {
     if ($file.Name -match $legacyPattern) { throw "Legacy brand path: $($file.FullName)" }
     if ($file.Extension -notin $textExtensions -and $file.Name -notin @('.editorconfig','.gitattributes','.gitignore')) { continue }
+    # Keep the upstream release byte-identical, including its authored whitespace.
+    # Only this exact vendor blob has a formatting exemption; application code
+    # and the embedding adapter continue through the ordinary checks.
+    if ([IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/') -ceq 'src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.upstream.ps1') {
+        if ((Get-FileHash -LiteralPath $file.FullName).Hash -cne 'E9D05A59D564B4FBB61FCFA1A594504A0F81E8D27C787119E72A99B57DDBE66D') { throw 'Upstream WinUtil release changed.' }
+        continue
+    }
     $content = [IO.File]::ReadAllText($file.FullName)
+    if ([IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/') -ceq 'src/Nexalyt.Desktop/ThirdParty/WinUtil/winutil.nexalyt.ps1') {
+        if ((Get-FileHash -LiteralPath $file.FullName).Hash -cne '015D0625D25F7E1984A44D4F730CD9467EDE11723152C469F3CC4B7B7942DCC8') { throw 'Hosted WinUtil release changed.' }
+        $content = [regex]::Replace($content, '(?m)[	 ]+$', '')
+    }
     if ($content -match $legacyPattern) { throw "Legacy brand content: $($file.FullName)" }
     if ($content -match '(?m)[\t ]+$') { throw "Trailing whitespace: $($file.FullName)" }
     # NuGet owns lock-file serialization and does not add a final newline.
@@ -48,6 +59,7 @@ $allowed = @{
     'Nexalyt.Modules.Telemetry' = @('Nexalyt.Contracts')
     'Nexalyt.CollectorHost' = @('Nexalyt.Modules.Telemetry')
     'Nexalyt.SensorHost' = @()
+    'Nexalyt.LatencyHost' = @('Nexalyt.Contracts')
     'Nexalyt.Desktop' = @('Nexalyt.Contracts','Nexalyt.Domain','Nexalyt.Modules.Telemetry')
 }
 foreach ($project in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -Filter '*.csproj') {
@@ -66,6 +78,8 @@ foreach ($project in Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse
     $packages = @($xml.SelectNodes('//PackageReference'))
     if ($project.BaseName -eq 'Nexalyt.SensorHost') {
         if ($packages.Count -ne 1 -or $packages[0].Include -cne 'LibreHardwareMonitorLib') { throw 'Only the reviewed portable sensor library is permitted in SensorHost.' }
+    } elseif ($project.BaseName -eq 'Nexalyt.LatencyHost') {
+        if ($packages.Count -ne 1 -or $packages[0].Include -cne 'Microsoft.Diagnostics.Tracing.TraceEvent' -or $packages[0].ExcludeAssets -cne 'build;buildTransitive') { throw 'Only the reviewed TraceEvent reader package is permitted in LatencyHost; native build assets stay excluded.' }
     } elseif ($packages.Count -gt 0) { throw 'No third-party package is admitted in ordinary application modules.' }
 }
 foreach ($source in $files | Where-Object { $_.Extension -eq '.cs' -and $_.FullName.StartsWith((Join-Path $root 'src')) }) {

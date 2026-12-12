@@ -39,6 +39,7 @@ function Copy-RegularFile([string]$Source, [string]$Destination) {
 Invoke-NexalytEnvironment {
     Invoke-NexalytDotnet -Arguments @('publish','src/Nexalyt.SensorHost/Nexalyt.SensorHost.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-p:DebugType=None','-o',(Join-Path $publish 'sensors'))
     Invoke-NexalytDotnet -Arguments @('publish','src/Nexalyt.CollectorHost/Nexalyt.CollectorHost.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-o',(Join-Path $publish 'collector'))
+    Invoke-NexalytDotnet -Arguments @('publish','src/Nexalyt.LatencyHost/Nexalyt.LatencyHost.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-p:DebugType=None','-o',(Join-Path $publish 'latency'))
     $uiArgs = @('publish','src/Nexalyt.Desktop/Nexalyt.Desktop.csproj','-c','Release','--no-restore','--disable-build-servers','--self-contained','false','-p:AppHostDotNetSearch=AppRelative','-p:AppHostRelativeDotNet=../runtime','-p:NexalytProductBuild=true',('-p:NexalytSensorDirectory=' + (Join-Path $publish 'sensors')),('-p:_NexalytCollectorDir=' + (Join-Path $publish 'collector')), '-o',(Join-Path $publish 'ui'))
     Invoke-NexalytDotnet -Arguments $uiArgs
 }
@@ -65,6 +66,19 @@ foreach ($role in @('ui','collector')) {
         throw 'UI startup compilation policy missing; do not package a build with unqualified background tier promotion.'
     }
 }
+# Fixed managed ETW reader payload. No KernelTraceControl/msdia native binaries,
+# symbol downloaders, relogger COM interop, scripts or arbitrary auxiliary files.
+$latencyNames = @('Nexalyt.LatencyHost.exe','Nexalyt.LatencyHost.dll','Nexalyt.LatencyHost.deps.json','Nexalyt.LatencyHost.runtimeconfig.json',
+    'Nexalyt.Contracts.dll','Nexalyt.Domain.dll','Microsoft.Diagnostics.Tracing.TraceEvent.dll','Microsoft.Diagnostics.FastSerialization.dll',
+    'Microsoft.Diagnostics.NETCore.Client.dll','Microsoft.Extensions.DependencyInjection.Abstractions.dll','Microsoft.Extensions.Logging.Abstractions.dll')
+foreach ($name in $latencyNames) { Copy-RegularFile (Join-Path $publish "latency/$name") (Join-Path $payload "latency/$name") }
+$latencyRuntime = Get-Content (Join-Path $payload 'latency/Nexalyt.LatencyHost.runtimeconfig.json') -Raw | ConvertFrom-Json
+if ($latencyRuntime.runtimeOptions.rollForward -ne 'Disable') { throw 'Latency runtime must remain pinned.' }
+# Full pinned WinUtil payload and its MIT notice travel together.
+foreach ($name in @('winutil.nexalyt.ps1','LICENSE')) {
+    Copy-RegularFile (Join-Path $publish "ui/ThirdParty/WinUtil/$name") (Join-Path $payload "ui/ThirdParty/WinUtil/$name")
+}
+if ((Get-FileHash (Join-Path $payload 'ui/ThirdParty/WinUtil/winutil.nexalyt.ps1')).Hash -cne '015D0625D25F7E1984A44D4F730CD9467EDE11723152C469F3CC4B7B7942DCC8') { throw 'WinUtil distribution changed.' }
 $desktopAssembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $payload 'ui/Nexalyt.dll')))
 $catalog = [IO.StreamReader]::new($desktopAssembly.GetManifestResourceStream('Nexalyt.ProductCollector.sha256'))
 try {

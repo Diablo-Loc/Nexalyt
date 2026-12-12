@@ -89,43 +89,89 @@ public partial class MainWindow
     private TabItem? _maintenanceOrigin;
     private CancellationTokenSource? _maintenanceCloseWait;
     private bool _maintenanceCloseQueued;
+    private bool _stopTasksOnClose;
+    private bool _winUtilCloseBlocked;
+    private TaskCompletionSource? _pendingCloseAdmission;
+    private void ResolvePendingLiveAdmission()
+    {
+        var pending = _pendingCloseAdmission; _pendingCloseAdmission = null;
+        pending?.TrySetResult();
+    }
     public static readonly DependencyProperty WaitingForMaintenanceCloseProperty = DependencyProperty.Register(
         nameof(WaitingForMaintenanceClose), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
     public bool WaitingForMaintenanceClose => (bool)GetValue(WaitingForMaintenanceCloseProperty);
-    internal async Task RequestMaintenanceCloseAsync()
+    internal async Task RequestMaintenanceCloseAsync(bool stopTasks = false)
     {
         if (WaitingForMaintenanceClose || _closing) { return; }
+        _pendingCloseAdmission ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
         _maintenanceCloseWait = wait;
+        _stopTasksOnClose = stopTasks;
         SetValue(WaitingForMaintenanceCloseProperty, true);
-        _maintenance.CancelScan(); // Stops before the next step; never kills Windows servicing.
+        _winUtilCloseBlocked = false;
+        // A closing window must never receive a new cleanup approval, in either mode.
+        if (stopTasks) { _diagnosticsPage?.CancelLatency(); }
+        if (stopTasks || _maintenance.CleanupPreviewRunning) { _maintenance.CancelScan(); }
+        // Live is continuous, not a maintenance task to wait out. Pause it now,
+        // retaining history/session ownership if the user later keeps the app open.
+        // Wait mode still lets a recording/benchmark and its hardware stream finish.
+        var liveStop = Task.CompletedTask; var guardStop = Task.CompletedTask;
+        if (_viewModel.CanStopMonitoring && (stopTasks || !_viewModel.CanStopRecording && !HasActiveBenchmark))
+        {
+            _closeLiveStopRequested = true;
+            liveStop = _viewModel.StopMonitoringAsync();
+            guardStop = _cancelDevelopmentTrial?.Invoke() ?? Task.CompletedTask;
+        }
         RefreshActivity();
         try
         {
+            await guardStop;
+            await liveStop;
+            wait.Token.ThrowIfCancellationRequested();
+            if (_maintenance.EmbeddedWinUtilOpen && !await _maintenance.CloseEmbeddedWinUtilAsync(stopTasks, wait.Token))
+            {
+                wait.Token.ThrowIfCancellationRequested();
+                // A refusal, lost connection or timeout never permits abandoning a child.
+                _expertToolIndex = 3;
+                ExpertOptimizationTab.IsSelected = true;
+                _deepStoragePage?.ShowTool(3);
+                _winUtilCloseBlocked = true;
+                return;
+            }
             await _maintenance.WaitForIdleAsync(wait.Token);
+            if (!stopTasks)
+            {
+                while (HasActiveBenchmark || _viewModel.CanStopRecording)
+                { await Task.Delay(250, wait.Token); }
+            }
             _maintenanceCloseQueued = true;
             // The original Closing event must unwind before the terminal Close.
             _ = Dispatcher.BeginInvoke(() => { if (!_closing && _maintenanceCloseQueued) { Close(); } });
         }
         catch (OperationCanceledException) when (wait.IsCancellationRequested) { }
+        catch (System.IO.IOException) { SupportSession.Current?.Record("close-pending"); }
         finally
         {
             _maintenanceCloseWait = null;
             SetValue(WaitingForMaintenanceCloseProperty, false);
+            if (!_maintenanceCloseQueued) { ResolvePendingLiveAdmission(); }
             RefreshActivity();
         }
     }
     internal void CancelMaintenanceClose()
     {
         _maintenanceCloseQueued = false;
+        _stopTasksOnClose = false;
+        if (!_closing) { _explicitExit = false; }
         _maintenanceCloseWait?.Cancel();
+        ResolvePendingLiveAdmission();
     }
     private void OnCancelMaintenanceClose(object sender, RoutedEventArgs args) { CancelMaintenanceClose(); ActivityFlyout.IsOpen = false; }
     private void TrackMaintenanceOrigin(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => TrackMaintenanceOrigin(sender, args)); return; }
         if (_closing) { return; }
-        if (!_maintenance.IsWorking) { _maintenanceOrigin = null; }
+        if (!_maintenance.IsWorking) { _maintenanceOrigin = null; _winUtilCloseBlocked = false; }
         else { _maintenanceOrigin ??= DashboardTabs.SelectedItem as TabItem; }
         RefreshActivity();
     }
@@ -138,7 +184,8 @@ public partial class MainWindow
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshActivity); return; }
         if (_closing) { return; }
         var interrupted = _viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted;
-        var text = WaitingForMaintenanceClose ? "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở" : interrupted ? "Live đã dừng · xem lý do" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
+        var text = WaitingForMaintenanceClose ? "Đang chờ tác vụ kết thúc để đóng · có thể giữ app mở" : _winUtilCloseBlocked ? "WinUtil chưa xác nhận đóng · kiểm tra tại WinUtil" : interrupted ? "Live đã dừng · xem lý do" : _diagnosticsPage?.LatencyWorking == true ? "Đang kiểm tra chẩn đoán" : _gamingLabPage?.IsCapturing == true ? "Đang ghi benchmark"
+            : _maintenance.EmbeddedWinUtilOpen ? "WinUtil đang mở"
             : _maintenance.IsWorking ? "Đang bảo trì"
             : _viewModel.CanStopRecording ? "Đang ghi số liệu" : SupportSession.Current?.PreviousInterrupted == true ? "Có báo cáo phiên trước" : "";
         SetValue(ActivityLabelProperty, text);
@@ -146,6 +193,7 @@ public partial class MainWindow
     private void OnOpenActiveTask(object sender, RoutedEventArgs args)
     {
         if (_viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted) { DetailsTab.IsSelected = true; }
+        else if (_diagnosticsPage?.LatencyWorking == true) { RecommendationsTab.IsSelected = true; }
         else if (_gamingLabPage?.IsCapturing == true) { OpenGamingBenchmark(); }
         else if (_maintenance.IsWorking && _maintenanceOrigin is { } origin) { origin.IsSelected = true; }
         else if (_viewModel.CanStopRecording) { ShowHistory(); }
@@ -162,6 +210,12 @@ public partial class MainWindow
         if (index is < 0 or > 3) { return; }
         OptimizationTab.IsSelected = true;
         _maintenancePage?.ShowSection(index);
+    }
+    internal void OpenMaintenanceApplications(bool installed)
+    {
+        if (!_maintenance.CanManage || WaitingForMaintenanceClose || HasActiveBenchmark) { return; }
+        if (installed) { OpenExpertTool(1); return; }
+        OptimizationTab.IsSelected = true; _maintenancePage?.ShowApplications(installed);
     }
     private async void OnExportSystemRecording(object sender, RoutedEventArgs args)
     {

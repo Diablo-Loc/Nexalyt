@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private MaintenanceView? _maintenancePage;
     private DeepStorageView? _deepStoragePage;
     private readonly MaintenanceViewModel _maintenance = new();
+    internal bool HasActiveBenchmark => _gamingLabPage is { IsCapturing: true } or { IsStartingBenchmark: true } || _diagnosticsPage?.LatencyWorking == true;
     public System.Collections.IEnumerable MaintenanceHistory => _maintenance.History;
     public object MaintenanceState => _maintenance;
     private readonly WindowChrome _windowChrome;
@@ -70,6 +71,7 @@ public partial class MainWindow : Window
     private Func<Task>? _cancelDevelopmentTrial;
     private bool _trialStarting;
     private bool _trialStopRequested;
+    private bool _closeLiveStopRequested;
 
     public static readonly DependencyProperty NarrowLayoutProperty = DependencyProperty.Register(
         nameof(NarrowLayout), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
@@ -128,6 +130,8 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         _maintenance.ExistingDiagnosticEvents = () => _diagnosticsPage?.MaintenanceEvents;
         _maintenance.AssessMaintenance = batch => DiagnosticsAnalysis.System(_viewModel.Cards, batch, DateTimeOffset.UtcNow).ToArray();
+        _maintenance.ReadRefreshContext = () => WindowsRefreshContext.Capture(_viewModel.Cards,
+            _maintenance.ExistingDiagnosticEvents?.Invoke(), DateTimeOffset.UtcNow);
         _developmentLab = developmentLab;
         _labTime = labTime ?? TimeProvider.System;
         _labVisible = labVisible ?? (() => IsVisible);
@@ -330,12 +334,13 @@ public partial class MainWindow : Window
 
     private async void OnStartMonitoring(object sender, RoutedEventArgs e)
     {
+        if (_diagnosticsPage?.LatencyWorking == true) { return; }
         if (_viewModel.IsPrivatePreview || !_viewModel.CanStartMonitoring) { return; }
         if (_developmentLab && !_trialStarting)
         {
             if (_developmentTrialTask is { IsCompleted: false }) { return; }
             _developmentTrialTask = null; // A new actual Start owns a new guard, never an automatic retry.
-            _trialStopRequested = false;
+            _trialStopRequested = false; _closeLiveStopRequested = false;
             await RunDevelopmentTrialAsync(automatedTrial: false);
             return;
         }
@@ -380,13 +385,15 @@ public partial class MainWindow : Window
             }
             if (RecommendationsTab.IsSelected && _diagnosticsPage is null)
             {
-                _diagnosticsPage = new DiagnosticsView(_viewModel, () => _gamingLabPage?.DiagnosticContext ?? (null, null),
-                    () => _gamingLabPage?.WholeDiagnosticContext ?? (null, null));
+                _diagnosticsPage = new DiagnosticsView(_viewModel, () => (null, null));
+                _diagnosticsPage.ConfigureLatency(PrepareLatencyAsync);
+                _diagnosticsPage.WorkingChanged += RefreshActivity;
                 RecommendationsTab.Content = _diagnosticsPage;
             }
             if (GamingTab.IsSelected && _gamingLabPage is null)
             {
                 _gamingLabPage = new GamingLabView();
+                _gamingLabPage.MaintenanceRunning = () => _maintenance.IsWorking || _diagnosticsPage?.LatencyWorking == true;
                 _gamingLabPage.Connect(_viewModel);
                 if (_powerSubscribed) { _gamingLabPage.EnableCapture(); }
                 GamingTab.Content = _gamingLabPage;
@@ -405,16 +412,29 @@ public partial class MainWindow : Window
         if (ExpertOptimizationTab.Template.FindName("ExpertTool" + tag, ExpertOptimizationTab) is RadioButton selected) { selected.IsChecked = true; }
         CloseExpertFlyout();
     }
+    internal void OpenSystemOverview() => LiveTab.IsSelected = true;
     internal void OpenSystemDiagnostics() => RecommendationsTab.IsSelected = true;
     internal void OpenExpertTool(int index, bool autoruns = false)
     {
         if (!_maintenance.CanManage || index is < 0 or > 3) { return; }
+        if (index == 2 && autoruns) { OpenMaintenanceApplications(false); return; }
         _expertToolIndex = index; ExpertOptimizationTab.IsSelected = true;
         if (ExpertOptimizationTab.Template.FindName("ExpertTool" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), ExpertOptimizationTab) is RadioButton selected) { selected.IsChecked = true; }
         _deepStoragePage?.ShowTool(index);
-        if (autoruns && index == 2) { _deepStoragePage?.ShowAutoruns(); }
     }
     internal void OpenHardwareMonitor() => HardwareTab.IsSelected = true;
+    private PerformanceTuningView? _legacyRecovery;
+    internal void OpenTuningRecovery()
+    {
+        if (!_maintenance.CanManage) { return; }
+        OpenMaintenanceHistory();
+        _legacyRecovery ??= new PerformanceTuningView(_maintenance);
+        LegacyRecoveryHost.Content = _legacyRecovery;
+        LegacyRecoverySection.IsExpanded = true;
+        _legacyRecovery.ShowRecoverySection();
+        Dispatcher.BeginInvoke(() => LegacyRecoverySection.BringIntoView());
+    }
+    private void OpenLegacyRecovery(object sender, RoutedEventArgs args) => OpenTuningRecovery();
     internal void OpenAutoMaintenance()
     {
         OptimizationTab.IsSelected = true;
@@ -427,7 +447,7 @@ public partial class MainWindow : Window
         // Build the existing page without starting capture; keep the selected archive in memory.
         if (_gamingLabPage is null)
         {
-            _gamingLabPage = new GamingLabView(); _gamingLabPage.Connect(_viewModel);
+            _gamingLabPage = new GamingLabView { MaintenanceRunning = () => _maintenance.IsWorking || _diagnosticsPage?.LatencyWorking == true }; _gamingLabPage.Connect(_viewModel);
             if (_powerSubscribed) { _gamingLabPage.EnableCapture(); }
             GamingTab.Content = _gamingLabPage;
         }
@@ -494,7 +514,7 @@ public partial class MainWindow : Window
     {
         if (!_viewModel.CanResumePreview || _developmentTrialTask?.IsCompleted == false) { return; }
         _developmentTrialTask = null;
-        _trialStopRequested = false;
+        _trialStopRequested = false; _closeLiveStopRequested = false;
         await StopPortableSensorsAsync();
         if (_portableSensorExitUnconfirmed || _closing) { return; }
         _portableSensorTask = null;
@@ -512,6 +532,21 @@ public partial class MainWindow : Window
         }
         _freshnessTimer.Start();
         await StartPrivatePreviewAsync();
+    }
+
+    private async Task PrepareLatencyAsync()
+    {
+        if (_closing || WaitingForMaintenanceClose || _maintenance.IsWorking || _maintenance.EmbeddedWinUtilOpen || _viewModel.CanStopRecording || _gamingLabPage is { IsCapturing: true } or { IsStartingBenchmark: true }) { throw new System.IO.IOException("LatencyBusy"); }
+        WindowsRepair.AssertInstalled(Environment.ProcessPath!);
+        using var deployment = Nexalyt.Latency.LatencyTrust.Verify();
+        _viewModel.MarkOperatorPause(); _trialStopRequested = true; _acerStop?.Cancel();
+        var sensors = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
+        var live = _viewModel.StopMonitoringAsync();
+        if (_cancelDevelopmentTrial is { } cancel) { await cancel(); }
+        await live; await sensors;
+        if (_developmentTrialTask is { } trial) { await trial; }
+        if (_intelUhdWorker is { } gpu) { await gpu.StopAsync(); if (gpu.CleanupPending) { throw new System.IO.IOException("LatencyLiveCleanupPending"); } }
+        if (!await StopAcerSnapshotAsync() || _dimmExitUnconfirmed || _intelCpuExitUnconfirmed || _portableSensorExitUnconfirmed || _viewModel.IsolatedCollector?.CleanupPending == true) { throw new System.IO.IOException("LatencyLiveCleanupPending"); }
     }
 
     private async void OnStopMonitoring(object sender, RoutedEventArgs e)
@@ -786,6 +821,10 @@ public partial class MainWindow : Window
             }
             token.ThrowIfCancellationRequested();
             phase = "StartReadiness";
+            // Wait/Keep open is reversible, but a pending close must not admit
+            // the first Live read while maintenance is still draining.
+            while (_pendingCloseAdmission is { } decision) { await decision.Task.WaitAsync(token); }
+            token.ThrowIfCancellationRequested();
             visibleBeforeStart = _labVisible();
             if (!failed) { _viewModel.ConfirmMonitoringGuardReady(); }
             await Dispatcher.Yield(DispatcherPriority.DataBind);
@@ -838,7 +877,7 @@ public partial class MainWindow : Window
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             var operatorStop = error is OperationCanceledException && token.IsCancellationRequested &&
-                _trialStopRequested && !failed && failureCode is null;
+                (_trialStopRequested || _closeLiveStopRequested) && !failed && failureCode is null;
             failed = !operatorStop;
             failureCode ??= token.IsCancellationRequested ? (_trialStopRequested ? "OperatorStop" : "WindowClosed") : "TrialOperationFailed";
             try
@@ -1219,6 +1258,7 @@ public partial class MainWindow : Window
             _freshnessTimer.Stop();
             await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
             _gamingLabPage?.StopForPowerTransition();
+            _diagnosticsPage?.CancelLatency();
             var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
             _acerStop?.Cancel();
             try { await _viewModel.StopForPowerTransitionAsync(); }
@@ -1248,18 +1288,25 @@ public partial class MainWindow : Window
         }
 
         if (WaitingForMaintenanceClose) { return; }
-        if (!ConfirmProductClose()) { return; }
-        if (_maintenance.IsWorking)
+        if (!ConfirmProductClose(out var stopTasks)) { return; }
+        if (_maintenance.IsWorking || (!stopTasks && (HasActiveBenchmark || _viewModel.CanStopRecording)))
         {
             // Closing requests cancellation between steps, not permission for a new
             // system change. Do not open a blocking dialog for background metadata
             // or servicing; keep the pending-close status and Keep open action visible.
-            await RequestMaintenanceCloseAsync();
+            await RequestMaintenanceCloseAsync(stopTasks);
             return;
         }
         _maintenanceCloseQueued = false;
         _closing = true;
-        _diagnosticsPage?.Dispose();
+        _closeLiveStopRequested = true;
+        // Fence new Live admission synchronously, before any maintenance/optional
+        // cleanup can yield. Keep the returned task owned until all drains finish.
+        var stop = _viewModel.StopAsync();
+        var trialCancel = _cancelDevelopmentTrial?.Invoke() ?? Task.CompletedTask;
+        ResolvePendingLiveAdmission();
+        SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất bảo trì");
+        var diagnosticsStop = _diagnosticsPage?.CloseAsync() ?? Task.CompletedTask;
         var maintenanceStop = _maintenance.StopForCloseAsync();
         var gamingStop = _gamingLabPage?.StopForCloseAsync() ?? Task.CompletedTask;
         DetachPowerEvents();
@@ -1269,27 +1316,34 @@ public partial class MainWindow : Window
         // Close/publication fence must precede guard cancellation; keep ownership while both drain.
         try
         {
+            await trialCancel;
             await maintenanceStop;
-            var stop = _viewModel.StopAsync();
+            SetValue(ActivityLabelProperty, "Đang đóng · dừng bộ đo");
             if (_intelUhdWorker is { } optional)
             {
                 try { await optional.StopAsync(); }
                 catch (System.IO.IOException) { _intelUhdFailed = true; }
                 if (optional.CleanupPending) { throw new System.IO.IOException("IntelUhdCleanupUnconfirmed"); }
             }
-            if (_cancelDevelopmentTrial is { } cancelTrial) { await cancelTrial(); }
             await stop;
         }
         catch (System.IO.IOException)
         {
+            // Even a failed maintenance drain must observe the already-owned Live stop.
+            try { await stop; } catch (System.IO.IOException) { }
             // A failed owned-collector cleanup stays visible; do not claim shutdown or abandon its worker.
             SupportSession.Current?.Record("close-pending");
             _closing = false;
             return;
         }
+        SetValue(ActivityLabelProperty, "Đang đóng · chờ cảm biến kết thúc");
         await cpuStop;
+        SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất phiên ghi");
         await gamingStop;
+        await diagnosticsStop;
+        _diagnosticsPage?.Dispose();
         if (_portableSensorExitUnconfirmed) { _closing = false; return; }
+        SetValue(ActivityLabelProperty, "Đang đóng · chờ helper kết thúc");
         var acerExited = await StopAcerSnapshotAsync();
         if (!acerExited)
         {
@@ -1297,7 +1351,7 @@ public partial class MainWindow : Window
             _closing = false;
             return;
         }
-        if (_developmentTrialTask is { } trial) { await trial; }
+        if (_developmentTrialTask is { } trial) { SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất phiên kiểm tra"); await trial; }
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
         _allowClose = true;

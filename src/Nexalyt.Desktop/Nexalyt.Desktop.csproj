@@ -13,11 +13,16 @@
          Keep framework ReadyToRun and ordinary JIT; collector/helper policies are unchanged. -->
     <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
+  <ItemGroup><Compile Include="../Nexalyt.LatencyHost/LatencyTrust.cs" Link="LatencyTrust.cs" /></ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Nexalyt.Tests" />
     <ProjectReference Include="../Nexalyt.Contracts/Nexalyt.Contracts.csproj" />
     <ProjectReference Include="../Nexalyt.Domain/Nexalyt.Domain.csproj" />
     <ProjectReference Include="../Nexalyt.Modules.Telemetry/Nexalyt.Modules.Telemetry.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="ThirdParty/WinUtil/winutil.nexalyt.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="ThirdParty/WinUtil/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup><EmbeddedResource Include="Localization.json" LogicalName="Nexalyt.Localization.json"/></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Distribution.json" LogicalName="Nexalyt.Distribution.json"/></ItemGroup>

@@ -17,6 +17,26 @@ public static class CollectorProtocol
         RespectRequiredConstructorParameters = true,
     };
 
+    // Resolve the fixed managed contract graph during bootstrap, before the first
+    // measurement deadline. No provider/read/measurement, synthetic frame or extra timer.
+    private static readonly Lazy<int> PreparedContracts = new(() =>
+    {
+        Options.MakeReadOnly(populateMissingResolver: true);
+        var queue = new Queue<Type>([typeof(Startup), typeof(Request), typeof(Reply)]);
+        var seen = new HashSet<Type>();
+        while (queue.TryDequeue(out var type))
+        {
+            if (!seen.Add(type)) { continue; }
+            if (seen.Count > 128) { throw new InvalidDataException("CollectorContractGraphLimit"); }
+            var contract = Options.GetTypeInfo(type);
+            foreach (var property in contract.Properties) { queue.Enqueue(property.PropertyType); }
+            if (type.GetElementType() is { } element) { queue.Enqueue(element); }
+            foreach (var argument in type.GenericTypeArguments) { queue.Enqueue(argument); }
+        }
+        return seen.Count;
+    });
+    internal static int PrepareContracts() => PreparedContracts.Value;
+
     public sealed record Request(int Version, Guid RequestId, string ProviderId);
     public sealed record Reply(int Version, Guid RequestId, MetricObservation[] Observations,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GpuInventorySnapshot? GpuInventory = null,
@@ -93,9 +113,11 @@ public static class CollectorProtocol
         return WriteAsync(output, JsonSerializer.SerializeToUtf8Bytes(request, Options), 1024, token);
     }
 
-    public static async Task<Reply> ReadReplyAsync(Stream input, CancellationToken token)
+    public static Task<Reply> ReadReplyAsync(Stream input, CancellationToken token) => ReadReplyCoreAsync(input, token);
+    internal static async Task<Reply> ReadReplyCoreAsync(Stream input, CancellationToken token, Action? wireRead = null)
     {
         var bytes = await ReadAsync(input, MaximumMessageBytes, token).ConfigureAwait(false);
+        wireRead?.Invoke();
         // Read-only derived CLR properties must not silently accept a forged wire schema/provider.
         using var document = JsonDocument.Parse(bytes, new() { MaxDepth = 16 });
         var root = document.RootElement;

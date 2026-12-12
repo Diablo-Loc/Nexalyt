@@ -9,6 +9,121 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class PerformanceTuningTests
 {
+    private static readonly string[] BoostChoices = ["0", "1", "2", "3", "4", "5", "6"];
+    [TestMethod]
+    public async Task RecoveryReadDistinguishesNotReadEmptyAndUnavailableWithoutHostLookup()
+    {
+        using var model = new MaintenanceViewModel();
+        StringAssert.Contains(model.TuningRecoveryStatus, "để kiểm tra");
+        await model.ReadTuningRecoveriesAsync(() => ([], []));
+        StringAssert.Contains(model.TuningRecoveryStatus, "Không có bản khôi phục đã xác minh");
+        await model.ReadTuningRecoveriesAsync(() => throw new IOException("Supplied journal read failure"));
+        StringAssert.Contains(model.TuningRecoveryStatus, "Chưa đọc được");
+        Assert.IsFalse(model.TuningRecoveryStatus.Contains("Không có", StringComparison.Ordinal));
+        Assert.IsFalse(model.CanTweakRestore); Assert.IsFalse(model.CanPowerRestore);
+        Assert.IsTrue(model.CanManage);
+    }
+    [STATestMethod]
+    public void AuthoredSettingNamesTranslateWhileAnActualPlanNameRemainsUntouched()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var language = UiText.Instance.Language;
+        try
+        {
+            UiText.SetLanguage("en");
+            var definition = WindowsTweaks.Definition("file-extensions");
+            var authored = new TextBlock { DataContext = new TweakRow(definition, new(true, 0, new string('A', 64), "Supplied")) };
+            authored.SetBinding(TextBlock.TextProperty, new Binding("Definition.Name")); UiText.Localize(authored);
+            Assert.AreNotEqual(definition.Name, authored.Text);
+            Assert.AreEqual(UiText.Translate(definition.Name), authored.Text);
+            var opaque = new TextBlock { DataContext = new PowerPlanRow(Guid.NewGuid(), "Nguồn điện") };
+            opaque.SetBinding(TextBlock.TextProperty, new Binding("Name")); UiText.Localize(opaque);
+            Assert.AreEqual("Nguồn điện", opaque.Text, "An actual user-named power plan is metadata, not authored UI copy.");
+            using var model = new MaintenanceViewModel(); model.SetTweakRows([new(definition, new(true, 0, new string('A', 64), "Supplied"))]);
+            model.TweakFilter = "Hide extensions"; Assert.AreEqual("file-extensions", model.VisibleTweakRows.Single().Definition.Id);
+        }
+        finally { UiText.SetLanguage(language); }
+    }
+    [TestMethod]
+    public void ChangingPowerSettingClearsAnOldTargetAndExposesItsActualBounds()
+    {
+        using var model = new MaintenanceViewModel();
+        var active = new PowerPlanRow(Guid.NewGuid(), "Supplied active plan");
+        model.SetPowerSnapshot([active], active.Id); model.PowerOperation = 1;
+        model.PowerTarget = "100"; Assert.IsTrue(model.CanPowerPreview);
+        var changed = new HashSet<string?>(); model.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+        model.PowerSetting = PowerPlanTools.Setting("cpu-boost-ac");
+        Assert.AreEqual("", model.PowerTarget); Assert.IsFalse(model.CanPowerPreview);
+        CollectionAssert.AreEqual(BoostChoices, model.PowerChoices.ToArray());
+        StringAssert.Contains(model.PowerInputHint, "0–6");
+        Assert.IsTrue(changed.Contains(nameof(model.PowerTarget))); Assert.IsTrue(changed.Contains(nameof(model.CanPowerPreview)));
+        foreach (var setting in model.PowerSettings)
+        {
+            model.PowerSetting = setting;
+            model.PowerTarget = setting.Minimum.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.IsTrue(model.PowerInputValid, setting.Id + " minimum must be selectable.");
+            model.PowerTarget = setting.Maximum.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.IsTrue(model.PowerInputValid, setting.Id + " maximum must be selectable.");
+            model.PowerTarget = ((ulong)setting.Maximum + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.IsFalse(model.PowerInputValid, setting.Id + " must reject values above its range.");
+            if (setting.Maximum <= 6)
+            { Assert.AreEqual((int)(setting.Maximum - setting.Minimum + 1), model.PowerChoices.Count); }
+            else { Assert.IsEmpty(model.PowerChoices); }
+            StringAssert.Contains(model.PowerInputHint, PowerPlanTools.Battery(setting.Id) ? "DC" : "AC");
+        }
+    }
+
+    [TestMethod]
+    public void PowerReactivationRequiresEditingTheSuppliedActivePlanAndResetsOnScopeChanges()
+    {
+        using var model = new MaintenanceViewModel();
+        var active = new PowerPlanRow(Guid.NewGuid(), "Supplied active"); var inactive = new PowerPlanRow(Guid.NewGuid(), "Supplied inactive");
+        model.SetPowerSnapshot([active, inactive], active.Id);
+        Assert.IsFalse(model.CanPowerReactivate); model.PowerReactivate = true; Assert.IsFalse(model.PowerReactivate);
+        model.PowerOperation = 1; Assert.IsTrue(model.CanPowerReactivate);
+        model.PowerReactivate = true; Assert.IsTrue(model.PowerReactivate);
+        model.PowerPlan = inactive; Assert.IsFalse(model.PowerReactivate); Assert.IsFalse(model.CanPowerReactivate);
+        model.PowerReactivate = true; Assert.IsFalse(model.PowerReactivate);
+        model.PowerPlan = active; model.PowerReactivate = true; Assert.IsTrue(model.PowerReactivate);
+        model.PowerOperation = 0; Assert.IsFalse(model.PowerReactivate); Assert.IsFalse(model.CanPowerReactivate);
+        model.PowerOperation = 2; Assert.AreEqual(0, model.PowerOperation);
+        model.PowerOperation = 1; model.PowerReactivate = true;
+        model.SetPowerSnapshot([active, inactive], inactive.Id);
+        Assert.IsFalse(model.PowerReactivate); Assert.AreEqual(inactive, model.PowerPlan);
+    }
+
+    [TestMethod]
+    public async Task InvalidPowerInputReturnsBeforeAnyWindowsToolCanRun()
+    {
+        using var model = new MaintenanceViewModel();
+        Assert.IsNull(await model.PreviewPowerAsync());
+        var supplied = new PowerPlanRow(Guid.NewGuid(), "Supplied only; no host lookup");
+        model.SetPowerSnapshot([supplied], supplied.Id); model.PowerOperation = 1;
+        model.PowerSetting = PowerPlanTools.Setting("cpu-boost-ac");
+        foreach (var input in new[] { "", "100", "7", "-1", "+1", "1.5", "not a number", "4294967296" })
+        {
+            model.PowerTarget = input;
+            Assert.IsFalse(model.CanPowerPreview, input);
+            Assert.IsNull(await model.PreviewPowerAsync(), input);
+            Assert.IsFalse(model.IsWorking); StringAssert.Contains(model.PowerStatus, "chưa thay đổi cấu hình");
+        }
+        Assert.AreEqual(supplied, model.PowerPlan);
+    }
+
+    [TestMethod]
+    public void PowerPreviewFailuresExplainTheNextStepWithoutExposingInternalCodesOrPaths()
+    {
+        foreach (var code in new[] { "PowerValueRejected", "PowerValueUnchangedOrUnsupported", "SameActivePlanRequiredForReactivation", "OtherPowerSettingsChanged", "PowerPlanChangedDuringPreparation", @"UnknownFailure C:\SuppliedPrivatePath\account.txt" })
+        {
+            var message = MaintenanceViewModel.PowerPreviewFailure(new IOException(code));
+            Assert.IsTrue(message.Length > 30); Assert.IsFalse(message.Contains(code, StringComparison.Ordinal));
+            Assert.IsFalse(message.Contains(@"C:\", StringComparison.Ordinal));
+        }
+        var known = MaintenanceViewModel.PowerPreviewFailure(new IOException("PowerValueRejected"));
+        StringAssert.Contains(known, "Giá trị");
+        StringAssert.Contains(MaintenanceViewModel.PowerPreviewFailure(new IOException("OtherPowerSettingsChanged")), "Đọc lại");
+    }
+
     [TestMethod]
     public void BatteryPowerParserMasksDcAndRetainsAcAndLegacyAcSemantics()
     {

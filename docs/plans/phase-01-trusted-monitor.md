@@ -1,5 +1,1882 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Bounded long latency capture and reference plan · 2026-12-11
+
+Owner requested remaining reference/long/close/DPI work and separately approved
+using the existing signed LatencyMon7.31 driver, without installing/updating it or
+changing Windows settings. One display/same scaling is available; real mixed-DPI
+monitor migration remains unavailable rather than changing host DPI.
+
+Implemented fixed30s/2min/5min presets through an authenticated five-byte start
+command and schema3 result. Existing1/2 reports stay constrained30s. Completion
+and read timeout follow selected preset; wrong-duration responses rejected.
+Timeline1/4/10s buckets preserve all accepted global counts and maxima. Long CPU
+data keeps representative actual averaging windows in later buckets, within the
+same128-row budget. No resource/event/wire/map/trace-buffer guard was increased.
+No new native import/source/dependency or foreign session control. Exact review
+and old/new pins: artifacts/diagnostics-long-reference-20261211/boundary-duration-review.json.
+Focused52/52 passed; the earlier DPI fixture failure is retained in long-focused-2.trx
+(fixture selected the newly added duration control rather than time control;
+fixed selector targeting, no assertion removed). Full gate and installed long/
+reference/combined-close evidence pending at this source checkpoint.
+
+Reference already installed: C:/Program Files/LatencyMon/LatMon.exe7.31,
+SHA256104E9667F88EDBD42944D1C9F5AC33E6BEF3700BDE2A780E905262E1506398FB.
+Installed system rspLLL64.sys hash matches signed package driver
+CD01F94745EA919F33AB4CC52B0B272D63E7F9A404597B18F7774A0E81F6E0FC.
+Driver was Stopped/Manual before reference launch, Running afterward; reference UI
+is still idle before explicit Start. No driver installation/security bypass.
+Plan: one bounded overlapping reference trial, compare only DPC/ISR execution,
+driver/count/fault observations in the admitted intervals; record unequal window
+edges, startup effects and observer overhead. Interrupt-to-user-process is a
+different driver-assisted test and is not inferred from ETW execution times.
+No synthetic equality or universal audio/FPS verdict. Then bounded5min/cancel/
+close cases with unchanged guards and ordinary cleanup, preserving partial runs.
+
+## Post-owner close check and measurement limits · 2026-12-11
+
+Owner reported choosing StopAndClose. Fresh process inventory is empty for all
+Nexalyt roles; no UI/broker/Live/sensor/latency helper remains. No forced termination.
+The previous held observer ended before this owner action (its false exit flags
+are preserved, not overwritten). Current absence confirms no remaining process,
+not an independently observed exit code or foreign ETW/session inventory.
+Active-capture StopAndClose is still not qualified: that capture had already
+completed before modal confirmation. Operator Stop and ordinary Close have
+separate real evidence. Do not label the combination passed by inference.
+
+Current ETW is useful DPC/ISR execution, module/CPU attribution, hard-fault count
+and bounded CPU/timeline observation. Valid protocol, units/calculation fixtures,
+zero loss in a finite installed run are not independent accuracy calibration.
+It does not implement interrupt-to-user-process dispatch latency or LatencyMon
+parity. Reference: https://www.resplendence.com/latencymon_interrupt2process
+and https://www.resplendence.com/latencymon (reviewed2026-12-11). No third-party
+measurement tool or driver was installed/run. Remaining qualification: independent
+measurement comparison, longer intermittent-issue coverage with unchanged guards,
+active-capture combined close, actual mixed-DPI monitor transition, endurance and
+broader Windows/machine compatibility. Functional read-only diagnostics candidate
+is usable; final equivalence to LatencyMon/full product acceptance is not claimed.
+Evidence: artifacts/diagnostics-installed-rc38-20261211/post-owner-close.json
+and actual-result-after-owner-close.json; installed code remains486bc3a/rc.38.
+
+## Installed rc.38 measurement / UI checks · 2026-12-11
+
+Installed1.0.1-rc.38 is code486bc3a; all installed manifest entries match.
+Full real ETW:30.5s, DPC222.10us/20,976, ISR98.00us/16,112,8hard faults;
+0lost events/buffers/unmapped routines/unknown faults/invalid events. Returned
+through production nonce/peer/report validation with SessionStopped and zero
+helper exit required before presentation. Separate Stop:14.5s partial result,
+helper kernel exit observed. Live/sensors drained before ETW; no automatic resume.
+External500ms observer retained process objects and observed helper/UI exits.
+During the full helper interval, UI+broker+helper averageCPU0.440%, peak sampled
+combined private143.30MiB, helper28.13MiB. Across three rc.38 captures average
+CPU0.383–0.440%, peak private151.08MiB, largest short CPU sample2.087%; no
+resource-limit result. These are finite samples, not endurance or accuracy parity.
+Elevated path/exit-code fields were inaccessible externally; no values invented.
+Dark controls, actual timeline selection/readout update and populated driver
+table verified. Current-screen maximized/restored and prior rc.37 narrow view
+observed;100/125/150/200% supplied-data rendering passed, not actual mixed-DPI
+monitor migration. First rc.38 UI+broker exited normally, no process killed.
+Active-capture StopAndClose remains pending manual qualification: automation
+activates the parent rather than controlling its modal. User has been asked to
+select StopAndClose; these unsuccessful automation steps remain inconclusive.
+Evidence: artifacts/diagnostics-installed-rc38-20261211. No repairs, tweaks,
+Windows display/security changes, driver installation, global ETW stop or upload.
+
+## Installed Windows diagnostics qualification · 2026-12-11
+
+Owner authorized updating the installed app and real ETW/resource/stop/close/DPI
+checks, without Windows repairs/tweaks. rc.37 (efe50dd) was installed with held
+candidate hashes, baseline comparison and a protected rollback copy. It added
+the missing fixed eleven-file latency payload; collector/sensors/runtime unchanged.
+Real full capture returned a validated 30.3s report (DPC263.70us, ISR87.80us,
+12hard faults). Stop returned a 17.0s partial report. Own helper completed before
+the close-dialog confirmation; normal UI exit and absence of Nexalyt processes
+observed, no kill. Cancellation during close is still pending qualification.
+External observer path access to elevated helpers was partial, not a resource PASS;
+raw failures retained. Current-screen maximized/restored/narrow layout observed.
+White default latency selector/disabled-button surfaces were found and fixed using
+scoped product templates. Added 100/125/150/200% supplied-data DPI render coverage;
+this is not actual monitor migration. Updated installed presentation and remaining
+resource/close evidence will be qualified in rc.38, not inferred from rc.37.
+Source gates: focused29/29, full safe ReleaseReview1772/1772 (0failed/skipped),
+0build warnings/errors, website21, packaging27, source inventory488.
+Evidence: artifacts/diagnostics-installed-rc37-20261211. No user data deletion,
+Windows settings change, global ETW cleanup, driver installation or Google request.
+
+## Windows diagnostics final source audit · 2026-12-11
+
+Owner requested another complete UI/backend/workflow review and fixing useful
+gaps rather than adding speculative features. Fixed:
+- Valid nonzero selected Kernel-Power41 BugcheckCode now preserves Stop-error
+  evidence and raises attention appropriately; zero/malformed codes do not.
+- WHEA17/19 corrected warnings remain visible for follow-up without being
+  automatically graded like uncorrected/fatal records. Recent crash/storage
+  evidence still retains higher priority. No cause or device fault is inferred.
+- Primary Windows-repair navigation requires a valid read window and an
+  applicable event in the last24h. Historical records remain accessible.
+- Empty filtered lists expose a clear-filter action instead of silently hiding
+  findings. Two-way WPF collection resets cannot discard finding/time selection.
+- Ordinary status updates no longer recreate result collections. Assistant
+  context is refreshed on read completion, without Google calls/context expansion.
+- Advice and assessment explanations now match the actual controls/rules.
+
+Interpretation references: [Microsoft Event41 guidance](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/event-id-41-restart),
+[WHEA processing](https://learn.microsoft.com/en-us/windows-hardware/drivers/whea/error-processing),
+[Microsoft-hosted WHEA19 event example](https://learn.microsoft.com/en-us/answers/questions/3300056/whea-logger-event-19-a-corrected-hardware-error-ha).
+These are local interpretation changes; no new reader, field, channel, dependency,
+native source pin, privilege, Windows change or external request was introduced.
+
+Focused final79/79 and build0warnings/0errors. Evidence:
+artifacts/diagnostics-final-audit-20261211. The failing selection-reset regression
+is retained in focused.trx; its cause was fixed, not removed or weakened.
+Final ReleaseReview 1771/1771, zero failed/skipped; build0warnings/0errors,
+website21, packaging27 and exact source/preflight488 passed.
+Actual installed update, ETW/UAC/source parity, overhead/cleanup and mixed-DPI
+qualification remain as recorded in the preceding section. This audit does not
+convert those pending checks into passes or add an overall machine-health score.
+Recommendation: qualify the installed workflow before further feature expansion.
+
+## Windows diagnostics compact arc UI · 2026-12-11 · source implemented
+
+Owner selected the compact visual mockup and requested the real WPF page,
+evidence-derived assessment and fewer unnecessary missing-source states.
+Implemented the responsive arc, conditional primary action, recheck, expandable
+detection/advice/technical evidence, retained assistant and all latency tables.
+Motion runs only during the explicit log read or result transition, respects
+Windows animation settings, and stops when hidden/unloaded/disposed. No idle timer.
+
+Windows conclusions now use completed, fresh System/Application metadata queries
+independently of Live, CPU/RAM and the optional 30-second latency measurement.
+Green means no supported issue in that query window, not full machine health,
+hardware strength, malware-free status, clean storage or guaranteed smoothness.
+Missing/clipped optional operational channels retain their own typed coverage and
+do not erase completed core results. Missing core data, failed refresh and stale
+windows are not green. Positive historical findings survive with their timestamps.
+Unavailable optional resource values are not replaced with synthetic numbers.
+
+The primary repair recommendation appears only for applicable Windows findings,
+opens Maintenance.ShowSection(0) -> RefreshHost/Sections[2], and never starts repair.
+Recheck retains evidence and restores the scan action. Application/hardware-only
+findings keep their appropriate tools. Navigation clears a prior manual-tools
+overlay. Changing the next 1/7/30-day query does not relabel the preceding result.
+
+Bounded backend retained: four fixed channels, 500 records/channel, 8-second log
+budget, selected metadata/provider/ID filters; separate owned 30-second ETW helper,
+validated timeline/CPU windows and temporal correlation. No universal latency
+threshold, causal inference, all-Windows scan claim or relaxed resource guard.
+Reader change only adds per-channel completion/invalid-metadata accounting; exact
+review and updated canonical-LF source pins are in ADR0017.
+
+Evidence: artifacts/diagnostics-ui-20261211. Focused final 75/75, no skipped cases;
+inactive supplied-data WPF content and render checks at 360/640/1200 logical pixels.
+First complete ReleaseReview 1765/1765, website21, packaging27, source allowlist488.
+Final complete ReleaseReview: 1767/1767, zero failed/skipped; build zero warnings/errors,
+website21, packaging27 and source/preflight488 passed after the final navigation/range fixes.
+A focused BAML NameScope cache race was retained in focused-final.trx; new WPF
+fixtures now run nonparallel like the existing UI fixture classes. No assertion,
+warning, safety guard or failing case was removed to obtain a pass.
+
+No installed update, actual ETW/CPU-process/event-log acquisition, UAC, computer use,
+Google request, user-data cleanup or Windows configuration change performed.
+Real installed capture, source parity, resource overhead, lifecycle/cleanup,
+multiple monitors/DPI and other Windows configurations remain qualification work.
+No merge, push, product-release replacement or full product acceptance.
+
+## Diagnostics depth backend · 2026-12-11 · UI selection pending
+
+Owner requested completion of local conclusions, shared-time correlation, wider
+Windows logs and in-app tool routes. Implemented and safe-tested; actual UI layout
+and styles stay byte-identical to the preceding checkpoint until mockup selection.
+Three chat-only alternatives: Điều tra, Gọn, Theo thời gian. Mock data is labelled;
+local selection/state/actions were checked without browser or native app access.
+The new conclusion/timeline view-model properties await the chosen UI bindings.
+
+Added Schema2 bounded one-second DPC/ISR/hard-fault timeline and process CPU average
+windows. Separate CPU sampling uses PID+creation identity and repeated identity
+validation, max512 observations/cooperative200ms admission budget, two-second
+schedule, top8 retained rows per interval and explicit partial coverage. At most
+one read task; ETW stop/resource monitoring does not wait for a Windows process
+query. Own-session stop precedes pending CPU task drain and confirmed helper exit.
+UTC discontinuities disable UTC linking; CPU averages retain their real windows.
+No universal latency threshold, inferred instantaneous CPU or blame from timing.
+
+Four fixed log channels: System/Application/TaskScheduler Operational/UpdateClient
+Operational. Presets1/7/30days, max500 per channel, existing8second budget; no
+Security log, arbitrary query, enable/clear/elevation or raw payload. Added service,
+task, DNS and update groups with provider/channel checks. Display subject is a leaf;
+opaque full-name grouping separates equal task leaves without retaining raw paths.
+
+Local conclusions provide meaning/evidence/next step/verification/limits. Actions
+navigate to existing Overview/Hardware/Windows tools/Services-Tasks/app management;
+no automatic repair, disable, uninstall or policy change. Keep detailed monitoring
+in Overview/Hardware, repairs in Maintenance, administration in Advanced and game
+frame diagnosis in Gaming Lab. Do not add duplicate managers or a health/FPS score.
+
+Verification: full safe1758/1758, zero failed/skipped, build0warnings/errors,
+website21, packaging27, source preflight486. Safe gate explicitly excludes real
+Power Plan mutation and discloses formatting debt. Earlier failures/lock collision
+remain in artifacts/diagnostics-depth-20261211; final sequential gate and fresh TRX
+are verify-final.log/full-final.trx, scope in result.json. No testhost was killed.
+
+Installedrc.36 unchanged. No real ETW/CPU/log read, UAC trial, CUA, Windows change,
+user-data deletion or application cloud request. Real installed source accuracy,
+resource usage, stop/parent-death/power behavior and DPI/layout remain unqualified.
+This closes the backend code/fixture increment, not full real-world acceptance.
+See [ADR0017](../adr/0017-isolated-windows-latency.md) for source/identity/protocol/guard review.
+
+
+## Windows diagnostics and isolated latency source · 10/12/2026
+
+Owner approved the separate ETW collector CODE/FIXTURE scope in the latest reply.
+Implemented Chẩn đoán Windows: Windows/app findings, category/search and evidence;
+Độ trễ hệ thống: explicit30-second owned-helper workflow, DPC/ISR by driver/CPU,
+hard faults by process instance, partial/loss/unknown reporting. Game frame/spike
+analysis and optional selected-spike Windows event context are in Gaming Lab.
+
+[ADR0017](../adr/0017-isolated-windows-latency.md) records the exact dependency,
+three native declarations, session ownership, deployment/pipe protocol, limits,
+resource guard, cleanup behavior and semantics. TraceEvent reader only; native
+owned-session controller avoids upstream global profiling resets. No LatencyMon
+binary/driver or interrupt-to-process emulation. No automatic tuning or AI upload.
+
+Owner follow-up: this page starts analysis/log reads/measurement only through
+explicit buttons. Opening/loading/switching tabs stays inactive with Chưa kiểm tra;
+no constructor/Loaded auto-analysis or auto trace. Small viewports scroll instead
+of clipping results. Supplied UI fixtures exercise317/480/700px heights.
+
+Current implementation remains CODE/FIXTURE, not actual ETW or installed acceptance.
+Verification: full safe1740/1740, website21, packaging27; final focused36/36 after
+invalid-clock rejection correction, build0warnings/errors. Source preflight482.
+Evidence: artifacts/diagnostics-upgrade-20261210/latency-result.json.
+Installedrc.36 is unchanged; real trace/UAC/accuracy/resources/cleanup across Windows
+versions and monitors require separately authorized qualification.
+
+## Diagnostics & Recommendations: correctness foundation · 10/12/2026
+
+Advanced Optimization v1 is owner-accepted at7425edf with its explicit deferred
+qualification checklist retained below. Work continues separately on
+feature/nexalyt-diagnostics-recommendations; no merge/push. Installedrc.36 unchanged.
+
+Fixed demonstrated diagnostics inconsistencies: terminal/paused Live measurements
+are excluded from current CPU/RAM/thermal findings and readiness while historical
+Windows events and labelled startup health snapshots remain usable. CPU/RAM actions
+now open Overview, disk-space opens in-app disk analysis, thermal/health opens
+Hardware Monitor; destination-specific labels replace generic grey actions. Disk
+advice no longer hands off to Windows Settings. Current crash/storage/hardware and
+health evidence sorts before lower-priority load findings, without claiming cause.
+System/game selection survives evidence refresh by rule/title; counts distinguish
+signs from source limitations and the no-evidence notice. Pending reads disable
+conflicting analysis/navigation; dispose is idempotent and late log completion
+cannot publish. Missing Gaming Lab context explicitly retains the displayed
+session. Vietnamese heading and list scrolling corrected; no substantial redesign.
+
+Fresh focused36/36 and full safe1725/1725 passed, zero failed/skipped, build0warnings/
+errors, website21/packaging27, source469/native boundaries passed. The safe suite
+explicitly excludes the existing real Power Plan mutation case. Initial test build
+failure from modifying immutable measurement properties is preserved; test setup
+was corrected without relaxing domain validation. Evidence:
+artifacts/diagnostics-upgrade-20261210/result.json, focused-1.trx, full-1.trx/log,
+and build-1/2.log. No new dependencies/imports/privilege/source acquisition, actual
+Windows mutation, user-data deletion, real event-log read, Google send or CUA.
+
+Diagnostics is NOT closed as a whole. UI review still finds fixed220/270summary
+columns and300sidebar, a dominant gauge and coverage percentage, and separate
+analysis/log actions that need a clearer compact workflow. Prepare a reviewable UI
+proposal before substantial redesign; keep existing sources/actions and distinguish
+source completeness from machine health. Installed/all-DPI interaction and live
+Google requests remain separate qualification, not inferred from supplied fixtures.
+
+## Owner closed Advanced Optimization v1 · 10/12/2026
+
+Owner accepts the four-tab v1 closeout and requests moving to Diagnostics &
+Recommendations. Preserve checkpoint41dc72a and installedrc.36; no merge/push.
+Deferred verification checklist (not silently treated as passed):
+- [ ] Signed owned Store package removal on an installed build; no developer-mode
+      change or trusted-certificate installation without separate approval.
+- [ ] Owned service SCM Start/Stop/Restart/delayed-start/Pause/Continue/restore,
+      UAC cancellation and helper-exit verification on the installed build.
+- [ ] Explicitly consented live Gemini authentication/quota/network/error behavior.
+- [ ] Physical DPI/monitor/Windows-version matrix and sustained-use qualification.
+Task Run/Stop/Register/Delete/XML/ACL, service account/failure-action/trigger/ACL/
+remote editing, verified signers and per-service resource attribution remain
+possible future enhancements, not unfinished promises of the accepted v1.
+Next scope: audit and repair Diagnostics & Recommendations, preserving guards;
+no real Windows mutation, app uninstall, user-data deletion or Google send.
+
+## Advanced Optimization: final four-tab v1 audit · 10/12/2026
+
+Owner requested final source/function/backend/UI/UX review before moving on. Reviewed
+all four production tab mappings and mutation/preview/confirmation/readback/recovery
+paths. No new blocking defect found in this review. Fresh focused217/217 passed,
+zero failed/skipped, covering Storage, uninstall launch/Store/evidence/recovery,
+Services/Tasks and WinUtil. Prior whole safe gate1720/1720 remains applicable;
+its explicit real Power Plan mutation exclusion is unchanged. No implementation
+change, CUA, real app uninstall, user-data deletion, Windows mutation or Google send.
+Installedrc.36/source31504160da561e981c1d41e04ca88165e34618b1 independently matches
+all520 manifest hashes. Evidence artifacts/advanced-final-review-20261210/audit.json
+and focused.trx; preserve earlier failed receipts and scoped successful trials.
+
+All four tabs have real production actions, not presentation-only: Storage selected
+file/folder preview/Recycle/permanent effects; Win32/MSI interactive vendor and
+current-user Store removal plus evidence-bound post-uninstall Registry/file/empty-
+directory cleanup/restore; eligible third-party service configuration/runtime and
+task Enabled/restore; complete pinned original WinUtil actions through its host.
+Uninstaller wizard uses bulk batch paths, not the legacy40-file single-plan helper.
+Tree/filter/map/result synchronization, stale-state rejection, row virtualization,
+responsive layouts and consent/confirmation boundaries remain covered by fixtures.
+Startup remains in Maintenance; no duplicate startup inventory restored here.
+
+Close the supported-v1 implementation scope and move to another area; this is not
+100percent Windows/runtime/commercial acceptance. Remaining qualification backlog:
+signed Store fixture removal (owner-deferred), installed real SCM runtime/delay/
+pause/resume/restore and UAC edge cases, live Google auth/quota/network behavior,
+physical all-DPI/OS/endurance. Task Run/Stop/Register/Delete/XML/ACL and advanced
+service account/failure-actions/trigger/ACL/remote editing are outside current v1.
+No guarantee of whole-Registry/all-app residue ownership or measured FPS/RAM gains;
+local recommendation coverage and scan/backup quotas stay explicit. Optional future
+signer verification and per-service resource attribution do not block this v1.
+Git checkpoint records audit only; no branch merge/push/release or feature addition.
+
+## WinUtil installed rc.36: UI and normal-close qualification · 10/12/2026
+
+Owner approved updating the installed build and GUI-only WinUtil navigation/close;
+no actual tweak/install/uninstall/Windows mutation. Installed1.0.1-rc.36 is clean
+source31504160da561e981c1d41e04ca88165e34618b1. All520 manifest file hashes match;
+UI-only10-file replacement has rollback backups; collector/sensor payloads unchanged.
+Original WinUtil26.11.13 and all original actions remain unchanged.
+
+Actual installed UI reached loading then ready; Install observed, owner switched
+Tweaks and Updates and both were visually confirmed. Automation input could not
+drive the elevated surface, so manual navigation was used, without Run/Apply.
+Owner closed the outer Nexalyt window with Wait; exact tracked UI/admin/WinUtil
+processes14888/18680/16744 all exited and no Nexalyt/WinUtil windows remained.
+No forced termination, real app uninstall, user-data deletion or Windows action.
+Live was paused before the WinUtil inspection. Other three surfaces and a full
+real resize/DPI matrix were not individually qualified this session; prior harmless
+336offscreen combinations remain fixture evidence, not actual machine coverage.
+
+Prior safe gate1720/1720, focused29/29, website21 and packaging27 remain applicable;
+no source implementation changed during installation qualification. No blocking
+integration defect reproduced. Close WinUtil v1 embedding work and proceed to
+another area; this is not a claim that every original Windows operation is safe or
+executed on this machine. Evidence artifacts/winutil-installed-rc36-20261210,
+including actual-result.json and protected installed update backup. No merge/push.
+
+## WinUtil close/status isolation: final code and fixture review · 10/12/2026
+
+Owner authorizes the remaining WinUtil timeout/close fix and branch review, keeping
+original WinUtil, no Computer Use or actual Windows mutation. Original26.11.13 is
+still byte-identical E9D05A59D564B4FBB61FCFA1A594504A0F81E8D27C787119E72A99B57DDBE66D.
+Generated hosted SHA256015D0625D25F7E1984A44D4F730CD9467EDE11723152C469F3CC4B7B7942DCC8.
+No original install/uninstall/tweak/config/update/ISO/AppX/Undo logic changed, no
+feature/handler removed. Earlier original-operation semantics and runtime caveats
+remain; preserve the distinction between source/fixture proof and Windows effects.
+
+Fixed demonstrated embedding defect: optional status timeout retired the shared
+close pipe. Status now uses its own fixed-suffix pipe, CurrentUserOnly/same nonce/
+exact held child PID verified with existing peer checker. Optional connect5s,
+frame2..4096bytes/read5s; timeout/EOF/JSON/schema/length fault retires status only.
+Control carries fixed close1/2 only, serviced before status. No new native import,
+package, dependency, privilege route, process termination or action dispatch.
+Initial oversized-status fixture exposed InvalidDataException escaping the old
+catch category; explicitly handled, with schema regression added. Failed receipt
+preserved; no failed test removed or bypassed.
+
+Control UI waits remain5s/cancellable, but do not cancel the sole admitted one-byte
+reply drain. Only one command remains in flight; repeated requests reuse it,
+without an unbounded queued-exchange chain. A declined old Wait is drained before
+a new Stop is admitted. Accepted close is sticky so a subsequent click cannot send
+a duplicate while the process drains. True broken control/invalid ack still fails
+closed; parent retains the exact process until normal exit. No false job-success,
+forced kill, blanket timeout relaxation or abandonment. UAC/error footer text also
+matches the visible startup result. A permanently unresponsive external operation
+still cannot be promised instantaneous safe termination.
+
+Final branch review: six original surfaces/catalogs/functions/handlers remain;
+VI/EN navigation, readable scrolling at small sizes, stacked update cards, palette
+choice, exact-session bounded log tail and reparse guards remain. Existing shell
+wait/stop/keep-open flow retains Live/recording/benchmark/maintenance safeguards.
+Read-only status cannot admit a mutation or change CanManage. No fresh UI redesign,
+new optimization feature or changes to original security/Windows controls.
+
+Focused29/29 passed: real5s optional timeout for both close modes; invalid/truncated/
+oversized/schema frames; >5s close reply accepted/declined; cancel/delayed replies;
+separate supplied UI runspace parent-close with child-exit assertion; upstream
+whole-blob preservation; exact log tail; hidden native embedding and336offscreen
+viewport/tab combinations. All children/payloads/data are owned and harmless;
+no UAC/real WinUtil action/data deletion. Complete safe gate1720/1720 passed,
+zero skipped/failed, zero build warnings/errors; website21, packaging27 and exact
+469source manifest/pins passed. Final diff check clean. No remaining blocking
+defect identified in the reviewed embedding/fixture scope; WinUtil v1 code work
+may close and move to another area, retaining the installed/runtime caveat below.
+Installed build remains rc.35, unchanged. Actual updated installed/elevated WinUtil
+appearance, external installers and Windows effects are not newly qualified.
+Evidence artifacts/winutil-close-fix-20261210. No merge/push.
+
+## WinUtil embedding/presentation update: supplied-fixture scope · 10/12/2026
+
+Owner explicitly retains the pinned original WinUtil and authorizes embedding/UI
+repairs only; upstream logic may change only for a demonstrated defect. No Computer
+Use, actual elevated WinUtil, real tweak/install/uninstall/ISO/AppX operation,
+Windows setting or user-data change in this increment. Installed rc.35 is unchanged.
+
+Upstream26.11.13 remains byte-identical:
+E9D05A59D564B4FBB61FCFA1A594504A0F81E8D27C787119E72A99B57DDBE66D.
+All207original functions, catalogs and handlers retained; generated hosted script
+1220CEC52B1A7817D57C59D6D09C6D1901F9E1B2000B3702F868978DCB39FAA4.
+Reversible embedding-patch test proves the original entire blob remains intact.
+No changes to original AppX, update reset, USB, third-party download or Undo logic;
+those audit findings remain original semantics/unqualified effects, not silently
+"fixed", locked or claimed safely reversible by the host.
+
+Existing current-user owned pipe gains fixed command3 for read-only session/job/
+queue/log-basename status (2..4096byte frame, schema1,5s timeout). It shares the same
+serialized acknowledgement ownership with close commands1/2; cancelled waits drain
+their admitted reply before any next close. No host script/action dispatch and no
+new native imports/dependencies/process-kill/Windows privilege route. Startup over
+30s gets a clear slow-start message, stopped spinner and no duplicate launch; a
+failed handshake retains ownership while the exact child exits, without abandoning
+or forcibly terminating it. This does not promise a hard deadline for an unresponsive
+real elevated process. Original wait/stop modes and maintenance exclusion retained.
+
+Footer reports actual idle/job/queue rather than implying the entire open session
+is running a tweak. Log viewer uses only this session's validated basename; no
+newest-file guess or old-session fallback. Snapshot is bounded256KiB/128Kcharacters,
+shows tail, validates reparse ancestry and preserves UTF-8. No upload/export added.
+Dialog fits work area. Original Undo/default limitations remain visible in scope.
+
+Presentation keeps native DPI sizing and readable authored text/hit targets rather
+than globally shrinking the entire canvas. Scrollbars provide access below minimum
+size; update profiles stack below1050DIP. Duplicate child minimize/maximize controls
+collapsed (same actions remain in Nexalyt shell); workspace Close retained and
+named. Added explicit Nexalyt palette choice alongside original Auto/Dark/Light;
+OS auto theme does not override it until the user chooses Auto. VI/EN host choice
+translates navigation/main static labels only; package IDs, commands, user/catalog
+values and technical descriptions remain original. UTF-8 BOM corrects PowerShell5.1
+adapter-file parsing; initial failed fixtures retained.
+
+Focused21/21 passed after encoding correction, including actual supplied pipe/
+separate UI runspace, both close modes, cancellation/status reply ordering, exact
+session log tail, upstream preservation and336offscreen viewport/tab combinations.
+Full safe gate1712/1712 passed (no skips), zero build warnings/errors;
+website21, packaging27 and exact469source preflight passed. Final diff check clean.
+Optional standalone VI-only rerender via Windows PowerShell -File was denied by
+its execution policy; receipt retained, policy not changed or bypassed. The passed
+suite still checks VI named labels and336offscreen viewport/tab combinations via
+its existing supplied-state runner. No standalone VI render success is claimed.
+Evidence artifacts/winutil-layer-fix-20261210.
+No installed-build appearance or real WinUtil operation claim; no merge/push.
+
+## rc.35 installed closeout: Live and real task operations qualified · 10/12/2026
+
+Installed1.0.1-rc.35 from clean59ad72b859ccb336bab4d622998a1f59b91b5b60;
+all520manifest hashes verified. UI SHA256
+32D6C4B95445E34EC3CA74E70B5EFA875DFA8E975B4639F0145C9D5ACA5EB720.
+Exact17UI/collector/manifest update; backup update-backups/live-tasks-fix-20261210/rc35.
+Sensors/runtime/driver unchanged; no real user data or Windows setting changed.
+
+Owned fresh83aedfe5143248df9bec5203eaf4a440 trial actually completed (exit0):
+ordinary User with unquoted executable and administrative Builtin Users Group
+with quoted executable disabled and recovered via production ViewModel/executor/
+journal. Definitions unchanged, no task ever run, disabled decoy unchanged. After
+exact original raw XML/Enabled/probe hash checks, only3owned tasks and their empty
+unique scheduler folder removed. Probe/manifests and failed earlier attempts kept;
+no existing ACL repaired. Read-only full real inventory before/after:176/176,
+zero definition or Enabled changes. CLI and broker/helpers exited normally.
+
+Actual UI continued8 ->57 ->121 ->176 tasks,0unread, complete. Eligible filter
+returned5rows (three Google user tasks, NVIDIA App SelfUpdate and OEM Software
+Update Application); selection and filter survived continuation. NVIDIA selection
+showed enabled Tắt tác vụ… and Cần quản trị, without pressing apply. Windows/
+security/unknown metadata/unsupported principal or state remain guarded; this is
+an evidence-based filter, not a blanket unlock or automatic optimization advice.
+
+Actual rc.35 Live stayed measured for00:02:41 with CPU/RAM/disk and later CPU/RAM
+sensors. No deadline interruption reproduced. Pause switched to Đã tạm dừng and
+all measurement helpers absent; normal X then left no installed process. No forced
+kill, restart loop, synthetic production values, relaxed deadlines/CPU/RAM guards,
+Google or report transmission. This is finite current-machine qualification,
+not universal timing/root-cause proof,8h endurance or commercial release sign-off.
+
+Core full safe gate1709/1709 passed, zero warnings/skips, website21/packaging27.
+A subsequent fixture-only quoted-command isolation assertion was rebuilt and14task
+tests passed; source469/pins preflight passed. Source checkpoints15efe09/59ad72b,
+no merge/push. Evidence artifacts/live-tasks-fix-20261210/rc35/qualification-result.json.
+The requested Live + third-party task functional fixes can close in this qualified
+v1 scope; retained guards and broader release/endurance obligations remain explicit.
+
+## rc.34 real Live and owned-task evidence; quoted-path follow-up · 10/12/2026
+
+Installed rc.34 from15efe091c39314d03cd8d2005e8a28a3ce7150ed, all520hashes verified;
+UI7CF53D5681BAE1198149E008EDC29E1C3ABF87BBA2347BA3EAD2A7D2B9BFC04A.
+Exact17UI/collector/manifest update; sensors/runtime/driver unchanged, backup kept.
+Owned User and administrative Builtin Users Group tasks actually disabled and
+restored through production ViewModel/executor/journal/recovery on the installed
+build, process exit0. Both XML definitions unchanged, never run, disabled decoy
+unchanged. No triggers, demand start false. After same-manifest hash/state checks,
+only3owned tasks and their unique empty scheduler folder removed; protected probe
+and manifest preserved. Earlier setup failures (missing-folder exception mapping)
+retained; no existing directory ACL repaired or existing task overwritten.
+
+Actual normal Live reached00:01:16 with CPU/RAM/disk and later CPU/RAM sensor
+readings, without the rc.33 timeout. Pause removed collector/sensor helpers; UI
+then closed normally, no installed process remaining. Finite success only, not
+proof of root cause/all hardware/endurance. Same deadlines and resource guards.
+
+Actual task UI revealed a second blocker after GroupId support: already quoted
+Exec.Command was quoted again for publisher/path parsing. Follow-up normalizes
+exactly one quote pair, rejects malformed/interior quotes, controls, arguments,
+UNC/relative/non-exe paths; same method used by administrative trusted-path checks.
+Raw XML hash unchanged. New installed qualification will exercise quoted Group
+and unquoted User commands. Do not close Tasks based only on owned unquoted proof.
+Evidence artifacts/live-tasks-fix-20261210. Core follow-up full safe gate1709/1709,
+website21/packaging27 passed, zero warnings. Later fixture-only exact quoted-command
+assertion rebuilt and14task tests passed; source/pins/469manifest preflight passed.
+rc.35 installed quoted/unquoted roundtrip and actual eligible UI remain pending.
+
+## Live / third-party task fix: automated gate passed, installed qualification next · 10/12/2026
+
+Owner explicitly scopes Live repair plus real operations on separately owned tasks;
+Windows/security guards stay. Builtin Users GroupId S-1-5-32-545 is now eligible
+only through the administrative route, with exact definition, trusted executable
+ancestors and owner/writer DACL checks. Everyone/Authenticated Users/custom groups,
+Windows/Microsoft/security and unsupported/running tasks remain guarded.
+
+Live prepares the bounded fixed JSON metadata graph inside existing bootstrap
+budgets, before measurement exchange. Full-wire/decode failure stages are separated.
+No synthetic production data, retries, deadline/resource relaxation, new imports,
+packages or native sources. rc.33 timeout root cause remains unproven until the
+new installed UI AND collector qualify; do not infer runtime success from fixtures.
+
+112 focused tests and complete safe gate1708/1708 passed (no skips), zero warnings;
+website21 and packaging27 passed. Explicit real Power Plan test remains excluded
+by the disclosed safe scope. Source manifest469 unchanged. Exact reviewed boundary
+pins updated; evidence artifacts/live-tasks-fix-20261210. Existing rc.33 UI closed
+normally by X; no installed process remains, no force kill. Next: clean checkpoint,
+rc.34 UI/collector catalog update, normal Live observation, owned user/admin task
+disable/recovery with inert no-trigger/no-demand-start fixture and unchanged decoy.
+No actual user task, Windows setting, Google/report transmission or real data change.
+
+## rc.33 installed observation: closeout remains conditional · 10/12/2026
+
+Installed1.0.1-rc.33 from clean7428382adefc42351453015600ab44bcc14c4ca3;
+all520manifest hashes verified. UI SHA256
+61ABBF8C334B691225AE9CA98B62462EF3327E533C2E3639070DF94C19C79A1A.
+Exact10UI/manifest update, backup under Program Files/Nexalyt/update-backups/
+services-audit-rc33-20261210; collectors/sensors/runtime/driver unchanged. Previous
+rc.32 closed normally by its X, process exit confirmed, no forced kill.
+
+Actual opening found a new Live interruption BEFORE entering Services:
+RequestExchange / DeadlineExceeded / WorkerStage Publish, Sensors NotStarted,
+ResourceGuard null, no deployment-failure code. Root cause not established; not
+attributed to the services changes or claimed fixed. Error report inspected
+locally and declined without sending, sanitized incident retained under
+artifacts/services-audit-rc33-20261210/live-incident.json. No Live restart/retry,
+deadline/guard relaxation or module mutation performed. This runtime finding
+prevents unconditional app closeout despite1706passing automated tests.
+
+Services UI still operated:329read +13unread rows; selected existing ACC Service
+only, observed enabled Stop/Restart and absent unsupported Pause/Continue. Window
+maximized using its own UI after the report dialog. Tasks continuation actually
+progressed8 ->57 ->121 ->176, completed with0unread rows and disabled Continue.
+Crucially, the real eligible filter returned0tasks. Existing action/account/path/
+state guards therefore leave this machine's Tasks view read-only; fixture support
+is not evidence that actual useful third-party targets are enabled. Review and
+classify these exclusions before a scoped eligibility expansion and installed
+owned-task qualification; do not blanket-unlock Windows/security tasks.
+
+Left rc.33 open on Services with ACC selected and Live failure banner visible.
+Zero service/task operations and zero Google/report submission. Full current
+feature map, fixes, evidence and honest limitations are in
+artifacts/services-final-audit-20261210/audit.json. Priority: investigate Live
+failure, then useful target-specific task eligibility plus owned runtime matrix;
+verified signer/resource attribution is subsequent depth. UI/code fixture work
+can be accepted separately; no100percent/unconditional functional closeout.
+
+
+## Services & Tasks final audit and clearer controls · 10/12/2026
+
+Owner requested fixing confusing Stop/Pause controls and auditing the complete
+Services & Tasks source/backend/UI, with an honest closeout recommendation.
+Primary actions remain Start/Stop/Restart. Pause/Continue are now conditional on
+accepted control support and applicable current state, named processing pause/
+resume, and never shown together. Removed the generic footer; unchanged startup
+preview has a specific hint. Narrow-frame menus follow the same visibility rule.
+
+Additional audit fixes: stopped filter no longer includes paused/pending services;
+separate paused/pending filters added. Fresh inventory resets the chosen startup
+mode to the newly read configuration. Restore confirmation names the actual
+runtime/configuration target. Null/malformed profile fields fail with a controlled
+validation error. The existing10000-target Gemini boundary now stops full
+inventory growth and capture before sending, preserving read results and the
+option to filter/select a smaller scope. No new native import, dependency or
+system-mutation scope. Private service/task arrays follow analyzer guidance.
+
+Qualification: Release build0warnings/errors, focused62/62, full1706/1706,
+website21 and packaging27 passed. Source/archive boundary remains exact469files.
+Original build-analyzer failure and evidence preserved under
+artifacts/services-final-audit-20261210 (audit.json, focused-1.trx, full.trx,
+full-gate.log). Rendered approved-theme supplied10000-row layouts inspected at
+425x317 and1100x700; fixture checks also cover680x480/1440x900 and virtualization.
+
+Closeout: code and supplied-fixture functionality verified; not100percent real
+Windows/runtime/performance qualification. Windows/security/driver/shared-process
+guards remain. Paused service must Continue before Stop/Restart; running/pending
+task mutation remains guarded. Tasks support selected Enabled toggle/restore,
+not Run/Stop/Register/Delete or XML editing. Profiles are explicit user recipes
+max12, not universal optimization presets; delayed BOOL differences use the
+individual service preview. Account/password/failure-actions/ACL/trigger editing
+and remote administration are outside current scope. Publisher metadata is not
+verified Authenticode, and there is no measured per-service resource attribution.
+
+Priority follow-up: exact installed-build owned service/task qualification for
+start/stop/restart/delay/pause/resume/restore,UAC cancellation/helper exit; then
+verified executable signer/identity and evidence-based resource attribution with
+before/after measurement. No FPS/RAM guarantee, blanket disable list or AI auto
+apply. Real Google auth/quota/error handling, all-DPI/endurance and serviced-Windows
+compatibility remain unqualified. No service/task Windows change or Google
+request performed by this audit. Installed update/observation recorded separately.
+
+
+## Installed Services chat and controls · rc.32 · 10/12/2026
+
+Installed1.0.1-rc.32 from clean source541ed4ff1e3c467c30b3c70f1b2b34bac862bf92.
+UI SHA2565BEECAA65E50886CFBA0B2EC53A49CDF5558D47D36C910222900D8FCD3039BA5;
+all520 manifest files verified. Exact10-entry UI/manifest update completed,
+backup C:/Program Files/Nexalyt/update-backups/services-chat-rc32-20261210.
+Collector/sensors/runtime/driver payloads unchanged. Previous rc.31 window was
+minimized, restored and closed normally using its own X; process exit confirmed,
+no forced kill. Update result/plan/installed verification are preserved under
+artifacts/services-chat-rc32-20261210.
+
+Actual installed UI opened through official Computer Use: Services & Tasks
+loaded329services plus13 unread rows. Selected one existing application service
+only; Running showed enabled Stop/Restart and unsupported Pause/Continue stayed
+disabled. Opened startup dropdown and observed all4choices, then Escape without
+changing selection or applying. Opened new Gemini chat, observed welcome bubbles,
+3issue-first suggestions, collapsed context, persistent composer and unchecked
+Google consent. Context518targets/44batches; zero Send/Apply/Start/Stop/Restart
+invocations. Left this installed window open on Services & Tasks with Gemini for
+owner review. No service/task/Windows settings change or Google request occurred.
+Observed UI/enabled state is not a native service-write qualification.
+
+
+## Windows service controls completion · 10/12/2026
+
+Owner requested completing the service controls after the chat refinement. Added
+four startup choices including delayed automatic. Start-type and delayed BOOL
+writes are separate durable receipts, each revalidated/read back; partial plans
+stop and retain recovery evidence. New fixed System32 ChangeServiceConfig2W
+level3/4-byte BOOL binding is reviewed under artifacts/services-controls-20261210/
+boundary-review.md. No runtime mutation was invoked during this work.
+
+Start/Stop remain guarded. Pause/Continue use advertised SCM control support;
+Restart is a same-service Stop/Start plan with independent verified steps. No
+forced termination/cascade. Completed restart is not presented as reversible work;
+a partial stop retains state recovery. Matching full configuration and target
+state remain required. Exact refresh keeps the target visible if the active
+filter no longer matches after a state transition. Small frames expose the
+runtime actions through a compact menu; wide frames show the extra controls.
+Protected/unread/stale targets remain guarded with visible reasons/tooltips.
+
+Profiles retain their original start-type/Stop schema. A delayed-flag difference
+must use the individual service preview; it is not silently discarded when
+adding a profile entry. Account/password, failure actions, ACL, trigger editing,
+service creation/deletion and shared/system protected services are not added.
+This is the ordinary supported service-control surface, not full services.msc
+configuration parity. Google was not contacted and Windows service/task settings
+were not changed. Verification: full ReleaseReview gate1701/1701 passed, website21 and packaging27.
+Final follow-up added explicit partial-plan outcome text and an injectable
+same-production coordinator fixture; final Release build0warnings/errors and
+focused40/40 passed (no failed/skipped tests). Full evidence before that local
+follow-up: full-filter-fix.trx; final coordinator/UI/backend checks:
+focused-final.trx, all under artifacts/services-controls-20261210. No real new
+service-control invocation or installed-build mutation trial is claimed.
+
+
+## Conversational Services & Tasks adviser · 10/12/2026
+
+Owner requested a real chat presentation, issue-first question suggestions,
+readable answers and optimization-oriented help. The flyout now uses a bounded
+RAM-only message timeline, separate user/assistant bubbles, persistent composer,
+Enter/Shift+Enter, explicit Stop, new conversation and collapsed context controls.
+Suggestions are ordered: investigate slowdown, assess unnecessary background work,
+then understand consequences for the selected item. Suggestions fill the draft,
+never send automatically. No hardcoded assumption about VPN/Docker usage.
+
+Structured response adds a1000-character reply with paragraph support. It remains
+strictly parsed alongside exact review/id and guarded per-item advice. Prompt
+prioritizes reducing unnecessary background CPU/RAM and gameplay interference,
+asks needs before changes, describes verification/recovery and never invents
+measured savings/FPS. Up to3 distinct batch replies are presented; full validated
+item results remain in each answer's own expandable, virtualized card. Earlier
+cards retain their data; actions only select the current original app row or
+focus the reply composer. Unknown/stale/protected guard rules remain unchanged.
+
+Timeline retains at most24 messages/24000 displayed text characters; outgoing
+context retains at most4 shortened turns220characters each plus the latest draft,
+inside the1000-character projected-needs bound. The user explicitly sends new
+chat text; consent is retained during the same open/scope session and revoked on
+close, context/scope/inventory changes. A follow-up target must belong to the
+currently approved scope; changing scope clears the pending clarification.
+No history file, new endpoint/tools/executor, network retry or native API added.
+
+Supplied tests exercise paragraphs, invalid controls/length, independent old
+answer cards, timeline cap, visible composer and response rendering at small/
+large frames. A real WPF binding error on read-only Run.Text advice properties
+was reproduced by expanded-card rendering and fixed using explicit OneWay.
+Focused91/91 and full1697/1697 tests passed;0 failed/skipped,21 website and27 packaging checks passed. Evidence is retained under artifacts/services-chat-20261210.
+Actual Google/model-quality and service/task mutation qualification is not claimed.
+Installed rc.31 remains the prior UI until a separately verified local update.
+
+## Installed rc.31 opened for owner review · 10/12/2026
+
+Local UI update completed normally (exit0), with all520 installed manifest file
+hashes independently verified. Installed1.0.1-rc.31/source9a811451e0f801b804f9b49e2b1a02749f6d40ce;
+UI DLL SHA2560F9376E236869D16A1FBD634A87FD45998EEEB2C94A86E7913680B48FBE37DDF.
+Backup: C:\Program Files\Nexalyt\update-backups\services-gemini-rc31-20261210.
+Existing collector/sensor/runtime/driver payloads are unchanged. No process was
+forced closed. Preparation/publish/update/hash and full1696/1696 test evidence is
+under artifacts/services-gemini-rc31-20261210.
+
+Launched exactly C:\Program Files\Nexalyt\ui\Nexalyt.exe and used native UI only
+to open Expert Optimization -> Services & Tasks -> Gemini. Observed maximized
+rc.31, a populated342-row service inventory (329 services/13 unread-source rows),
+and the right floating adviser with518 loaded service/task targets. Google
+consent remained unchecked; no Analyze/Send/Apply/Start/Stop/toggle action was
+pressed. No Gemini model-list request or machine-data request was submitted.
+Read-only inventory and ordinary product Live were active; this is UI/list-read
+proof only, not real service/task write or model-accuracy qualification. The app
+is intentionally left open on this screen for the owner.
+
+## Compact Services & Tasks adviser UI / rc.31 preparation · 10/12/2026
+
+Owner explicitly requested updating the actual installed application and opening
+Services & Tasks with the Gemini flyout, with no Google data submission or real
+Windows maintenance/configuration changes. UI-only refinement shortens labels,
+removes repeated introductions, uses Segoe UI12 with a17-point assistant heading,
+a solid teal primary action and existing dark surfaces. Consent still names
+Google, item count and request count; viewing every technical batch is optional,
+not a forced attestation. Model/scope/data remain collapsed and send/stop stay
+visible independently of the scrolling content. Existing table/detail layout
+and every backend/policy boundary are retained.
+
+Focused90/90 and full1696/1696 tests passed, build0 warnings/errors;21 website and27 packaging checks passed. Gate and installed update
+results are recorded under artifacts/services-gemini-rc31-20261210; installation
+is not claimed complete by this preparation entry. Candidate is versioned rc.31,
+from a clean checkpoint, embeds the exact existing installed collector/sensor
+catalogs, and replaces only the9 allowlisted UI files plus package manifest.
+The update validates baseline and candidate hashes, protected destination paths,
+no running installed processes, retains a unique rollback backup and verifies
+every installed hash. No helper/runtime/driver/Windows setting update is intended.
+
+## Services & Tasks Gemini adviser · 10/12/2026
+
+Owner requested a professional needs-aware adviser, then clarified that the main
+tab UX must remain simple and Gemini must use an in-app floating panel like the
+other assistants. Existing table/detail layout is retained, with one Gemini
+entry. The430-DIP panel overlays the right side; no external window, modal
+workflow or separate administration screen. Advanced scope/model/data preview
+and optional needs are collapsed. Send/Stop/Close stay outside the content
+scroll area. Supplied offscreen WPF tests cover425x317,680x480,1100x700 frames
+and96/144/192-DPI rasterization; this is not real monitor/DPI/Computer Use proof.
+
+Read-only full inventory follows both existing service/task continuation cursors,
+with explicit partial/gap status, cancellation, stalled-cursor rejection and a
+256-page development bound. Existing 8-second cooperative page budgets remain;
+synchronous Windows calls are not hard-cancellable. No service/task is created,
+run, stopped or reconfigured by opening the adviser. If a key is missing, opening
+shows the existing settings route and does not run a new inventory or network call.
+
+After consent, projected inventory is sent to the existing fixed Google
+GenerateContent endpoint.12 rows/24KiB per request; whole approved scope is
+processed sequentially, without automatic retry. UI discloses count/request
+count and possible API quota/cost. Each request retains60s and32KiB wire-response
+bounds; structured administration output has4096-token/16000-character caps.
+Existing Gaming/Diagnostics defaults remain. No SDK/dependency/native import,
+web grounding, tools, arbitrary endpoint or command channel was added.
+
+Projection includes names, service publisher metadata (explicitly not a verified
+signature), status/mode, trigger summary/counts, up to16 named dependency and
+reverse-dependency relationships with full counts, local policy and optional
+user needs. Optional basic machine context is only Windows version, architecture
+and logical CPU count. No raw executable/arguments/principal/SID/task XML/journal,
+per-process data or keys in the request body. Pattern/user-name redaction reduces
+accidental disclosure but is not a guarantee against secrets in arbitrary names
+or free text; the exact projected payload is viewable before sending.
+
+AI JSON is validated independently of the remote schema: review/id/cardinality,
+no duplicate/unknown fields or items, finite enums/length, and local protected
+boundaries. Unsupported changes become keep/unknown. AI has no operation receipt
+or executor access; selecting a result only selects the original current row,
+without choosing a new startup mode. Actual actions keep preview, confirmation,
+journal, UAC and exact-state guards. Changed/stale inventory cannot authorize an
+action from a result. Local advice remains independent of Gemini and usable offline.
+
+If needs are unknown, Gemini may ask one short item-specific question. A pending
+question forces unknown advice; a labelled Send reply click sends only that one
+projected target plus the answer, not the entire prior inventory. It cannot grant
+an exception to guards. If later batches fail/cancel, already validated results
+are retained; continuing requires new consent and sends only remaining targets.
+No unseen continuation or automatic retry is performed. Conversations/results
+stay in this view's RAM, not an added transcript store.
+
+Focused tests90/90 passed,0 failed/skipped; build0 warnings/errors. Evidence:
+artifacts/services-tasks-gemini-20261210. Full ReleaseReview gate passed1696/1696 tests,0 failed/skipped;21 website checks and27 packaging checks also passed.
+No actual key read/exposure, Google request with machine data, Computer Use,
+installed app update, UAC or Windows mutation trial was performed by this work.
+The adviser does not measure per-service CPU/RAM, prove lag causality or guarantee
+safe/performance-optimal recommendations. Model accuracy and the revised installed
+helper/runtime paths still need real scoped qualification. Delayed-auto config,
+protected Windows/security/driver/shared-process and unsupported task actions
+retain their existing boundaries; this is not a100% runtime/product acceptance.
+
+Google API reference consulted10Dec:
+https://aistudio.google.com/api-reference/generate-content
+https://aistudio.google.com/docs/structured-output
+
+## Services & Tasks backend follow-through · 10/12/2026
+
+Owner accepted the refined UI and requested deeper backend work with guards,
+local recommendations first, no Computer Use, Gemini or real Windows changes.
+UI/XAML is unchanged. Installed rc.30 is unchanged; this turn qualifies source
+and supplied state/private journal fixtures, not an installed UAC/SCM trial.
+
+Service Apply now shares its real executor checks with supplied-state tests:
+match the preview, check prerequisites, match again immediately before the
+existing native write, wait for the bounded runtime transition and verify the
+actual post-state. Configuration and Start/Stop roundtrips preserve their
+different recovery semantics. This reduces a stale-configuration window; it
+is not an atomic compare-and-swap against other Windows administrators.
+
+After individual service/task operations, read back that exact identity and
+replace its row while retaining previously loaded pages and the continuation
+cursor. Update selection/startup mode from the actual row. A failed/wrong-ID
+readback revokes stale actions instead of silently returning to the first page.
+Cancelled page readers cannot publish late results as fresh.
+
+Restore enablement now uses the executor's exact receipt/configuration/definition,
+privilege and expected post-state checks. Recovery catalogs use the strict full
+recovery journal reader; incomplete/corrupt history never grants a fallback.
+Ordinary task writes use the same journaled executor in production and fixtures.
+Pre-write rejection is Failed; an uncertain started/committed operation remains
+RecoveryRequired. Helper cancellation/rejection identifies the correct action,
+and an error after COMMIT is never mislabeled as a harmless cancelled UAC.
+Typed receipts reject missing metadata; invalid task cursors are rejected before
+opening Scheduler. Existing helper peer/installed-file/ACL/path/readback/exit
+checks and native declarations are retained.
+
+Focused evidence:43/43 tests passed,0 failed/skipped; build0 warnings/errors.
+Full ReleaseReview gate passed1685/1685 tests,0 failed/skipped,21 website checks and27 packaging checks; evidence in artifacts/services-tasks-backend-20261210.
+Initial analyzer/test expectation failures remain preserved there. No services
+or tasks were created, registered, started, stopped or reconfigured on Windows.
+
+Supported production paths remain selected eligible third-party service
+Automatic/Manual/Disabled, Start/Stop, task Enabled toggle, journaled restore and
+explicit user-curated service profiles. Delayed-auto configuration, protected
+Windows/security/driver/shared-process services and unsupported task identities
+retain the documented boundaries. Task Run/Delete/Register/XML/ACL edits are
+not implemented; no broad automatic disable list or performance claim is made.
+Actual execution of the revised installed helper/UAC paths remains unqualified
+under this turn's no-Windows-mutation restriction. Do not call the whole tab
+100% runtime-accepted based on supplied fixtures.
+
+## Approved refined Services & Tasks UI · 10/12/2026
+
+Owner selected the existing left-list/right-detail layout, refined styling and
+clear local-advice colors, responsive sizing and smooth large inventories. This
+turn changes source/UI and supplied fixtures only: no Computer Use, real SCM/task
+configuration, actual Windows settings, AI/network or native binding changes.
+Installed rc.30 remains unchanged; no local app update/activation was requested.
+
+Implemented both service/task table toolbars with180ms search binding delay,
+existing local filters, icon refresh and continuation. System identity sits below
+the display name; publisher/mode columns adapt to available width. Advice uses
+explicit labels plus vivid blue/amber/rose/purple/slate with a reason tooltip, not color
+alone or an automatic apply entitlement. Selected detail and row advice use the
+same local needs setting. Removed oversized decorative icon, redundant action
+badge and repeated policy messages; commands stay guarded and are not replaced
+by Windows Settings/Services/Scheduler navigation.
+
+Table keeps row+column virtualization, recycling and finite scroll viewports.
+Wide frames retain the resizable side pane; narrow frames stack it below. At the
+shortest frame, the detail becomes a title/action strip; startup-mode selection
+opens an in-app popup and still uses the original preview/confirmation executor.
+Both root/table size notifications update columns, including divider changes.
+Status text does not wrap into the bottom action row. Popup sizes are bounded by
+the view; help/advanced details remain expandable. Unknown/protected targets stay
+blocked by existing models/executors; presentation never grants authority.
+
+Owned supplied fixtures exercise10000 services and10000 tasks at425x317,680x480,
+1100x700,1440x900. Tests require at least one complete data row, fewer than100
+realized row containers, list/detail non-overlap, action bounds inside each frame,
+filter results and guarded local advice. Off-screen WPF PNGs are preserved under
+artifacts/services-ui-refined-20261210/render-*; large/small/service/task renders
+were inspected without computer use. Initial layout test passed weak geometry
+but render exposed a starved list; strengthened full-row check failed and is
+preserved. Final compact strip fixes this rather than relaxing the assertion.
+Final focused35/35 passed with the actual automatic root/table resize events; no manual layout-helper call in the test. Final exact-source Safe ReleaseReview PASSED1677/1677, zero failed/skipped, build0 warnings/errors,21website and27packaging checks. Fresh full-final.trx/full-final-gate.log and focused-color-final.trx are preserved.
+No interactive/multi-monitor/all-DPI or actual
+UAC/service/task mutation qualification is inferred from off-screen rendering.
+
+UI structure can be considered settled after the exact-source final gate, so
+further work can focus on backend breadth and actual installed helper qualification.
+This is not a100-percent tab/backend/Revo-style or universal safe-disable claim;
+Gemini remains deferred and delayed-start configuration has its documented guard.
+
+## Services & Tasks backend upgrade; UI proposal pending · 10/12/2026
+
+Owner scope: implement the seven audit groups in code/supplied fixtures, local
+recommendations first, Gemini later, and obtain UI approval before changing the
+product layout. No Computer Use, actual SCM/task/Windows writes, app installation,
+new native import, network request or real-item trial in this turn. Installed
+rc.30/source27bb0ff remains unchanged; these backend changes are not installed yet.
+
+Implemented resumable local service/task inventory with explicit gaps, deduplicated
+page merges and fresh-state revocation on failed reads. Per-batch service1500/task1000
+and8s cooperative budgets stay; Task folder fanout now resumes before overflowing
+its32-frame/131072-character cursor rather than dropping folders. Task depth guard
+is64 with explicit deeper-branch gap, not an unlimited/atomic snapshot guarantee.
+Windows native/COM calls remain synchronous;8s is not a hard kernel-call deadline.
+Valid service names now include spaces/Unicode while rejecting separators/control
+characters. Profile preview reads the selected names/direct dependents rather than
+assuming they occur in the first inventory page. Unsaved profile drafts survive
+refresh, and filters/search clear hidden selection without changing Windows.
+
+Configure-only service matching/readback no longer requires an unchanged runtime
+Running/Stopped state. Exact startup configuration/fingerprint still must match;
+Start/Stop still checks exact state/dependency order and never cascades or kills.
+Delayed services now permit supported runtime control; changing their delayed
+startup configuration remains explicitly unsupported pending a matching restore
+path. Selecting a service starts the mode selector at the actual current mode.
+
+Existing authenticated service helper now accepts exactly one typed service OR
+administrative task receipt, same-account/installed hash/pipe peer/COMMIT/exit and
+independent readback. Third-party current-user HighestAvailable and SYSTEM
+ServiceAccount task eligibility is explicit; other accounts, Microsoft/security,
+unknown actions/metadata remain protected. Administrative tasks require trusted
+owner/DACL and protected non-reparse executable ancestors. The only task write is
+Enabled; no task Run/Stop/Register/Delete, XML, trigger, principal or ACL mutation.
+Ordinary tasks retain their original role. No new native declaration or broker
+mode is introduced. New helper runtime is CODE + supplied-fixture verified only,
+not actual UAC/high-task qualification on this installed build.
+
+Local advice separates ability from recommendation, with a reason/risk/color and
+no performance score/FPS/CPU saving promise. Default is keep/unknown; dependency,
+trigger and incomplete sources explain why. A small reviewed conditional catalog
+only offers Manual for GoogleUpdater/MozillaMaintenance when the operator explicitly
+chooses manual application updates, preserving security-update impact warnings.
+Metadata is labelled not signature-verified. This is not a broad safe-disable list
+or cryptographic publisher verification. Gemini is not connected to this module.
+
+UI appearance XAML remains unchanged. Only code-behind failed-load retry logic is
+corrected. A separate two-layout interactive proposal awaits owner selection:
+list/detail or detail inside selected row, colored advice + clear scope, adaptive
+layout and local preview/confirmation illustration. New continuation/filter/advice
+properties await approved UI wiring; do not report every new control as delivered.
+
+Focused33/33 passes, zero skipped, final Release build0 warnings/errors. Tests use
+owned filesystem/journal data and fake Scheduler objects/booleans only, covering
+12-level traversal,45 child folders, continuation without duplicates, stale-action
+refusal, configuration/runtime separation, typed helper-scope refusal, task DACL
+and exact-definition/race/readback rules. Original build/test/DPAPI-context and
+label/selection failures are preserved under artifacts/services-tasks-audit-20261210.
+Final Safe ReleaseReview PASSED1675/1675, zero failed/skipped; build0 warnings/errors;21website and27packaging checks passed. Exact evidence: full-final.trx and full-final-gate.log. UI approval/wiring and real administrative task qualification remain open, not tab-wide100-percent acceptance.
+
+## Deep-directory recovery fix qualified on installed rc.30 · 10/12/2026
+
+F1 is fixed and the scoped installed qualification PASSED. Installed version is
+1.0.1-rc.30/source27bb0fff9e20e1c40cb69068eb2ad51f7cc78178, UI DLL SHA256
+531E31AC7994A576FBD612C2E63E171B2B78590B0D97185D55789DDD8CB7858E.
+The protected package manifest and every installed file hash were independently
+verified. The UI layout and production recovery logic are unchanged from the
+1663/1663 full Safe ReleaseReview gate; the final fixture-only bootstrap/exit
+adjustment rebuilt0 warnings/errors, passed79 relevant tests and source/tooling
+checks. Original failed tooling/bootstrap attempts are preserved, not relabelled.
+
+The actual installed preview/batch/ordinary-admin recovery ran against fixed fresh
+GUID6d62d67f2a9b4dd186157243c33cbb39 only: two10-level trees, two selected payloads,
+two retained controls. Old embedded mapping would have required3444 characters
+(exceeds3000). Exactly2 files and20 empty directories were removed after backup;
+22 receipts restored parent-before-child with exact ACL readback and matching
+payload/control hashes. Both scope roots stayed. No pending receipt for this trial.
+Independent post-exit readback found exactly10 restored directories/two files per
+root, correct contents, own registration absent and zero installed processes.
+Held trial process8712 exited0 normally; no forced termination or Live activation.
+
+UI now starts the app list at the top, with the single local recovery action in
+the search toolbar, smaller wizard gaps and compact selected-app details. Rendered
+425/680/1100 widths were inspected; no claim of interactive/all-DPI qualification.
+
+Evidence: artifacts/uninstaller-deep-map-fix-20261210/fixture-correction/
+qualification.json, installed-trial-result.json, installed-trial-exit.json,
+focused-temp-root.trx and original full-final.trx in the parent artifact folder.
+No real application/data was removed, no existing directory ACL repaired, no
+Windows setting changed. Only fixed own fixture registration/trees and the
+hash-verified local app installation were touched; backups and failed trials stay.
+
+Recommendation: close this supported-v1 recovery/UI repair and continue to the next
+module. Do not call it100-percent/all-app/Revo parity: actual signed Store removal
+remains explicitly owner-deferred. Some preserved synthetic AppData roots were
+refused by the unchanged no-reparse guard; no bypass or compatibility guarantee
+was inferred. Read-only comparison on rc.30 opened both previous owned MSI AppData
+roots and current deep Temp/ProgramData roots; this is not a blanket AppData block.
+
+## Deep directory mapping quota fix and compact uninstaller UI · 10/12/2026
+
+F1 implementation: new version2 mapping stores receipt ID, SHA256 of the complete
+verified receipt evidence, and the bounded new directory identity. It no longer
+embeds the full original receipt. Admission validates worst-case mapping size
+before deletion; restore checks the exact prospective parent-prefix size before
+creating a directory. Existing3000-character journal limit,2800-character receipt
+limit,1900-character identity limit, private history/ACL/handle/backup guards stay.
+Legacy full-receipt maps remain readable. Unknown schema, wrong receipt ID/hash or
+malformed mapping is rejected as an IOException before a file destination is
+created; no unrelated current state is adopted.
+
+New fixtures cover accepted old receipt/oversized old map versus bounded compact
+map, actual10-level directory/file cleanup and restoration, legacy map readback,
+wrong ID/hash and malformed schema refusal. Focused136/136 passed after updating
+the UI label expectation; the initial label failure is preserved. Final complete
+ReleaseReview passed1663/1663, zero failed/skipped, build0 warnings/errors,
+21website and27packaging checks. Rendered425/680/1100 widths checked; compact
+selected name remains visible and the top list has no reserved blank row.
+Installed trial results follow under artifacts/uninstaller-deep-map-fix-20261210.
+
+UI only: remove the standalone top recovery row, place its action in the search
+bar, reduce wizard padding/header gaps and hide empty launch text. Compact selected
+app details omit the large decorative icon/hint so the selected name remains visible.
+Lists/trees keep the available space, paging and existing operations; no new user
+feature, dependency or native import is introduced.
+
+Installed fixture mode is fixed to GUID f2c9f167034c48fa9cafcf6687d0b438, two private
+roots and two10-level trees, two selected file payloads and two retained controls.
+It captures an exact fresh owned HKCU registration then removes only that fixture
+key after baseline capture; no vendor/real application uninstaller or Live runs.
+The mode calls the real installed preview/batch/ordinary-admin recovery executors.
+Registry/source scope is explicitly hash-pinned; no arbitrary path/command input.
+Store actual servicing remains owner-deferred; no100-percent/all-app guarantee or
+full Revo parity is implied by source or fixture verification.
+
+
+Installed rc.29 initial trial did NOT pass: its new ordinary fixture root was
+rejected by RecoveryDirectory/TargetUnavailable before any deletion or registration.
+Raw result is retained. Corrected only the fixture bootstrap to the existing
+private DirectoryInfo.Create(acl) pattern and own Temp root (like existing tests), leaving all
+production recovery guards untouched. A fresh fixed GUID6d62d67f2a9b4dd186157243c33cbb39
+keeps the failed fixture/output separate; failed trial now also exits7.
+Final corrected installed trial results remain pending; do not close yet.
+
+## Final uninstaller review — additional recovery limit found · 10/12/2026
+
+Conclusion supersedes the earlier supported-scope closeout recommendation: do not
+close yet until F1 is corrected and requalified. Installed rc.28/source3e84666 DLL
+hash still matches the qualified artifact. Fresh focused130/130 passed, zero skipped;
+prior full1657/1657 and owned installed MSI/2-file/4-directory recovery remain valid
+finite evidence, not coverage of every deeper directory shape. Current WPF fixture
+renders and bounds were reviewed; no computer use or new real uninstall occurred.
+
+F1/P1: Validate admits a directory receipt up to2800 serialized evidence characters,
+but RestoreDirectory embeds that whole receipt plus a new full directory identity
+in a journal entry limited to3000. An accepted receipt can therefore create its
+new recovery directory and then fail to publish the mapping. The new directory is
+retained; no overwrite/adoption is allowed, so later child/file recovery is blocked.
+Supplied identity metadata against installed DLL reproduced accepted2351-character
+receipt /3129-character mapping /JournalEntryLimit at depth9. This is a bounded
+serialization proof, not a new native deep-directory deletion or real-data effect.
+Earlier native-directory probe attempts failed opening their fresh fixture roots;
+those logs are preserved and not counted as an effect/roundtrip reproduction.
+
+Fix next: verify complete restore-mapping representability before any deletion,
+use a compact/versioned exact-receipt-bound mapping if needed, retain existing
+journal/identity/ACL guards and add deep parent/child/file roundtrip regressions.
+Then requalify the installed build before final closure. Evidence:
+artifacts/uninstaller-final-review-20261210/audit.json and map-quota-probe-4.log.
+
+Store actual removal remains explicitly deferred by owner. UI/UX useful refinements
+include batch restore for many receipts and clearer compact-frame full-path access;
+they do not justify broad guessed ownership, removing guards or claiming all-app
+Revo parity. Current iteration changed audit/docs only, not product source or install.
+
+## Installed rc.28 owned qualification — supported uninstall scope verified · 10/12/2026
+
+Installed1.0.1-rc.28 from source3e846666cc283ffc7b6f86fc793bc36754995817,
+DLL SHA256 A9063EDD577DB685901AE452C989D1B0DE02B977CE080FD60A779908E4173423.
+All10 replacement entries independently match the reviewed update plan. The owner
+confirmed the fresh owned MSI removal dialog. Production launch removed only MSI
+{91AC3065-A15C-4CA8-B030-12AE3208B344}; all four uninstall Registry views and its
+installed payload were independently checked absent after the trial.
+
+The installed model preview and batch executor deleted exactly2 selected owned
+files and4 empty ancestor directories. Both unselected controls stayed intact.
+All6 file/directory receipts restored parent-before-child using ordinary and
+administrative production helpers; file hashes match originals, captured directory
+owner/DACL/control flags read back exactly before mapping, and no pending receipt
+for the fresh fixture remained. Independent post-run content/hash checks confirm
+both restored payloads and controls.0 installed processes remain; no process was
+killed. No Live/hardware measurement, real app removal, real-data deletion, existing
+object ACL repair or Windows setting change was performed. No computer use needed.
+
+Final source gate1657/1657 passed, zero failed/skipped, build0warnings/0errors,
+21 website assets and27 packaging checks. Source import review/owner approval,
+failed initial test setup, full TRX, MSI logs, installed update/rollback backup and
+actual result are preserved under artifacts/uninstaller-new-directory-acl-20261210.
+
+Ready to close the supported Win32/MSI selected-residue workflow (including empty
+selected-file ancestors, scoped Registry values, backups and conditional restore).
+This is not a claim of all-app/Revo parity or complete removal of every residue:
+Store actual removal remains explicitly deferred until a trusted signed owned
+package is available; no install tracing/general COM/service/task residue deletion,
+no inferred cleanup of empty siblings without selected baseline-backed files, no
+app reinstall/absolute rollback guarantee. Wider product/HR12/release gates remain
+separate. Earlier failed fixture receipts/partial directories are retained unchanged,
+not silently repaired or deleted. No merge, push or release acceptance is implied.
+
+## Owner-approved new-directory ACL recovery · 10/12/2026
+
+Owner explicitly approved the previously recorded SetSecurityInfo proposal only for
+new restoration directories, never existing-object ACL repair. CleanerFileAccess
+now requests WRITE_DAC only on the exclusive FILE_CREATE handle; a name collision
+fails before any ACL call. One private System32 advapi32 import uses SE_FILE_OBJECT,
+DACL_SECURITY_INFORMATION and the captured protected/unprotected flag, with bounded
+captured DACL and null owner/group/SACL pointers. No privilege adjustment, new
+external dependency, pathname ACL fallback or relaxed equality check was added.
+Owner and every ACE/control flag must read back exactly before a restore mapping
+is published. Existing directories and their parents are not security targets.
+
+New owned regression reproduces DACL_AUTO_INHERITED, verifies exact recovery,
+unchanged parent security and occupied-directory refusal/content preservation.
+Focused3/3 passed; initial fixture setup mistakenly requested SACL persistence and
+was corrected to Access-only, with failed evidence retained. Cleaner import shape
+is now6 private fixed-System32 imports; source pins were reviewed deliberately.
+
+Final ReleaseReview passed1657/1657, zero failed/skipped; build zero warnings/errors,21 website assets and27 packaging regressions. Installed runtime qualification follows separately.
+
+Fresh installed qualification uses a new isolated MSI GUID and fixture roots
+(d0df68451bfb4c52b23cc4e885f4d31e), preserving the old partial recovery and receipts.
+Store removal remains explicitly deferred by the owner. Full gate/installed rc.28
+results will be recorded in artifacts/uninstaller-new-directory-acl-20261210;
+prepared/source-only evidence is not a runtime recovery PASS or full Revo parity.
+
+## Installed rc.27 qualification — blocked at inherited directory recovery · 09/12/2026
+
+Actual installed source0fee7343ddbd8200c9e27f8141ebc94e34a1114a,
+DLL SHA256 AAC5492B40E9C43865E7A56FCC257B64BCEA0D30BD9F6E5FA635CF8BA98DD4A6.
+The owner confirmed the owned MSI dialog again. Production launch verified exact
+MSI registration/payload absence; the actual batch deleted exactly2 owned files
+and4 empty ancestor directories. Both unselected control hashes remain unchanged.
+No real application/user data or Windows settings were changed by the trial.
+
+Administrative directory recovery progressed; ordinary inherited-directory recovery
+stopped at DirectoryRecoverySecurityChanged. Read-only comparison shows identical
+owner and every ACE/access/inheritance flag, but missing DACL_AUTO_INHERITED on the
+newly created directory. The marker is meaningful for automatic propagation, so do
+not simply ignore the mismatch. A bounded owned scratch probe confirmed that
+requesting AUTO_INHERIT_REQ at NtCreateFile creation does not restore that marker.
+The probe was removed by exact held empty-directory deletion; existing ACLs stayed.
+
+The two encrypted file backups and directory receipts remain intact. A partial
+new ordinary fixture directory is retained, never adopted or overwritten. General
+empty-directory recovery is NOT qualified; do not close the tab/branch on this
+candidate. Full source automated gate1656/1656 is separate from this failed runtime.
+
+A concrete proposal for one System32 SetSecurityInfo import, restricted to the
+exclusive handle of a newly created restoration directory with captured DACL and
+exact readback, awaits owner decision. No new import or existing-object ACL repair
+has been implemented/run. Evidence/proposal and failed trial are preserved under
+artifacts/uninstaller-folders-preview-fix-20261209. Store removal remains deferred
+by the owner because a trusted signed owned package is unavailable. No computer
+use, force kill, merge, push or release occurred.
+
+## Installed preview admission correction · 09/12/2026
+
+The rc.26 installed owned MSI trial verified the interactive Windows Installer
+command, exact registration absence and MSI payload removal. It then stopped at
+batch preview without deleting residues. Read-only diagnosis against the installed
+DLL admitted both exact fixture files, all6 directory candidates, recovery catalog
+and capacity separately, reproducing the failure only through the real model.
+The model kept its exclusive baseline lookup alive while directory preview tried
+to open a second lookup. Its validation lease is now disposed before that pass.
+
+The administrative request authorization record is also closed before entering
+the helper, so strict recovery catalog validation never encounters that caller's
+live exclusive writer. Consent completion describes authorization only; helper
+results are recorded independently after peer/digest/exit verification. No active
+journal is silently ignored and no history-integrity guard is weakened.
+
+Final correction gate passed1656/1656, zero failed/skipped; build zero warnings/errors,21 website assets and27 packaging checks passed.
+
+Two new owned regressions passed2/2: the actual model batch preview with encrypted
+before/after indexes and explicit private fixture roots; and complete recovery
+catalog validation immediately after durable administrative consent/result logs.
+The final full gate and rc.27 installed requalification are recorded under
+artifacts/uninstaller-folders-preview-fix-20261209. rc.26 failed trial evidence is
+preserved under artifacts/uninstaller-folders-installed-20261209; it is not a pass
+for residue deletion/recovery. Store runtime removal remains owner-deferred.
+
+## Empty residue directory recovery — increment 3 · 09/12/2026
+
+Source now previews the ancestors of explicitly selected, baseline-matched files,
+including the exact application/data scope root. It captures held directory IDs,
+owner/DACL and parent identities. Only unchanged, supported local NTFS directories
+may be marked for nonrecursive deletion; the filesystem refuses nonempty folders.
+Alternate streams, reparse points, changed IDs, global Temp and shared/security
+branches remain protected. Unselected empty siblings are never adopted.
+
+The confirmation lists directory count/paths before effects. Work proceeds deepest
+first in <=40-directory batches, with separate ordinary/admin admission and existing
+private journal limits. Version3 directory receipts are distinct from file backups;
+older file receipt serialization remains unchanged. Recovery creates a new exact
+child under held, verified ancestors with its captured owner/DACL, never overwrites
+an existing node, and records the new directory identity. File restore accepts a
+changed parent only through that exact verified directory-recovery mapping. Restore
+parents before children/files; this does not reinstall the application or preserve
+every NTFS metadata feature. Failures retain receipts/partial evidence.
+
+The installed-product trial is fixed to one owned MSI GUID and two exact fixture
+roots with known content/control hashes. It uses the real launch/analysis/batch,
+privilege broker and recovery executors, never a general trial command. No Live or
+hardware collector is started. Store runtime qualification is explicitly deferred
+by the owner because no already trusted signed test package is available; do not
+change developer/security policy or trust certificates to bypass that requirement.
+
+Source verification: final ReleaseReview passed1654/1654, zero failed/skipped,
+zero build warnings/errors,21 website assets and27 packaging checks. Six added
+cases cover nested/root directory recovery, occupied/changed/nonempty/cancelled
+targets, ADS refusal, shared-scope exclusion and42 directories across two bounded
+journals. The initial gate preserved two worker lifecycle timing failures; those
+actual-subprocess cases now run nonparallel with unchanged deadlines/assertions.
+An additional failed guard fixture used the repo-owned Temp path (correctly
+protected); its positive supplied path was corrected and all evidence preserved.
+This is not installed-runtime proof; the owned MSI/admin trial follows separately.
+
+Qualification is in progress; final results and installed source identity belong in
+artifacts/uninstaller-folders-installed-20261209. Do not close the tab on prepared
+trial code or supplied fixtures alone. Directories with no selected baseline-backed
+file ancestry are not inferred as application-owned; broad install tracing, COM,
+service/task residue deletion and all-app Revo parity remain outside this scope.
+
+## Uninstaller discovery and navigation — increment 2 · 09/12/2026
+
+Read-only Registry discovery now retains its queue between short pages, uses all
+8 levels already allowed by policy and reports progress/incomplete coverage.
+Production bounds remain explicit:448 candidates plus gaps,100000 visited keys or
+30 seconds between pages. Protected branches remain excluded. Cleanup reobserves
+the exact baseline leaf, never adopts newly discovered targets.
+
+Post-uninstall files now support whole-index search, eligible/protected/selected
+filters, cached ordinal paging and page jump; only100 rows populate each page.
+Cancelled/superseded queries cannot publish stale results. Select All and branch
+selection intersect the active filter across all matching pages. Hidden earlier
+selections remain selected and are disclosed before cleanup; Clear clears all.
+Tree collapse/focus and same-page scroll survive selection refresh. Compact frames
+use a filter popup and preserve the tree/actions.
+
+Focused121/121 passed, zero skipped. Fixtures cover8321 supplied Registry nodes /
+8192 candidates (queue mechanics, not a wider production cap), exact owned-HKCU
+reobservation,5002 encrypted file rows,251-row query/page/tree state and WPF frames.
+Full-gate results are recorded in artifacts/uninstaller-discovery-query-20261209.
+No computer use, real app uninstall, user-data cleanup, Windows setting change,
+installer update, push or release. Installed product remains rc.25.
+
+Final ReleaseReview recheck passed1648/1648, zero failed/skipped; build zero
+warnings/errors,21 website assets and27 packaging regressions passed. Initial
+full execution had two known worker lifecycle timing failures (1646/1648); both
+passed isolated2/2, then the unchanged full gate passed. Failed/recheck evidence
+is preserved. ExplicitOwnedInactivePlanRoundtrip remains outside Safe scope.
+
+U4 is improved within bounded supported Registry discovery; U6 navigation is
+implemented. U5 broader ownership/empty-folder cleanup and U7 fresh installed
+MSI/Store/admin trials remain open. Not ready for Revo-equivalent closure.
+
+## Uninstaller recovery corrections — increment 1 · 09/12/2026
+
+Owner authorized incremental remediation of the deep closeout audit. U1-U3 are
+corrected in source: a dedicated verified recovery reader retains receipt states
+instead of all per-file effect rows, preserving whole-chain validation, private
+roots,1000-file/32MiB journal bounds and the generic8192-record checkpoint limit.
+Recovery catalogs have a separate32768-row ceiling and reject incomplete/corrupt
+chains instead of returning a partial catalog. File restore markers use the same
+complete reader. Registry recovery now loads independently of the100-row display
+History; unreadable catalogs show an error rather than no-backups success.
+
+Administrative batch results preserve preview skips and reasons. The coordinator
+stops on Cancelled/Blocked or inconsistent totals. Full-selection backup capacity
+is checked before confirmation and repeated before each execution chunk; existing
+per-file backup verification,4GiB quota,256MiB reserve and conditional restore stay.
+A read-only post-clean rescan preserves actual effect outcomes separately and never
+automatically selects/deletes newly eligible residue. Initial inventory loading no
+longer presents an empty-match message. No new imports, dependency or source file.
+
+Focused95/95 passed, including2800 distinct recovery receipts across8540 journal
+records, generic reader refusal at its old bound, corruption refusal, a Registry
+receipt older than105 unrelated entries, restore exclusion, quota admission,
+administrative skip accounting and stopped multi-chunk execution. Existing owned
+81/241-file deletion/content-restore cases passed again. This is not2800 actual
+file deletions. Full ReleaseReview recheck passed1643/1643, zero failed/skipped,
+build zero warnings/errors,21 website assets and27 packaging regressions. Initial
+full gate had the same two pre-existing worker lifecycle failures; both passed
+isolated2/2, then the unchanged complete gate passed. Preserve all failed/recheck
+receipts. The real Power Plan mutation case is explicitly outside Safe scope.
+
+No computer use, real app uninstall, real-data cleanup, Windows setting change,
+installer update, push or release in this increment. Installed product remains
+rc.25; source fixes are not claimed as installed-runtime qualification. Evidence:
+artifacts/uninstaller-recovery-fixes-20261209. U4 resumable/deeper Registry discovery,
+U5 broader ownership evidence/empty-folder cleanup, U6 residue search/filter and
+persistent tree navigation, U7 fresh installed MSI/Store/admin trials remain open.
+Do not close the branch or claim Revo-equivalent completeness yet.
+
+## Uninstaller deep closeout audit · 09/12/2026
+
+Conclusion: NOT ready to close against the requested Revo-like thorough-cleanup
+objective. Product rc.25 remains source 3c6297273ef678ee9bac31430bc5bb8e0c3dd146;
+this pass audits rather than changes the cleanup engine. Fresh full Safe execution
+passed 1638/1638, zero failed/skipped, after an initial restricted-context run was
+interrupted for denied fixture Registry/DPAPI access. That failed log is preserved.
+The explicit real Power Plan mutation case is outside this safe scope, not silently
+skipped. Doctor and reviewed 466-source/native preflight passed.
+
+Blocking recovery findings: (U1) owned 69-journal/8349-record metadata probe
+reproduced JournalRecordReadQuota at8192; bulk payload capacity16384 therefore does
+not imply complete recovery enumeration. Probe fixtures were removed; no app file
+was deleted. (U2) Registry recoveries derive from the truncated100-row display
+History, so older pending receipts disappear from the UI. Both need dedicated,
+complete verified recovery enumeration, separate from recent history.
+
+Other source findings: (U3) administrative execution drops preview-skipped rows
+from returned totals; batch orchestration ignores Cancelled/Blocked terminal states
+unless failure/journal rejection is also reported. (U4) Registry scan is globally
+6000keys/3s/200candidates, depth4, no continuation, path-valued supported leaves only.
+(U5) selected app data roots remain explicit; empty directories/Registry parent keys
+are retained, no general ownership trace discovery, and no final automatic read-only
+rescan after file cleanup to offer newly eligible Registry residues. These are real
+differences from the requested product objective, not proof of complete cleanup.
+
+(U6) UI inventory briefly reports no matches while still loading; residue navigation
+is100files/page with no search/filter/jump and re-creates expanded folder nodes;
+fixed-width popup/coverage text and older folders-view-only wording need alignment.
+Installed read-only trial resumed5010files/51pages with87Registry coverage gaps;
+single-file selection survived moving to page2, then all were deselected. Live paused.
+(U7) no fresh installed MSI/Store uninstall or elevated file cleanup was performed;
+safe fixtures are not evidence for these host paths. No real application uninstalled,
+real user data cleaned, Windows setting changed, push, merge or release.
+
+Evidence and prioritized recommendations: artifacts/uninstaller-closeout-audit-20261209/audit.json,
+full-safe-account.trx, journal-scale-probe.json. Fix U1-U3 before closing current v1;
+resolve the agreed ownership/coverage/final-verification scope before claiming
+Revo-like thoroughness. Preserve protections rather than broad delete-by-name rules.
+
+## Revo-style residue workspace · 09/12/2026
+
+Owner approved the five UI fixes and folder/key selection flow from supplied Revo
+screenshots. Implemented an in-app post-uninstall workspace: preserved vendor
+outcome, explicit scan, Registry tree then paged file/folder tree, selected path,
+Select All/Deselect All, grouped selection, separate confirmation and actual-result
+screen. Small frames retain at least 50px of tree area. Vector file/folder icons
+avoid missing symbol fonts. Expiry is refreshed each second, disables admission,
+and provides Quet lai feedback in workspace and confirmation. No Revo code,
+binary, SDK, new dependency or native binding was added.
+
+Global file selection uses a bitset plus immutable selected ordinal snapshots over
+the authenticated disk index; it does not materialize every row into the WPF tree.
+The tree realizes <=100 files/page, grouped into folder paths; branch selection
+applies to all eligible descendants in the observed index, not just the page.
+Execution keeps existing <=40-file journal/held-file/backup batches, rechecks source
+absence/exclusivity between batches, binds every target back to selected metadata,
+and stops on cancellation, missing backup or uncertain result. Store namespace
+backup capacity is now 16,384 entries; existing 4GiB byte quota/256MiB free reserve,
+no permanent-delete fallback and conditional recovery remain. Private app binaries
+can be selected after verified uninstall/before-after evidence, without weakening
+system/driver/secret/reparse/shared-root protections. Selecting folders selects
+eligible files within them: empty directories and Registry parent keys are retained.
+
+Registry Select All/branch selection still targets exact eligible values; each is
+freshly checked, backed up and checkpointed, with verified same-key transitions.
+AppData/ProgramData exact-name candidates are offered before uninstall and require
+explicit owner selection; matching names alone never grant cleanup authority.
+Previously selected data scopes are scanned alongside InstallLocation. This is not
+universal trace discovery, all-user Store removal or a guarantee of Revo parity.
+Windows-managed Store package files remain under Appx control, never raw cleanup.
+
+Initial focused suite: 80/80 passed, including real owned 81- and 241-file cleanup
+in bounded batches, original-content restoration, protected control preservation,
+5002-file global selection, cancellation and UI rendering at425/680/1100 widths.
+Final backend/UI source passed 1638/1638 Safe cases, zero failed/skipped, with
+build zero warnings/errors, 466-source/native preflight and website/packaging gates.
+The first full run had two existing worker lifecycle timing failures; the same two
+passed isolated (2/2) and the complete unchanged suite passed on recheck. Failed
+and recheck receipts are retained, not suppressed. Installed rc.25 from source
+3c6297273ef678ee9bac31430bc5bb8e0c3dd146; all 520 manifest files match. Installed
+UI resumed the existing Owned Trial checkpoint and scanned 5,010 files. Empty
+Registry coverage was explicit; Select All selected 5,009 eligible files across
+51 pages. The 12.1MiB confirmation was opened then cancelled; all were deselected.
+Independent readback retained 5,010 files and the original 76B owned-residue.dat
+(SHA256 9218FDDA571D42E717DDA8E21E2AFF21564BB68480FD3DE027B7BD0564B01E92).
+No new vendor uninstall or UI cleanup was executed in this installed pass. Support
+prompts belonged to earlier versions (through rc.16), not new rc.25 faults. App
+left open on the trial residue tree with Live paused. Evidence:
+artifacts/uninstaller-revo-workspace-20261209. No real application
+uninstalled or Windows setting changed. Local feature checkpoint; no push/tag/release.
+
+## Full Win32 residue evidence · 08/12/2026
+
+Owner authorizes backend full-file evidence, private fixtures only; no UI redesign,
+real application uninstallation, user-data deletion, Windows changes or deployment.
+Replaced the largest4,096 Win32 sample with an encrypted disk-backed complete observed
+file inventory before and after uninstall. Existing scanner streams every file into
+AES-GCM authenticated metadata rows; fixed on-disk hash chains/ordinal offsets keep
+path inventories out of RAM. Raw UTF-16 name units preserved. Private held-relative
+CreateNew NTFS metadata uses existing Cleaner APIs and current-user/SYSTEM/Admin ACLs;
+no native declarations/dependencies added, old permissions never repaired. Checkpoint
+v2 binds index IDs, key, counts, source coverage and both digests inside existing DPAPI
+journal. Restart verifies the newest complete index; missing/corrupt evidence rejects,
+never silently falls back. Legacy v1 sampled checkpoints remain readable and labelled.
+Scans continue traversal across cooperative30min/10million-entry slices until complete
+or cancellation; disk quota512MiB/index,2GiB/store,4096 metadata-file store entries and
+64MiB initial/32MiB ongoing free reserve remain safety bounds, not a largest-file cut.
+Quota/write/cancel failures preserve uncommitted metadata and cannot seal as complete.
+Permission/link/offline/depth/path gaps are explicit partial coverage, never 'all clean'.
+Existing file safeguards/registry checks/40-file consent and backup budget unchanged.
+Selected administrator requests carry only matched selected facts, not a whole index.
+Existing grid consumes lazy IList with128-row cache and <=40 retained selections;
+initial view realization stays lazy and preserves existing WPF sorting/filter/group capabilities.
+Explicit WPF sorting can materialize its view; UI sorting optimization is outside this backend phase.
+Successful current-instance transient result indexes retire on replacement/close via exact held
+private leaves plus digest/default-stream checks; persisted baselines, failures, altered metadata
+and application files are retained. No layout/style
+changes. Existing status/coverage text now describes complete observed files accurately.
+Focused67 cases passed (final targeted slice), including5,002 real owned fixture files,
+smallest/zero-byte residue, restart, changed/new files, corruption/missing newest index,
+selection retention, unchanged WPF capabilities, quota/cancel, raw UTF-16 and exact transient
+retirement/corruption preservation. Final safe ReleaseReview1621/1621,0failed/0skipped;
+build0warnings/errors,3m7s tests;465-source preflight,42boundary+ordinary,8lifecycle,
+21website assets,27packaging passed. Installed rc.22 unchanged; no real application
+uninstallation, user-data deletion or Windows setting change. No universal Revo parity, atomic filesystem snapshot or '100% clean' claim.
+Evidence:artifacts/uninstaller-full-index-20261208-01/full-index-complete-focused.trx,
+full-index-final-safe-1621.trx and verification.json; prior gate evidence retained.
+
+## Current-user Store uninstaller implementation · 08/12/2026
+
+Owner selected Win32/MSI plus Microsoft Store, backend before UI; Revo's public
+manual is a workflow reference only. New Store adapter is CODE/FIXTURE, not a real
+host removal qualification: fixed protected System32 Windows PowerShell 5.1/Appx
+module; no profile, policy bypass, remote script or user-interpolated command.
+Bounded JSON stdin/stdout, nonce/SID, required metadata/flags, current standard user
+only; bundle preferred per family, exact full-name/version/flags rechecked inside
+the operation. Family identity survives updates. One fresh one-use confirmation;
+no all-user/provisioned removal, forced app shutdown, system/shared package removal,
+WindowsApps/Registry deletion, automatic retry/restart or application Undo promise.
+Inventory has a 30s whole exchange deadline and bounded drains. Only its exact held
+read-only child may be retired; servicing removal is never killed and is awaited.
+Unconfirmed cleanup retains ownership and blocks further exchanges. Existing private
+journal/checkpoint is reused. Store and Win32 source gaps stay distinct and do not
+masquerade as empty successful inventories or unnecessarily disable the other type.
+Store results distinguish verified current-user registration absence from external
+residue/other accounts; MSI 0/1602/1605/1618/1641/3010 interpretation is source-specific,
+never applied to arbitrary vendor EXE codes. No UI layout/style redesign.
+Focused 28 supplied cases passed, including real fixed PowerShell workflow against a
+process-local mock Appx module (the sole system-module import is replaced and asserted
+before running), no host Appx invocation/removal. Required source flags, ambiguity,
+protected/changed package, bundle selection, removal/no-change, Store/Win32 coverage
+isolation, preview timeout/process failure recovery and no raw package cleanup covered.
+Final safe ReleaseReview1610/1610,0failed/0skipped; build0warnings/errors,2m37s tests;
+463 source preflight,42 boundary+ordinary,8 lifecycle,21 website assets,27 packaging passed. Existing
+Win32 4,096-file sampled residue evidence remains a known gap; full persisted indexing
+is NOT implemented or claimed. Installed rc.22 unchanged; no real app removed, user
+data deleted, Windows setting changed, deployment, merge or publication.
+Evidence: artifacts/uninstaller-backend-v2-20261208-01/store-final-focused.trx and
+store-final-full-1610-pass.trx. Prior1608 evidence retained separately.
+
+## Uninstaller backend foundation and next scope · 08/12/2026
+
+Owner now prioritizes backend/business behavior before UI redesign and explicitly
+includes Win32/MSI plus Microsoft Store. Revo public workflow is a behavioral
+reference only; no proprietary code/assets. Store support and full residue indexing
+are pending implementation; the existing Win32 sample limits are not full coverage.
+Foundation fixes implemented: recheck close/benchmark admission before/after residue
+preview and after confirmation; apply the same interaction gate to restoration and
+Registry confirmations. Backup-list read errors now show unknown/unreadable status
+instead of implying no backups, including handled security errors; next refresh can
+recover. No layout/style redesign. Supplied seven-case regression passed; same-host
+safe ReleaseReview1588/1588,0failed/0skipped, build0warnings/errors,3m10s. New tests use
+supplied plans/effect callbacks, not real uninstall/deletion/Registry mutation.
+Installed rc.22 unchanged. Evidence:artifacts/uninstaller-backend-v2-20261208-01.
+
+
+## Live close lifecycle and WPF fixture closeout · 08/12/2026
+
+Resolved the prior combined-host failures. WPF fixture continuations now run on
+an explicitly pumped/restored dispatcher for Dashboard markup, decoded NVMe and
+the close-lifecycle fixture; assertions retained, no hang timeout increase. Live
+stop/admission is fenced before maintenance/optional drains can yield. Pending
+close pauses non-recording Live and its guard while preserving owned work/history;
+Keep open remains available. Wait preserves active recording/benchmark hardware
+streams; Stop-and-close requests a safe stop. Startup admission waits for the close
+decision; terminal close cancels/observes its guard and owned stop. Close is not
+misreported as Stop-button runtime qualification. Failed cleanup keeps UI ownership.
+
+Final safe ReleaseReview:1581/1581 passed,0failed/0skipped, compiler0warnings/errors,
+3m12s test duration. Same-host full run; not substituted by isolated groups. Includes
+new preparing-with-drain, preparing-while-waiting and benchmark/Keep-open cases.
+Prior1580/1580 broad pass and all earlier failed/interrupted evidence retained.
+Static lifecycle contract now checks the stop fence before cancellation invocation
+and maintenance drain. Website/packaging27/source461/boundary42/lifecycle8 checks
+passed (website asset inventory21). Real Power Plan mutation remains explicitly
+outside the safe gate, not silently skipped. No guard/import/dependency changes.
+
+Installed rc.22 local update completed: kernel exit0,10replacement hashes and
+all520package assets verified; rollback backup retained, no process killed.
+Version1.0.1-rc.22+9138ca4331a7951b3c4d4c01609fca83542f8a1d;
+UI SHA256 0232C0E46900614826D390F547D61229D56D1243D890381EF31F0887E98F1160.
+Collector/sensors/gaming relay unchanged and matched the candidate catalogs.
+Normal installed product launched for owner review; this is not a Computer Use,
+C: scan, real deletion, repair/tweak or native endurance qualification.
+No real user deletion or Windows setting changes. Evidence:
+artifacts/live-close-wpf-rc22-20261208-01, including full-1581-pass.trx,
+installer-kernel-exit.json and installed-verification.json.
+
+
+## Storage preview ownership, map navigation and delete outcome · 08/12/2026
+
+Implemented all three owner-requested Storage fixes. Preview/execute now own a
+separate operation flag; filters cannot replace their cancel source or busy task.
+Query controls are temporarily disabled during those operations, and setters plus
+the query entry point reject overlapping edits. Cancel still targets the preview.
+Map focus now locates the exact file's globally sorted page using bounded heaps,
+keeps filters/order, scrolls to its row without checking it for deletion, and
+supports Previous/Next after a jump. No whole-index path list or page-walking loop.
+After execution (including kept/error outcomes), visible checks, rows/map and focus
+are discarded; result details remain, stale view asks for rescan and another effect
+is blocked until a fresh scan. Recycle/permanent modes and kept/error state are
+explicit. Guards/deletion admission/native imports are unchanged.
+
+Final current-build focused45/45 passed, zero skips; owned fixtures cover preview
+cancel/filter overlap, four global sort orders and page boundaries, actual list
+focus, owned permanent folder deletion, changed-folder retention and rescan. The
+unselected sentinel is preserved. Doctor/build/repository/source/boundary/lifecycle,
+website and packaging checks passed; build0warnings/errors.
+
+WHOLE-BUILD CLOSEOUT IS NOT GREEN: first safe ReleaseReview run aborted after1150
+passes at DashboardHistoryTests.RealMetricCardTemplateKeepsQualityVisibleAndTechnicalDetailsCollapsed.
+Second aborted after1411passes/1failure: close-preparing expected0 provider calls,
+observed1, then inactivity at NvmeHealthTests.DecodedHealthRoundtripsExistingIpcAndReachesCompiledCardsAndRamHistory.
+Dashboard group18/18 and close/NVMe group22/22 pass in separate hosts. Combined-host
+instability/root cause remains unresolved; isolated passes do not erase either
+failure. No tests removed, skipped, weakened or timeouts raised. No third full retry.
+Evidence: artifacts/storage-closeout-fixes-20261208-01/REPORT.md and retained TRX/
+sequences. Earlier closeout audit finding is resolved by code/fixtures, not a claim
+of a clean whole-build gate. Installed rc.21 remains unchanged; no app launch,
+computer use, real user deletion, Windows setting/tweak or release in this turn.
+
+
+## Corrected cross-runspace close lifecycle · 07/12/2026
+
+Owner reports that a7092e4 still cannot close even with Stop selected. Its prior
+single-runspace fixtures and passing broad suite did not qualify the actual
+embedded close route. This entry supersedes that close qualification.
+
+Confirmed defect: upstream New-WinUtilSessionState exports the shared sync table
+and fixed variables into a separate STA UI runspace, not arbitrary main-runspace
+globals. Receive-NexalytCloseRequest therefore never saw the loader's global
+control pipe. Generation now stores that exact authenticated stream in sync
+before session-state construction; only the UI timer consumes it. Original
+upstream functions, operational controls and job shutdown semantics are retained.
+
+A pending approved close now bypasses MinimizeOnClose on its terminal retry.
+Explicit Exit intent survives the async wait and is cleared by Keep open.
+Per-pipe one-byte exchanges stay serialized until their own acknowledgement,
+even when the caller cancels its wait; a late reply cannot become the next Stop
+choice's acknowledgement. Failed channels are not reused. The caption identifies
+maintenance, measurements, sensors, recording or helper shutdown phases.
+No native binding, process-tree kill, Windows operation or guard bypass added.
+
+New regression fixtures execute the pinned upstream session-state builder and
+the real adapter inside a separate STA runspace in an owned normal-token child.
+They assert that the main-runspace global is absent from that UI, simulate work,
+run Wait and Stop, then assert child normal exit before the actual MainWindow
+Closed event with MinimizeOnClose enabled. Another real private-pipe fixture
+cancels Wait, receives its delayed reply, then confirms the following Stop reply.
+No upstream executor, visible window, UAC, collector or Windows change runs.
+Build03 has zero warnings/errors; regression02 passed 3/3 and focused03 passed
+23/23. Source/tooling/packaging checks pass. Actual interactive Nexalyt/UAC and
+Windows-mutating close behavior remain untested; fixtures are not proof for all
+Windows workloads. Review folder: artifacts/review/Nexalyt-Close-Fix-20261207.
+
+Final03 broad safe coverage passed in two fresh testhost processes: 18/18
+DashboardHistory cases plus 1511/1511 remaining cases (1529 total), no failed or
+skipped tests. Logs: artifacts/close-runspace-dashboard03.log and
+artifacts/close-runspace-remainder03.log. The delivered 13 output files match
+the tested build; Desktop DLL SHA256:
+A8D373038E38A92DF6D94F6F7B1BF769997717E727F6386A3DBA92FADD40BFF0.
+
+## Advanced navigation and close choices · 07/12/2026
+
+Advanced subnavigation now uses plain labels, muted selection and a thin active
+marker; all four destinations remain available. The previous close hang came
+from treating an idle embedded WinUtil session as maintenance work while never
+requesting its window to close.
+
+The existing private, current-user, child-PID-attested payload pipe now stays
+open for two fixed lifecycle bytes: close when idle, or explicitly stop work and
+close. No script, executable or arguments are accepted on this channel. Busy,
+unknown replies, disconnects and acknowledgement timeouts cannot authorize
+abandoning a child. Nexalyt still awaits its actual normal process exit.
+
+When work or unsaved recordings exist, a themed combo dialog defaults to Wait.
+Wait leaves scans/recordings running and closes after they finish. Stop and close
+cancels cancellable maintenance between steps and uses upstream WinUtil's own
+stop-queue/ForceClose workflow; its main thread owns worker-pool shutdown.
+Keep open cancels the pending wait. Already-applied changes are not rolled back.
+This is not an unconditional force-kill: servicing and installers that cannot
+stop must finish safely. The dialog states this limitation explicitly.
+
+Release build has zero warnings/errors. Focused final03: 20/20 passed, including
+unshown dialog selection, cancellation, real private-pipe harmless payloads,
+supplied idle/active/queued/refused close states, retained process ownership,
+full upstream parity and 336 presentation combinations. An initial offscreen
+fixture incorrectly assigned an unshown Window owner; it now builds an unowned
+dialog without displaying a real window. Repository/tooling/packaging checks
+pass. No computer use, actual UAC/WinUtil launch, Windows mutation, merge, push
+or release occurred. Actual elevated embedding and Windows effects remain
+unqualified. Review output is artifacts/review/Nexalyt-Close-Options-20261207-03;
+13 copied output files match the tested build, including the Desktop DLL.
+Closing also cancels cleanup-preview preparation in Wait mode, so it cannot
+return a fresh approval to a closing window. Ordinary scans/recordings retain
+Wait semantics. The hidden WinUtil fixture now pumps within its already-declared
+25-second observation bound (26-second outer pump), rather than the unrelated
+3-second default; production deadlines are unchanged. Earlier mixed-run hang
+and preview/fixture failures are preserved in artifacts/close-ui-full-final.log
+and artifacts/close-ui-final-remainder.log, not presented as passing evidence.
+
+Final03 safe broad coverage: 18/18 DashboardHistory cases and 1508/1508
+remaining cases passed in separate fresh testhost processes (1526 total). This
+is split-process coverage, not a claimed all-in-one-process pass. Final logs:
+artifacts/close-ui-final03-dashboard.log and artifacts/close-ui-final03-remainder.log.
+
+## Compact window polish and maximized startup · 07/12/2026
+
+Owner approves opening maximized by default while preserving a usable restored
+window. App startup now sets MainWindow.WindowState to Maximized; saved dimensions
+still serve the Restore size. This is normal maximization, not F11 fullscreen,
+and does not change the display configuration. Constructor-only/offscreen tests
+still create unshown normal windows; no startup/UAC trial is performed here.
+
+WinUtil buttons now use content-driven height plus a 32-DIP minimum so local
+Padding=10 on update-profile actions cannot clip their text. Tiny clear/icon
+controls retain usable width. The outer viewport uses an orientation-aware
+12-DIP scrollbar with a nonzero thumb instead of the upstream rotated fixed-width
+track. Switching the actual main WinUtil tab resets the outer scroll to Home;
+bubbled selection events inside a page do not reset its scroll. Original
+operational controls, functions, catalogs, presets and handlers remain intact.
+
+The Nexalyt navigation footer now owns a separate 64-DIP row instead of painting
+behind scrolling menu entries. WinUtil hides duplicate maintenance/history hero
+shortcuts to retain content height at narrow widths; those destinations remain
+in the main navigation. Activity status in the caption sizes to its text instead
+of squeezing a label into an icon-sized button. Other page workflows and guards
+are unchanged.
+
+Build03: zero warnings/errors. The strengthened supplied-data presentation fixture
+passes 336 viewport/tab combinations and now checks visible scroll thumbs and
+vertical bounds of all presented button labels, including the authored Updates
+and ISO surfaces. The unshown restored-shell fixture checks footer/menu separation
+and compact WinUtil header at 560x420, 900x600, 1200x720 and 1920x1080. Its first
+attempt exposed test-only relative resource URI initialization; Application.LoadComponent
+fixed the fixture and its isolated check passes. Focus02 passed the other 11 cases;
+final safe broad results are recorded below.
+
+Final safe broad Build03: 1521/1521 passed in
+artifacts/test-results/winutil-compact-full03.trx, with the same explicit
+exclusions for real Power Plan mutation and six visible-window methods (one
+has two data rows). This includes the restored-shell case and all WinUtil
+cases. No tests were silently skipped and no Windows executors were admitted.
+The new review directory has 13 files verified against the tested output. All fixture windows are unshown or
+owned hidden native parents; no Computer Use, UAC, real WinUtil operations, Windows
+settings change, merge, push or publication. Interactive elevated resize/multi-
+monitor qualification remains outstanding.
+
+
+## WinUtil child origin and screen coverage correction · 07/12/2026
+
+The owner screenshot exposed a gap in the prior qualification: size and DPI
+matching did not prove that the child stayed at parent-client origin 0,0.
+The old resize cache ignored position-only changes, applied native geometry
+before WPF setters, retained centered startup placement and retained upstream
+DragMove on embedded content. A white captioned STATIC host then exposed the
+misplaced child and clipped the opposite edges.
+
+The adapter now disables centered startup, sets WPF geometry first and native
+geometry last, and checks the actual child rectangle mapped into its verified
+parent client space even when dimensions stay unchanged. Two read-only bindings
+are added in the pinned adapter: GetWindowRect and MapWindowPoints, operating on
+owned child/parent HWNDs with parent PID and relationship checks. Loaded, size,
+location and DPI changes request coalesced correction; the existing timer remains
+a fallback. Embedded DragMove is suppressed while popup handling and standalone
+fallback dragging are retained. The generator now uses seven inverse-verified
+anchors, preserving the complete original source apart from scoped UI adapters.
+The host is a caption-free clipped black rectangle, not a white text control.
+
+When the viewport cannot fit the upstream authored 800x600 minimum canvas, a
+finite inner ScrollViewer retains access to controls. It does not enlarge the
+native child beyond its host. No machine-specific scale/resolution is hardcoded.
+The existing body lists keep their bounded viewport layout and scrolling.
+
+Before-fix owned fixtures: 0/2 passed after injecting a position-only 121,87 drift;
+artifacts/test-results/winutil-position-reproduced.trx records the origin/edge
+failure. After correction both passed. Final Build03: zero warnings/errors;
+11/11 related cases passed in winutil-geometry-final03.trx, including negative
+screen coordinates, an inset host, visual detach/restore, grow/shrink, drift after
+show and matching default/Per-Monitor V2 contexts. The presentation fixture checks
+336 combinations: eight physical frame shapes (800x600 through 4K, ultrawide and
+portrait), seven scales 100-300%, six tabs; scroll access is asserted for short
+and narrow frames. Mock drag checks preserve the standalone-only behavior.
+
+The fixture source/XAML/theme data are supplied; no upstream executor, inventory,
+UAC or real Windows task runs. Actual elevated multi-monitor movement, mixed DPI
+hardware and popups still need interactive owner qualification. The earlier broad
+1519/1519 result belongs to its prior snapshot; this change uses the complete
+relevant module gate. Original upstream hash remains unchanged. No Computer Use,
+Windows settings change, merge, push or release publication occurred.
+
+Geometry semantics follow [MoveWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-movewindow)
+and [MapWindowPoints](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mapwindowpoints).
+
+
+## Direct embedded WinUtil workspace and DPI · 07/12/2026
+
+Owner requests the full inner WinUtil UI to match Nexalyt, without the six-card
+launcher, with automatic tab entry/loading feedback. The workspace now makes
+one automatic launch attempt when actually visible inside a Window. UAC remains
+required; cancellation, child exit and tab revisits do not cause a prompt loop.
+An explicit Reopen button handles later attempts. The spinner stops when hidden,
+unloaded or ready, and appears while initialization/remaining work is pending.
+No UAC or actual upstream Windows executor is run by these development checks.
+
+The adapter transforms only presentation: all original operational control names
+are retained, navigation wraps on its own row, search/actions use a separate row,
+and AppX has a direct sixth toggle using the existing upstream tab dispatcher.
+Rounded button templates, keyboard focus, selected cards, panel surfaces, combo
+boxes and Segoe UI headers share Nexalyt's palette. Original function bodies,
+catalogs, preset keys and handlers remain upstream. Six inverse generator patches
+recover the entire pinned original text. Template-internal paint element names
+are intentionally replaced; they are not operational controls.
+
+DPI correction matches the dedicated child UI thread to the verified parent HWND
+before constructing the WPF Window, and rejects unequal contexts before SetParent.
+Only four DPI-context bindings are added in the pinned PowerShell adapter:
+GetWindowDpiAwarenessContext, GetThreadDpiAwarenessContext,
+SetThreadDpiAwarenessContext, AreDpiAwarenessContextsEqual. They concern only owned
+UI HWNDs/the child UI thread. No display scaling, registry, compatibility flags
+or Windows configuration is modified. WindowChrome is removed from the hosted
+client. Native pixels size the HWND; TransformFromDevice converts to WPF DIPs.
+Initial size is set before showing, then the existing bounded timer tracks size.
+Reference: https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent
+
+Build02: zero warnings/errors. Focus02: 10/10 passed, including 24 supplied-data
+viewports (six original surfaces at 100/125/150/200% equivalent available space),
+operational-name retention, unclipped toolbar labels, private-pipe tamper rejection,
+one-shot automatic admission and owned hidden-window attachment/current-DPI size
+agreement. The presentation fixture reads only XAML/theme JSON and supplies dummy
+cards; it never loads upstream executors or inventories. These are simulated
+scaled viewports, not real monitor switching. Actual elevated cross-integrity,
+multi-monitor DPI/input/popups and Windows operations remain unqualified. Full
+safe regression outcome is recorded below.
+
+Final evidence: safe broad Build02 run passed 1519/1519 in
+artifacts/test-results/winutil-interior-full02.trx. Its exclusions remain the
+real Power Plan mutation and the six visible-window methods documented in the
+previous section; no actual WinUtil Windows operations were admitted.
+Build03 adds early child-process WPF DPI-switch initialization before upstream
+resources can cache it, and a matching harmless-loader assertion. It also adds
+an owned hidden parent in Per-Monitor V2, using a fixture-only
+SetThreadDpiAwarenessContext call with finally-restoration of that thread's
+original context. Final03 passes 11/11 related cases, including both native
+parent contexts. Build03 has zero warnings/errors. No screen scaling or other
+Windows setting was modified. Source preflight: 451 files; tooling: 42 boundary
+and 8 lifecycle checks; packaging: 27 fixtures. No Computer Use, UAC trial,
+actual Windows tweak, merge, push or publication occurred.
+
+
+## WinUtil UI and verified memory launch · 07/12/2026
+
+The old development-copy launcher rejected WinUtil with a Windows Repair
+Program Files requirement. That gate was inappropriate for this route and is
+replaced by a bounded verified-memory launch: read at most 2 MiB, validate the
+compiled SHA256, send the captured bytes over a random CurrentUserOnly pipe to
+the exact owned child PID, validate SHA256 again in the fixed elevated loader,
+then parse and run. No mutable script path is executed with elevation. UAC is
+still explicit and same-account; different-account credentials are not supported
+by the private pipe. No machine execution-policy setting is changed.
+
+The native entry view exposes all six sections with Nexalyt maintenance surfaces,
+icons, focus/hover states and short descriptions. The original embedded WinUtil
+gets Nexalyt UI brush resources and Segoe UI, preserving semantic error/progress
+colors. Section selection navigates only; no preset/config/apply request is
+passed. Original controls/catalogs/actions stay upstream, including upstream
+English labels and logging/recovery behavior. This is theming and hosting, not
+a rewrite of every upstream workflow into Nexalyt controls.
+
+Build03 has zero warnings/errors. Focus02 passed 8/8 before final loader-exit and
+fixture assertions; the final safe suite/result is recorded below. The private
+pipe fixtures execute only a harmless supplied script without UAC, including
+hash mismatch rejection. The hidden embedding fixture uses only the adapter,
+checks section 6 navigation and Nexalyt colors, and retains normal-exit handling.
+Repository preflight: 450 source files; tooling: 42 boundary/8 lifecycle checks;
+packaging: 27 fixture checks. Windows PowerShell 5.1 parses the full generated
+payload without executing it. Original source hash remains unchanged; the
+four-anchor inverse test still compares the entire upstream text.
+
+Final verification: Build04 zero warnings/errors. Safe broad Build03 run:
+1516/1517 passed, one owned collector restart fixture timed out at its existing
+5-second read deadline. An isolated rerun on Build04 plus all final WinUtil tests
+passed 10/10 (9 WinUtil cases + that restart case), without extending deadlines
+or modifying the collector. This does not erase the broad-run timeout evidence.
+The broad run explicitly excluded the real Power Plan mutation and six visible-
+window methods (one has two data rows) to honor no desktop interaction. Offscreen
+VI/EN picker PNGs are retained at artifacts/winutil-ui/native-picker-{vi,en}.png.
+Actual UAC/elevated WinUtil startup, cross-integrity DPI/input behavior and real
+Windows operations remain untested. No Computer Use, actual WinUtil actions,
+Windows changes, merge, push or publication occurred. Earlier protected-file
+launch design below is superseded by this section; historical evidence remains.
+
+
+## Optimization follow-through · 2026-12-06
+
+The owner-authorized maintenance work now preserves saved settings during a
+suggested run, reviews drafts, separates run results, fixes Startup recovery and
+simplifies in-frame configuration UI. Current receipts, tests and remaining real
+interaction/effect limits are in [PROJECT_STATUS](../../PROJECT_STATUS.md) and the
+[maintenance plan](maintenance-in-app-20261203.md). This does not renew sensor,
+benchmark, Windows mutation, deployment or release qualification.
+
+## Cleanup effectiveness follow-through · 2026-12-05
+
+The owner's re-audit found and corrected an ordinary-file read-only ACL false
+positive, unnecessarily small shader inventory and pre-effect queue reporting.
+Configured TEMP protection also covers registered relocated Downloads. Scope,
+owned-fixture evidence and retained limits are in [current status](../../PROJECT_STATUS.md)
+and the [maintenance plan](maintenance-in-app-20261203.md). No renewed sensor,
+installed-cleanup or release qualification follows from this work.
+
+## Cleanup UI follow-through · 2026-12-05
+
+The owner's later Computer Use approval allowed a non-destructive direct review
+of Cleanup in the current development build. Read-only scan, review/exclusions,
+consent/cancel and normal close were inspected; no real deletion or servicing.
+This does not revise monitor accuracy/endurance or product-install acceptance.
+Current scope, retained-file guard explanations and evidence are in
+[PROJECT_STATUS](../../PROJECT_STATUS.md).
+
+## Maintenance follow-through · 2026-12-05
+
+The separately authorized cleanup implementation now has bounded deeper manual
+scanning, reviewed additional sources and truthful cumulative results. Scope and
+1,325 headless safe-test evidence are recorded in [current status](../../PROJECT_STATUS.md)
+and the [maintenance plan](maintenance-in-app-20261203.md). These fixtures do not
+renew collector/runtime authority or qualify hardware accuracy, endurance or
+installed cleanup. No app launch, real cleanup, Windows change, push or release.
+
 ## Owner acceptance — 2026-11-28
 
 Owner accepted functional source 2a68e7a as Phase 01 v1 Conditional Complete. New annotated tag phase01-trusted-monitor-v1-conditional-complete marks the documentation-only completion; the old RC tag remains unchanged. Scope, evidence and limitations: [PHASE01-HANDOFF](../PHASE01-HANDOFF.md). No new test/native run or support claim at closure. Per subsequent owner steering, remaining secondary UI polish precedes Phase 06 execution. No push.
@@ -964,3 +2841,11 @@ The approved hardware-cards-preview-v1 has the existing common core and a read-o
 ## Exact adapter power and optional thermal source — 2026-11-21
 
 The worker binds PnP power solely through the DXCore adapter LUID, its display interface and the local PCI devnode. It shows the last Windows D-state and keeps NVML sensor identities independent. The optional local WMI bridge restricts reads to package temperature, package power and exact DIMM temperature channels, with duplicate/validity checks and stable DIMM aliases. No post-run native retry. Qualification artifacts/full-cards-qualification-20261121 includes the eight actual rows and PnP enumeration. LHM >=0.9.5 removed WMI. A current supported thermal publisher or separately evaluated sensor library/driver path remains a dependency for real CPU/RAM thermal values; no legacy version is recommended.
+
+## Advanced Uninstaller UI follow-through · 08/12/2026
+
+Owner-approved wizard/list changes preserve Live/collector APIs, lifecycle and resource guards. No new collector, hardware source, native declaration or Windows tweak. Own-app fixture and UI checks are recorded in docs/STATUS.md and artifacts/uninstaller-revo-ui-20261208; they do not qualify hardware accuracy, long-session resources or Phase01 acceptance.
+
+## Uninstaller presentation cleanup · 08/12/2026
+
+Friendly current-user Store names and bounded manifest PNG decoration do not change Live/sensor sources, collector APIs or resource guards. Package identity/flags and cleanup guards remain separate. Full safe 1628 pass plus final related 37 pass; read-only Store display/icon evidence in artifacts/uninstaller-display-20261208. No Windows change or real app removal; not hardware/endurance qualification.

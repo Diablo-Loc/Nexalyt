@@ -226,7 +226,7 @@ internal static class MachineTweakHelper
         journal.Append("Authorized", evidence);
         try
         {
-            using var child = System.Diagnostics.Process.Start(start) ?? throw new IOException("MachineHelperStartFailed");
+            using var child = await AdministrationSession.StartHelperAsync(start);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await pipe.WaitForConnectionAsync(timeout.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("MachineHelperPeerMismatch"); }
@@ -235,8 +235,8 @@ internal static class MachineTweakHelper
             journal.Append("Started", evidence);
             await RegistryMaintenanceHelper.WriteAsync(pipe, "COMMIT", timeout.Token);
             var result = await RegistryMaintenanceHelper.ReadAsync(pipe, timeout.Token);
-            await child.WaitForExitAsync(timeout.Token);
-            if (result != "VERIFIED" || child.ExitCode != 0) { throw new IOException("MachineHelperUnverified"); }
+            await AdministrationSession.WaitForHelperExitAsync(child, timeout.Token);
+            if (result != "VERIFIED" || AdministrationSession.HelperExitCode(child) != 0) { throw new IOException("MachineHelperUnverified"); }
             using var key = WindowsTweaks.Open(receipt.Id, false); var state = WindowsTweaks.ReadCore(key, WindowsTweaks.Definition(receipt.Id).ValueName);
             if (state.Identity != receipt.Before.Identity || state.Exists != (!restore || receipt.Before.Exists) || state.Value != (restore ? receipt.Before.Value : receipt.After)) { throw new IOException("MachineParentReadbackUnverified"); }
             journal.Append("Completed", evidence); return new(DateTimeOffset.UtcNow, restore ? WindowsTweaks.RestoreAction : WindowsTweaks.Action, "Completed", "HKLM đã đọc lại khớp; hiệu lực Windows chưa được chứng minh. " + receipt.Label);

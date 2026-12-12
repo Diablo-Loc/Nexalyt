@@ -11,6 +11,47 @@ public sealed class ProductExperienceTests
         typeof(MaintenanceViewModel).GetMethod("SetBusy", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(model, [value]);
 
     [STATestMethod]
+    public void CloseDialogDefaultsToWaitAndExplainsStopWithoutShowingAnyWindow()
+    {
+        using var context = new FixtureDispatcherContext();
+        var dialog = ProductMessage.CreateCloseDialog(null);
+        var panel = (StackPanel)dialog.Content;
+        var selector = panel.Children.OfType<ComboBox>().Single();
+        var description = panel.Children.OfType<TextBlock>().Single(item => item.Name == "CloseDescription");
+        Assert.HasCount(2, selector.Items);
+        Assert.AreEqual(0, selector.SelectedIndex);
+        Assert.AreEqual(ProductCloseChoice.Wait, dialog.Tag);
+        selector.SelectedIndex = 1;
+        Assert.AreEqual(ProductCloseChoice.StopAndClose, dialog.Tag);
+        StringAssert.Contains(description.Text, "kết thúc an toàn");
+        dialog.Measure(new System.Windows.Size(360, 650));
+        dialog.Arrange(new System.Windows.Rect(0, 0, 360, 650));
+        Assert.IsFalse(dialog.IsVisible, "The fixture must never open a dialog on the user's desktop.");
+        dialog.Close();
+    }
+
+    [STATestMethod]
+    public void KeepOpenCancelsTheWaitForBusyWinUtilWithoutStoppingItsWork()
+    {
+        using var context = new FixtureDispatcherContext();
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+        var window = new MainWindow(model);
+        var maintenance = (MaintenanceViewModel)window.MaintenanceState;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = maintenance.RunEmbeddedWinUtilAsync(() => done.Task);
+        var commands = 0;
+        maintenance.WinUtilCloseRequest = (stop, _) => { Assert.IsFalse(stop); commands++; return Task.FromResult(0); };
+        var waiting = window.RequestMaintenanceCloseAsync();
+        Assert.IsTrue(window.WaitingForMaintenanceClose);
+        Assert.AreEqual(1, commands);
+        window.CancelMaintenanceClose(); PumpFixtureTask(waiting);
+        Assert.IsFalse(window.WaitingForMaintenanceClose);
+        Assert.IsTrue(maintenance.IsWorking);
+        done.SetResult(); PumpFixtureTask(run);
+        CloseFixtureWindow(window); PumpFixtureTask(model.DisposeAsync().AsTask());
+    }
+
+    [STATestMethod]
     [DoNotParallelize]
     public void CancellingPendingCloseKeepsMaintenanceAndWindowUsable()
     {
@@ -55,6 +96,37 @@ public sealed class ProductExperienceTests
     }
 
     // WPF installs its DispatcherSynchronizationContext after a frame is pumped.
+    [STATestMethod]
+    public void WaitForBenchmarkKeepsItsLiveHardwareStreamAndKeepOpenDoesNotStopCapture()
+    {
+        using var context = new FixtureDispatcherContext();
+        var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), enableMonitoring: true, extendedSessions: true);
+        var window = new MainWindow(model); var game = new GamingLabView(); var capture = new GamingLabViewModel();
+        var captureStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        // Supplied lifecycle flags only: no collector or ETW capture is started.
+        typeof(MainViewModel).GetField("_monitoringPreparation", flags)!.SetValue(model, true);
+        typeof(GamingLabViewModel).GetField("_captureStop", flags)!.SetValue(capture, captureStop);
+        typeof(GamingLabView).GetField("_model", flags)!.SetValue(game, capture);
+        typeof(MainWindow).GetField("_gamingLabPage", flags)!.SetValue(window, game);
+        var waiting = window.RequestMaintenanceCloseAsync();
+        try
+        {
+            Assert.IsTrue(window.WaitingForMaintenanceClose); Assert.IsFalse(waiting.IsCompleted);
+            Assert.IsTrue(model.CanStopMonitoring, "Wait must preserve the benchmark's supporting Live stream.");
+            Assert.IsTrue(game.IsCapturing); Assert.IsFalse(captureStop.Task.IsCompleted);
+            window.CancelMaintenanceClose(); PumpFixtureTask(waiting);
+            Assert.IsTrue(model.CanStopMonitoring); Assert.IsTrue(game.IsCapturing);
+            Assert.IsFalse(captureStop.Task.IsCompleted);
+        }
+        finally
+        {
+            window.CancelMaintenanceClose(); PumpFixtureTask(waiting);
+            typeof(GamingLabViewModel).GetField("_captureStop", flags)!.SetValue(capture, null);
+            CloseFixtureWindow(window); PumpFixtureTask(model.DisposeAsync().AsTask());
+        }
+    }
+
     // MSTest's STA await context does not pump that dispatcher across later tests.
     // Exercise the real continuation queue with a bounded frame instead of deadlocking
     // the fixture or extending the hang timeout.
@@ -65,17 +137,17 @@ public sealed class ProductExperienceTests
             new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
         public void Dispose() => SynchronizationContext.SetSynchronizationContext(_previous);
     }
-    internal static void PumpFixtureTask(Task task)
+    internal static void PumpFixtureTask(Task task, TimeSpan? timeout = null)
     {
         if (!task.IsCompleted)
         {
             var frame = new System.Windows.Threading.DispatcherFrame();
             var elapsed = System.Diagnostics.Stopwatch.StartNew();
             var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) };
-            timer.Tick += (_, _) => { if (task.IsCompleted || elapsed.Elapsed > TimeSpan.FromSeconds(3)) { frame.Continue = false; } };
+            timer.Tick += (_, _) => { if (task.IsCompleted || elapsed.Elapsed > (timeout ?? TimeSpan.FromSeconds(3))) { frame.Continue = false; } };
             timer.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame); timer.Stop();
         }
-        Assert.IsTrue(task.IsCompleted, "Owned fixture continuation did not drain in three seconds.");
+        Assert.IsTrue(task.IsCompleted, "Owned fixture continuation did not drain within its declared bound.");
         task.GetAwaiter().GetResult();
     }
 
@@ -93,6 +165,7 @@ public sealed class ProductExperienceTests
     [DoNotParallelize]
     public void StorageOpenedWhileBusyLoadsSuppliedDrivesOnceWhenReady()
     {
+        using var dispatcher = new FixtureDispatcherContext();
         using var model = new MaintenanceViewModel();
         SetMaintenanceBusy(model, true);
         var reads = 0;
@@ -110,8 +183,39 @@ public sealed class ProductExperienceTests
             if (model.DeepDrives.Count == 0) { System.Windows.Threading.Dispatcher.PushFrame(frame); } timer.Stop();
             Assert.AreEqual(1, reads); Assert.HasCount(1, model.DeepDrives);
             Assert.IsTrue(model.DeepDrives[0].Selected); Assert.IsTrue(model.DeepDrivesLoaded);
+            Assert.AreSame(model.DeepDrives[0], model.DeepDrive);
+            Assert.AreSame(model.DeepDrive, ((System.Windows.Controls.ComboBox)view.FindName("StorageLandingDrive")).SelectedItem);
         }
         finally { window.Close(); }
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void MaintenanceAuthoredLabelsTranslateWithoutRewritingFileNames()
+    {
+        var language = UiText.Instance.Language;
+        using var model = new MaintenanceViewModel();
+        TextBlock Bound(object row, string path)
+        {
+            var block = new TextBlock { DataContext = row };
+            block.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(path)); UiText.Localize(block); return block;
+        }
+        var group = Bound(model.CleanupGroups[0], "Name");
+        var detail = Bound(model, "CleanupSelected.Label");
+        var choice = Bound(model.RepairChecks[0], "Name");
+        var step = Bound(model.AutoSteps[0], "Title");
+        var file = Bound(new { Name = "Temp tài khoản" }, "Name");
+        try
+        {
+            UiText.SetLanguage("en");
+            Assert.AreEqual("User temporary files", group.Text);
+            Assert.AreEqual("User temporary files", detail.Text);
+            Assert.AreEqual(UiText.Translate(model.RepairChecks[0].Name), choice.Text);
+            Assert.AreNotEqual(model.AutoSteps[0].Title, step.Text);
+            Assert.AreEqual("Temp tài khoản", file.Text);
+            UiText.SetLanguage("vi"); Assert.AreEqual("Temp tài khoản", group.Text);
+        }
+        finally { UiText.SetLanguage(language); }
     }
 
     [STATestMethod]

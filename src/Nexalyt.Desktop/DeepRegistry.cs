@@ -65,56 +65,110 @@ internal static class DeepRegistry
         }
         return false;
     }
-    internal static IReadOnlyList<AppRegistration> Discover(InstalledApplication app, CancellationToken token)
+    internal sealed record DiscoveryNode(RegistryHive Hive, RegistryView View, string Path);
+    internal sealed record DiscoveryObservation(string[] Children, AppRegistration[] Rows);
+    // The continuation owns only names/metadata, never write handles. A short page
+    // budget yields work instead of discarding all remaining hives after 3 seconds.
+    internal sealed class Discovery
     {
-        var found = new List<AppRegistration>(); var installRoot = UninstallAnalysis.InstallRoot(app);
-        if (installRoot is null) { return found; }
-        var watch = Stopwatch.StartNew(); var visited = 0;
-        foreach (var hive in app.EntryId.StartsWith("LocalMachine|", StringComparison.Ordinal) ? new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser } : new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        private readonly Stack<DiscoveryNode> _pending;
+        private readonly Queue<AppRegistration> _rows = new();
+        private readonly Func<DiscoveryNode, DiscoveryObservation> _read;
+        internal int Visited { get; private set; }
+        internal bool Complete => _pending.Count == 0 && _rows.Count == 0;
+        internal Discovery(IEnumerable<DiscoveryNode> roots, Func<DiscoveryNode, DiscoveryObservation> read)
+        { _pending = new(roots.Reverse()); _read = read; }
+        internal AppRegistration[] ReadPage(CancellationToken token, int keyBudget = 512, int rowBudget = 200)
         {
-            foreach (var view in app.EntryId.Contains("|Registry32|", StringComparison.Ordinal) ? new[] { RegistryView.Registry32, RegistryView.Registry64 } : new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            if (keyBudget is < 1 or > 6000 || rowBudget is < 1 or > 200) { throw new ArgumentOutOfRangeException(nameof(keyBudget)); }
+            var result = new List<AppRegistration>(); var keys = 0; var watch = Stopwatch.StartNew();
+            while (result.Count < rowBudget)
             {
-                using var root = RegistryKey.OpenBaseKey(hive, view);
-                var stack = new Stack<(string Path, int Depth)>(); stack.Push(("Software", 0)); stack.Push((UninstallRegistry.AppPaths, 0));
-                while (stack.TryPop(out var next))
+                token.ThrowIfCancellationRequested();
+                if (_rows.TryDequeue(out var row)) { result.Add(row); continue; }
+                if (_pending.Count == 0 || keys >= keyBudget || watch.Elapsed >= TimeSpan.FromSeconds(3)) { break; }
+                var next = _pending.Peek(); var observed = _read(next); token.ThrowIfCancellationRequested();
+                if (observed.Children.Length > 512 || observed.Rows.Length > 65) { throw new IOException("RegistryDiscoveryPageRejected"); }
+                _pending.Pop(); Visited++; keys++;
+                foreach (var child in observed.Children.OrderDescending(StringComparer.OrdinalIgnoreCase))
                 {
-                    token.ThrowIfCancellationRequested();
-                    if (++visited > 6000 || watch.Elapsed > TimeSpan.FromSeconds(3) || found.Count >= 200)
-                    { found.Add(new($"Registry · {hive} · {view} · đạt giới hạn 6.000 khóa/3 giây/200 ứng viên; nguồn tiếp theo chưa đọc", "")); return found; }
-                    try
-                    {
-                        using var key = root.OpenSubKey(next.Path, false); if (key is null) { continue; }
-                        if (key.SubKeyCount > 512 || key.SubKeyCount > 0 && next.Depth >= 4)
-                        { found.Add(new($"{hive} · {view} · {next.Path} · chưa quét sâu do giới hạn khóa con/độ sâu", "")); }
-                        else if (key.SubKeyCount > 0 && next.Depth < 4)
-                        {
-                            var children = key.GetSubKeyNames();
-                            if (children.Length > 512) { found.Add(new($"{hive} · {view} · {next.Path} · giới hạn 512 khóa con", "")); }
-                            foreach (var child in children.Take(512))
-                            {
-                                var path = next.Path + "\\" + child;
-                                if (AllowedKey(path) || path.Equals(UninstallRegistry.AppPaths, StringComparison.OrdinalIgnoreCase)) { stack.Push((path, next.Depth + 1)); }
-                            }
-                        }
-                        if (!AllowedKey(next.Path)) { continue; }
-                        if (key.ValueCount > 64) { found.Add(new($"{hive} · {view} · {next.Path} · vượt giới hạn 64 giá trị", "")); continue; }
-                        var values = key.GetValueNames(); if (values.Length > 64) { found.Add(new($"{hive} · {view} · {next.Path} · vượt giới hạn giá trị", "")); continue; }
-                        foreach (var name in values)
-                        {
-                            if (key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string raw || CorrelatedPath(raw, installRoot) is not { } correlated) { continue; }
-                            string fingerprint = "";
-                            try { if (!ForeignPath(key, installRoot)) { fingerprint = FingerprintWithout(key); } }
-                            catch (IOException) { }
-                            found.Add(new($"{hive} · {view} · {next.Path} · {(name.Length == 0 ? "(Default)" : name)}", correlated, hive, view, Path.GetFileName(next.Path), fingerprint)
-                            { DeepKey = next.Path, ValueName = name, RawValue = raw, ValueKind = key.GetValueKind(name) });
-                        }
-                    }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
-                    { if (found.Count < 200) { found.Add(new($"{hive} · {view} · {next.Path} · chưa đọc đủ", "")); } }
+                    if (child.Length is 0 or > 180 || child.IndexOfAny(['\\', '/']) >= 0) { continue; }
+                    var path = next.Path + "\\" + child;
+                    if (AllowedKey(path)) { _pending.Push(next with { Path = path }); }
                 }
+                foreach (var item in observed.Rows) { _rows.Enqueue(item); }
+            }
+            return result.ToArray();
+        }
+    }
+    private static DiscoveryObservation ObserveNode(DiscoveryNode node, string installRoot)
+    {
+        var found = new List<AppRegistration>(); var children = Array.Empty<string>();
+        void Gap(string reason) => found.Add(new($"{node.Hive} · {node.View} · {node.Path} · {reason}", ""));
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(node.Hive, node.View);
+            using var key = root.OpenSubKey(node.Path, false); if (key is null) { return new([], []); }
+            // The allowed path policy (<=8 segments) is also the traversal depth.
+            if (key.SubKeyCount > 512) { Gap("vượt 512 khóa con; nhánh này chưa đọc đủ"); }
+            else if (key.SubKeyCount > 0)
+            {
+                if (node.Path.Split('\\').Length >= 8) { Gap("đạt độ sâu hỗ trợ; nhánh con chưa đọc"); }
+                else { children = key.GetSubKeyNames(); if (children.Length > 512) { children = []; Gap("số khóa con đã đổi/vượt giới hạn"); } }
+            }
+            if (!AllowedKey(node.Path)) { return new(children, found.ToArray()); }
+            if (key.ValueCount > 64) { Gap("vượt 64 giá trị; chưa đọc đủ"); return new(children, found.ToArray()); }
+            var names = key.GetValueNames(); if (names.Length > 64) { Gap("số giá trị đã đổi/vượt giới hạn"); return new(children, found.ToArray()); }
+            foreach (var name in names)
+            {
+                if (key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string raw || CorrelatedPath(raw, installRoot) is not { } correlated) { continue; }
+                var fingerprint = "";
+                try { if (!ForeignPath(key, installRoot)) { fingerprint = FingerprintWithout(key); } } catch (IOException) { }
+                found.Add(new($"{node.Hive} · {node.View} · {node.Path} · {(name.Length == 0 ? "(Default)" : name)}", correlated, node.Hive, node.View, Path.GetFileName(node.Path), fingerprint)
+                { DeepKey = node.Path, ValueName = name, RawValue = raw, ValueKind = key.GetValueKind(name) });
             }
         }
-        return found;
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) { Gap("chưa đọc đủ"); }
+        return new(children, found.Take(65).ToArray());
+    }
+    internal static IReadOnlyList<AppRegistration> Discover(InstalledApplication app, CancellationToken token, IProgress<string>? progress = null)
+    {
+        var installRoot = UninstallAnalysis.InstallRoot(app); if (installRoot is null) { return []; }
+        var roots = from hive in (app.EntryId.StartsWith("LocalMachine|", StringComparison.Ordinal) ? new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser } : new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+                    from view in (app.EntryId.Contains("|Registry32|", StringComparison.Ordinal) ? new[] { RegistryView.Registry32, RegistryView.Registry64 } : new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                    from path in new[] { UninstallRegistry.AppPaths, "Software" }
+                    select new DiscoveryNode(hive, view, path);
+        var traversal = new Discovery(roots, node => ObserveNode(node, installRoot));
+        var found = new List<AppRegistration>(); var gaps = new List<AppRegistration>(); var watch = Stopwatch.StartNew(); using var pacer = new StorageWorkPacer();
+        while (!traversal.Complete)
+        {
+            token.ThrowIfCancellationRequested();
+            foreach (var row in traversal.ReadPage(token))
+            {
+                if (row.DeepKey.Length == 0) { if (gaps.Count < 32) { gaps.Add(row); } }
+                else { found.Add(row); }
+            }
+            progress?.Report($"Đang ghi nhận Registry · {traversal.Visited:N0} khóa đã đọc · {found.Count:N0} giá trị tham chiếu. Chưa thay đổi Windows.");
+            if (found.Count >= 448 || traversal.Visited >= 100000 || watch.Elapsed >= TimeSpan.FromSeconds(30))
+            { gaps.Add(new("Registry · đạt hạn mức ghi nhận/100.000 khóa/30 giây; còn phạm vi chưa đọc, không nhận là đã sạch", "")); break; }
+            pacer.YieldAsync(token).AsTask().GetAwaiter().GetResult();
+        }
+        // One page can cross the metadata cap. Checkpoint never silently widens.
+        if (found.Count > 448) { found = found.Take(448).ToList(); }
+        return found.Concat(gaps).ToArray();
+    }
+    internal static AppRegistration? Reobserve(InstalledApplication app, AppRegistration before, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (before.DeepKey.Length == 0)
+        { return UninstallAnalysis.ReadRegistrations(app).FirstOrDefault(row => row.Key == before.Key && row.Executable == before.Executable); }
+        var root = UninstallAnalysis.InstallRoot(app);
+        if (root is null || !AllowedKey(before.DeepKey) || before.Hive is not (RegistryHive.CurrentUser or RegistryHive.LocalMachine) || before.View is not (RegistryView.Registry32 or RegistryView.Registry64)) { return null; }
+        // Recheck exactly the previously observed leaf; never repeat a machine-wide
+        // discovery for each selected value, or adopt a newly discovered target.
+        var rows = ObserveNode(new(before.Hive, before.View, before.DeepKey), root).Rows;
+        token.ThrowIfCancellationRequested();
+        return rows.FirstOrDefault(row => row.DeepKey == before.DeepKey && row.ValueName == before.ValueName && row.Key == before.Key && row.Executable == before.Executable);
     }
     internal static bool Eligible(AppRegistration before, AppRegistration? current, UninstallBaseline baseline, bool missing, bool exclusive)
     {
@@ -190,6 +244,9 @@ internal static class DeepRegistry
         return baseline with { Registrations = rows };
     }
     internal static DeepRegistryReceipt? Recovery(IReadOnlyList<MaintenanceHistoryEntry> history) => Recoveries(history) is { Count: > 0 } rows ? rows[0] : null;
+    internal static IReadOnlyList<DeepRegistryReceipt> Recoveries(string ledger) => Recoveries(
+        MaintenanceJournal.ReadRecoveryRecords(ledger, "Ứng dụng · Registry nâng cao")
+            .Concat(MaintenanceJournal.ReadRecoveryRecords(ledger, "Ứng dụng · khôi phục Registry nâng cao")).ToArray());
     internal static IReadOnlyList<DeepRegistryReceipt> Recoveries(IReadOnlyList<MaintenanceHistoryEntry> history)
     {
         var restored = history.Where(h => h.Action == "Ứng dụng · khôi phục Registry nâng cao" && h.State == "Completed")

@@ -230,6 +230,8 @@ public sealed class DiagnosticsTests
             {
                 var model = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
                 using var view = new DiagnosticsView(model, () => (null, null));
+                Assert.IsFalse(view.HasSystemResults, "Opening diagnostics must not start analysis.");
+                view.AnalyzeExistingData(); // Explicit supplied-data action; no log or native source.
                 var size = new System.Windows.Size(1200, 760);
                 view.Measure(size);
                 view.Arrange(new System.Windows.Rect(size));
@@ -259,9 +261,99 @@ public sealed class DiagnosticsTests
         Assert.IsNull(error, error?.ToString());
     }
 
-    private static MetricCard Card(DateTimeOffset at, MeasurementQuality quality) => MetricCard.FromObservation(new(
+    [TestMethod]
+    public void StoppedMeasurementsCannotBecomeCurrentFindingsButHistorySurvives()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var specification = PerformanceCounterReading.Specification(PerformanceCounterKind.NvidiaTemperature);
+        var temperature = new PerformanceCounterReading(PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00",
+            new(specification.Metric, 95, specification.Unit, now, specification.Source, MeasurementQuality.Measured));
+        var events = new DiagnosticEventBatch([new(now.AddMinutes(-1), "System", "Display", 4101)], "supplied");
+        var findings = DiagnosticsAnalysis.System([Card(now, MeasurementQuality.Measured)], events, now,
+            [temperature], intelPackageC: 99, currentMeasurementsAvailable: false);
+        Assert.IsTrue(findings.Any(f => f.Rule.StartsWith("WIN-DISPLAY-", StringComparison.Ordinal)));
+        Assert.IsFalse(findings.Any(f => f.Rule is "SYS-CPU-01" or "SYS-THERMAL"));
+        foreach (var state in new[] { DashboardState.Stopped, DashboardState.Stopping, DashboardState.Cancelled, DashboardState.Cancelling, DashboardState.Faulted })
+        { Assert.IsFalse(DiagnosticsViewModel.AllowsCurrentMeasurements(state)); }
+        Assert.IsTrue(DiagnosticsViewModel.AllowsCurrentMeasurements(DashboardState.Ready));
+    }
+
+    [TestMethod]
+    public void RecentCrashIsPrioritizedAndInvalidPercentagesAreNotDiagnosed()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var events = new DiagnosticEventBatch([new(now.AddMinutes(-1), "System", "Microsoft-Windows-WER-SystemErrorReporting", 1001)], "supplied");
+        var findings = DiagnosticsAnalysis.System([Card(now, MeasurementQuality.Measured)], events, now);
+        Assert.IsTrue(findings[0].Rule.StartsWith("WIN-CRASH-", StringComparison.Ordinal));
+        Assert.IsTrue(findings.Any(f => f.Rule == "SYS-CPU-01"));
+        foreach (var value in new[] { 101d, -1d })
+        {
+            var invalid = Card(now, MeasurementQuality.Measured, value);
+            Assert.IsFalse(DiagnosticsAnalysis.System([invalid], null, now).Any(f => f.Rule == "SYS-CPU-01"));
+        }
+    }
+
+    [TestMethod]
+    public async Task EventRefreshPreservesSelectedFindingAndSeparatesLimitsFromIssues()
+    {
+        await using var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        using var diagnosis = new DiagnosticsViewModel(source, () => (null, null));
+        diagnosis.AnalyzeSystem();
+        Assert.AreEqual("0 dấu hiệu · 1 thông tin / giới hạn", diagnosis.SystemFindingCount);
+        var now = DateTimeOffset.UtcNow;
+        var application = new WindowsDiagnosticEvent(now.AddMinutes(-1), "Application", "Application Error", 1000) { Application = "owned.exe" };
+        var restart = new WindowsDiagnosticEvent(now.AddMinutes(-2), "System", "Microsoft-Windows-Kernel-Power", 41);
+        await diagnosis.ReadEventsCoreAsync(_ => Task.FromResult(new DiagnosticEventBatch([restart, application], "supplied") { MissingChannel = true }));
+        diagnosis.SystemSelection = diagnosis.SystemFindings.Single(f => f.Title.Contains("owned.exe", StringComparison.Ordinal));
+        var selectedRule = diagnosis.SystemSelection.Rule;
+        await diagnosis.ReadEventsCoreAsync(_ => Task.FromResult(new DiagnosticEventBatch([application, restart], "supplied reordered") { MissingChannel = true }));
+        Assert.AreEqual(selectedRule, diagnosis.SystemSelection?.Rule);
+        Assert.AreEqual("2 dấu hiệu · 1 thông tin / giới hạn", diagnosis.SystemFindingCount);
+    }
+
+    [TestMethod]
+    public async Task PendingReadDisablesNavigationAndDisposalRejectsLatePublication()
+    {
+        await using var source = new MainViewModel(new Nexalyt.Modules.Telemetry.InactiveMeasurementProvider(TimeProvider.System));
+        var diagnosis = new DiagnosticsViewModel(source, () => (null, null));
+        diagnosis.AnalyzeSystem();
+        diagnosis.SystemSelection = new("SYS-CPU-01", "CPU", "", "", "", "", "", "");
+        Assert.AreEqual("Xem Tổng quan", diagnosis.RecommendedToolLabel);
+        Assert.IsTrue(diagnosis.CanOpenTool);
+        var completion = new TaskCompletionSource<DiagnosticEventBatch>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = diagnosis.ReadEventsCoreAsync(_ => completion.Task);
+        Assert.IsFalse(diagnosis.CanRead); Assert.IsFalse(diagnosis.CanOpenTool);
+        var original = diagnosis.SystemFindings;
+        diagnosis.Dispose(); diagnosis.Dispose();
+        completion.SetResult(new([new(DateTimeOffset.UtcNow, "System", "Display", 4101)], "late owned result"));
+        await read;
+        diagnosis.AnalyzeSystem();
+        await diagnosis.ReadEventsCoreAsync(_ => throw new InvalidOperationException("Disposed model must not read"));
+        Assert.AreSame(original, diagnosis.SystemFindings);
+        Assert.IsNull(diagnosis.MaintenanceEvents);
+        Assert.IsFalse(diagnosis.CanRead); Assert.IsFalse(diagnosis.CanOpenTool);
+    }
+
+    [TestMethod]
+    public void DiagnosisDestinationsAreSpecificAndDiskAdviceStaysInNexalyt()
+    {
+        Assert.AreEqual(2, DiagnosticsViewModel.ToolFor("SYS-CPU-01"));
+        Assert.AreEqual(2, DiagnosticsViewModel.ToolFor("SYS-RAM-01"));
+        Assert.AreEqual(1, DiagnosticsViewModel.ToolFor("SYS-SPACE-01"));
+        Assert.AreEqual(0, DiagnosticsViewModel.ToolFor("SYS-STORAGE-HEALTH"));
+        var now = DateTimeOffset.UtcNow;
+        MetricCard Capacity(string metric, double value) => MetricCard.FromObservation(new(
+            Guid.NewGuid(), "capacity", "1", new(metric, "GiB", "supplied", "system"), 1, 1, 2, 1000, 1, 0,
+            new(metric, value, "GiB", now, "supplied", MeasurementQuality.Measured)));
+        var finding = DiagnosticsAnalysis.System([Capacity("storage.volume.capacity", 100), Capacity("storage.volume.available", 1)], null, now).Single();
+        Assert.AreEqual("SYS-SPACE-01", finding.Rule);
+        StringAssert.Contains(finding.FirstStep, "Phân tích ổ đĩa trong Nexalyt");
+        StringAssert.Contains(finding.FirstStep, "xem trước và xác nhận riêng");
+    }
+
+    private static MetricCard Card(DateTimeOffset at, MeasurementQuality quality, double value = 99) => MetricCard.FromObservation(new(
         Guid.NewGuid(), "cpu", "1", new("cpu.utilization", "%", "existing source", "system"), 1, 1, 2, 1000, 1, 0,
-        new("cpu.utilization", 99, "%", at, "existing source", quality)));
+        new("cpu.utilization", value, "%", at, "existing source", quality)));
 
     [TestMethod]
     public void SystemDiagnosisRejectsSyntheticStaleAndFutureMeasurements()

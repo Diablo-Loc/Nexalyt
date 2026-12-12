@@ -16,14 +16,30 @@ internal sealed record InstalledApplication(string Name, string Version, string 
     public string EntryId { get; init; } = "";
     public string InstallLocation { get; init; } = "";
     public string DisplayIcon { get; init; } = "";
+    public string IconRoot { get; init; } = ""; // Presentation-only Appx asset scope; never removal authority.
+    public StorePackage? Store { get; init; }
+    public bool StoreInventoryGap { get; init; }
     public bool RealEntry => EntryId.Length > 0;
+    public string KindLabel => Store is not null ? "Store" : StoreInventoryGap ? "Chưa đọc đủ" : "Desktop";
 }
-internal sealed record StartupReceipt(string Name, string CommandHash, string Before, string After);
-// Only the current user's existing, recognized StartupApproved state may change. Run commands are never written, deleted or executed.
+internal sealed record StartupReceipt(string Name, string CommandHash, string Before, string After)
+{
+    public string Scope { get; init; } = "";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid Operation { get; init; }
+    // New restore entries preserve the original apply receipt. Old journals
+    // stored an inverse receipt instead; this flag keeps the two unambiguous.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OriginalReceipt { get; init; }
+}
+// Only existing recognized StartupApproved states. HKCU uses the normal UI; HKLM uses the dedicated consented helper. Run commands never change.
 internal static class StartupManager
 {
     internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     internal const string ApprovalKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    internal const string Approval32Key = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
+    internal static bool MachineSource(string source) => source is "LocalMachine · Run · 64-bit" or "LocalMachine · Run · 32-bit";
+    internal const string EnableAction = "Startup · Bật", DisableAction = "Startup · Tắt", RestoreAction = "Startup · Khôi phục";
     private const string Marker = "NXSTARTUP1:";
     internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     internal static string? Executable(string command)
@@ -55,15 +71,17 @@ internal static class StartupManager
         {
             try
             {
-                using var root = RegistryKey.OpenBaseKey(hive, view); using var run = root.OpenSubKey(RunKey); using var approval = view == RegistryView.Registry64 ? root.OpenSubKey(ApprovalKey) : null;
+                using var root = RegistryKey.OpenBaseKey(hive, view); using var run = root.OpenSubKey(RunKey);
+                using var approvalRoot = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+                using var approval = view == RegistryView.Registry64 || hive == RegistryHive.LocalMachine ? approvalRoot.OpenSubKey(view == RegistryView.Registry64 ? ApprovalKey : Approval32Key) : null;
                 if (run is null) { continue; }
                 foreach (var name in run.GetValueNames().Take(256))
                 {
                     if (run.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string command || command.Length > 4096) { continue; }
-                    if (rows.Any(row => row.Name == name && row.Command == command && row.Source.StartsWith(hive.ToString(), StringComparison.Ordinal))) { continue; }
+                    if (hive == RegistryHive.CurrentUser && rows.Any(row => row.Name == name && row.Command == command && row.Source.StartsWith(hive.ToString(), StringComparison.Ordinal))) { continue; }
                     var bytes = approval?.GetValue(name) as byte[]; var known = Recognized(bytes) && approval!.GetValueKind(name) == RegistryValueKind.Binary; var publisher = Publisher(command);
                     var source = $"{hive} · Run · {(view == RegistryView.Registry64 ? 64 : 32)}-bit";
-                    var toggle = hive == RegistryHive.CurrentUser && view == RegistryView.Registry64 && known && !Protected(name, command, publisher);
+                    var toggle = (hive == RegistryHive.LocalMachine || view == RegistryView.Registry64) && known && !Protected(name, command, publisher);
                     rows.Add(new(name, source, command, publisher, known ? bytes![0] == 2 ? "Đang bật" : "Đang tắt" : "Windows quản lý · chưa xác minh trạng thái", known ? Convert.ToBase64String(bytes!) : null, toggle));
                 }
             }
@@ -88,6 +106,7 @@ internal static class StartupManager
     }
     internal static MaintenanceHistoryEntry Change(StartupItem selected, bool restore)
     {
+        if (selected.Source != "CurrentUser · Run · 64-bit") { throw new IOException("StartupSourceRequiresDedicatedHelper"); }
         if (!selected.CanToggle || selected.Approval is null) { throw new IOException("Chỉ hỗ trợ mục HKCU Run có trạng thái đã nhận diện; mục hệ thống/bảo mật/không rõ nhà phát hành giữ nguyên."); }
         if (Publisher(selected.Command) != selected.Publisher || Protected(selected.Name, selected.Command, selected.Publisher)) { throw new IOException("StartupPublisherChangedOrProtected"); }
         using var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
@@ -102,11 +121,11 @@ internal static class StartupManager
         var command = run.GetValue(selected.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
         var before = approval.GetValue(selected.Name) as byte[];
         if (command != selected.Command || approval.GetValueKind(selected.Name) != RegistryValueKind.Binary || !Recognized(before) || Convert.ToBase64String(before!) != selected.Approval) { throw new IOException("Startup đã đổi; tải lại trước khi xác nhận."); }
-        byte[] after;
+        byte[] after; StartupReceipt? original = null;
         if (restore)
         {
-            var receipt = FindRestore(selected, MaintenanceJournal.Read(journalRoot)) ?? throw new IOException("Không có trạng thái gốc khớp mục hiện tại để khôi phục.");
-            after = Convert.FromBase64String(receipt.Before);
+            original = FindRestore(selected, RecoveryRecords(journalRoot)) ?? throw new IOException("Không có trạng thái gốc khớp mục hiện tại để khôi phục.");
+            after = Convert.FromBase64String(original.Before);
         }
         else
         {
@@ -115,8 +134,10 @@ internal static class StartupManager
             if (after[0] == 3) { BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(after, 4); }
         }
         if (!Recognized(after) || before!.SequenceEqual(after)) { throw new IOException("Startup không cần thay đổi."); }
-        var id = Guid.NewGuid(); var receiptText = Marker + JsonSerializer.Serialize(new StartupReceipt(selected.Name, Hash(command!), Convert.ToBase64String(before!), Convert.ToBase64String(after)));
-        using var journal = new MaintenanceJournal(journalRoot, id, "Startup · " + (restore ? "Khôi phục" : after[0] == 2 ? "Bật" : "Tắt"), Hash(receiptText + id));
+        var id = Guid.NewGuid();
+        var receipt = restore ? original! with { OriginalReceipt = true } : new StartupReceipt(selected.Name, Hash(command!), Convert.ToBase64String(before!), Convert.ToBase64String(after)) { Operation = id, Scope = selected.Source };
+        var receiptText = Marker + JsonSerializer.Serialize(receipt);
+        using var journal = new MaintenanceJournal(journalRoot, id, restore ? RestoreAction : after[0] == 2 ? EnableAction : DisableAction, Hash(receiptText + id));
         journal.Append("Authorized", "Giữ nguyên Run command; chỉ đổi trạng thái đã xác nhận. " + receiptText);
         journal.Append("Started", receiptText);
         // Recheck both values immediately before the single fixed REG_BINARY write; no delete/create key or Run mutation.
@@ -133,18 +154,59 @@ internal static class StartupManager
     }
     internal static StartupReceipt? FindRestore(StartupItem selected, IReadOnlyList<MaintenanceHistoryEntry> history)
     {
-        foreach (var entry in history.OrderByDescending(row => row.At))
+        if (!selected.CanToggle || selected.Approval is null || !ReceiptState(selected.Approval)) { return null; }
+        var parsed = history.Select(entry => (Entry: entry, Receipt: ParseReceipt(entry))).Where(item => item.Receipt is not null).ToArray();
+        var applies = parsed.Where(item => item.Entry.Action is EnableAction or DisableAction &&
+            item.Entry.State is "Started" or "Completed" or "RecoveryRequired" && !item.Receipt!.OriginalReceipt)
+            .GroupBy(item => ReceiptKey(item.Receipt!), StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(item => item.Entry.At).First()).ToArray();
+        var retired = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var restore in parsed.Where(item => item.Entry.Action == RestoreAction && item.Entry.State == "Completed"))
         {
-            var offset = entry.Evidence.IndexOf(Marker, StringComparison.Ordinal); if (offset < 0 || entry.State != "Completed") { continue; }
-            try
+            var receipt = restore.Receipt!;
+            var matching = applies.Where(apply => (receipt.OriginalReceipt || apply.Entry.At <= restore.Entry.At) &&
+                apply.Receipt!.Name == receipt.Name && apply.Receipt.CommandHash == receipt.CommandHash && apply.Receipt.Scope == receipt.Scope &&
+                (receipt.OriginalReceipt
+                    ? apply.Receipt.Before == receipt.Before && apply.Receipt.After == receipt.After && apply.Receipt.Operation == receipt.Operation
+                    : apply.Receipt.Before == receipt.After && apply.Receipt.After == receipt.Before)).ToArray();
+            // A legacy inverse receipt has no operation ID. If several applies
+            // match it, none may be guessed as the remaining restore authority.
+            foreach (var apply in matching) { retired.Add(ReceiptKey(apply.Receipt!)); }
+        }
+        foreach (var apply in applies.OrderByDescending(item => item.Entry.At))
+        {
+            var receipt = apply.Receipt!;
+            if (!retired.Contains(ReceiptKey(receipt)) && receipt.Name == selected.Name &&
+                (receipt.Scope == selected.Source || receipt.Scope.Length == 0 && !MachineSource(selected.Source)) &&
+                receipt.CommandHash == Hash(selected.Command) && receipt.After == selected.Approval)
             {
-                var receipt = JsonSerializer.Deserialize<StartupReceipt>(entry.Evidence[(offset + Marker.Length)..]);
-                if (receipt is not null && receipt.Name == selected.Name && receipt.CommandHash == Hash(selected.Command) && receipt.After == selected.Approval && Recognized(Convert.FromBase64String(receipt.Before))) { return receipt; }
+                return receipt;
             }
-            catch (Exception error) when (error is JsonException or FormatException) { }
         }
         return null;
     }
+    private static bool ReceiptState(string value)
+    {
+        try { return Recognized(Convert.FromBase64String(value)); }
+        catch (FormatException) { return false; }
+    }
+    private static StartupReceipt? ParseReceipt(MaintenanceHistoryEntry entry)
+    {
+        var offset = entry.Evidence.IndexOf(Marker, StringComparison.Ordinal); if (offset < 0) { return null; }
+        try
+        {
+            var receipt = JsonSerializer.Deserialize<StartupReceipt>(entry.Evidence[(offset + Marker.Length)..]);
+            return receipt is not null && receipt.Name is { Length: > 0 and <= 255 } && receipt.CommandHash is { Length: 64 } &&
+                receipt.CommandHash.All(char.IsAsciiHexDigit) && receipt.Scope is { Length: <= 128 } && receipt.Before is not null && receipt.After is not null &&
+                ReceiptState(receipt.Before) && ReceiptState(receipt.After) &&
+                Convert.FromBase64String(receipt.Before)[0] != Convert.FromBase64String(receipt.After)[0] ? receipt : null;
+        }
+        catch (Exception error) when (error is JsonException or FormatException or ArgumentException) { return null; }
+    }
+    private static string ReceiptKey(StartupReceipt receipt) => Hash(JsonSerializer.Serialize(receipt with { OriginalReceipt = false }));
+    internal static IReadOnlyList<MaintenanceHistoryEntry> RecoveryRecords(string root) =>
+        new[] { EnableAction, DisableAction, RestoreAction }.SelectMany(action => MaintenanceJournal.ReadRecords(root, action))
+            .OrderByDescending(entry => entry.At).Take(1000).ToArray();
     internal static IReadOnlyList<InstalledApplication> Applications(bool preserveSources = false)
     {
         var rows = new List<InstalledApplication>();
@@ -152,6 +214,8 @@ internal static class StartupManager
         {
         foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         {
+            // HKCU Software/Uninstall is shared on supported Windows x64.
+            if (hive == RegistryHive.CurrentUser && view == RegistryView.Registry32) { continue; }
             try
             {
                 using var root = RegistryKey.OpenBaseKey(hive, view); using var uninstall = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
