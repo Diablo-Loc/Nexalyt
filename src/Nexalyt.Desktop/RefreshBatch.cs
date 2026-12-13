@@ -40,9 +40,22 @@ internal sealed record RefreshOptions(bool Temp = true, bool AllTemp = false, bo
     }
 }
 internal enum RefreshAction { Account, SystemTemp, Recent, Delivery, Bin, Volume, Policy, Winsock, Ip, Thumbnails, DirectX, Reports, Dumps, OtherBins, UpdateRepair, OnlineScan, Schedule }
+// Aggregate counters only. Earlier receipts included policy exclusions in Held.
+internal sealed record TempScopeCounts(bool All, long Recent, long Other, long ScanSkipped)
+{
+    internal bool Valid => Recent is >= 0 and <= 1000000000 && Other is >= 0 and <= 1000000000 &&
+        ScanSkipped is >= 0 and <= 1000000000 && (!All || Recent == 0 && Other == 0);
+    internal string Describe() => (All
+        ? WindowsRefreshViewModel.Text(" · Toàn bộ Temp", " · All Temp")
+        : WindowsRefreshViewModel.Text($" · Ngoài phạm vi: {Recent:N0} tệp dưới 7 ngày, {Other:N0} tệp cũ khác loại",
+            $" · Excluded: {Recent:N0} files under 7 days old, {Other:N0} older files of other types")) +
+        (ScanSkipped > 0 ? WindowsRefreshViewModel.Text($" · Bỏ qua khi quét: {ScanSkipped:N0} mục/nhánh", $" · Skipped during scan: {ScanSkipped:N0} entries/branches") : "");
+}
 internal sealed record RefreshEffect(RefreshAction Action, string State, long Deleted = 0, long Bytes = 0, long Held = 0,
     int? ExitCode = null, bool Restart = false, string Reason = "")
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TempScopeCounts? TempCounts { get; init; }
     internal static string Label(RefreshAction action) => action switch
     {
         RefreshAction.Thumbnails => WindowsRefreshViewModel.Text("Bộ nhớ đệm ảnh thu nhỏ", "Thumbnail cache"),
@@ -66,6 +79,7 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
     };
     private string StateText => State switch
     {
+        "NotNeeded" when TempCounts is not null => WindowsRefreshViewModel.Text("Không có tệp thuộc phạm vi đã chọn", "No files in the selected scope"),
         "NotNeeded" => WindowsRefreshViewModel.Text("Không cần chạy", "Not needed"),
         "Completed" => WindowsRefreshViewModel.Text("Hoàn tất", "Completed"),
         "Partial" => WindowsRefreshViewModel.Text("Một phần", "Partial"),
@@ -80,11 +94,13 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
         (Action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent or RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Reports or RefreshAction.Dumps
             ? WindowsRefreshViewModel.Text($" · Đã xóa {Deleted:N0} ({MaintenanceInspection.Size(Bytes)}) · Giữ {Held:N0}",
                 $" · Removed {Deleted:N0} ({MaintenanceInspection.Size(Bytes)}) · Kept {Held:N0}") : "") +
-        (Reason.Length == 0 ? "" : " · " + Reason);
+        (TempCounts?.Describe() ?? "") + (Reason.Length == 0 ? "" : " · " + Reason);
 }
 internal sealed record RefreshBatchReport(IReadOnlyList<RefreshEffect> Results)
 {
-    internal string Summary => Counts + " · " + FilesSummary;
+    internal long Excluded => Results.Sum(r => (r.TempCounts?.Recent ?? 0) + (r.TempCounts?.Other ?? 0));
+    internal string Summary => Counts + " · " + FilesSummary + (Excluded > 0
+        ? WindowsRefreshViewModel.Text($" · Ngoài phạm vi {Excluded:N0}", $" · Out of scope {Excluded:N0}") : "");
     private string Counts => WindowsRefreshViewModel.Text(
         $"Đạt {Results.Count(r => r.State is "Completed" or "NotNeeded")}/{Results.Count} · Bỏ qua {Results.Count(r => r.State is "Blocked" or "Skipped")}",
         $"OK {Results.Count(r => r.State is "Completed" or "NotNeeded")}/{Results.Count} · Skipped {Results.Count(r => r.State is "Blocked" or "Skipped")}");
@@ -130,6 +146,7 @@ internal static class RefreshBatch
         if (expected is not { Length: > 0 and <= 17 } || expected.Distinct().Count() != expected.Length ||
             saved is null || saved.Length != expected.Length || saved.Where((r, i) => r is null || !Enum.IsDefined(r.Action) || r.Action != expected[i] ||
             r.State is not ("Completed" or "Partial" or "Skipped" or "Failed" or "RecoveryRequired" or "Blocked" or "Cancelled" or "Unverified" or "NotNeeded") ||
+            r.TempCounts is { } counts && (!counts.Valid || r.Action is not (RefreshAction.Account or RefreshAction.SystemTemp)) ||
             r.Deleted is < 0 or > 1000000000 || r.Bytes is < 0 or > (1L << 58) || r.Held is < 0 or > 1000000000 || r.Reason != "").Any())
         { throw new IOException("InvalidRefreshBatch"); }
         return Combine(core, saved);
@@ -452,10 +469,13 @@ internal sealed partial class MaintenanceViewModel
         IProgress<RefreshProgress> progress, Func<string, string> resolve, string ledger, CancellationToken token)
     {
         var source = OptionalSource(action);
-        long deleted = 0, bytes = 0, held = 0, excluded = 0;
+        long deleted = 0, bytes = 0, held = 0, recent = 0, other = 0, scanSkipped = 0;
         var elapsed = Stopwatch.StartNew();
         var pulse = Stopwatch.StartNew();
-        RefreshEffect End(string state, string reason = "") => new(action, state, deleted, bytes, held + excluded, Reason: reason);
+        RefreshEffect End(string state, string reason = "") => new(action, state, deleted, bytes, held, Reason: reason)
+        {
+            TempCounts = source is null ? new(all, recent, other, scanSkipped) : null
+        };
         try
         {
             using var log = new SafeCleaner.TempLog(ledger);
@@ -464,14 +484,24 @@ internal sealed partial class MaintenanceViewModel
                 token.ThrowIfCancellationRequested();
                 var page = ReadCleanupPart(row, pace, token);
                 var now = DateTimeOffset.UtcNow;
-                held += page.Footprint.Skipped;
-                if (!all && source is null) { excluded += page.Files.Count(f => !RefreshBatch.Include(f, false, now)); }
+                if (source is null) { scanSkipped += page.Footprint.Skipped; }
+                else { held += page.Footprint.Skipped; }
                 if (page.Files.Any(f => source is not null ? f.Group != source : action == RefreshAction.SystemTemp ? f.Group != SafeCleaner.WindowsTempGroup : f.Group is not (SafeCleaner.ManualTempGroup or CleanupSources.ConfiguredTemp)))
                 { return End("Blocked"); }
                 // Finish child files first. Preview each batch immediately before its single-use execution.
                 // Recheck emptiness after file batches commit. Mixing a child and its parent in
                 // one preview otherwise retains the parent even after its last file has gone.
-                foreach (var batch in page.Files.Where(file => RefreshBatch.Include(file, all, now)).Chunk(SafeCleaner.MaximumSelected)
+                bool InScope(MaintenanceFile file)
+                {
+                    if (RefreshBatch.Include(file, all, now)) { return true; }
+                    if (source is null && !all)
+                    {
+                        if (file.LastWriteUtc > now.AddDays(-7)) { recent++; }
+                        else { other++; }
+                    }
+                    return false;
+                }
+                foreach (var batch in page.Files.Where(InScope).Chunk(SafeCleaner.MaximumSelected)
                     .Concat(page.TempFolders.Where(file => RefreshBatch.Include(file, all, now))
                         .GroupBy(f => f.Name.Count(c => c == '\\')).OrderByDescending(g => g.Key)
                         .SelectMany(g => g.Chunk(SafeCleaner.MaximumSelected))))
@@ -502,7 +532,7 @@ internal sealed partial class MaintenanceViewModel
                     }
                 }
             } while (row.HasMore && elapsed.Elapsed < TimeSpan.FromMinutes(10));
-            return row.PartialInventory ? End("Partial", WindowsRefreshViewModel.Text("Có vị trí chưa đọc hết", "Incomplete scan")) : End(held > 0 ? "Partial" : "Completed");
+            return row.PartialInventory ? End("Partial", WindowsRefreshViewModel.Text("Có vị trí chưa đọc hết", "Incomplete scan")) : End(held > 0 || scanSkipped > 0 ? "Partial" : deleted == 0 && source is null ? "NotNeeded" : "Completed");
         }
         catch (OperationCanceledException) { return End("Cancelled"); }
         catch (Exception error) when (error is IOException or System.Security.SecurityException or UnauthorizedAccessException or ArgumentException)

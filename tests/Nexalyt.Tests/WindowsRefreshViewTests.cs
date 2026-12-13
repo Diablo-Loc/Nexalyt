@@ -26,6 +26,15 @@ public sealed class WindowsRefreshViewTests
                 foreach (var size in RefreshViewports)
                 {
                     view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                    Assert.IsFalse(view.QuickAllTemp.IsChecked == true);
+                    Assert.AreEqual(Visibility.Visible, view.QuickAllTemp.Visibility);
+                    view.QuickAllTemp.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+                    view.UpdateLayout();
+                    Assert.IsTrue(view.Model.AllTemp && view.Model.Temp && view.AllTempChoice.IsChecked == true);
+                    var runBounds = view.RunButton.TransformToAncestor(view).TransformBounds(new Rect(view.RunButton.RenderSize));
+                    Assert.IsTrue(runBounds.Bottom <= size.Height + 1, $"{size}: {runBounds}");
+                    view.Model.AllTemp = false;
+                    view.UpdateLayout();
                     view.DetailsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                     view.DetailsPlanButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                     view.UpdateLayout();

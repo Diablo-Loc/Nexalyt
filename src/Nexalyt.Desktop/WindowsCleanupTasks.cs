@@ -4,7 +4,11 @@ using Microsoft.Win32;
 
 namespace Nexalyt.Desktop;
 
-internal sealed record WindowsServicingState(bool RestartRequired, bool ActiveTask);
+internal sealed record WindowsServicingState(bool RestartRequired, bool ActiveTask)
+{
+    // This observation only changes how long we wait. It never authorizes work.
+    internal bool TiWorkerPresent { get; init; }
+}
 
 // Fixed in-app tasks reuse the authenticated WindowsRepair helper and its journal.
 // No user-supplied commands, service stops, ResetBase or direct directory deletion.
@@ -165,10 +169,10 @@ internal static class WindowsCleanupTasks
             { executing.Dispose(); return new(false, true); }
         }
         catch (UnauthorizedAccessException) { return new(false, true); }
-        foreach (var name in new[] { "TiWorker", "MoUsoCoreWorker" })
+        foreach (var name in new[] { "MoUsoCoreWorker", "TiWorker" })
         {
             var processes = Process.GetProcessesByName(name);
-            try { if (processes.Length > 0) { return new(false, true); } }
+            try { if (processes.Length > 0) { return new(false, true) { TiWorkerPresent = name == "TiWorker" }; } }
             finally { foreach (var process in processes) { process.Dispose(); } }
         }
         return new(false, false);

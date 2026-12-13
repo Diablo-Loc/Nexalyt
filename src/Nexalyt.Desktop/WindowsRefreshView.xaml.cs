@@ -231,7 +231,9 @@ public partial class WindowsRefreshView : UserControl
         Resources["RefreshRowInset"] = new Thickness(compact ? 1 : 9, compact ? 0 : roomy ? 9 : wide ? 6 : 2, compact ? 1 : 8, compact ? 0 : roomy ? 9 : wide ? 6 : 2);
         Resources["RefreshStepTitleSize"] = tight ? 12d : wide ? 16d : 14d;
         Resources["RefreshStepDetailSize"] = tight ? 11d : wide ? 14d : 12d;
-        SymbolArt.MaxHeight = tight ? 0 : compact ? 70 : Math.Clamp(ActualHeight - 280, 82, 306);
+        var shortcutSpace = Model.ShowTempShortcut ? 32 : 0;
+        SymbolArt.MaxHeight = tight ? 0 : compact ? 70 - shortcutSpace : Math.Clamp(ActualHeight - 280 - shortcutSpace, 60, 306);
+        QuickAllTemp.Margin = new(0, 0, 0, tight ? 3 : compact ? 6 : 10);
         SymbolArt.Margin = new(0, 0, 0, tight ? 2 : compact ? 7 : 12);
         HeadlineText.FontSize = tight ? 16 : compact || ActualWidth < 650 ? 19 : wide ? 28 : 23;
         HeadlineText.Margin = new(0, 0, 0, tight ? 5 : 10);

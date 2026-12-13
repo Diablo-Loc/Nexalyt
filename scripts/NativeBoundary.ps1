@@ -211,15 +211,15 @@ function Assert-NexalytNativeSource {
         # Separate consent for NTFS scan and dirty-only chkntfs /c on Windows volume. No force restart, service stop,
         # arbitrary arguments, update store removal or ACL change. Recovery requires recent download failure, protected
         # system components and guarded Delivery Optimization. No new imports. Fixed source and fixture review only.
-        'src/Nexalyt.Desktop/RefreshBatch.cs' = 'C286FC2E28F920BD7A0A7B2CA1B206AA970967377F80F490F4672878591214B1'
+        'src/Nexalyt.Desktop/RefreshBatch.cs' = '0EEE39F3301BAAE715DB067D5CCE90DE45ABA80818319118CB8D5A3EAE36D8EA'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '4D7B632C46E0B49F099A05BF07A4BD420CAF556DE2B8D03959D3EAAD16311463'
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '00271B9AE2BAC8F0BE7A9987E87B02B8ADAD5B9827F548E1FAA69BE7E46A8A33'
-        'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '231806F6FD32A00D17296C2D92FFA732159CDE22C8F214F885D2461F6B68E100'
+        'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '88EB39D1DDCFA72694367C081DF05CD9032650246CF36C4DB7F2B80319916149'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
         # RC request 246 returns after a fixed Nexalyt receipt, before servicing. Stable builds reject both endpoints.
         # Verified admin helper opens its own journal with admin role. UI remains standard, waits via broker.
         'src/Nexalyt.Desktop/WindowsRefresh.cs' = '0CFC09A882F96D5B9DADF75FA14922205BF3E56D93D224625668D8C516216234'
-        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'C754748CC597F0354CE510312764AE28813E173F55B99741B540E95D6FA162FC'
+        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'EBC0769EBB004884C7B9821D3C6F1785111093549B64F8CB3BCDC0B46E78181A'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
         # Revo-style selected residue workspace: immutable ordinal selection, per-batch revalidation/backups; no added native imports.

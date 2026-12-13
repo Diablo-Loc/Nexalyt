@@ -259,6 +259,123 @@ public sealed class WindowsRefreshMaintenanceTests
     }
 
     [TestMethod]
+    public async Task WorkerAutostopAfter122SecondsResumesAnalysisAndWaitsForHandoff()
+    {
+        var seconds = 0; var busyUntil = 0; var notices = 0;
+        var calls = new List<WindowsRepairTask>();
+        WindowsServicingState Read() => seconds < busyUntil ? new(false, true) { TiWorkerPresent = true } : Idle();
+        var core = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), task =>
+        {
+            Assert.IsFalse(Read().ActiveTask);
+            calls.Add(task);
+            if (task != WindowsRepairTask.ScanHealth) { busyUntil = seconds + 122; }
+            return Task.FromResult(task == WindowsRepairTask.AnalyzeComponents ? Analyze(false) : Healthy(task));
+        }, _ => { }, new Updates(), () => true, Read, false, default, true,
+            step => { Assert.AreEqual(3, step); notices++; return Task.CompletedTask; },
+            (span, _) => { seconds += (int)span.TotalSeconds; return Task.CompletedTask; });
+        Assert.AreEqual(244, seconds); Assert.IsTrue(notices >= 24);
+        Assert.AreEqual("Completed", core.State);
+        CollectionAssert.AreEqual(new[] { WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles, WindowsRepairTask.AnalyzeComponents }, calls);
+        var result = await RefreshBatch.FinishAsync(core, new(), action =>
+        {
+            Assert.IsFalse(Read().ActiveTask);
+            return Task.FromResult(new RefreshEffect(action, "NotNeeded"));
+        }, new Updates(), default);
+        Assert.AreEqual("Completed", result.State);
+        Assert.HasCount(2, result.Batch!.Results);
+    }
+
+    [TestMethod]
+    [DataRow(false, 60)]
+    [DataRow(true, 300)]
+    public async Task BusyDeadlineCannotAuthorizeMaintenance(bool worker, int deadline)
+    {
+        var seconds = 0;
+        var result = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), _ => throw new AssertFailedException(),
+            _ => { }, new Updates(), () => true, () => new(false, true) { TiWorkerPresent = worker },
+            false, default, true, delay: (span, _) => { seconds += (int)span.TotalSeconds; return Task.CompletedTask; });
+        Assert.AreEqual(deadline, seconds);
+        Assert.AreEqual("Blocked", result.Maintenance!.State);
+        Assert.AreEqual("Partial", result.State);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CleanupRequiresRecommendationAndWorkerExitBeforeAnyMutation(bool remainsBusy)
+    {
+        var waited = 0; var analyses = 0; var cleaned = 0;
+        var result = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), task =>
+        {
+            if (task == WindowsRepairTask.AnalyzeComponents) { return Task.FromResult(Analyze(++analyses == 1)); }
+            if (task != WindowsRepairTask.CleanComponents) { return Task.FromResult(Healthy(task)); }
+            Assert.AreEqual(122, waited);
+            cleaned++;
+            return Task.FromResult(WindowsRepair.Interpret(task, 0, "The operation completed successfully."));
+        }, _ => { }, new Updates(), () => true, () =>
+            analyses == 1 && (remainsBusy || waited < 122) ? new(false, true) { TiWorkerPresent = true } : Idle(),
+            false, default, true, delay: (interval, _) => { waited += (int)interval.TotalSeconds; return Task.CompletedTask; });
+        Assert.AreEqual(remainsBusy ? 0 : 1, cleaned);
+        Assert.AreEqual(remainsBusy ? 1 : 2, analyses);
+        Assert.AreEqual(remainsBusy ? "Blocked" : "Verified", result.Maintenance!.State);
+        Assert.AreEqual(remainsBusy ? "Partial" : "Completed", result.State);
+    }
+
+    [TestMethod]
+    public async Task RestartDuringWorkerWaitPreventsTheNextTool()
+    {
+        var ticks = 0;
+        var result = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), _ => throw new AssertFailedException(),
+            _ => { }, new Updates(), () => true, () => new(ticks == 2, true) { TiWorkerPresent = true },
+            false, default, true, delay: (_, _) => { ticks++; return Task.CompletedTask; });
+        Assert.AreEqual(2, ticks);
+        Assert.IsTrue(result.RestartRequired);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FreshTempScopeAccountsFor128FilesThenDeletesOnlyExplicitlySelectedOwnedItems(bool system)
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var action = system ? RefreshAction.SystemTemp : RefreshAction.Account;
+            var source = system ? SafeCleaner.WindowsTempGroup : SafeCleaner.ManualTempGroup;
+            Task<RefreshEffect> Sweep(bool all)
+            {
+                var row = new CleanupGroup(system ? CleanupKind.SystemTemp : CleanupKind.UserTemp, "owned", "", "", () => false);
+                row.ScanCursors.Add(new(source, root, true));
+                return MaintenanceViewModel.ProcessRefreshFilesAsync(action, row, all, false, new Updates(), _ => root, ledger, default);
+            }
+            for (var i = 0; i < 128; i++) { File.WriteAllText(Path.Combine(root, $"private-{i}.dat"), "owned"); }
+            var first = await Sweep(false);
+            Assert.AreEqual("NotNeeded", first.State, first.Describe());
+            Assert.AreEqual(0L, first.Deleted); Assert.AreEqual(0L, first.Held);
+            Assert.AreEqual(new TempScopeCounts(false, 128, 0, 0), first.TempCounts);
+            Assert.AreEqual(128, Directory.GetFiles(root).Length);
+            File.SetLastWriteTimeUtc(Path.Combine(root, "private-1.dat"), DateTime.UtcNow.AddDays(-10));
+            var second = await Sweep(false);
+            Assert.AreEqual(new TempScopeCounts(false, 127, 1, 0), second.TempCounts);
+            var core = VerifiedCore();
+            RefreshBatch.Record(ledger, core.Operation, [action], null);
+            RefreshBatch.Record(ledger, core.Operation, [action], new([second]));
+            var read = RefreshBatch.Reopen(ledger, core);
+            Assert.AreEqual(128L, read.Batch!.Excluded);
+            Assert.AreEqual(second.TempCounts, read.Batch.Results.Single().TempCounts);
+            using var locked = File.Open(Path.Combine(root, "private-0.dat"), FileMode.Open, FileAccess.Read, FileShare.None);
+            var full = await Sweep(true);
+            Assert.AreEqual("Partial", full.State, full.Describe());
+            Assert.AreEqual(127L, full.Deleted);
+            Assert.AreEqual(1L, full.Held);
+            Assert.AreEqual(new TempScopeCounts(true, 0, 0, 0), full.TempCounts);
+            Assert.AreEqual(1, Directory.GetFiles(root).Length);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+
+    [TestMethod]
     public async Task WorkerWaitCanBeCancelledBeforeAnyTool()
     {
         using var stop = new CancellationTokenSource();
@@ -282,7 +399,8 @@ public sealed class WindowsRefreshMaintenanceTests
             var actions = Enum.GetValues<RefreshAction>();
             RefreshBatch.Record(ledger, core.Operation, actions, null);
             RefreshBatch.Record(ledger, core.Operation, actions, new(actions.Select(action =>
-                new RefreshEffect(action, "Partial", 1, 12345678901, 1000, 123, Reason: "sensitive")).ToArray()));
+                new RefreshEffect(action, "Partial", 1, 12345678901, 1000, 123, Reason: "sensitive")
+                { TempCounts = action is RefreshAction.Account or RefreshAction.SystemTemp ? new(false, 128, 22, 3) : null }).ToArray()));
             var saved = RefreshBatch.Reopen(ledger, core);
             Assert.HasCount(actions.Length, saved.Batch!.Results);
             Assert.IsTrue(saved.Batch.Results.All(row => row.Reason.Length == 0));

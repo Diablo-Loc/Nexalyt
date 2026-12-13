@@ -1,5 +1,13 @@
 # Nexalyt — current progress
 
+## Refresh Windows · private 1.0.3-rc.4 · 2026-12-13
+
+Refresh now waits for the servicing worker to exit between Windows checks
+and before handing off to the selected tools. Explicit full Temp cleanup
+is available beside Run for one invocation. New receipts show exclusions
+separately from retained items. [Maintenance evidence and remaining checks](docs/plans/maintenance-in-app-20261203.md).
+No public release.
+
 ## Maintenance cleanup · private 1.0.3-rc.3 · 2026-12-13
 
 The cleanup queue now retires reviewed Windows groups and shows the

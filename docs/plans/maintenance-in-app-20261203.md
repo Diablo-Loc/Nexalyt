@@ -1,5 +1,31 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Servicing handoff and Temp scope · 2026-12-13
+
+- A user-initiated rc.3 run passed ScanHealth and VerifyFiles. The worker
+  remained for 122 seconds after SFC, beyond the former 60-second wait.
+  A later metadata inventory found only recent files. The original aggregate
+  could not distinguish age from other reasons, so it cannot identify
+  individual historical exclusions.
+- Refresh polls at two-second intervals only during a run. Allow up to
+  five minutes at each TiWorker gate. Other busy signals retain their
+  60-second budget. Restart, disconnect and cancellation preempt waiting.
+  CPU usage, PID and elapsed time never prove readiness. Windows controls
+  the lifetime of its workers. Later phases recheck their own guards.
+- The default filter keeps its seven-day and extension checks. Full Temp
+  includes eligible files of any age and type, then empty child directories.
+  Both controls share the same explicit one-run setting. New summaries
+  separate age, other types and unread entries from retained candidates.
+  Historical reports keep their recorded counts. No filenames are added.
+- Supplied timings cover 122 seconds before analysis, component cleanup
+  and handoff, busy timeouts and restart. Separate account and system
+  Temp fixtures exercise 128 files each, one locked, with receipt replay.
+  Automated ReleaseReview passed 1,857 regular tests, 3 recovery scale
+  tests and 27 packaging checks. The real power plan test is excluded.
+- This build still needs a user-initiated live run. No servicing, real
+  cleanup, service stops, network resets, installer cache removal or
+  reboot was performed to qualify these changes.
+
 ## Cleanup queue reconciliation · 2026-12-13
 
 - Return the validated Shell post-read after the terminal journal append.

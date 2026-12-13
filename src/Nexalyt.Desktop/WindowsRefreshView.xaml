@@ -119,6 +119,11 @@
          <Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Text" Value="{Binding Caption}"/></DataTrigger></Style.Triggers>
         </Style></TextBlock.Style>
        </TextBlock>
+       <CheckBox x:Name="QuickAllTemp" IsChecked="{Binding AllTemp, Mode=TwoWay}" IsEnabled="{Binding CanChoosePlan}"
+                 Visibility="{Binding ShowTempShortcut, Converter={StaticResource WhenTrue}}" HorizontalAlignment="Center"
+                 Foreground="#FFD08B" ToolTip="{Binding TempShortcutWarning}" AutomationProperties.Name="{Binding TempShortcutLabel}">
+        <TextBlock Text="{Binding TempShortcutLabel}" TextWrapping="Wrap" FontSize="13"/>
+       </CheckBox>
        <Button x:Name="RunButton" Content="{Binding ButtonLabel}" IsEnabled="{Binding CanRun}" Click="Run" Foreground="#092B3B" FontSize="15" FontWeight="SemiBold" MinHeight="44">
         <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#71E8CF" Offset="0"/><GradientStop Color="#73CEED" Offset="1"/></LinearGradientBrush></Button.Background>
         <Button.Style><Style TargetType="Button" BasedOn="{StaticResource Maintenance.PrimaryButton}">
