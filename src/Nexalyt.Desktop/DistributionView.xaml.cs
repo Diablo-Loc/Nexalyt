@@ -20,6 +20,7 @@ public partial class DistributionView : UserControl
         _latest = release;
         Status.Text = UiText.Translate(release is null ? "Chưa có bản phát hành chính thức khả dụng; chưa thể xác minh phiên bản mới nhất."
             : ReleaseDistribution.IsNewer(release.Version, ReleaseDistribution.CurrentVersion) ? "Có bản mới: {0}. Mở trang tải, đóng Nexalyt rồi chạy bộ cài để nâng cấp." : "Không có bản ổn định mới hơn trong kênh chính thức.").Replace("{0}", release?.Version, StringComparison.Ordinal);
+        if (StartupUpdate.Notice is { } notice) { Status.Text = notice + " · " + Status.Text; }
         NotesPanel.Visibility = release is null ? Visibility.Collapsed : Visibility.Visible;
         Notes.Text = release?.Notes ?? "";
         if (Window.GetWindow(this) is MainWindow main) { main.PresentProductUpdate(release); }

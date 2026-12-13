@@ -31,7 +31,7 @@ internal static class ReleaseDistribution
     }
     internal static (Version Core, int? Rc)? ParseVersion(string value)
     {
-        var match = Regex.Match(value, @"^v?(\d{1,5}\.\d{1,5}\.\d{1,5})(?:-rc\.(\d{1,5}))?$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+        var match = Regex.Match(value, @"\Av?([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})(?:-rc\.([0-9]{1,5}))?\z", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
         if (!match.Success || !Version.TryParse(match.Groups[1].Value, out var core)) { return null; }
         return (core, match.Groups[2].Success ? int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : null);
     }
@@ -51,7 +51,7 @@ internal static class ReleaseDistribution
             !root.TryGetProperty("html_url", out var page) || page.ValueKind != JsonValueKind.String)
         { throw new InvalidDataException("NotOfficialStableProductRelease"); }
         var tag = tagValue.GetString() ?? "";
-        if (ParseVersion(tag) is not { Rc: null }) { throw new InvalidDataException("NotOfficialStableProductRelease"); }
+        if (ParseVersion(tag) is not { Rc: null } stable || stable.Core.ToString() != tag.TrimStart('v')) { throw new InvalidDataException("NotOfficialStableProductRelease"); }
         var expected = new Uri(contact.Releases!.AbsoluteUri + "/tag/" + tag);
         if (page.GetString() != expected.AbsoluteUri) { throw new InvalidDataException("ForeignReleasePage"); }
         // A published tag without its uploaded installer/checksum is not a usable
@@ -75,7 +75,7 @@ internal static class ReleaseDistribution
         if (!contact.HasRepository) { throw new InvalidOperationException("OfficialReleaseChannelNotConfigured"); }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(8)); token = deadline.Token;
-        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 262144 };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Nexalyt/" + CurrentVersion);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");

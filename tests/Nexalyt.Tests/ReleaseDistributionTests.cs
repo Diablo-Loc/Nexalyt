@@ -8,6 +8,28 @@ namespace Nexalyt.Tests;
 public sealed class ReleaseDistributionTests
 {
     [TestMethod]
+    public void RollbackKeepsFuturePreferenceFieldsAndDoesNotReplaceWithUnreadableSettings()
+    {
+        var folder = Directory.CreateTempSubdirectory("nx-owned-rollback-");
+        var path = Path.Combine(folder.FullName, "product-v1.json");
+        try
+        {
+            File.WriteAllText(path, """{"CheckUpdatesAutomatically":false,"FutureSetting":{"Value":42}}""");
+            var prefs = AppPreferences.Read(folder.FullName);
+            AppPreferences.Write(folder.FullName, prefs with { Width = 1100 });
+            var saved = AppPreferences.Read(folder.FullName);
+            Assert.IsFalse(saved.CheckUpdatesAutomatically);
+            Assert.AreEqual(1100d, saved.Width);
+            Assert.AreEqual(42, saved.AdditionalSettings!["FutureSetting"].GetProperty("Value").GetInt32());
+            var before = File.ReadAllText(path);
+            saved.AdditionalSettings["Oversized"] = JsonSerializer.SerializeToElement(new string('x', 8192));
+            Assert.ThrowsExactly<IOException>(() => AppPreferences.Write(folder.FullName, saved));
+            Assert.AreEqual(before, File.ReadAllText(path));
+        }
+        finally { File.Delete(path); folder.Delete(); }
+    }
+
+    [TestMethod]
     public void StableProductRejectsDeveloperTrialsButKeepsNormalProductHelpers()
     {
         string[] trial = ["--owned-refresh-trial", "--owned-deep-recovery-trial", "--owned-uninstall-fixture-admin", "--storage-read-c-trial", "--real-gpu-hklm-effect-trial", "--service-maintenance-trial", "--cpu-ram-lab"];
@@ -43,6 +65,17 @@ public sealed class ReleaseDistributionTests
         Assert.IsFalse(ReleaseDistribution.ShouldCheckAutomatically(defaults with { LastUpdateAttemptUtc = now.AddHours(-11) }, now));
         Assert.IsTrue(ReleaseDistribution.ShouldCheckAutomatically(defaults with { LastUpdateAttemptUtc = now.AddHours(-12) }, now));
         Assert.IsTrue(ReleaseDistribution.ShouldCheckAutomatically(defaults with { LastUpdateAttemptUtc = now.AddHours(2) }, now));
+    }
+
+    [TestMethod]
+    public void RollbackBlocksOnlyThatReleaseAndPostponementExpires()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddDays(1);
+        Assert.IsFalse(StartupUpdate.CanAttempt("1.0.5", "1.0.5|10", null, now));
+        Assert.IsTrue(StartupUpdate.CanAttempt("1.0.6", "1.0.5|10", null, now));
+        Assert.IsFalse(StartupUpdate.CanAttempt("1.0.5", "1.0.5|11", now.AddMinutes(-1), now));
+        Assert.IsTrue(StartupUpdate.CanAttempt("1.0.5", "1.0.5|11", now.AddHours(-12), now));
+        Assert.IsFalse(StartupUpdate.CanAttempt("1.0.5", "", now, now));
     }
 
     [STATestMethod]
@@ -109,6 +142,8 @@ public sealed class ReleaseDistributionTests
         { tag_name = tag, html_url = page ?? "https://github.com/owned-fixture/distribution/releases/tag/" + tag, draft, prerelease, body = new string('a', 3000),
             assets = new[] { "Nexalyt-" + tag.TrimStart('v') + "-win-x64-setup.exe", "SHA256SUMS.txt" }.Select(name => new
             { name, state = "uploaded", size = 100, browser_download_url = "https://github.com/owned-fixture/distribution/releases/download/" + tag + "/" + name }) });
+        foreach (var tag in new[] { "v1.0.01", "v1.0.1\n", "v1.0.1-rc.0", "v1.0.1?file" })
+        { Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Response(tag), Owned)); }
         var valid = ReleaseDistribution.ParseRelease(Response(), Owned);
         Assert.IsFalse(valid.SignedAssetListed);
         var signed = System.Text.Json.Nodes.JsonNode.Parse(Response())!;

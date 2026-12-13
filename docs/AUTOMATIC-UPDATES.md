@@ -10,6 +10,15 @@ The first install is manual. The old 1.0.3 notification client cannot be retrofi
 - Setup keeps one recovery installer per installed revision. The host checks the old manifest, file inventory and recovery hash before any change. A successful update requires the signed manifest, every listed byte count and SHA-256, the matching setup cache and a standard-user runtime/WPF probe before normal relaunch. A failed transaction runs the cached original installer in the approved location using the broker's temporary recovery marker, then checks the previous manifest again. Normal downgrade protection remains. No rollback of user files or profile schema. Do not migrate data irreversibly before the probe.
 - Abrupt power loss, a locked installation, broken storage, a nonstandard installation, an administrator under another account or damage to recovery files can require manual installation. The probe is not a guarantee against later application crashes. The host does not force-stop Setup or any other user session. Manual upgrades may retain additional recovery copies until uninstall.
 
+## Private qualification on Windows 11 x64
+
+The isolated installer test used a separate AppId, per-user folders, a throwaway RSA key and a loopback TLS feed. The test build redirected transport, disabled optional elevation for hardware sensors and closed its window after a short Live interval. It used the actual download, ticket, elevation, installer, probe and recovery logic. Keep that transport and the test key out of production.
+
+- Bad ticket signature stopped before the installer request. A changed byte failed the signed digest check. Both left revision 61 intact with no staged installer.
+- A valid test ticket bound to a deliberately incorrect manifest triggered rollback after setup. Revision 61 was restored and relaunched with receipt 10. The subsequent metadata check did not download the rejected version again.
+- A valid update from 1.0.4-rc.2 to 1.0.4 relaunched revision 62 with receipt 0. Each of the four cases ended with 532 matching inventory hashes, unchanged normalized preferences, six Live samples and a clean session with zero incidents. A separate test covers round-tripping unknown settings after rollback.
+- These checks cover one host and a private channel. They do not qualify a power cut, process termination during setup, failure of the restore installer, alternate administrator accounts or delivery from the public CDN. A failed recovery still requires manual installation.
+
 ## Release operator
 
 Use a new monotonically increasing FileVersion for each build. Package a reviewed clean stable commit with scripts/package-release.ps1. Verify the setup SHA-256 independently and run scripts/sign-update.ps1 with -OutputDirectory and -ExpectedSetupSHA256 on the signing account. It refuses RC and trial builds. The signing key is the current user's non-exportable Windows CNG key Nexalyt.Update.Stable.RSA.1. Protect the profile and rotate through a signed release before retiring this key. Loss of the key requires manual bootstrap. This ticket does not provide Windows Authenticode publisher trust.

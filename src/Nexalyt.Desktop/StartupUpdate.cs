@@ -76,6 +76,10 @@ internal static class StartupUpdate
         return ticket;
     }
 
+    internal static bool CanAttempt(string version, string receipt, DateTimeOffset? last, DateTimeOffset now) =>
+        receipt != version + "|10" && ReleaseDistribution.ShouldCheckAutomatically(
+            new ProductPreferences { LastUpdateAttemptUtc = last }, now);
+
     internal static async Task<bool> TryStartAsync()
     {
         if (!AppPreferences.Current.CheckUpdatesAutomatically || !ReleaseDistribution.Contact.HasRepository) { return false; }
@@ -98,11 +102,14 @@ internal static class StartupUpdate
                     _ => null
                 };
             }
-            if (!ReleaseDistribution.ShouldCheckAutomatically(AppPreferences.Current, DateTimeOffset.UtcNow)) { return false; }
             using var lookup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             var release = await ReleaseDistribution.CheckAsync(ReleaseDistribution.Contact, lookup.Token).WaitAsync(lookup.Token);
             if (release is not { SignedAssetListed: true } || !ReleaseDistribution.IsNewer(release.Version, ReleaseDistribution.CurrentVersion))
             { return false; }
+            var attempt = Path.Combine(cache, "attempt-" + release.Version + ".txt");
+            LiveChartPreferences.RejectRedirectedPath(attempt);
+            var last = File.Exists(attempt) ? new DateTimeOffset(File.GetLastWriteTimeUtc(attempt)) : (DateTimeOffset?)null;
+            if (!CanAttempt(release.Version, receipt, last, DateTimeOffset.UtcNow)) { return false; }
             using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
             if (new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)) { return false; }
             var exe = Environment.ProcessPath!;
@@ -116,10 +123,12 @@ internal static class StartupUpdate
             WindowsRepair.ProtectedPath(host, false);
             WindowsRepair.ProtectedPath(Path.Combine(directory, "restore.exe"), false);
             // Cool down attempts, including a declined UAC or a failed launch, before handing off.
-            AppPreferences.Save(AppPreferences.Current with { LastUpdateAttemptUtc = DateTimeOffset.UtcNow }, notify: false);
             var id = Guid.NewGuid().ToString("N");
-            if (receipt == release.Version + "|10") { return false; }
             Directory.CreateDirectory(cache);
+            var pending = Path.Combine(cache, id + ".pending");
+            using (var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            { output.WriteByte(1); }
+            File.Move(pending, attempt, true);
             var path = Path.Combine(cache, id + ".bin");
             var english = AppPreferences.Current.Language == "en";
             var title = new TextBlock { FontSize = 18, Foreground = Brushes.White, Text = (english ? "Updating Nexalyt " : "Cập nhật Nexalyt ") + release.Version };

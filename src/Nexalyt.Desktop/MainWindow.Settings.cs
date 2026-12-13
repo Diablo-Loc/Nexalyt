@@ -21,8 +21,8 @@ public partial class MainWindow
     internal void PresentProductUpdate(ProductRelease? release)
     {
         if (_closing) { return; }
-        SetValue(ProductUpdateLabelProperty, release is not null && ReleaseDistribution.IsNewer(release.Version, ReleaseDistribution.CurrentVersion)
-            ? "Nexalyt " + release.Version + " ↗" : StartupUpdate.Notice ?? "");
+        SetValue(ProductUpdateLabelProperty, StartupUpdate.Notice ?? (release is not null && ReleaseDistribution.IsNewer(release.Version, ReleaseDistribution.CurrentVersion)
+            ? "Nexalyt " + release.Version + " ↗" : ""));
     }
     private void OnProductUpdate(object sender, RoutedEventArgs args) => AboutTab.IsSelected = true;
     private bool _loggedLiveFailure;

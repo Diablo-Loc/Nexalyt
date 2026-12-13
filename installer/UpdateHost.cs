@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Diagnostics;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Threading;
@@ -40,6 +41,41 @@ internal static class UpdateHost
         for (var p = path; p != null; p = Path.GetDirectoryName(p))
             Require((File.GetAttributes(p) & FileAttributes.ReparsePoint) == 0);
     }
+    static bool Trusted(SecurityIdentifier sid)
+    {
+        return sid != null && (sid.IsWellKnown(WellKnownSidType.LocalSystemSid) ||
+            sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) ||
+            sid.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
+    }
+
+    // The elevated process must make its own authorization decision. Never treat
+    // a self-consistent digest in a writable backup directory as trusted code.
+    static void Protected(string path, bool directory)
+    {
+        CheckPath(path);
+        FileSystemSecurity acl = directory ? (FileSystemSecurity)Directory.GetAccessControl(path) : File.GetAccessControl(path);
+        var descriptor = new RawSecurityDescriptor(acl.GetSecurityDescriptorBinaryForm(), 0);
+        Require(Trusted(descriptor.Owner) && descriptor.DiscretionaryAcl != null);
+        foreach (GenericAce entry in descriptor.DiscretionaryAcl)
+        {
+            var ace = entry as CommonAce;
+            Require(ace != null && !ace.IsCallback);
+            if ((ace.AceFlags & AceFlags.InheritOnly) != 0) continue;
+            if (ace.AceQualifier == AceQualifier.AccessAllowed &&
+                (unchecked((uint)ace.AccessMask) & 0x500D0156u) != 0) Require(Trusted(ace.SecurityIdentifier));
+        }
+    }
+
+    static void VerifyBackup(string backup, string expected)
+    {
+        Protected(Path.GetDirectoryName(backup), true);
+        Protected(backup, false);
+        Protected(backup + ".sha256", false);
+        Require(new FileInfo(backup + ".sha256").Length == 64 && new FileInfo(backup).Length <= 268435456L);
+        var stored = File.ReadAllText(backup + ".sha256").ToUpperInvariant();
+        Require((expected == null || stored == expected) && Hash(backup) == stored);
+    }
+
     static bool ActiveApp()
     {
         Mutex other;
@@ -61,9 +97,13 @@ internal static class UpdateHost
             var ticket = UpdateTicket.Verify(args[2]);
             var version = FileVersionInfo.GetVersionInfo(Ui);
             Require(Here.Equals(Path.Combine(Root, "updates", version.FileVersion), StringComparison.OrdinalIgnoreCase));
-            CheckPath(Self);
-            CheckPath(Ui);
-            CheckPath(Recovery);
+            Protected(Root, true);
+            Protected(Path.GetDirectoryName(Here), true);
+            Protected(Here, true);
+            Protected(Self, false);
+            Protected(Path.GetDirectoryName(Ui), true);
+            Protected(Ui, false);
+            Protected(Recovery, false);
             var current = version.ProductVersion.Split('+')[0];
             var core = new Version(current.Split('-')[0]);
             Require(new Version(ticket.VersionText) > core || (current.Contains("-rc.") && ticket.VersionText == core.ToString()));
@@ -93,7 +133,8 @@ internal static class UpdateHost
                 }
                 return Supervise(ticket, file, args[1]);
             }
-            Require(args[0] == "apply" && args[3] == "1" && Elevated());
+            using (var account = WindowsIdentity.GetCurrent())
+                Require(args[0] == "apply" && Elevated() && account.User.Value == args[3]);
             using (var lease = new Mutex(false, @"Global\Nexalyt.Update.Apply"))
             {
                 if (!lease.WaitOne(0)) return Skipped;
@@ -113,7 +154,8 @@ internal static class UpdateHost
             using (var probe = new EventWaitHandle(false, EventResetMode.AutoReset, "Nexalyt.Probe." + id))
             using (var healthy = new EventWaitHandle(false, EventResetMode.AutoReset, "Nexalyt.Healthy." + id))
             using (var failed = new EventWaitHandle(false, EventResetMode.AutoReset, "Nexalyt.Failed." + id))
-            using (var admin = Process.Start(new ProcessStartInfo(Self, "apply " + id + " " + ticket.Encoded + " 1")
+            using (var account = WindowsIdentity.GetCurrent())
+            using (var admin = Process.Start(new ProcessStartInfo(Self, "apply " + id + " " + ticket.Encoded + " " + account.User.Value)
                 { UseShellExecute = true, Verb = "runas", WorkingDirectory = Here }))
             {
                 result = Unsafe;
@@ -139,7 +181,14 @@ internal static class UpdateHost
         }
         try
         {
-            File.WriteAllText(Path.Combine(Cache, "result.txt"), ticket.VersionText + "|" + result);
+            CheckPath(Cache);
+            var receipt = Path.Combine(Cache, "result.txt");
+            var temp = Path.Combine(Cache, id + ".result");
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream))
+                writer.Write(ticket.VersionText + "|" + result);
+            if (File.Exists(receipt)) { CheckPath(receipt); File.Replace(temp, receipt, null); }
+            else File.Move(temp, receipt);
         }
         catch (Exception) { }
         if (result != 0 && result != Restored && result != Skipped)
@@ -168,7 +217,7 @@ internal static class UpdateHost
     }
     static void VerifyPackage(string version, string digest)
     {
-        CheckPath(Manifest);
+        Protected(Manifest, false);
         Require(new FileInfo(Manifest).Length < 1048576 && Hash(Manifest) == digest);
         var data = new JavaScriptSerializer().Deserialize<Package>(File.ReadAllText(Manifest));
 #if OWNED
@@ -191,8 +240,7 @@ internal static class UpdateHost
         }
         Require(ui && host);
         var backup = Path.Combine(Root, "updates", build.FileVersion, "restore.exe");
-        CheckPath(backup);
-        Require(Hash(backup) == File.ReadAllText(backup + ".sha256").Trim().ToUpperInvariant());
+        VerifyBackup(backup, null);
     }
     static int Setup(string path, bool restoring)
     {
@@ -210,7 +258,9 @@ internal static class UpdateHost
     static int Install(UpdateTicket ticket, string file, string id, string previous)
     {
         Require(!ActiveApp() && new DriveInfo(Path.GetPathRoot(Root)).AvailableFreeSpace > 2147483648L);
+        Protected(Manifest, false);
         var oldDigest = Hash(Manifest);
+        var recoveryDigest = Hash(Recovery);
         VerifyPackage(previous, oldDigest);
         var staged = Path.Combine(Here, id + ".exe");
         CheckPath(file);
@@ -225,6 +275,7 @@ internal static class UpdateHost
                 input.CopyTo(output);
                 output.Flush(true);
             }
+            Protected(staged, false);
             Require(Hash(staged) == ticket.Digest);
             using (var probe = EventWaitHandle.OpenExisting("Nexalyt.Probe." + id))
             using (var healthy = EventWaitHandle.OpenExisting("Nexalyt.Healthy." + id))
@@ -243,12 +294,15 @@ internal static class UpdateHost
                     try
                     {
                         if (ActiveApp()) return Unsafe;
+                        VerifyBackup(Recovery, recoveryDigest);
                         var marker = Path.Combine(Here, "recover.once");
                         using (var permission = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
                         { permission.WriteByte(1); }
                         try { Require(Setup(Recovery, true) == 0); }
                         finally { File.Delete(marker); }
                         VerifyPackage(previous, oldDigest);
+                        probe.Set();
+                        Require(WaitHandle.WaitAny(new WaitHandle[] { healthy, failed }, 45000) == 0);
                         return Restored;
                     }
                     catch (Exception) { return Unsafe; }

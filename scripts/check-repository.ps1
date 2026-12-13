@@ -92,9 +92,9 @@ foreach ($source in $files | Where-Object { $_.Extension -eq '.cs' -and $_.FullN
 # installer recovery exception and signing boundary under the same review as Desktop.
 $updatePins = @{
     'installer/UpdateTicket.cs' = '8091340B996AD06B98F133423D238F198C4BF95FC39E3A4170F571F5EB7C7725'
-    'installer/UpdateHost.cs' = '6CEA9C759532BB20649BA75F9B3C9D04D80E68C6313840F72DA2CF09B788A10C'
+    'installer/UpdateHost.cs' = '53AC7D28AD5573BFF4EFE08015EEF91029EBF69D2A1A69B7F615DD60495DE484'
     'installer/Nexalyt.iss' = '1C040A5E6298D7EA65620FFF6DFEB21BBD7BFCD25A0EF41F926B809779F1A508'
-    'scripts/sign-update.ps1' = 'BB0C7BAE428874ED9C8903868C6731534A717456A501F282134104550D6FE17C'
+    'scripts/sign-update.ps1' = '93E1A9CB0271B8E3EE918B9ED1042EDD7DEF1EB7D5F96FDDF94D5A45F7D956AF'
 }
 foreach ($item in $updatePins.Keys) {
     $canonical = [IO.File]::ReadAllText((Join-Path $root $item)).Replace("`r`n","`n")

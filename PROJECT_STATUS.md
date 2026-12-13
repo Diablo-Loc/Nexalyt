@@ -1,5 +1,13 @@
 # Nexalyt — current progress
 
+## 1.0.4 · private stable candidate · 2026-12-13
+
+File revision 62 is held for review. Public downloads remain on 1.0.3. See
+[qualification and rollback limits](docs/AUTOMATIC-UPDATES.md). Launch no longer opens a
+support session before the installer handoff. Update attempts are kept separate from
+preferences. A rollback notice takes priority over a new-version prompt. The helper
+checks recovery permissions again and probes the restored app before reporting success.
+
 ## 1.0.4-rc.1 · private automatic update candidate · 2026-12-13
 
 The public 1.0.3 release is unchanged. See [startup, trust and recovery](docs/AUTOMATIC-UPDATES.md).

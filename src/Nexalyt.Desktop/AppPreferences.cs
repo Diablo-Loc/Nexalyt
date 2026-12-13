@@ -4,6 +4,9 @@ namespace Nexalyt.Desktop;
 
 internal sealed record ProductPreferences
 {
+    // A rollback may open settings written by a newer build of the same schema.
+    [System.Text.Json.Serialization.JsonExtensionData]
+    public Dictionary<string, JsonElement>? AdditionalSettings { get; init; }
     public int Version { get; init; } = 1;
     public string Language { get; init; } = "vi";
     public string Performance { get; init; } = "standard";
@@ -53,9 +56,11 @@ internal static class AppPreferences
         if (!value.Valid) { throw new ArgumentException("PreferencesInvalid", nameof(value)); }
         LiveChartPreferences.RejectRedirectedPath(directory); Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "product-v1.json"); LiveChartPreferences.RejectRedirectedPath(path);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(value);
+        if (bytes.Length > 8192) { throw new IOException("PreferencesTooLarge"); }
         var pending = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
         using (var file = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-        { JsonSerializer.Serialize(file, value); file.Flush(true); }
+        { file.Write(bytes); file.Flush(true); }
         // Same-directory replace, no modification of benchmarks, recovery journals or Gemini secrets.
         LiveChartPreferences.RejectRedirectedPath(path); File.Move(pending, path, true);
     }
